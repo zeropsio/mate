@@ -10,10 +10,7 @@ import {
   pooledDraftRead,
   previewStageRead,
 } from "@t3tools/client-runtime/zerops/__fixtures__/addressFacts";
-import {
-  stageNoticeEvidence,
-  stageNoticePlacement,
-} from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
+import { stageNoticeEvidence } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
 import { droppedRepair, mergedRepair } from "~/design/mate-notice.fixtures";
 import type { TimelineEntry } from "~/session-logic";
 import {
@@ -152,7 +149,7 @@ it("MN275: A release ask describes a previous success in the past tense and name
 const groupId = "app";
 const reader = { mateName: "Wren", person: () => undefined, clock: (at: string) => at };
 
-// witness: apps/web/src/components/chat/runResult.logic.ts | const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button); → const label = status.press === "Stop" ? "View" : button;
+// witness: apps/web/src/components/chat/runResult.logic.ts | (askToMerge?.label ?? button) → button
 it("MN306: The result box names HQ's merge recipient when Ask is offered and opens Review for the same change.", () => {
   const change = { ...N.accepted, ...L.mergeableAuthorMayAsk, mergeCandidates: ["ada"] };
   const author = {
@@ -175,34 +172,36 @@ it("MN306: The result box names HQ's merge recipient when Ask is offered and ope
   ).toMatchObject({ label: "View" });
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts | work.stands?.liveIn : onStage?.short → undefined : onStage?.short
-it("MN341: A merged change's line in its turn says where it runs now, on Stage or live in Production with the release it went out in, who merged it, and turns red where Stage did not take it; breaks: the conversation needs a line per step again to say the change is live, or who merged it takes a click.", () => {
+// witness: apps/web/src/components/zerops/work/workActivity.logic.ts | tag: (read?.stands ?? change.work?.stands)?.liveIn → tag: undefined
+it("MN341: The result box uses the Work row’s failure and names its Stage or live standing", () => {
   const { failed: change } = stageNoticeEvidence.changes;
-  const { failed: job } = stageNoticeEvidence.jobs;
   const named = { ...reader, person: (id: string) => (id === "ada" ? "Ada K." : undefined) };
-  const mergedWork = { key: `c:${change.repo}:${change.number}`, state: "merged", stands: null };
+  const key = `c:${change.repo}:${change.number}`;
+  const mergedWork = { key, state: "merged", stands: null };
   const merged = chatStandingRow({ ...change, work: mergedWork }, groupId, named)?.change;
-  expect(merged?.status.place).toBeUndefined();
-  expect(merged?.summary).toMatchObject({
-    phase: "Merged",
-    detail: expect.stringContaining("Ada K."),
-  });
+  expect(merged?.summary?.phase).toMatch(/^Merged by Ada K\..* · on Stage$/);
   const work = {
     ...mergedWork,
     state: "live",
     stands: { stage: true, liveIn: "v0.1.0", release: null, reason: null },
   };
   const live = chatStandingRow({ ...change, work }, groupId, named)?.change;
-  expect(live?.status.place).toBe("production");
-  expect(live?.summary?.detail).toContain("v0.1.0");
-  expect(live?.summary?.detail).toContain("Ada K.");
-  const stage = chatStandingRow(
-    { ...change, work: mergedWork },
-    groupId,
-    named,
-    stageNoticePlacement([job]),
-  );
-  expect(stage?.change?.status).toMatchObject({ place: "stage", kind: "failed" });
+  expect(live?.summary?.phase).toBe("Live in v0.1.0");
+  const stage = chatStandingRow({ ...change, work: mergedWork }, groupId, named, undefined, {
+    ...mergedWork,
+    task: null,
+    change: { repo: change.repo, number: change.number },
+    title: change.title,
+    holder: null,
+    ask: null,
+    busy: [],
+    failed: ["stage"],
+    mine: false,
+  });
+  expect(stage?.change?.activity).toMatchObject({
+    tone: "failed",
+    words: "Stage build did not pass",
+  });
   expect(stage?.tone).toBe("failed");
 });
 

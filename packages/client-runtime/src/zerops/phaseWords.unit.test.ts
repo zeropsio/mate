@@ -10,7 +10,7 @@ import {
   workActivityWords,
   workStepWords,
   workWords,
-} from "./phaseWords";
+} from "./phaseWords.ts";
 
 const states = [
   [
@@ -146,7 +146,7 @@ it("ZV+6: The place words distinguish Stage at the live version from first produ
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/phaseWords.ts | waits: (count: number) => (count === 1 ? "waits for you" : `${count} wait for you`), → waits: (count: number) => `${count} wait for you`,
+// witness: packages/client-runtime/src/zerops/phaseWords.ts | total === 1 ? "waits for you" → false ? "waits for you"
 it("ZV+7: Work headings and counts name the reader's asks and the release boundary", () => {
   expect([
     WORK_GROUP_WORDS.waits,

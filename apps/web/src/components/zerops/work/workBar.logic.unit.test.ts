@@ -4,6 +4,7 @@ import { expect, it } from "vite-plus/test";
 
 import { changeBarFixtures, offeredBarFixtures } from "~/design/work/bar.states";
 import { changeWorkBar, workBar, type WorkBarModel } from "./workBar.logic";
+import { formatWorkTime } from "./workTime";
 
 function inline<Action>({ primary, secondary }: WorkBarModel<Action>) {
   return [primary, secondary].flatMap((button) => (button === undefined ? [] : [button]));
@@ -50,12 +51,13 @@ it("WK11: A bar can offer only a menu while keeping its standing visible", () =>
   expect(stage.menu.map(({ id }) => id)).toEqual(["add-stage"]);
 });
 
-// witness: apps/web/src/components/zerops/work/workBar.logic.ts | return { state: workActivityWords("preview"), tone: "busy" }; → return { state: workActivityWords("preview"), tone: "quiet" };
+// witness: apps/web/src/components/zerops/work/workBar.logic.ts | tone: standing.activity?.tone ?? "quiet" → tone: "quiet"
 it("WK12: A running check has one standing and pins Stop to that build for either Accept choice", () => {
   const checking = changeBarFixtures["bar-checking"];
   const bar = changeWorkBar(checking);
   const automatic = changeWorkBar(changeBarFixtures["bar-checking-merge"]);
   expect(bar.tone).toBe("busy");
+  expect(bar.state).toBe("Checking · step 2 of 3 · 1m 20s");
   expect(automatic.state).toBe(bar.state);
   expect(automatic.primary?.intent).toEqual(bar.primary?.intent);
   expect(bar.primary?.intent).toMatchObject({
@@ -70,7 +72,7 @@ it("WK12: A running check has one standing and pins Stop to that build for eithe
   });
 });
 
-// witness: apps/web/src/components/zerops/work/workBar.logic.ts | if (status.kind === "failed") → if (status.kind === "failed" && key !== "failed")
+// witness: apps/web/src/components/zerops/work/ActivityLine.tsx | if (failure !== undefined) return { tone: "failed", words: word, reason: fact.reason }; → if (failure !== undefined) return { tone: "busy", words: word, reason: fact.reason };
 it("WK13: A check failure keeps the offered rule restart and uses the failed tone", () => {
   const bar = changeWorkBar(changeBarFixtures["bar-did-not-pass"]);
   expect(bar).toMatchObject({
@@ -87,7 +89,7 @@ it("WK13: A check failure keeps the offered rule restart and uses the failed ton
   });
 });
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | changePastActor(version.acceptedBy, reader) → changePastActor(undefined, reader)
+// witness: apps/web/src/components/zerops/work/workActivity.logic.ts | changePastActor(accepted?.acceptedBy, reader) → changePastActor(undefined, reader)
 it("WK14: A colleague's accepted work names the acceptor from the version and keeps the reader's Merge", () => {
   for (const [fixture, acceptor] of [
     [changeBarFixtures["bar-accepted"], "you"],
@@ -95,7 +97,7 @@ it("WK14: A colleague's accepted work names the acceptor from the version and ke
   ] as const) {
     const bar = changeWorkBar(fixture);
     expect(bar.state).toContain(acceptor);
-    expect(bar.state).toContain(fixture.reader.clock(fixture.change.acceptedVersion!.acceptedAt));
+    expect(bar.state).toContain(formatWorkTime(fixture.change.acceptedVersion!.acceptedAt));
     expect(bar.primary?.intent).toMatchObject({
       action: {
         press: "merge",
@@ -143,7 +145,7 @@ it("WK16: The reader can take back an existing merge ask directly and still ask 
   expect(bar.menu.map(({ id }) => id)).toEqual(["ask:rhea", "ask:luis", "drop"]);
 });
 
-// witness: apps/web/src/components/zerops/work/workBar.logic.ts | if (key === "merging-claimed" || key === "merging-unknown") → if (key === "merging-unknown")
+// witness: packages/client-runtime/src/zerops/phaseWords.ts | : change?.kind === "merging" → : false
 it("WK17: While a merge is running the bar reports activity and carries no repeat Merge", () => {
   const accepted = changeBarFixtures["bar-accepted"];
   const press = changeWorkBar(accepted).primary?.intent;
@@ -182,11 +184,11 @@ it("WK18: The author can ask their Mate to resolve a conflict directly and a rea
   });
 });
 
-// witness: apps/web/src/components/zerops/work/workBar.logic.ts | reader.clock(change.closedAt) → reader.clock(change.updatedAt)
+// witness: apps/web/src/components/zerops/work/workActivity.logic.ts | workMoment(change.closedAt ?? undefined, " ") → workMoment(change.updatedAt, " ")
 it("WK19: Dropped work displays its closing time and leaves no available press", () => {
   const fixture = changeBarFixtures["bar-dropped"];
   const bar = changeWorkBar(fixture);
-  expect(bar.state).toContain(fixture.reader.clock(fixture.change.closedAt!));
+  expect(bar.state).toContain(formatWorkTime(fixture.change.closedAt!));
   expect(bar.state).toContain(fixture.reader.mateName);
   expect(intents(bar)).toEqual([]);
 });

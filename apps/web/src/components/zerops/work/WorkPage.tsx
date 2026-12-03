@@ -107,7 +107,8 @@ export function WorkPageView({
   const tabs = {
     active: tab,
     phases,
-    notLiveYet: production?.nothingDeployed === true,
+    notLiveYet: appWork.answer?.live === null,
+    reading,
     onSelect: selectTab,
   };
 

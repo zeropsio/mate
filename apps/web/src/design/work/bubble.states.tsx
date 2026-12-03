@@ -4,15 +4,12 @@ import { Text } from "~/components/ui/text";
 import { WorkBubbleView } from "~/components/zerops/work/WorkBubble";
 
 import type { WorkStates } from "../workHarness";
+import { bubbleActivity } from "./activity.fixtures";
 
 type Phases = Parameters<typeof WorkBubbleView>[0]["work"]["phases"];
 
-function phase(
-  count: number,
-  waits = 0,
-  activity: Pick<Phases["draft"], "runs" | "failed"> = {},
-): Phases["draft"] {
-  return { count, waits, ...activity };
+function phase(count: number, waits = 0, activity?: Phases["draft"]["activity"]): Phases["draft"] {
+  return { count, waits, activity };
 }
 
 const absent = phase(0);
@@ -47,16 +44,16 @@ export default {
   "bubble-several": bubble(several),
   "bubble-running": bubble({
     ...several,
-    draft: phase(3, 0, { runs: "Checking" }),
+    draft: phase(3, 0, bubbleActivity.checking),
   }),
   "bubble-failed": bubble({
     ...several,
-    preview: phase(2, 0, { failed: "Did not pass" }),
+    preview: phase(2, 0, bubbleActivity.failed),
   }),
   "bubble-building": bubble({
     draft: phase(1),
     preview: absent,
-    stage: phase(2, 0, { runs: "Building" }),
+    stage: phase(2, 0, bubbleActivity.staging),
     production: live,
   }),
   "bubble-weeks-merged": bubble({ ...empty, draft: phase(2), stage: phase(30) }),
@@ -64,7 +61,7 @@ export default {
     ...empty,
     preview: phase(1),
     stage: phase(2),
-    production: phase(0, 0, { runs: "Going live" }),
+    production: phase(0, 0, bubbleActivity.releasing),
   }),
   "bubble-hundred": bubble(hundred),
   "bubble-short": bubble(hundred, { narrow: true }),

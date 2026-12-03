@@ -18,6 +18,8 @@ import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
+import { ActivityLine, ActivityMark } from "./ActivityLine";
+
 import {
   changeWorkBar,
   workBar,
@@ -97,7 +99,7 @@ export function WorkBar<Action>({
   overflowItems,
   layout,
 }: WorkBarProps<Action>) {
-  const { state, tone, primary, secondary, menu, pending } = model;
+  const { state, tone, activity, primary, secondary, menu, pending } = model;
   const click = ({ intent }: WorkBarButton<Action>) =>
     intent === null
       ? undefined
@@ -122,12 +124,18 @@ export function WorkBar<Action>({
   const atFoot = layout?.actions === "foot";
   const standing = (
     <div className="flex min-w-0 flex-1 items-center gap-1.5">
-      {tone === "busy" && !pressSpins ? (
-        <Spinner aria-hidden="true" className="shrink-0" size="xs" tone="busy" />
-      ) : null}
-      <Text role="status" title={state} truncate variant={tone === "failed" ? "error" : "meta"}>
-        {state}
-      </Text>
+      {activity === undefined ? (
+        <>
+          {tone === "busy" && !pressSpins ? <ActivityMark tone="busy" /> : null}
+          <Text role="status" title={state} truncate variant={tone === "failed" ? "error" : "meta"}>
+            {state}
+          </Text>
+        </>
+      ) : (
+        <span className="min-w-0" role="status">
+          <ActivityLine activity={activity} mark={!pressSpins} />
+        </span>
+      )}
     </div>
   );
   const actions = (

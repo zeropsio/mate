@@ -161,6 +161,8 @@ import {
 import { cn } from "~/lib/utils";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { changeStandingLine, mateLineWords } from "@t3tools/client-runtime/zerops";
+import { ActivityLine } from "./work/ActivityLine";
+import { workActivity } from "./work/ActivityLine";
 import { formatShortTimestamp, formatUpcomingTimestamp } from "~/timestampFormat";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
@@ -4584,7 +4586,9 @@ function MateSecondLine({
           {second.text}
         </span>
       );
-    case "change":
+    case "change": {
+      const evidence = second.standing.activity;
+      const activity = evidence === undefined ? undefined : workActivity(evidence);
       return (
         <span
           className={cn(
@@ -4593,9 +4597,17 @@ function MateSecondLine({
           )}
           data-zerops-surface="sidebar-mate-change"
         >
-          {standingLine ?? mateLineWords(second.standing)}
+          {activity === undefined ? (
+            (standingLine ?? mateLineWords(second.standing))
+          ) : (
+            <span className="flex min-w-0 items-center gap-1">
+              <ActivityLine activity={activity} />
+              <span className="truncate">· {second.standing.title}</span>
+            </span>
+          )}
         </span>
       );
+    }
     case "ask":
       // No words of its own yet: what was asked of it — the dots after it while its words are on
       // their way, until a step is relayed — its draft, or that nothing was.

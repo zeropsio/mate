@@ -275,8 +275,8 @@ next: MN400
 - MN311 — A solo Mate row draws one review mark counting both the application's and its Mate's review requests
 - MN312 — Sites shows a busy Stage tag when another merged change deploys to an already serving Stage
 - MN313 — Sites shows which merged change a Stage did not take, with HQ's reason, while the previous version serves
-- MN314 — The turn result shows the reported Preview build progress with Stop and View when the reader can stop it.
-- MN315 — The turn result shows the failed Preview's reason and offers Review for that change.
+- MN314 — The turn result says Checking and offers View while the Preview is getting ready.
+- MN315 — The turn result says the check did not pass and offers Review for that change.
 - MN316 — A ready Draft stays neutral in the turn result.
 - MN317 — The turn result marks a merged change as complete when navigation has dropped it.
 - MN319 — A delivered repair notice reads failure details only from the build it names.
@@ -293,7 +293,7 @@ next: MN400
 - MN338 — The sheet credits the selected version's recorded acceptor after a hand-over and uses You only for that person; breaks: a version is credited to the current author or an unrecorded acceptor
 - MN339 — A finished task's panel says what its Mate said it did, in the Mate's own closing words; breaks: a task an automated Mate finished leaves everyone on the Board with nothing about what was done
 - MN340 — The Work bubble names a failed deploy of a merged change as Stage did not take it
-- MN341 — A merged change's line in its turn says where it runs now, on Stage or live in Production with the release it went out in, who merged it, and turns red where Stage did not take it; breaks: the conversation needs a line per step again to say the change is live, or who merged it takes a click.
+- MN341 — The result box uses the Work row’s failure and names its Stage or live standing
 - MN342 — A task proposed in a conversation and taken into that conversation's Mate is headed there by its proposal's card alone; a task taken in from anywhere else, or proposed here but taken by another Mate, is not; breaks: a conversation draws a second element for a task its proposal card already stands for, or a proposal card whose task went elsewhere says where that task stands as if it worked here
 - MN343 — A Merged or Live lane that merged nothing this week still shows its latest five, its heading counting them all and the rest behind Show earlier; breaks: the Board draws a lane heading over nothing but a Show 8 earlier
 - MN344 — A crewmate's job written in place on its page replaces only the job's first line, a line break in it read as a space, and keeps what the crewmate is told past that line; breaks: a quick edit of the job wipes its How it works, or a pasted line break moves half the job into it.

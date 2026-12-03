@@ -24,9 +24,6 @@
 import {
   changeLineTone,
   changeLiveRelease,
-  workStateWords,
-  changeMerger,
-  stageBuildStatus,
   changeStandingLine,
   type ChangeHistoryInput,
   type ChangeLiveRelease,
@@ -62,6 +59,8 @@ import {
   type VaultAskRestart,
 } from "../zerops/vault/vaultRequest.logic";
 import type { ReviewTarget } from "../../zerops/review";
+import type { WorkActivity } from "../zerops/work/ActivityLine";
+import { workChangeStanding } from "../zerops/work/workActivity.logic";
 import {
   browserCheckFailure,
   browserCheckPage,
@@ -213,6 +212,7 @@ export interface ResultRow {
     readonly title: string;
     readonly status: ChangeStatus;
     readonly summary?: { readonly phase: string; readonly detail?: string | undefined } | undefined;
+    readonly activity?: WorkActivity | undefined;
     readonly link: ChangeLink;
     readonly history: ChangeHistoryInput;
   };
@@ -549,6 +549,7 @@ export function chatStandingRow(
   groupId: string,
   reader: StandingReader,
   placement?: ChangePlacement,
+  workRow?: AppWorkRow,
 ): (ResultRow & Pick<StandingRow, "phraseKey" | "presses">) | null {
   if (change.repo === RECIPE_REPO) return null;
   const { live, ...facts } = change;
@@ -556,43 +557,12 @@ export function chatStandingRow(
   if (line === undefined) return null;
   const { phraseKey, presses, number, title, words, button, repository, askToMerge } = line;
   const { work } = change;
-  const phase = workStateWords(work?.state);
-  const onStage =
-    work?.state === "merged" && placement !== undefined && "mergedSha" in change
-      ? stageBuildStatus(change, placement)
-      : undefined;
-  const status =
-    work?.state === "live"
-      ? {
-          place: "production" as const,
-          kind: "live" as const,
-          short: phase,
-          sentence: `${title} · ${phase}`,
-        }
-      : work?.state === "merged"
-        ? (onStage ?? { kind: "arrived" as const, short: phase, sentence: `${title} · ${phase}` })
-        : line.status;
-  let summary: NonNullable<ResultRow["change"]>["summary"] = { phase };
-  if (work?.state === "live" || work?.state === "merged") {
-    const merge = change.standing.change;
-    const merger = changeMerger(change, reader);
-    const who =
-      merge?.kind === "merged" && merge.note === "by rule"
-        ? "automatically"
-        : merger === undefined
-          ? undefined
-          : `by ${merger}`;
-    const when = change.mergedAt == null ? undefined : reader.clock(change.mergedAt);
-    const landed = [who, when].filter(Boolean).join(" ");
-    const delivery = work.state === "live" ? work.stands?.liveIn : onStage?.short;
-    const detail = [delivery, landed].filter(Boolean).join(" · ");
-    summary = { phase, detail: detail || undefined };
-  } else if (status.kind === "building" || status.kind === "waiting") {
-    summary = { phase: workStateWords(work?.state, ["preview"]) };
-  } else {
-    summary = { phase, detail: status.short };
-  }
-  const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button);
+  const { status } = line;
+  const standing = workChangeStanding(change, reader, workRow);
+  const label =
+    standing.activity?.tone === "busy" || status.press === "Stop"
+      ? "View"
+      : (askToMerge?.label ?? button);
   const review = status.press === "Review";
   // Ended, a change keeps its box: its line says where it went; nothing is left to press.
   const ended = standingEnded(line);
@@ -603,17 +573,17 @@ export function chatStandingRow(
     group: line.tone === "asks" ? "waiting" : "running",
     mark: "change",
     tone:
-      phraseKey === "preview-not-yet" && line.tone === "asks"
+      standing.activity?.tone ??
+      (phraseKey === "preview-not-yet" && line.tone === "asks"
         ? "asks"
-        : onStage?.kind === "failed"
-          ? "failed"
-          : CHANGE_RESULT_TONES[changeLineTone(line)],
+        : CHANGE_RESULT_TONES[changeLineTone(line)]),
     title: `${title} #${number}`,
     change: {
       numberLabel: `#${number}`,
       title,
       status,
-      ...(summary === undefined ? {} : { summary }),
+      summary: { phase: standing.words },
+      activity: standing.activity,
       link: { appId: groupId, repo: repository, number },
       history: { change, reader, placement, work, live },
     },
@@ -656,7 +626,8 @@ function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
         : detail?.task == null && standingEnded(standingRow(detail))
           ? detail
           : undefined;
-    const work = changes.workRows?.get(changeWorkKey(own.repository, own.number)) ?? change?.work;
+    const workRow = changes.workRows?.get(changeWorkKey(own.repository, own.number));
+    const work = workRow ?? change?.work;
     const live = changeLiveRelease(work, changes.releasesEnded ?? []);
     const row =
       change === undefined
@@ -666,6 +637,7 @@ function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
             changes.groupId,
             changes.reader,
             changes.placement,
+            workRow,
           );
     return row === null ? [] : [row];
   });

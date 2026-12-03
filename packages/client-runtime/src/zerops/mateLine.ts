@@ -1,4 +1,9 @@
-import { CHECKING_WORD, WORK_STATE_WORDS, workStateWords } from "./phaseWords.ts";
+import {
+  WORK_STATE_WORDS,
+  workActivityWords,
+  workStandingActivity,
+  workWords,
+} from "./phaseWords.ts";
 import { displayChangeTitle, type FlowPullRequest } from "./projectFlow.ts";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { workReference, type HqWorkAsk } from "@t3tools/shared/hqWork";
@@ -56,7 +61,11 @@ export type MateLineStanding = (
   | Waiting
   | { readonly key: (typeof urgency)[number][0] | (typeof failureUrgency)[number][0] | "work" }
 ) &
-  Named & { readonly asks: boolean; readonly state?: string };
+  Named & {
+    readonly asks: boolean;
+    readonly state?: string;
+    readonly activity?: ReturnType<typeof workStandingActivity>;
+  };
 
 function waitingFor(item: MateStanding): Waiting | undefined {
   const change = item.standing?.change;
@@ -73,12 +82,14 @@ function lineOf(item: MateStanding, state: string | undefined, asks: boolean): M
     return { key: "work", ...named(item), state, asks };
   const failure = failureUrgency.find(([, matches]) => matches(item))?.[0];
   const mark = urgency.find(([, matches]) => matches(item))?.[0];
+  const activity = workStandingActivity(item.standing);
   return {
     ...(failure !== undefined || mark !== undefined
       ? { key: failure ?? mark! }
       : (waitingFor(item) ?? { key: "work" })),
     ...named(item),
     ...(state === undefined ? {} : { state }),
+    ...(activity.busy.length > 0 || activity.failed.length > 0 ? { activity } : {}),
     asks,
   };
 }
@@ -132,30 +143,29 @@ export function mateDot(line: MateLineStanding | undefined, unseen: boolean) {
 function standingFact(standing: MateLineStanding, person?: string): string | undefined {
   switch (standing.key) {
     case "work":
-      return workStateWords(standing.state);
+      return workWords({ state: standing.state }).menu || undefined;
     case "failed":
-      return "Did not pass on the Preview";
-    case "rule-stopped":
-      return "Automatic accept stopped";
-    case "not-merged":
-      return "Was not merged";
     case "rebuild-failed":
-      return "Did not pass on the current main";
+      return workActivityWords("preview", true);
+    case "rule-stopped":
+      return workActivityWords("rule-stopped", true);
+    case "not-merged":
+      return workActivityWords("merge", true);
     case "ready":
-      return standing.asks ? undefined : "Ready";
+      return workWords({ state: standing.state, ask: "accept" }).menu;
     case "mergeable":
       return standing.asks ? undefined : WORK_STATE_WORDS.checked;
     case "conflict":
-      return "Conflicts with main";
+      return workActivityWords("conflict", true);
     case "blocked":
       return "Draft blocked";
     case "newer-work":
       return "Has newer work";
     case "accepting":
     case "rebuilding":
-      return CHECKING_WORD;
+      return workActivityWords("preview");
     case "merging":
-      return "Merging";
+      return workActivityWords("merging");
     case "waits-for-person":
       return `Waits for ${person ?? "a merger"}`;
     case "waits-for-merge":

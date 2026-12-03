@@ -1,3 +1,5 @@
+import type { HqChangeStanding } from "@t3tools/shared/hqChanges";
+
 export const CHECKING_WORD = "Checking";
 
 export const PHASE_WORDS = {
@@ -53,7 +55,8 @@ export const WORK_PLACE_WORDS = {
 } as const;
 
 export const WORK_COUNT_WORDS = {
-  waits: (count: number) => (count === 1 ? "waits for you" : `${count} wait for you`),
+  waits: (count: number, total = count) =>
+    total === 1 ? "waits for you" : `${count} ${count === 1 ? "waits" : "wait"} for you`,
   outside: (count: number) => `The release also carries ${count} from other Mates`,
   menu: (count: number, word: string) => `${count} ${word.toLowerCase()}`,
 } as const;
@@ -66,6 +69,7 @@ export const WORK_BATCH_WORDS = {
 export const WORK_PRESS_WORDS = {
   stop: "Stop",
   check: "Let it try again",
+  board: "Board",
   fix: (mate: string) => `Ask ${mate} to fix it`,
   seeWhy: "See why",
   stage: "Add stage",
@@ -113,6 +117,7 @@ export function workWords({
       if (actor !== undefined) return sentence(`asked ${actor} to merge`, PHASE_WORDS.preview);
       break;
     case "merge-main":
+    case "conflict":
       return sentence("conflicts with main");
     case "merge-after-check":
       return {
@@ -135,7 +140,11 @@ export function workWords({
       return { bar: WORK_GROUP_WORDS.making, menu: WORK_GROUP_WORDS.making };
     case "checked":
       return actor === undefined
-        ? sentence("checked")
+        ? {
+            row: "checked",
+            bar: at ? `Accepted ${at}` : PHASE_WORDS.preview,
+            menu: PHASE_WORDS.preview,
+          }
         : {
             row: `accepted by ${actor}`,
             bar: `Accepted by ${actor}${at ? ` ${at}` : ""}`,
@@ -181,6 +190,10 @@ export function workActivityWords(code: string | undefined, failed = false, tag?
         return "Check did not pass";
       case "draft":
         return "Draft could not be prepared";
+      case "rule-stopped":
+        return "Automatic accept stopped";
+      case "conflict":
+        return workWords({ state: "checked", ask: "conflict" }).bar;
       case "merge":
         return "Merge was refused";
       case "stage":
@@ -206,4 +219,30 @@ export function workActivityWords(code: string | undefined, failed = false, tag?
     }
   }
   return WORK_STATE_WORDS.unknown;
+}
+
+/** The activity codes a named HQ change standing can say when the Work row is unavailable. */
+export function workStandingActivity(standing: HqChangeStanding | undefined): {
+  readonly busy: ReadonlyArray<string>;
+  readonly failed: ReadonlyArray<string>;
+} {
+  const draft = standing?.draft;
+  const change = standing?.change;
+  const failed =
+    draft?.kind === "failed" || change?.kind === "rebuild-failed"
+      ? ["preview"]
+      : draft?.kind === "rule-stopped"
+        ? ["rule-stopped"]
+        : change?.kind === "not-merged"
+          ? ["merge"]
+          : change?.kind === "conflict"
+            ? ["conflict"]
+            : [];
+  const busy =
+    (draft?.kind === "accepting" && draft.reason === "building") || change?.kind === "rebuilding"
+      ? ["preview"]
+      : change?.kind === "merging"
+        ? ["merging"]
+        : [];
+  return { busy, failed };
 }

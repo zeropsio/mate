@@ -223,7 +223,7 @@ import { PictureAskContext, usePictureAsks } from "./ask/PictureAsk";
 import { ScheduleAskContext, useScheduleAsksSetAside } from "./ask/ScheduleAsk";
 import { useExpressGate } from "./express/useExpressGate";
 import { useThreadOnScreen } from "../zerops/threadOnScreen";
-import { useZeropsNextStepStrip } from "./zerops/ZeropsNextStepBanner";
+import { useZeropsStartStrip } from "./zerops/ZeropsNextStepBanner";
 import { startAskPlaces, startAskPlacesKey } from "./ask/startAsk.logic";
 import { useZeropsMateStanding } from "~/zerops/useZeropsMateNextStep";
 import { formatShortTimestamp } from "~/timestampFormat";
@@ -4369,14 +4369,14 @@ function ConversationView(props: ChatViewProps) {
         : [{ lease, handed: changesLeftIn(zeropsThreadModel.entries, lease.acquiredAt) }],
     );
   }, [admissionOwner?.isViewer, mateLeases, watching, zeropsThreadModel.entries]);
-  const nextStepStrip = useZeropsNextStepStrip(activeThreadRef, mateStanding, {
+  const startStrip = useZeropsStartStrip(activeThreadRef, mateStanding, {
     pendingAsk: activeThreadShell?.pendingAsk,
     ask: activeStart,
     mayAnswer: startUnavailable === undefined,
     leases: startLeases,
     clock: (iso) => formatShortTimestamp(iso, timestampFormat),
   });
-  const composerTop = threadDetailLoading && !pendingStart ? null : nextStepStrip;
+  const composerTop = threadDetailLoading && !pendingStart ? null : startStrip;
   // Typing here while the Mate works in another of its chats, Send's hover says so
   // (`ConversationStrip.tsx`). A crewmate works on its own copy of the code, so another chat's
   // work is no warning there.

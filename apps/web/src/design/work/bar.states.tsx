@@ -14,8 +14,8 @@ import type {
 } from "~/components/zerops/work/workBar.logic";
 
 import type { WorkStates } from "../workHarness";
+import { checking } from "./activity.fixtures";
 
-const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 const names = new Map([
   ["dana", "Dana"],
   ["theo", "Theo"],
@@ -26,7 +26,6 @@ const reader = {
   mateName: "Anya",
   userId: "dana",
   person: (id: string) => names.get(id),
-  clock: (at: string) => clock.format(new Date(at)),
 };
 const [draft, checked] = overviewStandingLiterals.author;
 const revision = { head: "d".repeat(40), text: "described", state: "ready" } as const;
@@ -93,12 +92,14 @@ export const changeBarFixtures = {
   "bar-ready": changeBar(ready),
   "bar-merge-first": changeBar({ ...ready, ...standingLiterals.readyMergeFirst }),
   "bar-pending": changeBar(ready, receipt(acceptPress, { stage: "submitting" })),
-  "bar-checking": changeBar({ ...ready, ...standingLiterals.acceptingBuilding, previewBuild }),
-  "bar-checking-merge": changeBar({
-    ...ready,
-    ...standingLiterals.acceptingThenMerges,
-    previewBuild,
-  }),
+  "bar-checking": {
+    ...changeBar({ ...ready, ...standingLiterals.acceptingBuilding, previewBuild }),
+    activity: checking,
+  },
+  "bar-checking-merge": {
+    ...changeBar({ ...ready, ...standingLiterals.acceptingThenMerges, previewBuild }),
+    activity: checking,
+  },
   "bar-did-not-pass": changeBar({
     ...ready,
     ...standingLiterals.failed,

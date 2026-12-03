@@ -1,11 +1,5 @@
 import type { AppWorkRow } from "@t3tools/client-runtime/data";
-import {
-  buildWords,
-  changeStatus,
-  PHASE_WORDS,
-  type AppAddress,
-  type StandingReader,
-} from "@t3tools/client-runtime/zerops";
+import { PHASE_WORDS, type AppAddress, type StandingReader } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
@@ -14,7 +8,6 @@ import { useRouter } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { useEffect } from "react";
 
-import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
@@ -68,7 +61,6 @@ import { workTab } from "~/zerops/workPhase";
 import { useAppBoard } from "../projectAutomation/ProjectAutomation";
 import { boardRows } from "../projectAutomation/TaskPanel";
 import type { ChangeWorkBarInput, ChangeWrite, WorkBarIntent } from "./workBar.logic";
-import { formatWorkTime } from "./workTime";
 
 type Mate = ReturnType<BoardChangeMateOf>;
 type Press = ReturnType<typeof useChangeReviewPress>;
@@ -167,6 +159,7 @@ export function WorkDetail({
         change={{ ...published, ...(workVerdict === undefined ? {} : { work: workVerdict }) }}
         mate={mateOf(published.mateProjectId)}
         line={line}
+        row={row}
       />
     );
   }
@@ -217,6 +210,7 @@ export function WorkDetail({
       onLook={onLook}
       task={task}
       line={line}
+      row={row}
     />
   );
 }
@@ -226,6 +220,7 @@ function PendingWorkDetail({
   change,
   mate,
   line,
+  row,
   groupId,
   tab,
   onBack,
@@ -233,6 +228,7 @@ function PendingWorkDetail({
   readonly change: HqChange;
   readonly mate: Mate;
   readonly line: WorkRowLineModel;
+  readonly row?: AppWorkRow | undefined;
 }) {
   const session = useZeropsSessionOptional();
   const nameOf = useHqPersonNames(session?.activeOrganization?.id);
@@ -257,11 +253,12 @@ function PendingWorkDetail({
         change={change}
         onPress={() => {}}
         placement={placement}
+        row={row}
+        activity={line.activity}
         reader={{
           mateName: mate?.name ?? "the Mate",
           userId: session?.user?.id,
           person: nameOf,
-          clock: formatWorkTime,
         }}
       />
     </div>
@@ -274,6 +271,7 @@ function AdmittedWorkDetail({
   operation,
   task,
   line,
+  row,
   groupId,
   tab,
   onBack,
@@ -286,6 +284,7 @@ function AdmittedWorkDetail({
     readonly operation: Press;
     readonly task: BoardRow | null;
     readonly line: WorkRowLineModel;
+    readonly row?: AppWorkRow | undefined;
   }) {
   const { change } = detail;
   const { mateProjectId } = change;
@@ -367,6 +366,7 @@ function AdmittedWorkDetail({
       onBack={onBack}
       operation={operation}
       line={line}
+      row={row}
       placement={placement}
       preview={{
         location: {
@@ -503,6 +503,7 @@ interface WorkDetailViewProps {
   readonly liveAddress?: AppAddress | undefined;
   readonly mate: Mate;
   readonly line: WorkRowLineModel;
+  readonly row?: AppWorkRow | undefined;
   readonly preview: {
     readonly location: PreviewLocation;
     readonly read: AppAddressesRead;
@@ -532,6 +533,7 @@ export function WorkDetailView({
   placement,
   mate,
   line,
+  row,
   preview,
   task,
   links,
@@ -547,20 +549,6 @@ export function WorkDetailView({
         : { kind: "running", target: liveAddress }
       : workPreviewCopy(addresses, preview.read, change, look, preview.version);
   const { mateName } = reader;
-  const standingReader = { ...reader, clock: formatWorkTime };
-  const status = changeStatus(change, standingReader, placement);
-  const failure =
-    status.build?.kind === "failed" && status.place === "preview"
-      ? {
-          title: status.failureLabel ?? "Did not pass",
-          reason: buildWords({
-            place: "preview",
-            origin: change.previewBuild?.origin === "rebuild" ? "rebuild" : "accept",
-            title: look.title,
-            state: status.build,
-          }).detail,
-        }
-      : undefined;
   function press(intent: WorkBarIntent<ChangeWrite>) {
     if (intent.kind === "retry") {
       void operation.retry?.();
@@ -581,12 +569,6 @@ export function WorkDetailView({
           title={look.title}
         />
       </div>
-      {failure === undefined ? null : (
-        <Alert role="status" surface="tint" variant="error">
-          <AlertTitle>{failure.title}</AlertTitle>
-          {failure.reason === "" ? null : <AlertDescription>{failure.reason}</AlertDescription>}
-        </Alert>
-      )}
       <PreviewFrame
         fullPage={preview.location}
         onOpen={preview.onOpen}
@@ -662,7 +644,9 @@ export function WorkDetailView({
         change={change}
         onPress={press}
         placement={placement}
-        reader={standingReader}
+        reader={reader}
+        row={row}
+        activity={line.activity}
         request={operation.request}
       />
     </div>

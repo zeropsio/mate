@@ -1,14 +1,10 @@
 import { OperationStopped } from "@t3tools/client-runtime/data";
-import {
-  WORK_BATCH_WORDS,
-  WORK_PRESS_WORDS,
-  workStepWords,
-  ZeropsApiError,
-} from "@t3tools/client-runtime/zerops";
+import { WORK_BATCH_WORDS, WORK_PRESS_WORDS, ZeropsApiError } from "@t3tools/client-runtime/zerops";
 
 import { HQ_UNFOLLOWED } from "~/zerops/accountOperations";
 import { reviewQueueOrder } from "~/zerops/reviewQueue.logic";
 
+import { workActivity } from "./ActivityLine";
 import type { WorkRow } from "./work.logic";
 import type { ChangeWrite, WorkBarInput } from "./workBar.logic";
 
@@ -136,13 +132,26 @@ export function workBatchBar(
             ],
           };
     case "running":
-    case "stopping":
+    case "stopping": {
+      const activity = workActivity({
+        busy: [
+          {
+            kind: action === "accept" ? "preview" : "merging",
+            step: state.position,
+            of: state.total,
+            batch: true,
+          },
+        ],
+        failed: [],
+      });
       return {
-        state: `${action === "accept" ? "Accepting" : "Merging"} · ${workStepWords(state.position, state.total, true)}`,
+        state: activity?.words ?? "",
         tone: "busy",
+        activity,
         blocked: state.kind === "stopping",
         presses: [{ id: "stop", action: "stop", label: WORK_PRESS_WORDS.stop }],
       };
+    }
     case "done": {
       const succeeded = state.results.filter(({ outcome }) => outcome.kind === "succeeded").length;
       const conflicts = state.results.filter(({ outcome }) => outcome.kind === "conflict");

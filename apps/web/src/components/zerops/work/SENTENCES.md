@@ -63,3 +63,4 @@ next: WK69
 - WK+6 — A Mate's phases, queue, and asks contain only work its own crew holds
 - WK+7 — Every reader ask comes first, busy works have their own head, and mine does not change it
 - WK+8 — A batch press needs two offered rows
+- WK+9 — A Work activity uses only reported progress and a failure supersedes it

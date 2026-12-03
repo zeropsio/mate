@@ -34,23 +34,14 @@ it("MN307: The result names your setting from matching detail and keeps navigati
   });
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts | const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button); → const label = status.press === "Stop" ? "Review" : (askToMerge?.label ?? button);
-it("MN314: The turn result shows the reported Preview build progress with Stop and View when the reader can stop it.", () => {
+// witness: apps/web/src/components/chat/runResult.logic.ts | activity: standing.activity, → activity: undefined,
+it("MN314: The turn result says Checking and offers View while the Preview is getting ready.", () => {
   const { facts, outcome } = previewBuildingReport;
   const change = facts.changes.rows[0]!;
-  const build = change.previewBuild;
-  assert(build !== undefined);
   expect(resultRows(outcome)).toEqual([]);
   expect(resultRows(outcome, facts)).toMatchObject([
     {
-      change: {
-        status: {
-          place: "preview",
-          kind: "building",
-          build: { progress: { number: 1, total: 3 } },
-          stop: { buildId: build.id },
-        },
-      },
+      change: { activity: { words: "Checking", tone: "busy" } },
       action: {
         kind: "review",
         label: "View",
@@ -66,16 +57,12 @@ it("MN314: The turn result shows the reported Preview build progress with Stop a
 });
 
 // witness: apps/web/src/components/chat/runResult.logic.ts | label: review && askToMerge === undefined ? "Review" : (label ?? "Review"), → label: review && askToMerge === undefined ? "View" : (label ?? "Review"),
-it("MN315: The turn result shows the failed Preview's reason and offers Review for that change.", () => {
+it("MN315: The turn result says the check did not pass and offers Review for that change.", () => {
   const { facts, outcome } = previewFailedReport;
   const change = facts.changes.rows[0]!;
-  const reason = change.previewBuild?.parts?.[0]?.reason;
-  assert(reason !== undefined);
   expect(resultRows(outcome, facts)).toMatchObject([
     {
-      change: {
-        status: { place: "preview", kind: "failed", short: expect.stringContaining(reason) },
-      },
+      change: { activity: { words: "Check did not pass", tone: "failed" } },
       action: {
         kind: "review",
         label: "Review",

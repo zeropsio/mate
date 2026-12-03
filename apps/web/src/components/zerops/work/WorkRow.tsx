@@ -1,29 +1,30 @@
-import { Dot } from "~/components/ui/dot";
 import { Row } from "~/components/ui/row";
-import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 
 import { MateFace } from "../primitives";
+import { ActivityLine } from "./ActivityLine";
 import type { WorkRowLineModel } from "./work.logic";
 
-export function WorkRowLine({ owner, words, time, tone }: WorkRowLineModel) {
+export function WorkRowLine({ owner, words, time, activity }: WorkRowLineModel) {
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       {owner === undefined ? null : <span className="truncate">{owner}</span>}
-      {words === undefined ? null : (
+      {words === undefined && activity === undefined ? null : (
         <>
           {owner === undefined ? null : <span aria-hidden="true">·</span>}
-          {tone === "busy" ? <Spinner aria-hidden="true" size="xs" tone="busy" /> : null}
-          {tone === "failed" ? <Dot tone="danger" /> : null}
-          <Text truncate variant={tone === "failed" ? "error" : "meta"}>
-            {words}
-          </Text>
+          {activity === undefined ? (
+            <Text truncate variant="meta">
+              {words}
+            </Text>
+          ) : (
+            <ActivityLine activity={activity} />
+          )}
         </>
       )}
       {time === undefined ? null : (
         <span className="shrink-0">
-          {owner === undefined && words === undefined ? "" : "· "}
+          {owner === undefined && words === undefined && activity === undefined ? "" : "· "}
           {time}
         </span>
       )}

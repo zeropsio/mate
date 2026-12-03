@@ -2,13 +2,13 @@ import { appWorkRows, type AppWorkRead, type AppWorkRow } from "@t3tools/client-
 import {
   WORK_GROUP_WORDS,
   reviewAddresses,
-  workActivityWords,
   workWords,
   type AppAddress,
   type RunVersionOffer,
 } from "@t3tools/client-runtime/zerops";
 
 import type { WorkSelection, WorkTab } from "~/rightPanelStore";
+import { workActivity, type WorkActivity } from "./ActivityLine";
 import { shortAge } from "./workTime";
 
 export type WorkRow = AppWorkRow;
@@ -17,34 +17,31 @@ export interface WorkRowLineModel {
   readonly owner?: string | undefined;
   readonly words?: string | undefined;
   readonly time?: string | undefined;
-  readonly tone?: "busy" | "failed" | undefined;
+  readonly activity?: WorkActivity | undefined;
 }
 
 /** Use the row's attribution and age even while its detail is still loading. */
 export function workRowLine(row: AppWorkRow, nowMs?: number): WorkRowLineModel {
-  const { holder, holderName, holderOwner, holderIsMine, state, ask, busy, failed } = row;
+  const { holder, holderName, holderOwner, holderIsMine, state, ask } = row;
   let owner = holder === null ? undefined : holderName;
   if (owner !== undefined && holder?.kind === "mate") {
     if (holderIsMine === true) owner = `your ${owner}`;
     else if (holderOwner !== undefined) owner = `${holderOwner}’s ${owner}`;
   }
-  const failure = failed[0];
-  const activity = busy[0];
-  if (failure !== undefined)
-    return { owner, words: workActivityWords(failure, true), tone: "failed" };
-  if (activity !== undefined) return { owner, words: workActivityWords(activity), tone: "busy" };
+  const activity = workActivity(row, nowMs);
+  if (activity?.elapsed !== undefined) return { owner, activity };
   const at = row.updatedAt ?? row.acceptedAt ?? ask?.since;
   return {
     owner,
-    words: workWords({ state, ask: ask?.kind }).row,
+    activity,
+    words: activity === undefined ? workWords({ state, ask: ask?.kind }).row : undefined,
     time: at === undefined ? undefined : shortAge(at, nowMs),
   };
 }
 export interface WorkPhase<Row = WorkRow> {
   readonly count: number;
   readonly waits: number;
-  readonly runs?: string;
-  readonly failed?: string;
+  readonly activity?: WorkActivity | undefined;
   readonly items: ReadonlyArray<Row>;
 }
 
@@ -66,13 +63,12 @@ export function workView(work: AppWorkRead, mateProjectId?: string) {
   const show = (keys: ReadonlyArray<string> | null | undefined) =>
     appWorkRows(work, keys).filter(belongs);
   const phase = (rows: ReadonlyArray<WorkRow>): WorkPhase => {
-    const running = rows.find((row) => row.busy.length > 0);
-    const failed = rows.find((row) => row.failed.length > 0);
+    const report =
+      rows.find((row) => row.failed.length > 0) ?? rows.find((row) => row.busy.length > 0);
     return {
       count: rows.length,
       waits: rows.filter((row) => row.ask !== null).length,
-      ...(running === undefined ? {} : { runs: workActivityWords(running.busy[0]) }),
-      ...(failed === undefined ? {} : { failed: workActivityWords(failed.failed[0], true) }),
+      activity: report === undefined ? undefined : workActivity(report),
       items: rows,
     };
   };

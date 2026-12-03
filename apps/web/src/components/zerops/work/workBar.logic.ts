@@ -1,28 +1,25 @@
-import type { OperationProgress } from "@t3tools/client-runtime/data";
+import type { AppWorkRow, OperationProgress } from "@t3tools/client-runtime/data";
 import {
-  changeAcceptedWords,
-  changePastActor,
   changeReviewReceipt,
-  changeStatus,
-  stageBuildStatus,
-  workStateWords,
-  workActivityWords,
   type ApplicationLadder,
   type ChangePlacement,
   type ReviewAction,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
-import { changeReviewLook, type ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
-import { notMergedReasonWords } from "@t3tools/client-runtime/zerops/standingTable";
+import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
 import { changeReviewWriteOffers } from "~/zerops/changeReviewOffers";
+
+import { workActivity, type WorkActivity } from "./ActivityLine";
+import { workChangeStanding } from "./workActivity.logic";
 
 type WorkBarTone = "quiet" | "busy" | "failed";
 
 interface WorkBarStanding {
   readonly state: string;
   readonly tone: WorkBarTone;
+  readonly activity?: WorkActivity | undefined;
 }
 
 export interface WorkBarPress<Action> {
@@ -72,6 +69,7 @@ const UNCONFIRMED = "HQ did not confirm the request.";
 export function workBar<Action>({
   state,
   tone,
+  activity,
   presses,
   request,
   blocked: blockedByRead = false,
@@ -110,7 +108,7 @@ export function workBar<Action>({
     case "unanswered":
       return { ...offers, state: receipt.reason ?? UNCONFIRMED, tone: "quiet" };
     default:
-      return { ...offers, state, tone };
+      return { ...offers, state, tone, activity };
   }
 }
 
@@ -118,7 +116,9 @@ export type ChangeWrite = Extract<ReviewAction, { readonly write: unknown }>;
 
 export interface ChangeWorkBarInput {
   readonly change: HqChange;
-  readonly reader: StandingReader;
+  readonly reader: Parameters<typeof workChangeStanding>[1] | StandingReader;
+  readonly row?: AppWorkRow | undefined;
+  readonly activity?: WorkActivity | undefined;
   readonly selectedVersion?: number | undefined;
   readonly placement?:
     | (ChangePlacement & { readonly ladder?: ApplicationLadder | undefined })
@@ -133,61 +133,9 @@ function pressId(action: ChangeWrite): string {
   return action.write.kind === "ask-version-merge" ? `ask:${action.write.userId}` : action.press;
 }
 
-function changeBarStanding(
-  { change, reader, placement }: ChangeWorkBarInput,
-  { row, version }: ChangeReviewLook,
-): WorkBarStanding {
-  const work = change.work;
-  if (work?.state === "live") {
-    const tag = work.stands?.liveIn;
-    return { state: tag == null ? "Live" : `Live in ${tag}`, tone: "quiet" };
-  }
-  if (work?.state === "merged") {
-    const stage = placement === undefined ? undefined : stageBuildStatus(change, placement);
-    if (stage?.kind === "failed") return { state: `Merged · ${stage.short}`, tone: "failed" };
-    if (stage?.kind === "building" || stage?.kind === "waiting")
-      return { state: `Merged · ${stage.short}`, tone: "busy" };
-    if (work.stands?.release === "pending") return { state: "Merged · pending", tone: "quiet" };
-    return { state: work.stands?.stage === true ? "Merged · on Stage" : "Merged", tone: "quiet" };
-  }
-
-  const key = row?.phraseKey;
-  if (key === "merging-claimed" || key === "merging-unknown")
-    return { state: "Merging", tone: "busy" };
-  const refused = key == null ? undefined : notMergedReasonWords(key);
-  if (refused !== undefined) return { state: refused, tone: "failed" };
-
-  if (key === "mergeable") {
-    if (change.asked !== undefined) {
-      const name = changePastActor(change.asked.userId, reader) ?? "a merger";
-      return { state: `Asked ${name} to merge`, tone: "quiet" };
-    }
-    if (version !== undefined) {
-      return {
-        state: `${workStateWords(work?.state)} · ${changeAcceptedWords(version, reader)}`,
-        tone: "quiet",
-      };
-    }
-  }
-  if (key === "dropped-in-mate") {
-    const who = change.closedByMate === true ? ` by ${reader.mateName}` : "";
-    const when = change.closedAt === null ? "" : ` ${reader.clock(change.closedAt)}`;
-    return { state: `Dropped${who}${when} · its code is kept`, tone: "quiet" };
-  }
-
-  const status = changeStatus(change, reader, placement);
-  if (status.kind === "failed")
-    return { state: status.failureLabel ?? status.short, tone: "failed" };
-  if (status.kind === "building" || status.kind === "waiting") {
-    return { state: workActivityWords("preview"), tone: "busy" };
-  }
-
-  return { state: workStateWords(work?.state), tone: "quiet" };
-}
-
 /** The current change read supplies what the reader may press and how each write is pinned. */
 export function changeWorkBar(input: ChangeWorkBarInput) {
-  const { change, reader, selectedVersion, placement, request, blocked } = input;
+  const { change, reader, row, activity, selectedVersion, placement, request, blocked } = input;
   const look = changeReviewLook(change, selectedVersion);
   const { writes } = changeReviewWriteOffers(change, look, {
     ladder: placement?.ladder,
@@ -197,8 +145,11 @@ export function changeWorkBar(input: ChangeWorkBarInput) {
   const inlineAsk = writes.some(({ press }) => press === "take-back")
     ? undefined
     : writes.find(({ press }) => press === "ask");
+  const standing = workChangeStanding(change, reader, row, activity);
   const bar = workBar({
-    ...changeBarStanding(input, look),
+    state: standing.words,
+    tone: standing.activity?.tone ?? "quiet",
+    activity: standing.activity,
     presses: writes.map((action) => ({
       ...action,
       id: pressId(action),
@@ -213,5 +164,7 @@ export function changeWorkBar(input: ChangeWorkBarInput) {
     request: request === undefined ? undefined : { ...request, pressId: pressId(request.action) },
     blocked,
   });
-  return bar.pending === "merge" ? { ...bar, state: "Merging", tone: "busy" as const } : bar;
+  if (bar.pending !== "merge") return bar;
+  const pendingMerge = workActivity({ busy: ["merging"], failed: [] })!;
+  return { ...bar, state: pendingMerge.words, tone: pendingMerge.tone, activity: pendingMerge };
 }

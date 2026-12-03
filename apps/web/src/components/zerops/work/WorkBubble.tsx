@@ -1,5 +1,4 @@
-import { PHASE_WORDS } from "@t3tools/client-runtime/zerops";
-import { LoaderCircleIcon } from "lucide-react";
+import { PHASE_WORDS, WORK_COUNT_WORDS } from "@t3tools/client-runtime/zerops";
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 
 import { Badge } from "~/components/ui/badge";
@@ -11,12 +10,15 @@ import { Toolbar } from "~/components/ui/toolbar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import type { WorkSelection, WorkTab } from "~/rightPanelStore";
 
+import { ChangeGlyph } from "../board/ChangeGlyph";
+import { ActivityLine, ActivityMark } from "./ActivityLine";
 import { PLACE_COLOR, showsWorkPhaseCount } from "./phaseLook";
 import { useAppWork } from "~/zerops/useAppWork";
 import { workForTabPress, workView, type WorkPhase } from "./work.logic";
 
 type BubbleWork = {
   readonly phases: Readonly<Record<WorkTab, Omit<WorkPhase, "items">>>;
+  readonly reading?: boolean;
 };
 
 const tabs = Object.keys(PHASE_WORDS) as WorkTab[];
@@ -38,7 +40,8 @@ export function WorkBubble({
   readonly mateProjectId: string | undefined;
   readonly onOpen: (tab: WorkTab, work?: WorkSelection) => void;
 }) {
-  const work = workView(useAppWork(groupId), mateProjectId);
+  const read = useAppWork(groupId);
+  const work = { ...workView(read, mateProjectId), reading: read.answer === undefined };
   return (
     <WorkBubbleView
       app={app}
@@ -96,53 +99,35 @@ function BubbleStrip({
   return (
     <Toolbar aria-label={title} role="group">
       {tabs.map((tab, index) => {
-        const { count, waits, runs, failed } = work.phases[tab];
-        const checking = tab === "preview" && runs === "Checking" && failed === undefined;
-        const phase = checking ? "Checking" : PHASE_WORDS[tab];
-        const showCount = showsWorkPhaseCount(tab) && count > 0;
-        const empty = count === 0 && runs === undefined && failed === undefined;
-        const waitLine =
-          waits === 0
-            ? undefined
-            : count === 1
-              ? "waits for you"
-              : `${waits} ${waits === 1 ? "waits" : "wait"} for you`;
-        const status = checking ? undefined : (runs ?? failed);
-        const summary = [showCount ? `${phase} ${count}` : phase, waitLine, status]
+        const { count, waits, activity } = work.phases[tab];
+        const phase = PHASE_WORDS[tab];
+        const showCount = !work.reading && showsWorkPhaseCount(tab) && count > 0;
+        const empty = count === 0 && activity === undefined;
+        const waitLine = waits === 0 ? undefined : WORK_COUNT_WORDS.waits(waits, count);
+        const summary = [showCount ? `${phase} ${count}` : phase, waitLine]
           .filter(Boolean)
           .join(" · ");
         const press = (
           <Button
-            aria-label={summary}
+            aria-label={activity === undefined ? summary : `${summary} · ${activity.words}`}
             onClick={onOpen === undefined ? undefined : () => onOpen(tab)}
             render={onOpen === undefined ? <span /> : undefined}
             size="xs"
             variant="ghost"
           >
-            {failed !== undefined ? (
-              <Dot tone="danger" />
-            ) : runs !== undefined ? (
-              <LoaderCircleIcon aria-hidden="true" style={{ color: PLACE_COLOR[tab] }} />
+            {work.reading ? null : activity !== undefined ? (
+              <ActivityMark tone={activity.tone} />
             ) : empty ? (
               <Dot hollow />
             ) : (
               <Dot style={{ color: PLACE_COLOR[tab] }} tone="current" />
             )}
-            {!compact && (empty ? <Text variant="remark">{phase}</Text> : phase)}
+            {(!compact || work.reading) &&
+              (empty && !work.reading ? <Text variant="remark">{phase}</Text> : phase)}
             {showCount ? <Badge count>{count}</Badge> : null}
             {waitLine !== undefined &&
               (compact ? (
-                <svg aria-hidden="true" className="text-info-foreground" viewBox="0 0 16 16">
-                  <circle
-                    cx="8"
-                    cy="8"
-                    fill="none"
-                    r="6.5"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                  />
-                  <path d="M8 1.5a6.5 6.5 0 0 0 0 13Z" fill="currentColor" />
-                </svg>
+                <ChangeGlyph className="size-3 text-primary" />
               ) : (
                 <span className="text-info-foreground">· {waitLine}</span>
               ))}
@@ -158,7 +143,12 @@ function BubbleStrip({
                 <TooltipTrigger render={press} />
                 <TooltipPopup side="bottom">
                   {title}
-                  {(compact || status !== undefined) && <span className="block">{summary}</span>}
+                  {compact ? <span className="block">{summary}</span> : null}
+                  {activity === undefined ? null : (
+                    <span className="block">
+                      <ActivityLine activity={activity} mark={false} />
+                    </span>
+                  )}
                 </TooltipPopup>
               </Tooltip>
             )}

@@ -129,17 +129,17 @@ it("WK+7: Every reader ask comes first, busy works have their own head, and mine
   );
 });
 
-// witness: apps/web/src/components/zerops/work/work.logic.ts | failed = rows.find((row) => row.failed.length > 0) → failed = undefined
+// witness: apps/web/src/components/zerops/work/work.logic.ts | rows.find((row) => row.failed.length > 0) ?? rows.find((row) => row.busy.length > 0) → rows.find((row) => row.busy.length > 0)
 it("WK6: A reported build or failure marks the phase containing its work", () => {
   const read = work([
     row("build", { state: "checked", busy: ["preview"] }),
     row("failure", { state: "merged", failed: ["stage"] }),
   ]);
   const { draft, preview, stage, production } = workView(read).phases;
-  expect(draft.runs).toBeUndefined();
-  expect(preview.runs).toBeDefined();
-  expect(stage.failed).toBeDefined();
-  expect(production.failed).toBeUndefined();
+  expect(draft.activity).toBeUndefined();
+  expect(preview.activity).toMatchObject({ tone: "busy", words: "Checking" });
+  expect(stage.activity).toMatchObject({ tone: "failed" });
+  expect(production.activity).toBeUndefined();
 });
 
 const queue = [row("queued", { state: "notStarted" })];

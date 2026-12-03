@@ -60,12 +60,13 @@ import { NoteMark, WrongWords } from "./ConversationRows";
 import { LineMark } from "./LineMark";
 import { changeCardId, useReportAskOnScreen } from "../ask/askReveal";
 import { ANSWER_CARD, ANSWER_CARD_EDGE, TEXT_EDGE_OUT } from "./runTray";
-import { PressWithSentence, StopPreviewBuildPress } from "../zerops/PressWithSentence";
+import { PressWithSentence } from "../zerops/PressWithSentence";
 import { ChangeHistoryList } from "../zerops/system/ChangeHistoryList";
 import { ChangeStatusLine } from "../zerops/system/ChangeStatusLine";
 import { useChangeRecord } from "../zerops/review/reviewReads";
-import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
-import { useStopPreviewBuild } from "~/zerops/useStopPreviewBuild";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
+import { ActivityLine } from "../zerops/work/ActivityLine";
+import { formatWorkTime } from "../zerops/work/workTime";
 
 type MateOfRun = ResultFacts["mate"];
 
@@ -219,7 +220,6 @@ function ResultBox({
   readonly unfolded?: boolean;
 }) {
   const openReview = useOpenReview();
-  const stop = useStopPreviewBuild();
   const url = preview?.url ?? undefined;
   const address = useLinkDestination(url);
   const addressLabel =
@@ -239,8 +239,6 @@ function ResultBox({
           repository: change.link.repo,
           number: change.link.number,
         });
-  const timeline = useContext(TimelineRowCtx) as TimelineRowSharedState | null;
-  const timestampFormat = timeline?.timestampFormat ?? "locale";
   // Its history unfolds from the change's own record, read while the reader reaches for its line
   // or has it open.
   const [open, setOpen] = useState(unfolded);
@@ -257,9 +255,7 @@ function ResultBox({
   );
   const unfolds = history.length > 0;
   const reach = (to: boolean) => (unfolds ? () => setReaching(to) : undefined);
-  const pin = change?.status.stop;
-  const building = change?.status.kind === "building" || change?.status.kind === "waiting";
-  // In view, a change's box is where it is reviewed: the strip above the composer gives way.
+  const building = change?.activity?.tone === "busy" || change?.status.kind === "waiting";
   const inView = useReportAskOnScreen(
     changeTarget === undefined ? `box:${row.key}` : changeCardId(changeTarget),
   );
@@ -312,12 +308,20 @@ function ResultBox({
               render={<p />}
               variant="remark"
             >
-              <ChangeStatusLine
-                status={change.status}
-                still
-                summary={change.summary}
-                unfolds={unfolds}
-              />
+              {change.activity === undefined ? (
+                <ChangeStatusLine
+                  status={change.status}
+                  still
+                  summary={change.summary}
+                  unfolds={unfolds}
+                />
+              ) : unfolds ? (
+                <CollapsibleTrigger className="max-w-full rounded-mark decoration-dotted underline-offset-4 hover:underline">
+                  <ActivityLine activity={change.activity} />
+                </CollapsibleTrigger>
+              ) : (
+                <ActivityLine activity={change.activity} />
+              )}
             </Text>
           ) : row.words === null || row.words === "" ? null : (
             <Text className={standingInk} render={<p />} variant="remark">
@@ -357,24 +361,6 @@ function ResultBox({
               <ArrowUpRightIcon aria-hidden="true" />
             </Button>
           )}
-          {pin === undefined || changeTarget === undefined ? null : (
-            <StopPreviewBuildPress
-              key={pin.buildId}
-              send={
-                stop === undefined
-                  ? undefined
-                  : () =>
-                      stop(
-                        {
-                          appId: changeTarget.groupId,
-                          repo: changeTarget.repository,
-                          number: changeTarget.number,
-                        },
-                        pin,
-                      )
-              }
-            />
-          )}
           {action?.kind !== "review" ? null : (
             <PressWithSentence
               ariaLabel={`${action.label ?? "Review"} ${row.title}`}
@@ -394,10 +380,7 @@ function ResultBox({
       {!unfolds ? null : (
         <CollapsiblePanel>
           <div className={cn("pb-3", picture !== null ? "px-3" : ANSWER_CARD_EDGE)}>
-            <ChangeHistoryList
-              steps={history}
-              timeOf={(at) => formatDayAwareTimestamp(at, timestampFormat)}
-            />
+            <ChangeHistoryList steps={history} timeOf={(at) => formatWorkTime(at)} />
           </div>
         </CollapsiblePanel>
       )}

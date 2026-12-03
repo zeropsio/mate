@@ -1,7 +1,4 @@
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
-  changeReviewReceipt,
-  mateStandingStrip,
   mateStartingFrom,
   mateStartQuestion,
   startCandidateStanding,
@@ -17,14 +14,7 @@ import type { OrchestrationThreadShell, ScopedThreadRef } from "@t3tools/contrac
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { repoOfUrl } from "@t3tools/shared/hqChanges";
 import { ChevronRightIcon, ChevronUpIcon, XIcon } from "lucide-react";
-import {
-  useReducer,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type MouseEvent,
-  type ReactNode,
-} from "react";
+import { useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
 import { Row } from "~/components/ui/row";
@@ -39,17 +29,11 @@ import {
 } from "~/components/ui/sheet";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import { toastManager } from "~/lib/toasts";
-import { useAccountOperationsOptional } from "~/zerops/accountOperations";
-import { dismissComposerReview, dismissedComposerReview } from "~/zerops/composerReviewDismissal";
-import { useOpenReview } from "~/zerops/review";
 import { REVIEW_ALL_LABEL } from "~/zerops/reviewQueue.logic";
 import type { useZeropsMateStanding } from "~/zerops/useZeropsMateNextStep";
 import { useZeropsMateDirectory } from "~/zerops/useZeropsMates";
-import { useStopPreviewBuild } from "~/zerops/useStopPreviewBuild";
 import { zeropsMateAt } from "~/zerops/mateIdentities";
-import { writeTrouble } from "~/zerops/zeropsWrite";
-import { changeCardId, showAskInConversation, useAskCardsInView } from "../ask/askReveal";
+import { showAskInConversation } from "../ask/askReveal";
 import { startAskRows, type StartAskPlace } from "../ask/startAsk.logic";
 import { ChangeGlyph } from "./board/ChangeGlyph";
 import { PressWithSentence, StopPreviewBuildPress } from "./PressWithSentence";
@@ -499,11 +483,8 @@ const STRIP =
 const STRIP_LINES =
   "@container grid grid-cols-[28px_minmax(0,1fr)_auto_24px] items-center gap-x-3 border-rule border-b pt-3 pe-2.5 pb-2 ps-4 max-sm:pb-2.5";
 
-/**
- * The changes waiting for review, nearest the editor in the composer's top (`composerTop`): there
- * under any ask until the person puts it away, each change's line lit while its box is in view.
- */
-export function useZeropsNextStepStrip(
+/** The checkout start question and the start the composer is waiting on. */
+export function useZeropsStartStrip(
   threadRef: ScopedThreadRef | null,
   standing: ReturnType<typeof useZeropsMateStanding>,
   start: {
@@ -520,19 +501,7 @@ export function useZeropsNextStepStrip(
   const mates = useZeropsMateDirectory();
   const at = threadRef === null ? undefined : zeropsMateAt(mates, threadRef.environmentId);
   const mate = at?.kind === "mate" ? at.mate : undefined;
-  const { groupId, orgId, rows: standingRows, hqLive, changes, detail } = standing;
-  const openReview = useOpenReview();
-  const operations = useAccountOperationsOptional();
-  const stop = useStopPreviewBuild();
-  const [, redraw] = useReducer((count: number) => count + 1, 0);
-  const boxesInView = useAskCardsInView(
-    groupId === undefined
-      ? []
-      : standingRows.map(({ repository, number }) => changeCardId({ groupId, repository, number })),
-  );
-  const inView = (row: MateStandingLine) =>
-    groupId !== undefined &&
-    boxesInView.has(changeCardId({ groupId, repository: row.repository, number: row.number }));
+  const { groupId, hqLive, changes, detail } = standing;
   if (mate !== undefined) {
     const ask = start.ask;
     const question = mateStartQuestion(
@@ -610,116 +579,5 @@ export function useZeropsNextStepStrip(
     });
     if (starts.length > 0) return <>{starts}</>;
   }
-  if (threadRef === null || mate === undefined || groupId === undefined) return null;
-
-  const strip = mateStandingStrip(standingRows, mate.name);
-  if (strip === undefined) return null;
-  const threadKey = scopedThreadKey(threadRef);
-  const key = JSON.stringify([
-    groupId,
-    standingRows.map((row) => [
-      row.repository,
-      row.number,
-      row.phraseKey,
-      row.asks,
-      row.button,
-      ...(row.askMate === undefined ? [] : [row.askMate.expectedVersion]),
-    ]),
-  ]);
-  if (dismissedComposerReview(threadKey) === key) return null;
-
-  const target = (row: MateStandingLine) => ({
-    kind: "change" as const,
-    groupId,
-    repository: row.repository,
-    number: row.number,
-  });
-  const link = (row: MateStandingLine) => ({
-    appId: groupId,
-    repo: row.repository,
-    number: row.number,
-  });
-  return (
-    <ZeropsNextStepStrip
-      key={threadKey}
-      onDismiss={() => {
-        dismissComposerReview(threadKey, key);
-        redraw();
-      }}
-      onOpen={(row, from, base) =>
-        openReview({ ...target(row), number: base ?? row.number }, { from })
-      }
-      onReviewAll={(queue, from) => {
-        const [first] = queue;
-        if (first !== undefined) openReview(target(first), { from, queue: queue.map(target) });
-      }}
-      onStop={
-        stop === undefined
-          ? undefined
-          : async (row) => {
-              if (row.status.stop !== undefined) await stop(link(row), row.status.stop);
-            }
-      }
-      onAskMate={
-        operations === null || orgId === null
-          ? undefined
-          : async (row) => {
-              if (row.askMate === undefined) return;
-              const title = `Could not ask ${mate.name}`;
-              try {
-                const { progress, evidence } = await operations.submit({
-                  kind: "ask-mate",
-                  orgId,
-                  link: link(row),
-                  expectedVersion: row.askMate.expectedVersion,
-                });
-                const trouble = writeTrouble(progress, evidence);
-                if (trouble !== null)
-                  toastManager.add({ type: "error", title, description: trouble });
-              } catch {
-                toastManager.add({ type: "error", title });
-              }
-            }
-      }
-      onNotNow={
-        operations === null || orgId === null || !hqLive
-          ? undefined
-          : async (row, retryOf) => {
-              if (row.waitingVersion === undefined) return undefined;
-              try {
-                const { requestId, progress } =
-                  retryOf === undefined
-                    ? await operations.submit({
-                        kind: "stop-automatic-merge",
-                        orgId,
-                        link: link(row),
-                        expectedVersion: row.waitingVersion,
-                      })
-                    : await operations.askAgain(retryOf).then(() => ({
-                        requestId: retryOf,
-                        progress: operations.readProgress(retryOf),
-                      }));
-                const receipt = changeReviewReceipt(progress);
-                if (receipt.kind === "read" || receipt.kind === "pending") return undefined;
-                toastManager.add({
-                  type: "error",
-                  title: "Could not stop the automatic merge",
-                  description:
-                    receipt.kind === "moved"
-                      ? "The version changed. Review the change again."
-                      : (receipt.reason ?? "HQ did not confirm the request."),
-                });
-                return receipt.kind === "retry" ? requestId : undefined;
-              } catch {
-                toastManager.add({ type: "error", title: "HQ did not confirm the request" });
-                return retryOf;
-              }
-            }
-      }
-      inView={inView}
-      shape={mate.shape}
-      strip={strip}
-      tint={mate.tint}
-    />
-  );
+  return null;
 }

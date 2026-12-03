@@ -4,7 +4,13 @@
  * work runs there now, whether it waits on the reader, its one fact and its crew's count. One
  * answer: the surfaces only lay it out; who leads it is the Board's row's lead (`rowLead`).
  */
-import { PHASE_WORDS, WORK_STATE_WORDS, type WorkState } from "@t3tools/client-runtime/zerops";
+import {
+  PHASE_WORDS,
+  WORK_STATE_WORDS,
+  workActivityWords,
+  workWords,
+  type WorkState,
+} from "@t3tools/client-runtime/zerops";
 import type { BoardRow } from "../projectAutomation/taskBoard.logic";
 
 /** A taken task its Mate answered without code, waiting on its taker's Mark done. */
@@ -193,7 +199,6 @@ function taskRowStanding(
           tone: stage.failed ? "danger" : "success",
         };
   const name = holder ?? (row.holder?.kind === "pool" ? row.holder.name : row.holder?.mate) ?? null;
-  const mate = name ?? "Its Mate";
   if (row.lane === "unknown")
     return { words: WORK_STATE_WORDS.unknown, tone: "neutral", fact: change };
   switch (row.status) {
@@ -239,17 +244,27 @@ function taskRowStanding(
             : `Asks ${row.asks}`,
         tone: yours ? "warning" : "neutral",
         yours,
-        fact: row.question === null ? null : `${mate} asks: ${row.question}`,
+        fact:
+          row.question === null
+            ? null
+            : name === null
+              ? row.question
+              : `${name} asks: ${row.question}`,
       };
     }
     case "review":
       return row.linkedStanding === "checked"
         ? { words: WORK_STATE_WORDS.checked, tone: "success", fact: change }
-        : { words: "Draft ready", tone: "info", fact: change };
+        : { words: workWords({ state: "making", ask: "accept" }).bar, tone: "info", fact: change };
     case "stopping":
       return { words: "Stopping", tone: "neutral", fact: null };
     case "starting":
-      return { words: `${mate} is starting`, tone: "info", pulse: true, fact: null };
+      return {
+        words: name === null ? "Starting" : `${name} is starting`,
+        tone: "info",
+        pulse: true,
+        fact: null,
+      };
     case "taken":
     case "working": {
       const crew = row.crew;
@@ -299,7 +314,7 @@ function taskRowStanding(
       }
       if (row.atWork)
         return {
-          words: `${mate} is at work`,
+          words: name === null ? workActivityWords("making") : `${name} is at work`,
           tone: "info",
           pulse: true,
           fact: spentSoFar(row.cost),
