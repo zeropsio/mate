@@ -1,4 +1,4 @@
-next: ZS13
+next: ZS14
 
 - ZS1 — Claude's own status check counts as signed in only for a JSON object whose `loggedIn` is true and as signed out only for false; empty, unparsable, array or non-boolean output is unknown, and surrounding whitespace is ignored
 - ZS2 — A Claude login check runs `claude auth status` once as an argument list, and one that timed out is unknown with a reason even when its output says signed in
@@ -12,4 +12,4 @@ next: ZS13
 - ZS10 — On Zerops the project's sign-in flag decides whether Claude Code or Codex can be picked: a signed-in agent is ready, keeping the driver's account details and a working agent's note, any other state cannot be picked and says why, and other drivers, an uninstalled driver and anything outside Zerops are left as the driver reports them
 - ZS11 — A turn counts as failed for want of a login only when its error is Claude's own signed-out opening or Codex's unauthorized or 401 answer on that agent's own instance; a warning, another failure, a Git refusal or another driver's or custom instance's error does not
 - ZS12 — An Antigravity login check runs `agy models` without the project's Gemini and Google Cloud keys (`GEMINI_API_KEY`, `GOOGLE_API_KEY`, `GOOGLE_CLOUD_PROJECT`), so a project's key never signs the agent in on its bill, and its "Please sign in" answer reads signed out
-- ZS+1 — A Mate starts a sign-in without a conversation and returns the address its sign-in view can attach to, including for a further login of the same agent
+- ZS13 — A Mate starts a sign-in without a conversation and returns the address its sign-in view can attach to, including for a further login of the same agent

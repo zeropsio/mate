@@ -18,7 +18,7 @@ const addressOf = ({ threadId, terminalId }: TerminalSessionInput) =>
 
 // witness: apps/server/src/zerops/ZeropsAgentLogin.ts | return { terminal }; → return { terminal: loginTerminal(agentId) };
 it.effect(
-  "ZS+1: A Mate starts a sign-in without a conversation and returns the address its sign-in view can attach to, including for a further login of the same agent",
+  "ZS13: A Mate starts a sign-in without a conversation and returns the address its sign-in view can attach to, including for a further login of the same agent",
   () =>
     Effect.gen(function* () {
       const terminals = new Map<string, TerminalSessionSnapshot>();

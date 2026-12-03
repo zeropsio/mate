@@ -840,17 +840,6 @@ export default defineRule({
       ConditionalExpression(node) {
         const fn = enclosingFunction(node);
         const expression = compactSyntax(context, node);
-        // A failed settled command focuses no terminal; its failure is reported by the caller.
-        if (
-          path === "packages/client-runtime/src/zerops/agentLogin.ts" &&
-          fn?.type === "FunctionDeclaration" &&
-          fn.id?.name === "agentLoginTerminalToFocus" &&
-          expression === 'result._tag==="Success"?result.value.terminalId:undefined' &&
-          compactSyntax(context, fn).includes(
-            "AtomCommandResult<ZeropsAgentLoginStartResult,unknown>",
-          )
-        )
-          return;
         // Optional composition supplies no phase. The separate build read remains unobservable.
         if (
           path === "packages/client-runtime/src/zerops/model/deriveThreadModel.ts" &&
