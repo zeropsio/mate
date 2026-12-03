@@ -229,7 +229,13 @@ const decodeInventory = Schema.decodeUnknownOption(Schema.fromJsonString(ZcpInve
 type CliReleaseResult = Exclude<LeaseReleaseResult, { readonly outcome: "withdrawn" }>;
 
 type LeaseAcquireResult =
-  | { readonly outcome: "acquired"; readonly alias: string; readonly leaseId: string }
+  | {
+      readonly outcome: "acquired";
+      readonly alias: string;
+      readonly leaseId: string;
+      /** The container's private hostname, `node-id-<n>.runtime.<pool>.zerops`. */
+      readonly container: string;
+    }
   | { readonly outcome: "refused" | "failed"; readonly detail: string };
 
 /** zcp's answer: the last line of its stdout that reads as one, past any notice printed before. */
@@ -659,7 +665,12 @@ export const make = (options: ZeropsCliOptions) =>
           read.lease.alias.startsWith(`${pool}-`) &&
           read.lease.branch === branch
         ) {
-          return { outcome: "acquired", alias: read.lease.alias, leaseId: read.lease.id };
+          return {
+            outcome: "acquired",
+            alias: read.lease.alias,
+            leaseId: read.lease.id,
+            container: read.lease.containerHostname,
+          };
         }
         if (code === LEASE_REFUSED_EXIT && read && "refused" in read) {
           return {

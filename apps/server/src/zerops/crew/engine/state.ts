@@ -121,6 +121,11 @@ export interface MemberRecord {
   readonly host: string | null;
   readonly pool: string | null;
   readonly leaseId: string | null;
+  /**
+   * A pool writer's own container, by its private hostname: where its app answers inside the
+   * project, for the browser. Null on a dev service, and until its lease is held.
+   */
+  readonly container: string | null;
   readonly check: string | null;
   readonly setup: string | null;
   readonly runCommand: string | null;
@@ -471,7 +476,7 @@ export interface AppliedCrew {
  * (`run.draft.handed`); 7 what the last error is about (`lastError.about`); 8 the lead's
  * message to a crewmate as a card (`message`).
  */
-export const CREW_STATE_VERSION = 8;
+export const CREW_STATE_VERSION = 9;
 
 /**
  * What a noted error is about: a task, a host (its freeze or its claim) or the crew's members (a
@@ -606,13 +611,13 @@ export const opensApp = (member: MemberRecord): boolean =>
   member.kind === "writer" && member.host !== null && member.crewPort !== null;
 
 /**
- * Where a writer's own app answers inside the project, for a browser: its service and crew port. A
- * copy on a pool's lease has no address the crew knows.
+ * Where a writer's own app answers inside the project, for a browser: its service, or on a pool
+ * its own container (a lease's alias is only zcp's name for ssh), and its crew port.
  */
-export const appAddressOf = (member: MemberRecord): string | null =>
-  member.host === null || member.pool !== null || member.crewPort === null
-    ? null
-    : `http://${member.host}:${member.crewPort}`;
+export const appAddressOf = (member: MemberRecord): string | null => {
+  const host = member.pool === null ? member.host : member.container;
+  return !host || member.crewPort === null ? null : `http://${host}:${member.crewPort}`;
+};
 
 /** The writer's task a reader's task reviews, and that writer. */
 export const reviewedWorkOf = (

@@ -913,6 +913,7 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           _tag: "acquired",
           host: lease.alias,
           leaseId: lease.leaseId,
+          container: lease.container,
           read: read ?? { crewPorts: [], integration: null },
         } as const;
       }).pipe(

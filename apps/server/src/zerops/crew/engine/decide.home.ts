@@ -12,7 +12,7 @@ import {
 import type { CrewDefinition, CrewMemberSpec } from "@t3tools/shared/crewHome";
 import { crewHomeChange } from "../crewAccess.ts";
 import { savedSeamWords } from "../crewCards.ts";
-import { assignCrewPorts } from "../crewPorts.ts";
+import { assignCrewPorts, ownContainerPorts } from "../crewPorts.ts";
 import { versionsAfterSave } from "../crewVersions.ts";
 import { CREW_ROTATE_AFTER_DEFAULT, type RotationReason } from "../rotationDecision.ts";
 import { type CrewEffectValues, type HostRead } from "./command.ts";
@@ -117,6 +117,10 @@ const memberFromSpec = (
     pool: spec.pool ?? null,
     leaseId: writer ? (spec.leaseId ?? null) : null,
     host: writer ? (spec.host ?? null) : null,
+    container:
+      writer && existing !== undefined && existing.host === (spec.host ?? null)
+        ? existing.container
+        : null,
     check: spec.check ?? null,
     setup: spec.setup ?? null,
     runCommand: spec.run ?? null,
@@ -224,7 +228,9 @@ export const copyAcquired = (
     });
     return copySettledWhileStarting(b, b.state.members[member.handle]!);
   }
-  const port = assignCrewPorts(answer.read.crewPorts, [{ handle: member.handle, crewPort: null }]);
+  const port = assignCrewPorts(ownContainerPorts(answer.read.crewPorts), [
+    { handle: member.handle, crewPort: null },
+  ]);
   b.emit({
     _tag: "HostUpdated",
     host: answer.host,
@@ -239,6 +245,7 @@ export const copyAcquired = (
     set: {
       host: answer.host,
       leaseId: answer.leaseId,
+      container: answer.container,
       crewPort: port.get(member.handle) ?? null,
     },
   });
@@ -324,7 +331,9 @@ export const applyHome = (
   for (const [host, read] of Object.entries(hosts ?? {})) {
     const writers = ordered.filter((spec) => spec.kind === "writer" && spec.host === host);
     for (const [handle, port] of assignCrewPorts(
-      read.crewPorts,
+      writers.some((spec) => spec.pool !== undefined)
+        ? ownContainerPorts(read.crewPorts)
+        : read.crewPorts,
       writers.map((spec) => ({
         handle: spec.handle,
         crewPort: b.state.members[spec.handle]?.crewPort ?? null,

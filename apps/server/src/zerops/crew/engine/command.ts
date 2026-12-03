@@ -458,6 +458,8 @@ export interface CrewEffectValues {
         readonly _tag: "acquired";
         readonly host: string;
         readonly leaseId: string;
+        /** The leased container's private hostname. */
+        readonly container: string;
         readonly read: HostRead;
       }
     | { readonly _tag: "failed"; readonly detail: string };
