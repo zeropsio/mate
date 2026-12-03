@@ -345,6 +345,7 @@ export interface ChangeRefusal {
   readonly class?: string | undefined;
   readonly apiCode?: string | undefined;
   readonly error: string;
+  readonly work?: { readonly appId: string; readonly repo: string; readonly number: number };
 }
 
 export interface ZeropsOperation {

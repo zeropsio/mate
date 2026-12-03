@@ -26,6 +26,7 @@ import { newestPages } from "@t3tools/client-runtime/zerops/publishedPage";
 import {
   changeRefusalNotice,
   humanizeToolName,
+  readyDraftOfCall,
   sentToName,
   type ChangeRefusal,
   type ZeropsOperation,
@@ -2084,6 +2085,7 @@ function isErrorEntry(entry: TimelineEntry): boolean {
 function changeRefusalRow(
   entry: TimelineEntry,
   mate: Pick<ZeropsMateIdentity, "name" | "projectId"> | undefined,
+  drafts: { readonly readyAt: number; readonly ended: ReadonlySet<string> },
 ): MessagesTimelineRowBody | null {
   const refusal: ChangeRefusal | null | undefined =
     entry.kind === "operation"
@@ -2093,6 +2095,14 @@ function changeRefusalRow(
         : undefined;
   if (refusal == null) return null;
   const { title, cause, press } = changeRefusalNotice(refusal, mate?.name);
+  const returnedAt = entry.kind === "operation" ? entry.operation.returnedAt : undefined;
+  const work = refusal.work;
+  if (
+    press !== null &&
+    (drafts.readyAt > Date.parse(returnedAt ?? entry.createdAt) ||
+      (work !== undefined && drafts.ended.has(`${work.appId}:${work.repo}#${work.number}`)))
+  )
+    return null;
   const projectId = mate?.projectId;
   return {
     kind: "event",
@@ -3085,6 +3095,24 @@ export function deriveMessagesTimelineRows(input: {
     input.limit?.kind !== "limited";
   const waiting = input.timelineEntries.filter(waits);
   const entries = input.timelineEntries.filter((entry) => entry !== cut && !waits(entry));
+  const drafts = { readyAt: -Infinity, ended: new Set<string>() };
+  for (const entry of entries) {
+    if (entry.kind === "change-notice" && entry.event.phraseKey !== "commented") {
+      const { appId, repo, number } = entry.event.changeRef;
+      drafts.ended.add(`${appId}:${repo}#${number}`);
+    } else if (
+      entry.kind === "generic-call" &&
+      readyDraftOfCall({
+        toolName: entry.entry.label,
+        input: entry.entry.toolInput,
+        completed: entry.entry.toolLifecycleStatus === "completed",
+        resultText: entry.entry.detail,
+      })
+    ) {
+      const at = Date.parse(entry.entry.updatedAt ?? entry.createdAt);
+      if (at > drafts.readyAt) drafts.readyAt = at;
+    }
+  }
   const cache = input.cache;
   if (cache !== undefined) cache.generation += 1;
   const reading = batchReadingOf(entries, { byTiming: batchesByTiming(input.provider) });
@@ -4246,7 +4274,7 @@ export function deriveMessagesTimelineRows(input: {
     // the turn's last one, however many times the Mate tried.
     const refusal = turn.stretches
       .flatMap((stretch) => stretch.entries)
-      .map((entry) => changeRefusalRow(entry, input.mate))
+      .map((entry) => changeRefusalRow(entry, input.mate, drafts))
       .findLast((row) => row !== null);
     if (refusal != null) rows.push(refusal);
     // What it asked the person for follows its words: they answer it there.
@@ -4310,7 +4338,7 @@ export function deriveMessagesTimelineRows(input: {
         entry.id,
         entry.kind === "change-notice" || entry.kind === "release-ended",
       );
-      const refusal = changeRefusalRow(entry, input.mate);
+      const refusal = changeRefusalRow(entry, input.mate, drafts);
       if (refusal !== null) {
         rows.push(refusal);
       } else if (isUserMessageEntry(entry)) {

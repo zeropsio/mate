@@ -63,6 +63,19 @@ export function handedChangeOfCall(
     : { repository: handover.change.repo, number: handover.change.number };
 }
 
+/** Only HQ's ready standing retires an earlier refusal. Opening a Draft can leave it working. */
+export function readyDraftOfCall(call: ChangeCall & { readonly completed: boolean }): boolean {
+  const handover = readHandoverAnswer(call, call.completed);
+  if (handover === null) return false;
+  const description =
+    call.input?.action === "open-change"
+      ? readRecord(handover.answer.description)
+      : handover.answer;
+  return readStringArray(description?.labels).some(
+    (label) => label === "draft ready" || label.startsWith("draft ready ("),
+  );
+}
+
 /**
  * A failed handover's evidence for the notice. Null when the call has no error to report,
  * undefined when the call is not a failed handover.
@@ -84,10 +97,12 @@ export function refusedChangeOfCall(
     )
   )
     return undefined;
+  const work = answer === null ? null : changeOfZcpAnswer(answer);
   return {
     class: readString(answer?.class),
     apiCode: readString(answer?.apiCode),
     error: readString(answer?.diagnostic)?.trim() || error,
+    ...(work === null ? {} : { work }),
   };
 }
 
@@ -241,6 +256,10 @@ export function changesLeftIn(
   const since = acquiredAt === undefined ? undefined : Date.parse(acquiredAt);
   const left = entries.flatMap((entry) => {
     if (since !== undefined && Date.parse(entry.anchorAt) < since) return [];
+    if (entry.kind === "operation" && entry.operation.changeRefused?.work !== undefined) {
+      const { repo, number } = entry.operation.changeRefused.work;
+      return [`${repo}#${number}`];
+    }
     const change =
       entry.kind === "operation"
         ? entry.operation.pullRequest

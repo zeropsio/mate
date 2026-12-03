@@ -91,6 +91,79 @@ it('MN291: A turn that failed to prepare a draft more than once tells its last r
   expect(errors).toEqual(['No working copy was found for branch "hide-sold-out-products".']);
 });
 
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | drafts.readyAt > Date.parse(returnedAt ?? entry.createdAt) || → false ||
+it("MN+1: A later ready draft or the end of the named work retires its repair line", () => {
+  const { timeline } = unresolvedChangeConversation.props.timeline;
+  type Entry = (typeof timeline.timelineEntries)[number];
+  const refusal = timeline.timelineEntries.findLast(
+    (entry): entry is Extract<Entry, { kind: "operation" }> =>
+      entry.kind === "operation" && entry.operation.changeRefused != null,
+  )!;
+  const createdAt = "2026-11-20T09:18:00.000Z";
+  const work = { appId: "design-shop", repo: "shop", number: 7 };
+  const named = {
+    ...refusal,
+    operation: {
+      ...refusal.operation,
+      changeRefused: { ...refusal.operation.changeRefused!, work },
+    },
+  };
+  const notice = (extra: Entry) =>
+    deriveMessagesTimelineRows({
+      timelineEntries: [
+        ...timeline.timelineEntries.flatMap((entry) =>
+          entry === refusal
+            ? [named]
+            : entry.kind === "operation" && entry.operation.changeRefused != null
+              ? []
+              : [entry],
+        ),
+        extra,
+      ],
+      isWorking: false,
+      activeTurnStartedAt: null,
+    }).some(
+      (row) =>
+        row.kind === "event" &&
+        row.event.type === "failed" &&
+        row.event.words === "Draft needs attention",
+    );
+  const description = (state: "working" | "ready"): Entry => ({
+    id: "describe-draft",
+    kind: "generic-call",
+    createdAt,
+    entry: {
+      id: "describe-draft",
+      createdAt,
+      label: "zerops_workflow",
+      tone: "tool",
+      toolInput: { action: "describe-change" },
+      toolLifecycleStatus: "completed",
+      detail: JSON.stringify({
+        described: true,
+        pullRequest: 8,
+        pullRequestUrl: "https://hq.example.test/changes/design-shop/shop/8",
+        labels: [`draft ${state}`],
+      }),
+    },
+  });
+  const dropped = (repo: string): Entry => ({
+    id: "work-ended",
+    kind: "change-notice",
+    createdAt,
+    event: {
+      key: "work-ended",
+      at: createdAt,
+      phraseKey: "dropped",
+      changeRef: { ...work, repo, title: "Keep the showing hours current" },
+    },
+  });
+  expect(notice(description("working"))).toBe(true);
+  expect(notice(description("ready"))).toBe(false);
+  expect(notice(dropped("other"))).toBe(true);
+  expect(notice(dropped("shop"))).toBe(false);
+});
+
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | for (const ask of asks) rows.push(ask); → for (const ask of asks) if (answer === null) rows.push(ask);
 it("MN293: An ask a Mate made in a turn (where its code lives, connecting a repository to GitHub, a vault value, where to start, work for the Board) stands as its own row under the turn's answer, in the order asked, open or settled, and under the turn where it has no answer; breaks: an answered ask moves into the answer's card, a turn loses its asks, or the asks stand out of the order asked", () => {
   const timeline = settledAsksConversation.props.timeline.timeline;
