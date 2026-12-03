@@ -219,6 +219,7 @@ function MergedStepFrame({
   status,
   tabs,
   title,
+  titleAction,
 }: MergedStepNavigation & {
   readonly bar: ReactNode;
   readonly changes: ReleasePanelContent["changes"];
@@ -227,6 +228,7 @@ function MergedStepFrame({
   readonly since?: string | undefined;
   readonly status?: ReactNode;
   readonly title: string;
+  readonly titleAction?: ReactNode;
 }) {
   const back = useRef<HTMLButtonElement>(null);
   useEffect(() => back.current?.focus(), []);
@@ -239,9 +241,12 @@ function MergedStepFrame({
             <ChevronLeftIcon aria-hidden="true" />
             Merged
           </Button>
-          <Text className="mt-1" render={<h2 />} variant="title">
-            {title}
-          </Text>
+          <div className="mt-1 flex flex-wrap items-baseline gap-x-3">
+            <Text render={<h2 />} variant="title">
+              {title}
+            </Text>
+            {titleAction}
+          </div>
           {status === undefined ? null : (
             <Text className="mt-1" render={<p />} role="status" variant="error">
               {status}

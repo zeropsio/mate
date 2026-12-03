@@ -184,6 +184,7 @@ type ReleaseTarget = Extract<ReviewTarget, { readonly kind: "release" | "rollbac
 
 export interface ReleasePanelContent {
   readonly title: string;
+  readonly titleAction?: ReactNode;
   readonly since?: string | undefined;
   readonly changes:
     | ReadonlyArray<
@@ -1950,7 +1951,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
             version={version}
           />
         </ReviewSection>
-      ) : (
+      ) : renderPanel !== undefined ? null : (
         // A section as its field is: the sheet's last, the one its buttons follow.
         <section
           className="flex items-center gap-1.5 text-caption leading-4.5 text-muted-foreground"
@@ -1976,6 +1977,10 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   const barNote = offered && primary?.enabled === true && refused === undefined ? "" : note.words;
   return renderPanel({
     title: `Release ${tag}`,
+    titleAction:
+      version !== undefined && !changing && checkedVersion?.error === undefined ? (
+        <InlineButton onClick={() => setChanging(true)}>Change</InlineButton>
+      ) : undefined,
     since: props.replaces.kind === "release" ? props.replaces.tag : undefined,
     changes:
       props.changesPending === true
