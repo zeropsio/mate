@@ -53,6 +53,7 @@ import {
   type Crewmate,
 } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
+import { createSharer } from "@t3tools/shared/structuralSharing";
 
 import { crewRunStanding } from "../zerops/crew/CrewHead.logic";
 import { CREW_RUN_DEFAULT_LIMITS } from "../zerops/crew/CrewRunDialog.logic";
@@ -474,6 +475,15 @@ export type CrewRunNowInput = Omit<CrewRunCardInput, "key" | "proposal" | "repor
 export function crewRunNow(input: CrewRunNowInput): CrewRunCard | null {
   return crewRunCard({ ...input, key: null, proposal: null, report: null, draftClosed: false });
 }
+
+/**
+ * A surface's reader of its run's card: each new answer shared with the last, so a card read again
+ * from a crew that says the same — re-read, joined anew to threads that changed elsewhere — is the
+ * card already drawn, and nothing on it is drawn again. The card is plain data for this: every
+ * figure in it moves only as fast as what it says (a wait's length by the minute).
+ */
+export const crewRunCardSharer = (): ((card: CrewRunCard | null) => CrewRunCard | null) =>
+  createSharer<CrewRunCard | null>();
 
 export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
   const { crew, key, report, mateName, viewer } = input;

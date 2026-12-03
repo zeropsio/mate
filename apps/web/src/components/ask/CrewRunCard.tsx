@@ -58,6 +58,7 @@ import {
   type CrewRunTone,
   type CrewRunViewer,
   crewRunCard,
+  crewRunCardSharer,
   crewRunNow,
 } from "./crewRunCard.logic";
 
@@ -679,15 +680,20 @@ function useCrewRunSurface({
   const run = snapshot?.run ?? null;
   // The run's clock and how long a wait stood move on, by the minute, while the run works.
   const nowMs = useNowMs(run?.state === "running" && (ask === null || run.ask === ask));
+  // The view is joined anew whenever any thread changes; who works is one fact, kept while it holds.
+  const workingKey =
+    view === null
+      ? ""
+      : view.crewmates
+          .filter((row) => row.working)
+          .map((row) => row.crewmate.handle)
+          .join("\n");
   const working = useMemo(
-    () =>
-      new Set(
-        view === null
-          ? []
-          : view.crewmates.filter((row) => row.working).map((row) => row.crewmate.handle),
-      ),
-    [view],
+    () => new Set(workingKey === "" ? [] : workingKey.split("\n")),
+    [workingKey],
   );
+  // The card read again from what says the same is the card already drawn (`crewRunCardSharer`).
+  const [shared] = useState(crewRunCardSharer);
   const lock = access.reach({ kind: "crew" });
   // Stop is every member's, as the Crew tab's head offers it; a colleague reading along has none.
   const stops = crewModePressLock("stop", run, access) === null && !access.reading;
@@ -699,19 +705,21 @@ function useCrewRunSurface({
           lock: lock.ownership,
           owner: owner === undefined || owner.isViewer ? null : owner.name,
         };
-  const card = derive({
-    crew: snapshot,
-    working,
-    mateName,
-    viewer,
-    ready: current && !access.reading,
-    stops,
-    meter: cost.meter,
-    plan: cost.plan,
-    nowMs,
-    opensTab: opensTab && threadRef !== null,
-    opensChanges: appId !== null,
-  });
+  const card = shared(
+    derive({
+      crew: snapshot,
+      working,
+      mateName,
+      viewer,
+      ready: current && !access.reading,
+      stops,
+      meter: cost.meter,
+      plan: cost.plan,
+      nowMs,
+      opensTab: opensTab && threadRef !== null,
+      opensChanges: appId !== null,
+    }),
+  );
   const openTab = () => {
     if (threadRef !== null) openCrewTab(threadRef, { setUp: false });
   };

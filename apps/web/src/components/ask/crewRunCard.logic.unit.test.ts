@@ -6,6 +6,7 @@ import {
   type CrewRunCardInput,
   type CrewRunViewer,
   crewRunCard,
+  crewRunCardSharer,
   crewRunTasks,
 } from "./crewRunCard.logic.ts";
 import { crewRunTell } from "./crewRunAsk.logic.ts";
@@ -116,7 +117,7 @@ it("AK23: A crew run card, once its run's end report arrived in the conversation
 });
 
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts |         Date.parse(task.createdAt) >= startedAt || →         Date.parse(task.createdAt) >= 0 ||
-it("AK+1: A crew run card counts each piece of its own run once — in the Mate's code, being built, and on the plan in all — and leaves out the pieces of an earlier run, pieces taken off the plan and pieces closed with nothing to add; breaks: the card counts another run's work, or a dropped piece, as work left to do", () => {
+it("AK31: A crew run card counts each piece of its own run once — in the Mate's code, being built, and on the plan in all — and leaves out the pieces of an earlier run, pieces taken off the plan and pieces closed with nothing to add; breaks: the card counts another run's work, or a dropped piece, as work left to do", () => {
   const later = { createdAt: "2026-09-27T09:30:00.000Z" };
   const card = crewRunCard(
     input(
@@ -206,4 +207,21 @@ it("AK27: A crew run started again on what a stopped run left draws the pieces i
     "task-16",
     "task-17",
   ]);
+});
+
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |     at === undefined ? null : formatCrewDuration(Math.max(0, input.nowMs - Date.parse(at))); →     at === undefined ? null : `${Math.max(0, input.nowMs - Date.parse(at))} ms`;
+it("AK32: A crew run's card read again from a crew that says the same — its feed answered anew, its threads joined anew, the clock on within the minute — is the card already drawn, and a crew that changed is a new card; breaks: the card and the header's popover are drawn again on every unrelated thread update or clock tick", () => {
+  const read = crewRunCardSharer();
+  const first = read(crewRunCard(input(crewOn({ attention: FIXTURE.attention }))));
+  // The same crew, every object of it new, twenty seconds on.
+  const again = read(
+    crewRunCard(
+      input(structuredClone(crewOn({ attention: FIXTURE.attention })), {
+        working: new Set(["backend"]),
+        nowMs: NOW + 20_000,
+      }),
+    ),
+  );
+  const changed = read(crewRunCard(input(crewOn({ attention: [] }))));
+  expect([again === first, changed === first]).toEqual([true, false]);
 });

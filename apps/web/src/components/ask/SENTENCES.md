@@ -1,4 +1,4 @@
-next: AK31
+next: AK33
 
 - AK1 — A schedule ask proposes the schedule its fence names, its weekday and its clock as HQ counts them and its zone the Mate's or else the person's, and a fence with no brief, a cadence HQ has not, a week with no day or a time off the clock proposes none; breaks: the card offers a schedule HQ refuses, or makes one on another day or at another time than the Mate proposed
 - AK2 — A crew card says its crew is set up only once the Mate's own crew names that card as the one it was set up from; a crew set up otherwise, or one only HQ's last word names, says only that the Mate has a crew; breaks: a card nobody pressed says its crew is set up
@@ -26,4 +26,5 @@ next: AK31
 - AK28 — While something of the crew's current run waits on its reader, the run stands above the composer of the Mate's own conversation wherever the conversation is scrolled, and goes to its card only where that card stands in this conversation; with nothing waiting on the reader, a reader who only reads along or in a crewmate's chat it does not; breaks: the run stands over a watcher's composer, or the row leads to a card in another conversation
 - AK29 — The crew's run above the composer wears the face of the crewmate what waits is about — whose finished piece waits for review, who asks — and the lead's for the plan; breaks: the lead's face stands over a builder's question, so the person answers the wrong crewmate
 - AK30 — A crew card's builder starts with the check the card named for it, and a reviewer with none; breaks: a builder's work that breaks the build lands with nothing sending it back to fix
-- AK+1 — A crew run card counts each piece of its own run once — in the Mate's code, being built, and on the plan in all — and leaves out the pieces of an earlier run, pieces taken off the plan and pieces closed with nothing to add; breaks: the card counts another run's work, or a dropped piece, as work left to do
+- AK31 — A crew run card counts each piece of its own run once — in the Mate's code, being built, and on the plan in all — and leaves out the pieces of an earlier run, pieces taken off the plan and pieces closed with nothing to add; breaks: the card counts another run's work, or a dropped piece, as work left to do
+- AK32 — A crew run's card read again from a crew that says the same — its feed answered anew, its threads joined anew, the clock on within the minute — is the card already drawn, and a crew that changed is a new card; breaks: the card and the header's popover are drawn again on every unrelated thread update or clock tick
