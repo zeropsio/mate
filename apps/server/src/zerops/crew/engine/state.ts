@@ -372,6 +372,19 @@ export interface LeadRecord {
   readonly questions: Readonly<Record<string, { readonly text: string; readonly at: number }>>;
   /** Who last spoke to the lead, for a plan made outside a run. */
   readonly spokenBy: string | null;
+  /**
+   * The person's answers to crewmates' questions during a run, which the lead's next turn carries:
+   * the plan's owner knows each decision the person made beside it.
+   */
+  readonly heard: ReadonlyArray<HeardAnswer>;
+}
+
+/** A crewmate's question on its piece, as the person answered it. */
+export interface HeardAnswer {
+  readonly handle: string;
+  readonly number: number;
+  readonly question: string;
+  readonly answer: string;
 }
 
 export interface ClaimRecord {
@@ -501,7 +514,7 @@ export interface AppliedCrew {
  * message to a crewmate as a card (`message`); 9 the member's pool container (`container`); 10 the
  * Mate's copies standing at the Draft's head (`run.draft.copies`); 11 the delivery a failed
  * delivery's row sends again (`attention[].redeliver`); 12 the attempt a reader's verdict judged
- * (`task.verdict.attempt`).
+ * (`task.verdict.attempt`) and the person's answers the lead's next turn carries (`lead.heard`).
  */
 export const CREW_STATE_VERSION = 12;
 
@@ -572,6 +585,7 @@ export const EMPTY_LEAD: LeadRecord = {
   escalated: {},
   questions: {},
   spokenBy: null,
+  heard: [],
 };
 
 export const initialCrewState = (ownerId: ConversationId = CREW_OWNER_ID): CrewState => ({

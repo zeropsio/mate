@@ -25,6 +25,7 @@ import {
   turnOf,
   type DeliveryPurpose,
   type DeliveryRecord,
+  type HeardAnswer,
   type MemberRecord,
   type TaskRecord,
 } from "./state.ts";
@@ -130,6 +131,16 @@ export const deliver = (
   return effectId;
 };
 
+/** The person's answers to the crew's questions, as the lead's next turn tells them. */
+const heardWords = (heard: ReadonlyArray<HeardAnswer>): string =>
+  [
+    "Meanwhile the person answered your crew; their answers decide:",
+    ...heard.map(
+      (each) =>
+        `- @${each.handle} asked on #${each.number}: ${each.question.trim()}\n  The person answered: ${each.answer.trim()}`,
+    ),
+  ].join("\n");
+
 /**
  * A turn into the crewmate's conversation: a card, or the person's own words. A turn that opens a
  * run (no steer) first opens a new session when its brief, job or login changed, so every turn
@@ -149,6 +160,9 @@ export const sendTurn = (
     rotateIfDue(b, b.state.members[member.handle] ?? member, "turn-start", undefined, principal);
   }
   const fresh = b.state.members[member.handle] ?? member;
+  const heard = fresh.kind === "lead" ? b.state.lead.heard : [];
+  if (heard.length > 0) b.emit({ _tag: "LeadUpdated", set: { heard: [] } });
+  const text = heard.length > 0 ? `${sent.text}\n\n${heardWords(heard)}` : sent.text;
   if (fresh.session.running === null || fresh.session.principal === null) {
     const applied = b.state.applied;
     b.emit({
@@ -171,13 +185,13 @@ export const sendTurn = (
     fresh,
     {
       _tag: "Send",
-      text: sent.text,
+      text,
       card: sent.card,
       principal,
       ...(attachments.length === 0 ? {} : { attachments }),
       ...(steer === undefined ? {} : { steer }),
     },
-    { purpose, taskId, principal, text: sent.text, card: sent.card },
+    { purpose, taskId, principal, text, card: sent.card },
   );
 };
 

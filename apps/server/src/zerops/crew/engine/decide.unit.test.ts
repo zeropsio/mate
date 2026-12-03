@@ -74,6 +74,12 @@ const goOn = (w: CrewWorld, handle: string) =>
 const sessions = (w: CrewWorld, handle: string) =>
   w.controls(handle).filter((tag) => tag === "RotateSession").length;
 
+/** The words of the lead's turns, oldest first. */
+const leadTurnWords = (w: CrewWorld) =>
+  w.delivered.flatMap((entry) =>
+    entry.handle === "lead" && entry.command._tag === "Send" ? [entry.command.text] : [],
+  );
+
 const DEV = { name: "web", port: 3000, command: "npm run dev", cwd: "." } as const;
 const READ = { served: { by: "tree" }, devServer: DEV, workDir: ".crew/backend" } as const;
 
@@ -674,6 +680,35 @@ it("CD134: A crewmate that reports blocked again after the lead answered its que
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (runOn(b.state) !== undefined && member.kind !== "lead" && question != null) { → if (runOn(b.state) === undefined && member.kind !== "lead" && question != null) {
+it("CD+3: The person's answer to a crewmate's question during a run reaches the lead too, with the lead's next turn, once; breaks: the lead rejects work the person's decision allowed, because only the asker heard it", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), reader("reviewer")));
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  newTask(w, "reviewer", "Review the count");
+  w.run("reviewer");
+  asks(w, "reviewer", "May I review without the live app?");
+  w.end("reviewer");
+  w.run("lead");
+  w.tool("lead", {
+    tool: "report",
+    input: { status: "blocked", summary: "?", question: "May the review go on without the app?" },
+  });
+  w.end("lead");
+  w.press({
+    _tag: "answer",
+    handle: "reviewer",
+    taskId: w.task(1).id,
+    text: "Give your verdict now.",
+  });
+  goOn(w, "lead");
+  w.run("lead");
+  w.end("lead");
+  goOn(w, "lead");
+  const words = leadTurnWords(w).map((text) => text.includes("Give your verdict now."));
+  expect(words).toEqual([false, true, false]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.turns.ts | review: task.review?.verdict === "accept" ? null : task.review → review: task.review
 it("CD16: A task back from rework is reviewed afresh, its earlier accept gone", () => {
   const w = new CrewWorld();
@@ -939,12 +974,6 @@ it("CD80: A reader's verdict lands nothing: it waits on the reader's own task fo
     true,
   ]);
 });
-
-/** The words of the lead's turns, oldest first. */
-const leadTurnWords = (w: CrewWorld) =>
-  w.delivered.flatMap((entry) =>
-    entry.handle === "lead" && entry.command._tag === "Send" ? [entry.command.text] : [],
-  );
 
 // witness: apps/server/src/zerops/crew/engine/state.ts | reader.verdict?.attempt === on.counters.attempt ? reader.verdict : undefined; → reader.verdict;
 it("CD+2: A reader's verdict reaches the lead only with the attempt of the task it judged: the lead's review of that task's next attempt carries none; breaks: the lead reads a reject of a superseded diff as the verdict on the new one", () => {

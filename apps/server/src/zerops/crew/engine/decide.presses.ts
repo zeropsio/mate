@@ -19,6 +19,7 @@ import {
   copyWriting,
   isDeliveryRow,
   isFree,
+  runOn,
   isOpenTask,
   isWorking,
   membersInOrder,
@@ -487,6 +488,12 @@ const answer = (
   const task = b.task(taskId);
   if (task.owner !== handle || task.state !== "blocked") {
     throw wrongState(`#${task.number} is ${task.state}`);
+  }
+  // The lead owns the run's plan: the person's decision reaches it with its next turn.
+  const question = task.report?.question;
+  if (runOn(b.state) !== undefined && member.kind !== "lead" && question != null) {
+    const heard = { handle, number: task.number, question, answer: text };
+    b.emit({ _tag: "LeadUpdated", set: { heard: [...b.state.lead.heard, heard] } });
   }
   continueTask(b, task, as, answerCard(task, null, text), "answer");
 };
