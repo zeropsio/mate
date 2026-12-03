@@ -4,11 +4,9 @@ import {
   type FlowPullRequest,
 } from "@t3tools/client-runtime/zerops";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRightIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Button } from "~/components/ui/button";
-import { CopyButton } from "~/components/ui/copy-button";
 import { Dot } from "~/components/ui/dot";
 import { EmptyState } from "~/components/ui/empty";
 import { Loading } from "~/components/ui/loading";
@@ -30,6 +28,7 @@ import {
 import { placeLineView } from "../system/PlaceLine.logic";
 import type { WorkRow } from "./work.logic";
 import { WorkListHead, WorkListRow } from "./WorkList";
+import { WorkPlaceAddress } from "./WorkPlaceAddress";
 import { shortAge } from "./workTime";
 
 const PREVIEW_ROWS = 5;
@@ -191,32 +190,17 @@ export function LiveTab({
   return (
     <div className={cn("space-y-2", className)}>
       {address === undefined ? null : <LivePreview address={address} groupId={groupId} />}
-      {tag === undefined ? (
+      {address === undefined && tag === undefined ? (
         placeWords.length === 0 ? null : (
           <Text variant="remark">{placeWords}</Text>
         )
       ) : (
-        <div className="flex min-w-0 items-center gap-2">
-          <Dot tone={view.tone} />
-          <Text variant="heading">{tag}</Text>
-          {since === undefined ? null : <Text variant="meta">· since {since}</Text>}
-        </div>
-      )}
-      {address === undefined ? null : (
-        <div className="flex min-w-0 items-center gap-1">
-          <Text className="min-w-0 flex-1" title={address.host} truncate variant="code">
-            {address.host}
-          </Text>
-          <CopyButton label="the address" value={address.url} />
-          <Button
-            aria-label={`Open ${address.host} in a new tab`}
-            render={<a href={address.url} rel="noreferrer" target="_blank" />}
-            size="icon-sm"
-            variant="ghost-muted"
-          >
-            <ArrowUpRightIcon aria-hidden="true" />
-          </Button>
-        </div>
+        <WorkPlaceAddress
+          address={address}
+          label={tag ?? view.title}
+          mark={<Dot tone={view.tone} />}
+          since={tag === undefined ? undefined : since}
+        />
       )}
       {tag === undefined ? null : recorded === undefined ? (
         releases === undefined ? (

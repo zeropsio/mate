@@ -1,12 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { applicationEnvironments, buildStepWords } from "@t3tools/client-runtime/zerops";
 import type { HqChange } from "@t3tools/shared/hqChanges";
-import { ArrowUpRightIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
-import { CopyButton } from "~/components/ui/copy-button";
 import { EmptyState } from "~/components/ui/empty";
 import { Loading } from "~/components/ui/loading";
 import { PictureFrame } from "~/components/ui/picture-frame";
@@ -27,6 +25,7 @@ import { mergedBar, mergedList, mergedStageBuild, type MergedAction } from "./me
 import type { WorkPhase } from "./work.logic";
 import { OfferedWorkBar } from "./WorkBar";
 import { WorkChangeRow, WorkListHead, WorkListRow } from "./WorkList";
+import { WorkPlaceAddress } from "./WorkPlaceAddress";
 import { WorkTabs } from "./WorkTabs";
 
 interface MergedRowsProps {
@@ -244,24 +243,7 @@ function StagePicture({
           Open
         </Button>
       </PictureFrame>
-      <div className="flex min-w-0 items-center gap-2">
-        <PlaceDot dot={stage.dot} />
-        <Text className="shrink-0" variant="heading">
-          {title}
-        </Text>
-        <Text className="min-w-0 flex-1" truncate variant="code">
-          {address.host}
-        </Text>
-        <CopyButton label={`the ${title} address`} value={address.url} />
-        <Button
-          aria-label={`Open ${title} at ${address.host}`}
-          render={<a href={address.url} rel="noreferrer" target="_blank" />}
-          size="icon-sm"
-          variant="ghost-muted"
-        >
-          <ArrowUpRightIcon aria-hidden="true" />
-        </Button>
-      </div>
+      <WorkPlaceAddress address={address} label={title} mark={<PlaceDot dot={stage.dot} />} />
     </div>
   );
 }
