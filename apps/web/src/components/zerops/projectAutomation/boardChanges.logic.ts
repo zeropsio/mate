@@ -4,7 +4,7 @@ import {
   changePressWords,
   changeStatus,
   flowStandingLine,
-  readerMoveWords,
+  READER_MOVE_WORD,
   workState,
   type ChangePlacement,
   type ChangeStandingLine,
@@ -181,8 +181,7 @@ export function overviewSections(input: {
             }
           : {}),
         stuck: changeLineTone(line) === "attention",
-        // Mid-sentence, a Mate not read yet is "its Mate": "Ask its Mate to merge main into it".
-        ...(move === undefined ? {} : { move: readerMoveWords(move, mate?.name ?? "its Mate") }),
+        ...(move === undefined ? {} : { move: READER_MOVE_WORD[move] }),
       });
     }
   }

@@ -185,7 +185,7 @@ export {
 export {
   changeLineTone,
   changeNextWords,
-  readerMoveWords,
+  READER_MOVE_WORD,
   changeNoticeWords,
   changeStandingLine,
   changeStandingWords,

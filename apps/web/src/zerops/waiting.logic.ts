@@ -17,6 +17,7 @@ import {
   displayChangeTitle,
   mateLineWords,
   mostUrgentStanding,
+  READER_MOVE_WORD,
   REVIEW_LABEL,
   REVIEW_RELEASE_LABEL,
   mateStartQuestion,
@@ -54,7 +55,7 @@ export interface WaitingChange {
   readonly repository: string;
   readonly number: number;
   readonly title: string;
-  /** Its press's button word (`WAIT_PRESS`). */
+  /** Its press's button word (`READER_MOVE_WORD`). */
   readonly press?: string | undefined;
   /** Its press's full words, where the button word shortens them. */
   readonly pressWords?: string | undefined;
@@ -452,23 +453,6 @@ export interface NeedsYouCounts {
 }
 
 /**
- * A change's next move as the button on what waits for the viewer: one or two words, whatever
- * HQ's press says in full ("Ask Dove to merge main into it" is Update); the full words are its
- * tooltip. A conflict's reason stays in its line.
- */
-const WAIT_PRESS = {
-  accept: "Accept",
-  "accept-merge": "Accept",
-  "try-again": "Try again",
-  stop: "Stop",
-  rebuild: "Recheck",
-  merge: "Merge",
-  ask: "Ask",
-  "take-back": "Take back",
-  "ask-mate": "Update",
-} as const satisfies Record<ReaderMove, string>;
-
-/**
  * A Mate's changes waiting for the viewer, said as its menu line says them: the change its line
  * names (`askingStanding`), in its words (`mateLineWords`), opened by its own next move — or, where
  * it broke, by Review, which shows why — never a count of the others. The rest wait in its review
@@ -522,7 +506,7 @@ export function mateReviewWait(input: {
 }
 
 function pressOf(move: ReaderMove, mateName: string): Pick<WaitingChange, "press" | "pressWords"> {
-  const press = WAIT_PRESS[move];
+  const press = READER_MOVE_WORD[move];
   const words = changePressWords(move, { mateName }).label;
   return words === press ? { press } : { press, pressWords: words };
 }

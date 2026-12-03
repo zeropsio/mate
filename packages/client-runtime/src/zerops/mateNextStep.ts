@@ -174,10 +174,23 @@ const moveWords: Partial<Record<HqChangeNext["move"], readonly [string, string]>
   "build-preview": ["builds it on the Preview", "build it on the Preview"],
 };
 
-/** The reader's own next move (`readerMove`), said to them after where the change stands. */
-export function readerMoveWords(move: ReaderMove, mateName: string, merger = "a merger"): string {
-  return changePressWords(move, { mateName, mergerName: merger }).label;
-}
+/**
+ * The reader's own next move (`readerMove`) in one or two words, wherever it is said: a button on
+ * what waits for them, and a line's end after where the change stands ("Ask Dove to merge main into
+ * it" is Update). HQ's full words (`changePressWords`) are a button's tooltip; a conflict's reason
+ * stays in its line.
+ */
+export const READER_MOVE_WORD = {
+  accept: "Accept",
+  "accept-merge": "Accept",
+  "try-again": "Try again",
+  stop: "Stop",
+  rebuild: "Recheck",
+  merge: "Merge",
+  ask: "Ask",
+  "take-back": "Take back",
+  "ask-mate": "Update",
+} as const satisfies Record<ReaderMove, string>;
 
 function capital(words: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
@@ -426,11 +439,7 @@ export function mateStandingRows(
       ...(move === undefined
         ? {}
         : {
-            move: readerMoveWords(
-              move,
-              reader.mateName,
-              move === "ask" ? mergeRecipient(change, reader) : undefined,
-            ),
+            move: READER_MOVE_WORD[move],
           }),
       ...(viewBase === undefined
         ? {}

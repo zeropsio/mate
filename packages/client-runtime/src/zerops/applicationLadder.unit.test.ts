@@ -5,7 +5,6 @@ import * as NodeURL from "node:url";
 import { expect, it } from "vite-plus/test";
 
 import { applicationLadder, changePressWords } from "./applicationLadder.ts";
-import { readerMoveWords } from "./mateNextStep.ts";
 
 // witness: packages/client-runtime/src/zerops/applicationLadder.ts | Checks this version again on today's main; Merge waits until it passes. → Checks this version again on today's main. Merge does not need it.
 it("ZV417: Try on today's main describes HQ T18 and T9 holding Merge until the build passes", () => {
@@ -13,7 +12,6 @@ it("ZV417: Try on today's main describes HQ T18 and T9 holding Merge until the b
     label: "Try on today's main",
     sentence: "Checks this version again on today's main; Merge waits until it passes.",
   });
-  expect(readerMoveWords("rebuild", "Theo")).toBe(changePressWords("rebuild").label);
 });
 
 // witness: packages/client-runtime/src/zerops/applicationLadder.ts | const github = changeUsesGithub({ githubRepos, repo, mergeRoute }); → const github = changeUsesGithub({ githubRepos, repo });
