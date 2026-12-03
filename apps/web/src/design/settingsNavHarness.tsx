@@ -3,8 +3,8 @@
  * settings they are, Appearance open, for a made-up viewer in the organization Acme.
  *
  * Served by the dev server at `/design-settings-nav.html` (`?theme=dark`); open it at
- * 1786 × 1000. `?org=none` signed in without an organization: Team and Personas leave the nav.
- * `?page=` another section's path (`/settings/zerops`). `?jump=appear` opens ⌘K's jump box over
+ * 1786 × 1000. `?org=none` shows a viewer without an organization. `?page=` selects a section
+ * such as `/settings/account` or `/settings/hq`. `?jump=appear` opens ⌘K's jump box over
  * it with that typed, over a made-up menu (Tea Shop's Mate Nova, its Production and Stage):
  * what it finds of the settings, the account menu's pages and the places.
  * Fixtures only: no route imports this module.

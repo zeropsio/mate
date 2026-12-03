@@ -47,16 +47,21 @@ const shownNavGroups = (viewer: Parameters<typeof settingsPageOffered>[1]) =>
 export function SettingsSidebarNav({ pathname }: { pathname: string }) {
   const navigate = useNavigate();
   const organization = useZeropsSessionOptional()?.activeOrganization ?? null;
-  const navGroups = shownNavGroups({
-    withOrganization: organization !== null,
-    administers: mayReadBilling(organization?.roleCode),
-  });
+  const withOrganization = organization !== null;
+  const administers = mayReadBilling(organization?.roleCode);
+  const navGroups = shownNavGroups({ withOrganization, administers });
   const currentHash = useLocation({ select: (location) => location.hash });
   const { isMobile, setOpenMobile, open, setOpen } = useSidebar();
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [activeResultIndex, setActiveResultIndex] = useState(0);
-  const results = useMemo(() => searchSettings(query), [query]);
+  const results = useMemo(
+    () =>
+      searchSettings(query).filter(({ to }) =>
+        settingsPageOffered(to, { withOrganization, administers }),
+      ),
+    [query, withOrganization, administers],
+  );
   const isSearching = query.trim().length > 0;
   const hasResults = results.length > 0;
 

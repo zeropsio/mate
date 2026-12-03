@@ -1,11 +1,12 @@
 import { isElectron } from "~/env";
 
 export type SettingsPath =
+  | "/settings/account"
   | "/settings/general"
   | "/settings/appearance"
   | "/settings/keybindings"
   | "/settings/providers"
-  | "/settings/zerops"
+  | "/settings/hq"
   | "/settings/automation"
   | "/settings/team"
   | "/settings/billing"
@@ -29,16 +30,17 @@ export interface SettingsSearchItem {
  * subtitles both render from this record, so each label exists once.
  */
 export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
+  "/settings/account": "Account",
   "/settings/general": "General",
   "/settings/appearance": "Appearance",
   "/settings/keybindings": "Keybindings",
   "/settings/providers": "Providers",
-  "/settings/zerops": "Zerops",
   "/settings/team": "Team",
   "/settings/billing": "Billing",
   "/settings/activity": "Activity",
   "/settings/automation": "Automation",
   "/settings/personas": "Personas",
+  "/settings/hq": "HQ",
 };
 
 /**
@@ -51,6 +53,7 @@ export const SETTINGS_NAV_GROUPS: ReadonlyArray<{
   {
     label: "You",
     sections: [
+      "/settings/account",
       "/settings/general",
       "/settings/appearance",
       "/settings/keybindings",
@@ -60,21 +63,21 @@ export const SETTINGS_NAV_GROUPS: ReadonlyArray<{
   {
     label: "Organization",
     sections: [
-      "/settings/zerops",
       "/settings/team",
       "/settings/billing",
       "/settings/activity",
       "/settings/automation",
       "/settings/personas",
+      "/settings/hq",
     ],
   },
 ];
 
 /**
- * The team, its billing, its activity and the persona templates are an organization's: offered
- * only signed in with one.
+ * Pages offered only while an organization is selected.
  */
 const ORGANIZATION_PAGES: ReadonlySet<SettingsPath> = new Set([
+  "/settings/hq",
   "/settings/team",
   "/settings/billing",
   "/settings/activity",
@@ -285,24 +288,19 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
-    id: "zerops-account",
-    title: "Zerops account",
-    to: "/settings/zerops",
+    id: "account",
+    title: "Account",
+    to: "/settings/account",
   },
   {
-    id: "zerops-auto-update",
+    id: "hq-auto-update",
     title: "Update Mates automatically",
-    to: "/settings/zerops",
+    to: "/settings/hq",
   },
   {
-    id: "zerops-organizations",
-    title: "Zerops organizations",
-    to: "/settings/zerops",
-  },
-  {
-    id: "zerops-hq",
+    id: "hq",
     title: "HQ",
-    to: "/settings/zerops",
+    to: "/settings/hq",
   },
   {
     id: "automation-model-key",

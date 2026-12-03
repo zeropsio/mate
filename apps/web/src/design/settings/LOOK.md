@@ -1,6 +1,16 @@
 - **Global Settings lists You and Organization.** Open
   `/design-settings-nav.html?state=default` in light at 1786 × 1000 with a 435 px menu.
   Count two group headings and look for the highlighted Appearance row.
+
+- **Account and HQ have their own Settings pages.** In light appearance at 1786 × 1000 with a
+  435 px menu, open Account under You. At 390 px use the sidebar toggle to open the same page.
+  Read the identity, the active role and organization on its line, and the Sign out button.
+  Open HQ under Organization and check the organization policy and HQ card after their reads arrive.
+  The organization switch is in the account menu.
+  Use `/design-account.html?state=default` for the Account row and
+  `/design-hq.html?state=default` for HQ and policy arriving after first paint. Use the HQ
+  `read-only` state for a member's view of the policy.
+
 - **Project configuration opens in Settings.** From the Board, open Settings and check that
   Vault is first. Open a named vault from its row. In Places check the standing and known address
   count. Open a Zerops or Git-delivered environment to see its title, verdict and actions inline,

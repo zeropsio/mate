@@ -232,14 +232,6 @@
     "expires": "surface:usage-provider-settings"
   },
   {
-    "path": "apps/web/src/components/settings/ZeropsSettings.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "A route imports this surface and no flow draws it.",
-    "expires": "surface:zerops-settings"
-  },
-  {
     "path": "apps/web/src/components/SlowRpcRequestToastCoordinator.tsx",
     "kind": "surface",
     "fingerprint": "missing-flow",
