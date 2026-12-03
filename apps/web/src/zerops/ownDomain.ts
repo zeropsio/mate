@@ -1,8 +1,8 @@
 /**
- * Whether a place has a domain of its own, for the doors that offer one: the globe's "Add your
- * domain" and the release review's "Put it on your domain". Read from the place's addresses while
- * the surface showing the door is drawn; never said before its routings are read. The addresses
- * themselves are read the same way for what a Mate is told of them (`addressTurnNotes`).
+ * Settings › Places (`ProjectPlaceSites`) and the release review use this read for their
+ * "Put it on your domain" offer. Each reads the place's addresses while its surface is drawn
+ * and waits for the routings before showing the offer. `addressTurnNotes` reads the same
+ * addresses for what the Mate is told.
  */
 import {
   addresses,

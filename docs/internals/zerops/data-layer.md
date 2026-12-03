@@ -129,8 +129,7 @@ load it shows no project rows and says so.
   with the reader's Mates first in each place. The pill
   reads work reports from HQ navigation, which carries the lines visible to each reader.
   Unattached inventory belongs to the pill's Not a draft yet list. A crew action can open its
-  serving copy directly. The Sites globe uses the offered Production address from facts the menu
-  already holds. Review selects the addresses for the work or accepted version it shows.
+  serving copy directly. Review selects the addresses for the work or accepted version it shows.
 - Production's active place version identifies the release on Live, including while its successor
   builds. HQ's recorded membership supplies that release's changes independently of how much
   merged work the Board has read.
