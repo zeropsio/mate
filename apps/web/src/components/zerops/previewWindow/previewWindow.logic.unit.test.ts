@@ -45,23 +45,39 @@ const application = { kind: "application" } satisfies VersionsFrom;
 
 // witness: apps/web/src/zerops/previewWindowLocation.ts | const address = at === undefined ? {} : { at: typeof at === "string" ? at : "" }; → const address = typeof at === "string" ? { at } : {};
 it("PW2: The preview window refuses an explicit hostname outside the application's known addresses.", () => {
-  for (const at of [["sprig.example"], true, { host: "sprig.example" }]) {
+  for (const at of [
+    ["sprig.example"],
+    true,
+    { host: "sprig.example" },
+    "https://sprig.example.other.test/notes",
+  ]) {
     expect(
       previewWindowView(addresses, previewAddressSearch({ at }).at, "ready", application).kind,
     ).toBe("unknown-host");
   }
 });
 
-// witness: apps/web/src/zerops/previewWindowLocation.ts | { at: host } → { at: groupId }
+// witness: apps/web/src/components/zerops/previewWindow/previewWindow.logic.ts | { ...link, url: at } → link
 it("PW3: An address-only link opens its selected target on the application's preview window route.", () => {
-  const selection = previewWindowLocation("sprig", "stage.sprig.example");
-  expect(selection.to).toBe("/view/$groupId");
-  expect(selection.params.groupId).toBe("sprig");
-  expect(
-    environmentIdFromPathname(selection.to.replace("$groupId", selection.params.groupId)),
-  ).toBeNull();
-  const view = previewWindowView(addresses, selection.search.at, "ready", application);
-  expect(view.kind === "target" ? view.target.url : undefined).toBe("https://stage.sprig.example");
+  const page = "http://stage.sprig.example:444/notes?lang=en#intro";
+  for (const [at, expected] of [
+    ["stage.sprig.example", "https://stage.sprig.example"],
+    [page, page],
+  ] as const) {
+    const selection = previewWindowLocation("sprig", at);
+    expect(selection.to).toBe("/view/$groupId");
+    expect(selection.params.groupId).toBe("sprig");
+    expect(
+      environmentIdFromPathname(selection.to.replace("$groupId", selection.params.groupId)),
+    ).toBeNull();
+    const view = previewWindowView(
+      addresses,
+      previewAddressSearch(selection.search).at,
+      "ready",
+      application,
+    );
+    expect(view.kind === "target" ? view.target.url : undefined).toBe(expected);
+  }
 });
 
 // witness: apps/web/src/components/zerops/previewWindow/previewWindow.logic.ts | return offered(explicit) → return explicit.answers !== "stopped"
@@ -85,7 +101,7 @@ it("PW7: An explicit link to a known empty Preview does not open a frame or fall
   }
 });
 
-// witness: apps/web/src/zerops/previewWindowLocation.ts | search: { ...origin, ...work, ...(host === undefined ? {} : { at: host }) }, → search: { ...origin, from: "application", ...work, ...(host === undefined ? {} : { at: host }) },
+// witness: apps/web/src/zerops/previewWindowLocation.ts | search: { ...origin, ...work, ...(at === undefined ? {} : { at }) }, → search: { ...origin, from: "application", ...work, ...(at === undefined ? {} : { at }) },
 it("PW8: The Versions link carries the conversation it was opened from to the preview window.", () => {
   const selection = previewWindowLocation("sprig", undefined, {
     from: "conversation",

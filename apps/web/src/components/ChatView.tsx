@@ -210,6 +210,7 @@ import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { RightPanelTabs } from "./RightPanelTabs";
 import { conversationPanelWidth } from "./chat/conversationPanelStandIn.logic";
 import { ServiceBrowserPanels } from "./ServiceBrowserPanel";
+import { usePreviewWindowSource } from "../zerops/previewWindowLocation";
 import { MateTaskBar } from "./zerops/MateTaskCard";
 import { useConversationAddresses } from "./zerops/useConversationAddresses";
 import { useCrewValue } from "../zerops/crew/useCrew";
@@ -3133,6 +3134,7 @@ function ConversationView(props: ChatViewProps) {
       ? undefined
       : zeropsMateAt(zeropsMates, activeThreadEnvironmentId);
   const viewGroupId = chromeMate?.kind === "mate" ? chromeMate.mate.groupId : undefined;
+  const sitePreviewSource = usePreviewWindowSource();
   const workApp =
     chromeMate?.kind === "mate" && chromeMate.mate.chief !== true && viewGroupId !== undefined;
   useOpenReadyWork({
@@ -7175,7 +7177,7 @@ function ConversationView(props: ChatViewProps) {
     }
     kind satisfies never;
   };
-  // A site's tab is the site alone, drawn by `ServiceBrowserPanels`: no page and no head over it.
+  // ServiceBrowserPanels draws the preview frame for each site tab.
   const rightPanelPageBody =
     activeThreadRef && activeRightPanelSurface && !isRightPanelSite(activeRightPanelSurface) ? (
       <Suspense fallback={<Loading label="The panel" shape="room" />}>
@@ -8083,7 +8085,9 @@ function ConversationView(props: ChatViewProps) {
             activeSurfaceId={activeRightPanelSurface?.id ?? null}
             addresses={appAddresses}
             crewCopies={crewCopies}
+            onCloseSurface={closeRightPanelSurface}
             read={appAddressesRead}
+            source={sitePreviewSource}
             viewGroupId={viewGroupId}
           />
         </RightPanelTabs>
@@ -8140,7 +8144,9 @@ function ConversationView(props: ChatViewProps) {
               activeSurfaceId={activeRightPanelSurface?.id ?? null}
               addresses={appAddresses}
               crewCopies={crewCopies}
+              onCloseSurface={closeRightPanelSurface}
               read={appAddressesRead}
+              source={sitePreviewSource}
               viewGroupId={viewGroupId}
             />
           </RightPanelTabs>

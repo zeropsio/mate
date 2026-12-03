@@ -14,9 +14,11 @@ export type PreviewLocation = ReturnType<typeof previewWindowLocation> & {
 export function PreviewAddressTools({
   address,
   fullPage,
+  newTabTitle = "New tab",
 }: {
   readonly address: AppAddress | undefined;
   readonly fullPage?: PreviewLocation | undefined;
+  readonly newTabTitle?: string | undefined;
 }) {
   return (
     <>
@@ -26,7 +28,7 @@ export function PreviewAddressTools({
         aria-label="New tab"
         render={<a href={address?.url} rel="noreferrer" target="_blank" />}
         size="icon-sm"
-        title="New tab"
+        title={newTabTitle}
         variant="ghost-muted"
       >
         <ArrowUpRightIcon aria-hidden="true" />

@@ -431,6 +431,9 @@ shows the change the moment it lands.
   draft side by side. Work is the only panel tab. In either state the result's Review opens Work on
   the change in the same phase that lists it. Opening a work in its conversation brings the
   result box into view once. The Project page has the Board door.
+- **An interactive preview has one bar.** Use the same panel frame for Work and conversation
+  site links. Put cookie guidance on New tab. Use `conversation-link` in `/design-browser.html`
+  to open a site from its link as the version arrives.
 - **Check Not started and New task at the foot of Working on.** Open `list-working-on` and
   `scale-working-12` at 435 px. When the rows arrive, the queue is open under twelve active works
   and folded with its count at twelve. The section heads use the Work row inset. Open

@@ -1,6 +1,7 @@
 import type { OperationProgress } from "@t3tools/client-runtime/data";
 import {
   addressAt,
+  addressAtUrl,
   firstAddress,
   homeOf,
   isVersionRun,
@@ -53,6 +54,14 @@ function closedAddressMessage(address: AppAddress): string {
   return `Nothing runs at ${address.host} yet.`;
 }
 
+function previewAddressAt(
+  addresses: ReadonlyArray<AppAddress>,
+  at: string,
+): AppAddress | undefined {
+  const link = addressAtUrl(addresses, at);
+  return link === undefined ? addressAt(addresses, at) : { ...link, url: at };
+}
+
 export function previewWindowView(
   addresses: ReadonlyArray<AppAddress>,
   at: string | undefined,
@@ -60,7 +69,7 @@ export function previewWindowView(
   from: VersionsFrom,
 ): PreviewWindowView {
   if (read === "unavailable") return { kind: "unavailable" };
-  const explicit = at === undefined ? undefined : addressAt(addresses, at);
+  const explicit = at === undefined ? undefined : previewAddressAt(addresses, at);
   if (explicit !== undefined)
     return offered(explicit)
       ? { kind: "target", target: explicit }

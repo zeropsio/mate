@@ -186,7 +186,7 @@ function InteractiveFrame(props: InteractiveProps) {
   const stop = view.kind === "running" ? view.stop : undefined;
   return (
     <Surface
-      aria-label={full ? "Preview window" : "Preview in Work"}
+      aria-label={full ? "Preview window" : "Preview"}
       className={cn(
         "flex min-h-0 min-w-0 flex-1 flex-col",
         full && "@container/preview bg-background",

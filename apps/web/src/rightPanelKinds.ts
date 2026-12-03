@@ -312,8 +312,7 @@ export function rightPanelPageHead(
 }
 
 /**
- * A site's tab is the site itself, edge to edge under its own address row (`ServiceBrowserPanels`),
- * in place of the Browser's list of sites.
+ * A site's tab shows its preview frame in place of the Browser's list of sites.
  */
 export function isRightPanelSite(
   surface: RightPanelSurface,

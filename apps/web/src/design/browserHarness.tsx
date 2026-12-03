@@ -27,12 +27,17 @@ import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { RightPanelTabs } from "~/components/RightPanelTabs";
+import { ServiceBrowserLink, ServiceBrowserScope } from "~/components/ServiceBrowserLink";
 import { ServiceBrowserPanels } from "~/components/ServiceBrowserPanel";
 import { Button } from "~/components/ui/button";
 import { BrowserSites } from "~/components/zerops/ZeropsBrowserSurface";
 import { addressTime } from "~/components/zerops/browserSites.logic";
 import { resolveRightPanelAvailability } from "~/rightPanelKinds";
-import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
+import {
+  selectThreadRightPanelState,
+  useRightPanelStore,
+  type RightPanelSurface,
+} from "~/rightPanelStore";
 import "../index.css";
 import previewPage from "./browser-preview.htm?url&no-inline";
 
@@ -171,8 +176,13 @@ const UNREAD = kitAddresses([
     sites: [...previewSites(true), ...otherSites],
   },
 ]);
+const conversationUrl =
+  STATE === "conversation-link"
+    ? ADDRESSES.find((address) => address.place === "preview")?.url
+    : undefined;
 
 const panel = useRightPanelStore.getState();
+const closeSurface = (surface: RightPanelSurface) => panel.closeSurface(THREAD_REF, surface.id);
 panel.open(THREAD_REF, "browser");
 if (STATE === "tabs" && loopback) {
   const draft = ADDRESSES.find((address) => address.kind === "draft");
@@ -193,13 +203,13 @@ const initialSite = ADDRESSES.find((address) => address.place === startRole);
 if (initialSite !== undefined) panel.openService(THREAD_REF, initialSite.key, initialSite.url);
 
 function Harness() {
-  const [read, setRead] = useState(STATE !== "arriving");
+  const [read, setRead] = useState(STATE !== "arriving" && STATE !== "conversation-link");
   const addresses = read ? ADDRESSES : UNREAD;
   const { activeSurfaceId, surfaces } = useRightPanelStore((state) =>
     selectThreadRightPanelState(state.byThreadKey, THREAD_REF),
   );
   const activeSite = surfaces.find((surface) => surface.id === activeSurfaceId);
-  const activeUrl = activeSite && "url" in activeSite ? activeSite.url : undefined;
+  const activeUrl = activeSite && "url" in activeSite ? activeSite.url : conversationUrl;
   // The hosted kit has one asset origin. Its selected sample represents one host at a time.
   const panelAddresses = loopback
     ? addresses
@@ -217,6 +227,11 @@ function Harness() {
             </Button>
           )}
         </div>
+        {conversationUrl === undefined ? null : (
+          <ServiceBrowserScope addresses={panelAddresses} className="p-4" threadRef={THREAD_REF}>
+            <ServiceBrowserLink href={conversationUrl}>See the guestbook</ServiceBrowserLink>
+          </ServiceBrowserScope>
+        )}
       </div>
       <RightPanelTabs
         activeSurfaceId={activeSurfaceId}
@@ -238,7 +253,7 @@ function Harness() {
         onAddTerminal={noop}
         onCloseAllSurfaces={noop}
         onCloseOtherSurfaces={noop}
-        onCloseSurface={noop}
+        onCloseSurface={closeSurface}
         onCloseSurfacesToRight={noop}
         onCopyFilePath={noop}
         pendingSurfaceIds={new Set()}
@@ -256,6 +271,7 @@ function Harness() {
         <ServiceBrowserPanels
           activeSurfaceId={activeSurfaceId}
           addresses={panelAddresses}
+          onCloseSurface={closeSurface}
           surfaces={surfaces}
           viewGroupId="application"
         />

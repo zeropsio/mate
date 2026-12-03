@@ -5,6 +5,12 @@ base URL, `TOKEN` its credential and `ORG` an accessible organization. Commands 
 status codes, never credential values or variable contents. Assumptions already explained beside
 the dependent code are not repeated here.
 
+- **A cross-origin iframe's `load` does not report whether the site allowed framing.** In Chrome
+  (2026-09-19), both an allowed page and one that refused framing fired `load` and threw
+  `SecurityError` on a cross-origin document read. A `*.zerops.app` site is also cross-site in
+  Mate. In Chrome (2026-09-29), a storefront's cookie without `SameSite=None` was blocked in the
+  frame and stored in a new tab. Keep New tab available even when a preview looks blank.
+
 - **An organization search is filtered to the credential's permitted projects.**
   Dependency: `packages/client-runtime/src/data/demand.ts` (`zeropsRegistrations`) and
   `packages/client-runtime/src/data/adapters/zerops.ts` (organization listing registration).

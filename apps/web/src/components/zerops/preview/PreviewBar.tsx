@@ -1,6 +1,6 @@
 import type { AppAddress } from "@t3tools/client-runtime/zerops";
 import { ChevronLeftIcon, RotateCwIcon } from "lucide-react";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactElement } from "react";
 
 import { Button } from "~/components/ui/button";
 import { PanelBar } from "~/components/ui/panel-bar";
@@ -25,8 +25,8 @@ export type PreviewWorkBar = Omit<
 type PreviewBarMode =
   | {
       readonly size: "panel";
-      readonly fullPage: PreviewLocation;
-      readonly version?: string | undefined;
+      readonly fullPage: PreviewLocation | undefined;
+      readonly version?: string | ReactElement | undefined;
     }
   | ({
       readonly size: "full";
@@ -111,6 +111,11 @@ export function PreviewBar(
       <PreviewAddressTools
         address={address}
         fullPage={props.size === "panel" ? props.fullPage : undefined}
+        newTabTitle={
+          props.size === "panel"
+            ? "Browsers block most cookies here, so sign-ins and carts need a new tab."
+            : undefined
+        }
       />
     </>
   );
@@ -120,14 +125,17 @@ export function PreviewBar(
   }
 
   if (props.size === "panel") {
+    const { version } = props;
     return (
       <div className="flex min-w-0 shrink-0 items-center gap-1 border-b border-border px-1 py-1">
         {leading}
-        {props.version ? (
-          <Text className="min-w-0 flex-1" title={props.version} truncate variant="meta">
-            {props.version}
+        {typeof version === "string" && version !== "" ? (
+          <Text className="min-w-0 flex-1" title={version} truncate variant="meta">
+            {version}
           </Text>
-        ) : null}
+        ) : (
+          version
+        )}
         {tools}
       </div>
     );

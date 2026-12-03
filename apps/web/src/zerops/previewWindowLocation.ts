@@ -3,7 +3,7 @@ import { resolveThreadRouteRef } from "~/threadRoutes";
 import type { AddressConversation } from "./useAppAddresses";
 import { useEnvironmentProjectRef } from "./useZeropsFeeds";
 
-type PreviewWindowSource =
+export type PreviewWindowSource =
   | { readonly from: "application" }
   | ({ readonly from: "conversation" } & AddressConversation);
 
@@ -37,7 +37,7 @@ export function usePreviewWindowSource(): PreviewWindowSource | undefined {
 
 export function previewWindowLocation(
   groupId: string,
-  host?: string,
+  at?: string,
   source: PreviewWindowSource = { from: "application" },
   work?: PreviewWorkReference,
 ) {
@@ -52,7 +52,7 @@ export function previewWindowLocation(
   return {
     to: "/view/$groupId",
     params: { groupId },
-    search: { ...origin, ...work, ...(host === undefined ? {} : { at: host }) },
+    search: { ...origin, ...work, ...(at === undefined ? {} : { at }) },
   } as const;
 }
 
