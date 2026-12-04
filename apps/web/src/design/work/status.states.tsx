@@ -16,7 +16,7 @@ function StatusState({
   return (
     <div className="mx-auto mt-12 w-full max-w-3xl overflow-hidden rounded-sheet border border-rule bg-card">
       <StatusExample {...props} />
-      {receipt === undefined ? null : <WorkReceiptLine groupId="guestbook" receipt={receipt} />}
+      {receipt === undefined ? null : <WorkReceiptLine receipt={receipt} />}
       <p className="px-4 pt-3 pb-12 text-body text-placeholder">Ask anything...</p>
     </div>
   );

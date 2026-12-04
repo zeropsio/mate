@@ -2,11 +2,9 @@ import { WORK_CONVERSATION_WORDS } from "@t3tools/client-runtime/zerops";
 import { ChevronRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { Button } from "~/components/ui/button";
 import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import { cn } from "~/lib/utils";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 
 import { MateFace } from "../primitives";
@@ -67,6 +65,7 @@ export function WorkRow({
   mate,
   lead,
   line,
+  meta,
   titleWraps,
   option,
   current,
@@ -79,7 +78,8 @@ export function WorkRow({
     | { readonly tint: BoardFace["tint"]; readonly shape?: BoardFace["shape"] }
     | undefined;
   readonly lead?: ReactNode;
-  readonly line: WorkRowLineModel;
+  readonly line?: WorkRowLineModel;
+  readonly meta?: ReactNode;
   readonly titleWraps?: boolean;
   readonly option?:
     | { readonly tabIndex: 0 | -1; readonly onFocus: () => void; readonly picked: boolean }
@@ -88,7 +88,7 @@ export function WorkRow({
   readonly compact?: boolean;
   readonly onOpen?: ((from: HTMLElement) => void) | undefined;
 }) {
-  const hasLine = Object.values(line).some((value) => value !== undefined);
+  const hasLine = line !== undefined && Object.values(line).some((value) => value !== undefined);
   const row = {
     lead:
       lead ??
@@ -101,8 +101,8 @@ export function WorkRow({
         <MateFace shape={mate.shape} size={compact ? 20 : 24} state="idle" tint={mate.tint} />
       )),
     line: hasLine ? <WorkRowLine {...line} /> : undefined,
-    lineWraps: line.activity === undefined && line.wordsWrap === true,
-    meta: number,
+    lineWraps: line?.activity === undefined && line?.wordsWrap === true,
+    meta: meta ?? number,
     title,
     titleWraps: titleWraps ?? false,
   };
@@ -140,27 +140,25 @@ export function WorkRow({
       />
     );
   return (
-    <div className={cn("border-s-3", current ? "border-s-foreground" : "border-s-transparent")}>
-      <Row
-        {...row}
-        control={
-          <Button
-            aria-current={current || undefined}
-            aria-label={`Open ${title}${current ? `, ${WORK_CONVERSATION_WORDS.current}` : ""}`}
-            className="static after:absolute after:inset-0 pointer-coarse:after:min-h-0 pointer-coarse:after:min-w-0"
-            onClick={(event) => onOpen(event.currentTarget)}
-            size="icon-xs"
-            variant="ghost-muted"
-          >
-            <ChevronRightIcon aria-hidden="true" />
-          </Button>
-        }
-        controlStays
-        data-slot-work="row"
-        data-work-conversation-mark={current ? "" : undefined}
-        pressable
-        size="xs"
-      />
-    </div>
+    <Row
+      {...row}
+      aria-current={current || undefined}
+      aria-description={current ? WORK_CONVERSATION_WORDS.current : undefined}
+      className="min-h-8 gap-3 px-1 pointer-coarse:min-h-11 [&_[data-slot=row-meta]]:max-w-3/4 [&>[data-slot=row-lead]]:w-6"
+      control={
+        <ChevronRightIcon
+          aria-hidden="true"
+          className="size-4 text-muted-foreground"
+          strokeWidth={1.5}
+        />
+      }
+      controlStays
+      data-slot-work="row"
+      data-work-conversation-mark={current ? "" : undefined}
+      picked={current === true}
+      pressable
+      render={<button onClick={(event) => onOpen(event.currentTarget)} type="button" />}
+      size="xs"
+    />
   );
 }

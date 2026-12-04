@@ -1,10 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import { Link, useRouter } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import type { AppWorkRead } from "@t3tools/client-runtime/data";
-import { productionProjectOf } from "@t3tools/client-runtime/zerops";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { productionProjectOf, WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { ArrowUpRightIcon, ChevronRightIcon, XIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { ArrowUpRightIcon, XIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
 import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
@@ -13,24 +14,28 @@ import { useMediaQuery } from "~/hooks/useMediaQuery";
 import type { WorkPageTarget } from "~/rightPanelStore";
 import { openChatWork } from "~/zerops/chatWorkLocation";
 import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
-import { projectBoardLocation } from "~/zerops/projectBoardLocation";
 import { useChangePlacement, useCompactProjectFlows } from "~/zerops/projectFlows";
 import { putLiveAddress, putLiveOf } from "~/zerops/putLive.logic";
+import { REVIEW_ALL_LABEL } from "~/zerops/reviewQueue.logic";
 import { useAppWork } from "~/zerops/useAppWork";
 import { strandedTakesAtom } from "~/zerops/useBoardTasks";
 import { applicationOperationAtom } from "~/zerops/useEnvironmentOperation";
-import { useHqAppDetailHold } from "~/zerops/useHqAppDetail";
+import { useHqAppDetail } from "~/zerops/useHqAppDetail";
+import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
-import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
+import { useHqPersonNames, useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
 import { useWorkReceipt, type WorkReceipt } from "~/zerops/workReceipts";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
+import { ChangeGlyph } from "../board/ChangeGlyph";
+import { TaskGlyph } from "../board/TaskGlyph";
+import { MateFace } from "../primitives";
 import {
   conversationWork,
   workReleaseFacts,
-  workRowLine,
   workStatusGroups,
+  workStatusHeading,
   workStatusLiveReceipt,
   workStatusReceipt,
   workStatusSelection,
@@ -68,6 +73,7 @@ export function StatusPanel({
         <>
           <StatusPanelView
             current={conversationWork(read, target.mateProjectId, target.threadRef.threadId)?.key}
+            key={scopedThreadKey(target.threadRef)}
             mate={target.mate}
             onOpen={(row) => openStatusRow(target.groupId, row, open)}
             onOpenList={() => open({ groupId: target.groupId, list: true })}
@@ -118,7 +124,6 @@ function StatusReceipt({
   ) {
     return (
       <WorkReceiptLine
-        groupId={groupId}
         onDismiss={() => dismissLive(live.at)}
         receipt={{
           kind: "live",
@@ -132,7 +137,6 @@ function StatusReceipt({
   const { row } = pressed;
   return (
     <WorkReceiptLine
-      groupId={groupId}
       onDismiss={dismiss}
       onOpen={row === undefined ? undefined : () => onOpen(row)}
       receipt={pressed.receipt}
@@ -142,13 +146,11 @@ function StatusReceipt({
 }
 
 export function WorkReceiptLine({
-  groupId,
   onDismiss,
   onOpen,
   receipt,
   word,
 }: {
-  readonly groupId: string;
   readonly onDismiss?: (() => void) | undefined;
   readonly onOpen?: (() => void) | undefined;
   readonly receipt: WorkReceipt;
@@ -177,23 +179,9 @@ export function WorkReceiptLine({
             {receipt.title} · {word}
           </InlineButton>
         ) : receipt.kind === "dropped" ? (
-          `Dropped “${receipt.title}” · Undo isn’t possible · `
+          `Dropped “${receipt.title}” · Undo isn’t possible`
         ) : (
-          `Removed “${receipt.title}” · it’s in `
-        )}
-        {receipt.kind === "live" ? null : (
-          <>
-            {" "}
-            <InlineButton render={<Link {...projectBoardLocation(groupId)} />}>
-              {receipt.kind === "removed" ? (
-                "Board › Done"
-              ) : (
-                <>
-                  Board <ArrowUpRightIcon aria-hidden="true" />
-                </>
-              )}
-            </InlineButton>
-          </>
+          `Removed “${receipt.title}”`
         )}
       </Text>
       {onDismiss === undefined ? null : (
@@ -231,14 +219,18 @@ export function ConversationWorkStatus({
   const tasks = useAppTaskSource("hqAppTasks", hasTasks ? groupId : null).read.setting;
   const byId = new Map(tasks.state === "known" ? tasks.held.map((task) => [task.id, task]) : []);
   const stranded = useAtomValue(strandedTakesAtom);
+  const hasChanges = mateRows.some((row) => row.change !== null);
   const hasRelease = mateRows.some((row) => row.state === "merged");
-  useHqAppDetailHold(!hasRelease && mateRows.some((row) => row.change !== null) ? [groupId] : []);
+  const { changes } = useHqAppDetail(hasChanges || hasRelease ? groupId : null);
   const { flows } = useCompactProjectFlows(hasRelease ? [groupId] : []);
   const flow = flows.get(groupId);
   const setup = putLiveOf(useAtomValue(applicationOperationAtom(groupId)));
+  const matePerson = useHqProjectPerson(mateProjectId);
+  const { write } = useMateConversationOffers(threadRef.environmentId, matePerson?.entry);
 
   const view = workView(read, mateProjectId, {
-    reader: { mateName: mate.name, userId, person },
+    changes,
+    reader: { mateName: mate.name, userId, person, canRecover: write },
     taskFacts: (taskId) => {
       const task = byId.get(taskId);
       const source = task?.source;
@@ -276,40 +268,94 @@ export function openStatusRow(
 function StatusRow({
   current,
   item,
-  mate,
   onOpen,
 }: {
   readonly current?: string | undefined;
   readonly item: WorkStatusRow;
-  readonly mate: WorkStatusMate;
   readonly onOpen: OpenStatusRow;
 }) {
+  const { step } = item;
   if (item.kind === "release") {
     const release = item.tag === undefined ? "Release" : `Release ${item.tag}`;
+    const count = `${item.count} merged ${item.count === 1 ? "work" : "works"}`;
+    const running = step.tone === "busy";
     return (
       <WorkRow
         compact
-        line={
-          item.step.tone === "quiet"
-            ? { words: item.step.word }
-            : { activity: { words: item.step.word, tone: item.step.tone } }
+        lead={<ChangeGlyph className={running ? "text-status-busy" : undefined} state="merged" />}
+        meta={
+          <StatusRowMeta
+            next={
+              running
+                ? undefined
+                : item.destination === "release"
+                  ? WORK_PRESS_WORDS.review
+                  : step.primary?.label
+            }
+            word={running ? step.word : count}
+          />
         }
         onOpen={() => onOpen(item)}
-        title={`${release} · ${item.count} merged ${item.count === 1 ? "work" : "works"}`}
+        title={release}
       />
     );
   }
-  const { row, step } = item;
+  const { row } = item;
+  const attention = step.tone === "failed" || (step.cell === "C8" && step.tone !== "busy");
+  const ink = attention
+    ? "text-status-attention"
+    : step.tone === "busy"
+      ? "text-status-busy"
+      : step.waits
+        ? "text-foreground"
+        : "text-muted-foreground";
   return (
     <WorkRow
       compact
       current={row.key === current}
-      line={workRowLine(row, { step })}
-      mate={mate}
-      number={row.change === null ? undefined : `#${row.change.number}`}
+      lead={
+        row.change === null ? (
+          <TaskGlyph className={ink} glyph={step.cell === "T1" ? "queued" : "held"} />
+        ) : (
+          <ChangeGlyph
+            className={ink}
+            state={row.state === "merged" || row.state === "live" ? "merged" : "open"}
+          />
+        )
+      }
+      meta={
+        <StatusRowMeta
+          attention={attention}
+          next={step.primary?.label}
+          number={row.change?.number}
+          word={step.word}
+        />
+      }
       onOpen={() => onOpen(item)}
       title={row.title}
     />
+  );
+}
+
+function StatusRowMeta({
+  attention,
+  next,
+  number,
+  word,
+}: {
+  readonly attention?: boolean;
+  readonly next?: string | undefined;
+  readonly number?: number | undefined;
+  readonly word: string;
+}) {
+  return (
+    <Text truncate variant="meta">
+      <span className={attention === true ? "text-status-attention-text" : undefined}>
+        {number === undefined ? null : `#${number} · `}
+        {word}
+        {next === undefined ? null : <span className="max-sm:hidden"> · {next}</span>}
+      </span>
+    </Text>
   );
 }
 
@@ -328,26 +374,50 @@ export function StatusPanelView({
   readonly stale?: boolean;
   readonly view: Pick<StatusView, "rows" | "waiting">;
 }) {
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
   const narrow = useMediaQuery("max-sm");
-  const { rows, more, moreWaiting } = workStatusWindow(view, narrow);
-  if (rows.length === 0) return null;
+  if (view.rows.length === 0) return null;
+  const presented = view.rows.map(({ key, step }) => JSON.stringify([key, step.cell, step.waits]));
+  if (presented.every((state) => dismissed.has(state))) return null;
+  const { rows, more, moreWaiting } = workStatusWindow(view, narrow, current);
   return (
     <section
       aria-label={`Your work with ${mate.name}`}
-      className="min-w-0 border-b border-rule px-2 py-1.5"
+      className="min-w-0 border-b border-rule pt-3 pe-2.5 pb-2 ps-3"
       data-slot="work-status-panel"
     >
-      <div className="flex flex-wrap items-baseline gap-x-1.5 px-2 pb-1">
-        <h2 className="min-w-0">
-          <InlineButton onClick={onOpenList}>
-            Your work with {mate.name} <ChevronRightIcon aria-hidden="true" />
-          </InlineButton>
-        </h2>
-        {stale === true ? <Text variant="meta">· not up to date</Text> : null}
+      <div className="grid grid-cols-[32px_minmax(0,1fr)_auto_24px] items-center gap-x-2">
+        <span className="justify-self-center">
+          <MateFace
+            shape={mate.shape}
+            size={24}
+            state={view.waiting.size > 0 ? "needs" : "idle"}
+            tint={mate.tint}
+          />
+        </span>
+        <Text render={<h2 />} truncate variant="heading">
+          {workStatusHeading(view.rows, mate.name)}
+          {stale === true ? <Text variant="meta"> · not up to date</Text> : null}
+        </Text>
+        <Button onClick={onOpenList} size="xs" variant="primary">
+          {REVIEW_ALL_LABEL}
+        </Button>
+        <Button
+          aria-label="Dismiss work banner"
+          onClick={() => setDismissed(new Set(presented))}
+          size="icon-xs"
+          variant="ghost-muted"
+        >
+          <XIcon aria-hidden="true" />
+        </Button>
       </div>
-      {rows.map((item) => (
-        <StatusRow current={current} item={item} key={item.key} mate={mate} onOpen={onOpen} />
-      ))}
+      <ul className="mt-1 grid list-none gap-0.5 p-0">
+        {rows.map((item) => (
+          <li key={item.key}>
+            <StatusRow current={current} item={item} onOpen={onOpen} />
+          </li>
+        ))}
+      </ul>
       {more === 0 ? null : (
         <Button className="ms-2" onClick={onOpenList} size="xs" variant="ghost-muted">
           {narrow ? `+${more} more` : `Show ${more} more`}
@@ -387,21 +457,12 @@ export function WorkStatusList({
       }
     >
       {(onBatch) => (
-        <WorkDetailFrame
-          actions={
-            <InlineButton render={<Link {...projectBoardLocation(groupId)} />}>
-              Board <ArrowUpRightIcon aria-hidden="true" />
-            </InlineButton>
-          }
-          onBack={onClose}
-          surface="work-status-list"
-          title={title}
-        >
+        <WorkDetailFrame onBack={onClose} surface="work-status-list" title={title}>
           <div className="grid gap-1">
             {rows.length === 0 ? <Text variant="meta">No work to show</Text> : null}
             {workStatusGroups(rows).map((group) => {
               if (group.kind === "row")
-                return <StatusRow item={group.row} key={group.row.key} mate={mate} onOpen={open} />;
+                return <StatusRow item={group.row} key={group.row.key} onOpen={open} />;
               const offer =
                 group.action === undefined
                   ? undefined
@@ -416,7 +477,7 @@ export function WorkStatusList({
                   />
                   <CollapsiblePanel>
                     {group.rows.map((item) => (
-                      <StatusRow item={item} key={item.key} mate={mate} onOpen={open} />
+                      <StatusRow item={item} key={item.key} onOpen={open} />
                     ))}
                   </CollapsiblePanel>
                 </Collapsible>

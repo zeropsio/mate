@@ -1,10 +1,11 @@
-- **Your work appears above the composer.** Use `status-waiting` to see the left rule on the
-  bound work and press the row to open its detail. At desktop width, `status-many` shows four
-  of five titles and one more in the chip. At 390 px, it shows two titles without ages and
-  counts two of the three hidden rows as waiting for you. In `status-release`, the candidate
-  occupies one row with a carried count. `status-live-receipt` shows its receipt and the open
-  address after it goes live. `status-empty` leaves the composer clear.
-- **Your work with Wren opens in the right panel.** Use the heading or the chip in
+- **Your work appears above the composer.** In `status-waiting`, the Mate's face and waiting
+  count head the banner. The bound work stays in view and opens its detail from the row.
+  `status-many` shows four of five titles at desktop width and counts one hidden row in the chip.
+  At 390 px, it shows two titles and their change numbers and cell words. The chip counts two of
+  the three hidden rows as waiting for you. In `status-release`, the clash uses attention ink and
+  the candidate is a row with its carried count and Review release. `status-live-receipt` shows
+  the receipt and the open address after it goes live. `status-empty` leaves the composer clear.
+- **Your work with Wren opens in the right panel.** Use Review all or the chip in
   `status-twenty` to open the groups shown in `status-list`. Failed rows retain their cell
   word. Ready and Checked groups both have a batch press. In `B1`, untick two rows and see
   Accept 1 become disabled. Compare with

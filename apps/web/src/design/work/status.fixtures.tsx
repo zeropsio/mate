@@ -31,11 +31,30 @@ const noop = () => {};
 const since = "2026-12-03T20:45:00Z";
 const acceptLink = { appId: "guestbook", repo: "web" };
 const steps = {
-  ready: { cell: "D3", tone: "quiet", word: "ready to try", waits: true },
-  checked: { cell: "C3", tone: "quiet", word: "checked", waits: true },
+  ready: {
+    cell: "D3",
+    tone: "quiet",
+    word: "ready to try",
+    waits: true,
+    primary: { id: "accept", label: "Accept" },
+  },
+  checked: {
+    cell: "C3",
+    tone: "quiet",
+    word: "checked",
+    waits: true,
+    primary: { id: "merge", label: "Merge" },
+  },
   checking: { cell: "C1", tone: "busy", word: "checking", waits: false },
   failed: { cell: "D6", tone: "failed", word: "check didn’t pass", waits: true },
   working: { cell: "D1", tone: "quiet", word: "working on it", waits: false },
+  clash: {
+    cell: "C8",
+    tone: "quiet",
+    word: "clashes with main",
+    waits: true,
+    primary: { id: "ask-mate", label: "Ask Wren to merge main into it" },
+  },
   release: { cell: "M3", tone: "quiet", word: "merged · not live yet", waits: false },
 } as const satisfies Record<string, WorkStatusRow["step"]>;
 
@@ -116,6 +135,14 @@ export function StatusExample({
 }) {
   const rows: WorkStatusRow[] = statusRows(count).slice(release ? 2 : 0);
   if (release) {
+    const first = rows[0];
+    if (first?.kind === "work") {
+      rows[0] = {
+        ...first,
+        row: { ...first.row, state: "checked", ask: { kind: "ask-mate", since } },
+        step: steps.clash,
+      };
+    }
     rows.push({
       kind: "release",
       key: "fold:candidate",

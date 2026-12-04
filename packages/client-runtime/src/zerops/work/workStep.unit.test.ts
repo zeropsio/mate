@@ -204,7 +204,7 @@ it("WSA13: D1 offers no Accept before the Mate hands over the change", () => {
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeReviewOffers.ts | work.ask === null → work.ask === undefined
-it("WSA+1: HQ's new drafting state keeps the previous revision out of the Accept offers", () => {
+it("WSA81: HQ's new drafting state keeps the previous revision out of the Accept offers", () => {
   const stale = { ...change, state: "making", ask: null, detail: ready } as const;
   const step = workStep(stale, {}, reader);
   expect(step).toMatchObject({ cell: "D1", composer: "row", waits: false });

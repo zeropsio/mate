@@ -1,8 +1,14 @@
-import { appWorkRows, type AppWorkRead, type AppWorkRow } from "@t3tools/client-runtime/data";
+import {
+  appWorkRows,
+  changeWorkKey,
+  type AppWorkRead,
+  type AppWorkRow,
+} from "@t3tools/client-runtime/data";
 import {
   WORK_GROUP_WORDS,
   releaseFailureOf,
   reviewAddresses,
+  waitingHead,
   type AppAddress,
   type RunVersionOffer,
 } from "@t3tools/client-runtime/zerops";
@@ -14,6 +20,7 @@ import {
   type WorkStepReader,
   type WorkStepRow,
 } from "@t3tools/client-runtime/zerops/work/workStep";
+import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { MergedWorkStep, WorkSelection } from "~/rightPanelStore";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 import type { PutLiveStanding } from "~/zerops/putLive.logic";
@@ -86,7 +93,9 @@ export function workRowLine(
       };
 }
 
-type StatusStep = Pick<WorkStep, "cell" | "word" | "tone" | "waits">;
+type StatusStep = Pick<WorkStep, "cell" | "word" | "tone" | "waits"> & {
+  readonly primary?: Pick<NonNullable<WorkStep["primary"]>, "id" | "label"> | undefined;
+};
 
 interface StatusWork {
   readonly kind: "work";
@@ -165,6 +174,7 @@ export function workView(
   work: AppWorkRead,
   mateProjectId: string,
   options: {
+    readonly changes?: ReadonlyArray<HqChange> | undefined;
     readonly taskFacts?: (taskId: string) => StatusTaskFacts;
     readonly reader?: WorkStepReader;
     readonly app?: WorkStepApp;
@@ -172,6 +182,9 @@ export function workView(
 ) {
   const { taskFacts, reader } = options;
   const app: WorkStepApp = options.app ?? work;
+  const details = new Map(
+    options.changes?.map((change) => [changeWorkKey(change.repo, change.number), change]),
+  );
   const queued = new Set(work.answer?.notStarted);
   const folds = new Map<StatusRelease["key"], StatusRelease>();
   const receipts = new Map<string, StatusWork>();
@@ -184,7 +197,11 @@ export function workView(
     if (row.state === "notStarted" && task?.queuedHere !== true) continue;
     const facts = {
       ...row,
-      taskStanding: task === undefined ? undefined : { ...task, offers: [] },
+      detail: details.get(row.key),
+      taskStanding:
+        task === undefined
+          ? undefined
+          : { ...task, offers: task.stranded ? (["send"] as const) : [] },
     };
     const step = reader === undefined ? rowWorkStep(facts, app) : workStep(facts, app, reader);
     const item: StatusWork = { kind: "work", key: row.key, row, step };
@@ -229,6 +246,22 @@ export function workView(
 
 function workPriority(step: StatusStep) {
   return step.waits ? "waits" : step.tone === "busy" ? "busy" : "rest";
+}
+
+export function workStatusHeading(rows: ReadonlyArray<WorkStatusRow>, mate: string) {
+  const heading = waitingHead(
+    rows.map((item) => ({
+      kind:
+        item.kind !== "work" || item.row.change === null
+          ? "other"
+          : item.step.cell.startsWith("D")
+            ? "draft"
+            : "change",
+      asks: item.step.waits,
+      busy: item.step.tone === "busy",
+    })),
+  );
+  return heading.asks ? heading.words : `Your work with ${mate}`;
 }
 
 function statusCellGroup({ cell }: StatusStep) {
@@ -279,10 +312,20 @@ export function workStatusGroups(rows: ReadonlyArray<WorkStatusRow>) {
 export function workStatusWindow(
   view: Pick<ReturnType<typeof workView>, "rows" | "waiting">,
   narrow: boolean,
+  current?: string,
 ) {
   const limit = narrow ? 2 : 4;
-  const rows = view.rows.slice(0, limit);
-  const hidden = view.rows.slice(limit);
+  const visible = new Set(view.rows.filter(({ key }) => key === current));
+  if (!narrow) {
+    const release = view.rows.find(({ kind }) => kind === "release");
+    if (release !== undefined) visible.add(release);
+  }
+  for (const row of view.rows) {
+    if (visible.size === limit) break;
+    visible.add(row);
+  }
+  const rows = view.rows.filter((row) => visible.has(row));
+  const hidden = view.rows.filter((row) => !visible.has(row));
   return {
     rows,
     more: hidden.length,

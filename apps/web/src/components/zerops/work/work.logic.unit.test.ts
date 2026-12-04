@@ -1,7 +1,11 @@
 import { expect, it } from "vite-plus/test";
-import { EMPTY_APP_WORK, type AppWorkRow } from "@t3tools/client-runtime/data";
+import { changeWorkKey, EMPTY_APP_WORK, type AppWorkRow } from "@t3tools/client-runtime/data";
 import { runVersionOffer, type AppAddress } from "@t3tools/client-runtime/zerops";
-import { runVersionLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
+import {
+  overviewStandingLiterals,
+  runVersionLiterals,
+  standingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
 import { releaseOfferRows } from "../review/ZeropsReview.logic";
 import {
   nextWaitingWork,
@@ -11,6 +15,7 @@ import {
   workStatusGroups,
   workStatusLiveReceipt,
   workStatusReceipt,
+  workStatusWindow,
   workView,
   type WorkRow,
 } from "./work.logic";
@@ -122,10 +127,20 @@ it("WK80: The release detail shows the work evidence for the carried keys", () =
 });
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | count: (existing?.count ?? 0) + 1, → count: 1,
-it("WK+1: The composer folds the Mate's carried work into one row for its release candidate", () => {
+it("WK121: The composer folds the Mate's carried work into one row for its release candidate", () => {
   const mine = { mate: "a", mine: true, state: "merged" } as const;
   const stands = { stage: true, release: "carried", reason: null, liveIn: null } as const;
+  const checking = [1, 2, 3, 4].map((number) =>
+    row(`c:web:${number}`, {
+      mate: "a",
+      mine: true,
+      state: "checked",
+      change: { repo: "web", number },
+      busy: ["preview"],
+    }),
+  );
   const read = work([
+    ...checking,
     row("older", { ...mine, stands }),
     row("newer", { ...mine, stands }),
     row("left-out", {
@@ -136,18 +151,17 @@ it("WK+1: The composer folds the Mate's carried work into one row for its releas
   ]);
   read.answer.release.carries = ["older", "newer", "other-mate"];
   const view = workView({ ...read, releaseAction: "release" }, "a");
-  expect(view.rows).toHaveLength(1);
-  expect(view.rows[0]).toMatchObject({
-    kind: "release",
-    key: "fold:candidate",
-    destination: "release",
-    count: 2,
-  });
+  expect(view.rows.filter(({ kind }) => kind === "release")).toMatchObject([
+    { key: "fold:candidate", destination: "release", count: 2 },
+  ]);
+  const visible = workStatusWindow(view, false);
+  expect(visible.rows.map(({ kind }) => kind)).toEqual(["work", "work", "work", "release"]);
+  expect(visible.more).toBe(1);
   expect(view.receipts.has("left-out")).toBe(true);
 });
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | const row = receipt.kind === "changed" ? view.receipts.get(receipt.key) : undefined; → const row = receipt.kind === "changed" ? view.receipts.values().next().value : undefined;
-it("WK+2: A confirmed press gets a receipt when that work leaves the composer", () => {
+it("WK122: A confirmed press gets a receipt when that work leaves the composer", () => {
   const own = { mate: "a", mine: true } as const;
   const read = work([
     row("a-checked", { ...own, state: "checked", ask: { ...ask, kind: "merge" } }),
@@ -163,7 +177,7 @@ it("WK+2: A confirmed press gets a receipt when that work leaves the composer", 
 });
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | row.state === "live" && row.liveTag === live.tag → row.state === "live"
-it("WK+3: The release receipt counts only this Mate's works in the live tag since the last message", () => {
+it("WK123: The release receipt counts only this Mate's works in the live tag since the last message", () => {
   const own = { mate: "a", mine: true, state: "live" } as const;
   const read = work([
     row("latest", { ...own, liveTag: "v1.0.0" }),
@@ -182,7 +196,7 @@ it("WK+3: The release receipt counts only this Mate's works in the live tag sinc
 });
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | if (step.waits) return "waits"; → if (step.waits && step.tone !== "failed") return "waits";
-it("WK+4: A failed work that waits for the reader stays in that group in the composer and list", () => {
+it("WK124: A failed work that waits for the reader stays in that group in the composer and list", () => {
   const failed = row("check", {
     mate: "a",
     mine: true,
@@ -199,6 +213,26 @@ it("WK+4: A failed work that waits for the reader stays in that group in the com
     { kind: "group", action: undefined, rows: [{ key: "check" }, { key: "other-check" }] },
   ]);
   expect(workGroups([failed, alsoFailed])[0]).toMatchObject({ key: "waits" });
+});
+
+// witness: apps/web/src/components/zerops/work/work.logic.ts | detail: details.get(row.key), → detail: undefined,
+it("WK125: A composer row reflects the next press from the current Work and pinned change reads", () => {
+  const detail = { ...overviewStandingLiterals.author[1]!, ...standingLiterals.conflictAuthor };
+  const change = { repo: detail.repo, number: detail.number };
+  const entry = row(changeWorkKey(change.repo, change.number), {
+    mate: "a",
+    mine: true,
+    state: "checked",
+    change,
+    ask: { ...ask, kind: "ask-mate" },
+  });
+  const view = workView(work([entry]), "a", {
+    changes: [detail],
+    reader: { mateName: "Wren", userId: "dana", person: () => undefined },
+  });
+  expect(view.rows).toMatchObject([
+    { key: entry.key, step: { cell: "C8", waits: true, primary: { id: "ask-mate" } } },
+  ]);
 });
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | if (step.waits) return "waits"; → if (step.waits) return row.mine ? "waits" : "others";

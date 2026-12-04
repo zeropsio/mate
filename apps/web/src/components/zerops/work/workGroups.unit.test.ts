@@ -52,6 +52,14 @@ it("WK112: The Mate's status chip counts only the rows and reader asks hidden at
   expect(window(5, false)).toEqual([4, 1, 0]);
   expect(window(20, true)).toEqual([2, 18, 4]);
   expect(window(20, false)).toEqual([4, 16, 2]);
+
+  const many = statusView(5);
+  const desktop = workStatusWindow(many, false, "c:web:5");
+  expect(desktop.rows.map(({ key }) => key)).toEqual(["c:web:1", "c:web:2", "c:web:3", "c:web:5"]);
+  expect(desktop).toMatchObject({ more: 1, moreWaiting: 1 });
+  const phone = workStatusWindow(many, true, "c:web:5");
+  expect(phone.rows.map(({ key }) => key)).toEqual(["c:web:1", "c:web:5"]);
+  expect(phone).toMatchObject({ more: 3, moreWaiting: 3 });
 });
 
 // witness: apps/web/src/components/zerops/work/workBatch.logic.ts | state.results.filter(({ outcome }) => outcome.kind === "succeeded").length → state.results.length

@@ -888,10 +888,8 @@ it("MN427: An accepting Draft stays in HQ's lane in both the Board and composer 
   expect(result.models.get(lane!.items[0]!.key)?.step.cell).toBe("C2");
   expect(result.box.entries).toHaveLength(0);
   expect(composer).toMatchObject({
-    making: 0,
-    checked: 1,
     waiting: new Set(),
-    rows: [{ key, state: lane?.id }],
+    rows: [{ key, kind: "work", row: { state: lane?.id }, step: { cell: "C2", waits: false } }],
   });
 });
 

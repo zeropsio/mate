@@ -284,8 +284,9 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   fix ask gives the affected Mate's recovery priority for readers who can write to that Mate.
   The original Release press is available in the overflow menu.
   `phaseWords.ts` owns the wording. The composer and its grouped Work step read the same
-  lifecycle cell, with the Board's queued task origin, position and stranded state. A row opens
-  its detail, or the release step for works carried by one candidate. A confirmed press can leave
+  lifecycle cell, with the Board's queued task origin, position and stranded state. The banner
+  reads the next press word from the same HQ pinned change standing as the detail. A row opens its
+  detail, or the release step for works carried by one candidate. A confirmed press can leave
   a receipt when the cell moves the work out of the list. The recovery press in Work detail
   prepares a request in the affected Mate's writable conversation.
   The bar keeps HQ's pinned Accept choices in its menu during a failed check.
