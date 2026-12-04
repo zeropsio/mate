@@ -319,7 +319,7 @@ type ChangeKitStateEntry = {
   readonly id: `B-${string}` | "G-hint";
   readonly label: string;
   readonly answer: Required<Pick<HqChange, "standing" | "may" | "asks">> &
-    Pick<HqChange, "base" | "holds" | "mergeCandidates" | "next"> &
+    Pick<HqChange, "base" | "holds" | "mergeCandidates" | "mergeRefusal" | "next"> &
     Partial<Pick<HqChange, "title">>;
   readonly cutover?: true;
   readonly chatWorking?: true;
@@ -448,6 +448,38 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
       standing: {
         draft: null,
         change: { kind: "not-merged", reason: "conflict", notice: "waiting" },
+      },
+    },
+  },
+  {
+    id: "B-not-merged-github",
+    label: "GitHub refused the merge, in GitHub's words",
+    answer: {
+      ...B.notMergedAuthor,
+      mergeRefusal: {
+        reason: "github_refused",
+        cause: { step: "github", status: 403, message: "Resource not accessible by integration" },
+      },
+    },
+  },
+  {
+    id: "B-not-merged-token",
+    label: "GitHub gave no token for the merge",
+    answer: {
+      ...B.notMergedAuthor,
+      mergeRefusal: { reason: "github_refused", cause: { step: "token", access: "suspended" } },
+    },
+  },
+  {
+    id: "B-not-merged-dropped",
+    label: "Held work was dropped: keep it or take it out",
+    answer: {
+      ...B.notMergedAuthor,
+      title: "Footer contacts",
+      mergeRefusal: {
+        reason: "held_work_dropped",
+        changes: [baseStandingLiterals.layout.number, 9],
+        offers: ["keep_work", "remove_work"],
       },
     },
   },
