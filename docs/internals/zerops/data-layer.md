@@ -77,6 +77,11 @@ live HQ.
 HQ owns a Mate's online presence through its link. The browser's own probe supplies reachability
 of the Mate's public address from that browser, since it takes a separate path.
 
+- The Mate's Crew snapshot owns the run, its pieces, its attention and its clock. The Crew digest
+  relayed by HQ carries enough evidence for the menu's crewmate faces and attention summary.
+  Run phase, progress and limits require the detailed read. Shared Crew standing projects each
+  read at the coverage it provides.
+
 - The signed-in web host holds the Mate named by the address before rendering its page. The
   account reads that Mate's project directly. It reads the service HQ names when placement has
   arrived, or the project's own services when it is still pending. The Mate's public origin

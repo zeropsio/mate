@@ -1,4 +1,4 @@
-next: CA12
+next: CA35
 
 - CA8 — A confirmed delivery names the exact accepted commits on the branch that holds them and asks for that branch's Draft. An answer with only local edits cannot start a delivery
 - CA1 — A crewmate's login is run only by the person who signed it in: another viewer finds it closed, with whose it is
@@ -11,3 +11,26 @@ next: CA12
 - CA9 — A crew's run costs money only where a crewmate's login is metered: all on a plan is plan, all metered is metered, both is mixed, and any login whose account is not known — or providers not read — is unknown; breaks: a crew on a Claude subscription is asked for a dollar budget, or a crew on an API key shows no money
 - CA10 — A Claude subscription is a plan however its CLI names it: the long form ("Claude Max") and a plan under that form the list has not met yet; a login of another agent naming an account the list does not know stays unknown; breaks: a crew on a new Claude plan is shown a dollar figure beside its plan's usage
 - CA11 — A run's limits show what it spent wherever money may mean something, except a crew whose logins are not known that spent nothing with no dollar limit set, where a zero spend says nothing; a metered or mixed crew keeps its spend at zero, and a dollar limit always shows; breaks: a crew on a subscription whose account is unread reads $0.00 spent beside its plan's percent, or a metered crew's money vanishes before its first cent
+- CA12 — A card can propose its run while the crew read is still arriving
+- CA13 — A proposal is unavailable once the Mate says its crew mode is turned off
+- CA14 — Another card cannot start the crew while its current run is already at work
+- CA15 — The crew's current standing follows a new start while its builders' copies arrive
+- CA16 — A start still waiting for its Draft shows a late copy rather than a refused start
+- CA17 — A proposal whose Draft refused to start its copies carries that refusal
+- CA18 — A running crew with no pieces yet is still planning
+- CA19 — A run with pieces is under way and counts the time since its last working reading
+- CA20 — A person's pause keeps the run paused at its recorded time
+- CA21 — A time-capped run with more pieces to build is at its limit and can keep going
+- CA22 — A run finishing stays busy without asking the person to start or resume it
+- CA23 — A stopped run keeps its pieces without saying it finished
+- CA24 — A completed run has ended even when its last piece is still shown
+- CA25 — The run first offers its lead's plan when a piece also waits for review
+- CA26 — The person can review a piece held back by their own edits even in a run the lead lands
+- CA27 — A builder's question takes the run's person to that builder before a question from the lead
+- CA28 — A failing check with a way forward asks about the failed piece
+- CA29 — A parked piece needs help even when there is no separate attention row
+- CA30 — A broken builder copy names that builder when the run has no earlier need
+- CA31 — Only the person who can run a paused crew is asked to carry it on
+- CA32 — A run at its usage limit asks for a limit decision even while its pieces wait for review
+- CA33 — A late start asks about the named builder and dates that builder's wait
+- CA34 — The card and head count the same pieces, carrying forward work added after the run began

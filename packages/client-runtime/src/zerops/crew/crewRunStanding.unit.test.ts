@@ -1,0 +1,315 @@
+import type { CrewAttention, CrewRun, CrewTask } from "@t3tools/contracts";
+import type { CrewDigest } from "@t3tools/shared/mateLink";
+import { expect, it } from "vite-plus/test";
+
+import { crewRunStanding, type CrewRunDetail } from "./crewRunStanding.ts";
+import { crewInCodeWord, formatCrewDuration } from "./phrases.ts";
+import { crewSnapshotFixture } from "./testing/fixtures.ts";
+
+const fixture = crewSnapshotFixture();
+const lead = { ...fixture.crewmates[0]!, openTaskId: null };
+const builder = { ...fixture.crewmates[1]!, openTaskId: null };
+const baseRun = fixture.run!;
+const at = (hours: string) => `2026-01-08T${hours}:00.000Z`;
+const task = (
+  number: number,
+  state: CrewTask["state"],
+  patch: Partial<CrewTask> = {},
+): CrewTask => ({
+  ...fixture.board.tasks[0]!,
+  id: `piece-${number}`,
+  number,
+  state,
+  owner: builder.handle,
+  title: "Keep the API working",
+  createdAt: at("09:02"),
+  landedAt: state === "landed" ? at("09:04") : null,
+  ...patch,
+});
+const need = (kind: CrewAttention["kind"], patch: Partial<CrewAttention> = {}): CrewAttention => ({
+  id: kind,
+  kind,
+  handle: builder.handle,
+  taskId: null,
+  text: null,
+  paths: [],
+  host: null,
+  at: at("09:00"),
+  ...patch,
+});
+const crew = (tasks: ReadonlyArray<CrewTask> = [], attention: ReadonlyArray<CrewAttention> = []) =>
+  crewSnapshotFixture({
+    crewmates: [lead, builder],
+    board: { ...fixture.board, tasks },
+    attention,
+  });
+const run = (state: CrewRun["state"] = "running", patch: Partial<CrewRun> = {}): CrewRun => ({
+  ...baseRun,
+  state,
+  startedAt: at("09:00"),
+  ...patch,
+});
+const detail = (
+  snapshot: CrewRunDetail["snapshot"],
+  patch: Partial<CrewRunDetail> = {},
+): CrewRunDetail => ({
+  snapshot,
+  mateName: "Fen",
+  nowMs: Date.parse(at("09:05")),
+  working: new Set(),
+  meter: "mixed",
+  acts: true,
+  canFix: () => true,
+  ...patch,
+});
+const proposal = { ask: "next", proposes: true };
+const starting = { ask: proposal.ask, draft: { number: 3 }, waiting: 1 };
+const lateCopy = need("draft-refused", { ask: proposal.ask, text: "The builder's copy is late" });
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | let phase: CrewRunPhase | null = card?.proposes === true ? "proposed" : null; → let phase: CrewRunPhase | null = card?.proposes === true ? "unavailable" : null;
+it("CA12: A card can propose its run while the crew read is still arriving", () => {
+  expect(crewRunStanding(detail(null, { card: proposal }), null).phase).toBe("proposed");
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | snapshot.status === "off" || snapshot.status === "none" → snapshot.status === "none"
+it("CA13: A proposal is unavailable once the Mate says its crew mode is turned off", () => {
+  const snapshot = crewSnapshotFixture({ ...crew(), status: "off" });
+  expect(crewRunStanding(detail(snapshot, { card: proposal }), null).phase).toBe("unavailable");
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | run?.state === "running" || run?.state === "paused" || run?.state === "finishing" → run?.state === "paused" || run?.state === "finishing"
+it("CA14: Another card cannot start the crew while its current run is already at work", () => {
+  const other = run("running", { ask: "earlier-card" });
+  expect(crewRunStanding(detail(crew(), { card: proposal }), other).phase).toBe("elsewhere");
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | starting !== undefined && (card === undefined || starting.ask === card.ask) → starting !== undefined && starting.ask === card?.ask
+it("CA15: The crew's current standing follows a new start while its builders' copies arrive", () => {
+  const snapshot = crewSnapshotFixture({ ...crew(), starting });
+  expect(crewRunStanding(detail(snapshot), run("finished")).phase).toBe("starting");
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | phase = late?.text != null ? "late" : "starting"; → phase = late?.text != null ? "refused" : "starting";
+it("CA16: A start still waiting for its Draft shows a late copy rather than a refused start", () => {
+  const snapshot = crewSnapshotFixture({ ...crew([], [lateCopy]), starting });
+  expect(crewRunStanding(detail(snapshot, { card: proposal }), null).phase).toBe("late");
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (refused?.text != null) { → if (refused?.text != null && snapshot.starting !== undefined) {
+it("CA17: A proposal whose Draft refused to start its copies carries that refusal", () => {
+  const snapshot = crew([], [lateCopy]);
+  const standing = crewRunStanding(detail(snapshot, { card: proposal }), null);
+  expect(standing.phase).toBe("refused");
+  expect(standing.say).toBe(lateCopy.text);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return hasPieces ? "running" : "planning"; → return "running";
+it("CA18: A running crew with no pieces yet is still planning", () => {
+  expect(crewRunStanding(detail(crew()), run()).phase).toBe("planning");
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return hasPieces ? "running" : "planning"; → return "planning";
+it("CA19: A run with pieces is under way and counts the time since its last working reading", () => {
+  const standing = crewRunStanding(
+    detail(crew([task(12, "working")])),
+    run("running", {
+      elapsedMs: 120_000,
+      countingFrom: at("09:00"),
+    }),
+  );
+  expect(standing.phase).toBe("running");
+  expect(standing.limits.elapsedMs).toBe(420_000);
+  expect(standing.limits.parts.map((part) => part.kind)).toEqual(["money", "plan", "time"]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return run.reason === "budget" || run.reason === "time" || run.reason === "usage" → return run.reason === "budget" || run.reason === "time" || run.reason === "usage" || run.reason === "person"
+it("CA20: A person's pause keeps the run paused at its recorded time", () => {
+  const standing = crewRunStanding(
+    detail(crew()),
+    run("paused", { reason: "person", elapsedMs: 120_000 }),
+  );
+  expect(standing.phase).toBe("paused");
+  expect(standing.limits.elapsedMs).toBe(120_000);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return run.reason === "budget" || run.reason === "time" || run.reason === "usage" → return run.reason === "budget" || run.reason === "usage"
+it("CA21: A time-capped run with more pieces to build is at its limit and can keep going", () => {
+  const standing = crewRunStanding(
+    detail(crew([task(12, "queued")])),
+    run("paused", { reason: "time" }),
+  );
+  expect(standing.phase).toBe("limit");
+  expect(standing.mode).toMatchObject({ words: standing.say, press: { kind: "keepGoing" } });
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return "finishing"; → return "planning";
+it("CA22: A run finishing stays busy without asking the person to start or resume it", () => {
+  const standing = crewRunStanding(detail(crew()), run("finishing"));
+  expect(standing.phase).toBe("finishing");
+  expect(standing.board.busy).toBe(true);
+  expect(standing.waits).toBeNull();
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return "stopped"; → return "ended";
+it("CA23: A stopped run keeps its pieces without saying it finished", () => {
+  const standing = crewRunStanding(detail(crew([task(12, "queued")])), run("stopped"));
+  expect(standing.phase).toBe("stopped");
+  expect(standing.progress).toMatchObject({ total: 1 });
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return "ended"; → return "stopped";
+it("CA24: A completed run has ended even when its last piece is still shown", () => {
+  const standing = crewRunStanding(detail(crew([task(12, "landed")])), run("finished"));
+  expect(standing.phase).toBe("ended");
+  expect(standing.progress).toMatchObject({ inCode: 1, total: 1 });
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (running && planRow !== undefined) return wait({ kind: "plan" }, { need: planRow }); → if (running && planRow !== undefined && review === undefined) return wait({ kind: "plan" }, { need: planRow });
+it("CA25: The run first offers its lead's plan when a piece also waits for review", () => {
+  const snapshot = crew([task(12, "ready")], [need("plan", { handle: lead.handle })]);
+  const standing = crewRunStanding(detail(snapshot), run());
+  expect(standing.waits).toMatchObject({ kind: "plan", count: 2, face: lead.handle });
+  expect(standing.strip).toMatchObject({ kind: "run", waits: standing.waits });
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (landing === "person" || task.state === "waiting-on-you") → if (landing === "person")
+it("CA26: The person can review a piece held back by their own edits even in a run the lead lands", () => {
+  const piece = task(12, "waiting-on-you");
+  const snapshot = crew([piece], [need("landing-wait", { taskId: piece.id })]);
+  const standing = crewRunStanding(
+    detail(snapshot, { boardAction: () => "review" }),
+    run("running", {
+      options: { ...baseRun.options, landing: "lead" },
+    }),
+  );
+  expect(standing.waits).toMatchObject({ kind: "review", taskId: piece.id, face: builder.handle });
+  expect(standing.board.pieces[0]).toMatchObject({ task: piece, order: 0, review: true });
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | const question = needs.find((need) => need.kind === "question"); → const question = needs.find((need) => need.kind === "landing-wait");
+it("CA27: A builder's question takes the run's person to that builder before a question from the lead", () => {
+  const piece = task(12, "blocked");
+  const builderQuestion = need("question", {
+    taskId: piece.id,
+    text: "Which port should this use?",
+  });
+  const leadQuestion = need("question", { id: "lead-question", handle: lead.handle });
+  const standing = crewRunStanding(detail(crew([piece], [leadQuestion, builderQuestion])), run());
+  expect(standing.waits).toMatchObject({
+    kind: "asks",
+    face: builder.handle,
+    count: 2,
+    needId: builderQuestion.id,
+  });
+  expect(standing.rows.find((row) => row.handle === builder.handle)?.needs[0]?.need).toBe(
+    builderQuestion,
+  );
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | failure.need?.kind === "check-failed" ? "fails" : "stuck" → failure.need?.kind === "check-failed" ? "stuck" : "fails"
+it("CA28: A failing check with a way forward asks about the failed piece", () => {
+  const piece = task(12, "checking");
+  const problem = need("check-failed", { taskId: piece.id, text: "The types disagree" });
+  const snapshot = crew([piece], [problem]);
+  expect(crewRunStanding(detail(snapshot), run()).waits).toMatchObject({
+    kind: "fails",
+    taskId: piece.id,
+    face: builder.handle,
+  });
+  expect(crewRunStanding(detail(snapshot, { canFix: () => false }), run()).waits).toBeNull();
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (broke !== undefined || task.state === "parked") → if (broke !== undefined)
+it("CA29: A parked piece needs help even when there is no separate attention row", () => {
+  const piece = task(12, "parked");
+  expect(crewRunStanding(detail(crew([piece])), run()).waits).toMatchObject({
+    kind: "stuck",
+    taskId: piece.id,
+    face: builder.handle,
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | wait({ kind: "copy" }, { face: brokenCopy.handle }) → wait({ kind: "copy" })
+it("CA30: A broken builder copy names that builder when the run has no earlier need", () => {
+  const copy = {
+    ...builder,
+    lane: { ...builder.lane!, state: "failed" as const, detail: "Copy setup failed" },
+  };
+  const snapshot = crewSnapshotFixture({ ...crew(), crewmates: [lead, copy] });
+  const standing = crewRunStanding(detail(snapshot), run());
+  expect(standing.waits).toMatchObject({ kind: "copy", face: builder.handle });
+  expect(standing.rows[1]?.mark).toBe("failed");
+  const digest = {
+    crewmates: [lead, builder].map((mate) => ({
+      handle: mate.handle,
+      displayName: mate.displayName,
+      tint: mate.tint,
+      lead: mate.handle === lead.handle,
+      threadId: mate.currentThreadId,
+      threadKind: null,
+      loginKey: null,
+    })),
+    attention: [need("copy-missing")],
+    readyTasks: [],
+    personLands: true,
+  } satisfies CrewDigest;
+  const menu = crewRunStanding({ overview: digest, current: true, mine: true }, null);
+  expect(menu?.minis[1]?.mark).toBe("failed");
+  expect(menu?.need).toMatchObject({ kind: "ask", crewmate: builder.displayName });
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (!acts) return null; → if (!acts && phase !== "paused") return null;
+it("CA31: Only the person who can run a paused crew is asked to carry it on", () => {
+  const paused = run("paused", { reason: "person" });
+  const snapshot = crew();
+  expect(crewRunStanding(detail(snapshot), paused).waits?.kind).toBe("paused");
+  expect(crewRunStanding(detail(snapshot, { acts: false }), paused).waits).toBeNull();
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (phase === "limit") return wait({ kind: "limit" }); → if (phase === "limit") return review === undefined ? wait({ kind: "limit" }) : null;
+it("CA32: A run at its usage limit asks for a limit decision even while its pieces wait for review", () => {
+  const standing = crewRunStanding(
+    detail(crew([task(12, "ready")])),
+    run("paused", { reason: "usage" }),
+  );
+  expect(standing.waits).toMatchObject({ kind: "limit", count: 1, face: lead.handle });
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | { face: late?.handle, need: late }, late?.at, 1 → { need: late }, late?.at, 1
+it("CA33: A late start asks about the named builder and dates that builder's wait", () => {
+  const snapshot = crewSnapshotFixture({ ...crew([], [lateCopy]), starting });
+  const standing = crewRunStanding(detail(snapshot), null);
+  expect(standing.waits).toMatchObject({
+    kind: "late",
+    needId: lateCopy.id,
+    count: 1,
+    face: builder.handle,
+    waited: formatCrewDuration(300_000),
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | Date.parse(task.landedAt) >= start → Date.parse(task.createdAt) >= start
+it("CA34: The card and head count the same pieces, carrying forward work added after the run began", () => {
+  const historical = task(11, "landed", { createdAt: at("08:00"), landedAt: at("08:30") });
+  const carried = task(12, "landed", { createdAt: at("08:00"), landedAt: at("09:04") });
+  const answered = task(13, "answered");
+  const queued = task(14, "queued");
+  const snapshot = crew([queued, carried, historical, answered]);
+  const standing = crewRunStanding(detail(snapshot, { boardAction: () => null }), run());
+  expect(standing.pieces.map(({ task, lane }) => [task.id, lane])).toEqual([
+    [carried.id, "code"],
+    [answered.id, "off"],
+    [queued.id, "plan"],
+  ]);
+  expect(standing.progress).toMatchObject({
+    inCode: 1,
+    total: 2,
+    words: crewInCodeWord(1, 2, "Fen"),
+  });
+  expect(standing.strip?.kind === "quiet" && standing.strip.progress).toBe(standing.progress);
+  expect(standing.board.pieces.map(({ task }) => task.id)).toEqual([
+    queued.id,
+    carried.id,
+    answered.id,
+  ]);
+});
