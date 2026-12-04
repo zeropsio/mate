@@ -496,6 +496,7 @@ export {
 export {
   actOnBasePress,
   baseRepairWords,
+  repairRelated,
   changeReviewActions,
   changeReviewReceipt,
   reviewChangeVersion,

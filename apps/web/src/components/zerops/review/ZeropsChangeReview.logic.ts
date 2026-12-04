@@ -1,5 +1,6 @@
 import {
   baseRepairWords,
+  repairRelated,
   blockingHolds,
   BUILD_PHASE_WORDS,
   buildStepWords,
@@ -313,7 +314,9 @@ export function changeSheetVerdict(
     .filter((press) => (watching ? press.kind === "view-base" : writes.length > 0 || writeRefused))
     .map((press) => {
       const related =
-        press.number === undefined ? "its base" : changeReference(press.number, titleOf);
+        press.kind === "view-base"
+          ? changeReference(press.number, titleOf)
+          : repairRelated(press, titleOf);
       return {
         press,
         label:
@@ -617,7 +620,7 @@ export function changeSheetVerdict(
     case "not-merged-not-now":
       return sheet({
         title: "Was not merged",
-        body: notMergedReasonWords(key) ?? "",
+        body: notMergedReasonWords(key, change.mergeRefusal, titleOf) ?? "",
         tone: "failed",
       });
     case "conflict":

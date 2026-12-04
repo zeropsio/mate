@@ -117,6 +117,7 @@ export type WorkChangeEvidence = {
       | "pullRequest"
       | "state"
       | "repo"
+      | "mergeRefusal"
   ]?: HqNavigationChange[Field] | undefined;
 };
 
@@ -617,7 +618,12 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
         ?.phraseKey;
       return cell(
         "C9",
-        { reason: phrase == null ? undefined : notMergedReasonWords(phrase) },
+        {
+          reason:
+            phrase == null
+              ? undefined
+              : notMergedReasonWords(phrase, evidence?.mergeRefusal, () => undefined),
+        },
         writesWith(change.reason === "check failed" ? recovery("preview") : write("merge")),
       );
     }

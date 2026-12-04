@@ -141,10 +141,21 @@ export function actOnBasePress(
 ): void {
   const link = { appId: change.appId, repo: change.repo, number: change.number };
   if (press.kind === "view-base") return to.view({ ...link, number: press.number });
-  const related =
-    press.number === undefined ? "its base" : changeReference(press.number, to.titleOf);
+  const related = repairRelated(press, to.titleOf);
   const { prompt } = baseRepairWords(press.kind, to.mate, to.title, related);
   to.askMate(change.mateProjectId, prompt, link);
+}
+
+const andList = new Intl.ListFormat("en", { type: "conjunction" });
+
+/** The changes a repair names: its base, held work, or every change HQ's refusal lists. */
+export function repairRelated(
+  press: ChangeBaseRepair,
+  titleOf: (number: number) => string | undefined,
+): string {
+  if ("numbers" in press)
+    return andList.format(press.numbers.map((number) => changeReference(number, titleOf)));
+  return press.number === undefined ? "its base" : changeReference(press.number, titleOf);
 }
 
 export function baseRepairWords(
@@ -154,6 +165,16 @@ export function baseRepairWords(
   related: string,
 ): { readonly label: string; readonly prompt: string } {
   switch (kind) {
+    case "keep-work":
+      return {
+        label: `Ask ${mate} to keep the work`,
+        prompt: `Start ${change} again from main and keep the work it holds from ${related}.`,
+      };
+    case "remove-work":
+      return {
+        label: `Ask ${mate} to take it out`,
+        prompt: `Start ${change} again from main without the work from ${related}.`,
+      };
     case "keep-base-work":
       return {
         label: `Ask ${mate} to keep its work`,

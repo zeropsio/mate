@@ -294,6 +294,27 @@ const HqMergeAttempt = Schema.Struct({
 
 const HqAsked = Schema.Struct({ userId: Schema.String, at: Instant });
 
+/**
+ * Why HQ did not merge the current Accepted version (HQ's protocol, Merge: `mergeRefusal`):
+ * HQ's specific merge reason, the changes a dropped base or dropped held work names, the
+ * recoveries HQ offers this reader, and the outside step that refused a GitHub merge. Steps,
+ * reasons and offers stay open strings, so a word this client does not know keeps the change.
+ */
+export const HqMergeRefusal = Schema.Struct({
+  reason: Schema.String,
+  changes: Schema.optionalKey(Schema.Array(ChangeNumber)),
+  offers: Schema.optionalKey(Schema.Array(Schema.String)),
+  cause: Schema.optionalKey(
+    Schema.Struct({
+      step: Schema.String,
+      status: Schema.optionalKey(Schema.Int),
+      message: Schema.optionalKey(Schema.String),
+      access: Schema.optionalKey(Schema.String),
+    }),
+  ),
+});
+export type HqMergeRefusal = typeof HqMergeRefusal.Type;
+
 const UnknownStanding = Schema.Struct({ kind: Schema.Literal("unknown") });
 // Keep the change readable when HQ introduces a standing this client cannot act on.
 const UnrecognizedStanding = Schema.Struct({ kind: Schema.String }).pipe(
@@ -493,6 +514,7 @@ export const HqChangeLifecycleFields = {
   ready: Schema.optionalKey(Schema.Boolean),
   previewBuild: Schema.optionalKey(HqPreviewBuild),
   merge: Schema.optionalKey(HqMergeAttempt),
+  mergeRefusal: Schema.optionalKey(HqMergeRefusal),
   asked: Schema.optionalKey(HqAsked),
   mergeCandidates: Schema.optionalKey(Schema.Array(Schema.String)),
   standing: HqChangeStanding,

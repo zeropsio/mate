@@ -84,6 +84,7 @@ type ChangeStandingFacts = Pick<MateFlowChange, "repo" | "number" | "title"> & {
       | "base"
       | "holds"
       | "task"
+      | "mergeRefusal"
   ]?: MateFlowChange[Field] | undefined;
 };
 
@@ -683,7 +684,9 @@ function standingSheetWords(
     case "not-merged-not-now":
       return {
         title: `${label} was not merged`,
-        detail: [notMergedReasonWords(phrase), notice].filter(Boolean).join(" · "),
+        detail: [notMergedReasonWords(phrase, change.mergeRefusal, titleOf), notice]
+          .filter(Boolean)
+          .join(" · "),
         button: "Review",
       };
     case "conflict": {

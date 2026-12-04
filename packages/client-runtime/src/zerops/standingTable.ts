@@ -16,6 +16,7 @@ import { HqWorkAskKind } from "@t3tools/shared/hqWork";
 import * as Schema from "effect/Schema";
 
 import { blockingHolds } from "./baseNote.ts";
+import { mergeRefusalWords } from "./mergeRefusal.ts";
 
 type AskStanding = { readonly kind: "question" | "running" };
 
@@ -36,6 +37,7 @@ type StandingAnswer = {
     | Pick<NonNullable<HqChange["acceptedVersion"]>, "number" | "byRule">
     | undefined;
   readonly state?: HqChange["state"] | undefined;
+  readonly mergeRefusal?: HqChange["mergeRefusal"] | undefined;
 };
 
 type ItemStanding = HqDraftStanding | HqAcceptedChangeStanding | AskStanding;
@@ -166,7 +168,12 @@ const notMergedWords: Readonly<Partial<Record<StandingPhraseKey, string>>> = {
   "not-merged-not-now": "The automatic merge was stopped.",
 };
 
-export const notMergedReasonWords = (key: StandingPhraseKey) => notMergedWords[key];
+/** HQ's specific refusal where it names one this client can say; else the standing's own reason. */
+export const notMergedReasonWords = (
+  key: StandingPhraseKey,
+  refusal: HqChange["mergeRefusal"],
+  titleOf: (number: number) => string | undefined,
+) => mergeRefusalWords(refusal, titleOf) ?? notMergedWords[key];
 
 function itemNote(item: ItemStanding | null, acceptedVersion: StandingAnswer["acceptedVersion"]) {
   if (item?.kind === "accepting" && item.note === "then merges") return "then-merges";
@@ -227,25 +234,46 @@ export function changeNumberLabel(number: number, row: StandingRow | undefined):
   return `${row.workKind === "draft" ? "Draft" : "Change"} ${label}`;
 }
 
-export type ChangeBaseRepair = {
-  readonly kind:
-    | "keep-base-work"
-    | "take-out-base-work"
-    | "build-on-held-work"
-    | "take-out-held-work"
-    | "bring-base-in";
-  readonly number: number | undefined;
-};
+export type ChangeBaseRepair =
+  | {
+      readonly kind:
+        | "keep-base-work"
+        | "take-out-base-work"
+        | "build-on-held-work"
+        | "take-out-held-work"
+        | "bring-base-in";
+      readonly number: number | undefined;
+    }
+  /** HQ's offers on a refused merge: a new revision from main that keeps or removes the work of the changes it names. */
+  | { readonly kind: "keep-work" | "remove-work"; readonly numbers: ReadonlyArray<number> };
 
 export type ChangeBasePress =
   | { readonly kind: "view-base"; readonly number: number }
   | ChangeBaseRepair;
 
+const NOT_MERGED_PHRASES: ReadonlySet<StandingPhraseKey | null> = new Set([
+  "not-merged",
+  ...Object.values(notMergedPhrases),
+]);
+
+/** The recoveries HQ offers for a refused merge, each naming every change HQ lists. */
+function offeredRepairs(refusal: StandingAnswer["mergeRefusal"]): ReadonlyArray<ChangeBasePress> {
+  const numbers = refusal?.changes ?? [];
+  if (numbers.length === 0) return [];
+  const offers = refusal?.offers ?? [];
+  return [
+    ...(offers.includes("keep_work") ? [{ kind: "keep-work" as const, numbers }] : []),
+    ...(offers.includes("remove_work") ? [{ kind: "remove-work" as const, numbers }] : []),
+  ];
+}
+
 function basePresses(
   phrase: StandingPhraseKey | null,
-  { base, holds }: StandingAnswer,
+  { base, holds, mergeRefusal }: StandingAnswer,
   mayAskMate: boolean,
 ): ReadonlyArray<ChangeBasePress> {
+  const offered = NOT_MERGED_PHRASES.has(phrase) ? offeredRepairs(mergeRefusal) : [];
+  if (offered.length > 0) return offered;
   const number = base?.number;
   const view: ReadonlyArray<ChangeBasePress> =
     phrase === "base-first" && number !== undefined ? [{ kind: "view-base", number }] : [];

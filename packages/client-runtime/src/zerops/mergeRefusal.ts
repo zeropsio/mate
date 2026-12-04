@@ -1,0 +1,89 @@
+import type { HqMergeRefusal } from "@t3tools/shared/hqChanges";
+
+import { changeReference } from "./baseNote.ts";
+
+type TitleOf = (number: number) => string | undefined;
+
+const andList = new Intl.ListFormat("en", { type: "conjunction" });
+
+/** HQ's merge reasons (its protocol, Merge), each said once. */
+const reasonWords: Readonly<Record<string, (changes: string, many: boolean) => string>> = {
+  change_not_open: () => "The change is no longer open.",
+  build_not_passed: () => "Its Preview build has not passed.",
+  conflict: () => "It conflicts with main.",
+  empty: () => "It adds nothing to main.",
+  already_merged: () => "Main already has it.",
+  unrelated: () => "It shares no history with main.",
+  no_change: () => "It has nothing to merge.",
+  head_moved: () => "Its branch moved on GitHub before the merge.",
+  github_disconnected: () => "GitHub is disconnected.",
+  github_no_pull: () => "It has no pull request on GitHub.",
+  github_branch_not_in_step: () => "Its branch on GitHub is not at the accepted version.",
+  github_closed: () => "Its pull request is closed on GitHub.",
+  github_wrong_base: () => "Its pull request on GitHub targets another branch than main.",
+  github_checks_required: () => "GitHub's required checks have not passed.",
+  github_check_failed: () => "GitHub's checks failed.",
+  github_review_required: () => "GitHub needs an approving review.",
+  github_blocked: () => "GitHub's branch rules blocked the merge.",
+  github_refused: () => "GitHub refused the merge.",
+  github_unreachable: () => "GitHub did not answer.",
+  automatic_steps_off: () => "Automatic steps were turned off.",
+  base_first: () => "Its base has to merge first.",
+  base_not_accepted: () => "Its base has not been accepted.",
+  base_dropped: (changes) => `Its base ${changes} was dropped.`,
+  held_work_dropped: (changes, many) =>
+    `It holds work from ${changes}, which ${many ? "were" : "was"} dropped.`,
+  holds_other_work: () => "It holds work from other changes.",
+};
+
+/** Why GitHub's app gave no token (HQ's protocol, Merge: `cause.access`). */
+const accessWords: Readonly<Record<string, string>> = {
+  not_installed: "Your organization's GitHub app is not installed on the repository.",
+  replaced: "Your organization's GitHub app no longer reaches the repository.",
+  suspended: "Your organization's GitHub app is suspended on GitHub.",
+  needs_owner_seal: "Your organization's GitHub app waits for an owner to confirm it.",
+  ambiguous: "Several of your organization's GitHub apps reach the repository.",
+  app_gone: "The GitHub app the repository was connected through is gone.",
+};
+
+const own = <T>(table: Readonly<Record<string, T>>, key: string): T | undefined =>
+  Object.hasOwn(table, key) ? table[key] : undefined;
+
+function causeWords(cause: NonNullable<HqMergeRefusal["cause"]>): string | undefined {
+  switch (cause.step) {
+    case "remote":
+      return "The repository has no GitHub remote HQ can read.";
+    case "token":
+      return cause.access === undefined
+        ? "GitHub gave no token."
+        : (own(accessWords, cause.access) ?? `GitHub gave no token (${cause.access}).`);
+    case "github": {
+      if (cause.status === undefined)
+        return "GitHub's answer to the merge was lost, and the pull request is still open.";
+      const status = `HTTP ${String(cause.status)}`;
+      return cause.message === undefined || cause.message === ""
+        ? `GitHub answered ${status}.`
+        : `GitHub said “${cause.message}” (${status}).`;
+    }
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * HQ's specific merge refusal in plain words, naming the changes it lists, then the words of the
+ * outside step that refused it; undefined for a reason this client does not know.
+ */
+export function mergeRefusalWords(
+  refusal: HqMergeRefusal | undefined,
+  titleOf: TitleOf,
+): string | undefined {
+  const words = refusal === undefined ? undefined : own(reasonWords, refusal.reason);
+  if (refusal === undefined || words === undefined) return undefined;
+  const numbers = refusal.changes ?? [];
+  const changes = andList.format(numbers.map((number) => changeReference(number, titleOf)));
+  const cause = refusal.cause === undefined ? undefined : causeWords(refusal.cause);
+  return [words(changes === "" ? "another change" : changes, numbers.length > 1), cause]
+    .filter(Boolean)
+    .join(" ");
+}

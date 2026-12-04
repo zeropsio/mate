@@ -369,3 +369,4 @@ next: ZV514
 - ZV511 — Work headings and counts name the reader's asks and the release boundary
 - ZV512 — A Mate's menu uses the title and proved release tag of HQ's selected Work
 - ZV513 — An automated Mate offers no hand over; breaks: an organization admin is invited to give an automated Mate to a person
+- ZV+1 — A change HQ did not merge carries the keep-work and remove-work recoveries HQ offers on its refusal, each naming every change HQ lists, and none where HQ offers none; breaks: the author has no way to recover the dropped work HQ named
