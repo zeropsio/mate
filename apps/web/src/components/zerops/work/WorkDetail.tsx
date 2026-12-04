@@ -502,16 +502,17 @@ export function WorkDetailView({
       <WorkDropStep
         blocked={operation.blocked || !change.may.includes("drop")}
         number={change.number}
-        onDrop={() => {
+        onDrop={(action) => {
           setDrop(null);
-          void operation.press(drop);
+          void operation.press(action);
         }}
         onKeep={() => setDrop(null)}
         work={{
+          action: drop,
+          change,
           title,
           mateName,
-          pullRequest: change.pullRequest,
-          task: change.task !== undefined || row?.task != null,
+          taskId: row?.task,
         }}
       />
     );

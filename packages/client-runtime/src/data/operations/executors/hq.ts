@@ -242,7 +242,7 @@ function changePress(
     call: () => Promise<Answer>,
   ): Effect.Effect<OperationReceipt, SubmissionFault> =>
     Effect.map(press(call), (answer) => answered(requestId, changeHandle(link), answer));
-  // Only the reviewed pin and the operation's identity cross the HQ boundary.
+  // Only the reviewed request and the operation's identity cross the HQ boundary.
   switch (kind) {
     case "accept-revision":
       return result(() =>
@@ -316,7 +316,13 @@ function changePress(
               expectedHead: intent.expectedHead,
               ...(intent.expectedText === undefined ? {} : { expectedText: intent.expectedText }),
             };
-      return result(() => api.closeReviewedChange(link, { requestId, ...pin }));
+      return result(() =>
+        api.closeReviewedChange(link, {
+          requestId,
+          ...pin,
+          ...(intent.endTask === undefined ? {} : { endTask: intent.endTask }),
+        }),
+      );
     }
   }
 }

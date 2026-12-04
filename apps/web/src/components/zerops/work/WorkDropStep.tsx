@@ -6,6 +6,7 @@ import { PageHeader } from "~/components/ui/page-header";
 import { PanelBar } from "~/components/ui/panel-bar";
 import { Text } from "~/components/ui/text";
 
+import type { ChangeWrite } from "./workBar.logic";
 import { DROP_WORK, workDropConfirmation } from "./workDrop.logic";
 
 export function WorkDropStep({
@@ -19,7 +20,7 @@ export function WorkDropStep({
   readonly work: Parameters<typeof workDropConfirmation>[0];
   readonly blocked?: boolean;
   readonly onKeep: () => void;
-  readonly onDrop: () => void;
+  readonly onDrop: (action: ChangeWrite) => void;
 }) {
   const back = useRef<HTMLButtonElement>(null);
   useEffect(() => back.current?.focus(), []);
@@ -56,7 +57,12 @@ export function WorkDropStep({
         <InlineButton onClick={onKeep} tone="muted">
           Keep it
         </InlineButton>
-        <Button disabled={blocked} onClick={onDrop} size="sm" variant="destructive">
+        <Button
+          disabled={blocked}
+          onClick={() => onDrop(confirmation.action)}
+          size="sm"
+          variant="destructive"
+        >
           {DROP_WORK}
         </Button>
       </PanelBar>

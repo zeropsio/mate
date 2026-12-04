@@ -266,6 +266,7 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   repo_not_moved:
     "This repository's Git isn't in storage of its own yet, so its limit can't be changed.",
   change_not_found: "HQ has no such change.",
+  task_not_taken_or_assigned: "This change has no active task to end.",
   attachment_not_found: "HQ has no such picture.",
   commit_not_found: "HQ has no such commit.",
   // An application's recipe (`@t3tools/shared/hqRecipe`).

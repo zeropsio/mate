@@ -1248,12 +1248,10 @@ export function ChangeReviewView({
     offeredDrop === undefined
       ? undefined
       : (confirmation ?? (initialConfirm ? offeredDrop : undefined));
-  const dropCopy = workDropConfirmation({
-    title: look.title,
-    mateName,
-    pullRequest: change.pullRequest,
-    task: change.task !== undefined || change.work?.key.startsWith("t:") === true,
-  });
+  const dropConfirmation =
+    drop === undefined
+      ? undefined
+      : workDropConfirmation({ action: drop, change, title: look.title, mateName });
   const readout = props.files?.readout ?? changeReadoutOfRecord(change, detail.review);
   const repoAt = props.code;
   const browseCode =
@@ -1396,11 +1394,11 @@ export function ChangeReviewView({
       answers={
         !hasFooterPresses && refused === undefined && !moved ? undefined : moved ? (
           <Button onClick={props.onReadAgain}>Show the new version</Button>
-        ) : drop != null ? (
+        ) : dropConfirmation !== undefined ? (
           <Alert surface="tint" variant="warning">
-            <AlertTitle>{dropCopy.question}</AlertTitle>
+            <AlertTitle>{dropConfirmation.question}</AlertTitle>
             <AlertDescription>
-              <p>{dropCopy.consequences.join(" ")}</p>
+              <p>{dropConfirmation.consequences.join(" ")}</p>
             </AlertDescription>
             <AlertAction>
               <Button
@@ -1409,7 +1407,7 @@ export function ChangeReviewView({
                 onClick={() => {
                   setConfirmation(null);
                   setInitialConfirm(false);
-                  pressWrite(drop);
+                  pressWrite(dropConfirmation.action);
                 }}
               >
                 {DROP_WORK}

@@ -4,11 +4,23 @@ import { expect, it } from "vite-plus/test";
 
 import { changeBarFixtures } from "~/design/work/bar.states";
 
+import type { ChangeWrite } from "./workBar.logic";
 import { workAftermath, workDropConfirmation } from "./workDrop.logic";
 
-// witness: apps/web/src/components/zerops/work/workDrop.logic.ts | ...(pullRequest?.state === "open" ? ["Its pull request on GitHub closes too."] : []), → ...(pullRequest?.state === "closed" ? ["Its pull request on GitHub closes too."] : []),
+const drop = {
+  press: "drop",
+  write: {
+    kind: "close-reviewed-change",
+    link: { appId: "weather", repo: "group", number: 3 },
+    expectedHead: "1".repeat(40),
+    expectedText: "text-3",
+  },
+} satisfies ChangeWrite;
+const details = { action: drop, title: "Three-day forecast", mateName: "Amos" };
+
+// witness: apps/web/src/components/zerops/work/workDrop.logic.ts | ...(change.pullRequest?.state === "open" ? ["Its pull request on GitHub closes too."] : []), → ...(change.pullRequest?.state === "closed" ? ["Its pull request on GitHub closes too."] : []),
 it("WK90: Drop names the unshipped work, the branch it leaves and every recorded consequence of this press", () => {
-  const base = { title: "Three-day forecast", mateName: "Amos", task: false };
+  const base = { ...details, change: {} };
   const pullRequest = {
     state: "open",
     url: "https://github.com/acme/weather/pull/9",
@@ -22,10 +34,10 @@ it("WK90: Drop names the unshipped work, the branch it leaves and every recorded
   expect(plain.consequences[0]).toMatch(/branch.*Amos.*new work/i);
   expect(plain.consequences[0]).toMatch(/can’t undo/i);
 
-  const withPr = workDropConfirmation({ ...base, pullRequest });
+  const withPr = workDropConfirmation({ ...base, change: { pullRequest } });
   expect(withPr.consequences.slice(1)).toEqual([expect.stringMatching(/GitHub closes/)]);
   expect(
-    workDropConfirmation({ ...base, pullRequest: { ...pullRequest, state: "closed" } }),
+    workDropConfirmation({ ...base, change: { pullRequest: { ...pullRequest, state: "closed" } } }),
   ).toEqual(plain);
 
   const withWaiting = workDropConfirmation({ ...base, waitingTitle });
@@ -33,18 +45,27 @@ it("WK90: Drop names the unshipped work, the branch it leaves and every recorded
     expect.stringMatching(/Amos opens.*Hourly rainfall/),
   ]);
 
-  const fromTask = workDropConfirmation({ ...base, task: true });
-  expect(fromTask.consequences.slice(1)).toEqual([
-    expect.stringMatching(/Amos keeps the task.*Stop it on the Board/),
-  ]);
   expect(
-    workDropConfirmation({ ...base, pullRequest, waitingTitle, task: true }).consequences,
-  ).toEqual([
-    ...plain.consequences,
-    withPr.consequences[1],
-    withWaiting.consequences[1],
-    fromTask.consequences[1],
-  ]);
+    workDropConfirmation({ ...base, change: { pullRequest }, waitingTitle }).consequences,
+  ).toEqual([...plain.consequences, withPr.consequences[1], withWaiting.consequences[1]]);
+});
+
+// witness: apps/web/src/components/zerops/work/workDrop.logic.ts | action: endTask ? { ...action, write: { ...action.write, endTask: true } } : action, → action: endTask ? { ...action, write: { ...action.write, endTask: false } } : action,
+it("WK115: Confirming a task-born Drop ends its task in the same pinned request", () => {
+  const task = {
+    id: "forecast-task",
+    title: details.title,
+    source: { kind: "board", putBy: "dana", title: details.title },
+  } as const;
+  for (const evidence of [
+    { change: { task } },
+    { change: {}, taskId: task.id },
+    { change: { work: { key: `t:${task.id}`, state: "making", stands: null } } },
+  ] as const) {
+    const confirmation = workDropConfirmation({ ...details, ...evidence });
+    expect(confirmation.action).toEqual({ ...drop, write: { ...drop.write, endTask: true } });
+  }
+  expect(workDropConfirmation({ ...details, change: {}, taskId: null }).action).toEqual(drop);
 });
 
 // witness: apps/web/src/components/zerops/work/workDrop.logic.ts | : reader.person(change.closedBy); → : reader.person(reader.userId ?? "");

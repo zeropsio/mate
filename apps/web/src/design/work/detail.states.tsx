@@ -8,6 +8,7 @@ import type { ComponentProps } from "react";
 import { ChangeReviewView } from "~/components/zerops/review/ZeropsChangeReview";
 import { WorkDetailView } from "~/components/zerops/work/WorkDetail";
 import { WorkDropStep } from "~/components/zerops/work/WorkDropStep";
+import type { ChangeWrite } from "~/components/zerops/work/workBar.logic";
 
 import { defineFlow, stateElement } from "../mount";
 import { minutesAgo } from "../time.fixtures";
@@ -398,6 +399,22 @@ const flow = defineFlow(
   },
 );
 
+const readyRevision = ready.revision!;
+const dropAction = {
+  press: "drop",
+  write: {
+    kind: "close-reviewed-change",
+    link: { appId: ready.appId, repo: ready.repo, number: ready.number },
+    expectedHead: readyRevision.head,
+    expectedText: readyRevision.text,
+  },
+} satisfies ChangeWrite;
+const confirmDrop = {
+  number: ready.number,
+  work: { action: dropAction, change: ready, title: ready.title, mateName: "Amos" },
+  onDrop: noAction,
+  onKeep: noAction,
+};
 const dropStepFlow = defineFlow(
   {
     title: workStates.title,
@@ -414,22 +431,24 @@ const dropStepFlow = defineFlow(
     sheetWidth: 435,
     states: {
       "detail-confirm-drop": {
-        number: ready.number,
+        ...confirmDrop,
         work: {
-          title: ready.title,
-          mateName: "Amos",
-          pullRequest: { state: "open", url: "https://github.com/acme/weather/pull/9", number: 9 },
+          ...confirmDrop.work,
+          change: {
+            ...ready,
+            pullRequest: {
+              state: "open",
+              url: "https://github.com/acme/weather/pull/9",
+              number: 9,
+            },
+          },
           waitingTitle: "Hourly rainfall",
-          task: false,
         },
-        onDrop: noAction,
-        onKeep: noAction,
       },
       "detail-confirm-task-drop": {
-        number: ready.number,
-        work: { title: ready.title, mateName: "Amos", task: true },
-        onDrop: noAction,
-        onKeep: noAction,
+        kind: "arrival",
+        initial: confirmDrop,
+        props: { ...confirmDrop, work: { ...confirmDrop.work, taskId: "forecast-task" } },
       },
     },
   },

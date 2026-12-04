@@ -2,35 +2,37 @@ import type { StandingReader } from "@t3tools/client-runtime/zerops";
 import type { ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
+import type { ChangeWrite } from "./workBar.logic";
 import { workMoment } from "./workTime";
 
 export const DROP_WORK = "Drop it";
 
 /** The consequences of dropping the pinned change the reader has open. */
 export function workDropConfirmation({
+  action,
+  change,
   title,
   mateName,
-  pullRequest,
-  task,
+  taskId,
   waitingTitle,
 }: {
+  readonly action: ChangeWrite;
+  readonly change: Pick<HqChange, "pullRequest" | "task" | "work">;
   readonly title: string;
   readonly mateName: string;
-  readonly pullRequest?: HqChange["pullRequest"];
-  readonly task: boolean;
+  readonly taskId?: string | null | undefined;
   readonly waitingTitle?: string;
 }) {
+  const endTask =
+    change.task !== undefined || taskId != null || change.work?.key.startsWith("t:") === true;
   return {
+    action: endTask ? { ...action, write: { ...action.write, endTask: true } } : action,
     question: `Drop “${title}”?`,
     consequences: [
       `Nothing of it reaches main, Stage or production. Its code stays on its branch, so ${mateName} can start a new work from it later. You can’t undo this.`,
-      ...(pullRequest?.state === "open" ? ["Its pull request on GitHub closes too."] : []),
+      ...(change.pullRequest?.state === "open" ? ["Its pull request on GitHub closes too."] : []),
       ...(waitingTitle === undefined ? [] : [`Then ${mateName} opens “${waitingTitle}”.`]),
-      ...(task
-        ? [
-            `${mateName} keeps the task and may make a new version. To end the task too, Stop it on the Board.`,
-          ]
-        : []),
+      ...(endTask ? ["The task ends too."] : []),
     ],
   };
 }

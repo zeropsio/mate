@@ -26,7 +26,7 @@
   Open `detail-reread` in a short window to see the reason and Read again below the scrolling body.
 - **Drop confirms one work.** Open ⋯ in `detail-ready`, choose Drop it…, then Keep it to return
   to the same draft. In `detail-confirm-drop`, the linked GitHub pull request and the next open
-  confirmed by zcp each get a line. `detail-confirm-task-drop` says the task keeps going. In
+  confirmed by zcp each get a line. `detail-confirm-task-drop` says “The task ends too.” In
   `detail-dropped`, the quiet ending offers a new request to bring the work back. Compare with
   `detail-dropped-by`, which names the person who dropped it, and `detail-merged`, whose menu
   offers a new request to take the work out of main. `status-dropped` shows the receipt that

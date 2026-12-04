@@ -268,12 +268,16 @@ export function ChangeWorkBar({
   const confirmation =
     drop === null
       ? undefined
-      : workDropConfirmation({
-          title: input.row?.title ?? changeReviewLook(input.change, input.selectedVersion).title,
-          mateName: input.reader.mateName,
-          pullRequest: input.change.pullRequest,
-          task: input.change.task !== undefined || input.row?.task != null,
-        });
+      : {
+          ...workDropConfirmation({
+            action: drop.action,
+            change: input.change,
+            title: input.row?.title ?? changeReviewLook(input.change, input.selectedVersion).title,
+            mateName: input.reader.mateName,
+            taskId: input.row?.task,
+          }),
+          from: drop.from,
+        };
   const press = useChangeWorkBarPress((intent, from) => {
     if (intent.kind === "press" && intent.action.press === "drop") {
       if (onDrop === undefined) setDrop({ action: intent.action, from });
@@ -310,8 +314,8 @@ export function ChangeWorkBar({
               disabled={input.blocked || !input.change.may.includes("drop")}
               variant="destructive"
               onClick={() => {
-                if (drop === null) return;
-                onPress({ kind: "press", action: drop.action }, drop.from);
+                if (confirmation === undefined) return;
+                onPress({ kind: "press", action: confirmation.action }, confirmation.from);
                 setDrop(null);
               }}
             >

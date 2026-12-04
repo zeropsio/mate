@@ -1166,9 +1166,10 @@ export type AcceptChangePin = ChangeRevisionPin & { readonly wish?: AcceptChange
 export type StopBuildPin = { readonly buildId: string } & (ChangeRevisionPin | ChangeVersionPin);
 export type MergeChangePin = ChangeVersionPin | { readonly expectedHead: string };
 export type MergeRecipientPin = ChangeVersionPin & { readonly userId: string };
-export type CloseChangePin =
+export type CloseChangePin = (
   | ChangeVersionPin
-  | { readonly expectedHead: string | null; readonly expectedText?: string };
+  | { readonly expectedHead: string | null; readonly expectedText?: string }
+) & { readonly endTask?: boolean };
 export type ChangePressRequest<Pin = unknown> = Pin & { readonly requestId: string };
 
 export const AcceptChangeReceipt = Schema.Struct({
