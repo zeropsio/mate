@@ -1671,26 +1671,6 @@ function mateAutomatedSecond(input: {
   return automated.task === null && restLine !== undefined ? restLine : taskLine();
 }
 
-/**
- * Whether a crew's need (`crewRowFacts`) may take its Mate's line, in the menu's row and on its
- * card alike. The line says the first that holds:
- *
- * 1. the Mate's life — coming up, going, moving, restarting, stopped, outside HQ, with no
- *    container — its sign-in, or its error;
- * 2. the Mate's own question to the viewer (the caller's check);
- * 3. its own Draft or change broken;
- * 4. its crew waiting on the viewer — something of a crewmate broken, a question, pieces waiting
- *    for review — over "Draft ready" and every other standing of its own change: a crew standing
- *    idle on the viewer is the costlier wait, and the Mate's dot still carries its change;
- * 5. the Mate's own line: its change's standing, its words or its step, the person's ask, a move
- *    that ended, or nothing.
- */
-export function crewMayTakeLine(second: MateRowSecond, view: MateRowView): boolean {
-  if (second.kind === "ask" || second.kind === "none") return true;
-  if (second.kind === "moved" || second.kind === "move-failed") return true;
-  return second.kind === "reply" && second.tone !== "failed" && view.reply?.kind !== "held";
-}
-
 /** The shared verbs this menu carries, relabelled for a Mate's own menu. */
 const SHARED_VERBS: Readonly<Record<string, string | null>> = {
   continue: null,

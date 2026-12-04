@@ -9,7 +9,7 @@ import { createDialogReplies } from "../../zerops/useDialogState.ts";
 import { Dialog } from "../ui/dialog.tsx";
 import { openBirthLeft } from "./ZeropsDeleteMateDialog.logic.ts";
 import { moveAttemptFor } from "./mateActions/moveAttempt.ts";
-import { crewMayTakeLine, mateRowSecond } from "./SidebarMateRow.logic.ts";
+import { mateRowSecond } from "./SidebarMateRow.logic.ts";
 import { moveAwaitsPlacement, movePlacementOf } from "./ZeropsMoveToGroupDialog.logic.ts";
 import { appRenameView, renameAttemptFor } from "./ZeropsRenameProjectDialog.logic.ts";
 import { ZeropsRenameForm } from "./ZeropsRenameDialog.tsx";
@@ -199,7 +199,7 @@ it("MN22: A Mate whose project holds no container says so on its menu row in the
 });
 
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | if (moveLine !== undefined && !moveEnded) return moveLine; → if (moveLine !== undefined) return moveLine;
-it("MN27: A move HQ still runs outranks its Mate's own line, and one that ended is said only at rest, a crew's need taking it; breaks: a colleague's old rename replaces \"needs your answer\" on the row and card indefinitely", () => {
+it("MN27: A move HQ still runs outranks its Mate's own line, and one that ended is said only at rest; breaks: a colleague's old rename replaces \"needs your answer\" on the row and card indefinitely", () => {
   const line = (state: "idle" | "needs", kind: "going" | "renamed-since") => {
     const view = { state, reply: undefined, slot: { kind: "age" } } as const;
     const standing =
@@ -219,14 +219,7 @@ it("MN27: A move HQ still runs outranks its Mate's own line, and one that ended 
   };
   expect(line("needs", "going").kind).toBe("moving");
   expect(line("needs", "renamed-since")).toEqual({ kind: "ask" });
-  const atRest = line("idle", "renamed-since");
-  expect(atRest.kind).toBe("moved");
-  expect(
-    crewMayTakeLine(atRest, {
-      state: "idle",
-      reply: undefined,
-    } as Parameters<typeof crewMayTakeLine>[1]),
-  ).toBe(true);
+  expect(line("idle", "renamed-since").kind).toBe("moved");
 });
 
 // witness: apps/web/src/components/zerops/ZeropsRenameDialog.tsx | disabled={pending || held !== undefined} → disabled={true}

@@ -13,9 +13,6 @@
  */
 import {
   CREW_MINI_NEEDS_WORD,
-  crewLineAsksWord,
-  crewLineBrokenWord,
-  crewLineNeedsWord,
   crewLineReadyWord,
   crewMiniDoingWord,
   crewRowWords,
@@ -106,10 +103,12 @@ export interface CrewRowFacts {
    * no arrival to greet.
    */
   readonly known: boolean;
-  /** The crew's fact that needs the viewer, for its Mate's second line; only under their own Mate. */
-  readonly need:
-    | { readonly kind: "ask" | "land"; readonly crewmate: string; readonly words: string }
-    | undefined;
+  /**
+   * Its crew asks the viewer something — something of a crewmate broken, or a question — never
+   * finished work to land, which Review holds; only under their own Mate. It ranks its Mate among
+   * those that ask the viewer.
+   */
+  readonly asks: boolean;
   /** Finished work the viewer may land from here, for the project's Review tag. */
   readonly reviews: ReadonlyArray<CrewReviewItem>;
   /** The crew's whole state in words, for the Mate row's accessible name. */
@@ -166,40 +165,16 @@ export function crewRowFacts(read: CrewRowRead): CrewRowFacts | undefined {
   const ordered = all.toSorted((a, b) => Number(b.lead) - Number(a.lead));
   const minis = ordered.length > WHOLE + 1 ? ordered.slice(0, WHOLE) : ordered;
 
-  const nameOf = (handle: string) => all.find((mini) => mini.id === handle)?.name ?? handle;
   const ready = current && crew.personLands ? crew.readyTasks : [];
-  // The crew's line under its Mate, the first that holds, the lead first within each: something
-  // of a crewmate broken (red outranks amber, as on its face); one crewmate's question, or whoever
-  // else needs you; then the finished pieces waiting for your review.
-  const broken = ordered.find((mini) => mini.mark === "failed");
-  const brokenKind = broken === undefined ? undefined : needsOf(broken.id).find(crewNeedBroken);
-  // Whoever needs you for more than a finished piece: a piece is said by the last line.
-  const asking = ordered.filter((mini) => mini.state === "needs" && !onlyReady(needsOf(mini.id)));
-  const [firstAsking] = asking;
-  const firstReady = ready[0];
-  const need: CrewRowFacts["need"] =
-    !current || !mine
-      ? undefined
-      : broken !== undefined && brokenKind !== undefined
-        ? { kind: "ask", crewmate: broken.name, words: crewLineBrokenWord(broken.name, brokenKind) }
-        : firstAsking !== undefined
-          ? {
-              kind: "ask",
-              crewmate: firstAsking.name,
-              words:
-                asking.length === 1 &&
-                needsOf(firstAsking.id).length > 0 &&
-                needsOf(firstAsking.id).every((kind) => kind === "question")
-                  ? crewLineAsksWord(firstAsking.name)
-                  : crewLineNeedsWord(asking.map((mini) => mini.name)),
-            }
-          : firstReady !== undefined
-            ? {
-                kind: "land",
-                crewmate: nameOf(firstReady.owner),
-                words: crewLineReadyWord(ready.map((task) => nameOf(task.owner))),
-              }
-            : undefined;
+  // Something of a crewmate broken, or whoever needs the viewer for more than a finished piece.
+  const asks =
+    current &&
+    mine &&
+    ordered.some(
+      (mini) =>
+        (mini.mark === "failed" && needsOf(mini.id).some(crewNeedBroken)) ||
+        (mini.state === "needs" && !onlyReady(needsOf(mini.id))),
+    );
 
   const environmentId = read.environmentId;
   const reviewable = crewTaskReviewable(crew, read.logins, read.viewerSubject);
@@ -228,7 +203,7 @@ export function crewRowFacts(read: CrewRowRead): CrewRowFacts | undefined {
     more: ordered.length - minis.length,
     moreNeeds: ordered.slice(minis.length).some((mini) => mini.state === "needs"),
     known: current,
-    need,
+    asks,
     reviews,
     words: crewRowWords(all),
   };

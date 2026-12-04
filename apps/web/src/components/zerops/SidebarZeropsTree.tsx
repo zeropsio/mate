@@ -349,7 +349,6 @@ import {
   pendingBornLine,
   type MateRowAskLine,
   type MateRowReply,
-  crewMayTakeLine,
   type MateRowSecond,
   type MateRowState,
   type MateRowView as MateRowReading,
@@ -2186,7 +2185,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       return {
         projectId: item.project.id,
         // Its own question, or its crew's — never work waiting to land, which Review holds.
-        asksViewer: asks || crewRows.get(item.project.id)?.need?.kind === "ask",
+        asksViewer: asks || crewRows.get(item.project.id)?.asks === true,
         at: live?.at,
         working: live?.kind === "working",
         runSince: live?.runSince,
@@ -2279,7 +2278,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                 change: leadStanding,
                 tint: faceOf(leadEntry.item.project).tint,
                 asks: asks.length > 0,
-                crew: crewRows.get(leadEntry.projectId),
               }
         }
         mates={mateCount}
@@ -3000,8 +2998,6 @@ interface GroupLeadInput<T extends RosterCandidate> {
   readonly tint: MateTintId;
   /** It asks the viewer something they can answer: the line says the ask. */
   readonly asks: boolean;
-  /** Its crew, where it has one: what the crew needs of the viewer leads where it asks nothing. */
-  readonly crew?: CrewRowFacts | undefined;
 }
 
 /** A group's own first-line words and second line: its name, its lead's time, its lead's words. */
@@ -3037,18 +3033,13 @@ function GroupRowWords<T extends RosterCandidate>({
     reviewWaits: lead.reviewWaits,
     change: lead.change,
   });
-  // What its crew needs of the viewer, where the lead itself asks them nothing.
-  const crewNeed = state.asksViewer ? undefined : lead.crew?.need;
   // Whose words the line says, as a group chat's preview leads a message with its sender: an ask
-  // of the viewer, its crew's need, the person's own words to it, or its own.
+  // of the viewer, the person's own words to it, or its own.
   const prefix = state.asksViewer
     ? `${state.name} asks: `
-    : crewNeed !== undefined
-      ? `${state.name}'s crew: `
-      : state.second.kind === "ask"
-        ? `${state.name} · `
-        : `${state.name}: `;
-  const asking = state.asksViewer || crewNeed !== undefined;
+    : state.second.kind === "ask"
+      ? `${state.name} · `
+      : `${state.name}: `;
   return (
     <Row
       lead={mark}
@@ -3079,7 +3070,7 @@ function GroupRowWords<T extends RosterCandidate>({
         </span>
       }
       line={
-        state.second.kind === "none" && crewNeed === undefined ? (
+        state.second.kind === "none" ? (
           // Its lead's conversations still being read: the line's place held, as a Mate's own row
           // holds it (`mateRowHeldLines`), so the rows under a project never move when it is read
           // (a row with no line is 63 px, with one 66).
@@ -3094,27 +3085,21 @@ function GroupRowWords<T extends RosterCandidate>({
             <span
               className={cn(
                 "shrink-0 whitespace-pre text-sidebar-foreground",
-                !asking && "font-medium",
+                !state.asksViewer && "font-medium",
               )}
               data-zerops-surface="sidebar-project-lead"
             >
               {prefix}
             </span>
             <span className="min-w-0 flex-1">
-              {crewNeed === undefined ? (
-                <MateSecondLine
-                  askChanged={state.askChanged}
-                  askLine={state.askLine}
-                  draftOf={state.draftOf}
-                  known={state.known}
-                  second={state.second}
-                  view={state.view}
-                />
-              ) : (
-                <span className="block text-body leading-5.5 truncate text-sidebar-foreground">
-                  {crewNeed.words}
-                </span>
-              )}
+              <MateSecondLine
+                askChanged={state.askChanged}
+                askLine={state.askLine}
+                draftOf={state.draftOf}
+                known={state.known}
+                second={state.second}
+                view={state.view}
+              />
             </span>
             {asksMore > 0 ? (
               <span className="shrink-0 whitespace-pre text-muted-foreground">{` · ${String(asksMore)} more`}</span>
@@ -3919,7 +3904,6 @@ function MateRowView<T extends RosterCandidate>({
     time,
     heldLines,
     askChanged,
-    asksViewer,
   } = useMateRowState({
     candidate,
     activity,
@@ -3998,7 +3982,6 @@ function MateRowView<T extends RosterCandidate>({
   const tagsBox = useRef<HTMLSpanElement>(null);
   useTagsRoom(rowBox, tagsBox, review !== undefined || sites !== undefined);
   const drag = useRowDrag(onDragStart);
-  const crewNeed = crewFacts?.need;
   const crewWords = crewFacts?.words;
   const openMenu = (at?: MenuPoint) => {
     setMenuAt(at);
@@ -4015,13 +3998,6 @@ function MateRowView<T extends RosterCandidate>({
     if (longPress.current.timer !== null) clearTimeout(longPress.current.timer);
     longPress.current.timer = null;
   };
-  // Its crew's ask, or its work ready to land, stands on its line where the Mate's own line says
-  // nothing more urgent — words or a step of its own, the person's ask, or nothing — and never a
-  // line more: the held room the Mate's words keep gives way to it.
-  const crewLine =
-    crewNeed !== undefined && !asksViewer && crewMayTakeLine(second, view)
-      ? crewNeed.words
-      : undefined;
   // The project's verbs ride the Mate's own menu, or a menu of their own where the Mate offers none.
   const menuShown = actions !== undefined || projectMenu !== undefined;
 
@@ -4285,31 +4261,21 @@ function MateRowView<T extends RosterCandidate>({
         }
         line={
           <>
-            {/* One line under the name: the Mate's answer alone (the owner, 2026-10-12: "just go
-                with answer"), else what was asked of it while it has no words yet — or what its
-                crew needs of the viewer, where it asks them nothing itself. */}
-            {heldLines === 0 || crewLine !== undefined ? null : (
+            {/* One line under the name: its conversation's last message (the owner,
+                2026-12-04). What its crew needs of the viewer its crew's faces and Needs you say. */}
+            {heldLines === 0 ? null : (
               // As tall as the line it holds the place of (14/22): two pixels short, every row
               // below grew by them when its Mate's words were read, a moment after the menu filled.
               <span aria-hidden="true" className="block text-body leading-5.5 h-5.5" />
             )}
-            {crewLine === undefined ? (
-              <MateSecondLine
-                askChanged={askChanged}
-                askLine={askLine}
-                draftOf={draftOf}
-                known={known}
-                second={second}
-                view={view}
-              />
-            ) : (
-              <span
-                className="block text-body leading-5.5 truncate text-sidebar-foreground"
-                data-zerops-surface="sidebar-mate-crew-need"
-              >
-                {crewLine}
-              </span>
-            )}
+            <MateSecondLine
+              askChanged={askChanged}
+              askLine={askLine}
+              draftOf={draftOf}
+              known={known}
+              second={second}
+              view={view}
+            />
           </>
         }
       />

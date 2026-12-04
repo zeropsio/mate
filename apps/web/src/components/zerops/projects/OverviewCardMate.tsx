@@ -42,7 +42,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { CircleAlertIcon } from "lucide-react";
-import { useMemo, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useClientSettings } from "~/hooks/useSettings";
@@ -71,9 +71,7 @@ import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { MateAutomatedMark } from "../MateAutomatedMark";
 import { MateOwnerMark } from "../MateOwnerMark";
 import { MateFace } from "../primitives";
-import { useCrewRows } from "../crew/SidebarCrewMinis";
 import {
-  crewMayTakeLine,
   mateBornLine,
   mateBornLineText,
   mateComingRowView,
@@ -291,14 +289,6 @@ export function OverviewCardMate({
   });
   // Its time: a free automated Mate's, when its last task ended (`mateRowTime`).
   const time = mateRowTime({ view, at: activity?.at, automated });
-  // What its crew needs of the viewer takes its line as it takes its menu row's, in the same ink
-  // (`crewMayTakeLine`): where the Mate asks the viewer nothing itself and says nothing more urgent.
-  const crewMates = useMemo(() => [{ projectId, mine, read: undefined }], [projectId, mine]);
-  const crewNeed = useCrewRows(crewMates).get(projectId)?.need;
-  const crewLine =
-    crewNeed !== undefined && !(asks && mine) && crewMayTakeLine(second, view)
-      ? { text: crewNeed.words, tone: "ink" as const }
-      : undefined;
   // A Mate still coming up, or that never came, says only that: nothing of it is lifted.
   const said =
     view.coming !== undefined
@@ -308,14 +298,12 @@ export function OverviewCardMate({
           status: activity?.kind,
           mine,
           read: answered,
-          line:
-            crewLine ??
-            cardSecondWords({
-              second,
-              reply: view.reply,
-              askLine,
-              pausedUntil: (at) => formatUpcomingTimestamp(at, timestampFormat),
-            }),
+          line: cardSecondWords({
+            second,
+            reply: view.reply,
+            askLine,
+            pausedUntil: (at) => formatUpcomingTimestamp(at, timestampFormat),
+          }),
         });
   const reading: CardMateReading = quiet ? { ...said, lift: undefined } : said;
   const askMate = useAskMate();

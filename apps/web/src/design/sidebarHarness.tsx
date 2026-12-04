@@ -1176,8 +1176,8 @@ function reviewReleaseMarksSet() {
 /**
  * `?state=crew-waits`: crews standing idle on the viewer. Fen's own Draft is ready and four of its
  * crew of seven hold a finished piece for the viewer's review; Gus's crew has one question; Hal's
- * crew has a check that fails. Each crew's line outranks its Mate's Draft, and its faces wear
- * their marks.
+ * crew has a check that fails. Their faces wear their marks; each Mate's line stays its last
+ * message.
  */
 function crewWaitsSet() {
   const fen = "kiln-fen";
