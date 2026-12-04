@@ -57,6 +57,33 @@ export {
   matesAttention,
   type MateAttentionRead,
 } from "./projections/mateAttention.ts";
+export {
+  createMateActivityReaders,
+  projectMateActivity,
+  underWay,
+  type MateActivityInput,
+  type MateActivityView,
+} from "./projections/mateActivity.ts";
+export {
+  activityMomentOf,
+  activityOfNow,
+  agentActivitySnippet,
+  listedMateFace,
+  mateAwake,
+  mateBirthFace,
+  mateFaceFor,
+  mateFaceOf,
+  menuFaceOf,
+  restingActivity,
+  restingWhenFree,
+  rowAgentActivity,
+  threadAgentActivity,
+  threadStatusPill,
+  type AgentActivityReading,
+  type AgentActivityThread,
+  type ThreadStatusPill,
+  type ZeropsAgentActivity,
+} from "./projections/agentActivity.ts";
 export { changeDiscussion, type ChangeDiscussionRead } from "./projections/changeDiscussion.ts";
 export { discussionDemand } from "./families/hqDiscussion.ts";
 export {

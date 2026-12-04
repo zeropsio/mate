@@ -1,0 +1,348 @@
+/** The activity of the Mates shown in one organization. */
+import type {
+  ConversationRow,
+  EnvironmentId,
+  MateAttention,
+  ScopedThreadRef,
+  ThreadId,
+} from "@t3tools/contracts";
+import type { MateLiveView } from "@t3tools/shared/hqMates";
+import {
+  mateMarkStateForThread,
+  toneIdForKind,
+  type ThreadStatusKind,
+} from "@t3tools/shared/threadStatus";
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import { Atom } from "effect/reactivity";
+
+import { scopedThreadKey, scopeThreadRef } from "../../environment/scoped.ts";
+import { mateLimitAtom } from "../mateLimitReads.ts";
+import {
+  accountReadsAtom,
+  hqMateOverviewAtom,
+  mateAttentionAtom,
+  shownAttentionProjectsAtom,
+} from "../reads.ts";
+import {
+  restingActivity,
+  rowAgentActivity,
+  threadAgentActivity,
+  threadStatusPill,
+  type AgentActivityReading,
+  type AgentActivityThread,
+  type ZeropsAgentActivity,
+} from "./agentActivity.ts";
+import { sameValue } from "./equal.ts";
+import type { MateAttentionRead } from "./mateAttention.ts";
+
+const SEEN_ON_SCREEN = "9999-12-31T23:59:59.999Z";
+const EMPTY_ACTIVITY: ReadonlyMap<string, ZeropsAgentActivity> = new Map();
+const UNDER_WAY: ReadonlySet<ThreadStatusKind> = new Set(["connecting", "working", "monitoring"]);
+
+export const underWay = (kind: ThreadStatusKind): boolean => UNDER_WAY.has(kind);
+
+/** Tab observations used when reading the account's activity. */
+export interface MateActivityView {
+  readonly threadShell: (ref: ScopedThreadRef) => Atom.Atom<AgentActivityThread | null>;
+  readonly followsShell: (environmentId: EnvironmentId) => Atom.Atom<boolean>;
+  readonly visitedAt: (key: string) => Atom.Atom<string | undefined>;
+  readonly onScreen: Atom.Atom<string | null>;
+  readonly liveStepWords: AgentActivityReading["liveStepWords"];
+}
+
+/** Rows and organization lists share the same keyed activity readers. */
+export function createMateActivityReaders(view: MateActivityView) {
+  const row = Atom.family((scope: string) => {
+    const [orgId, projectId] = JSON.parse(scope) as [string, string];
+    return Atom.make((get): ZeropsAgentActivity | undefined => {
+      if (get(accountReadsAtom)?.orgId !== orgId) return undefined;
+      const attention = get(mateAttentionAtom(projectId));
+      if (attention.attention === null) return undefined;
+      const threadId = activityThreadId(attention.attention);
+      if (threadId === null) return undefined;
+      const ref = scopeThreadRef(attention.attention.source.environmentId, threadId);
+      const threadKey = scopedThreadKey(ref);
+      const shell = get(view.threadShell(ref));
+      return projectMateActivity({
+        attention,
+        overview: get(hqMateOverviewAtom(projectId)),
+        shell,
+        followed: shell !== null && get(view.followsShell(ref.environmentId)),
+        visitedAt:
+          get(view.onScreen) === threadKey ? SEEN_ON_SCREEN : get(view.visitedAt(threadKey)),
+        limit: get(mateLimitAtom(threadKey)),
+        nowMs: Effect.runSync(Clock.currentTimeMillis),
+        liveStepWords: view.liveStepWords,
+        previous: Option.getOrUndefined(get.self<ZeropsAgentActivity | undefined>()),
+      });
+    }).pipe(Atom.withEquality(sameValue));
+  });
+  const mateActivityOfProject = (orgId: string, projectId: string) =>
+    row(JSON.stringify([orgId, projectId]));
+  const mateActivity = Atom.family((orgId: string) =>
+    Atom.make((get): ReadonlyMap<string, ZeropsAgentActivity> => {
+      if (get(accountReadsAtom)?.orgId !== orgId) return EMPTY_ACTIVITY;
+      const activity = new Map<string, ZeropsAgentActivity>();
+      for (const projectId of get(shownAttentionProjectsAtom)) {
+        const value = get(mateActivityOfProject(orgId, projectId));
+        if (value !== undefined) activity.set(projectId, value);
+      }
+      return activity;
+    }).pipe(
+      Atom.withEquality<ReadonlyMap<string, ZeropsAgentActivity>>(
+        (a, b) => a.size === b.size && [...a].every(([id, value]) => b.get(id) === value),
+      ),
+    ),
+  );
+  return { mateActivity, mateActivityOfProject };
+}
+
+function restartQuestionOf(attention: MateAttention) {
+  const first = attention.questions[0];
+  return first?.interruption === undefined ? undefined : first;
+}
+
+function activityThreadId(attention: MateAttention): ThreadId | null {
+  return restartQuestionOf(attention)?.threadId ?? attention.mainThreadId ?? attention.lastThreadId;
+}
+
+export interface MateActivityInput extends AgentActivityReading {
+  readonly attention: MateAttentionRead;
+  readonly overview: MateLiveView | null;
+  /** The shell of the conversation named by attention, when the client holds it. */
+  readonly shell: AgentActivityThread | null;
+  readonly followed: boolean;
+  readonly visitedAt: string | undefined;
+  readonly previous?: ZeropsAgentActivity | undefined;
+}
+
+/**
+ * Attention decides what the Mate is doing. Words for its conversation come from the followed
+ * shell, the engine row, the matching overview, or the held shell in that order.
+ */
+export function projectMateActivity(input: MateActivityInput): ZeropsAgentActivity | undefined {
+  const { attention, live, unseen } = input.attention;
+  if (attention === null) return undefined;
+  const threadId = activityThreadId(attention);
+  if (threadId === null) return undefined;
+  const environmentId = attention.source.environmentId;
+  const main = input.overview?.main ?? null;
+  const engineRow = input.overview?.conversations?.find(
+    (row) => String(row.conversationId) === threadId,
+  );
+  const shell =
+    input.followed || (engineRow === undefined && main?.id !== threadId) ? input.shell : null;
+  const row = shell === null ? engineRow : undefined;
+  const words = shell ?? (main?.id === threadId ? { ...main, environmentId } : undefined);
+  const anchor = main?.updatedAt ?? restartQuestionOf(attention)?.interruption?.restart.at;
+  const thread =
+    words ??
+    (anchor == null ? undefined : wordlessChat(threadId, environmentId, anchor, attention));
+  const read =
+    row !== undefined
+      ? rowAgentActivity(row, environmentId, input.visitedAt, input, main)
+      : thread === undefined
+        ? undefined
+        : threadAgentActivity(thread, input.visitedAt, input);
+  if (read === undefined) return undefined;
+
+  const question = attention.questions.find(
+    (item) =>
+      !(
+        item.kind === "failed" &&
+        item.threadId === read.threadId &&
+        read.limit?.kind === "expired"
+      ),
+  );
+  const unreadNow = mateUnread({
+    endedAt:
+      row !== undefined
+        ? row.state.kind === "working" || row.state.kind === "queued"
+          ? null
+          : (row.latestRun?.endedAt ?? null)
+        : thread?.latestTurn?.state === "running"
+          ? null
+          : (thread?.latestTurn?.completedAt ?? null),
+    visitedAt: input.visitedAt,
+    unseen,
+    failed:
+      read.kind === "failed" ||
+      (question?.kind === "failed" && question.threadId === read.threadId),
+  });
+  // The sources carrying words have their own ordering. A live link alone does not establish that
+  // its report came at or after this attention revision. The working verdict comes from attention.
+  const activityKind = underWay(read.kind) ? read.kind : "working";
+  const kind: ThreadStatusKind =
+    (read.limit?.kind === "limited" || read.limit?.kind === "expired") && !underWay(read.kind)
+      ? read.kind
+      : (question?.kind ?? (attention.working > 0 ? activityKind : unreadNow ? "done" : "idle"));
+  const working = underWay(kind);
+  const {
+    liveStep,
+    waitsOnHelpers,
+    backgroundWork,
+    question: asked,
+    errorLine,
+    stopping,
+    ...rest
+  } = read;
+  const activity: ZeropsAgentActivity = {
+    ...rest,
+    subject: !working && underWay(read.kind) ? read.task : read.subject,
+    interruption: question?.interruption,
+    kind,
+    status: threadStatusPill({ kind, toneId: toneIdForKind(kind) }),
+    face: mateMarkStateForThread(
+      kind,
+      read.usageLimited === true || read.pausedUntil !== undefined,
+    ),
+    unread: unreadNow && !working,
+    ...(working && liveStep !== undefined ? { liveStep } : {}),
+    ...(working && waitsOnHelpers === true
+      ? { waitsOnHelpers, ...(backgroundWork === undefined ? {} : { backgroundWork }) }
+      : {}),
+    ...(working && stopping === true ? { stopping } : {}),
+    ...(kind === "input" && asked !== undefined ? { question: asked } : {}),
+    ...((kind === "failed" || read.usageLimited === true) && errorLine !== undefined
+      ? { errorLine }
+      : {}),
+  };
+  if (!live) return restingActivity(activity);
+  // A held shell supplies conversation words but no current run clock.
+  const turn = shell === null || input.followed ? thread?.latestTurn : undefined;
+  return { ...activity, ...runClockOf(activity, input.previous, row, turn) };
+}
+
+/** The kinds a run is on in: at work, or waiting on its person within it. */
+const ON_A_RUN: ReadonlySet<ThreadStatusKind> = new Set([
+  "connecting",
+  "working",
+  "monitoring",
+  "approval",
+  "input",
+  "planReady",
+]);
+
+/**
+ * The first start reported for the run this row shows, held across readings of that run,
+ * including its waits. Attention may say a Mate is working before the conversation reports
+ * a start, or while another conversation is working.
+ */
+function runClockOf(
+  activity: ZeropsAgentActivity,
+  previous: ZeropsAgentActivity | undefined,
+  row: ConversationRow | undefined,
+  turn: AgentActivityThread["latestTurn"] | undefined,
+): Pick<ZeropsAgentActivity, "runSince" | "clockRunId"> {
+  if (!ON_A_RUN.has(activity.kind)) return {};
+  const runningTurn = turn?.state === "running" ? turn : undefined;
+  const runId = row === undefined ? runningTurn?.turnId : row.activeRunId;
+  if (runId == null) return {};
+  if (
+    previous?.runSince !== undefined &&
+    previous.clockRunId === runId &&
+    previous.threadKey === activity.threadKey
+  ) {
+    return { runSince: previous.runSince, clockRunId: runId };
+  }
+  const startedAt =
+    row === undefined
+      ? runningTurn?.startedAt
+      : row.state.kind === "working" && !row.state.waitsOnHelpers
+        ? DateTime.formatIso(DateTime.makeUnsafe(row.state.since))
+        : undefined;
+  return startedAt == null ? {} : { runSince: startedAt, clockRunId: runId };
+}
+
+/**
+ * A chat the attention names before HQ's overview does (a new one, the overview a beat behind): no
+ * words of it yet — the attention alone says what it does — dated by its own last result where
+ * the attention lists one, else at HQ's last word of the Mate.
+ */
+function wordlessChat(
+  id: ThreadId,
+  environmentId: EnvironmentId,
+  updatedAt: string,
+  attention: MateAttention,
+): AgentActivityThread {
+  const result = attention.results.find((each) => each.threadId === id);
+  return {
+    id,
+    environmentId,
+    title: "",
+    hasPendingApprovals: false,
+    hasPendingUserInput: false,
+    hasActionableProposedPlan: false,
+    interactionMode: "default",
+    backgroundLiveness: null,
+    latestUserMessageAt: null,
+    updatedAt,
+    session: null,
+    latestTurn:
+      result === undefined
+        ? null
+        : {
+            turnId: result.turnId,
+            state: "completed",
+            requestedAt: result.completedAt,
+            startedAt: result.completedAt,
+            completedAt: result.completedAt,
+          },
+  };
+}
+
+/**
+ * Whether a Mate is unread: its main chat's latest result — a run finished, failed or cut — is
+ * newer than what this person has seen. The one rule of every surface that draws it (its menu
+ * row's dot and name, the rail, the overview's cards, its folded group's line):
+ *
+ * | this device's visit                       | HQ's count  | unread           |
+ * | ----------------------------------------- | ----------- | ---------------- |
+ * | its conversation is on screen             | any         | no               |
+ * | marked unread here (`markThreadUnread`)   | any         | yes              |
+ * | since the result ended                    | any         | no — ahead of HQ |
+ * | before it, on a failed run                | —           | yes              |
+ * | before it, or never                       | said        | HQ's count > 0   |
+ * | before it                                 | not said    | yes              |
+ * | never                                     | not said    | no               |
+ *
+ * HQ counts finished runs seen on any device. A failure waits on its
+ * person as a question there, so this device's visit is the only word of it having been seen. A
+ * chat never opened here while HQ says nothing — HQ not answered yet on a reload, or not counting
+ * for this person — reads seen: a reload paints nothing it takes back, and a new browser does not
+ * light every Mate it has never opened.
+ */
+function mateUnread(input: {
+  /** When its latest result ended; null while a run is on, or where none is known. */
+  readonly endedAt: string | number | null;
+  readonly visitedAt: string | undefined;
+  /** HQ's count of the Mate's results the person has not seen; null while HQ has not said. */
+  readonly unseen: number | null;
+  /** That result is a failure, which HQ does not count. */
+  readonly failed: boolean;
+}): boolean {
+  if (input.visitedAt === SEEN_ON_SCREEN) return false;
+  const local = localSeen(input.endedAt, input.visitedAt);
+  if (local === "marked") return true;
+  if (local === "seen") return false;
+  if (input.failed) return local === "unseen";
+  if (input.unseen !== null) return input.unseen > 0;
+  return local === "unseen";
+}
+
+/** This device's word of one result: seen since it ended, marked unread, seen before it, or none. */
+function localSeen(
+  endedAt: string | number | null,
+  visitedAt: string | undefined,
+): "seen" | "marked" | "unseen" | "unknown" {
+  if (endedAt === null || visitedAt === undefined) return "unknown";
+  const ended = typeof endedAt === "number" ? endedAt : Date.parse(endedAt);
+  const visited = Date.parse(visitedAt);
+  if (Number.isNaN(ended) || Number.isNaN(visited)) return "unknown";
+  if (visited >= ended) return "seen";
+  // `markThreadUnread` sets the visit a millisecond before the result it marks.
+  return visited === ended - 1 ? "marked" : "unseen";
+}

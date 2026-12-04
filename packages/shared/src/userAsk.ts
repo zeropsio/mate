@@ -34,6 +34,13 @@ export const IMAGE_ONLY_BOOTSTRAP_PROMPT =
 export const USAGE_LIMIT_RESUME_PROMPT =
   "[The usage limit has reset. Continue the work that was paused, and answer anything that arrived while you waited.]";
 
+/** The ask sent by setup on the person's behalf. */
+export const MATE_STAND_UP_MESSAGE = "Stand up development of the project.";
+
+export function isMateStandUpAsk(text: string): boolean {
+  return text.trim() === MATE_STAND_UP_MESSAGE;
+}
+
 /**
  * The first line of a crew task card: the task the server hands a crewmate
  * (`OrchestrationThreadShell.crew`), written into its thread as a user message

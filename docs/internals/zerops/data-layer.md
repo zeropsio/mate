@@ -212,6 +212,9 @@ Imports run one way: `components/` → `apps/web/src/zerops` → `packages/clien
 exceptions. Inside the client runtime `data` imports `zerops` and never the reverse:
 `t3code/no-upward-data-import` holds it with no exceptions.
 
+- The account's Mate activity projection takes its working verdict from the Mate's latest
+  attention. Conversation shells, engine rows and HQ's overview supply the conversation's
+  words, with their own ordering. Their revisions do not establish the order of attention.
 - The Board’s waiting box, the Overview project cards and the menu’s Needs you list share the
   account’s Board asks from HQ navigation and the title from each admitted application Work row.
   Older named reads supply their title while Work is unavailable. A failed production release asks the requester named on the release
