@@ -81,7 +81,7 @@ const project = (
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectReview.tsx | {listed ? ( → {asks ? (
-it("MN+24: The header hides the work pill for seed-only or undescribed work and reads View on quiet described work; breaks: a historical merge takes the place of open work waiting on GitHub", () => {
+it("MN452: The header hides the work pill for seed-only or undescribed work and reads View on quiet described work; breaks: a historical merge takes the place of open work waiting on GitHub", () => {
   const track = {
     project: project([landed({ kind: "on-stage" })]),
     line: undefined,
@@ -102,7 +102,7 @@ it("MN+24: The header hides the work pill for seed-only or undescribed work and 
 });
 
 // witness: apps/web/src/components/zerops/workTrack/workTrack.logic.ts | if (placed.draft) return { word: "Draft", at: 0, here: true }; → if (placed.draft && project?.changes.length === 0) return { word: "Draft", at: 0, here: true };
-it("MN+22: The track shows open work before past results, places Drafts running on the Preview there, and counts merged changes that still wait for production; breaks: a release takes the place of an open Draft", () => {
+it("MN450: The track shows open work before past results, places Drafts running on the Preview there, and counts merged changes that still wait for production; breaks: a release takes the place of an open Draft", () => {
   const cases = [
     {
       input: { rows: [draft(3), draft(2), draft(1)], notDraftYet: false, project: project([]) },
@@ -238,7 +238,7 @@ it("MN+22: The track shows open work before past results, places Drafts running 
 });
 
 // witness: apps/web/src/components/zerops/workTrack/workTrack.logic.ts | address: offered(preview) ? { host, url } : undefined, → address: !offered(preview) ? { host, url } : undefined,
-it("MN+23: The pill's Preview stop shows the address owner's version line and links only to an offered Preview.", () => {
+it("MN451: The pill's Preview stop shows the address owner's version line and links only to an offered Preview.", () => {
   const states = WORK_TRACK_STATES;
   for (const [state, hasLink] of [
     [states.draft, false],
@@ -266,7 +266,7 @@ it("MN+23: The pill's Preview stop shows the address owner's version line and li
 });
 
 // witness: apps/web/src/components/zerops/workTrack/WorkTrack.tsx | const facts = view?.addressLine.slice(1).join(" · "); → const facts = view?.addressLine.slice(1, 2).join(" · ");
-it("MN+25: The track's Production address keeps the active release and its activation time on one line", () => {
+it("MN453: The track's Production address keeps the active release and its activation time on one line", () => {
   const { review, track } = WORK_TRACK_STATES.five;
   const activatedAt = "2026-12-01T07:15:00.000Z";
   const laterServiceDeploy = "2026-12-01T08:30:00.000Z";
@@ -319,7 +319,7 @@ const headerOf = (state: HeaderState) =>
   renderToStaticMarkup(createElement(HeaderReviewDoor, { groupId: "app", ...state }));
 
 // witness: apps/web/src/components/zerops/SidebarProjectReview.tsx | const mine = review !== undefined || buildFace; → const mine = review !== undefined;
-it("MN+28: Stage progress keeps the pill available after the last open change merges", () => {
+it("MN456: Stage progress keeps the pill available after the last open change merges", () => {
   for (const state of [WORK_TRACK_STATES.stageDeploying, WORK_TRACK_STATES.stageWaiting]) {
     expect(state.review).toBeUndefined();
     expect(headerOf(state)).toContain('data-zerops-surface="sidebar-project-review"');
@@ -333,7 +333,7 @@ it("MN+28: Stage progress keeps the pill available after the last open change me
 });
 
 // witness: apps/web/src/components/zerops/workTrack/workTrack.logic.ts | if (change.kind !== "code" || change.mateProjectId !== project.mine) return []; → if (change.kind !== "code") return [];
-it("MN+29: Only a Stage failure for this Mate can turn its pill red and offer See why", () => {
+it("MN457: Only a Stage failure for this Mate can turn its pill red and offer See why", () => {
   const { review, track } = WORK_TRACK_STATES.stageFailed;
   const model = modelOf({ review, track });
   const project = track.project!;
@@ -353,12 +353,12 @@ it("MN+29: Only a Stage failure for this Mate can turn its pill red and offer Se
 });
 
 // witness: apps/web/src/components/zerops/workTrack/workTrack.logic.ts | failureLabel: BUILD_SUMMARY_WORDS.stage.failed → failureLabel: "Did not pass"
-it("MN+32: The pill names a failed deploy of a merged change as Stage did not take it", () => {
+it("MN460: The pill names a failed deploy of a merged change as Stage did not take it", () => {
   expect(headerOf(WORK_TRACK_STATES.stageFailed)).toContain(">Stage did not take it<");
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectReview.tsx | rows.length > 0 && (asks || !buildFace) → rows.length > 0 && !buildFace
-it("MN+30: A review asked of this reader keeps the Review pill over a failed build", () => {
+it("MN458: A review asked of this reader keeps the Review pill over a failed build", () => {
   const state = WORK_TRACK_STATES.previewFailedReview;
   const model = modelOf(state);
   expect(model.face.kind).toBe("failed");

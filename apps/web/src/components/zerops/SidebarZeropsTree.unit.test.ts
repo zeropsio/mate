@@ -13,7 +13,7 @@ import {
 const decodeHqOperation = Schema.decodeUnknownSync(HqOperation);
 
 // witness: apps/web/src/components/zerops/SidebarZeropsTree.logic.ts | reorder === undefined || (!reorder.canMoveUp && !reorder.canMoveDown) → reorder === undefined
-it("MN+2: A project that cannot move is offered no move", () => {
+it("MN430: A project that cannot move is offered no move", () => {
   const entries = projectHeadingMenu({
     collapsed: false,
     onToggle: () => {},

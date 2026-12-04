@@ -27,7 +27,7 @@ import {
 const reader = { mateName: "Wren", person: () => undefined, clock: () => "" };
 
 // witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | const head = waitingHead(rows); → const head = waitingHead(rows.map((row) => ({ ...row, asks: row.button === "Review" })));
-it("MN+12: The chat pill counts all and only the rows HQ says ask this reader and lists them in strip order; breaks: a quiet merger's Review adds to the pill count", () => {
+it("MN440: The chat pill counts all and only the rows HQ says ask this reader and lists them in strip order; breaks: a quiet merger's Review adds to the pill count", () => {
   const sets = [
     [],
     ...navigationStandingLiterals.map((change) => [change]),
@@ -58,7 +58,7 @@ it("MN+12: The chat pill counts all and only the rows HQ says ask this reader an
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | if (inventory === undefined && !rows.some((row) => row.phraseKey !== "working")) return undefined; → if (first === undefined) return undefined;
-it("MN+16: Work without a draft opens the chat pill's list and contributes no count; breaks: the pill disappears when inventory is the only work", () => {
+it("MN444: Work without a draft opens the chat pill's list and contributes no count; breaks: the pill disappears when inventory is the only work", () => {
   const [asking, quiet] = historicalMateWork.listChanges;
   const { notDraftYet, lastSeen } = mateWorkRows(historicalMateWork.list, [], true);
   const inventory = { rows: notDraftYet, mateName: reader.mateName, lastSeen };
@@ -85,7 +85,7 @@ it("MN+16: Work without a draft opens the chat pill's list and contributes no co
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | if (change.heldBy !== undefined && change.standing?.draft != null) return []; → if (change.heldBy !== undefined && change.standing?.draft == null) return [];
-it("MN+13: A combination counts as one draft in the strip and pill even when HQ lists all four held drafts; breaks: the strip counts five drafts for one review", () => {
+it("MN441: A combination counts as one draft in the strip and pill even when HQ lists all four held drafts; breaks: the strip counts five drafts for one review", () => {
   const { combinedChildren, combinedDraft } = baseStandingLiterals;
   const rows = mateStandingRows([...combinedChildren, combinedDraft], reader);
   const pill = mateHeaderReview(rows, reader.mateName);

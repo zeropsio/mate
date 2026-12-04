@@ -123,7 +123,7 @@ it("AK23: A crew run card, once its run's end report arrived in the conversation
 });
 
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts |         Date.parse(task.createdAt) >= startedAt || →         Date.parse(task.createdAt) >= 0 ||
-it("AK+1: A crew run card draws each piece of its own run once, on the lane it stands in — to come, with its builder, waiting for its review, in the Mate's code — and leaves out the pieces of an earlier run, pieces taken off the plan and pieces closed with nothing to add; breaks: the card counts another run's work, or a dropped piece, as work left to do", () => {
+it("AK37: A crew run card draws each piece of its own run once, on the lane it stands in — to come, with its builder, waiting for its review, in the Mate's code — and leaves out the pieces of an earlier run, pieces taken off the plan and pieces closed with nothing to add; breaks: the card counts another run's work, or a dropped piece, as work left to do", () => {
   const later = { createdAt: "2026-09-27T09:30:00.000Z" };
   const card = crewRunCard(
     input(

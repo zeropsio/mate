@@ -174,17 +174,6 @@ export const RETIRED_MECHANISMS: ReadonlyArray<RetiredMechanism> = [
     paths: ["apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts"],
   },
   {
-    token: "workTabForChange",
-    family: "work",
-    reason: "Review looks up the sidebar tab from the current WorkState home",
-  },
-  {
-    token: "add(board.box.items",
-    family: "work",
-    reason: "Work tabs place rows by their state home independently of the Board's asks box",
-    paths: ["apps/web/src/components/zerops/work/work.logic.ts"],
-  },
-  {
     token: "answeredHere",
     family: "ask acts",
     reason: "HQ's recipient sets the act where the ask is built",

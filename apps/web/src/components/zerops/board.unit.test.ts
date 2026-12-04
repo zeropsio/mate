@@ -375,7 +375,7 @@ it("MN153: The Board's keyboard stands on the row it was moved to last, else the
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | if (laneOf(liveStatus(task, live.get(task.id), undefined)) === "waiting") count += 1; → if (laneOf(liveStatus(task, live.get(task.id), undefined)) !== "done") count += 1;
-it("MN+10: The Board's door counts only the tasks Waiting for the reader, never one queued, held for others or at work; breaks: the project page says Board 5 for five queued tasks nobody needs to act on", () => {
+it("MN438: The Board's door counts only the tasks Waiting for the reader, never one queued, held for others or at work; breaks: the project page says Board 5 for five queued tasks nobody needs to act on", () => {
   const tasks = [
     task({ id: "q1", state: "queued" }),
     task({ id: "q2", state: "queued" }),
@@ -513,7 +513,7 @@ it("MN232: While the Board reads, the merged tasks hold as many rows as navigati
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | if (lane === "merged" || lane === "live") return lane; → if (lane === "live") return lane;
-it("MN+15: A row under Merged leads with the merge mark the change marks draw, never Done's check, which a task ended done keeps; breaks: Merged and Done read as one list with a heading in the middle", () => {
+it("MN443: A row under Merged leads with the merge mark the change marks draw, never Done's check, which a task ended done keeps; breaks: Merged and Done read as one list with a heading in the middle", () => {
   const { lanes } = boardOf(
     [
       task({ id: "m", state: "merged", mate: sol, endedAt: "2026-11-27T11:00:00Z" }),
@@ -687,7 +687,7 @@ const proposed = (
 });
 
 // witness: apps/web/src/components/zerops/board/boardAsk.logic.ts |       (activity.payload as BoardAskActivityPayload).state === "open", →       (activity.payload as BoardAskActivityPayload).state !== "declined",
-it("MN+33: A Board proposal still waiting on the person docks above the composer, the newest of those still open, however far back it was asked; one put on the Board or put off docks none; breaks: an ask made forty turns ago waits on the person with nothing above the composer, or a task already put stands there as if it still waited", () => {
+it("MN461: A Board proposal still waiting on the person docks above the composer, the newest of those still open, however far back it was asked; one put on the Board or put off docks none; breaks: an ask made forty turns ago waits on the person with nothing above the composer, or a task already put stands there as if it still waited", () => {
   expect([
     boardAskToDock([proposed("r/29", "r/29", "open")]),
     boardAskToDock([

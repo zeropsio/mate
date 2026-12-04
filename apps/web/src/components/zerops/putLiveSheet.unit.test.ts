@@ -13,7 +13,7 @@ import { endOperationIntent } from "./ZeropsOperationEnd.logic.ts";
 import { HeaderReviewDoor } from "./SidebarProjectReview.tsx";
 
 // witness: apps/web/src/components/zerops/SidebarProjectReview.tsx | if (!mine && release === undefined && progress === undefined) return null; → if (!mine && release === undefined) return null;
-it("MN+21: The conversation keeps a production status while HQ makes production, releases a version or rolls it back", () => {
+it("MN449: The conversation keeps a production status while HQ makes production, releases a version or rolls it back", () => {
   const putLive: HqOperation = {
     id: "op-1",
     kind: "put_live",

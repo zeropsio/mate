@@ -10,7 +10,7 @@ const read = (...usd: ReadonlyArray<number>): ComputeSpendRead => ({
 });
 
 // witness: apps/web/src/components/zerops/projects/projectSpend.logic.ts | { label: "Mates", usd: Math.max(0, series.totalUsd - productionUsd - stagesUsd) }, → { label: "Mates", usd: Math.max(0, series.totalUsd - productionUsd) },
-it("MN+18: Where a project's 30 days of spend went is said as production's compute, the stages', and the Mates' with every model token, adding up to the figure, a part the project lacks unnamed and nothing while production's or the stages' compute is unread; breaks: the parts under the Spend chart add up to more or less than its figure, or name a stage the project does not have", () => {
+it("MN446: Where a project's 30 days of spend went is said as production's compute, the stages', and the Mates' with every model token, adding up to the figure, a part the project lacks unnamed and nothing while production's or the stages' compute is unread; breaks: the parts under the Spend chart add up to more or less than its figure, or name a stage the project does not have", () => {
   const all = { production: ["prod"], stages: ["s1", "s2"], mates: ["m1"] };
   expect({
     every: spendSplit(all, read(10, 4.1), read(3, 3.2), { totalUsd: 32.25 }),

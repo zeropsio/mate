@@ -101,7 +101,7 @@ function readMate(mate: MateFacts) {
 const lapsed = { step: "grants", code: "token_expired", at: AT, origin: "zerops" };
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | return standing === "going" || standing === "waiting"; → return standing === "going";
-it("MN+3: A project's menu row says Setting up while HQ's frame shows its application adding a stage or a production or setting up a deploy key, open or waiting on its maker, and says nothing of it once it failed, of Put it live, or of none; breaks: a second device's menu shows no stage being added", () => {
+it("MN431: A project's menu row says Setting up while HQ's frame shows its application adding a stage or a production or setting up a deploy key, open or waiting on its maker, and says nothing of it once it failed, of Put it live, or of none; breaks: a second device's menu shows no stage being added", () => {
   const cases: ReadonlyArray<readonly [HqOperation | undefined, string | undefined]> = [
     [operation("environment"), "An environment is being set up"],
     [
@@ -138,7 +138,7 @@ const stageAlreadyServing = {
 };
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | busy ??= status("busy", "Deploying on Stage", words.line, section); → if (state.kind === "waiting") busy ??= status("busy", "Deploying on Stage", words.line, section);
-it("MN+26: Sites shows a busy Stage tag when another merged change deploys to an already serving Stage", () => {
+it("MN454: Sites shows a busy Stage tag when another merged change deploys to an already serving Stage", () => {
   const { building } = sidebarStageJobs;
   const changes = [sidebarStageChange];
   const queued = { ...building, state: "queued" } as const;
@@ -159,7 +159,7 @@ it("MN+26: Sites shows a busy Stage tag when another merged change deploys to an
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (state.kind === "failed") return status("amber", words.title, words.line, section); → if (state.kind === "failed") return status("amber", words.title, words.title, section);
-it("MN+27: Sites shows which merged change a Stage did not take, with HQ's reason, while the previous version serves", () => {
+it("MN455: Sites shows which merged change a Stage did not take, with HQ's reason, while the previous version serves", () => {
   const { building, failed } = sidebarStageJobs;
   const mergeDeploys = stageMergeDeploys([
     { name: "Stage", deploys: [building] },
@@ -419,7 +419,7 @@ const route = (service: string, host: string) => ({
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | address.place === "production" && offered(address) → address.place === "production"
-it("MN+31: The Sites globe has a direct shortcut only for a single offered Production address", () => {
+it("MN459: The Sites globe has a direct shortcut only for a single offered Production address", () => {
   const place = {
     role: "production",
     projectId: production.project.id,

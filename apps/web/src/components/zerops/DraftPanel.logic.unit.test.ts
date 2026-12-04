@@ -3,7 +3,7 @@ import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 import { draftPaneHandover } from "./DraftPanel.logic.ts";
 
 // witness: apps/web/src/components/zerops/DraftPanel.logic.ts | if (disposition !== "accepted") return undefined; → if (disposition !== "dropped") return undefined;
-it("MN+6: An accepted Draft pane hands over to an offered Preview of its accepted version.", () => {
+it("MN434: An accepted Draft pane hands over to an offered Preview of its accepted version.", () => {
   const change = { mateProjectId: "wren", repo: "appdev", number: 8 };
   const preview: AppAddress = {
     key: "preview",
