@@ -260,6 +260,7 @@ export const serviceFamily: FamilySpec<"service"> = {
   ],
   zerops: {
     entity: "service-stack",
+    goneForGood: true,
     membership: ({ orgId }) => organization(orgId),
     updates: ({ orgId }) => organization(orgId),
     decode: (raw) =>

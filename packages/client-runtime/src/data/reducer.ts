@@ -253,6 +253,7 @@ function admits(
   current: Fact<unknown>,
   row: Row,
 ): boolean {
+  if (isFinalDeletion(row.family, current)) return false;
   if (current.content.kind === "purged" && input.method === "push") return false;
   if (supersedes(current.revision, row.revision, input.method)) return true;
   // A read with no revision — a by-id read, or a detail listing's baseline read — newer by the
@@ -424,22 +425,24 @@ function reduceMembership(
       ...membership,
       baseline: { ...membership.baseline, staged: [...membership.baseline.staged, delta] },
     });
+  const unresolved: string[] = [];
   let members: Map<string, MemberState> | null = null;
   for (const id of delta.add) {
-    if ((members ?? membership.members).get(id) === "member") continue;
+    const fact = factOf(state, family, id);
+    if (fact === undefined || fact.content.kind === "purged") unresolved.push(id);
+    if ((members ?? membership.members).get(id) === "member" || isFinalDeletion(family, fact))
+      continue;
     members ??= new Map(membership.members);
     members.set(id, "member");
   }
-  const removed = delta.remove.filter((id) => !membership.excluded.has(id));
+  const removed = delta.remove.filter(
+    (id) => !membership.excluded.has(id) && !isFinalDeletion(family, factOf(state, family, id)),
+  );
   for (const id of removed) {
     if ((members ?? membership.members).get(id) === leaving) continue;
     members ??= new Map(membership.members);
     members.set(id, leaving);
   }
-  const unresolved = delta.add.filter((id) => {
-    const fact = state.facts.get(factKey(family, id));
-    return fact === undefined || fact.content.kind === "purged";
-  });
   if (unresolved.length > 0) directives.push({ kind: "resolve-rows", key: scope, ids: unresolved });
   if (leaving === "absent-unverified" && removed.length > 0)
     directives.push({ kind: "verify-absence", key: scope, ids: removed });
@@ -593,10 +596,18 @@ function reduceEvidence(
           scope: input.scope,
           access: "denied",
         } satisfies Fact<unknown>));
-  if (current === undefined) return state;
+  if (current === undefined || isFinalDeletion(input.family, current)) return state;
   const fact: Fact<unknown> =
     input.kind === "proven-deletion"
-      ? { ...current, content: { kind: "deleted", evidence: input.evidence } }
+      ? {
+          ...current,
+          content: { kind: "deleted", evidence: input.evidence },
+          // A route preview can be forgotten when the catalogue answers. Its deletion cannot.
+          scope:
+            familySpec(input.family).zerops?.goneForGood === true
+              ? ownScopeOf(current.scope)
+              : current.scope,
+        }
       : input.access === "denied"
         ? {
             ...current,
@@ -910,6 +921,10 @@ export function reduceAccount(state: AccountState, input: AccountInput): Reducti
 /** A fact as the store holds it: for the store's reads and for tests, never for components. */
 export const factOf = (state: AccountState, family: Family, id: string) =>
   state.facts.get(factKey(family, id));
+
+/** An owner's final deletion ends this id for the lifetime of the account store. */
+export const isFinalDeletion = (family: Family, fact: Fact<unknown> | undefined): boolean =>
+  fact?.content.kind === "deleted" && familySpec(family).zerops?.goneForGood === true;
 
 /** The ids an index counts under a key; empty when none does. */
 export const indexOf = (state: AccountState, name: string, key: string): ReadonlySet<string> =>

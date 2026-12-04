@@ -66,6 +66,7 @@ export const processFamily: FamilySpec<"process"> = {
   ],
   zerops: {
     entity: "process",
+    goneForGood: true,
     membership: ({ orgId }) => [
       organization(orgId),
       { name: "status", operator: "in", value: RUNNING_PROCESS_STATUSES },
@@ -100,7 +101,6 @@ export const processFamily: FamilySpec<"process"> = {
       suffix: "process",
       leaving: "absent-unverified",
       member: true,
-      goneForGood: true,
       zerops: {
         path: ({ ownerId }) => `/process/${encodeURIComponent(ownerId ?? "")}`,
         items: (answer) =>

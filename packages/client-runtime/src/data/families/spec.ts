@@ -69,6 +69,8 @@ export interface ZeropsFamilySource<Value> {
   readonly refusedAlone?: boolean | "any-refusal";
   /** The owner's answer to "gone or not yours?" (404 / 403), where leaving the scope asks it. */
   readonly verifyPath?: (id: string) => string;
+  /** After the owner's not-found answer for a member, its id never returns. */
+  readonly goneForGood?: true;
   /**
    * The organization the owner's answer to that read places the entity in: one that answers from
    * another organization left this one, though it exists and the viewer reads it.
@@ -135,8 +137,6 @@ export interface DetailListing {
    * member reads it again while a screen holds it (`holdStandingDemands`).
    */
   readonly member?: true;
-  /** Its owner's 404 on that member is final: the id never returns, so nothing reads it again. */
-  readonly goneForGood?: true;
   /**
    * A preview of what the family's own scope will say of one owner — the route's project, before
    * the organization's listing lands: read once per hold over plain REST (`ZeropsWire.read`),

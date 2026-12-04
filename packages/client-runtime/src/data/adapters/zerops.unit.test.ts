@@ -11,6 +11,7 @@ import { makeAccountRuntime } from "../accountRuntime/accountRuntime.ts";
 import type { DoorRequest } from "../accountRuntime/environments.ts";
 import { detailScopeOf } from "../demand.ts";
 import { projectsScope } from "../families/project.ts";
+import { ROUTE_SERVICE, servicesScope } from "../families/service.ts";
 import { activeScope } from "../families/version.ts";
 import { linkKeys } from "../model.ts";
 import { platformMembership } from "../projections/platformCapabilities.ts";
@@ -27,6 +28,7 @@ import { makeZeropsWire, type ZeropsWireClient } from "./zeropsWire.ts";
 
 const ORG = "v1";
 const PROJECT_SEARCH = "/project/search";
+const SERVICE_SEARCH = "/service-stack/search";
 const VERSION_SEARCH = "/app-version/search";
 const CLIENT_USER_SEARCH = "/client-user/search";
 
@@ -837,6 +839,53 @@ it.effect(
       link.demandDetail(demand);
       yield* settle;
       expect(asks()).toBe(1);
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | isFinalDeletion(family, factOf(store.state(), family, id)) → isFinalDeletion(family, factOf(store.state(), family, orgId))
+it.effect(
+  "AD126: After a Zerops service read answers gone, a stale catalogue or another detail hold cannot read that service again in the session",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const service = { id: "v2", projectId: "v3", name: "v4", status: "ACTIVE", _version: 2 };
+      const path = `/service-stack/${service.id}`;
+      let listed: ReadonlyArray<typeof service> = [];
+      const fixture = fixtureWire(
+        platform(
+          (search) => ({ items: search === SERVICE_SEARCH ? listed : [] }),
+          (get) => ({ status: get === path ? 404 : 403, body: null }),
+        ),
+      );
+      const { fiber, link } = yield* running(store, fixture);
+      const route = { family: "service", listing: ROUTE_SERVICE, ownerId: service.id } as const;
+      const detail = { ...route, listing: "service" };
+      const read = () => readsOfState(store.state());
+      const release = link.demandDetail(route);
+      yield* settle;
+      expect(fixture.requests).toContainEqual({ method: "GET", path, rest: true });
+      expect(read().fact("service", service.id).kind).toBe("deleted");
+      const afterDeletion = fixture.requests.length;
+
+      // The receiver reconnects and its search index still lists the deleted service.
+      listed = [service];
+      yield* reopened(store, fixture);
+      expect(read().members(servicesScope(ORG)).ids).toEqual([]);
+      expect(read().fact("service", service.id).kind).toBe("deleted");
+      yield* fixture.push(fixture.subscription(SERVICE_SEARCH, "listStream"), {
+        delete: [service.id],
+      });
+      link.demandDetail(detail);
+      yield* settle;
+      link.retryDetail(detail);
+      release();
+      link.demandDetail(route);
+      yield* settle;
+
+      expect(
+        fixture.requests.slice(afterDeletion).filter((request) => request.path === path),
+      ).toEqual([]);
       yield* Fiber.interrupt(fiber);
     }),
 );

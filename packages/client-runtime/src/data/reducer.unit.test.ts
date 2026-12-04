@@ -120,7 +120,7 @@ it("ST2: A baseline is committed at once, and the changes that arrived while it 
   });
 });
 
-// witness: packages/client-runtime/src/data/reducer.ts | ? { ...current, content: { kind: "deleted", evidence: input.evidence } } → ? { ...current, content: { kind: "purged" } }
+// witness: packages/client-runtime/src/data/reducer.ts | content: { kind: "deleted", evidence: input.evidence }, → content: { kind: "purged" },
 it("ST3: A fact is deleted only on proof: transport events and absence keep it", () => {
   const held = apply(attached(), [
     { kind: "baseline-begin", scope, generation: 1 },

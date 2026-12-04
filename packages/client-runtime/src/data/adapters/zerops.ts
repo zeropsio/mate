@@ -50,9 +50,9 @@ import { organizationUserFamily } from "../families/organizationUser.ts";
 import { projectsScope } from "../families/project.ts";
 import { servicesScope } from "../families/service.ts";
 import { factKey, linkKeys, type Family, type LinkKey, type ScopeKey } from "../model.ts";
-import { factOf, streamOf, type Row, type RuntimeDirective } from "../reducer.ts";
+import { factOf, isFinalDeletion, streamOf, type Row, type RuntimeDirective } from "../reducer.ts";
 import { readsOfState, type AccountStore, type ProjectionReads } from "../store.ts";
-import { scopeOf, type DetailListing, type ScopeOwner } from "../families/spec.ts";
+import { scopeOf, type ScopeOwner } from "../families/spec.ts";
 import { retryDelayMs, type StreamEvent, type StreamFault } from "../streamMachine.ts";
 import type { LinkOptions } from "../supervisor.ts";
 
@@ -136,10 +136,10 @@ export function classifyHttp(
   return { outcome: "definitive-refusal", message };
 }
 
-/** A detail read's 404: final where its listing says the id never returns. */
-const detailNotFound = (detail: Pick<DetailListing, "goneForGood"> | null): StreamFault => ({
+/** A member read's 404 can be final for its family. */
+const detailNotFound = (final: boolean): StreamFault => ({
   ...classifyHttp(404),
-  ...(detail?.goneForGood === true ? { final: true as const } : {}),
+  ...(final ? { final: true as const } : {}),
 });
 
 const Frame = Schema.Struct({
@@ -257,6 +257,24 @@ export function zeropsNavigationLink(options: {
   readonly reread: () => void;
 } {
   const { orgId, store } = options;
+  // Catalogue verification, route previews and detail holds all read the same member's fact.
+  const getMember = (get: ZeropsLink["get"], scope: ScopeKey, id: string, path: string) =>
+    Effect.gen(function* () {
+      const { spec, detail } = scopeListing(scope);
+      const { family } = spec;
+      if (isFinalDeletion(family, factOf(store.state(), family, id)))
+        return { status: 404, body: null };
+      const answer = yield* get(path);
+      if (answer.status === 404)
+        store.dispatch({
+          kind: "proven-deletion",
+          family,
+          id,
+          ...(detail !== null || spec.zerops?.goneForGood === true ? { scope } : {}),
+          evidence: `GET ${path} answered 404`,
+        });
+      return answer;
+    });
   /** Each detail read ahead over plain REST, by scope, while its read is under way. */
   const readingAhead = new Map<
     ScopeKey,
@@ -309,8 +327,11 @@ export function zeropsNavigationLink(options: {
       store.state().memberships.get(scopeOf(spec, orgId))?.coverage === "complete";
     return Effect.gen(function* () {
       const generation = streamOf(store.state(), scope).generation;
-      const answer = yield* read(detail.zerops.path(owner));
-      if (answer.status === 403 || answer.status === 404) {
+      const path = detail.zerops.path(owner);
+      const answer = yield* detail.member === true
+        ? getMember(read, scope, owner.ownerId, path)
+        : read(path);
+      if (answer.status === 403 || (answer.status === 404 && detail.member !== true)) {
         // A member read names that family's row; a project-scoped listing names its project.
         const family = detail.member === true ? spec.family : "project";
         store.dispatch({ kind: "forget", scopes: [scope] });
@@ -321,7 +342,7 @@ export function zeropsNavigationLink(options: {
                 family,
                 id: owner.ownerId,
                 scope,
-                evidence: `GET ${detail.zerops.path(owner)} answered 404`,
+                evidence: `GET ${path} answered 404`,
               }
             : { kind: "access", family, id: owner.ownerId, scope, access: "denied" },
         );
@@ -730,20 +751,13 @@ export function zeropsNavigationLink(options: {
           const source = familySpec(family).zerops;
           const path = source?.verifyPath?.(id);
           if (path === undefined) return false;
-          const { status, body } = yield* link.get(path);
+          const { status, body } = yield* getMember(link.get, scope, id, path);
           const placed = status === 200 ? (source?.organizationOf?.(body) ?? null) : null;
           // It exists, in another organization: it left this one, claiming nothing more.
           if (placed !== null && placed !== orgId)
             store.dispatch({ kind: "left", scope, generation: generationOf(scope), id });
-          if (status === 404)
-            store.dispatch({
-              kind: "proven-deletion",
-              family,
-              id,
-              evidence: `GET ${path} answered 404`,
-            });
           // The viewer's access changed; what else it took, only a fresh baseline says.
-          else if (status === 403) store.dispatch({ kind: "access", family, id, access: "denied" });
+          if (status === 403) store.dispatch({ kind: "access", family, id, access: "denied" });
           return status === 403;
         });
 
@@ -1269,33 +1283,25 @@ export function zeropsNavigationLink(options: {
           // A read begun before the memberships' registration can predate a frame that never comes.
           const beforeMemberships = !membershipsListed;
           const read =
-            sampledSearch === undefined
-              ? link.get(path)
-              : link.post(path, sampledSearch).pipe(Effect.map((body) => ({ status: 200, body })));
+            sampledSearch !== undefined
+              ? link.post(path, sampledSearch).pipe(Effect.map((body) => ({ status: 200, body })))
+              : detail?.member === true
+                ? getMember(link.get, scope, ownerId, path)
+                : link.get(path);
           const answer = yield* read.pipe(
             Effect.map((read) => {
-              if (detail?.member === true && ownerId !== null) {
-                if (read.status === 404)
-                  store.dispatch({
-                    kind: "proven-deletion",
-                    family: spec.family,
-                    id: ownerId,
-                    scope,
-                    evidence: `GET ${path} answered 404`,
-                  });
-                else if (read.status === 403)
-                  store.dispatch({
-                    kind: "access",
-                    family: spec.family,
-                    id: ownerId,
-                    scope,
-                    access: "denied",
-                  });
-              }
+              if (detail?.member === true && read.status === 403)
+                store.dispatch({
+                  kind: "access",
+                  family: spec.family,
+                  id: ownerId,
+                  scope,
+                  access: "denied",
+                });
               return read.status === 403
                 ? classifyHttp(403)
                 : read.status === 404
-                  ? detailNotFound(detail)
+                  ? detailNotFound(detail?.member === true && spec.zerops?.goneForGood === true)
                   : read;
             }),
             Effect.catchIf((fault) => fault.outcome !== "recoverable-session", Effect.succeed),
