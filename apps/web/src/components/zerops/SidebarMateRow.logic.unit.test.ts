@@ -1,12 +1,6 @@
-import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { ConversationRow, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
-import { currentWorkLine } from "@t3tools/client-runtime/zerops";
-import {
-  navigationStandingLiteral,
-  standingLiterals,
-} from "@t3tools/client-runtime/zerops/standingLiterals";
 import {
   initialContainer,
   transitionContainer,
@@ -33,203 +27,68 @@ import {
   mateAutomatedLine,
 } from "./SidebarMateRow.logic.ts";
 
-function selectedWorkLine(changes: ReadonlyArray<HqNavigationChange>) {
-  const change = changes[0];
-  if (change === undefined) return undefined;
-  const key = `c:${change.repo}:${change.number}`;
-  const state =
-    change.standing.change !== null && change.standing.draft === null ? "checked" : "making";
-  return currentWorkLine(
-    { work: { key, state, standing: change.standing } },
-    changes,
-    change.asks ? { [key]: { kind: "review", since: change.updatedAt } } : {},
-  );
-}
-
-// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | if (asksForChange && !startQuestion && second.kind !== "paused") { → if (waiting !== undefined && input.asks !== true && !startQuestion && second.kind !== "paused") {
-it("MN227: A Mate's menu line is its standing while a Draft or change asks the reader and the Mate is at rest", () => {
-  const cases = [
-    {
-      state: "needs",
-      answers: [standingLiterals.ready],
-      showsWork: true,
-      keepsMark: false,
-    },
-    { state: "needs", answers: [], showsWork: false, keepsMark: false },
-    {
-      state: "idle",
-      answers: [standingLiterals.ready],
-      showsWork: true,
-      keepsMark: true,
-    },
-    { state: "failed", answers: [], showsWork: false, keepsMark: false },
-    {
-      state: "failed",
-      answers: [standingLiterals.rebuildFailedAuthor],
-      showsWork: true,
-      keepsMark: false,
-    },
-    {
-      state: "needs",
-      answers: [standingLiterals.ruleStopped],
-      showsWork: true,
-      keepsMark: false,
-    },
-    {
-      state: "needs",
-      answers: [standingLiterals.notMergedAuthor],
-      showsWork: true,
-      keepsMark: false,
-    },
-    {
-      state: "needs",
-      answers: [standingLiterals.blockedBaseNotAccepted, standingLiterals.conflictReader],
-      showsWork: true,
-      keepsMark: false,
-    },
-  ] as const;
-  for (const mine of [true, false]) {
-    for (const { state, answers, showsWork, keepsMark } of cases) {
-      const waitsOn = !mine && state === "needs" ? "Lee" : undefined;
-      const change = selectedWorkLine(
-        answers.map((answer, index) => navigationStandingLiteral(index + 1, "Colours", answer)),
-      );
-      const line = mateRowSecond({
-        view: {
-          state,
-          reply: {
-            kind: "words",
-            text: "Here is what I found.",
-            tone: state === "failed" ? "failed" : "ink",
-          },
-          slot: { kind: "age" },
-        },
-        askLine: undefined,
-        outsideHq: false,
-        noContainer: false,
-        mine,
-        waitsOn,
-        asks: state === "needs",
-        change,
-      });
-      if (showsWork) {
-        expect(line).toMatchObject({ kind: "change", standing: change });
-        expect(line.dotStanding).toBe(keepsMark ? change : undefined);
-      } else if (waitsOn !== undefined) {
-        expect(line.kind).toBe("waits-on");
-      } else {
-        const tone = state === "failed" ? (mine ? "failed" : "muted") : "ink";
-        expect(line).toEqual({ kind: "reply", tone });
-      }
-    }
-  }
-});
-
-const idleRow = {
-  view: {
-    state: "idle",
-    reply: { kind: "words", text: "Draft #3 is ready again", tone: "muted" },
-    slot: { kind: "age" },
-  },
-  askLine: undefined,
-  outsideHq: false,
-  noContainer: false,
-  mine: true,
-  waitsOn: undefined,
-} as const;
-
-// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | if (landedLine !== undefined) return landedLine; → if (landedLine !== undefined) return said("muted");
-it("MN272: A Mate at rest names its newer Merge ahead of reply words written before the Merge", () => {
-  const landed = { number: 3, mergedAt: "2026-11-30T08:20:00.000Z" };
-  expect(mateRowSecond({ ...idleRow, landed, activityAt: "2026-11-30T08:19:00.000Z" })).toEqual({
-    kind: "landed",
-    text: "Merged #3",
-  });
-  expect(
-    mateRowSecond({ ...idleRow, landed, activityAt: "2026-11-30T08:21:00.000Z" }),
-  ).toMatchObject({ kind: "reply" });
-});
-
-// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | if (view.state === "working") return { ...second, dotStanding: change }; → if (view.state === "working") return { kind: "change", standing: waiting };
-it("MN273: A working Mate keeps its live step while a Draft asks the reader, and keeps the Draft's mark", () => {
-  const change = selectedWorkLine([
-    navigationStandingLiteral(1, "Colours", standingLiterals.ready),
-  ]);
-  expect(
-    mateRowSecond({
-      ...idleRow,
-      view: { ...idleRow.view, state: "working", reply: { kind: "live", words: "Editing a file" } },
-      change,
-    }),
-  ).toMatchObject({ kind: "reply", dotStanding: change });
-});
-
-// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | const second = restingLine(); → const second = change?.word === "ready" && !change.asks ? { kind: "change" as const, standing: change, dotStanding: change } : restingLine();
-it("MN229: A Draft or change that waits on someone else leaves the Mate's question in ink or its task, sign-in or unsent draft visible in the menu", () => {
-  const row = {
-    askLine: undefined,
-    outsideHq: false,
-    noContainer: false,
-    mine: true,
-    waitsOn: undefined,
-  };
-  const needs = {
-    ...row,
-    view: {
-      state: "needs",
-      reply: { kind: "words", text: "Which dates should I use?", tone: "ink" },
-      slot: { kind: "age" },
-    },
-  } as const;
-  const idle = {
-    ...row,
-    view: { state: "idle", reply: undefined, slot: { kind: "none" } },
-  } as const;
-  const onTask = { ...idle, automated: { task: { number: 12, title: "Fix the checkout total" } } };
-
-  for (const key of ["failed", "ready", "blocked", "newer-work", "accepting"] as const) {
-    const change = {
-      title: "Colours",
-      word: key,
-      tone: key === "failed" ? ("failed" as const) : ("quiet" as const),
-      asks: false,
-    };
-    expect(mateRowSecond({ ...needs, change }), key).toEqual({
-      kind: "reply",
-      tone: "ink",
-      dotStanding: change,
-    });
-    expect(mateRowSecond({ ...onTask, change }), key).toMatchObject({
-      kind: "task",
-      text: expect.stringContaining(onTask.automated.task.title),
-      dotStanding: change,
-    });
-    expect(
-      mateRowSecond({
-        ...idle,
-        askLine: { kind: "sign-in", text: "Sign in", waitsOnViewer: true },
-        change,
-      }),
-      key,
-    ).toEqual({ kind: "sign-in", dotStanding: change });
-    expect(
-      mateRowSecond({
-        ...idle,
-        askLine: { kind: "draft", text: "Please check the dates", ask: undefined },
-        change,
-      }),
-      key,
-    ).toEqual({ kind: "ask", pending: false, dotStanding: change });
-  }
-
+// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | if (askLine !== undefined) return { kind: "ask" }; → if (askLine !== undefined && reply?.kind !== "live") return { kind: "ask" };
+it("MN+1: A Mate's menu line is its main conversation's last message — the Mate's words when it wrote last, the person's when they did — never its Work's standing, a step or a cue to the reader, and only its sign-in or its usage limit takes the line from it; breaks: a working Mate's row reads its step, or a change's title and state, instead of what was last said", () => {
   const change = { title: "Colours", word: "Draft ready", tone: "quiet", asks: true } as const;
-  for (const input of [needs, onTask]) {
-    expect(mateRowSecond({ ...input, change })).toEqual({
-      kind: "change",
-      standing: change,
-      dotStanding: change,
-    });
+  const row = { outsideHq: false, noContainer: false, mine: true, change } as const;
+  const words = (tone: "muted" | "ink" | "failed") =>
+    ({ kind: "words", text: "Here is what I found.", tone }) as const;
+  const asked = { kind: "ask", text: "Make the header blue", by: "You" } as const;
+  const signIn = {
+    kind: "sign-in",
+    text: "Waiting for your sign-in",
+    waitsOnViewer: true,
+  } as const;
+  const cases = [
+    ["the Mate wrote last", "idle", words("muted"), asked, {}, { kind: "reply", tone: "muted" }],
+    ["the person wrote last", "idle", undefined, asked, {}, { kind: "ask" }],
+    [
+      "at work on the ask",
+      "working",
+      { kind: "live", words: "Editing a file" },
+      asked,
+      {},
+      { kind: "ask" },
+    ],
+    ["sent, its run not started", "idle", { kind: "pending" }, asked, {}, { kind: "ask" }],
+    [
+      "its question to the viewer",
+      "needs",
+      words("ink"),
+      asked,
+      { asks: true },
+      { kind: "reply", tone: "ink" },
+    ],
+    [
+      "a colleague's Mate asking its person",
+      "needs",
+      words("ink"),
+      asked,
+      { asks: true, mine: false },
+      { kind: "reply", tone: "muted" },
+    ],
+    ["waiting for its sign-in", "idle", words("muted"), signIn, {}, { kind: "sign-in" }],
+  ] as const;
+  for (const [what, state, reply, askLine, more, line] of cases) {
+    expect({
+      what,
+      line: mateRowSecond({
+        ...row,
+        view: { state, reply, slot: { kind: "age" } },
+        askLine,
+        ...more,
+      }),
+    }).toEqual({ what, line: { ...line, dotStanding: change } });
   }
+  const paused = {
+    state: "paused",
+    reply: words("muted"),
+    slot: { kind: "paused", until: "2026-12-04T13:00:00.000Z" },
+  } as const;
+  expect(mateRowSecond({ ...row, view: paused, askLine: asked })).toEqual({
+    kind: "paused",
+    until: paused.slot.until,
+  });
 });
 
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | const runSince = activity.runSince; → const runSince = activity.runSince || activity.at;
@@ -343,7 +202,6 @@ it("MN67: A Mate restarting reads restarting on its row and card for the whole r
       outsideHq: false,
       noContainer: false,
       mine: true,
-      waitsOn: undefined,
       change: undefined,
     }).kind;
   const linked = step(initialContainer(), { type: "LINK", connected: true }, 1);

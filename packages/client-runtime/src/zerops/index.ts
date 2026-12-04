@@ -375,7 +375,6 @@ export {
 export {
   cannotTellWhatRuns,
   changesCountWords,
-  mateWaitsOnOwner,
   serviceNames,
   viewerOwnsMate,
   type MateWhose,

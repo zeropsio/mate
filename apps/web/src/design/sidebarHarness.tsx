@@ -55,7 +55,6 @@ import {
   type SeededHq,
 } from "@t3tools/client-runtime/data/fixtures";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
-import { flowChange } from "@t3tools/client-runtime/zerops/projectFlow";
 import {
   placedMenuRows,
   placedNames,
@@ -76,13 +75,13 @@ import {
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
 import {
-  changeNoticeLiterals,
   navigationStandingLiteral,
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import { changeUrl } from "@t3tools/shared/hqChanges";
+import { messagePreviewText } from "@t3tools/shared/messagePreview";
 import type { MateThreadKind } from "@t3tools/shared/mateLink";
 import { EllipsisIcon, PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
 
@@ -1132,143 +1131,6 @@ function stageComingSet() {
   };
 }
 
-function waitingChangesSet() {
-  const rows = [
-    {
-      id: "orchard",
-      project: "Orchard",
-      mate: "Finch",
-      kind: "input",
-      words: "Which apple varieties should the catalogue show first?",
-      answer: standingLiterals.ready,
-    },
-    {
-      id: "mosaic",
-      project: "Mosaic",
-      mate: "Lark",
-      kind: "idle",
-      words: "I have finished the new colour palette.",
-      answer: standingLiterals.ready,
-    },
-    {
-      id: "harbor",
-      project: "Harbor",
-      mate: "Wren",
-      kind: "failed",
-      words: "I could not rebuild the preview.",
-      answer: standingLiterals.rebuildFailedAuthor,
-    },
-    {
-      id: "lantern",
-      project: "Lantern",
-      mate: "Dove",
-      kind: "input",
-      words: "Should the filter include archived books?",
-      answer: undefined,
-    },
-    {
-      id: "cedar",
-      project: "Cedar",
-      mate: "Robin",
-      kind: "failed",
-      words: "The build could not load the stylesheet.",
-      answer: undefined,
-    },
-  ] as const;
-  const mateId = (id: string) => `${id}-mate`;
-  return {
-    candidates: rows.map(({ id, project, mate }) =>
-      candidate(mateId(id), mate, group(id, project).mate()),
-    ),
-    activity: new Map<string, ZeropsAgentActivity>(
-      rows.map(({ id, kind, words }, index) => [
-        mateId(id),
-        {
-          ...activity({
-            id: mateId(id),
-            subject: "Update the application",
-            snippet: words,
-            hours: index + 1,
-            face: kind === "idle" ? "idle" : "needs",
-            kind,
-          }),
-          ...(kind === "input" ? { question: words } : {}),
-          ...(kind === "failed" ? { errorLine: words } : {}),
-        },
-      ]),
-    ),
-    flows: new Map<string, SidebarProjectFlow>(
-      rows.map(({ id, answer }) => [
-        id,
-        {
-          pullRequests: [],
-          changeStandings:
-            answer === undefined
-              ? []
-              : [
-                  {
-                    ...navigationStandingLiteral(1, "Update the application", answer),
-                    mateProjectId: mateId(id),
-                    hasHead: answer.standing.change !== null,
-                  },
-                ],
-          environments: new Map(),
-          releaseOffered: false,
-        },
-      ]),
-    ),
-    owners: new Map<string, ZeropsMateOwner>(),
-    active: "",
-    collapsed: [],
-  };
-}
-
-function quietDraftSet() {
-  const question = "Which apples should the catalogue show first?";
-  const ready = { ...standingLiterals.ready, may: [], asks: false } as const;
-  const draftFlow = (mateProjectId: string, title: string): SidebarProjectFlow => ({
-    pullRequests: [],
-    changeStandings: [
-      { ...navigationStandingLiteral(1, title, ready), mateProjectId, hasHead: false },
-    ],
-    environments: new Map(),
-    releaseOffered: false,
-  });
-  return {
-    candidates: [
-      candidate("orchard-finch", "Finch", group("orchard", "Orchard").mate()),
-      candidate(
-        "market-lark",
-        "Lark",
-        automated("market", "Market", { number: 12, title: "Fix the checkout total" }),
-      ),
-    ],
-    activity: new Map<string, ZeropsAgentActivity>([
-      [
-        "orchard-finch",
-        {
-          ...activity({
-            id: "orchard-finch",
-            subject: "Update the catalogue",
-            hours: 1,
-            face: "needs",
-            kind: "input",
-          }),
-          question,
-        },
-      ],
-    ]),
-    flows: new Map<string, SidebarProjectFlow>([
-      ["orchard", draftFlow("orchard-finch", "Filter the catalogue")],
-      ["market", draftFlow("market-lark", "Tidy the checkout")],
-    ]),
-    owners: new Map<string, ZeropsMateOwner>(),
-    person: { mine: true, ownerUserId: "u-harness", waitsOnViewer: true, unseen: null },
-    active: "",
-    collapsed: [],
-  };
-}
-
 function reviewReleaseMarksSet() {
   const { groupId, projectName, mateProjectId, mateName, changeStandings, releaseSummary } =
     sidebarReviewMarksFixture;
@@ -1404,6 +1266,124 @@ function crewWaitsSet() {
   };
 }
 
+/**
+ * `?state=mate-lines`: what each Mate's line says, its main conversation's last message: the
+ * Mate's own words, the person's led by "You", a colleague's led by their name, a long message
+ * in markdown said as plain words with its password masked, a question in ink, one waiting for its
+ * sign-in, and one nobody has asked anything.
+ */
+function mateLinesSet() {
+  const orchard = group("orchard", "Orchard");
+  const signedIn = candidate("orchard-sable", "Sable", orchard.mate());
+  const viewer = {
+    name: "Petra Malá",
+    called: "Petra",
+    initials: "PM",
+    avatarUrl: PORTRAIT,
+    isViewer: true,
+  };
+  const markdown = [
+    "**Done.** I split `checkout.ts` into [three steps](https://example.app/pull/12):",
+    "",
+    "1. the basket",
+    "2. the address — the staging password is Plum-42-tree",
+    "3. the payment, with a summary above the *Pay* button",
+  ].join("\n");
+  return {
+    candidates: [
+      candidate("orchard-finch", "Finch", orchard.mate()),
+      candidate("orchard-lark", "Lark", orchard.mate()),
+      candidate("orchard-wren", "Wren", orchard.mate()),
+      candidate("orchard-dove", "Dove", orchard.mate()),
+      candidate("orchard-ida", "Ida", orchard.mate()),
+      // Nobody has signed its coding agent in: it cannot answer, and its line says so.
+      {
+        ...signedIn,
+        project: {
+          ...signedIn.project,
+          hq: { ...orchard.mate(), mate: { face: "" } },
+        },
+      },
+      candidate("orchard-juno", "Juno", orchard.mate()),
+    ],
+    activity: new Map<string, ZeropsAgentActivity>([
+      [
+        "orchard-finch",
+        activity({
+          id: "orchard-finch",
+          subject: "Make the catalogue load faster",
+          snippet: "I moved the filters above the list. The page loads in 0.4 s now.",
+          hours: 0.3,
+          face: "idle",
+        }),
+      ],
+      [
+        "orchard-lark",
+        {
+          ...activity({
+            id: "orchard-lark",
+            subject: "Make the header sticky on small screens",
+            hours: 0.02,
+            face: "working",
+            kind: "working",
+          }),
+          runSince: hoursAgo(0.02),
+          liveStep: { words: "Editing a file" },
+        },
+      ],
+      [
+        "orchard-wren",
+        activity({
+          id: "orchard-wren",
+          subject: "Split the checkout into steps",
+          snippet: messagePreviewText(markdown) ?? "",
+          hours: 1.5,
+          face: "done",
+          unread: true,
+        }),
+      ],
+      [
+        "orchard-dove",
+        {
+          ...activity({
+            id: "orchard-dove",
+            subject: "Add a filter for archived items",
+            snippet: "Should the filter include archived items?",
+            hours: 0.5,
+            face: "needs",
+            kind: "input",
+          }),
+          question: "Should the filter include archived items?",
+        },
+      ],
+      [
+        "orchard-ida",
+        activity({
+          id: "orchard-ida",
+          subject: "Add the opening hours to the footer",
+          hours: 2,
+          face: "idle",
+        }),
+      ],
+    ]),
+    flows: new Map<string, SidebarProjectFlow>(),
+    owners: new Map<string, ZeropsMateOwner>([
+      ["orchard-finch", viewer],
+      ["orchard-lark", viewer],
+      ["orchard-wren", viewer],
+      ["orchard-dove", viewer],
+      ["orchard-sable", viewer],
+      ["orchard-juno", viewer],
+      [
+        "orchard-ida",
+        { name: "Fia Novak", called: "Fia", initials: "FN", avatarUrl: null, isViewer: false },
+      ],
+    ]),
+    active: "",
+    collapsed: [],
+  };
+}
+
 const CREW_WAITS_NAMES: ReadonlyArray<readonly [string, MateTintId]> = [
   ["Ada", "violet"],
   ["Bo", "sky"],
@@ -1416,88 +1396,6 @@ const CREW_WAITS_NAMES: ReadonlyArray<readonly [string, MateTintId]> = [
 
 /** Which set of fixtures the menu draws. */
 const MENU_STATE = new URLSearchParams(location.search).get("state");
-
-function recentDraftsSet() {
-  const landed = "sprig-pip";
-  const working = "quay-abel";
-  const base = { pullRequests: [], environments: new Map(), releaseOffered: false };
-  const owner = {
-    name: "Ada Lovelace",
-    called: "Ada",
-    initials: "AL",
-    avatarUrl: null,
-    isViewer: true,
-  };
-  return {
-    candidates: [
-      candidate(landed, "Pip", group("sprig", "Sprig").mate()),
-      candidate(working, "Abel", group("quay", "Quay").mate()),
-    ],
-    activity: new Map<string, ZeropsAgentActivity>([
-      [
-        landed,
-        activity({
-          id: landed,
-          subject: "Add the footer",
-          snippet: "Draft #3 is ready again",
-          face: "idle",
-          hours: 1,
-        }),
-      ],
-      [
-        working,
-        {
-          ...activity({
-            id: working,
-            subject: "Add section headings",
-            face: "working",
-            kind: "working",
-            hours: 0.1,
-          }),
-          liveStep: { words: "Editing a file" },
-        },
-      ],
-    ]),
-    flows: new Map<string, SidebarProjectFlow>([
-      [
-        "sprig",
-        {
-          ...base,
-          merged: [
-            flowChange(
-              {
-                ...changeNoticeLiterals.merged,
-                mateProjectId: landed,
-                number: 3,
-                mergedAt: hoursAgo(0.5),
-              },
-              HARNESS_HQ,
-            ),
-          ],
-        },
-      ],
-      [
-        "quay",
-        {
-          ...base,
-          changeStandings: [
-            {
-              ...navigationStandingLiteral(4, "Add section headings", standingLiterals.ready),
-              mateProjectId: working,
-            },
-          ],
-        },
-      ],
-    ]),
-    owners: new Map([
-      [landed, owner],
-      [working, owner],
-    ]),
-    person: { mine: true, ownerUserId: "u-harness", waitsOnViewer: true, unseen: null },
-    active: "",
-    collapsed: [],
-  };
-}
 
 const FIXTURES: {
   readonly candidates: ReadonlyArray<CandidateRow>;
@@ -1544,24 +1442,20 @@ const FIXTURES: {
       }
     : MENU_STATE === "stage-coming"
       ? stageComingSet()
-      : MENU_STATE === "waiting-changes"
-        ? waitingChangesSet()
-        : MENU_STATE === "row-quiet-draft"
-          ? quietDraftSet()
-          : MENU_STATE === "crew-waits"
-            ? crewWaitsSet()
-            : MENU_STATE === "review-release-marks"
-              ? reviewReleaseMarksSet()
-              : MENU_STATE === "recent-drafts"
-                ? recentDraftsSet()
-                : {
-                    candidates: CANDIDATES,
-                    activity: ACTIVITY,
-                    flows: FLOWS,
-                    owners: OWNERS,
-                    active: "links-enzo",
-                    collapsed: [],
-                  };
+      : MENU_STATE === "mate-lines"
+        ? mateLinesSet()
+        : MENU_STATE === "crew-waits"
+          ? crewWaitsSet()
+          : MENU_STATE === "review-release-marks"
+            ? reviewReleaseMarksSet()
+            : {
+                candidates: CANDIDATES,
+                activity: ACTIVITY,
+                flows: FLOWS,
+                owners: OWNERS,
+                active: "links-enzo",
+                collapsed: [],
+              };
 
 const activityOfCandidate = (item: CandidateRow) => FIXTURES.activity.get(item.project.id);
 

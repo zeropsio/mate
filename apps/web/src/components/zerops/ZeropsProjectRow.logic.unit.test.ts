@@ -187,7 +187,6 @@ it("MN22: A Mate whose project holds no container says so on its menu row in the
       outsideHq: false,
       noContainer: mateHasNoContainer(containerless),
       mine: true,
-      waitsOn: undefined,
       change: undefined,
     });
     expect(second.kind).toBe("no-container");
@@ -214,13 +213,12 @@ it("MN27: A move HQ still runs outranks its Mate's own line, and one that ended 
       outsideHq: false,
       noContainer: false,
       mine: true,
-      waitsOn: undefined,
       asks: true,
       change: undefined,
     });
   };
   expect(line("needs", "going").kind).toBe("moving");
-  expect(line("needs", "renamed-since")).toEqual({ kind: "ask", pending: false });
+  expect(line("needs", "renamed-since")).toEqual({ kind: "ask" });
   const atRest = line("idle", "renamed-since");
   expect(atRest.kind).toBe("moved");
   expect(
@@ -229,32 +227,6 @@ it("MN27: A move HQ still runs outranks its Mate's own line, and one that ended 
       reply: undefined,
     } as Parameters<typeof crewMayTakeLine>[1]),
   ).toBe(true);
-});
-
-// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | if (second.kind === "change") return !standingBroke(second.standing); → if (second.kind === "change") return false;
-it("MN353: A Mate whose crew waits on the viewer gives its menu line to the crew over its own Draft ready, and keeps it only for its own Draft broken; breaks: a crew stands idle for an hour on the person's review while its Mate's row says only Draft ready", () => {
-  const view = { state: "idle", reply: undefined, slot: { kind: "age" } } as const;
-  const crewTakes = (key: "ready" | "failed") => {
-    const second = mateRowSecond({
-      view,
-      askLine: undefined,
-      outsideHq: false,
-      noContainer: false,
-      mine: true,
-      waitsOn: undefined,
-      change: {
-        title: "Colours",
-        word: key,
-        tone: key === "failed" ? "failed" : "quiet",
-        asks: true,
-      },
-    });
-    return [second.kind, crewMayTakeLine(second, view as Parameters<typeof crewMayTakeLine>[1])];
-  };
-  expect([crewTakes("ready"), crewTakes("failed")]).toEqual([
-    ["change", true],
-    ["change", false],
-  ]);
 });
 
 // witness: apps/web/src/components/zerops/ZeropsRenameDialog.tsx | disabled={pending || held !== undefined} → disabled={true}
@@ -463,7 +435,6 @@ it("MN33: A failed Mate's restart HQ runs reads restarting on its row and card o
       outsideHq: false,
       noContainer: false,
       mine: true,
-      waitsOn: undefined,
       asks: true,
       change: undefined,
     }).kind;

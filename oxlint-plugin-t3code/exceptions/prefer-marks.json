@@ -120,30 +120,6 @@
     "expires": "never"
   },
   {
-    "path": "apps/web/src/components/zerops/SidebarZeropsTree.tsx",
-    "kind": "JSXOpeningElement",
-    "fingerprint": "<span> className=\"size-1 rounded-full bg-sidebar-muted-foreground/45\"",
-    "owner": "marks pass",
-    "reason": "the menu's held 'still to come' line: three still dots that keep a row's height, not a state",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/zerops/SidebarZeropsTree.tsx",
-    "kind": "JSXOpeningElement",
-    "fingerprint": "<span> className=\"size-1 rounded-full bg-sidebar-muted-foreground/45\"",
-    "owner": "marks pass",
-    "reason": "the menu's held 'still to come' line: three still dots that keep a row's height, not a state",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/zerops/SidebarZeropsTree.tsx",
-    "kind": "JSXOpeningElement",
-    "fingerprint": "<span> className=\"size-1 rounded-full bg-sidebar-muted-foreground/45\"",
-    "owner": "marks pass",
-    "reason": "the menu's held 'still to come' line: three still dots that keep a row's height, not a state",
-    "expires": "never"
-  },
-  {
     "path": "apps/web/src/components/zerops/ZeropsHistoryView.tsx",
     "kind": "JSXOpeningElement",
     "fingerprint": "<span> className={ live ? \"size-2 shrink-0 rounded-full bg-status-ok\" : \"size-2 shrink-0 rounded-full border border-rail\" }",

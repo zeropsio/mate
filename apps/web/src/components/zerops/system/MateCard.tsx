@@ -14,7 +14,6 @@
  * the top right arrow"; a door is worded, never a bare icon. 2026-11-29: "they can be more
  * compact".
  */
-import { mateDot, mateLineWords, type MateLineStanding } from "@t3tools/client-runtime/zerops";
 import { PlusIcon } from "lucide-react";
 import { cloneElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 
@@ -151,9 +150,8 @@ function changesWaitLine(count: number): string {
 /**
  * Props: `MateRowProps` less its previews (they are behind its Sites door); `doors` (its
  * `PlaceDoors`, `look="card"`); `changes` (its changes that wait for review, where its reading
- * does not already say so); `standing` (its change's standing as HQ words it: then its one line,
- * `person` naming whom it waits for); `spent` (an automated Mate's spend this month, held whole at
- * its line's end); `actions` (a verb its container needs, never an answer).
+ * does not already say so); `spent` (an automated Mate's spend this month, held whole at its line's
+ * end); `actions` (a verb its container needs, never an answer).
  * Its words are one line whatever they say, so no state of the Mate changes the card's height.
  */
 export function MateCard({
@@ -167,17 +165,12 @@ export function MateCard({
   mark,
   doors,
   changes,
-  standing,
   spent,
 }: Omit<MateRowProps, "parts"> & {
   readonly doors?: ReactNode;
   readonly changes?: MateCardChanges | undefined;
-  readonly standing?: MateLineStanding | undefined;
-  readonly person?: ((userId: string) => string | undefined) | undefined;
   readonly spent?: string | undefined;
 }) {
-  const stands = standing === undefined ? undefined : mateLineWords(standing);
-  const dot = mateDot(standing, false);
   const said = line ?? reading.text;
   return (
     <li className="grid">
@@ -195,20 +188,10 @@ export function MateCard({
         }
         verbs={drawn(actions) ? actions : null}
       >
-        {stands !== undefined ? (
-          <MateLine
-            data-zerops-surface="card-mate-changes"
-            title={stands}
-            tone={dot === "unread" ? undefined : dot}
-          >
-            {stands}
-          </MateLine>
-        ) : (
-          <MateLine title={typeof said === "string" ? said : undefined} tone={reading.tone}>
-            {said}
-          </MateLine>
-        )}
-        {stands !== undefined || changes === undefined ? null : (
+        <MateLine title={typeof said === "string" ? said : undefined} tone={reading.tone}>
+          {said}
+        </MateLine>
+        {changes === undefined ? null : (
           // A state's label at the line's end, under the doors: never more of what the Mate says.
           // Whole whatever the words hold: they give way, never the change. Its 20 px stand in
           // the line's own 18, so no state of the Mate changes the card's height.

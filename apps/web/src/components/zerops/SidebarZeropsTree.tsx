@@ -114,7 +114,6 @@ import {
   type ZeropsGroupPendingMember,
   type ZeropsPublicRoute,
   type ReleaseFailure,
-  mateWaitsOnOwner,
 } from "@t3tools/client-runtime/zerops";
 import { asksPerson } from "@t3tools/shared/threadStatus";
 import { birthFaceOf } from "@t3tools/client-runtime/zerops/hq";
@@ -161,7 +160,7 @@ import {
 
 import { cn } from "~/lib/utils";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import { changeStandingLine, mateLineWords } from "@t3tools/client-runtime/zerops";
+import { changeStandingLine } from "@t3tools/client-runtime/zerops";
 import { formatShortTimestamp, formatUpcomingTimestamp } from "~/timestampFormat";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
@@ -170,7 +169,6 @@ import { LogoTile } from "../ui/logo-tile";
 import { Row } from "../ui/row";
 import { Spinner } from "../ui/spinner";
 import { Button } from "../ui/button";
-import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MateAutomatedMark } from "./MateAutomatedMark";
 import { MateDot } from "./MateDot";
@@ -345,7 +343,6 @@ import {
   mateRowReading,
   mateRowHeldLines,
   mateAsker,
-  latestMateMerge,
   mateRowSecond,
   mateRowTime,
   mateAutomation,
@@ -2047,7 +2044,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             apps={apps}
             candidate={item}
             change={change}
-            landed={latestMateMerge(flow?.merged, item.project.id)}
             coming={getComing?.(item)}
             conversationsRead={getConversationsRead?.(item) === true}
             crew={getCrew?.(item)}
@@ -2281,7 +2277,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                 owner: keyedReadings ? undefined : getOwner?.(leadEntry.item),
                 reviewWaits: reviewWaits(leadEntry.item),
                 change: leadStanding,
-                landed: latestMateMerge(flow?.merged, leadEntry.projectId),
                 tint: faceOf(leadEntry.item.project).tint,
                 asks: asks.length > 0,
                 crew: crewRows.get(leadEntry.projectId),
@@ -3002,7 +2997,6 @@ interface GroupLeadInput<T extends RosterCandidate> {
   readonly owner: ZeropsMateOwner | undefined;
   readonly reviewWaits: boolean;
   readonly change: MateLineStanding | undefined;
-  readonly landed?: FlowPullRequest | undefined;
   readonly tint: MateTintId;
   /** It asks the viewer something they can answer: the line says the ask. */
   readonly asks: boolean;
@@ -3042,7 +3036,6 @@ function GroupRowWords<T extends RosterCandidate>({
     timestampFormat,
     reviewWaits: lead.reviewWaits,
     change: lead.change,
-    landed: lead.landed,
   });
   // What its crew needs of the viewer, where the lead itself asks them nothing.
   const crewNeed = state.asksViewer ? undefined : lead.crew?.need;
@@ -3115,11 +3108,6 @@ function GroupRowWords<T extends RosterCandidate>({
                   draftOf={state.draftOf}
                   known={state.known}
                   second={state.second}
-                  standingLine={
-                    state.second.kind === "change"
-                      ? mateLineWords(state.second.standing)
-                      : undefined
-                  }
                   view={state.view}
                 />
               ) : (
@@ -3615,7 +3603,6 @@ function useMateRowState<T extends RosterCandidate>({
   reviewWaits,
   inReview,
   change,
-  landed,
 }: {
   readonly candidate: T;
   readonly activity: ZeropsAgentActivity | undefined;
@@ -3628,7 +3615,6 @@ function useMateRowState<T extends RosterCandidate>({
   /** How many of its changes wait for review (`mateReviewCount`). */
   readonly inReview?: number | undefined;
   readonly change?: MateLineStanding | undefined;
-  readonly landed?: FlowPullRequest | undefined;
 }) {
   const name = projectNameInApp(candidate.project);
   // Its state (`mateState`): on its way off Zerops, as HQ's navigation shows its deletion to every
@@ -3764,19 +3750,12 @@ function useMateRowState<T extends RosterCandidate>({
     asker: mateAsker(owner),
   });
   const asks = activity !== undefined && asksPerson(activity.kind);
-  // A colleague's Mate waiting on its person says whom it waits on, never their question. A Mate
-  // nobody owns yet waits on nobody in particular: its question stands.
-  const waitsOn = mateWaitsOnOwner({
-    waitsOnViewer: hqPeople?.waitsOnViewer,
-    owner,
-    kind: activity?.kind,
-  });
   // What is read of the organization's key: an automated Mate at rest may wait for it.
   const automatedKey = useAutomatedKey();
   const hq = candidate.project.hq;
   const linkedStanding = useMateTaskChangeStanding(hq?.appId ?? null, hq?.mate?.task);
   const automated = mateAutomation(hq?.mate, automatedKey, inReview, linkedStanding);
-  // The one line under the name (round 5, `mateRowSecond`).
+  // The one line under the name, its last message (`mateRowSecond`).
   const second = mateRowSecond({
     view,
     askLine,
@@ -3790,12 +3769,9 @@ function useMateRowState<T extends RosterCandidate>({
     outsideHq,
     noContainer: mateHasNoContainer(candidate),
     mine: hqPeople?.waitsOnViewer,
-    waitsOn,
     startQuestion: activity?.asksFor === "start",
     asks,
     change: watch.updating || status?.kind === "limit" ? undefined : change,
-    landed,
-    activityAt: activity?.at,
     automated,
   });
   // Its time slot: a free automated Mate's, when its last task ended (`mateRowTime`).
@@ -3858,7 +3834,6 @@ function MateRowView<T extends RosterCandidate>({
   reviewWaits = false,
   inReview,
   change,
-  landed,
   project,
   kid = false,
   review,
@@ -3902,7 +3877,6 @@ function MateRowView<T extends RosterCandidate>({
   /** How many of its changes wait so (`mateReviewCount`): its line says how many, past one. */
   readonly inReview?: number | undefined;
   readonly change?: MateLineStanding | undefined;
-  readonly landed?: FlowPullRequest | undefined;
   /**
    * The project it is the one Mate of: its row is the project's, "Project · Mate" (the owner,
    * 2026-10-12: "one mate = project would look like a mate named with project and name").
@@ -3957,7 +3931,6 @@ function MateRowView<T extends RosterCandidate>({
     reviewWaits,
     inReview,
     change,
-    landed,
   });
   const projectMenu = offered?.setupOnly === true ? undefined : groupMenu;
   // One waiting for its maker's Continue offers that, to its maker (`actionsFor`).
@@ -3988,7 +3961,6 @@ function MateRowView<T extends RosterCandidate>({
       ? null
       : mateCrewItem({ status: crewStatus, owner, mayChange: setUpAccess.crew === null });
   const unread = activity?.unread === true;
-  const standingLine = second.kind === "change" ? mateLineWords(second.standing) : undefined;
   const dotStanding = second.dotStanding;
   const standingDot = dotStanding === undefined ? undefined : mateDot(dotStanding, unread);
   const dot = dotStanding === undefined ? conversationDot : standingDot;
@@ -4121,12 +4093,11 @@ function MateRowView<T extends RosterCandidate>({
         render={<button ref={rowButton} type="button" />}
         aria-current={active ? "true" : undefined}
         aria-label={
-          dotLabel === undefined && standingLine === undefined
+          dotLabel === undefined
             ? undefined
             : [
                 project === undefined || sameName(project, name) ? name : `${project} · ${name}`,
-                standingLine,
-                dotStanding === undefined || dot === "unread" ? dotLabel : undefined,
+                dotLabel,
                 crewWords,
               ]
                 .filter((words) => words !== undefined)
@@ -4329,7 +4300,6 @@ function MateRowView<T extends RosterCandidate>({
                 draftOf={draftOf}
                 known={known}
                 second={second}
-                standingLine={standingLine}
                 view={view}
               />
             ) : (
@@ -4493,7 +4463,6 @@ function MateSecondLine({
   draftOf,
   askChanged,
   known,
-  standingLine,
 }: {
   readonly second: MateRowSecond;
   readonly view: MateRowReading;
@@ -4502,7 +4471,6 @@ function MateSecondLine({
   readonly draftOf: MateDraftOf;
   readonly askChanged: boolean;
   readonly known: boolean;
-  readonly standingLine?: string | undefined;
 }) {
   switch (second.kind) {
     case "coming":
@@ -4557,7 +4525,7 @@ function MateSecondLine({
         <MateSignInLine waitsOnViewer={askLine.waitsOnViewer} words={askLine.text} />
       ) : null;
     case "reply":
-      return view.reply === undefined ? null : (
+      return view.reply === undefined || view.reply.kind === "pending" ? null : (
         <MateReply
           known={known}
           task={second.task}
@@ -4567,21 +4535,6 @@ function MateSecondLine({
               : view.reply
           }
         />
-      );
-    case "waits-on":
-      return (
-        <span
-          className="block text-body leading-5.5 truncate text-muted-foreground"
-          data-zerops-surface="sidebar-mate-waits-on"
-        >
-          {second.text}
-        </span>
-      );
-    case "landed":
-      return (
-        <Text variant="description" className="block" truncate>
-          {second.text}
-        </Text>
       );
     case "paused":
       return (
@@ -4605,29 +4558,9 @@ function MateSecondLine({
           {second.text}
         </span>
       );
-    case "change":
-      return (
-        <span
-          className={cn(
-            "block text-body leading-5.5 truncate",
-            second.standing.asks ? "text-sidebar-foreground" : "text-muted-foreground",
-          )}
-          data-zerops-surface="sidebar-mate-change"
-        >
-          {standingLine ?? mateLineWords(second.standing)}
-        </span>
-      );
     case "ask":
-      // No words of its own yet: what was asked of it — the dots after it while its words are on
-      // their way, until a step is relayed — its draft, or that nothing was.
+      // The person wrote last, or is writing: what they asked, their draft, or that nothing was.
       if (askLine === undefined || askLine.kind === "sign-in") return null;
-      if (second.pending && askLine.kind === "ask")
-        return (
-          <span className="flex min-w-0 items-center gap-2">
-            <MateAskLine draftOf={draftOf} line={askLine} rises={askChanged} />
-            <MateReplyPending />
-          </span>
-        );
       return <MateAskLine draftOf={draftOf} line={askLine} rises={askChanged} />;
     case "none":
       return null;
@@ -4829,17 +4762,17 @@ function MateAskLine({
 const NOTHING_ASKED_YET = "Nothing asked yet";
 
 /**
- * The row's third line, the Mate's (`mateRowView`): its last words in its state's ink — the
- * question it waits on, the error it stopped on — or, while it works, the step it is on, its
- * command in mono under a sweep of light (D5); or the dots holding the line while words are
- * still to come. An unsent draft never stands here: it is the person's, on the line above.
+ * The Mate's words on its row's line (`mateRowView`): its last message in its state's ink — the
+ * question it waits on, the error it stopped on — or, where nobody asked it anything, what its
+ * first run does (a new Mate setting up), or an automated Mate's step after its task, under a
+ * sweep of light (D5).
  */
 function MateReply({
   reply,
   known,
   task,
 }: {
-  readonly reply: NonNullable<MateRowReply>;
+  readonly reply: Exclude<NonNullable<MateRowReply>, { readonly kind: "pending" }>;
   /** The task an automated Mate works on, named before its step. */
   readonly task?: string | undefined;
   /** The words are the Mate's as read, not what this browser remembered them saying. */
@@ -4850,7 +4783,6 @@ function MateReply({
   // and remembered words give way to the read ones without a rise.
   const words = reply.kind === "words" ? reply.text : reply.kind === "live" ? reply.words : null;
   const wordsChanged = useChangedSinceShown(words, known);
-  if (reply.kind === "pending") return <MateReplyPending />;
   // Remembered as holding words to come: its place kept, empty — words on their way are only
   // true now, and an asleep face over them said the opposite.
   if (reply.kind === "held") {
@@ -4907,25 +4839,6 @@ function MateReply({
       key={`words:${reply.text}`}
     >
       {reply.text}
-    </span>
-  );
-}
-
-/**
- * The last line while the Mate's words are still to come — sent, or being
- * worked on: the messenger's "is typing", held still (R6). The row keeps its
- * height from the message sent to the first words back, where it used to lose
- * its last line and grow it again, moving every row under it twice (Nova,
- * 2026-09-28: 76 → 58 → 76 px, the first dip in the second before the run
- * started).
- */
-export function MateReplyPending() {
-  return (
-    <span className="flex h-5.5 items-center gap-1" data-zerops-surface="sidebar-mate-pending">
-      <span aria-hidden="true" className="size-1 rounded-full bg-sidebar-muted-foreground/45" />
-      <span aria-hidden="true" className="size-1 rounded-full bg-sidebar-muted-foreground/45" />
-      <span aria-hidden="true" className="size-1 rounded-full bg-sidebar-muted-foreground/45" />
-      <span className="sr-only">Working on a reply</span>
     </span>
   );
 }

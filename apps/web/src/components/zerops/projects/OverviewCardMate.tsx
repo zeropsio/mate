@@ -1,6 +1,3 @@
-import { applicationChangeStandings } from "../SidebarProjectReview.logic";
-import { shownHqNavigationAtom } from "@t3tools/client-runtime/data";
-import { useAtomValue } from "@effect/atom-react";
 /**
  * Whose Mate it is (`MateOwnerMark`), on the corner of a card's 64 px face, ringed in the card's
  * lift; and on a row's 32 px face, 14 px, ringed in the row's ground.
@@ -9,10 +6,6 @@ export const OWNER_ON_CARD =
   "top-auto -right-0.75 -bottom-0.75 left-auto size-5.5 text-caption ring-2 ring-muted";
 export const OWNER_ON_ROW =
   "top-auto -right-1 -bottom-0.75 left-auto size-3.5 text-4xs ring-2 ring-card";
-
-/** A change on a card's Mate's line: its mark, its title cut, its Review. */
-export const MATE_CHANGE =
-  "flex min-w-0 items-center gap-1.5 [&>[data-slot=button]]:-my-0.5 [&>[data-slot=button]]:flex-none";
 
 /**
  * A Mate on its project's card, read as its row in the menu reads it: the one face (`mateFace`,
@@ -27,9 +20,7 @@ import { useMateTaskChangeStanding } from "~/zerops/useTaskChangeStanding";
 import {
   mateArrivingUntil,
   matePoseOf,
-  mateWaitsOnOwner,
   flowStandingLine,
-  currentWorkLine,
   type FlowPullRequest,
 } from "@t3tools/client-runtime/zerops";
 import { asksPerson } from "@t3tools/shared/threadStatus";
@@ -50,7 +41,7 @@ import {
   type MateComing,
 } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { CircleAlertIcon, GitPullRequestIcon } from "lucide-react";
+import { CircleAlertIcon } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 
 import { useComposerDraftStore } from "~/composerDraftStore";
@@ -83,7 +74,6 @@ import { MateFace } from "../primitives";
 import { useCrewRows } from "../crew/SidebarCrewMinis";
 import {
   crewMayTakeLine,
-  latestMateMerge,
   mateBornLine,
   mateBornLineText,
   mateComingRowView,
@@ -189,18 +179,6 @@ export function OverviewCardMate({
     clock: (at: string) => formatShortTimestamp(at, timestampFormat),
   };
   const standingRows = overviewStandingRows(flow?.changeStandings, projectId, reader);
-  const asksForWork = useAtomValue(
-    shownHqNavigationAtom,
-    (read) => read.structure?.apps.find((app) => app.id === candidate.project.hq?.appId)?.asks,
-  );
-  const standing = quiet
-    ? undefined
-    : currentWorkLine(
-        candidate.project.hq?.mate,
-        applicationChangeStandings(flow?.changeStandings) ?? [],
-        asksForWork,
-        { mateName: name, person, projectId },
-      );
   const deletion = mateDeletionOfProject(candidate.project);
   const deleting = mateGoing(deletion);
   const pose = matePoseOf(candidate, nowMs, deleting ? "deleting" : "up");
@@ -307,17 +285,8 @@ export function OverviewCardMate({
     outsideHq,
     noContainer: mateHasNoContainer(candidate),
     mine: people?.waitsOnViewer,
-    // A colleague's Mate waiting on its person says whom it waits on, never their question.
-    waitsOn: mateWaitsOnOwner({
-      waitsOnViewer: people?.waitsOnViewer,
-      owner,
-      kind: activity?.kind,
-    }),
     startQuestion: activity?.asksFor === "start",
     asks,
-    change: standing,
-    landed: latestMateMerge(flow?.merged, projectId),
-    activityAt: activity?.at,
     automated,
   });
   // Its time: a free automated Mate's, when its last task ended (`mateRowTime`).
@@ -359,14 +328,12 @@ export function OverviewCardMate({
       { from },
     );
   };
-  // Its change's *Review* at the change's end, as its row has it (the owner, 2026-10-11: one word
-  // in the time's place was "incredibly poor indication of a new merge request"): a white button,
-  // the same whoever's Mate made it (2026-10-12: "I still don't understand why rosa has a
-  // different looking merge request"). While its line says something else, a step on its way, the
-  // Review keeps the time's place: a change never goes without its button.
+  // Its change's *Review* in the time's place (the owner, 2026-10-11: one word there was
+  // "incredibly poor indication of a new merge request"): a white button, the same whoever's Mate
+  // made it (2026-10-12). Its line says the Mate's last message, so a change never goes without
+  // its button.
   const review =
     quiet || row === undefined || groupId === undefined || deleting || outsideHq ? undefined : row;
-  const marked = view.coming === undefined && second.kind === "change";
   const reviewButton =
     review?.button === undefined ? null : (
       <Button
@@ -426,23 +393,6 @@ export function OverviewCardMate({
       (second.kind === "deleting" && second.waitsOn !== undefined ? (
         // Someone else's stopped deletion names whom it waits for; only this line reads names.
         <MateDeletionWaitingWords userId={second.waitsOn} />
-      ) : marked && card ? (
-        // A card's line wraps: the change's mark before its title.
-        <span data-zerops-surface="card-mate-change">
-          <GitPullRequestIcon
-            aria-hidden="true"
-            className="relative top-0.5 me-1 inline-block size-3.5"
-          />
-          {reading.text}
-        </span>
-      ) : marked ? (
-        // A change on a card's Mate: its mark, its title, and its Review at its end, on the
-        // line's own 20 px (the Review stands in it, a little over its edges).
-        <span className={MATE_CHANGE} data-zerops-surface="card-mate-change">
-          <GitPullRequestIcon aria-hidden="true" className="size-3.5 flex-none" />
-          <span className="min-w-0 flex-1 truncate">{reading.text}</span>
-          {reviewButton}
-        </span>
       ) : undefined))
     );
   const mark = candidate.project.hq?.mate?.automated === true ? <MateAutomatedMark /> : undefined;
@@ -461,7 +411,7 @@ export function OverviewCardMate({
       <MateCard
         actions={containerActions}
         changes={
-          !doorsAvailable || marked || review === undefined
+          !doorsAvailable || review === undefined
             ? undefined
             : {
                 count: Math.max(1, inReview),
@@ -488,10 +438,8 @@ export function OverviewCardMate({
         mark={mark}
         name={name}
         onOpen={onOpen}
-        person={person}
         reading={{ ...reading, lift: undefined }}
         spent={automated === undefined ? undefined : spent}
-        standing={containerLine == null && second.kind === "change" ? second.standing : undefined}
         time={stamp}
       />
     );
@@ -507,7 +455,7 @@ export function OverviewCardMate({
         onOpen={onOpen}
         parts={parts}
         reading={reading}
-        time={reviewButton !== null && !marked ? reviewButton : stamp}
+        time={reviewButton ?? stamp}
       />
       {groupId === undefined || quiet || deleting || outsideHq ? null : (
         <OverviewStandingRows groupId={groupId} rows={standingRows} />

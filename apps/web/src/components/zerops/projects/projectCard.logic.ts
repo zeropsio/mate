@@ -27,8 +27,6 @@ import {
   type GroupFlowProduction,
   type GroupFlowStop,
   type RecipeReach,
-  mateLineWords,
-  standingBroke,
 } from "@t3tools/client-runtime/zerops";
 import { UNREAD_ENVIRONMENT_LINE } from "@t3tools/client-runtime/zerops/hq";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
@@ -738,7 +736,6 @@ export function cardSecondWords(input: {
   readonly second: MateRowSecond;
   readonly reply: MateRowReply;
   readonly askLine: MateRowAskLine;
-  readonly changePerson?: string | undefined;
   /** When a paused Mate picks up again, as the person reads a time. */
   readonly pausedUntil: (at: string) => string;
 }): { readonly text: string | undefined; readonly tone: CardMateReading["tone"] } {
@@ -780,16 +777,8 @@ export function cardSecondWords(input: {
         tone,
       };
     }
-    case "waits-on":
-    case "landed":
-      return muted(second.text);
     case "paused":
       return muted(`Paused until ${input.pausedUntil(second.until)}`);
-    case "change":
-      return {
-        text: mateLineWords(second.standing),
-        tone: standingBroke(second.standing) ? "failed" : second.standing.asks ? "ink" : "muted",
-      };
     case "task":
       return second.on ? { text: second.text, tone: "ink" } : muted(second.text);
     case "ask":

@@ -201,9 +201,8 @@ next: MN462
 - MN223 — A project page says not live yet once
 - MN224 — A sheet that offers Accept calls its work a draft and a blocked one opens its base
 - MN225 — The full dialog names holders by title and offers Run it again only after a place is free
-- MN227 — A Mate's menu line is its standing while a Draft or change asks the reader and the Mate is at rest
+- MN+1 — A Mate's menu line is its main conversation's last message — the Mate's words when it wrote last, the person's when they did — never its Work's standing, a step or a cue to the reader, and only its sign-in or its usage limit takes the line from it; breaks: a working Mate's row reads its step, or a change's title and state, instead of what was last said
 - MN442 — The Overview card calls a Draft a draft
-- MN229 — A Draft or change that waits on someone else leaves the Mate's question in ink or its task, sign-in or unsent draft visible in the menu
 - MN230 — The application menu takes its Mate standings from code changes
 - MN231 — A task whose change merged and waits for every production stands under Merged, apart from the tasks that ended any other way under Done, and says Merged wherever it is drawn; breaks: a merged task is lost among the failed and stopped ones, so what waits for the next release cannot be told from what ended
 - MN232 — While the Board reads, the merged tasks hold as many rows as navigation says merged, under a heading named only once HQ said where their changes stand, and Done the others it says ended, each up to the few it shows; breaks: the Board jumps when its read lands, a merged task's row moving from Done, or it names a lane the merged tasks then leave
@@ -245,8 +244,6 @@ next: MN462
 - MN268 — A turn report labels its address as Draft or Preview only when the link goes there
 - MN270 — Version start marks the dev-pool reservation running only after the Mate reports that phase
 - MN271 — A production release that carries several changes names their count, and a retry of the same set points to the release it retries
-- MN272 — A Mate at rest names its newer Merge ahead of reply words written before the Merge
-- MN273 — A working Mate keeps its live step while a Draft asks the reader, and keeps the Draft's mark
 - MN274 — A completed rollback appears in the conversation of work that it removes
 - MN275 — A release ask describes a previous success in the past tense and names a rollback as a rollback
 - MN449 — The conversation keeps a production status while HQ makes production, releases a version or rolls it back
@@ -309,7 +306,6 @@ next: MN462
 - MN350 — The Crew tab's head says where a run working on its own stands against its limits, its clock running on while a crewmate works, and at rest the limits the next run keeps; breaks: the head's clock stands still while the crew works, or the head loses its limits at rest and the rows jump when a run starts
 - MN351 — The Crew tab fills one press only: the lead's plan's Start while a plan waits, else the first press the viewer is offered of the first crewmate that needs them, in the crew's order; breaks: a crew waiting on three things shows three filled presses, or a question outshouts the plan's Start
 - MN352 — The Crew tab's head always says where the crew builds — the Draft its run works in, or where the next run would build as the crew card says it, else on main — and, while its run is for a Board task, that task by its title, or as its Board task while the Board is unread; breaks: the head names main while the run works in a Draft, or drops the task the run is for
-- MN353 — A Mate whose crew waits on the viewer gives its menu line to the crew over its own Draft ready, and keeps it only for its own Draft broken; breaks: a crew stands idle for an hour on the person's review while its Mate's row says only Draft ready
 - MN354 — A crew's faces in the menu, read from HQ's digest, wear the faces and corner marks the conversation's line gives the same crewmates: finished pieces happy and amber, a question asking and amber, failing checks asking and red; breaks: four crewmates wait for the person's review while the menu shows them plain
 - MN355 — A Board task a conversation names — the task its Board card put, each task of a plan it put, the task a crew run is for — opens beside the conversation by its title, and a proposal not on the Board yet has no task to open; breaks: a put task's card has no way to its task, or a proposal's title opens a task that does not exist
 - MN461 — A Board proposal still waiting on the person docks above the composer, the newest of those still open, however far back it was asked; one put on the Board or put off docks none; breaks: an ask made forty turns ago waits on the person with nothing above the composer, or a task already put stands there as if it still waited
