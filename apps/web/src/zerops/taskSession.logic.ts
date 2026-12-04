@@ -67,8 +67,8 @@ export interface TaskSession {
   readonly briefQueued?: true;
   /**
    * A task the person took that its Mate answered without a change: taken, no run active in its
-   * chapter, no change linked, its brief not waiting. HQ ends such a task only on its taker's Mark
-   * done.
+   * chapter, its crew not at it, no change linked, its brief not waiting. HQ ends such a task only
+   * on its taker's Mark done.
    */
   readonly answered?: true;
 }
@@ -169,8 +169,15 @@ export function taskSession(input: TaskSessionInput): TaskSession {
     ...(linkedStanding === undefined ? {} : { linkedStanding }),
     ...(briefQueued ? { briefQueued: true as const } : {}),
     // Answered once its chapter's run ended: its Mate at work on another task, or in another
-    // chapter, leaves it so; its own chapter's run, whatever HQ names newest, does not.
-    ...(answeredByItsMate({ status: shown, change, briefQueued, workingOnIt: input.working })
+    // chapter, leaves it so; its own chapter's run, whatever HQ names newest, does not; nor its
+    // crew still at it, as its record says.
+    ...(answeredByItsMate({
+      status: shown,
+      change,
+      briefQueued,
+      workingOnIt: input.working,
+      crew: record?.progress?.state,
+    })
       ? { answered: true as const }
       : {}),
     taskId,

@@ -563,6 +563,8 @@ function answeredTakes(mate: NeedsYouMate): ReadonlyArray<WaitingItem> {
         change: task.changes?.[0] ?? null,
         briefQueued: nextOnItsMate({ state: "taken", startedAt: task.startedAt ?? null }),
         workingOnIt: crewAtIt || (working && inHand === task.id),
+        // Navigation carries no task's crew word; its crew's faces above stand in for it.
+        crew: undefined,
       }),
     )
     .map((task) =>

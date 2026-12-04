@@ -8,7 +8,7 @@
 import type { WorkState } from "@t3tools/client-runtime/zerops";
 import { WORK_ENDED_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { workStep } from "@t3tools/client-runtime/zerops/work/workStep";
-import type { HqAppTask } from "@t3tools/shared/hqIntake";
+import type { HqAppTask, HqTaskProgressState } from "@t3tools/shared/hqIntake";
 import type { HqWorkVerdict } from "@t3tools/shared/hqWork";
 
 export type TaskStatus =
@@ -107,9 +107,10 @@ export const MARK_DONE_WORDS = "Mark done";
 
 /**
  * A taken task its Mate answered: taken by a person, no change linked to it, its brief not waiting
- * behind another turn, and its Mate not at work on it. HQ ends such a task only on its taker's
- * Mark done, so it waits on them: its chapter says Answered, the Board and Work file it with what
- * waits on them, its line short of Done. Every surface reads this one answer.
+ * behind another turn, its Mate not at work on it, and its crew not at it — working, waiting on
+ * someone or paused. HQ ends such a task only on its taker's Mark done, so it waits on them: its
+ * chapter says Answered, the Board and Work file it with what waits on them, its line short of
+ * Done. Every surface reads this one answer.
  */
 export function answeredByItsMate(input: {
   readonly status: TaskStatus;
@@ -117,9 +118,16 @@ export function answeredByItsMate(input: {
   readonly briefQueued: boolean;
   /** Its Mate works on it now, as the surface knows it. */
   readonly workingOnIt: boolean;
+  /** Its crew, as its Mate last told HQ (`HqAppTask.progress`); none where HQ says none. */
+  readonly crew: HqTaskProgressState | null | undefined;
 }): boolean {
+  const crewAtIt = input.crew === "working" || input.crew === "waiting" || input.crew === "paused";
   return (
-    input.status === "taken" && input.change === null && !input.briefQueued && !input.workingOnIt
+    input.status === "taken" &&
+    input.change === null &&
+    !input.briefQueued &&
+    !input.workingOnIt &&
+    !crewAtIt
   );
 }
 

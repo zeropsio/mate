@@ -96,7 +96,7 @@ const takenRecord = (id: string, startedAt: string | null): HqAppTask => ({
 });
 const newest = (id: string): HqNavigationMateTask => ({ id, title: id, url: null });
 
-// witness: apps/web/src/zerops/taskSession.logic.ts | workingOnIt: input.working }) → workingOnIt: input.working && input.current?.id === taskId })
+// witness: apps/web/src/zerops/taskSession.logic.ts |       workingOnIt: input.working, →       workingOnIt: input.working && input.current?.id === taskId,
 it("MN382: A task a person took says it is being worked on in its chapter's heading while the conversation's run in its chapter is active, whichever task HQ names its Mate's newest, and says Answered with Mark done only once that run ended and no change is linked to it; breaks: a chapter its Mate is working in reads Answered because a task taken after it is the newest, or an answered task reads as worked on forever because HQ names it the newest", () => {
   const heading = (working: boolean, current: string) => {
     const session = taskSession({
@@ -124,6 +124,29 @@ it("MN382: A task a person took says it is being worked on in its chapter's head
     endedSecondNewest: { answered: true, press: { kind: "done" } },
     endedItNewest: { answered: true, press: { kind: "done" } },
   });
+});
+
+// witness: apps/web/src/zerops/taskSession.logic.ts | crew: record?.progress?.state, → crew: undefined,
+it("MN+1: A task a person took whose run in its chapter ended says Answered with Mark done only while its crew is not at it, as the Board files it: a crew working, waiting on someone or paused keeps the chapter from Answered, and a crew finished or stopped does not; breaks: the chapter asks for Mark done while the Board says the task's crew is still at it", () => {
+  const answered = (state: "working" | "waiting" | "paused" | "finished" | "stopped") =>
+    taskSession({
+      source: FIRST,
+      taskId: "task-first",
+      current: newest("task-first"),
+      working: false,
+      record: {
+        ...takenRecord("task-first", "2026-12-03T10:00:00Z"),
+        progress: { state, done: 3, total: 7, at: "2026-12-03T10:30:00Z" },
+      },
+      canStop: false,
+    }).answered === true;
+  expect({
+    working: answered("working"),
+    waiting: answered("waiting"),
+    paused: answered("paused"),
+    finished: answered("finished"),
+    stopped: answered("stopped"),
+  }).toEqual({ working: false, waiting: false, paused: false, finished: true, stopped: true });
 });
 
 // witness: apps/web/src/zerops/automatedMate.logic.ts | (message) => message.role === "user" && message.task !== undefined && message.queued !== true, → (message) => message.role === "user" && message.task !== undefined,

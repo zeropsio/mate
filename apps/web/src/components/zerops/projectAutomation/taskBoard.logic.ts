@@ -692,16 +692,12 @@ export function boardOf(
       route: taskConversationRoute(task, carried),
       briefQueued,
       atWork,
-      // A crew still at it, waiting on someone or paused has not answered it either.
       answered: answeredByItsMate({
         status,
         change,
         briefQueued,
-        workingOnIt:
-          atWork ||
-          task.progress?.state === "working" ||
-          task.progress?.state === "waiting" ||
-          task.progress?.state === "paused",
+        workingOnIt: atWork,
+        crew: task.progress?.state,
       }),
       change,
       ...(changeKeys.length === 0 ? {} : { changeKeys }),

@@ -1269,7 +1269,7 @@ it("MN386: The Board keeps a held task's holder, ask and age together in its Wor
   });
 });
 
-// witness: apps/web/src/zerops/taskStatus.ts |     input.status === "taken" && input.change === null && !input.briefQueued && !input.workingOnIt →     input.status === "taken" && input.change === null && !input.briefQueued
+// witness: apps/web/src/zerops/taskStatus.ts |     !input.workingOnIt && →     true &&
 it("MN387: A taken task its Mate answered without code — no change linked, its brief not waiting, its Mate not at work on it — waits on its taker as one answer: its chapter says Answered and its line says Answered short of Done on the shorter line; while its Mate works on it, it is none of those; breaks: the chapter asks for Mark done while the Board and Work say the task is still being made", () => {
   const mine = task({
     id: "a",
