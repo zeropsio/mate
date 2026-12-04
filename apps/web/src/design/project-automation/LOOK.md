@@ -19,6 +19,9 @@
   Open one row and then another to check that the shared Work detail changes beside the lanes.
   Close it with ×. At 390 px the detail opens as a sheet with Back to Board.
   `O-stage` shows the failed build on the Stage line.
+- **The Waits for you groups open a batch.** In `ready-batch`, choose Accept all 3… and check
+  the three titles and their Try it links. Untick one and the press reads Accept 2. Back to
+  Board returns to the same group.
 - **The Production line carries the domain setup.** Compare `production-domain`, a manager
   offered the add on a Zerops address, with `production-domain-pending`, a reader who can see
   the name and the DNS step. The link opens the same detail as live work.

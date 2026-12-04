@@ -7,6 +7,7 @@ import {
 import {
   WORK_GROUP_WORDS,
   reviewAddresses,
+  workStateWords,
   workWords,
   type AppAddress,
   type RunVersionOffer,
@@ -119,27 +120,79 @@ export function workView(
   const delivered = Array.from(work.rows.values()).filter(
     (row) => belongs(row) && (row.state === "merged" || row.state === "live") && needsReader(row),
   );
+  const waiting: ReadonlySet<string> = new Set(
+    [...making, ...checked, ...delivered, ...notStarted]
+      .filter(waitsForReader)
+      .map(({ key }) => key),
+  );
   const groups = Map.groupBy(workNewestFirst([...making, ...checked, ...delivered]), (row) =>
-    waitsForReader(row) ? "waits" : row.busy.length > 0 ? "busy" : "rest",
+    waiting.has(row.key) ? "waits" : row.busy.length > 0 ? "busy" : "rest",
   );
   const tag = work.releaseAction === "release" ? work.answer?.release.tag : null;
-  const numbers =
-    tag == null
-      ? []
-      : (workReleaseRows(work) ?? []).filter(mine).flatMap((row) => row.change?.number ?? []);
+  const carried = tag == null ? 0 : (workReleaseRows(work) ?? []).filter(mine).length;
+  const rows: ReadonlyArray<WorkRow> = [
+    ...(groups.get("waits") ?? []),
+    ...(groups.get("busy") ?? []),
+    ...(groups.get("rest") ?? []),
+    ...notStarted,
+  ];
   return {
-    rows: [
-      ...(groups.get("waits") ?? []),
-      ...(groups.get("busy") ?? []),
-      ...(groups.get("rest") ?? []),
-      ...notStarted,
-    ],
+    rows,
     making: making.length,
     checked: checked.length,
     notStarted: notStarted.length,
-    waits: (groups.get("waits")?.length ?? 0) + notStarted.filter(waitsForReader).length,
-    release: tag == null || numbers.length === 0 ? undefined : { tag, numbers },
+    waiting,
+    release: tag == null || carried === 0 ? undefined : { tag, count: carried },
   };
+}
+
+const READY_TO_TRY = "Ready to try";
+const CHECKED = "Checked";
+
+function statusGroupWord(row: WorkRow): string {
+  const word = workStateWords(row.state, row.busy, row.failed);
+  if (row.failed.length === 0 && (row.ask?.kind === "accept" || row.ask?.kind === "accept-merge"))
+    return READY_TO_TRY;
+  return word;
+}
+
+/** The expanded list groups like words, in the order the composer presents them. */
+export function workStatusGroups(rows: ReadonlyArray<WorkRow>) {
+  const groups = Map.groupBy(rows, (row) => statusGroupWord(row) || row);
+  return Array.from(groups).map<
+    | { readonly kind: "row"; readonly row: WorkRow }
+    | {
+        readonly kind: "group";
+        readonly label: string;
+        readonly rows: ReadonlyArray<WorkRow>;
+        readonly action: "accept" | "merge" | undefined;
+      }
+  >(([word, members]) => {
+    if (typeof word !== "string" || members.length < 2) return { kind: "row", row: members[0]! };
+    const action = word === READY_TO_TRY ? "accept" : word === CHECKED ? "merge" : undefined;
+    return { kind: "group", label: word, rows: members, action };
+  });
+}
+
+export function workStatusWindow(
+  view: Pick<ReturnType<typeof workView>, "rows" | "waiting">,
+  narrow: boolean,
+) {
+  const limit = narrow ? 2 : 4;
+  const rows = view.rows.slice(0, limit);
+  const hidden = view.rows.slice(limit);
+  const waiting = hidden.filter((row) => view.waiting.has(row.key)).length;
+  const count = hidden.length;
+  const prefix = narrow ? `+${count} more` : `Show ${count} more`;
+  const more =
+    count === 0
+      ? undefined
+      : waiting === 0
+        ? prefix
+        : waiting === count
+          ? `${prefix} waiting for you`
+          : `${prefix} · ${waiting} waiting for you`;
+  return { rows, more };
 }
 
 /** A conversation names a single work that its Mate explicitly reports holding there. */

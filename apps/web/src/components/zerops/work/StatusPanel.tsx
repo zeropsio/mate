@@ -7,7 +7,9 @@ import { ArrowUpRightIcon } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
+import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
 import { Text } from "~/components/ui/text";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
 import type { WorkPageTarget, WorkSelection } from "~/rightPanelStore";
 import { useChangeReviewPress } from "~/zerops/changeActs";
 import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
@@ -29,11 +31,20 @@ import { useChangeReviewMetadata } from "../review/reviewReads";
 import { useChangeWorkRecovery, useTaskWorkRecovery } from "./useWorkRecovery";
 import { workDisconnectedStanding } from "./workActivity.logic";
 import { useChangeWorkBarPress, WorkBarPressButton } from "./WorkBar";
-import { conversationWork, workRowLine, workView, type WorkRowLineModel } from "./work.logic";
+import {
+  conversationWork,
+  workRowLine,
+  workStatusGroups,
+  workStatusWindow,
+  workView,
+  type WorkRowLineModel,
+} from "./work.logic";
 import { changeWorkBar, workRecoveryPress, type ChangeWorkBarInput } from "./workBar.logic";
+import { WorkBatchHeadPress, WorkBatchHost, type OpenWorkBatch } from "./WorkBatchStep";
+import { workBatchOffer } from "./workBatch.logic";
+import { WorkGroupHead } from "./WorkGroupHead";
 import { WorkRow } from "./WorkRow";
 
-const COLLAPSED_ROWS = 4;
 type Mate = Pick<ZeropsMateIdentity, "name" | "tint" | "shape">;
 
 interface StatusTarget {
@@ -49,23 +60,36 @@ export function StatusPanel({
 }: StatusTarget & {
   readonly lastMessageAt?: string | undefined;
 }) {
+  const router = useRouter();
   const read = useAppWork(target.groupId);
   const view = workView(read, target.mateProjectId);
   const receipt = useWorkReceipt(
     { ...target, conversationId: target.threadRef.threadId },
     lastMessageAt,
   );
-  const panel =
-    view.rows.length === 0 && view.release === undefined ? null : view.rows.some(
-        (row) => row.task !== null && (row.change === null || row.state === "notStarted"),
-      ) ? (
-      <StatusWithTasks {...target} read={read} />
-    ) : (
-      <StatusReading {...target} read={read} view={view} />
-    );
+  const empty = view.rows.length === 0 && view.release === undefined;
+  const hasTasks = view.rows.some(
+    (row) => row.task !== null && (row.change === null || row.state === "notStarted"),
+  );
   return (
     <>
-      {panel}
+      <WorkBatchHost
+        back="Your work"
+        onOpenWork={({ appId, repo, number }) =>
+          openChatWork(router, target.threadRef, {
+            groupId: appId,
+            work: { repository: repo, number },
+          })
+        }
+      >
+        {(onBatch) =>
+          empty ? null : hasTasks ? (
+            <StatusWithTasks {...target} onBatch={onBatch} read={read} />
+          ) : (
+            <StatusReading {...target} onBatch={onBatch} read={read} view={view} />
+          )
+        }
+      </WorkBatchHost>
       {receipt === undefined ? null : (
         <WorkReceiptLine groupId={target.groupId} receipt={receipt} />
       )}
@@ -100,7 +124,12 @@ export function WorkReceiptLine({
   );
 }
 
-function StatusWithTasks({ read, ...target }: StatusTarget & { readonly read: AppWorkRead }) {
+interface StatusReadingTarget extends StatusTarget {
+  readonly read: AppWorkRead;
+  readonly onBatch: (batch: OpenWorkBatch) => void;
+}
+
+function StatusWithTasks({ read, ...target }: StatusReadingTarget) {
   const { board } = useAppBoard(target.groupId);
   const tasks = boardRows(board);
   const view = workView(read, target.mateProjectId, {
@@ -115,15 +144,15 @@ function StatusReading({
   groupId,
   mate,
   mateProjectId,
+  onBatch,
   threadRef,
   board,
   read,
   tasks,
   view,
-}: StatusTarget & {
+}: StatusReadingTarget & {
   readonly board?: BoardView;
   readonly tasks?: ReadonlyMap<string, BoardRow>;
-  readonly read: AppWorkRead;
   readonly view: ReturnType<typeof workView>;
 }) {
   const router = useRouter();
@@ -139,6 +168,7 @@ function StatusReading({
     <StatusPanelView
       groupId={groupId}
       mate={mate}
+      onBatch={onBatch}
       openRelease={() => open({ groupId, mergedStep: "release" })}
       stale={read.unavailable || read.reconnecting}
       view={view}
@@ -325,6 +355,7 @@ export function StatusPanelView({
   view,
   groupId,
   mate,
+  onBatch,
   openRelease,
   stale,
 }: {
@@ -332,13 +363,17 @@ export function StatusPanelView({
   readonly view: ReturnType<typeof workView>;
   readonly groupId: string;
   readonly mate: Mate;
+  readonly onBatch: (batch: OpenWorkBatch) => void;
   readonly openRelease: () => void;
   readonly stale?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const { rows, making, checked, notStarted, waits, release } = view;
+  const narrow = useMediaQuery("max-sm");
+  const { rows, making, checked, notStarted, waiting, release } = view;
   if (rows.length === 0 && release === undefined) return null;
-  const more = rows.length - COLLAPSED_ROWS;
+  const window = workStatusWindow(view, narrow);
+  const grouped = expanded || window.more === undefined;
+  const waits = waiting.size;
   const counts = [
     making > 0 ? `Working on ${making}` : null,
     checked > 0 ? `Checked ${checked}` : null,
@@ -362,11 +397,31 @@ export function StatusPanelView({
         </InlineButton>
       </div>
       <div className={expanded ? "max-h-[40dvh] overflow-y-auto" : undefined}>
-        {(expanded ? rows : rows.slice(0, COLLAPSED_ROWS)).map((row) => (
-          <Fragment key={row.key}>{children(row)}</Fragment>
-        ))}
+        {grouped
+          ? workStatusGroups(rows).map((group) => {
+              if (group.kind === "row")
+                return <Fragment key={group.row.key}>{children(group.row)}</Fragment>;
+              const offer =
+                group.action === undefined ? undefined : workBatchOffer(group.action, group.rows);
+              return (
+                <Collapsible defaultOpen key={group.label}>
+                  <WorkGroupHead
+                    action={<WorkBatchHeadPress offer={offer} onOpen={onBatch} />}
+                    count={group.rows.length}
+                    group={{ key: group.label, label: group.label, fold: "open" }}
+                    nested
+                  />
+                  <CollapsiblePanel>
+                    {group.rows.map((row) => (
+                      <Fragment key={row.key}>{children(row)}</Fragment>
+                    ))}
+                  </CollapsiblePanel>
+                </Collapsible>
+              );
+            })
+          : window.rows.map((row) => <Fragment key={row.key}>{children(row)}</Fragment>)}
       </div>
-      {more > 0 ? (
+      {window.more !== undefined ? (
         <Button
           aria-expanded={expanded}
           className="ms-2"
@@ -374,14 +429,13 @@ export function StatusPanelView({
           size="xs"
           variant="ghost-muted"
         >
-          {expanded ? "Show fewer" : `Show ${more} more`}
+          {expanded ? "Show fewer" : window.more}
         </Button>
       ) : null}
       {release === undefined ? null : (
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 border-t border-rule px-2 py-1">
           <Text truncate variant="meta">
-            Release {release.tag} · carries{" "}
-            {release.numbers.map((number) => `#${number}`).join(", ")}
+            Release {release.tag} · {release.count} merged {release.count === 1 ? "work" : "works"}
           </Text>
           <Button onClick={openRelease} size="xs" variant="primary">
             Review release

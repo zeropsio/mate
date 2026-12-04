@@ -29,7 +29,7 @@ import {
 } from "./projectAutomation/taskBoard.logic";
 import { boardPreviewChanges, boardStageEvidence } from "../../design/project-board.fixtures";
 import { changeBarFixtures } from "../../design/work/bar.states";
-import { WORK_BATCH_IDLE, workBatchBar, workBatchQueue } from "./work/workBatch.logic";
+import { workBatchOffer } from "./work/workBatch.logic";
 
 function published(changes: ReadonlyArray<HqChange> | undefined, taskId?: string) {
   return new Map(
@@ -84,7 +84,7 @@ const numbers = (rows: ReadonlyArray<BoardChangeRow>) => rows.map(({ pull }) => 
 const activeRows = (rows: ReadonlyArray<BoardChangeRow>) =>
   rows.filter(({ lane }) => lane === "making" || lane === "checked");
 
-// witness: apps/web/src/components/zerops/work/workBatch.logic.ts | count < minimum → count < 1
+// witness: apps/web/src/components/zerops/work/workBatch.logic.ts | entries.length < minimum → entries.length < 1
 it("MN414: A Board batch press needs two offers pinned to Drafts or Accepted versions", () => {
   const ready = changeBarFixtures["bar-ready"].change;
   const checked = changeBarFixtures["bar-accepted"].change;
@@ -117,11 +117,10 @@ it("MN414: A Board batch press needs two offers pinned to Drafts or Accepted ver
       const batch = appWorkBatchOffer(waiting, change);
       return { ...waiting, ...(batch === undefined ? {} : { batch }) };
     });
-    const single = workBatchQueue(action, rows.slice(0, 1));
-    const both = workBatchQueue(action, rows);
-    expect(workBatchBar(action, WORK_BATCH_IDLE, single.length)).toBeNull();
-    expect(workBatchBar(action, WORK_BATCH_IDLE, both.length)?.presses).toHaveLength(1);
-    expect(both).toMatchObject(
+    expect(workBatchOffer(action, rows.slice(0, 1))).toBeUndefined();
+    const both = workBatchOffer(action, rows);
+    expect(both?.label).toBe(action === "accept" ? "Accept all 2…" : "Merge all 2…");
+    expect(both?.items.map(({ write }) => write)).toMatchObject(
       changes.map(({ appId, repo, number }) => ({ ...pin, link: { appId, repo, number } })),
     );
   }

@@ -397,6 +397,18 @@ export const boardStageEvidence = {
 };
 
 const [draft, accepted] = overviewStandingLiterals.author;
+const readyBatchChanges: ReadonlyArray<HqChange> = [
+  "Add undo for deleted items",
+  "Keep recent searches in the sidebar",
+  "Fix the order of guestbook entries",
+].map((title, index) => ({
+  ...draft,
+  number: 51 + index,
+  title,
+  next: { who: ["dana"], move: "accept" },
+  revision: { head: draft.head, text: title, state: "ready" },
+}));
+
 export const boardPreviewChanges: ReadonlyArray<HqChange> = [
   {
     ...draft,
@@ -574,6 +586,7 @@ export const projectBoardFixtures = {
     environments: stageEnvironments,
   }),
   "O-preview-builds": board("dana", boardPreviewChanges),
+  "ready-batch": board("dana", readyBatchChanges),
   "tea-asked": board("ada", merger),
   "tea-reading": board("ada", undefined, { commits: [detailReading] }),
   "changes-unread": board("lee", undefined),

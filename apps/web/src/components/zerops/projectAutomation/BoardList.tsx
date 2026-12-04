@@ -37,11 +37,11 @@ import { HolderMark } from "../board/TaskLine";
 import { failedBoardRelease } from "../system/NextRelease.logic";
 import type { WorkActivity } from "../work/ActivityLine";
 import { WorkEmptyLine } from "../work/WorkEmptyLine";
-import { WorkBatchPress, WorkGroupHead } from "../work/WorkGroupHead";
+import { WorkBatchHeadPress, WorkBatchHost, type OpenWorkBatch } from "../work/WorkBatchStep";
+import { WorkGroupHead } from "../work/WorkGroupHead";
 import { WorkRow } from "../work/WorkRow";
-import { useWorkBatch } from "../work/useWorkBatch";
 import { workRowWindow } from "../work/work.logic";
-import { workBatchBar, workBatchQueue } from "../work/workBatch.logic";
+import { workBatchOffer } from "../work/workBatch.logic";
 import { BoardCrewDisclosure } from "./BoardCrewDisclosure";
 import { useRowMotion } from "./useRowMotion";
 import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
@@ -638,101 +638,115 @@ export function BoardWaitingBox({
 }) {
   const heading = useId();
   const { onOpenAsk } = board;
+  const openChange = changes?.onOpenChange;
   const overview = optionOf === undefined;
-  const rowsOf = (key: "ready" | "checked") =>
-    groups
-      .find(({ group }) => group.key === key)
-      ?.all.flatMap(({ work }) => (work === undefined ? [] : [work])) ?? [];
-  const accepts = workBatchQueue("accept", rowsOf("ready"));
-  const merges = workBatchQueue("merge", rowsOf("checked"));
-  const acceptAll = useWorkBatch(accepts);
-  const mergeAll = useWorkBatch(merges);
-  const acceptBar = workBatchBar("accept", acceptAll.state, accepts.length);
-  const mergeBar = workBatchBar("merge", mergeAll.state, merges.length);
   const waits = groups.reduce((count, { all }) => count + all.length, 0);
   const placeholders = overview ? 0 : box.placeholders;
   const known = board.read.state === "known";
-  if (waits === 0 && placeholders === 0 && (overview || !known)) return null;
-  return (
-    <Card
-      className={cn("@container/board-box", overview && "mt-4")}
-      data-zerops-surface={overview ? "card-waits" : "board-box"}
-      id={overview ? undefined : "waits-for-you"}
-      size="rows"
-      tone={overview ? "attention" : undefined}
-      variant={overview ? "wash" : undefined}
-    >
-      <section aria-labelledby={heading} className="grid min-w-0 gap-2">
-        <div className={BOX_HEADING}>
-          {overview ? (
-            <SectionHeader
-              count={waits}
-              id={heading}
-              level={3}
-              size="panel"
-              title="Waiting on you"
-            />
-          ) : (
-            <Text id={heading} render={<h2 />} variant="heading">
-              Waits for you
-            </Text>
-          )}
-        </div>
-        {groups.map(({ group, id, open, all, rows, more }) => {
-          const label = `${heading}-${id}`;
-          const action =
-            group.key === "ready" && acceptBar !== null ? (
-              <WorkBatchPress offer={acceptBar} onPress={acceptAll.press} />
-            ) : group.key === "checked" && mergeBar !== null ? (
-              <WorkBatchPress offer={mergeBar} onPress={mergeAll.press} />
-            ) : null;
-          return (
-            <section key={id}>
-              <WorkGroupHead action={action} count={all.length} group={group} id={label} nested />
-              <ul
-                aria-labelledby={label}
-                className={WORK_ROWS}
-                role={overview ? undefined : "listbox"}
-              >
-                {rows.map(({ ask, item }) => {
-                  const option = optionOf?.(ask.key);
-                  return ask.kind === "release-failed" ? (
-                    <BoardReleaseRow
-                      fix={board.fixRelease}
-                      key={ask.key}
-                      onOpen={onOpenAsk === undefined ? undefined : (from) => onOpenAsk(ask, from)}
-                      option={option}
-                      release={failedBoardRelease(ask.tag)}
-                      rowKey={ask.key}
-                    />
-                  ) : (
-                    <BoardWorkItem
-                      ask={ask}
-                      board={board}
-                      changes={changes}
-                      item={item}
-                      key={ask.key}
-                      option={option}
-                      rowKey={ask.key}
-                    />
+  const renderWaiting = (onBatch: (batch: OpenWorkBatch) => void) =>
+    waits === 0 && placeholders === 0 && (overview || !known) ? null : (
+      <Card
+        className={cn("@container/board-box", overview && "mt-4")}
+        data-zerops-surface={overview ? "card-waits" : "board-box"}
+        id={overview ? undefined : "waits-for-you"}
+        size="rows"
+        tone={overview ? "attention" : undefined}
+        variant={overview ? "wash" : undefined}
+      >
+        <section aria-labelledby={heading} className="grid min-w-0 gap-2">
+          <div className={BOX_HEADING}>
+            {overview ? (
+              <SectionHeader
+                count={waits}
+                id={heading}
+                level={3}
+                size="panel"
+                title="Waiting on you"
+              />
+            ) : (
+              <Text id={heading} render={<h2 />} variant="heading">
+                Waits for you
+              </Text>
+            )}
+          </div>
+          {groups.map(({ group, id, open, all, rows, more }) => {
+            const label = `${heading}-${id}`;
+            const action =
+              group.key === "ready" ? "accept" : group.key === "checked" ? "merge" : undefined;
+            const offer =
+              action === undefined
+                ? undefined
+                : workBatchOffer(
+                    action,
+                    all.flatMap(({ work }) => (work === undefined ? [] : [work])),
                   );
-                })}
-              </ul>
-              {more > 0 && toggle !== undefined ? (
-                <MoreRows
-                  more={{ id, open, label: open ? "Show fewer" : `Show ${more} more` }}
-                  toggle={toggle}
+            return (
+              <section key={id}>
+                <WorkGroupHead
+                  action={<WorkBatchHeadPress offer={offer} onOpen={onBatch} />}
+                  count={all.length}
+                  group={group}
+                  id={label}
+                  nested
                 />
-              ) : null}
-            </section>
-          );
-        })}
-        {placeholders > 0 ? <Placeholders count={placeholders} /> : null}
-        {waits === 0 && placeholders === 0 && known && changes?.failure === undefined ? (
-          <WorkEmptyLine words="Nothing waits for you" />
-        ) : null}
-      </section>
-    </Card>
+                <ul
+                  aria-labelledby={label}
+                  className={WORK_ROWS}
+                  role={overview ? undefined : "listbox"}
+                >
+                  {rows.map(({ ask, item }) => {
+                    const option = optionOf?.(ask.key);
+                    return ask.kind === "release-failed" ? (
+                      <BoardReleaseRow
+                        fix={board.fixRelease}
+                        key={ask.key}
+                        onOpen={
+                          onOpenAsk === undefined ? undefined : (from) => onOpenAsk(ask, from)
+                        }
+                        option={option}
+                        release={failedBoardRelease(ask.tag)}
+                        rowKey={ask.key}
+                      />
+                    ) : (
+                      <BoardWorkItem
+                        ask={ask}
+                        board={board}
+                        changes={changes}
+                        item={item}
+                        key={ask.key}
+                        option={option}
+                        rowKey={ask.key}
+                      />
+                    );
+                  })}
+                </ul>
+                {more > 0 && toggle !== undefined ? (
+                  <MoreRows
+                    more={{ id, open, label: open ? "Show fewer" : `Show ${more} more` }}
+                    toggle={toggle}
+                  />
+                ) : null}
+              </section>
+            );
+          })}
+          {placeholders > 0 ? <Placeholders count={placeholders} /> : null}
+          {waits === 0 && placeholders === 0 && known && changes?.failure === undefined ? (
+            <WorkEmptyLine words="Nothing waits for you" />
+          ) : null}
+        </section>
+      </Card>
+    );
+  return (
+    <WorkBatchHost
+      back={overview ? "Overview" : "Board"}
+      onOpenWork={
+        openChange === undefined
+          ? undefined
+          : ({ repo, number }, from) => openChange({ repository: repo, number }, from)
+      }
+    >
+      {renderWaiting}
+    </WorkBatchHost>
   );
 }
 

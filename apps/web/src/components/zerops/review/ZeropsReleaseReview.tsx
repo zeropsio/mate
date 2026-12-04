@@ -6,7 +6,7 @@ import { GitDeliveryStatus, gitWhereLine } from "../GitDeliveryStatus";
 /**
  * A release's review, and a roll back's (R5, R6).
  *
- * What goes out — one row per change, its Mate's face and when it merged — and what happens in
+ * What goes live — one row per change, its Mate's face and when it merged — and what happens in
  * production: the steps HQ runs, in its order, a creation per service production lacks, a deploy
  * per service, and production answering (`ZeropsReleasePlan`). One button does all of it and names
  * the version. Pressed, it stays: the same steps tick in place, and it ends live, or stopped on
@@ -57,6 +57,7 @@ import {
   shortCommit,
   stageRead,
   stageStandings,
+  WORK_GROUP_WORDS,
   WORK_PLACE_WORDS,
   WORK_PRESS_WORDS,
   type CompareRead,
@@ -185,6 +186,8 @@ import { Spinner } from "~/components/ui/spinner";
 import { GitBrowserLink, gitCodeLink } from "../gitBrowser/GitBrowserLink";
 import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import { Text } from "~/components/ui/text";
+import { ReleaseWorkGroups } from "../work/ReleaseWorkGroups";
+import { RELEASE_WORK_FOLD } from "../work/releaseWork.logic";
 
 type ReleaseTarget = Extract<ReviewTarget, { readonly kind: "release" | "rollback" }>;
 
@@ -1326,8 +1329,6 @@ export interface ReleaseReviewViewProps {
 }
 
 const PRODUCTION = { words: "Production", production: true } as const;
-/** How many changes stand before "Show N more". */
-const ROWS_SHOWN = 6;
 
 /**
  * The release before its project is read: every section's place held, the button waiting. Nothing
@@ -1380,7 +1381,7 @@ export function ReleaseReadingView({
       {/* The least a release says: one change, one service and production answering. What the
           project's reads bring more of only pushes the buttons down. */}
       {renderPanel === undefined ? (
-        <ReviewSection title="What goes out">
+        <ReviewSection title={WORK_GROUP_WORDS.carries}>
           <ReleaseRowsSkeleton count={1} />
         </ReviewSection>
       ) : null}
@@ -1413,7 +1414,7 @@ export function ReleaseReadingView({
 function ReleaseRowsSkeleton({ count }: { readonly count: number }) {
   return (
     <div aria-busy="true" className="-mx-3 grid">
-      {Array.from({ length: Math.max(1, Math.min(count, ROWS_SHOWN)) }, (_, index) => (
+      {Array.from({ length: Math.max(1, Math.min(count, RELEASE_WORK_FOLD)) }, (_, index) => (
         <Row
           aria-hidden="true"
           key={index}
@@ -1618,7 +1619,6 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   // The version stands in words; its field and rules — semver, what the code declares — come when
   // the person asks to change it, or when what they typed is wrong.
   const [changing, setChanging] = useState(false);
-  const [allRows, setAllRows] = useState(false);
   const model = releaseReview({
     tag,
     git: undefined,
@@ -1849,7 +1849,6 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     reasonGone: renewal.kind === "renewed",
     environmentName: props.environmentName,
   });
-  const shown = allRows ? rows : rows.slice(0, ROWS_SHOWN);
   const counted =
     props.changesPending === true ? props.expected : rows.length === 0 ? undefined : rows.length;
   const browse =
@@ -1970,7 +1969,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
                     : [`${String(props.commits)} ${props.commits === 1 ? "commit" : "commits"}`]),
                 ].join(" · ")
           }
-          title="What goes out"
+          title={WORK_GROUP_WORDS.carries}
         >
           {compareFailure}
           {props.changesPending === true ? (
@@ -1978,13 +1977,13 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
               <ReleaseRowsSkeleton count={props.expected ?? 1} />
             ) : null
           ) : rows.length === 0 ? null : (
-            <ReviewReleaseRows appId={props.appId} onOpen={props.onOpenChange} rows={shown} />
+            <ReleaseWorkGroups
+              rows={rows}
+              renderRows={(works) => (
+                <ReviewReleaseRows appId={props.appId} onOpen={props.onOpenChange} rows={works} />
+              )}
+            />
           )}
-          {rows.length > shown.length ? (
-            <Button onClick={() => setAllRows(true)} size="sm" variant="ghost">
-              Show {rows.length - shown.length} more
-            </Button>
-          ) : null}
           {outsideList}
           {untoldServices}
         </ReviewSection>
@@ -2281,9 +2280,14 @@ function GitReleaseView(
         <ZeropsReadFailure action="Compare again" {...props.comparisonFailure} />
       )}
       {renderPanel !== undefined || (rows.length === 0 && outsideList === undefined) ? null : (
-        <ReviewSection title="What goes out">
+        <ReviewSection title={WORK_GROUP_WORDS.carries}>
           {rows.length === 0 ? null : (
-            <ReviewReleaseRows appId={props.appId} onOpen={props.onOpenChange} rows={rows} />
+            <ReleaseWorkGroups
+              rows={rows}
+              renderRows={(works) => (
+                <ReviewReleaseRows appId={props.appId} onOpen={props.onOpenChange} rows={works} />
+              )}
+            />
           )}
           {outsideList}
         </ReviewSection>

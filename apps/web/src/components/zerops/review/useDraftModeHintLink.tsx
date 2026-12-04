@@ -8,7 +8,12 @@ import { useAccountDataOptional } from "~/zerops/accountData";
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
 import { DRAFT_MODE_HASH } from "../projectMerging/projectMerging.logic";
 
-export function useDraftModeHintLink(appId: string, offered: boolean, close: () => void) {
+export function useDraftModeHintLink(
+  appId: string,
+  offered: boolean,
+  close: () => void,
+  record = offered,
+) {
   const orgId = useAccountDataOptional()?.orgId;
   const operations = useAccountOperationsOptional();
   const hint = useAtomValue(
@@ -18,12 +23,12 @@ export function useDraftModeHintLink(appId: string, offered: boolean, close: () 
   const hqLive = useAtomValue(shownHqNavigationAtom, (read) => read.link.kind === "live");
   const showHint = offered && hint;
   useEffect(() => {
-    if (!hqLive || !showHint || orgId == null || operations === null) return;
-    const seen = draftModeHintWrite({ orgId, appId }, showHint);
+    if (!hqLive || !hint || !record || orgId == null || operations === null) return;
+    const seen = draftModeHintWrite({ orgId, appId }, hint);
     if (seen === undefined) return;
     // The account coordinator folds every showing of this application hint into one send.
     void operations.submit(seen.intent, seen.requestId).catch(() => undefined);
-  }, [appId, hqLive, operations, orgId, showHint]);
+  }, [appId, hint, hqLive, operations, orgId, record]);
   return showHint ? (
     <InlineButton
       onClick={close}

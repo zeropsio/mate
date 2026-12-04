@@ -1,4 +1,4 @@
-next: WK111
+next: WK115
 
 - WK7 — The work picture opens the copy serving the displayed work before offering a start
 - WK8 — A version that is already starting offers no second start
@@ -74,3 +74,7 @@ next: WK111
 - WK108 — A Git Stage push refusal offers Stage's retry on the Board alone
 - WK109 — An attributed Stage failure gives the release bar recovery first and keeps Release in its menu
 - WK110 — A held Stage following another branch names its source and offers no new Stage
+- WK111 — The Mate's status groups rows sharing a standing from two, and offers batches at the Ready and Checked heads
+- WK112 — The Mate's status chip counts only the rows and reader asks hidden at its width
+- WK113 — A batch confirms the selected works, counts its progress and ends with the successful works and a Done press
+- WK114 — A release draws carried works by person, with the reader first and a five-title window on large groups

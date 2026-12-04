@@ -8,6 +8,7 @@ import { MergedReleaseStepView } from "~/components/zerops/work/MergedStep";
 import { defineFlow, stateElement } from "../mount";
 import workStates from "../work.states";
 import { workFixture } from "./fixtures";
+import { releaseManyRows } from "./release.fixtures";
 
 const noAction = () => {};
 const tag = "v0.2.0";
@@ -73,6 +74,13 @@ const release: ComponentProps<typeof ReleaseReviewView> = {
   onRelease: noAction,
   onReviewNew: noAction,
 };
+const releaseReading = {
+  ...release,
+  changesPending: true,
+  rows: [],
+  servicePlan: undefined,
+  servicePlanPending: true,
+};
 
 const flow = defineFlow(
   {
@@ -80,6 +88,7 @@ const flow = defineFlow(
     area: workStates.area,
     states: [
       { id: "step-release", label: "step-release" },
+      { id: "step-release-many", label: "Twenty carried works by person" },
       { id: "step-release-going", label: "step-release-going" },
       { id: "step-release-failed", label: "step-release-failed" },
       { id: "step-release-stage-failed", label: "A carried work failed Stage" },
@@ -93,13 +102,7 @@ const flow = defineFlow(
     states: {
       "step-release": {
         kind: "arrival",
-        initial: {
-          ...release,
-          changesPending: true,
-          rows: [],
-          servicePlan: undefined,
-          servicePlanPending: true,
-        },
+        initial: releaseReading,
         props: {
           ...release,
           stage: {
@@ -107,6 +110,25 @@ const flow = defineFlow(
               kind: "ahead",
               place: stagePlace,
               count: carries.length,
+              liveTag: previous,
+              first: false,
+              together: true,
+            },
+            address: picture.href,
+          },
+        },
+      },
+      "step-release-many": {
+        kind: "arrival",
+        initial: releaseReading,
+        props: {
+          ...release,
+          rows: releaseManyRows,
+          stage: {
+            standing: {
+              kind: "ahead",
+              place: stagePlace,
+              count: releaseManyRows.length,
               liveTag: previous,
               first: false,
               together: true,
@@ -144,6 +166,7 @@ const flow = defineFlow(
 
 export default {
   "step-release": stateElement(flow, "step-release"),
+  "step-release-many": stateElement(flow, "step-release-many"),
   "step-release-going": stateElement(flow, "step-release-going"),
   "step-release-failed": stateElement(flow, "step-release-failed"),
   "step-release-stage-failed": stateElement(flow, "step-release-stage-failed"),

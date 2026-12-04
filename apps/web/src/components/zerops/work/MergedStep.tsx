@@ -29,6 +29,7 @@ import { ZeropsReleaseReview, type ReleasePanelContent } from "../review/ZeropsR
 import { firstReleaseBar } from "./mergedStep.logic";
 import { OfferedWorkBar, WorkBar } from "./WorkBar";
 import { WorkDetailFrame } from "./WorkDetailFrame";
+import { ReleaseWorkGroups } from "./ReleaseWorkGroups";
 import {
   OpenProduction,
   ProductionDomainLink,
@@ -343,33 +344,37 @@ function WhatGoesOut({
       />
       <CollapsiblePanel>
         {changes.length === 0 ? null : (
-          <ul
-            className="my-2 max-h-48 list-none overflow-y-auto p-0"
-            aria-label={WORK_GROUP_WORDS.carries}
-          >
-            {changes.map((change) => (
-              <li key={change.key}>
-                <WorkRow
-                  mate={
-                    change.face === undefined
-                      ? undefined
-                      : { tint: change.face.tint, shape: change.face.shape }
-                  }
-                  number={change.number === undefined ? undefined : `#${change.number}`}
-                  title={change.title}
-                  line={
-                    change.work === undefined
-                      ? {
-                          owner: change.mate,
-                          time:
-                            change.mergedAt === undefined ? undefined : shortAge(change.mergedAt),
-                        }
-                      : { ...workRowLine(change.work), words: undefined }
-                  }
-                />
-              </li>
-            ))}
-          </ul>
+          <ReleaseWorkGroups
+            rows={changes}
+            renderRows={(rows) => (
+              <ul className="my-2 list-none p-0" aria-label={WORK_GROUP_WORDS.carries}>
+                {rows.map((change) => (
+                  <li key={change.key}>
+                    <WorkRow
+                      mate={
+                        change.face === undefined
+                          ? undefined
+                          : { tint: change.face.tint, shape: change.face.shape }
+                      }
+                      number={change.number === undefined ? undefined : `#${change.number}`}
+                      title={change.title}
+                      line={
+                        change.work === undefined
+                          ? {
+                              owner: change.mate,
+                              time:
+                                change.mergedAt === undefined
+                                  ? undefined
+                                  : shortAge(change.mergedAt),
+                            }
+                          : { ...workRowLine(change.work), words: undefined }
+                      }
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+          />
         )}
         {otherChanges}
       </CollapsiblePanel>

@@ -1,7 +1,13 @@
 - **Your work appears above the composer.** Use `status-waiting` to see the reader's offer and
-  the left rule on the bound work. In `status-many`, expand the two rows below the first four.
-  In `status-release`, read the candidate tag and its carried work. In `status-empty`, the
-  composer has no Work header.
+  the left rule on the bound work. In `status-pair`, both titles sit under Ready to try.
+  At desktop width, `status-many` shows four of five titles and the remaining row has no ask.
+  At 390 px, it shows two titles and counts two of the three hidden rows as waiting for you.
+  Expand `status-twenty` to open the Ready and Checked groups. In `status-release`, read the
+  candidate and its carried count. In `status-empty`, the composer has no Work header.
+- **The batch opens from a Work group.** In `status-many`, expand the rows and choose
+  Accept all 3…. In `B1`, untick two rows and see Accept 1 become disabled. Compare with
+  `B2` and `batch-stopping` to see the current send. In `B3`, the refused work comes first
+  and Done returns to the list. The Board's Ready and Checked heads open this step too.
 - **The conversation opens one Work detail.** Use `mount-closed` to open a status row by its
   chevron. In `mount-open`, follow the draft link in the conversation to see the result and its
   ready draft side by side. Press × to close Work. The result's View or Review opens the change's
@@ -40,7 +46,9 @@
   selection.
 - **Stage follows the evidence for each reader.** Compare `detail-stage-building` with
   `detail-stage-running`. The merge's Stage address appears with the running version.
-  In `step-release`, the Stage line arrives with the carried work. In
+  In `step-release`, the Stage line arrives with the carried work. In `step-release-many`,
+  nine works are yours and five of their titles are visible. Expand Show all 9 or open one of
+  the three other people's groups. In
   `step-release-stage-failed`, ask the affected Mate from the primary button or open ⋯
   to find Release. On the Board, Stage sits directly below Production.
 - **Tasks in Work use the Board's body, offers and writes.** Use `task-not-started` to look at

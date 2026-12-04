@@ -81,7 +81,8 @@ it("WK74: A Mate's status rows and queue follow HQ's Mate assignment", () => {
     "a-crew",
     "a-queue",
   ]);
-  expect(view).toMatchObject({ making: 2, checked: 1, notStarted: 1, waits: 3 });
+  expect(view).toMatchObject({ making: 2, checked: 1, notStarted: 1 });
+  expect(view.waiting).toEqual(new Set(["a-asks", "a-delivered-ask", "a-live-failure"]));
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts | work: row, → work: undefined,
@@ -101,7 +102,7 @@ it("WK80: The release detail shows the work evidence for the carried keys", () =
   expect(carried?.map(({ work }) => work)).toEqual(workReleaseRows(read));
   expect(workView({ ...read, releaseAction: "release" }, "a").release).toEqual({
     tag: "v1.0.0",
-    numbers: [13, 12],
+    count: 2,
   });
   expect(workView({ ...read, releaseAction: "put-live" }, "a").release).toBeUndefined();
   expect(workView(read, "a").release).toBeUndefined();

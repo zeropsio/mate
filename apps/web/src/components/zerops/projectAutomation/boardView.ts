@@ -5,10 +5,10 @@
 import type { AppWorkRead, BoardAsk, BoardTaskOffer } from "@t3tools/client-runtime/data";
 import type { HqEditTaskRequest } from "@t3tools/shared/hqIntake";
 
+import type { WorkReference } from "~/rightPanelStore";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
-import type { OpenLineChange } from "../system/ProjectLineParts";
 import type { BoardChangeMateOf, BoardChangeOverview } from "./boardChanges.logic";
 import type { RowPress, SourceKind, SourceRow } from "./projectAutomation.logic";
 import {
@@ -133,7 +133,7 @@ export interface BoardChangesView {
   /** HQ's words where the changes could not be read. */
   readonly failure?: string | undefined;
   readonly mateOf: BoardChangeMateOf;
-  readonly onOpenChange: OpenLineChange;
+  readonly onOpenChange: (work: WorkReference, from: HTMLElement) => void;
 }
 
 /** Every row of the Board, by its task. */

@@ -29,7 +29,9 @@ const flow = defineFlow(
     states: [
       { id: "status-empty", label: "No Work status" },
       { id: "status-waiting", label: "A work waits for you" },
-      { id: "status-many", label: "Four works and an expansion" },
+      { id: "status-pair", label: "Two ready works" },
+      { id: "status-many", label: "Five works and an expansion" },
+      { id: "status-twenty", label: "Twenty works with six waiting" },
       { id: "status-release", label: "A release carries your work" },
       { id: "status-dropped", label: "A dropped work leaves a receipt" },
       { id: "status-removed", label: "A removed task leaves a receipt" },
@@ -40,8 +42,10 @@ const flow = defineFlow(
     frame: "page",
     states: {
       "status-empty": { count: 0 },
-      "status-waiting": { count: 2 },
-      "status-many": { count: 6 },
+      "status-waiting": { count: 1 },
+      "status-pair": { count: 2 },
+      "status-many": { count: 5 },
+      "status-twenty": { count: 20 },
       "status-release": { count: 3, release: true },
       "status-dropped": { count: 0, receipt: { kind: "dropped", title: "Three-day forecast" } },
       "status-removed": {
@@ -55,7 +59,9 @@ const flow = defineFlow(
 export default {
   "status-empty": stateElement(flow, "status-empty"),
   "status-waiting": stateElement(flow, "status-waiting"),
+  "status-pair": stateElement(flow, "status-pair"),
   "status-many": stateElement(flow, "status-many"),
+  "status-twenty": stateElement(flow, "status-twenty"),
   "status-release": stateElement(flow, "status-release"),
   "status-dropped": stateElement(flow, "status-dropped"),
   "status-removed": stateElement(flow, "status-removed"),

@@ -1,34 +1,60 @@
-import { OperationStopped } from "@t3tools/client-runtime/data";
+import { changeWorkKey, OperationStopped } from "@t3tools/client-runtime/data";
 import { WORK_BATCH_WORDS, WORK_PRESS_WORDS, ZeropsApiError } from "@t3tools/client-runtime/zerops";
 
 import { HQ_UNFOLLOWED } from "~/zerops/accountOperations";
 import { reviewQueueOrder } from "~/zerops/reviewQueue.logic";
 
-import { workActivity } from "./ActivityLine";
 import type { WorkRow } from "./work.logic";
-import type { ChangeWrite, WorkBarInput } from "./workBar.logic";
+import type { ChangeWrite } from "./workBar.logic";
 
 const minimum = 2;
 
 export type WorkBatchAction = keyof typeof WORK_BATCH_WORDS;
-export type WorkBatchControl = "start" | "stop";
 type WorkBatchWrite = Extract<
   ChangeWrite["write"],
   { readonly kind: "accept-revision" | "merge-reviewed-change" }
 >;
 
+export interface WorkBatchItem {
+  readonly key: string;
+  readonly title: string;
+  readonly write: WorkBatchWrite;
+}
+
+export interface WorkBatchOffer {
+  readonly action: WorkBatchAction;
+  readonly label: string;
+  readonly items: ReadonlyArray<WorkBatchItem>;
+}
+
 /** Queue the reader's offered presses, using the Draft pin for Accept and the version pin for Merge. */
-export function workBatchQueue(action: WorkBatchAction, rows: ReadonlyArray<WorkRow>) {
-  const entries = rows.flatMap(({ batch }) => {
+export function workBatchOffer(
+  action: WorkBatchAction,
+  rows: ReadonlyArray<WorkRow>,
+): WorkBatchOffer | undefined {
+  const entries = rows.flatMap(({ batch, title }) => {
     if (batch === undefined) return [];
     if ((action === "accept") !== (batch.write.kind === "accept-revision")) return [];
     const { write, baseNumber } = batch;
     const { appId: groupId, repo: repository, number } = write.link;
     return [
-      { target: { kind: "change" as const, groupId, repository, number, write }, baseNumber },
+      {
+        target: {
+          kind: "change" as const,
+          groupId,
+          repository,
+          number,
+          key: changeWorkKey(repository, number),
+          title,
+          write,
+        },
+        baseNumber,
+      },
     ];
   });
-  return reviewQueueOrder(entries).map(({ write }) => write);
+  if (entries.length < minimum) return undefined;
+  const items = reviewQueueOrder(entries);
+  return { action, items, label: `${WORK_BATCH_WORDS[action].press} ${items.length}…` };
 }
 
 type BatchOutcome =
@@ -65,7 +91,7 @@ export type WorkBatchState =
 
 export const WORK_BATCH_IDLE: WorkBatchState = { kind: "idle" };
 
-/** The Board owns its queue. Closing it abandons the remaining presses. */
+/** The open batch step owns its queue. Closing it abandons the remaining presses. */
 export function workBatchSequence(publish: (state: WorkBatchState) => void) {
   type State = WorkBatchState | { readonly kind: "closed" };
   let state: State = WORK_BATCH_IDLE;
@@ -110,78 +136,65 @@ export function workBatchSequence(publish: (state: WorkBatchState) => void) {
   };
 }
 
-export function workBatchBar(
-  action: WorkBatchAction,
-  state: WorkBatchState,
-  count: number,
-): (WorkBarInput<WorkBatchControl> & { readonly reason?: string | undefined }) | null {
+export function workBatchBar(action: WorkBatchAction, state: WorkBatchState, count: number) {
   const copy = WORK_BATCH_WORDS[action];
+  const accept = action === "accept";
+  const verb = accept ? "Accept" : "Merge";
   switch (state.kind) {
     case "idle":
-      return count < minimum
-        ? null
-        : {
-            state: "",
-            tone: "quiet",
-            presses: [
-              {
-                id: "start",
-                action: "start",
-                label: `${copy.press} (${count})`,
-              },
-            ],
-          };
-    case "running":
-    case "stopping": {
-      const activity = workActivity({
-        busy: [
-          {
-            kind: action === "accept" ? "preview" : "merging",
-            step: state.position,
-            of: state.total,
-            batch: true,
-          },
-        ],
-        failed: [],
-      });
       return {
-        state: activity?.words ?? "",
-        tone: "busy",
-        activity,
-        blocked: state.kind === "stopping",
-        presses: [{ id: "stop", action: "stop", label: WORK_PRESS_WORDS.stop }],
+        title: `${verb} ${count}`,
+        line: accept
+          ? "Accept checks each work with its own clean build. Try each work first, then merge it when the check passes."
+          : "Merges them one at a time in the order they build on each other. If one clashes with main, the rest still go ahead.",
+        press: { action: "start" as const, label: `${verb} ${count}`, enabled: count >= minimum },
       };
-    }
+    case "running":
+    case "stopping":
+      return {
+        title: `${accept ? "Accepting" : "Merging"} ${state.position} of ${state.total}`,
+        line:
+          state.kind === "stopping"
+            ? "Waiting for the current press to finish."
+            : accept
+              ? "Keep this open until all presses are sent. Closing it stops the rest, and the checks already sent run by themselves."
+              : "Keep this open until all presses are sent. Closing this stops the remaining presses.",
+        press: {
+          action: "stop" as const,
+          label: WORK_PRESS_WORDS.stop,
+          enabled: state.kind === "running",
+        },
+      };
     case "done": {
       const succeeded = state.results.filter(({ outcome }) => outcome.kind === "succeeded").length;
-      const conflicts = state.results.filter(({ outcome }) => outcome.kind === "conflict");
-      const refused = state.results.filter(({ outcome }) => outcome.kind === "refused");
-      const last = state.results.at(-1);
-      const words = [`${succeeded} ${copy.completed}`];
-      const [conflict] = conflicts;
-      if (conflict !== undefined)
-        words.push(
-          conflicts.length === 1
-            ? `#${conflict.link.number} conflicts with main`
-            : `${conflicts.length} conflict with main`,
-        );
-      const [refusal] = refused;
-      if (refusal !== undefined)
-        words.push(
-          refused.length === 1 ? `#${refusal.link.number} refused` : `${refused.length} refused`,
-        );
-      if (last?.outcome.kind === "unsent") words.push(`#${last.link.number} was not sent`);
-      if (last?.outcome.kind === "unconfirmed")
-        words.push(`#${last.link.number} has no confirmed result`);
       return {
-        state: words.join(" · "),
-        reason:
-          state.results
-            .flatMap(({ outcome }) => (outcome.kind === "succeeded" ? [] : [outcome.reason]))
-            .join(" · ") || undefined,
-        tone: words.length > 1 ? "failed" : "quiet",
-        presses: [],
+        title: `${succeeded} ${copy.completed}`,
+        line: accept && succeeded > 0 ? "Their checks run now." : undefined,
+        press: { action: "done" as const, label: "Done", enabled: true },
       };
     }
   }
+}
+
+/** Match receipts to the pinned works, bringing anything that needs attention to the top. */
+export function workBatchRows(items: ReadonlyArray<WorkBatchItem>, state: WorkBatchState) {
+  const results = new Map(
+    (state.kind === "idle" ? [] : state.results).map(({ link, outcome }) => [
+      changeWorkKey(link.repo, link.number),
+      outcome,
+    ]),
+  );
+  const current =
+    state.kind === "running" || state.kind === "stopping"
+      ? changeWorkKey(state.current.repo, state.current.number)
+      : undefined;
+  const rows = items.map((item) => ({
+    item,
+    outcome: results.get(item.key),
+    current: item.key === current,
+  }));
+  if (state.kind !== "done") return rows;
+  const failed = ({ outcome }: (typeof rows)[number]) =>
+    outcome !== undefined && outcome.kind !== "succeeded";
+  return [...rows.filter(failed), ...rows.filter((row) => !failed(row))];
 }
