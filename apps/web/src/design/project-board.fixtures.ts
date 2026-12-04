@@ -174,24 +174,12 @@ const stageEnvironments: ReadonlyArray<HqNavigationEnvironment> = (
 });
 
 const boardScopeId = JSON.stringify([projectFixtureOrg, appId]);
-const releasePositions = {
-  asked: stageChanges.map(({ repo, number }) => `${repo}:${number}`),
-  positions: stageChanges.map(({ repo, number }) => ({
-    repo,
-    number,
-    stage: false,
-    production: [{ projectId: `${appId}-production`, state: "not" as const }],
-  })),
-};
-const taskRecords = {
-  generation: 0,
-  method: "read",
-  via: "hq-stream",
-  kind: "rows",
-} as const;
 const stageCommits: ReadonlyArray<Commit> = [
   {
-    ...taskRecords,
+    generation: 0,
+    method: "read",
+    via: "hq-stream",
+    kind: "rows",
     scope: `hq:${projectFixtureOrg}:app-tasks:${boardScopeId}`,
     rows: [
       {
@@ -199,18 +187,6 @@ const stageCommits: ReadonlyArray<Commit> = [
         id: boardScopeId,
         revision: { kind: "mate-link", sequence: 1 },
         value: [stageTask],
-      },
-    ],
-  },
-  {
-    ...taskRecords,
-    scope: `hq:${projectFixtureOrg}:app-release-positions:${boardScopeId}`,
-    rows: [
-      {
-        family: "hqAppReleasePositions",
-        id: boardScopeId,
-        revision: { kind: "mate-link", sequence: 1 },
-        value: releasePositions,
       },
     ],
   },

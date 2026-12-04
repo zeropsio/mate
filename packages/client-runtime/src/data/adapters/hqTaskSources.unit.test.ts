@@ -1,8 +1,14 @@
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
-import type { ReleasePosition } from "@t3tools/shared/hqRelease";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
+import {
+  hqAppsScope,
+  placementsScope,
+  type HqAppValue,
+  type PlacementValue,
+} from "../families/hqNavigation.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
+import { appTasksSignature } from "./hqTaskBoardRefresh.ts";
 import { makeTaskSourceSettings } from "./hqTaskSources.ts";
 
 type TaskSourceApi = Parameters<typeof makeTaskSourceSettings>[0]["api"];
@@ -45,48 +51,73 @@ const until = (store: AccountStore, holds: () => boolean) =>
     check();
   });
 
-// witness: packages/client-runtime/src/data/adapters/hqTaskBoardRefresh.ts | if (task.state !== "merged") continue; → if (task.state === "queued") continue;
-it("AD101: Where an application's merged tasks stand in production is asked of HQ for exactly the changes its tasks' read says merged, and asked again when another of its tasks merges; breaks: a task under way is asked about, or a task that just merged never learns where its change stands", async () => {
+// witness: packages/client-runtime/src/data/adapters/hqTaskBoardRefresh.ts | return app?.kind === "known" ? app.value.boardRevision : undefined; → return app?.kind === "known" && app.value.boardRevision !== undefined ? JSON.stringify([app.value.boardRevision, app.value.intake?.waiting]) : undefined;
+it("AD127: Navigation refreshes the Board only when HQ advances the application's Board revision", () => {
   const store = makeAccountStore(AtomRegistry.make());
-  let tasks: ReadonlyArray<HqAppTask> = [task("a", "merged", 1), task("b", "working", 2)];
-  const asked: Array<ReadonlyArray<string>> = [];
-  const sources = makeTaskSourceSettings({
-    store,
-    api: hqOf({
-      appTasks: async () => tasks,
-      releasePositions: async (_appId, changes) => {
-        asked.push(changes.map(({ repo, number }) => `${repo}:${String(number)}`));
-        return changes.map(({ repo, number }): ReleasePosition => ({
-          repo,
-          number,
-          stage: false,
-          production: [],
-        }));
-      },
-    }),
-    makeId: () => "v-request",
-  });
-  const positions = () => {
-    const fact = readsOfState(store.state()).fact("hqAppReleasePositions", '["v1","v2"]');
-    return fact.kind === "known" ? fact.value.asked : null;
-  };
-  const releaseTasks = sources.demandApp("hqAppTasks", APP);
-  const releasePositions = sources.demandApp("hqAppReleasePositions", APP);
-  try {
-    await until(store, () => (positions()?.length ?? 0) > 0);
-    // Only the merged task's change: the one at work is not asked about.
-    expect(asked).toEqual([["v4:1"]]);
-    tasks = [task("a", "merged", 1), task("b", "merged", 2)];
-    sources.again("hqAppTasks", APP);
-    await until(store, () => positions()?.length === 2);
-    expect({ asked, held: positions() }).toEqual({
-      asked: [["v4:1"], ["v4:1", "v4:2"]],
-      held: ["v4:1", "v4:2"],
+  const projectId = "mate";
+  const app = {
+    id: APP.appId,
+    changes: [],
+    intake: { repo: "web", label: "work", waiting: 0 },
+  } satisfies HqAppValue;
+  const placement = {
+    projectId,
+    appId: APP.appId,
+    mate: { automated: true, task: null },
+  } satisfies PlacementValue;
+  const publish = (revision: number, app: HqAppValue, placement: PlacementValue) => {
+    const source = { kind: "hq", incarnation: "navigation", revision } as const;
+    store.dispatch({
+      kind: "delivery",
+      via: "hq-stream",
+      scopes: [
+        { scope: hqAppsScope(APP.orgId), generation: 0 },
+        { scope: placementsScope(APP.orgId), generation: 0 },
+      ],
+      reset: revision === 1,
+      rows: [
+        { family: "hqApp", id: APP.appId, revision: source, value: app },
+        { family: "placement", id: projectId, revision: source, value: placement },
+      ],
+      removals: [],
     });
+  };
+  const signature = () => appTasksSignature(store.state(), APP.orgId, APP.appId);
+  const updatedApp = {
+    ...app,
+    boardRevision: 17,
+    intake: { ...app.intake, waiting: 1 },
+    changes: [
+      {
+        repo: "web",
+        number: 7,
+        mateProjectId: projectId,
+        title: "Update checkout",
+        state: "open",
+        hasHead: true,
+        updatedAt: "2026-11-20T12:00:00Z",
+        standing: { draft: { kind: "ready" }, change: null },
+        may: [],
+        asks: false,
+      },
+    ],
+  } satisfies HqAppValue;
+  const active = {
+    ...placement,
+    mate: { ...placement.mate, task: { id: "a", title: "Update checkout", url: null } },
+  } satisfies PlacementValue;
+  try {
+    publish(1, app, placement);
+    expect(signature()).toBeUndefined();
+    publish(2, { ...app, boardRevision: 17 }, placement);
+    const before = signature();
+    expect(before).toBeDefined();
+    publish(3, updatedApp, active);
+    expect(signature()).toBe(before);
+    publish(4, { ...updatedApp, boardRevision: 18 }, active);
+    expect(signature()).not.toBe(before);
   } finally {
-    releasePositions();
-    releaseTasks();
-    sources.close();
+    store.close();
   }
 });
 

@@ -52,14 +52,7 @@ import type { ScopeKey } from "../model.ts";
 import { readsOfState, type AccountStore } from "../store.ts";
 import { streamOf } from "../reducer.ts";
 import { commitOwn, makeSettingsReads, type SettingRead } from "./hqSettingsReads.ts";
-import {
-  appTasksSignature,
-  changeKey,
-  mergedChanges,
-  namedTasksAsk,
-  orgTasksSignature,
-  releasePositionsSignature,
-} from "./hqTaskBoardRefresh.ts";
+import { appTasksSignature, namedTasksAsk, orgTasksSignature } from "./hqTaskBoardRefresh.ts";
 
 type TaskSourceApi = TaskSourceWrites &
   Pick<
@@ -73,7 +66,6 @@ type TaskSourceApi = TaskSourceWrites &
     | "webhooks"
     | "schedules"
     | "appTasks"
-    | "releasePositions"
     | "github"
     | "snoozes"
   >;
@@ -172,14 +164,6 @@ export function makeTaskSourceSettings(options: {
             tasks: tasks.filter((task) => asked.includes(task.id)),
           }));
         }
-        case "hqAppReleasePositions": {
-          // Read the merged changes named by the application's detail and its completed tasks.
-          const asked = "appId" in key ? mergedChanges(store.state(), key.orgId, appId) : [];
-          if (asked.length === 0) return Promise.resolve({ asked: [], positions: [] });
-          return api
-            .releasePositions(appId, asked)
-            .then((positions) => ({ asked: asked.map(changeKey), positions }));
-        }
       }
     };
     return {
@@ -197,7 +181,10 @@ export function makeTaskSourceSettings(options: {
     { count: number; readonly check: () => void; readonly stop: () => void }
   >();
   /** While `spec` is demanded, reads it again each time `signature` moves (`hqTaskBoardRefresh`). */
-  const follow = (spec: SettingRead<TaskSourceSetting>, signature: () => string) => {
+  const follow = (
+    spec: SettingRead<TaskSourceSetting>,
+    signature: () => string | number | undefined,
+  ) => {
     const id = `${spec.family}:${spec.id}`;
     const held = following.get(id);
     if (held !== undefined) held.count++;
@@ -261,11 +248,9 @@ export function makeTaskSourceSettings(options: {
         ? () => appTasksSignature(store.state(), key.orgId, key.appId)
         : spec.family === "hqAppNamedTasks" && "appId" in key
           ? () => namedTasksSignature(key)
-          : spec.family === "hqAppReleasePositions" && "appId" in key
-            ? () => releasePositionsSignature(store.state(), key.orgId, key.appId)
-            : spec.family === "hqTaskLimits"
-              ? () => orgTasksSignature(store.state(), key.orgId)
-              : null;
+          : spec.family === "hqTaskLimits"
+            ? () => orgTasksSignature(store.state(), key.orgId)
+            : null;
     if (signature === null) return release;
     const unfollow = follow(spec, signature);
     return () => {

@@ -265,7 +265,6 @@ next: ZV514
 - ZV357 — Each delivered comment introduces one shared notice key across replays; breaks: a second comment is swallowed or every replay repeats the first.
 - ZV358 — Mate entry offers operators reading live work and writing, watchers reading and live work, and no offers when entry is refused or unknown
 - ZV360 — A failed change handover explains its failure class and offers a fix draft to its Mate; breaks: the handover notice shows agent diagnostics or offers no fix
-- ZV364 — Where merged changes stand is asked of HQ at most fifty changes a read, and the answers come back as one list; breaks: a Board with many merged tasks is refused for asking too many at once
 - ZV365 — A task's note joins a change's standing words and never replaces them; breaks: a change ready to merge reads only where its task came from
 - ZV366 — HQ's merger sees Checked and Review while another reader sees who can merge and gets View
 - ZV367 — A working Draft offers View without asking for review

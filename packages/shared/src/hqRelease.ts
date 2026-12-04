@@ -142,30 +142,6 @@ export type Release = typeof Release.Type;
 export const ReleaseListResponse = Schema.Struct({ releases: Schema.Array(Release) });
 export type ReleaseListResponse = typeof ReleaseListResponse.Type;
 
-/** How many changes one positions read may ask (`GET …/releases/positions`); more go as several reads. */
-export const RELEASE_POSITIONS_PER_READ = 50;
-
-/**
- * Where a merged change stands in each production HQ attaches to its application (S18a): `live`
- * where the newest live release that names it carries it, `not` where that release removed it or
- * no live release names it and each one's history is known, `unknown` where a live release with
- * no recorded history comes first. No production: an empty list.
- */
-export const ReleasePosition = Schema.Struct({
-  repo: Schema.String,
-  number: Schema.Int,
-  stage: Schema.Boolean,
-  production: Schema.Array(
-    Schema.Struct({
-      projectId: Schema.String,
-      state: Schema.Literals(["live", "not", "unknown"]),
-    }),
-  ),
-});
-export type ReleasePosition = typeof ReleasePosition.Type;
-/** The merged changes asked for; an unknown or unmerged one is left out. */
-export const ReleasePositionsResponse = Schema.Struct({ positions: Schema.Array(ReleasePosition) });
-
 /**
  * Where HQ's deploy of an application's newest release — by version, approved — stands in one
  * production environment, as its structure streams it beside the environment: derived from the

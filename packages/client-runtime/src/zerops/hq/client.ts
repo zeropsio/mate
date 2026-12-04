@@ -75,12 +75,9 @@ import { GitCredential, GitCredentialList, type GitCredentialRecord } from "@t3t
 import { RecipeTierResponse } from "@t3tools/shared/hqRecipe";
 import { type HqDeployAnswer, WithDeploys } from "@t3tools/shared/hqDeploys";
 import {
-  RELEASE_POSITIONS_PER_READ,
   Release,
   ReleaseListResponse,
-  ReleasePositionsResponse,
   ReleaseServicePlan,
-  type ReleasePosition,
   type CreateReleaseRequest,
   type ProductionShape,
   type RollbackRequest,
@@ -1047,14 +1044,6 @@ export interface HqApi {
   readonly deleteWebhook: (appId: string, webhookId: string) => Promise<void>;
   /** An application's schedules (`GET /api/apps/:appId/schedules`). */
   readonly schedules: (appId: string) => Promise<ReadonlyArray<HqScheduleView>>;
-  /**
-   * Where each merged change stands in the application's productions (`GET
-   * /api/apps/:appId/releases/positions`), asked `RELEASE_POSITIONS_PER_READ` at a time.
-   */
-  readonly releasePositions: (
-    appId: string,
-    changes: ReadonlyArray<{ readonly repo: string; readonly number: number }>,
-  ) => Promise<ReadonlyArray<ReleasePosition>>;
   readonly makeSchedule: (appId: string, request: HqScheduleRequest) => Promise<HqScheduleView>;
   readonly deleteSchedule: (appId: string, scheduleId: string) => Promise<void>;
   /**
@@ -1627,7 +1616,6 @@ const readGitCredential = decoded(GitCredential, "a Git password");
 const readGitCredentialList = decoded(GitCredentialList, "Git passwords");
 const readRecipeTier = decoded(RecipeTierResponse, "a recipe's tier");
 const readReleases = decoded(ReleaseListResponse, "an application's releases");
-const readReleasePositions = decoded(ReleasePositionsResponse, "where merged changes stand");
 const readRelease = decodedAsked(Release, "a release");
 const readDeploys = decoded(WithDeploys, "deploys");
 
@@ -2689,22 +2677,6 @@ export function makeHqApi(input: {
     schedules: async (appId) =>
       (await readSchedules(await authorized(`/api/apps/${encodeURIComponent(appId)}/schedules`)))
         .schedules,
-    releasePositions: async (appId, changes) => {
-      const reads: Array<Promise<ReadonlyArray<ReleasePosition>>> = [];
-      for (let at = 0; at < changes.length; at += RELEASE_POSITIONS_PER_READ) {
-        const asked = new URLSearchParams(
-          changes
-            .slice(at, at + RELEASE_POSITIONS_PER_READ)
-            .map(({ repo, number }): [string, string] => ["change", `${repo}:${String(number)}`]),
-        );
-        reads.push(
-          authorized(`${releasesPath(appId)}/positions?${asked.toString()}`)
-            .then(readReleasePositions)
-            .then(({ positions }) => positions),
-        );
-      }
-      return (await Promise.all(reads)).flat();
-    },
     makeSchedule: async (appId, request) =>
       readSchedule(
         await authorized(

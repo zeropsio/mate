@@ -708,7 +708,7 @@ export const HqNavigationApp = Schema.Struct({
   /**
    * The application's Board revision: a number HQ raises on every write to one of its tasks (a
    * put, a take, a release, a done, a stop, a hand-out, an end), so the Board and a conversation's
-   * task rows read again when it moves, never on a timer. Absent from an HQ without the Board.
+   * task rows read again when it moves, never on a timer. Absent before the first task move.
    */
   boardRevision: Schema.optionalKey(Schema.Int),
   asks: Schema.optionalKey(Schema.Record(Schema.String, HqWorkAsk)),

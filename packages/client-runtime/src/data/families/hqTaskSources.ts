@@ -20,7 +20,6 @@ import type {
   HqWebhookView,
 } from "@t3tools/shared/hqIntake";
 import type { HqGithubView } from "@t3tools/shared/hqGithub";
-import type { ReleasePosition } from "@t3tools/shared/hqRelease";
 import type { LinkKey, ScopeKey } from "../model.ts";
 import type { FamilySpec } from "./spec.ts";
 
@@ -47,8 +46,7 @@ declare module "../model.ts" {
     readonly hqAppSchedules: ReadonlyArray<HqScheduleView>;
     /**
      * Its tasks: queued, at work, and the latest that ended. Read again while shown as HQ's
-     * navigation says its automated Mates' tasks moved (`hqTaskBoardRefresh`): HQ streams no
-     * board of its own.
+     * navigation publishes a new Board revision.
      */
     readonly hqAppTasks: ReadonlyArray<HqAppTask>;
     /**
@@ -59,15 +57,6 @@ declare module "../model.ts" {
     readonly hqAppNamedTasks: {
       readonly asked: ReadonlyArray<string>;
       readonly tasks: ReadonlyArray<HqAppTask>;
-    };
-    /**
-     * Where its merged changes stand in its productions (`ReleasePosition`), as HQ
-     * answered for the changes asked (`asked`, each `repo:number`): read beside its Board, and
-     * again as they merge or a production's newest release moves (`releasePositionsSignature`).
-     */
-    readonly hqAppReleasePositions: {
-      readonly asked: ReadonlyArray<string>;
-      readonly positions: ReadonlyArray<ReleasePosition>;
     };
     /**
      * The latest write of this account's to one of them (to one task — a take, release, done,
@@ -107,7 +96,6 @@ export const APP_SETTINGS = [
   "hqAppSchedules",
   "hqAppTasks",
   "hqAppNamedTasks",
-  "hqAppReleasePositions",
 ] as const;
 export type OrgSetting = (typeof ORG_SETTINGS)[number];
 export type AppSetting = (typeof APP_SETTINGS)[number];
@@ -130,7 +118,6 @@ const SUFFIX: Readonly<Record<TaskSourceSetting, string>> = {
   hqAppSchedules: "app-schedules",
   hqAppTasks: "app-tasks",
   hqAppNamedTasks: "app-named-tasks",
-  hqAppReleasePositions: "app-release-positions",
 };
 
 export const settingId = (key: OrgSettingKey | AppSettingKey): string =>
@@ -198,9 +185,5 @@ export const hqAppWebhooksFamily = detail("hqAppWebhooks", SUFFIX.hqAppWebhooks)
 export const hqAppSchedulesFamily = detail("hqAppSchedules", SUFFIX.hqAppSchedules);
 export const hqAppTasksFamily = detail("hqAppTasks", SUFFIX.hqAppTasks);
 export const hqAppNamedTasksFamily = detail("hqAppNamedTasks", SUFFIX.hqAppNamedTasks);
-export const hqAppReleasePositionsFamily = detail(
-  "hqAppReleasePositions",
-  SUFFIX.hqAppReleasePositions,
-);
 export const hqTaskSourceRequestFamily = detail("hqTaskSourceRequest", "task-source-request");
 export const hqWebhookRevealFamily = detail("hqWebhookReveal", "webhook-reveal");
