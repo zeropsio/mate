@@ -135,42 +135,6 @@
     "class": "justified"
   },
   {
-    "path": "apps/web/src/components/settings/ProviderSettingsPanel.tsx",
-    "kind": "LogicalExpression",
-    "fingerprint": "readProviders ?? EMPTY_SERVER_PROVIDERS",
-    "owner": "maintainers",
-    "reason": "Provider defaults decorate the retained configuration view; pending and failure status are presented separately.",
-    "expires": "never",
-    "class": "justified"
-  },
-  {
-    "path": "apps/web/src/components/settings/ProviderSettingsPanel.tsx",
-    "kind": "LogicalExpression",
-    "fingerprint": "settings.favorites ?? []",
-    "owner": "maintainers",
-    "reason": "Optional provider settings retain the owning settings status; default collections supply configuration choices.",
-    "expires": "never",
-    "class": "justified"
-  },
-  {
-    "path": "apps/web/src/components/settings/ProviderSettingsPanel.tsx",
-    "kind": "LogicalExpression",
-    "fingerprint": "settings.favorites ?? []",
-    "owner": "maintainers",
-    "reason": "Optional provider settings retain the owning settings status; default collections supply configuration choices.",
-    "expires": "never",
-    "class": "justified"
-  },
-  {
-    "path": "apps/web/src/components/settings/ProviderSettingsPanel.tsx",
-    "kind": "LogicalExpression",
-    "fingerprint": "settings.providerInstances ?? {}",
-    "owner": "maintainers",
-    "reason": "Optional provider settings retain the owning settings status; default collections supply configuration choices.",
-    "expires": "never",
-    "class": "justified"
-  },
-  {
     "path": "apps/web/src/state/queries.ts",
     "kind": "LogicalExpression",
     "fingerprint": "result.data?.entries ?? []",

@@ -146,9 +146,9 @@ export function useZeropsMate(environmentId: EnvironmentId): ZeropsMateAt {
  * The Mate a page draws in `environmentId` now: undefined until the directory names one there,
  * so a page holds its place and never wears a guessed face.
  */
-export function useKnownMate(environmentId: EnvironmentId): ZeropsMateIdentity | undefined {
-  const at = useZeropsMate(environmentId);
-  return at.kind === "mate" ? at.mate : undefined;
+export function useKnownMate(environmentId: EnvironmentId | null): ZeropsMateIdentity | undefined {
+  const mates = useZeropsMateDirectory();
+  return environmentId === null ? undefined : (mates.get(environmentId) ?? undefined);
 }
 
 /**

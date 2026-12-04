@@ -161,6 +161,7 @@ import {
   useMatesLinkedInHq,
 } from "~/zerops/useMenuMateReadings";
 import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
+import type { AgentSettingsTarget } from "../settings/agentSettingsLocation";
 import { MateOperationalSettings } from "./project/MateOperationalSettings";
 import { environmentSetupStep, ZeropsEnvironmentCreation } from "./ZeropsEnvironmentCreation";
 import { Failure } from "../ui/failure";
@@ -2166,12 +2167,18 @@ export function ZeropsProjectsContent({
         });
   };
 
-  const renderMateSettings = (candidate: ZeropsCandidatePresentation) => {
+  const renderMateSettings = (
+    candidate: ZeropsCandidatePresentation,
+    groupId: string,
+    agentSettings: AgentSettingsTarget | undefined,
+  ) => {
     const vault = workspaceVault(candidate);
     const openVault = placeVault.open;
     return (
       <MateOperationalSettings
+        agentSettings={agentSettings}
         candidate={candidate}
+        settingsGroupId={groupId}
         header={(actions) =>
           renderMate(candidate, { layout: "page-card", parts: [], settings: { actions } })
         }

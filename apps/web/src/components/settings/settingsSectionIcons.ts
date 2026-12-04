@@ -1,6 +1,5 @@
 import type { ComponentType } from "react";
 import {
-  BotIcon,
   Building2Icon,
   DramaIcon,
   HistoryIcon,
@@ -23,7 +22,6 @@ export const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/general": Settings2Icon,
   "/settings/appearance": PaletteIcon,
   "/settings/keybindings": KeyboardIcon,
-  "/settings/providers": BotIcon,
   "/settings/hq": Building2Icon,
   "/settings/automation": WorkflowIcon,
   "/settings/team": UsersIcon,

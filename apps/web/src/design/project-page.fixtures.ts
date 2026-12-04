@@ -1,4 +1,13 @@
-import { EnvironmentId, HqEnvironmentId, ProjectId, ZeropsUserId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  HqEnvironmentId,
+  ProjectId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  ZeropsUserId,
+  type ServerConfig,
+  type ServerProvider,
+} from "@t3tools/contracts";
 import type { Deployment } from "@t3tools/client-runtime/zerops/flow";
 import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
 import {
@@ -11,9 +20,16 @@ import {
   newWorkStartLiteral,
 } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
 import type { HqNavigationEnvironment, HqNavigationJob } from "@t3tools/shared/hqStream";
+import type { AgentSettingsTarget } from "~/components/settings/agentSettingsLocation";
 import type { ProjectSettingsSection } from "~/components/zerops/project/projectSettings.logic";
 
-import { fixtureMateAgentAuth, type EvidenceFixture, type FlowEvidence } from "./mount";
+import {
+  fixtureMateAgentAuth,
+  fixtureMateAgentSettings,
+  fixtureRelayEnvironment,
+  type EvidenceFixture,
+  type FlowEvidence,
+} from "./mount";
 import type states from "./project-page.states";
 import { NOW } from "./time.fixtures";
 
@@ -22,6 +38,8 @@ export interface ProjectPageProps {
   readonly section?: ProjectSettingsSection;
   readonly place?: string;
   readonly mate?: string;
+  readonly agentSettings?: AgentSettingsTarget;
+  readonly standaloneAgentEnvironment?: EnvironmentId;
 }
 
 type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
@@ -277,11 +295,21 @@ function fixture(
 function openSettings(
   fixture: EvidenceFixture<ProjectPageProps>,
   section?: ProjectSettingsSection,
-  target: Pick<ProjectPageProps, "place" | "mate"> = {},
+  target: Pick<ProjectPageProps, "place" | "mate" | "agentSettings"> = {},
 ): EvidenceFixture<ProjectPageProps> {
   const { groupId } = fixture.props;
+  const { agentSettings, ...item } = target;
   const search =
-    section === undefined ? "" : `?${new URLSearchParams({ setup: section, ...target })}`;
+    section === undefined
+      ? ""
+      : `?${new URLSearchParams({
+          setup: section,
+          ...item,
+          ...(agentSettings === undefined ? {} : { agents: agentSettings.agents }),
+          ...(agentSettings?.instanceId === undefined
+            ? {}
+            : { instanceId: agentSettings.instanceId }),
+        })}`;
   return {
     ...fixture,
     props: { groupId, ...(section === undefined ? {} : { section }), ...target },
@@ -943,39 +971,113 @@ const stageMerge = {
 
 const waitingForDns = teaPlaces(true);
 
+const wrenEnvironment = EnvironmentId.make("env-tea-wren");
+const claudeInstance = ProviderInstanceId.make("claudeAgent");
+export const wrenClaudeProvider: ServerProvider = {
+  instanceId: claudeInstance,
+  driver: ProviderDriverKind.make("claudeAgent"),
+  enabled: true,
+  installed: true,
+  version: "2.1.1",
+  auth: { status: "authenticated" },
+  status: "ready",
+  checkedAt: createdAt,
+  models: [],
+  slashCommands: [],
+  skills: [],
+};
+const wrenConfig: Omit<ServerConfig, "settings"> = {
+  environment: {
+    environmentId: wrenEnvironment,
+    label: "Wren",
+    platform: { os: "linux", arch: "x64" },
+    serverVersion: "0.16.0",
+    capabilities: { repositoryIdentity: false, agentSignOut: true, mateLogins: true },
+  },
+  auth: {
+    policy: "remote-reachable",
+    bootstrapMethods: ["ticket"],
+    sessionMethods: [],
+    sessionCookieName: "mate_session",
+  },
+  cwd: "/workspace",
+  keybindingsConfigPath: "/workspace/keybindings.json",
+  keybindings: [],
+  issues: [],
+  providers: [wrenClaudeProvider],
+  availableEditors: [],
+  observability: {
+    logsDirectoryPath: "/workspace/logs",
+    localTracingEnabled: false,
+    otlpTracesEnabled: false,
+    otlpMetricsEnabled: false,
+    otlpLogsEnabled: false,
+  },
+};
+const wrenAuth = fixtureMateAgentAuth(wrenEnvironment, {
+  available: true,
+  agents: [
+    {
+      agentId: "claude-code",
+      credPresent: true,
+      flagOAuth: true,
+      flagToken: false,
+      state: "authorized",
+      providerAuth: "unknown",
+      authorizedBy: { subject: ZeropsUserId.make("studio-viewer") },
+    },
+    ...(["codex", "antigravity", "grok", "cursor"] as const).map((agentId) => ({
+      agentId,
+      credPresent: false,
+      flagOAuth: false,
+      flagToken: false,
+      state: "not-authorized" as const,
+      providerAuth: "unknown" as const,
+    })),
+  ],
+});
+const wrenPage = mateLinesPage([wrenAuth, ...fixtureMateAgentSettings(wrenConfig)]);
+const wrenSettings: EvidenceFixture<ProjectPageProps> = {
+  ...wrenPage,
+  evidence: {
+    ...wrenPage.evidence,
+    atomSeeds: {
+      ...wrenPage.evidence.atomSeeds,
+      connectedEnvironments: [fixtureRelayEnvironment(wrenEnvironment, "Wren")],
+    },
+  },
+};
+
 export const projectPageFixtures = {
   default: teaVaults(false),
   "vault-arrival": teaVaults(true),
   "places-dns": waitingForDns,
   "place-detail": openSettings(waitingForDns, "places", { place: "tea-production" }),
-  "mate-detail": openSettings(
-    mateLinesPage([
-      fixtureMateAgentAuth(EnvironmentId.make("env-tea-wren"), {
-        available: true,
-        agents: [
-          {
-            agentId: "claude-code",
-            credPresent: true,
-            flagOAuth: true,
-            flagToken: false,
-            state: "authorized",
-            providerAuth: "unknown",
-            authorizedBy: { subject: ZeropsUserId.make("studio-viewer") },
-          },
-          ...(["codex", "antigravity", "grok", "cursor"] as const).map((agentId) => ({
-            agentId,
-            credPresent: false,
-            flagOAuth: false,
-            flagToken: false,
-            state: "not-authorized" as const,
-            providerAuth: "unknown" as const,
-          })),
-        ],
-      }),
-    ]),
-    "mates",
-    { mate: "tea-wren" },
-  ),
+  "mate-detail": openSettings(wrenSettings, "mates", { mate: "tea-wren" }),
+  "mate-agent": openSettings(wrenSettings, "mates", {
+    mate: "tea-wren",
+    agentSettings: { agents: "providers", instanceId: claudeInstance },
+  }),
+  "mate-providers": openSettings(wrenSettings, "mates", {
+    mate: "tea-wren",
+    agentSettings: { agents: "providers" },
+  }),
+  "mate-usage-sources": openSettings(wrenSettings, "mates", {
+    mate: "tea-wren",
+    agentSettings: { agents: "usage" },
+  }),
+  "mate-agent-connecting": openSettings(mateLinesPage([wrenAuth]), "mates", {
+    mate: "tea-wren",
+    agentSettings: { agents: "providers", instanceId: claudeInstance },
+  }),
+  "environment-agents": {
+    ...wrenSettings,
+    props: { groupId: "tea", standaloneAgentEnvironment: wrenEnvironment },
+    route: {
+      path: "/environments/$environmentId/agents",
+      entry: `/environments/${wrenEnvironment}/agents`,
+    },
+  },
   "mate-detail-held": openSettings(heldMatePage, "mates", { mate: heldMate.projectId }),
   "mates-add-closed": openSettings(heldMatePage, "mates"),
   automation: openSettings(teaPage, "automation"),

@@ -8,6 +8,11 @@ import { List } from "~/components/ui/list";
 import { SectionHeader } from "~/components/ui/section";
 import { useNarrowSettings } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
+import {
+  agentSettingsInstanceLabel,
+  mateSettingsLocation,
+  type AgentSettingsTarget,
+} from "../../settings/agentSettingsLocation";
 import { PageTrail, usePageTrail, type Crumb } from "../system";
 import {
   DEFAULT_PROJECT_SETTINGS_SECTION,
@@ -25,6 +30,7 @@ export function ProjectSettingsFrame({
   entryNotice,
   mates,
   selectedMate,
+  agentSettings,
   summary,
   children,
 }: {
@@ -36,6 +42,7 @@ export function ProjectSettingsFrame({
   readonly entryNotice?: ReactNode;
   readonly mates?: ReadonlyArray<{ readonly projectId: string; readonly name: string }> | undefined;
   readonly selectedMate?: string | undefined;
+  readonly agentSettings?: AgentSettingsTarget | undefined;
   readonly summary?: Parameters<typeof projectSettingsSections>[1];
   readonly children: (section: ProjectSettingsSection) => ReactNode;
 }) {
@@ -52,6 +59,30 @@ export function ProjectSettingsFrame({
       search,
       to: "/group/$groupId/flow",
     }) as const;
+  const agentDetailLabel =
+    agentSettings?.agents === "usage"
+      ? "Usage sources"
+      : agentSettingsInstanceLabel(agentSettings?.instanceId);
+  const mateTrail: ReadonlyArray<Crumb> =
+    agentSettings === undefined || selectedMate === undefined || item === undefined
+      ? []
+      : [
+          {
+            label: item,
+            onClick: () => void navigate(mateSettingsLocation(groupId, selectedMate)),
+          },
+          {
+            label: "Agents",
+            onClick:
+              agentDetailLabel === undefined
+                ? undefined
+                : () =>
+                    void navigate(
+                      mateSettingsLocation(groupId, selectedMate, { agents: "providers" }),
+                    ),
+          },
+          ...(agentDetailLabel === undefined ? [] : [{ label: agentDetailLabel }]),
+        ];
   const trail: ReadonlyArray<Crumb> =
     section === undefined || active === undefined
       ? projectTrail
@@ -72,7 +103,7 @@ export function ProjectSettingsFrame({
                     void navigate(sectionLocation({ setup: active.id }));
                   },
           },
-          ...(item === undefined ? [] : [{ label: item }]),
+          ...(mateTrail.length > 0 ? mateTrail : item === undefined ? [] : [{ label: item }]),
         ];
   return (
     <SettingsFrame
@@ -147,8 +178,12 @@ export function ProjectSettingsFrame({
                             className="w-full min-w-0 justify-start gap-1.5 text-start font-normal"
                             render={
                               <Link
-                                {...sectionLocation({ setup: "mates", mate: projectId })}
-                                aria-current={projectId === selectedMate ? "page" : undefined}
+                                {...mateSettingsLocation(groupId, projectId)}
+                                aria-current={
+                                  projectId === selectedMate && agentSettings === undefined
+                                    ? "page"
+                                    : undefined
+                                }
                                 title={name}
                               />
                             }

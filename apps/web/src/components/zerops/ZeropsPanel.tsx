@@ -14,7 +14,7 @@ import { useRightPanelStore } from "../../rightPanelStore";
  *
  * The card and its sign-in controls are shared with the Mate's Settings.
  */
-import type { ScopedThreadRef, ZeropsAgentId } from "@t3tools/contracts";
+import type { ProviderInstanceId, ScopedThreadRef, ZeropsAgentId } from "@t3tools/contracts";
 
 import { Button } from "~/components/ui/button";
 import { ScrollArea } from "~/components/ui/scroll-area";
@@ -38,6 +38,7 @@ export function ZeropsPanel({
   visible = true,
   agentSignInDemanded = false,
   conversationAgentId,
+  onManageAgent,
   runningToolLabel,
 }: {
   readonly threadRef: ScopedThreadRef | null;
@@ -46,6 +47,7 @@ export function ZeropsPanel({
   readonly agentSignInDemanded?: boolean | undefined;
   /** The agent the conversation runs on, where it is one the card signs in. */
   readonly conversationAgentId?: ZeropsAgentId | undefined;
+  readonly onManageAgent: (instanceId: ProviderInstanceId) => void;
   /** The caller's own reading of `ZeropsThreadModel.running` (`ChatView`) — the map never derives this itself. */
   readonly runningToolLabel?: string | undefined;
 }) {
@@ -79,6 +81,7 @@ export function ZeropsPanel({
     density: hasCurrentControlPlane ? "compact" : "card",
     signInDemanded: agentSignInDemanded,
     conversationAgentId,
+    onManage: onManageAgent,
   });
   const body =
     view === undefined ? (

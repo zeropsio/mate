@@ -57,11 +57,14 @@ import {
 } from "./ZeropsGroupDetail";
 import { ZeropsProjectsContent } from "./ZeropsProjectsPage";
 
+import type { AgentSettingsTarget } from "../settings/agentSettingsLocation";
+
 interface SettingsTarget {
   readonly section?: ProjectSettingsSection | undefined;
   readonly place?: string | undefined;
   readonly mate?: string | undefined;
   readonly person?: string | undefined;
+  readonly agentSettings?: AgentSettingsTarget | undefined;
 }
 
 /** Project configuration, with the same account reads and writes as the overview's cards. */
@@ -71,6 +74,7 @@ export function ZeropsGroupDetailPage({
   place,
   mate,
   person,
+  agentSettings,
   mirror,
 }: SettingsTarget & {
   readonly groupId: string;
@@ -83,6 +87,7 @@ export function ZeropsGroupDetailPage({
       groupId,
       render: ({ entry, props, addMateWhy }) => (
         <ProjectSettings
+          agentSettings={agentSettings}
           addMateWhy={addMateWhy}
           entry={entry}
           groupId={groupId}
@@ -98,7 +103,7 @@ export function ZeropsGroupDetailPage({
         <UnreadSettings groupId={groupId} person={person} section={section} undrawn={undrawn} />
       ),
     }),
-    [addMate, groupId, mate, person, place, section],
+    [addMate, agentSettings, groupId, mate, person, place, section],
   );
   return (
     <ZeropsHostedFrame bar={false} width="page">
@@ -129,6 +134,7 @@ function ProjectSettings<T>({
   mate,
   person,
   place,
+  agentSettings,
 }: {
   readonly groupId: string;
   readonly entry: ProjectsFlowGroup<T>;
@@ -139,6 +145,7 @@ function ProjectSettings<T>({
   readonly mate: string | undefined;
   readonly person: string | undefined;
   readonly place: string | undefined;
+  readonly agentSettings: AgentSettingsTarget | undefined;
 }) {
   const recipeFailure = useHqAppFailure(groupId);
   const addMateDoor = useAddMateDoor();
@@ -178,6 +185,7 @@ function ProjectSettings<T>({
   const repos = flow?.repos;
   return (
     <ProjectPageBody
+      agentSettings={agentSettings}
       addMateHidden={addMateDoor(groupId).kind === "none"}
       addMateWhy={addMateWhy}
       attention={settings.attention}

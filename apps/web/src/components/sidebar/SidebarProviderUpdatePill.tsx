@@ -5,6 +5,8 @@ import { CircleCheckIcon, DownloadIcon, TriangleAlertIcon, XIcon } from "lucide-
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 
 import { primaryEnvironmentIsZeropsAtom, primaryServerProvidersAtom } from "../../state/server";
+import { usePrimaryEnvironmentId } from "../../state/environments";
+import { useAgentSettingsLocation } from "../settings/agentSettingsLocation";
 import {
   getProviderUpdateSidebarPillView,
   type ProviderUpdateSidebarPillView,
@@ -44,6 +46,7 @@ const EMPTY_PROVIDERS: ReadonlyArray<ServerProvider> = [];
 
 export function SidebarProviderUpdatePill() {
   const navigate = useNavigate();
+  const agentSettingsLocation = useAgentSettingsLocation(usePrimaryEnvironmentId());
   const allProviders = useAtomValue(primaryServerProvidersAtom);
   // zcp updates the agent CLIs on a Zerops container; nothing to pill about.
   const primaryIsZerops = useAtomValue(primaryEnvironmentIsZeropsAtom);
@@ -69,8 +72,9 @@ export function SidebarProviderUpdatePill() {
   }, [effectiveVisibleAfterIso, visibleAfterIso]);
 
   const openProviderSettings = useCallback(() => {
-    void navigate({ to: "/settings/providers" });
-  }, [navigate]);
+    const location = agentSettingsLocation({ agents: "providers" });
+    if (location !== null) void navigate(location);
+  }, [agentSettingsLocation, navigate]);
   const displayedView = renderedView ?? view;
   const dismissAfterVisibleMs = displayedView?.dismissAfterVisibleMs;
   const viewKey = displayedView?.key ?? null;

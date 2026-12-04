@@ -22,7 +22,6 @@ import { Route as ChatIndexRouteImport } from './routes/_chat.index'
 import { Route as ZeropsNewRouteImport } from './routes/zerops_.new'
 import { Route as ViewGroupIdRouteImport } from './routes/view.$groupId'
 import { Route as SettingsTeamRouteImport } from './routes/settings.team'
-import { Route as SettingsProvidersRouteImport } from './routes/settings.providers'
 import { Route as SettingsPersonasRouteImport } from './routes/settings.personas'
 import { Route as SettingsKeybindingsRouteImport } from './routes/settings.keybindings'
 import { Route as SettingsHqRouteImport } from './routes/settings.hq'
@@ -46,6 +45,7 @@ import { Route as ChatMateNewBirthIdRouteImport } from './routes/_chat.mate.new.
 import { Route as ChatGroupGroupIdFlowRouteImport } from './routes/_chat.group.$groupId.flow'
 import { Route as ChatGroupGroupIdBoardRouteImport } from './routes/_chat.group.$groupId.board'
 import { Route as ChatGroupGroupIdProjectIdRouteImport } from './routes/_chat.group.$groupId.$projectId'
+import { Route as ChatEnvironmentsEnvironmentIdAgentsRouteImport } from './routes/_chat.environments.$environmentId.agents'
 import { Route as ChatChangeGroupIdRepositoryNumberRouteImport } from './routes/_chat.change.$groupId.$repository.$number'
 
 const ZeropsRoute = ZeropsRouteImport.update({
@@ -110,11 +110,6 @@ const ViewGroupIdRoute = ViewGroupIdRouteImport.update({
 const SettingsTeamRoute = SettingsTeamRouteImport.update({
   id: '/team',
   path: '/team',
-  getParentRoute: () => SettingsRoute,
-} as any)
-const SettingsProvidersRoute = SettingsProvidersRouteImport.update({
-  id: '/providers',
-  path: '/providers',
   getParentRoute: () => SettingsRoute,
 } as any)
 const SettingsPersonasRoute = SettingsPersonasRouteImport.update({
@@ -237,6 +232,12 @@ const ChatGroupGroupIdProjectIdRoute =
     path: '/group/$groupId/$projectId',
     getParentRoute: () => ChatRoute,
   } as any)
+const ChatEnvironmentsEnvironmentIdAgentsRoute =
+  ChatEnvironmentsEnvironmentIdAgentsRouteImport.update({
+    id: '/environments/$environmentId/agents',
+    path: '/environments/$environmentId/agents',
+    getParentRoute: () => ChatRoute,
+  } as any)
 const ChatChangeGroupIdRepositoryNumberRoute =
   ChatChangeGroupIdRepositoryNumberRouteImport.update({
     id: '/change/$groupId/$repository/$number',
@@ -265,7 +266,6 @@ export interface FileRoutesByFullPath {
   '/settings/hq': typeof SettingsHqRoute
   '/settings/keybindings': typeof SettingsKeybindingsRoute
   '/settings/personas': typeof SettingsPersonasRoute
-  '/settings/providers': typeof SettingsProvidersRoute
   '/settings/team': typeof SettingsTeamRoute
   '/view/$groupId': typeof ViewGroupIdRoute
   '/zerops/new': typeof ZeropsNewRoute
@@ -276,6 +276,7 @@ export interface FileRoutesByFullPath {
   '/settings/team/$clientUserId': typeof SettingsTeamClientUserIdRoute
   '/settings/team/invite': typeof SettingsTeamInviteRoute
   '/group/': typeof ChatGroupIndexRoute
+  '/environments/$environmentId/agents': typeof ChatEnvironmentsEnvironmentIdAgentsRoute
   '/group/$groupId/$projectId': typeof ChatGroupGroupIdProjectIdRoute
   '/group/$groupId/board': typeof ChatGroupGroupIdBoardRoute
   '/group/$groupId/flow': typeof ChatGroupGroupIdFlowRoute
@@ -303,7 +304,6 @@ export interface FileRoutesByTo {
   '/settings/hq': typeof SettingsHqRoute
   '/settings/keybindings': typeof SettingsKeybindingsRoute
   '/settings/personas': typeof SettingsPersonasRoute
-  '/settings/providers': typeof SettingsProvidersRoute
   '/settings/team': typeof SettingsTeamRoute
   '/view/$groupId': typeof ViewGroupIdRoute
   '/zerops/new': typeof ZeropsNewRoute
@@ -315,6 +315,7 @@ export interface FileRoutesByTo {
   '/settings/team/$clientUserId': typeof SettingsTeamClientUserIdRoute
   '/settings/team/invite': typeof SettingsTeamInviteRoute
   '/group': typeof ChatGroupIndexRoute
+  '/environments/$environmentId/agents': typeof ChatEnvironmentsEnvironmentIdAgentsRoute
   '/group/$groupId/$projectId': typeof ChatGroupGroupIdProjectIdRoute
   '/group/$groupId/board': typeof ChatGroupGroupIdBoardRoute
   '/group/$groupId/flow': typeof ChatGroupGroupIdFlowRoute
@@ -344,7 +345,6 @@ export interface FileRoutesById {
   '/settings/hq': typeof SettingsHqRoute
   '/settings/keybindings': typeof SettingsKeybindingsRoute
   '/settings/personas': typeof SettingsPersonasRoute
-  '/settings/providers': typeof SettingsProvidersRoute
   '/settings/team': typeof SettingsTeamRoute
   '/view/$groupId': typeof ViewGroupIdRoute
   '/zerops_/new': typeof ZeropsNewRoute
@@ -356,6 +356,7 @@ export interface FileRoutesById {
   '/settings/team_/$clientUserId': typeof SettingsTeamClientUserIdRoute
   '/settings/team_/invite': typeof SettingsTeamInviteRoute
   '/_chat/group/': typeof ChatGroupIndexRoute
+  '/_chat/environments/$environmentId/agents': typeof ChatEnvironmentsEnvironmentIdAgentsRoute
   '/_chat/group/$groupId/$projectId': typeof ChatGroupGroupIdProjectIdRoute
   '/_chat/group/$groupId/board': typeof ChatGroupGroupIdBoardRoute
   '/_chat/group/$groupId/flow': typeof ChatGroupGroupIdFlowRoute
@@ -386,7 +387,6 @@ export interface FileRouteTypes {
     | '/settings/hq'
     | '/settings/keybindings'
     | '/settings/personas'
-    | '/settings/providers'
     | '/settings/team'
     | '/view/$groupId'
     | '/zerops/new'
@@ -397,6 +397,7 @@ export interface FileRouteTypes {
     | '/settings/team/$clientUserId'
     | '/settings/team/invite'
     | '/group/'
+    | '/environments/$environmentId/agents'
     | '/group/$groupId/$projectId'
     | '/group/$groupId/board'
     | '/group/$groupId/flow'
@@ -424,7 +425,6 @@ export interface FileRouteTypes {
     | '/settings/hq'
     | '/settings/keybindings'
     | '/settings/personas'
-    | '/settings/providers'
     | '/settings/team'
     | '/view/$groupId'
     | '/zerops/new'
@@ -436,6 +436,7 @@ export interface FileRouteTypes {
     | '/settings/team/$clientUserId'
     | '/settings/team/invite'
     | '/group'
+    | '/environments/$environmentId/agents'
     | '/group/$groupId/$projectId'
     | '/group/$groupId/board'
     | '/group/$groupId/flow'
@@ -464,7 +465,6 @@ export interface FileRouteTypes {
     | '/settings/hq'
     | '/settings/keybindings'
     | '/settings/personas'
-    | '/settings/providers'
     | '/settings/team'
     | '/view/$groupId'
     | '/zerops_/new'
@@ -476,6 +476,7 @@ export interface FileRouteTypes {
     | '/settings/team_/$clientUserId'
     | '/settings/team_/invite'
     | '/_chat/group/'
+    | '/_chat/environments/$environmentId/agents'
     | '/_chat/group/$groupId/$projectId'
     | '/_chat/group/$groupId/board'
     | '/_chat/group/$groupId/flow'
@@ -592,13 +593,6 @@ declare module '@tanstack/react-router' {
       path: '/team'
       fullPath: '/settings/team'
       preLoaderRoute: typeof SettingsTeamRouteImport
-      parentRoute: typeof SettingsRoute
-    }
-    '/settings/providers': {
-      id: '/settings/providers'
-      path: '/providers'
-      fullPath: '/settings/providers'
-      preLoaderRoute: typeof SettingsProvidersRouteImport
       parentRoute: typeof SettingsRoute
     }
     '/settings/personas': {
@@ -762,6 +756,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatGroupGroupIdProjectIdRouteImport
       parentRoute: typeof ChatRoute
     }
+    '/_chat/environments/$environmentId/agents': {
+      id: '/_chat/environments/$environmentId/agents'
+      path: '/environments/$environmentId/agents'
+      fullPath: '/environments/$environmentId/agents'
+      preLoaderRoute: typeof ChatEnvironmentsEnvironmentIdAgentsRouteImport
+      parentRoute: typeof ChatRoute
+    }
     '/_chat/change/$groupId/$repository/$number': {
       id: '/_chat/change/$groupId/$repository/$number'
       path: '/change/$groupId/$repository/$number'
@@ -779,6 +780,7 @@ interface ChatRouteChildren {
   ChatDraftDraftIdRoute: typeof ChatDraftDraftIdRoute
   ChatMateProjectIdRoute: typeof ChatMateProjectIdRoute
   ChatGroupIndexRoute: typeof ChatGroupIndexRoute
+  ChatEnvironmentsEnvironmentIdAgentsRoute: typeof ChatEnvironmentsEnvironmentIdAgentsRoute
   ChatGroupGroupIdProjectIdRoute: typeof ChatGroupGroupIdProjectIdRoute
   ChatGroupGroupIdBoardRoute: typeof ChatGroupGroupIdBoardRoute
   ChatGroupGroupIdFlowRoute: typeof ChatGroupGroupIdFlowRoute
@@ -793,6 +795,8 @@ const ChatRouteChildren: ChatRouteChildren = {
   ChatDraftDraftIdRoute: ChatDraftDraftIdRoute,
   ChatMateProjectIdRoute: ChatMateProjectIdRoute,
   ChatGroupIndexRoute: ChatGroupIndexRoute,
+  ChatEnvironmentsEnvironmentIdAgentsRoute:
+    ChatEnvironmentsEnvironmentIdAgentsRoute,
   ChatGroupGroupIdProjectIdRoute: ChatGroupGroupIdProjectIdRoute,
   ChatGroupGroupIdBoardRoute: ChatGroupGroupIdBoardRoute,
   ChatGroupGroupIdFlowRoute: ChatGroupGroupIdFlowRoute,
@@ -813,7 +817,6 @@ interface SettingsRouteChildren {
   SettingsHqRoute: typeof SettingsHqRoute
   SettingsKeybindingsRoute: typeof SettingsKeybindingsRoute
   SettingsPersonasRoute: typeof SettingsPersonasRoute
-  SettingsProvidersRoute: typeof SettingsProvidersRoute
   SettingsTeamRoute: typeof SettingsTeamRoute
   SettingsTeamClientUserIdRoute: typeof SettingsTeamClientUserIdRoute
   SettingsTeamInviteRoute: typeof SettingsTeamInviteRoute
@@ -829,7 +832,6 @@ const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsHqRoute: SettingsHqRoute,
   SettingsKeybindingsRoute: SettingsKeybindingsRoute,
   SettingsPersonasRoute: SettingsPersonasRoute,
-  SettingsProvidersRoute: SettingsProvidersRoute,
   SettingsTeamRoute: SettingsTeamRoute,
   SettingsTeamClientUserIdRoute: SettingsTeamClientUserIdRoute,
   SettingsTeamInviteRoute: SettingsTeamInviteRoute,

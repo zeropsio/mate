@@ -371,7 +371,6 @@ interface ProviderInstanceCardProps {
   readonly driverOption: DriverOption | undefined;
   readonly liveProvider: ServerProvider | undefined;
   readonly mode: "list" | "editor";
-  readonly selected?: boolean | undefined;
   readonly onSelect?: (() => void) | undefined;
   readonly readOnly?: boolean | undefined;
   readonly onUpdate: (nextInstance: ProviderInstanceConfig) => void;
@@ -403,7 +402,7 @@ interface ProviderInstanceCardProps {
 
 /**
  * Renders one provider instance as either a compact selectable list row or
- * the full editor shown beside that list. Both modes use the same enabled
+ * the full editor opened from that list. Both modes use the same enabled
  * state and provider metadata.
  *
  * Behavior notes:
@@ -426,7 +425,6 @@ export function ProviderInstanceCard({
   driverOption,
   liveProvider,
   mode,
-  selected = false,
   onSelect,
   readOnly = false,
   onUpdate,
@@ -666,14 +664,13 @@ export function ProviderInstanceCard({
         <div
           className={cn(
             "min-w-0 flex-1 transition-opacity",
-            !enabled && !selected && "opacity-60 group-hover:opacity-100",
+            !enabled && "opacity-60 group-hover:opacity-100",
           )}
         >
           <Row
             size="sm"
             pressable
-            picked={selected}
-            render={<button type="button" onClick={onSelect} aria-pressed={selected} />}
+            render={<button type="button" onClick={onSelect} />}
             lead={titleIconNode}
             title={displayName}
             badges={versionCodeNode}

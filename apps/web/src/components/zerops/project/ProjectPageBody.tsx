@@ -55,6 +55,10 @@ import {
   type SettingsAttention,
 } from "./projectSettings.logic";
 import type { SettingsPlace } from "./projectSettingsReads";
+import {
+  mateSettingsLocation,
+  type AgentSettingsTarget,
+} from "../../settings/agentSettingsLocation";
 
 export interface ProjectPageFacts {
   readonly environments: ReadonlyArray<EnvironmentRow>;
@@ -98,6 +102,7 @@ interface ProjectPageBodyProps<T> {
   readonly section: ProjectSettingsSection | undefined;
   readonly place: string | undefined;
   readonly mate: string | undefined;
+  readonly agentSettings?: AgentSettingsTarget | undefined;
   readonly attention: SettingsAttention;
   readonly placeReads: ReadonlyArray<SettingsPlace>;
   readonly setup: Readonly<
@@ -115,6 +120,7 @@ export function ProjectPageBody<T>({
   section,
   place,
   mate,
+  agentSettings,
   attention,
   setup,
   placeReads,
@@ -177,6 +183,7 @@ export function ProjectPageBody<T>({
       case "mates":
         return (
           <ProjectMates
+            agentSettings={agentSettings}
             addMateHidden={addMateHidden}
             addMateWhy={addMateWhy}
             attention={attention.mateOperations}
@@ -193,6 +200,7 @@ export function ProjectPageBody<T>({
   };
   return (
     <ProjectSettingsFrame
+      agentSettings={selectedMate?.kind === "listed" ? agentSettings : undefined}
       attention={attention}
       groupId={group.groupId}
       item={item}
@@ -549,6 +557,7 @@ function GoingLive({
 const STAGE_IS_FOR = "A place to try a change before production";
 
 function ProjectMates<T>({
+  agentSettings,
   entry,
   props,
   addMateWhy,
@@ -558,6 +567,7 @@ function ProjectMates<T>({
   selected,
   attention,
 }: {
+  readonly agentSettings: AgentSettingsTarget | undefined;
   readonly entry: ProjectsFlowGroup<T>;
   readonly props: ZeropsProjectsFlowProps<T>;
   /** Why the project takes no Mate now, known before the press. */
@@ -575,7 +585,7 @@ function ProjectMates<T>({
     return selected.kind === "coming" ? (
       <ComingMate birth={props.renderComingBirth?.(selected.mate.projectId)} mate={selected} />
     ) : (
-      props.renderMateSettings(selected.item)
+      props.renderMateSettings(selected.item, groupId, agentSettings)
     );
   }
   const mates = roster.filter(({ mate }) => mate.name.toLowerCase().includes(filter.toLowerCase()));
@@ -593,11 +603,7 @@ function ProjectMates<T>({
       <MateCards>
         {mates.map(({ mate, ...entry }) => {
           const needsAttention = attention?.includes(mate.projectId) === true;
-          const route = {
-            params: { groupId },
-            search: { setup: "mates", mate: mate.projectId },
-            to: "/group/$groupId/flow",
-          } as const;
+          const route = mateSettingsLocation(groupId, mate.projectId);
           return entry.kind === "coming" ? (
             <li key={mate.projectId}>
               <Button

@@ -19,6 +19,15 @@ export default {
       label: "A Mate's workspace, configuration and agents",
       shows: "environment",
     },
+    { id: "mate-agent", label: "Claude Code on Wren", shows: "environment" },
+    { id: "mate-providers", label: "Wren's provider instances", shows: "environment" },
+    { id: "mate-usage-sources", label: "Wren's usage sources", shows: "environment" },
+    { id: "mate-agent-connecting", label: "Claude Code while Wren connects", shows: "environment" },
+    {
+      id: "environment-agents",
+      label: "Providers on a standalone environment",
+      shows: "environment",
+    },
     {
       id: "mate-detail-held",
       label: "A Mate with a move to continue or end",

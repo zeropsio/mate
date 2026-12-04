@@ -1,13 +1,5 @@
 [
   {
-    "path": "apps/web/src/components/AnimatedHeight.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:animated-height"
-  },
-  {
     "path": "apps/web/src/components/ChatViewBoundary.tsx",
     "kind": "surface",
     "fingerprint": "missing-flow",
@@ -30,14 +22,6 @@
     "owner": "kit",
     "reason": "A route imports this surface and no flow draws it.",
     "expires": "surface:confirm-dialog-host"
-  },
-  {
-    "path": "apps/web/src/components/ProviderUpdatePrimaryNotification.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "A route imports this surface and no flow draws it.",
-    "expires": "surface:provider-update-primary-notification"
   },
   {
     "path": "apps/web/src/components/QuitHoldOverlay.tsx",
@@ -64,30 +48,6 @@
     "expires": "surface:route-pending"
   },
   {
-    "path": "apps/web/src/components/settings/AddProviderInstanceDialog.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:add-provider-instance-dialog"
-  },
-  {
-    "path": "apps/web/src/components/settings/AddProviderInstanceWizardSteps.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:add-provider-instance-wizard-steps"
-  },
-  {
-    "path": "apps/web/src/components/settings/AddUsageLimitSourceDialog.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:add-usage-limit-source-dialog"
-  },
-  {
     "path": "apps/web/src/components/settings/AutomationSettings.tsx",
     "kind": "surface",
     "fingerprint": "missing-flow",
@@ -104,28 +64,12 @@
     "expires": "surface:billing-settings"
   },
   {
-    "path": "apps/web/src/components/settings/CustomModelEditor.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:custom-model-editor"
-  },
-  {
     "path": "apps/web/src/components/settings/KeybindingsSettings.tsx",
     "kind": "surface",
     "fingerprint": "missing-flow",
     "owner": "kit",
     "reason": "A route imports this surface and no flow draws it.",
     "expires": "surface:keybindings-settings"
-  },
-  {
-    "path": "apps/web/src/components/settings/NoOpenMate.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:no-open-mate"
   },
   {
     "path": "apps/web/src/components/settings/PersonasSettings.tsx",
@@ -150,54 +94,6 @@
     "owner": "kit",
     "reason": "A route imports this surface and no flow draws it.",
     "expires": "surface:project-settings-panel"
-  },
-  {
-    "path": "apps/web/src/components/settings/ProviderAccentColorPicker.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:provider-accent-color-picker"
-  },
-  {
-    "path": "apps/web/src/components/settings/ProviderInstanceCard.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:provider-instance-card"
-  },
-  {
-    "path": "apps/web/src/components/settings/ProviderModelsSection.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:provider-models-section"
-  },
-  {
-    "path": "apps/web/src/components/settings/ProviderSettingsForm.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:provider-settings-form"
-  },
-  {
-    "path": "apps/web/src/components/settings/ProviderSettingsPanel.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "A route imports this surface and no flow draws it.",
-    "expires": "surface:provider-settings-panel"
-  },
-  {
-    "path": "apps/web/src/components/settings/UsageProviderSettings.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:usage-provider-settings"
   },
   {
     "path": "apps/web/src/components/SlowRpcRequestToastCoordinator.tsx",

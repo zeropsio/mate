@@ -17,6 +17,11 @@ import {
   type OperationInput,
   type Operations,
 } from "@t3tools/client-runtime/data";
+import {
+  AVAILABLE_CONNECTION_STATE,
+  RelayConnectionTarget,
+  type ConnectionCatalogEntry,
+} from "@t3tools/client-runtime/connection";
 import { fixtureOrganization } from "@t3tools/client-runtime/data/fixtures";
 import { EMPTY_ENVIRONMENT_THREAD_STATE } from "@t3tools/client-runtime/state/threads";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
@@ -27,12 +32,15 @@ import type { StopService } from "@t3tools/client-runtime/zerops/flow";
 import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
 import { deriveZeropsThreadModel } from "@t3tools/client-runtime/zerops/model";
 import {
+  AuthOrchestrationOperateScope,
+  DEFAULT_SERVER_SETTINGS,
   UsageReportQuery,
   type EnvironmentId,
   type MessageAbout,
   type OrchestrationThread,
   type OrchestrationThreadActivity,
   type ScopedThreadRef,
+  type ServerConfig,
   type UsageReport,
   type ZeropsAgentAuthSnapshot,
 } from "@t3tools/contracts";
@@ -75,6 +83,7 @@ import { StatusPage } from "~/components/ui/status-page";
 import { ToastProvider } from "~/components/ui/toast";
 import { WorkPage } from "~/components/zerops/work/WorkPage";
 import { useComposerDraftStore, useComposerThreadDraft } from "~/composerDraftStore";
+import { environmentCatalog } from "~/connection/catalog";
 import { cn } from "~/lib/utils";
 import { resolveRightPanelAvailability } from "~/rightPanelKinds";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
@@ -159,6 +168,7 @@ export interface FlowEvidence {
   readonly atomSeeds?: {
     readonly mates?: ZeropsMateDirectory;
     readonly candidates?: Atom.Type<typeof allCandidateListingAtom>;
+    readonly connectedEnvironments?: ReadonlyArray<ConnectionCatalogEntry>;
     readonly appChanges?: Atom.Type<typeof shownHqAppChangesAtom>;
     readonly stopServices?: Readonly<
       Record<
@@ -231,7 +241,20 @@ export function fixtureMateAgentAuth(
   environmentId: EnvironmentId,
   snapshot: ZeropsAgentAuthSnapshot,
 ): StoreCommit {
-  const key = { family: "mateAgentAuth", environmentId, input: {} } as const;
+  return fixtureMateFeed(environmentId, {
+    family: "mateAgentAuth",
+    value: { snapshot, observedAtMs: 0 },
+  });
+}
+
+type FeedRow = Extract<StoreCommit, { kind: "baseline-commit" }>["rows"][number];
+type FixtureMateFeedFamily = "mateAgentAuth" | "mateServerConfig" | "mateClientSession";
+type FixtureMateFeedRow = {
+  [F in FixtureMateFeedFamily]: Omit<Extract<FeedRow, { family: F }>, "id" | "revision">;
+}[FixtureMateFeedFamily];
+
+function fixtureMateFeed(environmentId: EnvironmentId, row: FixtureMateFeedRow): StoreCommit {
+  const key = { family: row.family, environmentId, input: {} };
   const id = mateFeedId(key);
   return {
     kind: "baseline-commit",
@@ -239,15 +262,40 @@ export function fixtureMateAgentAuth(
     generation: 0,
     via: "mate-direct",
     members: [id],
-    rows: [
-      {
-        family: key.family,
-        id,
-        revision: { kind: "mate-link", sequence: 1 },
-        value: { snapshot, observedAtMs: 0 },
-      },
-    ],
+    rows: [{ ...row, id, revision: { kind: "mate-link", sequence: 1 } }],
   };
+}
+
+export function fixtureMateAgentSettings(seed: Omit<ServerConfig, "settings">) {
+  const config: ServerConfig = { ...seed, settings: DEFAULT_SERVER_SETTINGS };
+  const { environmentId } = config.environment;
+  return [
+    fixtureMateFeed(environmentId, {
+      family: "mateServerConfig",
+      value: {
+        snapshot: { config, latestEvent: { version: 1, type: "snapshot", config }, source: "live" },
+        observedAtMs: 0,
+      },
+    }),
+    fixtureMateFeed(environmentId, {
+      family: "mateClientSession",
+      value: {
+        snapshot: {
+          authenticated: true,
+          auth: config.auth,
+          scopes: [AuthOrchestrationOperateScope],
+        },
+        observedAtMs: 0,
+      },
+    }),
+  ];
+}
+
+export function fixtureRelayEnvironment(
+  environmentId: EnvironmentId,
+  label: string,
+): ConnectionCatalogEntry {
+  return { target: new RelayConnectionTarget({ environmentId, label }), profile: Option.none() };
 }
 
 export function fixtureChangeMetadata(orgId: string, value: ChangeMetadataResponse): StoreCommit {
@@ -592,8 +640,32 @@ function FixtureAccountArrival({
 
 function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement {
   const { addMateTo, atomSeeds, viewer, running } = evidence;
+  const connected = atomSeeds?.connectedEnvironments;
   if (addMateTo !== undefined) useNewMateDialog.getState().ask(addMateTo);
   const seeds = [
+    ...(connected === undefined
+      ? []
+      : [
+          [
+            environmentCatalog.catalogValueAtom,
+            {
+              isReady: true,
+              entries: new Map(connected.map((entry) => [entry.target.environmentId, entry])),
+            },
+          ] as const,
+          ...connected.map(
+            ({ target }) =>
+              [
+                environmentCatalog.stateAtom(target.environmentId),
+                AsyncResult.success({
+                  ...AVAILABLE_CONNECTION_STATE,
+                  desired: true,
+                  network: "online",
+                  phase: "connected",
+                }),
+              ] as const,
+          ),
+        ]),
     ...(atomSeeds?.mates === undefined ? [] : [[zeropsMatesAtom, atomSeeds.mates] as const]),
     ...(atomSeeds?.candidates === undefined
       ? []

@@ -52,7 +52,7 @@ const PROVIDER_CLIENT_DEFINITIONS: readonly ProviderClientDefinition[] = [
   },
   {
     value: ProviderDriverKind.make("claudeAgent"),
-    label: "Claude",
+    label: "Claude Code",
     icon: ClaudeAI,
     settingsSchema: ClaudeSettings,
   },

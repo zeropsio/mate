@@ -1,9 +1,24 @@
 import { createFileRoute, useLocation } from "@tanstack/react-router";
 
 import { ZeropsGroupDetailPage } from "../components/zerops/ProjectPage";
+import {
+  agentSettingsTarget,
+  type AgentSettingsTarget,
+} from "../components/settings/agentSettingsLocation";
 import { parseMirrorSearch } from "../components/zerops/gitMirror.logic";
 import { DRAFT_MODE_HASH } from "../components/zerops/projectMerging/projectMerging.logic";
-import { projectSettingsSection } from "../components/zerops/project/projectSettings.logic";
+import {
+  projectSettingsSection,
+  type ProjectSettingsSection,
+} from "../components/zerops/project/projectSettings.logic";
+
+type GroupSettingsSearch = ReturnType<typeof parseMirrorSearch> &
+  Partial<AgentSettingsTarget> & {
+    readonly setup?: ProjectSettingsSection;
+    readonly place?: string;
+    readonly mate?: string;
+    readonly person?: string;
+  };
 
 function GroupFlowPage() {
   const { groupId } = Route.useParams();
@@ -28,6 +43,7 @@ function GroupFlowPage() {
       : undefined;
   return (
     <ZeropsGroupDetailPage
+      agentSettings={agentSettingsTarget(search)}
       groupId={groupId}
       key={groupId}
       mate={search.mate}
@@ -44,13 +60,15 @@ function GroupFlowPage() {
  * distinguishes it from a conversation's `/$environmentId/$threadId` route.
  */
 export const Route = createFileRoute("/_chat/group/$groupId/flow")({
-  validateSearch: (raw: Record<string, unknown>) => {
+  validateSearch: (raw: Record<string, unknown>): GroupSettingsSearch => {
     const setup = projectSettingsSection(raw.setup);
     return {
       ...parseMirrorSearch(raw),
       ...(setup === undefined ? {} : { setup }),
       ...(setup === "places" && typeof raw.place === "string" ? { place: raw.place } : {}),
-      ...(setup === "mates" && typeof raw.mate === "string" ? { mate: raw.mate } : {}),
+      ...(setup === "mates" && typeof raw.mate === "string" && raw.mate !== ""
+        ? { mate: raw.mate, ...agentSettingsTarget(raw) }
+        : {}),
       ...(setup === "people" && typeof raw.person === "string" ? { person: raw.person } : {}),
     };
   },

@@ -958,6 +958,7 @@ const agents = (
     conversationAgentId="claude-code"
     density="compact"
     onCancel={() => {}}
+    onManage={() => {}}
     onSignIn={() => {}}
     snapshot={AGENTS}
   />
@@ -993,6 +994,7 @@ const agentsAttention = (
     conversationAgentId="claude-code"
     density="compact"
     onCancel={() => {}}
+    onManage={() => {}}
     onSignIn={() => {}}
     snapshot={AGENTS_ATTENTION}
     viewerSubject={ZeropsUserId.make("u-me")}

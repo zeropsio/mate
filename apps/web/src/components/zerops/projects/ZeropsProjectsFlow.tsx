@@ -21,6 +21,7 @@ import type {
 import type { MatePart } from "@t3tools/client-runtime/zerops/mateParts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import type { ReactNode } from "react";
+import type { AgentSettingsTarget } from "../../settings/agentSettingsLocation";
 
 import type { ProductionChip } from "../SidebarProductionChip.logic";
 import type { ZeropsMenuEntry } from "../ZeropsProjectMenu";
@@ -157,7 +158,11 @@ export interface ZeropsProjectsFlowProps<T> {
       };
     },
   ) => ReactNode;
-  readonly renderMateSettings: (item: T) => ReactNode;
+  readonly renderMateSettings: (
+    item: T,
+    groupId: string,
+    agentSettings: AgentSettingsTarget | undefined,
+  ) => ReactNode;
   readonly workspaceVault: (item: T) => PlaceVault;
   readonly mateIsMine: (projectId: string) => boolean;
   /** A Mate's tint: the colour of its changes on the project's line. */

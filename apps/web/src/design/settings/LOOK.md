@@ -52,7 +52,8 @@
   service count, each on its own row. Notify me is a switch in Only for you. The delete row opens
   the existing review from Danger zone.
   In Agents, compare the state and action on each row with the same Mate's agents in the
-  conversation's Zerops panel. On an automated Mate follow the single row to Automation settings.
+  conversation's Zerops panel. Follow Provider instances and Usage sources for that Mate.
+  On an automated Mate follow the organization key row to Automation settings.
   Read the own Mate, automated Mate, operation waiting, and not connected states in `mate-settings`
   at 390 px and in the desktop column. The grouped configuration uses rows at least 48 px tall
   with room for one control. While the Mate connects, read the pending state in Agents and
@@ -81,3 +82,10 @@
   light at 1786 × 1000 and `/design-general-settings.html?state=narrow` at 390 px. Under Settings ›
   General, check Notifications, Composer, Display, About and Labs. About identifies the running
   version. Open Labs to see the Adobe Express preview switch.
+- On `project-page` state `mate-agent`, the trail ends in `Mates / Wren / Agents / Claude Code`.
+  The editor and Claude Code logins share Wren's connection. Agents in the trail opens the list
+  shown in `mate-providers`. In `mate-usage-sources`, the trail ends in `Agents / Usage sources`
+  above Wren's hub sources. In `mate-agent-connecting`, the editor waits for Wren's connection and
+  configuration.
+- In `notice-stack` state `N-provider-update`, the Claude Code update notice offers a Settings
+  action.

@@ -1,9 +1,16 @@
 import { mateLoginRows } from "@t3tools/client-runtime/zerops/logins";
 import { zeropsAgentAuthView } from "@t3tools/client-runtime/zerops/agentLogin";
-import type { CrewSnapshot, EnvironmentId, ZeropsAgentId } from "@t3tools/contracts";
+import type {
+  CrewSnapshot,
+  EnvironmentId,
+  ProviderInstanceId,
+  ZeropsAgentId,
+} from "@t3tools/contracts";
 import { useMemo, useState, type ReactNode } from "react";
 
 import { Text } from "~/components/ui/text";
+import { Card } from "~/components/ui/card";
+import { Section } from "~/components/ui/section";
 import { cn } from "~/lib/utils";
 import { useEnvironment } from "~/state/environments";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -11,6 +18,7 @@ import { zeropsCommands } from "~/state/zeropsCommands";
 import { automatedAgentsLine } from "~/zerops/automatedMate.logic";
 import { useAgentLoginCancel } from "~/zerops/useAgentLoginCancel";
 import { useAgentSignOut } from "~/zerops/useAgentSignOut";
+import { useCrewValue } from "~/zerops/crew/useCrew";
 import { useAutomatedKey } from "~/zerops/useAutomationSettings";
 import { useMateLogins } from "~/zerops/useMateLogins";
 import { useZeropsAgentAuth } from "~/zerops/useZeropsFeeds";
@@ -31,6 +39,8 @@ export function useMateAgents({
   renderAutomated,
   signInDemanded,
   conversationAgentId,
+  agentId,
+  onManage,
 }: {
   readonly environmentId: EnvironmentId | null;
   readonly mate: { readonly name: string; readonly automated?: boolean | undefined } | undefined;
@@ -39,6 +49,8 @@ export function useMateAgents({
   readonly renderAutomated?: (line: string) => ReactNode;
   readonly signInDemanded?: boolean | undefined;
   readonly conversationAgentId?: ZeropsAgentId | undefined;
+  readonly agentId?: ZeropsAgentId | undefined;
+  readonly onManage?: ((instanceId: ProviderInstanceId) => void) | undefined;
 }) {
   const read = useZeropsAgentAuth(environmentId);
   const { snapshot, unknown } = useMemo(() => zeropsAgentAuthView(read), [read]);
@@ -128,6 +140,7 @@ export function useMateAgents({
   );
   const agents = (
     <ZeropsAgentAuthCard
+      agentId={agentId}
       density={density}
       openCodeEnvironmentId={environmentId ?? undefined}
       otherAgents={
@@ -144,6 +157,7 @@ export function useMateAgents({
       }}
       onCancel={cancelLogin}
       onSignIn={setAuthorizationAgentId}
+      onManage={onManage}
       onSignOut={agentSignOut.signOut}
       signOutError={signOutError}
       signOutPending={signOutPending}
@@ -170,4 +184,33 @@ export function useMateAgents({
     />
   );
   return { agents, dialogs };
+}
+
+export function MateAgentLogins({
+  agentId,
+  environmentId,
+  mateName,
+}: {
+  readonly agentId: ZeropsAgentId;
+  readonly environmentId: EnvironmentId;
+  readonly mateName: string;
+}) {
+  const { snapshot } = useCrewValue(environmentId);
+  const { agents, dialogs } = useMateAgents({
+    agentId,
+    environmentId,
+    mate: { name: mateName },
+    crew: snapshot,
+    density: "card",
+  });
+  return (
+    <>
+      {agents === null ? null : (
+        <Section title="Logins">
+          <Card className="@container min-w-0">{agents}</Card>
+        </Section>
+      )}
+      {dialogs}
+    </>
+  );
 }

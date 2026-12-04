@@ -119,6 +119,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
+import { useAgentSettingsLocation } from "./settings/agentSettingsLocation";
 import { useShallow } from "zustand/react/shallow";
 import {
   isAtomCommandInterrupted,
@@ -2951,14 +2952,13 @@ function ConversationView(props: ChatViewProps) {
     ],
   );
 
+  const agentSettingsLocation = useAgentSettingsLocation(environmentId);
   const openProviderSetup = useCallback(
     (instanceId: ProviderInstanceId) => {
-      void navigate({
-        to: "/settings/providers",
-        search: { environmentId, instanceId },
-      });
+      const location = agentSettingsLocation({ agents: "providers", instanceId });
+      if (location !== null) void navigate(location);
     },
-    [environmentId, navigate],
+    [agentSettingsLocation, navigate],
   );
   const {
     addFilesSurface,
@@ -6752,6 +6752,7 @@ function ConversationView(props: ChatViewProps) {
                   visible={rightPanelOpen}
                   agentSignInDemanded={admission.attention !== null}
                   conversationAgentId={conversationAgentId}
+                  onManageAgent={openProviderSetup}
                   runningToolLabel={zeropsThreadModel.running?.kicker}
                   threadRef={zeropsChrome.threadRef}
                 />

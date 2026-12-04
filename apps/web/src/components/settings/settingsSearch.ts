@@ -5,7 +5,6 @@ export type SettingsPath =
   | "/settings/general"
   | "/settings/appearance"
   | "/settings/keybindings"
-  | "/settings/providers"
   | "/settings/hq"
   | "/settings/automation"
   | "/settings/team"
@@ -34,7 +33,6 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/general": "General",
   "/settings/appearance": "Appearance",
   "/settings/keybindings": "Keyboard shortcuts",
-  "/settings/providers": "Providers",
   "/settings/team": "Team",
   "/settings/billing": "Billing",
   "/settings/activity": "Activity",
@@ -57,7 +55,6 @@ export const SETTINGS_NAV_GROUPS: ReadonlyArray<{
       "/settings/general",
       "/settings/appearance",
       "/settings/keybindings",
-      "/settings/providers",
     ],
   },
   {
@@ -211,22 +208,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "keybindings",
     title: SETTINGS_SECTION_LABELS["/settings/keybindings"],
     to: "/settings/keybindings",
-  },
-  {
-    id: "providers",
-    title: "Providers",
-    to: "/settings/providers",
-    searchTerms: [
-      "agents cli codex claude cursor grok opencode antigravity google sign in sign out install subscription instances authentication api key models configuration binary path config directory endpoint arguments environment variables display name accent color custom favorite hidden auto compact",
-    ],
-  },
-  {
-    id: "usage-providers",
-    title: "Usage providers",
-    to: "/settings/providers",
-    searchTerms: [
-      "usage sources CLIProxyAPI CLI proxy hub quota subscription limits management key add remove",
-    ],
   },
   {
     id: "account",
