@@ -642,12 +642,12 @@ it("WSA51: M11 describes the production branch when its carried release pushes t
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | active?.mine === true ? "M12" : "M13" → active?.mine === false ? "M12" : "M13"
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | active?.mine === true || settingUp ? "M12" : "M13" → settingUp ? "M12" : "M13"
 it("WSA52: M12 keeps the release run in the initiator’s composer", () => {
   check(included, { cell: "M12", composer: "row", tone: "busy", primary: null }, activeApp);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | active?.mine === true ? "M12" : "M13" → active?.mine === true ? "M12" : "M12"
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | active?.mine === true || settingUp ? "M12" : "M13" → active?.mine === true || settingUp ? "M12" : "M12"
 it("WSA53: M13 keeps a receipt while someone else runs a carried release", () => {
   check(
     included,

@@ -31,6 +31,7 @@ export function useBoardRows(
   onPick: (taskId: string) => void,
   failure: ReleaseFailure | undefined,
   onSelectChange?: (work: WorkReference) => void,
+  onReviewRelease?: () => void,
 ) {
   const detail = useHqAppDetail(groupId);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
@@ -41,7 +42,8 @@ export function useBoardRows(
   const openReview = useOpenReview();
   const address = useHqAddress();
   const work = useAppWork(groupId);
-  const release = useReleaseOfferFromWork(groupId, work);
+  const offer = useReleaseOfferFromWork(groupId, work);
+  const release = { ...offer, onReview: onReviewRelease ?? offer.onReview };
   const askedToFix = asks?.find((ask) => ask.kind === "release-failed")?.tag;
   const failedTag = release.releasing
     ? undefined

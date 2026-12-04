@@ -45,8 +45,10 @@
   states on `/design-project-board.html`. The release count comes from the work carried by the
   selection.
 - **Board, composer and Work detail say the same Work state.** The client-runtime Work decision
-  supplies the word, what the person can do and whose turn it is. Stage for a particular work
-  reads the work's own activity and verdict. Compare the reader with Merge in `detail-colleague`
+  supplies the word, the explanation below it, and the order of the presses in the Work bar.
+  Compare `detail-ready`, `detail-colleague`, and `detail-merged` at desktop width and 390 px.
+  Stage for a particular work reads the work's own activity and verdict.
+  Compare the reader with Merge in `detail-colleague`
   with the reader waiting for GitHub in `bar-github-wait`.
 - **Stage follows the evidence for each reader.** Compare `detail-stage-building` with
   `detail-stage-running`. The merge's Stage address appears with the running version.
@@ -55,6 +57,10 @@
   the three other people's groups. In
   `step-release-stage-failed`, ask the affected Mate from the primary button or open ⋯
   to find Release. On the Board, Stage sits directly below Production.
+- **Release steps stay inside Work.** Open `step-release-card` and `step-first` to see the back link
+  with the card number. After HQ confirms a regular release, the original card shows its rollout.
+  Expand Not in this release in `step-first` to read the code works outside the first release.
+  In `step-first-review`, Production is made and Review release is available in the step.
 - **Tasks in Work use the Board's body, offers and writes.** Use `task-not-started` to look at
   the queue and the Take destination menu, `task-asks` for an automated Mate's answer field
   and `task-own-mate-asks` for the press to the reader's own Mate's question. Use `task-removable`

@@ -188,31 +188,30 @@ export const offeredBarFixtures = {
   "bar-asks": {
     state: "Asks you",
     tone: "quiet",
-    presses: [],
   },
   "bar-not-started": {
     state: "Not started · 1st in line",
     tone: "quiet",
-    presses: [{ id: "take", label: "Take it", action: "take" }],
+    primary: { id: "take", label: "Take it", action: "take" },
   },
   "bar-task-menu": {
     state: "In progress",
     tone: "quiet",
-    presses: [
-      { id: "done", label: "Mark done", action: "done", inMenu: true },
-      { id: "release", label: "Put back", action: "release", inMenu: true },
-      { id: "stop", label: "Stop this task", action: "stop", inMenu: true, destructive: true },
+    menu: [
+      { id: "done", label: "Mark done", action: "done" },
+      { id: "release", label: "Put back", action: "release" },
+      { id: "stop", label: "Stop this task", action: "stop", destructive: true },
     ],
   },
   "bar-task-stopped": {
     state: "Stopped on an error",
     tone: "failed",
-    presses: [{ id: "recover", label: "Let Auto try again", action: "retry" }],
+    primary: { id: "recover", label: "Let Auto try again", action: "retry" },
   },
   "bar-add-stage": {
     state: "Not live yet",
     tone: "quiet",
-    presses: [{ id: "add-stage", label: "Add stage", action: "add-stage", inMenu: true }],
+    menu: [{ id: "add-stage", label: "Add stage", action: "add-stage" }],
   },
 } satisfies Record<string, WorkBarInput<string>>;
 

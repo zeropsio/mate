@@ -1,8 +1,11 @@
+import type { AppWorkRead } from "@t3tools/client-runtime/data";
 import {
   releaseEndedWords,
   WORK_PLACE_WORDS,
   type ReleaseOutcome,
 } from "@t3tools/client-runtime/zerops";
+import { workCellText, workStepWords } from "@t3tools/client-runtime/zerops/phaseWords";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 
 import {
   putLiveDisabled,
@@ -13,7 +16,45 @@ import {
 
 import type { ReviewButton, ReviewPrimaryButton } from "../review/ZeropsReviewSurface";
 import { workActivity } from "./ActivityLine";
-import type { WorkBarButton, WorkBarInput, WorkBarModel } from "./workBar.logic";
+import { workBar, type WorkBarButton, type WorkBarModel } from "./workBar.logic";
+
+/** Leave a submitted review when the selected Work can show the accepted release itself. */
+export function releaseWorkHandoff(
+  work: AppWorkRead,
+  key: string | undefined,
+  tag: string,
+  outcome: ReleaseOutcome["kind"],
+): boolean {
+  const row = key === undefined ? undefined : work.rows.get(key);
+  if (outcome === "released")
+    return key === undefined ? work.answer?.live?.tag === tag : row?.stands?.liveIn === tag;
+  if (outcome === "failed" || outcome === "stalled")
+    return key === undefined || row?.failed.includes("release") === true;
+  return (
+    work.answer?.release.inFlight === tag &&
+    (key === undefined || row?.stands?.release === "carried")
+  );
+}
+
+/** Reviewed code standing outside HQ's first release candidate. */
+export function putLiveExcludedWorks(work: AppWorkRead) {
+  return (
+    work.answer?.phases.merged.flatMap((key) => {
+      const row = work.rows.get(key);
+      if (
+        row?.stands?.release !== "not-carried" ||
+        row.change === null ||
+        row.change.repo === RECIPE_REPO ||
+        // The zcp B-10 seed has this title and no accepted version.
+        (row.title === "Set up the pooled parts" &&
+          row.acceptedAt === undefined &&
+          row.acceptedBy === undefined)
+      )
+        return [];
+      return [{ key, title: row.title }];
+    }) ?? []
+  );
+}
 
 export function workReleaseActivity({
   tag,
@@ -44,48 +85,57 @@ export function firstReleaseBar(
   project: string,
   model: PutLiveSheetModel,
   run: PutLiveRun | undefined,
-): WorkBarInput<"put-live"> {
+): WorkBarModel<"put-live"> {
+  const start = { id: "put-live", action: "put-live", label: model.button } as const;
   switch (run?.kind) {
     case "pending":
-    case "going":
       return {
-        state: "",
-        tone: "busy",
-        activity: workReleaseActivity({
-          tag: run.tag ?? project,
-          outcome: "releasing",
-          step: run.kind === "going" ? run.step : undefined,
-          of: 2,
-        }),
-        presses: [],
+        ...workBar({ state: "", tone: "quiet", primary: start, blocked: true }),
+        pending: start.id,
       };
+    case "going": {
+      const progress = workStepWords(run.step, 2);
+      const { word, explain } = workCellText("M12", {
+        mate: "Mate",
+        app: project,
+        first: true,
+        progress,
+        tag: run.tag,
+      });
+      return workBar({
+        state: word,
+        explain,
+        tone: "busy",
+      });
+    }
     case "stopped": {
       const { title } = putLiveProgress(project, run.standing);
-      return {
+      return workBar({
         state: title,
         tone: run.standing.kind === "failed" ? "failed" : "quiet",
-        presses: [],
-      };
+      });
     }
     case "ended":
-      return {
+      return workBar({
         state: releaseEndedWords(run.event),
         tone: run.event.outcome === "failed" ? "failed" : "quiet",
-        presses: [],
-      };
+      });
     default:
-      return {
+      return workBar({
         state: model.hold ?? model.refused ?? "",
         tone: model.refused === undefined ? "quiet" : "failed",
-        presses: [{ id: "put-live", action: "put-live", label: model.button }],
+        primary: start,
         blocked: putLiveDisabled(model),
-      };
+      });
   }
 }
 
 /** Use the review's own presses and running step in the Merged bar. */
 export function releaseStepBar({
   outcome,
+  tag,
+  oldTag,
+  reason,
   state,
   tone = "quiet",
   activity,
@@ -96,6 +146,9 @@ export function releaseStepBar({
   sentence,
 }: {
   readonly outcome: ReleaseOutcome["kind"];
+  readonly tag?: string | undefined;
+  readonly oldTag?: string | undefined;
+  readonly reason?: string | undefined;
   readonly state: string;
   readonly tone?: WorkBarModel<() => void>["tone"];
   readonly activity?: WorkBarModel<() => void>["activity"];
@@ -117,8 +170,10 @@ export function releaseStepBar({
     intent: enabled ? { kind: "press", action: press.onPress } : null,
   });
   if (outcome === "releasing") {
+    const explain = workCellText("M12", { mate: "Mate", tag, oldTag }).explain;
     return {
       state,
+      explain,
       tone: "busy",
       activity,
       primary: undefined,
@@ -148,6 +203,9 @@ export function releaseStepBar({
   }
   return {
     state,
+    explain: stopped
+      ? workCellText("M14", { mate: "Mate", tag, reason, oldTag }).explain
+      : undefined,
     tone: stopped ? "failed" : tone,
     activity,
     primary: stopped ? (fix ?? main) : (main ?? fix),

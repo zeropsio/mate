@@ -34,7 +34,7 @@ export function WorkDetailFrame({
   readonly children?: ReactNode;
   readonly bar?: ReactNode;
   readonly page?: ReactNode;
-  readonly surface?: string;
+  readonly surface?: string | undefined;
   readonly back?: { readonly label: string; readonly press: () => void } | undefined;
   readonly focusBack?: boolean;
   readonly onBack: () => void;
@@ -42,9 +42,9 @@ export function WorkDetailFrame({
   const backLabel = use(WorkDetailBackLabel);
   const backAction =
     back ?? (backLabel === undefined ? undefined : { label: backLabel, press: onBack });
-  const close = useRef<HTMLButtonElement>(null);
+  const firstPress = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (focusBack) close.current?.focus();
+    if (focusBack) firstPress.current?.focus();
   }, [focusBack]);
   const lastWord = (title?.lastIndexOf(" ") ?? -1) + 1;
   const heading =
@@ -73,6 +73,7 @@ export function WorkDetailFrame({
           <Button
             aria-label={`Back to ${backAction.label}`}
             onClick={backAction.press}
+            ref={firstPress}
             size="sm"
             variant="ghost-muted"
           >
@@ -86,7 +87,7 @@ export function WorkDetailFrame({
         <Button
           aria-label="Close Work"
           onClick={onBack}
-          ref={close}
+          ref={backAction === undefined ? firstPress : undefined}
           size="icon-sm"
           variant="ghost-muted"
         >

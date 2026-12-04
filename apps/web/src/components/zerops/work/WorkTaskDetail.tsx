@@ -157,63 +157,61 @@ function HeldTaskDetail({
         ? taskHandoffWords(mate)
         : (row.state ?? taskStatusWords(row.status, row.linkedStanding));
   const standing = step !== undefined && work?.state !== "ended" ? step.word : taskStatus;
-  const presses: Array<WorkBarPress<() => void>> = [];
-  if (recovery !== undefined && (step === undefined || step.primary?.id === "recover"))
-    presses.push(recovery);
-  if (step?.primary?.id === "open-need" && need !== undefined)
-    presses.push({
-      id: step.primary.id,
-      label: step.primary.label,
-      action: () => board.onPick?.(need.taskId),
-    });
+  const primary =
+    step?.primary?.id === "open-need" && need !== undefined
+      ? {
+          id: step.primary.id,
+          label: step.primary.label,
+          action: () => board.onPick?.(need.taskId),
+        }
+      : step === undefined || step.primary?.id === "recover"
+        ? recovery
+        : undefined;
+  const menu: Array<WorkBarPress<() => void>> = [];
   const has = (id: TaskWorkVerb) => step === undefined || step.menu.some((item) => item.id === id);
   const { remove } = can;
   if (verbs !== undefined) {
     if ((can.done || can.primary === "done") && has("done"))
-      presses.push({
+      menu.push({
         id: "done",
         label: TAKEN_TASK_PRESSES.done,
-        inMenu: true,
         action: () => verbs.onDone(row.id),
       });
     if (can.release && has("put-back"))
-      presses.push({
+      menu.push({
         id: "release",
         label: TAKEN_TASK_PRESSES.release,
-        inMenu: true,
         action: () => verbs.onRelease(row.id),
       });
     if (can.stop && has("stop"))
-      presses.push({
+      menu.push({
         id: "stop",
         label: "Stop this task",
-        inMenu: true,
         destructive: true,
         action: () => verbs.onAsk(row.id),
       });
     if (remove !== undefined && has("remove"))
-      presses.push({
+      menu.push({
         id: "remove",
         label: "Remove",
-        inMenu: true,
         destructive: true,
         action: () => verbs.onStop(row.id, remove),
       });
   }
-  const primaryControl = presses.some(({ inMenu }) => !inMenu) ? undefined : can.primary ===
-      "take" && verbs !== undefined ? (
-    step === undefined || step.primary?.id === "take" ? (
-      <TakePress
-        label={step?.primary?.label ?? "Take it"}
-        row={row}
-        size="sm"
-        variant="primary"
-        verbs={verbs}
-      />
-    ) : undefined
-  ) : can.primary !== null && can.primary !== "done" && verbs !== undefined ? (
-    <VerbPress board={board} row={row} variant="primary" verb={can.primary} verbs={verbs} />
-  ) : undefined;
+  const primaryControl =
+    primary !== undefined ? undefined : can.primary === "take" && verbs !== undefined ? (
+      step === undefined || step.primary?.id === "take" ? (
+        <TakePress
+          label={step?.primary?.label ?? "Take it"}
+          row={row}
+          size="sm"
+          variant="primary"
+          verbs={verbs}
+        />
+      ) : undefined
+    ) : can.primary !== null && can.primary !== "done" && verbs !== undefined ? (
+      <VerbPress board={board} row={row} variant="primary" verb={can.primary} verbs={verbs} />
+    ) : undefined;
 
   const bar =
     press.kind === "asking" && verbs !== undefined ? (
@@ -225,7 +223,8 @@ function HeldTaskDetail({
     ) : (
       <WorkBar
         model={workBar({
-          presses,
+          primary,
+          menu,
           activity,
           state:
             press.kind === "working" || press.kind === "refused"

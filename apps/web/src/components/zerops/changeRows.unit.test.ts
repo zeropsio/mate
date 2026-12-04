@@ -19,7 +19,7 @@ import type { TimelineEntry } from "../../session-logic";
 import { deriveConversationStructure, deriveOutcome } from "../chat/conversation.logic";
 import { resultRows } from "../chat/runResult.logic";
 
-// witness: apps/web/src/components/zerops/work/workActivity.logic.ts | (reading ? "Reading work status…" : "") → ""
+// witness: apps/web/src/components/chat/runResult.logic.ts | (workRead?.reading ? "Reading work status…" : "") → ""
 it("MN405: The turn result distinguishes a pending Work read from a read with no verdict and keeps its View offer.", () => {
   const { facts, outcome } = readingWorkReport;
   const pending = resultRows(outcome, facts)[0];
@@ -51,7 +51,7 @@ it("MN307: The result names your setting from matching detail and keeps navigati
   });
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts | activity: standing.activity, → activity: undefined,
+// witness: apps/web/src/components/chat/runResult.logic.ts | step.tone === "quiet" ? undefined → step.tone !== "failed" ? undefined
 it("MN314: The turn result says Checking and offers View while the Preview is getting ready.", () => {
   const { facts, outcome } = previewBuildingReport;
   const change = facts.changes.rows[0]!;
@@ -73,7 +73,7 @@ it("MN314: The turn result says Checking and offers View while the Preview is ge
   ]);
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts | standing.activity?.tone !== "busy" && → standing.activity?.tone !== "busy" && standing.activity?.tone !== "failed" &&
+// witness: apps/web/src/components/chat/runResult.logic.ts | step.tone !== "busy" && → step.tone !== "busy" && step.tone !== "failed" &&
 it("MN315: The turn result says the check did not pass and offers Review for that change.", () => {
   const { facts, outcome } = previewFailedReport;
   const change = facts.changes.rows[0]!;

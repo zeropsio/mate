@@ -7,7 +7,7 @@ import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
 import { Loading } from "~/components/ui/loading";
 import { PanelBar } from "~/components/ui/panel-bar";
 import { Text } from "~/components/ui/text";
-import type { MergedWorkStep } from "~/rightPanelStore";
+import type { MergedWorkStep, WorkReference } from "~/rightPanelStore";
 import { useFixMates } from "~/zerops/fixMates";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import {
@@ -18,16 +18,17 @@ import {
   type PutLiveSheetModel,
 } from "~/zerops/putLive.logic";
 import { useZeropsReviewMates, type ZeropsReviewMate } from "~/zerops/useZeropsReviewMates";
+import { useAddEnvironment } from "~/zerops/useAddEnvironment";
 import { useAppReleaseEnded } from "~/zerops/useZeropsChangeLandedEvents";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 
 import { usePutLiveRunActions, type PutLiveRunActions } from "../ProductionRun";
-import { usePutLiveForm } from "../PutLiveHost";
 import { PutLiveBody } from "../PutLiveSheet";
+import { usePutLiveForm } from "../usePutLiveForm";
 import type { ReleaseChangeRow } from "../review/ZeropsReview.logic";
 import { ZeropsReleaseReview, type ReleasePanelContent } from "../review/ZeropsReleaseReview";
 import { firstReleaseBar } from "./mergedStep.logic";
-import { OfferedWorkBar, WorkBar } from "./WorkBar";
+import { WorkBar } from "./WorkBar";
 import { WorkDetailFrame } from "./WorkDetailFrame";
 import { ReleaseWorkGroups } from "./ReleaseWorkGroups";
 import {
@@ -45,40 +46,76 @@ import { shortAge } from "./workTime";
 
 interface MergedStepNavigation {
   readonly onBack: () => void;
+  readonly backLabel?: string | undefined;
+  readonly onClose?: (() => void) | undefined;
 }
 
 export function MergedStep({
   step,
   groupId,
   onLive,
+  workKey,
+  onSetUpYourself,
+  onSeeCode,
   ...navigation
 }: MergedStepNavigation & {
   readonly groupId: string;
   readonly onLive: () => void;
   readonly step: MergedWorkStep;
+  readonly workKey?: string | undefined;
+  readonly onSetUpYourself?: (() => void) | undefined;
+  readonly onSeeCode?: ((work: WorkReference) => void) | undefined;
 }) {
   return step === "release" ? (
+    <MergedReleaseStep groupId={groupId} onLive={onLive} workKey={workKey} {...navigation} />
+  ) : (
+    <FirstReleaseStep
+      groupId={groupId}
+      key={groupId}
+      onLive={onLive}
+      onSetUpYourself={onSetUpYourself}
+      onSeeCode={onSeeCode}
+      {...navigation}
+    />
+  );
+}
+
+function MergedReleaseStep({
+  groupId,
+  onLive,
+  workKey,
+  ...navigation
+}: MergedStepNavigation & {
+  readonly groupId: string;
+  readonly onLive: (tag: string) => void;
+  readonly workKey?: string | undefined;
+}) {
+  return (
     <ZeropsReleaseReview
       frame="panel"
-      onClose={navigation.onBack}
+      onClose={navigation.onClose ?? navigation.onBack}
       onLive={onLive}
       renderPanel={(content) => <MergedReleaseStepView {...navigation} {...content} />}
       target={{ kind: "release", groupId }}
+      workKey={workKey}
     />
-  ) : (
-    <FirstReleaseStep groupId={groupId} key={groupId} onLive={onLive} {...navigation} />
   );
 }
 
 function FirstReleaseStep({
   groupId,
-  onBack,
   onLive,
+  onSetUpYourself,
+  onSeeCode,
+  ...navigation
 }: MergedStepNavigation & {
   readonly groupId: string;
   readonly onLive: () => void;
+  readonly onSetUpYourself?: (() => void) | undefined;
+  readonly onSeeCode?: ((work: WorkReference) => void) | undefined;
 }) {
   const form = usePutLiveForm(groupId);
+  const addEnvironment = useAddEnvironment();
   const mates = useZeropsReviewMates(groupId);
   const ended = useAppReleaseEnded(groupId);
   const run = putLiveRun({
@@ -93,6 +130,7 @@ function FirstReleaseStep({
   const failed = run?.kind === "ended" && run.event.outcome === "failed" ? run.event : undefined;
   const [fixer] = useFixMates(failed === undefined ? undefined : { projectId: groupId, groupId });
   const askToFix = useAskMateToFix();
+  const [review, setReview] = useState<{ readonly watchTag: string | undefined }>();
   const live = run?.kind === "ended" && run.event.outcome === "live" ? run.event : undefined;
   const [step, setStep] = useState<"ending" | "live" | "domain">("ending");
   const projectId = live === undefined ? undefined : form.productionProject;
@@ -107,7 +145,7 @@ function FirstReleaseStep({
       <WorkDomainStep
         back={{ label: number === undefined ? title : `#${number}`, press: () => setStep("live") }}
         domain={domain}
-        onClose={onBack}
+        onClose={navigation.onClose ?? navigation.onBack}
         release={release}
       />
     ) : (
@@ -115,28 +153,59 @@ function FirstReleaseStep({
         address={address}
         domain={domain}
         number={number}
-        onBack={onBack}
         onDomain={() => setStep("domain")}
         onLater={() => setStep("live")}
         release={release}
         title={title}
+        {...navigation}
+      />
+    );
+  }
+
+  if (review !== undefined && (review.watchTag === undefined || failed === undefined)) {
+    return (
+      <MergedReleaseStep
+        backLabel={navigation.backLabel ?? "Put it live"}
+        groupId={groupId}
+        onBack={navigation.backLabel === undefined ? () => setReview(undefined) : navigation.onBack}
+        onClose={navigation.onClose ?? navigation.onBack}
+        onLive={(tag) => {
+          if (review.watchTag !== tag) onLive();
+        }}
       />
     );
   }
 
   const start = () => void form.start();
+  const only = form.changes?.length === 1 ? form.changes[0]?.change : undefined;
   return (
     <MergedStepView
+      {...navigation}
       changes={form.changes}
+      excluded={form.excluded}
       mates={mates}
       model={form.sheet}
-      onBack={onBack}
       onPutLive={form.sheet.placed === true ? onLive : start}
+      onSeeCode={only === undefined || onSeeCode === undefined ? undefined : () => onSeeCode(only)}
+      onSetUpYourself={
+        form.sheet.setUpYourself === true
+          ? (onSetUpYourself ?? (() => addEnvironment(groupId, "production")))
+          : undefined
+      }
       onShape={form.setShape}
       project={form.project}
       run={run}
       runActions={{
         ...actions,
+        onReview: () =>
+          setReview({
+            watchTag:
+              run?.kind === "stopped" &&
+              run.standing.kind === "review" &&
+              form.attempt?.stage === "accepted"
+                ? form.attempt.tag
+                : undefined,
+          }),
         onAgain: form.sheet.placed === true || putLiveDisabled(form.sheet) ? undefined : start,
       }}
       fix={
@@ -159,9 +228,11 @@ function FirstReleaseStep({
 
 export function FirstReleaseLiveView({
   address,
+  backLabel,
   domain,
   number,
   onBack,
+  onClose,
   onDomain,
   onLater,
   release,
@@ -178,6 +249,7 @@ export function FirstReleaseLiveView({
   const ending = domain?.offer === "ending";
   return (
     <WorkDetailFrame
+      back={backLabel === undefined ? undefined : { label: backLabel, press: onBack }}
       bar={
         ending || address !== undefined ? (
           <PanelBar className="flex-wrap justify-end" edge="top">
@@ -196,9 +268,10 @@ export function FirstReleaseLiveView({
           </PanelBar>
         ) : undefined
       }
+      focusBack
       line={`live in ${release.tag}`}
       number={number}
-      onBack={onBack}
+      onBack={onClose ?? onBack}
       surface={ending ? "first-release-ending" : "first-release-live"}
       title={title}
     >
@@ -212,29 +285,37 @@ export function FirstReleaseLiveView({
 
 export function MergedStepView({
   changes,
+  excluded,
   fix,
   mates,
   model,
-  onBack,
   onPutLive,
+  onSeeCode,
+  onSetUpYourself,
   onShape,
   project,
   run,
   runActions,
+  ...navigation
 }: MergedStepNavigation & {
   readonly changes: ReadonlyArray<ReleaseChangeRow> | undefined;
+  readonly excluded?: ReadonlyArray<{ readonly key: string; readonly title: string }>;
   readonly fix?: ComponentProps<typeof PutLiveBody>["fix"];
   readonly mates?: ReadonlyMap<string, ZeropsReviewMate>;
   readonly model: PutLiveSheetModel;
   readonly onPutLive: () => void;
+  readonly onSeeCode?: (() => void) | undefined;
+  readonly onSetUpYourself?: (() => void) | undefined;
   readonly onShape: (shape: ProductionShape) => void;
   readonly project: string;
   readonly run?: PutLiveRun | undefined;
   readonly runActions: PutLiveRunActions;
 }) {
+  const summary = run === undefined && changes?.length === 1 ? model.what?.lines : undefined;
   return (
     <MergedStepFrame
-      bar={<OfferedWorkBar {...firstReleaseBar(project, model, run)} onPress={onPutLive} />}
+      {...navigation}
+      bar={<WorkBar model={firstReleaseBar(project, model, run)} onPress={onPutLive} />}
       changes={changes?.map((change) => {
         const mate =
           change.mateProjectId === undefined ? undefined : mates?.get(change.mateProjectId);
@@ -242,17 +323,44 @@ export function MergedStepView({
           key: change.key,
           work: change.work,
           title: change.title,
-          number: change.change?.number,
           mergedAt: change.mergedAt,
           ...(mate === undefined ? {} : { face: mate, mate: mate.name }),
         };
       })}
-      onBack={onBack}
+      surface="put-live-sheet"
       title={model.title}
     >
+      {summary === undefined || summary.length === 0 ? null : (
+        <Text className="line-clamp-2" render={<p />} variant="description">
+          {summary.join(" · ")}
+        </Text>
+      )}
+      {run !== undefined || onSeeCode === undefined ? null : (
+        <InlineButton className="justify-self-start" onClick={onSeeCode}>
+          See the code
+        </InlineButton>
+      )}
+      {excluded === undefined || excluded.length === 0 ? null : (
+        <Collapsible>
+          <WorkGroupHead
+            count={excluded.length}
+            group={{ key: "excluded", label: "Not in this release", fold: "closed" }}
+          />
+          <CollapsiblePanel>
+            <ul className="my-2 list-none space-y-1 px-0">
+              {excluded.map(({ key, title }) => (
+                <li key={key}>
+                  <Text variant="description">{title}</Text>
+                </li>
+              ))}
+            </ul>
+          </CollapsiblePanel>
+        </Collapsible>
+      )}
       <PutLiveBody
         fix={fix}
         model={model}
+        onSetUpYourself={onSetUpYourself}
         onShape={onShape}
         run={run === undefined ? undefined : { state: run, project, actions: runActions }}
       />
@@ -291,9 +399,12 @@ function MergedStepFrame({
   bar,
   changes,
   children,
+  backLabel,
   onBack,
+  onClose,
   otherChanges,
   status,
+  surface,
   title,
   titleAction,
 }: MergedStepNavigation & {
@@ -302,12 +413,21 @@ function MergedStepFrame({
   readonly children: ReactNode;
   readonly otherChanges?: ReactNode;
   readonly status?: ReactNode;
+  readonly surface?: string;
   readonly title: string;
   readonly titleAction?: ReactNode;
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-slot="merged-step">
-      <WorkDetailFrame actions={titleAction} bar={bar} focusBack onBack={onBack} title={title}>
+      <WorkDetailFrame
+        actions={titleAction}
+        back={backLabel === undefined ? undefined : { label: backLabel, press: onBack }}
+        bar={bar}
+        focusBack
+        onBack={onClose ?? onBack}
+        surface={surface}
+        title={title}
+      >
         {status === undefined ? null : (
           <Text render={<p />} role="status" variant="error">
             {status}
@@ -356,7 +476,6 @@ function WhatGoesOut({
                           ? undefined
                           : { tint: change.face.tint, shape: change.face.shape }
                       }
-                      number={change.number === undefined ? undefined : `#${change.number}`}
                       title={change.title}
                       line={
                         change.work === undefined

@@ -37,7 +37,9 @@ const now = "2026-12-02T13:03:00Z";
 const reason = "Build commands from zerops.yml failed";
 const stagePlace = HqEnvironmentId.make("delete-me-stage");
 const release: ComponentProps<typeof ReleaseReviewView> = {
-  renderPanel: (content) => <MergedReleaseStepView {...content} onBack={noAction} />,
+  renderPanel: (content) => (
+    <MergedReleaseStepView {...content} backLabel={`#${offered[0]!.number}`} onBack={noAction} />
+  ),
   name: app.name,
   tag,
   gate: { allowed: true },
@@ -88,6 +90,7 @@ const flow = defineFlow(
     area: workStates.area,
     states: [
       { id: "step-release", label: "step-release" },
+      { id: "step-release-card", label: "Review a release from its card" },
       { id: "step-release-many", label: "Twenty carried works by person" },
       { id: "step-release-going", label: "step-release-going" },
       { id: "step-release-failed", label: "step-release-failed" },
@@ -100,6 +103,7 @@ const flow = defineFlow(
     sheetWidth: 435,
     view: ReleaseReviewView,
     states: {
+      "step-release-card": release,
       "step-release": {
         kind: "arrival",
         initial: releaseReading,
@@ -166,6 +170,7 @@ const flow = defineFlow(
 
 export default {
   "step-release": stateElement(flow, "step-release"),
+  "step-release-card": stateElement(flow, "step-release-card"),
   "step-release-many": stateElement(flow, "step-release-many"),
   "step-release-going": stateElement(flow, "step-release-going"),
   "step-release-failed": stateElement(flow, "step-release-failed"),

@@ -16,8 +16,8 @@ import { createRoot } from "react-dom/client";
 
 import { PutLiveRow } from "~/components/zerops/ProductionRun";
 import { ZeropsEnvironmentCreation } from "~/components/zerops/ZeropsEnvironmentCreation";
-import { PutLiveFrame } from "~/components/zerops/PutLiveHost";
-import { PutLiveSheet } from "~/components/zerops/PutLiveSheet";
+import { PutLiveFrame, PutLivePopup } from "~/components/zerops/PutLiveHost";
+import { MergedStepView } from "~/components/zerops/work/MergedStep";
 import { TooltipProvider } from "~/components/ui/tooltip";
 import {
   putLiveServices,
@@ -202,13 +202,29 @@ function Harness() {
         ))}
       </div>
       <PutLiveFrame onClose={noop} open={SHEET}>
-        <PutLiveSheet
-          model={BUSY ? putLiveSheetUnderWay(model, { pressedHere: true }) : model}
-          onShape={setShape}
-          onSetUpYourself={noop}
-          onPutLive={noop}
-          onSeeCode={noop}
-        />
+        <PutLivePopup>
+          <MergedStepView
+            changes={[
+              {
+                key: "c:app:1",
+                title: TITLE,
+                change: { repository: "app", number: 1 },
+                mateProjectId: undefined,
+                mergedAt: undefined,
+                stage: "none",
+              },
+            ]}
+            model={BUSY ? putLiveSheetUnderWay(model, { pressedHere: true }) : model}
+            onBack={noop}
+            onShape={setShape}
+            onSetUpYourself={noop}
+            onPutLive={noop}
+            onSeeCode={noop}
+            project="Cookbook"
+            run={BUSY ? { kind: "pending", tag: "v0.1.0" } : undefined}
+            runActions={{ onAgain: noop, onContinue: noop, onReview: noop }}
+          />
+        </PutLivePopup>
       </PutLiveFrame>
     </TooltipProvider>
   );

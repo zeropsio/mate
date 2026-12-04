@@ -126,7 +126,7 @@ import {
 } from "./ZeropsReleasePlan";
 import { useReleaseSteps, ZeropsReleaseSteps } from "./ZeropsReleaseSteps";
 import { StageLinePress } from "../work/StageLinePress";
-import { releaseStepBar, workReleaseActivity } from "../work/mergedStep.logic";
+import { releaseStepBar, releaseWorkHandoff, workReleaseActivity } from "../work/mergedStep.logic";
 import type { WorkBarModel } from "../work/workBar.logic";
 import { stageLine, type StageStanding } from "@t3tools/client-runtime/zerops/work/stageLine";
 import { mergedStageStanding } from "../work/stageLine.logic";
@@ -196,12 +196,7 @@ export interface ReleasePanelContent {
   readonly title: string;
   readonly titleAction?: ReactNode;
   readonly changes:
-    | ReadonlyArray<
-        Pick<ReviewReleaseRow, "key" | "title" | "face" | "mate" | "mergedAt" | "work"> & {
-          readonly number?: number | undefined;
-          readonly sub?: string | undefined;
-        }
-      >
+    | ReadonlyArray<Pick<ReviewReleaseRow, "key" | "title" | "face" | "mate" | "mergedAt" | "work">>
     | undefined;
   readonly otherChanges?: ReactNode;
   readonly status?: ReactNode;
@@ -227,7 +222,8 @@ export function ZeropsReleaseReview(
         readonly frame: "panel";
         readonly target: Extract<ReleaseTarget, { readonly kind: "release" }>;
         readonly renderPanel: RenderReleasePanel;
-        readonly onLive: () => void;
+        readonly onLive: (tag: string) => void;
+        readonly workKey?: string | undefined;
       }
   ),
 ) {
@@ -251,6 +247,7 @@ export function ZeropsReleaseReview(
         onClose={onClose}
         onLive={props.onLive}
         renderPanel={props.renderPanel}
+        workKey={props.workKey}
       />
     );
   }
@@ -399,6 +396,7 @@ function ReleaseData({
   onOpenChange,
   onLive,
   renderPanel,
+  workKey,
 }: {
   readonly detail: HqAppDetailRead;
   readonly flow: ZeropsProjectFlow;
@@ -406,8 +404,9 @@ function ReleaseData({
   readonly titleId?: string | undefined;
   readonly onClose: () => void;
   readonly onOpenChange?: ((row: ReviewReleaseRow) => void) | undefined;
-  readonly onLive?: (() => void) | undefined;
+  readonly onLive?: ((tag: string) => void) | undefined;
   readonly renderPanel?: RenderReleasePanel | undefined;
+  readonly workKey?: string | undefined;
 }) {
   const verbs = useFlowVerbs();
   const work = useAppWork(flow.groupId);
@@ -807,14 +806,9 @@ function ReleaseData({
     setMade(answer.ok ? (answer.tag ?? chosen.tag) : undefined);
   };
   useEffect(() => {
-    if (
-      press.kind === "done" &&
-      outcome.kind === "released" &&
-      made === follows.tag &&
-      work.answer?.live?.tag === made
-    )
-      onLive?.();
-  }, [follows.tag, made, onLive, outcome.kind, press.kind, work.answer?.live?.tag]);
+    if (press.kind !== "done" || made === undefined || made !== follows.tag) return;
+    if (releaseWorkHandoff(work, workKey, made, outcome.kind)) onLive?.(made);
+  }, [follows.tag, made, onLive, outcome.kind, press.kind, work, workKey]);
 
   // What HQ does in production for the followed release, as its jobs there stand: the steps'
   // marks, clocks and words (`releaseSheetSteps`).
@@ -2072,13 +2066,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   return renderPanel({
     title: `Release ${tag}`,
     titleAction: versionAction,
-    changes:
-      props.changesPending === true
-        ? undefined
-        : rows.map((row) => ({
-            ...row,
-            number: row.change?.number,
-          })),
+    changes: props.changesPending === true ? undefined : rows,
     otherChanges: outsideList,
     status:
       outcome.kind !== "superseded" ? undefined : (
@@ -2089,6 +2077,9 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     body,
     bar: releaseStepBar({
       outcome: outcome.kind,
+      tag,
+      oldTag: runs,
+      reason: outcome.kind === "failed" ? outcome.error : undefined,
       state: barNote || (runs === undefined ? "" : WORK_PLACE_WORDS.release(runs)),
       activity: workReleaseActivity({
         tag,
@@ -2308,17 +2299,13 @@ function GitReleaseView(
   return renderPanel({
     title: `Release ${tag}`,
     titleAction: versionAction,
-    changes:
-      props.changesPending === true
-        ? undefined
-        : rows.map((row) => ({
-            ...row,
-            number: row.change?.number,
-          })),
+    changes: props.changesPending === true ? undefined : rows,
     otherChanges: outsideList,
     body,
     bar: releaseStepBar({
       outcome: outcome.kind,
+      tag,
+      reason: outcome.kind === "failed" ? outcome.error : undefined,
       state: refused ?? model.verdict.why,
       activity: workReleaseActivity({
         tag,

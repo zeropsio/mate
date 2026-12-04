@@ -659,7 +659,8 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
     const carried = stands?.release === "carried";
     const why = stands?.reason;
     const run = app.releaseRun;
-    const inFlight = release?.inFlight;
+    const settingUp = release?.inFlight == null && run?.first === true && run.step !== undefined;
+    const inFlight = release?.inFlight ?? (settingUp ? run.tag : undefined);
     const releasePress =
       carried && !watcher && app.releaseAction === "release" && tag !== undefined
         ? offered("release", WORK_PRESS_WORDS.release(tag), { kind: "release" })
@@ -671,9 +672,9 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
     const opts = { menu: askMate };
     if (carried && inFlight != null) {
       const active = run?.tag === inFlight ? run : undefined;
-      const progress = active?.step === undefined ? undefined : workStepWords(active.step, 2, true);
+      const progress = active?.step === undefined ? undefined : workStepWords(active.step, 2);
       return cell(
-        active?.mine === true ? "M12" : "M13",
+        active?.mine === true || settingUp ? "M12" : "M13",
         {
           tag: inFlight,
           actor: active?.actor,

@@ -19,6 +19,7 @@ const frame = {
 } as const;
 const proposal: ComponentProps<typeof MergedStepView> = {
   project: app.name,
+  backLabel: `#${latest.number}`,
   changes: offered.map(({ repo, number, title }) => ({
     key: `${repo}#${number}`,
     title,
@@ -27,6 +28,7 @@ const proposal: ComponentProps<typeof MergedStepView> = {
     mergedAt: undefined,
     stage: "none",
   })),
+  excluded: [{ key: "c:tools:41", title: "Command-line output for imports" }],
   onBack: noAction,
   onPutLive: noAction,
   onShape: noAction,
@@ -104,6 +106,7 @@ const steps = defineFlow(
       { id: "step-first", label: "step-first" },
       { id: "step-first-chosen", label: "step-first-chosen" },
       { id: "step-first-going", label: "step-first-going" },
+      { id: "step-first-review", label: "First release needs review" },
       { id: "step-first-failed", label: "step-first-failed" },
     ],
   },
@@ -114,6 +117,11 @@ const steps = defineFlow(
       "step-first": arriving(proposal),
       "step-first-chosen": arriving(chosen),
       "step-first-going": { ...chosen, run: { kind: "going", tag, step: 2 } },
+      "step-first-review": {
+        ...chosen,
+        run: { kind: "stopped", standing: { kind: "review" } },
+        runActions: { onReview: noAction },
+      },
       "step-first-failed": { ...chosen, run: failed, runActions: { onAgain: noAction } },
     },
   },
@@ -123,5 +131,6 @@ export default {
   "step-first": stateElement(steps, "step-first"),
   "step-first-chosen": stateElement(steps, "step-first-chosen"),
   "step-first-going": stateElement(steps, "step-first-going"),
+  "step-first-review": stateElement(steps, "step-first-review"),
   "step-first-failed": stateElement(steps, "step-first-failed"),
 };

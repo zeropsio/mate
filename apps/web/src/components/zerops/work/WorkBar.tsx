@@ -19,6 +19,7 @@ import { PanelBar } from "~/components/ui/panel-bar";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { cn } from "~/lib/utils";
 
 import { ActivityLine, ActivityMark } from "./ActivityLine";
 
@@ -93,6 +94,7 @@ interface WorkBarProps<Action> {
   readonly tools?: ReactNode;
   readonly overflowItems?: ReactElement | undefined;
   readonly layout?: { readonly body: ReactNode; readonly actions: "head" | "foot" } | undefined;
+  readonly detailLink?: ReactNode;
 }
 
 export function WorkBarMenu({
@@ -133,10 +135,13 @@ export function WorkBar<Action>({
   tools,
   overflowItems,
   layout,
+  detailLink,
 }: WorkBarProps<Action>) {
-  const { state, tone, activity, primary, secondary, menu, pending } = model;
+  const { state, explain, tone, activity, primary, secondary, menu, pending } = model;
   if (
     state === "" &&
+    explain === undefined &&
+    detailLink == null &&
     activity === undefined &&
     primary === undefined &&
     secondary === undefined &&
@@ -165,19 +170,29 @@ export function WorkBar<Action>({
     menuPending !== undefined || primary?.id === pending || secondary?.id === pending;
   const atFoot = layout?.actions === "foot";
   const standing = (
-    <div className="flex min-w-0 flex-1 items-center gap-1.5 py-1">
-      {activity === undefined ? (
-        <>
-          {tone === "busy" && !pressSpins ? <ActivityMark tone="busy" /> : null}
-          <Text role="status" title={state} variant={tone === "failed" ? "error" : "meta"}>
-            {state}
-          </Text>
-        </>
-      ) : (
-        <span className="min-w-0" role="status">
+    <div className={cn("min-w-0 flex-1 py-1.5", explain !== undefined && "basis-52")}>
+      <div className="flex items-center gap-1.5" role="status">
+        {activity === undefined ? (
+          <>
+            {tone === "busy" && !pressSpins ? <ActivityMark tone="busy" /> : null}
+            <Text
+              className="wrap-anywhere"
+              title={state}
+              variant={tone === "failed" ? "error" : "meta"}
+            >
+              {state}
+            </Text>
+          </>
+        ) : (
           <ActivityLine activity={activity} mark={!pressSpins} wrap />
-        </span>
+        )}
+      </div>
+      {explain === undefined ? null : (
+        <Text className="wrap-anywhere" render={<p />} variant="description">
+          {explain}
+        </Text>
       )}
+      {detailLink}
     </div>
   );
   const actions = (
@@ -190,7 +205,7 @@ export function WorkBar<Action>({
   return (
     <>
       <PanelBar
-        className={atFoot ? undefined : "h-auto min-h-10"}
+        className={atFoot ? undefined : "h-auto min-h-10 flex-wrap justify-end"}
         data-slot={atFoot ? "panel-bar" : "work-bar"}
         data-tone={atFoot ? undefined : tone}
         edge={edge}
@@ -221,7 +236,12 @@ export function WorkBar<Action>({
       </PanelBar>
       {layout?.body}
       {atFoot ? (
-        <PanelBar className="h-auto min-h-10" data-slot="work-bar" data-tone={tone} edge="top">
+        <PanelBar
+          className="h-auto min-h-10 flex-wrap justify-end"
+          data-slot="work-bar"
+          data-tone={tone}
+          edge="top"
+        >
           {standing}
           {actions}
         </PanelBar>
@@ -262,6 +282,7 @@ export function ChangeWorkBar({
   tools,
   overflowItems,
   layout,
+  detailLink,
   ...input
 }: Omit<ChangeWorkBarInput, "canRecover"> &
   BarControls<ChangeWrite> & {
@@ -299,6 +320,7 @@ export function ChangeWorkBar({
   return (
     <>
       <WorkBar
+        detailLink={detailLink}
         edge={edge}
         layout={layout}
         leading={leading}

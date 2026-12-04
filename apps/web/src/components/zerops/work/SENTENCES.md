@@ -1,10 +1,10 @@
-next: WK116
+next: WK121
 
 - WK7 — The work picture opens the copy serving the displayed work before offering a start
 - WK8 — A version that is already starting offers no second start
 - WK10 — Both Accept choices stay inline in the reader's preferred order
 - WK11 — A bar can offer only a menu while keeping its standing visible
-- WK12 — A running check pins Stop to that build for either Accept choice
+- WK12 — Accept checks the pinned build before the Checked card offers Merge
 - WK13 — A check failure keeps the offered rule restart and offers recovery only on HQ’s fix ask
 - WK14 — A colleague's accepted work names the acceptor from the version and keeps the reader's Merge
 - WK15 — A merge ask keeps the other recipients in the menu and targets only the chosen recipient
@@ -16,7 +16,7 @@ next: WK116
 - WK21 — Trying on today's main belongs in the menu when the review offers it
 - WK22 — The offered Not now stays behind the menu and stops only the accepted version's automatic merge
 - WK23 — Each Accept choice carries the sentence that describes its own consequence
-- WK24 — Takes stand beside the task's state and additional offered presses go in the menu
+- WK24 — Takes stand beside the task's state and the task's menu keeps its offered order
 - WK25 — A sent press spins in its own place and turns off every press until HQ answers
 - WK26 — Retrying an unsent or uncertain press uses the same slot and original request identity
 - WK27 — An unresolved request keeps the presses off and passes along its reason
@@ -77,3 +77,8 @@ next: WK116
 - WK112 — The Mate's status chip counts only the rows and reader asks hidden at its width
 - WK113 — A batch confirms the selected works, counts its progress and ends with the successful works and a Done press
 - WK114 — A release draws carried works by person, with the reader first and a five-title window on large groups
+- WK116 — Accept and merge says what follows its check and leaves no repeat Merge during the merge
+- WK117 — The release step names its card on the back link and offers the reviewed release
+- WK118 — A submitted release returns to its card once Work can show the accepted rollout or its ending
+- WK119 — The first release holds its start, shows production's progress and offers review when HQ stops there
+- WK120 — The first release lists excluded code works without naming the recipe or the setup seed

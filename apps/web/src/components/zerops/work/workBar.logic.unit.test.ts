@@ -95,7 +95,7 @@ it("WK94: GitHub-disconnected work offers its repository's reconnect only to the
   }
 });
 
-// witness: apps/web/src/components/zerops/work/workBar.logic.ts | .slice(0, 2) → .slice(0, 1)
+// witness: apps/web/src/components/zerops/work/workBar.logic.ts | secondary: step.secondary === undefined ? undefined : press(step.secondary), → secondary: undefined,
 it("WK10: Both Accept choices stay inline in the reader's preferred order", () => {
   for (const [fixture, order] of [
     [changeBarFixtures["bar-ready"], ["change", "merge"]],
@@ -120,7 +120,7 @@ it("WK10: Both Accept choices stay inline in the reader's preferred order", () =
   }
 });
 
-// witness: apps/web/src/components/zerops/work/workBar.logic.ts | !inline.includes(press) → inline.length > 0 && !inline.includes(press)
+// witness: apps/web/src/components/zerops/work/workBar.logic.ts | menu: step.menu.map(press), → menu: [],
 it("WK11: A bar can offer only a menu while keeping its standing visible", () => {
   const working = changeWorkBar(changeBarFixtures["bar-making"]);
   expect(working.state).toBeTruthy();
@@ -133,14 +133,11 @@ it("WK11: A bar can offer only a menu while keeping its standing visible", () =>
 });
 
 // witness: apps/web/src/components/zerops/work/workBar.logic.ts | activity === undefined || step.tone === "quiet" → true
-it("WK12: A running check pins Stop to that build for either Accept choice", () => {
+it("WK12: Accept checks the pinned build before the Checked card offers Merge", () => {
   const checking = changeBarFixtures["bar-checking"];
   const bar = changeWorkBar(checking);
-  const automatic = changeWorkBar(changeBarFixtures["bar-checking-merge"]);
   expect(bar.tone).toBe("busy");
   expect(bar.activity?.words).toBe("checking · 1 of 1 · 1m 20s");
-  expect(automatic.state).toBe(`${bar.state} · then it merges`);
-  expect(automatic.secondary?.intent).toEqual(bar.secondary?.intent);
   expect(bar.primary).toBeUndefined();
   expect(bar.secondary?.intent).toMatchObject({
     kind: "press",
@@ -152,6 +149,20 @@ it("WK12: A running check pins Stop to that build for either Accept choice", () 
       },
     },
   });
+  const checked = changeWorkBar(changeBarFixtures["bar-accepted"]);
+  expect(checked.state).toContain("accepted by you");
+  expect(checked.explain).toBeTruthy();
+  expect(checked.primary?.id).toBe("merge");
+});
+
+// witness: packages/client-runtime/src/zerops/phaseWords.ts | ${checking(progress)} · then it merges → ${checking(progress)}
+it("WK116: Accept and merge says what follows its check and leaves no repeat Merge during the merge", () => {
+  const checking = changeWorkBar(changeBarFixtures["bar-checking-merge"]);
+  expect(checking.state).toContain("then it merges");
+  expect(checking.secondary?.id).toBe("stop");
+  const merging = changeWorkBar(changeBarFixtures["bar-merging"]);
+  expect(merging.state).toBe("merging");
+  expect(merging.primary).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | ask?.kind !== "fix") return undefined; → false) return undefined;
@@ -251,12 +262,24 @@ it("WK17: While a merge is running the bar reports activity and carries no repea
     ...accepted,
     request: { action: press.action, id: "merge-request", progress: { stage: "submitting" } },
   });
-  expect(sending).toMatchObject({ pending: "merge", tone: "busy", primary: { intent: null } });
+  expect(sending).toMatchObject({
+    pending: "merge",
+    state: changeWorkBar(accepted).state,
+    primary: { intent: null },
+  });
 
   const bar = changeWorkBar(changeBarFixtures["bar-merging"]);
   expect(bar.state).toBeTruthy();
   expect(bar.tone).toBe("busy");
   expect(intents(bar)).toEqual([]);
+  const landed = changeBarFixtures["bar-stage-needs-fix"];
+  const staging = changeWorkBar({
+    ...landed,
+    row: { ...landed.row, ask: null, busy: ["stage"], failed: [] },
+  });
+  expect(staging.state).toBe("in main · going to Stage");
+  expect(staging.explain).toContain("Stage is building it");
+  expect(staging.primary).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | writesWith(taken ? undefined : write("ask-mate")) → writesWith()
@@ -278,6 +301,14 @@ it("WK18: The author can ask their Mate to resolve a conflict directly and a rea
       },
     },
   });
+  const taken = changeWorkBar({
+    ...fixture,
+    change: { ...fixture.change, ...standingLiterals.conflictTold },
+  });
+  expect(taken.primary).toBeUndefined();
+  expect(taken.explain).toContain("Anya is bringing main in");
+  const revised = changeWorkBar(changeBarFixtures["bar-ready"]);
+  expect(revised.primary?.id).toBe("accept");
 });
 
 // witness: apps/web/src/components/zerops/work/workBar.logic.ts | closedWhen: workMoment(change.closedAt ?? undefined), → closedWhen: undefined,
@@ -350,23 +381,18 @@ it("WK23: Each Accept choice carries the sentence that describes its own consequ
   expect(secondary?.sentence).toBe(changePressWords("accept-merge").sentence);
 });
 
-// witness: apps/web/src/components/zerops/work/workBar.logic.ts | .slice(0, 2) → .slice(0, 3)
-it("WK24: Takes stand beside the task's state and additional offered presses go in the menu", () => {
+// witness: apps/web/src/components/zerops/work/workBar.logic.ts | menu: menu.map(button), → menu: [],
+it("WK24: Takes stand beside the task's state and the task's menu keeps its offered order", () => {
   for (const fixture of [offeredBarFixtures["bar-asks"], offeredBarFixtures["bar-not-started"]]) {
     const bar = workBar(fixture);
     expect(bar.state).toBe(fixture.state);
-    expect(inline(bar).map(({ id }) => id)).toEqual(fixture.presses.map(({ id }) => id));
   }
-  const task = offeredBarFixtures["bar-task-menu"];
-  const menu = workBar(task);
+  expect(workBar(offeredBarFixtures["bar-asks"]).primary).toBeUndefined();
+  expect(workBar(offeredBarFixtures["bar-not-started"]).primary?.id).toBe("take");
+  const menu = workBar(offeredBarFixtures["bar-task-menu"]);
   expect(menu.menu.map(({ id }) => id)).toEqual(["done", "release", "stop"]);
   expect(menu.menu[2]?.destructive).toBe(true);
-  const overflow = workBar({
-    ...task,
-    presses: task.presses.map((press) => ({ ...press, inMenu: false })),
-  });
-  expect(inline(overflow).map(({ id }) => id)).toEqual(["done", "release"]);
-  expect(overflow.menu.map(({ id }) => id)).toEqual(["stop"]);
+  expect(inline(menu)).toEqual([]);
 });
 
 // witness: apps/web/src/components/zerops/work/workBar.logic.ts | receipt?.kind === "pending" || receipt?.kind === "read" → receipt?.kind === "read"

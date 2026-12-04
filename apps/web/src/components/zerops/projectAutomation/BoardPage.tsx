@@ -9,9 +9,13 @@ import { useIsMobile, useMediaQuery } from "~/hooks/useMediaQuery";
 import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "~/rightPanelLayout";
 import { useAddMateDoor } from "~/zerops/addMateDoor";
 import { useAddMate } from "~/zerops/newMate";
-import type { WorkPageTarget, WorkSelection } from "~/rightPanelStore";
+import type {
+  MergedWorkStep,
+  WorkPageTarget,
+  WorkReference,
+  WorkSelection,
+} from "~/rightPanelStore";
 import { boardAskAnchor } from "~/zerops/projectBoardLocation";
-import { useOpenPutLive } from "~/zerops/putLive";
 import { putLiveAddress } from "~/zerops/putLive.logic";
 import { REVIEW_RELEASE_LABEL } from "~/zerops/review";
 import { useAddEnvironment, useEnvironmentQuestionFacts } from "~/zerops/useAddEnvironment";
@@ -33,6 +37,7 @@ import { useApplicationPlaceRead } from "../system/useApplicationPlaces";
 import { ProductionDomainLink, WorkDomainStep, useProductionDomain } from "../work/WorkDomainStep";
 import { WorkDetailBackLabel } from "../work/WorkDetailFrame";
 import { WorkSelectionDetail } from "../work/WorkPage";
+import { MergedStep } from "../work/MergedStep";
 import { StageLinePress } from "../work/StageLinePress";
 import { stageLine } from "@t3tools/client-runtime/zerops/work/stageLine";
 import { mergedStageStanding } from "../work/stageLine.logic";
@@ -65,14 +70,23 @@ export function BoardPage({
   const places = useApplicationPlaceRead(groupId);
   const { flow, facts } = places;
   const { board, pool, poolKnown, onOpenMate } = useAppBoard(groupId);
-  const onTask = (taskId: string) => onSelect({ taskId });
+  const [mergedStep, setMergedStep] = useState<MergedWorkStep>();
+  const onTask = (taskId: string) => {
+    setMergedStep(undefined);
+    onSelect({ taskId });
+  };
+  const onChange = (work: WorkReference) => {
+    setMergedStep(undefined);
+    onSelect(work);
+  };
   const releaseFailure = facts?.releases.kind === "answered" ? facts.releases.failure : undefined;
   const { changes, release, fixRelease, onOpenAsk, hasMate } = useBoardRows(
     groupId,
     board,
     onTask,
     releaseFailure,
-    onSelect,
+    onChange,
+    () => setMergedStep("release"),
   );
   const { attention } = useProjectSettings(groupId, flow, release.offered);
   const settingsCount = projectSettingsSections(attention).filter(
@@ -82,7 +96,6 @@ export function BoardPage({
     flow === undefined ? undefined : productionProjectOf(flow.environments),
   );
   const live = changes.work?.answer?.live;
-  const openPutLive = useOpenPutLive();
   const putLive = changes.work?.releaseAction === "put-live";
   const failedAsk = board.asks?.find((ask) => ask.kind === "release-failed");
   const production = boardProductionLine(
@@ -133,29 +146,40 @@ export function BoardPage({
     onOpenAsk,
   };
   const close = () => {
-    if (domainOpen) onDomain(false);
+    if (mergedStep !== undefined) setMergedStep(undefined);
+    else if (domainOpen) onDomain(false);
     else onSelect(null);
   };
   const renderDetail =
-    domainOpen && domain !== undefined
+    mergedStep !== undefined
       ? (back: () => void) => (
-          <WorkDomainStep
-            domain={domain}
-            onClose={back}
-            release={live == null ? undefined : { tag: live.tag, since: live.at ?? undefined }}
+          <MergedStep
+            groupId={groupId}
+            key={mergedStep}
+            onBack={back}
+            onLive={back}
+            step={mergedStep}
           />
         )
-      : selection === null
-        ? undefined
-        : (back: () => void) => (
-            <BoardWorkDetail
-              groupId={workApp}
-              key={JSON.stringify([workApp, selection])}
+      : domainOpen && domain !== undefined
+        ? (back: () => void) => (
+            <WorkDomainStep
+              domain={domain}
               onClose={back}
-              onSelect={(next) => onSelect(next, workApp)}
-              work={selection}
+              release={live == null ? undefined : { tag: live.tag, since: live.at ?? undefined }}
             />
-          );
+          )
+        : selection === null
+          ? undefined
+          : (back: () => void) => (
+              <BoardWorkDetail
+                groupId={workApp}
+                key={JSON.stringify([workApp, selection])}
+                onClose={back}
+                onSelect={(next) => onSelect(next, workApp)}
+                work={selection}
+              />
+            );
   return (
     <BoardPageView
       renderDetail={renderDetail}
@@ -203,7 +227,7 @@ export function BoardPage({
                       press === "put-live" || fix !== undefined ? undefined : REVIEW_RELEASE_LABEL
                     }
                     onClick={(event) => {
-                      if (press === "put-live") openPutLive(groupId);
+                      if (press === "put-live") setMergedStep("put-live");
                       else if (fix !== undefined) fix.press();
                       else release.onReview(event.currentTarget);
                     }}

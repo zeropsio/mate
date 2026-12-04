@@ -362,9 +362,11 @@ export const WORK_CELLS = {
       [first ? `putting ${app ?? "the app"} live` : `releasing ${tag}`, progress]
         .filter(Boolean)
         .join(" · "),
-      oldTag === undefined
-        ? "The release is running."
-        : `Production keeps ${oldTag} until ${tag} is live.`,
+      first
+        ? `Production is set up first, then ${tag ?? "its first release"} starts there. You can close this.`
+        : oldTag === undefined
+          ? "The release is running."
+          : `Production keeps ${oldTag} until ${tag} is live.`,
     ),
   M13: ({ actor, tag, progress }) =>
     running(

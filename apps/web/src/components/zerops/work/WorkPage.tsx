@@ -41,7 +41,13 @@ export function WorkPage({
           threadRef={threadRef}
         />
       ) : (
-        <MergedStep groupId={groupId} onBack={close} onLive={close} step={target.mergedStep} />
+        <MergedStep
+          groupId={groupId}
+          key={target.mergedStep}
+          onBack={close}
+          onLive={close}
+          step={target.mergedStep}
+        />
       )}
     </section>
   );

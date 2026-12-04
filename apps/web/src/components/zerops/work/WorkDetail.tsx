@@ -1,10 +1,12 @@
-import type { AppWorkRead, AppWorkRow } from "@t3tools/client-runtime/data";
+import { changeWorkKey, type AppWorkRead, type AppWorkRow } from "@t3tools/client-runtime/data";
 import {
   productionProjectOf,
+  releaseFailureOf,
   type AppAddress,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
 import { workStep, type WorkStepApp } from "@t3tools/client-runtime/zerops/work/workStep";
+import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { ScopedThreadRef } from "@t3tools/contracts";
@@ -27,9 +29,11 @@ import {
   type PreviewRunRequest,
 } from "~/zerops/previewWindowLocation";
 import { useChangePlacement } from "~/zerops/projectFlows";
+import { putLiveOf } from "~/zerops/putLive.logic";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 import { useAskMate } from "~/zerops/useAskMate";
 import { useChangeDiscussion } from "~/zerops/useChangeDiscussion";
+import { applicationOperationAtom } from "~/zerops/useEnvironmentOperation";
 import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useRunVersionSource } from "~/zerops/useRunVersion";
@@ -276,10 +280,18 @@ function AdmittedWorkDetail({
   const run = useWorkVersionRun(change, runSource, session?.user?.id, panelLook?.runRequest);
   const flow = application.flow;
   const stage = workStageStanding(flow, change, row, answer);
+  const setup = putLiveOf(useAtomValue(applicationOperationAtom(groupId)));
+  const setupTag = setup.kind === "going" ? answer?.release.tag : undefined;
   const rollout = flow?.environmentInputs.find(({ tier }) => tier === "production")?.release;
-  const tag =
-    answer?.release.inFlight ??
-    (row?.failed.includes("release") ? flow?.release.stalled?.tag : undefined);
+  const failure =
+    row?.failed.includes("release") && flow !== undefined
+      ? releaseFailureOf({
+          releases: flow.releases,
+          environmentInputs: flow.environmentInputs,
+          stalled: flow.release.stalled,
+        })
+      : undefined;
+  const tag = answer?.release.inFlight ?? setupTag ?? failure?.tag;
   const tagged = tag == null ? undefined : flow?.releases.find((release) => release.tag === tag);
   const actor =
     tag == null
@@ -287,14 +299,14 @@ function AdmittedWorkDetail({
       : rollout?.tag === tag
         ? (rollout.requestedBy ?? tagged?.by)
         : tagged?.by;
-  const git = flow?.release.releaseTarget;
+  const target = flow?.release.releaseTarget?.target;
   const stepApp: WorkStepApp = {
     name: application.groupName,
     draftModeHint,
     answer,
     releaseAction,
     mayRelease,
-    gitProductionBranch: git?.target.kind === "git" ? git.target.branch : undefined,
+    gitProductionBranch: target?.kind === "git" ? target.branch : undefined,
     domain: domain?.evidence,
     ...(tag == null
       ? {}
@@ -303,10 +315,18 @@ function AdmittedWorkDetail({
             tag,
             actor: actor === undefined ? undefined : nameOf(actor),
             mine: actor !== undefined && actor === session?.user?.id,
-            failure:
-              flow?.release.stalled?.tag === tag
-                ? flow.release.stalled.reasons.join(". ") || "The release stopped."
-                : undefined,
+            failure: failure?.tag === tag ? (failure.error ?? "The release stopped.") : undefined,
+            first: setupTag === tag || (answer?.live === null && target?.kind === "zerops"),
+            step:
+              setup.kind === "going" && tag === setupTag
+                ? setup.releasing
+                  ? 2
+                  : 1
+                : answer?.release.inFlight === tag && target?.kind === "zerops"
+                  ? rollout?.tag === tag
+                    ? 2
+                    : 1
+                  : undefined,
           },
         }),
   };
@@ -326,7 +346,17 @@ function AdmittedWorkDetail({
 
   if (releaseStep !== undefined) {
     const back = () => setReleaseStep(undefined);
-    return <MergedStep groupId={groupId} onBack={back} onLive={back} step={releaseStep} />;
+    return (
+      <MergedStep
+        backLabel={`#${change.number}`}
+        groupId={groupId}
+        onBack={back}
+        onClose={onBack}
+        onLive={back}
+        step={releaseStep}
+        workKey={changeWorkKey(change.repo, change.number)}
+      />
+    );
   }
   return (
     <WorkDetailView
@@ -601,12 +631,7 @@ export function WorkDetailView({
           {mate?.tint === undefined ? null : (
             <MateFace shape={mate.shape} size={16} state="idle" tint={mate.tint} />
           )}
-          <WorkRowLine
-            {...line}
-            {...(step.word === ""
-              ? {}
-              : { words: step.word, activity: undefined, wordsWrap: true })}
-          />
+          <WorkRowLine {...line} activity={undefined} words={step.word || undefined} wordsWrap />
         </span>
       }
       link={
@@ -644,19 +669,6 @@ export function WorkDetailView({
       }
       place={
         <>
-          {step.explain === undefined ? null : (
-            <Text className="wrap-anywhere" render={<p />} variant="description">
-              {step.explain}
-            </Text>
-          )}
-          {step.hint === true ? (
-            <DraftModeHintLink appId={change.appId} close={onBack}>
-              Next time, should Accept merge too? Choose ›
-            </DraftModeHintLink>
-          ) : null}
-          {step.domain === "line" ? (
-            <ProductionDomainLink domain={domain} onOpen={() => setDomainOpen(true)} />
-          ) : null}
           {stage?.link === "open" &&
           step.primary?.id !== "try-stage" &&
           deployedAddress !== undefined ? (
@@ -688,6 +700,20 @@ export function WorkDetailView({
           <ChangeWorkBar
             blocked={operation.blocked}
             change={change}
+            detailLink={
+              step.hint === true || step.domain === "line" ? (
+                <>
+                  {step.hint === true ? (
+                    <DraftModeHintLink appId={change.appId} close={onBack}>
+                      Next time, should Accept merge too? Choose ›
+                    </DraftModeHintLink>
+                  ) : null}
+                  {step.domain === "line" ? (
+                    <ProductionDomainLink domain={domain} onOpen={() => setDomainOpen(true)} />
+                  ) : null}
+                </>
+              ) : undefined
+            }
             onDrop={setDrop}
             onPress={press}
             onRecover={onRecover}

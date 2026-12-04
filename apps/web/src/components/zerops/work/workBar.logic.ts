@@ -14,13 +14,14 @@ import {
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
 import { githubConnectLocation } from "../gitMirror.logic";
-import { workActivity, type WorkActivity } from "./ActivityLine";
+import type { WorkActivity } from "./ActivityLine";
 import { workMoment } from "./workTime";
 
 type WorkBarTone = "quiet" | "busy" | "failed";
 
 interface WorkBarStanding {
   readonly state: string;
+  readonly explain?: string | undefined;
   readonly tone: WorkBarTone;
   readonly activity?: WorkActivity | undefined;
 }
@@ -30,7 +31,6 @@ export interface WorkBarPress<Action> {
   readonly action: Action;
   readonly label: string;
   readonly sentence?: string | undefined;
-  readonly inMenu?: boolean;
   readonly destructive?: boolean;
 }
 
@@ -60,7 +60,9 @@ interface WorkBarRequest {
 }
 
 export interface WorkBarInput<Action> extends WorkBarStanding {
-  readonly presses: ReadonlyArray<WorkBarPress<Action>>;
+  readonly primary?: WorkBarPress<Action> | undefined;
+  readonly secondary?: WorkBarPress<Action> | undefined;
+  readonly menu?: ReadonlyArray<WorkBarPress<Action>> | undefined;
   /** The caller supplies the current request until its owning read has caught up. */
   readonly request?: WorkBarRequest | undefined;
   readonly blocked?: boolean | undefined;
@@ -68,12 +70,15 @@ export interface WorkBarInput<Action> extends WorkBarStanding {
 
 const UNCONFIRMED = "HQ did not confirm the request.";
 
-/** Lay out the offered presses and show the receipt of the single request in flight. */
+/** Keep the offered order while showing the receipt of the single request in flight. */
 export function workBar<Action>({
   state,
+  explain,
   tone,
   activity,
-  presses,
+  primary,
+  secondary,
+  menu = [],
   request,
   blocked: blockedByRead = false,
 }: WorkBarInput<Action>): WorkBarModel<Action> {
@@ -81,7 +86,6 @@ export function workBar<Action>({
   const pending =
     receipt?.kind === "pending" || receipt?.kind === "read" ? (request?.pressId ?? null) : null;
   const blocked = blockedByRead || (receipt !== undefined && receipt.kind !== "refused");
-  const inline = presses.filter((press) => !press.inMenu).slice(0, 2);
   const button = ({
     id,
     action,
@@ -94,9 +98,12 @@ export function workBar<Action>({
     }
     return { id, label, sentence, destructive, intent: blocked ? null : { kind: "press", action } };
   };
-  const [primary, secondary] = inline.map(button);
-  const menu = presses.filter((press) => !inline.includes(press)).map(button);
-  const offers = { primary, secondary, menu, pending };
+  const offers = {
+    primary: primary === undefined ? undefined : button(primary),
+    secondary: secondary === undefined ? undefined : button(secondary),
+    menu: menu.map(button),
+    pending,
+  };
   switch (receipt?.kind) {
     case "refused":
       return {
@@ -111,7 +118,7 @@ export function workBar<Action>({
     case "unanswered":
       return { ...offers, state: receipt.reason ?? UNCONFIRMED, tone: "quiet" };
     default:
-      return { ...offers, state, tone, activity };
+      return { ...offers, state, explain, tone, activity };
   }
 }
 
@@ -161,24 +168,16 @@ export function changeWorkBar(input: ChangeWorkBarInput) {
       { ladder: placement?.ladder },
       { ...reader, canRecover: input.canRecover },
     );
-  const menu = step.menu.map((press) => ({ ...press, inMenu: true }));
-  const presses = [step.primary, step.secondary, ...menu].flatMap(
-    (offer): ReadonlyArray<WorkBarPress<ChangeBarAction>> => {
-      if (offer === undefined) return [];
-      const action = offer.action;
-      return [
-        {
-          ...offer,
-          action:
-            "kind" in action && action.kind === "reconnect"
-              ? { press: "reconnect", location: githubConnectLocation(change.appId, change.repo) }
-              : action,
-        },
-      ];
-    },
-  );
-  const bar = workBar<ChangeBarAction>({
+  const press = (offer: WorkBarPress<WorkStepAction>): WorkBarPress<ChangeBarAction> => ({
+    ...offer,
+    action:
+      "kind" in offer.action && offer.action.kind === "reconnect"
+        ? { press: "reconnect", location: githubConnectLocation(change.appId, change.repo) }
+        : offer.action,
+  });
+  return workBar({
     state: step.word,
+    explain: step.explain,
     tone: step.tone,
     activity:
       activity === undefined || step.tone === "quiet"
@@ -188,14 +187,10 @@ export function changeWorkBar(input: ChangeWorkBarInput) {
             tone: step.tone,
             words: [step.word, activity.elapsed].filter(Boolean).join(" · "),
           },
-    presses,
+    primary: step.primary === undefined ? undefined : press(step.primary),
+    secondary: step.secondary === undefined ? undefined : press(step.secondary),
+    menu: step.menu.map(press),
     request: request === undefined ? undefined : { ...request, pressId: pressId(request.action) },
     blocked,
   });
-  if (bar.pending !== "merge" || step.tone === "failed")
-    return step.primary === undefined && step.secondary !== undefined
-      ? { ...bar, primary: undefined, secondary: bar.primary }
-      : bar;
-  const pendingMerge = workActivity({ busy: ["merging"], failed: [] })!;
-  return { ...bar, state: pendingMerge.words, tone: pendingMerge.tone, activity: pendingMerge };
 }

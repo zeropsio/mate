@@ -50,6 +50,7 @@ import {
   type ZeropsStandupStop,
 } from "@t3tools/client-runtime/zerops/model";
 import { zeropsStatusWord } from "@t3tools/client-runtime/zerops/serviceMap";
+import { workStep } from "@t3tools/client-runtime/zerops/work/workStep";
 
 import type { FixProblem } from "../../zerops/fixRequest";
 import {
@@ -60,7 +61,7 @@ import {
 } from "../zerops/vault/vaultRequest.logic";
 import type { ReviewTarget } from "../../zerops/review";
 import type { WorkActivity } from "../zerops/work/ActivityLine";
-import { workChangeStanding } from "../zerops/work/workActivity.logic";
+import { workMoment } from "../zerops/work/workTime";
 import {
   browserCheckFailure,
   browserCheckPage,
@@ -549,7 +550,10 @@ export function chatStandingRow(
   groupId: string,
   reader: StandingReader,
   placement?: ChangePlacement,
-  workRead?: Parameters<typeof workChangeStanding>[2],
+  workRead?: {
+    readonly row?: AppWorkRow | undefined;
+    readonly reading?: boolean | undefined;
+  },
 ): (ResultRow & Pick<StandingRow, "phraseKey" | "presses">) | null {
   if (change.repo === RECIPE_REPO) return null;
   const { live, ...facts } = change;
@@ -558,10 +562,25 @@ export function chatStandingRow(
   const { phraseKey, presses, number, title, words, button, repository, askToMerge } = line;
   const { work } = change;
   const { status } = line;
-  const standing = workChangeStanding(change, reader, workRead);
+  const row = workRead?.row;
+  const missingVerdict =
+    row === undefined && work == null && change.standing?.change?.kind === "merged";
+  const step = workStep(
+    {
+      ...row,
+      ...(missingVerdict ? { state: "unknown" } : {}),
+      changeEvidence: change,
+      acceptedMoment: workMoment(row?.acceptedAt ?? change.acceptedVersion?.acceptedAt),
+    },
+    {},
+    reader,
+  );
+  const phase = step.word || (workRead?.reading ? "Reading work status…" : "");
+  const activity: WorkActivity | undefined =
+    step.tone === "quiet" ? undefined : { tone: step.tone, words: phase, failure: row?.failed[0] };
   const review =
     !standingEnded(line) &&
-    standing.activity?.tone !== "busy" &&
+    step.tone !== "busy" &&
     status.press !== "Stop" &&
     (status.press === "Review" || askToMerge !== undefined || button === "Review");
   return {
@@ -571,7 +590,7 @@ export function chatStandingRow(
     group: line.tone === "asks" ? "waiting" : "running",
     mark: "change",
     tone:
-      standing.activity?.tone ??
+      activity?.tone ??
       (phraseKey === "preview-not-yet" && line.tone === "asks"
         ? "asks"
         : CHANGE_RESULT_TONES[changeLineTone(line)]),
@@ -580,8 +599,8 @@ export function chatStandingRow(
       numberLabel: `#${number}`,
       title,
       status,
-      summary: { phase: standing.words },
-      activity: standing.activity,
+      summary: { phase },
+      activity,
       link: { appId: groupId, repo: repository, number },
       history: { change, reader, placement, work, live },
     },
