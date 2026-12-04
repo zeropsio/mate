@@ -271,8 +271,8 @@ it("MN136: A task that waits for others stands under Not started after the tasks
 
 const sol = { projectId: "p-sol", name: "Sol" };
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const QUEUE_SHOWN = 10; → const QUEUE_SHOWN = 11;
-it("MN404: Not started keeps HQ queue positions and shows ten rows until the reader opens the fold", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const QUEUE_SHOWN = 5; → const QUEUE_SHOWN = 6;
+it("MN404: Not started keeps HQ queue positions and shows five rows until the reader opens the fold", () => {
   const positions = [11, 3, 1, 2, 4, 5, 6, 7, 8, 9, 10];
   const next = task({
     id: "next",
@@ -297,7 +297,7 @@ it("MN404: Not started keeps HQ queue positions and shows ten rows until the rea
     positions
       .slice()
       .sort((a, b) => a - b)
-      .slice(0, 10)
+      .slice(0, 5)
       .map(String),
   );
   const first = closed?.items[0];
@@ -315,9 +315,9 @@ it("MN146: The Board gives each work state one lane heading and keeps the separa
   expect(LANES.map(({ id, name }) => [id, name])).toEqual([
     ["making", WORK_STATE_WORDS.making],
     ["checked", WORK_STATE_WORDS.checked],
-    ["notStarted", WORK_STATE_WORDS.notStarted],
     ["merged", WORK_STATE_WORDS.merged],
     ["live", WORK_STATE_WORDS.live],
+    ["notStarted", WORK_STATE_WORDS.notStarted],
     ["ended", "Done"],
   ]);
 });
@@ -361,9 +361,9 @@ it("MN148: A row leads with who holds the work now: the Mate that has a task, at
     ["ask", "needs"],
     ["took", "working"],
     ["rev", "idle"],
+    ["merged", "nobody"],
     ["q", "nobody"],
     ["h", "nobody"],
-    ["merged", "nobody"],
     ["done", "nobody"],
     ["failed", "nobody"],
     ["stopped", "nobody"],
@@ -574,7 +574,7 @@ it("MN231: A task whose change merged and waits for every production stands unde
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const merged = known.filter((task) => task.ended === "merged").length; → const merged = 0;
-it("MN232: While the Board reads, the merged tasks hold as many rows as navigation says merged, under a heading named only once HQ said where their changes stand, and Done the others it says ended, each up to the few it shows; breaks: the Board jumps when its read lands, a merged task's row moving from Done, or it names a lane the merged tasks then leave", () => {
+it("MN232: While the Board reads, merged tasks hold rows up to the visible limit and the folded Done heading keeps the count of other ended tasks", () => {
   const ended = (id: string, how: "merged" | "failed" | "stopped") => ({
     id,
     title: `Task ${id}`,
@@ -702,7 +702,7 @@ it("MN234: Live opens the current release and folds earlier work by the tags HQ 
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const count = release ? visibleCarries?.length : selected.length; → const count = inLane.length;
-it("MN343: Merged lists and counts the release offer and Mine shows the reader’s share without changing the offer", () => {
+it("MN343: Merged counts the release candidate, groups other merged work, and shows the reader’s share in Mine", () => {
   const records = [1, 2, 3].map((number) => mergedTask(`m${number}`, number, NOW_ISO));
   const board = { state: "known", board: boardOf(records, NOW, { appId: "shop" }) } as const;
   const rows = records.map((record, index): AppWorkRow => ({
@@ -732,7 +732,8 @@ it("MN343: Merged lists and counts the release offer and Mine shows the reader�
   expect(merged("everyone")).toMatchObject({
     label: expect.stringContaining("v0.1.4"),
     count: 2,
-    items: [{ key: "m1" }, { key: "m2" }],
+    flatItems: [{ key: "m1" }, { key: "m2" }],
+    groups: [{ label: "Not in this release", items: [{ key: "m3" }] }],
   });
   expect(merged("mine")).toMatchObject({ count: 1, items: [{ key: "m1" }], otherCarries: 1 });
 });
@@ -1141,7 +1142,7 @@ it("MN385: The Board keeps a taken task in Working on under its own Work key aft
     ].map((change) => flowChange(change, "https://hq.example")),
     reader: { userId: "dana", person: () => undefined, clock: (at) => at },
   });
-  const { lanes } = boardLanes(board, sections, new Set(), { nowMs: NOW });
+  const { lanes } = boardLanes(board, sections, new Set(["ended"]), { nowMs: NOW });
   const rows = lanes.flatMap(({ id, items }) =>
     items.map((item) => [
       id,

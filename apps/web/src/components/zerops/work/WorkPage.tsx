@@ -26,7 +26,13 @@ export function WorkPage({
       className="mx-auto flex h-full w-full max-w-180 min-h-0 min-w-0 flex-col"
     >
       {target.mergedStep === undefined ? (
-        <WorkSelectionDetail onClose={close} target={target} threadRef={threadRef} />
+        <WorkSelectionDetail
+          key={scopedThreadKey(threadRef)}
+          onClose={close}
+          onSelect={(next) => useRightPanelStore.getState().openWork(threadRef, next)}
+          target={target}
+          threadRef={threadRef}
+        />
       ) : (
         <MergedStep groupId={groupId} onBack={close} onLive={close} step={target.mergedStep} />
       )}
@@ -34,14 +40,18 @@ export function WorkPage({
   );
 }
 
-function WorkSelectionDetail({
+type WorkTarget = Extract<WorkPageTarget, { readonly work: unknown }>;
+
+export function WorkSelectionDetail({
   onClose,
+  onSelect,
   target,
   threadRef,
 }: {
   readonly onClose: () => void;
-  readonly target: Extract<WorkPageTarget, { readonly work: unknown }>;
-  readonly threadRef: ScopedThreadRef;
+  readonly onSelect: (target: WorkTarget) => void;
+  readonly target: WorkTarget;
+  readonly threadRef?: ScopedThreadRef | undefined;
 }) {
   const { groupId, work, look } = target;
   const { answer, rows } = useAppWork(groupId);
@@ -57,23 +67,20 @@ function WorkSelectionDetail({
         ? undefined
         : { repository: change.repo, number: change.number }
       : work;
-  function show(next: WorkPageTarget) {
-    useRightPanelStore.getState().openWork(threadRef, next);
-  }
   if (pull !== undefined) {
     return (
       <WorkDetail
         groupId={groupId}
-        key={`${scopedThreadKey(threadRef)}:${changeWorkKey(pull.repository, pull.number)}`}
+        key={changeWorkKey(pull.repository, pull.number)}
         look={
           look === undefined
             ? undefined
-            : { back: () => show({ groupId, work }), runRequest: look.runRequest }
+            : { back: () => onSelect({ groupId, work }), runRequest: look.runRequest }
         }
         mateOf={(id) => mates.get(id)}
         onBack={onClose}
-        onConfirmDrop={"taskId" in work ? () => show({ groupId, work: pull }) : undefined}
-        onLook={(runRequest) => show({ groupId, work, look: { runRequest } })}
+        onConfirmDrop={"taskId" in work ? () => onSelect({ groupId, work: pull }) : undefined}
+        onLook={(runRequest) => onSelect({ groupId, work, look: { runRequest } })}
         release={answer?.release}
         row={selected}
         threadRef={threadRef}
@@ -85,10 +92,10 @@ function WorkSelectionDetail({
     return (
       <TaskSelection
         groupId={groupId}
-        key={`${scopedThreadKey(threadRef)}:${work.taskId}`}
+        key={work.taskId}
         onClose={onClose}
         row={rows.get(`t:${work.taskId}`)}
-        select={(taskId) => show({ groupId, work: { taskId } })}
+        select={(taskId) => onSelect({ groupId, work: { taskId } })}
         taskId={work.taskId}
       />
     );

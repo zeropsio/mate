@@ -1,9 +1,7 @@
 import { GlobeIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import {
-  draftModeHintWrite,
   shownHqAppChangesAtom,
-  shownHqNavigationAtom,
   type AppWorkRow,
   type HqAppDetailRead,
 } from "@t3tools/client-runtime/data";
@@ -106,7 +104,7 @@ import {
 } from "../gitBrowser/GitBrowserLink";
 import { RunVersionDialog, RunVersionOpen } from "../RunVersionDialog";
 import { mirrorDivergedSince } from "../gitMirror.logic";
-import { DRAFT_MODE_HASH } from "../projectMerging/projectMerging.logic";
+import { useDraftModeHintLink } from "./useDraftModeHintLink";
 import { ProcessSteps } from "../primitives";
 import { RunningClock } from "../system/RunningLine";
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
@@ -284,24 +282,16 @@ function AdmittedChangeReview({
   const session = useZeropsSessionOptional();
   const orgId = useAccountDataOptional()?.orgId;
   const operations = useAccountOperationsOptional();
-  const hint = useAtomValue(
-    shownHqNavigationAtom,
-    (read) => read.structure?.apps.find((app) => app.id === change.appId)?.draftMode?.hint === true,
-  );
-  const hqLive = useAtomValue(shownHqNavigationAtom, (read) => read.link.kind === "live");
   const person = useHqProjectPerson(change.mateProjectId);
   const runSource = useRunVersionSource(change.mateProjectId);
   const conversation = useMateConversationOffers(runSource.environmentId ?? null, person?.entry);
   const watching = conversation.read && !conversation.write;
   const canAskMate = conversation.write && person?.mine === true && change.mateGone !== true;
-  const showHint = !watching && hint && look.draft && change.standing?.draft?.kind === "ready";
-  useEffect(() => {
-    if (!hqLive || !showHint || orgId == null || operations === null) return;
-    const seen = draftModeHintWrite({ orgId, appId: change.appId }, showHint);
-    if (seen === undefined) return;
-    // The account coordinator folds every showing of this application hint into one send.
-    void operations.submit(seen.intent, seen.requestId).catch(() => undefined);
-  }, [change.appId, hqLive, operations, orgId, showHint]);
+  const modeHintLink = useDraftModeHintLink(
+    change.appId,
+    !watching && look.draft && change.standing?.draft?.kind === "ready",
+    props.onClose,
+  );
   const viewerId = session?.user?.id;
   const nameOf = useHqPersonNames(session?.activeOrganization?.id);
   const mates = useZeropsReviewMates(change.appId);
@@ -414,23 +404,7 @@ function AdmittedChangeReview({
       mayMerge={offers?.merge}
       mirrorPaused={mirrorPaused}
       chatWorking={chatWorking}
-      modeHintLink={
-        showHint ? (
-          <InlineButton
-            onClick={props.onClose}
-            render={
-              <Link
-                hash={DRAFT_MODE_HASH}
-                hashScrollIntoView={false}
-                params={{ groupId: change.appId }}
-                to="/group/$groupId/flow"
-              />
-            }
-          >
-            Choose how
-          </InlineButton>
-        ) : undefined
-      }
+      modeHintLink={modeHintLink}
       nameOf={nameOf}
       mateNameOf={(id) => mates.get(id)?.name}
       relatedChange={(number) => {

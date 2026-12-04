@@ -25,7 +25,6 @@ export interface Predicted extends PredictedBoard {
   /** The line that opens the ones that ended earlier, under each ended lane. */
   readonly mergedMore?: boolean | undefined;
   readonly liveMore?: boolean | undefined;
-  readonly doneMore?: boolean | undefined;
 }
 
 /** What the reader may do with each task on the Board, and the presses; absent: a reader only. */
@@ -101,8 +100,10 @@ export interface BoardView {
   readonly onPick?: ((taskId: string) => void) | undefined;
   /** The task whose panel stands open, on the Board's page; absent or `null`: none. */
   readonly selected?: string | null | undefined;
+  /** The selected change's Work key, when a change opened the Board panel. */
+  readonly selectedChange?: string | undefined;
   readonly asks?: ReadonlyArray<BoardAsk> | undefined;
-  /** What goes to production next, offered in the Merged lane. */
+  /** The release review that opens from a failed release on Overview. */
   readonly release?: ReleaseOffer | undefined;
   /** The reader's Mate that can fix the release in their asks. */
   readonly fixRelease?: { readonly name: string; readonly press: () => void } | undefined;

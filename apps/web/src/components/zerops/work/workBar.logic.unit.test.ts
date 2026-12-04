@@ -195,7 +195,7 @@ it("WK13: A check failure keeps the offered rule restart and uses the failed ton
 });
 
 // witness: apps/web/src/components/zerops/work/workBar.logic.ts | label: failure === "task" ? WORK_PRESS_WORDS.retry(mateName) : WORK_PRESS_WORDS.fix(mateName), → label: WORK_PRESS_WORDS.fix(mateName),
-it("WK89: Failed Preview, Stage and task work share a status and a first recovery press, with Accept choices in the menu", () => {
+it("WK89: Failed Preview, Stage and task work share recovery presses, with Stage failure off the Board row", () => {
   for (const [failure, fixture, words] of [
     ["preview", changeBarFixtures["bar-check-needs-fix"], "Check did not pass"],
     ["stage", changeBarFixtures["bar-stage-needs-fix"], "Stage build did not pass"],
@@ -221,9 +221,10 @@ it("WK89: Failed Preview, Stage and task work share a status and a first recover
     const bar = changeWorkBar({ ...fixture, canRecover: true });
     expect(mateLineWords(menu!)).toBe(`${words} · ${row.title}`);
     expect(workStateWords(row.state, ["preview"], row.failed)).toBe(words);
-    expect(
-      boardWorkRow(board, row, { mateName: () => undefined, nowMs: 0 }).line.activity,
-    ).toMatchObject({ words, tone: "failed" });
+    const boardActivity = boardWorkRow(board, row, { mateName: () => undefined, nowMs: 0 }).line
+      .activity;
+    if (failure === "stage") expect(boardActivity).toBeUndefined();
+    else expect(boardActivity).toMatchObject({ words, tone: "failed" });
     expect(chat?.change?.summary?.phase).toBe(words);
     expect(bar).toMatchObject({
       state: words,

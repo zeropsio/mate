@@ -224,19 +224,6 @@ it("MN321: The Board marks the merged change whose Stage deploy went live while 
   expect(lines.get(33)?.words).toBe(BUILD_SUMMARY_WORDS.stage.live);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | ? ["check"] → ? ["stage"]
-it("MN322: The Board says a merged change's Stage check failed in Work's words", () => {
-  const { lines, stages } = stageLines(boardStageEvidence.environments);
-  const failure = stages.get("web#34")?.build;
-  expect(failure?.kind).toBe("failed");
-  expect(lines.get(34)?.activity).toEqual({
-    tone: "failed",
-    words: workActivityWords("check", true),
-    failure: "check",
-    reason: undefined,
-  });
-});
-
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const busy = stage === "building" ? ["stage"] : activity.busy; → const busy = stage === "building" ? ["stage"] : [];
 it("MN323: The Board uses Work's checking activity for Accept and for rebuilds", () => {
   const sections = read(boardPreviewChanges);
@@ -502,7 +489,7 @@ it("MN205: The Board puts questions before change asks in the box and each lane 
     },
   ];
   for (const { tasks, changes, asks, box, lanes } of cases) {
-    const board = boardLanes(tasks, changes, new Set(), { asks });
+    const board = boardLanes(tasks, changes, new Set(["ended"]), { asks });
     expect([
       board.box.entries.map(({ ask, item }) => (item === undefined ? ask.title : said(item))),
       board.box.placeholders,

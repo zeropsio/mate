@@ -12,7 +12,6 @@ import { workActivityWords, WORK_PRESS_WORDS } from "@t3tools/client-runtime/zer
 import { REVIEW_RELEASE_LABEL } from "@t3tools/client-runtime/zerops/reviewVerdict";
 
 import type { CardReady } from "../projects/projectCard.logic";
-import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 
 export type NextReleaseView =
   | { readonly kind: "none" }
@@ -101,36 +100,11 @@ export function nextReleaseView(input: {
   };
 }
 
-/** The reader's failed release is a wait on the Board and Overview. */
+/** The reader's failed release in the Overview card's asks. */
 export function failedBoardRelease(tag: string) {
   return {
     kind: "failed",
     title: workActivityWords("release", true, tag),
     verb: WORK_PRESS_WORDS.seeWhy,
-  } as const;
-}
-
-/** The Merged lane's release offer names its tag and carries. */
-export function boardReleaseView(
-  release: ReleaseOffer | undefined,
-  carries: ReadonlyArray<string> | null | undefined,
-) {
-  if (release?.releasing === true)
-    return {
-      kind: "releasing",
-      title: workActivityWords("release", false, release.inFlight),
-      verb: "See progress",
-    } as const;
-  if (release?.offered !== true) return undefined;
-  const count = carries?.length;
-  return {
-    kind: "ready",
-    title:
-      release.tag === undefined ? "Release to production" : WORK_PRESS_WORDS.release(release.tag),
-    verb: WORK_PRESS_WORDS.review,
-    words:
-      count === undefined
-        ? undefined
-        : `takes ${plural(count, false, "merged work", "merged works")}`,
   } as const;
 }

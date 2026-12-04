@@ -5,6 +5,7 @@ import { useCallback, useMemo } from "react";
 
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatShortTimestamp } from "~/timestampFormat";
+import type { WorkReference } from "~/rightPanelStore";
 import { useFixMates } from "~/zerops/fixMates";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { menuTreeAtom } from "~/zerops/menuRows";
@@ -30,6 +31,7 @@ export function useBoardRows(
   { faceOf, asks }: Pick<BoardView, "faceOf" | "asks">,
   onPick: (taskId: string) => void,
   failure: ReleaseFailure | undefined,
+  onSelectChange?: (work: WorkReference) => void,
 ) {
   const detail = useHqAppDetail(groupId);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
@@ -41,9 +43,12 @@ export function useBoardRows(
   const address = useHqAddress();
   const work = useAppWork(groupId);
   const release = useReleaseOfferFromWork(groupId, work);
+  const askedToFix = asks?.find((ask) => ask.kind === "release-failed")?.tag;
   const failedTag = release.releasing
     ? undefined
-    : asks?.find((ask) => ask.kind === "release-failed")?.tag;
+    : onSelectChange === undefined
+      ? askedToFix
+      : (failure?.tag ?? askedToFix);
   const [fixer] = useFixMates(
     failedTag === undefined ? undefined : { projectId: groupId, groupId },
   );
@@ -128,8 +133,11 @@ export function useBoardRows(
       }),
     [address, changes, clock, mateOf, person, workRows, user?.id],
   );
-  const openChange = (repository: string, number: number, from: HTMLElement) =>
-    openReview({ kind: "change", groupId, repository, number }, { from });
+  const openChange = (repository: string, number: number, from: HTMLElement) => {
+    if (onSelectChange === undefined)
+      openReview({ kind: "change", groupId, repository, number }, { from });
+    else onSelectChange({ repository, number });
+  };
   const changesView: BoardChangesView = {
     sections,
     stages,

@@ -197,7 +197,7 @@ next: MN419
 - MN229 — A Draft or change that waits on someone else leaves the Mate's question in ink or its task, sign-in or unsent draft visible in the menu
 - MN230 — The application menu takes its Mate standings from code changes
 - MN231 — A task whose change merged and waits for every production stands under Merged, apart from the tasks that ended any other way under Done, and says Merged wherever it is drawn; breaks: a merged task is lost among the failed and stopped ones, so what waits for the next release cannot be told from what ended
-- MN232 — While the Board reads, the merged tasks hold as many rows as navigation says merged, under a heading named only once HQ said where their changes stand, and Done the others it says ended, each up to the few it shows; breaks: the Board jumps when its read lands, a merged task's row moving from Done, or it names a lane the merged tasks then leave
+- MN232 — While the Board reads, merged tasks hold rows up to the visible limit and the folded Done heading keeps the count of other ended tasks
 - MN234 — Live opens the current release and folds earlier work by the tags HQ supplied, keeping the head of a release whose membership is unknown
 - MN235 — A merged task whose production says nothing more — a release with no recorded history decides it — stands under Merged and says Merged, never under Live; breaks: the Board claims a change runs in production when nobody knows, or a merge sits among the failed and stopped tasks in Done
 - MN236 — A task’s chapter and Usage say Live or Merged from its named Work verdict
@@ -270,7 +270,7 @@ next: MN419
 - MN319 — A delivered repair notice reads failure details only from the build it names.
 - MN320 — The Board gives a queued or building Stage deploy to its merged change's own row as the jobs arrive; breaks: a task reports Stage is live while its deploy runs
 - MN321 — The Board marks the merged change whose Stage deploy went live while it still waits for Production; breaks: the completed Stage deploy still looks underway
-- MN322 — The Board says a merged change's Stage check failed in Work's words
+- MN322 — The Board names a Stage build failure in its Stage line, with no failure on the merged row
 - MN323 — The Board uses Work's checking activity for Accept and for rebuilds
 - MN333 — Sites opens the same Draft and crew hosts offered by the shared address list
 - MN334 — Sites keeps a Preview row when the owner says it is empty or stopped and takes away its link
@@ -280,7 +280,7 @@ next: MN419
 - MN341 — The result box uses the Work row’s failure and names its Stage or live standing
 - MN342 — A task proposed in a conversation and taken into that conversation's Mate is headed there by its proposal's card alone; a task taken in from anywhere else, or proposed here but taken by another Mate, is not; breaks: a conversation draws a second element for a task its proposal card already stands for, or a proposal card whose task went elsewhere says where that task stands as if it worked here
 - MN402 — A folded Board lane fills its visible slots after boxing asks and keeps the full lane count
-- MN343 — Merged lists and counts the release offer and Mine shows the reader’s share without changing the offer
+- MN343 — Merged counts the release candidate, groups other merged work, and shows the reader’s share in Mine
 - MN344 — A crewmate's job written in place on its page replaces only the job's first line, a line break in it read as a space, and keeps what the crewmate is told past that line; breaks: a quick edit of the job wipes its How it works, or a pasted line break moves half the job into it.
 - MN345 — A crewmate on the conversation's line wears its Crew tab row's face, marked amber while it needs the viewer and red while something of it is broken, red outranking amber; breaks: the line shows a crewmate idle while it asks the viewer, or amber while its checks fail
 - MN350 — The Crew tab's head says where a run working on its own stands against its limits, its clock running on while a crewmate works, and at rest the limits the next run keeps; breaks: the head's clock stands still while the crew works, or the head loses its limits at rest and the rows jump when a run starts
@@ -314,15 +314,15 @@ next: MN419
 - MN394 — Done closes the merge policy picker once HQ takes the selection and keeps it open while waiting or after a refusal
 - MN395 — Opening a project from any of its entry points leads to that project's Board
 - MN398 — Upgrading HQ preserves the Mate's Work line and the work and task asks in Needs you
-- MN399 — Board rows show their work in the six phase groups without a phase stepper.
-- MN406 — A release offer alone opens from Merged and leaves the Board waiting box empty
+- MN399 — The Board orders its six lanes under Production and Stage, with Done folded and Work in the right pane
+- MN406 — A release offer opens from Production and leaves the Board waiting box empty
 - MN403 — A project's only Mate exposes the same exact-name button selector as a nested Mate
-- MN404 — Not started keeps HQ queue positions and shows ten rows until the reader opens the fold
+- MN404 — Not started keeps HQ queue positions and shows five rows until the reader opens the fold
 - MN405 — The turn result distinguishes a pending Work read from a read with no verdict and keeps its View offer.
 - MN407 — An unfolded project shows its first five Mates and offers the rest in order
 - MN408 — Option Shift arrows move a focused project, leaving Option Down to the waiting shortcut
 - MN409 — A project row says Release failed when Production and Stage both failed
-- MN410 — An Overview card lists every ask in its application's Board box and Needs you group
+- MN410 — Overview and Needs you keep the same asks while the Board gives a failed release to Production
 - MN411 — A project group and a solo Mate each show one Board press
 - MN412 — A named vault row shows the number of vault values and the ones still to set from its own project's vault read
 - MN413 — Choosing who decides applies without Save

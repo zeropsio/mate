@@ -213,9 +213,9 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 - The Board’s waiting box, the Overview project cards and the menu’s Needs you list share the
   account’s Board asks from HQ navigation. The shared box keeps the projected title as Board
   details and presses arrive. A failed production release asks the requester named on the release
-  standing.
-  The Board’s Merged lane and the menu’s quiet release tag read the available offer independently
-  of the asks.
+  standing. Its Board link goes to the Production line. Production and Stage read the existing
+  application place facts and Work verdicts above the Board's person filter. Production's release
+  press and the menu's quiet release tag read the available offer independently of the asks.
 - HQ application Work supplies the four phase memberships, the queued keys and the release
   candidate. HQ's task read names each task's current Work key and can link to a dropped Draft in
   its history. The client selects the version 2 Work scope when HQ Core declares
@@ -263,7 +263,8 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   `main`. Named standing supplies Stop pins. The shared Work activity line uses the reported
   activity code and renders progress, its start and its reason when HQ supplies those fields.
   The first reported failure supplies the status ahead of an ask or activity in the menu,
-  conversation, Board and Work bars. `phaseWords.ts` owns the wording. `workBar.logic.ts` owns
+  conversation, Board and Work bars. The Board names Stage's build failure in its Stage line.
+  `phaseWords.ts` owns the wording. `workBar.logic.ts` owns
   the first recovery press in composer status and Work detail. It prepares a request in the
   affected Mate's writable conversation.
   The bar keeps HQ's pinned Accept choices in its menu during a failed check.

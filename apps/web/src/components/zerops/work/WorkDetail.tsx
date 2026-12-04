@@ -51,6 +51,7 @@ import { MateFace } from "../primitives";
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
 import type { BoardRow } from "../projectAutomation/taskBoard.logic";
 import { useChangeReviewRead, useChangeReviewSections } from "../review/reviewReads";
+import { useDraftModeHintLink } from "../review/useDraftModeHintLink";
 import { ChangeReviewView } from "../review/ZeropsChangeReview";
 import type { PlaceLine } from "../projects/projectCard.logic";
 import { placeLineAddress } from "../system/PlaceLine.logic";
@@ -109,7 +110,7 @@ export function WorkDetail({
     readonly work: WorkReference;
     readonly row: AppWorkRow | undefined;
     readonly mateOf: BoardChangeMateOf;
-    readonly threadRef: ScopedThreadRef;
+    readonly threadRef?: ScopedThreadRef | undefined;
     readonly onConfirmDrop?: (() => void) | undefined;
   }) {
   const { groupId, onBack } = target;
@@ -147,9 +148,10 @@ export function WorkDetail({
     );
   const change = read.kind === "read" ? read.detail.change : published;
   const operation = useChangeReviewPress(read, readAgain, groupId, ({ press }) => {
-    if (press !== "drop" || change === undefined) return;
+    const conversationId = threadRef?.threadId ?? row?.conversationId;
+    if (press !== "drop" || change === undefined || conversationId == null) return;
     receiveWork(
-      { groupId, mateProjectId: change.mateProjectId, conversationId: threadRef.threadId },
+      { groupId, mateProjectId: change.mateProjectId, conversationId },
       { kind: "dropped", title: row?.title ?? changeReviewLook(change, undefined).title },
     );
   });
@@ -331,6 +333,7 @@ function AdmittedWorkDetail({
             onBack={onBack}
             task={task}
             viewerId={session?.user?.id}
+            watching={conversation.read && !conversation.write}
           />
         )
       }
@@ -393,6 +396,7 @@ function WorkReviewSections({
   onBack,
   task,
   viewerId,
+  watching,
 }: {
   readonly detail: ChangeMetadataResponse;
   readonly hqAddress: string | undefined;
@@ -401,9 +405,15 @@ function WorkReviewSections({
   readonly onBack: () => void;
   readonly task: BoardRow | null;
   readonly viewerId: string | undefined;
+  readonly watching: boolean;
 }) {
   const { change } = detail;
   const look = changeReviewLook(change, undefined);
+  const modeHintLink = useDraftModeHintLink(
+    change.appId,
+    !watching && look.draft && change.standing?.draft?.kind === "ready",
+    onBack,
+  );
   const review = useChangeReviewSections(detail, look);
   const comments = useChangeDiscussion({
     appId: change.appId,
@@ -423,6 +433,7 @@ function WorkReviewSections({
       frame="panel"
       hqAddress={hqAddress}
       mateName={mateName}
+      modeHintLink={modeHintLink}
       nameOf={nameOf}
       onClose={onBack}
       panelHeader={null}

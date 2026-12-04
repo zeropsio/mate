@@ -52,7 +52,7 @@ next: WK96
 - WK82 — The release bar holds its state and presses through the receipt, then shows activity or the way out
 - WK84 — The conversation names its bound work and only that row is marked in the composer panel
 - WK87 — The Checked row, detail line and bar name the actors from the Work row and keep HQ's Merge offer
-- WK89 — Failed Preview, Stage and task work share a status and a first recovery press, with Accept choices in the menu
+- WK89 — Failed Preview, Stage and task work share recovery presses, with Stage failure off the Board row
 - WK90 — Drop names the unshipped work, the branch it leaves and every recorded consequence of this press
 - WK91 — The Work menu offers a pinned Drop only where HQ offered it for the reader, even on the reader's own work
 - WK92 — A person sees their Drop's way back as a new work, and a watcher sees who dropped it

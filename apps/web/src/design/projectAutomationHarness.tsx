@@ -52,9 +52,9 @@ import type {
   BoardView,
 } from "~/components/zerops/projectAutomation/boardView";
 import type { ReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
-import { BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
+import { BoardPageView, BoardPlaceLine } from "~/components/zerops/projectAutomation/BoardPage";
 import { TaskBesideView } from "~/components/zerops/projectAutomation/TaskBeside";
-import { boardRows } from "~/components/zerops/projectAutomation/TaskPanel";
+import { boardRows, TaskPanel } from "~/components/zerops/projectAutomation/TaskPanel";
 import { BoardAskCardView } from "~/components/zerops/board/BoardAskCard";
 import { TaskLeadMark } from "~/components/zerops/board/TaskLine";
 import { taskLife } from "~/components/zerops/board/taskLife.logic";
@@ -2326,13 +2326,30 @@ function BoardPageAt({
     selected,
     onPick: setSelected,
   };
+  const rows = boardRows(board);
+  const task = selected === null ? undefined : rows.get(selected);
   return (
     <div className="grid min-h-dvh grid-cols-[435px_minmax(0,1fr)] bg-background text-foreground max-md:grid-cols-[minmax(0,1fr)]">
       <div aria-hidden="true" className="bg-sidebar max-md:hidden" />
       <Page width="full">
         <BoardPageView
-          board={board}
+          renderDetail={
+            task === undefined
+              ? undefined
+              : (close, headingRef) => (
+                  <TaskPanel
+                    board={board}
+                    headingRef={headingRef}
+                    key={task.id}
+                    onClose={close}
+                    row={task}
+                    rows={rows}
+                  />
+                )
+          }
           name="Plant shop"
+          picked={selected ?? undefined}
+          reading={board.read.state === "reading"}
           pool={
             <PoolLine
               board={board}
@@ -2362,19 +2379,21 @@ function BoardPageAt({
           trail={
             <Crumbs trail={[{ label: "Overview", onClick: nothing }, { label: "Plant shop" }]} />
           }
-          trouble={
-            productionTrouble === undefined
-              ? undefined
-              : {
-                  text: productionTrouble,
-                  link: (
-                    <Link
-                      params={{ groupId: "tea" }}
-                      search={{ setup: "places", place: "production" }}
-                      to="/group/$groupId/flow"
-                    />
-                  ),
-                }
+          places={
+            <>
+              <BoardPlaceLine
+                groupId="tea"
+                kind="production"
+                place="production"
+                text={productionTrouble ?? "runs v0.4.1"}
+              />
+              <BoardPlaceLine
+                groupId="tea"
+                kind="stage"
+                place="stage"
+                text="runs main, 2 ahead of production"
+              />
+            </>
           }
         />
       </Page>

@@ -1,6 +1,6 @@
 /**
  * The application's Board shows the work in its HQ state. The box above it lists questions and
- * the changes that ask the reader, and their failed release. Merged holds the release offer.
+ * the changes that ask the reader.
  */
 import { shortAge, workMoment } from "../work/workTime";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
@@ -79,7 +79,7 @@ import type { RowPress } from "./projectAutomation.logic";
 
 /** Rows Done shows before its fold and the minimum Merged shows with outside production. */
 export const RECENT_SHOWN = 5;
-const QUEUE_SHOWN = 10;
+const QUEUE_SHOWN = 5;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** The Board's order and the heading for each work state. */
@@ -88,9 +88,9 @@ export type Lane = WorkState;
 export const LANES: ReadonlyArray<{ readonly id: Lane; readonly name: string }> = [
   { id: "making", name: WORK_STATE_WORDS.making },
   { id: "checked", name: WORK_STATE_WORDS.checked },
-  { id: "notStarted", name: WORK_STATE_WORDS.notStarted },
   { id: "merged", name: WORK_STATE_WORDS.merged },
   { id: "live", name: WORK_STATE_WORDS.live },
+  { id: "notStarted", name: WORK_STATE_WORDS.notStarted },
   { id: "ended", name: TASK_STOP_NAMES.ended },
 ];
 
@@ -262,7 +262,7 @@ export interface BlockedMate {
 }
 
 export interface Board {
-  /** Each lane's rows: Queued by place, Done the latest first (the board shows the first few). */
+  /** Each lane's rows: Queued by place, Done the latest first. */
   readonly lanes: Readonly<Record<Lane, ReadonlyArray<BoardRow>>>;
   readonly waitingTasks: ReadonlyArray<BoardRow>;
   /**
@@ -271,7 +271,7 @@ export interface Board {
    */
   readonly blocked: ReadonlyArray<BlockedMate>;
   /** The task read's last sizes, used to predict placeholders while the Board reloads. */
-  readonly shown: Readonly<Record<"merged" | "live" | "ended", number>>;
+  readonly shown: Readonly<Record<"merged" | "live", number>>;
 }
 
 const DOLLARS = new Intl.NumberFormat("en-US", {
@@ -739,7 +739,6 @@ export function boardOf(
     shown: {
       merged: workRowWindow(lanes.merged, false).rows.length,
       live: workRowWindow(lanes.live, false).rows.length,
-      ended: RECENT_SHOWN,
     },
   };
 }
@@ -845,8 +844,7 @@ function laneRows(
     const workKey = changeWorkKey(pull.repository, pull.number);
     const stage = state === "merged" ? stages?.get(key) : undefined;
     const delivery = workDeliveryLine(change.work, release);
-    // Keep the task panel as the Board's door for task-backed terminal rows: the task stands
-    // where its change does, in that lane's state, so its line is lit at its lane.
+    // Keep task actions on its terminal row, in the lane where the change stands.
     const item: BoardItem =
       task !== null && isEndedLane(state)
         ? {
@@ -1006,16 +1004,15 @@ export function boardWorkRow(
   const stage = item?.stage?.build?.kind ?? (task === null ? undefined : taskStage(task, stages));
   const activity = work ?? workStandingActivity(pull?.standing);
   const failure = work === undefined ? (item?.change?.failure ?? task?.failure) : undefined;
+  const workFailures = activity.failed.filter((code) => code !== "stage");
   const failed =
-    activity.failed.length > 0
-      ? activity.failed
-      : failure !== undefined
+    workFailures.length > 0
+      ? workFailures
+      : failure !== undefined && failure !== "stage"
         ? [failure]
-        : stage === "failed"
-          ? ["check"]
-          : task?.status === "failed"
-            ? ["task"]
-            : [];
+        : task?.status === "failed"
+          ? ["task"]
+          : [];
   const busy = stage === "building" ? ["stage"] : activity.busy;
   const crew = task?.crew;
   const line = workRowLine(
@@ -1256,14 +1253,12 @@ export function boardLanes(
     person = "everyone",
     appWork,
     asks,
-    showRelease = false,
   }: {
     readonly nowMs?: number;
     readonly stages?: BoardStages | undefined;
     readonly person?: BoardPersonFilter | undefined;
     readonly appWork?: AppWorkRead | undefined;
     readonly asks?: BoardView["asks"];
-    readonly showRelease?: boolean;
   } = {},
 ) {
   const answer = appWork?.answer;
@@ -1301,24 +1296,30 @@ export function boardLanes(
     const inLane = byLane.get(id) ?? [];
     const merged = id === "merged";
     const release = merged && !outside && answer !== undefined;
-    const carried = release
-      ? (visibleCarries ?? []).flatMap(({ key }) => {
-          const item = byKey.get(key);
-          return item === undefined ? [] : [item];
-        })
-      : undefined;
-    const selected =
-      carried === undefined
-        ? inLane
-        : [...carried, ...inLane.filter(({ delivery }) => delivery !== undefined)];
+    const selected = !release
+      ? inLane
+      : visibleCarries === undefined
+        ? inLane.filter(({ delivery }) => delivery !== undefined)
+        : visibleCarries.flatMap(({ key }) => {
+            const item = byKey.get(key);
+            return item === undefined ? [] : [item];
+          });
+    const carryKeys =
+      release && visibleCarries !== undefined
+        ? new Set(visibleCarries.map(({ key }) => key))
+        : undefined;
+    const notCarried =
+      carryKeys === undefined
+        ? []
+        : inLane.filter((item) => !carryKeys.has(item.workKey) && !boxed.has(item));
     const items = selected.filter((item) => !boxed.has(item));
     const count = release ? visibleCarries?.length : selected.length;
     const waits = selected.length - items.length;
     const predicted = read.state === "reading" ? (read.predicted[id] ?? 0) : 0;
     const history = id === "live" ? answer?.phases.live : undefined;
     if (
-      !(merged && showRelease) &&
       selected.length === 0 &&
+      notCarried.length === 0 &&
       !count &&
       predicted === 0 &&
       (history?.length ?? 0) === 0 &&
@@ -1334,11 +1335,21 @@ export function boardLanes(
             [],
             count,
           ).map((group) => boardLaneGroup(group, id, toggled, ({ item }) => item, false))
-        : groupedLive?.groups.map((group) =>
-            boardLaneGroup(group, id, toggled, (item) => item, true),
-          );
+        : notCarried.length > 0
+          ? [
+              boardLaneGroup(
+                { key: "outside", label: "Not in this release", rows: notCarried },
+                id,
+                toggled,
+                (item) => item,
+                true,
+              ),
+            ]
+          : groupedLive?.groups.map((group) =>
+              boardLaneGroup(group, id, toggled, (item) => item, true),
+            );
     const expanded = toggled.has(id);
-    const limit = id === "notStarted" ? QUEUE_SHOWN : id === "ended" ? RECENT_SHOWN : null;
+    const limit = id === "notStarted" ? QUEUE_SHOWN : id === "ended" ? 0 : null;
     const outsideMerged = merged && outside ? outsideMergedGroups(items, nowMs) : undefined;
     const window =
       outsideMerged !== undefined
@@ -1350,7 +1361,7 @@ export function boardLanes(
               more: limit === null ? 0 : Math.max(0, items.length - limit),
             };
     const emptyWords =
-      !ready || items.length > 0 || waits > 0 || (count ?? 0) > 0 || groupedLive !== undefined
+      !ready || items.length > 0 || waits > 0 || (count ?? 0) > 0 || groups !== undefined
         ? undefined
         : id === "making"
           ? WORK_EMPTY_WORDS.draft
@@ -1361,7 +1372,7 @@ export function boardLanes(
                 ? WORK_EMPTY_WORDS.stageUnavailable
                 : WORK_EMPTY_WORDS.stage(tag ?? null)
               : WORK_EMPTY_WORDS.production;
-    const flatItems = groups === undefined ? window.rows : (groupedLive?.ungrouped ?? []);
+    const flatItems = merged || groups === undefined ? window.rows : (groupedLive?.ungrouped ?? []);
     return [
       {
         ...lane,
@@ -1371,35 +1382,39 @@ export function boardLanes(
           id === "live" && tag !== undefined
             ? WORK_PLACE_WORDS.live(tag, workMoment(live?.at ?? undefined, "", nowMs))
             : undefined,
-        count: count || undefined,
+        count: count || (id === "ended" ? predicted : 0) || undefined,
         waits,
         items:
-          groups === undefined ? flatItems : [...groups.flatMap(visibleGroupItems), ...flatItems],
+          groups === undefined
+            ? flatItems
+            : merged
+              ? [...flatItems, ...groups.flatMap(visibleGroupItems)]
+              : [...groups.flatMap(visibleGroupItems), ...flatItems],
         flatItems,
         groups,
         emptyWords,
         otherCarries: release && mine ? (carries?.length ?? 0) - (visibleCarries?.length ?? 0) : 0,
-        placeholders: Math.max(predicted, (count ?? 0) - (carried ?? selected).length),
+        placeholders:
+          id === "ended" && !expanded
+            ? 0
+            : id === "notStarted" && !expanded
+              ? Math.min(predicted, QUEUE_SHOWN)
+              : Math.max(predicted, (count ?? 0) - selected.length),
+        fold: id === "ended" ? { open: expanded } : undefined,
         more:
-          window.more === 0
+          window.more === 0 || id === "ended"
             ? undefined
             : {
                 id,
                 open: expanded,
                 label:
-                  id === "ended"
-                    ? "Show more"
-                    : outsideMerged !== undefined
-                      ? `Earlier · ${window.more}`
-                      : `Show all ${items.length}`,
+                  outsideMerged !== undefined
+                    ? `Earlier · ${window.more}`
+                    : `Show all ${items.length}`,
               },
         pendingMore:
           read.state === "reading" &&
-          (id === "merged"
-            ? read.predicted.mergedMore
-            : id === "live"
-              ? read.predicted.liveMore
-              : id === "ended" && read.predicted.doneMore),
+          (id === "merged" ? read.predicted.mergedMore : id === "live" && read.predicted.liveMore),
       },
     ];
   });
@@ -1766,7 +1781,7 @@ export function predictedBoard(
     checked: 0,
     merged: Math.min(RECENT_SHOWN, merged),
     live: 0,
-    ended: Math.min(RECENT_SHOWN, known.length - live.length - merged),
+    ended: known.length - live.length - merged,
   };
 }
 

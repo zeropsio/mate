@@ -78,7 +78,13 @@ function board(
   ];
   return {
     kind: "evidence",
-    props: { domainOpen: false, groupId: appId, task: null, onDomain: () => {}, onTask: () => {} },
+    props: {
+      domainOpen: false,
+      groupId: appId,
+      onDomain: () => {},
+      selection: null,
+      onSelect: () => {},
+    },
     route: { path: "/group/$groupId/board", entry: "/group/postcards/board" },
     evidence: projectEvidence({
       viewerId,

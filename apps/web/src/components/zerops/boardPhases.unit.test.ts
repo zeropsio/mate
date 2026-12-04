@@ -1,6 +1,11 @@
 // @vitest-environment happy-dom
-import { PHASE_WORDS, workDeliveryLine, workWords } from "@t3tools/client-runtime/zerops";
-import { act, createElement, Fragment, type ReactElement } from "react";
+import {
+  PHASE_WORDS,
+  workActivityWords,
+  workDeliveryLine,
+  workWords,
+} from "@t3tools/client-runtime/zerops";
+import { act, createElement, Fragment, useState, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it } from "vite-plus/test";
 
@@ -8,13 +13,15 @@ import { legacyStateElement, stateElement } from "../../design/mount";
 import { overviewFixtures } from "../../design/overview.fixtures";
 import overview from "../../design/overview.flow";
 import projectBoard from "../../design/project-board.flow";
+import { projectBoardFixtures } from "../../design/project-board.fixtures";
 import { workDeliveryFixtures } from "../../design/work-delivery.fixtures";
 import workDetails from "../../design/work/detail.states";
+import type { WorkSelection } from "~/rightPanelStore";
 import { useBoardWaits } from "~/zerops/useTaskSourceSettings";
 import { BoardPage } from "./projectAutomation/BoardPage";
 import { BoardWaitingList } from "./SidebarWaiting";
 
-async function lookAt(view: ReactElement, inspect: (host: HTMLElement) => void) {
+async function lookAt(view: ReactElement, inspect: (host: HTMLElement) => void | Promise<void>) {
   const actEnvironment = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
     configurable: true,
@@ -31,7 +38,7 @@ async function lookAt(view: ReactElement, inspect: (host: HTMLElement) => void) 
   const root = createRoot(host);
   try {
     await act(() => root.render(view));
-    inspect(host);
+    await inspect(host);
   } finally {
     await act(() => root.unmount());
     host.remove();
@@ -44,34 +51,100 @@ async function lookAt(view: ReactElement, inspect: (host: HTMLElement) => void) 
 }
 
 // witness: apps/web/src/components/zerops/projectAutomation/BoardList.tsx | <WorkRow {...row} option={option === undefined ? undefined : { ...option, picked }} /> → <><WorkRow {...row} option={option === undefined ? undefined : { ...option, picked }} /><span data-slot="stops" aria-hidden="true">● ─ ● ─ ● ─ ● ─ ●</span></>
-it("MN399: Board rows show their work in the six phase groups without a phase stepper.", async () => {
-  await lookAt(stateElement(projectBoard, "all-phases"), (host) => {
-    const lanes = Array.from(host.querySelectorAll("section[data-zerops-board]")).filter((lane) =>
-      lane.querySelector("[data-zerops-row]"),
-    );
-    expect(lanes).toHaveLength(6);
-    expect(new Set(lanes.map((lane) => lane.getAttribute("data-zerops-board")))).toEqual(
-      new Set(["Not started", "Working on", "Checked", "Merged", "Live", "Done"]),
-    );
-    expect(host.querySelector('[data-zerops-row] [data-slot="stops"]')).toBeNull();
-    const header = host.querySelector('header[data-slot="page-header"]');
-    expect(header?.querySelectorAll('a[href$="/flow"]')).toHaveLength(1);
-    expect(
-      Array.from(header?.querySelectorAll("button") ?? [], (button) => button.textContent),
-    ).not.toContain("New task");
+it("MN399: The Board orders its six lanes under Production and Stage, with Done folded and Work in the right pane", async () => {
+  const { props, evidence, route } = projectBoardFixtures["all-phases"];
+  function InteractiveBoard() {
+    const [selection, onSelect] = useState<WorkSelection | null>(null);
+    return createElement(BoardPage, { ...props, selection, onSelect });
+  }
+  const width = document.createElement("div").getBoundingClientRect();
+  const bounds = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "getBoundingClientRect");
+  Object.defineProperty(HTMLElement.prototype, "getBoundingClientRect", {
+    configurable: true,
+    value(this: HTMLElement) {
+      return this.dataset.zeropsSurface === "board-page" ? { ...width, width: 1300 } : width;
+    },
   });
+  try {
+    await lookAt(
+      legacyStateElement(createElement(InteractiveBoard), evidence, route),
+      async (host) => {
+        const lanes = Array.from(host.querySelectorAll("section[data-zerops-board]"));
+        expect(lanes).toHaveLength(6);
+        expect(lanes.map((lane) => lane.getAttribute("data-zerops-board"))).toEqual([
+          "Working on",
+          "Checked",
+          "Merged",
+          "Live",
+          "Not started",
+          "Done",
+        ]);
+        expect(lanes[5]?.querySelector("[data-zerops-row]")).toBeNull();
+        expect(host.querySelector('[data-zerops-surface="board-box"] h2')?.textContent).toBe(
+          "Waits for you",
+        );
+        expect(host.querySelector('[data-zerops-row] [data-slot="stops"]')).toBeNull();
+        const header = host.querySelector('header[data-slot="page-header"]');
+        const places = Array.from(header?.querySelectorAll("[data-zerops-place]") ?? []);
+        expect(places.map((place) => place.getAttribute("data-zerops-place"))).toEqual([
+          "production",
+          "stage",
+        ]);
+        expect(places[0]?.textContent).toContain("Production · runs v1.2.0 · since ");
+        expect(
+          places.every((place) => place.querySelector("a")?.textContent?.trim() === "Places"),
+        ).toBe(true);
+        expect(header?.querySelectorAll('a[href$="/flow"]')).toHaveLength(1);
+        expect(
+          Array.from(header?.querySelectorAll("button") ?? [], (button) => button.textContent),
+        ).not.toContain("New task");
+        const panel = () =>
+          host.querySelector('aside[aria-label="Work"] [data-slot="work-detail"]');
+        const option = (number: number) =>
+          host.querySelector<HTMLElement>(`[data-zerops-row="web#${number}"] [role="option"]`);
+        const first = option(32);
+        const second = option(31);
+        expect(first).not.toBeNull();
+        expect(second).not.toBeNull();
+        await act(() => first?.click());
+        expect(panel()?.querySelector("h2")?.textContent).toContain("#32");
+        await act(() => second?.click());
+        expect(panel()?.querySelector("h2")?.textContent).toContain("#31");
+        await act(() => panel()?.querySelector<HTMLElement>('[aria-label="Close Work"]')?.click());
+        expect(panel()).toBeNull();
+      },
+    );
+  } finally {
+    if (bounds === undefined)
+      Reflect.deleteProperty(HTMLElement.prototype, "getBoundingClientRect");
+    else Object.defineProperty(HTMLElement.prototype, "getBoundingClientRect", bounds);
+  }
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/BoardList.tsx | const placeholders = overview ? 0 : box.placeholders; → const placeholders = overview ? 0 : box.placeholders + Number(board.release?.offered === true);
-it("MN406: A release offer alone opens from Merged and leaves the Board waiting box empty", async () => {
+// witness: apps/web/src/components/zerops/projectAutomation/boardPage.logic.ts | const next = release.offered ? "release" : undefined; → const next = undefined;
+it("MN406: A release offer opens from Production and leaves the Board waiting box empty", async () => {
   await lookAt(stateElement(projectBoard, "release-offered"), (host) => {
     const box = host.querySelector('[data-zerops-surface="board-box"]');
     expect(box?.querySelector('[data-slot="empty"]')?.textContent).toBe("Nothing waits for you");
     expect(box?.querySelectorAll("[data-zerops-row]")).toHaveLength(0);
     const press = host.querySelector<HTMLButtonElement>(
-      '[data-zerops-board="Merged"] [data-zerops-row="release"] button[data-zerops-primary-action]',
+      '[data-zerops-place="production"] button[data-zerops-primary-action]',
     );
     expect(press?.disabled).toBe(false);
+    expect(press?.textContent).toBe("Release v1.2.1…");
+  });
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/boardPage.logic.ts | return shown("Stage build did not pass"); → return shown("Building main");
+it("MN322: The Board names a Stage build failure in its Stage line, with no failure on the merged row", async () => {
+  await lookAt(stateElement(projectBoard, "O-stage"), (host) => {
+    expect(host.querySelector('[data-zerops-place="stage"]')?.textContent).toContain(
+      "Stage · Stage build did not pass",
+    );
+    const failed = host.querySelector('[data-zerops-row="web#34"]');
+    expect(failed?.textContent).toContain("Show delivery estimates");
+    expect(failed?.textContent).not.toContain(workActivityWords("stage", true));
+    expect(failed?.textContent).not.toContain(workActivityWords("check", true));
   });
 });
 
@@ -81,7 +154,7 @@ function NeedsYou() {
 }
 
 // witness: apps/web/src/components/zerops/projects/ProjectCards.tsx | asks: board.asks, → asks: board.asks?.slice(0, 2),
-it("MN410: An Overview card lists every ask in its application's Board box and Needs you group", async () => {
+it("MN410: Overview and Needs you keep the same asks while the Board gives a failed release to Production", async () => {
   const { evidence } = overviewFixtures.waiting;
   const cases = [
     { app: "tea", name: "Tea", keys: ["c:web:3"] },
@@ -113,14 +186,24 @@ it("MN410: An Overview card lists every ask in its application's Board box and N
         domainOpen: false,
         groupId: app,
         onDomain: () => {},
-        task: null,
-        onTask: () => {},
+        selection: null,
+        onSelect: () => {},
       }),
       evidence,
       { path: "/group/$groupId/board", entry: `/group/${app}/board` },
     );
     await lookAt(board, (host) => {
-      expect(rows(host.querySelector('[data-zerops-surface="board-box"]'))).toEqual(cards.get(app));
+      expect(rows(host.querySelector('[data-zerops-surface="board-box"]'))).toEqual(
+        cards.get(app)?.filter(({ key }) => !key?.startsWith("release:")),
+      );
+      if (app === "postcards") {
+        expect(host.querySelector('[data-zerops-place="production"]')?.textContent).toContain(
+          "v1.2.0 didn't go live",
+        );
+        expect(host.querySelector('[data-zerops-place="production"]')?.id).toBe(
+          "board-ask-release:v1.2.0",
+        );
+      }
     });
   }
   await lookAt(legacyStateElement(createElement(NeedsYou), evidence), (host) => {

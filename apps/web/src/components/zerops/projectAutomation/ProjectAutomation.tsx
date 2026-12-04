@@ -263,7 +263,6 @@ const landed = new Map<
     readonly live: number;
     readonly liveMore: boolean;
     readonly done: number;
-    readonly doneMore: boolean;
     /**
      * Its tasks that wait for others (Queued) and whose need broke (For you): HQ's
      * navigation counts neither, so the next read's placeholders take them from the last answer.
@@ -286,7 +285,6 @@ function predictedFor(groupId: string, predicted: Predicted): Predicted {
     live: last.live,
     liveMore: last.liveMore,
     ended: last.done,
-    doneMore: last.doneMore,
   };
 }
 
@@ -390,8 +388,7 @@ function useTaskBoard(
       mergedMore: made.lanes.merged.length > made.shown.merged,
       live: Math.min(made.lanes.live.length, made.shown.live),
       liveMore: made.lanes.live.length > made.shown.live,
-      done: Math.min(made.lanes.ended.length, made.shown.ended),
-      doneMore: made.lanes.ended.length > made.shown.ended,
+      done: made.lanes.ended.length,
       held: made.lanes.notStarted.filter((row) => row.status === "held").length,
       broken: made.waitingTasks.filter((row) => row.broken.length > 0).length,
     });

@@ -34,7 +34,7 @@ import { Text } from "../../ui/text";
 import { AskAct } from "../AskAct";
 import { BoardTaskQuestion } from "../board/BoardTaskRow";
 import { HolderMark } from "../board/TaskLine";
-import { boardReleaseView, failedBoardRelease } from "../system/NextRelease.logic";
+import { failedBoardRelease } from "../system/NextRelease.logic";
 import type { WorkActivity } from "../work/ActivityLine";
 import { WorkEmptyLine } from "../work/WorkEmptyLine";
 import { WorkBatchPress, WorkGroupHead } from "../work/WorkGroupHead";
@@ -66,7 +66,6 @@ import {
 } from "./taskBoard.logic";
 
 const RESTS: RowPress = { kind: "idle" };
-const RELEASE_KEY = "release";
 
 /** Who holds a task, the Mate wearing the state its row says (`RowLead`), in a lead of `size`. */
 export function TaskLead({
@@ -421,7 +420,9 @@ function BoardWorkItem({
     stages: changes?.stages,
     mateName: (id) => faceOf(id)?.name,
   });
-  const picked = task !== null && task.id === board.selected;
+  const picked =
+    (task !== null && task.id === board.selected) ||
+    (board.selectedChange !== undefined && board.selectedChange === (ask?.key ?? item?.workKey));
   const { verbs, onPick, onOpenAsk } = board;
   const pull = item?.change?.pull;
   const press = item?.kind === "task" ? (verbs?.pressOf(item.row.id) ?? RESTS) : RESTS;
@@ -457,7 +458,9 @@ function BoardWorkItem({
         </span>
       );
     }
-    if (onPick !== undefined) onOpen = () => onPick(row.id);
+    if (pull !== undefined && changes !== undefined)
+      onOpen = (from) => changes.onOpenChange(pull, from);
+    else if (onPick !== undefined) onOpen = () => onPick(row.id);
   } else if (item?.kind === "change" && changes !== undefined) {
     const open = (from: HTMLElement) => changes.onOpenChange(item.change.pull, from);
     onOpen = open;
@@ -526,6 +529,7 @@ function BoardWorkItem({
   const crewMate = crew?.projectId ?? pull?.mateProjectId;
   const { onOpenCrew } = board;
   if (
+    ask !== undefined ||
     item === undefined ||
     crewMate === undefined ||
     crew?.opens === false ||
@@ -555,9 +559,7 @@ function BoardReleaseRow({
   option,
   fix,
 }: {
-  readonly release:
-    | NonNullable<ReturnType<typeof boardReleaseView>>
-    | ReturnType<typeof failedBoardRelease>;
+  readonly release: ReturnType<typeof failedBoardRelease>;
   readonly rowKey: string;
   readonly onOpen: ((from: HTMLElement) => void) | undefined;
   readonly option: RowOption | undefined;
@@ -565,9 +567,7 @@ function BoardReleaseRow({
 }) {
   return (
     <BoardListRow
-      anchor={
-        release.kind === "failed" && option !== undefined ? boardAskAnchor(rowKey) : undefined
-      }
+      anchor={option !== undefined ? boardAskAnchor(rowKey) : undefined}
       end={
         fix !== undefined ? (
           <Button onClick={fix.press} size="sm" variant="secondary">
@@ -587,7 +587,7 @@ function BoardReleaseRow({
       option={option}
       row={{
         lead: <ArrowUpFromLineIcon aria-hidden="true" />,
-        line: { words: release.kind === "ready" ? release.words : undefined },
+        line: {},
         onOpen,
         title: release.title,
         titleWraps: true,
@@ -604,7 +604,7 @@ function boardWaitingGroups(
   box: BoardBox,
   appWork: AppWorkRead | undefined,
   expanded: ReadonlySet<string> | undefined,
-  releasing: boolean | undefined,
+  releasing?: boolean,
 ) {
   const entries = box.entries.flatMap(({ ask, item }) =>
     releasing === true && ask.kind === "release-failed"
@@ -775,22 +775,24 @@ function LaneHeading({
   id,
   name,
   count,
+  folds,
 }: {
   readonly id?: string | undefined;
   readonly name: ReactNode;
   readonly count?: string | number | undefined;
+  readonly folds?: boolean | undefined;
 }) {
   return (
     <div className={LANE_HEADING}>
-      <SectionHeader count={count} id={id} level={3} size="panel" title={name} />
+      <SectionHeader count={count} folds={folds} id={id} level={3} size="panel" title={name} />
     </div>
   );
 }
 
 /**
- * The Board's box and its lanes. The box holds what waits on the reader — its Mates' questions,
- * the changes that ask them and their failed release. Merged holds the release offer or its
- * progress. The keyboard walks visible rows with ↑ ↓ or j k and opens one with Enter or Space.
+ * The Board's box and its lanes. The box holds its Mates' questions and the changes that ask
+ * the reader. The keyboard walks visible rows with ↑ ↓ or j k and
+ * opens one with Enter or Space.
  */
 export function BoardLanes({
   board,
@@ -819,40 +821,28 @@ export function BoardLanes({
     readonly stop: string | null;
   }>({ shown: [], stop: null });
   useRowMotion(list, read.state === "known");
-  const offer = board.release;
-  const failed = board.asks?.some((ask) => ask.kind === "release-failed");
-  const release =
-    failed === true && offer?.releasing !== true
-      ? undefined
-      : boardReleaseView(offer, changes?.work?.answer?.release.carries);
-  const releaseInMerged = release !== undefined && offer !== undefined;
   const { box, lanes, empty } = boardLanes(read, changes?.sections, toggled, {
     stages: changes?.stages,
     appWork: changes?.work,
     person,
-    asks: board.asks,
-    showRelease: releaseInMerged,
+    asks: board.asks?.filter((ask) => ask.kind !== "release-failed"),
   });
-  const groups = boardWaitingGroups(box, changes?.work, toggled, offer?.releasing);
+  const groups = boardWaitingGroups(box, changes?.work, toggled);
   const laneItems = lanes.flatMap(({ items }) => items);
   const shown = [
     ...groups.flatMap(({ rows }) => rows.map(({ ask }) => ask.key)),
-    ...lanes.flatMap(({ id, items }) => [
-      ...items.map(({ key }) => key),
-      ...(id === "merged" && releaseInMerged ? [RELEASE_KEY] : []),
-    ]),
+    ...laneItems.map(({ key }) => key),
   ];
   const isSelected = (item: BoardItem) =>
-    (item.kind === "task" ? item.row.id : item.task?.id) === board.selected;
-  const selectedAsk =
-    board.selected === undefined
-      ? undefined
-      : box.entries.find(({ ask, item }) =>
-          ask.kind === "task"
-            ? ask.taskId === board.selected
-            : item !== undefined && isSelected(item),
-        );
-  const selectedRow = board.selected === undefined ? undefined : laneItems.find(isSelected);
+    board.selectedChange === item.workKey ||
+    (board.selected != null && boardTaskOf(item)?.id === board.selected);
+  const selectedAsk = box.entries.find(
+    ({ ask, item }) =>
+      ask.key === board.selectedChange ||
+      (ask.kind === "task" && ask.taskId === board.selected) ||
+      (item !== undefined && isSelected(item)),
+  );
+  const selectedRow = laneItems.find(isSelected);
   const selected = selectedAsk?.ask.key ?? selectedRow?.key ?? null;
   const stop = activeTask(shown, cursor, selected);
   useLayoutEffect(() => {
@@ -876,7 +866,8 @@ export function BoardLanes({
       const open = event.key === "Enter" || event.key === " ";
       if (step === 0 && !open) return;
       const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest(TYPED) != null) return;
+      if (target?.closest(TYPED) != null || target?.closest('[data-slot="work-detail"]') != null)
+        return;
       // Enter and Space on a press are that press's own.
       if (open && target?.closest(PRESSED) != null && target.getAttribute("role") !== "option")
         return;
@@ -915,14 +906,6 @@ export function BoardLanes({
       rowKey={item.key}
     />
   );
-  const releaseRow = releaseInMerged ? (
-    <BoardReleaseRow
-      onOpen={offer.onReview}
-      option={optionOf(RELEASE_KEY)}
-      release={release}
-      rowKey={RELEASE_KEY}
-    />
-  ) : null;
   if (
     groups.length === 0 &&
     box.placeholders === 0 &&
@@ -952,37 +935,32 @@ export function BoardLanes({
       ) : null}
       {lanes.map((lane) => {
         const heading = `${ids}-${lane.id}`;
-        const laneRelease = lane.id === "merged" ? releaseRow : null;
-        return (
-          <section
-            aria-labelledby={heading}
-            className={LANE}
-            data-zerops-board={lane.name}
-            key={lane.id}
-          >
-            {lane.named ? (
-              <LaneHeading count={lane.liveSince ?? lane.count} id={heading} name={lane.label} />
-            ) : (
-              // The merged tasks' lane is named once HQ said where their changes stand: Merged or
-              // Live. Until then its heading holds its place unnamed.
-              <div aria-hidden="true" className={LANE_HEADING} id={heading}>
-                <Skeleton className="my-1 h-3.5 w-28" surface="card" />
-              </div>
-            )}
+        const head = lane.named ? (
+          <LaneHeading count={lane.liveSince ?? lane.count} id={heading} name={lane.label} />
+        ) : (
+          // Until HQ says where merged work stands, keep the heading's room.
+          <div aria-hidden="true" className={LANE_HEADING} id={heading}>
+            <Skeleton className="my-1 h-3.5 w-28" surface="card" />
+          </div>
+        );
+        const rows =
+          lane.flatItems.length === 0 ? null : (
+            <ul aria-labelledby={heading} className={WORK_ROWS} role="listbox">
+              {lane.flatItems.map(itemRow)}
+            </ul>
+          );
+        const body = (
+          <>
             {lane.waits === 0 ? null : (
               <Text className={GROUP_NOTE} render={<p />} variant="meta">
                 {lane.waits} {lane.waits === 1 ? "of them waits" : "of them wait"} for you above
               </Text>
             )}
+            {lane.id === "merged" ? rows : null}
             {lane.groups?.map((group) => (
               <LaneGroup group={group} key={group.id} renderItem={itemRow} toggle={toggle} />
             ))}
-            {lane.flatItems.length === 0 && laneRelease === null ? null : (
-              <ul aria-labelledby={heading} className={WORK_ROWS} role="listbox">
-                {lane.flatItems.map(itemRow)}
-                {laneRelease}
-              </ul>
-            )}
+            {lane.id === "merged" ? null : rows}
             {lane.emptyWords === undefined ? null : <WorkEmptyLine words={lane.emptyWords} />}
             {lane.placeholders > 0 ? <Placeholders count={lane.placeholders} /> : null}
             {lane.pendingMore ? <div aria-hidden="true" className={MORE} /> : null}
@@ -992,7 +970,29 @@ export function BoardLanes({
                 And {lane.otherCarries} of others
               </Text>
             )}
+          </>
+        );
+        const props = {
+          "aria-labelledby": heading,
+          className: LANE,
+          "data-zerops-board": lane.name,
+        };
+        return lane.fold === undefined ? (
+          <section {...props} key={lane.id}>
+            {head}
+            {body}
           </section>
+        ) : (
+          <Collapsible
+            {...props}
+            key={lane.id}
+            onOpenChange={() => toggle(lane.id)}
+            open={lane.fold.open}
+            render={<section />}
+          >
+            <LaneHeading count={lane.count} folds id={heading} name={lane.label} />
+            <CollapsiblePanel>{body}</CollapsiblePanel>
+          </Collapsible>
         );
       })}
     </div>
