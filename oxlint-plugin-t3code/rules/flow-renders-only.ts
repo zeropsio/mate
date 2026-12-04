@@ -7,20 +7,12 @@ import * as SettingsContracts from "@t3tools/contracts/settings";
 import * as Schema from "effect/Schema";
 
 import { formatFindingMessage, loadExceptionLedger, shouldReportLedgered } from "../exceptions.ts";
-import {
-  DESIGN_SOURCE,
-  DESIGN_WORK,
-  isWorkStateModule,
-  WEB_SOURCE,
-  webModuleGraph,
-  webSourcePath,
-} from "../kitModules.ts";
+import { DESIGN_SOURCE, WEB_SOURCE, webModuleGraph, webSourcePath } from "../kitModules.ts";
 
 const RULE_NAME = "flow-renders-only";
 const ledger = loadExceptionLedger(RULE_NAME);
 const mountModules = new Set(["mount.tsx", "harnessPage.ts", "harnessKit.tsx"]);
 const flowModules = /\.(?:flow\.tsx|states\.ts|fixtures\.tsx?)$/u;
-const workModules = new Set([`${DESIGN_SOURCE}workHarness.tsx`, `${DESIGN_WORK}fixtures.ts`]);
 const contractExports = new Map<string, Readonly<Record<string, unknown>>>([
   ["@t3tools/contracts", Contracts],
   ["@t3tools/contracts/relay", RelayContracts],
@@ -86,13 +78,7 @@ interface FlowViolation {
 }
 
 export function flowRenderViolation(module: FlowModule): FlowViolation | undefined {
-  if (
-    !(
-      flowModules.test(module.path) ||
-      workModules.has(module.path) ||
-      isWorkStateModule(module.path)
-    )
-  ) {
+  if (!flowModules.test(module.path)) {
     return {
       kind: "module",
       fingerprint: "legacy-module",

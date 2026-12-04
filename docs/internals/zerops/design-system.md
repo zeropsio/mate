@@ -425,7 +425,5 @@ shows the change the moment it lands.
 - **Fixtures are the only fake:** literal evidence as its source sends it, or the literal inputs of the
   component drawn. They live in `apps/web/src/design`, or in a package's own fixtures when its unit reads them
   too; never beside product code.
-- **Keep look instructions with the surface.** Update the changed surface's look guide in the
-  [design harness folder](../../../apps/web/src/design/).
 - **Check the look at its key state's address** in the light appearance before landing and repeat it
   in the dark appearance only when the change touches a colour, a token or a theme-sensitive style.
