@@ -64,6 +64,14 @@ interface WorkStepDecision extends ReturnType<typeof workCellText> {
   readonly secondary?: WorkStepPress;
   readonly menu?: ReadonlyArray<WorkStepPress>;
   readonly hint?: boolean;
+  readonly releaseProgress?: WorkReleaseProgress;
+}
+
+interface WorkReleaseProgress {
+  readonly tag: string;
+  readonly step: number;
+  readonly total: number;
+  readonly at?: string;
 }
 
 export interface WorkStep extends Omit<ReturnType<typeof workCellText>, "tone"> {
@@ -76,6 +84,7 @@ export interface WorkStep extends Omit<ReturnType<typeof workCellText>, "tone"> 
   readonly waits: boolean;
   readonly hint?: boolean;
   readonly stage?: NonNullable<ReturnType<typeof stageLine>>;
+  readonly releaseProgress?: WorkReleaseProgress;
   readonly domain?: ReturnType<typeof domainOffer>;
 }
 
@@ -148,6 +157,7 @@ export interface WorkStepApp {
         readonly mine: boolean;
         readonly actor?: string | undefined;
         readonly step?: number | undefined;
+        readonly stepAt?: string | undefined;
         readonly failure?: string | undefined;
         readonly first?: boolean | undefined;
       }
@@ -690,18 +700,33 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
     const opts = { menu: askMate };
     if (carried && inFlight != null) {
       const active = run?.tag === inFlight ? run : undefined;
-      const progress = active?.step === undefined ? undefined : workStepWords(active.step, 2);
+      const releaseProgress =
+        active?.step === undefined
+          ? undefined
+          : {
+              tag: inFlight,
+              step: active.step,
+              total: 2,
+              ...(active.stepAt === undefined ? {} : { at: active.stepAt }),
+            };
       return cell(
         active?.mine === true || settingUp ? "M12" : "M13",
         {
           tag: inFlight,
           actor: active?.actor,
-          progress,
+          progress:
+            releaseProgress === undefined
+              ? undefined
+              : workStepWords(releaseProgress.step, releaseProgress.total),
           oldTag,
           app: app.name,
           first: active?.first,
         },
-        { ...opts, composer: active?.mine === true ? fold : "receipt" },
+        {
+          ...opts,
+          composer: active?.mine === true ? fold : "receipt",
+          ...(releaseProgress === undefined ? {} : { releaseProgress }),
+        },
       );
     }
     if (failed.includes("release") && run?.failure !== undefined && run.mine) {
@@ -746,7 +771,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
         tone: stage.tone,
       };
     }
-    if (busy.includes("stage")) return cell("M1", { stage }, opts);
+    if (busy.includes("stage")) return cell("M1", { stage, oldTag }, opts);
     if (why === "outside-production" || release?.reason === "outside-production") {
       return cell(
         "M10",

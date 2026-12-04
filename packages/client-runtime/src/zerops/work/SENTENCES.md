@@ -1,4 +1,4 @@
-next: WSA91
+next: WSA94
 
 - WSA2 — Every change keeps its own work row and shares its linked task's brief, with a separate row for each task that made no listed change
 - WSA3 — T1 keeps a queued assignment in its Mate’s composer
@@ -79,7 +79,7 @@ next: WSA91
 - WSA77 — HQ rebuild keeps the admitted rebuild write pinned to its accepted version
 - WSA78 — HQ reconnect leaves the right to reconnect with the admitted reader
 - WSA79 — R6 names release membership only after Merge and the membership answer
-- WSA80 — R2 and R8 leave an accepted run quiet and say where its result will appear
+- WSA80 — An accepted run suppresses a lingering review ask while the check is busy
 - WSA82 — A work a person holds names its Mate, never that person, in the Mate's moves: a conflict offers asking the Mate to bring main in by the Mate's name; breaks: the press reads "Ask Ales to merge main into it" though it asks the Mate
 - WSA83 — Production follows the release outcome and attributes an in-flight release to its requester
 - WSA84 — The Board and Settings show the same Stage facts, with actions tied to each standing
@@ -89,3 +89,6 @@ next: WSA91
 - WSA88 — Board Work retains its HQ lane and shares waiting groups across equivalent cells
 - WSA89 — Unknown Work carries no presses even when an older Ready read still has offers
 - WSA90 — Merged Work reads a Git Stage check only for its own repository and commit
+- WSA91 — Every Work standing keeps its Now on the right rung, including a failed Stage before a failed release
+- WSA92 — Rung records show only their own Work times and acknowledge a Draft try only for its recorded version
+- WSA93 — Work progress follows the current check, Stage and carried release without borrowing steps from another release

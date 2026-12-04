@@ -183,6 +183,10 @@
       "types": "./src/zerops/work/workDrop.ts",
       "default": "./src/zerops/work/workDrop.ts"
     },
+    "./zerops/work/workLadder": {
+      "types": "./src/zerops/work/workLadder.ts",
+      "default": "./src/zerops/work/workLadder.ts"
+    },
     "./zerops/work/workStep": {
       "types": "./src/zerops/work/workStep.ts",
       "default": "./src/zerops/work/workStep.ts"

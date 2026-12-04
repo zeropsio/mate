@@ -932,7 +932,7 @@ it("WSA79: R6 names release membership only after Merge and the membership answe
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | decision.tone !== "busy" && → true &&
-it("WSA80: R2 and R8 leave an accepted run quiet and say where its result will appear", () => {
+it("WSA80: An accepted run suppresses a lingering review ask while the check is busy", () => {
   const detail = {
     ...draft,
     ...standingLiterals.acceptingBuilding,
@@ -946,7 +946,6 @@ it("WSA80: R2 and R8 leave an accepted run quiet and say where its result will a
       waits: false,
       secondary: "stop",
       menu: ["drop"],
-      explains: "row above the chat",
     },
   );
 });

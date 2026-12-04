@@ -133,7 +133,7 @@ const quiet = (word: string, explain?: string): CellText =>
 const failed = (word: string, explain: string): CellText => ({ word, explain, tone: "failed" });
 const running = (word: string, explain: string): CellText => ({
   word,
-  explain: explain + " You can close this; the row above the chat shows what happens.",
+  explain: explain + " You can close this.",
   tone: "busy",
 });
 const ready = "ready to try";
@@ -260,9 +260,10 @@ export const WORK_CELLS = {
   C1: ({ mate, progress, rebuilding }) =>
     running(
       checking(progress),
-      rebuilding
+      (rebuilding
         ? `${mate} checks the accepted version again on today’s main.`
-        : `${mate} checks the accepted version with a clean build.`,
+        : `${mate} checks the accepted version with a clean build.`) +
+        " Main is untouched until you merge.",
     ),
   C2: ({ progress }) =>
     running(`${checking(progress)} · then it merges`, "When the check passes it merges into main."),
@@ -340,8 +341,11 @@ export const WORK_CELLS = {
         ? `GitHub is disconnected for ${repo}. ${count === undefined || count < 2 ? "Reconnect it in Settings › Git." : `Reconnecting frees ${count} checked works.`}`
         : "Waits for an organisation owner or admin to reconnect GitHub.",
     ),
-  M1: ({ stage }) =>
-    running(stage?.word ?? "in main · going to Stage", "In main. Stage is building it."),
+  M1: ({ stage, oldTag }) =>
+    running(
+      stage?.word ?? "in main · going to Stage",
+      `In main. Stage is building it.${oldTag === undefined ? "" : ` Production keeps ${oldTag}.`}`,
+    ),
   M1g: ({ stage }) =>
     stage?.tone === "busy"
       ? running(stage.word ?? inMain, stage.text)
@@ -380,7 +384,7 @@ export const WORK_CELLS = {
         .filter(Boolean)
         .join(" · "),
       first
-        ? `Production is set up first, then ${tag ?? "its first release"} starts there. You can close this.`
+        ? `Production is set up first, then ${tag ?? "its first release"} starts there.`
         : oldTag === undefined
           ? "The release is running."
           : `Production keeps ${oldTag} until ${tag} is live.`,
