@@ -1268,13 +1268,12 @@ function crewWaitsSet() {
 
 /**
  * `?state=mate-lines`: what each Mate's line says, its main conversation's last message: the
- * Mate's own words, the person's led by "You", a colleague's led by their name, a long message
- * in markdown said as plain words with its password masked, a question in ink, one waiting for its
- * sign-in, and one nobody has asked anything.
+ * Mate's own words, the person's led by "You" while the Mate works on them, a colleague's led by
+ * their name, a long message in markdown said as plain words with its password masked, and a
+ * question in ink. A sign-in reads the account this page does not mount: `design-mate-sign-in`.
  */
 function mateLinesSet() {
   const orchard = group("orchard", "Orchard");
-  const signedIn = candidate("orchard-sable", "Sable", orchard.mate());
   const viewer = {
     name: "Petra Malá",
     called: "Petra",
@@ -1296,15 +1295,6 @@ function mateLinesSet() {
       candidate("orchard-wren", "Wren", orchard.mate()),
       candidate("orchard-dove", "Dove", orchard.mate()),
       candidate("orchard-ida", "Ida", orchard.mate()),
-      // Nobody has signed its coding agent in: it cannot answer, and its line says so.
-      {
-        ...signedIn,
-        project: {
-          ...signedIn.project,
-          hq: { ...orchard.mate(), mate: { face: "" } },
-        },
-      },
-      candidate("orchard-juno", "Juno", orchard.mate()),
     ],
     activity: new Map<string, ZeropsAgentActivity>([
       [
@@ -1372,14 +1362,13 @@ function mateLinesSet() {
       ["orchard-lark", viewer],
       ["orchard-wren", viewer],
       ["orchard-dove", viewer],
-      ["orchard-sable", viewer],
-      ["orchard-juno", viewer],
       [
         "orchard-ida",
         { name: "Fia Novak", called: "Fia", initials: "FN", avatarUrl: null, isViewer: false },
       ],
     ]),
-    active: "",
+    // Its project open, as the conversation open in it leaves it.
+    active: "orchard-finch",
     collapsed: [],
   };
 }
