@@ -270,12 +270,8 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       repos: detail.repos,
     });
     const operation = app.operation;
-    const intent =
-      operation?.kind === "environment" ? read.operation(operation.id)?.intent : undefined;
-    // Navigation's environment operations omit the tier. A recorded start knows it.
-    // An operation on an application with Production can still be finishing Production setup.
     const stageSetup =
-      intent?.kind === "start-environment" && intent.start.tier === "stage" ? operation : undefined;
+      operation?.kind === "environment" && operation.tier === "stage" ? operation : undefined;
     const canonical: CanonicalProjectFlow = {
       ...flow,
       ladder,

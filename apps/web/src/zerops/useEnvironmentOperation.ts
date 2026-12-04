@@ -49,13 +49,10 @@ export function useEnvironmentStarts(): EnvironmentStarts {
   const operations = useAccountOperationsOptional();
   const orgId = activeOrganization?.id;
   const submit = useCallback(
-    async (
-      intent: (orgId: string) => Parameters<AccountOperations["submit"]>[0],
-      requestId?: string,
-    ) => {
+    async (intent: (orgId: string) => Parameters<AccountOperations["submit"]>[0]) => {
       if (orgId === undefined || operations === null)
         throw new Error("Open an organization to set this up.");
-      const { progress, evidence } = await operations.submit(intent(orgId), requestId);
+      const { progress, evidence } = await operations.submit(intent(orgId));
       const trouble = writeTrouble(progress, evidence);
       if (trouble !== null) throw new Error(trouble);
     },
@@ -65,15 +62,12 @@ export function useEnvironmentStarts(): EnvironmentStarts {
     () => ({
       startEnvironment: async (appId, start) => {
         const id = randomUUID();
-        await submit(
-          (orgId) => ({
-            kind: "start-environment",
-            orgId,
-            appId,
-            start: { ...start, id },
-          }),
-          id,
-        );
+        await submit((orgId) => ({
+          kind: "start-environment",
+          orgId,
+          appId,
+          start: { ...start, id },
+        }));
         return id;
       },
       startDeployKey: async (appId, name) => {

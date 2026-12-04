@@ -424,6 +424,7 @@ export type HqBirthLeft = (typeof HQ_BIRTH_LEFT)[number];
 export const HqOperation = Schema.Struct({
   id: Schema.String,
   kind: Schema.String,
+  tier: Schema.optionalKey(Schema.Literals(["stage", "production"])),
   phase: Schema.String,
   at: Schema.String,
   acceptedAt: Schema.String,

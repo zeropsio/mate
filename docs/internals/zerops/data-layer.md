@@ -220,8 +220,8 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 - The Board Stage line and release step share the Stage standing and `stageLine` wording.
   `applicationLadder` supplies the main-following places. Navigation's deploy and Git push
   jobs supply the build or CI result. The application Work candidate supplies the carried count
-  and any attributed Stage recovery. The client matches a Stage setup operation to the recorded
-  start by operation ID. Navigation publishes the setup's place once the environment is placed.
+  and any attributed Stage recovery. Navigation names a Stage setup by its operation's tier.
+  Navigation publishes the setup's place once the environment is placed.
 - HQ application Work supplies the four phase memberships, the queued keys and the release
   candidate. HQ's task read names each task's current Work key and can link to a dropped Draft in
   its history. The client selects the version 2 Work scope when HQ Core declares

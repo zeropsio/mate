@@ -1,13 +1,22 @@
-import { EMPTY_APP_WORK, changeWorkKey, type AppWorkRow } from "@t3tools/client-runtime/data";
+import {
+  EMPTY_APP_WORK,
+  changeWorkKey,
+  makeAccountStore,
+  projectFlow,
+  readsOfState,
+  type AppWorkRow,
+} from "@t3tools/client-runtime/data";
+import { HqOperation, seedHqNavigation } from "@t3tools/client-runtime/data/fixtures";
 import { applicationLadder, canonicalGroupStopsOf } from "@t3tools/client-runtime/zerops";
 import { flowChange } from "@t3tools/client-runtime/zerops/projectFlow";
-import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import type { HqPushCi } from "@t3tools/shared/hqDeploys";
 import type {
   HqGitNavigationEnvironment,
   HqNavigationEnvironment,
   HqPushNavigationJob,
 } from "@t3tools/shared/hqStream";
+import * as Schema from "effect/Schema";
+import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 
 import { boardStageEvidence } from "~/design/project-board.fixtures";
@@ -24,11 +33,12 @@ const release = { kind: "release", canAdd: true } as const;
 const work = { kind: "work" } as const;
 const setup = {
   kind: "environment",
-  id: "setup-stage",
+  id: "setup-environment",
   phase: "accepted",
   at,
   acceptedAt: at,
 } satisfies HqOperation;
+const decodeHqOperation = Schema.decodeUnknownSync(HqOperation);
 const remote = {
   url: "https://git.example.test/postcards/web.git",
   repositoryId: "7",
@@ -39,6 +49,29 @@ const remote = {
   via: "token" as const,
   githubAppId: null,
 };
+
+function setupFlow(operation: unknown) {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const orgId = "org";
+  const appId = "postcards";
+  seedHqNavigation(store, orgId, {
+    structure: {
+      apps: [
+        { id: appId, name: "Postcards", projects: [], operation: decodeHqOperation(operation) },
+      ],
+      ungrouped: [],
+    },
+  });
+  const flow = projectFlow.derive(readsOfState(store.state()), {
+    orgId,
+    appId,
+    hqAddress: undefined,
+    viewer: undefined,
+  });
+  registry.dispose();
+  return flow;
+}
 
 function flow(
   environments: ReadonlyArray<HqNavigationEnvironment | HqGitNavigationEnvironment>,
@@ -191,14 +224,16 @@ it("WK96: An application without Stage offers Add Stage only to an allowed reade
   expect(stageLine(none, { ...board, canAdd: false })).toBeUndefined();
   expect(stageLine(none, { ...release, canAdd: false })?.link).toBeUndefined();
   expect(stageLine(mergedStageStanding(undefined, undefined), board)).toBeUndefined();
+  for (const operation of [setup, { ...setup, tier: "production" }]) {
+    expect(stageLine(mergedStageStanding(setupFlow(operation), undefined), board)?.link).toBe(
+      "add",
+    );
+  }
 });
 
 // witness: apps/web/src/components/zerops/work/stageLine.logic.ts | if (setup.kind === "going") return { kind: "setup" }; → if (setup.kind === "needs") return { kind: "setup" };
 it("WK97: While Stage is being set up the Board and release wait without offering another start", () => {
-  const waiting = mergedStageStanding(
-    { ...flow([production!]), stageSetup: setup },
-    carried(live!),
-  );
+  const waiting = mergedStageStanding(setupFlow({ ...setup, tier: "stage" }), carried(live!));
   for (const reader of [board, release]) {
     expect(stageLine(waiting, reader)?.tone).toBe("busy");
     expect(stageLine(waiting, reader)?.link).toBeUndefined();
@@ -207,11 +242,12 @@ it("WK97: While Stage is being set up the Board and release wait without offerin
 
 // witness: apps/web/src/components/zerops/work/stageLine.logic.ts | ...(board ? { link: "details" } : {}), → ...(board ? { link: "add" } : {}),
 it("WK98: Setup failure directs the Board to its details and the release stops offering Add Stage", () => {
-  const stageSetup = {
+  const operation = {
     ...setup,
+    tier: "stage",
     failure: { step: "import", origin: "hq", at, code: "recipe_tier_absent" },
   } satisfies HqOperation;
-  const stopped = mergedStageStanding({ ...flow([production!]), stageSetup }, carried(live!));
+  const stopped = mergedStageStanding(setupFlow(operation), carried(live!));
   expect(stageLine(stopped, board)).toMatchObject({ tone: "failed", link: "details" });
   expect(stageLine(stopped, release)?.link).toBeUndefined();
   expect(stageLine(stopped, work)).toBeUndefined();
