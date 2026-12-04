@@ -12,7 +12,7 @@ import { nameUnderApp } from "../../zerops/groups.ts";
 import type { WorkChangeEvidence } from "../../zerops/work/workStep.ts";
 import { appWorkRecordId, hqAppWorkScope } from "../families/hqAppWork.ts";
 import { hqProtocolOf } from "../families/hqProtocol.ts";
-import type { Projection } from "../store.ts";
+import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { scopeFreshness } from "./freshness.ts";
 import { hqAppMateWork, placementName } from "./hqNavigation.ts";
@@ -156,6 +156,36 @@ function conversationHolders(observations: ReturnType<typeof hqAppMateWork.deriv
   );
 }
 
+/** The application Work release offer can be read independently of its rows. */
+export function appWorkRelease(read: ProjectionReads, orgId: string, appId: string) {
+  const summary = read.fact("hqAppWork", appWorkRecordId(appId, "work"));
+  if (summary.kind !== "known" || summary.value.kind !== "summary") return undefined;
+  const { candidate, gate, reason } = summary.value.value.release;
+  const app = read.fact("hqApp", appId);
+  if (app.kind !== "known" || candidate === null) return undefined;
+
+  const facts = applicationFacts(
+    app.value,
+    (app.value.projectIds ?? []).map((projectId) => ({ projectId, kind: "" })),
+  );
+  let releaseAction: AppWorkRead["releaseAction"];
+  let mayRelease: boolean | undefined;
+  if (gate === "open" && facts.production !== null) {
+    const permission = decided(
+      livePermissionFacts(read, orgId),
+      applicationProjects(facts),
+      (role) => releasePermission(role, facts.projectIds, facts.production, facts.mergers),
+    );
+    mayRelease = permission?.allow;
+    if (mayRelease === true) releaseAction = "release";
+  } else if (reason === "first-setup" && facts.production === null) {
+    const { viewer } = platformMembership.derive(read, orgId);
+    mayRelease = viewer === undefined ? undefined : mayCreateProjects(viewer);
+    if (mayRelease === true) releaseAction = "put-live";
+  }
+  return { candidate, releaseAction, mayRelease };
+}
+
 export const appWork: Projection<{ readonly orgId: string; readonly appId: string }, AppWorkRead> =
   {
     name: "appWork",
@@ -190,7 +220,6 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
           .members(scope)
           .ids.flatMap((id) => (id.startsWith(rowPrefix) ? [id.slice(rowPrefix.length)] : [])),
       ]);
-      const app = read.fact("hqApp", appId);
       const detail = read.fact("hqAppDetail", `${appId}/changes`);
       const changes =
         detail.kind === "known" && detail.value.kind === "changes" ? detail.value.value : undefined;
@@ -300,27 +329,7 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
         });
       }
 
-      let releaseAction: AppWorkRead["releaseAction"];
-      let mayRelease: boolean | undefined;
-      if (app.kind === "known" && answer.release.candidate !== null) {
-        const facts = applicationFacts(
-          app.value,
-          (app.value.projectIds ?? []).map((projectId) => ({ projectId, kind: "" })),
-        );
-        if (answer.release.gate === "open" && facts.production !== null) {
-          const permission = decided(
-            livePermissionFacts(read, orgId),
-            applicationProjects(facts),
-            (role) => releasePermission(role, facts.projectIds, facts.production, facts.mergers),
-          );
-          mayRelease = permission?.allow;
-          if (mayRelease === true) releaseAction = "release";
-        } else if (answer.release.reason === "first-setup" && facts.production === null) {
-          const { viewer } = platformMembership.derive(read, orgId);
-          mayRelease = viewer === undefined ? undefined : mayCreateProjects(viewer);
-          if (mayRelease === true) releaseAction = "put-live";
-        }
-      }
+      const { releaseAction, mayRelease } = appWorkRelease(read, orgId, appId) ?? {};
       const admitted = (keys: ReadonlyArray<string>) => keys.filter((key) => !withdrawn.has(key));
       return {
         answer:

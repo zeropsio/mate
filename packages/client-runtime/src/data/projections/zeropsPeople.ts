@@ -6,6 +6,8 @@
  *
  * @module data/projections/zeropsPeople
  */
+import type { ZeropsUserId } from "@t3tools/contracts";
+
 import { isTokenMember, mateMemberName } from "../../zerops/mateAccess.ts";
 import type { ZeropsOrganizationMember } from "../../zerops/api/account.ts";
 import type { ProjectionReads } from "../store.ts";
@@ -25,7 +27,7 @@ export interface ZeropsPerson {
 }
 
 /** The signed-in person's Zerops user id, as their own `/user/info` names it. */
-export function zeropsViewerId(read: ProjectionReads, orgId: string): string | undefined {
+export function zeropsViewerId(read: ProjectionReads, orgId: string): ZeropsUserId | undefined {
   const viewer = read.fact("organizationUser", orgId);
   switch (viewer.kind) {
     case "known":

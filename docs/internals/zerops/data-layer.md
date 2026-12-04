@@ -267,6 +267,11 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   The switch uses the Work projection's Mate assignment to subtract the current Mate's rows.
   A failed release is an application ask, and its recovery action stays on the Production line.
 - The application Work answer owns the release offer independently of a Mate's visible rows.
+- The organization-wide Needs you projection indexes HQ's Work and Board asks, the Mate's
+  conversation questions and crew needs, the viewer's sign-in standing, and the application
+  Work release offer. An application Work ask supplies the entry when Work and the Board name
+  the same task. The organization and Mate counts follow their keyed lists, including when a Mate
+  reports more waiting conversations than its attention snapshot can name.
 - Navigation serves a Mate’s inventory in `inventoryWork` and its selected Work in a keyed `work`
   value with the selected row's title, proved live tag, busy activities and failures. Earlier
   Navigation Work can omit those four fields. Older HQ serves inventory in `work.lines` and

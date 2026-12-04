@@ -1,4 +1,4 @@
-next: PJ204
+next: PJ210
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -178,3 +178,9 @@ next: PJ204
 - PJ201 — A Mate reads the named conversation's words from its followed shell, then its engine row, then HQ's matching overview, then its held shell. A shell the page left gives way to HQ's words of that conversation.
 - PJ202 — When newer attention says a Mate has stopped, a running shell, engine row or overview from before that revision cannot keep its face working.
 - PJ203 — A working Mate keeps its working face while its change waits for the reader's review.
+- PJ204 — Needs you follows navigation Work asks even when another Work has review standing and a null ask
+- PJ205 — Needs you lists a Board-only ask once and counts a Board ask shared with Work once
+- PJ206 — Needs you lists each keyed conversation question even when Mate reports a longer waiting count
+- PJ207 — Needs you shows the crew question and the ready task once each
+- PJ208 — Needs you lists a Mate sign-in only for the person the sign-in waits on
+- PJ209 — Needs you lists the Work release offer for the first time an application goes live

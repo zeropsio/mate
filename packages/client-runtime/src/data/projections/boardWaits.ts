@@ -10,6 +10,7 @@ import { hqAppsScope, type HqAppValue } from "../families/hqNavigation.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { legacyNavigationWork } from "./hqNavigation.ts";
+import { zeropsViewerId } from "./zeropsPeople.ts";
 
 /** One Board task waiting on the reader, with its application's name. */
 export interface BoardWait {
@@ -56,7 +57,11 @@ export type BoardAsk = BoardAskBase &
 
 export const NO_BOARD_WAITS: BoardWaitsRead = { asksYou: [], heldBroken: [], items: [] };
 
-function failedRelease(app: HqAppValue, id: string, viewer: string): BoardAsk | undefined {
+function failedRelease(
+  app: HqAppValue,
+  id: string,
+  viewer: string,
+): Extract<BoardAsk, { kind: "release-failed" }> | undefined {
   for (const environment of app.environments ?? []) {
     if (environment.tier !== "production" || !("release" in environment)) continue;
     const release = environment.release;
@@ -74,6 +79,28 @@ function failedRelease(app: HqAppValue, id: string, viewer: string): BoardAsk | 
   }
 }
 
+/** The Board's own waits, independent of the application's Work asks and their display details. */
+export function boardWaitsOf(app: HqAppValue, appId: string, viewer: string | undefined) {
+  const appName = app.name ?? "Unknown";
+  return {
+    asksYou: (app.asksYou ?? []).map((task): BoardWait => ({
+      appId: task.appId,
+      appName,
+      taskId: task.taskId,
+      title: task.title,
+      at: task.askedAt,
+    })),
+    heldBroken: (app.heldBroken ?? []).map((task): BoardWait => ({
+      appId: task.appId,
+      appName,
+      taskId: task.taskId,
+      title: task.title,
+      at: task.brokenAt,
+    })),
+    failed: viewer === undefined ? undefined : failedRelease(app, appId, viewer),
+  };
+}
+
 export const boardWaits: Projection<string, BoardWaitsRead> = {
   name: "boardWaits",
   keyOf: (orgId) => orgId,
@@ -81,34 +108,22 @@ export const boardWaits: Projection<string, BoardWaitsRead> = {
     const asksYou: Array<BoardWait> = [];
     const heldBroken: Array<BoardWait> = [];
     const items: Array<BoardAsk> = [];
-    const user = read.fact("organizationUser", orgId);
+    const viewer = zeropsViewerId(read, orgId);
     for (const id of read.members(hqAppsScope(orgId)).ids) {
       const fact = read.fact("hqApp", id);
       if (fact.kind !== "known") continue;
       const app = fact.value;
       const appName = app.name ?? "Unknown";
+      const board = boardWaitsOf(app, id, viewer);
       const answers = new Map<string, BoardWait>();
-      for (const task of app.asksYou ?? []) {
+      for (const task of board.asksYou) {
         const ask = app.asks?.[`t:${task.taskId}`];
         if (app.asks !== undefined && ask?.kind !== "answer") continue;
-        const answer: BoardWait = {
-          appId: task.appId,
-          appName,
-          taskId: task.taskId,
-          title: task.title,
-          at: ask?.since ?? task.askedAt,
-        };
+        const answer = ask === undefined ? task : { ...task, at: ask.since };
         asksYou.push(answer);
         answers.set(task.taskId, answer);
       }
-      for (const task of app.heldBroken ?? [])
-        heldBroken.push({
-          appId: task.appId,
-          appName,
-          taskId: task.taskId,
-          title: task.title,
-          at: task.brokenAt,
-        });
+      heldBroken.push(...board.heldBroken);
       const changes = new Map(
         app.changes?.map((change) => [changeWorkKey(change.repo, change.number), change]),
       );
@@ -152,11 +167,7 @@ export const boardWaits: Projection<string, BoardWaitsRead> = {
           });
         }
       }
-      // A rollout can be attributed once the signed-in reader's identity arrives.
-      if (user.kind === "known") {
-        const failure = failedRelease(app, id, user.value.id);
-        if (failure !== undefined) items.push(failure);
-      }
+      if (board.failed !== undefined) items.push(board.failed);
     }
     return items.length + asksYou.length + heldBroken.length === 0
       ? NO_BOARD_WAITS
