@@ -3,8 +3,7 @@
  * panel (`placeLineView`): dot · name · a pill where not calm · what runs · address ↗.
  *
  * - `compact` (overview card, Mate panels): its name opens the place's page.
- * - `row` (the project page): the whole line opens the place's page — it fills under the pointer
- *   as a list's row does — a chevron at its end.
+ * - `row` (Places settings): the kit row holds the standing and opens the place's page.
  * - `header` (the place's own page, beside its title): the title is already drawn by the page.
  */
 import type { ReleaseFailure } from "@t3tools/client-runtime/zerops/releaseFacts";
@@ -15,22 +14,20 @@ import { Fragment, type ReactNode } from "react";
 import { Badge } from "~/components/ui/badge";
 import { InlineButton } from "~/components/ui/button";
 import { formatElapsed } from "~/components/ui/progress.logic";
+import { Row } from "~/components/ui/row";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import type { PlaceLine as PlaceLineData } from "../projects/projectCard.logic";
-import { placeLineView, settingsPlaceWords } from "./PlaceLine.logic";
+import { placeLineView, settingsPlaceNote, settingsPlaceWords } from "./PlaceLine.logic";
 
 type PlaceLineDensity = "compact" | "row" | "header";
 
 /**
  * Props: `line` (one of `placeLines(…)` / `useApplicationPlaces(groupId).places`); `groupId` (its
  * project: with it, and the line's `projectId`, its name opens `/group/$groupId/$projectId`);
- * `density` (default `compact`); `trailing` (`row` only: something at the line's end before its
- * chevron — *Add stage* on a missing stage, a place's Sites and Vault (`PlaceDoors`) — which then
- * stands outside the line's press); `sites` (its Sites door stands at its end, the caller's: the
- * line then prints no address, which is the door's to open — an address is said once).
- * A Settings row says the place's standing as prose and can open its inline detail by environment ID.
+ * `density` defaults to `compact`. `sites` leaves the address to the Sites door elsewhere on the
+ * page. In Settings an existing place opens by environment ID, and a slot holds its setup press.
  */
 export function PlaceLine({
   line,
@@ -50,6 +47,7 @@ export function PlaceLine({
     readonly environmentId?: string | undefined;
     readonly kind?: "git" | "outside" | undefined;
     readonly releaseFailure?: ReleaseFailure | undefined;
+    readonly addressCount?: number | undefined;
   };
 }) {
   const view = placeLineView(line);
@@ -74,21 +72,56 @@ export function PlaceLine({
               params: { groupId, projectId: line.projectId },
               to: "/group/$groupId/$projectId" as const,
             };
+  const dot = (
+    <Badge
+      aria-label={view.pill?.word ?? view.state ?? facts[0] ?? view.title}
+      dot
+      tone={view.tone}
+    />
+  );
+  if (density === "row") {
+    const words = settingsPlaceWords(line, view, settings?.releaseFailure, settings?.kind);
+    const note = settingsPlaceNote(words, settings?.addressCount);
+    const action =
+      door === undefined ? (
+        trailing
+      ) : (
+        <ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+      );
+    return (
+      <Row
+        control={
+          settings?.attention ? (
+            <>
+              <Badge aria-label="Needs attention" dot role="img" tone="warning" />
+              {action}
+            </>
+          ) : (
+            action
+          )
+        }
+        controlStays
+        data-zerops-place-line="row"
+        lead={dot}
+        line={note === "" ? undefined : <span className="wrap-anywhere">{note}</span>}
+        lineWraps
+        pressable={door !== undefined}
+        render={door === undefined ? undefined : <Link {...door} preload="intent" />}
+        setting
+        size="sm"
+        title={<span data-zerops-place-name="">{view.title}</span>}
+      />
+    );
+  }
   const header = density === "header";
   const [versionWord, ...versionFacts] = view.addressLine.slice(1);
-  const nameClass = cn(
-    "font-medium text-foreground",
-    settings === undefined ? "shrink-0" : "min-w-0 wrap-anywhere",
-  );
+  const nameClass = "shrink-0 font-medium text-foreground";
   const name = header ? null : door !== undefined ? (
     <Link
       {...door}
       className={cn(
         nameClass,
-        "outline-none",
-        density === "row"
-          ? "after:absolute after:inset-0 after:rounded-control focus-visible:after:ring-2 focus-visible:after:ring-ring"
-          : "rounded-mark underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring",
+        "rounded-mark underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring",
       )}
       data-zerops-place-name=""
       preload="intent"
@@ -162,54 +195,6 @@ export function PlaceLine({
       )}
     </>
   );
-  const dot = (
-    <Badge
-      aria-label={view.pill?.word ?? view.state ?? facts[0] ?? view.title}
-      dot
-      tone={view.tone}
-    />
-  );
-  if (density === "row")
-    return (
-      <div
-        className={cn(
-          // Its box is the measure of what stands at its end (`PlaceDoors`' words).
-          "@container/place relative flex min-h-8 min-w-0 items-center gap-2 rounded-control text-body",
-          // What opens answers the pointer as a list's row does; its address and its verbs are
-          // their own presses and leave it still.
-          door !== undefined &&
-            "-mx-2 px-2 transition-colors duration-150 has-[[data-zerops-place-name]:hover]:bg-item-hover has-[[data-zerops-place-name]:focus-visible]:bg-item-hover motion-reduce:transition-none",
-        )}
-        data-zerops-place-line="row"
-        data-zerops-place={line.kind}
-      >
-        {dot}
-        {settings === undefined ? (
-          <>
-            {name}
-            <span className="flex min-w-0 flex-1 items-center gap-x-2 whitespace-nowrap">
-              {words}
-            </span>
-          </>
-        ) : (
-          <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 py-1">
-            {name}
-            <span className="min-w-0 wrap-anywhere text-muted-foreground">
-              {settingsPlaceWords(line, view, settings.releaseFailure, settings.kind).join(" · ")}
-            </span>
-          </div>
-        )}
-        {settings?.attention === true ? (
-          <Badge aria-label="Needs attention" dot role="img" tone="warning" />
-        ) : null}
-        {trailing === undefined || trailing === null ? null : (
-          <span className="relative z-10 flex shrink-0 items-center">{trailing}</span>
-        )}
-        {door !== undefined ? (
-          <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-        ) : null}
-      </div>
-    );
   return (
     <div
       className={cn(

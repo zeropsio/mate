@@ -1,8 +1,6 @@
 /**
- * A project's spend over the last 30 days, as its page shows it: what Zerops billed
- * for the projects it is made of (compute), and what its automated Mates' models cost on the
- * organization's key (model tokens), joined day by day. Subscriptions (a person's Claude or Codex
- * sign-in) bill no tokens and are not in the figure.
+ * Spend amounts and billing chart values. The project month combines Zerops compute with what
+ * its automated Mates' models cost on the organization's key.
  */
 import {
   projectSpendStart,
@@ -28,7 +26,6 @@ export interface SpendSeries {
   readonly days: ReadonlyArray<SpendDayRow>;
   readonly computeUsd: number;
   readonly tokensUsd: number;
-  readonly totalUsd: number;
   /** The total over the window's days. */
   readonly averageUsd: number;
   /** The tallest day's total: what a bar's height is measured against. */
@@ -36,19 +33,6 @@ export interface SpendSeries {
   /** Today's place in `days`; -1 when the read's window ended before today. */
   readonly todayIndex: number;
 }
-
-/**
- * `unknown`: billing refused, a read failed, or HQ cannot report the tokens — nothing is shown and
- * no room is kept, since a figure missing either half would claim to be the whole.
- */
-export type SpendState =
-  | { readonly kind: "loading" }
-  | { readonly kind: "unknown" }
-  | {
-      readonly kind: "loaded";
-      readonly series: SpendSeries;
-      readonly monthToDateUsd?: number | undefined;
-    };
 
 const DAY_MS = 86_400_000;
 const addDays = (day: SpendDay, count: number): SpendDay =>
@@ -80,7 +64,7 @@ export function tokenSpendQuery(
 }
 
 /** A report's priced cost by day, every provider of a day added; an unpriced line adds nothing. */
-export function tokenSpendByDay(report: UsageReport): ReadonlyMap<SpendDay, number> {
+function tokenSpendByDay(report: UsageReport): ReadonlyMap<SpendDay, number> {
   const byDay = new Map<SpendDay, number>();
   for (const group of report.groups) {
     if (group.period === undefined) continue;
@@ -108,32 +92,32 @@ export function joinSpend(
     days,
     computeUsd: sum((row) => row.computeUsd),
     tokensUsd: sum((row) => row.tokensUsd),
-    totalUsd,
     averageUsd: days.length === 0 ? 0 : totalUsd / days.length,
     maxUsd: days.reduce((max, row) => Math.max(max, row.totalUsd), 0),
     todayIndex: compute.days.indexOf(today),
   };
 }
 
-export function spendState(
+/** The current month's total, once both billing reads cover it. */
+export function projectSpendMonth(
   compute: ComputeSpendRead,
   tokens: AgentUsageRead,
   today: SpendDay,
-): SpendState {
-  if (compute.kind === "unknown" || tokens.kind === "unavailable") return { kind: "unknown" };
-  if (compute.kind === "reading" || tokens.kind === "reading") return { kind: "loading" };
-  // Token costs HQ hides from this reader are no zero: the spend is not known to them.
-  if (usageCostsHidden(tokens.report)) return { kind: "unknown" };
-  const byDay = tokenSpendByDay(tokens.report);
+): number | undefined {
+  if (
+    compute.kind !== "read" ||
+    compute.monthToDateUsd === undefined ||
+    compute.days.at(-1) !== today ||
+    tokens.kind !== "read" ||
+    usageCostsHidden(tokens.report)
+  ) {
+    return undefined;
+  }
   const monthStart = spendMonthStart(today);
-  const monthToDateUsd =
-    compute.monthToDateUsd === undefined || compute.days.at(-1) !== today
-      ? undefined
-      : [...byDay].reduce(
-          (total, [day, usd]) => (day >= monthStart && day <= today ? total + usd : total),
-          compute.monthToDateUsd,
-        );
-  return { kind: "loaded", series: joinSpend(compute, byDay, today), monthToDateUsd };
+  return [...tokenSpendByDay(tokens.report)].reduce(
+    (total, [day, usd]) => (day >= monthStart && day <= today ? total + usd : total),
+    compute.monthToDateUsd,
+  );
 }
 
 const USD = new Intl.NumberFormat("en-US", {
@@ -146,11 +130,6 @@ const USD = new Intl.NumberFormat("en-US", {
 /** "$64.30"; a cost under a cent that is not nothing reads "<$0.01", never "$0.00". */
 export function formatUsd(usd: number): string {
   return usd > 0 && usd < 0.005 ? "<$0.01" : USD.format(usd);
-}
-
-/** The spend line beside the figure: "last 30 days · $1.18 a day". */
-export function spendDaily(averageUsd: number, days: number): string {
-  return `last ${String(days)} days · ${formatUsd(averageUsd)} a day`;
 }
 
 /** The figure split for type: "$64" and ".30". */
@@ -191,71 +170,13 @@ export function tooltipDay(day: SpendDay, today: SpendDay): string {
   return `${weekday} ${date} ${month}`;
 }
 
-/** The Zerops projects a project is made of, by what each is: its production, its stages, its Mates'. */
-export interface SpendParts {
-  readonly production: ReadonlyArray<string>;
-  readonly stages: ReadonlyArray<string>;
-  readonly mates: ReadonlyArray<string>;
-}
-
-export function spendPartsOf(flow: Pick<GroupFlow, "mates" | "stages" | "production">): SpendParts {
-  return {
-    production: "stop" in flow.production ? [flow.production.stop.id] : [],
-    stages: flow.stages.map((stage) => stage.id),
-    mates: flow.mates.map((mate) => mate.projectId),
-  };
-}
-
 /** The Zerops projects a project is made of: its Mates', its stages' and its production's. */
 export function spendProjectIds(
   flow: Pick<GroupFlow, "mates" | "stages" | "production">,
 ): ReadonlyArray<string> {
-  return spendProjectIdsOf(spendPartsOf(flow));
-}
-
-/** Every project of the parts, as one list: what the whole figure sums. */
-export function spendProjectIdsOf({
-  production,
-  stages,
-  mates,
-}: SpendParts): ReadonlyArray<string> {
-  return [...mates, ...stages, ...production];
-}
-
-/** One part of where the spend went, as the Spend panel names it under its bars. */
-export interface SpendPart {
-  readonly label: string;
-  readonly usd: number;
-}
-
-/**
- * Where the 30 days' spend went: production's compute, the stages', and the rest, which is the
- * Mates' compute with every model token (only Mates spend tokens), so the parts add up to the
- * figure. A part the project does not have is not named, and a project of Mates alone has no
- * split; nothing while production's or the stages' compute is not read.
- */
-export function spendSplit(
-  parts: SpendParts,
-  production: ComputeSpendRead,
-  stages: ComputeSpendRead,
-  series: Pick<SpendSeries, "totalUsd">,
-): ReadonlyArray<SpendPart> | undefined {
-  const total = (ids: ReadonlyArray<string>, read: ComputeSpendRead): number | undefined =>
-    ids.length === 0
-      ? 0
-      : read.kind === "read"
-        ? read.usd.reduce((sum, usd) => sum + usd, 0)
-        : undefined;
-  const productionUsd = total(parts.production, production);
-  const stagesUsd = total(parts.stages, stages);
-  if (productionUsd === undefined || stagesUsd === undefined) return undefined;
-  const named: Array<SpendPart> = [];
-  if (parts.production.length > 0) named.push({ label: "Production", usd: productionUsd });
-  if (parts.stages.length > 0)
-    named.push({ label: parts.stages.length === 1 ? "Stage" : "Stages", usd: stagesUsd });
-  if (named.length === 0) return undefined;
   return [
-    ...named,
-    { label: "Mates", usd: Math.max(0, series.totalUsd - productionUsd - stagesUsd) },
+    ...flow.mates.map(({ projectId }) => projectId),
+    ...flow.stages.map(({ id }) => id),
+    ...("stop" in flow.production ? [flow.production.stop.id] : []),
   ];
 }

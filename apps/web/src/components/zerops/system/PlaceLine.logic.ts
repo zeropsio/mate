@@ -114,6 +114,14 @@ export function settingsPlaceWords(
   return line.words;
 }
 
+export function settingsPlaceNote(words: ReadonlyArray<string>, count: number | undefined): string {
+  return (
+    count === undefined
+      ? words
+      : [...words, `${count}\u00a0${count === 1 ? "address" : "addresses"}`]
+  ).join(" · ");
+}
+
 const placeDay = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 
 /** Setup keeps the activation date visible even on the day the release went live. */

@@ -42,7 +42,7 @@ import { stopView, type Deployment } from "@t3tools/client-runtime/zerops/flow";
 import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
-import { useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { ChevronRightIcon } from "lucide-react";
 import { useCallback, useId, useMemo } from "react";
 
@@ -65,12 +65,16 @@ import {
   withheldProjectNotice,
 } from "~/zerops/inventoryContext";
 import { unreadFlowWords, type UnreadFlowWords } from "~/zerops/hqRead.logic";
-import { Button, InlineButton } from "../ui/button";
+import { Button } from "../ui/button";
 import { Loading } from "../ui/loading";
 import { Badge } from "~/components/ui/badge";
+import { Dot } from "~/components/ui/dot";
 import { environmentTitle, stopRowSays } from "./place/place.logic";
 import { Text } from "~/components/ui/text";
 import { Section } from "~/components/ui/section";
+import { Row } from "~/components/ui/row";
+import type { PlaceSettingsRead } from "./project/projectSettings.logic";
+import { settingsPlaceNote } from "./system/PlaceLine.logic";
 
 /** A stop's tone as a dot's. Neutral wears none: nothing has been deployed. */
 const STOP_DOT_TONE: Record<GroupRowTone, ServiceStatusToneId | undefined> = {
@@ -358,54 +362,19 @@ const EMPTY_STOPS: ReadonlyArray<EnvironmentRow> = [];
 /** A stop whose project the flow has no listing for: not read, never "nothing". */
 export const UNREAD_DEPLOYMENT: Shown<Deployment> = { state: "unread", waitingFor: null };
 
-/** A section with nothing in it yet, and the way to put something there. */
-/** A stop's version column shares its page's runtime answer, including a failure or wait. */
-export function StopLine(props: {
-  readonly attention?: boolean | undefined;
-  readonly environment: EnvironmentRow;
-  readonly groupId: string;
-  readonly notice: string | null;
-  readonly firstDeploy?: FirstDeploy | undefined;
-}) {
-  if (props.environment.target.kind === "git")
-    return <GitStopLine environment={props.environment} groupId={props.groupId} />;
-  return <ZeropsStopLine {...props} />;
-}
-function GitStopLine({
-  environment,
-  groupId,
-}: {
-  readonly environment: EnvironmentRow;
-  readonly groupId: string;
-}) {
-  const navigate = useNavigate();
-  return (
-    <span className="py-2 text-body">
-      <InlineButton
-        data-zerops-environment-id={environment.id}
-        onClick={() => {
-          void navigate({
-            to: "/group/$groupId/$projectId",
-            params: { groupId, projectId: environment.id },
-          });
-        }}
-        tone="plain"
-      >
-        {environmentTitle(environment.tier, environment.name)}
-      </InlineButton>
-    </span>
-  );
-}
-function ZeropsStopLine({
-  attention,
+/** A Zerops place whose flow has no line yet shares the runtime answer of its page. */
+export function StopLine({
   environment,
   firstDeploy,
   groupId,
   notice,
+  projectId,
+  settings,
 }: {
-  readonly attention?: boolean | undefined;
   readonly environment: EnvironmentRow;
   readonly groupId: string;
+  readonly projectId: string;
+  readonly settings: PlaceSettingsRead | undefined;
   /**
    * Said in place of the stop while the grant withholds its project: its
    * tier stays, and its name, what it runs and its page do not (DESIGN §3.4).
@@ -414,13 +383,9 @@ function ZeropsStopLine({
   /** A stage that runs nothing: where its first deploy stands, said as its cell says it. */
   readonly firstDeploy?: FirstDeploy | undefined;
 }) {
-  const navigate = useNavigate();
-  const projectId = environment.target.kind === "zerops" ? environment.target.projectId : undefined;
-  const deployments = useStopDeploymentsShown(
-    useMemo(() => (projectId === undefined ? [] : [projectId]), [projectId]),
-  );
+  const deployments = useStopDeploymentsShown(useMemo(() => [projectId], [projectId]));
   // The platform's answer, said in the words its card and Sites say a place in (`stopRowSays`).
-  const deployment = projectId === undefined ? undefined : deployments.get(projectId);
+  const deployment = deployments.get(projectId);
   const says = stopRowSays(
     environment.tier,
     stopView({ deployment: deployment ?? UNREAD_DEPLOYMENT, row: environment, nowMs: 0 }),
@@ -435,80 +400,57 @@ function ZeropsStopLine({
         ? undefined
         : (STOP_DOT_TONE[says.tone] ?? "off")
       : firstDeployTone(firstDeploy);
-  const title = environmentTitle(environment.tier, environment.name);
-  const mark =
-    attention === true ? (
-      <Badge aria-label="Needs attention" dot role="img" tone="warning" />
-    ) : null;
-  const open = useCallback(() => {
-    void navigate({
-      to: "/group/$groupId/$projectId",
-      params: { groupId, projectId: environment.id },
-    });
-  }, [environment.id, groupId, navigate]);
+  const again = <StopReadAgain projectId={projectId} />;
+  const mark = settings?.attention ? (
+    <Badge aria-label="Needs attention" dot role="img" tone="warning" />
+  ) : null;
   if (notice !== null) {
     return (
-      <li className="flex min-w-0 items-baseline gap-3 px-2 py-2">
-        <Text className="shrink-0" variant="heading">
-          {environmentTitle(environment.tier, environment.tier)}
-        </Text>
-        <Text truncate variant="note">
-          {notice}
-        </Text>
-        {mark}
-        {projectId === undefined ? null : <StopReadAgain projectId={projectId} />}
-      </li>
+      <Row
+        control={
+          <>
+            {mark}
+            {again}
+          </>
+        }
+        controlStays
+        line={notice}
+        lineWraps
+        setting
+        size="sm"
+        title={environmentTitle(environment.tier, environment.tier)}
+      />
     );
   }
+  const words = [word, says.version, environment.parts].filter(
+    (part): part is string => part !== undefined && part !== "",
+  );
   return (
-    <li>
-      <Button
-        // Fixed tracks, not a right-ragged flex: a version and a state that
-        // start at a different x on every row cannot be read down the column.
-        // The state's track holds its longest word whole: the run's column said "Nothing depl…".
-        className="w-full min-w-0"
-        data-zerops-environment-id={environment.id}
-        onClick={open}
-        size="lg"
-        variant="ghost"
-      >
-        <span className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_6rem_10.5rem_auto] items-center gap-3">
-          <Text className="min-w-0 text-start" truncate variant="heading">
-            {title}
-          </Text>
-          <span className="truncate text-end font-mono text-caption text-muted-foreground tabular-nums">
-            {says.version}
-          </span>
-          {/* Never a wordless dot on its own: a colour that has to be learnt is
-            a colour nobody reads, and a screen reader gets nothing from it. */}
-          {/* The dot carries the state; the word supports it. Unsized, it
-            inherited 16px and came out larger than the name it annotates. */}
-          {dotTone === undefined ? (
-            <Text variant="meta">{word}</Text>
-          ) : (
-            <Text className="shrink-0" variant="note">
-              <Badge dot tone={STATUS_BADGE_TONE[dotTone]}>
-                {word}
-              </Badge>
-            </Text>
-          )}
-          <span className="flex items-center gap-2">
+    <>
+      <Row
+        control={
+          <>
             {mark}
-            <ChevronRightIcon
-              aria-hidden="true"
-              className="size-4 shrink-0 text-muted-foreground/60"
-            />
-          </span>
-        </span>
-      </Button>
-      {/* An application of several parts: how many, and each that differs from the version. */}
-      {environment.parts === undefined ? null : (
-        <Text className="block px-2 pb-2" truncate variant="note">
-          {environment.parts}
-        </Text>
-      )}
-      {projectId === undefined ? null : <StopReadAgain projectId={projectId} />}
-    </li>
+            <ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+          </>
+        }
+        controlStays
+        data-zerops-environment-id={environment.id}
+        lead={dotTone === undefined ? undefined : <Dot tone={STATUS_BADGE_TONE[dotTone]} />}
+        line={
+          <span className="wrap-anywhere">{settingsPlaceNote(words, settings?.addressCount)}</span>
+        }
+        lineWraps
+        pressable
+        render={
+          <Link params={{ groupId, projectId: environment.id }} to="/group/$groupId/$projectId" />
+        }
+        setting
+        size="sm"
+        title={environmentTitle(environment.tier, environment.name)}
+      />
+      <div className="flex justify-end px-4 pb-3 empty:hidden">{again}</div>
+    </>
   );
 }
 

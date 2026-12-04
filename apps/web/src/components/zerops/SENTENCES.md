@@ -1,4 +1,4 @@
-next: MN412
+next: MN413
 
 - MN400 — Production's place opens the offered web service when both web and an API have addresses
 - MN372 — The first go-live step follows only the recorded outcome of the release it started
@@ -203,7 +203,6 @@ next: MN412
 - MN236 — A task’s chapter and Usage say Live or Merged from its named Work verdict
 - MN237 — With outside production the Board keeps the plain Merged lane and folds earlier merges without offering Live
 - MN240 — Git settles and leaves out a listed project whose change offer is unstated; breaks: the page never settles
-- MN241 — Where a project's 30 days of spend went is said as production's compute, the stages', and the Mates' with every model token, adding up to the figure, a part the project lacks unnamed and nothing while production's or the stages' compute is unread; breaks: the parts under the Spend chart add up to more or less than its figure, or name a stage the project does not have
 - MN242 — The review dialog shows the newest three of five or more comments until the reader opens the earlier ones, and the change page shows all comments; breaks: a long conversation pushes the sheet's presses out of the dialog
 - MN243 — The sheet's primary Accept is the first Accept HQ offers, and plain Accept reads Accept only where Accept and merge comes first; breaks: the primary button and Accept only invert against HQ's order
 - MN244 — A watcher gets the change presses HQ offers even when they cannot write in the conversation
@@ -325,3 +324,4 @@ next: MN412
 - MN409 — A project row says Release failed when Production and Stage both failed
 - MN410 — An Overview card lists every ask in its application's Board box and Needs you group
 - MN411 — A project group and a solo Mate each show one Board press
+- MN412 — A named vault row shows the number of vault values and the ones still to set from its own project's vault read

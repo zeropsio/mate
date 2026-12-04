@@ -159,10 +159,6 @@ export interface ZeropsProjectsFlowProps<T> {
   ) => ReactNode;
   readonly renderMateSettings: (item: T) => ReactNode;
   readonly workspaceVault: (item: T) => PlaceVault;
-  readonly renderProjectSettings: (
-    entry: ProjectsFlowGroup<T>,
-    operation: string | undefined,
-  ) => ReactNode;
   readonly mateIsMine: (projectId: string) => boolean;
   /** A Mate's tint: the colour of its changes on the project's line. */
   readonly mateTint?: ((item: T) => MateTintId | undefined) | undefined;

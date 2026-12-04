@@ -1,7 +1,7 @@
 import { useAddressesSheet } from "~/zerops/addressesSheet";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { RealName } from "../ui/real-name";
-import { Section, SectionHeader } from "../ui/section";
+import { Section } from "../ui/section";
 import { changeWorkKey, shownHqNavigationAtom } from "@t3tools/client-runtime/data";
 import { ownerAtAdd } from "@t3tools/client-runtime/zerops/projectAccess";
 import { makeOrganizationRef } from "@t3tools/client-runtime/zerops/data";
@@ -187,8 +187,6 @@ import {
 } from "./ZeropsProjectMenu";
 import { GitMirrorDialog } from "./GitMirrorDialog";
 import { ProjectAccessDraft, roleProjectKind, WithDraftPeople } from "./projects/ProjectPeople";
-import { ZeropsRenameProjectDialog } from "./ZeropsRenameProjectDialog";
-import { APP_RENAME } from "./ZeropsRenameProjectDialog.logic";
 import { useEnableRoute } from "~/zerops/useEnableRoute";
 import { useMateActions } from "./mateActions/useMateActions";
 import { useMateStates } from "./mateActions/useMateStates";
@@ -2179,18 +2177,6 @@ export function ZeropsProjectsContent({
         });
   };
 
-  const renderProjectSettings = (
-    { group }: ProjectsFlowGroup<ZeropsCandidatePresentation>,
-    operation: string | undefined,
-  ) => (
-    <ProjectIdentitySettings
-      deletion={orgOffer("delete_app").kind}
-      group={group}
-      operation={operation}
-      rename={orgOffer("rename_app").kind}
-    />
-  );
-
   const renderMateSettings = (candidate: ZeropsCandidatePresentation) => {
     const vault = workspaceVault(candidate);
     const openVault = placeVault.open;
@@ -2434,7 +2420,6 @@ export function ZeropsProjectsContent({
         renderGroupMenu={renderGroupMenu}
         renderMate={renderMate}
         renderMateSettings={renderMateSettings}
-        renderProjectSettings={renderProjectSettings}
         workspaceVault={workspaceVault}
         renderComingBirth={(projectId) => {
           const birth = sharedBirths.find(
@@ -2830,72 +2815,6 @@ function MateSettingsAgents({
     <>
       {agents === null ? null : <Section title="Agents">{agents}</Section>}
       {dialogs}
-    </>
-  );
-}
-
-function ProjectIdentitySettings({
-  group,
-  operation,
-  rename,
-  deletion,
-}: {
-  readonly group: ProjectsFlowGroup<unknown>["group"];
-  readonly operation: string | undefined;
-  readonly rename: ReturnType<ReturnType<typeof useOrgOffers>>["kind"];
-  readonly deletion: ReturnType<ReturnType<typeof useOrgOffers>>["kind"];
-}) {
-  const [renaming, setRenaming] = useState(false);
-  const navigate = useNavigate();
-  return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Text className="min-w-0 wrap-anywhere" variant="heading">
-          {group.name}
-        </Text>
-        {rename === "refused" ? null : (
-          <div className="flex items-center gap-2">
-            {operation === APP_RENAME && (
-              <Badge aria-label="Needs attention" dot role="img" tone="warning" />
-            )}
-            <Button
-              disabled={rename !== "allowed"}
-              onClick={() => setRenaming(true)}
-              size="sm"
-              variant="secondary"
-            >
-              Rename project
-            </Button>
-          </div>
-        )}
-      </div>
-      {renaming ? (
-        <ZeropsRenameProjectDialog group={group} onClose={() => setRenaming(false)} />
-      ) : null}
-      {deletion === "refused" ? null : (
-        <div className="grid gap-2 border-t pt-3">
-          <SectionHeader title="Danger zone" />
-          <div className="flex items-center gap-2">
-            {operation === "app_deletion" && (
-              <Badge aria-label="Needs attention" dot role="img" tone="warning" />
-            )}
-            <Button
-              disabled={deletion !== "allowed"}
-              onClick={() => {
-                void navigate({
-                  params: { projectKey: group.groupId },
-                  search: {},
-                  to: "/projects/$projectKey/delete",
-                });
-              }}
-              size="sm"
-              variant="destructive"
-            >
-              Delete project…
-            </Button>
-          </div>
-        </div>
-      )}
     </>
   );
 }

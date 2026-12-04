@@ -11,15 +11,28 @@
   `/design-hq.html?state=default` for HQ and policy arriving after first paint. Use the HQ
   `read-only` state for a member's view of the policy.
 
-- **Project configuration opens in Settings.** From the Board, open Settings and check that
-  Vault is first. Open a named vault from its row. In Places check the standing and known address
-  count. Open a Zerops or Git-delivered environment to see its title, verdict and actions inline,
-  including recovery after a failed release. On a Zerops place, Addresses comes first, with each
-  service's domains, Zerops addresses and direct access together and IP addresses underneath.
-  At desktop and 390 px, Production shows Releases and its live tag on one row. Open the row,
-  then expand a release to see what it carried. Open What runs to see the service table. Vault
-  opens the same drawer as the Vault section. Access leads to this place's column in People and
-  access. On a Zerops Stage, check Deploys. On a Git production, open Releases below Delivery.
+- **Vault.** From the Board, open Settings and check that Vault is first. In
+  `design-project-page.html?state=vault-arrival`, the Places group starts with Production and
+  Stage, followed by Wren in Mates. As the reads arrive, Production says three values and one
+  not set, with a mark before its chevron. Open the whole row to reach the Production vault.
+- **Places.** In `design-project-page.html?state=places-dns`, the Production row says
+  one address and wears the same attention mark as Places while DNS is waiting. The Stage
+  rows hold their standing and address counts. `places-setup` keeps the Production setup
+  card and gives the optional Stage one action. Check the rows at desktop width and 390 px.
+- **Project.** In `design-project-page.html?state=project`, Name shows Tea and opens the
+  rename dialog. Spend shows $5.60 this month and leads to Tea in Usage. Delete project is a
+  destructive row in Danger zone and opens the deletion review. In `project-reader`, Name is
+  read-only and the Spend and Danger zone rows are unavailable.
+- **Billing.** In `design-spend.html?state=default`, the daily chart shows 30 days of compute
+  and model token costs.
+- **Place details.** Open a Zerops or Git-delivered environment to see its title, verdict and
+  actions inline, including recovery after a failed release. On a Zerops place, Addresses comes
+  first, with each service's domains, Zerops addresses and direct access together and IP
+  addresses underneath. At desktop and 390 px, Production shows Releases and its live tag on
+  one row. Open the row, then expand a release to see what it carried. Open What runs to see the
+  service table. Vault opens the same drawer as the Vault section. Access leads to this place's
+  column in People and access. On a Zerops Stage, check Deploys. On a Git production, open
+  Releases below Delivery.
   Services built from one repository share a group. Each commit that the release carried
   from that repository appears once in the group.
   Mates holds each Mate's configuration and workspace. Read the full Add a Mate reason on the list
@@ -33,8 +46,7 @@
   press a person’s row in Settings and compare their summary with the levels on their own screen.
   Follow People in the trail to return. The person’s screen is at `/design-people.html?state=person`,
   with `person-read-only` and `person-unavailable` for the other states. Invite from People and
-  grant read access from a pending request. Code lists the application's repositories. In Project,
-  follow Usage to the project report and Delete project to the existing deletion review. At 390 px,
+  grant read access from a pending request. Code lists the application's repositories. At 390 px,
   `project-page` state `default` opens the section list with eight summaries. When the domain read
   arrives, Places shows a dot. In `places-dns`, the Production row carries the same dot. In
   `place-detail`, the trail leads through Places and Settings to the project. At 821 px and wider the

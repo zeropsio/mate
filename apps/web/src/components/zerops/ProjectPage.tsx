@@ -1,5 +1,4 @@
 import { appEnvironments, hqNavigation } from "@t3tools/client-runtime/data";
-import { mayReadBilling } from "@t3tools/client-runtime/zerops/billingAccess";
 import { unreadEnvironmentsWords } from "@t3tools/client-runtime/zerops/hq";
 import type { HqHiddenEnvironment } from "@t3tools/shared/hqStream";
 import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
@@ -27,15 +26,14 @@ import { Text } from "../ui/text";
 import { GitMirrorDialog } from "./GitMirrorDialog";
 import { ProjectRepositories } from "./github/GithubRepoRows";
 import { ZeropsHostedFrame } from "./landing/ZeropsHostedFrame";
+import { ProjectIdentitySettings } from "./project/ProjectIdentitySettings";
 import { ProjectPageBody, type ProjectPageFacts } from "./project/ProjectPageBody";
 import { ProjectSettingsFrame } from "./project/ProjectSettingsFrame";
 import type { ProjectSettingsSection } from "./project/projectSettings.logic";
 import { useProjectSettings, useProjectSettingsReads } from "./project/useProjectSettings";
-import { ProjectCreditLine } from "./projects/ProjectCreditLine";
 import { ProjectPeople } from "./projects/ProjectPeople";
-import { ProjectSpendRow } from "./projects/ProjectSpend";
 import { HiddenEnvironmentAsks, useHiddenEnvironments } from "./projects/ReadAccessRequests";
-import { spendPartsOf, spendProjectIds } from "./projects/projectSpend.logic";
+import { spendProjectIds } from "./projects/projectSpend.logic";
 import type {
   ProjectPageSlot,
   ProjectsFlowGroup,
@@ -147,7 +145,6 @@ function ProjectSettings<T>({
   const { flows } = useProjectFlows(useMemo(() => [groupId], [groupId]));
   const flow = flows.get(groupId);
   const asks = useHiddenEnvironments(groupId) ?? NO_ASKS;
-  const role = useZeropsSession().activeOrganization?.roleCode;
   const release = useReleaseOffer(groupId);
   const settings = useProjectSettings(groupId, flow, release.offered);
   const { withheldNotice } = useWithheldStops(settings.environments);
@@ -156,6 +153,7 @@ function ProjectSettings<T>({
   const openPutLive = useOpenPutLive();
   const facts: ProjectPageFacts = {
     environments: settings.environments,
+    declarations: flow?.declarations,
     slots: settings.slots,
     onAdd: (tier) => {
       if (tier === "production") openPutLive(groupId);
@@ -203,13 +201,11 @@ function ProjectSettings<T>({
         merging: <ProjectMergingSettings flow={flow} groupId={groupId} />,
         code: <ProjectRepositories groupId={groupId} groupName={groupName} repos={repos} />,
         project: (
-          <>
-            <ProjectCreditLine projectIds={spendProjectIds(entry.flow)} />
-            {mayReadBilling(role) ? (
-              <ProjectSpendRow appId={groupId} parts={spendPartsOf(entry.flow)} />
-            ) : null}
-            {props.renderProjectSettings(entry, settings.attention.projectOperation)}
-          </>
+          <ProjectIdentitySettings
+            group={entry.group}
+            operation={settings.attention.projectOperation}
+            projectIds={spendProjectIds(entry.flow)}
+          />
         ),
       }}
     />

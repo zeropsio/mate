@@ -1,16 +1,11 @@
-import { ProjectSpendRowView } from "~/components/zerops/projects/ProjectSpend";
+import { PAGE_BARS, SpendBars } from "~/components/zerops/projects/ProjectSpend";
 
 import { defineFlow } from "./mount";
-import { spendFixtures } from "./spend.fixtures";
+import { spendFixtures, type SpendProps } from "./spend.fixtures";
 import states from "./spend.states";
 
-type SpendProps = Parameters<typeof ProjectSpendRowView>[0];
-
-export default defineFlow<(typeof states.states)[number], SpendProps, SpendProps["state"]["kind"]>(
-  states,
-  {
-    view: ProjectSpendRowView,
-    frame: "popover",
-    states: spendFixtures,
-  },
-);
+export default defineFlow(states, {
+  view: ({ series }: SpendProps) => <SpendBars geometry={PAGE_BARS} series={series} />,
+  frame: "popover",
+  states: spendFixtures,
+});

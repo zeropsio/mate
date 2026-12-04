@@ -11,6 +11,7 @@ import type { ProjectSettingsSection } from "~/components/zerops/project/project
 
 import { fixtureMateAgentAuth, type EvidenceFixture, type FlowEvidence } from "./mount";
 import type states from "./project-page.states";
+import { NOW } from "./time.fixtures";
 
 export interface ProjectPageProps {
   readonly groupId: string;
@@ -20,6 +21,7 @@ export interface ProjectPageProps {
 }
 
 type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
+type UsageReport = NonNullable<FlowEvidence["account"]>["usageReport"];
 type Baseline = Extract<Commit, { kind: "baseline-commit" }>;
 type Row = Baseline["rows"][number];
 type App = Extract<Row, { family: "hqApp" }>["value"] & {
@@ -104,6 +106,7 @@ export function projectEvidence({
   routings = [],
   births = [],
   organization,
+  usageReport,
   commits = [],
   arriving,
   viewerId = "studio-viewer",
@@ -118,6 +121,7 @@ export function projectEvidence({
   readonly routings?: ReadonlyArray<{ readonly id: string; readonly value: Routing }>;
   readonly births?: ReadonlyArray<Birth>;
   readonly organization?: Organization;
+  readonly usageReport?: UsageReport;
   readonly commits?: ReadonlyArray<Commit>;
   readonly arriving?: ReadonlyArray<Commit> | undefined;
   readonly viewerId?: string;
@@ -138,6 +142,7 @@ export function projectEvidence({
     account: {
       orgId,
       ...(arriving === undefined ? {} : { arriving }),
+      ...(usageReport === undefined ? {} : { usageReport }),
       commits: [
         baseline(`zerops:${orgId}:organization-user:${orgId}`, [
           {
@@ -381,7 +386,6 @@ function page(
     mates = ["Wren"],
     automated = [],
     morePlaces = false,
-    stageName = `${name} Stage`,
     placements = [],
     births = [],
     facts = {},
@@ -391,6 +395,8 @@ function page(
     stageJobs = [],
     productionJobs = [],
     detail,
+    organization,
+    usageReport,
     roleCode,
     arriving,
     commits = [],
@@ -400,7 +406,6 @@ function page(
     readonly mates?: ReadonlyArray<string>;
     readonly automated?: ReadonlyArray<string>;
     readonly morePlaces?: boolean;
-    readonly stageName?: string;
     readonly placements?: ReadonlyArray<Placement>;
     readonly births?: ReadonlyArray<Birth>;
     readonly facts?: Partial<App>;
@@ -410,6 +415,8 @@ function page(
     readonly stageJobs?: ReadonlyArray<HqNavigationJob>;
     readonly productionJobs?: ReadonlyArray<HqNavigationJob>;
     readonly detail?: ReadonlyArray<DetailRecord>;
+    readonly organization?: Organization;
+    readonly usageReport?: UsageReport;
     readonly roleCode?: string;
     readonly commits?: ReadonlyArray<Commit>;
     readonly arriving?: ReadonlyArray<Commit>;
@@ -428,7 +435,7 @@ function page(
   const projects = [
     ...mateRows.map((row) => zeropsProject(row.projectId, row.name ?? row.projectId, ["mate"])),
     ...placements.map((row) => zeropsProject(row.projectId, row.name ?? row.projectId)),
-    ...(stage === null ? [] : [zeropsProject(stageId, stageName)]),
+    ...(stage === null ? [] : [zeropsProject(stageId, `${name} Stage`)]),
     ...(production === null ? [] : [zeropsProject(productionId, `${name} Production`)]),
     ...(morePlaces ? [zeropsProject(extraId, `${name} Docs Stage`)] : []),
   ];
@@ -453,6 +460,8 @@ function page(
     services,
     arriving,
     commits: [...(detail === undefined ? [] : [projectDetail(id, detail)]), ...commits],
+    ...(organization === undefined ? {} : { organization }),
+    ...(usageReport === undefined ? {} : { usageReport }),
     ...(roleCode === undefined ? {} : { roleCode }),
     stopServices: {
       ...(stage === null ? {} : { [stageId]: stopServices(stageId, stage) }),
@@ -543,6 +552,74 @@ const mateLinesPage = (commits: ReadonlyArray<Commit> = []) => {
 };
 
 const teaPage = page("tea", "Tea");
+
+type VaultVariable = Extract<Row, { family: "projectVariables" }>["value"]["rows"][number];
+
+const variable = (key: string, value: string | null, sensitive = false): VaultVariable => ({
+  id: key,
+  key,
+  type: "USER",
+  editable: true,
+  sensitive,
+  value,
+  created: null,
+  lastUpdate: null,
+});
+
+function vaultAnswers(
+  projectId: string,
+  rows: ReadonlyArray<VaultVariable>,
+  serviceRows: ReadonlyArray<Row> = [],
+): ReadonlyArray<Baseline> {
+  return [
+    baseline(`zerops:${projectFixtureOrg}:project-variables:${projectId}`, [
+      {
+        family: "projectVariables",
+        id: projectId,
+        value: { rows, complete: true },
+        revision: zeropsVersion,
+      },
+    ]),
+    baseline(`zerops:${projectFixtureOrg}:variables:${projectId}`, serviceRows),
+  ];
+}
+
+const vaultReads = [
+  ...vaultAnswers(
+    "tea-production",
+    [variable("PUBLIC_LABEL", "Loose leaf"), variable("API_URL", "")],
+    [
+      {
+        family: "serviceVariable",
+        id: "production-secret",
+        value: { ...variable("PAYMENT_SECRET", null, true), serviceId: "tea-production-web" },
+        revision: zeropsVersion,
+      },
+    ],
+  ),
+  ...vaultAnswers("tea-stage", []),
+  ...vaultAnswers("tea-wren", [variable("LOCALE", "en")]),
+];
+
+function teaVaults(arrive: boolean): EvidenceFixture<ProjectPageProps> {
+  const routings = publicAddresses.slice(0, 2);
+  return openSettings(
+    page("tea", "Tea", {
+      services: [
+        {
+          ...webService("tea-production"),
+          serviceStackTypeInfo: { serviceStackTypeCategory: "USER" },
+        },
+        webService("tea-stage"),
+      ],
+      routings,
+      commits: arrive ? [portRoutingsRead] : [portRoutingsRead, ...vaultReads],
+      arriving: arrive ? vaultReads : [dnsWaiting(routings)],
+    }),
+    arrive ? "vault" : undefined,
+  );
+}
+
 const heldMate = matePlacement("tea", "tea-dove", "Tea - Dove");
 const heldMatePage = fixture("tea", {
   apps: [projectApp("tea", "Tea", { projectIds: [heldMate.projectId] })],
@@ -746,26 +823,86 @@ const publicAddresses = ["tea-stage", "tea-production", "tea-docs-stage"].map((p
     locations: [{ path: "/", port: 80, serviceStackId: `${projectId}-web` }],
   },
 }));
-const waitingForDns = page("tea", "Tea", {
-  services: [webService("tea-stage"), webService("tea-production")],
-  arriving: [
-    baseline(
-      `zerops:${projectFixtureOrg}:routings`,
-      publicAddresses.slice(0, 2).map(({ id, value }) => ({
-        family: "publicRouting",
-        id,
-        revision: { kind: "zerops", version: 2 },
-        value:
-          value.projectId === "tea-production"
-            ? {
-                ...value,
-                domains: [{ domainName: "tea.example.test", dnsCheckStatus: "FAILED" }],
-              }
-            : value,
-      })),
-    ),
-  ],
+const portRoutingsRead = baseline(`zerops:${projectFixtureOrg}:portRoutings`, []);
+
+function dnsWaiting(routings: typeof publicAddresses) {
+  return baseline(
+    `zerops:${projectFixtureOrg}:routings`,
+    routings.map(({ id, value }) => ({
+      family: "publicRouting",
+      id,
+      revision: { kind: "zerops", version: 2 },
+      value:
+        value.projectId === "tea-production"
+          ? {
+              ...value,
+              domains: value.domains.map((domain) => ({ ...domain, dnsCheckStatus: "FAILED" })),
+            }
+          : value,
+    })),
+  );
+}
+
+const teaPlaces = (waitingForDns = false) =>
+  page("tea", "Tea", {
+    morePlaces: true,
+    routings: publicAddresses,
+    services: publicAddresses.map(({ value }) => webService(value.projectId)),
+    commits: [portRoutingsRead],
+    ...(waitingForDns ? { arriving: [dnsWaiting(publicAddresses)] } : {}),
+    detail: [repos, stageMerge],
+  });
+
+const today = new Date(NOW).toLocaleDateString("en-CA", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
 });
+const projectCompute = baseline(`zerops:${projectFixtureOrg}:project-spend`, [
+  {
+    family: "projectSpend",
+    id: projectFixtureOrg,
+    value: {
+      firstDay: "2026-10-30",
+      lastDay: today,
+      byProject: { "tea-production": { [today]: 3.2 }, "tea-stage": { [today]: 0.9 } },
+      outsideProjects: {},
+      complete: true,
+    },
+    revision: zeropsVersion,
+  },
+]);
+const totals = {
+  tokens: "170",
+  uncachedInput: "150",
+  cachedInput: "0",
+  cacheCreation: "0",
+  output: "20",
+  reasoning: "0",
+  records: "1",
+  unknownComponents: "0",
+};
+const projectTokens: UsageReport = {
+  generation: { accounting: "1", access: "0".repeat(64), pricing: "design" },
+  exactSince: `${today}T00:00:00Z`,
+  basis: "recorded-provider-usage-current-owner-and-app",
+  state: "complete",
+  coverage: [],
+  coverageMore: false,
+  totals,
+  nativeCosts: {},
+  pricing: {
+    basis: "automatic-api-equivalent-estimate",
+    revision: "design",
+    costUsdNanos: "1500000000",
+    pricedModelEntries: "1",
+    unpricedModelEntries: "0",
+  },
+  groups: [{ key: today, period: today, totals, costUsdNanos: "1500000000" }],
+  groupsMore: false,
+  detail: [],
+  next: null,
+};
 
 const stageMerge = {
   kind: "changes",
@@ -781,8 +918,11 @@ const stageMerge = {
   ],
 } satisfies DetailRecord;
 
+const waitingForDns = teaPlaces(true);
+
 export const projectPageFixtures = {
-  default: openSettings(waitingForDns),
+  default: teaVaults(false),
+  "vault-arrival": teaVaults(true),
   "places-dns": waitingForDns,
   "place-detail": openSettings(waitingForDns, "places", { place: "tea-production" }),
   "mate-detail": openSettings(
@@ -818,7 +958,18 @@ export const projectPageFixtures = {
   automation: openSettings(teaPage, "automation"),
   people: openSettings(teaPage, "people"),
   merging: openSettings(teaPage, "merging"),
-  project: openSettings(teaPage, "project"),
+  project: openSettings(
+    page("tea", "Tea", {
+      organization: { build: "dev" },
+      commits: [projectCompute],
+      usageReport: projectTokens,
+    }),
+    "project",
+  ),
+  "project-reader": openSettings(
+    page("tea", "Tea", { organization: { build: "dev" }, roleCode: "READ_ONLY" }),
+    "project",
+  ),
   "page-acme": page("acme", "Acme", {
     stage: null,
     production: null,
@@ -868,13 +1019,12 @@ export const projectPageFixtures = {
   "line-notlive": page("tea", "Tea", { production: empty, facts: { releaseOffer } }),
   "line-nostage": page("tea", "Tea", { stage: null, detail: [stageRecipe] }),
   "line-once": page("brew", "Brew", { stage: null, placements: [heldStage] }),
-  "once-full": page("tea", "Tea", {
-    morePlaces: true,
-    stageName: "Stage",
-    routings: publicAddresses,
-    services: publicAddresses.map(({ value }) => webService(value.projectId)),
-    detail: [repos, stageMerge],
+  "places-setup": page("tea", "Tea", {
+    stage: null,
+    production: null,
+    organization: { build: "dev" },
   }),
+  "once-full": teaPlaces(),
   "once-bare": page("tea", "Tea"),
   "once-full-code": codePage(repos.value[0]),
   "code-synced": codePage(mirroredRepo),

@@ -55,6 +55,11 @@ const rowVariants = cva("group/row relative flex min-w-0 gap-3 text-left outline
       true: "bg-item-picked",
       false: "",
     },
+    /** A settings list gives its words and lead a little more room. */
+    setting: {
+      true: "min-h-12 px-4 py-3 [&>[data-slot=row-lead]]:size-6",
+      false: "",
+    },
   },
   compoundVariants: [
     {
@@ -152,6 +157,7 @@ function RowSlots({
   size = "md",
   pressable,
   picked,
+  setting,
   lead,
   thumbnail = false,
   title,
@@ -172,7 +178,7 @@ function RowSlots({
   const hasLead = (lead !== undefined && lead !== null) || rowSize === "bar";
   const defaultProps = {
     className: cn(
-      rowVariants({ size: rowSize, pressable, picked }),
+      rowVariants({ size: rowSize, pressable, picked, setting }),
       // The mark stands on the title's line however many lines follow; a one-line row centres it.
       lined || rowSize === "lg" ? "items-start" : "items-center",
       // A control that leaves the words less than 12rem goes under them, at the row's end.

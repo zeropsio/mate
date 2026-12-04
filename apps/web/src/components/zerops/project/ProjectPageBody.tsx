@@ -14,16 +14,17 @@ import { Card } from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
 import { List } from "~/components/ui/list";
 import { RealName } from "~/components/ui/real-name";
+import { Row } from "~/components/ui/row";
 import { SectionHeader } from "~/components/ui/section";
-import { Separator } from "~/components/ui/separator";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
+import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { environmentDoorLabel } from "~/zerops/putLive.logic";
+import { environmentTitle } from "../place/place.logic";
 import { ZeropsStopDetailPage } from "../PlacePage";
 import { StopLine } from "../ZeropsGroupDetail";
 import { ZeropsMateVerb } from "../ZeropsMateCard";
-import { environmentTitle } from "../place/place.logic";
 import {
   ALREADY_LIVE_ELSEWHERE,
   OutsideProductionForm,
@@ -47,6 +48,7 @@ import { HERO, HERO_ICON, HERO_TEXT, HERO_TITLE, HERO_WHY, PAGE_GROUP } from "./
 import { MateSettings } from "./MateSettings";
 import { linesProductionFirst, productionFirst } from "./projectPage.logic";
 import { ProjectSettingsFrame } from "./ProjectSettingsFrame";
+import { ProjectVaults } from "./ProjectVaults";
 import {
   mateSettingsActions,
   type ProjectSettingsSection,
@@ -56,6 +58,8 @@ import type { SettingsPlace } from "./projectSettingsReads";
 
 export interface ProjectPageFacts {
   readonly environments: ReadonlyArray<EnvironmentRow>;
+  /** The place names declared by HQ, even where a Zerops project has another name. */
+  readonly declarations: ZeropsProjectFlow["declarations"] | undefined;
   /** Its places: what exists, and a slot for each tier that does not (`environmentSlots`). */
   readonly slots: ReadonlyArray<EnvironmentSlotRow>;
   /** *Add stage* or *Put it live*, pressed on a missing tier. */
@@ -132,11 +136,33 @@ export function ProjectPageBody<T>({
       ? selectedMate?.mate.name
       : selectedPlace === undefined
         ? "Place"
-        : environmentTitle(selectedPlace.tier, selectedPlace.name);
+        : environmentTitle(
+            selectedPlace.tier,
+            facts.declarations?.find(({ id }) => id === selectedPlace.id)?.name ??
+              selectedPlace.name,
+          );
   const content = (activeSection: ProjectSettingsSection) => {
     switch (activeSection) {
       case "vault":
-        return <ProjectVaults entry={entry} props={props} />;
+        return (
+          <ProjectVaults
+            mates={roster.flatMap((member) =>
+              member.kind === "listed" ? [props.workspaceVault(member.item)] : [],
+            )}
+            open={props.openPlaceVault}
+            places={placeVaults(entry.flow).flatMap((vault) => {
+              if (entry.stops.get(vault.projectId)?.item === undefined) return [];
+              const place = facts.declarations?.find(
+                ({ target }) => target.kind === "zerops" && target.projectId === vault.projectId,
+              );
+              return [
+                place === undefined
+                  ? vault
+                  : { ...vault, name: environmentTitle(place.tier, place.name) },
+              ];
+            })}
+          />
+        );
       case "places":
         return place === undefined ? (
           <ProjectPlaces entry={entry} facts={facts} props={props} placeReads={placeReads} />
@@ -181,46 +207,6 @@ export function ProjectPageBody<T>({
   );
 }
 
-function ProjectVaults<T>({
-  entry,
-  props,
-}: {
-  readonly entry: ProjectsFlowGroup<T>;
-  readonly props: ZeropsProjectsFlowProps<T>;
-}) {
-  const open = props.openPlaceVault;
-  const vaults = [
-    ...placeVaults(entry.flow).filter(
-      ({ projectId }) => entry.stops.get(projectId)?.item !== undefined,
-    ),
-    ...matesOf(entry).flatMap((mate) =>
-      mate.kind === "listed" ? [props.workspaceVault(mate.item)] : [],
-    ),
-  ];
-  if (open === undefined || vaults.length === 0)
-    return (
-      <Text render={<p />} variant="description">
-        No vaults are available for this project.
-      </Text>
-    );
-  return (
-    <Card>
-      <List render={<ul />}>
-        {vaults.map((vault) => (
-          <li className="flex items-center justify-between gap-3 px-4 py-2" key={vault.projectId}>
-            <Text className="min-w-0 wrap-anywhere" variant="heading">
-              {vault.name}
-            </Text>
-            <Button onClick={() => open(vault)} size="sm" variant="secondary">
-              Open vault
-            </Button>
-          </li>
-        ))}
-      </List>
-    </Card>
-  );
-}
-
 function ProjectPlaces<T>({
   entry,
   props,
@@ -240,7 +226,7 @@ function ProjectPlaces<T>({
   const { slots } = facts;
   const lineOf = (projectId: string) => lines.find((line) => line.projectId === projectId);
   // Not live yet: production's empty slot is the Going live card, an empty stage slot its
-  // optional row; every other place keeps its own card under Places.
+  // optional row; every other place goes in the places list.
   const productionSlot = facts.declared
     ? facts.slots.find((slot) => slot.kind === "slot" && slot.tier === "production")
     : undefined;
@@ -251,10 +237,14 @@ function ProjectPlaces<T>({
   const placeSlots = productionFirst(slots).filter(
     (slot) => slot !== productionSlot && slot !== stageSlot,
   );
-  const placeCard = (slot: EnvironmentSlotRow) => {
+  const placeItem = (slot: EnvironmentSlotRow) => {
     if (slot.kind === "slot")
       return (
-        <PlaceCard data-zerops-place={slot.tier} key={slot.tier}>
+        <PlaceItem
+          key={slot.tier}
+          run={slot.tier === "production" ? props.renderProductionRun?.(entry) : undefined}
+          tier={slot.tier}
+        >
           <PlaceLine
             density="row"
             line={{
@@ -266,7 +256,6 @@ function ProjectPlaces<T>({
               trouble: false,
               addresses: [],
             }}
-            settings={{}}
             trailing={
               slot.add ? (
                 <Button
@@ -281,13 +270,16 @@ function ProjectPlaces<T>({
               ) : undefined
             }
           />
-          {slot.tier === "production" ? props.renderProductionRun?.(entry) : null}
-        </PlaceCard>
+        </PlaceItem>
       );
     if (slot.kind === "devstage" || slot.kind === "creating" || slot.kind === "half-made") {
       const tier = slot.kind === "devstage" ? "stage" : slot.tier;
       return (
-        <PlaceCard data-zerops-place={tier} key={slot.id}>
+        <PlaceItem
+          key={slot.id}
+          run={tier === "production" ? props.renderProductionRun?.(entry) : undefined}
+          tier={tier}
+        >
           <PlaceLine
             density="row"
             line={{
@@ -315,14 +307,13 @@ function ProjectPlaces<T>({
               ) : undefined
             }
           />
-          {/* A Put it live run stands under the production it is making, its failure and
-              its one fixing verb included. */}
-          {tier === "production" ? props.renderProductionRun?.(entry) : null}
-        </PlaceCard>
+        </PlaceItem>
       );
     }
     const environment = environments.find((row) => row.id === slot.id);
     if (environment === undefined) return null;
+    const name =
+      facts.declarations?.find(({ id }) => id === environment.id)?.name ?? environment.name;
     const read = placeReads.find(({ id }) => id === environment.id);
     if (environment.target.kind === "git") {
       const line: PlaceLineData = lineOf(environment.id) ?? {
@@ -335,60 +326,56 @@ function ProjectPlaces<T>({
         addresses: [],
       };
       return (
-        <PlaceCard data-zerops-place={environment.tier} key={slot.id}>
+        <PlaceItem key={slot.id} tier={environment.tier}>
           <PlaceLine
             density="row"
             groupId={groupId}
-            line={line}
-            settings={{ attention: read?.attention, environmentId: environment.id, kind: "git" }}
-            sites
+            line={{ ...line, name }}
+            settings={{ environmentId: environment.id, kind: "git", attention: read?.attention }}
           />
-        </PlaceCard>
+        </PlaceItem>
       );
     }
     const { projectId } = environment.target;
-    const count = read?.addressCount;
     const line = lineOf(environment.id) ?? lineOf(projectId);
     const notice = facts.withheldNotice?.(projectId) ?? null;
     return (
-      <PlaceCard data-zerops-place={environment.tier} key={slot.id}>
+      <PlaceItem
+        key={slot.id}
+        run={
+          notice === null && environment.tier === "production"
+            ? props.renderProductionRun?.(entry)
+            : undefined
+        }
+        tier={environment.tier}
+      >
         {line === undefined || notice !== null ? (
           <StopLine
-            attention={read?.attention}
-            environment={environment}
+            environment={{ ...environment, name }}
             firstDeploy={facts.firstDeployOf?.(projectId)}
             groupId={groupId}
             notice={notice}
+            projectId={projectId}
+            settings={read}
           />
         ) : (
           // Opened by its environment, as a bookmark names it: the same through a rename.
           <PlaceLine
             density="row"
             groupId={groupId}
-            line={line}
+            line={{ ...line, name }}
             settings={{
-              attention: read?.attention,
+              ...read,
               environmentId: environment.id,
               releaseFailure: placeFacts?.releaseFailure,
             }}
-            sites
-            trailing={
-              count === undefined ? undefined : (
-                <Text variant="description">
-                  {count} {count === 1 ? "address" : "addresses"}
-                </Text>
-              )
-            }
           />
         )}
-        {notice === null && environment.tier === "production"
-          ? props.renderProductionRun?.(entry)
-          : null}
-      </PlaceCard>
+      </PlaceItem>
     );
   };
   return (
-    <>
+    <div className="grid min-w-0 gap-6">
       {facts.readFailures}
       {facts.accessAsks}
       {productionSlot?.kind === "slot" ? (
@@ -411,49 +398,51 @@ function ProjectPlaces<T>({
         />
       ) : null}
       {facts.declared && placeSlots.length === 0 ? null : (
-        <section className={PAGE_GROUP} data-zerops-surface="project-places">
-          <Card>
-            {!facts.declared ? (
-              lines.length === 0 ? (
-                <PlaceCard aria-busy="true" data-zerops-places-held="">
-                  <PlaceHeld />
-                </PlaceCard>
-              ) : (
-                lines.map((line) => (
-                  <PlaceCard
-                    data-zerops-place={line.kind}
-                    key={`${line.kind}:${line.projectId ?? line.name}`}
-                  >
+        <List edges data-zerops-surface="project-places" render={<ul />}>
+          {!facts.declared ? (
+            lines.length === 0 ? (
+              <Row
+                aria-busy="true"
+                data-zerops-places-held=""
+                render={<li />}
+                setting
+                size="sm"
+                title={<Skeleton aria-hidden="true" className="h-4 w-48 max-w-full" />}
+              />
+            ) : (
+              lines.map((line) => {
+                const read =
+                  line.projectId === undefined
+                    ? undefined
+                    : placeReads.find(
+                        ({ projectId, id }) =>
+                          projectId === line.projectId || id === line.projectId,
+                      );
+                return (
+                  <PlaceItem key={`${line.kind}:${line.projectId ?? line.name}`} tier={line.kind}>
                     <PlaceLine
                       density="row"
                       groupId={groupId}
                       line={line}
                       settings={{
-                        attention:
-                          line.projectId === undefined
-                            ? undefined
-                            : placeReads.find(
-                                ({ id, projectId }) =>
-                                  line.projectId === id || line.projectId === projectId,
-                              )?.attention,
+                        ...read,
                         kind:
                           line.kind === "production" && entry.flow.production.kind === "outside"
                             ? "outside"
                             : undefined,
                         releaseFailure: placeFacts?.releaseFailure,
                       }}
-                      sites
                     />
-                  </PlaceCard>
-                ))
-              )
-            ) : (
-              placeSlots.map(placeCard)
-            )}
-          </Card>
-        </section>
+                  </PlaceItem>
+                );
+              })
+            )
+          ) : (
+            placeSlots.map(placeItem)
+          )}
+        </List>
       )}
-    </>
+    </div>
   );
 }
 
@@ -532,44 +521,27 @@ function GoingLive({
         {/* What is under way (a first deploy); nothing under way draws no strip. */}
         {drawn(run) ? <div className="px-5 pb-4 empty:hidden max-sm:px-4">{run}</div> : null}
         {stage === undefined ? null : (
-          // A stage, optional, under it.
-          <>
-            <Separator />
-            <Text
-              className="flex min-w-0 items-center justify-between gap-4 px-5 py-3 max-sm:px-4"
+          <List edges="top">
+            <Row
+              control={
+                stage.add ? (
+                  <Button onClick={() => onAdd("stage")} size="sm" variant="secondary">
+                    {environmentDoorLabel("stage", stage.name)}
+                  </Button>
+                ) : undefined
+              }
+              controlStays
               data-zerops-place="stage"
-              render={<div />}
-              variant="remark"
-            >
-              <span>
-                <strong className="font-medium text-foreground">{stage.name}</strong> · optional ·{" "}
-                {STAGE_IS_FOR.toLocaleLowerCase()}
-              </span>
-              {stage.add ? (
-                <Button
-                  onClick={() => {
-                    onAdd("stage");
-                  }}
-                  size="sm"
-                  variant="secondary"
-                >
-                  {environmentDoorLabel("stage", stage.name)}
-                </Button>
-              ) : null}
-            </Text>
-          </>
+              line={`Optional · ${STAGE_IS_FOR.toLowerCase()}`}
+              lineWraps
+              setting
+              size="sm"
+              title={stage.name}
+            />
+          </List>
         )}
       </Card>
     </section>
-  );
-}
-
-/** A place's line held while none is read: its room, and nothing that will be taken back. */
-function PlaceHeld() {
-  return (
-    <div aria-hidden="true" className="flex min-h-8 items-center gap-2">
-      <Skeleton className="h-4 w-48" />
-    </div>
   );
 }
 
@@ -705,17 +677,19 @@ function ComingMate<T>({
   );
 }
 
-function PlaceCard({
+function PlaceItem({
   children,
-  ...data
-}: { readonly children: ReactNode } & {
-  readonly [key: `${"data" | "aria"}-${string}`]: string | undefined;
+  run,
+  tier,
+}: {
+  readonly children: ReactNode;
+  readonly run?: ReactNode;
+  readonly tier: PlaceLineData["kind"];
 }) {
   return (
-    <div {...data} className="group/place [[data-zerops-place]+&]:border-t">
-      <div className="grid gap-1.5 px-4 py-3 max-sm:px-3 pointer-coarse:[&_[data-zerops-place-line=row]]:min-h-10">
-        {children}
-      </div>
-    </div>
+    <li data-zerops-place={tier}>
+      {children}
+      {drawn(run) ? <div className="px-4 pb-3 empty:hidden">{run}</div> : null}
+    </li>
   );
 }

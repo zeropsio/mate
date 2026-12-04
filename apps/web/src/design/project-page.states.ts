@@ -4,7 +4,12 @@ export default {
   states: [
     {
       id: "default",
-      label: "Settings entry with Production waiting for DNS",
+      label: "Settings entry with vault counts and Production waiting for DNS",
+      shows: "environment",
+    },
+    {
+      id: "vault-arrival",
+      label: "Vault counts arriving after the page opens",
       shows: "environment",
     },
     { id: "places-dns", label: "Production needs attention while DNS waits", shows: "environment" },
@@ -24,6 +29,11 @@ export default {
     { id: "people", label: "People and access", shows: "environment" },
     { id: "merging", label: "Merging and releasing", shows: "environment" },
     { id: "project", label: "Project name, spend and deletion", shows: "environment" },
+    {
+      id: "project-reader",
+      label: "Project settings for a read-only member",
+      shows: "environment",
+    },
     { id: "page-acme", label: "An environment being created", shows: "creating" },
     { id: "page-playwisely", label: "The first deploy failed", shows: "environment" },
     { id: "page-tea", label: "Tea, at Stage and Production", shows: "environment" },
@@ -50,6 +60,7 @@ export default {
     { id: "line-notlive", label: "A release awaits Production", shows: "environment" },
     { id: "line-nostage", label: "No Stage declared", shows: "slot" },
     { id: "line-once", label: "Creation stopped", shows: "half-made" },
+    { id: "places-setup", label: "Production setup with an optional Stage", shows: "slot" },
     { id: "once-full", label: "Places with addresses", shows: "environment" },
     { id: "once-bare", label: "Places without addresses", shows: "environment" },
     { id: "once-full-code", label: "Code kept in Mate", shows: "environment" },
