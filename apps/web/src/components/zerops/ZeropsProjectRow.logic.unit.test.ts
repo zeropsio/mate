@@ -1,4 +1,4 @@
-import { NOT_SET_UP_LINE, waitingWords } from "@t3tools/client-runtime/data";
+import { mateRestartOf, NOT_SET_UP_LINE, waitingWords } from "@t3tools/client-runtime/data";
 import { mateHasNoContainer } from "@t3tools/client-runtime/zerops/candidates";
 import { mateState } from "@t3tools/client-runtime/zerops/mateState";
 import { createElement } from "react";
@@ -462,16 +462,19 @@ it("MN33: A failed Mate's restart HQ runs reads restarting on its row and card o
       asks: true,
       change: undefined,
     }).kind;
-  const failed = {
-    kind: "failed",
-    id: "op",
-    failure: {
-      step: "start",
-      code: "restart_failed",
-      at: "2026-11-23T10:00:00Z",
-      origin: "zerops_process",
+  const at = "2026-11-23T10:00:00Z";
+  const failed = mateRestartOf({
+    hq: {
+      operation: {
+        kind: "mate_restart",
+        id: "op",
+        phase: "restart_accepted",
+        at,
+        acceptedAt: at,
+        failure: { step: "watch_restart", code: "restart_failed", at, origin: "zerops_process" },
+      },
     },
-  } as const;
+  });
   const cases = [
     ["going, the Mate asks", "needs", { kind: "going", id: "op" }, "restarting"],
     [

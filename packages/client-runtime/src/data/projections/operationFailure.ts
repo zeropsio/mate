@@ -198,7 +198,6 @@ const HQ_STOPPED = new Map<string, string>([
   ],
   ["several_containers", "The project holds several Mate services."],
   ["mate_service_unknown", "HQ could not find this Mate's service to give it a new key."],
-  ["not_failed", "The Mate's service is already active in Platform. HQ did not restart it."],
   [
     "busy",
     "The Mate's service is busy in Platform. HQ stopped the restart without sending another request.",

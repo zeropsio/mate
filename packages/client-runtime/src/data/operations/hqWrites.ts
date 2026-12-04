@@ -68,7 +68,7 @@ declare module "../model.ts" {
       readonly id: string;
       readonly keptGit?: "keep";
     };
-    /** A failed Mate's restart, which HQ runs as its operation `id` on the person's token. */
+    /** A Mate's restart, which HQ runs as its operation `id` on the person's token. */
     readonly "start-mate-restart": MateOperationStart;
     readonly "start-mate-stop": MateOperationStart;
     readonly "start-mate-start": MateOperationStart;

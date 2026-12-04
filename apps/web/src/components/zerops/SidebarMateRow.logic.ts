@@ -1007,7 +1007,7 @@ type MateRowLine =
   | { readonly kind: "moved"; readonly text: string }
   /** HQ's move of its project placed it but did not rename it in Zerops (`mateMoveLine`). */
   | { readonly kind: "move-failed"; readonly text: string }
-  /** HQ restarts the failed Mate, or its restart waits for its maker's Continue. */
+  /** HQ restarts the Mate, or its restart waits for its maker's Continue. */
   | { readonly kind: "restarting"; readonly text: string }
   /** HQ's restart of it failed: why, until the next restart. */
   | { readonly kind: "restart-failed"; readonly text: string }
