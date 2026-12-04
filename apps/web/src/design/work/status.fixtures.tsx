@@ -1,10 +1,8 @@
 import type { AppWorkRow } from "@t3tools/client-runtime/data";
 
-import { Button } from "~/components/ui/button";
-import { StatusPanelView } from "~/components/zerops/work/StatusPanel";
-import { WorkBatchHost } from "~/components/zerops/work/WorkBatchStep";
+import { StatusPanelView, WorkStatusList } from "~/components/zerops/work/StatusPanel";
+import type { WorkStatusRow } from "~/components/zerops/work/work.logic";
 import type { WorkBatchState } from "~/components/zerops/work/workBatch.logic";
-import { WorkRow } from "~/components/zerops/work/WorkRow";
 
 const mate = { name: "Wren", tint: "sky", shape: "gem" } as const;
 const titles = [
@@ -32,8 +30,16 @@ const titles = [
 const noop = () => {};
 const since = "2026-12-03T20:45:00Z";
 const acceptLink = { appId: "guestbook", repo: "web" };
+const steps = {
+  ready: { cell: "D3", tone: "quiet", word: "ready to try", waits: true },
+  checked: { cell: "C3", tone: "quiet", word: "checked", waits: true },
+  checking: { cell: "C1", tone: "busy", word: "checking", waits: false },
+  failed: { cell: "D6", tone: "failed", word: "check didn’t pass", waits: true },
+  working: { cell: "D1", tone: "quiet", word: "working on it", waits: false },
+  release: { cell: "M3", tone: "quiet", word: "merged · not live yet", waits: false },
+} as const satisfies Record<string, WorkStatusRow["step"]>;
 
-export function statusWorkRows(count: number): ReadonlyArray<AppWorkRow> {
+function statusRows(count: number) {
   return titles.slice(0, count).map((title, index) => {
     const number = index + 1;
     const ready = index < 3;
@@ -58,12 +64,12 @@ export function statusWorkRows(count: number): ReadonlyArray<AppWorkRow> {
             write: { kind: "merge-reviewed-change" as const, expectedVersion: 1, link },
           }
         : undefined;
-    return {
+    const row: AppWorkRow = {
       key: `c:web:${number}`,
       title,
       change: { repo: "web", number },
       task: null,
-      state: index >= 11 ? "merged" : checked || checking ? "checked" : "making",
+      state: checked || checking ? "checked" : "making",
       ask: ready
         ? { kind: "accept", since }
         : checked
@@ -77,9 +83,24 @@ export function statusWorkRows(count: number): ReadonlyArray<AppWorkRow> {
       busy: checking ? ["preview"] : [],
       failed: failed ? ["preview"] : [],
       stands: null,
+      updatedAt: since,
       ...(batch === undefined ? {} : { batch }),
     };
+    const step = ready
+      ? steps.ready
+      : checked
+        ? steps.checked
+        : checking
+          ? steps.checking
+          : failed
+            ? steps.failed
+            : steps.working;
+    return { kind: "work", key: row.key, row, step } as const;
   });
+}
+
+export function statusWorkRows(count: number): ReadonlyArray<AppWorkRow> {
+  return statusRows(count).map(({ row }) => row);
 }
 
 export const batchIdle = { kind: "idle" } as const satisfies WorkBatchState;
@@ -87,52 +108,31 @@ export const batchIdle = { kind: "idle" } as const satisfies WorkBatchState;
 export function StatusExample({
   count,
   release = false,
+  list = false,
 }: {
   readonly count: number;
   readonly release?: boolean;
+  readonly list?: boolean;
 }) {
-  const rows = statusWorkRows(count);
-  const checked = rows.filter((row) => row.state === "checked").length;
+  const rows: WorkStatusRow[] = statusRows(count).slice(release ? 2 : 0);
+  if (release) {
+    rows.push({
+      kind: "release",
+      key: "fold:candidate",
+      count: 2,
+      destination: "release",
+      step: steps.release,
+      tag: "v1.2.0",
+    });
+  }
   const view = {
     rows,
-    checked,
-    making: rows.filter((row) => row.state === "making").length,
-    notStarted: 0,
-    waiting: new Set(rows.filter(({ ask }) => ask !== null).map(({ key }) => key)),
-    release: release ? { tag: "v1.2.0", count: 2 } : undefined,
+    waiting: new Set(rows.filter(({ step }) => step.waits).map(({ key }) => key)),
   };
 
-  return (
-    <WorkBatchHost back="Your work">
-      {(onBatch) => (
-        <StatusPanelView
-          groupId="guestbook"
-          mate={mate}
-          onBatch={onBatch}
-          openRelease={noop}
-          view={view}
-        >
-          {(row) => (
-            <WorkRow
-              action={row.ask?.kind === "accept" ? <Button size="xs">Accept</Button> : undefined}
-              compact
-              current={row.change?.number === 1}
-              line={
-                row.busy.includes("preview")
-                  ? { activity: { words: "Checking", tone: "busy" }, time: "2m" }
-                  : {
-                      words: row.ask?.kind === "accept" ? "Ready to try" : undefined,
-                      time: "12m",
-                    }
-              }
-              mate={mate}
-              number={`#${row.change?.number}`}
-              onOpen={noop}
-              title={row.title}
-            />
-          )}
-        </StatusPanelView>
-      )}
-    </WorkBatchHost>
+  return list ? (
+    <WorkStatusList groupId="guestbook" mate={mate} onClose={noop} onOpen={noop} rows={rows} />
+  ) : (
+    <StatusPanelView current="c:web:1" mate={mate} onOpen={noop} onOpenList={noop} view={view} />
   );
 }

@@ -7,6 +7,9 @@ import { PanelBar } from "~/components/ui/panel-bar";
 import { Text } from "~/components/ui/text";
 
 export const WorkDetailBackLabel = createContext<string | undefined>(undefined);
+type WorkBack = { readonly label: string; readonly press: () => void };
+export const WorkDetailBack = createContext<WorkBack | undefined>(undefined);
+export const WorkDetailNext = createContext<ReactNode>(undefined);
 
 export function WorkDetailFrame({
   title,
@@ -21,6 +24,7 @@ export function WorkDetailFrame({
   page,
   surface,
   back,
+  showNext = false,
   focusBack = false,
   onBack,
 }: {
@@ -35,13 +39,18 @@ export function WorkDetailFrame({
   readonly bar?: ReactNode;
   readonly page?: ReactNode;
   readonly surface?: string | undefined;
-  readonly back?: { readonly label: string; readonly press: () => void } | undefined;
+  readonly back?: WorkBack | undefined;
+  readonly showNext?: boolean;
   readonly focusBack?: boolean;
   readonly onBack: () => void;
 }) {
   const backLabel = use(WorkDetailBackLabel);
+  const panelBack = use(WorkDetailBack);
+  const next = use(WorkDetailNext);
   const backAction =
-    back ?? (backLabel === undefined ? undefined : { label: backLabel, press: onBack });
+    back ??
+    panelBack ??
+    (backLabel === undefined ? undefined : { label: backLabel, press: onBack });
   const firstPress = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (focusBack) firstPress.current?.focus();
@@ -113,6 +122,7 @@ export function WorkDetailFrame({
         </div>
       )}
       {bar}
+      {showNext ? next : null}
     </div>
   );
 }

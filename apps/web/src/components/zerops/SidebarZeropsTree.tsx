@@ -7,6 +7,7 @@ import { changeWorkKey, shownHqNavigationAtom } from "@t3tools/client-runtime/da
 import { useCodeStandings } from "../../zerops/useCodeStandings";
 import { useAddMateDoor, type AddMateDoor } from "../../zerops/addMateDoor";
 import { codeStandingLine } from "@t3tools/client-runtime/zerops";
+import { workCellText } from "@t3tools/client-runtime/zerops/phaseWords";
 import { useNewMateGate } from "../../zerops/useNewMateGates";
 import { showProjectParts } from "~/components/zerops/projectPartsShown";
 import { readMenuRowsMemory, writeMenuRowsMemory } from "~/zerops/mateIdentityMemory";
@@ -4330,7 +4331,7 @@ export function MateReplyPending() {
       <span aria-hidden="true" className="size-1 rounded-full bg-sidebar-muted-foreground/45" />
       <span aria-hidden="true" className="size-1 rounded-full bg-sidebar-muted-foreground/45" />
       <span aria-hidden="true" className="size-1 rounded-full bg-sidebar-muted-foreground/45" />
-      <span className="sr-only">Working on a reply</span>
+      <span className="sr-only">{workCellText("D1", { mate: "Mate" }).word}</span>
     </span>
   );
 }

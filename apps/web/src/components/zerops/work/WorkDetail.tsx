@@ -1,7 +1,6 @@
 import { changeWorkKey, type AppWorkRead, type AppWorkRow } from "@t3tools/client-runtime/data";
 import {
   productionProjectOf,
-  releaseFailureOf,
   type AppAddress,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
@@ -75,7 +74,7 @@ import {
   useWorkDraftModes,
   type WorkDraftModes,
 } from "./WorkDraftModeStep";
-import { workRowLine, type WorkRowLineModel } from "./work.logic";
+import { workReleaseFacts, workRowLine, type WorkRowLineModel } from "./work.logic";
 import { WorkRowLine } from "./WorkRow";
 import { WorkPlace } from "./WorkPlace";
 import { workPlace } from "./workPlace.logic";
@@ -168,11 +167,21 @@ export function WorkDetail({
   const change = read.kind === "read" ? read.detail.change : published;
   const operation = useChangeReviewPress(read, readAgain, groupId, ({ press }) => {
     const conversationId = threadRef?.threadId ?? row?.conversationId;
-    if (press !== "drop" || change === undefined || conversationId == null) return;
-    receiveWork(
-      { groupId, mateProjectId: change.mateProjectId, conversationId },
-      { kind: "dropped", title: row?.title ?? changeReviewLook(change, undefined).title },
-    );
+    if (change === undefined || conversationId == null) return;
+    const title = row?.title ?? changeReviewLook(change, undefined).title;
+    const receipt =
+      press === "drop"
+        ? { kind: "dropped" as const, title }
+        : row !== undefined &&
+            (press === "accept" || press === "accept-merge" || press === "merge" || press === "ask")
+          ? {
+              kind: "changed" as const,
+              key: row.key,
+              title: `#${change.number}`,
+            }
+          : undefined;
+    if (receipt === undefined) return;
+    receiveWork({ groupId, mateProjectId: change.mateProjectId, conversationId }, receipt);
   });
   if (change === undefined || read.kind === "gone") {
     return (
@@ -288,53 +297,13 @@ function AdmittedWorkDetail({
   const flow = application.flow;
   const stage = workStageStanding(flow, change, row, answer);
   const setup = putLiveOf(useAtomValue(applicationOperationAtom(groupId)));
-  const setupTag = setup.kind === "going" ? answer?.release.tag : undefined;
-  const rollout = flow?.environmentInputs.find(({ tier }) => tier === "production")?.release;
-  const failure =
-    row?.failed.includes("release") && flow !== undefined
-      ? releaseFailureOf({
-          releases: flow.releases,
-          environmentInputs: flow.environmentInputs,
-          stalled: flow.release.stalled,
-        })
-      : undefined;
-  const tag = answer?.release.inFlight ?? setupTag ?? failure?.tag;
-  const tagged = tag == null ? undefined : flow?.releases.find((release) => release.tag === tag);
-  const actor =
-    tag == null
-      ? undefined
-      : rollout?.tag === tag
-        ? (rollout.requestedBy ?? tagged?.by)
-        : tagged?.by;
-  const target = flow?.release.releaseTarget?.target;
   const stepApp: WorkStepApp = {
     name: application.groupName,
     answer,
     releaseAction,
     mayRelease,
-    gitProductionBranch: target?.kind === "git" ? target.branch : undefined,
     domain: domain?.evidence,
-    ...(tag == null
-      ? {}
-      : {
-          releaseRun: {
-            tag,
-            actor: actor === undefined ? undefined : nameOf(actor),
-            mine: actor !== undefined && actor === session?.user?.id,
-            failure: failure?.tag === tag ? (failure.error ?? "The release stopped.") : undefined,
-            first: setupTag === tag || (answer?.live === null && target?.kind === "zerops"),
-            step:
-              setup.kind === "going" && tag === setupTag
-                ? setup.releasing
-                  ? 2
-                  : 1
-                : answer?.release.inFlight === tag && target?.kind === "zerops"
-                  ? rollout?.tag === tag
-                    ? 2
-                    : 1
-                  : undefined,
-          },
-        }),
+    ...workReleaseFacts(flow, answer, setup, session?.user?.id, nameOf),
   };
   const stageTarget =
     stage?.kind === "ahead"
@@ -673,6 +642,7 @@ export function WorkDetailView({
       }
       number={change.number}
       onBack={onBack}
+      showNext={preview.onBack === undefined}
       page={
         preview.onBack === undefined ? undefined : (
           <PreviewFrame

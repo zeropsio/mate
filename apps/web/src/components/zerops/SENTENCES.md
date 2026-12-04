@@ -295,7 +295,7 @@ next: MN429
 - MN370 — The Crew tab's head counts the crew's current run as the run's card and the line's press do — its pieces in the Mate's code of its pieces — and never a piece an earlier run added; breaks: the Crew tab says 2 of 8 while the card and the header say 1 of 7
 - MN371 — A Mate paused at a usage limit is excluded from tile and card attention whether it is read through the shell or the engine row; breaks: only one device asks the person to act on a pause
 - MN373 — HQ's newer Draft moves one previously checked work to Working on for every Board reader
-- MN374 — A Board row carries HQ's reason for making a newer revision even when it has an accepted version
+- MN374 — The Board distinguishes a newer revision still being made from one ready to try
 - MN375 — When a Mate asks me about a task I put on the Board, I answer in the question, wherever I see it, and the Mate goes on
 - MN376 — When my own Mate asks me in its conversation, one press takes me to that question
 - MN377 — Nothing that waits for me is without a press or a field that ends the wait

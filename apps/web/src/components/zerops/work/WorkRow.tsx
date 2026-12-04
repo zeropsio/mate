@@ -21,8 +21,7 @@ export function WorkRowLine({
   activity,
   note,
   noteTitle,
-  compact = false,
-}: WorkRowLineModel & { readonly compact?: boolean }) {
+}: WorkRowLineModel) {
   const hasWords = owner !== undefined || words !== undefined || activity !== undefined;
   const noteText = note === undefined ? undefined : hasWords ? `· ${note}` : note;
   return (
@@ -53,7 +52,7 @@ export function WorkRowLine({
         </Tooltip>
       )}
       {time === undefined ? null : (
-        <span className={cn("shrink-0 max-sm:hidden", compact && "max-[820px]:hidden")}>
+        <span className="shrink-0 max-sm:hidden">
           {hasWords || note !== undefined ? "· " : ""}
           {time}
         </span>
@@ -72,7 +71,6 @@ export function WorkRow({
   option,
   current,
   compact = false,
-  action,
   onOpen,
 }: {
   readonly title: string;
@@ -88,7 +86,6 @@ export function WorkRow({
     | undefined;
   readonly current?: boolean;
   readonly compact?: boolean;
-  readonly action?: ReactNode;
   readonly onOpen?: ((from: HTMLElement) => void) | undefined;
 }) {
   const hasLine = Object.values(line).some((value) => value !== undefined);
@@ -103,7 +100,7 @@ export function WorkRow({
       ) : (
         <MateFace shape={mate.shape} size={compact ? 20 : 24} state="idle" tint={mate.tint} />
       )),
-    line: hasLine ? <WorkRowLine {...line} compact={compact} /> : undefined,
+    line: hasLine ? <WorkRowLine {...line} /> : undefined,
     lineWraps: line.activity === undefined && line.wordsWrap === true,
     meta: number,
     title,
@@ -147,19 +144,16 @@ export function WorkRow({
       <Row
         {...row}
         control={
-          <>
-            {action == null ? null : <span className="relative z-10">{action}</span>}
-            <Button
-              aria-current={current || undefined}
-              aria-label={`Open ${title}${current ? `, ${WORK_CONVERSATION_WORDS.current}` : ""}`}
-              className="static after:absolute after:inset-0 pointer-coarse:after:min-h-0 pointer-coarse:after:min-w-0"
-              onClick={(event) => onOpen(event.currentTarget)}
-              size="icon-xs"
-              variant="ghost-muted"
-            >
-              <ChevronRightIcon aria-hidden="true" />
-            </Button>
-          </>
+          <Button
+            aria-current={current || undefined}
+            aria-label={`Open ${title}${current ? `, ${WORK_CONVERSATION_WORDS.current}` : ""}`}
+            className="static after:absolute after:inset-0 pointer-coarse:after:min-h-0 pointer-coarse:after:min-w-0"
+            onClick={(event) => onOpen(event.currentTarget)}
+            size="icon-xs"
+            variant="ghost-muted"
+          >
+            <ChevronRightIcon aria-hidden="true" />
+          </Button>
         }
         controlStays
         data-slot-work="row"

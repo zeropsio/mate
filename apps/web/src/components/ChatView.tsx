@@ -6887,6 +6887,7 @@ function ConversationView(props: ChatViewProps) {
               return (
                 <WorkPage
                   key={activeRightPanelSurface.id}
+                  mate={chromeMate?.kind === "mate" ? chromeMate.mate : undefined}
                   onClose={() => closeRightPanelSurface(activeRightPanelSurface)}
                   target={activeRightPanelSurface}
                   threadRef={activeThreadRef}

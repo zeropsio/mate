@@ -1185,6 +1185,7 @@ export function ChangeReviewView({
     relatedChange: props.relatedChange,
     viewerId: props.viewerId,
     watching: props.watching,
+    workRow: work,
     writeRefused: refused !== undefined,
   });
   const { basePresses, draftSite, firstAccept, writes } = copy;

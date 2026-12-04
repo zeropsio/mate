@@ -1,10 +1,10 @@
-import { OperationStopped } from "@t3tools/client-runtime/data";
+import { EMPTY_APP_WORK, OperationStopped } from "@t3tools/client-runtime/data";
 import { expect, it } from "vite-plus/test";
 
 import { releaseManyRows } from "../../../design/work/release.fixtures";
 import { statusWorkRows } from "../../../design/work/status.fixtures";
 import { releaseWorkGroups, releaseWorkWindow } from "./releaseWork.logic";
-import { workStatusGroups, workStatusWindow } from "./work.logic";
+import { workStatusGroups, workStatusWindow, workView } from "./work.logic";
 import {
   WORK_BATCH_IDLE,
   workBatchBar,
@@ -14,46 +14,44 @@ import {
   type WorkBatchState,
 } from "./workBatch.logic";
 
+function statusView(count: number) {
+  const rows = statusWorkRows(count);
+  return workView({ ...EMPTY_APP_WORK, rows: new Map(rows.map((row) => [row.key, row])) }, "wren");
+}
+
 // witness: apps/web/src/components/zerops/work/work.logic.ts | members.length < 2 → members.length < 3
 it("WK111: The Mate's status groups rows sharing a standing from two, and offers batches at the Ready and Checked heads", () => {
   function grouped(count: number) {
-    return workStatusGroups(statusWorkRows(count)).map((group) =>
+    return workStatusGroups(statusView(count).rows).map((group) =>
       group.kind === "row"
-        ? group.row.title
-        : { label: group.label, count: group.rows.length, action: group.action },
+        ? group.row.key
+        : { cell: group.rows[0]?.step.cell, count: group.rows.length, action: group.action },
     );
   }
-  const ready = (count: number) => ({ label: "ready to try · your turn", count, action: "accept" });
+  const ready = (count: number) => ({ cell: "D3", count, action: "accept" });
   expect(grouped(2)).toEqual([ready(2)]);
-  expect(grouped(5)).toEqual([
-    ready(3),
-    "Show items that can be restored",
-    "Add a footer with contact links",
-  ]);
+  expect(grouped(5)).toEqual([ready(3), "c:web:4", "c:web:5"]);
   expect(grouped(20)).toEqual([
     ready(3),
-    { label: "Checked", count: 2, action: "merge" },
-    "Use the same labels on mobile",
-    { label: "working on it", count: 5, action: undefined },
-    { label: "in main", count: 9, action: undefined },
+    { cell: "C3", count: 2, action: "merge" },
+    "c:web:6",
+    { cell: "D1", count: 14, action: undefined },
   ]);
 });
 
 // witness: apps/web/src/components/zerops/work/work.logic.ts | hidden.filter((row) => view.waiting.has(row.key)).length → view.waiting.size
 it("WK112: The Mate's status chip counts only the rows and reader asks hidden at its width", () => {
-  const words = (count: number, narrow: boolean) => {
-    const rows = statusWorkRows(count);
-    const waiting = new Set(rows.filter(({ ask }) => ask !== null).map(({ key }) => key));
-    const view = workStatusWindow({ rows, waiting }, narrow);
-    return [view.rows.length, view.more];
+  const window = (count: number, narrow: boolean) => {
+    const view = workStatusWindow(statusView(count), narrow);
+    return [view.rows.length, view.more, view.moreWaiting];
   };
-  expect(words(2, true)).toEqual([2, undefined]);
-  expect(words(2, false)).toEqual([2, undefined]);
-  expect(words(3, true)).toEqual([2, "+1 more waiting for you"]);
-  expect(words(5, true)).toEqual([2, "+3 more · 2 waiting for you"]);
-  expect(words(5, false)).toEqual([4, "Show 1 more"]);
-  expect(words(20, true)).toEqual([2, "+18 more · 4 waiting for you"]);
-  expect(words(20, false)).toEqual([4, "Show 16 more · 2 waiting for you"]);
+  expect(window(2, true)).toEqual([2, 0, 0]);
+  expect(window(2, false)).toEqual([2, 0, 0]);
+  expect(window(3, true)).toEqual([2, 1, 1]);
+  expect(window(5, true)).toEqual([2, 3, 2]);
+  expect(window(5, false)).toEqual([4, 1, 0]);
+  expect(window(20, true)).toEqual([2, 18, 4]);
+  expect(window(20, false)).toEqual([4, 16, 2]);
 });
 
 // witness: apps/web/src/components/zerops/work/workBatch.logic.ts | state.results.filter(({ outcome }) => outcome.kind === "succeeded").length → state.results.length

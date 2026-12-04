@@ -818,7 +818,7 @@ it("RV33: A merged sheet shows the matching Stage result and carries its refusal
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeReviewOffers.ts | const writes = actions.filter((action) => action.press !== "review"); → const writes = actions.filter((action) => action.press !== "review" && action.press !== "rebuild");
+// witness: packages/client-runtime/src/zerops/work/changeReviewOffers.ts | .filter((action) => action.press !== "review") → .filter((action) => action.press !== "review" && action.press !== "rebuild")
 it("RV34: Try is offered for the shown version whenever HQ offers it", () => {
   const { accepted } = changeNoticeLiterals;
   const mainMoved = { ...accepted, ...standingLiterals.mergeableMainMoved };

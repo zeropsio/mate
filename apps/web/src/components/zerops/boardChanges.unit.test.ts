@@ -310,17 +310,21 @@ it("MN201: Each open change has one Board work row and joins Waits for you only 
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("D10", {}, writesWith()); → return cell("unknown");
-it("MN374: A Board row carries HQ's reason for making a newer revision even when it has an accepted version", () => {
+it("MN374: The Board distinguishes a newer revision still being made from one ready to try", () => {
   const accepted = literals.author[1];
-  for (const [id, evidence] of [
-    ["dana", standingLiterals.newerWorkAuthor],
-    ["sam", standingLiterals.newerWorkMerger],
-    ["lee", standingLiterals.newerWorkReader],
+  for (const [id, evidence, cell, waits] of [
+    ["dana", standingLiterals.newerWorkAuthorWorking, "D10", false],
+    ["sam", standingLiterals.newerWorkMerger, "D10", false],
+    ["lee", standingLiterals.newerWorkReader, "D10", false],
+    ["dana", standingLiterals.newerWorkAuthor, "D3", true],
   ] as const) {
     const { rows } = read([{ ...accepted, ...evidence }], id);
     expect(
-      rows.map((row) => [row.lane, boardWorkRow(changeItem(row), undefined).step.word]),
-    ).toEqual([["making", expect.stringMatching(/^working on it/)]]);
+      rows.map((row) => {
+        const { step } = boardWorkRow(changeItem(row), undefined);
+        return { lane: row.lane, cell: step.cell, waits: step.waits };
+      }),
+    ).toEqual([{ lane: "making", cell, waits }]);
   }
 });
 

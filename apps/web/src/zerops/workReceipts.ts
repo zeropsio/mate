@@ -7,14 +7,18 @@ interface Conversation {
   readonly conversationId: string;
 }
 
-export interface WorkReceipt {
-  readonly kind: "dropped" | "removed";
-  readonly title: string;
-}
+export type WorkReceipt =
+  | { readonly kind: "dropped" | "removed"; readonly title: string }
+  | { readonly kind: "changed"; readonly title: string; readonly key: string }
+  | { readonly kind: "live"; readonly title: string; readonly url?: string | undefined };
 
 type ReceivedWork = WorkReceipt & { readonly at: number };
-const useReceipts = create<{ readonly byConversation: ReadonlyMap<string, ReceivedWork> }>(() => ({
+const useReceipts = create<{
+  readonly byConversation: ReadonlyMap<string, ReceivedWork>;
+  readonly dismissedLiveAt: ReadonlyMap<string, string>;
+}>(() => ({
   byConversation: new Map(),
+  dismissedLiveAt: new Map(),
 }));
 
 function conversationKey({ groupId, mateProjectId, conversationId }: Conversation): string {
@@ -30,19 +34,32 @@ export function receiveWork(conversation: Conversation, receipt: WorkReceipt): v
   }));
 }
 
+function dismissWork(key: string, receipt: ReceivedWork) {
+  useReceipts.setState((state) => {
+    if (state.byConversation.get(key) !== receipt) return state;
+    const byConversation = new Map(state.byConversation);
+    byConversation.delete(key);
+    return { byConversation };
+  });
+}
+
 export function useWorkReceipt(conversation: Conversation, lastMessageAt: string | undefined) {
   const key = conversationKey(conversation);
   const receipt = useReceipts(({ byConversation }) => byConversation.get(key));
+  const dismissedLiveAt = useReceipts((state) => state.dismissedLiveAt.get(key));
   const expired =
     receipt !== undefined && lastMessageAt !== undefined && Date.parse(lastMessageAt) >= receipt.at;
   useEffect(() => {
-    if (!expired) return;
-    useReceipts.setState((state) => {
-      if (state.byConversation.get(key) !== receipt) return state;
-      const byConversation = new Map(state.byConversation);
-      byConversation.delete(key);
-      return { byConversation };
-    });
+    if (expired) dismissWork(key, receipt);
   }, [expired, key, receipt]);
-  return expired ? undefined : receipt;
+  return {
+    receipt: expired ? undefined : receipt,
+    dismiss: receipt === undefined ? undefined : () => dismissWork(key, receipt),
+    dismissedLiveAt,
+    dismissLive: (at: string) => {
+      useReceipts.setState((state) => ({
+        dismissedLiveAt: new Map(state.dismissedLiveAt).set(key, at),
+      }));
+    },
+  };
 }

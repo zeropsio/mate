@@ -14,7 +14,7 @@ import {
   RECONNECT_GITHUB,
   standingRow,
 } from "../standingTable.ts";
-import { changeReviewWriteOffers } from "./changeReviewOffers.ts";
+import { changeReviewWriteOffers, workRevisionInProgress } from "./changeReviewOffers.ts";
 import { domainOffer } from "./domainOffer.ts";
 import { stageLine, type StageStanding } from "./stageLine.ts";
 import { workAftermath, type ChangeWrite } from "./workDrop.ts";
@@ -251,8 +251,8 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
   const ask = row.ask === undefined ? namedWorkAskKind(evidence, reader.userId) : row.ask?.kind;
   const own =
     !watcher &&
-    (row.holderIsMine ??
-      row.mine ??
+    (row.mine ??
+      row.holderIsMine ??
       (evidence?.authorUserId !== undefined && evidence.authorUserId === reader.userId));
   const keeps = !watcher && row.mate !== null && (own || ask !== undefined);
   const aftermath =
@@ -272,13 +272,19 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
     prompt === undefined
       ? []
       : [offered("ask-mate-work", prompt.label, { kind: "prompt", prompt: prompt.prompt })];
+  const standing = row.changeEvidence?.standing ?? evidence?.standing;
+  const draft = standing?.draft;
+  const change = standing?.change;
+  const revising = workRevisionInProgress(standing, { ...row, mine: own });
   const writes =
     detail === undefined || look === undefined || watcher
       ? []
       : changeReviewWriteOffers(detail, look, {
+          busy: row.busy,
           ladder: app.ladder,
           mateName: mate,
           nameOf: reader.person,
+          revising,
         }).writes.map(writingPress);
   const writesWith = (primary?: WorkStepPress, secondary?: WorkStepPress): DecisionOffers => ({
     ...(primary === undefined ? {} : { primary }),
@@ -292,8 +298,6 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
   const stands = row.stands === undefined ? evidence?.work?.stands : row.stands;
   const busy = row.busy ?? [];
   const failed = row.failed ?? [];
-  const draft = evidence?.standing?.draft;
-  const change = evidence?.standing?.change;
   const build = evidence?.previewBuild;
   const reason =
     row.reason ??
@@ -316,7 +320,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
   const here = keeps || (decision.cell === "T1" && !watcher);
   const waits =
     !watcher &&
-    ask !== undefined &&
+    (ask !== undefined || decision.cell === "T3") &&
     decision.cell !== "unknown" &&
     decision.tone !== "busy" &&
     decision.cell !== "C12";
@@ -450,14 +454,19 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
         ),
       );
     }
-    if (draft?.kind === "failed" || (state !== "checked" && failed.includes("preview"))) {
+    if (draft?.kind === "failed" || failed.includes("preview")) {
       return cell(
         build?.origin === "work" ? "D8" : "D6",
         { reason },
         writesWith(recovery("preview")),
       );
     }
-    if (change?.kind === "newer-work") return cell("D10", {}, writesWith());
+    if (change?.kind === "newer-work" && revising) return cell("D10", {}, writesWith());
+    if (revising) {
+      return watcher || (row.holderIsMine === false && !own && ask === undefined)
+        ? cell("D9", { owner: row.holderOwner }, { composer: "none" })
+        : cell("D1", {}, writesWith());
+    }
     if (
       draft?.kind === "ready" ||
       ask === "accept" ||
@@ -481,7 +490,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
       return cell(id, {}, writesWith(first, first === both ? accept : both));
     }
     if (draft?.kind === "blocked") return cell("D8", { reason: draft.reason }, writesWith());
-    if (draft?.kind === "working" || (state === "making" && change == null)) {
+    if (state === "making" && change == null) {
       return watcher || (row.holderIsMine === false && ask === undefined)
         ? cell("D9", { owner: row.holderOwner }, { composer: "none" })
         : cell("D1", {}, writesWith());
@@ -683,7 +692,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
           app: app.name,
           first: active?.first,
         },
-        { ...opts, composer: active?.mine === true ? "row" : "receipt" },
+        { ...opts, composer: active?.mine === true ? fold : "receipt" },
       );
     }
     if (failed.includes("release") && run?.failure !== undefined && run.mine) {

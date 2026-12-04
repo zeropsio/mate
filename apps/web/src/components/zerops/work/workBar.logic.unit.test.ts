@@ -342,7 +342,7 @@ it("WK20: An HQ refusal shows its reason and leaves the still offered press avai
   expect(recorded.state).not.toBe(changeWorkBar(changeBarFixtures["bar-accepted"]).state);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeReviewOffers.ts | const writes = actions.filter((action) => action.press !== "review"); → const writes = actions.filter((action) => action.press !== "review" && action.press !== "rebuild");
+// witness: packages/client-runtime/src/zerops/work/changeReviewOffers.ts | .filter((action) => action.press !== "review") → .filter((action) => action.press !== "review" && action.press !== "rebuild")
 it("WK21: Trying on today's main belongs in the menu when the review offers it", () => {
   const fixture = changeBarFixtures["bar-menu"];
   const bar = changeWorkBar(fixture);

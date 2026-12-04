@@ -1,11 +1,13 @@
-- **Your work appears above the composer.** Use `status-waiting` to see the reader's offer and
-  the left rule on the bound work. In `status-pair`, both titles sit under Ready to try.
-  At desktop width, `status-many` shows four of five titles and the remaining row has no ask.
-  At 390 px, it shows two titles and counts two of the three hidden rows as waiting for you.
-  Expand `status-twenty` to open the Ready and Checked groups. In `status-release`, read the
-  candidate and its carried count. In `status-empty`, the composer has no Work header.
-- **The batch opens from a Work group.** In `status-many`, expand the rows and choose
-  Accept all 3…. In `B1`, untick two rows and see Accept 1 become disabled. Compare with
+- **Your work appears above the composer.** Use `status-waiting` to see the left rule on the
+  bound work and press the row to open its detail. At desktop width, `status-many` shows four
+  of five titles and one more in the chip. At 390 px, it shows two titles without ages and
+  counts two of the three hidden rows as waiting for you. In `status-release`, the candidate
+  occupies one row with a carried count. `status-live-receipt` shows its receipt and the open
+  address after it goes live. `status-empty` leaves the composer clear.
+- **Your work with Wren opens in the right panel.** Use the heading or the chip in
+  `status-twenty` to open the groups shown in `status-list`. Failed rows retain their cell
+  word. Ready and Checked groups both have a batch press. In `B1`, untick two rows and see
+  Accept 1 become disabled. Compare with
   `B2` and `batch-stopping` to see the current send. In `B3`, the refused work comes first
   and Done returns to the list. The Board's Ready and Checked heads open this step too.
   In `batch-first-checked`, Choose opens the mode form. The batch's back press returns to the same
@@ -13,7 +15,8 @@
 - **The conversation opens one Work detail.** Use `mount-closed` to open a status row by its
   chevron. In `mount-open`, follow the draft link in the conversation to see the result and its
   ready draft side by side. Press × to close Work. The result's View or Review opens the change's
-  detail. Press its screenshot to open that change's Preview in the panel. Use the Turn Report
+  detail. Next waiting at the foot follows the list of works that wait for you. Press the
+  screenshot to open that change's Preview in the panel. Use the Turn Report
   `merged-live` state to see a live change keep its View press. Opening a work in its conversation
   brings the result box into view once.
 - **The preview uses the right-panel sheet breakpoint.** At that width a picture opens straight

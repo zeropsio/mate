@@ -671,7 +671,7 @@ export const ChatHeader = memo(function ChatHeader({
                 mate !== undefined && projectPage?.kind === "page" ? (
                   <div className="flex min-w-0 flex-auto items-center gap-1.5">
                     {isServerThread && projectWork.answer === undefined ? null : (
-                      <WorkConversationTitle row={boundWork} />
+                      <WorkConversationTitle app={projectWork} row={boundWork} />
                     )}
                   </div>
                 ) : null

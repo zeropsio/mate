@@ -267,6 +267,7 @@ function HeldTaskDetail({
         )
       }
       surface="work-task-detail"
+      showNext
       title={work?.title ?? row.title}
       titleEditor={editor.title}
     >

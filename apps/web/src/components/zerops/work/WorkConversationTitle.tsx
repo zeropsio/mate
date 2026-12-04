@@ -1,14 +1,23 @@
-import { workStep } from "@t3tools/client-runtime/zerops/work/workStep";
+import { workStep, type WorkStepApp } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { AppWorkRow } from "@t3tools/client-runtime/data";
 import { WORK_CONVERSATION_WORDS } from "@t3tools/client-runtime/zerops";
 
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
-export function WorkConversationTitle({ row }: { readonly row: AppWorkRow | undefined }) {
+const noAppFacts: WorkStepApp = {};
+
+export function WorkConversationTitle({
+  app = noAppFacts,
+  row,
+}: {
+  readonly app?: WorkStepApp;
+  readonly row: AppWorkRow | undefined;
+}) {
   const stateWords =
     row === undefined
       ? ""
-      : workStep(row, {}, { mateName: row.holderName ?? "Its Mate", person: () => undefined }).word;
+      : workStep(row, app, { mateName: row.holderName ?? "Its Mate", person: () => undefined })
+          .word;
   return (
     <Tooltip disabled={row === undefined}>
       <TooltipTrigger

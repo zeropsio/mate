@@ -195,11 +195,33 @@ it("WSA12: T9 provides links to the works that occupy its slots", () => {
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | cell("D1", {}, writesWith()) → cell("D3", {}, writesWith())
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | return watcher || (row.holderIsMine === false && !own && ask === undefined) → return watcher || (row.holderIsMine !== true && ask === undefined)
 it("WSA13: D1 offers no Accept before the Mate hands over the change", () => {
   check(
     { ...change, state: "making", detail: { ...draft, ...standingLiterals.working } },
     { cell: "D1", primary: null, composer: "row" },
+  );
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeReviewOffers.ts | work.ask === null → work.ask === undefined
+it("WSA+1: HQ's new drafting state keeps the previous revision out of the Accept offers", () => {
+  const stale = { ...change, state: "making", ask: null, detail: ready } as const;
+  const step = workStep(stale, {}, reader);
+  expect(step).toMatchObject({ cell: "D1", composer: "row", waits: false });
+  expect(step.primary).toBeUndefined();
+  expect(step.secondary).toBeUndefined();
+  expect(step.menu.some(({ id }) => id === "accept" || id === "accept-merge")).toBe(false);
+  const checking = workStep({ ...stale, ask: ask("accept"), busy: ["preview"] }, {}, reader);
+  expect(checking.cell).toBe("C1");
+  expect(checking.menu.some(({ id }) => id === "accept" || id === "accept-merge")).toBe(false);
+  check(
+    {
+      ...change,
+      state: "making",
+      ask: ask("accept"),
+      detail: { ...ready, ...standingLiterals.newerWorkAuthor },
+    },
+    { cell: "D3", composer: "row", waits: true, primary: "accept" },
   );
 });
 
@@ -653,7 +675,11 @@ it("WSA51: M11 describes the production branch when its carried release pushes t
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | active?.mine === true || settingUp ? "M12" : "M13" → settingUp ? "M12" : "M13"
 it("WSA52: M12 keeps the release run in the initiator’s composer", () => {
-  check(included, { cell: "M12", composer: "row", tone: "busy", primary: null }, activeApp);
+  check(
+    included,
+    { cell: "M12", composer: "fold:candidate", tone: "busy", primary: null },
+    activeApp,
+  );
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | active?.mine === true || settingUp ? "M12" : "M13" → active?.mine === true || settingUp ? "M12" : "M12"
@@ -826,7 +852,7 @@ it("WSA74: HQ ask-mate reads clashes with main and your turn before detail arriv
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | state !== "checked" && failed.includes("preview") → state !== "checked" && ask !== "review" && failed.includes("preview")
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | draft?.kind === "failed" || failed.includes("preview") → draft?.kind === "failed" || (ask !== "review" && failed.includes("preview"))
 it("WSA75: HQ review keeps a failed Draft actionable with its reader’s ask", () => {
   check(
     { ...change, state: "making", ask: ask("review"), failed: ["preview"] },
@@ -839,7 +865,7 @@ it("WSA76: HQ try-again shows the stopped rule while a full detail is still arri
   check({ ...change, state: "making", ask: ask("try-again") }, { cell: "D7", waits: true });
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeReviewOffers.ts | const writes = actions.filter((action) => action.press !== "review"); → const writes = actions.filter((action) => action.press !== "review" && action.press !== "rebuild");
+// witness: packages/client-runtime/src/zerops/work/changeReviewOffers.ts | .filter((action) => action.press !== "review") → .filter((action) => action.press !== "review" && action.press !== "rebuild")
 it("WSA77: HQ rebuild keeps the admitted rebuild write pinned to its accepted version", () => {
   const detail = { ...accepted, ...standingLiterals.rebuildFailedAuthor };
   expect(

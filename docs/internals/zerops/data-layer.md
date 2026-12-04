@@ -270,6 +270,8 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 - After HQ acknowledges a Work press, its reader waits for a complete application Work answer
   from a read started after that receipt. The press stays pending until that answer arrives.
   An unsuccessful read can be requested again without sending the press again.
+- When the reader's Work row is making with no ask, the current Work answer takes precedence
+  over Ready standing for the previous revision. A new Accept offer needs HQ's handover.
 - HQ’s named standing still supplies press permissions and detail. Drop ends a linked task when
   HQ includes `end-task` in the change's `may`. Preview progress matches the
   accepted version to the reported observation for its own repository, change and version.
@@ -281,9 +283,11 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   conversation, Board and Work bars. In an offered release, a carried Work with HQ's Stage
   fix ask gives the affected Mate's recovery priority for readers who can write to that Mate.
   The original Release press is available in the overflow menu.
-  `phaseWords.ts` owns the wording. `workBar.logic.ts` owns
-  the first recovery press in composer status and Work detail. It prepares a request in the
-  affected Mate's writable conversation.
+  `phaseWords.ts` owns the wording. The composer and its grouped Work step read the same
+  lifecycle cell, with the Board's queued task origin, position and stranded state. A row opens
+  its detail, or the release step for works carried by one candidate. A confirmed press can leave
+  a receipt when the cell moves the work out of the list. The recovery press in Work detail
+  prepares a request in the affected Mate's writable conversation.
   The bar keeps HQ's pinned Accept choices in its menu during a failed check.
   The Mate bar groups each copy by its serving place. An accepted Preview and a newer Draft
   can both have addresses.

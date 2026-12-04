@@ -75,6 +75,10 @@ next: WK121
 - WK110 — A held Stage following another branch names its source and offers no new Stage
 - WK111 — The Mate's status groups rows sharing a standing from two, and offers batches at the Ready and Checked heads
 - WK112 — The Mate's status chip counts only the rows and reader asks hidden at its width
+- WK+1 — The composer folds the Mate's carried work into one row for its release candidate
+- WK+2 — A confirmed press gets a receipt when that work leaves the composer
+- WK+3 — The release receipt counts only this Mate's works in the live tag since the last message
+- WK+4 — A failed work that waits for the reader stays in that group in the composer and list
 - WK113 — A batch confirms the selected works, counts its progress and ends with the successful works and a Done press
 - WK114 — A release draws carried works by person, with the reader first and a five-title window on large groups
 - WK116 — Accept and merge says what follows its check and leaves no repeat Merge during the merge

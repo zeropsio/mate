@@ -37,30 +37,43 @@ export interface WorkReference {
 
 export type WorkSelection = WorkReference | { readonly taskId: string };
 export type MergedWorkStep = "put-live" | "release";
-export type WorkPageTarget = { readonly groupId: string } & (
+export type WorkPageTarget = { readonly groupId: string; readonly fromList?: true } & (
   | {
       readonly work: WorkSelection;
       readonly look?: { readonly runRequest?: PreviewRunRequest | undefined };
       /** The route owns this selection. The open tab is its in-memory projection. */
       readonly inAddress?: true;
       readonly mergedStep?: never;
+      readonly list?: never;
     }
   | {
       readonly mergedStep: MergedWorkStep;
       readonly work?: never;
       readonly look?: never;
       readonly inAddress?: never;
+      readonly list?: never;
+    }
+  | {
+      readonly list: true;
+      readonly work?: never;
+      readonly look?: never;
+      readonly mergedStep?: never;
+      readonly inAddress?: never;
+      readonly fromList?: never;
     }
 );
 
 type WorkSurface = WorkPageTarget & { id: `work:${string}`; kind: "work" };
 
 function workSurface(target: WorkPageTarget): WorkSurface {
-  const { groupId, work, look, mergedStep, inAddress } = target;
+  const { groupId, work, look, mergedStep, inAddress, list, fromList } = target;
   const surface = { id: `work:${groupId}`, kind: "work", groupId } as const;
-  if (mergedStep !== undefined) return { ...surface, mergedStep };
+  if (list === true) return { ...surface, list };
+  const origin = fromList === true ? { fromList } : {};
+  if (mergedStep !== undefined) return { ...surface, mergedStep, ...origin };
   return {
     ...surface,
+    ...origin,
     work:
       "taskId" in work
         ? { taskId: work.taskId }
@@ -841,7 +854,9 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             panel.surfaces.reduce(
               (saved, surface) =>
                 surface.kind === "work" &&
-                (surface.mergedStep !== undefined || surface.inAddress === true)
+                (surface.mergedStep !== undefined ||
+                  surface.list === true ||
+                  surface.inAddress === true)
                   ? removeSurface(saved, surface.id)
                   : saved,
               panel,

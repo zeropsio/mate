@@ -3,7 +3,17 @@ import { EMPTY_APP_WORK, type AppWorkRow } from "@t3tools/client-runtime/data";
 import { runVersionOffer, type AppAddress } from "@t3tools/client-runtime/zerops";
 import { runVersionLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { releaseOfferRows } from "../review/ZeropsReview.logic";
-import { workGroups, workOpenOffer, workReleaseRows, workView, type WorkRow } from "./work.logic";
+import {
+  nextWaitingWork,
+  workGroups,
+  workOpenOffer,
+  workReleaseRows,
+  workStatusGroups,
+  workStatusLiveReceipt,
+  workStatusReceipt,
+  workView,
+  type WorkRow,
+} from "./work.logic";
 
 const { acceptedVersion } = runVersionLiterals.change;
 const readers = [{ id: "dana" }, { id: "sam" }, { id: "lee" }];
@@ -56,38 +66,42 @@ const work = (rows: ReadonlyArray<AppWorkRow>) => {
 it("WK74: A Mate's status rows and queue follow HQ's Mate assignment", () => {
   const mine = { mate: "a", mine: true } as const;
   const holder = { kind: "mate", id: "a" };
+  const change = { repo: "web", number: 12 };
   const read = work([
-    row("a-asks", { ...mine, ask, holder }),
+    row("a-asks", { ...mine, change, task: "a-source", ask, holder }),
     row("a-crew", { ...mine, holder: { kind: "person", id: "reader" } }),
     row("b-asks", { mate: "b", ask, mine: true, holder }),
-    row("a-busy", { ...mine, state: "checked", busy: ["preview"] }),
+    row("a-busy", { ...mine, change, state: "checked", busy: ["preview"] }),
     row("board-check", { mate: null, mine: true, state: "checked", ask, holder }),
-    row("a-other", { mate: "a", state: "checked", ask }),
+    row("a-other", { mate: "a", state: "checked", holderIsMine: false }),
+    row("a-stranded", { ...mine, task: "stranded" }),
     row("a-queue", { ...mine, task: "queue-here", state: "notStarted" }),
     row("a-other-queue", { ...mine, task: "queue-elsewhere", state: "notStarted" }),
     row("b-queue", { mate: "b", mine: true, state: "notStarted" }),
     row("board-queue", { mate: null, mine: true, state: "notStarted" }),
-    row("a-delivered-ask", { mate: "a", state: "merged", ask }),
-    row("a-live-failure", {
-      ...mine,
-      state: "live",
-      failed: ["task"],
-      ask: { ...ask, kind: "retry" },
-    }),
     row("a-release-failed", { ...mine, state: "merged", failed: ["release"] }),
-    row("a-live", { ...mine, state: "live" }),
+    row("a-live", { ...mine, state: "live", liveTag: "v1.0.0" }),
   ]);
-  const view = workView(read, "a", { queuedHere: (task) => task === "queue-here" });
-  expect(view.rows.map(({ key }) => key)).toEqual([
-    "a-asks",
-    "a-delivered-ask",
-    "a-live-failure",
-    "a-busy",
-    "a-crew",
-    "a-queue",
+  const view = workView(read, "a", {
+    taskFacts: (task) => ({
+      queuedHere: task === "queue-here",
+      position: 2,
+      stranded: task === "stranded",
+    }),
+  });
+  expect(view.rows.map(({ key, step }) => [key, step.cell])).toEqual([
+    ["a-asks", "D3"],
+    ["a-stranded", "T3"],
+    ["a-busy", "C1"],
+    ["a-crew", "T4"],
+    ["a-queue", "T1"],
   ]);
-  expect(view).toMatchObject({ making: 2, checked: 1, notStarted: 1 });
-  expect(view.waiting).toEqual(new Set(["a-asks", "a-delivered-ask", "a-live-failure"]));
+  expect(view.waiting).toEqual(new Set(["a-asks", "a-stranded"]));
+  expect(nextWaitingWork(view, { taskId: "a-source" })).toEqual({
+    position: 1,
+    total: 2,
+    work: { taskId: "stranded" },
+  });
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts | work: row, → work: undefined,
@@ -105,15 +119,89 @@ it("WK80: The release detail shows the work evidence for the carried keys", () =
   const carried = releaseOfferRows(read);
   expect(carried?.map(({ key }) => key)).toEqual(["newer", "older", "other-mate", "other-owner"]);
   expect(carried?.map(({ work }) => work)).toEqual(workReleaseRows(read));
-  expect(workView({ ...read, releaseAction: "release" }, "a").release).toEqual({
-    tag: "v1.0.0",
-    count: 2,
-  });
-  expect(workView({ ...read, releaseAction: "put-live" }, "a").release).toBeUndefined();
-  expect(workView(read, "a").release).toBeUndefined();
 });
 
-// witness: apps/web/src/components/zerops/work/work.logic.ts | return "waits"; → return row.mine ? "waits" : "others";
+// witness: apps/web/src/components/zerops/work/work.logic.ts | count: (existing?.count ?? 0) + 1, → count: 1,
+it("WK+1: The composer folds the Mate's carried work into one row for its release candidate", () => {
+  const mine = { mate: "a", mine: true, state: "merged" } as const;
+  const stands = { stage: true, release: "carried", reason: null, liveIn: null } as const;
+  const read = work([
+    row("older", { ...mine, stands }),
+    row("newer", { ...mine, stands }),
+    row("left-out", {
+      ...mine,
+      stands: { ...stands, release: "not-carried", reason: "outside-candidate" },
+    }),
+    row("other-mate", { ...mine, mate: "b", stands }),
+  ]);
+  read.answer.release.carries = ["older", "newer", "other-mate"];
+  const view = workView({ ...read, releaseAction: "release" }, "a");
+  expect(view.rows).toHaveLength(1);
+  expect(view.rows[0]).toMatchObject({
+    kind: "release",
+    key: "fold:candidate",
+    destination: "release",
+    count: 2,
+  });
+  expect(view.receipts.has("left-out")).toBe(true);
+});
+
+// witness: apps/web/src/components/zerops/work/work.logic.ts | const row = receipt.kind === "changed" ? view.receipts.get(receipt.key) : undefined; → const row = receipt.kind === "changed" ? view.receipts.values().next().value : undefined;
+it("WK+2: A confirmed press gets a receipt when that work leaves the composer", () => {
+  const own = { mate: "a", mine: true } as const;
+  const read = work([
+    row("a-checked", { ...own, state: "checked", ask: { ...ask, kind: "merge" } }),
+    row("a-merged", { ...own, state: "merged" }),
+  ]);
+  const view = workView(read, "a");
+  expect(
+    workStatusReceipt(view, { kind: "changed", title: "#2", key: "a-checked" }),
+  ).toBeUndefined();
+  expect(workStatusReceipt(view, { kind: "changed", title: "#3", key: "a-merged" })).toMatchObject({
+    row: { key: "a-merged", step: { cell: "M15" } },
+  });
+});
+
+// witness: apps/web/src/components/zerops/work/work.logic.ts | row.state === "live" && row.liveTag === live.tag → row.state === "live"
+it("WK+3: The release receipt counts only this Mate's works in the live tag since the last message", () => {
+  const own = { mate: "a", mine: true, state: "live" } as const;
+  const read = work([
+    row("latest", { ...own, liveTag: "v1.0.0" }),
+    row("older", { ...own, liveTag: "v0.5.0" }),
+    row("other-mate", { ...own, mate: "b", liveTag: "v1.0.0" }),
+  ]);
+  const at = "2026-02-19T10:01:00Z";
+  const app = { ...read, answer: { ...read.answer, live: { tag: "v1.0.0", at } } };
+  const view = workView(app, "a");
+  expect(workStatusLiveReceipt(app, view, "2026-02-19T10:00:00Z")).toEqual({
+    tag: "v1.0.0",
+    count: 1,
+    at,
+  });
+  expect(workStatusLiveReceipt(app, view, at)).toBeUndefined();
+});
+
+// witness: apps/web/src/components/zerops/work/work.logic.ts | if (step.waits) return "waits"; → if (step.waits && step.tone !== "failed") return "waits";
+it("WK+4: A failed work that waits for the reader stays in that group in the composer and list", () => {
+  const failed = row("check", {
+    mate: "a",
+    mine: true,
+    state: "checked",
+    change: { repo: "web", number: 2 },
+    failed: ["preview"],
+    ask: { ...ask, kind: "fix" },
+  });
+  const alsoFailed = row("other-check", { ...failed, key: "other-check" });
+  const view = workView(work([failed, alsoFailed]), "a");
+  const groups = workStatusGroups(view.rows);
+  expect(view.waiting).toEqual(new Set(["check", "other-check"]));
+  expect(groups).toMatchObject([
+    { kind: "group", action: undefined, rows: [{ key: "check" }, { key: "other-check" }] },
+  ]);
+  expect(workGroups([failed, alsoFailed])[0]).toMatchObject({ key: "waits" });
+});
+
+// witness: apps/web/src/components/zerops/work/work.logic.ts | if (step.waits) return "waits"; → if (step.waits) return row.mine ? "waits" : "others";
 it("WK75: Every reader ask comes first, busy works have their own head, and mine does not change it", () => {
   const holder = { kind: "mate", id: "a" };
   const rows = [

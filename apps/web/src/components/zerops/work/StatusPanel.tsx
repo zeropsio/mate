@@ -1,387 +1,336 @@
-import { openChatWork } from "~/zerops/chatWorkLocation";
-import type { AppWorkRead, AppWorkRow } from "@t3tools/client-runtime/data";
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
 import { Link, useRouter } from "@tanstack/react-router";
-import { ArrowUpRightIcon } from "lucide-react";
-import { Fragment, useState, type ReactNode } from "react";
+import type { AppWorkRead } from "@t3tools/client-runtime/data";
+import { productionProjectOf } from "@t3tools/client-runtime/zerops";
+import type { ScopedThreadRef } from "@t3tools/contracts";
+import { ArrowUpRightIcon, ChevronRightIcon, XIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
 import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
 import { Text } from "~/components/ui/text";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
-import type { WorkPageTarget, WorkSelection } from "~/rightPanelStore";
-import { useChangeReviewPress } from "~/zerops/changeActs";
+import type { WorkPageTarget } from "~/rightPanelStore";
+import { openChatWork } from "~/zerops/chatWorkLocation";
 import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
 import { projectBoardLocation } from "~/zerops/projectBoardLocation";
-import { useChangePlacement } from "~/zerops/projectFlows";
+import { useChangePlacement, useCompactProjectFlows } from "~/zerops/projectFlows";
+import { putLiveAddress, putLiveOf } from "~/zerops/putLive.logic";
 import { useAppWork } from "~/zerops/useAppWork";
-import { useHqAppDetail } from "~/zerops/useHqAppDetail";
+import { strandedTakesAtom } from "~/zerops/useBoardTasks";
+import { applicationOperationAtom } from "~/zerops/useEnvironmentOperation";
+import { useHqAppDetailHold } from "~/zerops/useHqAppDetail";
+import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
+import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useWorkReceipt, type WorkReceipt } from "~/zerops/workReceipts";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
-import { AskAct } from "../AskAct";
-import type { BoardView } from "../projectAutomation/boardView";
-import { faceOfRow, holderName, TakePress, VerbPress } from "../projectAutomation/BoardList";
-import { useAppBoard } from "../projectAutomation/ProjectAutomation";
-import { taskVerbs, type BoardRow } from "../projectAutomation/taskBoard.logic";
-import { boardRows } from "../projectAutomation/boardView";
-import { useChangeReviewMetadata } from "../review/reviewReads";
-import { useChangeWorkRecovery, useTaskWorkRecovery } from "./useWorkRecovery";
-import { useChangeWorkBarPress, WorkBarPressButton } from "./WorkBar";
 import {
   conversationWork,
+  workReleaseFacts,
   workRowLine,
   workStatusGroups,
+  workStatusLiveReceipt,
+  workStatusReceipt,
+  workStatusSelection,
   workStatusWindow,
   workView,
-  type WorkRowLineModel,
+  type WorkStatusRow,
 } from "./work.logic";
-import { changeWorkBar, workRecoveryPress, type ChangeWorkBarInput } from "./workBar.logic";
-import { WorkBatchHeadPress, WorkBatchHost, type OpenWorkBatch } from "./WorkBatchStep";
 import { workBatchOffer } from "./workBatch.logic";
+import { WorkBatchHeadPress, WorkBatchHost } from "./WorkBatchStep";
+import { WorkDetailFrame } from "./WorkDetailFrame";
 import { WorkGroupHead } from "./WorkGroupHead";
 import { WorkRow } from "./WorkRow";
 
-type Mate = Pick<ZeropsMateIdentity, "name" | "tint" | "shape">;
+export type WorkStatusMate = Pick<ZeropsMateIdentity, "name" | "tint" | "shape">;
 
 interface StatusTarget {
   readonly groupId: string;
-  readonly mate: Mate;
+  readonly mate: WorkStatusMate;
   readonly mateProjectId: string;
   readonly threadRef: ScopedThreadRef;
 }
 
+type StatusView = ReturnType<typeof workView>;
+type OpenStatusRow = (row: WorkStatusRow) => void;
+
 export function StatusPanel({
   lastMessageAt,
   ...target
-}: StatusTarget & {
-  readonly lastMessageAt?: string | undefined;
-}) {
+}: StatusTarget & { readonly lastMessageAt?: string | undefined }) {
   const router = useRouter();
-  const read = useAppWork(target.groupId);
-  const view = workView(read, target.mateProjectId);
-  const receipt = useWorkReceipt(
-    { ...target, conversationId: target.threadRef.threadId },
+  const open = (next: WorkPageTarget) => openChatWork(router, target.threadRef, next);
+  return (
+    <ConversationWorkStatus {...target}>
+      {(view, read) => (
+        <>
+          <StatusPanelView
+            current={conversationWork(read, target.mateProjectId, target.threadRef.threadId)?.key}
+            mate={target.mate}
+            onOpen={(row) => openStatusRow(target.groupId, row, open)}
+            onOpenList={() => open({ groupId: target.groupId, list: true })}
+            stale={read.unavailable || read.reconnecting}
+            view={view}
+          />
+          <StatusReceipt
+            groupId={target.groupId}
+            lastMessageAt={lastMessageAt}
+            mateProjectId={target.mateProjectId}
+            onOpen={(row) => openStatusRow(target.groupId, row, open)}
+            read={read}
+            threadRef={target.threadRef}
+            view={view}
+          />
+        </>
+      )}
+    </ConversationWorkStatus>
+  );
+}
+
+function StatusReceipt({
+  groupId,
+  lastMessageAt,
+  mateProjectId,
+  onOpen,
+  read,
+  threadRef,
+  view,
+}: Pick<StatusTarget, "groupId" | "mateProjectId" | "threadRef"> & {
+  readonly lastMessageAt: string | undefined;
+  readonly onOpen: OpenStatusRow;
+  readonly read: AppWorkRead;
+  readonly view: StatusView;
+}) {
+  const { receipt, dismiss, dismissedLiveAt, dismissLive } = useWorkReceipt(
+    { groupId, mateProjectId, conversationId: threadRef.threadId },
     lastMessageAt,
   );
-  const empty = view.rows.length === 0 && view.release === undefined;
-  const hasTasks = view.rows.some(
-    (row) => row.task !== null && (row.change === null || row.state === "notStarted"),
-  );
+  const pressed = workStatusReceipt(view, receipt);
+  const live = workStatusLiveReceipt(read, view, lastMessageAt);
+  const { environments } = useChangePlacement(live === undefined ? undefined : groupId);
+  const address = putLiveAddress(usePlaceAddresses(productionProjectOf(environments ?? [])));
+  if (
+    live !== undefined &&
+    live.at !== dismissedLiveAt &&
+    (pressed === undefined || Date.parse(live.at) >= (receipt?.at ?? 0))
+  ) {
+    return (
+      <WorkReceiptLine
+        groupId={groupId}
+        onDismiss={() => dismissLive(live.at)}
+        receipt={{
+          kind: "live",
+          title: `${live.count} ${live.count === 1 ? "work" : "works"} live in ${live.tag}`,
+          url: address?.url,
+        }}
+      />
+    );
+  }
+  if (pressed === undefined) return null;
+  const { row } = pressed;
   return (
-    <>
-      <WorkBatchHost
-        back="Your work"
-        onOpenWork={({ appId, repo, number }) =>
-          openChatWork(router, target.threadRef, {
-            groupId: appId,
-            work: { repository: repo, number },
-          })
-        }
-      >
-        {(onBatch) =>
-          empty ? null : hasTasks ? (
-            <StatusWithTasks {...target} onBatch={onBatch} read={read} />
-          ) : (
-            <StatusReading {...target} onBatch={onBatch} read={read} view={view} />
-          )
-        }
-      </WorkBatchHost>
-      {receipt === undefined ? null : (
-        <WorkReceiptLine groupId={target.groupId} receipt={receipt} />
-      )}
-    </>
+    <WorkReceiptLine
+      groupId={groupId}
+      onDismiss={dismiss}
+      onOpen={row === undefined ? undefined : () => onOpen(row)}
+      receipt={pressed.receipt}
+      word={row?.step.word}
+    />
   );
 }
 
 export function WorkReceiptLine({
   groupId,
+  onDismiss,
+  onOpen,
   receipt,
+  word,
 }: {
   readonly groupId: string;
+  readonly onDismiss?: (() => void) | undefined;
+  readonly onOpen?: (() => void) | undefined;
   readonly receipt: WorkReceipt;
+  readonly word?: string | undefined;
 }) {
   return (
-    <div className="min-w-0 border-b border-rule px-4 py-1.5" role="status">
-      <Text className="wrap-anywhere" data-slot="work-receipt" variant="meta">
-        {receipt.kind === "dropped"
-          ? `Dropped “${receipt.title}” · Undo isn’t possible · `
-          : `Removed “${receipt.title}” · it’s in `}
-        <InlineButton render={<Link {...projectBoardLocation(groupId)} />}>
-          {receipt.kind === "dropped" ? (
-            <>
-              Board <ArrowUpRightIcon aria-hidden="true" />
-            </>
-          ) : (
-            "Board › Done"
-          )}
-        </InlineButton>
+    <div
+      className="flex min-w-0 items-center gap-1.5 border-b border-rule px-4 py-1.5"
+      role="status"
+    >
+      <Text className="flex-1 wrap-anywhere" data-slot="work-receipt" variant="meta">
+        {receipt.kind === "live" ? (
+          <>
+            {receipt.title}
+            {receipt.url === undefined ? null : (
+              <>
+                {" · "}
+                <InlineButton render={<a href={receipt.url} rel="noreferrer" target="_blank" />}>
+                  Open <ArrowUpRightIcon aria-hidden="true" />
+                </InlineButton>
+              </>
+            )}
+          </>
+        ) : receipt.kind === "changed" ? (
+          <InlineButton onClick={onOpen}>
+            {receipt.title} · {word}
+          </InlineButton>
+        ) : receipt.kind === "dropped" ? (
+          `Dropped “${receipt.title}” · Undo isn’t possible · `
+        ) : (
+          `Removed “${receipt.title}” · it’s in `
+        )}
+        {receipt.kind === "live" ? null : (
+          <>
+            {" "}
+            <InlineButton render={<Link {...projectBoardLocation(groupId)} />}>
+              {receipt.kind === "removed" ? (
+                "Board › Done"
+              ) : (
+                <>
+                  Board <ArrowUpRightIcon aria-hidden="true" />
+                </>
+              )}
+            </InlineButton>
+          </>
+        )}
       </Text>
+      {onDismiss === undefined ? null : (
+        <Button
+          aria-label="Dismiss receipt"
+          onClick={onDismiss}
+          size="icon-xs"
+          variant="ghost-muted"
+        >
+          <XIcon aria-hidden="true" />
+        </Button>
+      )}
     </div>
   );
 }
 
-interface StatusReadingTarget extends StatusTarget {
-  readonly read: AppWorkRead;
-  readonly onBatch: (batch: OpenWorkBatch) => void;
-}
+type StatusReader = StatusTarget & {
+  readonly children: (view: StatusView, read: AppWorkRead) => ReactNode;
+};
 
-function StatusWithTasks({ read, ...target }: StatusReadingTarget) {
-  const { board } = useAppBoard(target.groupId);
-  const tasks = boardRows(board);
-  const view = workView(read, target.mateProjectId, {
-    queuedHere: (task) =>
-      tasks.get(task)?.origin.conversation?.conversationId === target.threadRef.threadId,
-    stranded: board.verbs?.strandedOf,
-  });
-  return <StatusReading {...target} board={board} read={read} tasks={tasks} view={view} />;
-}
-
-function StatusReading({
+/** The composer and the right-panel step read the same Mate's work. */
+export function ConversationWorkStatus({
+  children,
   groupId,
   mate,
   mateProjectId,
-  onBatch,
   threadRef,
-  board,
-  read,
-  tasks,
-  view,
-}: StatusReadingTarget & {
-  readonly board?: BoardView;
-  readonly tasks?: ReadonlyMap<string, BoardRow>;
-  readonly view: ReturnType<typeof workView>;
-}) {
-  const router = useRouter();
-  const changes = useHqAppDetail(groupId).changes;
-  const placement = useChangePlacement(groupId, mateProjectId);
+}: StatusReader) {
+  const read = useAppWork(groupId);
   const session = useZeropsSessionOptional();
+  const userId = session?.user?.id;
   const person = useHqPersonNames(session?.activeOrganization?.id);
-  const reader = { mateName: mate.name, userId: session?.user?.id, person };
-  const bound = conversationWork(read, mateProjectId, threadRef.threadId);
-  const open = (target: WorkPageTarget) => openChatWork(router, threadRef, target);
+  const mateRows = [...read.rows.values()].filter((row) => row.mate === mateProjectId);
+  const hasTasks = mateRows.some((row) => row.task !== null);
+  const tasks = useAppTaskSource("hqAppTasks", hasTasks ? groupId : null).read.setting;
+  const byId = new Map(tasks.state === "known" ? tasks.held.map((task) => [task.id, task]) : []);
+  const stranded = useAtomValue(strandedTakesAtom);
+  const hasRelease = mateRows.some((row) => row.state === "merged");
+  useHqAppDetailHold(!hasRelease && mateRows.some((row) => row.change !== null) ? [groupId] : []);
+  const { flows } = useCompactProjectFlows(hasRelease ? [groupId] : []);
+  const flow = flows.get(groupId);
+  const setup = putLiveOf(useAtomValue(applicationOperationAtom(groupId)));
 
+  const view = workView(read, mateProjectId, {
+    reader: { mateName: mate.name, userId, person },
+    taskFacts: (taskId) => {
+      const task = byId.get(taskId);
+      const source = task?.source;
+      return {
+        queuedHere:
+          source?.kind === "conversation" &&
+          source.mateProjectId === mateProjectId &&
+          source.conversationId === threadRef.threadId,
+        position: task?.position,
+        stranded: stranded.some(
+          (take) => take.taskId === taskId && take.mateProjectId === mateProjectId,
+        ),
+      };
+    },
+    app: { ...read, ...workReleaseFacts(flow, read.answer, setup, userId, person) },
+  });
+  return children(view, read);
+}
+
+export function openStatusRow(
+  groupId: string,
+  item: WorkStatusRow,
+  open: (target: WorkPageTarget) => void,
+  fromList?: true,
+) {
+  const origin = fromList === true ? { fromList } : {};
+  if (item.kind === "release") {
+    open({ groupId, mergedStep: item.destination, ...origin });
+  } else {
+    const work = workStatusSelection(item.row);
+    if (work !== undefined) open({ groupId, work, ...origin });
+  }
+}
+
+function StatusRow({
+  current,
+  item,
+  mate,
+  onOpen,
+}: {
+  readonly current?: string | undefined;
+  readonly item: WorkStatusRow;
+  readonly mate: WorkStatusMate;
+  readonly onOpen: OpenStatusRow;
+}) {
+  if (item.kind === "release") {
+    const release = item.tag === undefined ? "Release" : `Release ${item.tag}`;
+    return (
+      <WorkRow
+        compact
+        line={
+          item.step.tone === "quiet"
+            ? { words: item.step.word }
+            : { activity: { words: item.step.word, tone: item.step.tone } }
+        }
+        onOpen={() => onOpen(item)}
+        title={`${release} · ${item.count} merged ${item.count === 1 ? "work" : "works"}`}
+      />
+    );
+  }
+  const { row, step } = item;
   return (
-    <StatusPanelView
-      groupId={groupId}
+    <WorkRow
+      compact
+      current={row.key === current}
+      line={workRowLine(row, { step })}
       mate={mate}
-      onBatch={onBatch}
-      openRelease={() => open({ groupId, mergedStep: "release" })}
-      stale={read.unavailable || read.reconnecting}
-      view={view}
-    >
-      {(row) => {
-        const { change, task } = row;
-        const work: WorkSelection | undefined =
-          change !== null
-            ? { repository: change.repo, number: change.number }
-            : task === null
-              ? undefined
-              : { taskId: task };
-        const openDetail = work === undefined ? undefined : () => open({ groupId, work });
-        const taskRow = task === null ? undefined : tasks?.get(task);
-        const stranded = task !== null && board?.verbs?.strandedOf(task) === true;
-        const published = changes?.find(
-          ({ repo, number }) => repo === change?.repo && number === change?.number,
-        );
-        const input = {
-          reader,
-          placement,
-          row,
-          change: published,
-        };
-        // The detail uses the same read and receipt for its first offer.
-        const hasPress =
-          row.ask !== null ||
-          workRecoveryPress(row.ask, row.failed[0], mate.name) !== undefined ||
-          (published !== undefined &&
-            changeWorkBar({ ...input, change: published }).primary !== undefined);
-        return (
-          <WorkRow
-            action={
-              change !== null && hasPress ? (
-                <StatusChangePress
-                  environmentId={threadRef.environmentId}
-                  groupId={groupId}
-                  input={input}
-                  target={change}
-                />
-              ) : change === null &&
-                board !== undefined &&
-                taskRow !== undefined &&
-                openDetail !== undefined ? (
-                <StatusTaskPress
-                  board={board}
-                  openDetail={openDetail}
-                  row={taskRow}
-                  stranded={stranded}
-                  work={row}
-                />
-              ) : null
-            }
-            compact
-            current={row.key === bound?.key}
-            line={statusLine(row, taskRow, stranded, mate.name, published)}
-            mate={mate}
-            number={change === null ? undefined : `#${change.number}`}
-            onOpen={openDetail}
-            title={row.title}
-          />
-        );
-      }}
-    </StatusPanelView>
+      number={row.change === null ? undefined : `#${row.change.number}`}
+      onOpen={() => onOpen(item)}
+      title={row.title}
+    />
   );
-}
-
-function statusLine(
-  row: AppWorkRow,
-  task: BoardRow | undefined,
-  stranded: boolean,
-  mate: string,
-  change: ChangeWorkBarInput["change"] | undefined,
-): WorkRowLineModel {
-  return workRowLine({
-    ...row,
-    holderName: row.holderName ?? mate,
-    changeEvidence: change,
-    taskStanding:
-      task == null && !stranded
-        ? undefined
-        : {
-            offers: [],
-            position: task?.position ?? undefined,
-            stranded,
-          },
-  });
-}
-
-function StatusChangePress({
-  environmentId,
-  groupId,
-  input,
-  target,
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly groupId: string;
-  readonly input: Omit<ChangeWorkBarInput, "change"> & {
-    readonly change: ChangeWorkBarInput["change"] | undefined;
-  };
-  readonly target: NonNullable<AppWorkRow["change"]>;
-}) {
-  const { read, readAgain } = useChangeReviewMetadata({ appId: groupId, ...target });
-  const operation = useChangeReviewPress(read, readAgain, groupId);
-  const change = read.kind === "read" ? read.detail.change : input.change;
-  const recover = useChangeWorkRecovery(
-    read.kind === "gone" ? undefined : change,
-    input.row,
-    environmentId,
-  );
-  const press = useChangeWorkBarPress((intent) => {
-    if (intent.kind === "retry") void operation.retry?.();
-    else void operation.press(intent.action);
-  }, recover);
-  if (read.kind === "gone" || change === undefined) return null;
-  const { primary, pending } = changeWorkBar({
-    ...input,
-    blocked: operation.blocked,
-    canRecover: recover !== undefined,
-    change,
-    request: operation.request,
-  });
-  const control =
-    operation.reread !== undefined ? (
-      <Button onClick={operation.reread} size="xs" variant="secondary">
-        Read again
-      </Button>
-    ) : primary === undefined ? null : (
-      <WorkBarPressButton busy={pending === primary.id} onPress={press} press={primary} size="xs" />
-    );
-  if (operation.reason === undefined) return control;
-  return (
-    <span className="flex items-center gap-2">
-      <Text className="max-w-24" role="status" truncate variant="error">
-        {operation.reason}
-      </Text>
-      {control}
-    </span>
-  );
-}
-
-function StatusTaskPress({
-  board,
-  openDetail,
-  row,
-  stranded,
-  work,
-}: {
-  readonly board: BoardView;
-  readonly openDetail: () => void;
-  readonly row: BoardRow;
-  readonly stranded: boolean;
-  readonly work: AppWorkRow;
-}) {
-  const { verbs } = board;
-  const { press: recovery } = useTaskWorkRecovery(
-    row,
-    work,
-    holderName(row, faceOfRow(row, board)),
-  );
-  if (recovery !== undefined)
-    return (
-      <Button onClick={recovery.action} size="xs">
-        {recovery.label}
-      </Button>
-    );
-  const act = row.act;
-  if (act?.kind === "conversation") return <AskAct act={act} variant="primary" />;
-  if (act?.kind === "answer")
-    return (
-      <Button onClick={openDetail} size="xs">
-        Answer
-      </Button>
-    );
-  if (verbs === undefined) return null;
-  const press = verbs.pressOf(row.id);
-  const { primary } = taskVerbs({ row, offer: verbs.offerOf(row.id), press, stranded });
-  if (primary === "take")
-    return <TakePress label="Take it" row={row} size="xs" variant="primary" verbs={verbs} />;
-  return primary === "open" ? (
-    <VerbPress board={board} row={row} size="xs" variant="primary" verb="open" verbs={verbs} />
-  ) : null;
 }
 
 export function StatusPanelView({
-  children,
-  view,
-  groupId,
+  current,
   mate,
-  onBatch,
-  openRelease,
+  onOpen,
+  onOpenList,
   stale,
+  view,
 }: {
-  readonly children: (row: AppWorkRow) => ReactNode;
-  readonly view: ReturnType<typeof workView>;
-  readonly groupId: string;
-  readonly mate: Mate;
-  readonly onBatch: (batch: OpenWorkBatch) => void;
-  readonly openRelease: () => void;
+  readonly current?: string | undefined;
+  readonly mate: WorkStatusMate;
+  readonly onOpen: OpenStatusRow;
+  readonly onOpenList: () => void;
   readonly stale?: boolean;
+  readonly view: Pick<StatusView, "rows" | "waiting">;
 }) {
-  const [expanded, setExpanded] = useState(false);
   const narrow = useMediaQuery("max-sm");
-  const { rows, making, checked, notStarted, waiting, release } = view;
-  if (rows.length === 0 && release === undefined) return null;
-  const window = workStatusWindow(view, narrow);
-  const grouped = expanded || window.more === undefined;
-  const waits = waiting.size;
-  const counts = [
-    making > 0 ? `Working on ${making}` : null,
-    checked > 0 ? `Checked ${checked}` : null,
-    making + checked === 0 && notStarted > 0 ? `Not started ${notStarted}` : null,
-    waits > 0 ? `${waits} ${waits === 1 ? "waits" : "wait"} for you` : null,
-    stale === true ? "not up to date" : null,
-  ].filter(Boolean);
+  const { rows, more, moreWaiting } = workStatusWindow(view, narrow);
+  if (rows.length === 0) return null;
   return (
     <section
       aria-label={`Your work with ${mate.name}`}
@@ -389,60 +338,93 @@ export function StatusPanelView({
       data-slot="work-status-panel"
     >
       <div className="flex flex-wrap items-baseline gap-x-1.5 px-2 pb-1">
-        <Text render={<h2 />} variant="meta" className="font-medium text-foreground">
-          Your work with {mate.name}
-        </Text>
-        {counts.length === 0 ? null : <Text variant="meta">· {counts.join(" · ")}</Text>}
-        <InlineButton className="ms-auto" render={<Link {...projectBoardLocation(groupId)} />}>
-          Board <ArrowUpRightIcon aria-hidden="true" />
-        </InlineButton>
+        <h2 className="min-w-0">
+          <InlineButton onClick={onOpenList}>
+            Your work with {mate.name} <ChevronRightIcon aria-hidden="true" />
+          </InlineButton>
+        </h2>
+        {stale === true ? <Text variant="meta">· not up to date</Text> : null}
       </div>
-      <div className={expanded ? "max-h-[40dvh] overflow-y-auto" : undefined}>
-        {grouped
-          ? workStatusGroups(rows).map((group) => {
+      {rows.map((item) => (
+        <StatusRow current={current} item={item} key={item.key} mate={mate} onOpen={onOpen} />
+      ))}
+      {more === 0 ? null : (
+        <Button className="ms-2" onClick={onOpenList} size="xs" variant="ghost-muted">
+          {narrow ? `+${more} more` : `Show ${more} more`}
+          {moreWaiting === more
+            ? " waiting for you"
+            : moreWaiting === 0
+              ? null
+              : ` · ${moreWaiting} waiting for you`}
+        </Button>
+      )}
+    </section>
+  );
+}
+
+export function WorkStatusList({
+  groupId,
+  mate,
+  onClose,
+  onOpen,
+  rows,
+}: {
+  readonly groupId: string;
+  readonly mate: WorkStatusMate;
+  readonly onClose: () => void;
+  readonly onOpen: (target: WorkPageTarget) => void;
+  readonly rows: ReadonlyArray<WorkStatusRow>;
+}) {
+  const title = `Your work with ${mate.name}`;
+  function open(item: WorkStatusRow) {
+    openStatusRow(groupId, item, onOpen, true);
+  }
+  return (
+    <WorkBatchHost
+      back={title}
+      onOpenWork={({ appId, repo, number }) =>
+        onOpen({ groupId: appId, work: { repository: repo, number }, fromList: true })
+      }
+    >
+      {(onBatch) => (
+        <WorkDetailFrame
+          actions={
+            <InlineButton render={<Link {...projectBoardLocation(groupId)} />}>
+              Board <ArrowUpRightIcon aria-hidden="true" />
+            </InlineButton>
+          }
+          onBack={onClose}
+          surface="work-status-list"
+          title={title}
+        >
+          <div className="grid gap-1">
+            {rows.length === 0 ? <Text variant="meta">No work to show</Text> : null}
+            {workStatusGroups(rows).map((group) => {
               if (group.kind === "row")
-                return <Fragment key={group.row.key}>{children(group.row)}</Fragment>;
+                return <StatusRow item={group.row} key={group.row.key} mate={mate} onOpen={open} />;
               const offer =
-                group.action === undefined ? undefined : workBatchOffer(group.action, group.rows);
+                group.action === undefined
+                  ? undefined
+                  : workBatchOffer(group.action, group.batchRows);
               return (
-                <Collapsible defaultOpen key={group.label}>
+                <Collapsible defaultOpen key={group.key}>
                   <WorkGroupHead
                     action={<WorkBatchHeadPress offer={offer} onOpen={onBatch} />}
                     count={group.rows.length}
-                    group={{ key: group.label, label: group.label, fold: "open" }}
+                    group={{ key: group.key, label: group.label, fold: "open" }}
                     nested
                   />
                   <CollapsiblePanel>
-                    {group.rows.map((row) => (
-                      <Fragment key={row.key}>{children(row)}</Fragment>
+                    {group.rows.map((item) => (
+                      <StatusRow item={item} key={item.key} mate={mate} onOpen={open} />
                     ))}
                   </CollapsiblePanel>
                 </Collapsible>
               );
-            })
-          : window.rows.map((row) => <Fragment key={row.key}>{children(row)}</Fragment>)}
-      </div>
-      {window.more !== undefined ? (
-        <Button
-          aria-expanded={expanded}
-          className="ms-2"
-          onClick={() => setExpanded(!expanded)}
-          size="xs"
-          variant="ghost-muted"
-        >
-          {expanded ? "Show fewer" : window.more}
-        </Button>
-      ) : null}
-      {release === undefined ? null : (
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 border-t border-rule px-2 py-1">
-          <Text truncate variant="meta">
-            Release {release.tag} · {release.count} merged {release.count === 1 ? "work" : "works"}
-          </Text>
-          <Button onClick={openRelease} size="xs" variant="primary">
-            Review release
-          </Button>
-        </div>
+            })}
+          </div>
+        </WorkDetailFrame>
       )}
-    </section>
+    </WorkBatchHost>
   );
 }

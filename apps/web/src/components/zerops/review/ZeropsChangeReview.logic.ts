@@ -28,8 +28,10 @@ import {
   type ApplicationLadder,
   type ChangePlacement,
 } from "@t3tools/client-runtime/zerops";
+import type { AppWorkRow } from "@t3tools/client-runtime/data";
 import type { ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { PreviewBuildPart } from "@t3tools/client-runtime/zerops/partLook";
+import { workCellText } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   ACCEPTANCE_MODE_WORDS,
   changeReconnect,
@@ -39,7 +41,10 @@ import {
   type StandingPhraseKey,
 } from "@t3tools/client-runtime/zerops/standingTable";
 import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
-import { changeReviewWriteOffers } from "@t3tools/client-runtime/zerops/work/changeReviewOffers";
+import {
+  changeReviewWriteOffers,
+  workRevisionInProgress,
+} from "@t3tools/client-runtime/zerops/work/changeReviewOffers";
 import { githubConnectLocation, reconcileMirrorAsk } from "../gitMirror.logic";
 import type { ProcessStep } from "../primitives";
 
@@ -236,6 +241,7 @@ export function changeSheetVerdict(
     relatedChange,
     viewerId,
     watching,
+    workRow,
     writeRefused,
   }: {
     readonly addresses?: ReadonlyArray<AppAddress> | undefined;
@@ -254,6 +260,7 @@ export function changeSheetVerdict(
     readonly relatedChange?: ((number: number) => RelatedChange | undefined) | undefined;
     readonly viewerId?: string | undefined;
     readonly watching?: boolean | undefined;
+    readonly workRow?: AppWorkRow | undefined;
     readonly writeRefused?: boolean | undefined;
   },
 ) {
@@ -264,10 +271,14 @@ export function changeSheetVerdict(
   const reconnect = changeReconnect(change);
   const ladder = delivery?.ladder;
   const context = { ...ladder, repo, mergeRoute: change.mergeRoute };
+  const standing = workRow?.changeEvidence?.standing ?? change.standing;
+  const revising = workRevisionInProgress(standing, workRow);
   const { firstAccept, writes } = changeReviewWriteOffers(change, look, {
+    busy: workRow?.busy,
     ladder,
     mateName,
     nameOf,
+    revising,
   });
   const work =
     look.row?.phraseKey === "preview-not-yet" && firstAccept !== undefined
@@ -367,6 +378,12 @@ export function changeSheetVerdict(
       body: reconnect === "wait" ? WAIT_FOR_GITHUB_RECONNECT : "",
       whySaid: true,
     });
+  }
+  if (revising && look.draft) {
+    const text = workCellText(standing?.change?.kind === "newer-work" ? "D10" : "D1", {
+      mate: mateName,
+    });
+    return sheet({ title: text.word, body: text.explain ?? "", whySaid: true });
   }
   if ((key === "ready" || key === "working") && change.standing?.change?.kind === "newer-work") {
     return sheet({
