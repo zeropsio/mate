@@ -6,7 +6,7 @@
  * come from `check-sentences.ts`; nothing selects them.
  *
  * `replay <base>` selects CI's unit files from `<base>..HEAD`. `replay-files <file>…` takes the
- * local gate's selection. Both run `witness-replay.ts` with a workload-based deadline.
+ * local gate's selection. `witness-replay.ts` owns each file's allowance (docs/internals/testing.md).
  */
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
@@ -18,7 +18,7 @@ import type {} from "vite-plus/test/config";
 import { readUnits } from "./check-sentences.ts";
 import { witnessOwners } from "./gate-input-scopes.ts";
 import { t1CpuBudget } from "./lib/t1-budget.ts";
-import { decodeVitestReport, selectReplays } from "./witness-replay.ts";
+import { decodeVitestReport } from "./witness-replay.ts";
 
 /** T1's worker CPU-time budget in seconds; raising it is the owner's decision. */
 const cpuBudgetSeconds = 90;
@@ -137,14 +137,9 @@ function replayFiles(root: string, files: string[]): number {
     console.log("T1 replay: no unit file selected");
     return 0;
   }
-  const witnesses = selectReplays(root, undefined, files).length;
-  // Allow a minute for the unmutated run and two seconds per witness for serial mutations.
-  const seconds = 60 + 2 * witnesses;
-  console.log(`T1 replay: ${witnesses} witnesses, ${seconds} s budget`);
   const result = NodeChildProcess.spawnSync("node", ["scripts/witness-replay.ts", ...files], {
     cwd: root,
     stdio: "inherit",
-    timeout: seconds * 1000,
   });
   if (result.error) console.error(`T1 replay: ${result.error.message}`);
   return result.status ?? 1;

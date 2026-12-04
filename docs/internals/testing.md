@@ -21,6 +21,9 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   admission, and prints the list's delta against the base. A landing reads the delta from the branch
   and checks its lists before numbering them.
   `scripts/witness-replay.ts <file>` replays a file's witnesses.
+  Because mutations rerun whole files of varying cost, replay allows twice each file's unmutated
+  wall time per witness and reports its outstanding cases as not witnessed after a run crosses
+  that allowance.
 - The server's engine cases that need the store run on `engineDatabase`
   (`apps/server/src/engine/testing/fixtures.ts`): the engine's migrated tables on an in-process
   SQLite, in memory, or on a temporary file when a case spans a restart (two lifetimes over one

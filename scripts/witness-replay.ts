@@ -223,17 +223,23 @@ function restoreOwner(path: string, original: Buffer): void {
   }
 }
 
+interface FileRun {
+  readonly report: VitestReport | undefined;
+  readonly durationMs: number;
+}
+
 async function runFiles(
   files: ReadonlyArray<string>,
   options: ReplayOptions,
-): Promise<Map<string, VitestReport | undefined>> {
-  const reports = new Map<string, VitestReport | undefined>();
-  for (const stage of testStages(files, options.workspace)) {
-    const report = await options.run(stage);
-    for (const file of files)
-      if (testStages([file], options.workspace)[0]?.name === stage.name) reports.set(file, report);
+): Promise<Map<string, FileRun>> {
+  const runs = new Map<string, FileRun>();
+  for (const file of files) {
+    const [stage] = testStages([file], options.workspace);
+    const started = performance.now();
+    const report = stage ? await options.run(stage) : undefined;
+    runs.set(file, { report, durationMs: performance.now() - started });
   }
-  return reports;
+  return runs;
 }
 
 interface Job {
@@ -286,7 +292,31 @@ export async function replayWitnesses(
   const allFiles = [...new Set([...jobs.values()].flatMap((job) => job.files))].sort();
   if (!allFiles.length) return witnessedAll;
   const baseline = await runFiles(allFiles, options);
+  const witnessesByFile = Map.groupBy(
+    [...jobs.values()].flatMap((job) => job.replays),
+    (replay) => replay.file,
+  );
+  const allowances = new Map(
+    [...witnessesByFile].map(([file, witnesses]) => [
+      file,
+      { limitMs: baseline.get(file)!.durationMs * witnesses.length * 2, elapsedMs: 0 },
+    ]),
+  );
+  const failOverAllowance = (replay: Replay, durationMs = 0) => {
+    const { elapsedMs, limitMs } = allowances.get(replay.file)!;
+    if (elapsedMs <= limitMs) return false;
+    fail(
+      replay,
+      `over allowance (${(elapsedMs / 1000).toFixed(2)}s of ${(limitMs / 1000).toFixed(2)}s)`,
+      durationMs,
+    );
+    return true;
+  };
   const replay = async (job: Job) => {
+    const pending = job.replays.filter((replay) => !failOverAllowance(replay));
+    if (!pending.length) return;
+    const replayFiles = new Set(pending.map((replay) => replay.file));
+    const files = options.overlap ? job.files : job.files.filter((file) => replayFiles.has(file));
     let absolute: string;
     const started = Date.now();
     let original: Buffer;
@@ -294,17 +324,17 @@ export async function replayWitnesses(
       absolute = NodeFS.realpathSync(NodePath.join(root, job.owner));
       original = NodeFS.readFileSync(absolute);
     } catch {
-      for (const replay of job.replays) fail(replay, `names a missing owner ${job.owner}`);
+      for (const replay of pending) fail(replay, `names a missing owner ${job.owner}`);
       return;
     }
     const source = original.toString("utf8");
     const at = job.old ? source.indexOf(job.old) : -1;
     if (at < 0 || source.indexOf(job.old, at + 1) >= 0) {
-      for (const replay of job.replays)
+      for (const replay of pending)
         fail(replay, `old text does not occur exactly once in ${job.owner}`);
       return;
     }
-    let mutated: Map<string, VitestReport | undefined>;
+    let mutated: Map<string, FileRun>;
     mutatedOwners.set(absolute, original);
     try {
       replaceOwner(absolute, (temporary) =>
@@ -315,21 +345,28 @@ export async function replayWitnesses(
       );
       options.changed(absolute);
       if (options.overlap)
-        for (const replay of job.replays)
+        for (const replay of pending)
           options.print({
             progress: "replaying",
             file: replay.file,
             line: replay.line,
             witness: replay.witness,
           });
-      mutated = await runFiles(job.files, options);
+      mutated = await runFiles(files, options);
     } finally {
       restoreOwner(absolute, original);
       options.changed(absolute);
     }
     const durationMs = Date.now() - started;
-    for (const replay of job.replays) {
-      const verdict = judge(replay, baseline.get(replay.file), mutated.get(replay.file));
+    for (const file of replayFiles)
+      allowances.get(file)!.elapsedMs += mutated.get(file)!.durationMs;
+    for (const replay of pending) {
+      if (failOverAllowance(replay, durationMs)) continue;
+      const verdict = judge(
+        replay,
+        baseline.get(replay.file)?.report,
+        mutated.get(replay.file)?.report,
+      );
       if (verdict.witnessed)
         options.print({
           file: replay.file,
@@ -343,8 +380,8 @@ export async function replayWitnesses(
     }
     if (!options.overlap) return;
     for (const file of job.files) {
-      const before = baseline.get(file);
-      const after = mutated.get(file);
+      const before = baseline.get(file)?.report;
+      const after = mutated.get(file)?.report;
       for (const result of after ? (fileResult(after, file)?.assertionResults ?? []) : []) {
         if (result.status !== "failed") continue;
         if (job.replays.some((replay) => replay.file === file && ofCase([result], replay).length))
