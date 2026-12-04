@@ -40,7 +40,7 @@ import {
   releaseLostWork,
   workLives,
 } from "./decide.lostWork.ts";
-import { chapterTask, takenTaskOfRun, tellTaskStarted } from "./decide.taskChange.ts";
+import { chapterTask, tellTaskStarted } from "./decide.taskChange.ts";
 import { armIdle, endTurnDue, cancelIdle, closeSession, misfit } from "./decide.sessions.ts";
 import { answerCarried, reopenCarried, askAgainByMessage } from "./decide.carried.ts";
 
@@ -209,13 +209,11 @@ const filesOf = (run: RunRecord) => (run.personBody?.attachments ?? []).filter(i
  * starts work: the send waits. Each ask is a new effect (`n`): an id already asked is dropped.
  */
 const askAdmission = (b: StepBuilder, run: RunRecord): void => {
-  const followUpTask = run.taskId === null ? chapterTask(b.state, run) : null;
   b.effect("run.prepare", run.id, run.prepareAsks + 1, run.id, {
     runId: run.id,
     instanceId: b.state.agent?.instanceId ?? null,
     principal: run.principal,
     trigger: run.trigger,
-    ...(followUpTask === null ? {} : { followUpTask }),
     ...(told.hearsWhere(run)
       ? { where: { leases: b.state.leases.map(({ lease }) => lease.alias) } }
       : {}),
@@ -243,7 +241,6 @@ const selectionOf = (state: ConversationState) =>
  * only on the instance its settled admission was asked for; for any other it is asked again.
  */
 export const dispatch = (b: StepBuilder, run: RunRecord, justOpened = false): void => {
-  const takenTask = takenTaskOfRun(b.state, run);
   if (isAutoCompaction(run)) {
     const session = b.state.session;
     const joined = run.joins === null ? undefined : b.state.runs[run.joins];
@@ -252,7 +249,7 @@ export const dispatch = (b: StepBuilder, run: RunRecord, justOpened = false): vo
       session === null ||
       b.state.closing !== null ||
       session.id !== joined?.sessionId ||
-      misfit(b.state, session, takenTask) !== null
+      misfit(b.state, session) !== null
     ) {
       endRun(b, run, { kind: "stopped", by: ENGINE }, "inferred-from-effect");
       return admitNext(b);
@@ -275,16 +272,13 @@ export const dispatch = (b: StepBuilder, run: RunRecord, justOpened = false): vo
   const held = b.state.sessionTask ?? null;
   if (task !== null && held !== null && held !== task) rotate(b, "task", true, null);
   const session = b.state.session;
-  const lacks = session === null || justOpened ? null : misfit(b.state, session, takenTask);
+  const lacks = session === null || justOpened ? null : misfit(b.state, session);
   if (lacks === "settings" && workLives(b.state)) return;
   if (lacks !== null) return closeSession(b, lacks);
   if (session !== null) {
     const selection = selectionOf(b.state);
-    const text = withBrief(
-      b,
-      run,
-      told.whereWith(told.refusedWith(withLostWorkNote(b, run), run), run),
-    );
+    const refused = told.refusedWith(withLostWorkNote(b, run), run);
+    const text = withBrief(b, run, told.whereWith(refused, run, chapterTask(b.state, run)));
     const effect = b.effect("provider.send", run.id, run.sendAttempts + 1, run.id, {
       runId: run.id,
       sessionId: session.id,
@@ -306,7 +300,6 @@ export const dispatch = (b: StepBuilder, run: RunRecord, justOpened = false): vo
     model: b.state.model,
     options: b.state.agent?.options ?? null,
     ...(b.state.runtimeMode === null ? {} : { runtimeMode: b.state.runtimeMode }),
-    ...(takenTask === null ? {} : { takenTask }),
     // A fresh rotation resumes nothing: its session starts on a thread of its own.
     resume: rotation?.fresh === true ? null : b.state.lastNativeRef,
     rotateFrom: b.state.rotatingFrom,

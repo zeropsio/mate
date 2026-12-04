@@ -4,7 +4,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { Options as ClaudeQueryOptions } from "@anthropic-ai/claude-agent-sdk";
 import { assert, expect, it } from "@effect/vitest";
-import { ClaudeSettings, CodexSettings, OpenCodeSettings, ThreadId } from "@t3tools/contracts";
+import { ClaudeSettings, CodexSettings, ThreadId } from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -33,12 +33,8 @@ import {
   withZeropsMcpServerOff,
 } from "../opencodeRuntime.ts";
 import * as OpenCodeServerOwner from "../OpenCodeServerOwner.ts";
-import {
-  mergeProviderInstanceEnvironment,
-  withSessionEnvironment,
-} from "../ProviderInstanceEnvironment.ts";
+import { mergeProviderInstanceEnvironment } from "../ProviderInstanceEnvironment.ts";
 import { makeClaudeAdapter } from "../Layers/ClaudeAdapter.ts";
-import { makeOpenCodeAdapter } from "../Layers/OpenCodeAdapter.ts";
 import { buildRuntimeInstructions } from "../RuntimeInstructions.ts";
 
 const decodeCodexSettings = Schema.decodeSync(CodexSettings);
@@ -71,60 +67,6 @@ it.effect(
       expect(yield* makeClaudeContinuationGroupKey({ homePath: "~/.claude" })).toBe(key);
       expect(yield* makeClaudeContinuationGroupKey({ homePath: resolved })).toBe(key);
     }).pipe(Effect.provide(NodeServices.layer)),
-);
-
-// witness: apps/server/src/provider/ProviderInstanceEnvironment.ts | return overrides === undefined ? base : { ...(base ?? process.env), ...overrides }; → return overrides === undefined ? base : { ...overrides, ...(base ?? process.env) };
-it("PL13: A local provider's launch overrides apply only to that session and preserve the instance's other environment values.", () => {
-  const instance = { PATH: "/bin", EXAMPLE: "instance" };
-  for (const [overrides, expected] of [
-    [undefined, { PATH: "/bin", EXAMPLE: "instance" }],
-    [{ EXAMPLE: "first" }, { PATH: "/bin", EXAMPLE: "first" }],
-    [{ EXAMPLE: "next" }, { PATH: "/bin", EXAMPLE: "next" }],
-  ] as const) {
-    expect(withSessionEnvironment(instance, overrides)).toEqual(expected);
-  }
-  expect(instance).toEqual({ PATH: "/bin", EXAMPLE: "instance" });
-});
-
-// witness: apps/server/src/provider/Layers/OpenCodeAdapter.ts | if (serverUrl.trim() !== "" && input.launchEnvironment !== undefined) { → if (serverUrl.trim() === "" && input.launchEnvironment !== undefined) {
-it.effect(
-  "PL14: An external OpenCode server refuses a session that requires local launch overrides.",
-  () =>
-    Effect.gen(function* () {
-      const settings = yield* Schema.decodeEffect(OpenCodeSettings)({
-        serverUrl: "https://agent.example.invalid",
-      });
-      const adapter = yield* makeOpenCodeAdapter(settings);
-      const result = yield* Effect.result(
-        adapter.startSession({
-          threadId: ThreadId.make("taken-task"),
-          runtimeMode: "full-access",
-          launchEnvironment: { EXAMPLE: "session" },
-        }),
-      );
-      expect(result).toMatchObject({
-        _tag: "Failure",
-        failure: { _tag: "ProviderAdapterValidationError", operation: "startSession" },
-      });
-    }).pipe(
-      Effect.scoped,
-      Effect.provideService(OpenCodeRuntime, {
-        startOpenCodeServerProcess: unusedRuntimeMethod,
-        connectToOpenCodeServer: unusedRuntimeMethod,
-        runOpenCodeCommand: unusedRuntimeMethod,
-        createOpenCodeSdkClient: () => ({}) as never,
-        loadOpenCodeInventory: unusedRuntimeMethod,
-        loadOpenCodeSkills: unusedRuntimeMethod,
-        loadInventoryFromCli: unusedRuntimeMethod,
-        loadSkillsFromCli: unusedRuntimeMethod,
-      }),
-      Effect.provide(
-        Layer.mergeAll(
-          ServerConfig.layerTest(NodeOS.tmpdir(), NodeOS.tmpdir()),
-          ServerSettingsService.layerTest(),
-        ).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
-      ),
-    ),
 );
 
 // witness: apps/server/src/provider/Drivers/ClaudeHome.ts | CLAUDE_CONFIG_DIR: resolvedHomePath, → HOME: resolvedHomePath,

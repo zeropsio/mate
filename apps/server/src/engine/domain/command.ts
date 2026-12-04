@@ -181,20 +181,6 @@ export type ProviderSignal =
       readonly how: "connected" | "withdrawn";
     }
   | {
-      /**
-       * zcp answered a change open in HQ to the agent's `open-change`, on the turn whose call opened
-       * it: its application, repository and number, the HQ its address is at, and its branch where
-       * zcp named one.
-       */
-      readonly kind: "change-opened";
-      readonly turn: TurnHandle;
-      readonly hq: string;
-      readonly appId: string;
-      readonly repo: string;
-      readonly number: number;
-      readonly branch?: string;
-    }
-  | {
       readonly kind: "turn-ended";
       readonly turn: TurnHandle;
       readonly outcome: TurnOutcome;

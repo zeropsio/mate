@@ -1,22 +1,14 @@
 /**
- * What HQ is told of a task a person took into a conversation: when its brief reached the agent
- * and, for an older zcp that gives no opening receipt for the task, which change it opened.
- * A taken brief starts its own run.
+ * A task a person takes into a conversation starts its own run. HQ is told when the brief reaches
+ * the agent. While the task's chapter lasts, the agent is told its id, which it names on the Draft
+ * that does the task's work: only the agent knows which work that is.
  *
  * @module engine/domain/decide.taskChange
  */
-import { isMateTaskConversation, type TurnHandle } from "@t3tools/contracts";
-import { leaseMayBeOf } from "@t3tools/shared/hqChanges";
+import { isMateTaskConversation } from "@t3tools/contracts";
 
-import { runOfTurn, type ConversationState, type RunRecord } from "./state.ts";
+import type { ConversationState, RunRecord } from "./state.ts";
 import type { StepBuilder } from "./decide.step.ts";
-
-/** What a `task.change` effect asks HQ: this Mate's change `repo#number` linked to `taskId`. */
-export interface TaskChangePayload {
-  readonly taskId: string;
-  readonly repo: string;
-  readonly number: number;
-}
 
 /** What a `task.started` effect tells HQ: `taskId`'s brief reached the agent in `conversationId`. */
 export interface TaskStartedPayload {
@@ -37,12 +29,6 @@ export const takenBrief = (
     ? undefined
     : body.taskId;
 
-/** The task to give the provider for a run or a continuation of its work. */
-export const takenTaskOfRun = (state: ConversationState, run: RunRecord): string | null =>
-  isMateTaskConversation(state.conversationId)
-    ? null
-    : (run.taskId ?? run.preparedTakenTask ?? null);
-
 /**
  * A run carrying a taken task's brief started: the brief reached the agent, and HQ is told the
  * task's start in this conversation. Told once per run; HQ keeps the first start of a task.
@@ -57,58 +43,34 @@ export const tellTaskStarted = (b: StepBuilder, run: RunRecord): void => {
   } satisfies TaskStartedPayload);
 };
 
-/**
- * The task of the run's chapter: its taken brief, else that of the latest run before
- * it whose brief reached the agent — a person's follow-up goes on with the task taken last, as the
- * conversation draws it under that task's heading. None before the conversation's first Take, or
- * once that run has left the state.
- */
-export const chapterTask = (state: ConversationState, run: RunRecord): string | null => {
-  if (isMateTaskConversation(state.conversationId)) return null;
-  if (run.taskId !== null) return run.taskId;
-  let latest: RunRecord | undefined;
-  for (const other of Object.values(state.runs)) {
-    if (other.taskId === null || other.turn === null || other.ordinal >= run.ordinal) continue;
-    if (latest === undefined || other.ordinal > latest.ordinal) latest = other;
-  }
-  return latest?.taskId ?? null;
-};
+/** The Board task whose chapter a run's turn stands in, and its title where a brief of it says. */
+interface ChapterTask {
+  readonly id: string;
+  readonly title: string | null;
+}
 
 /**
- * A change an older zcp opened that no lease bound with a task covers — work on a dev pair,
- * another repository's lease of its branch, or a lease no taken task's run acquired — linked to
- * the task of the chapter whose turn opened it. A lease bound with a task leaves the link to zcp: its
- * open carries that task, and a tell answered after the open links the change already open. zcp
- * answers the change open on a branch to every open of it, and each answer asks the link again:
- * HQ takes a link it already holds as done, and refuses a change another task holds.
+ * The task of the run's chapter: its taken brief, else that of the latest run before it whose
+ * brief reached the agent — a person's follow-up goes on with the task taken last, as the
+ * conversation draws it under that task's heading, until another task's brief reaches the agent.
+ * None before the conversation's first Take, in the Mate's tasks conversation, or once that run
+ * has left the state.
  */
-export const askTaskChangeLink = (
-  b: StepBuilder,
-  change: {
-    readonly turn: TurnHandle;
-    readonly hq: string;
-    readonly appId: string;
-    readonly repo: string;
-    readonly number: number;
-    readonly branch?: string;
-  },
-): void => {
-  if (isMateTaskConversation(b.state.conversationId)) return;
-  const tasked =
-    change.branch !== undefined &&
-    b.state.leases.some(
-      ({ lease, taskId }) =>
-        taskId !== null && lease.branch === change.branch && leaseMayBeOf(lease.repo, change),
-    );
-  if (tasked) return;
-  const run = runOfTurn(b.state, change.turn);
-  if (run === undefined) return;
-  const taskId =
-    run.preparedTakenTask === undefined ? chapterTask(b.state, run) : run.preparedTakenTask;
-  if (taskId === null) return;
-  b.effect("task.change", `${b.state.conversationId}/task-change`, b.state.headSeq, null, {
-    taskId,
-    repo: change.repo,
-    number: change.number,
-  } satisfies TaskChangePayload);
+export const chapterTask = (state: ConversationState, run: RunRecord): ChapterTask | null => {
+  if (isMateTaskConversation(state.conversationId)) return null;
+  let latest: RunRecord | undefined = run.taskId === null ? undefined : run;
+  if (latest === undefined) {
+    for (const other of Object.values(state.runs)) {
+      if (other.taskId === null || other.turn === null || other.ordinal >= run.ordinal) continue;
+      if (latest === undefined || other.ordinal > latest.ordinal) latest = other;
+    }
+  }
+  const id = latest?.taskId ?? null;
+  if (id === null) return null;
+  // A continuation carries its task without the brief: a run of the same task still held names it.
+  const brief = Object.values(state.runs).find(
+    (other) => other.taskId === id && other.personBody?.task !== undefined,
+  );
+  const title = brief?.personBody?.task;
+  return { id, title: title !== undefined && "title" in title ? title.title : null };
 };

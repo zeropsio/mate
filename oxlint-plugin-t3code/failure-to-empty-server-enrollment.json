@@ -364,15 +364,6 @@
     "kind": "CallExpression",
     "fingerprint": "Effect.orElseSucceed(() => null)",
     "owner": "maintainers",
-    "reason": "A failed HQ task lookup produces no evidence that the person took the task.",
-    "expires": "never",
-    "class": "review"
-  },
-  {
-    "path": "apps/server/src/zerops/ZeropsTakenTasks.ts",
-    "kind": "CallExpression",
-    "fingerprint": "Effect.orElseSucceed(() => null)",
-    "owner": "maintainers",
     "reason": "A failed JSON read on a refusal preserves the HTTP refusal but loses its explanation.",
     "expires": "never",
     "class": "review"

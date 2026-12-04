@@ -99,16 +99,13 @@ export const closeSession = (b: StepBuilder, reason: SessionCloseReason): void =
  * what the engine asked for when it opened it — the model, the instance and the driver, never the
  * driver's own spelling of the model — and by the conversation's settings: its runtime mode, and
  * every model option it does not take per turn (a session opened before the engine said fits any).
- * A run also needs the session launched for its own taken task, or for ordinary work.
  */
 export const misfit = (
   state: ConversationState,
   session: SessionRecord,
-  takenTask?: string | null,
 ): "closed" | "model" | "settings" | null => {
   // Read loosely: a record from before the rotation was kept carries none.
   if (state.rotation != null) return "closed";
-  if (takenTask !== undefined && takenTask !== (session.takenTask ?? null)) return "settings";
   const agent = state.agent;
   if (session.requestedModel !== state.model) return "model";
   if (

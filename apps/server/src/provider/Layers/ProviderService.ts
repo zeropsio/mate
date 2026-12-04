@@ -779,9 +779,6 @@ const makeProviderService = Effect.fn("makeProviderService")(function* () {
           ...parsed,
           threadId,
           provider: resolvedProvider,
-          ...(rawInput.launchEnvironment === undefined
-            ? {}
-            : { launchEnvironment: rawInput.launchEnvironment }),
         };
         if (!instanceInfo.enabled) {
           return yield* toValidationError(
@@ -901,10 +898,7 @@ const makeProviderService = Effect.fn("makeProviderService")(function* () {
   );
 
   const sendLanes = makeSendLanes();
-  const sendTurn: ProviderServiceMethod<"sendTurn"> = Effect.fn("sendTurn")(function* (
-    rawInput,
-    allowRecovery = true,
-  ) {
+  const sendTurn: ProviderServiceMethod<"sendTurn"> = Effect.fn("sendTurn")(function* (rawInput) {
     const parsed = yield* decodeInputOrValidationError({
       operation: "ProviderService.sendTurn",
       schema: ProviderSendTurnInput,
@@ -980,7 +974,7 @@ const makeProviderService = Effect.fn("makeProviderService")(function* () {
         const routed = yield* resolveRoutableSession({
           threadId: parsed.threadId,
           operation: "ProviderService.sendTurn",
-          allowRecovery,
+          allowRecovery: true,
         });
         metricProvider = routed.adapter.provider;
         metricModel = parsed.modelSelection?.model;

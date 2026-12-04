@@ -103,7 +103,6 @@ export const opened = (
     steerAttachments?: boolean;
     selfTurns?: boolean;
     stopClosesSession?: boolean;
-    takenTask?: string;
     n?: number;
   } = {},
 ) =>
@@ -117,7 +116,6 @@ export const opened = (
         driver: "claude",
         model: null,
         nativeRef: "native-1",
-        ...(options.takenTask === undefined ? {} : { takenTask: options.takenTask }),
         capabilities: {
           steer: options.steer ?? false,
           ...(options.steerAttachments === undefined

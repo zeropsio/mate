@@ -583,7 +583,6 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
           model: event.model,
           options: event.options ?? null,
           runtimeMode: event.runtimeMode ?? null,
-          ...(event.takenTask === undefined ? {} : { takenTask: event.takenTask }),
           nativeRef: event.nativeRef,
           capabilities: event.capabilities,
           closeAttempts: 0,
@@ -715,7 +714,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
                 event.outcome.kind === "ok"
                   ? (event.outcome.value as RunPreparedValue | undefined)
                   : undefined;
-              const { where: _previous, preparedTakenTask: _previousTask, ...rest } = run;
+              const { where: _previous, ...rest } = run;
               // Taken words are gone from their store: a run asked again keeps the earlier ones.
               const refused = [...(run.refused ?? []), ...(answer?.refused ?? [])];
               return {
@@ -723,7 +722,6 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
                 prepare: "done",
                 ...(answer?.where === undefined ? {} : { where: answer.where }),
                 ...(refused.length === 0 ? {} : { refused }),
-                ...(answer?.takenTask === undefined ? {} : { preparedTakenTask: answer.takenTask }),
               };
             })
           : state;

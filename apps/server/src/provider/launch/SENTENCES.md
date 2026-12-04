@@ -12,5 +12,3 @@ next: PL15
 - PL10 — OpenCode's status, title and skills server starts with zcp's MCP server turned off, over whatever config content its environment already gives
 - PL11 — A provider's runtime instructions ask it to put independent reads and searches in one call or in parallel calls
 - PL12 — Claude starts with zcp's MCP tools loaded up front and keeps a crewmate's own tools alongside them
-- PL13 — A local provider's launch overrides apply only to that session and preserve the instance's other environment values.
-- PL14 — An external OpenCode server refuses a session that requires local launch overrides.

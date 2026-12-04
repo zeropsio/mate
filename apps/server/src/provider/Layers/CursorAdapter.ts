@@ -45,7 +45,6 @@ import { resolveAttachmentPath } from "../../attachmentStore.ts";
 import { ServerConfig } from "../../config.ts";
 import { makePersonaReader } from "../../personaInstructions.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
-import { withSessionEnvironment } from "../ProviderInstanceEnvironment.ts";
 import { buildRuntimeInstructions } from "../RuntimeInstructions.ts";
 import {
   ProviderAdapterProcessError,
@@ -553,11 +552,10 @@ export function makeCursorAdapter(
           const effectiveCursorSettings = options?.resolveSettings
             ? yield* options.resolveSettings
             : cursorSettings;
-          const environment = withSessionEnvironment(options?.environment, input.launchEnvironment);
 
           const acp = yield* makeCursorAcpRuntime({
             cursorSettings: effectiveCursorSettings,
-            ...(environment === undefined ? {} : { environment }),
+            ...(options?.environment ? { environment: options.environment } : {}),
             childProcessSpawner,
             cwd,
             runtimeMode,

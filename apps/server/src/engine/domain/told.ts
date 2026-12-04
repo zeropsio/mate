@@ -28,13 +28,32 @@ export const hearsWhere = (run: {
   readonly text: string;
 }): boolean => !run.maintenance && !isSlashCommand(run.text);
 
-/** The run's own read precedes its message without changing the person's record. */
+/**
+ * The Board task whose chapter a turn stands in, by its id: the agent names it on the Draft that
+ * does the task's work and on no other, since only the agent knows which work is the task's.
+ */
+export const chapterTaskLine = (task: {
+  readonly id: string;
+  readonly title: string | null;
+}): string =>
+  `You are working on Board task ${task.title === null ? "" : `"${task.title}" `}(id ${task.id}). ` +
+  `When a Draft you open does this task's work, pass task=${task.id} to open-change; for any other work, leave it out.`;
+
+/**
+ * The run's own read, and the task of its chapter, precede its message without changing the
+ * person's record.
+ */
 export const whereWith = (
   told: string,
   run: { readonly maintenance: boolean; readonly text: string; readonly where?: string },
+  task: { readonly id: string; readonly title: string | null } | null,
 ): string => {
-  if (run.where === undefined || !hearsWhere(run)) return told;
-  const block = `<zerops-where>\n${run.where}\n</zerops-where>`;
+  if (!hearsWhere(run)) return told;
+  const lines = [run.where, task === null ? undefined : chapterTaskLine(task)].filter(
+    (line) => line !== undefined,
+  );
+  if (lines.length === 0) return told;
+  const block = `<zerops-where>\n${lines.join("\n")}\n</zerops-where>`;
   return told.trim().length === 0 ? block : `${block}\n\n${told}`;
 };
 

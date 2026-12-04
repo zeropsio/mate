@@ -22,7 +22,7 @@ import { ThreadToolPolicyRegistry } from "../../spi/threadToolPolicy.ts";
 
 import { OWNER_RETRY } from "../outbox/EffectOutbox.ts";
 import type { EffectHandler } from "../outbox/EffectWorker.ts";
-import { TakenTasks, WorkWhere as WorkWherePort } from "../ports.ts";
+import { WorkWhere as WorkWherePort } from "../ports.ts";
 import { conversationOfThread } from "../pump/TurnPump.ts";
 import { makeAdmit } from "./admission.ts";
 import { failed, ok } from "./shared.ts";
@@ -33,13 +33,11 @@ interface Payload {
   readonly principal: Principal;
   readonly trigger: RunTrigger;
   readonly where?: { readonly leases?: ReadonlyArray<string> };
-  readonly followUpTask?: string;
 }
 
 export const makeRunPrepare = Effect.gen(function* () {
   const admit = yield* makeAdmit;
   const port = yield* Effect.serviceOption(WorkWherePort);
-  const tasks = yield* Effect.serviceOption(TakenTasks);
   const policies = yield* Effect.serviceOption(ThreadToolPolicyRegistry);
   return {
     kind: "run.prepare",
@@ -70,12 +68,6 @@ export const makeRunPrepare = Effect.gen(function* () {
               ...(refused.admission === undefined ? {} : { admission: refused.admission }),
               ...(refused.undetermined === true || refused.forNow === true ? { forNow: true } : {}),
             });
-          const task = payload.followUpTask;
-          const taken =
-            task !== undefined && Option.isSome(tasks)
-              ? yield* tasks.value.isTakenHere(task)
-              : null;
-          const takenTask = taken === null ? undefined : taken ? task : null;
           const where = read === null ? null : yield* Fiber.join(read);
           const unheard =
             payload.where !== undefined && Option.isSome(policies)
@@ -83,11 +75,10 @@ export const makeRunPrepare = Effect.gen(function* () {
                   (thread) => conversationOfThread(thread) === row.conversationId,
                 )
               : [];
-          if (where === null && takenTask === undefined && unheard.length === 0) return ok();
+          if (where === null && unheard.length === 0) return ok();
           return ok({
             ...(where === null ? {} : { where }),
             ...(unheard.length === 0 ? {} : { refused: unheard }),
-            ...(takenTask === undefined ? {} : { takenTask }),
           });
         }),
       ),

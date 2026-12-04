@@ -2821,9 +2821,7 @@ it.effect(
             Effect.provideService(
               TakenTasks,
               TakenTasks.of({
-                isTakenHere: () => Effect.die("not read"),
                 started: () => Effect.die("not told"),
-                link: () => Effect.die("not told"),
                 picture: () => Effect.die("not read"),
                 progress: (word) =>
                   Effect.sync(() => {

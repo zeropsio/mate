@@ -1,15 +1,12 @@
 /**
  * What the Mate reads and tells HQ about tasks under its project key.
- * `GET {hqOrigin}/api/mate/tasks` confirms the task of a follow-up is still taken here.
  * `GET {hqOrigin}/api/mate/tasks/attachments/:id` reads a picture a task's brief names, one of the
  * Mate's own application (`404` for any other, or none); HQ's answer comes within `TELL_WAIT`.
  * `POST {hqOrigin}/api/mate/tasks/:taskId/started {conversationId}`, its brief reached the agent;
- * `POST {hqOrigin}/api/mate/tasks/:taskId/change {repo, number}`, a change of this Mate linked to it;
  * `POST {hqOrigin}/api/mate/tasks/:taskId/progress {seq, state, done, total}`, the progress of the
  * crew run for it.
- * HQ answers `204` once kept (a start or a link it holds already included) and refuses a task not
- * taken on this Mate, or a change not this Mate's own or not open; an HQ from before a route answers
- * it `404`, a refusal like any other.
+ * HQ answers `204` once kept (a start it holds already included) and refuses a task not taken on
+ * this Mate; an HQ from before a route answers it `404`, a refusal like any other.
  *
  * @module ZeropsTakenTasks
  */
@@ -19,11 +16,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import type {
-  HqTaskChangeRequest,
-  HqTaskProgressRequest,
-  HqTaskStartedRequest,
-} from "@t3tools/shared/hqIntake";
+import type { HqTaskProgressRequest, HqTaskStartedRequest } from "@t3tools/shared/hqIntake";
 
 import * as ServerConfig from "../config.ts";
 import { PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@t3tools/contracts";
@@ -37,56 +30,14 @@ import { ZeropsMateKey } from "./ZeropsMateKey.ts";
 const TELL_WAIT = Duration.seconds(15);
 
 const decodeRefusal = Schema.decodeUnknownOption(Schema.Struct({ code: Schema.String }));
-const decodeOpenTasks = Schema.decodeUnknownOption(
-  Schema.Struct({
-    tasks: Schema.Array(
-      Schema.Struct({
-        id: Schema.String,
-        state: Schema.String,
-        taker: Schema.optionalKey(
-          Schema.NullOr(Schema.Struct({ kind: Schema.String, mateProjectId: Schema.String })),
-        ),
-      }),
-    ),
-  }),
-);
 
 /** HQ told of the Mate's taken tasks by its own key, as the engine's `TakenTasks` port takes it. */
 export const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
   const mateKey = yield* ZeropsMateKey;
   const httpClient = yield* HttpClient.HttpClient;
-  const isTakenHere = (taskId: string) =>
-    Effect.gen(function* () {
-      const environment = config.zerops;
-      if (environment === undefined) return null;
-      const key = yield* mateKey.read;
-      if (key === undefined) return null;
-      const response = yield* httpClient.execute(
-        HttpClientRequest.get(`${environment.hqOrigin}/api/mate/tasks`).pipe(
-          HttpClientRequest.setHeaders({
-            authorization: `Project ${key}`,
-            accept: "application/json",
-          }),
-        ),
-      );
-      if (response.status !== 200) return null;
-      const answer = decodeOpenTasks(yield* response.json);
-      if (Option.isNone(answer)) return null;
-      return answer.value.tasks.some(
-        ({ id, state, taker }) =>
-          id === taskId &&
-          state === "taken" &&
-          taker?.kind === "person" &&
-          taker.mateProjectId === environment.projectId,
-      );
-    }).pipe(
-      Effect.orElseSucceed(() => null),
-      Effect.timeoutOrElse({ duration: TELL_WAIT, orElse: () => Effect.succeed(null) }),
-    );
-
   /** `POST` of `body` to the task's `verb` on the Mate door, as HQ answered it. */
-  const tell = (taskId: string, verb: "started" | "change" | "progress", body: object) =>
+  const tell = (taskId: string, verb: "started" | "progress", body: object) =>
     Effect.gen(function* () {
       const environment = config.zerops;
       if (environment === undefined)
@@ -163,7 +114,6 @@ export const make = Effect.gen(function* () {
       }),
     );
   return {
-    isTakenHere,
     picture,
     started: (input: {
       readonly taskId: string;
@@ -172,15 +122,6 @@ export const make = Effect.gen(function* () {
       tell(input.taskId, "started", {
         conversationId: input.conversationId,
       } satisfies HqTaskStartedRequest),
-    link: (input: {
-      readonly taskId: string;
-      readonly repo: string;
-      readonly number: number;
-    }): Effect.Effect<TakenTaskAnswer> =>
-      tell(input.taskId, "change", {
-        repo: input.repo,
-        number: input.number,
-      } satisfies HqTaskChangeRequest),
     progress: ({ taskId, ...word }: { readonly taskId: string } & HqTaskProgressRequest) =>
       tell(taskId, "progress", word satisfies HqTaskProgressRequest),
   };

@@ -520,7 +520,7 @@ it("ED40: A run's end says why it broke off: a prompt that outgrew the context r
   expect(finished.events.find((e) => e._tag === "RunEnded")).not.toHaveProperty("detail");
 });
 
-// witness: apps/server/src/engine/domain/decide.runs.ts | told.whereWith(told.refusedWith(withLostWorkNote(b, run), run), run), → told.whereWith(withLostWorkNote(b, run), run),
+// witness: apps/server/src/engine/domain/decide.runs.ts | const refused = told.refusedWith(withLostWorkNote(b, run), run); → const refused = withLostWorkNote(b, run);
 it("ED185: The gate's words on a call its driver refused without them reach the agent once, in front of the next run's whole message, messages folded into it included, on each send of that run and on no later run's; breaks: an agent whose calls are refused wordlessly retries them blind, or hears an old refusal again with every message", () => {
   const block =
     "<zerops-refused>\nCalls of yours refused since your last message, and why:\n- Bash: no\n</zerops-refused>\n\ngo";
@@ -561,7 +561,7 @@ it("ED185: The gate's words on a call its driver refused without them reach the 
   ]);
 });
 
-// witness: apps/server/src/engine/domain/decide.runs.ts | told.whereWith(told.refusedWith(withLostWorkNote(b, run), run), run), → told.refusedWith(withLostWorkNote(b, run), run),
+// witness: apps/server/src/engine/domain/decide.runs.ts | told.whereWith(refused, run, chapterTask(b.state, run)) → refused
 it("ED141: A run's send carries the where text its admission read, on each send of that run and on no other run's, and a run whose read said nothing sends its message as it is; breaks: after a compaction or an idle close the agent asks zcp where it is before it can act, or the next message repeats a stale block", () => {
   const block = "<zerops-where>\nW\n</zerops-where>\n\ngo";
   expect(play([send("go")]).effects).toMatchObject([

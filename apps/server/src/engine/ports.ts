@@ -248,10 +248,8 @@ export class RunVersionArchiveStop extends Context.Service<
 >()("t3/engine/ports/RunVersionArchiveStop") {}
 
 /**
- * How HQ answered what the Mate told it of a taken task by its own key (`POST
- * /api/mate/tasks/:taskId/started` or `/change`): `kept`; `refused` with its status and code (a
- * task not taken on this Mate, a change not its own or not open, a route an older HQ does not
- * have); `unreachable`, no answer HQ gave, so it is told again.
+ * HQ's answer to `POST /api/mate/tasks/:taskId/started`. A refusal has a status and code.
+ * An unreachable HQ can be told the same start again.
  */
 export type TakenTaskAnswer =
   | { readonly outcome: "kept" }
@@ -260,24 +258,17 @@ export type TakenTaskAnswer =
 
 /**
  * What HQ is told of a task a person took on this Mate: its start, once its brief reached the
- * agent in a conversation, so the Board reads it at work rather than next; a change its
- * conversation opened, linked to it, so it ends when that change merges; and the progress of the
- * crew run for it (`progress`), its state and pieces done of all. And what the Mate reads of
- * a task: a picture its brief names (`picture`, HQ's id of it). Absent outside Zerops: no HQ,
+ * agent in a conversation, so the Board reads it at work rather than next; and the progress of the
+ * crew run for it (`progress`), its state and pieces done of all. And what the Mate reads of a
+ * task: a picture its brief names (`picture`, HQ's id of it). Absent outside Zerops: no HQ,
  * nothing told or read.
  */
 export class TakenTasks extends Context.Service<
   TakenTasks,
   {
-    readonly isTakenHere: (taskId: string) => Effect.Effect<boolean | null>;
     readonly started: (input: {
       readonly taskId: string;
       readonly conversationId: string;
-    }) => Effect.Effect<TakenTaskAnswer>;
-    readonly link: (input: {
-      readonly taskId: string;
-      readonly repo: string;
-      readonly number: number;
     }) => Effect.Effect<TakenTaskAnswer>;
     readonly progress: (input: {
       readonly taskId: string;

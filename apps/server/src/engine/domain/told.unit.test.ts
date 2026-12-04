@@ -13,5 +13,5 @@ it("ED140: Where the work stands goes in front of a run's message between its ow
     [{ text: "go", maintenance: false }, "go", "go"],
     [{ text: update, maintenance: false, where: "W" }, update, `${block}\n\n${update}`],
   ] as const;
-  for (const [run, told, expected] of cases) expect(whereWith(told, run)).toBe(expected);
+  for (const [run, told, expected] of cases) expect(whereWith(told, run, null)).toBe(expected);
 });

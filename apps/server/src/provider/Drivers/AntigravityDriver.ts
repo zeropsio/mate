@@ -102,7 +102,6 @@ export const AntigravityDriver: ProviderDriver<AntigravitySettings, AntigravityD
         runtimeMode,
         geminiDirectory,
         temporaryDirectory,
-        launchEnvironment,
         ...input
       }: Omit<AntigravityAcpRuntimeInput, "spawn" | "childProcessSpawner"> & {
         readonly runtimeMode?: RuntimeMode;
@@ -110,7 +109,6 @@ export const AntigravityDriver: ProviderDriver<AntigravitySettings, AntigravityD
         readonly geminiDirectory?: string;
         /** agy's temporary folder; default: the server's. */
         readonly temporaryDirectory?: string;
-        readonly launchEnvironment?: Readonly<Record<string, string>>;
       }) {
         const runtime = yield* makeAntigravityAcpRuntime({
           ...input,
@@ -118,7 +116,7 @@ export const AntigravityDriver: ProviderDriver<AntigravitySettings, AntigravityD
           spawn: buildAntigravityAcpSpawnInput({
             binaryPath: settings.binaryPath,
             cwd: input.cwd,
-            environment: { ...processEnvironment, ...launchEnvironment },
+            environment: processEnvironment,
             runtimeMode,
             geminiDirectory,
             temporaryDirectory,

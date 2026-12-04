@@ -140,7 +140,6 @@ export interface AntigravityAdapterOptions {
     input: Omit<AntigravityAcpRuntimeInput, "spawn" | "childProcessSpawner"> & {
       readonly runtimeMode: RuntimeMode;
       readonly temporaryDirectory?: string;
-      readonly launchEnvironment?: Readonly<Record<string, string>>;
     },
   ) => Effect.Effect<Runtime, EffectAcpErrors.AcpError, Scope.Scope>;
   readonly onSessionStarted?: (
@@ -902,9 +901,6 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
           const runtime = yield* options.makeRuntime({
             cwd: ownFolder ?? cwd,
             ...(ownFolder === undefined ? {} : { temporaryDirectory: ownFolder }),
-            ...(input.launchEnvironment === undefined
-              ? {}
-              : { launchEnvironment: input.launchEnvironment }),
             runtimeMode,
             clientInfo: { name: "t3-code", version: "0.0.0" },
             clientFileSystem: true,

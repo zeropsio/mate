@@ -59,7 +59,6 @@ import {
   ATTACHED_PICTURE_UNREADABLE,
 } from "@t3tools/shared/threadStatus";
 import { buildRuntimeInstructions } from "../RuntimeInstructions.ts";
-import { withSessionEnvironment } from "../ProviderInstanceEnvironment.ts";
 import { profiledRuntimeMode } from "../../spi/threadToolPolicy.ts";
 import { makeOpenCodeTurnUsage, openCodeContextUsage } from "../../spi/responseUsage.ts";
 import {
@@ -2934,14 +2933,6 @@ export function makeOpenCodeAdapter(
       const binaryPath = openCodeSettings.binaryPath;
       const serverUrl = openCodeSettings.serverUrl;
       const serverPassword = openCodeSettings.serverPassword;
-      const environment = withSessionEnvironment(options?.environment, input.launchEnvironment);
-      if (serverUrl.trim() !== "" && input.launchEnvironment !== undefined) {
-        return yield* new ProviderAdapterValidationError({
-          provider: PROVIDER,
-          operation: "startSession",
-          issue: "Use a local OpenCode server for a run with a Board task.",
-        });
-      }
       const directory = input.cwd ?? serverConfig.cwd;
       const resumeSessionId = parseOpenCodeResume(input.resumeCursor)?.sessionId;
       const existing = sessions.get(input.threadId);
@@ -2982,7 +2973,7 @@ export function makeOpenCodeAdapter(
               directory,
               serverUrl,
               ...(serverPassword ? { serverPassword } : {}),
-              ...(environment === undefined ? {} : { environment }),
+              ...(options?.environment ? { environment: options.environment } : {}),
             });
             const client = openCodeRuntime.createOpenCodeSdkClient({
               baseUrl: server.url,

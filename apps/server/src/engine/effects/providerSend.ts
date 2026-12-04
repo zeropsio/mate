@@ -69,19 +69,15 @@ export const makeDeliver = Effect.gen(function* () {
     const trimmed = input.text.trim();
     yield* host.forkInSession(
       provider
-        .sendTurn(
-          {
-            threadId: host.thread,
-            ...(trimmed === "" ? {} : { input: input.text }),
-            ...(input.attachments.length === 0 ? {} : { attachments: input.attachments }),
-            ...(input.modelSelection === undefined ? {} : { modelSelection: input.modelSelection }),
-            ...(input.interactionMode === undefined
-              ? {}
-              : { interactionMode: input.interactionMode }),
-          },
-          // A recovered session would lack the launch context the engine supplied.
-          false,
-        )
+        .sendTurn({
+          threadId: host.thread,
+          ...(trimmed === "" ? {} : { input: input.text }),
+          ...(input.attachments.length === 0 ? {} : { attachments: input.attachments }),
+          ...(input.modelSelection === undefined ? {} : { modelSelection: input.modelSelection }),
+          ...(input.interactionMode === undefined
+            ? {}
+            : { interactionMode: input.interactionMode }),
+        })
         .pipe(
           Effect.matchCauseEffect({
             onSuccess: (result) =>

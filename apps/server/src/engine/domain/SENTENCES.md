@@ -1,4 +1,4 @@
-next: ED186
+next: ED187
 
 - ED1 — An origin ask is closed without the person's answer, and the agent hears nothing, once zcp says its repository's address already is an origin in HQ or the Mate withdraws it; another repository's ask of that address and an ask of another address stay open
 - ED2 — An origin asked again for the same repository supersedes the earlier ask, never another repository's
@@ -151,15 +151,6 @@ next: ED186
 - ED164 — A task acquiring another task's branch records a change refusal on its own run, naming that task by its title or as another task when none is held, never by its id, and queues no tell or binding, even when the group gained a lease or the run has since ended.
 - ED165 — A final zcp lease task refusal keeps its receipt and says why on the acquiring run without ending the run or asking another effect.
 - ED166 — An unreadable saved event holds the Mate's restart and reports the store's decode stage and error tag without exposing the notice data. Once corrected, the idle conversation permits the update. Breaks: a Mate stays postponed without a cause its operator can act on.
-- ED167 — A change the agent opened is read off zcp's `open-change` answer as the HQ, application and repository its address names and the number it answers, only where both agree, with the branch it names; any other answer or tool names no change
-- ED168 — Only the agent's `open-change` call links a change to a taken task: its `describe-change`, a call without its action, or any other action naming the same change in the same fields links nothing; breaks: describing or closing a change links it to the task again, or a closed change is linked as if opened
-- ED169 — A change no lease bound with a task covers — work on a dev pair, another repository's lease of its branch, or a lease no taken task's run acquired — is linked to the task of the run whose turn opened it: its taken brief, or that of the run the agent's own turn carries on, never a brief waiting behind that turn; a change on the branch of a lease bound with a task is left to zcp, whose open carries that task; breaks: a person's Take on their Mate, working on its dev pair, never ends when its change merges
-- ED170 — A change a person's follow-up opens is linked to the task taken last before it in its conversation, the chapter it stands in; one opened before the conversation's first Take, or while a Take waits behind the turn, is linked to none; breaks: a Take whose Draft opens after the person answers its Mate stays In progress after its change merges
-- ED171 — A provider session launches with the taken task of the run it opens for, including a continuation, and omits the task for ordinary work and the automated Mate's conversation.
-- ED172 — When the next admitted run works a different taken task or no longer works one, the provider session closes before another send. A run for the same task keeps its session.
-- ED173 — An opening answer that confirms its task needs no separate task link. An older opening answer can still name the change for the separate link.
-- ED174 — The Mate supplies the taken task UUID as `ZCP_TAKEN_TASK_ID` in the provider session's launch environment before sending its brief.
-- ED175 — A follow-up carries the task taken last before it only when HQ still holds that task on this Mate. A follow-up after the task ends can open a change as ordinary work.
 - ED176 — A message to a Mate whose crew is starting waits in its queue, drawn as waiting, and runs once the crew's start settled; breaks: the Mate's turn plans against a crew whose copies are not there yet
 - ED177 — The options a person chose for a question asked by message go to the agent as their words, each on its own line, and choosing none leaves it unanswered; breaks: a question that takes several answers, asked again after a restart, refuses every answer but typed words
 - ED178 — An old release receipt leaves a new holding under the same alias bound; breaks: another Draft loses its binding when the pool reuses its alias
@@ -170,3 +161,4 @@ next: ED186
 - ED183 — An effect an update holds back holds none of that update's idle proof, while a pending effect it does not hold still does; breaks: the crew's next turn, held for the update, holds the update itself, and a Mate whose crew works never updates
 - ED184 — The person's messages queued behind a running turn go, once it ends, as one run whose turn carries them all in order and reads each delivered, while a task's brief queued among them keeps a run of its own; breaks: the agent answers the first message without the ones after it
 - ED185 — The gate's words on a call its driver refused without them reach the agent once, in front of the next run's whole message, messages folded into it included, on each send of that run and on no later run's; breaks: an agent whose calls are refused wordlessly retries them blind, or hears an old refusal again with every message
+- ED186 — Each turn of a taken task's chapter tells the agent that task's id, from its brief's turn until another task's brief reaches the agent; a turn before the conversation's first Take, and every turn of the Mate's tasks conversation, names none; breaks: a Draft opened for unrelated work after a task's answer is linked to that task, or a Draft doing the task's work never names it

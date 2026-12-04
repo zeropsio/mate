@@ -43,7 +43,6 @@ export interface SessionOpenedValue {
   readonly options?: ReadonlyArray<ProviderOptionSelection> | null;
   /** The runtime mode the session opened with. */
   readonly runtimeMode?: RuntimeMode;
-  readonly takenTask?: string;
   /** The brief it read from the record, when the open was asked for one. */
   readonly brief?: string;
   /**
@@ -57,7 +56,6 @@ export interface SessionOpenedValue {
 export interface RunPreparedValue {
   readonly where?: string;
   readonly refused?: ReadonlyArray<string>;
-  readonly takenTask?: string | null;
 }
 
 export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutcome): void => {
@@ -72,12 +70,7 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
   }
   if (effect.kind === "lease.task") return leaseTaskSettled(b, effect.runId, outcome);
   // The receipt is its outcome, recorded above. Nothing in the conversation waits on it.
-  if (
-    effect.kind === "task.started" ||
-    effect.kind === "task.change" ||
-    effect.kind === "run-version.stop-origin"
-  )
-    return;
+  if (effect.kind === "task.started" || effect.kind === "run-version.stop-origin") return;
   const failure =
     outcome.kind === "ok"
       ? null
@@ -377,7 +370,6 @@ const openSession = (b: StepBuilder, value: unknown): void => {
     ...(opened.instanceId === undefined ? {} : { instanceId: opened.instanceId }),
     ...(opened.options == null ? {} : { options: [...opened.options] }),
     ...(opened.runtimeMode === undefined ? {} : { runtimeMode: opened.runtimeMode }),
-    ...(opened.takenTask === undefined ? {} : { takenTask: opened.takenTask }),
     model: opened.model,
     nativeRef: opened.nativeRef,
     capabilities: opened.capabilities,
