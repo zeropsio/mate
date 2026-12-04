@@ -23,7 +23,6 @@ import {
 import { isMateKind } from "@t3tools/shared/zeropsRoles";
 
 import type { HqMate, HqStructure } from "../../zerops/hq/client.ts";
-import { namedWorkAskKind } from "../../zerops/standingTable.ts";
 import {
   hqAppsScope,
   hqStatusScope,
@@ -191,7 +190,7 @@ function mateOf(
   };
 }
 
-/** Ask fields from HQ before it published application Work asks. */
+/** Review and question flags on navigation that predates application Work asks. */
 export function legacyNavigationAsks(app: HqAppValue) {
   const asks: Record<string, HqWorkAsk> = Object.fromEntries(
     (app.asksYou ?? []).map(({ taskId, askedAt }) => [
@@ -200,9 +199,10 @@ export function legacyNavigationAsks(app: HqAppValue) {
     ]),
   );
   for (const change of app.changes ?? []) {
-    const ask = namedWorkAskKind(change);
-    if (ask !== undefined)
-      asks[changeWorkKey(change.repo, change.number)] = { kind: ask, since: change.updatedAt };
+    const key = changeWorkKey(change.repo, change.number);
+    if (change.work?.ask != null) asks[key] = change.work.ask;
+    else if (change.work === undefined && change.asks)
+      asks[key] = { kind: "review", since: change.updatedAt };
   }
   return asks;
 }

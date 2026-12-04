@@ -166,7 +166,7 @@ it("ZV480: A stopped Accept returns to the Draft with no Stop pin", () => {
   expect(status.stop).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | const asks = step.waits; → const asks = false;
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | const asks = change.work === undefined ? namedAsk : step.waits; → const asks = namedAsk;
 it("ZV481: Review stands at the Draft or Preview when HQ asks this reader and stays open for someone else's move", () => {
   expect(changeStatus({ ...draft, ...standingLiterals.ready }, reader)).toMatchObject({
     place: "draft",
@@ -192,6 +192,16 @@ it("ZV481: Review stands at the Draft or Preview when HQ asks this reader and st
   );
   expect(other).toMatchObject({ place: "preview", kind: "open" });
   expect(other.word).toContain(reader.person("mira"));
+  const current = changeStatus(
+    {
+      ...draft,
+      ...standingLiterals.ready,
+      work: { key: `c:${repo}:${number}`, state: "making", stands: null, ask: null, mine: true },
+    },
+    reader,
+  );
+  expect(current).toMatchObject({ place: "draft", kind: "open" });
+  expect(current.press).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | stageScope, → "all",

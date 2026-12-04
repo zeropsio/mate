@@ -42,8 +42,8 @@ export function currentWorkLine(
   const row = {
     ...ref,
     title,
-    changeEvidence:
-      link === null ? undefined : { ...change, ...link, standing: work.standing ?? undefined },
+    changeEvidence: change,
+    standing: work.standing,
     state: knownWorkState(work.state) ?? "unknown",
     ask: asks?.[work.key] ?? null,
     busy: work.busy,

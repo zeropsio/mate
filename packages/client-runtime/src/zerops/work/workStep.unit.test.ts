@@ -86,7 +86,7 @@ type Expected = {
 };
 
 function check(row: WorkStepRow, expected: Expected, app: WorkStepApp = {}) {
-  const step = workStep(row, app, reader);
+  const step = workStep({ standing: row.detail?.standing, ...row }, app, reader);
   const { primary = null, secondary = null, menu = [], explains, ...standing } = expected;
   expect(step).toMatchObject(standing);
   expect({
@@ -141,6 +141,14 @@ it("WSA6: T3 offers resending only while the brief is stranded", () => {
   check(
     { ...task, taskStanding: { stranded: true, offers: ["send"] } },
     { cell: "T3", primary: "send", composer: "row" },
+  );
+});
+
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | ask !== undefined && → (ask !== undefined || decision.cell === "T3") &&
+it("WSA94: A stranded Work with a null HQ ask offers resending without asking the reader to take a turn", () => {
+  check(
+    { ...task, ask: null, taskStanding: { stranded: true, offers: ["send"] } },
+    { cell: "T3", primary: "send", composer: "row", waits: false },
   );
 });
 
@@ -212,7 +220,13 @@ it("WSA13: D1 offers no Accept before the Mate hands over the change", () => {
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | }).writes.map(writingPress); → }).writes.filter(({ write }) => write.kind !== "accept-revision" || (!revising && !row.busy?.includes("preview"))).map(writingPress);
 it("WSA81: HQ's Accept offers stay available during Preview and while a revision is in progress", () => {
-  const stale = { ...change, state: "making", ask: null, detail: ready } as const;
+  const stale = {
+    ...change,
+    state: "making",
+    ask: null,
+    detail: ready,
+    standing: ready.standing,
+  } as const;
   const step = workStep(stale, {}, reader);
   expect(step).toMatchObject({ cell: "D1", composer: "row", waits: false });
   expect(step.primary).toBeUndefined();
@@ -372,14 +386,11 @@ it("WSA25: Only the first Checked work with the reader's Merge offer opens the m
     { cell: "C3", primary: "merge", menu: ["drop"], hint: true, composer: "row" },
     draftModeHint,
   );
-  const batchRow = { ...change, changeEvidence: mergeable, ask: ask("merge") };
+  const batchRow = { ...change, standing: mergeable.standing, ask: ask("merge") };
   expect(workStep(batchRow, draftModeHint, reader)).toMatchObject({ cell: "C3", hint: true });
   expect(workStep(first, { draftModeHint: false }, reader).hint).toBeUndefined();
   expect(workStep({ ...first, mine: false }, draftModeHint, reader).hint).toBeUndefined();
-  expect(
-    workStep({ ...first, detail: undefined, changeEvidence: undefined }, draftModeHint, reader)
-      .hint,
-  ).toBeUndefined();
+  expect(workStep({ ...first, detail: undefined }, draftModeHint, reader).hint).toBeUndefined();
   expect(
     workStep({ ...change, state: "making", detail: ready }, draftModeHint, reader).hint,
   ).toBeUndefined();
@@ -909,7 +920,7 @@ it("WSA77: HQ rebuild keeps the admitted rebuild write pinned to its accepted ve
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | : ask === "reconnect"); → : ask === "reconnect" || change?.kind === "blocked");
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | const canReconnect = !watcher && ask === "reconnect"; → const canReconnect = !watcher && (ask === "reconnect" || change?.kind === "blocked");
 it("WSA78: HQ reconnect leaves the right to reconnect with the admitted reader", () => {
   const detail = { ...accepted, ...standingLiterals.blockedGitHubDisconnected };
   check({ ...change, detail, ask: ask("reconnect") }, { cell: "C13", primary: "reconnect" });

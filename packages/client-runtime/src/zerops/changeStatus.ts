@@ -7,7 +7,7 @@ import { buildWords, type BuildState } from "./buildWords.ts";
 import { stopPreviewBuildPin } from "./changeAct.ts";
 import type { HqDeliveryEnvironment } from "./hq/environments.ts";
 import { workStep } from "./work/workStep.ts";
-import { CHECKING_WORD } from "./phaseWords.ts";
+import { CHECKING_WORD, workTurnWord } from "./phaseWords.ts";
 import { displayChangeTitle } from "./projectFlow.ts";
 import { changeOnStage } from "./stageMarks.ts";
 import { standingRow, type StandingRow } from "./standingTable.ts";
@@ -287,7 +287,21 @@ export function changeStatus(
 ): ChangeStatus {
   const title = displayChangeTitle(change);
   const row = standingRow(change);
-  const step = workStep({ changeEvidence: change }, {}, reader);
+  const step = workStep(
+    {
+      ...change.work,
+      change: { repo: change.repo, number: change.number },
+      state: change.work?.state ?? (change.state === "closed" ? "ended" : undefined),
+      standing: change.standing,
+      changeEvidence: change,
+    },
+    {},
+    reader,
+  );
+  // A named Change without a Work verdict still has its own HQ review flag.
+  const namedAsk = row?.tone === "asks" && step.tone !== "busy";
+  const asks = change.work === undefined ? namedAsk : step.waits;
+  const word = change.work === undefined ? workTurnWord(step.word, asks) : step.word;
   const preview = previewBuildState(change, row, reader);
   if (preview !== undefined && change.state !== "closed") {
     const { origin, state: build } = preview;
@@ -315,7 +329,7 @@ export function changeStatus(
       place,
       kind: build.kind,
       build,
-      word: step.word,
+      word,
       sentence: build.kind === "stopped" ? `"${title}" · ${words.line}` : words.line,
       ...(build.kind === "failed" ? { failureLabel: "Did not pass" } : {}),
       press:
@@ -347,7 +361,6 @@ export function changeStatus(
         ? ON_PREVIEW
         : OFF_PREVIEW
       : undefined;
-  const asks = step.waits;
   const kind =
     change.state === "closed"
       ? "stopped"
@@ -359,12 +372,12 @@ export function changeStatus(
   return {
     ...(place === undefined ? {} : { place }),
     kind,
-    word: step.word,
+    word,
     ...(step.summary === undefined ? {} : { summary: step.summary }),
     ...(phrase === "mergeable" && change.acceptedVersion !== undefined
       ? { accepted: changeAcceptedWords(change.acceptedVersion, reader) }
       : {}),
-    sentence: step.word === "" ? `"${title}"` : `"${title}" · ${step.word}`,
+    sentence: word === "" ? `"${title}"` : `"${title}" · ${word}`,
     ...(previewNote === undefined ? {} : { previewNote }),
     ...(asks ? { press: "Review" as const } : {}),
   };

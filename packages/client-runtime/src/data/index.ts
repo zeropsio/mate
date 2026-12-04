@@ -103,7 +103,6 @@ export {
   appWork,
   appWorkRows,
   appWorkActiveRows,
-  appWorkBatchOffer,
   appWorkIsReading,
   changeWorkKey,
   EMPTY_APP_WORK,

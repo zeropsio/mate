@@ -5,15 +5,19 @@ import type { HqWork, HqWorkRow, HqWorkVerdict } from "@t3tools/shared/hqWork";
 import { type ApplicationLadder } from "../applicationLadder.ts";
 import { changePastActor, type StandingReader } from "../standingReader.ts";
 import { changeReviewLook } from "../draftLook.ts";
-import { workCellText, workStepWords, WORK_PRESS_WORDS, type WorkCellId } from "../phaseWords.ts";
+import {
+  workCellText,
+  workStepWords,
+  workTurnWord,
+  WORK_PRESS_WORDS,
+  type WorkCellId,
+} from "../phaseWords.ts";
 import {
   acceptanceMode,
-  changeReconnect,
   GITHUB_DISCONNECTED,
-  namedWorkAskKind,
+  notMergedPhrase,
   notMergedReasonWords,
   RECONNECT_GITHUB,
-  standingRow,
 } from "../standingTable.ts";
 import { changeReviewWriteOffers, workRevisionInProgress } from "./changeReviewOffers.ts";
 import { domainOffer } from "./domainOffer.ts";
@@ -109,13 +113,10 @@ export type WorkChangeEvidence = {
       | "standing"
       | "next"
       | "may"
-      | "asks"
       | "merge"
-      | "work"
       | "acceptedVersion"
       | "previewBuild"
       | "pullRequest"
-      | "state"
       | "repo"
       | "mergeRefusal"
   ]?: HqNavigationChange[Field] | undefined;
@@ -258,12 +259,8 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
   // that person, never its Mate.
   const mate = (row.holder?.kind === "person" ? undefined : row.holderName) ?? reader.mateName;
   const watcher = reader.watching === true;
-  const ask = row.ask === undefined ? namedWorkAskKind(evidence, reader.userId) : row.ask?.kind;
-  const own =
-    !watcher &&
-    (row.mine ??
-      row.holderIsMine ??
-      (evidence?.authorUserId !== undefined && evidence.authorUserId === reader.userId));
+  const ask = row.ask?.kind;
+  const own = !watcher && row.mine === true;
   const keeps = !watcher && row.mate !== null && (own || ask !== undefined);
   const aftermath =
     detail !== undefined && look !== undefined
@@ -282,7 +279,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
     prompt === undefined
       ? []
       : [offered("ask-mate-work", prompt.label, { kind: "prompt", prompt: prompt.prompt })];
-  const standing = row.changeEvidence?.standing ?? evidence?.standing;
+  const standing = row.standing ?? undefined;
   const draft = standing?.draft;
   const change = standing?.change;
   const revising = workRevisionInProgress(standing, { ...row, mine: own });
@@ -302,8 +299,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
   const primary = (press: WorkStepPress | undefined): DecisionOffers =>
     press === undefined ? {} : { primary: press };
   const write = (id: string) => writes.find((press) => press.id === id);
-  const state = row.state ?? evidence?.work?.state;
-  const stands = row.stands === undefined ? evidence?.work?.stands : row.stands;
+  const { state, stands } = row;
   const busy = row.busy ?? [];
   const failed = row.failed ?? [];
   const build = evidence?.previewBuild;
@@ -339,13 +335,13 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
   const here = keeps || (decision.cell === "T1" && !watcher);
   const waits =
     !watcher &&
-    (ask !== undefined || decision.cell === "T3") &&
+    ask !== undefined &&
     decision.cell !== "unknown" &&
     decision.tone !== "busy" &&
     decision.cell !== "C12";
   return {
     ...decision,
-    word: waits && decision.word !== "" ? `${decision.word} · your turn` : decision.word,
+    word: workTurnWord(decision.word, waits),
     tone: decision.tone ?? "quiet",
     composer: here ? (decision.composer ?? "row") : "none",
     waits,
@@ -364,12 +360,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
 
   function classify(): WorkStepDecision {
     if (state === "unknown") return cell("unknown", {}, { composer: "none" });
-    if (
-      aftermath?.kind === "dropped" ||
-      change?.kind === "dropped" ||
-      (change?.kind !== "merged" &&
-        (evidence?.state === "closed" || (state === "ended" && row.change != null)))
-    ) {
+    if (change?.kind === "dropped" || (state === "ended" && row.change != null)) {
       return cell(
         "C12",
         {
@@ -391,9 +382,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
       state === "notStarted" ||
       state === "ended" ||
       row.taskStanding?.stranded === true ||
-      (evidence === undefined &&
-        row.change == null &&
-        (state === "making" || row.taskStanding !== undefined))
+      (row.change == null && (state === "making" || row.taskStanding !== undefined))
     ) {
       const step = task();
       if (
@@ -422,11 +411,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
       ask === "reconnect" ||
       (change?.kind === "blocked" && change.reason === GITHUB_DISCONNECTED)
     ) {
-      const canReconnect =
-        !watcher &&
-        (row.ask === undefined
-          ? evidence !== undefined && changeReconnect(evidence) === "reconnect"
-          : ask === "reconnect");
+      const canReconnect = !watcher && ask === "reconnect";
       const press = canReconnect
         ? offered("reconnect", `${RECONNECT_GITHUB}…`, { kind: "reconnect" })
         : undefined;
@@ -614,15 +599,14 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
     if (change?.kind === "sending")
       return cell("C7", { reason: change.reason }, writesWith(write("ask-mate")));
     if (change?.kind === "not-merged") {
-      const phrase = (look?.row ?? (evidence === undefined ? undefined : standingRow(evidence)))
-        ?.phraseKey;
       return cell(
         "C9",
         {
-          reason:
-            phrase == null
-              ? undefined
-              : notMergedReasonWords(phrase, evidence?.mergeRefusal, () => undefined),
+          reason: notMergedReasonWords(
+            notMergedPhrase(change.reason),
+            evidence?.mergeRefusal,
+            () => undefined,
+          ),
         },
         writesWith(change.reason === "check failed" ? recovery("preview") : write("merge")),
       );
@@ -663,7 +647,9 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
           ...writesWith(merge),
           ...(app.draftModeHint === true &&
           own &&
-          (detail === undefined ? canMerge : merge !== undefined)
+          (detail === undefined
+            ? ask === "merge" && change?.kind === "mergeable"
+            : merge !== undefined)
             ? { hint: true }
             : {}),
         },

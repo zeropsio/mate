@@ -7,6 +7,7 @@ import { expect, it } from "@effect/vitest";
 
 import { liveProjects, ORG } from "../__fixtures__/account.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
+import { workStep } from "../../zerops/work/workStep.ts";
 import { makeHqPictureReads } from "../adapters/hqPictures.ts";
 import { appWorkRecordId, hqAppWorkFamily, hqAppWorkScope } from "../families/hqAppWork.ts";
 import { hqAppsScope, type HqAppValue } from "../families/hqNavigation.ts";
@@ -43,9 +44,11 @@ const row = {
   change: { repo: "api", number: 1 },
   title: "Checkout",
   state: "merged",
+  standing: null,
   ask: null,
   mine: true,
   holder: null,
+  conversations: [],
   busy: [],
   failed: [],
   stands: null,
@@ -184,7 +187,7 @@ it("PJ194: Work counts HQ’s exact membership and keeps a bad row beside the re
       live: current,
     },
     [
-      row,
+      { ...row, at: time },
       null,
       { ...row, state: "future-state", title: "Export" },
       undefined,
@@ -202,6 +205,7 @@ it("PJ194: Work counts HQ’s exact membership and keeps a bad row beside the re
     [key(3), "unknown"],
   ]);
   expect(carried.map((entry) => entry.key)).toEqual([key(1), key(3)]);
+  expect(carried[0]?.updatedAt).toBe(time);
   expect(view.rows.get(key(4))).toMatchObject({ state: "live", liveAt: earlier.at });
   expect(view.rows.get(key(5))?.state).toBe("ended");
   expect(view.rows.get(key(6))).toMatchObject({
@@ -374,4 +378,38 @@ it("PJ199: Checked Work names the accepter and the person asked to merge before 
     askedOfName: "you",
     ask: { kind: "merge" },
   });
+});
+
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | const standing = row.standing ?? undefined; → const standing = row.detail?.standing;
+it("PJ210: Checked Work waiting on checks classifies from its own standing before detail arrives", () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  start(store, workScope);
+  readWork(store, { ...work, phases: { ...work.phases, checked: [key(1)], merged: [] } }, [
+    {
+      ...row,
+      state: "checked",
+      standing: { draft: null, change: { kind: "merge-waits", reason: "checks" } },
+    },
+  ]);
+  const checked = projected(store).rows.get(key(1))!;
+  expect(workStep(checked, {}, { mateName: "Wren", person: () => undefined })).toMatchObject({
+    cell: "C6",
+    waits: false,
+  });
+});
+
+// witness: packages/client-runtime/src/data/projections/appWork.ts | row.conversations.length === 1 ? row.conversations[0] : undefined → row.conversations[0]
+it("PJ211: Work links directly to the conversation only when HQ names one holder conversation", () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  start(store, workScope);
+  readWork(store, work, [
+    { ...row, conversations: ["checkout"] },
+    { ...row, change: { repo: "api", number: 2 }, conversations: ["main", "follow-up"] },
+    { ...row, change: { repo: "api", number: 3 } },
+  ]);
+  const { rows } = projected(store);
+  expect(rows.get(key(1))?.conversationId).toBe("checkout");
+  expect(rows.get(key(2))?.conversations).toEqual(["main", "follow-up"]);
+  expect(rows.get(key(2))?.conversationId).toBeUndefined();
+  expect(rows.get(key(3))?.conversationId).toBeUndefined();
 });

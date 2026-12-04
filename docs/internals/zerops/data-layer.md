@@ -243,7 +243,8 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   release permission. Navigation's current Work arrives independently of the application Work
   baseline. A pending baseline is distinct from an unavailable read. Work rows use the Mate display
   name from its placement. Checked attribution uses HQ’s accepter and next merger IDs and resolves
-  them through the roster. A Live bar takes its time from the release named by the Work row.
+  them through the roster. Carried rows supply HQ's Work move time to the release review when
+  present. A Live bar takes its time from the release named by the Work row.
   The projection retains the last complete Work answer and roster during rereads. Each admitted
   Work row decodes independently, including Ended rows outside the phase memberships. Unreadable
   details preserve the row's place in HQ’s membership. The projection compares row entries as well
@@ -284,18 +285,18 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 - Navigation serves a Mate’s inventory in `inventoryWork` and its selected Work in a keyed `work`
   value with the selected row's title, proved live tag, busy activities and failures. Earlier
   Navigation Work can omit those four fields. The selected key owns the Mate's Work line.
-  Older HQ serves inventory in `work.lines` and reader asks on change rows and in `asksYou`.
-  The client accepts those fields while HQ is upgraded. An empty `asks` record and a `null`
-  Work selection are answers.
+  Older navigation serves inventory in `work.lines` and reports review and question flags on
+  change rows and in `asksYou`. An empty `asks` record and a `null` Work selection are answers.
 - A release review belongs to HQ’s candidate and the proposed tag and production inputs. The
   same inputs keep their reviewed plan across openings. A changed candidate calls for a new
   review. The approval carries the candidate and the plan hash HQ returned for it.
 - After HQ acknowledges a Work press, its reader waits for a complete application Work answer
   from a read started after that receipt. The press stays pending until that answer arrives.
   An unsuccessful read can be requested again without sending the press again.
-- When the reader's Work row is making with no ask, its status follows the current Work answer
-  ahead of Ready standing for the previous revision.
-- HQ’s named standing supplies press permissions and detail independently of Work activity.
+- HQ's application Work row supplies standing, the reader's ask and Mine, and the conversations
+  holding its copies in one snapshot. Work by key supplies the reader's ask and Mine for named
+  reads. Only a named ask can mark a Work line as the reader's turn.
+- The detail view and review sheet take press permissions and pins from HQ's named change.
   Drop ends a linked task when HQ includes `end-task` in the change's `may`. Preview progress matches
   the accepted version to the reported observation for its own repository, change and version.
   Per-work Stage reads HQ's Stage standing, activity and failure. Git Stage CI belongs to

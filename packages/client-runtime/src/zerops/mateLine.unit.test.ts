@@ -51,7 +51,7 @@ it("ZV512: A Mate's menu uses the title and proved release tag of HQ's selected 
   expect(words).toContain(work.liveTag);
 });
 
-// witness: packages/client-runtime/src/zerops/mateLine.ts | standing: work.standing ?? undefined → standing: undefined
+// witness: packages/client-runtime/src/zerops/mateLine.ts | standing: work.standing, → standing: undefined,
 it("ZV418: A change that is being rebuilt keeps a progress line in its Mate's menu", () => {
   const answer = selectedWorkLine(titled(standing.rebuilding));
   expect(answer).toMatchObject({ tone: "busy", asks: false });

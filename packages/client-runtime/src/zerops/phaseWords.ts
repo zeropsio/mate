@@ -122,6 +122,10 @@ export function workStepWords(step: number, of: number, batch = false): string {
   return `${batch ? "" : "step "}${step} of ${of}`;
 }
 
+export function workTurnWord(word: string, waits: boolean): string {
+  return waits && word !== "" ? `${word} · your turn` : word;
+}
+
 type CellText = {
   readonly word: string;
   readonly summary?: string;

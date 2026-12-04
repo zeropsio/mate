@@ -5,17 +5,14 @@ import { changeWorkKey, workReference, type HqWork, type HqWorkRow } from "@t3to
 import { mayCreateProjects } from "@t3tools/shared/zeropsRoles";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
-import { changeReviewActions, type ReviewAction } from "../../zerops/changeAct.ts";
 import { changePastActor } from "../../zerops/changeStatus.ts";
-import { changeReviewLook } from "../../zerops/draftLook.ts";
 import { nameUnderApp } from "../../zerops/groups.ts";
-import type { WorkChangeEvidence } from "../../zerops/work/workStep.ts";
 import { appWorkRecordId, hqAppWorkScope } from "../families/hqAppWork.ts";
 import { hqProtocolOf } from "../families/hqProtocol.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { scopeFreshness } from "./freshness.ts";
-import { hqAppMateWork, placementName } from "./hqNavigation.ts";
+import { placementName } from "./hqNavigation.ts";
 import { hqMateOverview } from "./hqMates.ts";
 import {
   applicationFacts,
@@ -36,45 +33,12 @@ export type AppWorkRow = Omit<HqWorkRow, "state"> & {
   readonly conversationId?: string;
   readonly conversationEnvironmentId?: EnvironmentId;
   readonly updatedAt?: string;
-  readonly acceptedAt?: string;
   readonly acceptedByName?: string;
   readonly askedOfName?: string;
   readonly liveAt?: string;
   readonly liveTag?: string;
-  readonly batch?: AppWorkBatchOffer;
-  readonly changeEvidence?: WorkChangeEvidence;
+  readonly changeEvidence?: Pick<HqChange, "standing">;
 };
-
-type AppWorkBatchWrite = Extract<
-  Extract<ReviewAction, { readonly write: unknown }>["write"],
-  { readonly kind: "accept-revision" | "merge-reviewed-change" }
->;
-
-interface AppWorkBatchOffer {
-  readonly write: AppWorkBatchWrite;
-  readonly baseNumber: number | undefined;
-}
-
-/** Batch writes use the same offered revision or version pin as the single-work review. */
-export function appWorkBatchOffer(
-  row: Pick<AppWorkRow, "state" | "ask" | "failed">,
-  change: HqChange | undefined,
-): AppWorkBatchOffer | undefined {
-  if (change === undefined || row.failed.length > 0) return undefined;
-  const merge = row.state === "checked" && row.ask?.kind === "merge";
-  const accept = row.state === "making" && row.ask?.kind === "accept";
-  if (!merge && !accept) return undefined;
-  const look = changeReviewLook(change, merge ? change.acceptedVersion?.number : undefined);
-  if (accept && !look.draft) return undefined;
-  const write = changeReviewActions(change, look)
-    .map((offer) => ("write" in offer ? offer.write : undefined))
-    .find((write): write is AppWorkBatchWrite =>
-      merge
-        ? write?.kind === "merge-reviewed-change"
-        : write?.kind === "accept-revision" && write.wish === "change",
-    );
-  return write === undefined ? undefined : { write, baseNumber: change.base?.number };
-}
 
 export { changeWorkKey, workReference };
 
@@ -85,9 +49,11 @@ function unreadRow(key: string, live?: HqWork["live"]): AppWorkRow {
     ...ref,
     title: "Work details unavailable",
     state: live == null ? "unknown" : "live",
+    standing: null,
     ask: null,
     mine: false,
     holder: null,
+    conversations: [],
     busy: [],
     failed: [],
     stands: null,
@@ -131,29 +97,6 @@ export function appWorkActiveRows(work: AppWorkRead) {
     checked: appWorkRows(work, work.answer?.phases.checked),
     notStarted: appWorkRows(work, work.answer?.notStarted),
   };
-}
-
-/** Use the Mate's reported holder of each work copy. A helper is never the work's conversation. */
-function conversationHolders(observations: ReturnType<typeof hqAppMateWork.derive>) {
-  return new Map(
-    Object.entries(observations).map(([mateId, { work }]) => {
-      const byWork = new Map<string, Set<string>>();
-      for (const { kind, repo, change, holder } of work.lines) {
-        if (kind === "helper" || holder?.conversationId === undefined) continue;
-        const key =
-          change === undefined
-            ? holder.taskId === undefined
-              ? undefined
-              : `t:${holder.taskId}`
-            : changeWorkKey(repo, change);
-        if (key === undefined) continue;
-        const ids = byWork.get(key) ?? new Set<string>();
-        ids.add(holder.conversationId);
-        byWork.set(key, ids);
-      }
-      return [mateId, byWork] as const;
-    }),
-  );
 }
 
 /** The application Work release offer can be read independently of its rows. */
@@ -220,29 +163,11 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
           .members(scope)
           .ids.flatMap((id) => (id.startsWith(rowPrefix) ? [id.slice(rowPrefix.length)] : [])),
       ]);
-      const detail = read.fact("hqAppDetail", `${appId}/changes`);
-      const changes =
-        detail.kind === "known" && detail.value.kind === "changes" ? detail.value.value : undefined;
-      const details = new Map(
-        changes?.map((change) => [changeWorkKey(change.repo, change.number), change]),
-      );
       const people = zeropsPeople(read, orgId);
       const reader = {
         userId: zeropsViewerId(read, orgId),
         person: (id: string) => people.get(id)?.called,
       };
-      const observations = hqAppMateWork.derive(read, { orgId, appId });
-      const holders = conversationHolders(observations);
-      const environments = new Map(
-        Array.from(
-          holders.keys(),
-          (projectId) =>
-            [
-              projectId,
-              hqMateOverview.derive(read, { orgId, projectId })?.identity?.environmentId,
-            ] as const,
-        ),
-      );
       const rows = new Map<string, AppWorkRow>();
       const withdrawn = new Set<string>();
       for (const key of keys) {
@@ -256,19 +181,11 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
           rows.set(key, unreadRow(key, fact.kind === "known" ? undefined : liveByKey.get(key)));
           continue;
         }
-        const change = details.get(key);
-        const mateProjectId =
-          row.mate === undefined
-            ? row.holder?.kind === "mate"
-              ? row.holder.id
-              : change?.mateProjectId
-            : row.mate;
-        const threads = mateProjectId == null ? undefined : holders.get(mateProjectId)?.get(key);
-        const conversationId = threads?.size === 1 ? threads.values().next().value : undefined;
+        const conversationId = row.conversations.length === 1 ? row.conversations[0] : undefined;
         const conversationEnvironmentId =
-          mateProjectId == null || conversationId === undefined
+          row.mate == null || conversationId === undefined
             ? undefined
-            : environments.get(mateProjectId);
+            : hqMateOverview.derive(read, { orgId, projectId: row.mate })?.identity?.environmentId;
         const mateHolderId = row.holder?.kind === "mate" ? row.holder.id : undefined;
         const mate = mateHolderId === undefined ? undefined : read.fact("placement", mateHolderId);
         const mateName =
@@ -288,14 +205,12 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
           holderPerson?.ownerUserId == null
             ? undefined
             : people.get(holderPerson.ownerUserId)?.called;
-        const accepted = change?.acceptedVersion;
         const acceptedByName = changePastActor(row.acceptedBy, reader);
         const askedOfName =
           row.askedOf === undefined
             ? undefined
             : (changePastActor(row.askedOf, reader) ?? "a merger");
         const landed = row.state === "live" ? liveByKey.get(key) : undefined;
-        const batch = appWorkBatchOffer(row, change);
         rows.set(key, {
           ...row,
           key,
@@ -305,28 +220,12 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
           ...(holderOwner === undefined ? {} : { holderOwner }),
           ...(holderPerson?.ownerUserId == null ? {} : { holderOwnerId: holderPerson.ownerUserId }),
           ...(holderPerson?.mine === undefined ? {} : { holderIsMine: holderPerson.mine }),
-          ...(change?.updatedAt === undefined ? {} : { updatedAt: change.updatedAt }),
-          ...(change === undefined
-            ? {}
-            : {
-                changeEvidence: {
-                  standing: change.standing,
-                  next: change.next,
-                  may: change.may,
-                  asks: change.asks,
-                  merge: change.merge,
-                  previewBuild: change.previewBuild,
-                  pullRequest: change.pullRequest,
-                  authorUserId: change.authorUserId,
-                  repo: change.repo,
-                },
-              }),
-          ...(accepted === undefined ? {} : { acceptedAt: accepted.acceptedAt }),
+          ...(row.at === undefined ? {} : { updatedAt: row.at }),
+          ...(row.standing === null ? {} : { changeEvidence: { standing: row.standing } }),
           ...(acceptedByName === undefined ? {} : { acceptedByName }),
           ...(askedOfName === undefined ? {} : { askedOfName }),
           ...(landed === undefined ? {} : { liveTag: landed.tag }),
           ...(landed?.at == null ? {} : { liveAt: landed.at }),
-          ...(batch === undefined ? {} : { batch }),
         });
       }
 

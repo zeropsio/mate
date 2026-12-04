@@ -1,4 +1,4 @@
-next: WSA94
+next: WSA95
 
 - WSA2 — Every change keeps its own work row and shares its linked task's brief, with a separate row for each task that made no listed change
 - WSA3 — T1 keeps a queued assignment in its Mate’s composer
@@ -92,3 +92,4 @@ next: WSA94
 - WSA91 — Every Work standing keeps its Now on the right rung, including a failed Stage before a failed release
 - WSA92 — Rung records show only their own Work times and acknowledge a Draft try only for its recorded version
 - WSA93 — Work progress follows the current check, Stage and carried release without borrowing steps from another release
+- WSA94 — A stranded Work with a null HQ ask offers resending without asking the reader to take a turn

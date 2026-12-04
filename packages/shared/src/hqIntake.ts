@@ -18,7 +18,7 @@ import * as Schema from "effect/Schema";
 
 import { MateTaskSource, mateBoardProtocolOf, TrimmedNonEmptyString } from "@t3tools/contracts";
 
-import { HqWorkVerdict } from "./hqWork.ts";
+import { HqWorkVerdict } from "./hqWorkVerdict.ts";
 import type { BoardTask } from "./zeropsPermissions.ts";
 
 /** The label HQ takes issues by when none is chosen. */

@@ -62,7 +62,7 @@
 import { HqProblem, HqRecipeValidation } from "./hqProblems.ts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { HqWorkVerdict } from "./hqWork.ts";
+import { HqWorkVerdict } from "./hqWorkVerdict.ts";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { ItemTaskSource } from "@t3tools/contracts";
 import { HqPullRequest } from "./hqGithub.ts";

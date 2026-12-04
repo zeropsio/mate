@@ -1,4 +1,4 @@
-next: PJ210
+next: PJ212
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -184,3 +184,5 @@ next: PJ210
 - PJ207 — Needs you shows the crew question and the ready task once each
 - PJ208 — Needs you lists a Mate sign-in only for the person the sign-in waits on
 - PJ209 — Needs you lists the Work release offer for the first time an application goes live
+- PJ210 — Checked Work waiting on checks classifies from its own standing before detail arrives
+- PJ211 — Work links directly to the conversation only when HQ names one holder conversation
