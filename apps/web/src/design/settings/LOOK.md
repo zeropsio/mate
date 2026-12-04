@@ -86,6 +86,7 @@
   The editor and Claude Code logins share Wren's connection. Agents in the trail opens the list
   shown in `mate-providers`. In `mate-usage-sources`, the trail ends in `Agents / Usage sources`
   above Wren's hub sources. In `mate-agent-connecting`, the editor waits for Wren's connection and
-  configuration.
+  configuration. With view-only access to a Mate where you signed in to Claude Code, follow Manage.
+  The provider editor is read-only and your login offers Sign out in Logins.
 - In `notice-stack` state `N-provider-update`, the Claude Code update notice offers a Settings
   action.

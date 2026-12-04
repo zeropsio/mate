@@ -216,8 +216,7 @@ function AgentSettingsAccess({
     <div className="grid min-w-0 gap-4" data-zerops-surface="mate-agent-settings">
       {readOnly ? (
         <Text render={<p />} variant="description">
-          This session can view agent settings. Changing them requires permission to operate{" "}
-          {environmentLabel}.
+          Changing provider settings requires permission to operate {environmentLabel}.
         </Text>
       ) : null}
       {target.agents === "usage" ? (
@@ -692,7 +691,7 @@ function ProviderInstances({
     return (
       <>
         <Card className="min-w-0">{renderProviderInstance(selectedRow, "editor")}</Card>
-        {mateLogins && agentId !== undefined && !readOnly ? (
+        {mateLogins && agentId !== undefined ? (
           <MateAgentLogins
             agentId={agentId}
             environmentId={environmentId}

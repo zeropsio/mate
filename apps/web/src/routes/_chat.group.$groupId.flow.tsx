@@ -1,4 +1,5 @@
 import { createFileRoute, useLocation } from "@tanstack/react-router";
+import { useMemo } from "react";
 
 import { ZeropsGroupDetailPage } from "../components/zerops/ProjectPage";
 import {
@@ -23,6 +24,12 @@ type GroupSettingsSearch = ReturnType<typeof parseMirrorSearch> &
 function GroupFlowPage() {
   const { groupId } = Route.useParams();
   const search = Route.useSearch();
+  const { agents, instanceId } = search;
+  const agentSettings = useMemo((): AgentSettingsTarget | undefined => {
+    if (agents === "providers") return { agents, instanceId };
+    if (agents === "usage") return { agents };
+    return undefined;
+  }, [agents, instanceId]);
   const navigate = Route.useNavigate();
   const hash = useLocation({ select: (location) => location.hash });
   const section =
@@ -43,7 +50,7 @@ function GroupFlowPage() {
       : undefined;
   return (
     <ZeropsGroupDetailPage
-      agentSettings={agentSettingsTarget(search)}
+      agentSettings={agentSettings}
       groupId={groupId}
       key={groupId}
       mate={search.mate}
