@@ -1,4 +1,5 @@
 import { changeWorkKey } from "@t3tools/client-runtime/zerops/__fixtures__/overviewStanding";
+import { HqEnvironmentId } from "@t3tools/contracts";
 import type { ComponentProps } from "react";
 
 import { ReleaseReviewView } from "~/components/zerops/review/ZeropsReleaseReview";
@@ -33,6 +34,7 @@ const carries = offered.map(({ repo, number, title }) => {
 });
 const now = "2026-12-02T13:03:00Z";
 const reason = "Build commands from zerops.yml failed";
+const stagePlace = HqEnvironmentId.make("delete-me-stage");
 const release: ComponentProps<typeof ReleaseReviewView> = {
   renderPanel: (content) => <MergedReleaseStepView {...content} onBack={noAction} />,
   name: app.name,
@@ -80,6 +82,7 @@ const flow = defineFlow(
       { id: "step-release", label: "step-release" },
       { id: "step-release-going", label: "step-release-going" },
       { id: "step-release-failed", label: "step-release-failed" },
+      { id: "step-release-stage-failed", label: "A carried work failed Stage" },
     ],
   },
   {
@@ -97,7 +100,20 @@ const flow = defineFlow(
           servicePlan: undefined,
           servicePlanPending: true,
         },
-        props: release,
+        props: {
+          ...release,
+          stage: {
+            standing: {
+              kind: "ahead",
+              place: stagePlace,
+              count: carries.length,
+              liveTag: previous,
+              first: false,
+              together: true,
+            },
+            address: picture.href,
+          },
+        },
       },
       "step-release-going": {
         ...release,
@@ -117,6 +133,11 @@ const flow = defineFlow(
           deploys: [{ service: "app", state: "failed", at: undefined, endedAt: now, reason }],
         },
       },
+      "step-release-stage-failed": {
+        ...release,
+        stage: { standing: { kind: "failed", place: stagePlace, reason, gitProduction: false } },
+        stageFix: { label: "Ask Anya to fix it", onPress: noAction },
+      },
     },
   },
 );
@@ -125,4 +146,5 @@ export default {
   "step-release": stateElement(flow, "step-release"),
   "step-release-going": stateElement(flow, "step-release-going"),
   "step-release-failed": stateElement(flow, "step-release-failed"),
+  "step-release-stage-failed": stateElement(flow, "step-release-stage-failed"),
 };

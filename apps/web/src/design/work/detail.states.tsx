@@ -1,4 +1,5 @@
 import type { AppAddress } from "@t3tools/client-runtime/zerops";
+import { HqEnvironmentId } from "@t3tools/contracts";
 import { runVersionLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import { standingLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/overviewStanding";
 import type { ChangeMetadataResponse, HqChange, HqChangeComment } from "@t3tools/shared/hqChanges";
@@ -198,6 +199,18 @@ const mergedScenario = scenario(
     links: { ask: noAction },
   },
 );
+const stagePlace = HqEnvironmentId.make("weather-stage");
+const stageAddress: AppAddress = {
+  key: "stage",
+  kind: "stage",
+  place: "stage",
+  tab: "Stage",
+  answers: "serves",
+  host: "weather-stage.example",
+  url: detailFrameUrl,
+  line: ["Weather Wizard"],
+  versionKey: undefined,
+};
 const rereadScenario = scenario(
   {
     ...ready,
@@ -260,6 +273,8 @@ const flow = defineFlow(
       { id: "detail-dropped", label: "detail-dropped" },
       { id: "detail-dropped-by", label: "detail-dropped-by" },
       { id: "detail-merged", label: "detail-merged" },
+      { id: "detail-stage-building", label: "Stage builds this merge" },
+      { id: "detail-stage-running", label: "This merge can be tried on Stage" },
       { id: "detail-look", label: "detail-look" },
       { id: "detail-look-starting", label: "detail-look-starting" },
       { id: "detail-outside-candidate", label: "detail-outside-candidate" },
@@ -284,6 +299,31 @@ const flow = defineFlow(
       },
       "detail-dropped-by": scenario(dropped, "Amos", { line: {}, links: {} }),
       "detail-merged": mergedScenario,
+      "detail-stage-building": {
+        kind: "arrival",
+        initial: mergedScenario.props,
+        props: {
+          ...mergedScenario.props,
+          stage: { kind: "building", place: stagePlace },
+        },
+      },
+      "detail-stage-running": {
+        kind: "arrival",
+        initial: mergedScenario.props,
+        props: {
+          ...mergedScenario.props,
+          deployedAddress: stageAddress,
+          stage: {
+            kind: "ahead",
+            place: stagePlace,
+            count: 3,
+            liveTag: "v0.1.3",
+            releaseTag: "v0.2.0",
+            first: false,
+            together: true,
+          },
+        },
+      },
       "detail-reread": {
         ...rereadScenario,
         props: {
@@ -405,6 +445,8 @@ export default {
   "detail-dropped": stateElement(flow, "detail-dropped"),
   "detail-dropped-by": stateElement(flow, "detail-dropped-by"),
   "detail-merged": stateElement(flow, "detail-merged"),
+  "detail-stage-building": stateElement(flow, "detail-stage-building"),
+  "detail-stage-running": stateElement(flow, "detail-stage-running"),
   "detail-confirm-drop": stateElement(dropStepFlow, "detail-confirm-drop"),
   "detail-confirm-task-drop": stateElement(dropStepFlow, "detail-confirm-task-drop"),
   "detail-look": stateElement(flow, "detail-look"),

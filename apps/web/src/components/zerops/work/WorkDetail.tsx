@@ -1,6 +1,5 @@
-import type { AppWorkRow } from "@t3tools/client-runtime/data";
+import type { AppWorkRead, AppWorkRow } from "@t3tools/client-runtime/data";
 import {
-  WORK_PLACE_WORDS,
   productionProjectOf,
   type AppAddress,
   type StandingReader,
@@ -52,7 +51,6 @@ import type { BoardRow } from "../projectAutomation/taskBoard.logic";
 import { useChangeReviewRead, useChangeReviewSections } from "../review/reviewReads";
 import { useDraftModeHintLink } from "../review/useDraftModeHintLink";
 import { ChangeReviewView } from "../review/ZeropsChangeReview";
-import type { PlaceLine } from "../projects/projectCard.logic";
 import { placeLineAddress } from "../system/PlaceLine.logic";
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
@@ -75,6 +73,8 @@ import { boardRows } from "../projectAutomation/boardView";
 import type { ChangeWorkBarInput, ChangeWrite, WorkBarIntent } from "./workBar.logic";
 import { workAftermath } from "./workDrop.logic";
 import { useChangeWorkRecovery } from "./useWorkRecovery";
+import { StageLinePress } from "./StageLinePress";
+import { stageLine, workStageStanding, type StageStanding } from "./stageLine.logic";
 
 type Mate = ReturnType<BoardChangeMateOf>;
 type Press = ReturnType<typeof useChangeReviewPress>;
@@ -82,7 +82,7 @@ type Press = ReturnType<typeof useChangeReviewPress>;
 interface DetailTarget {
   readonly groupId: string;
   readonly onBack: () => void;
-  readonly release?: WorkReleaseSelection | undefined;
+  readonly answer?: AppWorkRead["answer"];
 }
 
 interface DetailLook {
@@ -202,7 +202,7 @@ function AdmittedWorkDetail({
   status,
   mate,
   operation,
-  release,
+  answer,
   task,
   line,
   row,
@@ -260,12 +260,15 @@ function AdmittedWorkDetail({
   const canAskMate = mine && conversation.write && mate !== undefined && change.mateGone !== true;
   const previewSource = usePreviewWindowSource();
   const run = useWorkVersionRun(change, runSource, session?.user?.id, panelLook?.runRequest);
-  const stage =
-    change.work?.state === "merged"
-      ? application.places.find((place) => place.kind === "stage")
+  const stage = workStageStanding(application.flow, change, row, answer);
+  const stageTarget =
+    stage?.kind === "ahead"
+      ? application.flow?.ladder.mainStages.find(({ id }) => id === stage.place)?.target
       : undefined;
   const deployedPlace =
-    change.work?.stands?.stage === true && change.work.state === "merged" ? stage : livePlace;
+    stageTarget?.kind === "zerops"
+      ? application.places.find(({ projectId }) => projectId === stageTarget.projectId)
+      : livePlace;
   const deployedAddress = deployedPlace === undefined ? undefined : placeLineAddress(deployedPlace);
   const location = previewWindowLocation(groupId, deployedAddress?.host, previewSource, {
     repository: change.repo,
@@ -305,7 +308,7 @@ function AdmittedWorkDetail({
       onBack={onBack}
       operation={operation}
       line={line}
-      release={release}
+      release={answer?.release}
       row={row}
       placement={placement}
       preview={{
@@ -403,7 +406,7 @@ function WorkReviewSections({
 interface WorkDetailViewProps {
   readonly change: HqChange;
   readonly sections: ReactNode;
-  readonly stage?: PlaceLine | undefined;
+  readonly stage?: StageStanding | undefined;
   readonly addresses: ReadonlyArray<AppAddress>;
   readonly reader: Omit<StandingReader, "clock">;
   readonly placement?: ChangeWorkBarInput["placement"];
@@ -440,7 +443,7 @@ export function WorkDetailView({
   domain,
   productionSince,
   sections,
-  stage,
+  stage: stageStanding,
   addresses,
   reader,
   placement,
@@ -456,6 +459,7 @@ export function WorkDetailView({
   openInChat,
 }: WorkDetailViewProps) {
   const look = changeReviewLook(change, undefined);
+  const stage = stageLine(stageStanding, { kind: "work" });
   const [drop, setDrop] = useState<ChangeWrite | null>(null);
   const [domainOpen, setDomainOpen] = useState(false);
   const now = useNowMs(look.row?.phraseKey === "dropped-in-mate");
@@ -474,7 +478,7 @@ export function WorkDetailView({
     }
   }
 
-  const place = stage === undefined ? workPlace(view) : ({ kind: "quiet" } as const);
+  const place = stage === undefined || deployedAddress !== undefined ? workPlace(view) : null;
   const title = row?.title ?? look.title;
   const aftermath = workAftermath(change, look, title, reader, links.ask !== undefined, now);
   const ask = links.ask;
@@ -535,7 +539,12 @@ export function WorkDetailView({
           {mate?.tint === undefined ? null : (
             <MateFace shape={mate.shape} size={16} state="idle" tint={mate.tint} />
           )}
-          <WorkRowLine {...line} />
+          <WorkRowLine
+            {...line}
+            {...(stage?.word === undefined
+              ? {}
+              : { words: stage.word, activity: undefined, wordsWrap: true })}
+          />
         </span>
       }
       link={
@@ -577,10 +586,25 @@ export function WorkDetailView({
             <ProductionLiveLine address={deployedAddress} since={productionSince} />
           )}
           <ProductionDomainLink domain={domain} onOpen={() => setDomainOpen(true)} />
+          {stage === undefined ? null : (
+            <Text className="wrap-anywhere" render={<p />} variant="description">
+              {stage.text}
+              {stage.check !== undefined ||
+              (stage.link === "open" && deployedAddress !== undefined) ? (
+                <>
+                  {" "}
+                  <StageLinePress
+                    address={deployedAddress?.url}
+                    groupId={undefined}
+                    stage={stage}
+                  />
+                </>
+              ) : null}
+            </Text>
+          )}
           <WorkPlace
             choice={place}
             fullPage={preview.location}
-            line={stage === undefined ? undefined : { place: stage, title: WORK_PLACE_WORDS.stage }}
             onOpen={preview.onOpen}
             onStart={preview.onStart}
           />

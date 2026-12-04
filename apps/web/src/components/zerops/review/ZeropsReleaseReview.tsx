@@ -124,8 +124,12 @@ import {
   type ReleaseStepLog,
 } from "./ZeropsReleasePlan";
 import { useReleaseSteps, ZeropsReleaseSteps } from "./ZeropsReleaseSteps";
+import { StageLinePress } from "../work/StageLinePress";
 import { releaseStepBar, workReleaseActivity } from "../work/mergedStep.logic";
 import type { WorkBarModel } from "../work/workBar.logic";
+import { mergedStageStanding, stageLine, type StageStanding } from "../work/stageLine.logic";
+import { useWorkRecovery } from "../work/useWorkRecovery";
+import { useAddEnvironment, useEnvironmentQuestionFacts } from "~/zerops/useAddEnvironment";
 import {
   inProductionWords,
   keyRenewedSteps,
@@ -145,7 +149,7 @@ import {
   type ReleaseValueWrite,
 } from "./releaseSheet.logic";
 import { useGroupName } from "./reviewReads";
-import { useProductionAddresses } from "~/zerops/useProductionAddresses";
+import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
 import {
   productionBefore,
@@ -463,11 +467,49 @@ function ReleaseData({
   const contentsKnown = (submittedRows ?? currentRows) !== undefined;
 
   const [mainStage] = flow.ladder.mainStages;
+  const stageStanding = useMemo(() => mergedStageStanding(flow, work), [flow, work]);
+  const addEnvironment = useAddEnvironment();
+  const { addable } = useEnvironmentQuestionFacts(flow.groupId, flow);
+  const stageTarget = mainStage?.target;
+  const stageAddress = putLiveAddress(
+    usePlaceAddresses(stageTarget?.kind === "zerops" ? stageTarget.projectId : undefined),
+  );
+  const stageFailure = stageStanding?.kind === "failed" ? stageStanding : undefined;
+  const failedWork = stageFailure?.work;
+  const failedMate = failedWork?.mate ?? undefined;
+  const failedChange = failedWork?.change;
+  const recoverStage = useWorkRecovery(
+    failedWork === undefined || failedMate === undefined
+      ? undefined
+      : {
+          projectId: failedMate,
+          title: failedWork.title,
+          threadId: failedWork.conversationId,
+          environmentId: failedWork.conversationEnvironmentId,
+          error: stageFailure?.reason,
+          change:
+            failedChange == null
+              ? undefined
+              : { appId: flow.groupId, repo: failedChange.repo, number: failedChange.number },
+        },
+  );
+  const stageFix =
+    failedMate === undefined || recoverStage === undefined
+      ? undefined
+      : {
+          label: WORK_PRESS_WORDS.fix(
+            mates.get(failedMate)?.name ?? failedWork?.holderName ?? "the Mate",
+          ),
+          onPress: () => {
+            recoverStage({ kind: "recover", failure: "stage" });
+            if (renderPanel === undefined) onClose();
+          },
+        };
   const production = flow.environmentInputs.find((entry) => entry.tier === "production");
   // Production's Zerops project, where it is one: a Git destination has no addresses here.
   const productionProject =
     production?.target.kind === "zerops" ? production.target.projectId : undefined;
-  const productionAddresses = useProductionAddresses(productionProject);
+  const productionAddresses = usePlaceAddresses(productionProject);
   // What the platform runs in production now: under the steps, and beside them where it is not
   // this release's (`releaseRunning`).
   const productionRunning = useRunningNow(productionProject);
@@ -966,6 +1008,16 @@ function ReleaseData({
         rows={rows}
         untold={flow.release.untold}
         services={facts.services}
+        stage={
+          outcome.kind !== "offered" || stageStanding === undefined
+            ? undefined
+            : {
+                standing: stageStanding,
+                address: stageAddress?.url,
+                onAdd: addable.stage ? () => addEnvironment(flow.groupId, "stage") : undefined,
+              }
+        }
+        stageFix={outcome.kind === "offered" ? stageFix : undefined}
         tag={facts.tag}
         version={{
           value: versionValue,
@@ -1147,6 +1199,14 @@ function useOutsideCommits({
 
 export interface ReleaseReviewViewProps {
   readonly renderPanel?: RenderReleasePanel | undefined;
+  readonly stage?:
+    | {
+        readonly standing: StageStanding;
+        readonly address?: string | undefined;
+        readonly onAdd?: (() => void) | undefined;
+      }
+    | undefined;
+  readonly stageFix?: ReviewButton | undefined;
   readonly problems?: ReadonlyArray<HqProblem> | undefined;
   /**
    * What the release reads that production's vault lacks: `reading` while its code and
@@ -1464,6 +1524,28 @@ export function ReleaseReviewView(props: ReleaseReviewViewProps) {
     <ProductionReleaseView {...props} />
   ) : (
     <GitReleaseView {...props} git={props.git} />
+  );
+}
+
+function ReleaseStageLine({ appId, stage }: Pick<ReleaseReviewViewProps, "appId" | "stage">) {
+  if (stage === undefined) return null;
+  const { standing, address, onAdd } = stage;
+  const line = stageLine(standing, { kind: "release", canAdd: onAdd !== undefined });
+  if (line === undefined) return null;
+  return (
+    <Text
+      className="wrap-anywhere"
+      render={<p />}
+      variant={line.tone === "failed" ? "error" : "description"}
+    >
+      {line.text}
+      {line.link === undefined && line.check === undefined ? null : (
+        <>
+          {" "}
+          <StageLinePress address={address} groupId={appId} onAdd={onAdd} stage={line} />
+        </>
+      )}
+    </Text>
   );
 }
 
@@ -1826,14 +1908,24 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       dismiss={offered ? "Cancel" : outcome.kind === "released" ? "Done" : "Close"}
       frame={renderPanel === undefined ? undefined : "panel"}
       held={!offered}
-      ask={ask}
+      ask={props.stageFix === undefined ? ask : undefined}
       kind="release"
       kindLabel={props.name ?? ""}
-      menu={[...browse, ...reviewNext]}
+      menu={[
+        ...(props.stageFix !== undefined && primary?.enabled === true && primary.busy !== true
+          ? [primary]
+          : []),
+        ...browse,
+        ...reviewNext,
+      ]}
       noteAction={note.action}
       onClose={props.onClose}
       panelHeader={renderPanel === undefined ? undefined : null}
-      primary={primary}
+      primary={
+        props.stageFix === undefined
+          ? primary
+          : { ...props.stageFix, safe: false, enabled: press.kind !== "running" }
+      }
       subtitle={
         <>
           <WordsOf words={subtitle} />
@@ -1856,6 +1948,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       where={PRODUCTION}
     >
       <HqProblems problems={problems} />
+      <ReleaseStageLine appId={props.appId} stage={props.stage} />
       {renderPanel !== undefined ? (
         <>
           {compareFailure}
@@ -2008,6 +2101,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       tone: note.tone === "failed" ? "failed" : "quiet",
       primary,
       ask,
+      stageFix: props.stageFix,
       next: reviewNext[0],
       sentence: offered ? model.consequence : undefined,
     }),
@@ -2123,12 +2217,21 @@ function GitReleaseView(
       consequenceTone={refused === undefined ? undefined : "failed"}
       dismiss="Cancel"
       frame={renderPanel === undefined ? undefined : "panel"}
-      fix={ask}
+      fix={props.stageFix === undefined ? ask : undefined}
       kind="release"
       kindLabel={props.name ?? ""}
       onClose={props.onClose}
       panelHeader={renderPanel === undefined ? undefined : null}
-      primary={primary}
+      menu={
+        props.stageFix !== undefined && primary?.enabled === true && primary.busy !== true
+          ? [primary]
+          : undefined
+      }
+      primary={
+        props.stageFix === undefined
+          ? primary
+          : { ...props.stageFix, safe: false, enabled: press.kind !== "running" }
+      }
       title={`Release ${tag}`}
       titleAction={renderPanel === undefined ? versionAction : undefined}
       titleId={props.titleId}
@@ -2138,6 +2241,7 @@ function GitReleaseView(
       whySaid={model.verdict.why.length > 0 && model.verdict.state !== "release-ready"}
       where={PRODUCTION}
     >
+      <ReleaseStageLine appId={props.appId} stage={props.stage} />
       <ReviewSection title={renderPanel === undefined ? "Where" : "What happens in production"}>
         {model.repositories?.map((repo) => (
           <div key={repo.repository}>
@@ -2220,6 +2324,7 @@ function GitReleaseView(
       tone: refused === undefined ? "quiet" : "failed",
       primary,
       ask,
+      stageFix: props.stageFix,
       sentence: ready ? model.consequence : undefined,
     }),
   });

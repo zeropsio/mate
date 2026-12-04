@@ -5,13 +5,10 @@ import { useMemo } from "react";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 
 /**
- * The addresses production answers at, one per service (`placeAddresses`): "Production now … at
- * shop.acme.com" where it serves one, and each part's own row where it runs several
- * (`productionNow`).
+ * The addresses a place already answers at, one per service (`placeAddresses`). Reads the
+ * account's held listing.
  */
-export function useProductionAddresses(
-  projectId: string | undefined,
-): ReadonlyArray<GroupFlowAddress> {
+export function usePlaceAddresses(projectId: string | undefined): ReadonlyArray<GroupFlowAddress> {
   const { listing } = useZeropsCandidates();
   return useMemo(() => {
     if (projectId === undefined) return NO_ADDRESSES;

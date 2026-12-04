@@ -1,15 +1,9 @@
 import type { AppWorkRead } from "@t3tools/client-runtime/data";
-import {
-  OUTSIDE_MATE,
-  WORK_PRESS_WORDS,
-  gitCiLine,
-  sameCommit,
-  type GroupFlow,
-} from "@t3tools/client-runtime/zerops";
+import { OUTSIDE_MATE, WORK_PRESS_WORDS, type GroupFlow } from "@t3tools/client-runtime/zerops";
 import { workStepWords } from "@t3tools/client-runtime/zerops/phaseWords";
 
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
-import { applicationStage, type applicationPlaceFacts } from "../system/applicationPlaces.logic";
+import type { applicationPlaceFacts } from "../system/applicationPlaces.logic";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { workMoment } from "../work/workTime";
 
@@ -124,49 +118,4 @@ export function boardProductionPress(
     default:
       return undefined;
   }
-}
-
-/** Stage is the first place on the ladder that takes merges to main. */
-export function boardStageLine({ flow, groupFlow }: Pick<Places, "flow" | "groupFlow">) {
-  const environment = flow?.ladder.mainStages[0];
-  const stop = groupFlow?.mainStages?.[0];
-  const place = environment?.id ?? stop?.id;
-  const read = applicationStage(flow);
-  const stage = read?.stage;
-  const shown = (text: string) => ({ place, text });
-  const git = environment?.git ?? stop?.git;
-  if (git !== undefined) {
-    const checks = new Set(git.repositories.flatMap((repo) => gitCiLine(repo)?.words ?? []));
-    return shown([git.line, ...checks].join(" · "));
-  }
-  if (stop?.state === "failed" || (stage?.failed?.length ?? 0) > 0)
-    return shown("Stage build did not pass");
-  const merging = flow?.merged.find(({ mergeCommitSha }) =>
-    stage?.deploying.some((sha) => sameCommit(sha, mergeCommitSha)),
-  );
-  if (merging !== undefined) return shown(`takes the merge of #${merging.number}`);
-  if ((stage?.deploying.length ?? 0) > 0 || stop?.state === "deploying")
-    return shown("Building main");
-  const tracked = environment?.services.filter(({ repository }) => repository !== undefined);
-  const runsMain =
-    tracked !== undefined &&
-    tracked.length > 0 &&
-    tracked.every(({ repository, deploy }) =>
-      sameCommit(deploy?.live?.sha ?? undefined, stage?.mainHeads.get(repository ?? "")),
-    );
-  if (runsMain) {
-    const main = groupFlow?.main;
-    const ahead = main?.changeCount ?? main?.notLive;
-    return shown(
-      ahead === undefined || groupFlow?.production.kind === "outside"
-        ? "runs main"
-        : `runs main, ${ahead}${main?.changeCount === undefined && main?.notLiveAtLeast ? "+" : ""} ahead of production`,
-    );
-  }
-  if ((stage?.runs.length ?? 0) > 0 || stop?.state === "deployed") return shown("Running");
-  if (stop?.state === "empty") return shown("Waiting for main");
-  if (groupFlow?.creatingStages.length) return shown("Coming up");
-  if (flow?.declarationsRead && place === undefined && groupFlow?.unreadStages.length === 0)
-    return shown("Not added");
-  return shown("Standing unavailable");
 }

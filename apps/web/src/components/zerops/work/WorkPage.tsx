@@ -77,6 +77,7 @@ export function WorkSelectionDetail({
   if (pull !== undefined) {
     return (
       <WorkDetail
+        answer={answer}
         fromBoard={threadRef === undefined}
         groupId={groupId}
         key={changeWorkKey(pull.repository, pull.number)}
@@ -89,7 +90,6 @@ export function WorkSelectionDetail({
         onBack={onClose}
         onConfirmDrop={"taskId" in work ? () => onSelect({ groupId, work: pull }) : undefined}
         onLook={(runRequest) => onSelect({ groupId, work, look: { runRequest } })}
-        release={answer?.release}
         row={selected}
         selection={work}
         threadRef={threadRef}

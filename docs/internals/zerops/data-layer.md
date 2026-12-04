@@ -217,6 +217,11 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   standing. Its Board link goes to the Production line. Production and Stage read the existing
   application place facts and Work verdicts above the Board's person filter. Production's release
   press and the menu's quiet release tag read the available offer independently of the asks.
+- The Board Stage line and release step share the Stage standing and `stageLine` wording.
+  `applicationLadder` supplies the main-following places. Navigation's deploy and Git push
+  jobs supply the build or CI result. The application Work candidate supplies the carried count
+  and any attributed Stage recovery. The client matches a Stage setup operation to the recorded
+  start by operation ID. Navigation publishes the setup's place once the environment is placed.
 - HQ application Work supplies the four phase memberships, the queued keys and the release
   candidate. HQ's task read names each task's current Work key and can link to a dropped Draft in
   its history. The client selects the version 2 Work scope when HQ Core declares
@@ -260,11 +265,14 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   An unsuccessful read can be requested again without sending the press again.
 - HQ’s named standing still supplies press permissions and detail. Preview progress matches the
   accepted version to the reported observation for its own repository, change and version.
-  Stage details match the reported deploy to the merge commit at Stage destinations following
-  `main`. Named standing supplies Stop pins. The shared Work activity line uses the reported
+  Stage details match the reported deploy or Git push to the Work's merge at a Stage following
+  `main`. A Work on a Zerops Stage uses HQ's Stage standing and the candidate's carried set,
+  or its own Stage before the first Production. Named standing supplies Stop pins. The shared Work activity line uses the reported
   activity code and renders progress, its start and its reason when HQ supplies those fields.
   The first reported failure supplies the status ahead of an ask or activity in the menu,
-  conversation, Board and Work bars. The Board names Stage's build failure in its Stage line.
+  conversation, Board and Work bars. In an offered release, a carried Work with HQ's Stage
+  fix ask gives the affected Mate's recovery priority for readers who can write to that Mate.
+  The original Release press is available in the overflow menu.
   `phaseWords.ts` owns the wording. `workBar.logic.ts` owns
   the first recovery press in composer status and Work detail. It prepares a request in the
   affected Mate's writable conversation.

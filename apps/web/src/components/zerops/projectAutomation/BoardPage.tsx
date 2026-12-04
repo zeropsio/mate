@@ -12,7 +12,9 @@ import { useAddMate } from "~/zerops/newMate";
 import type { WorkPageTarget, WorkSelection } from "~/rightPanelStore";
 import { boardAskAnchor } from "~/zerops/projectBoardLocation";
 import { useOpenPutLive } from "~/zerops/putLive";
+import { putLiveAddress } from "~/zerops/putLive.logic";
 import { REVIEW_RELEASE_LABEL } from "~/zerops/review";
+import { useAddEnvironment, useEnvironmentQuestionFacts } from "~/zerops/useAddEnvironment";
 
 import { Button, InlineButton } from "../../ui/button";
 import { PreviewPanelShell } from "../../RightPanelShell";
@@ -31,8 +33,10 @@ import { useApplicationPlaceRead } from "../system/useApplicationPlaces";
 import { ProductionDomainLink, WorkDomainStep, useProductionDomain } from "../work/WorkDomainStep";
 import { WorkDetailBackLabel } from "../work/WorkDetailFrame";
 import { WorkSelectionDetail } from "../work/WorkPage";
+import { StageLinePress } from "../work/StageLinePress";
+import { mergedStageStanding, stageLine } from "../work/stageLine.logic";
 import { useGroupName } from "../ZeropsGroupDetail";
-import { boardProductionLine, boardProductionPress, boardStageLine } from "./boardPage.logic";
+import { boardProductionLine, boardProductionPress } from "./boardPage.logic";
 import type { BoardView } from "./boardView";
 import { ProjectAutomationView, PoolLine, PoolLineHeld, useAppBoard } from "./ProjectAutomation";
 import type { BoardPersonFilter } from "./taskBoard.logic";
@@ -87,7 +91,15 @@ export function BoardPage({
     putLive,
     failedAsk?.tag,
   );
-  const stage = boardStageLine(places);
+  const addEnvironment = useAddEnvironment();
+  const { addable } = useEnvironmentQuestionFacts(groupId, flow);
+  const stage = stageLine(mergedStageStanding(flow, changes.work), {
+    kind: "board",
+    canAdd: addable.stage,
+  });
+  const stageAddress = putLiveAddress(
+    places.groupFlow?.mainStages?.find(({ id }) => id === stage?.place)?.addresses ?? [],
+  );
   const fix = production.press === "fix" ? fixRelease : undefined;
   const canRelease = production.press === "fix" && release.offered;
   const press = canRelease && fix === undefined ? "release" : production.press;
@@ -216,7 +228,29 @@ export function BoardPage({
               <ProductionDomainLink domain={domain} onOpen={() => onDomain(true)} />
             ) : null}
           </BoardPlaceLine>
-          <BoardPlaceLine groupId={groupId} kind="stage" place={stage.place} text={stage.text} />
+          {stage === undefined ? null : (
+            <BoardPlaceLine
+              groupId={groupId}
+              kind="stage"
+              branch={stage.branch}
+              place={stage.place}
+              placesLink={false}
+              press={
+                stage.check !== undefined ||
+                stage.link !== undefined ||
+                stage.place !== undefined ? (
+                  <StageLinePress
+                    address={stageAddress?.url}
+                    groupId={groupId}
+                    onAdd={() => addEnvironment(groupId, "stage")}
+                    openLabel="Open"
+                    stage={stage}
+                  />
+                ) : undefined
+              }
+              text={stage.text}
+            />
+          )}
         </>
       }
     />
@@ -228,6 +262,8 @@ export function BoardPlaceLine({
   kind,
   place,
   text,
+  branch,
+  placesLink = true,
   press,
   anchor,
   children,
@@ -236,28 +272,35 @@ export function BoardPlaceLine({
   readonly kind: "production" | "stage";
   readonly place?: string | undefined;
   readonly text: string;
+  readonly branch?: string | undefined;
+  readonly placesLink?: boolean;
   readonly press?: ReactNode;
   readonly anchor?: string | undefined;
   readonly children?: ReactNode;
 }) {
   return (
     <span className="block wrap-anywhere" data-zerops-place={kind} id={anchor}>
-      {kind === "production" ? "Production" : "Stage"} · {text}
+      {kind === "production" ? "Production" : "Stage"}
+      {branch === undefined ? null : <> ({branch})</>} · {text}
       {press == null ? null : <> · {press}</>}
       {children == null ? null : <> · {children}</>}
-      {" · "}
-      <InlineButton
-        aria-label={kind === "production" ? "Production places" : "Stage places"}
-        render={
-          <Link
-            params={{ groupId }}
-            search={{ setup: "places", ...(place === undefined ? {} : { place }) }}
-            to="/group/$groupId/flow"
-          />
-        }
-      >
-        Places <ArrowUpRightIcon aria-hidden="true" />
-      </InlineButton>
+      {placesLink ? (
+        <>
+          {" · "}
+          <InlineButton
+            aria-label={kind === "production" ? "Production places" : "Stage places"}
+            render={
+              <Link
+                params={{ groupId }}
+                search={{ setup: "places", ...(place === undefined ? {} : { place }) }}
+                to="/group/$groupId/flow"
+              />
+            }
+          >
+            Places <ArrowUpRightIcon aria-hidden="true" />
+          </InlineButton>
+        </>
+      ) : null}
     </span>
   );
 }

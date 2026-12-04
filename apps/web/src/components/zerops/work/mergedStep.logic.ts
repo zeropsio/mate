@@ -91,6 +91,7 @@ export function releaseStepBar({
   activity,
   primary,
   ask,
+  stageFix,
   next,
   sentence,
 }: {
@@ -100,6 +101,7 @@ export function releaseStepBar({
   readonly activity?: WorkBarModel<() => void>["activity"];
   readonly primary: ReviewPrimaryButton | undefined;
   readonly ask: ReviewButton | undefined;
+  readonly stageFix?: ReviewButton | undefined;
   readonly next?: ReviewButton | undefined;
   readonly sentence?: string | undefined;
 }): WorkBarModel<() => void> {
@@ -133,6 +135,17 @@ export function releaseStepBar({
       : button("release", primary, primary.enabled && primary.busy !== true, sentence);
   const fix = ask === undefined ? undefined : button("fix", ask, pending === null);
   const more = next === undefined ? [] : [button("next", next, pending === null)];
+  if (outcome === "offered" && stageFix !== undefined) {
+    return {
+      state,
+      tone,
+      activity,
+      primary: button("fix", stageFix, pending === null),
+      secondary: undefined,
+      menu: main === undefined ? more : [main, ...more],
+      pending,
+    };
+  }
   return {
     state,
     tone: stopped ? "failed" : tone,

@@ -1,7 +1,6 @@
 import { Checkbox } from "~/components/ui/checkbox";
 import {
   appEnvironments,
-  hqEnvironmentOffers,
   hqOperationOf,
   listedProject,
   operationFailureDetails,
@@ -17,7 +16,7 @@ import { endOperationIntent } from "./ZeropsOperationEnd.logic";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { randomUUID } from "~/lib/utils";
 import { stoppedWords } from "~/zerops/stoppedWords";
-import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
+import { useGitEnvironmentOffers, useGitTargetOperations } from "~/zerops/useGitTargetOperations";
 import {
   flowReleaseOf,
   gitDeliveryOf,
@@ -95,7 +94,7 @@ export function GitStopDetailPage({
     orgId === null ? null : { orgId, appId },
     UNTOLD,
   ).environments;
-  const can = useEnvironmentOffers(appId, environment.id);
+  const can = useGitEnvironmentOffers(appId, environment.id);
   return (
     <GitStopDetail
       environment={environment}
@@ -414,17 +413,6 @@ const UNTOLD = Atom.make<AppEnvironmentsRead>({
   environments: undefined,
   unread: [],
 });
-const NO_OFFERS = Atom.make<HqOffers | undefined>(undefined);
-
-/** What the person may do with this environment, as the client decides it from live Zerops data. */
-function useEnvironmentOffers(appId: string, environmentId: string): HqOffers | undefined {
-  const orgId = useAccountOrgId();
-  return useProjection(
-    hqEnvironmentOffers,
-    orgId === null ? null : { orgId, appId, environmentId },
-    NO_OFFERS,
-  );
-}
 
 /** Menu and Settings read the same authoritative environment and its removal verdict. */
 export function ProductionRemoval({
@@ -455,7 +443,7 @@ function GitProductionRemoval({
 }) {
   const detail = useHqAppDetail(appId);
   const operations = useGitTargetOperations(appId);
-  const can = useEnvironmentOffers(appId, environment.id);
+  const can = useGitEnvironmentOffers(appId, environment.id);
   if (environment.target.kind !== "git") return null;
   return (
     <GitEnvironmentRemoval
@@ -517,7 +505,7 @@ function ZeropsProductionRemoval({
   // One id per start this row makes, sent again with the same body (HQ answers it again) until HQ
   // shows the removal failed: that ended whatever start it took, so Remove after it starts anew.
   const starts = useRef(new Map<string, string>());
-  const can = useEnvironmentOffers(appId, environment.id);
+  const can = useGitEnvironmentOffers(appId, environment.id);
   const allowed = hqOffer(can, "remove_production").kind === "allowed";
   if (operations === null || orgId === null || target.kind !== "zerops") return null;
   const removal = hqOperationOf(environment.operation, "production_removal");

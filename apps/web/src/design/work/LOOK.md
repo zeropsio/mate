@@ -38,6 +38,11 @@
   `detail-not-production`, `detail-history-unknown` and `detail-live-untagged` with the matching
   states on `/design-project-board.html`. The release count comes from the work carried by the
   selection.
+- **Stage follows the evidence for each reader.** Compare `detail-stage-building` with
+  `detail-stage-running`. The merge's Stage address appears with the running version.
+  In `step-release`, the Stage line arrives with the carried work. In
+  `step-release-stage-failed`, ask the affected Mate from the primary button or open ⋯
+  to find Release. On the Board, Stage sits directly below Production.
 - **Tasks in Work use the Board's body, offers and writes.** Use `task-not-started` to look at
   the queue and the Take destination menu, `task-asks` for an automated Mate's answer field
   and `task-own-mate-asks` for the press to the reader's own Mate's question. Use `task-removable`

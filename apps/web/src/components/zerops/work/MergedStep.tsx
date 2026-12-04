@@ -19,7 +19,7 @@ import {
 } from "~/zerops/putLive.logic";
 import { useZeropsReviewMates, type ZeropsReviewMate } from "~/zerops/useZeropsReviewMates";
 import { useAppReleaseEnded } from "~/zerops/useZeropsChangeLandedEvents";
-import { useProductionAddresses } from "~/zerops/useProductionAddresses";
+import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 
 import { usePutLiveRunActions, type PutLiveRunActions } from "../ProductionRun";
 import { usePutLiveForm } from "../PutLiveHost";
@@ -96,7 +96,7 @@ function FirstReleaseStep({
   const [step, setStep] = useState<"ending" | "live" | "domain">("ending");
   const projectId = live === undefined ? undefined : form.productionProject;
   const domain = useProductionDomain(projectId, step === "ending");
-  const address = putLiveAddress(useProductionAddresses(projectId));
+  const address = putLiveAddress(usePlaceAddresses(projectId));
   if (live !== undefined) {
     const change = form.changes?.length === 1 ? form.changes[0] : undefined;
     const title = change?.title ?? form.project;

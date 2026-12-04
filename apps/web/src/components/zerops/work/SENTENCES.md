@@ -1,4 +1,4 @@
-next: WK96
+next: WK111
 
 - WK7 — The work picture opens the copy serving the displayed work before offering a start
 - WK8 — A version that is already starting offers no second start
@@ -59,3 +59,18 @@ next: WK96
 - WK93 — A not-started task from the reader's conversation gets a Remove choice in Work and Board
 - WK94 — GitHub-disconnected work offers its repository's reconnect only to the Owner or Admin HQ asks, and other readers see who it waits for
 - WK95 — A watched first release invites a manager to add a missing domain and Production links to pending domain setup
+- WK96 — An application without Stage offers Add Stage only to an allowed reader
+- WK97 — While Stage is being set up the Board and release wait without offering another start
+- WK98 — Setup failure directs the Board to its details and the release stops offering Add Stage
+- WK99 — The Board and release show Stage building main and the card follows its own deploy
+- WK100 — Running Stage links to the deployment and counts the release carries independently of other Work
+- WK101 — Stage at Production's version supplies a Board address and no release line
+- WK102 — Work on Stage can be tried before the application has a first Production release
+- WK103 — Running Git Stage shows the reported completion counts on the Board and release
+- WK104 — A passed Git Stage check is evidence for a release of the same commits
+- WK105 — A failed Git Stage check supplies its host link to the Board, release and matching card
+- WK106 — An unreadable Git Stage check reports the owner's reason without a failed-check link
+- WK107 — Git Stage without reported checks waits only while HQ is watching
+- WK108 — A Git Stage push refusal offers Stage's retry on the Board alone
+- WK109 — An attributed Stage failure gives the release bar recovery first and keeps Release in its menu
+- WK110 — A held Stage following another branch names its source and offers no new Stage

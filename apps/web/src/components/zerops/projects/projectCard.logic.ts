@@ -205,7 +205,7 @@ function flowLine(
 }
 
 /** A stage's line: its chip's words where the menu read one, else what the flow says it runs. */
-function stageLine(
+function stagePlaceLine(
   stop: GroupFlowStop,
   addresses: ReadonlyArray<AppAddress>,
   chip: ProductionChip | undefined,
@@ -306,7 +306,7 @@ export function placeLines(input: {
     (projectId === undefined ? undefined : input.down?.get(projectId)) ?? [];
   const staged: ReadonlyArray<PlaceLine> = [
     ...stages.map((stop) => ({
-      ...stageLine(
+      ...stagePlaceLine(
         stop,
         addressesOf("stage", stop.id),
         input.stageChips?.get(stop.id),

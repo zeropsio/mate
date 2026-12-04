@@ -1,11 +1,24 @@
 /** Mounted Git controls use the account coordinator and the official HQ's offered verdicts. */
-import { hqNavigation } from "@t3tools/client-runtime/data";
+import { hqEnvironmentOffers, hqNavigation } from "@t3tools/client-runtime/data";
 import type { HqEnvironmentId } from "@t3tools/contracts";
+import type { HqOffers } from "@t3tools/shared/hqOffers";
 import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useProjection } from "./ZeropsAccountData";
 import { useAccountOperationsOptional } from "./accountOperations";
 import { hqProjectIdOf } from "./hqWrites";
 const NONE = Atom.make(null);
+const NO_OFFERS = Atom.make<HqOffers | undefined>(undefined);
+
+/** What the client can offer for this environment from the account's existing place facts. */
+export function useGitEnvironmentOffers(appId: string, environmentId: string) {
+  const orgId = useAccountOrgId();
+  return useProjection(
+    hqEnvironmentOffers,
+    orgId === null ? null : { orgId, appId, environmentId },
+    NO_OFFERS,
+  );
+}
+
 export function useGitTargetOperations(appId: string) {
   const orgId = useAccountOrgId();
   const navigation = useProjection(hqNavigation, orgId, NONE);

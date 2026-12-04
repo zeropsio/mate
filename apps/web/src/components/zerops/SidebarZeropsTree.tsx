@@ -97,7 +97,7 @@ import {
   mateWaitsOnOwner,
 } from "@t3tools/client-runtime/zerops";
 import { asksPerson } from "@t3tools/shared/threadStatus";
-import { birthFaceOf, type CanonicalHqEnvironment } from "@t3tools/client-runtime/zerops/hq";
+import { birthFaceOf } from "@t3tools/client-runtime/zerops/hq";
 import type { EnvironmentConnectionPresentation } from "@t3tools/client-runtime/connection";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { shownHqMateIdentitiesAtom } from "@t3tools/client-runtime/data";
@@ -434,7 +434,6 @@ export interface SidebarProjectFlow {
   readonly changeStandings?: ReadonlyArray<HqNavigationChange> | undefined;
   readonly environments: ReadonlyMap<string, EnvironmentRow>;
   readonly ladder?: GroupFlowReads["ladder"];
-  readonly stageEnvironments?: ReadonlyArray<Pick<CanonicalHqEnvironment, "id" | "jobs">>;
   readonly releaseAvailable: boolean;
   /**
    * The pull requests that have landed on `main`, for `groupFlow`'s own next

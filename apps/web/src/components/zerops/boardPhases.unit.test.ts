@@ -13,7 +13,7 @@ import { legacyStateElement, stateElement } from "../../design/mount";
 import { overviewFixtures } from "../../design/overview.fixtures";
 import overview from "../../design/overview.flow";
 import projectBoard from "../../design/project-board.flow";
-import { projectBoardFixtures } from "../../design/project-board.fixtures";
+import { boardStageEvidence, projectBoardFixtures } from "../../design/project-board.fixtures";
 import { workDeliveryFixtures } from "../../design/work-delivery.fixtures";
 import workDetails from "../../design/work/detail.states";
 import type { WorkSelection } from "~/rightPanelStore";
@@ -82,9 +82,10 @@ it("MN399: The Board orders its six lanes under Production and Stage, with Done 
         "stage",
       ]);
       expect(places[0]?.textContent).toContain("Production · runs v1.2.0 · since ");
-      expect(
-        places.every((place) => place.querySelector("a")?.textContent?.trim() === "Places"),
-      ).toBe(true);
+      expect(places[0]?.querySelector("a")?.textContent?.trim()).toBe("Places");
+      const stage = boardStageEvidence.environments.find(({ tier }) => tier === "stage");
+      const stageLink = places[1]?.querySelector<HTMLAnchorElement>("a");
+      expect(new URLSearchParams(stageLink?.search).get("place")).toBe(stage?.id);
       expect(header?.querySelectorAll('a[href$="/flow"]')).toHaveLength(1);
       expect(
         Array.from(header?.querySelectorAll("button") ?? [], (button) => button.textContent),
@@ -121,12 +122,14 @@ it("MN406: A release offer opens from Production and leaves the Board waiting bo
   });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardPage.logic.ts | return shown("Stage build did not pass"); → return shown("Building main");
+// witness: apps/web/src/components/zerops/work/stageLine.logic.ts | reason: job?.reason?.trim() || undefined, → reason: undefined,
 it("MN322: The Board names a Stage build failure in its Stage line, with no failure on the merged row", async () => {
+  const stage = boardStageEvidence.environments.find(({ tier }) => tier === "stage");
+  const job = stage?.jobs.find(({ state }) => state === "failed");
   await lookAt(stateElement(projectBoard, "O-stage"), (host) => {
-    expect(host.querySelector('[data-zerops-place="stage"]')?.textContent).toContain(
-      "Stage · Stage build did not pass",
-    );
+    const line = host.querySelector('[data-zerops-place="stage"]');
+    expect(typeof job?.reason).toBe("string");
+    expect(line?.textContent).toContain(job?.reason);
     const failed = host.querySelector('[data-zerops-row="web#34"]');
     expect(failed?.textContent).toContain("Show delivery estimates");
     expect(failed?.textContent).not.toContain(workActivityWords("stage", true));
