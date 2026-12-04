@@ -58,8 +58,11 @@ function causeWords(cause: NonNullable<HqMergeRefusal["cause"]>): string | undef
         ? "GitHub gave no token."
         : (own(accessWords, cause.access) ?? `GitHub gave no token (${cause.access}).`);
     case "github": {
+      // No status: GitHub never answered. HQ says what it received ("no answer within 60 s").
       if (cause.status === undefined)
-        return "GitHub's answer to the merge was lost, and the pull request is still open.";
+        return cause.message === undefined || cause.message === ""
+          ? "GitHub never answered the merge."
+          : `GitHub never answered the merge: ${cause.message}.`;
       const status = `HTTP ${String(cause.status)}`;
       return cause.message === undefined || cause.message === ""
         ? `GitHub answered ${status}.`
