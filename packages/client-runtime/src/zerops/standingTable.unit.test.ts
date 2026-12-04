@@ -275,7 +275,7 @@ it("ZV279: An unrecognized reason keeps the not-merged row and only HQ's presses
 });
 
 // witness: packages/client-runtime/src/zerops/standingTable.ts | const offered = NOT_MERGED_PHRASES.has(phrase) ? offeredRepairs(mergeRefusal) : []; → const offered = NOT_MERGED_PHRASES.has(phrase) ? offeredRepairs(undefined) : [];
-it("ZV+1: A change HQ did not merge carries the keep-work and remove-work recoveries HQ offers on its refusal, each naming every change HQ lists, and none where HQ offers none; breaks: the author has no way to recover the dropped work HQ named", () => {
+it("ZV514: A change HQ did not merge carries the keep-work and remove-work recoveries HQ offers on its refusal, each naming every change HQ lists, and none where HQ offers none; breaks: the author has no way to recover the dropped work HQ named", () => {
   const dropped = { reason: "held_work_dropped", changes: [7, 9] };
   const offered = { ...dropped, offers: ["keep_work", "remove_work"] };
   expect(

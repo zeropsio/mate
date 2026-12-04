@@ -78,7 +78,15 @@ export function mergeRefusalWords(
   refusal: HqMergeRefusal | undefined,
   titleOf: TitleOf,
 ): string | undefined {
-  const words = refusal === undefined ? undefined : own(reasonWords, refusal.reason);
+  // A remote or token cause stopped the merge before GitHub was asked: GitHub refused nothing.
+  const beforeGitHub =
+    refusal?.reason === "github_refused" &&
+    (refusal.cause?.step === "remote" || refusal.cause?.step === "token");
+  const words = beforeGitHub
+    ? () => "The merge never reached GitHub."
+    : refusal === undefined
+      ? undefined
+      : own(reasonWords, refusal.reason);
   if (refusal === undefined || words === undefined) return undefined;
   const numbers = refusal.changes ?? [];
   const changes = andList.format(numbers.map((number) => changeReference(number, titleOf)));
