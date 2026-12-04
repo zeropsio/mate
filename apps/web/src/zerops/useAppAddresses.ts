@@ -1,7 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import { shownHqPersonFactsAtom } from "@t3tools/client-runtime/data";
 import type {
+  AppAddress,
   AppAddressesInput,
+  AppPlaceVersion,
   AppPlaceAddressRead,
   GroupFlow,
   MateAddressFacts,
@@ -15,6 +17,7 @@ import {
   crewCopyAddresses,
   mateAddressSites,
   offered,
+  PHASE_WORDS,
   readsAddressCopies,
   versionRunsOf,
 } from "@t3tools/client-runtime/zerops";
@@ -56,6 +59,33 @@ interface ApplicationRead extends AppPlaceAddressRead {
   readonly groupFlow: Pick<GroupFlow, "mates" | "stages" | "production"> | undefined;
 }
 
+const PLACE_NAMES = {
+  draft: "Draft",
+  preview: "Preview",
+  stage: "Stage",
+  production: "Production",
+} as const;
+
+function placeLine(line: ReadonlyArray<string>, place: AppAddress["place"]) {
+  return line[0] === PHASE_WORDS[place] ? [PLACE_NAMES[place], ...line.slice(1)] : line;
+}
+
+/** Keep the place names at the address while using the version and URL reported by HQ. */
+export function namedAddress(address: AppAddress): AppAddress {
+  const { place, kind, tab, line } = address;
+  if (kind === "crew" || kind === "running") return address;
+  const phase = PHASE_WORDS[place];
+  return {
+    ...address,
+    tab: tab.startsWith(phase) ? PLACE_NAMES[place] + tab.slice(phase.length) : tab,
+    line: placeLine(line, place),
+  };
+}
+
+export function namedPlaceVersion(version: AppPlaceVersion): AppPlaceVersion {
+  return { ...version, line: placeLine(version.line, version.kind) };
+}
+
 interface AddressReaders {
   readonly stageTitle: (name: string) => string;
   readonly formatMoment: AppAddressesInput["formatMoment"];
@@ -93,8 +123,8 @@ export function useAppPlaceAddresses(
   );
   return useMemo(
     () => ({
-      addresses: appAddresses({ places, mates: [], services, formatMoment }),
-      versions: appPlaceVersions({ places, formatMoment }),
+      addresses: appAddresses({ places, mates: [], services, formatMoment }).map(namedAddress),
+      versions: appPlaceVersions({ places, formatMoment }).map(namedPlaceVersion),
     }),
     [places, services, formatMoment],
   );
@@ -243,9 +273,11 @@ export function useAppAddresses(
       };
     });
     return {
-      addresses: appAddresses({ places: stops, mates, runVersions, services, formatMoment }),
+      addresses: appAddresses({ places: stops, mates, runVersions, services, formatMoment }).map(
+        namedAddress,
+      ),
       crewCopies: mates.flatMap(({ crewCopies }) => crewCopies),
-      placeVersions: appPlaceVersions({ places: stops, formatMoment }),
+      placeVersions: appPlaceVersions({ places: stops, formatMoment }).map(namedPlaceVersion),
       mateReads,
     };
   }, [

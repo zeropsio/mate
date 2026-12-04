@@ -1,0 +1,5 @@
+import { workspaceQuery, workspaceCommand } from "./workspace";
+
+export const sourceControlEnvironment = {
+  discovery: workspaceQuery("repositoryDiscovery"),
+};

@@ -24,6 +24,8 @@ import { useOpenReview } from "~/zerops/review";
 import { mateDecision } from "../mateDecision.logic";
 import { SidebarMateAge } from "../SidebarMateAge";
 import type { MateRowSlot } from "../SidebarMateRow.logic";
+import type { FixProblem } from "~/zerops/fixRequest";
+import { fixProblemOf } from "../SidebarProductionChip.logic";
 import {
   applicationPlaceFacts,
   applicationStage,
@@ -61,7 +63,7 @@ export function useOverviewSlots<T extends PlaceItem>(input: {
   const stageOf = (entry: ProjectsFlowGroup<T>) => applicationStage(flows.get(entry.group.groupId));
 
   const cardPlaces = (entry: ProjectsFlowGroup<T>) => {
-    const { chip, stageChips, down, addressPending, rollsBackTo, productionSince, releases, read } =
+    const { chip, stageChips, down, addressPending, rollsBackTo, productionSince, read } =
       placesOf(entry);
     return {
       chip,
@@ -70,7 +72,6 @@ export function useOverviewSlots<T extends PlaceItem>(input: {
       addressPending,
       rollsBackTo,
       productionSince,
-      releaseFailure: releases.kind === "answered" ? releases.failure : undefined,
       read,
       releaseOnStage: stageOf(entry)?.runsRelease,
     };
@@ -82,6 +83,20 @@ export function useOverviewSlots<T extends PlaceItem>(input: {
       (place) => place.kind === "production",
     );
     return line?.dot === "failed" || line?.dot === "down";
+  };
+
+  /**
+   * What a Mate is told of a broken production when asked to fix it, as the menu's production chip
+   * tells it (`fixProblemOf`); `undefined` where the chip is unread or production is well.
+   */
+  const productionFix = (entry: ProjectsFlowGroup<T>): FixProblem | undefined => {
+    const { chip, releases, down, prodStop } = placesOf(entry);
+    if (chip === undefined) return undefined;
+    return fixProblemOf({
+      chip,
+      failure: releases.kind === "answered" ? releases.failure : undefined,
+      down: prodStop === undefined ? [] : (down.get(prodStop.id) ?? []),
+    });
   };
 
   /**
@@ -140,6 +155,7 @@ export function useOverviewSlots<T extends PlaceItem>(input: {
     cardPlaces,
     productionBroken,
     productionVerbs,
+    productionFix,
     renderHistory,
   };
 }

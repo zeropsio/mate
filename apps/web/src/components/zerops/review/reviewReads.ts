@@ -1,11 +1,13 @@
 /**
  * What a review's sheet names beside its own reads, off the candidate list the left menu reads
- * too: the project's name.
+ * too: the project's name and its Draft.
  */
 import {
   buildCanonicalGroupTree,
   changeReadoutOfCompare,
   changeReadoutOfRecord,
+  flowChange,
+  type FlowPullRequest,
 } from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import {
@@ -21,27 +23,16 @@ import { useAccountDataOptional, useDetailDemand, useProjection } from "~/zerops
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useGitBrowseReads } from "~/zerops/useGitBrowse";
 
-import { useHqPictureSource } from "~/zerops/useProjectedHqPicture";
+import { useHqAddress } from "~/zerops/projectFlows";
+import { useLinkedChange, type LinkedChangeState } from "~/zerops/useLinkedChange";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
-import { useZeropsChangeCommits } from "~/zerops/useZeropsChangeCommits";
-import { useZeropsChangeFileDiffs } from "~/zerops/useZeropsChangeFileDiffs";
-
-import { useReviewFold } from "./ZeropsReviewSurface";
 
 const UNREAD_CHANGE = Atom.make<HqChangeMetadata>({ kind: "reading" });
 
 /** The held metadata read follows the change while the sheet is open. */
 export function useChangeReviewRead(link: ChangeLink, version?: number, versionsAfter?: string) {
-  const app = useHqAppDetail(link.appId);
-  return { ...app, ...useChangeReviewMetadata(link, version, versionsAfter) };
-}
-
-export function useChangeReviewMetadata(
-  link: ChangeLink,
-  version?: number,
-  versionsAfter?: string,
-) {
   const account = useAccountDataOptional();
+  const app = useHqAppDetail(link.appId);
   const owner = changeReadOwner({
     link,
     ...(version === undefined ? {} : { snapshot: { version } }),
@@ -58,7 +49,14 @@ export function useChangeReviewMetadata(
     () => retryDetail?.({ family: "hqChangeMetadata", ownerId: owner }),
     [owner, retryDetail],
   );
-  return { read, readAgain };
+  return {
+    read,
+    readAgain,
+    openChanges: app.openChanges,
+    changes: app.changes,
+    releases: app.releases,
+    repos: app.repos,
+  };
 }
 
 /**
@@ -109,42 +107,6 @@ export function useReviewFiles(detail: ChangeMetadataResponse, look: ChangeRevie
   };
 }
 
-/** The sheet and panel open the same on-demand files, diffs and commits for the version shown. */
-export function useChangeReviewSections(detail: ChangeMetadataResponse, look: ChangeReviewLook) {
-  const { appId, repo, number } = detail.change;
-  const link = { appId, repo, number };
-  const files = useReviewFiles(detail, look);
-  const diffs = useZeropsChangeFileDiffs({
-    ...link,
-    base: files.readout.diffBase,
-    head: look.head ?? undefined,
-  });
-  const commitsFold = useReviewFold();
-  const recorded = detail.review.commits !== null;
-  const commits = useZeropsChangeCommits(
-    commitsFold.open && !recorded
-      ? { link, head: look.head ?? undefined, version: look.version?.number, main: undefined }
-      : null,
-  );
-  const readout = commits.readout;
-  const shown = recorded
-    ? { kind: "read" as const, value: files.readout.commits }
-    : readout.kind === "read"
-      ? { kind: "read" as const, value: readout.value.commits }
-      : readout;
-  const sha = look.version?.headRef ?? look.head;
-  const pictures = useHqPictureSource();
-  return {
-    code: sha === null ? undefined : { appId, repo, sha },
-    files,
-    diffs,
-    commits: shown,
-    commitsFold,
-    onRetryCommits: commits.retry,
-    pictures,
-  };
-}
-
 /** The project's name, as the menu names it. */
 export function useGroupName(groupId: string): string | undefined {
   const { listing } = useZeropsCandidates();
@@ -155,4 +117,34 @@ export function useGroupName(groupId: string): string | undefined {
       )?.group.name,
     [groupId, listing],
   );
+}
+
+/**
+ * The change named by a draft pane, kept through a gap between HQ's lists, and HQ's own read of it
+ * while neither list holds it.
+ */
+export function useDraftChange(change: {
+  readonly groupId: string;
+  readonly repository: string;
+  readonly number: number;
+}): { readonly pull: FlowPullRequest | undefined; readonly read: LinkedChangeState } {
+  const detail = useHqAppDetail(change.groupId);
+  const address = useHqAddress();
+  const record = detail.changes?.find(
+    (entry) => entry.repo === change.repository && entry.number === change.number,
+  );
+  const linked = useLinkedChange(
+    record === undefined
+      ? { appId: change.groupId, repo: change.repository, number: change.number }
+      : null,
+  );
+  const linkedPull = linked.kind === "read" ? linked.pull : undefined;
+  const current = useMemo(
+    () => (record === undefined ? linkedPull : flowChange(record, address)),
+    [record, linkedPull, address],
+  );
+  const [held, setHeld] = useState(current);
+  const visible = linked.kind === "gone" ? undefined : (current ?? held);
+  if (visible !== held) setHeld(visible);
+  return { pull: visible, read: linked };
 }

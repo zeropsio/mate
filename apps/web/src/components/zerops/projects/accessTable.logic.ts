@@ -37,15 +37,6 @@ import {
   type ProjectPeopleInput,
 } from "./projectPeople.logic";
 
-const ACCESS_COLUMN_PREFIX = "access-";
-
-/** A place or Mate's link into its column in People and access. */
-export const accessColumnAnchor = (projectId: string): string =>
-  `${ACCESS_COLUMN_PREFIX}${projectId}`;
-
-export const accessColumnFromHash = (hash: string): string | undefined =>
-  hash.startsWith(ACCESS_COLUMN_PREFIX) ? hash.slice(ACCESS_COLUMN_PREFIX.length) : undefined;
-
 /** A place's column: Production, a Stage, or a Mate with its owner's face. */
 export interface AccessColumn {
   readonly projectId: string;
@@ -113,6 +104,21 @@ export type AccessTableView =
       /** Members who reach none of it, by name. */
       readonly candidates: ReadonlyArray<AccessCandidate>;
     };
+
+/**
+ * How many people work in the project: those who joined and hold more than Read access on one of
+ * its places, so the ones who merge and release where nothing limits it. `null` until it is read.
+ */
+export function buildersCount(view: AccessTableView): number | null {
+  if (view.kind !== "table") return null;
+  return view.rows.filter(
+    (row) =>
+      !row.pending &&
+      row.cells.some(
+        (cell) => cell.level === "owner" || cell.level === "full" || cell.level === "basic",
+      ),
+  ).length;
+}
 
 /** A cell's word: the chips' levels, *None* and *Owner*. */
 export const CELL_WORDS: Readonly<Record<CellLevel, string>> = {
@@ -372,7 +378,6 @@ export function columnPeople(
   projectId: string,
 ): {
   readonly label: string;
-  readonly unread: boolean;
   readonly people: ReadonlyArray<
     PersonFace & {
       readonly key: string;
@@ -388,7 +393,6 @@ export function columnPeople(
   if (column === undefined) return null;
   return {
     label: column.label,
-    unread: column.unread,
     people: view.rows.flatMap((row) => {
       const cell = row.cells[index];
       if (cell === undefined || cell.level === "none" || cell.level === "unknown") return [];
@@ -397,44 +401,14 @@ export function columnPeople(
   };
 }
 
-/** An explicit grant is marked where it gives a different level from the organization. */
-export function cellIsSetHere(cell: AccessCell, role: ZeropsOrgRole): boolean {
-  return (
-    !cell.byDefault &&
-    cell.level !== "owner" &&
-    cell.level !== "unknown" &&
-    cell.level !== defaultLevel(role)
-  );
-}
+const SUMMARY_ORDER: ReadonlyArray<CellLevel> = ["owner", "full", "basic", "read"];
 
-/** Summarize the focused place or Mate, or ownership and the first other place the person reaches. */
-export function rowSummary(
-  row: AccessRow,
-  columns: ReadonlyArray<AccessColumn>,
-  focusedCell?: AccessCell,
-) {
-  const invited = row.pending ? ["Invited"] : [];
-  if (focusedCell !== undefined) {
-    return {
-      line: [...invited, CELL_WORDS[focusedCell.level]].join(" · "),
-      setHere: cellIsSetHere(focusedCell, row.roleCode),
-    };
-  }
-  const owned = columns.filter((_, index) => row.cells[index]?.level === "owner");
-  const next = row.cells.findIndex(
-    ({ level }) => level === "full" || level === "basic" || level === "read",
-  );
-  const cell = row.cells[next];
-  const place = columns[next];
-  const ownership = owned.length === 1 ? owned[0]!.label : owned.length;
-  return {
-    line: [
-      ...invited,
-      ...(owned.length === 0 ? [] : [`Owner of ${ownership}`]),
-      ...(cell === undefined || place === undefined
-        ? []
-        : [`${CELL_WORDS[cell.level]} on ${place.label}`]),
-    ].join(" · "),
-    setHere: cell !== undefined && cellIsSetHere(cell, row.roleCode),
-  };
+/** A row in one line, where its cells don't fit: "Owner: Fen · Full: Production, Stage". */
+export function rowSummary(row: AccessRow, columns: ReadonlyArray<AccessColumn>): string {
+  return SUMMARY_ORDER.flatMap((level) => {
+    const where = row.cells.flatMap((cell, index) =>
+      cell.level === level ? [columns[index]?.label ?? ""] : [],
+    );
+    return where.length === 0 ? [] : [`${CELL_WORDS[level]}: ${where.join(", ")}`];
+  }).join(" · ");
 }

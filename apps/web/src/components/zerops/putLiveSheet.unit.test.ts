@@ -1,13 +1,47 @@
 import { expect, it } from "vite-plus/test";
 
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import {
   putLiveOf,
-  putLiveRun,
   putLiveSheet,
   putLiveSheetNow,
+  releaseProgressOf,
 } from "../../zerops/putLive.logic.ts";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic.ts";
+import { HeaderReviewDoor } from "./SidebarProjectReview.tsx";
+
+// witness: apps/web/src/components/zerops/SidebarProjectReview.tsx | if (!mine && release === undefined && progress === undefined) return null; → if (!mine && release === undefined) return null;
+it("MN+21: The conversation keeps a production status while HQ makes production, releases a version or rolls it back", () => {
+  const putLive: HqOperation = {
+    id: "op-1",
+    kind: "put_live",
+    phase: "project_requested",
+    acceptedAt: "2026-11-24T10:00:00Z",
+    at: "2026-11-24T10:00:00Z",
+  };
+  const rollbacks = new Map([["v0.1.2", "v0.1.0"]]);
+  for (const [operation, inFlight, expected] of [
+    [putLive, undefined, "Making production…"],
+    [{ ...putLive, phase: "release_requested" }, undefined, "Releasing…"],
+    [undefined, "v0.1.1", "Releasing v0.1.1…"],
+    [undefined, "v0.1.2", "Rolling back to v0.1.0…"],
+  ] as const) {
+    const progress = releaseProgressOf({ putLive: operation, inFlight, rollbacks });
+    expect(progress).toBe(expected);
+    const pill = renderToStaticMarkup(
+      createElement(HeaderReviewDoor, {
+        groupId: "app",
+        review: undefined,
+        progress,
+      }),
+    );
+    expect(pill).toContain(expected);
+    expect(pill).not.toContain("<button");
+  }
+  expect(releaseProgressOf({ putLive: undefined, inFlight: undefined, rollbacks })).toBeUndefined();
+});
 
 const sheet = (stageHeld: boolean | undefined) =>
   putLiveSheet({
@@ -95,36 +129,4 @@ it("MN73: A Put it live waiting on a lost answer can be ended by whoever HQ offe
     appId: "app-1",
   });
   expect(endOperationIntent(putLiveOf(waiting(["continue"])), "org-1", "app-1")).toBeUndefined();
-});
-
-// witness: apps/web/src/zerops/putLive.logic.ts | const event = input.ended.findLast(({ tag }) => tag === accepted.tag); → const event = input.ended.at(-1);
-it("MN372: The first go-live step follows only the recorded outcome of the release it started", () => {
-  const live = {
-    key: "release-v1",
-    tag: "v1.0.0",
-    outcome: "live",
-    taggedAt: "2026-12-01T10:00:00Z",
-    endedAt: "2026-12-01T10:01:00Z",
-    cause: undefined,
-    stillRuns: undefined,
-  } as const;
-  const read = {
-    attempt: { id: "op-1", tag: live.tag, stage: "accepted" },
-    operationId: undefined,
-    standing: { kind: "none" },
-    suggestedTag: "v1.0.1",
-    recorded: [{ tag: live.tag }],
-    ended: [],
-  } as const;
-  const going = { kind: "going", tag: live.tag, step: 2 };
-  expect(putLiveRun(read)).toEqual(going);
-  expect(putLiveRun({ ...read, ended: [{ ...live, tag: "v0.9.0" }] })).toEqual(going);
-  expect(putLiveRun({ ...read, ended: [live] })).toEqual({ kind: "ended", event: live });
-  const failed = {
-    ...live,
-    outcome: "failed",
-    cause: "the database could not be deployed",
-  } as const;
-  expect(putLiveRun({ ...read, ended: [failed] })).toEqual({ kind: "ended", event: failed });
-  expect(putLiveRun({ ...read, attempt: undefined, ended: [live] })).toBeUndefined();
 });

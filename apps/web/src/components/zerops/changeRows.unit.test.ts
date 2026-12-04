@@ -6,32 +6,15 @@ import {
   brokenReport,
   draftAddressReport,
   mergedAutomaticallyReport,
-  mergedLiveReport,
   previewBuildingReport,
   previewFailedReport,
-  readingWorkReport,
   standupStoppedReport,
   standupWaitsOnSetupReport,
   twoDraftReport,
-  workWithoutVerdictReport,
 } from "../../design/change-rows.fixtures";
 import type { TimelineEntry } from "../../session-logic";
 import { deriveConversationStructure, deriveOutcome } from "../chat/conversation.logic";
 import { resultRows } from "../chat/runResult.logic";
-
-// witness: apps/web/src/components/chat/runResult.logic.ts | (workRead?.reading ? "Reading work status…" : "") → ""
-it("MN405: The turn result distinguishes a pending Work read from a read with no verdict and keeps its View offer.", () => {
-  const { facts, outcome } = readingWorkReport;
-  const pending = resultRows(outcome, facts)[0];
-  const unproved = resultRows(outcome, workWithoutVerdictReport.facts)[0];
-  const live = resultRows(outcome, mergedLiveReport.facts)[0];
-  expect(pending?.change?.summary?.phase).toBeTruthy();
-  expect(unproved?.change?.summary?.phase).toBe("");
-  expect(pending?.change?.summary?.phase).not.toBe(live?.change?.summary?.phase);
-  expect(pending?.action).toMatchObject({ kind: "review", label: "View" });
-  expect(unproved?.action).toEqual(pending?.action);
-  expect(live?.action).toEqual(pending?.action);
-});
 
 // witness: apps/web/src/components/chat/runResult.logic.ts | detail?.updatedAt === navigation.updatedAt ? detail.authorUserId : undefined, → detail?.authorUserId,
 it("MN307: The result names your setting from matching detail and keeps navigation's press while it reads.", () => {
@@ -42,8 +25,8 @@ it("MN307: The result names your setting from matching detail and keeps navigati
   const stale = resultRows(outcome, {
     changes: { ...facts.changes, ended: [{ ...record, updatedAt: "2026-01-15T08:00:00.000Z" }] },
   })[0];
-  expect(current?.words).toContain("accepted by your setting");
-  expect(stale?.words).toBe("checked · your turn");
+  expect(current?.words).toContain("Accepted by your setting");
+  expect(stale?.words).toBe("ready to merge");
   expect(stale?.action).toEqual(current?.action);
   expect(current?.action).toMatchObject({
     kind: "review",
@@ -51,14 +34,23 @@ it("MN307: The result names your setting from matching detail and keeps navigati
   });
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts | step.tone === "quiet" ? undefined → step.tone !== "failed" ? undefined
-it("MN314: The turn result says Checking and offers View while the Preview is getting ready.", () => {
+// witness: apps/web/src/components/chat/runResult.logic.ts | const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button); → const label = status.press === "Stop" ? "Review" : (askToMerge?.label ?? button);
+it("MN314: The turn result shows the reported Preview build progress with Stop and View when the reader can stop it.", () => {
   const { facts, outcome } = previewBuildingReport;
   const change = facts.changes.rows[0]!;
+  const build = change.previewBuild;
+  assert(build !== undefined);
   expect(resultRows(outcome)).toEqual([]);
   expect(resultRows(outcome, facts)).toMatchObject([
     {
-      change: { activity: { words: "checking · 1 of 1", tone: "busy" } },
+      change: {
+        status: {
+          place: "preview",
+          kind: "building",
+          build: { progress: { number: 1, total: 3 } },
+          stop: { buildId: build.id },
+        },
+      },
       action: {
         kind: "review",
         label: "View",
@@ -73,13 +65,17 @@ it("MN314: The turn result says Checking and offers View while the Preview is ge
   ]);
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts | step.tone !== "busy" && → step.tone !== "busy" && step.tone !== "failed" &&
-it("MN315: The turn result says the check did not pass and offers Review for that change.", () => {
+// witness: apps/web/src/components/chat/runResult.logic.ts | label: review && askToMerge === undefined ? "Review" : (label ?? "Review"), → label: review && askToMerge === undefined ? "View" : (label ?? "Review"),
+it("MN315: The turn result shows the failed Preview's reason and offers Review for that change.", () => {
   const { facts, outcome } = previewFailedReport;
   const change = facts.changes.rows[0]!;
+  const reason = change.previewBuild?.parts?.[0]?.reason;
+  assert(reason !== undefined);
   expect(resultRows(outcome, facts)).toMatchObject([
     {
-      change: { activity: { words: "check didn’t pass · your turn", tone: "failed" } },
+      change: {
+        status: { place: "preview", kind: "failed", sentence: expect.stringContaining(reason) },
+      },
       action: {
         kind: "review",
         label: "Review",
@@ -98,22 +94,7 @@ it("MN316: A ready Draft stays neutral in the turn result.", () => {
 // witness: apps/web/src/components/chat/runResult.logic.ts | ok: "ok", → ok: "muted",
 it("MN317: The turn result marks a merged change as complete when navigation has dropped it.", () => {
   const { facts, outcome } = mergedAutomaticallyReport;
-  const change = facts.changes.ended[0]!;
-  expect(resultRows(outcome, facts)).toMatchObject([
-    {
-      tone: "ok",
-      action: {
-        kind: "review",
-        label: "View",
-        target: {
-          kind: "change",
-          groupId: facts.changes.groupId,
-          repository: change.repo,
-          number: change.number,
-        },
-      },
-    },
-  ]);
+  expect(resultRows(outcome, facts)).toMatchObject([{ tone: "ok", action: null }]);
 });
 
 function handover(

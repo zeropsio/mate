@@ -24,12 +24,16 @@ import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { ComponentProps } from "react";
 
-import type { ChipMenuModel, ChipMenuStop } from "~/components/zerops/SidebarProductionChip.logic";
+import type {
+  ChipMenuModel,
+  ChipMenuStop,
+  ProductionChip,
+} from "~/components/zerops/SidebarProductionChip.logic";
 import {
   ApplicationSitesPanel,
   SitesPanel,
   type SitesMate,
-} from "~/components/zerops/ProjectPlaceSites";
+} from "~/components/zerops/SidebarProjectSites";
 import type { ZeropsReviewProvider } from "~/components/zerops/review/ZeropsReviewProvider";
 
 import type { EvidenceFixture, FlowEvidence } from "./mount";
@@ -128,11 +132,12 @@ function fixture(
     production,
     stages,
     mates = [],
+    line,
     answering,
     stageMerge,
     productionTime,
     connectedPlaces = false,
-  }: Partial<Pick<SitesProps, "production" | "stages" | "mates" | "answering">> & {
+  }: Partial<Pick<SitesProps, "production" | "stages" | "mates" | "line" | "answering">> & {
     readonly stageMerge?: NonNullable<SitesProps["application"]["flow"]>["merged"][number];
     readonly productionTime?: string;
     readonly connectedPlaces?: boolean;
@@ -141,7 +146,9 @@ function fixture(
 ): SitesFixture {
   const props: ComponentProps<typeof ApplicationSitesPanel> = {
     answering,
+    focusSection: undefined,
     groupId,
+    line,
     mates,
     onAskToFix: ignore,
     onClose: ignore,
@@ -773,6 +780,8 @@ function versionFixture(
   );
 }
 
+const DOWN: ProductionChip = { label: "prod", state: "down", version: "v2.3.0" };
+
 /** What the platform runs in the busy production of the release on its way. */
 const BUSY_PRODUCTION = "p-acme-production";
 const RUNNING: ReadonlyArray<RunningLine> = [
@@ -879,6 +888,12 @@ export const sitesFixtures = {
       mate("quill", "Rue", ["amber", "hexagon"], { owner: "Tomas Berg", routes: undefined }),
       mate("quill", "Sef", ["olive", "clover"], { routes: [] }),
     ],
+    line: {
+      production: { projectId: "p-production", chip: DOWN, coming: undefined, building: false },
+      stages: [
+        { projectId: "p-stage", name: "stage", coming: undefined, serves: true, building: false },
+      ],
+    },
   }),
   "release-failed": fixture("lumen", "Lumen Docs", {
     production: () => ({
@@ -923,6 +938,18 @@ export const sitesFixtures = {
         routes: [route("appdev", "appdev-9e10.prg1.zerops.app")],
       }),
     ],
+    line: {
+      production: undefined,
+      stages: [
+        {
+          projectId: "p-hstage",
+          name: "stage",
+          coming: { kind: "coming", step: "build" },
+          serves: false,
+          building: false,
+        },
+      ],
+    },
   }),
   "many-addresses": fixture("atlas", "Atlas Commerce", {
     production: () => ({

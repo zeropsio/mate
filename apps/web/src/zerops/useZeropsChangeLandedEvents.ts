@@ -46,7 +46,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { sameValue } from "../lib/sameValue";
 import { useAccountDataOptional } from "./accountData";
-import { usePlaceAddresses } from "./usePlaceAddresses";
+import { useProductionAddresses } from "./useProductionAddresses";
 import {
   useAppsChanges,
   useAppsEnvironments,
@@ -163,7 +163,7 @@ export function useZeropsProductionLive(
   const groupId = mate === undefined ? undefined : readZeropsMembership(mate.project).groupId;
   const appIds = useMemo(() => (groupId === undefined ? NO_APPS : [groupId]), [groupId]);
   const live = productionRelease(useCompactProjectFlows(appIds).flows.get(groupId ?? ""));
-  const address = usePlaceAddresses(live?.projectId)[0]?.url;
+  const address = useProductionAddresses(live?.projectId)[0]?.url;
   const tag = live?.tag;
   const taggedAt = live?.taggedAt;
   const rollbackOf = live?.rollbackOf;

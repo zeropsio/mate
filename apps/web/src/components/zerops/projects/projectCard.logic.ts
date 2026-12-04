@@ -16,6 +16,7 @@ import {
   type AppPlaceVersion,
   changeLineTone,
   flowStandingLine,
+  mateStartQuestion,
   type ChangeStandingLine,
   ENVIRONMENT_NOT_ADDED,
   PRODUCTION_DEPLOYING,
@@ -45,13 +46,170 @@ import {
   type MateRowView,
 } from "../SidebarMateRow.logic";
 import { NO_CONTAINER_LINE, NOT_IN_HQ_LINE } from "../ZeropsProjectRow.logic";
-import { waitingKindOf, type WaitingKind } from "~/zerops/waiting.logic";
+import {
+  isMateWait,
+  reviewWork,
+  waitingKindOf,
+  waitLabel,
+  type WaitingChange,
+  type WaitingItem,
+  type WaitingKind,
+  type WaitingMate,
+  type WaitingRelease,
+  type WaitLabel,
+} from "~/zerops/waiting.logic";
 import {
   mergedChangeWords,
   releaseIsLive,
   type MergedChangeWhere,
 } from "../system/ChangeRow.logic";
 import { releaseOfLanding, type HistoryReleaseInput } from "./projectHistory.logic";
+
+/**
+ * One thing in a project that waits on the viewer, beside its release: a Mate of theirs that asks
+ * (a question, a plan, a run stopped on an error, its agent's sign-in), or its changes waiting for
+ * their review.
+ */
+export type ProjectWait =
+  | {
+      readonly kind: "ask";
+      readonly key: string;
+      readonly ask: "question" | "plan" | "failed" | "sign-in";
+      readonly mate: WaitingMate;
+    }
+  | {
+      readonly kind: "review";
+      readonly key: string;
+      readonly mate: WaitingMate;
+      /** The change its Mate names, which *Review* opens. */
+      readonly change: WaitingChange | undefined;
+    };
+
+/**
+ * What waits on the viewer in one project, read off the one list (`useViewerWaits`) so the menu,
+ * the overview card and the project page say the same: its Mates' asks first, the most urgent,
+ * then their changes to review. Its release is `projectReleaseWait`: production's next release,
+ * said where production is.
+ */
+export function projectWaits(input: {
+  readonly items: ReadonlyArray<WaitingItem>;
+  /** The project's flow: its Mates. */
+  readonly flow: Pick<GroupFlow, "mates">;
+}): ReadonlyArray<ProjectWait> {
+  const mates = new Set(input.flow.mates.map((mate) => mate.projectId));
+  const asks: Array<ProjectWait> = [];
+  const reviews: Array<ProjectWait> = [];
+  for (const item of input.items) {
+    // A project's card says what its Mates' conversations wait for; their crews say their own.
+    if (!isMateWait(item) || !mates.has(item.mate.projectId)) continue;
+    if (item.kind === "change")
+      reviews.push({ kind: "review", key: item.key, mate: item.mate, change: item.mate.change });
+    else asks.push({ kind: "ask", key: item.key, ask: item.kind, mate: item.mate });
+  }
+  return [...asks, ...reviews];
+}
+
+/** A project's release, where the one list says it waits on the viewer (`releaseOffered`). */
+export function projectReleaseWait(
+  items: ReadonlyArray<WaitingItem>,
+  groupId: string,
+): WaitingRelease | undefined {
+  for (const item of items)
+    if (item.kind === "release" && item.release.groupId === groupId) return item.release;
+  return undefined;
+}
+
+/** A project wait as the one list's item, for its words (`waitingPhrase`, `waitLabel`). */
+function waitingItemOf(wait: ProjectWait): WaitingItem {
+  return wait.kind === "review"
+    ? { kind: "change", key: wait.key, mate: wait.mate }
+    : { kind: wait.ask, key: wait.key, mate: wait.mate };
+}
+
+/**
+ * A wait in words, beside its verb: what waits, said from the Mate — "Juno asks: …", "Tess has a
+ * plan for you to approve". The menu leads with the verb ("Answer Juno") because its rows carry no
+ * button; here the button says it (`waitLabel`, the one table), so the line does not repeat it.
+ */
+export function projectWaitWords(wait: ProjectWait): {
+  readonly text: string;
+  readonly verb: WaitLabel;
+} {
+  const item = waitingItemOf(wait);
+  const { name, text } = wait.mate;
+  const verb = waitLabel(item);
+  if (wait.kind === "review") {
+    if (wait.change?.line !== undefined) return { text: `${name}: ${wait.change.line}`, verb };
+    const work = reviewWork(wait.mate.reviewCounts);
+    // To a person who cannot merge there it is ready for their ask, never theirs to review.
+    const waits = wait.change?.ask === true ? "ready" : "to review";
+    return {
+      text: !work.single
+        ? `${work.words} from ${name} ${waits}`
+        : wait.change === undefined
+          ? `A ${work.words} from ${name} ${waits}`
+          : `${name}'s ${work.words}: ${wait.change.title}`,
+      verb,
+    };
+  }
+  switch (wait.ask) {
+    case "question":
+      return {
+        text:
+          mateStartQuestion(wait.mate.startQuestion === true ? "start" : undefined, true, name)
+            ?.title ?? (text === undefined ? `${name} asks you` : `${name} asks: ${text}`),
+        verb,
+      };
+    case "plan":
+      return { text: `${name} has a plan for you to approve`, verb };
+    case "failed":
+      return { text: `${name} stopped on an error`, verb };
+    case "sign-in":
+      return { text: `${name} waits for your sign-in`, verb };
+  }
+}
+
+/** A wait's verb named for a screen reader: whose, and in which project. */
+export function projectWaitLabel(wait: ProjectWait, project: string): string {
+  const { name } = wait.mate;
+  if (wait.kind === "review") {
+    const work = reviewWork(wait.mate.reviewCounts);
+    const who = work.single ? `${name}'s ${work.words}` : `${work.words} from ${name}`;
+    return `${waitLabel(waitingItemOf(wait))} ${who} in ${project}`;
+  }
+  switch (wait.ask) {
+    case "question":
+      return `Answer ${name} in ${project}`;
+    case "plan":
+      return `See ${name}'s plan in ${project}`;
+    case "failed":
+      return `Ask ${name} to fix it in ${project}`;
+    case "sign-in":
+      return `Sign ${name} in, in ${project}`;
+  }
+}
+
+/**
+ * A broken place as what waits on the viewer: production down, its release or deploy failed — in
+ * its own words, and the one verb: their Mate asked to fix it, or, with no Mate of theirs there,
+ * the place's page, which says why.
+ */
+export function placeFixWords(
+  line: Pick<PlaceLine, "kind" | "name" | "dot" | "words">,
+  fixer: string | undefined,
+  project: string,
+): { readonly text: string; readonly verb: string; readonly label: string } {
+  const place = placeLabel(line);
+  const what = line.words[0];
+  const text = line.dot === "down" || what === undefined ? `${place} is down` : `${place}: ${what}`;
+  return fixer === undefined
+    ? { text, verb: "See why", label: `See why in ${project}'s ${place.toLowerCase()}` }
+    : {
+        text,
+        verb: `Ask ${fixer} to fix it`,
+        label: `Ask ${fixer} to fix ${place.toLowerCase()} in ${project}`,
+      };
+}
 
 /** At most this many Mates stand on a card; past it the quiet ones fold. */
 const CARD_MATES_SHOWN = 4;
@@ -206,7 +364,7 @@ function flowLine(
 }
 
 /** A stage's line: its chip's words where the menu read one, else what the flow says it runs. */
-function stagePlaceLine(
+function stageLine(
   stop: GroupFlowStop,
   addresses: ReadonlyArray<AppAddress>,
   chip: ProductionChip | undefined,
@@ -307,7 +465,7 @@ export function placeLines(input: {
     (projectId === undefined ? undefined : input.down?.get(projectId)) ?? [];
   const staged: ReadonlyArray<PlaceLine> = [
     ...stages.map((stop) => ({
-      ...stagePlaceLine(
+      ...stageLine(
         stop,
         addressesOf("stage", stop.id),
         input.stageChips?.get(stop.id),
@@ -580,6 +738,7 @@ export function cardSecondWords(input: {
   readonly second: MateRowSecond;
   readonly reply: MateRowReply;
   readonly askLine: MateRowAskLine;
+  readonly changePerson?: string | undefined;
   /** When a paused Mate picks up again, as the person reads a time. */
   readonly pausedUntil: (at: string) => string;
 }): { readonly text: string | undefined; readonly tone: CardMateReading["tone"] } {
@@ -643,7 +802,9 @@ export function cardSecondWords(input: {
   }
 }
 
-/** The Mate's changes HQ marked for the reader's attention. */
+/**
+ * The Mate's changes in Waiting on you, as HQ marked them.
+ */
 export function mateChangesForReview(
   flow: Pick<GroupFlow, "pullRequests">,
   mateProjectId: string,
@@ -852,7 +1013,7 @@ export function cardChanges(input: {
       const on = (shas: ReadonlyArray<string> | undefined) =>
         stage !== undefined &&
         (shas ?? []).some((sha) => holds(sha, pull, landed, stage.mainHeads));
-      // Changes to the setup repository configure the project and do not ship in a release.
+      // Every change to the setup repository, as `broughtBy` leaves them out of a release.
       const where: MergedChangeWhere =
         pull.kind === "recipe"
           ? { kind: "setup" }
@@ -889,6 +1050,27 @@ export function cardChanges(input: {
 
 /** A release as production's panel reads it: newest first, as the flow lists them. */
 type PanelRelease = Pick<FlowReleaseRow, "tag" | "taggedAt" | "standing" | "rollBack">;
+
+/**
+ * The changes the release production runs brought: the app's own, merged after the one before it
+ * was made. The group's setup (its import files) is no change a release ships.
+ */
+export function broughtBy(
+  merged: ReadonlyArray<FlowPullRequest>,
+  releases: ReadonlyArray<PanelRelease>,
+): ReadonlyArray<FlowPullRequest> {
+  const at = releases.findIndex((release) => release.standing === "live");
+  const live = releases[at];
+  if (live === undefined) return [];
+  const before = releases[at + 1];
+  return merged.filter(
+    (pull) =>
+      pull.kind === "code" &&
+      pull.mergedAt !== undefined &&
+      pull.mergedAt <= live.taggedAt &&
+      (before === undefined || pull.mergedAt > before.taggedAt),
+  );
+}
 
 /** The release production goes back to: the newest one before what it runs that may be rolled back to. */
 export function rollBackTarget(releases: ReadonlyArray<PanelRelease>): string | undefined {

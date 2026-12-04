@@ -12,7 +12,6 @@ import {
   scopedProjectKey,
   scopeProjectRef,
   scopedThreadKey,
-  scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
 import { mateDiagnostics } from "@t3tools/client-runtime/zerops/diagnostics";
 import {
@@ -179,10 +178,9 @@ function SignedInRootRouteView() {
   );
   // A draft is its environment's conversation too, and C1b suppresses it with the thread's.
   const draftId = draftIdFromPathname(pathname);
-  const draftSession = useComposerDraftStore((store) =>
-    draftId === null ? null : store.getDraftSession(DraftId.make(draftId)),
+  const draftEnvironmentId = useComposerDraftStore((store) =>
+    draftId === null ? null : (store.getDraftSession(DraftId.make(draftId))?.environmentId ?? null),
   );
-  const draftEnvironmentId = draftSession?.environmentId ?? null;
   // A draft names no environment in its address, so no route lease holds its Mate: the draft holds
   // it instead, or a Mate left for a while is parked under it and never comes back — its sign-in
   // inert, its models never read, after a reload too.
@@ -285,15 +283,6 @@ function SignedInRootRouteView() {
     environmentId: routeEnvironmentId ?? undefined,
     threadId: pathname.split("/").filter((part) => part.length > 0)[1],
   });
-  const reviewThreadRef =
-    routeThreadRef ??
-    (draftSession === null
-      ? null
-      : scopeThreadRef(draftSession.environmentId, draftSession.threadId));
-  const reviewGroupId =
-    speakingMate.kind === "mate" && speakingMate.mate.chief !== true
-      ? speakingMate.mate.groupId
-      : undefined;
   const routeDetailHeld = useThreadDetail(routeThreadRef, (detail) => detail !== null);
   const handOverId = useLocation({ select: (location) => location.state.mateHandOver });
   useMateHandOverDestination(routeThreadRef, handOverId);
@@ -334,16 +323,7 @@ function SignedInRootRouteView() {
 
   const appShell = (
     <AgentAdmissionComposition>
-      <ZeropsReviewProvider
-        conversation={
-          conversationShown &&
-          !projectUnavailable &&
-          reviewThreadRef !== null &&
-          reviewGroupId !== undefined
-            ? { threadRef: reviewThreadRef, groupId: reviewGroupId }
-            : undefined
-        }
-      >
+      <ZeropsReviewProvider>
         <CommandPalette>
           <AppSidebarLayout
             status={

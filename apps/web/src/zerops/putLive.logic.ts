@@ -23,7 +23,6 @@ import type { ProductionShape } from "@t3tools/shared/hqRelease";
 import type { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
 import {
   isPlatformSubdomain,
-  type ReleaseEndedEvent,
   recipeTierRunning,
   recipeTierServiceTypes,
   type ZeropsCorePackage,
@@ -86,10 +85,6 @@ export interface PutLiveSheetModel {
   readonly placed?: true | undefined;
   /** Whether the project's own form for production is offered from the sheet. */
   readonly setUpYourself?: boolean | undefined;
-}
-
-export function putLiveDisabled(model: PutLiveSheetModel): boolean {
-  return model.hold !== undefined || model.what === undefined || model.busy === true;
 }
 
 /** One answer to who production is for, and what it makes, in the person's words. */
@@ -379,65 +374,24 @@ export function putLiveOf(operation: HqOperation | undefined): PutLiveStanding {
   }
 }
 
-export type PutLiveRun =
-  | { readonly kind: "pending"; readonly tag: string }
-  | { readonly kind: "going"; readonly tag: string | undefined; readonly step: 1 | 2 }
-  | {
-      readonly kind: "stopped";
-      readonly standing: Exclude<PutLiveStanding, { readonly kind: "none" | "going" }>;
-    }
-  | { readonly kind: "ended"; readonly event: ReleaseEndedEvent };
-
-/** Follow this step's start through production creation and the subsequent release rollout. */
-export function putLiveRun(input: {
-  readonly attempt:
-    | {
-        readonly id: string;
-        readonly tag: string;
-        readonly stage: "sending" | "accepted" | "uncertain";
-      }
-    | undefined;
-  readonly operationId: string | undefined;
-  readonly standing: PutLiveStanding;
-  readonly suggestedTag: string | undefined;
-  readonly recorded: ReadonlyArray<{ readonly tag: string }> | undefined;
-  readonly ended: ReadonlyArray<ReleaseEndedEvent>;
-}): PutLiveRun | undefined {
-  const { attempt, operationId, standing } = input;
-  const accepted = attempt?.stage === "accepted" ? attempt : undefined;
-  const ownOperation = attempt !== undefined && attempt.id === operationId;
-  if (accepted !== undefined) {
-    const event = input.ended.findLast(({ tag }) => tag === accepted.tag);
-    if (event !== undefined) return { kind: "ended", event };
-  }
-  if (attempt === undefined || ownOperation) {
-    if (standing.kind === "going")
-      return {
-        kind: "going",
-        tag: attempt?.tag ?? input.suggestedTag,
-        step: standing.releasing ? 2 : 1,
-      };
-    if (
-      standing.kind === "waiting" ||
-      standing.kind === "review" ||
-      (standing.kind === "failed" && ownOperation)
-    )
-      return { kind: "stopped", standing };
-  }
-  // HQ can finish making production and record the release before its deploys finish.
-  if (accepted !== undefined && input.recorded?.some(({ tag }) => tag === accepted.tag))
-    return { kind: "going", tag: accepted.tag, step: 2 };
-  return attempt === undefined || attempt.stage === "uncertain"
-    ? undefined
-    : { kind: "pending", tag: attempt.tag };
-}
-
 /**
  * Whether the application's *Put it live* holds its release doors: production HQ is making is
  * released by that operation, so no door asks the person to release it meanwhile.
  */
 export function putLiveHoldsRelease(operation: HqOperation | undefined): boolean {
   return hqOperationOf(operation, "put_live").kind === "going";
+}
+
+export function releaseProgressOf(input: {
+  readonly putLive: HqOperation | undefined;
+  readonly inFlight: string | undefined;
+  readonly rollbacks: ReadonlyMap<string, string>;
+}): string | undefined {
+  const birth = putLiveOf(input.putLive);
+  if (birth.kind === "going" && !birth.releasing) return "Making production…";
+  if (input.inFlight === undefined) return birth.kind === "going" ? "Releasing…" : undefined;
+  const target = input.rollbacks.get(input.inFlight);
+  return target === undefined ? `Releasing ${input.inFlight}…` : `Rolling back to ${target}…`;
 }
 
 /** What production's line says of a *Put it live*: its title, and its step or why it stopped. */
@@ -581,14 +535,6 @@ export const putLiveCorePackage = (shape: ProductionShape): ZeropsCorePackage =>
   shape === "available" ? "SERIOUS" : "LIGHT";
 
 const LIST = new Intl.ListFormat("en-GB", { style: "long", type: "conjunction" });
-
-export function putLiveCreatesLine(services: ReadonlyArray<PutLiveService>) {
-  const counts = new Map<string, number>();
-  for (const { kind } of services) counts.set(kind, (counts.get(kind) ?? 0) + 1);
-  const kinds = Array.from(counts, ([kind, count]) => (count === 1 ? kind : `${count} × ${kind}`));
-  return `${LIST.format(kinds)} · billed by Zerops`;
-}
-
 const copies = (count: number) => `${count} running ${count === 1 ? "copy" : "copies"}`;
 const capitalise = (words: string) => words.charAt(0).toLocaleUpperCase("en-GB") + words.slice(1);
 

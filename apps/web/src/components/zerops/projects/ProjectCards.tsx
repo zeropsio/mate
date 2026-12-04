@@ -5,8 +5,8 @@
  * A card carries the project's state and what waits on the viewer, never lists or rare verbs: its
  * name and menu, a line per place, its waits lifted, its Mates (`ProjectCard`).
  *
- * A Mate's row, the project's menu and the release's door are the page's slots
- * (`ZeropsProjectsFlowProps`). Board asks use the Board's own box.
+ * Structural like the list it replaced: a Mate's row, the project's menu, the release's door and
+ * its waits' verbs are the page's slots (`ZeropsProjectsFlowProps`).
  */
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { ZeropsMateVerb } from "../ZeropsMateCard";
@@ -26,9 +26,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { Link, useNavigate } from "@tanstack/react-router";
-import type { ReleaseFailure } from "@t3tools/client-runtime/zerops/releaseFacts";
-import { projectBoardLocation } from "~/zerops/projectBoardLocation";
+import { Link } from "@tanstack/react-router";
 import { useHqAppDetailHold, useHqAppDetails } from "~/zerops/useHqAppDetail";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { rememberOverviewCards } from "~/zerops/overviewCardCount";
@@ -38,10 +36,6 @@ import { watchIntersections } from "~/lib/restingIntersections";
 import { fadeFillOver } from "~/lib/loadFills";
 import { makeRowFill } from "./cardRowFill";
 import { StopReadAgain } from "../StopReadAgain";
-import { BoardWaitingBox } from "../projectAutomation/BoardList";
-import { useAppBoard } from "../projectAutomation/ProjectAutomation";
-import { boardBoxAsks, boardWorkWithAsks } from "../projectAutomation/taskBoard.logic";
-import { useBoardRows } from "../projectAutomation/useBoardRows";
 import { ProjectCardStandIn } from "./OverviewStandIn";
 import { ComingMateFace, drawn, GroupName, matesOf, type FlowMateEntry } from "./flowSteps";
 import {
@@ -49,6 +43,9 @@ import {
   foldMates,
   mateIsLoud,
   placeLabel,
+  placeFixWords,
+  projectWaitLabel,
+  projectWaitWords,
   type CardMateReading,
   type PlaceLine as PlaceLineData,
 } from "./projectCard.logic";
@@ -498,18 +495,21 @@ const NO_PARTS: ReadonlyArray<never> = [];
 const CARD_MATES = 3;
 
 /**
- * A card's Mates: up to three, the ones that need someone first, with their menu status. The
- * Board box carries the asks. "+ N more" opens the project's page and *+ Add a Mate* is the
- * label's action.
+ * A card's Mates: up to three, the ones that need someone first, each as its menu row says it and
+ * never lifted (what waits on the viewer is the card's Waiting on you); "+ N more" opens the
+ * project's page, and *+ Add a Mate* is the label's action.
  */
 function CardMates<T>({
   entry,
   props,
   onAdd,
   addWhy = null,
+  moreLinked,
 }: {
   readonly entry: ProjectsFlowGroup<T>;
   readonly props: ZeropsProjectsFlowProps<T>;
+  /** Its "+ N more" opens the page, where no other link on the card already does. */
+  readonly moreLinked: boolean;
   readonly onAdd?: (() => void) | undefined;
   /** Why the project takes no Mate now, known before the press: *Add a Mate* stands off with it. */
   readonly addWhy?: string | null;
@@ -561,21 +561,12 @@ function CardMates<T>({
         ),
       )}
       {more > 0 ? (
-        <Text className="justify-self-start px-1.5 py-0.5" variant="description">
-          <InlineButton
-            aria-label={`${String(more)} more Mates in ${entry.group.name}`}
-            render={
-              <Link
-                params={{ groupId: entry.group.groupId }}
-                search={{ setup: "mates" }}
-                to="/group/$groupId/flow"
-              />
-            }
-            tone="muted"
-          >
-            + {more} more
-          </InlineButton>
-        </Text>
+        <MoreLink
+          groupId={entry.group.groupId}
+          label={`${String(more)} more Mates in ${entry.group.name}`}
+          linked={moreLinked}
+          more={more}
+        />
       ) : null}
       {setUps.map((setUp) => (
         <ZeropsMateVerb
@@ -618,57 +609,113 @@ function CardMates<T>({
   );
 }
 
-/** The Board's box is held only on cards that have an ask for the viewer. */
-function OverviewBoardWaiting({
+/**
+ * "+ N more": the rest of a card's list, on the project's page, named for a screen reader by what
+ * and where ("2 more waiting in Tea Shop"). A card holds one such link: where another already
+ * opens the page, the count stands as words.
+ */
+function MoreLink({
   groupId,
-  releaseFailure,
+  more,
+  label,
+  linked = true,
 }: {
   readonly groupId: string;
-  readonly releaseFailure: ReleaseFailure | undefined;
+  readonly more: number;
+  readonly label: string;
+  readonly linked?: boolean;
 }) {
-  const navigate = useNavigate();
-  const { board } = useAppBoard(groupId);
-  const onPick = (taskId: string) => {
-    void navigate({ ...projectBoardLocation(groupId), search: { work: `t:${taskId}` } });
-  };
-  const { changes, release, onOpenAsk } = useBoardRows(groupId, board, onPick, releaseFailure);
-  const { box } = boardWorkWithAsks(board.read, changes.sections, {
-    appWork: changes.work,
-    mateName: (id) => board.faceOf?.(id)?.name ?? changes.mateOf(id)?.name,
-    asks: boardBoxAsks(board.asks, release.releasing),
-  });
+  // Its room stands around the words, as the rows' own over and beside it.
   return (
-    <BoardWaitingBox board={{ ...board, release, onPick, onOpenAsk }} box={box} changes={changes} />
+    <Text className="justify-self-start px-1.5 py-0.5" variant="description">
+      {linked ? (
+        <InlineButton
+          aria-label={label}
+          render={<Link params={{ groupId }} to="/group/$groupId/flow" />}
+          tone="muted"
+        >
+          + {more} more
+        </InlineButton>
+      ) : (
+        <>+ {more} more</>
+      )}
+    </Text>
   );
 }
 
-function ReadyForProduction({ title, door }: { readonly title: string; readonly door: ReactNode }) {
+/** At most this many waits stand on a card; the rest are on the project's page. */
+const CARD_WAITS = 2;
+
+const WAITING_ON_YOU = "Waiting on you";
+/** A release the viewer may make in a project that is not theirs: ready, and asking nothing. */
+const READY_FOR_PRODUCTION = "Ready for production";
+
+/**
+ * What waits on the viewer in a project, lifted: its Mates' asks, its release, its changes to
+ * review — at most two, each in a sentence with its one verb, and "+ N more" to the project's page.
+ */
+function CardWaits({
+  groupId,
+  project,
+  waits,
+  heading = WAITING_ON_YOU,
+}: {
+  readonly groupId: string;
+  readonly project: string;
+  /**
+   * What the strip is of: what waits on the viewer, or — a release that is somebody else's to
+   * make — only that it is ready for production.
+   */
+  readonly heading?: string;
+  readonly waits: ReadonlyArray<{
+    readonly key: string;
+    readonly face: ReactNode;
+    readonly text: string;
+    readonly verb: ReactNode;
+  }>;
+}) {
+  if (waits.length === 0) return null;
+  const more = waits.length - CARD_WAITS;
   return (
+    // The amber is what waits on the viewer; a release ready for somebody else asks them nothing.
     <Alert
-      aria-label="Ready for production"
+      aria-label={heading}
       className="mt-4"
-      data-zerops-surface="card-ready"
+      data-zerops-surface={heading === WAITING_ON_YOU ? "card-waits" : "card-ready"}
       role="region"
       surface="tint"
+      variant={heading === WAITING_ON_YOU ? "warning" : "default"}
     >
       <AlertTitle>
-        <SectionHeader level={3} size="panel" title="Ready for production" />
+        <SectionHeader level={3} size="panel" title={heading} />
       </AlertTitle>
       <AlertDescription>
+        {/* Each wait a row on the card's own ground inside the callout, reaching out toward its
+            edge: a sentence and its one verb; a narrow card puts the verb under the sentence. */}
         <div className="-mx-2 grid gap-2 text-foreground @container/waits">
-          <div
-            className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-x-2 rounded-control bg-card p-2 shadow-edge @max-[17rem]/waits:grid-cols-[24px_minmax(0,1fr)] @max-[17rem]/waits:items-start @max-[17rem]/waits:gap-y-1.5"
-            data-zerops-wait="release"
-          >
-            <span
-              aria-hidden="true"
-              className="grid size-6 place-items-center rounded-control text-primary"
+          {waits.slice(0, CARD_WAITS).map((wait) => (
+            <div
+              className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-x-2 rounded-control bg-card p-2 shadow-edge @max-[17rem]/waits:grid-cols-[24px_minmax(0,1fr)] @max-[17rem]/waits:items-start @max-[17rem]/waits:gap-y-1.5"
+              data-zerops-wait={wait.key}
+              key={wait.key}
             >
-              <PackageIcon className="size-4" />
-            </span>
-            <span className="line-clamp-2 text-body leading-4.75">{title}</span>
-            <span className="flex @max-[17rem]/waits:col-start-2">{door}</span>
-          </div>
+              <span
+                aria-hidden="true"
+                className="grid size-6 place-items-center rounded-control text-primary"
+              >
+                {wait.face}
+              </span>
+              <span className="line-clamp-2 text-body leading-4.75">{wait.text}</span>
+              <span className="flex @max-[17rem]/waits:col-start-2">{wait.verb}</span>
+            </div>
+          ))}
+          {more > 0 ? (
+            <MoreLink
+              groupId={groupId}
+              label={`${String(more)} more waiting in ${project}`}
+              more={more}
+            />
+          ) : null}
         </div>
       </AlertDescription>
     </Alert>
@@ -723,9 +770,14 @@ function ProjectCard<T>({
   const quiet = entry.line ?? props.heldWords?.(group.groupId);
   const ready = cardReady(flow);
   const releaseDoor = props.renderReleaseVerb?.(entry);
-  // The page's door supplies the release offer. A card without a page door reads the flow.
+  // The page's door decides whether a release is offered here at all: it stands where the one
+  // list says the release waits on the viewer (`releaseOffered`). Where the page gives none, the
+  // card says what the flow says.
   const releaseShown =
     props.renderReleaseVerb === undefined ? ready !== undefined : drawn(releaseDoor);
+  // Being allowed to release is not being asked to: where the project is somebody else's, its
+  // release stands on the card as ready, outside what waits on the viewer.
+  const releaseTheirs = releaseShown && props.releaseOnViewer?.(entry) === false;
   // A stage being added says how far it has got on its own line, where the stage stands.
   const settingUp = props.stageSettingUp?.(entry);
   const placeFacts = props.cardPlaces?.(entry);
@@ -745,6 +797,61 @@ function ProjectCard<T>({
   const production = lines.find((line) => line.kind === "production");
   const notLive = flow.production.kind === "absent";
   const putLive = notLive ? props.setUpProduction?.(entry) : undefined;
+  // A broken production first, the most urgent; then its Mates' asks; then its release; then its
+  // changes to review.
+  const broken =
+    production !== undefined && (production.dot === "down" || production.dot === "failed")
+      ? production
+      : undefined;
+  const fix = broken === undefined ? undefined : props.placeFix?.(entry);
+  const fixWords =
+    broken === undefined || fix === undefined
+      ? undefined
+      : placeFixWords(broken, fix.fixer, group.name);
+  const verb = (label: string, words: string, onVerb: (from: HTMLElement) => void) => (
+    <Button
+      aria-label={label}
+      onClick={(event) => {
+        onVerb(event.currentTarget);
+      }}
+      size="sm"
+      variant="secondary"
+    >
+      {words}
+    </Button>
+  );
+  const mateWaits = (props.cardWaits?.(entry) ?? []).map((wait) => {
+    const words = projectWaitWords(wait.wait);
+    return {
+      kind: wait.wait.kind,
+      key: wait.wait.key,
+      face: wait.face,
+      text: words.text,
+      verb: verb(projectWaitLabel(wait.wait, group.name), words.verb, wait.onVerb),
+    };
+  });
+  const releaseWait = {
+    key: "release",
+    face: <PackageIcon className="size-4" />,
+    // The card is the project: its release says what it carries, not the project's name.
+    text: nextReleaseTitle(ready),
+    verb: drawn(releaseDoor) ? releaseDoor : null,
+  };
+  const waits = [
+    ...(fix === undefined || fixWords === undefined
+      ? []
+      : [
+          {
+            key: "place",
+            face: <PlaceDot dot={broken?.dot ?? "failed"} />,
+            text: fixWords.text,
+            verb: verb(fixWords.label, fixWords.verb, fix.onVerb),
+          },
+        ]),
+    ...mateWaits.filter((wait) => wait.kind === "ask"),
+    ...(releaseShown && !releaseTheirs ? [releaseWait] : []),
+    ...mateWaits.filter((wait) => wait.kind === "review"),
+  ];
   if (!detail.answered)
     return <ProjectCardStandIn id={cardId(group.groupId)} label={group.name} ref={detail.ref} />;
   return (
@@ -765,12 +872,15 @@ function ProjectCard<T>({
           <header className="px-1.5">
             <div className="flex h-7 min-w-0 items-center gap-2">
               <h2 className="min-w-0 text-title leading-7 font-semibold tracking-tight">
-                {/* Preload the Board on intent so the first visit cross-fades like later ones. */}
+                {/* The name opens the project's page; ··· and every other control keep their own. */}
+                {/* Its page's code is fetched as the pointer nears the name, so the first visit
+                cross-fades like every later one. */}
                 <Link
                   // A quiet underline on hover, the ring on focus.
                   className="inline-flex max-w-full rounded-control underline decoration-transparent decoration-1 underline-offset-4 outline-none transition-[text-decoration-color] duration-150 ease-out-strong hover:decoration-current/45 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
-                  {...projectBoardLocation(group.groupId)}
+                  params={{ groupId: group.groupId }}
                   preload="intent"
+                  to="/group/$groupId/flow"
                 >
                   <GroupName entry={entry} />
                 </Link>
@@ -870,18 +980,19 @@ function ProjectCard<T>({
             ) : null}
           </div>
           <CardBody>
-            {props.waitingProjects.has(group.groupId) ? (
-              <OverviewBoardWaiting
+            <CardWaits groupId={group.groupId} project={group.name} waits={waits} />
+            {releaseTheirs ? (
+              <CardWaits
                 groupId={group.groupId}
-                releaseFailure={placeFacts?.releaseFailure}
+                heading={READY_FOR_PRODUCTION}
+                project={group.name}
+                waits={[releaseWait]}
               />
-            ) : null}
-            {releaseShown ? (
-              <ReadyForProduction title={nextReleaseTitle(ready)} door={releaseDoor} />
             ) : null}
             <CardMates
               addWhy={addMate?.why ?? null}
               entry={entry}
+              moreLinked={waits.length <= CARD_WAITS}
               onAdd={addMate?.onAdd}
               props={props}
             />

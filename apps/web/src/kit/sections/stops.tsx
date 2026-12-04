@@ -4,7 +4,7 @@ import { Stops } from "~/components/ui/stops";
 import { defineKitSection } from "../kitSection";
 import { Specimen, SpecimenBlock, SpecimenGrid, Specimens } from "../Specimen";
 
-const LIFE = ["Not started", "Working on", "Checked", "Merged", "Live"] as const;
+const LIFE = ["On the Board", "Taken", "Draft", "Merged", "Live"] as const;
 
 function StopsSpecimens() {
   return (

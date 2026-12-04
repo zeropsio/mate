@@ -17,7 +17,6 @@ import type { OrgMembership } from "@t3tools/client-runtime/zerops/teamRoles";
 import { mayChangeAccess } from "@t3tools/client-runtime/zerops/projectAccess";
 import { Trash2Icon } from "lucide-react";
 import { useMemo, useState, type ComponentProps } from "react";
-import { useNarrowSettings } from "~/hooks/useMediaQuery";
 
 import {
   AlertDialog,
@@ -377,7 +376,6 @@ type TeamMemberPageState =
   | { readonly kind: "member"; readonly detail: ComponentProps<typeof TeamMemberView> };
 
 export function TeamMemberPageView({ state }: { readonly state: TeamMemberPageState }) {
-  const narrow = useNarrowSettings();
   return (
     <SettingsPageContainer width="wide">
       {state.kind === "reading" ? (
@@ -387,11 +385,9 @@ export function TeamMemberPageView({ state }: { readonly state: TeamMemberPageSt
       ) : state.kind === "missing" ? (
         <EmptyState
           action={
-            narrow ? undefined : (
-              <Button render={<Link to="/settings/team" />} size="sm" variant="link">
-                Back to the team
-              </Button>
-            )
+            <Button render={<Link to="/settings/team" />} size="sm" variant="link">
+              Back to the team
+            </Button>
           }
         >
           They're no longer on the team.

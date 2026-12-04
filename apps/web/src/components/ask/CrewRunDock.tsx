@@ -1,25 +1,30 @@
 /**
- * The crew's current run above the composer (`crewRunDock`): the conversation's watch holds its row
- * open while something of it waits on the reader, whatever the scroll, and takes it back once
- * nothing waits; the composer stands it in its place of the stack (`composerTop`), lit while its
- * card is in view. Drawn compact as every ask there is (`AskCard`): the face of the crewmate it is
- * about, what waits in the header's words, how long (left out on a crowded phone), the card's one
- * press, and "Show in conversation" where the card stands in this conversation.
+ * The crew's current run above the composer (`crewRunDock`): the conversation's watch offers it to
+ * dock while something of it waits on the reader and its card is out of view, and takes it back
+ * once its card is in view or nothing waits; the composer draws it by its own order of what stands
+ * there (`composerAsk`). Drawn compact as every ask there is (`AskCard`): the face of the crewmate
+ * it is about, what waits in the header's words, how long, the card's one press, and "Show in
+ * conversation" where the card stands in this conversation.
  */
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { type ReactNode, use, useEffect } from "react";
+import { type ReactNode, useEffect } from "react";
 
 import { useCrew } from "~/zerops/crew/useCrew";
 import { usePanelDraws } from "../chat/conversationWatch";
 import type { MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
 import { MateFace } from "../zerops/primitives";
 import { AskCard } from "./AskCard";
-import { ComposerTopCrowded } from "../chat/ComposerTopStack";
-import { dockAsk, showAskInConversation, undockAsk } from "./askReveal";
+import { dockAsk, showAskInConversation, undockAsk, useAskCardOnScreen } from "./askReveal";
 import { Press, useCrewRunNow } from "./CrewRunCard";
 import type { CrewRunPress } from "./crewRunCard.logic";
-import { type CrewRunDock, crewCardIn, crewRunDock } from "./crewRunDock.logic";
+import {
+  type CrewRunDock,
+  crewCardIn,
+  crewRunCardId,
+  crewRunCardKey,
+  crewRunDock,
+} from "./crewRunDock.logic";
 
 interface CrewRunWatchProps {
   /** The Mate's conversation on screen; `null` for none. */
@@ -43,7 +48,6 @@ export function CrewRunDockView({
   /** Absent where the run's card does not stand in this conversation. */
   readonly onShowInConversation: (() => void) | undefined;
 }) {
-  const crowded = use(ComposerTopCrowded);
   return (
     <AskCard
       askId={dock.askId}
@@ -53,7 +57,7 @@ export function CrewRunDockView({
       }
       footer={press === null ? null : <Press onPress={onPress} press={press} />}
       kind="crew"
-      note={dock.waited === null || crowded ? undefined : `Waiting ${dock.waited}`}
+      note={dock.waited === null ? undefined : `Waiting ${dock.waited}`}
       onShowInConversation={onShowInConversation}
       state="waiting"
       title={dock.words}
@@ -62,7 +66,7 @@ export function CrewRunDockView({
   );
 }
 
-/** The run read as the header reads it, and whether it stands above the composer here. */
+/** The run read as the header reads it, and whether it docks here. */
 function useCrewRunDock({
   threadRef,
   watching,
@@ -74,10 +78,12 @@ function useCrewRunDock({
     opensTab: usePanelDraws({ kind: "crew" }),
   });
   const { snapshot } = useCrew(threadRef.environmentId);
+  const cardOnScreen = useAskCardOnScreen(crewRunCardId(crewRunCardKey(snapshot)));
   const dock = crewRunDock({
     card: run.card,
     crew: snapshot,
     conversationId: threadRef.threadId,
+    cardOnScreen,
     watching,
     crewChat,
   });
@@ -114,8 +120,8 @@ function CrewRunDocked(props: CrewRunWatchProps & { readonly threadRef: ScopedTh
 }
 
 /**
- * The conversation's watch over its Mate's crew run: holds its row above the composer open while
- * it waits on the reader, takes it back otherwise. Draws nothing itself.
+ * The conversation's watch over its Mate's crew run: offers it to dock while it waits on the
+ * reader out of view, takes it back otherwise. Draws nothing itself.
  */
 export function CrewRunWatch({ threadRef, ...rest }: CrewRunWatchProps): ReactNode {
   if (threadRef === null) return null;
@@ -134,7 +140,6 @@ function Watch({
     if (askId === null) return;
     dockAsk(threadKey, {
       askId,
-      place: "crew",
       render: () => (
         <CrewRunDocked crewChat={crewChat} key={askId} threadRef={threadRef} watching={watching} />
       ),

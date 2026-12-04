@@ -11,6 +11,7 @@ import { mateFeedAsyncAtom, mateActionCommand } from "@t3tools/client-runtime/da
 import type { MateFeedFamily } from "@t3tools/client-runtime/data";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { createAtomCommandScheduler } from "@t3tools/client-runtime/state/runtime";
+import { workspaceQuery } from "./workspace";
 import { createEnvironmentServerConfigsAtom } from "@t3tools/client-runtime/state/shell";
 import { mergeWithDefaultKeybindings } from "@t3tools/shared/keybindings";
 import * as Option from "effect/Option";
@@ -60,6 +61,11 @@ export const serverEnvironment = {
     Atom.make((get) => get(configValueAtom(environmentId))?.providers ?? null),
   ),
   welcome: feed("mateWelcome"),
+  resourceTelemetry: feed("mateResourceTelemetry"),
+  traceDiagnostics: workspaceQuery("traceDiagnostics"),
+  processDiagnostics: workspaceQuery("processDiagnostics"),
+  processResourceHistory: workspaceQuery("processResourceHistory"),
+  resourceTelemetryHistory: workspaceQuery("resourceTelemetryHistory"),
   consumeResetCredit: mateActionCommand(connectionAtomRuntime, "consumeResetCredit"),
   refreshProviders: mateActionCommand(connectionAtomRuntime, "refreshProviders"),
   updateProvider: mateActionCommand(connectionAtomRuntime, "updateProvider", {
@@ -78,6 +84,8 @@ export const serverEnvironment = {
     scheduler: configScheduler,
     concurrency: serial,
   }),
+  signalProcess: mateActionCommand(connectionAtomRuntime, "signalProcess"),
+  retryResourceTelemetry: mateActionCommand(connectionAtomRuntime, "retryResourceTelemetry"),
 };
 export const environmentServerConfigsAtom = createEnvironmentServerConfigsAtom({
   catalogValueAtom: environmentCatalog.catalogValueAtom,
@@ -159,3 +167,8 @@ export const primaryServerAvailableEditorsAtom = Atom.make(
 export const primaryServerKeybindingsConfigPathAtom = Atom.make(
   (get): string | null => get(primaryServerConfigAtom)?.keybindingsConfigPath ?? null,
 ).pipe(Atom.withLabel("web-primary-server-keybindings-config-path"));
+
+export const primaryServerObservabilityAtom = Atom.make(
+  (get): ServerConfig["observability"] | null =>
+    get(primaryServerConfigAtom)?.observability ?? null,
+).pipe(Atom.withLabel("web-primary-server-observability"));

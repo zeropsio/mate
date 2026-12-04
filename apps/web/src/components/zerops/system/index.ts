@@ -5,7 +5,12 @@ export { Crumbs, PageTrail, usePageTrail, type Crumb } from "./Crumbs";
 export { GrowsInPlace } from "./GrowsInPlace";
 export { MateRow, MateRowTime } from "./MateRow";
 export { NextBlock, NextRelease, type NextReleaseInput } from "./NextRelease";
-export { nextReleaseTitle, nextReleaseView, type NextReleaseView } from "./NextRelease.logic";
+export {
+  nextReleaseTitle,
+  nextReleaseView,
+  readyOfFlow,
+  type NextReleaseView,
+} from "./NextRelease.logic";
 export { PlaceLine } from "./PlaceLine";
 export { ProjectLine } from "./ProjectLine";
 export {

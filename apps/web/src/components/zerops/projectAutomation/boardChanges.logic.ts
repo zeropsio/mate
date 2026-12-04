@@ -1,34 +1,42 @@
-import type {
-  ChangePlacement,
-  FlowPullRequest,
-  StandingReader,
-  WorkState,
+import { releaseWord, type ReleaseStanding } from "~/zerops/useReleaseStanding";
+import {
+  changeLineTone,
+  changeNextWords,
+  changeStatus,
+  flowStandingLine,
+  changePressWords,
+  knownWorkState,
+  type ChangePlacement,
+  type ChangeStandingLine,
+  type ChangeStatus,
+  type FlowPullRequest,
+  type StandingReader,
 } from "@t3tools/client-runtime/zerops";
-import { changeWorkKey, type AppWorkRow } from "@t3tools/client-runtime/data";
-import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import type { HqWorkVerdict } from "@t3tools/shared/hqWork";
-import { taskDeliveryStatus } from "~/zerops/taskStatus";
+import { readerMove } from "@t3tools/client-runtime/zerops/standingTable";
 
-/**
- * Who holds a change now, as its row's lead draws them: the Mate whose Draft it is, the person
- * whose move it is (the reader where it asks them, else the people HQ names next), or nobody — a
- * change that merged or ended, or one that waits for whichever merger takes it (`words`).
- */
-export type ChangeHolder =
-  | { readonly kind: "mate" }
-  | { readonly kind: "person"; readonly userId: string; readonly name: string }
-  | { readonly kind: "nobody"; readonly words?: string };
+import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 
 export interface BoardChangeRow {
   readonly pull: FlowPullRequest;
-  readonly work: HqWorkVerdict;
-  readonly appWork?: AppWorkRow | undefined;
-  readonly holder: ChangeHolder;
-  readonly mateIsMine?: boolean | undefined;
-  readonly endsMerged: boolean;
-  readonly failure?: string | undefined;
-  readonly lane: WorkState;
-  readonly taskId: string | null;
+  readonly who: string;
+  /** Its number as every lane says it: "#8". */
+  readonly numberLabel: string;
+  readonly status: ChangeStatus;
+  /** The next move HQ names, where the status has not already said it. */
+  readonly next: string | undefined;
+  /** What the reader does next on it (`readerMove`), after where it stands: "Merge it". */
+  readonly move?: string;
+  /** The reader's one press, in the box only: outside it the move is someone else's. */
+  readonly button: ChangeStandingLine["button"];
+  /**
+   * Where it stands needs attention, as the words it says do (`changeLineTone`): a conflict, a
+   * failed build or checks, a dropped base; never a quiet state the reader is asked about.
+   */
+  readonly stuck: boolean;
+}
+
+interface LandedBoardRow extends BoardChangeRow {
+  readonly release: ReleaseStanding;
 }
 
 export type BoardChangeMateOf = (projectId: string) =>
@@ -44,63 +52,110 @@ export type BoardChangeMateOf = (projectId: string) =>
   | undefined;
 
 /**
- * Who holds an open change now: the reader where it asks them; else the first person HQ names
- * next — the reader where it names them among others; nobody where it waits for any merger; and
- * its Mate otherwise, the Draft being its own.
+ * The application's changes as this reader's Board lists them, once HQ's standing of every open
+ * one is read: the ones that ask the reader (`waiting`, the Board's box), open Drafts in
+ * `inProgress` and accepted changes in `inReview`, newest first in each. A change merged
+ * or dropped is in neither. Merged changes carry their production position for the ended lanes.
  */
-export function changeHolder(
-  pull: Pick<FlowPullRequest, "next">,
-  reader: Pick<StandingReader, "userId" | "person">,
-  asks: boolean,
-): ChangeHolder {
-  const { userId } = reader;
-  if (asks && userId !== undefined) return { kind: "person", userId, name: "you" };
-  const who = pull.next?.who;
-  if (Array.isArray(who)) {
-    const id = userId !== undefined && who.includes(userId) ? userId : who[0];
-    if (id !== undefined)
-      return {
-        kind: "person",
-        userId: id,
-        name: id === userId ? "you" : (reader.person(id) ?? "someone"),
-      };
-  }
-  if (who === "mergers") return { kind: "nobody", words: "Waits for a merger" };
-  return { kind: "mate" };
-}
-
-/** Render each admitted change with its projected or named Work verdict. */
-export function boardChangeRows(input: {
+export function overviewSections(input: {
   readonly changes: ReadonlyArray<FlowPullRequest> | undefined;
-  readonly workRows?: ReadonlyMap<string, AppWorkRow>;
   readonly mateOf?: BoardChangeMateOf;
   readonly reader: Omit<StandingReader, "mateName">;
+  readonly ladder?: ChangePlacement["ladder"];
 }) {
-  const rows: BoardChangeRow[] = [];
-  for (const pull of input.changes ?? []) {
-    const work = input.workRows?.get(changeWorkKey(pull.repository, pull.number));
-    const verdict = work ?? pull.work;
-    if (verdict === undefined || verdict.state === "unknown") continue;
-    const { state } = verdict;
-    const mate = input.mateOf?.(pull.mateProjectId);
-    const terminal = state === "merged" || state === "live" || state === "ended";
-    rows.push({
-      pull,
-      work: verdict,
-      appWork: work,
-      lane: state,
-      taskId: work?.task ?? pull.task?.id ?? null,
-      holder: terminal ? { kind: "nobody" } : changeHolder(pull, input.reader, pull.asks === true),
-      mateIsMine: mate?.mine,
-      endsMerged: state === "merged" && taskDeliveryStatus("merged", verdict) !== "unreleased",
-      failure: work?.failed[0],
-    });
-  }
-  rows.sort(
-    ({ pull: left }, { pull: right }) =>
-      (right.updatedAt ?? "").localeCompare(left.updatedAt ?? "") || right.number - left.number,
+  const active = (input.changes ?? []).filter(
+    (pull) => !pull.merged && (pull.heldBy === undefined || pull.acceptedVersion !== undefined),
   );
-  return { rows };
+  const read = active.flatMap((pull) => {
+    const mate = input.mateOf?.(pull.mateProjectId);
+    const reader = {
+      ...input.reader,
+      mateName: mate?.name ?? "Its Mate",
+    };
+    const line = flowStandingLine(pull, reader, { previews: mate?.previews });
+    return line === undefined || pull.standing === undefined
+      ? []
+      : [{ pull, standing: pull.standing, line, mate, reader }];
+  });
+  const waiting: BoardChangeRow[] = [];
+  const open: BoardChangeRow[] = [];
+  const drafts: BoardChangeRow[] = [];
+  if (read.length === active.length) {
+    read.sort(
+      ({ pull: left }, { pull: right }) =>
+        (right.updatedAt ?? "").localeCompare(left.updatedAt ?? "") || right.number - left.number,
+    );
+    for (const {
+      pull,
+      standing: { change },
+      line,
+      mate,
+      reader,
+    } of read) {
+      if (change?.kind === "dropped" || change?.kind === "merged") continue;
+      const standing = knownWorkState(pull.work?.state);
+      const asks = line.tone === "asks";
+      const author = pull.authorUserId ?? undefined;
+      const who =
+        mate?.automated === true
+          ? mate.name
+          : mate?.mine === true || (author !== undefined && author === reader.userId)
+            ? "You"
+            : ((author === undefined ? undefined : reader.person(author)) ?? reader.mateName);
+      const move = readerMove(pull, reader.userId);
+      const row: BoardChangeRow = {
+        pull,
+        who,
+        numberLabel: `#${pull.number}`,
+        status: line.status,
+        next:
+          asks ||
+          (line.phraseKey === "mergeable" &&
+            (line.status.place === "preview" || line.status.previewNote === undefined) &&
+            pull.next?.move === "merge")
+            ? undefined
+            : changeNextWords({ repo: pull.repository, next: pull.next }, reader, who),
+        button: asks ? line.button : undefined,
+        stuck: changeLineTone(line) === "attention",
+        // Mid-sentence, a Mate not read yet is "its Mate": "Ask its Mate to merge main into it".
+        ...(move === undefined
+          ? {}
+          : { move: changePressWords(move, { mateName: mate?.name ?? "its Mate" }).label }),
+      };
+      if (asks) waiting.push(row);
+      else if (standing === "checked" || (standing === undefined && line.workKind === "change"))
+        open.push(row);
+      else drafts.push(row);
+    }
+  }
+  const merged: LandedBoardRow[] = (input.changes ?? []).flatMap((pull) => {
+    if (!pull.merged) return [];
+    const release = releaseWord(pull.work);
+    if (release === undefined) return [];
+    return [
+      {
+        pull,
+        who: input.mateOf?.(pull.mateProjectId)?.name ?? "Its Mate",
+        numberLabel: `#${pull.number}`,
+        status: changeStatus(
+          {
+            repo: pull.repository,
+            number: pull.number,
+            title: pull.title,
+            state: "merged",
+            work: pull.work,
+          },
+          undefined,
+          { ladder: input.ladder },
+        ),
+        next: undefined,
+        button: undefined,
+        stuck: false,
+        release,
+      },
+    ];
+  });
+  return { waiting, inProgress: drafts, inReview: open, merged };
 }
 
-export type BoardChangeOverview = ReturnType<typeof boardChangeRows>;
+export type BoardChangeOverview = ReturnType<typeof overviewSections>;

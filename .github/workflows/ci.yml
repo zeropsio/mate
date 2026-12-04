@@ -343,9 +343,6 @@ jobs:
       - name: Check showcase scenes
         run: node scripts/gate-changed.ts --stage showcase
 
-      - name: Check Work harness metadata
-        run: node scripts/gate-changed.ts --stage work-harness
-
       - name: Reconcile guard exceptions
         run: node scripts/gate-changed.ts --stage guard-ledgers
 

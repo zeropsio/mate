@@ -11,7 +11,6 @@ import type { ExecutionEnvironmentUpdate } from "@t3tools/contracts";
 
 export interface MateUpdateLine {
   readonly text: string;
-  readonly detail?: string;
   /** `"attention"` marks the trailing "· x.y.z available" clause only. */
   readonly tone: "default" | "attention";
 }
@@ -42,7 +41,7 @@ export function mateUpdateLine(
             : automatic.phase === "postponed"
               ? `Update postponed; Mate is running ${automatic.runningVersion}`
               : undefined;
-    if (text !== undefined) return { text, detail: text, tone: "default" };
+    if (text !== undefined) return { text, tone: "default" };
   }
   const available = [
     ...(update.available ? [`${update.latest} available`] : []),
@@ -51,16 +50,10 @@ export function mateUpdateLine(
       : []),
   ];
   if (available.length === 0) {
-    return {
-      text: `Server ${update.installed}`,
-      ...(update.zcp?.behind === true ? {} : { detail: "Up to date" }),
-      tone: "default",
-    };
+    return { text: `Server ${update.installed}`, tone: "default" };
   }
-  const detail = available.join(" · ");
   return {
-    text: `Server ${update.installed} · ${detail}`,
-    detail,
+    text: `Server ${update.installed} · ${available.join(" · ")}`,
     tone: "attention",
   };
 }

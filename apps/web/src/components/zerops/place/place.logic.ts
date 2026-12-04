@@ -1,7 +1,7 @@
 /**
  * A place's page — a project's Stage or Production — as words: its title, the one status line
  * under it, the address it stands for, its services as one table (the code services HQ deploys
- * joined with everything else the platform runs there), and the
+ * joined with everything else the platform runs there), who reaches it folded to faces, and the
  * release it rolls back to.
  */
 import { isPlatformSubdomain } from "@t3tools/client-runtime/zerops/publicRoutes";
@@ -21,6 +21,21 @@ import type { ZeropsServiceRow } from "@t3tools/client-runtime/zerops/serviceMap
 
 import { placeStateWord, type ChipLabel } from "../SidebarProductionChip.logic";
 
+/** What a tier is called where the place's own name is only its tier. */
+const TIER_TITLE: Record<GroupEnvironmentTier, string> = {
+  production: "Production",
+  stage: "Stage",
+};
+
+/** The names that only say the tier: written as the tier, with no chip repeating it. */
+const TIER_NAMES: Record<GroupEnvironmentTier, ReadonlyArray<string>> = {
+  production: ["production", "prod"],
+  stage: ["stage"],
+};
+
+/** The chip beside a custom name, saying which tier it is. */
+const TIER_TAG: Record<GroupEnvironmentTier, string> = { production: "prod", stage: "stage" };
+
 /**
  * A shared environment's title, the same wherever one is named: "Production"; a stage by its own
  * name with its first letter capitalised ("Stage", "Client demo"). A name HQ made from the
@@ -32,6 +47,22 @@ export function environmentTitle(tier: "production" | "stage", name: string): st
   if (own === "" || /^[a-z0-9]+(?:-[a-z0-9]+)*-stage$/u.test(own)) return "Stage";
   return own.charAt(0).toLocaleUpperCase() + own.slice(1);
 }
+
+/**
+ * A place's title: its tier in title case where its name only says the tier, else its own name as
+ * typed, with the tier's chip beside it.
+ */
+export function placeTitle(
+  name: string,
+  tier: GroupEnvironmentTier,
+): { readonly title: string; readonly tag: string | undefined } {
+  return TIER_NAMES[tier].includes(name.trim().toLowerCase())
+    ? { title: TIER_TITLE[tier], tag: undefined }
+    : { title: name, tag: TIER_TAG[tier] };
+}
+
+const plural = (count: number, one: string, many: string) =>
+  `${String(count)} ${count === 1 ? one : many}`;
 
 /**
  * The address a place stands for, linked in its head: production's first own domain, else its
@@ -164,4 +195,32 @@ export function stopRowSays(
         return { version: view.line, word: placeStateWord(label, "ok"), tone: "neutral" };
       return { version: undefined, word: view.line, tone: undefined };
   }
+}
+
+/** How many faces a place's access card stacks before "+N". */
+export const ACCESS_FACES = 5;
+
+const ACCESS_WORDS: ReadonlyArray<{
+  readonly level: "owner" | "full" | "basic" | "read";
+  readonly one: string;
+  readonly many: string;
+}> = [
+  { level: "owner", one: "owner", many: "owners" },
+  { level: "full", one: "with full access", many: "with full access" },
+  { level: "basic", one: "can edit", many: "can edit" },
+  { level: "read", one: "can read", many: "can read" },
+];
+
+/**
+ * Who reaches a place, in two lines: "16 people" and how they split — "15 with full access, 1 can
+ * edit". Every level said once, the most access first.
+ */
+export function accessBreakdown(
+  people: ReadonlyArray<{ readonly level: "owner" | "full" | "basic" | "read" }>,
+): { readonly count: string; readonly split: string } {
+  const split = ACCESS_WORDS.flatMap(({ level, one, many }) => {
+    const count = people.filter((person) => person.level === level).length;
+    return count === 0 ? [] : [`${String(count)} ${count === 1 ? one : many}`];
+  }).join(", ");
+  return { count: plural(people.length, "person", "people"), split };
 }

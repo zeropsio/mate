@@ -10,22 +10,21 @@ import { useState } from "react";
 
 import { PersonAvatar } from "../primitives";
 import { remarkFold, type ReviewFrame } from "./ZeropsReview.logic";
-import { ReviewFailed, ReviewSection, useReviewFold } from "./ZeropsReviewSurface";
+import { ReviewFailed, ReviewSection, type ReviewFoldState } from "./ZeropsReviewSurface";
 
-export function ReviewComments({
+export function ReviewConversation({
   comments,
   frame,
-  initiallyOpen = false,
+  fold,
   now,
   reader,
 }: {
   readonly comments: ChangeDiscussion;
   readonly frame: ReviewFrame;
-  readonly initiallyOpen?: boolean;
+  readonly fold: ReviewFoldState;
   readonly now: number;
   readonly reader: ConversationReader;
 }) {
-  const fold = useReviewFold(initiallyOpen);
   const { state } = comments;
   if (state.kind === "reading") return null;
   if (state.kind === "failed")
@@ -40,7 +39,7 @@ export function ReviewComments({
   const rows = conversationRows(state.comments, reader);
   if (rows.length === 0) return null;
   return (
-    <ReviewSection count={String(rows.length)} fold={fold} title="Comments">
+    <ReviewSection count={String(rows.length)} fold={fold} title="Conversation">
       <Remarks frame={frame} now={now} rows={rows} />
     </ReviewSection>
   );

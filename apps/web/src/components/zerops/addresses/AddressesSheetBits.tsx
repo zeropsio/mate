@@ -20,7 +20,6 @@ import { List } from "~/components/ui/list";
 
 /** What every part of the sheet reads: whose place, what is under way, and how to write. */
 export interface SheetContext {
-  readonly canWrite: boolean;
   readonly projectId: string;
   /** The place as the person names it: "Production", a stage's name, "Fen's own project". */
   readonly placeName: string;

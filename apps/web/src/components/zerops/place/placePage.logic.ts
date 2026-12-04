@@ -1,15 +1,32 @@
-/** A place's state and recovery in Settings, and the changes a release proposal carries. */
+/**
+ * What a place's page says beyond its header: the changes that go next — merged ones waiting for
+ * production's next release, or a stage's open changes waiting to be approved for it — and whose
+ * they are.
+ *
+ * Pure: no React.
+ */
 import {
+  displayChangeTitle,
   type FlowPullRequest,
   type FlowReleaseRow,
   type GroupEnvironmentTier,
 } from "@t3tools/client-runtime/zerops";
 
+import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 import { NOTHING_DEPLOYED, type StopView } from "@t3tools/client-runtime/zerops/flow";
 
 import type { FixProblem } from "~/zerops/fixRequest";
 import type { PlaceDot, PlaceLine } from "../projects/projectCard.logic";
 import { placeStateWord } from "../SidebarProductionChip.logic";
+
+/** Whose the next changes are, after their commits: "from Juno", "from Juno and Theo", "from 4 Mates". */
+export function changesFrom(names: ReadonlyArray<string | undefined>): string | undefined {
+  const unique = [...new Set(names.filter((name): name is string => name !== undefined))];
+  if (unique.length === 0) return undefined;
+  if (unique.length === 1) return `from ${unique[0] ?? ""}`;
+  if (unique.length === 2) return `from ${unique[0] ?? ""} and ${unique[1] ?? ""}`;
+  return `from ${String(unique.length)} Mates`;
+}
 
 /** What a place's page says for an address that names no place of its project. */
 export const NO_PLACE = {
@@ -65,6 +82,90 @@ export function changesWaitingForRelease(
         (since === undefined || Number.isNaN(since) || Date.parse(pull.mergedAt) > since),
     )
     .toSorted((left, right) => newestFirst(left.mergedAt, right.mergedAt));
+}
+
+/**
+ * The waiting changes while a release is on its way: those it carries are the card's, the ones
+ * merged after it was made wait for the next and are only counted. The release's own record of
+ * its changes decides (`history.changes`); one made before HQ kept that is split by when it was
+ * made. Without the release — HQ has not listed it yet — everything waiting is what was just sent.
+ */
+export function changesOfRelease(
+  waiting: ReadonlyArray<FlowPullRequest>,
+  release: Pick<FlowReleaseRow, "taggedAt" | "history"> | undefined,
+): {
+  readonly carried: ReadonlyArray<FlowPullRequest>;
+  /** The titles of changes it carries that the merged list no longer holds. */
+  readonly unlisted: ReadonlyArray<string>;
+  /** How many merged after it. */
+  readonly later: number;
+} {
+  if (release === undefined) return { carried: waiting, unlisted: [], later: 0 };
+  const made = Date.parse(release.taggedAt);
+  const after = (pull: FlowPullRequest) =>
+    pull.mergedAt !== undefined && !Number.isNaN(made) && Date.parse(pull.mergedAt) > made;
+  const changes = release.history?.changes;
+  if (changes === undefined) {
+    const carried = waiting.filter((pull) => !after(pull));
+    return { carried, unlisted: [], later: waiting.length - carried.length };
+  }
+  const own = (pull: FlowPullRequest) =>
+    changes.some((change) => change.repo === pull.repository && change.number === pull.number);
+  const carried = waiting.filter(own);
+  return {
+    carried,
+    unlisted: changes
+      .filter(
+        (change) =>
+          !carried.some((pull) => pull.repository === change.repo && pull.number === change.number),
+      )
+      .map(displayChangeTitle),
+    later: waiting.filter((pull) => !own(pull) && after(pull)).length,
+  };
+}
+
+/** "1 more change waits for the next release", under a release on its way. */
+export function laterChangesLine(count: number): string | undefined {
+  if (count <= 0) return undefined;
+  return `${String(count)} more ${count === 1 ? "change waits" : "changes wait"} for the next release`;
+}
+
+/**
+ * What production's next release does before it deploys, on its card's line: it creates the
+ * services its setup files declare and Zerops lacks there — "creates db in production first".
+ */
+export function createsFirstLine(missing: ReadonlyArray<string>): string | undefined {
+  if (missing.length === 0) return undefined;
+  const names =
+    missing.length === 1
+      ? (missing[0] ?? "")
+      : `${missing.slice(0, -1).join(", ")} and ${missing.at(-1) ?? ""}`;
+  return `creates ${names} in production first`;
+}
+
+/** A stage lists open code changes, with HQ's asks first. */
+export function changesWaitingForStage(
+  open: ReadonlyArray<FlowPullRequest>,
+): ReadonlyArray<FlowPullRequest> {
+  const rank = (pull: FlowPullRequest) => {
+    const row = standingRow(pull);
+    if (row?.tone === "asks") return 0;
+    return row?.phraseKey === "mergeable" ? 1 : 2;
+  };
+  return open
+    .filter((pull) => pull.kind === "code" && standingRow(pull)?.tone !== "none")
+    .toSorted(
+      (left, right) => rank(left) - rank(right) || newestFirst(left.updatedAt, right.updatedAt),
+    );
+}
+
+export function stageNextTitle(open: ReadonlyArray<FlowPullRequest>, stage: string): string {
+  const rows = open.map((change) => standingRow(change));
+  const said = (count: number) => `${String(count)} ${count === 1 ? "change" : "changes"}`;
+  const asking = rows.filter((row) => row?.tone === "asks").length;
+  if (asking > 0) return `${said(asking)} waiting on you for ${stage}`;
+  const mergeable = rows.filter((row) => row?.phraseKey === "mergeable").length;
+  return mergeable > 0 ? `${said(mergeable)} ready to merge` : `${said(open.length)} open`;
 }
 
 /**

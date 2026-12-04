@@ -72,7 +72,6 @@ import {
   type LineStage,
 } from "./ConversationStrip.logic";
 import { LineMotion } from "./ConversationStripMotion";
-import { ClosedChatsMenu } from "./ClosedChatsMenu";
 import {
   ConversationCrewStanding,
   type ConversationCrewStandingProps,
@@ -128,24 +127,23 @@ function CrewmateTooltip({ crewmate }: { readonly crewmate: LineCrewmate }) {
 }
 
 /**
- * The Mate's chats, from the ⌄ after its name. Active chats switch or close above the
- * Mate's closed chats, which stay reachable when only the main chat is active.
+ * The Mate's chats, from the ⌄ after its name — only while it holds more than
+ * one: the main one first and marked, the one on screen checked, and *Close
+ * this chat* for one on screen that is not the main one.
  */
 function MateChatsMenu({
   mateName,
   chats,
-  closedChats,
   onOpen,
   onClose,
 }: {
   readonly mateName: string;
-  readonly chats: LineChats | null;
-  readonly closedChats: ReactNode;
+  readonly chats: LineChats;
   readonly onOpen: (threadId: ThreadId) => void;
   readonly onClose: (chat: NonNullable<LineChats["close"]>) => void;
 }) {
-  const open = chats?.chats.find((chat) => chat.open)?.threadId ?? "";
-  const close = chats?.close ?? null;
+  const open = chats.chats.find((chat) => chat.open)?.threadId ?? "";
+  const { close } = chats;
   const whose = `${mateName}'s chats`;
   return (
     <span className="me-1.5 flex shrink-0">
@@ -158,29 +156,27 @@ function MateChatsMenu({
           <ChevronDownIcon aria-hidden="true" className="size-3.5" />
         </MenuTrigger>
         <MenuPopup align="start" width="md">
-          {chats === null ? null : (
-            <MenuRadioGroup
-              onValueChange={(value: string) => {
-                const chat = chats.chats.find((each) => each.threadId === value);
-                if (chat !== undefined && !chat.open) onOpen(chat.threadId);
-              }}
-              value={open}
-            >
-              <MenuGroupLabel>{whose}</MenuGroupLabel>
-              {chats.chats.map((chat) => (
-                <MenuRadioItem key={chat.threadId} value={chat.threadId} variant="check">
-                  <span className="flex min-w-0 items-baseline gap-2">
-                    <span className="min-w-0 truncate">{chat.title}</span>
-                    {chat.main ? (
-                      <Text className="shrink-0" variant="note">
-                        main
-                      </Text>
-                    ) : null}
-                  </span>
-                </MenuRadioItem>
-              ))}
-            </MenuRadioGroup>
-          )}
+          <MenuRadioGroup
+            onValueChange={(value: string) => {
+              const chat = chats.chats.find((each) => each.threadId === value);
+              if (chat !== undefined && !chat.open) onOpen(chat.threadId);
+            }}
+            value={open}
+          >
+            <MenuGroupLabel>{whose}</MenuGroupLabel>
+            {chats.chats.map((chat) => (
+              <MenuRadioItem key={chat.threadId} value={chat.threadId} variant="check">
+                <span className="flex min-w-0 items-baseline gap-2">
+                  <span className="min-w-0 truncate">{chat.title}</span>
+                  {chat.main ? (
+                    <Text className="shrink-0" variant="note">
+                      main
+                    </Text>
+                  ) : null}
+                </span>
+              </MenuRadioItem>
+            ))}
+          </MenuRadioGroup>
           {close === null ? null : (
             <>
               <MenuSeparator />
@@ -189,8 +185,6 @@ function MateChatsMenu({
               </MenuItem>
             </>
           )}
-          {chats !== null && closedChats != null ? <MenuSeparator /> : null}
-          {closedChats}
         </MenuPopup>
       </Menu>
     </span>
@@ -209,7 +203,6 @@ function MatePill({
   mate,
   crew,
   chats,
-  closedChats,
   onOpen,
   onCloseChat,
   onRename,
@@ -220,7 +213,6 @@ function MatePill({
   /** It has a crew: the band says which conversation is on screen. */
   readonly crew: boolean;
   readonly chats: LineChats | null;
-  readonly closedChats: ReactNode;
   readonly onOpen: (threadId: ThreadId) => void;
   readonly onCloseChat: (chat: NonNullable<LineChats["close"]>) => void;
   readonly onRename: (() => void) | null;
@@ -231,7 +223,6 @@ function MatePill({
 }) {
   const band = crew && mate.open;
   const opens = crew && !mate.open && mate.threadId !== null;
-  const hasChatsMenu = chats !== null || closedChats != null;
   // The header's face is carried to the opening stage, outside the header: it takes its mark along.
   const asMark = useContext(MateFaceAsMark);
   // Its row's face, playing what the row's plays: each Mate's line is drawn anew (its `key`), so
@@ -276,7 +267,7 @@ function MatePill({
       <span
         className={cn(
           "flex items-center gap-2.5 ps-2",
-          hasChatsMenu ? "pe-1" : "pe-3",
+          chats === null ? "pe-3" : "pe-1",
           !opens && "cursor-default",
         )}
       >
@@ -304,10 +295,7 @@ function MatePill({
     <div
       // A control's corners, on the menu's selected band while its chat is open; the band coming and
       // going changes no width.
-      className={cn(
-        "flex h-8 min-w-0 items-center rounded-control data-opens:hover:bg-sidebar-row-hover",
-        trailing == null ? "shrink-0" : "flex-auto",
-      )}
+      className="flex h-8 min-w-0 shrink-0 items-center rounded-control data-opens:hover:bg-sidebar-row-hover"
       data-conversation-mate
       data-on={band ? "" : undefined}
       data-opens={opens ? "" : undefined}
@@ -321,15 +309,9 @@ function MatePill({
           </TooltipPopup>
         )}
       </Tooltip>
-      {hasChatsMenu ? (
-        <MateChatsMenu
-          chats={chats}
-          closedChats={closedChats}
-          mateName={mate.name}
-          onClose={onCloseChat}
-          onOpen={onOpen}
-        />
-      ) : null}
+      {chats === null ? null : (
+        <MateChatsMenu chats={chats} mateName={mate.name} onClose={onCloseChat} onOpen={onOpen} />
+      )}
       {/* What waits on the person (its Review, a task's state) arrives with the conversation, as the
           name does: it never stands in the header ahead of what it is about. */}
       {trailing === undefined || trailing === null ? null : (
@@ -626,8 +608,6 @@ interface ConversationStripViewProps {
   readonly mate: LineMate;
   /** The Mate's chats, while it holds more than one. */
   readonly chats: LineChats | null;
-  /** The closed chats group, mounted with the menu. */
-  readonly closedChats?: ReactNode;
   /** The crew, the lead first; `null` for a Mate with no crew. */
   readonly crew: ReadonlyArray<LineCrewmate> | null;
   /** The rename field, over the line from the Mate's name while its chat is renamed. */
@@ -660,7 +640,6 @@ interface ConversationStripViewProps {
 export function ConversationStripView({
   mate,
   chats,
-  closedChats,
   crew,
   trailing,
   owner,
@@ -707,7 +686,6 @@ export function ConversationStripView({
       <LineMotion onFolded={onNameFolded} stage={stage} />
       <MatePill
         chats={chats}
-        closedChats={closedChats}
         crew={crew !== null}
         mate={mate}
         onCloseChat={onCloseChat}
@@ -870,6 +848,7 @@ export function ConversationStrip({
           models,
           watching,
           acts: run.acts,
+          mateName: mate.name,
         });
 
   const open = (threadId: ThreadId) => {
@@ -892,10 +871,7 @@ export function ConversationStrip({
       });
     }
     const result = await archiveThread(scopeThreadRef(environmentId, chat.threadId), {
-      toast: {
-        title: "Chat closed",
-        description: `Reopen ‘${chat.title}’ from Closed chats in the conversation strip.`,
-      },
+      toast: { title: "Chat closed", description: `‘${chat.title}’ is under Archived.` },
     });
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
@@ -923,7 +899,6 @@ export function ConversationStrip({
       {/* Another Mate's line is a line of its own: it is drawn anew, never travelled into. */}
       <ConversationStripView
         chats={watching && shownChats !== null ? { ...shownChats, close: null } : shownChats}
-        closedChats={watching ? null : <ClosedChatsMenu environmentId={environmentId} />}
         crew={crew}
         key={environmentId}
         renderCrewmateMenu={(crewmate) =>
@@ -945,7 +920,7 @@ export function ConversationStrip({
                 press,
                 card: run.card,
                 onPress: run.onPress,
-                onPiece: run.onPiece,
+                onMark: run.onMark,
                 onOpenTab: run.onOpen,
               }
         }

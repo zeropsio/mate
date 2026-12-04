@@ -1,8 +1,8 @@
 /**
- * Which place's addresses sheet is open. `CardGroupMenu`, `ZeropsProjectsPage`,
- * `ProposalCardContainer`, `ZeropsReleaseReview`, `ProjectPlaceSites` and `ZeropsStopMenu`
- * open the sheet. A place is one Zerops project — production, a stage or a Mate's own — and
- * the sheet's switch moves between the places of the same application.
+ * Which place's addresses sheet is open: one sheet at a time, opened from the globe's popover,
+ * the project's ··· menu, Chief's card or the release review, and closed by the person. A place
+ * is one Zerops project — production, a stage or a Mate's own — and the sheet's switch moves
+ * between the places of the same application.
  */
 import { create } from "zustand";
 

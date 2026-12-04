@@ -1,29 +1,39 @@
 /**
- * Every state of Merging and releasing in project Settings, for the project
+ * Who can merge and release, in every state its row and its section have, for the project
  * automation harness (`/design-project-automation.html?merging=<state>`). Made-up people only.
  *
  * `?merging=` takes `all` (every state, one under another) or one of `everyone`, `limited`,
  * `saving`, `refused`, `member`, `member-everyone`, `member-unseen`, `reading`, `left`,
  * `open-main`, `open-main-permission`. A state an Owner or Admin can edit is
- * interactive: the choices and the picker use the same controls as project Settings.
+ * live: the choice and the picks change, and Save rests where it would.
  *
  * Fixtures only. Nothing here ships.
  */
 import type { MergersPeople } from "@t3tools/client-runtime/data";
 import type { ZeropsOrganizationMember } from "@t3tools/client-runtime/zerops";
-import {
-  draftModeLiterals,
-  newWorkStartLiteral,
-} from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
+import { draftModeLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
 import { draftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
-import type { HqApplicationModes } from "@t3tools/shared/hqModes";
-import { useState } from "react";
+import type { HqApplicationModes, HqDraftModeValue } from "@t3tools/shared/hqModes";
+import { useState, type ReactNode } from "react";
 
-import { ProjectMergingView } from "~/components/zerops/projectMerging/ProjectMerging";
-import { openMains, type OpenMain } from "~/components/zerops/projectMerging/projectMerging.logic";
+import {
+  ProjectMergingRow,
+  ProjectMergingView,
+  type MergingPeopleView,
+} from "~/components/zerops/projectMerging/ProjectMerging";
+import { ProjectDraftModes } from "~/components/zerops/projectMerging/ProjectDraftModes";
+import {
+  MERGING_TITLE,
+  mergingDraft,
+  mergingPeople,
+  openMains,
+  type MergingDraft,
+  type OpenMain,
+} from "~/components/zerops/projectMerging/projectMerging.logic";
 
 import type { MergingPress } from "~/zerops/useAppMergers";
-import { Page } from "~/components/ui/page";
+import { Card } from "~/components/ui/card";
+import { PAGE_GROUP, PAGE_SIDE } from "~/components/zerops/project/pageLayout";
 import { SectionHeader } from "~/components/ui/section";
 
 const nothing = () => {};
@@ -77,6 +87,8 @@ interface MergingState {
   readonly title: string;
   /** Who merges as HQ holds it. */
   readonly current: MergersPeople;
+  /** What the person has chosen and not saved; absent: what stands. */
+  readonly draft?: MergingDraft;
   readonly editable: boolean | undefined;
   readonly press?: MergingPress;
   readonly reading?: boolean;
@@ -85,6 +97,7 @@ interface MergingState {
   /** The project's repositories whose main is open on GitHub. */
   readonly open?: ReadonlyArray<OpenMain>;
   readonly modes?: HqApplicationModes;
+  readonly confirmMode?: HqDraftModeValue;
 }
 
 const MERGING_STATES = {
@@ -97,23 +110,23 @@ const MERGING_STATES = {
     title: "Limited, two people named — an Owner or Admin",
     current: TWO_NAMED,
     editable: true,
-    modes: { ...draftModeLiterals.all, newWorkStart: newWorkStartLiteral },
   },
   saving: {
-    title: "Applying Everyone",
-    current: TWO_NAMED,
+    title: "Saving the limit",
+    current: null,
+    draft: { limited: true, people: ["u-ada", "u-sam"] },
     editable: true,
-    press: { kind: "applying" },
+    press: { kind: "saving" },
   },
   refused: {
     title: "HQ refused: someone picked left the organization",
-    current: ["u-ada", "u-ines"],
+    current: TWO_NAMED,
+    draft: { limited: true, people: ["u-ada", "u-sam", "u-ines"] },
     editable: true,
     press: {
       kind: "refused",
-      choice: "limited",
       words:
-        "Someone you picked is no longer an active member of this organization. Uncheck them and try again.",
+        "Someone you picked is no longer an active member of this organization. Uncheck them and save again.",
     },
   },
   member: {
@@ -181,6 +194,7 @@ const MODE_STATES = {
     current: null,
     editable: true,
     modes: draftModeLiterals.waiting,
+    confirmMode: "step-by-step",
   },
   "G-switch": {
     title: "Automatic steps",
@@ -192,7 +206,7 @@ const MODE_STATES = {
     title: "Where new work starts",
     current: null,
     editable: true,
-    modes: { ...draftModeLiterals.all, newWorkStart: newWorkStartLiteral },
+    modes: { ...draftModeLiterals.all, newWorkStart: { value: "ask" } },
   },
 } satisfies Readonly<Record<string, MergingState>>;
 
@@ -205,53 +219,87 @@ type MergingStateName = keyof typeof MERGING_STATES;
 export const isMergingState = (name: string): name is MergingStateName =>
   Object.hasOwn(MERGING_STATES, name);
 
-/** The actual settings section with a local receipt where the fixture can be edited. */
+/** The dialog's body, framed for the harness: its title, then what the dialog holds. */
+function Section({ children }: { readonly children: ReactNode }) {
+  return (
+    <section aria-label={MERGING_TITLE} className={PAGE_GROUP}>
+      <SectionHeader size="panel" title={MERGING_TITLE} />
+      <Card>
+        <div className="p-3">{children}</div>
+      </Card>
+    </section>
+  );
+}
+
+/** The section's body in one state; where it can be edited, the draft is live. */
 function MergingBody({ state }: { readonly state: MergingState }) {
-  const [current, setCurrent] = useState(state.current);
+  const [draft, setDraft] = useState(state.draft ?? mergingDraft(state.current));
   const modes = draftModeRows(
     state.modes?.draftMode,
     state.modes?.automaticSteps,
     state.modes?.newWorkStart,
   );
-  const unknown = state.reading === true || state.unseen === true;
+  const choices: MergingPeopleView =
+    state.reading === true
+      ? { kind: "reading" }
+      : state.unseen === true
+        ? { kind: "unreadable", line: "Zerops doesn't let you see this organization's people." }
+        : {
+            kind: "known",
+            people: mergingPeople(MEMBERS, [...(state.current ?? []), ...draft.people]),
+          };
   return (
     <ProjectMergingView
-      apply={async (people) => {
-        setCurrent(people);
-        return true;
-      }}
-      current={current}
+      choices={choices}
+      current={state.current}
+      draft={draft}
       editable={state.editable}
-      members={{
-        fact: unknown
-          ? { kind: "unknown" }
-          : {
-              kind: "known",
-              value: MEMBERS,
-              scope: "zerops:studio:members:studio",
-              revision: { kind: "zerops", version: 1 },
-            },
-        members: unknown ? [] : MEMBERS,
-        status: state.unseen ? "failed" : state.reading ? "loading" : "ready",
-        refused: state.unseen ?? false,
-      }}
-      modes={{
-        rows: modes,
-        controls: {
-          blocked: false,
-          choose: nothing,
-          setAutomatic: nothing,
-          setNewWorkStart: nothing,
-        },
-      }}
-      nameOf={(id) => MODE_NAMES[id]}
+      onDraft={setDraft}
+      onSave={nothing}
       open={state.open}
       press={state.press ?? { kind: "idle" }}
+    >
+      {modes === undefined ? null : (
+        <ProjectDraftModes
+          controls={{
+            blocked: false,
+            choose: nothing,
+            setAutomatic: nothing,
+            setNewWorkStart: nothing,
+          }}
+          initialConfirmation={state.confirmMode}
+          mergers={state.current}
+          modes={modes}
+          nameOf={(id) => MODE_NAMES[id]}
+        />
+      )}
+    </ProjectMergingView>
+  );
+}
+
+/** The Merging row in one state, as the page's side column holds it. */
+function MergingRow({
+  state,
+  onManage = nothing,
+}: {
+  readonly state: MergingState;
+  readonly onManage?: (from: HTMLElement) => void;
+}) {
+  return (
+    <ProjectMergingRow
+      builders={state.current === null ? 16 : undefined}
+      merging={{
+        people: state.current,
+        editable: state.editable,
+        modes: { rows: draftModeRows(state.modes?.draftMode, state.modes?.automaticSteps) },
+      }}
+      onManage={onManage}
+      open={state.open}
     />
   );
 }
 
-/** One state of Merging and releasing. */
+/** One state: its row at the side column's width beside its section at the main column's. */
 function MergingStatePanel({ name }: { readonly name: MergingStateName | ModeStateName }) {
   const modes = isModeState(name);
   const state: MergingState = modes ? MODE_STATES[name] : MERGING_STATES[name];
@@ -261,8 +309,17 @@ function MergingStatePanel({ name }: { readonly name: MergingStateName | ModeSta
       data-merging-state={name}
       data-kit-state={modes ? `project-automation/${name}` : undefined}
     >
-      <SectionHeader title={state.title} />
-      <MergingBody state={state} />
+      <h2 className="text-caption font-medium tracking-wide text-muted-foreground uppercase">
+        {state.title}
+      </h2>
+      <div className="grid grid-cols-[minmax(0,700px)_minmax(0,360px)] items-start gap-10">
+        <Section>
+          <MergingBody state={state} />
+        </Section>
+        <div className={PAGE_SIDE}>
+          <MergingRow state={state} />
+        </div>
+      </div>
     </section>
   );
 }
@@ -274,13 +331,10 @@ export function MergingHarness({ show }: { readonly show: string }) {
       ? [show]
       : (Object.keys(MERGING_STATES) as ReadonlyArray<MergingStateName>);
   return (
-    <div className="grid min-h-dvh grid-cols-[435px_minmax(0,1fr)] bg-background text-foreground max-md:grid-cols-1">
-      <div aria-hidden="true" className="bg-sidebar max-md:hidden" />
-      <Page>
-        {names.map((name) => (
-          <MergingStatePanel key={name} name={name} />
-        ))}
-      </Page>
+    <div className="grid content-start gap-10 bg-background p-8 text-foreground">
+      {names.map((name) => (
+        <MergingStatePanel key={name} name={name} />
+      ))}
     </div>
   );
 }

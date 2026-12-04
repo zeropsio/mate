@@ -5,7 +5,7 @@
  * a task before it from the task's own record (`HqAppTask`, the application's task board).
  */
 import type { TaskWriteAction } from "@t3tools/client-runtime/data";
-import { knownWorkState } from "@t3tools/client-runtime/zerops";
+import type { ReleaseStanding } from "~/zerops/useReleaseStanding";
 import type { WorkState } from "@t3tools/client-runtime/zerops";
 import {
   MATE_TASKS_CONVERSATION_ID,
@@ -18,12 +18,14 @@ import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 
 import { taskChain } from "./automatedMate.logic";
 import {
-  answeredByItsMate,
   isLiveStatus,
   isStoppableStatus,
+  linkedTaskStanding,
   recordStatus,
-  taskDeliveryStatus,
+  releasedStatus,
+  type OpenTaskChange,
   type TaskStatus,
+  answeredByItsMate,
 } from "./taskStatus";
 
 export interface TaskSessionInput {
@@ -33,15 +35,16 @@ export interface TaskSessionInput {
   readonly taskId: string | null;
   /** Its Mate's latest task (`HqNavigationMate.task`): `undefined` while not read. */
   readonly current: HqNavigationMateTask | null | undefined;
-  /**
-   * Its Mate works on it now: the conversation's run is active in its chapter (`chapterTaskKey`).
-   * Never its Mate at work alone, nor HQ's newest task of its Mate: a task taken after it names
-   * that one while its Mate still works on this.
-   */
+  /** The conversation's active run is in this task's chapter. */
   readonly working: boolean;
-  readonly failure?: string | undefined;
   /** The task's own record on its application's board, by its id, when read. */
   readonly record: HqAppTask | undefined;
+  readonly openChanges?: ReadonlyArray<OpenTaskChange> | undefined;
+  /**
+   * Where its change stands in production once merged (`useReleaseStanding`): `undefined` while
+   * HQ has not answered; merged where its record is not on the Board's read (nothing more said).
+   */
+  readonly released: ReleaseStanding | undefined;
   /** The person may stop it: an Owner or Admin, its putter or its taker (`stopTaskPermission`). */
   readonly canStop: boolean;
   /** Where this account's latest write to it stands (`appTaskWrites`); absent: none made. */
@@ -52,7 +55,6 @@ export interface TaskSession {
   /** Not known: nothing is said. */
   readonly status: TaskStatus | null;
   readonly linkedStanding?: WorkState | undefined;
-  readonly failure?: string | undefined;
   /** HQ's task, to stop it by. */
   readonly taskId: string | null;
   readonly stoppable: boolean;
@@ -62,12 +64,11 @@ export interface TaskSession {
   readonly pullRequest: HqPullRequest | null;
   /**
    * A task the person took whose brief still waits behind the turn under way, as HQ's record says
-   * (`nextOnItsMate`): it says Next (`taskHeading`). Absent: not.
+   * (`nextOnItsMate`): it says Next (`laneState`). Absent: not.
    */
   readonly briefQueued?: true;
   /**
-   * A task the person took that its Mate answered without a change: taken, no run active in its
-   * chapter, its crew not at it, no change linked, its brief not waiting. HQ ends such a task only
+   * A task the person took whose run and crew have finished without a change. HQ ends such a task
    * on its taker's Mark done.
    */
   readonly answered?: true;
@@ -114,7 +115,6 @@ function fromNavigation(input: TaskSessionInput): TaskStatus | undefined {
         : chain.pullRequest.state;
     case "at-rest": {
       const recorded = input.record === undefined ? undefined : recordStatus(input.record);
-      // A task a person took stays taken between runs: its chapter says whether it was answered.
       if (recorded === "review" || recorded === "starting" || recorded === "taken") return recorded;
       // Its Mate holds it: never queued, and not over while navigation says it is not.
       return "working";
@@ -151,9 +151,8 @@ export function taskSession(input: TaskSessionInput): TaskSession {
   const mine = live === undefined ? undefined : (current ?? undefined);
   const recorded = live ?? (record === undefined ? undefined : recordStatus(record));
   // A merged task stands where its change stands in production, once HQ said it.
-  const status = recorded === undefined ? undefined : taskDeliveryStatus(recorded, record?.work);
-  if (status === undefined)
-    return input.failure === undefined ? UNKNOWN : { ...UNKNOWN, failure: input.failure };
+  const status = recorded === undefined ? undefined : releasedStatus(recorded, input.released);
+  if (status === undefined) return UNKNOWN;
   // A stop sent and not yet shown in what HQ says: it is stopping from the press on.
   const pressed =
     input.stop?.kind === "working" && input.stop.verb === "task-stop" && isLiveStatus(status);
@@ -162,15 +161,12 @@ export function taskSession(input: TaskSessionInput): TaskSession {
   const recordPr = record?.pullRequest ?? null;
   const briefQueued = record !== undefined && nextOnItsMate(record);
   const change = record?.change ?? record?.changes?.at(-1) ?? null;
-  const linkedStanding = shown === "review" ? knownWorkState(record?.work?.state) : undefined;
+  const linkedStanding =
+    shown === "review" ? linkedTaskStanding(record?.change, input.openChanges) : undefined;
   return {
     status: shown,
-    ...(input.failure === undefined ? {} : { failure: input.failure }),
     ...(linkedStanding === undefined ? {} : { linkedStanding }),
     ...(briefQueued ? { briefQueued: true as const } : {}),
-    // Answered once its chapter's run ended: its Mate at work on another task, or in another
-    // chapter, leaves it so; its own chapter's run, whatever HQ names newest, does not; nor its
-    // crew still at it, as its record says.
     ...(answeredByItsMate({
       status: shown,
       change,

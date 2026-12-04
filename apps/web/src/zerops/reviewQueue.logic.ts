@@ -43,12 +43,12 @@ export function queuedKey(target: Pick<QueuedTarget, "repository" | "number">): 
  * (its declared base, in the same repository), otherwise the oldest first. Bases outside the queue
  * hold nothing; a cycle, which HQ never sends, falls back to the oldest.
  */
-export function reviewQueueOrder<Target extends QueuedTarget>(
+export function reviewQueueOrder(
   changes: ReadonlyArray<{
-    readonly target: Target;
+    readonly target: QueuedTarget;
     readonly baseNumber?: number | undefined;
   }>,
-): ReadonlyArray<Target> {
+): ReadonlyArray<QueuedTarget> {
   const oldest = [...changes].sort(
     (left, right) =>
       left.target.repository.localeCompare(right.target.repository) ||
@@ -56,7 +56,7 @@ export function reviewQueueOrder<Target extends QueuedTarget>(
   );
   const queued = new Set(oldest.map((entry) => queuedKey(entry.target)));
   const placed = new Set<string>();
-  const order: Array<Target> = [];
+  const order: Array<QueuedTarget> = [];
   const baseInQueue = (entry: (typeof oldest)[number]) =>
     entry.baseNumber === undefined
       ? undefined

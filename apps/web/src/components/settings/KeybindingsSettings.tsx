@@ -34,6 +34,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 
+import { isHostedStaticApp } from "../../hostedPairing";
 import { isElectron } from "../../env";
 import { useOpenInPreferredEditor } from "../../editorPreferences";
 import { formatShortcutLabel } from "../../keybindings";
@@ -61,6 +62,7 @@ import {
   buildWhenVariableOptions,
   commandLabel,
   DEFAULT_WHEN_VARIABLE,
+  hostedKeybindings,
   isKnownWhenVariable,
   keybindingConflictLabels,
   keybindingFromKeyboardEvent,
@@ -1060,7 +1062,15 @@ export function KeybindingsSettingsPanel() {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [savingCommand, setSavingCommand] = useState<KeybindingCommand | null>(null);
   const [isAddingBinding, setIsAddingBinding] = useState(false);
-  const rows = useMemo(() => buildKeybindingRows(keybindings, query), [keybindings, query]);
+  const hosted = !isElectron && isHostedStaticApp();
+  const rows = useMemo(
+    () =>
+      buildKeybindingRows(
+        hosted ? hostedKeybindings(keybindings, navigator.platform) : keybindings,
+        query,
+      ),
+    [hosted, keybindings, query],
+  );
   const commandOptions = useMemo(() => buildKeybindingCommandOptions(keybindings), [keybindings]);
   const whenVariables = useMemo(() => buildWhenVariableOptions(), []);
 
@@ -1200,39 +1210,43 @@ export function KeybindingsSettingsPanel() {
               inputRef={searchInputRef}
               collapsedAccessory={bindingsCount}
             />
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    onClick={() => setIsAddingBinding(true)}
-                    aria-label="Add keybinding"
-                  >
-                    <PlusIcon />
-                  </Button>
-                }
-              />
-              <TooltipPopup side="top">Add keybinding</TooltipPopup>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    disabled={!keybindingsConfigPath}
-                    onClick={openKeybindingsFile}
-                    aria-label="Open keybindings.json"
-                  >
-                    <FileJsonIcon />
-                  </Button>
-                }
-              />
-              <TooltipPopup side="top">Open keybindings.json</TooltipPopup>
-            </Tooltip>
+            {hosted ? null : (
+              <>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        onClick={() => setIsAddingBinding(true)}
+                        aria-label="Add keybinding"
+                      >
+                        <PlusIcon />
+                      </Button>
+                    }
+                  />
+                  <TooltipPopup side="top">Add keybinding</TooltipPopup>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        disabled={!keybindingsConfigPath}
+                        onClick={openKeybindingsFile}
+                        aria-label="Open keybindings.json"
+                      >
+                        <FileJsonIcon />
+                      </Button>
+                    }
+                  />
+                  <TooltipPopup side="top">Open keybindings.json</TooltipPopup>
+                </Tooltip>
+              </>
+            )}
           </div>
         }
       >
@@ -1255,7 +1269,7 @@ export function KeybindingsSettingsPanel() {
               <div>Command</div>
               <div>Keybinding</div>
               <div>When</div>
-              <div>Status</div>
+              <div>{hosted ? null : "Status"}</div>
             </div>
             {isAddingBinding ? (
               <NewKeybindingTableRow
@@ -1267,18 +1281,33 @@ export function KeybindingsSettingsPanel() {
                 onCancel={() => setIsAddingBinding(false)}
               />
             ) : null}
-            {rows.map((row) => (
-              <KeybindingTableRow
-                key={row.id}
-                row={row}
-                allRows={rows}
-                variables={whenVariables}
-                isSaving={savingCommand === row.command}
-                onSave={saveKeybinding}
-                onReset={resetKeybinding}
-                onRemove={removeKeybinding}
-              />
-            ))}
+            {rows.map((row) =>
+              hosted ? (
+                <div
+                  key={row.id}
+                  className="grid grid-cols-[minmax(190px,1.1fr)_minmax(220px,0.85fr)_minmax(210px,1fr)_60px] items-center px-4 py-1.5 text-body even:bg-muted/15"
+                >
+                  <div className="min-w-0 truncate pr-4 font-medium">
+                    {commandLabel(row.command)}
+                  </div>
+                  <div className="pr-4">
+                    <KeybindingPill value={row.key} />
+                  </div>
+                  <div className="min-w-0 truncate pr-4 font-mono text-caption">{row.when}</div>
+                </div>
+              ) : (
+                <KeybindingTableRow
+                  key={row.id}
+                  row={row}
+                  allRows={rows}
+                  variables={whenVariables}
+                  isSaving={savingCommand === row.command}
+                  onSave={saveKeybinding}
+                  onReset={resetKeybinding}
+                  onRemove={removeKeybinding}
+                />
+              ),
+            )}
             {rows.length === 0 && !isAddingBinding ? (
               <Text className="px-4 py-12 text-center" render={<div />} variant="description">
                 No keybindings match your search.

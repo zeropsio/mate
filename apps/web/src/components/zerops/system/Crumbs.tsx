@@ -38,13 +38,15 @@ export function usePageTrail(input: {
       pageTrail({
         project: groupId === undefined ? undefined : { groupId, name },
         here,
-      }).map(({ label, location }) => ({
+      }).map(({ label, to }) => ({
         label,
         onClick:
-          location === undefined
+          to === undefined
             ? undefined
             : () => {
-                void navigate(location);
+                void (to.kind === "overview"
+                  ? navigate({ to: "/zerops" })
+                  : navigate({ to: "/group/$groupId/flow", params: { groupId: to.groupId } }));
               },
       })),
     [groupId, name, here, navigate],

@@ -3,9 +3,8 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useParams, useRouter } from "@tanstack/react-router";
 import { createContext, useCallback, type ReactNode } from "react";
 
-import type { AppRouter } from "../router";
-import { openChatWork } from "./chatWorkLocation";
-import { useRightPanelStore, type WorkReference } from "../rightPanelStore";
+import { useRightPanelStore } from "../rightPanelStore";
+import type { DraftOpening, DraftSite } from "./draftOpening";
 import { resolveThreadRouteRef } from "../threadRoutes";
 import { previewWindowLocation } from "./previewWindowLocation";
 import { useEnvironmentProjectRef } from "./useZeropsFeeds";
@@ -67,26 +66,26 @@ export function OpenInMatePanelProvider({ children }: { readonly children: React
   return <OpenInMatePanelContext value={open}>{children}</OpenInMatePanelContext>;
 }
 
-/** Opens a named draft's Work detail beside the conversation. */
-export function showDraft(
-  router: AppRouter,
-  conversation: ScopedThreadRef,
-  groupId: string,
-  work: WorkReference,
-) {
-  openChatWork(router, conversation, { groupId, work });
+/** Opens what a press on a draft opens (`draftOpening`) in the conversation's panel. */
+export function showDraft(conversation: ScopedThreadRef, opening: DraftOpening) {
+  const panel = useRightPanelStore.getState();
+  switch (opening.kind) {
+    case "draft":
+      return panel.openDraft(conversation, opening.change);
+    case "site":
+      return panel.openService(conversation, opening.site.service, opening.site.url);
+  }
 }
 
-/** A draft opens in Work in its Mate's conversation, or at its public address from elsewhere. */
+/** The Draft pane uses zcp's on-demand frame in its conversation. A window needs a public address. */
 export function useOpenDraft(groupId: string, mateProjectId: string) {
-  const router = useRouter();
   const { conversation, projectId } = useCurrentConversation();
   const openAddress = useOpenAddress();
-  return (work: WorkReference, site: { readonly service: string; readonly url: string }) => {
+  return (opening: DraftOpening, draftSite: DraftSite) => {
     if (conversation != null && projectId === mateProjectId) {
-      showDraft(router, conversation, groupId, work);
+      showDraft(conversation, opening);
     } else {
-      openAddress(groupId, site.service, site.url, null);
+      openAddress(groupId, draftSite.service, draftSite.url, null);
     }
   };
 }

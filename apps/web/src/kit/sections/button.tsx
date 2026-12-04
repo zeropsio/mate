@@ -16,7 +16,6 @@ import {
 import { Button, InlineButton, type ButtonSize, type ButtonVariant } from "~/components/ui/button";
 import { Group } from "~/components/ui/group";
 import { Spinner } from "~/components/ui/spinner";
-import { MateFace } from "~/components/zerops/primitives";
 
 import { defineKitSection } from "../kitSection";
 import { Specimen, SpecimenBlock, SpecimenGrid, SpecimenMatrix, Specimens } from "../Specimen";
@@ -35,13 +34,10 @@ const VARIANTS = variantsOf<ButtonVariant>({
   scrim: true,
   warning: true,
   bare: true,
-  face: true,
 });
 
-/** These variants take their size from their content or stand on their own ground. */
-const MATRIX_VARIANTS = VARIANTS.filter(
-  (variant) => variant !== "scrim" && variant !== "bare" && variant !== "face",
-);
+/** Drawn on a ground of their own (`scrim` on the picture stage) or by their content (`bare`). */
+const MATRIX_VARIANTS = VARIANTS.filter((variant) => variant !== "scrim" && variant !== "bare");
 
 const SIZES = variantsOf<ButtonSize>({
   "2xs": true,
@@ -199,11 +195,6 @@ function ButtonSpecimens() {
                 2
               </Button>
             </div>
-          </Specimen>
-          <Specimen label='variant="face"' note="The Mate's face opens its Settings">
-            <Button aria-label="Open Fen Settings" variant="face">
-              <MateFace size={32} state="idle" tint="sky" />
-            </Button>
           </Specimen>
           <Specimen label='variant="bare"' note="A press whose picture or tile is its look">
             <div className="flex items-center gap-3">

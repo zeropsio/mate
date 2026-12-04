@@ -1,10 +1,10 @@
-import { useRouter } from "@tanstack/react-router";
 import type { AppAddress } from "@t3tools/client-runtime/zerops";
 import { draftAddress, handedDraftAddresses } from "@t3tools/client-runtime/zerops/draftAddress";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useCallback, useMemo } from "react";
 
 import { useRightPanelStore } from "../rightPanelStore";
+import { draftOpening, type DrawsDraft } from "./draftOpening";
 import { showDraft } from "./openInMatePanel";
 import { useOpenReview } from "./review";
 
@@ -23,12 +23,12 @@ export type DraftAddressResolver = (url: string) => DraftAddressLink | null;
 export function useDraftAddresses(
   threadRef: ScopedThreadRef | null,
   groupId: string | undefined,
+  draws: DrawsDraft,
   addresses: ReadonlyArray<AppAddress>,
   changes: Parameters<typeof draftAddress>[0]["changes"],
   calls: Parameters<typeof handedDraftAddresses>[0],
 ): DraftAddressResolver {
   const openReview = useOpenReview();
-  const router = useRouter();
   const handovers = useMemo(() => handedDraftAddresses(calls), [calls]);
   return useCallback<DraftAddressResolver>(
     (url) => {
@@ -37,17 +37,24 @@ export function useDraftAddresses(
       switch (link?.kind) {
         case "live": {
           const { address, href } = link;
+          const site = { service: address.host, url: href };
           if (address.kind === "draft" && address.change !== undefined) {
-            const { repo, number } = address.change;
-            return {
-              ...link,
-              open: () => showDraft(router, threadRef, groupId, { repository: repo, number }),
-            };
+            const opening = draftOpening(
+              draws,
+              { groupId, repository: address.change.repo, number: address.change.number },
+              site,
+            );
+            return opening === undefined
+              ? { kind: "unavailable" }
+              : { ...link, open: () => showDraft(threadRef, opening) };
           }
-          return {
-            ...link,
-            open: () => useRightPanelStore.getState().openService(threadRef, address.host, href),
-          };
+          return draws({ kind: "browser", url: href })
+            ? {
+                ...link,
+                open: () =>
+                  useRightPanelStore.getState().openService(threadRef, site.service, href),
+              }
+            : { kind: "unavailable" };
         }
         case "accepted":
           return {
@@ -69,6 +76,6 @@ export function useDraftAddresses(
           return null;
       }
     },
-    [addresses, changes, groupId, handovers, openReview, router, threadRef],
+    [addresses, changes, draws, groupId, handovers, openReview, threadRef],
   );
 }

@@ -1,10 +1,10 @@
 import { useAppAddresses } from "~/zerops/useAppAddresses";
-import { workMoment as formatMoment } from "../work/workTime";
+import { addressTime } from "../browserSites.logic";
 import { environmentTitle } from "../place/place.logic";
 
 const addressReaders = {
   stageTitle: (name: string) => environmentTitle("stage", name),
-  formatMoment,
+  formatMoment: addressTime,
 };
 
 /** The application window and chat panel use the same address evidence. */

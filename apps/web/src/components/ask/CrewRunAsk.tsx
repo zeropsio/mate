@@ -6,8 +6,7 @@
  * crew from this conversation, which the run reports to when it ends, and tells its lead to plan
  * the goal (`crewRunTell`). The run names this card, so the card follows it (`crewRunCard`). A card
  * in a taken Board task's chapter says the run is for that task, and Start names it, where the Mate
- * keeps it (`crewRunFrom`). Its run works in the Draft its fence names, else in the conversation's
- * own open Draft, which its dialog offers main in place of (`crewRunDraftOf`).
+ * keeps it (`crewRunFrom`).
  */
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import {
@@ -26,8 +25,7 @@ import { withBrief } from "~/zerops/crew/crewHome";
 import type { UseCrewCommand } from "~/zerops/crew/useCrewCommand";
 import { useMateOpenDrafts } from "~/zerops/useMateOpenDrafts";
 import { useMateAppId } from "~/zerops/useTaskSession";
-import { useRouter } from "@tanstack/react-router";
-import { openChatWork } from "~/zerops/chatWorkLocation";
+import { useRightPanelStore } from "~/rightPanelStore";
 import { taskBeside } from "../zerops/board/boardAsk.logic";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { InlineButton } from "../ui/button";
@@ -61,6 +59,7 @@ export function CrewRunAskFence({
   if (ask === null || threadRef === undefined) return children;
   return (
     // The card sits in an answer's words; it keeps its own rhythm, not the answer's paragraphs.
+    // The answer's full width: its four lanes stand side by side.
     <div className="chat-markdown-island my-4">
       <CrewRunAskCard ask={ask} chapter={chapter} threadRef={threadRef} />
     </div>
@@ -97,14 +96,11 @@ function CrewRunAskCard({
   const capabilities = useServerConfigs().get(environmentId)?.environment.capabilities;
   // A client's thread is its engine conversation, which the run reports to.
   const { from, forTask } = crewRunFrom(threadRef.threadId, chapter, capabilities ?? {});
-  const router = useRouter();
   const opens = taskBeside(useMateAppId(environmentId), forTask?.taskId ?? null);
   const whoLivesHere = useZeropsMate(environmentId);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
   const openDrafts = useMateOpenDrafts(mate);
   const runsIn = crewRunDraftOf(ask.draft, openDrafts, use(TimelineChangesLeftCtx));
-  // Once the card's run is on, the line says where that run works: its Draft, else the branch it
-  // lands on, whatever the card would choose now.
   const run = useCrew(environmentId).snapshot?.run;
   const ours = run?.ask === ask.key ? run : undefined;
   const draft = crewDraftLine(
@@ -142,10 +138,7 @@ function CrewRunAskCard({
           opens === null
             ? undefined
             : () => {
-                openChatWork(router, threadRef, {
-                  groupId: opens.groupId,
-                  work: { taskId: opens.taskId },
-                });
+                useRightPanelStore.getState().openTask(threadRef, opens);
               },
         )}
         title={ask.title}

@@ -1,7 +1,8 @@
 /**
  * The composer's top — what waits on the person, in one look — in the composer's own frame: a
- * The Mate's approval, question, vault value and the crew's current run
- * while it waits on the reader out of view (`?crew=`: review, question, leadAsks, failed, plan, limit), its
+ * Mate's changes waiting for review (one change, two, three, and five: the newest three and "and 2
+ * more"), and what it asks: an approval, a question and a vault value; and the crew's current run
+ * while it waits on the reader out of view (`?crew=`: review, question, failed, plan, limit), its
  * card in this conversation or, with `&card=none`, nowhere here.
  * The individual HQ states use `?state=` on `/design-composer-top.html`.
  */
@@ -11,19 +12,33 @@ import {
   composerStartBase,
   composerStartQuestion,
 } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
-import { ApprovalRequestId, type CrewSnapshot } from "@t3tools/contracts";
+import {
+  mateStandingStrip,
+  mateWorkRows,
+  mateWorkStandingRows,
+  type MateStandingStrip,
+} from "~/components/zerops/SidebarProjectReview.logic";
+import { composerStandingStates, historicalMateWork, standingFixture } from "./work-track.fixtures";
+import {
+  navigationStandingLiteral,
+  standingLiterals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
+import { ApprovalRequestId, type CrewSnapshot, EnvironmentId } from "@t3tools/contracts";
 import { type ReactNode, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { CrewRunDockView } from "~/components/ask/CrewRunDock";
 import { crewRunNow } from "~/components/ask/crewRunCard.logic";
 import { crewRunDock } from "~/components/ask/crewRunDock.logic";
+import { conversationReadOnly, type ZeropsConversationReadOnly } from "~/components/ChatView.logic";
 import { ComposerPendingApprovalActions } from "~/components/chat/ComposerPendingApprovalActions";
 import { ComposerPendingApprovalPanel } from "~/components/chat/ComposerPendingApprovalPanel";
 import {
   ComposerPendingUserInputPanel,
   ComposerPendingUserInputReadOnlyPanel,
 } from "~/components/chat/ComposerPendingUserInputPanel";
+import { HeaderReviewDoor } from "~/components/zerops/SidebarProjectReview";
+import { mateHeaderReview } from "~/components/zerops/SidebarProjectReview.logic";
 import { MateFace } from "~/components/zerops/primitives";
 import { VaultAsk } from "~/components/zerops/vault/VaultAsk";
 import { VAULT_FIXTURE, VAULT_FIXTURE_NOW } from "~/components/zerops/vault/vaultFixture";
@@ -32,17 +47,17 @@ import {
   vaultAskState,
   vaultAskView,
 } from "~/components/zerops/vault/vaultRequest.logic";
-import { ZeropsStartStrip } from "~/components/zerops/ZeropsStartStrip";
+import { ZeropsNextStepStrip, ZeropsStartStrip } from "~/components/zerops/ZeropsNextStepBanner";
+import { ZeropsReadOnlyConversationFooter } from "~/components/zerops/ZeropsReadOnlyConversationFooter";
 import { TooltipProvider } from "~/components/ui/tooltip";
 import { CREW_RUN_CARD_STATES, type CrewRunCardStateId } from "./crew-run-card.fixtures";
 import "../index.css";
 
 const params = new URLSearchParams(location.search);
+const ONLY = params.get("n");
 const ONLY_ASK = params.get("ask");
 const ONLY_STATE = params.get("state");
 const ONLY_CREW = params.get("crew");
-/** The conversation's column this narrow (`&width=340`: a window with the Work panel open). */
-const WIDTH = params.get("width");
 /** The run's card stands in no conversation here: started from the Crew tab. */
 const NO_CARD = params.get("card") === "none";
 
@@ -166,7 +181,6 @@ const CONVERSATION = "conversation-harness";
 const CREW_DOCKS: ReadonlyArray<{ readonly name: string; readonly from: CrewRunCardStateId }> = [
   { name: "review", from: "review" },
   { name: "question", from: "question" },
-  { name: "leadAsks", from: "leadAsks" },
   { name: "failed", from: "failed" },
   { name: "plan", from: "plan" },
   { name: "limit", from: "limit" },
@@ -197,6 +211,7 @@ function crewDockTop(from: CrewRunCardStateId, card: boolean): ReactNode {
     card: shown,
     crew: placed,
     conversationId: CONVERSATION,
+    cardOnScreen: false,
     watching: false,
     crewChat: false,
   });
@@ -211,30 +226,56 @@ function crewDockTop(from: CrewRunCardStateId, card: boolean): ReactNode {
   );
 }
 
+const CHANGES = [
+  ["apidev", 1, "Rebuild the full API on the new schema, with the old routes kept for a week"],
+  ["appdev", 1, "Build the campaign website with the signup form and the countdown"],
+  ["appdev", 2, "Add a footer with the press links"],
+  ["appdev", 3, "Tune the hero images for phones"],
+  ["apidev", 2, "Rate-limit the signup route"],
+] as const;
+
+function stripOf(count: number): MateStandingStrip | undefined {
+  return standingFixture({
+    label: "Drafts",
+    changes: CHANGES.slice(0, count).map(([repo, number, title]) => ({
+      ...navigationStandingLiteral(number, title, standingLiterals.ready),
+      repo,
+    })),
+  }).strip;
+}
+
 function Composer({
   name,
+  readOnly,
   state,
   top,
 }: {
   readonly name: string;
+  readonly readOnly?: ZeropsConversationReadOnly | undefined;
   readonly state: string;
   readonly top: ReactNode;
 }) {
   return (
-    <section
-      className="flex w-full max-w-3xl flex-col gap-2"
-      data-composer-top-harness={state}
-      style={WIDTH === null ? undefined : { maxWidth: `${WIDTH}px` }}
-    >
+    <section className="flex w-full max-w-3xl flex-col gap-2" data-composer-top-harness={state}>
       <span className="text-caption font-medium text-muted-foreground">{name}</span>
       <div
         className="w-full max-w-3xl overflow-hidden rounded-sheet border border-border bg-card"
         data-chat-composer-main-surface="true"
       >
-        <div data-chat-composer-surface="true">
-          {top}
-          <div className="px-4 pt-3 pb-12 text-placeholder text-body">Ask anything...</div>
-        </div>
+        {readOnly === undefined ? (
+          <div data-chat-composer-surface="true">
+            {top}
+            <div className="px-4 pt-3 pb-12 text-placeholder text-body">Ask anything...</div>
+          </div>
+        ) : (
+          <ZeropsReadOnlyConversationFooter
+            change={top}
+            environmentId={EnvironmentId.make("environment-wren")}
+            pendingApprovals={[]}
+            pendingUserInputs={[]}
+            readOnly={readOnly}
+          />
+        )}
       </div>
     </section>
   );
@@ -274,12 +315,82 @@ function Harness() {
       </TooltipProvider>
     );
   }
-  const one = ONLY_ASK !== null || ONLY_CREW !== null;
+  const twoBranches = ONLY_STATE === "S-two-branches";
+  const workingDrafts = ONLY_STATE === "S-two-working-drafts";
+  const boxInView = ONLY_STATE === "S-theo-box-in-view";
+  const scenario: Parameters<typeof standingFixture>[0] | undefined =
+    twoBranches || workingDrafts
+      ? {
+          label: "Two branches",
+          changes: workingDrafts
+            ? historicalMateWork.workingDrafts
+            : historicalMateWork.twoBranchChanges,
+        }
+      : ONLY_STATE === null
+        ? undefined
+        : composerStandingStates[boxInView ? "S-theo-after" : ONLY_STATE];
+  if (scenario !== undefined) {
+    const { mateName, ownerName, rows, strip } = standingFixture(scenario);
+    // The reader is not its owner: they read along as the product's footer has them.
+    const readOnly =
+      scenario.viewerUserId === undefined
+        ? undefined
+        : (conversationReadOnly({
+            mateName,
+            owner: ownerName === undefined ? undefined : { isViewer: false, called: ownerName },
+            readOnly: true,
+            reason: undefined,
+          }) ?? undefined);
+    const shown = twoBranches
+      ? mateStandingStrip(
+          mateWorkStandingRows(
+            historicalMateWork.twoBranchChanges,
+            { mateName, person: () => undefined, clock: (at) => at.slice(11, 16) },
+            mateWorkRows(historicalMateWork.twoBranches, historicalMateWork.twoBranchChanges, true),
+          ),
+          mateName,
+        )
+      : boxInView
+        ? mateStandingStrip(rows, mateName, rows.slice(0, 1))
+        : strip;
+    return (
+      <TooltipProvider>
+        <div
+          className="flex min-h-screen flex-col items-center bg-background p-10 text-foreground"
+          data-kit-state={`composer-top/${ONLY_STATE}`}
+        >
+          {ONLY_STATE === "S-theo" || ONLY_STATE === "S-theo-after" || boxInView ? (
+            <div className="mb-4 flex h-9 w-full max-w-3xl items-center text-body">
+              <MateFace size={24} state="idle" tint="sky" />
+              <span className="ms-2 font-medium">{mateName}</span>
+              <HeaderReviewDoor groupId="app" review={mateHeaderReview(rows, mateName)} />
+            </div>
+          ) : null}
+          <Composer
+            name={scenario.label}
+            readOnly={readOnly}
+            state={ONLY_STATE ?? ""}
+            top={fixtureStrip(shown)}
+          />
+        </div>
+      </TooltipProvider>
+    );
+  }
+  const one = ONLY !== null || ONLY_ASK !== null || ONLY_CREW !== null;
+  const counts = ONLY !== null ? [Number(ONLY)] : one ? [] : [1, 2, 3, 5];
   const asks = ASKS.filter(({ name }) => (one ? name === ONLY_ASK : true));
   const crewDocks = CREW_DOCKS.filter(({ name }) => (one ? name === ONLY_CREW : true));
   return (
     <TooltipProvider>
       <div className="flex min-h-screen flex-col items-center gap-10 bg-background p-10 text-foreground">
+        {counts.map((count) => (
+          <Composer
+            key={count}
+            name={count === 1 ? "One change" : `${String(count)} changes`}
+            state={String(count)}
+            top={fixtureStrip(stripOf(count))}
+          />
+        ))}
         {asks.map(({ name, top }) => (
           <Composer key={name} name={`Asks: ${name}`} state={name} top={top} />
         ))}
@@ -293,6 +404,22 @@ function Harness() {
         ))}
       </div>
     </TooltipProvider>
+  );
+}
+
+function fixtureStrip(strip: MateStandingStrip | undefined) {
+  if (strip === undefined) return null;
+  return (
+    <ZeropsNextStepStrip
+      onAskMate={nothing}
+      onOpen={nothing}
+      onDismiss={nothing}
+      onNotNow={() => Promise.resolve(undefined)}
+      onReviewAll={nothing}
+      onStop={() => Promise.resolve()}
+      strip={strip}
+      tint="sky"
+    />
   );
 }
 

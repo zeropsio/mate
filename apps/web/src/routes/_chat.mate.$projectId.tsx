@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { taskCardSearch } from "../components/chat/taskCardReveal";
 import { ZeropsMateComingPage } from "../components/zerops/ZeropsMateComingPage";
-import { workSearch } from "../zerops/mainViewSwitch";
 
 /**
  * A new Mate's own view while it comes up, by the project the platform made for it: where Add
@@ -11,10 +10,10 @@ import { workSearch } from "../zerops/mainViewSwitch";
  * hands over to opens at.
  */
 export const Route = createFileRoute("/_chat/mate/$projectId")({
-  validateSearch: (raw) => ({ ...taskCardSearch(raw), ...workSearch(raw) }),
+  validateSearch: taskCardSearch,
   component: () => {
     const { projectId } = Route.useParams();
-    const { task, ...work } = Route.useSearch();
-    return <ZeropsMateComingPage key={projectId} projectId={projectId} task={task} work={work} />;
+    const { task } = Route.useSearch();
+    return <ZeropsMateComingPage key={projectId} projectId={projectId} task={task} />;
   },
 });

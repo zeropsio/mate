@@ -13,24 +13,14 @@ import type { OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
 
 import { type AskState, answeredWords, notNowWords } from "../../ask/ask.logic";
 import type { BoardRow } from "../projectAutomation/taskBoard.logic";
-
-/** Where the answer to this question stands, as its task-message receipt says. */
-export type BoardAnswerState =
-  | { readonly kind: "idle" }
-  | { readonly kind: "sending" }
-  | { readonly kind: "sent" }
-  | { readonly kind: "refused"; readonly words: string };
+import type { BoardAnswerState } from "./BoardTaskRow";
 
 /**
- * Where its putter's answer to this question stands, from the task-message receipt
- * (`appTaskAnswer`).
+ * Where its putter's answer to a task stands, from this account's latest write to the task
+ * (`appTaskWrites`): another write (a stop, a take) says nothing of the answer.
  */
-export function boardAnswerState(
-  write: TaskWriteAction | undefined,
-  askedAt: string,
-): BoardAnswerState {
-  if (write === undefined || write.askedAt !== askedAt || write.kind === "idle")
-    return { kind: "idle" };
+export function boardAnswerState(write: TaskWriteAction | undefined): BoardAnswerState {
+  if (write === undefined || write.kind === "idle") return { kind: "idle" };
   if (write.kind === "working")
     return write.verb === "task-message" ? { kind: "sending" } : { kind: "idle" };
   if (write.kind === "done")
@@ -84,19 +74,18 @@ export function boardAskPlaces(key: string): ReadonlyArray<BoardAskPlace> {
 }
 
 /**
- * The board asks that wait on the person, in the order they were asked, whichever page of the
- * conversation holds their cards, read or not: every one counts in the one row above the composer
- * (`BoardProposalsDock`), and none is ever left out of it.
+ * The board ask that stands above the composer (`docksAboveComposer`): the newest one still open,
+ * whichever page of the conversation holds its card, read or not; `null` with none open.
  */
-export function boardAsksOpen(
+export function boardAskToDock(
   activities: ReadonlyArray<OrchestrationThreadActivity> | undefined,
-): ReadonlyArray<string> {
-  return (activities ?? []).flatMap((activity) =>
-    activity.kind === BOARD_ASK_ACTIVITY_KIND &&
-    (activity.payload as BoardAskActivityPayload).state === "open"
-      ? [(activity.payload as BoardAskActivityPayload).requestId]
-      : [],
+): string | null {
+  const open = (activities ?? []).findLast(
+    (activity) =>
+      activity.kind === BOARD_ASK_ACTIVITY_KIND &&
+      (activity.payload as BoardAskActivityPayload).state === "open",
   );
+  return open === undefined ? null : (open.payload as BoardAskActivityPayload).requestId;
 }
 
 /**

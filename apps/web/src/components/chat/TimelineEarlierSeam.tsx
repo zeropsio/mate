@@ -9,7 +9,6 @@ import {
   type TimelineRowSharedState,
 } from "./timelineContext";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
-import { TaskAtWorkContext } from "../../zerops/useTaskSession";
 
 /**
  * The conversation's earlier turns, where they would stand: provided by the list beside its rows,
@@ -22,30 +21,22 @@ interface EarlierTurns {
   readonly onLoadEarlier: () => void;
 }
 
-/**
- * What the list's rows read: the state they share, and apart from it the earlier turns and the
- * task whose chapter the run works now (`TaskAtWorkContext`).
- */
+/** What the list's rows read: the state they share, and apart from it the earlier turns. */
 export function TimelineProviders({
   shared,
   earlier,
-  taskAtWork,
   changesLeft,
   children,
 }: {
   readonly shared: TimelineRowSharedState;
-  /** The changes the conversation's runs left (`TimelineChangesLeftCtx`). */
-  readonly changesLeft: ReadonlySet<string>;
   readonly earlier: EarlierTurns | null;
-  readonly taskAtWork: string | null;
+  readonly changesLeft: ReadonlySet<string>;
   readonly children: ReactNode;
 }) {
   return (
     <TimelineRowCtx value={shared}>
       <EarlierTurnsContext value={earlier}>
-        <TaskAtWorkContext value={taskAtWork}>
-          <TimelineChangesLeftCtx value={changesLeft}>{children}</TimelineChangesLeftCtx>
-        </TaskAtWorkContext>
+        <TimelineChangesLeftCtx value={changesLeft}>{children}</TimelineChangesLeftCtx>
       </EarlierTurnsContext>
     </TimelineRowCtx>
   );

@@ -19,10 +19,10 @@ interface Stood {
 
 /**
  * The Board's rows move instead of jumping, while the person watches: after every paint each row
- * (`data-zerops-row`, the one key it alone has, its state in `data-state`) and each lane's heading
- * (`data-zerops-lane`) is measured in the list's box; one that stood elsewhere slides from there
- * (transform only), a row that arrives fades in rising 4 px, one that leaves fades where it stood,
- * and a row whose state changed is lit once. Nothing moves on the first paint of a read Board (`ready`), nor under
+ * (`data-zerops-task`, its state in `data-state`) and each lane's heading (`data-zerops-lane`) is
+ * measured in the list's box; one that stood elsewhere slides from there (transform only), a row
+ * that arrives fades in rising 4 px, one that leaves fades where it stood, and a row whose state
+ * changed is lit once. Nothing moves on the first paint of a read Board (`ready`), nor under
  * reduced motion.
  */
 export function useRowMotion(list: RefObject<HTMLElement | null>, ready: boolean): void {
@@ -39,21 +39,19 @@ export function useRowMotion(list: RefObject<HTMLElement | null>, ready: boolean
     const box = host.getBoundingClientRect();
     const now = new Map<string, Stood>();
     for (const node of host.querySelectorAll<HTMLElement>(
-      "[data-zerops-row], [data-zerops-lane]",
+      "[data-zerops-task], [data-zerops-lane]",
     )) {
-      // A row by its own key, never by its task's: a task drawn twice, asking in the box and in
-      // its lane, would stand in for its twin and slide in from it on every paint.
       const key =
-        node.dataset.zeropsRow === undefined
+        node.dataset.zeropsTask === undefined
           ? `lane:${node.dataset.zeropsLane ?? ""}`
-          : `row:${node.dataset.zeropsRow}`;
+          : `task:${node.dataset.zeropsTask}`;
       const rect = node.getBoundingClientRect();
       const here: Stood = {
         top: rect.top - box.top,
         left: rect.left - box.left,
         width: rect.width,
         columns:
-          node.dataset.zeropsRow === undefined ? "" : getComputedStyle(node).gridTemplateColumns,
+          node.dataset.zeropsTask === undefined ? "" : getComputedStyle(node).gridTemplateColumns,
         state: node.dataset.state ?? "",
         node,
       };
@@ -103,7 +101,6 @@ function flash(row: HTMLElement): void {
 function fadeWhereItStood(host: HTMLElement, before: Stood): void {
   const ghost = before.node.cloneNode(true);
   if (!(ghost instanceof HTMLElement)) return;
-  ghost.removeAttribute("data-zerops-row");
   ghost.removeAttribute("data-zerops-task");
   ghost.removeAttribute("data-zerops-lane");
   ghost.setAttribute("aria-hidden", "true");

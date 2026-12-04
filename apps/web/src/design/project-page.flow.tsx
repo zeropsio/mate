@@ -1,6 +1,3 @@
-import type { EnvironmentSlotRow } from "@t3tools/client-runtime/zerops/groupEnvironments";
-import { EnvironmentAgentsPage } from "~/components/settings/AgentSettings";
-import { AddressesSheetHost } from "~/components/zerops/addresses/AddressesSheetContainer";
 import { ZeropsGroupDetailPage } from "~/components/zerops/ProjectPage";
 
 import { defineFlow } from "./mount";
@@ -12,20 +9,8 @@ export default defineFlow<
   ProjectPageProps,
   EnvironmentSlotRow["kind"] | "undeclared" | "unread" | "undrawn" | "no-access"
 >(states, {
-  view: ({ standaloneAgentEnvironment, ...props }) =>
-    standaloneAgentEnvironment === undefined ? (
-      <>
-        <ZeropsGroupDetailPage {...props} />
-        <AddressesSheetHost />
-      </>
-    ) : (
-      <EnvironmentAgentsPage
-        environmentId={standaloneAgentEnvironment}
-        environmentLabel="Wren"
-        onNavigate={() => {}}
-        target={{ agents: "providers" }}
-      />
-    ),
+  view: ZeropsGroupDetailPage,
   frame: "page",
   states: projectPageFixtures,
 });
+import type { EnvironmentSlotRow } from "@t3tools/client-runtime/zerops/groupEnvironments";

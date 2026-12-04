@@ -66,8 +66,8 @@ type DotProps = Omit<ComponentProps<"span">, "children"> & {
   readonly tone?: DotTone;
   /** `sm` 6 px: a dense line, a corner. `md` 8 px: before words. */
   readonly size?: "sm" | "md";
-  /** It breathes while the work it marks runs. */
-  readonly pulse?: boolean;
+  /** It breathes while work runs. The work clock has a slower breath. */
+  readonly pulse?: boolean | "clock";
   /** Only its accessible name says what it means; without one it is decoration beside words. */
   readonly "aria-label"?: string;
 } & (
@@ -93,7 +93,7 @@ function Dot({
   ...props
 }: DotProps) {
   const labelled = props["aria-label"] !== undefined;
-  const breathes = pulse && !hollow;
+  const breathes = pulse !== false && !hollow;
   return (
     <span
       aria-hidden={labelled ? undefined : true}
@@ -103,7 +103,10 @@ function Dot({
         dotVariants({ size, corner: corner ?? "none" }),
         hollow ? RING[tone] : FILL[tone],
         corner !== undefined && CUT,
-        breathes && "animate-status-pulse motion-reduce:animate-none",
+        breathes &&
+          (pulse === "clock"
+            ? "motion-safe:animate-clock-breathe"
+            : "animate-status-pulse motion-reduce:animate-none"),
         className,
       )}
       data-pulse={breathes ? "" : undefined}

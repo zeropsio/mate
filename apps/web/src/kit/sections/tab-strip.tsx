@@ -2,8 +2,7 @@ import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "~/components/ui/button";
-import { Dot } from "~/components/ui/dot";
-import { Tab, TabLabel, TabStrip } from "~/components/ui/tab-strip";
+import { Tab, TabStrip } from "~/components/ui/tab-strip";
 
 import { defineKitSection } from "../kitSection";
 import { Specimen, SpecimenBlock, SpecimenGrid, Specimens } from "../Specimen";
@@ -59,7 +58,6 @@ function PageViews() {
     <div className="flex h-10 w-full max-w-[30rem] items-center">
       <TabStrip
         activeId={active}
-        fit
         items={VIEWS.map((view) => ({ id: view, label: view }))}
         onSelect={setActive}
       >
@@ -69,11 +67,11 @@ function PageViews() {
             key={view}
             onClick={() => setActive(view)}
             render={<button type="button" />}
+            size="md"
             tabId={view}
             underline="var(--color-status-busy)"
           >
-            <Dot />
-            <TabLabel>{view}</TabLabel>
+            {view}
           </Tab>
         ))}
       </TabStrip>
@@ -103,8 +101,8 @@ export default defineKitSection({
             <ManyTabs />
           </Specimen>
           <Specimen
-            label="<TabStrip fit> · <Tab underline>"
-            note="Page size first, then panel size and folded names as room narrows"
+            label='<TabStrip> · <Tab size="md" underline>'
+            note="A page's views with a colored selection underline"
           >
             <PageViews />
           </Specimen>

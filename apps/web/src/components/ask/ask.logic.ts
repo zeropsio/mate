@@ -140,3 +140,18 @@ export function authorityWords(rule: string, names: ReadonlyArray<string>): stri
 export function askWhomWords(names: ReadonlyArray<string>): string | null {
   return names[0] === undefined ? null : `Ask ${names[0]}`;
 }
+
+/**
+ * Whether an ask stands above the composer as well as in the conversation: while it still waits
+ * on someone, the Mate's turn has stopped on it, and its card is out of view. While the turn runs,
+ * or while the card is on screen, the card is where the person is already looking.
+ */
+export function docksAboveComposer(
+  state: AskStateKind,
+  where: { readonly turnRunning: boolean; readonly cardOnScreen: boolean },
+): boolean {
+  if (where.turnRunning || where.cardOnScreen) return false;
+  return (
+    state === "waiting" || state === "working" || state === "failed" || state === "othersToAnswer"
+  );
+}

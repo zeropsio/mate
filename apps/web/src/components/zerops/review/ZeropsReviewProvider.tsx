@@ -1,20 +1,16 @@
-import { useRouter } from "@tanstack/react-router";
-import { openChatWork } from "~/zerops/chatWorkLocation";
 /**
  * Review's provider: the one door every Review word opens (R1, `review.ts`).
  *
  * Mounted once, above the menu, the conversation, the composer and the pages, so every door
  * reaches the same review: a change, the next release, a roll back, a crew task. Two doors to
- * the same thing open the same review. A conversation's own changes and release open in Work.
+ * the same thing open the same review.
  */
-import type { ScopedThreadRef } from "@t3tools/contracts";
 import {
   lazy,
   Suspense,
   useCallback,
   useEffect,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -92,20 +88,7 @@ interface ShownReview {
   readonly openFold?: "versions" | undefined;
 }
 
-export function ZeropsReviewProvider({
-  children,
-  conversation,
-}: {
-  readonly children: ReactNode;
-  readonly conversation?:
-    | { readonly threadRef: ScopedThreadRef; readonly groupId: string }
-    | undefined;
-}) {
-  const router = useRouter();
-  const conversationRef = useRef(conversation);
-  useLayoutEffect(() => {
-    conversationRef.current = conversation;
-  }, [conversation]);
+export function ZeropsReviewProvider({ children }: { readonly children: ReactNode }) {
   const [shown, setShown] = useState<ShownReview | null>(null);
   const [open, setOpen] = useState(false);
   const isOpen = useRef(false);
@@ -113,58 +96,35 @@ export function ZeropsReviewProvider({
     isOpen.current = open;
   }, [open]);
 
-  const openReview = useCallback<OpenReview>(
-    (target, options) => {
-      const conversation = conversationRef.current;
-      if (target.kind === "release" && target.groupId === conversation?.groupId) {
-        openChatWork(router, conversation.threadRef, {
-          groupId: target.groupId,
-          mergedStep: "release",
-        });
-        setOpen(false);
-        return;
+  const openReview = useCallback<OpenReview>((target, options) => {
+    setShown((current) => {
+      const from = options?.from ?? null;
+      const queue = options?.queue;
+      if (
+        target.kind === "change" &&
+        (options?.version !== undefined || options?.openFold !== undefined)
+      )
+        return { target, from, version: options.version, openFold: options.openFold };
+      if (queue !== undefined && queue.length > 0 && target.kind === "change") {
+        return { target, from, queue: reviewQueueWith(reviewQueueStart(queue), { at: target }) };
       }
-      if (target.kind === "change" && target.groupId === conversation?.groupId) {
-        const { groupId, repository, number } = target;
-        const work = { repository, number };
-        openChatWork(router, conversation.threadRef, {
-          groupId,
-          work,
-          ...(options?.openPreview === true ? { look: {} } : {}),
-        });
-        setOpen(false);
-        return;
+      if (current === null || !isOpen.current) return { target, from };
+      if (reviewTargetKey(current.target) === reviewTargetKey(target)) return current;
+      // A door inside a queued review to another queued change ("Builds on #11") steps within it.
+      if (current.queue !== undefined && target.kind === "change") {
+        if (reviewQueueHolds(current.queue, target)) {
+          const arrived = reviewQueueSide(current.queue, target);
+          return {
+            ...current,
+            target,
+            queue: reviewQueueWith(current.queue, { at: target, arrived }),
+          };
+        }
       }
-      setShown((current) => {
-        const from = options?.from ?? null;
-        const queue = options?.queue;
-        if (
-          target.kind === "change" &&
-          (options?.version !== undefined || options?.openFold !== undefined)
-        )
-          return { target, from, version: options.version, openFold: options.openFold };
-        if (queue !== undefined && queue.length > 0 && target.kind === "change") {
-          return { target, from, queue: reviewQueueWith(reviewQueueStart(queue), { at: target }) };
-        }
-        if (current === null || !isOpen.current) return { target, from };
-        if (reviewTargetKey(current.target) === reviewTargetKey(target)) return current;
-        // A door inside a queued review to another queued change ("Builds on #11") steps within it.
-        if (current.queue !== undefined && target.kind === "change") {
-          if (reviewQueueHolds(current.queue, target)) {
-            const arrived = reviewQueueSide(current.queue, target);
-            return {
-              ...current,
-              target,
-              queue: reviewQueueWith(current.queue, { at: target, arrived }),
-            };
-          }
-        }
-        return { target, from };
-      });
-      setOpen(true);
-    },
-    [router],
-  );
+      return { target, from };
+    });
+    setOpen(true);
+  }, []);
 
   const go = useCallback<ReviewQueueControl["go"]>((target) => {
     // Never under a sheet already closing: what it shows stays until it is gone.

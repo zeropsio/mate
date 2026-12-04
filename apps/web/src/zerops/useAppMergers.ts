@@ -14,7 +14,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { hqOffer } from "@t3tools/shared/hqOffers";
 import { Atom } from "effect/reactivity";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import { useAccountOrgId, useDetailDemand, useProjection } from "./accountData";
 import { useAccountOperationsOptional } from "./accountOperations";
@@ -22,11 +22,11 @@ import { useZeropsSessionOptional } from "./sessionContext";
 import { useAppDraftModes } from "./useAppDraftModes";
 import { useHqStructure } from "./useHqOffers";
 
-/** The merge policy write, in progress or refused in the control that sent it. */
+/** Save, as pressed: under way, or refused in plain words. */
 export type MergingPress =
   | { readonly kind: "idle" }
-  | { readonly kind: "applying" }
-  | { readonly kind: "refused"; readonly choice: "everyone" | "limited"; readonly words: string };
+  | { readonly kind: "saving" }
+  | { readonly kind: "refused"; readonly words: string };
 
 export interface AppMergers {
   /** `undefined` while HQ's navigation has not named the project; `null`: it limits nothing. */
@@ -34,9 +34,9 @@ export interface AppMergers {
   /** Whether the person changes it; `undefined` while their role is not read. */
   readonly editable: boolean | undefined;
   readonly press: MergingPress;
-  /** Sets who merges and reports whether HQ took the write. Absent outside an account. */
-  readonly apply: ((people: MergersPeople) => Promise<boolean>) | undefined;
-  /** The draft controls on the same section. */
+  /** Sets who merges; `onSaved` once HQ answered. Absent outside an account. */
+  readonly save: ((people: MergersPeople, onSaved: () => void) => void) | undefined;
+  /** The draft controls on the same section. Their write state lasts across closing it. */
   readonly modes: ReturnType<typeof useAppDraftModes>;
 }
 
@@ -48,42 +48,39 @@ export function useAppMergers(appId: string): AppMergers {
   const offer = hqOffer(app?.can, "structure");
   const operations = useAccountOperationsOptional();
   const orgId = useAccountOrgId();
-  const inFlight = useRef(false);
   const [press, setPress] = useState(IDLE);
   const [answer, setAnswer] = useState<Parameters<typeof shownMergers>[1]>(null);
   const held = app === undefined ? undefined : (app.mergers?.people ?? null);
   // The answer stands in only until HQ's navigation moves: from then on the navigation is read,
   // whatever it says later.
   if (answer !== null && held !== undefined && !sameMergers(held, answer.over)) setAnswer(null);
-  const apply = async (people: MergersPeople) => {
-    if (operations === null || orgId === null || held === undefined || inFlight.current)
-      return false;
-    inFlight.current = true;
-    setPress({ kind: "applying" });
-    try {
-      const { mergers } = await operations.run(
+  const save = (people: MergersPeople, onSaved: () => void) => {
+    if (operations === null || orgId === null || held === undefined) return;
+    setPress({ kind: "saving" });
+    operations
+      .run(
         { kind: "set-mergers", orgId, appId, people },
         { orgId, unobserved: "HQ isn't answering. Check who can merge when it returns." },
+      )
+      .then(
+        ({ mergers }) => {
+          setAnswer({ over: held, now: mergers?.people ?? null });
+          setPress(IDLE);
+          onSaved();
+        },
+        (cause: unknown) => {
+          setPress({
+            kind: "refused",
+            words: cause instanceof Error ? cause.message : "HQ did not take this change.",
+          });
+        },
       );
-      setAnswer({ over: held, now: mergers?.people ?? null });
-      setPress(IDLE);
-      return true;
-    } catch (cause) {
-      setPress({
-        kind: "refused",
-        choice: people === null ? "everyone" : "limited",
-        words: cause instanceof Error ? cause.message : "HQ did not take this change.",
-      });
-      return false;
-    } finally {
-      inFlight.current = false;
-    }
   };
   return {
     people: held === undefined ? undefined : shownMergers(held, answer),
     editable: offer.kind === "unknown" ? undefined : offer.kind === "allowed",
     press,
-    apply: operations === null || orgId === null ? undefined : apply,
+    save: operations === null || orgId === null ? undefined : save,
     modes,
   };
 }

@@ -293,7 +293,7 @@ function LiveMcpProposal(
   };
 
   // It waits on the person while undecided, or while its agent waits for a sign-in: then it
-  // stands above the composer too, lit while its card is in view.
+  // stands above the composer too, once its card is out of view.
   const waits = status.kind === "proposed" || status.kind === "needs-sign-in";
   const compact = props.density === "compact";
   const { threadKey } = props;
@@ -306,7 +306,6 @@ function LiveMcpProposal(
     if (compact) return;
     dockAsk(threadKey, {
       askId: proposal.id,
-      place: "ask",
       // Keyed by its proposal: the dock falling back to another ask draws that one afresh.
       render: () => (
         <McpProposalCardContainer

@@ -166,7 +166,7 @@ function SelectPopup({
           </SelectPrimitive.ScrollUpArrow>
           <div
             className={cn(
-              "popup-surface relative h-full rounded-card shadow-popup",
+              "dropdown-glass relative h-full rounded-card shadow-popup",
               matchTriggerWidth && "min-w-(--anchor-width)",
             )}
           >

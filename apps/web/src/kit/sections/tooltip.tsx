@@ -7,13 +7,13 @@ import { defineKitSection } from "../kitSection";
 import { Specimen, SpecimenBlock, SpecimenGrid, Specimens } from "../Specimen";
 import { specimenLabel } from "../specimenLabel";
 
-const VARIANTS = ["default", "rich", "popup", "code"] as const;
+const VARIANTS = ["default", "rich", "glass", "code"] as const;
 const SIDES = ["top", "right", "bottom", "left"] as const;
 
 const VARIANT_WORDS: Record<(typeof VARIANTS)[number], string> = {
   default: "Deploy main",
   rich: "The preview sleeps after an hour without visits and wakes on the next one, which takes a few seconds.",
-  popup: "Deploy main",
+  glass: "Deploy main",
   code: "zcli push --service-id storefront",
 };
 
@@ -63,18 +63,6 @@ function TooltipSpecimens() {
             <Tooltip>
               <TooltipTrigger render={<Button variant="secondary" />}>Hover</TooltipTrigger>
               <TooltipPopup>Sends when the limit resets at 14:00 tomorrow afternoon</TooltipPopup>
-            </Tooltip>
-          </Specimen>
-        </SpecimenGrid>
-      </SpecimenBlock>
-      <SpecimenBlock note="Hover or Tab to the button and pause for the label." title="Delay">
-        <SpecimenGrid>
-          <Specimen label="400 ms">
-            <Tooltip>
-              <TooltipTrigger delay={400} render={<Button variant="secondary" />}>
-                Deploy
-              </TooltipTrigger>
-              <TooltipPopup instantDelay={400}>Deploy main</TooltipPopup>
             </Tooltip>
           </Specimen>
         </SpecimenGrid>

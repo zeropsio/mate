@@ -59,7 +59,7 @@ function Overlay({
     >
       <div
         className={cn(
-          "popup-surface relative flex items-center rounded-full font-medium text-popover-foreground scale-96 shadow-popup transition-[scale] duration-150 ease-out-strong before:pointer-events-none before:absolute before:inset-0 before:rounded-full before:shadow-edge group-data-shown/overlay:scale-100 [&_svg]:shrink-0 [&_svg]:text-primary",
+          "dropdown-glass relative flex items-center rounded-full font-medium text-popover-foreground scale-96 shadow-popup transition-[scale] duration-150 ease-out-strong before:pointer-events-none before:absolute before:inset-0 before:rounded-full before:shadow-edge group-data-shown/overlay:scale-100 [&_svg]:shrink-0 [&_svg]:text-primary",
           OVERLAY_WORDS_CLASS[kind],
         )}
         role="status"

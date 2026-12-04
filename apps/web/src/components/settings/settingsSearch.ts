@@ -1,16 +1,19 @@
 import { isElectron } from "~/env";
 
 export type SettingsPath =
-  | "/settings/account"
   | "/settings/general"
   | "/settings/appearance"
   | "/settings/keybindings"
-  | "/settings/hq"
+  | "/settings/providers"
+  | "/settings/source-control"
+  | "/settings/connections"
+  | "/settings/zerops"
   | "/settings/automation"
   | "/settings/team"
   | "/settings/billing"
   | "/settings/activity"
-  | "/settings/personas";
+  | "/settings/personas"
+  | "/settings/archived";
 
 export interface SettingsSearchItem {
   readonly id: string;
@@ -29,20 +32,24 @@ export interface SettingsSearchItem {
  * subtitles both render from this record, so each label exists once.
  */
 export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
-  "/settings/account": "Account",
   "/settings/general": "General",
   "/settings/appearance": "Appearance",
-  "/settings/keybindings": "Keyboard shortcuts",
+  "/settings/keybindings": "Keybindings",
+  "/settings/archived": "Archive",
+  "/settings/zerops": "Zerops",
   "/settings/team": "Team",
   "/settings/billing": "Billing",
   "/settings/activity": "Activity",
   "/settings/automation": "Automation",
   "/settings/personas": "Personas",
-  "/settings/hq": "HQ",
+  "/settings/providers": "Providers",
+  "/settings/source-control": "Source Control",
+  "/settings/connections": "Environments",
 };
 
 /**
- * The sidebar draws the person's and the organization's settings in this order.
+ * The sections grouped by whose settings they are: the person's own, their organization's, and
+ * the Mates' agents and code. The nav draws a group's label over its sections, in this order.
  */
 export const SETTINGS_NAV_GROUPS: ReadonlyArray<{
   readonly label: string;
@@ -51,30 +58,34 @@ export const SETTINGS_NAV_GROUPS: ReadonlyArray<{
   {
     label: "You",
     sections: [
-      "/settings/account",
       "/settings/general",
       "/settings/appearance",
       "/settings/keybindings",
+      "/settings/archived",
     ],
   },
   {
     label: "Organization",
     sections: [
+      "/settings/zerops",
       "/settings/team",
       "/settings/billing",
       "/settings/activity",
       "/settings/automation",
       "/settings/personas",
-      "/settings/hq",
     ],
+  },
+  {
+    label: "Mates and code",
+    sections: ["/settings/providers", "/settings/source-control", "/settings/connections"],
   },
 ];
 
 /**
- * Pages offered only while an organization is selected.
+ * The team, its billing, its activity and the persona templates are an organization's: offered
+ * only signed in with one.
  */
 const ORGANIZATION_PAGES: ReadonlySet<SettingsPath> = new Set([
-  "/settings/hq",
   "/settings/team",
   "/settings/billing",
   "/settings/activity",
@@ -154,8 +165,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/appearance",
   },
   {
+    id: "project-grouping",
+    title: "Project grouping",
+    to: "/settings/general",
+  },
+  {
     id: "thread-notifications",
-    title: "Mate notifications",
+    title: "Thread notifications",
     to: "/settings/general",
     searchTerms: ["notification sound alert completion input approval desktop"],
   },
@@ -177,6 +193,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: ["enter return command ctrl multiline prompt new line composer"],
   },
   {
+    id: "response-streaming",
+    title: "Response streaming",
+    to: "/settings/general",
+    searchTerms: ["output token paragraph buffered wait turn legacy"],
+  },
+  {
     id: "hide-whitespace-changes",
     title: "Hide whitespace changes",
     to: "/settings/general",
@@ -193,10 +215,53 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: ["queue steer running turn send default behavior composer"],
   },
   {
+    id: "provider-update-checks",
+    title: "Provider update checks",
+    to: "/settings/general",
+  },
+  {
+    id: "new-threads",
+    title: "New threads",
+    to: "/settings/general",
+  },
+  {
+    id: "start-from-origin",
+    title: "Start from origin",
+    to: "/settings/general",
+    targetId: "new-threads",
+  },
+  {
+    id: "worktree-submodules",
+    title: "Submodules",
+    to: "/settings/general",
+    targetId: "new-threads",
+    searchTerms: ["git submodule init recursive top-level none checkout t3.json"],
+  },
+  {
+    id: "add-project-starts-in",
+    title: "Add project starts in",
+    to: "/settings/general",
+  },
+  {
+    id: "archive-confirmation",
+    title: "Archive confirmation",
+    to: "/settings/general",
+  },
+  {
     id: "quit-confirmation",
     title: "Hold to quit",
     to: "/settings/general",
     desktopOnly: true,
+  },
+  {
+    id: "text-generation-model",
+    title: "Text generation model",
+    to: "/settings/general",
+  },
+  {
+    id: "diagnostics",
+    title: "Diagnostics",
+    to: "/settings/general",
   },
   {
     id: "labs-adobe-express",
@@ -205,24 +270,61 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: ["labs preview adobe express design pictures images side panel"],
   },
   {
+    id: "legacy-plan-mode",
+    title: "Plan mode (legacy)",
+    to: "/settings/general",
+  },
+  {
     id: "keybindings",
-    title: SETTINGS_SECTION_LABELS["/settings/keybindings"],
+    title: "Keybindings",
     to: "/settings/keybindings",
   },
   {
-    id: "account",
-    title: "Account",
-    to: "/settings/account",
+    id: "providers",
+    title: "Providers",
+    to: "/settings/providers",
+    searchTerms: [
+      "agents cli codex claude cursor grok opencode antigravity google sign in sign out install subscription instances authentication api key models configuration binary path config directory endpoint arguments environment variables display name accent color custom favorite hidden auto compact",
+    ],
   },
   {
-    id: "hq-auto-update",
+    id: "usage-providers",
+    title: "Usage providers",
+    to: "/settings/providers",
+    searchTerms: [
+      "usage sources CLIProxyAPI CLI proxy hub quota subscription limits management key add remove",
+    ],
+  },
+  {
+    id: "source-control",
+    title: "Source control",
+    to: "/settings/source-control",
+    searchTerms: ["github gitlab forgejo gitea tea fj codeberg bitbucket azure devops"],
+  },
+  {
+    id: "remote-environments",
+    title: "Remote environments",
+    to: "/settings/connections",
+  },
+  {
+    id: "zerops-account",
+    title: "Zerops account",
+    to: "/settings/zerops",
+  },
+  {
+    id: "zerops-auto-update",
     title: "Update Mates automatically",
-    to: "/settings/hq",
+    to: "/settings/zerops",
   },
   {
-    id: "hq",
+    id: "zerops-organizations",
+    title: "Zerops organizations",
+    to: "/settings/zerops",
+  },
+  {
+    id: "zerops-hq",
     title: "HQ",
-    to: "/settings/hq",
+    to: "/settings/zerops",
   },
   {
     id: "automation-model-key",
@@ -271,6 +373,11 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: "Activity",
     to: "/settings/activity",
     searchTerms: ["audit log history who did what organization"],
+  },
+  {
+    id: "archive",
+    title: "Archived threads",
+    to: "/settings/archived",
   },
 ] as const satisfies ReadonlyArray<SettingsSearchItem>;
 

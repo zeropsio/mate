@@ -26,7 +26,6 @@ import {
 } from "./ProviderUpdateLaunchNotification.logic";
 import { hiddenToastActionProps, stackedThreadToast, toastManager } from "~/lib/toasts";
 import { useAtomCommand } from "../state/use-atom-command";
-import { useAgentSettingsLocation } from "./settings/agentSettingsLocation";
 
 const seenProviderUpdateNotificationKeys = new Set<string>();
 type ProviderUpdateToastId = ReturnType<typeof toastManager.add>;
@@ -109,8 +108,7 @@ function addProviderUpdateToast(input: {
 export function ProviderUpdatePrimaryNotification() {
   const navigate = useNavigate();
   const providers = useAtomValue(primaryServerProvidersAtom);
-  const environmentId = usePrimaryEnvironment()?.environmentId ?? null;
-  const agentSettingsLocation = useAgentSettingsLocation(environmentId);
+  const primaryEnvironment = usePrimaryEnvironment();
   const updateProvider = useAtomCommand(serverEnvironment.updateProvider, {
     reportFailure: false,
   });
@@ -149,9 +147,7 @@ export function ProviderUpdatePrimaryNotification() {
   );
 
   const openProviderSettings = useCallback(
-    (toastId: ProviderUpdateToastId | undefined, instanceId: ProviderInstanceId | undefined) => {
-      const location = agentSettingsLocation({ agents: "providers", instanceId });
-      if (location === null) return;
+    (toastId?: ProviderUpdateToastId) => {
       const activeToast = activeToastRef.current;
       if (toastId !== undefined) {
         toastManager.close(toastId);
@@ -165,9 +161,9 @@ export function ProviderUpdatePrimaryNotification() {
       ) {
         activeToastRef.current = null;
       }
-      void navigate(location);
+      void navigate({ to: "/settings/providers" });
     },
-    [agentSettingsLocation, navigate],
+    [navigate],
   );
 
   useEffect(() => {
@@ -187,8 +183,7 @@ export function ProviderUpdatePrimaryNotification() {
       return;
     }
 
-    const instanceId = activeProviders.length === 1 ? activeProviders[0]?.instanceId : undefined;
-    addProviderUpdateToast({ view, openSettings: (id) => openProviderSettings(id, instanceId) });
+    addProviderUpdateToast({ view, openSettings: openProviderSettings });
     activeToastRef.current = null;
   }, [providers, openProviderSettings]);
 
@@ -214,23 +209,19 @@ export function ProviderUpdatePrimaryNotification() {
 
     let toastId!: ProviderUpdateToastId;
     let updateStarted = false;
-    const instanceId = updateProviders.length === 1 ? updateProviders[0]?.instanceId : undefined;
-    const openSettings = () => openProviderSettings(toastId, instanceId);
+    const openSettings = () => openProviderSettings(toastId);
     const dismissPrompt = () => {
       dismissNotificationKey(notificationKey);
     };
 
     const runUpdates = () => {
-      if (updateStarted || oneClickProviders.length === 0 || environmentId === null) {
+      if (updateStarted || oneClickProviders.length === 0 || !primaryEnvironment) {
         return;
       }
       updateStarted = true;
 
       const providerCount = oneClickProviders.length;
       const providerInstanceIds = new Set(oneClickProviders.map((provider) => provider.instanceId));
-      const updatedInstanceId = providerCount === 1 ? oneClickProviders[0]?.instanceId : undefined;
-      const openUpdatedProviderSettings = (id: ProviderUpdateToastId) =>
-        openProviderSettings(id, updatedInstanceId);
       const activeUpdate: ActiveProviderUpdateToast = {
         kind: "update",
         key: notificationKey,
@@ -246,7 +237,7 @@ export function ProviderUpdatePrimaryNotification() {
         for (const provider of oneClickProviders) {
           results.push(
             await updateProvider({
-              environmentId,
+              environmentId: primaryEnvironment.environmentId,
               input: {
                 provider: provider.driver,
                 instanceId: provider.instanceId,
@@ -264,7 +255,7 @@ export function ProviderUpdatePrimaryNotification() {
         if (failedMessage) {
           addProviderUpdateToast({
             view: getProviderUpdateRejectedToastView(providerCount, failedMessage),
-            openSettings: openUpdatedProviderSettings,
+            openSettings: openProviderSettings,
           });
           activeToastRef.current = null;
           return;
@@ -279,7 +270,7 @@ export function ProviderUpdatePrimaryNotification() {
           providerCount,
         });
         if (shouldShowPrimaryProviderUpdateToast(view)) {
-          addProviderUpdateToast({ view, openSettings: openUpdatedProviderSettings });
+          addProviderUpdateToast({ view, openSettings: openProviderSettings });
           activeToastRef.current = null;
         }
       })();
@@ -329,7 +320,7 @@ export function ProviderUpdatePrimaryNotification() {
     notificationKey,
     oneClickProviders,
     openProviderSettings,
-    environmentId,
+    primaryEnvironment,
     updateProviders,
   ]);
 

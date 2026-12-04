@@ -22,6 +22,16 @@ export const ZeropsGitSurface = appLazy(() =>
 export const ZeropsDataPanel = appLazy(() =>
   import("./zerops/ZeropsDataPanel").then((module) => ({ default: module.ZeropsDataPanel })),
 );
+export const ZeropsChangeDetailPage = appLazy(() =>
+  import("./zerops/ZeropsGroupDetail").then((module) => ({
+    default: module.ZeropsChangeDetailPage,
+  })),
+);
+export const TaskBeside = appLazy(() =>
+  import("./zerops/projectAutomation/TaskBeside").then((module) => ({
+    default: module.TaskBeside,
+  })),
+);
 export const CrewPanel = appLazy(() =>
   import("./zerops/crew/CrewPanel").then((module) => ({ default: module.CrewPanel })),
 );
@@ -30,8 +40,14 @@ export const ZeropsProjectsPage = appLazy(() =>
     default: module.ZeropsProjectsPage,
   })),
 );
+export const McpPanel = appLazy(() =>
+  import("./mcp/McpPanel").then((module) => ({ default: module.McpPanel })),
+);
 export const ExpressPanel = appLazy(() =>
   import("./express/ExpressPanel").then((module) => ({ default: module.ExpressPanel })),
+);
+export const PersonaPanel = appLazy(() =>
+  import("./persona/PersonaPanel").then((module) => ({ default: module.PersonaPanel })),
 );
 export const ZeropsPanel = appLazy(() =>
   import("./zerops/ZeropsPanel").then((module) => ({ default: module.ZeropsPanel })),

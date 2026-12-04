@@ -1,5 +1,5 @@
-import { mateDiagnostics } from "@t3tools/client-runtime/zerops/diagnostics";
 import type { ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
+import { mateDiagnostics } from "@t3tools/client-runtime/zerops/diagnostics";
 import { chapterTaskKey, type ConversationTask } from "../../zerops/automatedMate.logic";
 import { NO_MATE_LIMIT, type MateLimit } from "@t3tools/client-runtime/data";
 import { deriveTimelineMinimapItems } from "./timelineMinimapItems";
@@ -63,6 +63,7 @@ import {
   deriveMessagesTimelineRows,
   livePauseId,
   livePauseStageId,
+  headedTask,
   helperFinishesOf,
   resolveTimelineMinimapHasPersistentGutter,
   resolveTimelineMinimapHitStripWidth,
@@ -76,6 +77,7 @@ import { BareChangeNumbersProvider } from "../zerops/BareChangeNumber";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
+import { TaskAtWorkContext } from "~/zerops/useTaskSession";
 import { mateMentionMatcher, useMentionableMates } from "~/zerops/mateMentions";
 import type { ArrivalOffer } from "~/zerops/mateArrival";
 import { isMateStandUpAsk, mateStandUpStopped } from "~/zerops/mateStandUp";
@@ -93,9 +95,9 @@ import { useTimelineProposals } from "./useTimelineProposals";
 import { useCrewRunEnds } from "./useCrewRunEnds";
 import { useEarlierTurnsAnchor } from "./useEarlierTurnsAnchor";
 import { useOpenedIntoView } from "./useOpenedIntoView";
-import { useTaskCardReveal, useWorkCardReveal } from "./taskCardReveal";
-import { useMateAppId } from "~/zerops/useTaskSession";
+import { useTaskCardReveal } from "./taskCardReveal";
 import { useAskReveal } from "../ask/askReveal";
+import { setTaskBarCard, taskBarScope, taskCardKey } from "../zerops/taskCardSight";
 import { useRememberPosition } from "./useRememberPosition";
 import { useAskRoom } from "./useAskRoom";
 import { useStableRows } from "./useStableRows";
@@ -164,7 +166,6 @@ function pacedRow(row: MessagesTimelineRow): boolean {
 
 interface MessagesTimelineProps {
   releasesEnded?: ReadonlyArray<ReleaseEndedEvent>;
-  /** The changes the conversation's runs left (`TimelineChangesLeftCtx`). */
   changesLeft?: ReadonlySet<string>;
   agentPanelModel?: AgentPanelModel;
   onOpenAgents?: (() => void) | undefined;
@@ -672,28 +673,19 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   // A Take, or the Board's Open its conversation, lands at the task's card (`?task=`); "Show in
   // conversation", or a waiting Mate's status, at an ask's card, read back to where it stands.
   const revealRow = useCallback(
-    (index: number, animated = true) => {
+    (index: number) => {
       onManualNavigation();
       notePersonSession({ type: "input", at: performance.now() });
       letEarlierAnchorGo();
       return listRef.current?.scrollToIndex({
         index,
-        animated: animated && !prefersReducedMotion(),
+        animated: !prefersReducedMotion(),
         viewOffset: 24,
       });
     },
     [letEarlierAnchorGo, listRef, notePersonSession, onManualNavigation],
   );
   useTaskCardReveal(rows, listPlaced, revealRow);
-  const appId = useMateAppId(activeThreadEnvironmentId);
-  useWorkCardReveal(
-    rows,
-    listPlaced && (kept?.shown ?? true),
-    timelineThread,
-    appId,
-    timelineViewportElement,
-    revealRow,
-  );
   const earlierRead = useMemo(
     () =>
       loadEarlier === null || loadEarlier === undefined
@@ -701,7 +693,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         : { loading: earlierLoading, from: loadEarlier.from, onLoadEarlier },
     [earlierLoading, loadEarlier, onLoadEarlier],
   );
-  useAskReveal(rows, revealRow, earlierRead, listPlaced && (kept?.shown ?? true), routeThreadKey);
+  useAskReveal(rows, revealRow, earlierRead, kept?.shown ?? true);
 
   useOpenedIntoView(
     timelineViewportElement,
@@ -710,6 +702,26 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     followRoomRef,
     outerFoldsRef,
     followingEndRef,
+  );
+
+  // The conversation's task cards, by row, for the bar over its column (`taskBarCard`).
+  const taskBar = useMemo(() => {
+    if (timelineThread === null) return null;
+    const { environmentId, threadId } = timelineThread;
+    const cards = rows.flatMap((row, index) => {
+      const task = headedTask(row);
+      return task === null
+        ? []
+        : [{ index, key: taskCardKey({ environmentId, conversationId: threadId, ...task }) }];
+    });
+    return { scope: taskBarScope(environmentId, threadId), cards };
+  }, [rows, timelineThread]);
+  const taskBarScopeKey = taskBar?.scope;
+  useEffect(
+    () => () => {
+      if (taskBarScopeKey !== undefined) setTaskBarCard(taskBarScopeKey, null);
+    },
+    [taskBarScopeKey],
   );
 
   const handleScroll = useTimelineScrollReading({
@@ -723,6 +735,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     minimapItems,
     minimapStripMap,
     setMinimapCurrentIndex,
+    taskBar,
   });
 
   useEffect(() => {
@@ -884,8 +897,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       onRunShellCommand,
       onImageExpand,
       speaker,
-      startAsk,
       releasesEnded,
+      startAsk,
       onDismissEndNotice,
       driver: provider,
       standUpAsk,
@@ -928,8 +941,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       onRunShellCommand,
       onImageExpand,
       speaker,
-      startAsk,
       releasesEnded,
+      startAsk,
       onDismissEndNotice,
       provider,
       standUpAsk,
@@ -962,16 +975,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       onTurnLands,
     ],
   );
-  // The task whose chapter the run works now: its heading says so while the run lasts.
-  const taskAtWork = useMemo(
-    () =>
-      isWorking
-        ? chapterTaskKey(
-            timelineEntries.flatMap((entry) => (entry.kind === "message" ? [entry.message] : [])),
-          )
-        : null,
-    [isWorking, timelineEntries],
-  );
   const activityState = useMemo<TimelineRowActivityState>(
     () => ({
       isWorking,
@@ -981,6 +984,15 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       workingStepLabel,
     }),
     [isCompacting, isStopping, isWorking, latestTurn?.turnId, workingStepLabel],
+  );
+  const taskAtWork = useMemo(
+    () =>
+      isWorking
+        ? chapterTaskKey(
+            timelineEntries.flatMap((entry) => (entry.kind === "message" ? [entry.message] : [])),
+          )
+        : null,
+    [isWorking, timelineEntries],
   );
 
   // Stable renderItem — no closure deps. Row components read shared state
@@ -1158,12 +1170,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       />
     )
   ) : (
-    <TimelineProviders
-      changesLeft={changesLeft}
-      earlier={earlierTurns}
-      shared={sharedState}
-      taskAtWork={taskAtWork}
-    >
+    <TimelineProviders changesLeft={changesLeft} earlier={earlierTurns} shared={sharedState}>
       <NewestReleaseAskContext value={newestReleaseAsk}>
         <TimelineNoticesCtx value={noticesById}>
           <TimelineCrewEndsCtx value={crewEnds}>
@@ -1290,7 +1297,9 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         className="h-full min-h-0 *:data-timeline-placing:opacity-0"
         data-conversation-content=""
       >
-        <TimelineRowReadsCtx value={rowReads}>{content}</TimelineRowReadsCtx>
+        <TaskAtWorkContext value={taskAtWork}>
+          <TimelineRowReadsCtx value={rowReads}>{content}</TimelineRowReadsCtx>
+        </TaskAtWorkContext>
       </ConversationOpeningWaits>
       {/* Its live card's head, read as painted before a commit that changes its rows. */}
       <AsPainted of={rows} />

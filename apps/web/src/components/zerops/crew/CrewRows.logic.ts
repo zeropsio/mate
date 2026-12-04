@@ -239,6 +239,11 @@ export function crewFace(input: {
   return { face, mark: broken ? "failed" : needsYou ? "attention" : null, needsYou };
 }
 
+/**
+ * What the crew needs from you, by whose row says it: a crewmate's own rows
+ * in the snapshot's order; a row naming nobody on the crew goes to the lead's,
+ * or the first row's, so nothing that needs you goes unsaid.
+ */
 /** Whose row a need stands on: its crewmate's, or for one naming nobody on the crew the lead's or the first crewmate's. */
 export function crewNeedOwner(
   row: { readonly handle: string | null },
@@ -259,9 +264,12 @@ export function crewNeedsByHandle<Row extends { readonly handle: string | null }
   attention: ReadonlyArray<Row>,
   crewmates: ReadonlyArray<{ readonly handle: string; readonly kind: string }>,
 ): ReadonlyMap<string, ReadonlyArray<Row>> {
+  const fallback =
+    crewmates.find((mate) => mate.kind === "lead")?.handle ?? crewmates[0]?.handle ?? null;
+  const known = new Set(crewmates.map((mate) => mate.handle));
   const byHandle = new Map<string, Array<Row>>();
   for (const row of attention) {
-    const handle = crewNeedOwner(row, crewmates);
+    const handle = row.handle !== null && known.has(row.handle) ? row.handle : fallback;
     if (handle === null) continue;
     byHandle.set(handle, [...(byHandle.get(handle) ?? []), row]);
   }

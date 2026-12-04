@@ -1,13 +1,18 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
+
+import { ZeropsStopDetailPage } from "../components/zerops/PlacePage";
 
 export const Route = createFileRoute("/_chat/group/$groupId/$projectId")({
-  // Resolve the place before rendering so its legacy URL never starts a second transition.
-  beforeLoad: ({ params: { groupId, projectId } }) => {
-    throw redirect({
-      params: { groupId },
-      search: { setup: "places", place: projectId },
-      replace: true,
-      to: "/group/$groupId/flow",
-    });
+  component: () => {
+    const { groupId, projectId: environmentId } = Route.useParams();
+    // Keyed by the stop: another stop is another page, with none of this one's
+    // opened rows, shown releases or first-drawn time.
+    return (
+      <ZeropsStopDetailPage
+        groupId={groupId}
+        key={`${groupId}/${environmentId}`}
+        environmentId={environmentId}
+      />
+    );
   },
 });

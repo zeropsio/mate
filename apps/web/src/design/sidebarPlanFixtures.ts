@@ -476,7 +476,7 @@ const waiting = (...subjects: ReadonlyArray<string>) => [
 const flow = (input: Partial<SidebarProjectFlow>): SidebarProjectFlow => ({
   pullRequests: [],
   environments: new Map(),
-  releaseAvailable: false,
+  releaseOffered: false,
   ...input,
 });
 
@@ -489,7 +489,7 @@ export const PLAN_FLOWS = new Map<string, SidebarProjectFlow>([
         ["quillmark-stage", row("quillmark-stage", "stage", sha("45a1c07"))],
         ["quillmark-prod", row("quillmark-prod", "production", `${sha("44b2d19")} v0.1.44 petra`)],
       ]),
-      releaseAvailable: true,
+      releaseOffered: true,
       releaseContents: waiting("Sort the recipe cards by season and time"),
     }),
   ],
@@ -501,7 +501,7 @@ export const PLAN_FLOWS = new Map<string, SidebarProjectFlow>([
         ["beviro-stage", row("beviro-stage", "stage", sha("58c3e21"))],
         ["beviro-prod", row("beviro-prod", "production", `${sha("56d4f33")} v0.1.56 petra`)],
       ]),
-      releaseAvailable: true,
+      releaseOffered: true,
       releaseContents: waiting("Tidy the invoice footer", "Quicker gallery on slow phones"),
       releaseFailure: {
         tag: "v0.1.57",

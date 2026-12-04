@@ -2,29 +2,24 @@
  * The Board as its views draw it — the project page's short Board, the Board's own page and a
  * task's panel — every read already done and handed in, so the harness can draw it with no account.
  */
-import type { AppWorkRead, BoardAsk, BoardTaskOffer } from "@t3tools/client-runtime/data";
+import type { BoardTaskOffer } from "@t3tools/client-runtime/data";
 import type { HqEditTaskRequest } from "@t3tools/shared/hqIntake";
+import type { FlowPullRequest } from "@t3tools/client-runtime/zerops";
 
-import type { WorkReference } from "~/rightPanelStore";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 
-import type { ReleaseOffer } from "../ZeropsReleaseVerb";
+import type { NextReleaseInput } from "../system/NextRelease";
+import type { OpenLineChange } from "../system/ProjectLineParts";
 import type { BoardChangeMateOf, BoardChangeOverview } from "./boardChanges.logic";
 import type { RowPress, SourceKind, SourceRow } from "./projectAutomation.logic";
-import {
-  LANES,
-  type Board,
-  type BoardRow,
-  type PredictedBoard,
-  type QueuedTaskRemoval,
-  type WordsPress,
-} from "./taskBoard.logic";
+import type { Board, BoardRow, BoardStages, PredictedBoard, WordsPress } from "./taskBoard.logic";
 
 /** How many rows each lane will hold while the Board reads (`predictedBoard`); none, no lane. */
 export interface Predicted extends PredictedBoard {
   /** The line that opens the ones that ended earlier, under each ended lane. */
   readonly mergedMore?: boolean | undefined;
   readonly liveMore?: boolean | undefined;
+  readonly doneMore?: boolean | undefined;
 }
 
 /** What the reader may do with each task on the Board, and the presses; absent: a reader only. */
@@ -41,16 +36,16 @@ export interface BoardVerbs {
   readonly onOpenTaken: (taskId: string) => void;
   readonly onAsk: (taskId: string) => void;
   readonly onKeep: () => void;
-  readonly onStop: (taskId: string, removal?: QueuedTaskRemoval) => void;
+  readonly onStop: (taskId: string) => void;
   readonly onTake: (taskId: string, mateProjectId: string) => void;
   readonly onRelease: (taskId: string) => void;
   readonly onDone: (taskId: string) => void;
   /** Drops one of a held task's needs that broke (`dropNeed`). */
   readonly onDropNeed: (taskId: string, neededId: string) => void;
-  /** Where the task's words stand in its panel: read or edited in place (`taskWordsPress`). */
+  /** Where the task's words stand in its panel: read, edited in place, or told (`taskWordsPress`). */
   readonly wordsOf: (taskId: string) => WordsPress;
-  /** Opens its words for an edit in place. */
-  readonly onWords: (taskId: string) => void;
+  /** Opens its words for an edit in place, or its message box to tell its Mate. */
+  readonly onWords: (taskId: string, kind: "editing" | "telling") => void;
   /** Closes them again, the words as they were. */
   readonly onWordsClose: () => void;
   /** Saves its edited words (`edit`): they close once HQ answers with them. */
@@ -73,14 +68,6 @@ export interface BoardView {
     | { readonly state: "none" };
   /** The organization's spend this month against its budget (`spendLine`); `null` unknown. */
   readonly spend: string | null;
-  /** The application's name and Add a Mate offer when HQ lists no Mate for it. */
-  readonly emptyProject?:
-    | {
-        readonly name: string;
-        readonly onAdd?: (() => void) | undefined;
-        readonly addWhy?: string | undefined;
-      }
-    | undefined;
   readonly onReadAgain: () => void;
   /** Opens a task's conversation or its change, by its in-app path. */
   readonly onOpen: (route: string) => void;
@@ -95,19 +82,19 @@ export interface BoardView {
   readonly verbs?: BoardVerbs | undefined;
   /**
    * Picks a task: on the Board's page its panel opens beside the list; on the project page the
-   * Board's page opens with it picked.
+   * Board's page opens with it picked. `answer`: its answer field takes the focus as it opens.
    */
-  readonly onPick?: ((taskId: string) => void) | undefined;
+  readonly onPick?: ((taskId: string, answer?: boolean) => void) | undefined;
   /** The task whose panel stands open, on the Board's page; absent or `null`: none. */
   readonly selected?: string | null | undefined;
-  /** The selected change's Work key, when a change opened the Board panel. */
-  readonly selectedChange?: string | undefined;
-  readonly asks?: ReadonlyArray<BoardAsk> | undefined;
-  /** The release review that opens from a failed release on Overview. */
-  readonly release?: ReleaseOffer | undefined;
-  /** The reader's Mate that can fix the release in their asks. */
-  readonly fixRelease?: { readonly name: string; readonly press: () => void } | undefined;
-  readonly onOpenAsk?: ((ask: BoardAsk, from: HTMLElement) => void) | undefined;
+  /** Where picking a task leads, for a press opened elsewhere (a new tab); absent: in place only. */
+  readonly pickHref?: ((taskId: string) => string) | undefined;
+  /**
+   * What goes to production next, which the box's last row offers with its one door
+   * (`NextRelease`): how many changes are not live yet is the release's to say.
+   * Absent: none waits or is on its way, or the view offers none (the project page's short Board).
+   */
+  readonly release?: NextReleaseInput | undefined;
 }
 
 /** What an Owner or Admin does with the sources, on the Board's page. */
@@ -126,18 +113,14 @@ export interface SourceControls {
  * face) and the way into a change's review.
  */
 export interface BoardChangesView {
-  readonly appId?: string;
   readonly sections: BoardChangeOverview;
-  readonly work?: AppWorkRead;
+  readonly stages?: BoardStages;
   /** HQ's words where the changes could not be read. */
   readonly failure?: string | undefined;
   readonly mateOf: BoardChangeMateOf;
-  readonly onOpenChange: (work: WorkReference, from: HTMLElement) => void;
-}
-
-/** Every row of the Board, by its task. */
-export function boardRows(board: BoardView): ReadonlyMap<string, BoardRow> {
-  if (board.read.state !== "known") return new Map();
-  const { lanes } = board.read.board;
-  return new Map(LANES.flatMap((lane) => lanes[lane.id].map((row) => [row.id, row] as const)));
+  readonly onOpenChange: OpenLineChange;
+  /** Reviews the box's changes one after another, in the box's order; absent: no such press. */
+  readonly onReviewAll?:
+    | ((pulls: ReadonlyArray<FlowPullRequest>, from: HTMLElement) => void)
+    | undefined;
 }

@@ -27,6 +27,7 @@ import {
   organizationMembers,
   projectsGrants,
   shownHqProjectPeopleAtom,
+  shownProjectsAtom,
   type AccessOperationRow as AccessOperation,
   type MembersRead,
   type ProjectGrantsRead,
@@ -51,9 +52,7 @@ import {
 } from "~/zerops/accountData";
 import { captureAccountLifetime } from "~/zerops/accountLifetime";
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
-import { useMateNames } from "~/zerops/projectFlows";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
-import { useTeamOffers } from "~/zerops/usePlatformCapabilities";
 import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
 import { writeTrouble } from "~/zerops/zeropsWrite";
 
@@ -88,14 +87,14 @@ import {
   type ProjectPerson,
 } from "./projectPeople.logic";
 import {
-  accessColumnAnchor,
-  accessColumnFromHash,
   accessTable,
+  buildersCount,
   cellChange,
   columnPeople,
   everywhereChanges,
   type AccessColumn,
   type AccessRow,
+  type AccessTableView,
   type CellChoice,
 } from "./accessTable.logic";
 import {
@@ -105,6 +104,11 @@ import {
   ProjectAccessTable,
 } from "./ProjectAccessTable";
 import { Button, InlineButton } from "../../ui/button";
+import { Skeleton } from "../../ui/skeleton";
+import { SetupRow } from "../project/SetupCard";
+import { peopleSummary } from "../project/projectSetup.logic";
+import { PersonAvatarStack } from "../primitives";
+import { Text } from "~/components/ui/text";
 
 /** Outside an account nothing is read: every project's grants are still to come. */
 const UNREAD_GRANTS = Atom.make<Readonly<Record<string, ProjectGrantsRead>>>({});
@@ -196,19 +200,19 @@ function useAccessReads(projects: AccessProjects) {
   return { base, clientId };
 }
 
-/** The projects HQ places in the group, with their display names from the inventory. */
+/** The projects of the group `groupId`, each with its own name, as HQ's structure places them. */
 function useGroupProjects(groupId: string | null): AccessProjects {
   const { registry } = useZeropsRegistry();
-  const names = useMateNames();
+  const roster = useAtomValue(shownProjectsAtom).projects;
   return useMemo(
     () =>
       (registry.groups.find((one) => one.groupId === groupId)?.projects ?? []).map(
         ({ projectId, kind }) => {
-          const name = names.get(projectId);
-          return { projectId, kind, ...(!name ? {} : { name }) };
+          const name = roster.find(({ id }) => id === projectId)?.name;
+          return { projectId, kind, ...(name === undefined ? {} : { name }) };
         },
       ),
-    [groupId, registry, names],
+    [groupId, registry, roster],
   );
 }
 
@@ -534,21 +538,15 @@ const placeLinkWords = (groupName: string | undefined, editable: boolean): strin
 
 /** The column a place's page linked to (`#access-<projectId>`), if any. */
 function useFocusedColumn(): string | undefined {
-  return useRouterState({ select: (state) => accessColumnFromHash(state.location.hash) });
+  const hash = useRouterState({ select: (state) => state.location.hash });
+  return hash.startsWith("access-") ? hash.slice("access-".length) : undefined;
 }
 
 /**
  * The People on an app's page, for the group `groupId`: its people by its places, one place's
  * level changed at a time, or the same everywhere from a person's row.
  */
-export function ProjectPeople({
-  groupId,
-  personId,
-}: {
-  readonly groupId: string;
-  readonly personId: string | undefined;
-}) {
-  const { invite } = useTeamOffers();
+export function ProjectPeople({ groupId }: { groupId: string }) {
   const projects = useGroupProjects(groupId);
   const hidden = useHiddenPlaces(groupId);
   const { base, clientId } = useAccessReads(projects);
@@ -618,39 +616,91 @@ export function ProjectPeople({
 
   return (
     <>
-      {personId === undefined ? (
-        <ReadAccessRequests changes={changes} orgId={clientId} view={view} {...presses} />
-      ) : null}
       <ProjectAccessTable
-        action={
-          invite ? (
-            <Button
-              render={<Link search={{ project: groupId }} to="/settings/team/invite" />}
-              size="sm"
-              variant="secondary"
-            >
-              Invite people
-            </Button>
-          ) : undefined
-        }
         adding={addingNow(busy, view.kind === "table" ? view.candidates : NO_CANDIDATES)}
         focus={focus}
-        groupId={groupId}
-        personId={personId}
         saving={busy}
         troubles={troubles}
         view={view}
         {...(view.kind === "table" && view.invite ? { personPage: LINKED } : {})}
         {...(writable && clientId !== null ? { onCell, onEverywhere, onWithdraw, onAdd } : {})}
       />
-      <AccessChangeLines
-        changes={here}
-        people={personId === undefined ? people : people.filter(({ key }) => key === personId)}
-        {...presses}
-      />
+      <AccessChangeLines changes={here} people={people} {...presses} />
+      <ReadAccessRequests changes={changes} orgId={clientId} view={view} {...presses} />
     </>
   );
 }
+
+/**
+ * The People row of a project page's side column: how many people reach the project and how many
+ * its production, and *Manage*, which opens who has access where (`ProjectPeople`).
+ */
+export function ProjectPeopleRow({
+  groupId,
+  onManage,
+}: {
+  readonly groupId: string;
+  readonly onManage: (from: HTMLElement) => void;
+}) {
+  const projects = useGroupProjects(groupId);
+  const { base } = useAccessReads(projects);
+  const view = useMemo(() => accessTable({ ...base, projects }), [base, projects]);
+  return <ProjectPeopleRowView onManage={onManage} view={view} />;
+}
+
+/** How many people work in a project (`buildersCount`), for the rows beside the People row. */
+export function useProjectBuilders(groupId: string): number | null {
+  const projects = useGroupProjects(groupId);
+  const { base } = useAccessReads(projects);
+  return useMemo(() => buildersCount(accessTable({ ...base, projects })), [base, projects]);
+}
+
+export function ProjectPeopleRowView({
+  view,
+  onManage,
+}: {
+  readonly view: AccessTableView;
+  readonly onManage: (from: HTMLElement) => void;
+}) {
+  const summary = peopleSummary(view);
+  const people = view.kind === "table" ? view.rows : [];
+  return (
+    <SetupRow
+      action={
+        // Whoever cannot change it reads it, as Merging's row offers: *View*, never a *Manage*
+        // that opens on a table they may not touch.
+        <Button
+          onClick={(event) => {
+            onManage(event.currentTarget);
+          }}
+          size="sm"
+          variant="secondary"
+        >
+          {view.kind === "table" && !view.editable ? "View access" : "Manage access"}
+        </Button>
+      }
+      busy={view.kind === "reading"}
+      label="Who has access"
+      surface="project-people"
+    >
+      <div className="flex min-h-7 min-w-0 items-center gap-3.5">
+        {view.kind === "unreadable" ? (
+          <Text variant="remark">{view.line}</Text>
+        ) : summary === null ? (
+          <Skeleton className="h-5 w-48" />
+        ) : (
+          <>
+            {people.length === 0 ? null : <PersonAvatarStack people={people} shown={FACES_SHOWN} />}
+            <span className="text-body text-foreground">{summary}</span>
+          </>
+        )}
+      </div>
+    </SetupRow>
+  );
+}
+
+/** How many faces stand for who has access before "+N" says the rest. */
+const FACES_SHOWN = 5;
 
 /** The app a project is part of, as HQ's structure places it; `undefined` for one on its own. */
 export function useProjectGroup(
@@ -694,7 +744,7 @@ export function PlaceAccess({
           <InlineButton
             render={
               <Link
-                hash={accessColumnAnchor(projectId)}
+                hash={`access-${projectId}`}
                 onClick={onLeave}
                 params={{ groupId }}
                 to="/group/$groupId/flow"

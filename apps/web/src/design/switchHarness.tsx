@@ -1216,7 +1216,7 @@ function standingMenu(state: "M-rows" | "M-app") {
     pullRequests: [],
     changeStandings: changes,
     environments: new Map(),
-    releaseAvailable: false,
+    releaseOffered: false,
   };
   const router = createRouter({
     routeTree: createRootRoute({

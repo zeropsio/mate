@@ -2630,25 +2630,25 @@ export const turnChangeKey = (change: ZeropsOperationPullRequest) =>
  * The changes a turn left for the person, in the order it left them: each its settled pushes
  * landed through, and each Draft zcp's handover named (open-change, describe-change).
  */
-export function changesLeftByTurnEntries(
-  entries: ReadonlyArray<TimelineEntry>,
-): ReadonlyArray<ZeropsOperationPullRequest> {
-  const changes = entries.flatMap((entry) => {
-    if (entry.kind === "operation")
-      return splitBatchDeploy(entry.operation).flatMap((operation) =>
-        operation.phase !== "running" && operation.pullRequest !== undefined
-          ? [operation.pullRequest]
-          : [],
-      );
-    if (entry.kind !== "generic-call") return [];
-    const handed = handedChangeOfCall({
-      toolName: entry.entry.label,
-      input: entry.entry.toolInput,
-      completed: entry.entry.toolLifecycleStatus === "completed",
-      resultText: entry.entry.detail,
+function turnChanges(turn: ConversationTurn): ReadonlyArray<ZeropsOperationPullRequest> {
+  const changes = turn.stretches
+    .flatMap((stretch) => stretch.entries)
+    .flatMap((entry) => {
+      if (entry.kind === "operation")
+        return splitBatchDeploy(entry.operation).flatMap((operation) =>
+          operation.phase !== "running" && operation.pullRequest !== undefined
+            ? [operation.pullRequest]
+            : [],
+        );
+      if (entry.kind !== "generic-call") return [];
+      const handed = handedChangeOfCall({
+        toolName: entry.entry.label,
+        input: entry.entry.toolInput,
+        completed: entry.entry.toolLifecycleStatus === "completed",
+        resultText: entry.entry.detail,
+      });
+      return handed === null ? [] : [handed];
     });
-    return handed === null ? [] : [handed];
-  });
   const byKey = new Map<string, ZeropsOperationPullRequest>();
   for (const change of changes) {
     const key = turnChangeKey(change);
@@ -2656,10 +2656,6 @@ export function changesLeftByTurnEntries(
     byKey.set(key, change);
   }
   return [...byKey.values()];
-}
-
-function turnChanges(turn: ConversationTurn): ReadonlyArray<ZeropsOperationPullRequest> {
-  return changesLeftByTurnEntries(turn.stretches.flatMap((stretch) => stretch.entries));
 }
 
 function turnClaims(turn: ConversationTurn): TurnClaims {

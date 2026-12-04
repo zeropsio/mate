@@ -23,12 +23,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { sameValue } from "~/lib/sameValue";
 import { captureAccountLifetime } from "~/zerops/accountLifetime";
 import { useAccountOperations } from "~/zerops/accountOperations";
-import { useAddressesSheet, type AddressesSheetTarget } from "~/zerops/addressesSheet";
+import { useAddressesSheet } from "~/zerops/addressesSheet";
 import { useProjectSitesOfGroup } from "~/components/zerops/projectPartsShown";
 import { useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
 
 import { addressPlaces, withOwnWrites, type AddressWrite } from "./addresses.logic";
-import { AddressesSheet, AddressesSheetBody, type OwnIpv4Offer } from "./AddressesSheet";
+import { AddressesSheet, type OwnIpv4Offer } from "./AddressesSheet";
 import {
   forgetTrouble,
   NO_PLACE_FLIGHTS,
@@ -100,12 +100,8 @@ const NOT_READ = Atom.make<PlaceAddresses>({
 });
 const NO_FACTS = Atom.make<PlaceFacts>({ name: undefined, ipv4: { state: "reading" } });
 
-/** One place's writes, shared by its address controls. */
-export function useAddressWriter(orgId: string | null, projectId: string | undefined) {
-  const place = useMemo(
-    () => (orgId === null || projectId === undefined ? null : { orgId, projectId }),
-    [orgId, projectId],
-  );
+/** One place's writes, as the sheet shows them and asks for them. */
+function useAddressWriter(place: PlaceKey | null) {
   const operations = useAccountOperations();
   const held = useAddressFlights((state) =>
     place === null ? NO_PLACE_FLIGHTS : (state.byPlace[placeKeyOf(place)] ?? NO_PLACE_FLIGHTS),
@@ -170,41 +166,11 @@ export function AddressesSheetHost() {
   const [shown, setShown] = useState(target);
   if (target !== null && target !== shown) setShown(target);
   const open = target !== null;
-  const contents = useAddressContents(shown, open);
-  return (
-    <AddressesSheet
-      contents={contents}
-      onClose={close}
-      onClosed={() => {
-        if (useAddressesSheet.getState().target === null) setShown(null);
-      }}
-      open={open}
-    />
-  );
-}
-
-/** Settings keeps the same address controls and in-flight writes in the place's own section. */
-export function PlaceAddressesPanel({
-  target,
-  readOnly,
-}: {
-  readonly target: AddressesSheetTarget;
-  readonly readOnly: boolean;
-}) {
-  const contents = useAddressContents(target, true);
-  return contents === null ? null : (
-    <AddressesSheetBody {...contents.body} byService key={contents.key} readOnly={readOnly} />
-  );
-}
-
-function useAddressContents(shown: AddressesSheetTarget | null, open: boolean) {
-  const orgId = shown?.orgId;
-  const projectId = shown?.projectId;
-  const intent = shown?.intent;
   const selection = useMemo(() => {
-    if (orgId === undefined || projectId === undefined) return null;
+    if (shown === null) return null;
+    const { orgId, projectId, intent } = shown;
     return { key: { orgId, projectId }, popupKey: `${orgId}/${projectId}/${intent ?? ""}` };
-  }, [orgId, projectId, intent]);
+  }, [shown]);
   const key = selection?.key ?? null;
   const groupId = shown?.groupId;
   const read = useProjection(addresses, key, NOT_READ);
@@ -221,36 +187,47 @@ function useAddressContents(shown: AddressesSheetTarget | null, open: boolean) {
     () => (sites === undefined ? [] : addressPlaces(sites, nowMs)),
     [nowMs, sites],
   );
-  const { own, busy, trouble, unsure, write, forget } = useAddressWriter(orgId ?? null, projectId);
+  const { own, busy, trouble, unsure, write, forget } = useAddressWriter(key);
   const place = useMemo(() => withOwnWrites(read, own), [own, read]);
   const here = places.find((each) => each.projectId === key?.projectId);
   const placeName = here?.name ?? facts.name ?? "This project";
   const projectName = sites?.projectName ?? placeName;
-  return selection === null
-    ? null
-    : {
-        key: selection.popupKey,
-        body: {
-          busy,
-          forget,
-          ipv4: facts.ipv4,
-          nowMs,
-          onPlace: (next: string) =>
-            useAddressesSheet.getState().open({
-              orgId: selection.key.orgId,
-              projectId: next,
-              ...(groupId === undefined ? {} : { groupId }),
-            }),
-          onWrite: write,
-          place,
-          placeName,
-          places,
-          projectId: selection.key.projectId,
-          projectName,
-          startAdding: shown?.intent === "add-domain",
-          trouble,
-          unsure,
-          zeropsUrl: zeropsProjectUrl(selection.key.projectId),
-        },
-      };
+  return (
+    <AddressesSheet
+      contents={
+        selection === null
+          ? null
+          : {
+              key: selection.popupKey,
+              body: {
+                busy,
+                forget,
+                ipv4: facts.ipv4,
+                nowMs,
+                onPlace: (next) =>
+                  useAddressesSheet.getState().open({
+                    orgId: selection.key.orgId,
+                    projectId: next,
+                    ...(groupId === undefined ? {} : { groupId }),
+                  }),
+                onWrite: write,
+                place,
+                placeName,
+                places,
+                projectId: selection.key.projectId,
+                projectName,
+                startAdding: shown?.intent === "add-domain",
+                trouble,
+                unsure,
+                zeropsUrl: zeropsProjectUrl(selection.key.projectId),
+              },
+            }
+      }
+      onClose={close}
+      onClosed={() => {
+        if (useAddressesSheet.getState().target === null) setShown(null);
+      }}
+      open={open}
+    />
+  );
 }

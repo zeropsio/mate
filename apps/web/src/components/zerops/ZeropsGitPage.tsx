@@ -7,7 +7,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { formatStorageBytes } from "@t3tools/client-runtime/zerops/gitBrowse/home";
 import { hqKeptGitQuestions, type KeptGitQuestionView } from "@t3tools/client-runtime/data";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
 import { useAtomValue } from "@effect/atom-react";
 import { FolderGit2Icon, SearchIcon } from "lucide-react";
@@ -39,13 +39,11 @@ import { useInventoryRead, useAccountTrouble } from "~/zerops/inventoryContext";
 import { useHqAppDetailHold } from "~/zerops/useHqAppDetail";
 import { useAccountDataOptional } from "~/zerops/ZeropsAccountData";
 import { appBasePath } from "~/basePath";
-import { projectBoardLocation } from "~/zerops/projectBoardLocation";
 import { useAddMate } from "~/zerops/newMate";
 import { useCodeStandings, type CodeStandingView } from "~/zerops/useCodeStandings";
 import { ZeropsRepositoryBrowser } from "./ZeropsRepositoryBrowser";
 import { useMateNames, useProjectFlows } from "~/zerops/projectFlows";
 import { useChangeOffers } from "~/zerops/useChangeOffers";
-import { useOpenChangePage } from "~/zerops/useOpenZeropsChange";
 import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import type { GitSearch } from "~/routes/git";
@@ -348,6 +346,7 @@ function ProjectCode({
   question,
   answer,
   onAgain,
+  onOpenProject,
   onAddMate,
   onDelete,
   onReview,
@@ -362,6 +361,7 @@ function ProjectCode({
   readonly question?: KeptGitQuestionView | undefined;
   readonly answer?: ((choice: "keep" | "delete") => Promise<void>) | undefined;
   readonly onAgain?: (() => void) | undefined;
+  readonly onOpenProject?: (() => void) | undefined;
   readonly onAddMate?: (() => void) | undefined;
   readonly onDelete?: (() => void) | undefined;
   readonly onReview?: (() => void) | undefined;
@@ -426,7 +426,20 @@ function ProjectCode({
               <Button
                 variant="secondary"
                 size="sm"
-                render={<Link {...projectBoardLocation(appId)} />}
+                render={<a href={`${appBasePath()}/group/${encodeURIComponent(appId)}/flow`} />}
+                onClick={(event) => {
+                  if (
+                    onOpenProject === undefined ||
+                    event.button !== 0 ||
+                    event.ctrlKey ||
+                    event.metaKey ||
+                    event.altKey ||
+                    event.shiftKey
+                  )
+                    return;
+                  event.preventDefault();
+                  onOpenProject();
+                }}
               >
                 Open {name}
               </Button>
@@ -552,7 +565,6 @@ export function ZeropsGitPage() {
   }, [inventory?.projects, identities]);
   const accountTrouble = useAccountTrouble();
   const navigate = useNavigate();
-  const openChangePage = useOpenChangePage();
   const search = useSearch({ from: "/git" });
   // Each application's repositories and changes are its detail: held while the page draws it.
   useHqAppDetailHold(registry.registry.groups.map(({ groupId }) => groupId));
@@ -624,6 +636,12 @@ export function ZeropsGitPage() {
     retryAccount?.();
     if (inventory?.error || accountTrouble?.trouble) accountTrouble?.retry();
   };
+  const openChange = (appId: string, repository: string, number: number) => {
+    void navigate({
+      to: "/change/$groupId/$repository/$number",
+      params: { groupId: appId, repository, number: String(number) },
+    });
+  };
   const deleteGroup = (appId: string) => {
     void navigate({
       to: "/projects/$projectKey/delete",
@@ -659,6 +677,9 @@ export function ZeropsGitPage() {
                 to: "/git",
                 search: { appId, repo, ...(view === undefined ? {} : { view }) },
               });
+            }}
+            onOpenProject={() => {
+              void navigate({ to: "/group/$groupId/flow", params: { groupId: search.appId! } });
             }}
             onAddMate={() => addMate(search.appId!)}
             onDelete={() => deleteGroup(search.appId!)}
@@ -698,9 +719,7 @@ export function ZeropsGitPage() {
             projectState.kind === "refused" ? undefined : (projectState.failure ?? undefined)
           }
           onReadChanges={readAgain}
-          onOpenChange={(number) =>
-            openChangePage({ groupId: search.appId!, repository: search.repo!, number })
-          }
+          onOpenChange={(number) => openChange(search.appId!, search.repo!, number)}
           repo={search.repo}
           query={search}
           onBack={() => {

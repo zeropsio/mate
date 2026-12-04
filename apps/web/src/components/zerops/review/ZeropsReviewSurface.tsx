@@ -4,11 +4,10 @@ import { isField } from "./ZeropsReview.logic";
  * every state of it without a forge or a crew behind it. The reads and the verbs are the per-kind
  * reviews'.
  *
- * One surface in three frames (`ReviewFrame`), the same sections in each. As a
+ * One surface in two frames (`ReviewFrame`), the same sections in the same words in each. As a
  * sheet over the page — `ZeropsReviewDialog`'s — its top line says whose it is (a Mate's face and
  * "Sage · Tea Shop", or the project), offers its own page where it has one, and × closes it. As a
- * page, at its own address, the page's bar says where it sits. In the Work panel, its own bar
- * holds the state and presses, and the review opens with the work's picture.
+ * page, at its own address, the page's bar says where it sits, and the review is the page.
  *
  * One reading order, top to bottom: where it acts and whose it is; its title; one line of where
  * it stands in plain words — "#12 · Ready to merge · ✓ checks passed" — and, where that is not
@@ -73,7 +72,6 @@ import {
   changeFileLetter,
   diffFold,
   pressesPrimary,
-  reviewFrameParts,
   type ReleaseChangeRow,
   type ReviewFrame,
   type ReviewKind,
@@ -140,7 +138,7 @@ export interface ReviewQueueLine {
 }
 
 export interface ZeropsReviewSurfaceProps {
-  /** A sheet over the page (the default), a page of its own, or content in the Work panel. */
+  /** A sheet over the page (the default), or a page of its own. */
   readonly frame?: ReviewFrame | undefined;
   readonly kind: ReviewKind;
   /** The top line, beside ×: whose it is and where — "Sage · Tea Shop", or the project's name. */
@@ -162,12 +160,8 @@ export interface ZeropsReviewSurfaceProps {
   readonly title: string;
   /** The title as it is drawn, where it sets a name apart; `title` is its text. */
   readonly titleWords?: ReactNode;
-  readonly titleAction?: ReactNode;
   readonly titleId?: string | undefined;
   readonly headerActions?: ReactNode;
-  /** The Work panel's preview, above the review sections. */
-  readonly picture?: ReactNode;
-  readonly panelHeader?: ReactNode;
   /**
    * The one line under the title, where the review says where it stands itself: it takes the
    * place of the verdict's line and its why, and never wraps, so the head keeps its height.
@@ -260,11 +254,8 @@ export function ZeropsReviewSurface({
   trail,
   title,
   titleWords,
-  titleAction,
   titleId,
   headerActions,
-  picture,
-  panelHeader,
   subtitle,
   meta,
   code,
@@ -297,13 +288,7 @@ export function ZeropsReviewSurface({
   queue,
   onClose,
 }: ZeropsReviewSurfaceProps) {
-  const { kicker, statusLine, foot } = reviewFrameParts(frame);
   const Title = frame === "page" ? "h1" : "h2";
-  const heading = (
-    <Title className={frame === "page" ? TITLE_PAGE : TITLE_SHEET} id={titleId} title={title}>
-      {titleWords ?? title}
-    </Title>
-  );
   const buttonsRow = useRef<HTMLDivElement | null>(null);
   const pressed = useHeldButtons(held, buttonsRow);
   // Where the foot's words stood as the review opened: only what replaces them eases in.
@@ -348,7 +333,7 @@ export function ZeropsReviewSurface({
   if (statusDetail !== undefined) line.push({ key: "statusDetail", node: statusDetail });
   const content = (
     <>
-      {kicker ? (
+      {frame === "page" ? null : (
         <div className="flex flex-none items-center gap-0.5 ps-6 pe-4 pt-4.5 max-sm:ps-4 max-sm:pe-2.5">
           {back === undefined ? (
             <span className={KIND}>
@@ -402,114 +387,102 @@ export function ZeropsReviewSurface({
             <XIcon aria-hidden="true" />
           </Button>
         </div>
-      ) : null}
-      {frame === "panel" && panelHeader !== undefined ? (
-        panelHeader
-      ) : (
-        <header
-          className={`${kicker ? HEAD_SHEET : HEAD_PAGE} ${QUEUE_IN_SLIDES}`}
-          data-queue-in={queue?.arrived}
-          data-review-kind={kind}
-        >
-          {frame !== "page" || trail === undefined ? null : (
-            <InPhoneBar>
-              <div className="mb-1 flex min-w-0">{trail}</div>
-            </InPhoneBar>
-          )}
-          {titleAction === undefined ? (
-            heading
-          ) : (
-            <div className="flex flex-wrap items-baseline gap-x-2">
-              {heading}
-              {titleAction}
-            </div>
-          )}
-          {frame === "panel" ? picture : null}
-          {!statusLine ? null : subtitle === undefined ? (
-            <p aria-live="polite" className={LINE} data-review-state={verdict.state}>
-              {line.map((part, index) => (
-                <Fragment key={part.key}>
-                  {index === 0 ? null : (
-                    <span aria-hidden="true" className="text-muted-foreground max-sm:hidden">
-                      ·
-                    </span>
-                  )}
-                  <span className={index === 0 ? LINE_PART : LINE_PART_AFTER_DOT}>{part.node}</span>
-                </Fragment>
-              ))}
-            </p>
-          ) : (
-            // A release's one line, what is known of it as it stands: it never wraps, so the head
-            // keeps its height from reading to done.
-            <p
-              aria-live="polite"
-              className="truncate text-body leading-4.5 text-muted-foreground tabular-nums"
-              data-review-state={verdict.state}
+      )}
+      <header
+        className={`${frame === "page" ? HEAD_PAGE : HEAD_SHEET} ${QUEUE_IN_SLIDES}`}
+        data-queue-in={queue?.arrived}
+        data-review-kind={kind}
+      >
+        {frame !== "page" || trail === undefined ? null : (
+          <InPhoneBar>
+            <div className="mb-1 flex min-w-0">{trail}</div>
+          </InPhoneBar>
+        )}
+        <Title className={frame === "page" ? TITLE_PAGE : TITLE_SHEET} id={titleId} title={title}>
+          {titleWords ?? title}
+        </Title>
+        {subtitle === undefined ? (
+          <p aria-live="polite" className={LINE} data-review-state={verdict.state}>
+            {line.map((part, index) => (
+              <Fragment key={part.key}>
+                {index === 0 ? null : (
+                  <span aria-hidden="true" className="text-muted-foreground max-sm:hidden">
+                    ·
+                  </span>
+                )}
+                <span className={index === 0 ? LINE_PART : LINE_PART_AFTER_DOT}>{part.node}</span>
+              </Fragment>
+            ))}
+          </p>
+        ) : (
+          // A release's one line, what is known of it as it stands: it never wraps, so the head
+          // keeps its height from reading to done.
+          <p
+            aria-live="polite"
+            className="truncate text-body leading-4.5 text-muted-foreground tabular-nums"
+            data-review-state={verdict.state}
+          >
+            {subtitle}
+          </p>
+        )}
+        {subtitle === undefined ? notice : null}
+        {subtitle === undefined && (whySaid || linkedFix !== undefined || fixNote !== undefined) ? (
+          verdict.tone === "attention" || verdict.tone === "failed" ? (
+            // Trouble: a tinted callout, its fix the callout's action.
+            <Alert
+              className="mt-2.5"
+              controlAlignment="first-line"
+              data-review-why={verdict.tone}
+              surface="tint"
+              variant={verdict.tone === "failed" ? "error" : "warning"}
             >
-              {subtitle}
-            </p>
-          )}
-          {subtitle === undefined ? notice : null}
-          {subtitle === undefined &&
-          (whySaid || linkedFix !== undefined || fixNote !== undefined) ? (
-            verdict.tone === "attention" || verdict.tone === "failed" ? (
-              // Trouble: a tinted callout, its fix the callout's action.
-              <Alert
-                className="mt-2.5"
-                controlAlignment="first-line"
-                data-review-why={verdict.tone}
-                surface="tint"
-                variant={verdict.tone === "failed" ? "error" : "warning"}
-              >
-                {whySaid ? <AlertTitle>{verdict.why}</AlertTitle> : null}
-                {fix !== undefined || fixNote === undefined ? null : (
-                  <AlertDescription>{fixNote}</AlertDescription>
-                )}
-                {linkedFix === undefined ? null : (
-                  <AlertAction>
-                    <Button onClick={linkedFix.onPress} size="sm" variant="link">
-                      {linkedFix.label}
-                    </Button>
-                  </AlertAction>
-                )}
-              </Alert>
-            ) : (
-              // All is well: the why is a quiet line under the title.
-              <div className={WHY}>
-                {whySaid ? <span>{verdict.why}</span> : null}
-                {linkedFix === undefined ? null : (
+              {whySaid ? <AlertTitle>{verdict.why}</AlertTitle> : null}
+              {fix !== undefined || fixNote === undefined ? null : (
+                <AlertDescription>{fixNote}</AlertDescription>
+              )}
+              {linkedFix === undefined ? null : (
+                <AlertAction>
                   <Button onClick={linkedFix.onPress} size="sm" variant="link">
                     {linkedFix.label}
                   </Button>
-                )}
-                {fix !== undefined || fixNote === undefined ? null : <span>{fixNote}</span>}
-              </div>
-            )
-          ) : null}
-          {headerActions === undefined ? null : (
-            <div className="mt-2 flex flex-wrap items-center gap-2">{headerActions}</div>
-          )}
-        </header>
-      )}
+                </AlertAction>
+              )}
+            </Alert>
+          ) : (
+            // All is well: the why is a quiet line under the title.
+            <div className={WHY}>
+              {whySaid ? <span>{verdict.why}</span> : null}
+              {linkedFix === undefined ? null : (
+                <Button onClick={linkedFix.onPress} size="sm" variant="link">
+                  {linkedFix.label}
+                </Button>
+              )}
+              {fix !== undefined || fixNote === undefined ? null : <span>{fixNote}</span>}
+            </div>
+          )
+        ) : null}
+        {headerActions === undefined ? null : (
+          <div className="mt-2 flex flex-wrap items-center gap-2">{headerActions}</div>
+        )}
+      </header>
       <div
-        className={`${kicker ? BODY_SHEET : BODY_PAGE} ${!kicker && !(frame === "panel" && panelHeader === null) ? "pt-5" : ""} ${QUEUE_IN_SLIDES}`}
+        className={`${frame === "page" ? BODY_PAGE : BODY_SHEET} ${QUEUE_IN_SLIDES}`}
         data-queue-in={queue?.arrived}
         data-review-body=""
       >
         {children}
       </div>
       {/* Nothing left to press or say (a merged change on its page): no empty bar. */}
-      {!foot ||
-      (answers === undefined &&
-        primary === undefined &&
-        settled === undefined &&
-        ask === undefined &&
-        secondary === undefined &&
-        undo === undefined &&
-        asked === undefined &&
-        noteAction === undefined &&
-        (dismiss === undefined || frame === "page") &&
-        consequence === "") ? null : (
+      {answers === undefined &&
+      primary === undefined &&
+      settled === undefined &&
+      ask === undefined &&
+      secondary === undefined &&
+      undo === undefined &&
+      asked === undefined &&
+      noteAction === undefined &&
+      (dismiss === undefined || frame === "page") &&
+      consequence === "" ? null : (
         <footer
           className={`${frame === "page" ? FOOT_PAGE : FOOT_SHEET} ${QUEUE_IN_FADES}`}
           data-queue-in={queue?.arrived}
@@ -679,9 +652,11 @@ export function ZeropsReviewSurface({
 }
 
 /*
- * The sheet insets its head, body and foot, and scrolls the body between them. The page and
- * panel follow their container's edges and scroll with it. The panel's parent owns the status
- * and footer actions.
+ * The review: one surface in two frames, a sheet over the page (`ZeropsReviewDialog`) and a
+ * change's own page. Its type is the scale's, 20 · 14 · 12; its colour means one thing each. In
+ * the sheet the head, body and foot stand 24 in (16 on a phone), the body scrolling between them;
+ * on the page they are flush with the page's own edges, the foot's card standing 8 out from the
+ * text and staying in view.
  */
 /** Whose it is: where it acts, the Mate's face and its words, cut to the line. */
 const KIND =
@@ -728,7 +703,8 @@ export const WHY =
  */
 const BODY_SHEET =
   "scrollbar-gutter-stable grid min-h-0 flex-auto grid-cols-1 content-start gap-6 overflow-x-hidden overflow-y-auto overscroll-contain px-6 pt-4.5 pb-5 *:min-w-0 empty:hidden max-sm:px-4";
-const BODY_PAGE = "grid min-h-0 flex-auto grid-cols-1 content-start gap-6 *:min-w-0 empty:hidden";
+const BODY_PAGE =
+  "grid min-h-0 flex-auto grid-cols-1 content-start gap-6 pt-5 *:min-w-0 empty:hidden";
 /**
  * The foot: the quiet words at its start, the ask and the one button together at its end, the one
  * button last, then one line of what happens next — or why the button is held, in its tone. A

@@ -1,5 +1,6 @@
-import type { MateLimit } from "@t3tools/client-runtime/data";
 import type { ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
+import { changesLeftIn, type ZeropsTimelineEntry } from "@t3tools/client-runtime/zerops/model";
+import type { MateLimit } from "@t3tools/client-runtime/data";
 /**
  * What every row of the conversation reads from the list around it: shared
  * callbacks and state, through context, so they pass the list's memo
@@ -18,7 +19,7 @@ import type {
 } from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import type { AgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
-import { createContext } from "react";
+import { createContext, useMemo } from "react";
 import type { ConversationNotice } from "./ConversationRows";
 
 import type { ConversationSpeaker, ServerUsagePause, PauseBlock } from "./ConversationRows";
@@ -80,8 +81,8 @@ export interface TimelineRowSharedState {
   onDismissEndNotice?: (() => void) | undefined;
   /** Who the conversation is with: the Mate's name and colour. */
   speaker: ConversationSpeaker;
-  startAsk?: StartAskReading | undefined;
   releasesEnded?: ReadonlyArray<ReleaseEndedEvent> | undefined;
+  startAsk?: StartAskReading | undefined;
   /**
    * The conversation's agent driver (its session's `providerName`): only its own sign-in failure
    * is said as one (`mateFailureWords`).
@@ -178,6 +179,11 @@ export const TimelineCrewEndsCtx = createContext<ReadonlyMap<string, CrewRunEndR
  * (`crewRunDraftOf`).
  */
 export const TimelineChangesLeftCtx = createContext<ReadonlySet<string>>(new Set());
+
+export function useChangesLeft(entries: ReadonlyArray<ZeropsTimelineEntry>): ReadonlySet<string> {
+  const key = useMemo(() => [...changesLeftIn(entries)].join("\n"), [entries]);
+  return useMemo(() => new Set(key === "" ? [] : key.split("\n")), [key]);
+}
 export const TimelineRowActivityCtx = createContext<TimelineRowActivityState>(null!);
 /** What runs now, for the Mate at work: its own context, so a pipeline stepping on re-renders that row alone. */
 export const TimelineWorkingCtx = createContext<DockModel | null>(null);

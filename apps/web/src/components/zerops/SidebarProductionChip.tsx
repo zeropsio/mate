@@ -1,8 +1,8 @@
 /**
- * Status dots, platform links and the Ask a Mate action in Settings › Places
- * (`ProjectPlaceSites.tsx`). `JumpBox.tsx` also renders the status dots.
+ * What a project's places offer in the globe's popover (`SidebarProjectSites.tsx`): a stop's dot,
+ * the way to Zerops, and "Ask <your Mate> to fix it" (S6) — and the portal the popovers open in.
  *
- * `SidebarProductionChip.logic.ts` supplies the place's status words.
+ * What a place says is `SidebarProductionChip.logic.ts`'s; this draws its parts.
  */
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";

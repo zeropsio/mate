@@ -68,7 +68,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
       {brand ?? <SidebarBrand />}
       {status === undefined && actions === undefined ? null : (
         <div
-          className="flex min-w-0 flex-1 items-center justify-end gap-1 ps-3 pe-4 @max-[235px]/sidebar-header:gap-0 @max-[235px]/sidebar-header:ps-0 @max-[235px]/sidebar-header:pe-2"
+          className="flex min-w-0 flex-1 items-center justify-end gap-1 ps-3 pe-4"
           data-zerops-surface="sidebar-top-actions"
         >
           {status}

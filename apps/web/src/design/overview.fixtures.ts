@@ -1,15 +1,8 @@
-import { mateLineLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
-import {
-  overviewStandingLiterals,
-  standingLiterals,
-} from "@t3tools/client-runtime/zerops/__fixtures__/overviewStanding";
-import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import type { ComponentProps } from "react";
 
 import type { ZeropsProjectsPage } from "~/components/zerops/ZeropsProjectsPage";
 import type { EvidenceFixture, FlowEvidence } from "./mount";
 import type states from "./overview.states";
-import { boardStageEvidence, boardTaskReads, boardWorkRead } from "./project-board.fixtures";
 import {
   matePlacement,
   projectApp,
@@ -17,7 +10,6 @@ import {
   projectEvidence,
   projectFixtureOrg,
   projectPageFixtures,
-  withConnectedMates,
   zeropsProject,
 } from "./project-page.fixtures";
 import { minutesAgo } from "./time.fixtures";
@@ -117,105 +109,8 @@ function connectionLost(now: number): Commit {
   };
 }
 
-/** Every standing `mateLineLiterals` holds, one application per case. */
-const mateLines = {
-  apps: mateLineLiterals.map((item) =>
-    projectApp(item.id, item.project, {
-      projectIds: item.mates.map((mate) => mate.id),
-      changes: item.mates.flatMap((mate) => mate.changes),
-    }),
-  ),
-  placements: mateLineLiterals.flatMap((item) =>
-    item.mates.map((mate) => matePlacement(item.id, mate.id, `${item.project} - ${mate.name}`)),
-  ),
-  projects: mateLineLiterals.flatMap((item) =>
-    item.mates.map((mate) => zeropsProject(mate.id, `${item.project} - ${mate.name}`, ["mate"])),
-  ),
-  commits: mateLineLiterals.map((item) => projectDetail(item.id, [])),
-};
-
 // Zerops still lists a project while HQ cannot place Mates in the organization.
 const platformOnly = [zeropsProject("office", "Office")];
-
-const paperTask = {
-  ...boardStageEvidence.stageTask,
-  id: "choose-paper",
-  title: "Choose paper stock",
-  state: "waiting",
-  detail: "Can we use recycled stock?",
-  mate: { projectId: "finch", name: "Finch" },
-  taker: { kind: "pool", mateProjectId: "finch" },
-  change: null,
-  endedAt: null,
-  work: { key: "t:choose-paper", state: "making", stands: null },
-} as const satisfies HqAppTask;
-const galleryTask = {
-  ...boardStageEvidence.stageTask,
-  id: "filter-gallery",
-  title: "Filter postcards by city",
-  state: "review",
-  change: { repo: "web", number: 7 },
-  work: { key: "c:web:7", state: "checked", stands: null },
-} as const satisfies HqAppTask;
-const askedAt = minutesAgo(5);
-const teaDraft = {
-  ...overviewStandingLiterals.author[0]!,
-  ...standingLiterals.ready,
-  number: 3,
-  title: "Add an iced tea option",
-  mateProjectId: "wren",
-};
-const galleryChange = {
-  ...overviewStandingLiterals.merger[0]!,
-  ...standingLiterals.mergeableSoleMerger,
-  ...galleryTask.change,
-  mateProjectId: "finch",
-  work: galleryTask.work,
-  task: {
-    id: galleryTask.id,
-    title: galleryTask.title,
-    source: { kind: "board", title: galleryTask.title, putBy: "studio-viewer" },
-  },
-} as const;
-const postcardProduction = boardStageEvidence.environments.find(
-  ({ tier }) => tier === "production",
-)!;
-const waiting = {
-  ...listed,
-  apps: [
-    { ...tea, asks: { "c:web:3": { kind: "accept", since: askedAt } } },
-    {
-      ...postcards,
-      asks: {
-        [paperTask.work.key]: { kind: "answer", since: askedAt },
-        [galleryTask.work.key]: { kind: "merge", since: askedAt },
-      },
-      asksYou: [{ appId: postcards.id, taskId: paperTask.id, title: paperTask.title, askedAt }],
-      environments: [
-        {
-          ...postcardProduction,
-          release: {
-            id: "postcards-rollout",
-            tag: "v1.2.0",
-            requestedBy: "studio-viewer",
-            planned: true,
-            ended: true,
-            landed: false,
-            endedAt: askedAt,
-            leftOut: [],
-          },
-        },
-      ],
-    },
-  ],
-  commits: [
-    projectDetail(tea.id, [{ kind: "changes", value: [teaDraft] }]),
-    boardWorkRead(tea.id, [teaDraft], "studio-viewer"),
-    projectDetail(postcards.id, [{ kind: "changes", value: [galleryChange] }]),
-    boardWorkRead(postcards.id, [galleryChange], "studio-viewer"),
-    ...boardTaskReads(postcards.id, [paperTask, galleryTask]),
-  ],
-} as const satisfies ProjectFacts;
 
 export const overviewFixtures = {
   default: overview(listed),
@@ -223,12 +118,6 @@ export const overviewFixtures = {
     ...overview(listed),
     evidence: projectPageFixtures["once-full"].evidence,
   },
-  "mate-lines": withConnectedMates(
-    overview(mateLines),
-    mateLineLiterals.flatMap((item) =>
-      item.mates.map((mate) => ({ ...mate, appId: item.id, appName: item.project })),
-    ),
-  ),
   "works-cannot-create": overview({ ...listed, roleCode: "BASIC_USER" }),
   "O-kept": overview({
     ...listed,
@@ -245,7 +134,7 @@ export const overviewFixtures = {
     commits: [projectDetail(postcards.id, [])],
   }),
   mine: overview(listed, "?show=mine"),
-  waiting: overview(waiting, "?show=waiting"),
+  waiting: overview(listed, "?show=waiting"),
   unread: overview({}),
   partial: overview({ apps: listed.apps, placements: listed.placements }),
   "detail-unread": overview({ ...listed, commits: [] }),

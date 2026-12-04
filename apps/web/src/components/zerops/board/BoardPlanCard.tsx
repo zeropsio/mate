@@ -8,7 +8,7 @@
  * `BoardAskCardContainer` reads its sources.
  */
 import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX } from "@t3tools/shared/hqIntake";
-import { use, useState } from "react";
+import { type ReactNode, use, useState } from "react";
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
 import { AskCard, AskFooter } from "../../ask/AskCard";
@@ -45,6 +45,7 @@ export function BoardPlanCardView({
   onPut,
   onNotNow,
   put,
+  dock = null,
 }: {
   readonly requestId: string;
   /** The application whose Board it goes on; `null` while not known. */
@@ -65,9 +66,15 @@ export function BoardPlanCardView({
    * its row's shape, so the row lands with no text swapped and no height changed.
    */
   readonly put: boolean;
+  /** Above the composer while it waits: the asking Mate's face and the way to its card. */
+  readonly dock?: {
+    readonly face: ReactNode;
+    readonly onShowInConversation: () => void;
+  } | null;
 }) {
   const watching = use(ConversationWatchContext);
-  const editable = mayEdit && !watching;
+  // Its titles and briefs are edited on its card; above the composer, its presses alone.
+  const editable = mayEdit && !watching && dock === null;
   const held = state.kind === "working";
   // Its fields open at Edit, and stand open where the put failed before HQ took it.
   const [editing, setEditing] = useState(false);
@@ -129,7 +136,9 @@ export function BoardPlanCardView({
     <div data-board-request={requestId} data-board-request-face={state.kind}>
       <AskCard
         askId={requestId}
-        density="full"
+        density={dock === null ? "full" : "compact"}
+        face={dock?.face}
+        onShowInConversation={dock?.onShowInConversation}
         footer={
           <AskFooter
             action={
@@ -152,7 +161,7 @@ export function BoardPlanCardView({
                 </Button>
               ) : undefined
             }
-            density="full"
+            density={dock === null ? "full" : "compact"}
             main={{ label: PUT_ON_BOARD, onPress: onPut, disabled: !ready }}
             onNotNow={onNotNow}
             state={state}

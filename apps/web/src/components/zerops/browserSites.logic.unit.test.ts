@@ -2,7 +2,8 @@ import { knownCopies } from "@t3tools/client-runtime/zerops/__fixtures__/address
 import { expect, it } from "vite-plus/test";
 import { appAddresses, type AppAddressesInput } from "@t3tools/client-runtime/zerops";
 import type { AddressVersion } from "@t3tools/client-runtime/zerops/mateAddresses";
-import { workMoment as formatMoment } from "./work/workTime";
+import { namedAddress } from "~/zerops/useAppAddresses";
+import { addressTime } from "./browserSites.logic";
 
 const address = { url: "https://web.example.com", service: "web" };
 
@@ -52,8 +53,10 @@ function addressVersionLine(version: AddressVersion) {
       },
     ],
     services: {},
-    formatMoment: (at, prefix) => formatMoment(at, prefix, new Date(2026, 10, 28, 12).getTime()),
-  })[0]?.line.join(" · ");
+    formatMoment: addressTime,
+  })
+    .map(namedAddress)[0]
+    ?.line.join(" · ");
 }
 
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | answerLine(version, answers, versionLine(version, input.formatMoment)) → [address.tab]
@@ -62,7 +65,7 @@ it("MN304: Each ladder address names its place and the version that runs there",
   const cases: ReadonlyArray<readonly [AddressVersion, string]> = [
     [
       { role: "draft", title: "An extra page", number: 8 },
-      "Working on · An extra page · #8 · temporary",
+      "Draft · An extra page · #8 · temporary",
     ],
     [
       {
@@ -85,24 +88,21 @@ it("MN304: Each ladder address names its place and the version that runs there",
           },
         },
       },
-      "Checked · Colours · version 3 · accepted 08:15",
+      "Preview · Colours · version 3 · accepted 08:15",
     ],
     [
       { role: "preview", standing: { kind: "work", title: "Colours" } },
-      "Checked · Colours · built while working · not accepted",
+      "Preview · Colours · built while working · not accepted",
     ],
-    [{ role: "preview", standing: { kind: "birth" } }, "Checked · nothing accepted yet"],
+    [{ role: "preview", standing: { kind: "birth" } }, "Preview · nothing accepted yet"],
     [
       { role: "preview", standing: { kind: "unpassed", failed: true, at } },
-      "Checked · did not pass · 08:15",
+      "Preview · did not pass · 08:15",
     ],
-    [{ role: "preview", standing: { kind: "unknown" } }, "Checked"],
-    [
-      { role: "stage", title: "Show notes by tag", at },
-      "Merged · Show notes by tag · merged 08:15",
-    ],
-    [{ role: "production", release: "v1.4.0", at }, "Live · v1.4.0 · 08:15"],
-    [{ role: "production", outside: true }, "Live · outside Mate"],
+    [{ role: "preview", standing: { kind: "unknown" } }, "Preview"],
+    [{ role: "stage", title: "Show notes by tag", at }, "Stage · Show notes by tag · merged 08:15"],
+    [{ role: "production", release: "v1.4.0", at }, "Production · v1.4.0 · 08:15"],
+    [{ role: "production", outside: true }, "Production · outside Mate"],
   ];
   expect(cases.map(([version]) => addressVersionLine(version))).toEqual(
     cases.map(([, line]) => line),

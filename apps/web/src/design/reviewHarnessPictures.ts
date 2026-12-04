@@ -40,8 +40,6 @@ function wideScreenshot(): string {
   );
 }
 
-export const REVIEW_PANEL_PICTURE = `data:image/svg+xml,${encodeURIComponent(wideScreenshot())}`;
-
 /** The same page on a phone, 390 × 844: a picture much taller than the column's shape. */
 function phoneScreenshot(): string {
   const card = (y: number, label: string, value: string) =>

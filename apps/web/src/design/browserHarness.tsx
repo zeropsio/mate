@@ -2,8 +2,8 @@ import { knownCopies } from "@t3tools/client-runtime/zerops/__fixtures__/address
 /**
  * The Browser tab in the right panel as the app lays it out at the owner's size: 1786 wide, the
  * left menu at 435 (`?menu=` for another), the panel at its default 540 beside the conversation.
- * Each Preview standing can be opened directly with `?state=`. Arrival starts without the
- * standing and supplies it on press.
+ * The Sites button and Browser list open the same tabs. Each Preview standing can be opened
+ * directly with `?state=`; Arrival starts without the standing and supplies it on press.
  *
  * Served by the dev server at `/design-browser.html`.
  */
@@ -27,17 +27,13 @@ import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { RightPanelTabs } from "~/components/RightPanelTabs";
-import { ServiceBrowserLink, ServiceBrowserScope } from "~/components/ServiceBrowserLink";
 import { ServiceBrowserPanels } from "~/components/ServiceBrowserPanel";
+import { MateSitesMenu } from "~/components/chat/ChatHeaderLinks";
 import { Button } from "~/components/ui/button";
 import { BrowserSites } from "~/components/zerops/ZeropsBrowserSurface";
-import { workMoment as formatMoment } from "~/components/zerops/work/workTime";
+import { addressTime } from "~/components/zerops/browserSites.logic";
 import { resolveRightPanelAvailability } from "~/rightPanelKinds";
-import {
-  selectThreadRightPanelState,
-  useRightPanelStore,
-  type RightPanelSurface,
-} from "~/rightPanelStore";
+import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 import "../index.css";
 import previewPage from "./browser-preview.htm?url&no-inline";
 
@@ -166,7 +162,7 @@ const services: AppAddressesInput["services"] =
     ? { [projectId]: [{ name: previewService, status: "READY_TO_DEPLOY" }] }
     : {};
 const kitAddresses = (mates: AppAddressesInput["mates"]) =>
-  appAddresses({ places, mates, services, formatMoment }).map((address) =>
+  appAddresses({ places, mates, services, formatMoment: addressTime }).map((address) =>
     loopback ? address : { ...address, url: url(address.host.split(".")[0]!) },
   );
 const ADDRESSES = kitAddresses([mate]);
@@ -176,13 +172,8 @@ const UNREAD = kitAddresses([
     sites: [...previewSites(true), ...otherSites],
   },
 ]);
-const conversationUrl =
-  STATE === "conversation-link"
-    ? ADDRESSES.find((address) => address.place === "preview")?.url
-    : undefined;
 
 const panel = useRightPanelStore.getState();
-const closeSurface = (surface: RightPanelSurface) => panel.closeSurface(THREAD_REF, surface.id);
 panel.open(THREAD_REF, "browser");
 if (STATE === "tabs" && loopback) {
   const draft = ADDRESSES.find((address) => address.kind === "draft");
@@ -203,13 +194,13 @@ const initialSite = ADDRESSES.find((address) => address.place === startRole);
 if (initialSite !== undefined) panel.openService(THREAD_REF, initialSite.key, initialSite.url);
 
 function Harness() {
-  const [read, setRead] = useState(STATE !== "arriving" && STATE !== "conversation-link");
+  const [read, setRead] = useState(STATE !== "arriving");
   const addresses = read ? ADDRESSES : UNREAD;
   const { activeSurfaceId, surfaces } = useRightPanelStore((state) =>
     selectThreadRightPanelState(state.byThreadKey, THREAD_REF),
   );
   const activeSite = surfaces.find((surface) => surface.id === activeSurfaceId);
-  const activeUrl = activeSite && "url" in activeSite ? activeSite.url : conversationUrl;
+  const activeUrl = activeSite && "url" in activeSite ? activeSite.url : undefined;
   // The hosted kit has one asset origin. Its selected sample represents one host at a time.
   const panelAddresses = loopback
     ? addresses
@@ -226,12 +217,8 @@ function Harness() {
               Read versions
             </Button>
           )}
+          <MateSitesMenu addresses={addresses} threadRef={THREAD_REF} />
         </div>
-        {conversationUrl === undefined ? null : (
-          <ServiceBrowserScope addresses={panelAddresses} className="p-4" threadRef={THREAD_REF}>
-            <ServiceBrowserLink href={conversationUrl}>See the guestbook</ServiceBrowserLink>
-          </ServiceBrowserScope>
-        )}
       </div>
       <RightPanelTabs
         activeSurfaceId={activeSurfaceId}
@@ -253,7 +240,7 @@ function Harness() {
         onAddTerminal={noop}
         onCloseAllSurfaces={noop}
         onCloseOtherSurfaces={noop}
-        onCloseSurface={closeSurface}
+        onCloseSurface={noop}
         onCloseSurfacesToRight={noop}
         onCopyFilePath={noop}
         pendingSurfaceIds={new Set()}
@@ -271,7 +258,6 @@ function Harness() {
         <ServiceBrowserPanels
           activeSurfaceId={activeSurfaceId}
           addresses={panelAddresses}
-          onCloseSurface={closeSurface}
           surfaces={surfaces}
           viewGroupId="application"
         />

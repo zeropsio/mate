@@ -5,17 +5,21 @@
  */
 import type { RightPanelSurface, ThreadRightPanelState } from "~/rightPanelStore";
 
-/** A surface by what decides it: its kind, and whether Browser carries a public address. */
+/** A surface by what decides it: its kind, and for the two browsers whether it carries an address. */
 export type PanelTarget = { readonly kind: RightPanelSurface["kind"]; readonly url?: string };
 
 export function watcherDraws(surface: PanelTarget): boolean {
   switch (surface.kind) {
     // HQ's records, which the watcher reads as the Mate's person does.
-    case "work":
+    case "change":
+    case "task":
       return true;
     // A site's tab is a public address; the singleton is the container's own live browser.
     case "browser":
       return surface.url !== undefined;
+    // Opening it runs `zcp preview` in the container (`zerops.draft.preview`), which the Mate
+    // refuses a watcher (AU19): a press on a draft opens its address instead (`draftOpening`).
+    case "draft":
     case "terminal":
     case "files":
     case "file":

@@ -1,10 +1,10 @@
 /**
- * A Board task's life drawn (`taskLife`), on its card in a conversation and its opened panel's
- * head: who put it, then its line of the Board's lanes (`Stops`) with where it stands in a few
- * words and the one fact under them on demand, then its crew's count as a short meter. Its lead is
- * who holds it (`HolderMark`): the face of the Mate that has it, in the mood the reader's menu
- * draws that Mate in (a neutral face where the menu does not list it), else nobody's seat. Every
- * mark names itself on hover.
+ * A Board task's life drawn (`taskLife`), the same on its card in a conversation, its row on the
+ * Board and its opened panel's head: who put it, then its five stops (`Stops`) with where it stands
+ * in a few words and the one fact under them on demand, then its crew's count as a short meter.
+ * Its lead is the face of the Mate that has it, in the mood the reader's menu draws that Mate in
+ * (a neutral face where the menu does not list it), else the task's own mark. Every mark names
+ * itself on hover.
  */
 import type { MateMarkState } from "@t3tools/shared/brand";
 import { useAtomValue } from "@effect/atom-react";
@@ -18,7 +18,6 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { menuFaceOf } from "~/zerops/agentActivity";
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import type { ZeropsAgentActivity } from "~/zerops/agentActivity";
 import type { BoardFace } from "~/zerops/useBoardTasks";
@@ -30,7 +29,7 @@ import { Stops } from "../../ui/stops";
 import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { MateFace, PersonAvatar } from "../primitives";
-import type { BoardOrigin, BoardRow, RowLead } from "../projectAutomation/taskBoard.logic";
+import type { BoardOrigin, BoardRow } from "../projectAutomation/taskBoard.logic";
 import { rowLead } from "../projectAutomation/taskBoard.logic";
 import { TaskGlyph } from "./TaskGlyph";
 import {
@@ -45,17 +44,26 @@ import {
 const NO_ACTIVITY = Atom.make<ZeropsAgentActivity | undefined>(undefined);
 
 /**
- * The Mate that has a task, as the reader's menu draws it: its face's state; a Mate the menu does
- * not list (`face` absent) is at rest. Whether it works on the task is its row's (`atWork`).
+ * The Mate that has a task, as the reader's menu draws it: its face's state and what that says of
+ * its work (`TaskLifeInput.mood`); a Mate the menu does not list (`face` absent) is at rest and
+ * says nothing beyond the Board.
  */
 export function useHolderMood(
   projectId: string | null,
   face: BoardFace | undefined,
-): { readonly state: MateMarkState } {
+): { readonly state: MateMarkState; readonly mood: TaskLifeInput["mood"] } {
   const listed = projectId !== null && face !== undefined;
   // Its face alone: a Mate's every live step changes its activity, never what the task draws.
-  const state = useAtomValue(listed ? mateActivityAtom(projectId) : NO_ACTIVITY, menuFaceOf);
-  return { state: listed ? state : "idle" };
+  const state = useAtomValue(
+    listed ? mateActivityAtom(projectId) : NO_ACTIVITY,
+    (activity): MateMarkState =>
+      activity === undefined || activity.remembered === true ? "idle" : activity.face,
+  );
+  if (!listed) return { state: "idle", mood: null };
+  return {
+    state,
+    mood: state === "working" ? "working" : state === "needs" ? "needs" : "idle",
+  };
 }
 
 /** Who put it, in the words its mark names it by on hover. */
@@ -195,68 +203,10 @@ export function TaskStopsNamed({ life }: { readonly life: TaskLife }) {
   );
 }
 
-/** A person who holds a piece of work: their face as the member list has it, else their letter. */
-function PersonHolder({
-  userId,
-  name,
-  size,
-}: {
-  readonly userId: string;
-  readonly name: string;
-  readonly size: 20 | 24;
-}) {
-  const person = usePersonFace(userId);
-  if (person !== null)
-    return <PersonAvatar name={person.name} picture={person.picture} size={size} />;
-  return <PersonAvatar name={name === "you" ? "You" : name} size={size} />;
-}
-
-/**
- * Who holds a piece of work now, at its row's lead (`RowLead`): a Mate's face in the mood the
- * reader's menu draws it in (`state`), a person's avatar, nobody's empty seat, or a task's own mark
- * where the Board does not hold it; who, named on hover (`words`).
- */
-export function HolderMark({
-  lead,
-  face,
-  state,
-  words,
-  size,
-}: {
-  readonly lead: RowLead;
-  readonly face: BoardFace | undefined;
-  readonly state: MateMarkState;
-  readonly words: string | null;
-  readonly size: 20 | 24;
-}) {
-  const drawn: ReactNode =
-    lead.kind === "mate" ? (
-      <MateFace shape={face?.shape} size={size} state={state} tint={face?.tint ?? "slate"} />
-    ) : lead.kind === "person" ? (
-      <PersonHolder name={lead.name} size={size} userId={lead.userId} />
-    ) : lead.kind === "nobody" ? (
-      <PersonAvatar nobody size={size} />
-    ) : (
-      <TaskGlyph glyph={lead.glyph} />
-    );
-  const named = words ?? (lead.kind === "nobody" ? (lead.words ?? null) : null);
-  if (named === null) return drawn;
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        aria-label={named}
-        render={<span className="pointer-events-auto flex" role="img" />}
-      >
-        {drawn}
-      </TooltipTrigger>
-      <TooltipPopup>{named}</TooltipPopup>
-    </Tooltip>
-  );
-}
-
 /**
  * What leads a task (`rowLead`): the face of the Mate that has it in its menu's mood, named on
- * hover, else nobody's seat — on a conversation's card, the Board's mark instead.
+ * hover, else `board` — the task's own mark (`TaskGlyph`) on the Board, the Board's mark on a
+ * conversation's card.
  */
 export function TaskLeadMark({
   row,
@@ -266,7 +216,7 @@ export function TaskLeadMark({
   size,
   board,
 }: {
-  readonly row: Pick<BoardRow, "lane" | "status" | "holder"> | null;
+  readonly row: Pick<BoardRow, "lane" | "status" | "holder" | "atWork"> | null;
   readonly face: BoardFace | undefined;
   readonly state: MateMarkState;
   /** Who has it, as its tooltip says it: "With your Lark". */
@@ -274,16 +224,25 @@ export function TaskLeadMark({
   readonly size: 20 | 24;
   readonly board: "glyph" | "mark";
 }) {
-  const lead: RowLead = row === null ? { kind: "nobody" } : rowLead(row);
-  if (lead.kind !== "mate" && board === "mark") return <SquareKanbanIcon aria-hidden="true" />;
+  const lead = row === null ? null : rowLead(row);
+  if (lead === null || lead.kind === "glyph") {
+    if (board === "mark") return <SquareKanbanIcon aria-hidden="true" />;
+    return <TaskGlyph glyph={lead?.glyph ?? "queued"} />;
+  }
+  const drawn: ReactNode = (
+    <MateFace shape={face?.shape} size={size} state={state} tint={face?.tint ?? "slate"} />
+  );
+  if (holderWords === null) return drawn;
   return (
-    <HolderMark
-      face={face}
-      lead={lead}
-      size={size}
-      state={state}
-      words={lead.kind === "mate" ? holderWords : null}
-    />
+    <Tooltip>
+      <TooltipTrigger
+        aria-label={holderWords}
+        render={<span className="pointer-events-auto flex" role="img" />}
+      >
+        {drawn}
+      </TooltipTrigger>
+      <TooltipPopup>{holderWords}</TooltipPopup>
+    </Tooltip>
   );
 }
 
@@ -307,13 +266,13 @@ export function useTaskLife(
   readonly holderWords: string | null;
 } {
   const projectId = row?.holder?.projectId ?? null;
-  const { state } = useHolderMood(projectId, face);
+  const { state, mood } = useHolderMood(projectId, face);
   const holder =
     row?.holder === null || row?.holder === undefined
       ? null
       : (face?.name ?? (row.holder.kind === "pool" ? row.holder.name : row.holder.mate));
   return {
-    life: taskLife({ proposal, row, holder, stage }),
+    life: taskLife({ proposal, row, holder, mood, stage }),
     state,
     holder,
     holderWords: row === null ? null : taskHolderWords(row, face?.name ?? null),

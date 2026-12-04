@@ -1,21 +1,17 @@
+import { mateStandingRows, mateStandingStrip } from "../SidebarProjectReview.logic";
 import { expect, it } from "vite-plus/test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { CHANGE_KIT_STATES, ChangeKitState, REVIEW_STATES } from "~/design/reviewHarnessStates";
+import { CHANGE_KIT_STATES, ChangeKitState } from "~/design/reviewHarnessStates";
 import { NOW } from "~/design/time.fixtures";
 import { FixedNowContext } from "~/zerops/useNowMs";
 import { keyRenewFailureWords, keyRenewOffer } from "../../../zerops/renewDeployKey.logic.ts";
 import { operationFailureWords, type HqOperationStanding } from "@t3tools/client-runtime/data";
-import {
-  applicationLadder,
-  changePressWords,
-  changeStandingLine,
-} from "@t3tools/client-runtime/zerops";
+import { applicationLadder, changePressWords } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { previewBuildParts } from "@t3tools/client-runtime/zerops/partLook";
 import {
   changeNoticeLiterals,
-  discussionLiterals,
   failedDraftTold,
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
@@ -26,43 +22,7 @@ import {
   reviewGithubRecovery,
   reviewProduction,
 } from "./ZeropsChangeReview.logic.ts";
-import { ReviewComments } from "./ReviewConversation";
-import {
-  crewLandCommand,
-  descriptionPicture,
-  releaseChangeRows,
-  reviewFrameParts,
-  reviewVersionRunOffer,
-} from "./ZeropsReview.logic.ts";
-
-// witness: apps/web/src/components/zerops/review/ZeropsReview.logic.ts | const standalone = frame !== "panel"; → const standalone = frame !== "page";
-it("RV38: The panel leaves its status and presses to Work while the dialog and page keep theirs.", () => {
-  expect(reviewFrameParts("panel")).toEqual({
-    kicker: false,
-    statusLine: false,
-    foot: false,
-    openDraft: false,
-    runVersion: false,
-  });
-  expect(reviewFrameParts("dialog")).toEqual({
-    kicker: true,
-    statusLine: true,
-    foot: true,
-    openDraft: true,
-    runVersion: true,
-  });
-  expect(reviewFrameParts("page")).toEqual({
-    kicker: false,
-    statusLine: true,
-    foot: true,
-    openDraft: true,
-    runVersion: true,
-  });
-  const start = { kind: "start" } as const;
-  expect(reviewVersionRunOffer("panel", start)).toBeNull();
-  expect(reviewVersionRunOffer("dialog", start)).toBe(start);
-  expect(reviewVersionRunOffer("page", start)).toBe(start);
-});
+import { crewLandCommand, descriptionPicture, releaseChangeRows } from "./ZeropsReview.logic.ts";
 
 const reviewNames = new Map([
   ["dana", "Dana"],
@@ -79,62 +39,6 @@ const reviewContext = {
   viewerId: "dana",
 };
 
-const commentReader = {
-  nameOf: (id: string) => reviewNames.get(id),
-  mateNameOf: (id: string) => (id === "wren" ? "Wren" : undefined),
-};
-
-// witness: apps/web/src/components/zerops/review/ReviewConversation.tsx | if (rows.length === 0) return null; → if (rows.length === 1) return null;
-it("RV39: A review with no comments has no comments section in any frame.", () => {
-  for (const frame of ["dialog", "page", "panel"] as const) {
-    const markup = renderToStaticMarkup(
-      createElement(ReviewComments, {
-        comments: { state: { kind: "read", comments: [] } },
-        frame,
-        now: NOW,
-        reader: commentReader,
-      }),
-    );
-    expect(markup).toBe("");
-  }
-});
-
-// witness: apps/web/src/components/zerops/review/ReviewConversation.tsx | const fold = useReviewFold(initiallyOpen); → const fold = useReviewFold(true);
-it("RV40: Comments starts folded and holds HQ messages from people, Mates and GitHub.", () => {
-  const { toldComment, mateReply } = discussionLiterals;
-  const github = {
-    id: "github-check",
-    authorUserId: null,
-    authorMateProjectId: null,
-    body: "All checks passed.",
-    createdAt: mateReply.createdAt,
-  };
-  const comments = [toldComment, mateReply, github];
-  const markup = renderToStaticMarkup(
-    createElement(ReviewComments, {
-      comments: { state: { kind: "read", comments } },
-      frame: "dialog",
-      now: NOW,
-      reader: commentReader,
-    }),
-  );
-  expect(markup).toContain('aria-expanded="false"');
-  expect(markup).toMatch(/Sam R\..*Wren.*GitHub/u);
-  for (const { body } of comments) expect(markup).toContain(body);
-});
-
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.tsx | initiallyOpen={props.openFold === "comments"} → initiallyOpen={props.openFold !== "comments"}
-it("RV41: The change sheet counts the comments it read in a folded section and offers no field to write a comment.", () => {
-  const state = REVIEW_STATES.find(({ id }) => id === "comment-read-only")!;
-  const markup = renderToStaticMarkup(state.node);
-  const button = markup
-    .match(/<button\b[^>]*>[\s\S]*?<\/button>/gu)
-    ?.find((element) => element.replaceAll(/<[^>]+>/gu, "").startsWith("Comments"));
-  expect(button?.replaceAll(/<[^>]+>/gu, "")).toBe("Comments · 2");
-  expect(button).toContain('aria-expanded="false"');
-  expect(markup).not.toContain("<textarea");
-});
-
 // witness: packages/client-runtime/src/zerops/work/changeReviewOffers.ts | mergeRoute: change.mergeRoute, → mergeRoute: undefined,
 it("RV29: Review describes HQ T4 and T7 with the GitHub destination before there is a pull request", () => {
   const { accepted } = changeNoticeLiterals;
@@ -147,10 +51,8 @@ it("RV29: Review describes HQ T4 and T7 with the GitHub destination before there
   const automatic = sheet({ ...draft, ...standingLiterals.readyMergeFirst });
   expect(internal.map(({ press }) => press)).toEqual(["accept", "accept-merge", "drop"]);
   expect(internal.every(({ sentence }) => sentence !== undefined)).toBe(true);
-  expect(internal[0]?.sentence).toBe(changePressWords("accept").sentence);
-  expect(github[0]?.sentence).toBe(
-    changePressWords("accept", { mergeRoute: { via: "github" } }).sentence,
-  );
+  expect(github[0]?.sentence).toContain("GitHub");
+  expect(github[0]?.sentence).not.toBe(internal[0]?.sentence);
   expect(github[0]?.write).toEqual(internal[0]?.write);
   expect(automatic.firstAccept).toBe("accept-merge");
   expect(automatic.writes.map(({ write }) => write)).toEqual([
@@ -193,7 +95,17 @@ it("RV30: Review names the recipient of each merge ask, including when another p
     }
   }
   const unread = { ...change, hasHead: true, mergeCandidates: ["unread-merger"] };
+  const reader = {
+    mateName: reviewContext.mateName,
+    userId: reviewContext.viewerId,
+    person: reviewContext.nameOf,
+    clock: () => "08:15",
+  };
+  const strip = mateStandingStrip(mateStandingRows([unread], reader), reader.mateName);
+  expect(strip?.sentence).toBeDefined();
   expect(sheet(unread).writes.find(({ press }) => press === "ask")).toMatchObject({
+    label: strip?.button,
+    sentence: strip?.sentence,
     write: { userId: "unread-merger", expectedVersion: accepted.acceptedVersion.number },
   });
 });
@@ -704,7 +616,7 @@ const mergeWaitsChange = (checks?: "pending"): HqChange => {
 };
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | taken: evidence?.pullRequest?.checks === "pending" → taken: true
-it("RV21: The change line and review distinguish running checks from checks GitHub has not reported", () => {
+it("RV21: The strip and sheet share whether merge waits on checks still running or checks GitHub has not reported; breaks: the two surfaces contradict each other before the first checks read", () => {
   for (const [checks, expected] of [
     ["pending", "GitHub checks running"],
     [undefined, "Waits for GitHub checks"],
@@ -717,7 +629,7 @@ it("RV21: The change line and review distinguish running checks from checks GitH
       person: () => undefined,
       clock: (iso: string) => iso.slice(11, 16),
     };
-    const line = changeStandingLine(change, reader);
+    const [line] = mateStandingRows([{ ...change, hasHead: true }], reader, "strip");
     const verdict = changeSheetVerdict(change, look, {
       canViewBase: false,
       conflictCount: 0,
@@ -728,8 +640,8 @@ it("RV21: The change line and review distinguish running checks from checks GitH
       viewerId: reader.userId,
     });
 
-    expect(verdict.statusDetail).toBe(expected);
-    expect(line?.status.word).toBe(checks === "pending" ? expected : "waits for GitHub checks");
+    expect([line?.words.statusDetail, verdict.statusDetail]).toEqual([expected, expected]);
+    expect(line?.status.word.toLowerCase()).toBe(expected.toLowerCase());
   }
 });
 
@@ -831,10 +743,9 @@ it("RV34: Try is offered for the shown version whenever HQ offers it", () => {
     ...standingLiterals.mergeableAuthor,
     may: mainMoved.may,
   };
-  expect(offered(ordinary)).toBeDefined();
+  expect(offered(ordinary)?.press).toBe("rebuild");
   expect(offered({ ...mainMoved, may: ["review", "merge"] })).toBeUndefined();
-  const rebuild = offered(mainMoved);
-  const merge = verdict(mainMoved).writes.find(({ press }) => press === "merge");
+  const [rebuild, merge] = verdict(mainMoved).writes;
   expect(rebuild).toMatchObject({
     press: "rebuild",
     sentence: expect.any(String),

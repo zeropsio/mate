@@ -1,10 +1,12 @@
-import { type ChangeStatus } from "@t3tools/client-runtime/zerops";
+import type { ChangeStatus } from "@t3tools/client-runtime/zerops";
 
 import { CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Spinner } from "~/components/ui/spinner";
 import { cn } from "~/lib/utils";
 import { ChangeGlyph } from "../board/ChangeGlyph";
 import { TaskGlyph } from "../board/TaskGlyph";
+
+const PLACE = { draft: "Draft", preview: "Preview", stage: "Stage", production: "Production" };
 
 const MARK = "size-3.5 shrink-0 in-data-[variant=meta]:size-3";
 
@@ -78,15 +80,14 @@ function withoutCount(status: ChangeStatus): string {
  */
 export function ChangeStatusLine({
   status,
+  place = "shown",
   subject,
-  summary,
   unfolds = false,
   still = false,
 }: {
   readonly status: ChangeStatus;
   readonly place?: "shown" | "hidden";
   readonly subject?: string | { readonly title: string; readonly number: number };
-  readonly summary?: { readonly phase: string; readonly detail?: string | undefined } | undefined;
   readonly unfolds?: boolean;
   /**
    * Its build is drawn still, its progress in its ring and not in words: where the live work
@@ -94,25 +95,24 @@ export function ChangeStatusLine({
    */
   readonly still?: boolean;
 }) {
-  const phaseWord = summary?.phase;
-  const detail =
-    summary === undefined ? (still ? withoutCount(status) : status.word) : summary.detail;
-  const spoken =
-    summary === undefined ? status.sentence : [summary.phase, detail].filter(Boolean).join(" · ");
+  const placeWord =
+    place === "shown" && status.place !== undefined ? PLACE[status.place] : undefined;
   const subjectTitle = typeof subject === "string" ? subject : subject?.title;
   const numberLabel = typeof subject === "object" ? `#${subject.number}` : undefined;
   const state = (
     <>
-      {phaseWord === undefined ? null : (
-        <span className="font-medium text-foreground">{phaseWord}</span>
+      {placeWord === undefined ? null : (
+        <>
+          <span className="font-medium text-foreground">{placeWord}</span> ·{" "}
+        </>
       )}
-      {detail === undefined ? null : phaseWord === undefined ? detail : ` · ${detail}`}
+      {still ? withoutCount(status) : status.word}
     </>
   );
   return (
     <span
       // Unfolding, its press says the sentence; otherwise the group does, over words it hides.
-      aria-label={unfolds ? undefined : spoken}
+      aria-label={unfolds ? undefined : status.sentence}
       className="inline-flex min-w-0 max-w-full items-center gap-1.5 align-top"
       role="group"
     >
@@ -139,7 +139,7 @@ export function ChangeStatusLine({
         )}
         {unfolds ? (
           <CollapsibleTrigger
-            aria-label={spoken}
+            aria-label={status.sentence}
             className="rounded-mark decoration-current/40 decoration-dotted underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring data-panel-open:underline"
           >
             {state}

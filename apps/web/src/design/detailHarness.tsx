@@ -3,19 +3,19 @@ import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runnin
 import { environmentRow } from "~/components/zerops/projects/flowTestFixtures";
 import type { ReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
 /**
- * Place details inside project Settings, in the states they reach.
+ * Every page that stands in place of the thread, in the states it reaches.
  *
  * Served by the dev server at `/design-detail.html`. The panes take their
- * reads as props (the Settings components hold the hooks), so this needs no session and no
+ * reads as props (their pages hold the hooks), so this needs no session and no
  * account in any particular state — which is the only way to look at a
- * production with a release in flight, a deploy that failed with nothing running,
+ * production twelve changes behind, a deploy that failed with nothing running,
  * or a project with nothing set up at all.
  *
  * Fixtures only. Nothing here ships — `design-detail.html` is not
  * `index.html`, and no route imports this module.
  */
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
-import { StrictMode, useState, type ReactNode } from "react";
+import { StrictMode, useLayoutEffect, useState, type ReactNode } from "react";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -23,9 +23,13 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import type { AppRouter } from "~/router";
-import type { AppEnvironmentsRead } from "@t3tools/client-runtime/data";
+import {
+  NOT_READ_VAULT,
+  type AppEnvironmentsRead,
+  type VaultView,
+} from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
-import { harnessPlaceVersion } from "./placeSitesFixtures";
+import { harnessPlaceVersion, showHarnessPlaces } from "./placeSitesFixtures";
 import { RegistryContext } from "@effect/atom-react";
 import { emptyInventoryRegistry } from "./harnessKit";
 import { createRoot } from "react-dom/client";
@@ -40,6 +44,7 @@ import {
   releaseRow,
   type CanonicalEnvironmentRow as EnvironmentRow,
   type EnvironmentServiceState,
+  type FlowPullRequest,
   type FlowRelease,
   type Moved,
   type MovedCommits,
@@ -71,21 +76,31 @@ import {
 import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
 
 import { ZeropsStopPane } from "~/components/zerops/PlacePage";
-import { AddressesSheetBody } from "~/components/zerops/addresses/AddressesSheet";
-import { environmentTitle } from "~/components/zerops/place/place.logic";
+import { changesOfRelease } from "~/components/zerops/place/placePage.logic";
 import { GitStopDetail, ProductionRemoval } from "~/components/zerops/GitStopDetail";
 import { AccountDataContext, type AccountData } from "~/zerops/accountData";
 import { AccountOperationsContext, type AccountOperations } from "~/zerops/accountOperations";
-import { PlaceDetail } from "~/components/zerops/ZeropsGroupDetail";
+import { DetailShell } from "~/components/zerops/ZeropsGroupDetail";
 import { PlaceLine } from "~/components/zerops/system";
-import type { PlaceLine as PlaceLineData } from "~/components/zerops/projects/projectCard.logic";
+import { MateFace } from "~/components/zerops/primitives";
+import type {
+  CardReady,
+  PlaceLine as PlaceLineData,
+} from "~/components/zerops/projects/projectCard.logic";
+import type { MateTintId } from "@t3tools/shared/brand";
 import type { ZeropsServiceRow } from "@t3tools/client-runtime/zerops/serviceMap";
+import { VaultPanelBody } from "~/components/zerops/vault/VaultPanel";
+import {
+  VAULT_FIXTURE,
+  VAULT_TWO_APPS_FIXTURE,
+  vaultFixtureImpact,
+} from "~/components/zerops/vault/vaultFixture";
+import type { AccessTableView, columnPeople } from "~/components/zerops/projects/accessTable.logic";
 import type { CompareCommit } from "@t3tools/shared/hqChanges";
 import type { ZeropsHistoryState } from "~/zerops/useRepositoryHistory";
 
 import { SidebarProvider } from "~/components/ui/sidebar";
 import type { KeyRenewal } from "~/zerops/renewDeployKey.logic";
-import addressFixtures from "./addresses.fixtures";
 import "../index.css";
 
 const ROUTES = [
@@ -104,6 +119,12 @@ const ROUTES = [
 ];
 
 const NAMES = { mateNames: new Map([["p-theo", "Theo"]]) };
+
+const trail = (group: string, here: string) => [
+  { label: "Overview", onClick: () => {} },
+  { label: group, onClick: () => {} },
+  { label: here },
+];
 
 const sha = (seed: string) => seed.padEnd(40, "0").slice(0, 40);
 
@@ -152,6 +173,64 @@ const RELEASE_NONE: ReleaseOffer = {
 
 /** Opening a commit is what grew the row and dragged the node down the rail. */
 const NOW = Date.now();
+
+/** The Mates whose changes a place's page lists, by their projects, as the menu draws them. */
+const MATES: Readonly<Record<string, { readonly name: string; readonly tint: MateTintId }>> = {
+  "p-juno": { name: "Juno", tint: "sky" },
+  "p-raya": { name: "Raya", tint: "olive" },
+};
+
+const mateFace = (mateProjectId: string) => {
+  const mate = MATES[mateProjectId];
+  return mate === undefined ? undefined : <MateFace size={20} state="idle" tint={mate.tint} />;
+};
+
+/** A Mate's change `hoursAgo` old: merged, or still open and ready to merge. */
+function change(
+  number: number,
+  title: string,
+  mateProjectId: string,
+  hoursAgo: number,
+  merged: boolean,
+): FlowPullRequest {
+  const at = new Date(NOW - hoursAgo * 3_600_000).toISOString();
+  return {
+    repository: "appdev",
+    number,
+    title,
+    kind: "code",
+    mateProjectId,
+    url: undefined,
+    merged,
+    mergedAt: merged ? at : undefined,
+    headSha: sha(String(number)),
+    baseBranch: "main",
+    line: `appdev #${String(number)}`,
+    updatedAt: at,
+  };
+}
+
+/** Two changes merged since production's release, waiting for the next one. */
+const MERGED_WAITING = [
+  change(27, "Connect calendars, notes and boards in one step", "p-juno", 22, true),
+  change(26, "A hidden browser for web work", "p-raya", 26, true),
+];
+
+/** What production's next release carries, as `readyOfFlow` reads it. */
+const READY_TWO: CardReady = {
+  count: 2,
+  changeCount: 2,
+  atLeast: false,
+  stage: undefined,
+  from: undefined,
+  failed: false,
+};
+
+/** Two open changes on their way to a stage: one ready to merge. */
+const STAGE_OPEN = [
+  change(31, "Steer a bot while it answers", "p-juno", 13, false),
+  { ...change(32, "Settings as a centred window", "p-raya", 17, false), ready: false },
+];
 
 /** One service of a stop: what it runs, and how HQ records its deploy of that commit went. */
 function service(
@@ -268,40 +347,6 @@ const TEASHOP_ROUTES = [
     url: "https://nextstore-2ff9-8000.prg1.zerops.app",
   },
 ];
-
-const addressBody = addressFixtures.default.contents?.body;
-
-/** The live example has a domain and a Zerops address on nextstore, plus medusa and db groups. */
-const teashopAddresses =
-  addressBody === undefined
-    ? undefined
-    : {
-        ...addressBody,
-        projectName: "Tea Shop",
-        places: [],
-        place: {
-          ...addressBody.place,
-          domains: addressBody.place.domains.map((domain) => ({
-            ...domain,
-            targets: [
-              { serviceId: "svc-nextstore", serviceName: "nextstore", port: 8000, path: "/" },
-            ],
-          })),
-          zerops: TEASHOP_ROUTES.map(({ service, port, host, url }) => ({
-            serviceId: `svc-${service}`,
-            serviceName: service,
-            on: true,
-            hosts: [{ port, host, url }],
-            port,
-          })),
-          webTargets: TEASHOP_ROUTES.map(({ service, port }) => ({
-            serviceId: `svc-${service}`,
-            serviceName: service,
-            port,
-            protocol: "tcp",
-          })),
-        },
-      };
 
 /** A day of one resource, made up: what was used of `limit`, hour by hour. */
 const day = (base: number, limit: number) =>
@@ -610,6 +655,36 @@ const RELAY_ROUTES = [
   },
 ];
 
+/** Three changes merged since v0.1.13, waiting for a release that goes live. */
+const MERGED_THREE = [
+  {
+    ...change(31, "Keep sign-ins in the database (#17)", "p-juno", 0.3, true),
+    pullRequest: {
+      number: 17,
+      url: "https://github.com/acme/storefront/pull/17",
+      state: "merged" as const,
+    },
+  },
+  {
+    ...change(30, "Remember who is signed in across restarts (#16)", "p-juno", 2, true),
+    pullRequest: {
+      number: 16,
+      url: "https://github.com/acme/storefront/pull/16",
+      state: "merged" as const,
+    },
+  },
+  change(29, "Show the delivery estimate on the product page", "p-raya", 5, true),
+];
+
+const READY_THREE_FAILED: CardReady = {
+  count: 3,
+  changeCount: 3,
+  atLeast: false,
+  stage: undefined,
+  from: "v0.1.13",
+  failed: true,
+};
+
 /** v0.1.14 on its way over Acme's releases: it carries two of the three merged changes. */
 const ACME_RELEASING: ReadonlyArray<FlowRelease> = [
   {
@@ -635,11 +710,58 @@ const ACME_RELEASING: ReadonlyArray<FlowRelease> = [
   ...ACME_RELEASES,
 ];
 
+/** Acme's access as read: its people stand in `ACME_PEOPLE`, so the view says only that it was read. */
+const ACME_ACCESS: AccessTableView = {
+  kind: "table",
+  columns: [],
+  rows: [],
+  editable: false,
+  invite: false,
+  candidates: [],
+};
+
+/** Fifteen people who reach Acme's production, as its access reads them: two set, the rest by default. */
+const ACME_PEOPLE: ReturnType<typeof columnPeople> = {
+  label: "Production",
+  people: [
+    "Juno Park",
+    "Raya Stone",
+    "Ines Vale",
+    "Vale Holt",
+    "Theo Lind",
+    "Ada Brook",
+    "Noa Reed",
+    "Kai Moss",
+    "Lev Hart",
+    "Uma Frost",
+    "Ole Finch",
+    "Pia West",
+    "Rex Dale",
+    "Sia Lane",
+    "Tom Gale",
+  ].map((name, index) => ({
+    key: `cu-${String(index)}`,
+    userId: `u-${String(index)}`,
+    name,
+    short: `${name.split(" ")[0] ?? name} ${name.split(" ")[1]?.[0] ?? ""}.`,
+    initials: name
+      .split(" ")
+      .map((part) => part[0])
+      .join(""),
+    avatarUrl: null,
+    email: null,
+    role: "Developer",
+    pending: false,
+    level: index === 3 ? "read" : "full",
+    byDefault: index > 4,
+  })),
+};
+
 /** Acme's six-service production at the widths a page has beside the 435 px menu. */
 const SIX_SERVICES = [
   {
     label: "Six services in production",
-    note: "At 1786 px, the live release names what it carried, with one row and meters per service.",
+    note: "A 1786 window, a release ready: Next release over the two merged changes, Live now with what it brought, one row per service with its meters. Vault opens the drawer.",
     width: 1351,
   },
   {
@@ -846,12 +968,9 @@ const STAGE_RUNNING: Deployment = {
 };
 
 interface StopFixture {
-  readonly addresses?: React.ComponentProps<typeof AddressesSheetBody> | undefined;
   readonly deployAnswer?: HqDeployAnswer;
   readonly notInZerops?: ReadonlyArray<string>;
   readonly tier: EnvironmentRow["tier"];
-  /** Which sections start open to show the named state. */
-  readonly openSections?: ReadonlyArray<"releases" | "services">;
   /** The project's name; Shop unless the fixture is Tea Shop's. */
   readonly group?: string;
   readonly services: ReadonlyArray<EnvironmentServiceState>;
@@ -894,6 +1013,16 @@ interface StopFixture {
   readonly releasedAge?: string;
   /** Every service the platform lists there, with its use and its last day. */
   readonly platformServices?: ReadonlyArray<ZeropsServiceRow>;
+  /** Who reaches the place, as its page draws them. */
+  readonly access?: React.ComponentProps<typeof ZeropsStopPane>["access"];
+  /** Whether the place offers its vault drawer; `"open"` draws it open. */
+  readonly vault?: boolean | "open";
+  /** What its vault holds, as the drawer and the aside's card read it; the vault fixture's unless given. */
+  readonly vaultView?: VaultView;
+  /** The changes that go next: merged ones waiting for a release, or a stage's open ones. */
+  readonly next?: ReadonlyArray<FlowPullRequest>;
+  /** What waits for production's next release. */
+  readonly ready?: CardReady;
   /** Who made the live release. */
   readonly liveBy?: string;
   /** The place's line as the overview says it; the page's own reads otherwise. */
@@ -908,7 +1037,74 @@ interface StopFixture {
   readonly servicesRead?: boolean;
   /** Where HQ's answer of the releases stands; known unless given. */
   readonly releasesRead?: React.ComponentProps<typeof ZeropsStopPane>["releasesRead"];
+  readonly offerAddressSetup?: boolean;
 }
+
+/** A harness place's vault: the drawer's body and the aside's card read the one view. */
+const harnessVault = (view: VaultView) => ({
+  orgId: "harness",
+  view,
+  body: (
+    <VaultPanelBody
+      actor="environment"
+      impactOf={(scope, write) => vaultFixtureImpact(view, scope, write)}
+      onRestart={() => Promise.resolve()}
+      onWrite={() => Promise.resolve({ ok: true })}
+      pending={new Map()}
+      restarting={new Set()}
+      view={view}
+      who={{ kind: "environment", name: "Production" }}
+    />
+  ),
+});
+
+/**
+ * Relay production's vault: what every app gets and the bot's own, one value written empty, and
+ * the bot still running a value as it stood before it was changed.
+ */
+const RELAY_VAULT: VaultView = {
+  ...VAULT_FIXTURE,
+  scopes: VAULT_FIXTURE.scopes.map((scope) => {
+    const bot = (hostname: string) => (hostname === "appdev" ? "bot" : hostname);
+    const values = scope.values.map((value) => ({
+      ...value,
+      readers: value.readers.map((reader) => ({ ...reader, hostname: bot(reader.hostname) })),
+    }));
+    return {
+      ...scope,
+      hostname: scope.hostname === null ? null : bot(scope.hostname),
+      values:
+        scope.kind !== "shared"
+          ? values
+          : [
+              ...values,
+              {
+                id: "v-smtp",
+                key: "SMTP_HOST",
+                sensitive: false,
+                value: "",
+                createdAt: null,
+                changedAt: null,
+                madeByZerops: false,
+                readers: [],
+              },
+            ],
+    };
+  }),
+  notLive: VAULT_FIXTURE.notLive.flatMap((item) =>
+    item.kind === "restart" ? [{ ...item, hostname: "bot" }] : [],
+  ),
+};
+
+/** A vault nobody put anything in: its database's own values are not the person's. */
+const EMPTY_VAULT: VaultView = {
+  status: "ready",
+  complete: true,
+  scopes: VAULT_FIXTURE.scopes.flatMap((scope) =>
+    scope.kind === "managed" ? [scope] : scope.kind === "shared" ? [{ ...scope, values: [] }] : [],
+  ),
+  notLive: [],
+};
 
 /** The full commit each service runs, as the release rows and the stop's name read it. */
 function runningCommits(
@@ -1045,15 +1241,21 @@ const RUNNING_NOW: ReadonlyArray<RunningLine> = [
 ];
 
 function StopState({ fixture }: { readonly fixture: StopFixture }) {
-  const [releasesOpen, setReleasesOpen] = useState(
-    fixture.openSections?.includes("releases") ?? false,
-  );
-  const [servicesOpen, setServicesOpen] = useState(
-    fixture.openSections?.includes("services") ?? false,
-  );
+  const [vaultOpen, setVaultOpen] = useState(fixture.vault === "open");
   const production = fixture.tier === "production";
   const name = production ? "production" : "stage";
   const group = fixture.group ?? "Shop";
+  // The place as the menu would have drawn it: its header's Sites opens from that.
+  useLayoutEffect(() => {
+    showHarnessPlaces(group.toLowerCase(), group, [
+      {
+        kind: production ? "production" : "stage",
+        projectId: `${group}-${name}`,
+        name,
+        addresses: fixture.routes ?? [],
+      },
+    ]);
+  }, [fixture.routes, group, name, production]);
   const running = runningCommits(fixture.services);
   const listing = production ? (fixture.releases ?? []) : [];
   const row = environmentRow({
@@ -1110,29 +1312,35 @@ function StopState({ fixture }: { readonly fixture: StopFixture }) {
     mayRunAgain: fixture.mayRunAgain ?? false,
   }));
   const [onlyFailed] = askedAgain.length === 1 ? failed : [];
+  // While a release is on its way, the changes it carries; the rest are counted, as the page does.
+  const onItsWay =
+    fixture.releasing === undefined || fixture.next === undefined
+      ? undefined
+      : changesOfRelease(
+          fixture.next,
+          releases.find((entry) => entry.tag === fixture.releasing),
+        );
   return (
     <ZeropsStopPane
-      addresses={
-        fixture.addresses === undefined ? undefined : (
-          <AddressesSheetBody {...fixture.addresses} byService />
-        )
-      }
       deployAnswer={fixture.deployAnswer}
       notInZerops={fixture.notInZerops}
       addService={{ running: () => false, onAdd: () => {} }}
       deployAgain={{ running: () => false, onDeployAgain: () => {} }}
       carried={production ? fixture.carried : undefined}
+      trail={trail(group, production ? "Production" : "Stage")}
       deployed={new Map(stop.version.sha === undefined ? [] : [[name, stop.version.sha]])}
       enablingServiceId={null}
       groupId={group.toLowerCase()}
       history={history}
       names={NAMES}
       onEnableRoute={() => {}}
+      onManageAddresses={fixture.offerAddressSetup === true ? () => {} : undefined}
+      offerAddressSetup={fixture.offerAddressSetup ?? false}
       onReleaseExpanded={() => {}}
       onOpenCarriedChange={() => {}}
       onRollBack={() => {}}
       pending={new Set()}
-      releaseDisclosure={{ open: releasesOpen, onOpenChange: setReleasesOpen }}
+      release={release}
       releases={releases}
       repo={production ? undefined : "appdev"}
       routeTrouble={null}
@@ -1143,9 +1351,9 @@ function StopState({ fixture }: { readonly fixture: StopFixture }) {
           : undefined
       }
       services={fixture.declared === false ? undefined : rowsRunningAgain(services, askedAgain)}
-      serviceDisclosure={{ open: servicesOpen, onOpenChange: setServicesOpen }}
       servicesRead={fixture.servicesRead}
       releasesRead={fixture.releasesRead}
+      laterChanges={onItsWay?.later}
       releasesNotDeployed={releasesNotDeployed({
         releases,
         failures: fixture.failedDeploys,
@@ -1153,7 +1361,6 @@ function StopState({ fixture }: { readonly fixture: StopFixture }) {
       })}
       stop={stop}
       tags={TAGS}
-      title={environmentTitle(fixture.tier, stop.name)}
       trouble={null}
       renewKey={
         fixture.renewKey === undefined ? undefined : { run: fixture.renewKey, onRenew: () => {} }
@@ -1183,10 +1390,28 @@ function StopState({ fixture }: { readonly fixture: StopFixture }) {
         notCreated,
       })}
       view={view}
+      untold={[]}
+      waiting={{ commits: waiting, total: waiting.length, atLeast: false }}
       platformServices={fixture.platformServices}
       usageRead
+      access={fixture.access}
+      groupName={group}
+      vault={
+        fixture.vault === undefined || fixture.vault === false
+          ? undefined
+          : {
+              ...harnessVault(fixture.vaultView ?? VAULT_FIXTURE),
+              open: vaultOpen,
+              onOpenChange: setVaultOpen,
+            }
+      }
       releasing={fixture.releasing}
       deployFailed={failedDeploys.length > 0}
+      ready={fixture.ready}
+      nextChanges={onItsWay?.carried ?? fixture.next}
+      faces={mateFace}
+      mateName={(mateProjectId) => MATES[mateProjectId]?.name}
+      onOpenPull={() => {}}
       liveBy={fixture.liveBy}
       line={fixture.line}
       askToFix={
@@ -1347,7 +1572,6 @@ function HarnessStates() {
           <StopState
             fixture={{
               tier: "stage",
-              openSections: ["services"],
               services: [service("api", "b21d904c", undefined, state)],
               deployAnswer: {
                 jobs: [
@@ -1376,12 +1600,11 @@ function HarnessStates() {
       ))}
       <State
         label="Deploy answer · Add service"
-        note="A service not yet listed keeps its answer in What runs, beside Add."
+        note="A service not yet listed keeps its answer in Services, beside Add."
       >
         <StopState
           fixture={{
             tier: "stage",
-            openSections: ["services"],
             services: [service("api", "b21d904c", undefined)],
             notInZerops: ["db"],
             deployAnswer: {
@@ -1424,12 +1647,11 @@ function HarnessStates() {
 
       <State
         label="A production nothing was deployed to"
-        note="No release was cut. What runs says Nothing runs here yet."
+        note="No release was cut and no tier builds a service here yet: Services says None yet."
       >
         <StopState
           fixture={{
             tier: "production",
-            openSections: ["releases", "services"],
             services: [],
             deployment: NOTHING_RUNS,
           }}
@@ -1443,7 +1665,7 @@ function HarnessStates() {
         <StopState
           fixture={{
             tier: "stage",
-            openSections: ["services"],
+            offerAddressSetup: true,
             services: [service("api", undefined, undefined), service("app", undefined, undefined)],
             offers: [{ service: "api", serviceId: "svc-api", port: 8080 }],
             deployment: NOTHING_RUNS,
@@ -1459,7 +1681,6 @@ function HarnessStates() {
         <StopState
           fixture={{
             tier: "stage",
-            openSections: ["services"],
             services: [
               service("api", "b21d904c", undefined, "building"),
               service("app", "5c3ea18b", undefined),
@@ -1654,7 +1875,6 @@ function HarnessStates() {
         <StopState
           fixture={{
             tier: "stage",
-            openSections: ["services"],
             services: [
               service("api", "b21d904c", undefined, "failed"),
               service("app", "b21d904c", undefined, "failed"),
@@ -1673,14 +1893,17 @@ function HarnessStates() {
             <StopState
               fixture={{
                 tier: "production",
-                openSections: ["releases", "services"],
                 group: "Acme",
                 services: ACME_LIVE,
                 deployment: TEASHOP_RUNNING,
                 routes: ACME_ROUTES,
                 releases: ACME_RELEASES,
                 platformServices: ACME_SERVICES,
+                access: { summary: ACME_PEOPLE, view: ACME_ACCESS },
+                vault: true,
                 release: RELEASE_WAITING,
+                ready: READY_TWO,
+                next: MERGED_WAITING,
                 liveBy: "Dana K.",
               }}
             />
@@ -1723,7 +1946,6 @@ function HarnessStates() {
           fixture={{
             fixer: "Juno",
             tier: "production",
-            openSections: ["releases"],
             group: "Tea Shop",
             services: TEASHOP_LIVE,
             deployment: TEASHOP_RUNNING,
@@ -1742,7 +1964,6 @@ function HarnessStates() {
         <StopState
           fixture={{
             tier: "production",
-            openSections: ["releases"],
             group: "Relay",
             services: [service("bot", RELAY_COMMITS[0], "v0.1.7", "live", "appdev"), managed("db")],
             deployment: RELAY_RUNNING,
@@ -1755,7 +1976,12 @@ function HarnessStates() {
               sha: sha(RELAY_COMMITS[1] ?? ""),
               refused: true,
             })),
+            access: { summary: ACME_PEOPLE, view: ACME_ACCESS },
+            vault: true,
+            vaultView: RELAY_VAULT,
             release: { ...RELEASE_WAITING, tag: "v0.1.8" },
+            ready: READY_TWO,
+            next: MERGED_WAITING,
             liveBy: "Dana K.",
           }}
         />
@@ -1763,13 +1989,12 @@ function HarnessStates() {
 
       <State
         label="A production whose releases were refused on a missing service"
-        note="Acme: v0.1.14 and v0.1.15 needed a db production does not have, and HQ refused every deploy of both. The verdict names the cause and the refused release rows. The storefront keeps its calm line and db stands as a service the next release creates."
+        note="Acme: v0.1.14 and v0.1.15 needed a db production does not have, and HQ refused every deploy of both. One sentence says it, cause first, with no Run again; the next release keeps its ordinary card and verb; the storefront keeps its calm line; db stands as a slot the next release creates."
       >
         <StopState
           fixture={{
             fixer: "Juno",
             tier: "production",
-            openSections: ["releases", "services"],
             group: "Acme",
             services: ACME_WITHOUT_DB,
             deployment: TEASHOP_RUNNING,
@@ -1798,8 +2023,11 @@ function HarnessStates() {
             ],
             notInZerops: ["db"],
             platformServices: ACME_SERVICES.filter((row) => row.service.hostname !== "db"),
+            access: { summary: ACME_PEOPLE, view: ACME_ACCESS },
             mayRunAgain: true,
             release: { ...RELEASE_WAITING, tag: "v0.1.16" },
+            ready: READY_THREE_FAILED,
+            next: MERGED_THREE,
             liveBy: "Dana K.",
           }}
         />
@@ -1807,12 +2035,11 @@ function HarnessStates() {
 
       <State
         label="A production putting a release live"
-        note="Acme: v0.1.14 is on its way. The status and v0.1.14's release row both say Releasing."
+        note="Acme: v0.1.14 is on its way with two changes; a third merged after it was made. The section says Releasing now, the card lists the release's own two, one quiet line counts the third, and v0.1.14's row says Releasing."
       >
         <StopState
           fixture={{
             tier: "production",
-            openSections: ["releases"],
             group: "Acme",
             services: ACME_LIVE,
             deployment: TEASHOP_RUNNING,
@@ -1821,6 +2048,8 @@ function HarnessStates() {
             releasing: "v0.1.14",
             release: { ...TEASHOP_RELEASING, inFlight: "v0.1.14" },
             platformServices: ACME_SERVICES,
+            access: { summary: ACME_PEOPLE, view: ACME_ACCESS },
+            next: MERGED_THREE,
             liveBy: "Dana K.",
           }}
         />
@@ -1828,12 +2057,11 @@ function HarnessStates() {
 
       <State
         label="A production whose reads have not answered"
-        note="Releases and What runs say Reading… and show their loading rows until their sources answer."
+        note="The platform's listing and HQ's releases are still being read: the Services slot holds two cards' shape and the Releases slot its rows', never a sentence that goes away."
       >
         <StopState
           fixture={{
             tier: "production",
-            openSections: ["releases", "services"],
             group: "Acme",
             services: ACME_LIVE,
             deployment: TEASHOP_RUNNING,
@@ -1841,13 +2069,14 @@ function HarnessStates() {
             declared: false,
             servicesRead: false,
             releasesRead: "reading",
+            access: { summary: ACME_PEOPLE, view: ACME_ACCESS },
           }}
         />
       </State>
 
       <State
         label="A production HQ declares nothing for"
-        note="Releases says No recorded releases. What runs counts the platform's services and opens their rows."
+        note="The reads answered, HQ declares no service and recorded no release: the platform's own services stand in the same cards, without a commit line, and Releases says what is true."
       >
         <StopState
           fixture={{
@@ -1858,17 +2087,35 @@ function HarnessStates() {
             routes: ACME_ROUTES,
             declared: false,
             platformServices: ACME_SERVICES,
+            access: { summary: ACME_PEOPLE, view: ACME_ACCESS },
+          }}
+        />
+      </State>
+
+      <State
+        label="A production, behind"
+        note="Three changes merged that it does not run: one verb, Release v0.1.14."
+      >
+        <StopState
+          fixture={{
+            tier: "production",
+            group: "Tea Shop",
+            services: TEASHOP_LIVE,
+            routes: TEASHOP_ROUTES,
+            release: TEASHOP_BEHIND,
+            waiting: TEASHOP_WAITING,
+            releases: TEASHOP_RELEASES,
+            carried: carriedOf(TEASHOP_RELEASES),
           }}
         />
       </State>
 
       <State
         label="A production, live"
-        note="Tea Shop leads with Addresses, ending with IP addresses. Releases shows the live tag and opens the release list."
+        note="Tea Shop: medusa runs v0.1.9's commit, nextstore v0.1.13 — the stop is v0.1.13, the release both run. Two releases wait behind the quiet verb."
       >
         <StopState
           fixture={{
-            addresses: teashopAddresses,
             tier: "production",
             group: "Tea Shop",
             services: TEASHOP_LIVE,
@@ -1883,12 +2130,11 @@ function HarnessStates() {
 
       <State
         label="A production whose releases name their changes"
-        note="Tea Shop as HQ records it: each release names its one change or counts the group. v0.1.9 moved both repositories. The oldest rows were made before HQ recorded changes."
+        note="Tea Shop as HQ records it: each release names its one change or counts the group. v0.1.9 moved both repositories. The oldest were made before that was recorded, and three wait behind the quiet verb."
       >
         <StopState
           fixture={{
             tier: "production",
-            openSections: ["releases"],
             group: "Tea Shop",
             services: TEASHOP_LIVE,
             routes: TEASHOP_ROUTES,
@@ -1899,6 +2145,8 @@ function HarnessStates() {
             liveBy: "Dana K.",
             release: TEASHOP_BEHIND,
             waiting: TEASHOP_WAITING,
+            vault: true,
+            vaultView: VAULT_TWO_APPS_FIXTURE,
           }}
         />
       </State>
@@ -1910,7 +2158,6 @@ function HarnessStates() {
         <StopState
           fixture={{
             tier: "production",
-            openSections: ["releases"],
             group: "Tea Shop",
             services: TEASHOP_LIVE,
             routes: TEASHOP_ROUTES,
@@ -1929,7 +2176,6 @@ function HarnessStates() {
         <StopState
           fixture={{
             tier: "production",
-            openSections: ["releases"],
             group: "Tea Shop",
             services: TEASHOP_LIVE,
             routes: TEASHOP_ROUTES,
@@ -1946,9 +2192,9 @@ function HarnessStates() {
 
       <State
         label="A Git production"
-        note="Delivery comes first. The Releases row opens the recorded releases and their push outcomes."
+        note="A production that is a branch of the project's repository: the same header and sections, its delivery first, then the releases Mate pushed."
       >
-        <PlaceDetail
+        <DetailShell
           summary={
             <PlaceLine
               density="header"
@@ -1964,9 +2210,10 @@ function HarnessStates() {
             />
           }
           title="Production"
+          trail={trail("Tea Shop", "Production")}
         >
           <GitStopDetail environment={GIT_PRODUCTION} releases={GIT_RELEASES} repos={GIT_REPOS} />
-        </PlaceDetail>
+        </DetailShell>
       </State>
 
       <State
@@ -1984,7 +2231,7 @@ function HarnessStates() {
 
       <State
         label="A stage at the head of main"
-        note="It runs main's newest commit and the header says main."
+        note="It runs main's newest commit. The header says main. Two open changes wait to be merged to it, one ready."
       >
         <StopState
           fixture={{
@@ -1996,6 +2243,8 @@ function HarnessStates() {
             ],
             deployment: STAGE_RUNNING,
             routes: ROUTES,
+            next: STAGE_OPEN,
+            vault: true,
             line: {
               projectId: "Shop-stage",
               kind: "stage",
@@ -2030,6 +2279,36 @@ function HarnessStates() {
           }}
         />
       </State>
+
+      {(
+        [
+          [
+            "A place whose vault holds nothing yet",
+            "ready and empty: one quiet line, and Open.",
+            EMPTY_VAULT,
+          ],
+          [
+            "A place whose vault is still being read",
+            "Two rows of the settled shape, never a sentence that goes away.",
+            NOT_READ_VAULT,
+          ],
+        ] as const
+      ).map(([label, note, vaultView]) => (
+        <State key={label} label={label} note={`The Vault card, ${note}`}>
+          <StopState
+            fixture={{
+              tier: "stage",
+              group: "Relay",
+              services: [service("bot", "b21d904c", undefined)],
+              deployment: STAGE_RUNNING,
+              routes: RELAY_ROUTES.slice(3),
+              access: { summary: ACME_PEOPLE, view: ACME_ACCESS },
+              vault: true,
+              vaultView,
+            }}
+          />
+        </State>
+      ))}
 
       <State
         label="A stage with a service nobody can reach"

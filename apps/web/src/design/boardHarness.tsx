@@ -1,6 +1,6 @@
 /**
- * The Board in a conversation: the board ask card from the proposal to the task it becomes
- * (its row following the task: queued, in progress by the pool or
+ * The Board in a conversation: Send's split with **Put on board**, the board ask card from the
+ * proposal to the task it becomes (its row following the task: queued, in progress by the pool or
  * a person's Mate, asking its putter with the answer field, Draft, merged, stopped), a
  * taken task's own chat — its header with Done and Release, and its card saying where it came from
  * (a conversation, or the Board itself) — and, in the Mate's conversation, a Take whose
@@ -13,7 +13,6 @@
  * this module.
  */
 import type { ConversationSource, MateTaskSource } from "@t3tools/contracts";
-import { taskAnswerInputs } from "@t3tools/client-runtime/data/fixtures";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { StrictMode, type ReactNode } from "react";
 import {
@@ -25,7 +24,12 @@ import {
 import { createRoot } from "react-dom/client";
 
 import type { AskState } from "~/components/ask/ask.logic";
-import { TaskChapterView, TaskHeadingEnd } from "~/components/zerops/MateTaskCard";
+import { ComposerPrimaryActions } from "~/components/chat/ComposerPrimaryActions";
+import { ComposerPutOnBoardButton } from "~/components/chat/ComposerPutOnBoardButton";
+import { NoticeLine } from "~/components/chat/ConversationRows";
+import { BarFrame } from "./taskColumnHarness";
+import { strandedTakeNotice } from "~/components/chat/conversationNotices";
+import { MateTaskBarView, TaskChapterView, TaskHeadingEnd } from "~/components/zerops/MateTaskCard";
 import { BoardAskCardView } from "~/components/zerops/board/BoardAskCard";
 import { TaskLeadMark } from "~/components/zerops/board/TaskLine";
 import {
@@ -35,23 +39,17 @@ import {
 } from "~/components/zerops/board/taskLife.logic";
 import { Button } from "~/components/ui/button";
 import { BoardPlanCardView } from "~/components/zerops/board/BoardPlanCard";
-import { useBoardWaits } from "~/zerops/useTaskSourceSettings";
+import type { BoardAnswerState } from "~/components/zerops/board/BoardTaskRow";
 import {
   boardAskState,
   boardPlanState,
   planNeedsWords,
 } from "~/components/zerops/board/boardAsk.logic";
-import {
-  boardOf,
-  type BoardContext,
-  type BoardRow,
-} from "~/components/zerops/projectAutomation/taskBoard.logic";
+import { boardOf, type BoardRow } from "~/components/zerops/projectAutomation/taskBoard.logic";
 import type { TaskSession } from "~/zerops/taskSession.logic";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 import "../index.css";
 import { minutesAgo as ago, NOW } from "./time.fixtures";
-import { legacyStateElement } from "./mount";
-import { projectApp, projectEvidence, projectFixtureOrg } from "./project-page.fixtures";
 
 const params = new URLSearchParams(location.search);
 const STATE = params.get("state");
@@ -101,35 +99,25 @@ const task = (patch: Partial<HqAppTask>): HqAppTask => ({
 });
 
 /** The task's row as the card reads it from the Board, in Mara's words. */
-function rowOf(
-  record: HqAppTask,
-  waits: BoardContext["waits"],
-  released?: "unreleased" | "live",
-  working?: boolean,
-): BoardRow {
-  const task: HqAppTask =
-    released === undefined
-      ? record
-      : {
-          ...record,
-          work: {
-            key: `t:${record.id}`,
-            state: released === "live" ? "live" : "merged",
-            stands: {
-              stage: true,
-              release: released === "live" ? null : "pending",
-              reason: null,
-              liveIn: null,
-            },
-          },
-        };
-  const lanes = boardOf([task], NOW, {
-    appId: "plant-shop",
-    ...(waits === undefined ? {} : { waits }),
+function rowOf(record: HqAppTask, waiting = false, released?: "unreleased" | "live"): BoardRow {
+  const lanes = boardOf([record], NOW, {
+    ...(released === undefined
+      ? {}
+      : { released: () => (released === "live" ? ("live" as const) : ("waiting" as const)) }),
+    openChanges: [
+      { repo: "shop", number: 47, work: { key: "c:shop:47", state: "making", stands: null } },
+      {
+        repo: "shop",
+        number: 46,
+        work: { key: "c:shop:46", state: "checked", stands: null },
+      },
+    ],
+    live: waiting
+      ? new Map([[record.id, { id: record.id, title: TITLE, url: null, waiting: true as const }]])
+      : new Map(),
     viewerId: ME,
     personName: (userId) => PEOPLE[userId],
     mateName: (projectId) => FACES[projectId]?.name,
-    ...(working === undefined ? {} : { working: () => working }),
   }).lanes;
   const row = Object.values(lanes).flat()[0];
   if (row === undefined) throw new Error("no row");
@@ -260,17 +248,16 @@ interface CardState {
   readonly proposal?: TaskProposal;
   readonly editable?: boolean;
   readonly record?: HqAppTask;
-  readonly question?: "open" | "sent" | "refused";
+  readonly waiting?: boolean;
   /** Where its change stands in production, for a merged task. */
   readonly released?: "unreleased" | "live";
   /** How the reader's menu draws the Mate that has it; absent: the menu does not list it. */
   readonly face?: "working" | "needs" | "idle";
+  readonly answer?: BoardAnswerState;
   /** The Board offers Take into this conversation's Mate: the card's one press. */
   readonly takeable?: boolean;
   /** Taken into this conversation's Mate: the card heads the task here, its presses the head's. */
   readonly head?: TaskSession;
-  /** Its own task title in place of the harness's one: a title that wraps. */
-  readonly taskTitle?: string;
 }
 
 const CARDS: ReadonlyArray<CardState> = [
@@ -323,24 +310,27 @@ const CARDS: ReadonlyArray<CardState> = [
     title: "Wren asks you: the answer field",
     state: PUT,
     record: ASKING,
-    question: "open",
+    waiting: true,
     face: "needs",
+    answer: { kind: "idle" },
   },
   {
     id: "answered",
     title: "Answer sent",
     state: PUT,
     record: ASKING,
-    question: "sent",
+    waiting: true,
     face: "needs",
+    answer: { kind: "sent" },
   },
   {
     id: "answer-refused",
     title: "Answer refused",
     state: PUT,
     record: ASKING,
-    question: "refused",
+    waiting: true,
     face: "needs",
+    answer: { kind: "refused", words: "That task moved meanwhile. Look at the Board again." },
   },
   {
     id: "taken",
@@ -370,24 +360,6 @@ const CARDS: ReadonlyArray<CardState> = [
     record: TAKEN_HERE,
     face: "idle",
     head: { ...HERE_SESSION, answered: true },
-  },
-  {
-    id: "wrap-press",
-    title: "A title that wraps, with a press: its ··· beside the press at the card's end",
-    state: PUT,
-    record: TAKEN_HERE,
-    face: "idle",
-    head: { ...HERE_SESSION, answered: true },
-    taskTitle:
-      "Give the landing pages an error popover template so a failed GitHub sign-up shows its error",
-  },
-  {
-    id: "wrap-quiet",
-    title: "A title that wraps, no press: its ··· alone at the card's end",
-    state: PUT,
-    record: MERGED,
-    taskTitle:
-      "Give the landing pages an error popover template so a failed GitHub sign-up shows its error",
   },
   {
     id: "crew",
@@ -457,20 +429,21 @@ const CARDS: ReadonlyArray<CardState> = [
 
 function Card({ card }: { readonly card: CardState }) {
   const record = card.record;
-  const waits = useBoardWaits();
   const row =
     record === undefined || card.proposal !== undefined
       ? null
-      : rowOf(record, waits, card.released, card.face === "working");
+      : rowOf(record, card.waiting === true, card.released);
   const face = row?.holder == null ? undefined : FACES[row.holder.projectId];
   const listed = card.face !== undefined;
   const life = taskLife({
     proposal: card.proposal ?? null,
     row,
     holder: face?.name ?? null,
+    mood: listed ? (card.face ?? null) : null,
   });
   const view = (head: { readonly press: ReactNode; readonly menu: ReactNode } | null) => (
     <BoardAskCardView
+      appName="Plant Shop"
       brief={BRIEF}
       editable={card.editable === true}
       life={life}
@@ -510,18 +483,27 @@ function Card({ card }: { readonly card: CardState }) {
           : { kind: "origin", origin: row.origin }
       }
       question={
-        row === null || row.question === null || row.act === undefined
+        row === null || row.question === null
           ? null
           : {
               asker: face?.name ?? "Its Mate",
               question: row.question,
-              act: row.act,
+              answer:
+                card.answer === undefined
+                  ? undefined
+                  : {
+                      appId: "acme-store",
+                      appName: "Store",
+                      taskId: row.id,
+                      title: TITLE,
+                      at: ago(20),
+                    },
             }
       }
       ready
       requestId={`board-${card.id}`}
       state={card.state}
-      title={card.taskTitle ?? TITLE}
+      title={TITLE}
     />
   );
   if (card.head === undefined) return view(null);
@@ -532,37 +514,8 @@ function Card({ card }: { readonly card: CardState }) {
       parts={view}
       quiet
       session={card.head}
-      task={card.taskTitle === undefined ? SOURCE : { ...SOURCE, title: card.taskTitle }}
+      task={SOURCE}
     />
-  );
-}
-
-function cardView(card: CardState) {
-  const view = <Card card={card} />;
-  if (card.question === undefined || card.record === undefined) return view;
-  const appId = "plant-shop";
-  const taskId = card.record.id;
-  const askedAt = ago(6);
-  const commits =
-    card.question === "open"
-      ? []
-      : taskAnswerInputs(
-          { orgId: projectFixtureOrg, appId },
-          taskId,
-          askedAt,
-          card.question === "sent"
-            ? { kind: "sent" }
-            : { kind: "refused", words: "That task moved meanwhile. Look at the Board again." },
-        );
-  return legacyStateElement(
-    view,
-    projectEvidence({
-      apps: [
-        projectApp(appId, "Plant Shop", { asksYou: [{ appId, taskId, title: TITLE, askedAt }] }),
-      ],
-      commits,
-      viewerId: ME,
-    }),
   );
 }
 
@@ -793,15 +746,51 @@ const TAKEN_IN_REVIEW: TaskSession = {
 /** A task Rhea put on the Board itself (New task): no conversation behind it. */
 const TAKEN_FROM_BOARD: MateTaskSource = { kind: "board", putBy: "u-rhea", title: TITLE };
 
+function Composer({ board, empty = false }: { readonly board: boolean; readonly empty?: boolean }) {
+  return (
+    <div className="flex items-center justify-end gap-2 rounded-card border border-border bg-card px-3 py-2">
+      <span className="me-auto text-body text-muted-foreground">
+        {empty ? "Ask Moss anything" : "Offer gift wrapping at checkout"}
+      </span>
+      {board ? <ComposerPutOnBoardButton disabled={empty} onPress={nothing} /> : null}
+      <ComposerPrimaryActions
+        away={null}
+        compact={false}
+        hasSendableContent={!empty}
+        isConnecting={false}
+        isPreparingWorktree={false}
+        isRunning={false}
+        isSendBusy={false}
+        onInterrupt={nothing}
+        onPreviousPendingQuestion={nothing}
+        pendingAction={null}
+        sendDisabledReason={null}
+        unavailableAgentName={null}
+      />
+    </div>
+  );
+}
+
 const STATES: ReadonlyArray<{
   readonly id: string;
   readonly title: string;
   readonly view: ReactNode;
 }> = [
+  { id: "composer", title: "Send, with Put on board beside it", view: <Composer board /> },
+  {
+    id: "composer-empty",
+    title: "An empty draft: Put on board held back, its tooltip still there",
+    view: <Composer board empty />,
+  },
+  {
+    id: "composer-plain",
+    title: "Send where the Mate cannot put on a Board",
+    view: <Composer board={false} />,
+  },
   ...CARDS.map((card) => ({
     id: `card-${card.id}`,
     title: `Card: ${card.title}`,
-    view: cardView(card),
+    view: <Card card={card} />,
   })),
   ...PLAN_STATES,
   {
@@ -817,6 +806,9 @@ const STATES: ReadonlyArray<{
           task={TAKEN_SOURCE}
           text={`${TITLE}\n\n${BRIEF}`}
         />
+        <BarFrame>
+          <MateTaskBarView acts={TAKEN_ACTS} session={TAKEN_SESSION} task={TAKEN_SOURCE} />
+        </BarFrame>
       </div>
     ),
   },
@@ -836,6 +828,34 @@ const STATES: ReadonlyArray<{
     ),
   },
   {
+    id: "stranded",
+    title: "Where a Take lands, its conversation not opened: Open its conversation",
+    view: (
+      <NoticeLine
+        notice={strandedTakeNotice({
+          taskId: "t-stranded",
+          title: TITLE,
+          opening: false,
+          open: nothing,
+        })}
+      />
+    ),
+  },
+  {
+    id: "stranded-opening",
+    title: "Where a Take lands, its conversation opening",
+    view: (
+      <NoticeLine
+        notice={strandedTakeNotice({
+          taskId: "t-stranded",
+          title: TITLE,
+          opening: true,
+          open: nothing,
+        })}
+      />
+    ),
+  },
+  {
     id: "taken-review",
     title: "A taken task's chat, with a Draft",
     view: (
@@ -848,6 +868,9 @@ const STATES: ReadonlyArray<{
           task={{ ...SOURCE }}
           text={`${TITLE}\n\n${BRIEF}`}
         />
+        <BarFrame>
+          <MateTaskBarView acts={TAKEN_ACTS} session={TAKEN_IN_REVIEW} task={SOURCE} />
+        </BarFrame>
       </div>
     ),
   },

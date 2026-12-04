@@ -1,12 +1,11 @@
 import type { MateTaskSource } from "@t3tools/contracts";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
-import type { HqAppTask } from "@t3tools/shared/hqIntake";
-import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
+import type { HqAppTask, HqTaskProgressState } from "@t3tools/shared/hqIntake";
 import { expect, it } from "vite-plus/test";
 
-import { chapterTaskKey } from "../../zerops/automatedMate.logic.ts";
-import { taskSession } from "../../zerops/taskSession.logic.ts";
-import { taskHeading } from "./projectAutomation/taskBoard.logic.ts";
+import { chapterTaskKey } from "~/zerops/automatedMate.logic";
+import { taskSession } from "~/zerops/taskSession.logic";
+import { laneOf, laneState } from "./projectAutomation/taskBoard.logic";
 import { taskAskHeads, taskChapterPress } from "./taskChapter.logic.ts";
 
 const CHANGE = { repo: "app", number: 3 };
@@ -72,19 +71,17 @@ it("MN342: A task proposed in a conversation and taken into that conversation's 
   expect(Object.fromEntries(heads)).toEqual({ t1: "ask-taken-here" });
 });
 
-// Tova took two tasks from the Board into her Mate Wren's one conversation: Wren works on the
-// first; the second waits behind that turn. HQ names the second its Mate's newest task.
 const FIRST: MateTaskSource = { kind: "board", putBy: "u-tova", title: "Show the shop's hours" };
 const SECOND: MateTaskSource = { kind: "board", putBy: "u-tova", title: "Escape links in replies" };
-const takenRecord = (id: string, startedAt: string | null): HqAppTask => ({
-  id,
-  title: id,
+const TAKEN: HqAppTask = {
+  id: "task-first",
+  title: FIRST.title,
   label: "the Board",
   url: null,
   mate: null,
   requestedBy: null,
   createdAt: "2026-12-03T09:00:00Z",
-  startedAt,
+  startedAt: "2026-12-03T10:00:00Z",
   endedAt: null,
   spentUsd: null,
   workedMs: null,
@@ -93,31 +90,31 @@ const takenRecord = (id: string, startedAt: string | null): HqAppTask => ({
   pullRequest: null,
   link: null,
   state: "taken",
-});
-const newest = (id: string): HqNavigationMateTask => ({ id, title: id, url: null });
+};
 
-// witness: apps/web/src/zerops/taskSession.logic.ts |       workingOnIt: input.working, →       workingOnIt: input.working && input.current?.id === taskId,
+// witness: apps/web/src/zerops/taskSession.logic.ts | workingOnIt: input.working, → workingOnIt: input.working && input.current?.id === taskId,
 it("MN382: A task a person took says it is being worked on in its chapter's heading while the conversation's run in its chapter is active, whichever task HQ names its Mate's newest, and says Answered with Mark done only once that run ended and no change is linked to it; breaks: a chapter its Mate is working in reads Answered because a task taken after it is the newest, or an answered task reads as worked on forever because HQ names it the newest", () => {
   const heading = (working: boolean, current: string) => {
     const session = taskSession({
       source: FIRST,
-      taskId: "task-first",
-      current: newest(current),
+      taskId: TAKEN.id,
+      current: { id: current, title: current, url: null },
       working,
-      record: takenRecord("task-first", "2026-12-03T10:00:00Z"),
-
+      record: TAKEN,
+      released: undefined,
       canStop: false,
     });
-    if (session.status === null) return null;
+    const { status, briefQueued } = session;
+    if (status === null) return null;
     return session.answered === true
       ? { answered: true, press: taskChapterPress(session, false, true) }
-      : { answered: false, tone: taskHeading(session.status, false).tone };
+      : { answered: false, tone: laneState(laneOf(status), status, briefQueued === true).tone };
   };
   expect({
     workingSecondNewest: heading(true, "task-second"),
-    workingItNewest: heading(true, "task-first"),
+    workingItNewest: heading(true, TAKEN.id),
     endedSecondNewest: heading(false, "task-second"),
-    endedItNewest: heading(false, "task-first"),
+    endedItNewest: heading(false, TAKEN.id),
   }).toEqual({
     workingSecondNewest: { answered: false, tone: "working" },
     workingItNewest: { answered: false, tone: "working" },
@@ -126,38 +123,46 @@ it("MN382: A task a person took says it is being worked on in its chapter's head
   });
 });
 
-// witness: apps/web/src/zerops/taskSession.logic.ts | crew: record?.progress?.state, → crew: undefined,
-it("MN429: A task a person took whose run in its chapter ended says Answered with Mark done only while its crew is not at it, as the Board files it: a crew working, waiting on someone or paused keeps the chapter from Answered, and a crew finished or stopped does not; breaks: the chapter asks for Mark done while the Board says the task's crew is still at it", () => {
-  const answered = (state: "working" | "waiting" | "paused" | "finished" | "stopped") =>
-    taskSession({
-      source: FIRST,
-      taskId: "task-first",
-      current: newest("task-first"),
-      working: false,
-      record: {
-        ...takenRecord("task-first", "2026-12-03T10:00:00Z"),
-        progress: { state, done: 3, total: 7, at: "2026-12-03T10:30:00Z" },
-      },
-      canStop: false,
-    }).answered === true;
-  expect({
-    working: answered("working"),
-    waiting: answered("waiting"),
-    paused: answered("paused"),
-    finished: answered("finished"),
-    stopped: answered("stopped"),
-  }).toEqual({ working: false, waiting: false, paused: false, finished: true, stopped: true });
-});
-
 // witness: apps/web/src/zerops/automatedMate.logic.ts | (message) => message.role === "user" && message.task !== undefined && message.queued !== true, → (message) => message.role === "user" && message.task !== undefined,
 it("MN383: The task a conversation's run works on is the one whose brief opened the latest turn that started, never a task whose brief still waits behind that turn, and none where no task came; breaks: while a second task waits up next, the first task's chapter reads Answered though its Mate still works on it", () => {
   expect({
     second: chapterTaskKey([
-      { role: "user", task: FIRST, taskId: "task-first" },
+      { role: "user", task: FIRST, taskId: TAKEN.id },
       { role: "assistant" },
       { role: "user", task: SECOND, taskId: "task-second", queued: true },
     ]),
     olderServer: chapterTaskKey([{ role: "user", task: FIRST }]),
     none: chapterTaskKey([{ role: "user" }, { role: "assistant" }]),
-  }).toEqual({ second: "task-first", olderServer: FIRST.title, none: null });
+  }).toEqual({ second: TAKEN.id, olderServer: FIRST.title, none: null });
+});
+
+// witness: apps/web/src/zerops/taskSession.logic.ts | crew: record?.progress?.state, → crew: undefined,
+it("MN429: A task a person took whose run in its chapter ended says Answered with Mark done only while its crew is not at it, as the Board files it: a crew working, waiting on someone or paused keeps the chapter from Answered, and a crew finished or stopped does not; breaks: the chapter asks for Mark done while the Board says the task's crew is still at it", () => {
+  const press = (state: HqTaskProgressState) =>
+    taskChapterPress(
+      taskSession({
+        source: FIRST,
+        taskId: TAKEN.id,
+        current: { id: TAKEN.id, title: FIRST.title, url: null },
+        working: false,
+        record: { ...TAKEN, progress: { state, done: 3, total: 7, at: "2026-12-03T10:30:00Z" } },
+        released: undefined,
+        canStop: false,
+      }),
+      false,
+      true,
+    );
+  expect({
+    working: press("working"),
+    waiting: press("waiting"),
+    paused: press("paused"),
+    finished: press("finished"),
+    stopped: press("stopped"),
+  }).toEqual({
+    working: null,
+    waiting: null,
+    paused: null,
+    finished: { kind: "done" },
+    stopped: { kind: "done" },
+  });
 });

@@ -5,6 +5,7 @@
 import { HqEnvironmentId, ZeropsUserId } from "@t3tools/contracts";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
 import { acceptingPreviewBuild } from "@t3tools/client-runtime/zerops/__fixtures__/acceptingPreviewBuild";
+import { draftModeLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
 import {
   acceptingAlreadyBuiltLiteral,
   baseStandingLiterals,
@@ -31,6 +32,7 @@ import {
   type AppAddress,
   type ChangeReadout,
   type FlowPullRequest,
+  draftAddressLine,
   type FlowReleaseRow,
   type ReleaseFailureReads,
   type ReviewPress,
@@ -54,8 +56,8 @@ import {
   ChangeReviewView as ProjectedChangeReviewView,
   type ChangeReviewViewProps,
 } from "~/components/zerops/review/ZeropsChangeReview";
-import { Button } from "~/components/ui/button";
-import { PictureFrame } from "~/components/ui/picture-frame";
+import { Button, InlineButton } from "~/components/ui/button";
+import { DraftPaneView } from "~/components/zerops/DraftPanel";
 import { RunVersionDialog } from "~/components/zerops/RunVersionDialog";
 import { CrewTaskReviewView } from "~/components/zerops/review/ZeropsCrewTaskReview";
 import {
@@ -86,7 +88,6 @@ import {
   HARNESS_HQ,
   HARNESS_PICTURES,
   HARNESS_PICTURE_REGISTRY,
-  REVIEW_PANEL_PICTURE,
   harnessDescription,
 } from "./reviewHarnessPictures";
 import { runVersionFixtures } from "./run-version.fixtures";
@@ -106,6 +107,40 @@ function ChangeReviewView(props: ChangeReviewViewProps) {
 }
 
 const noop = () => {};
+
+/** The review and the pane in every Draft state, together at the reference viewport. */
+export function DraftLookStage() {
+  const frame = new URL("/draft-frame-fixture.html", window.location.href).href;
+  const panes = [
+    { line: "Reading this draft…" },
+    { line: "This draft has no reported site." },
+    { frame },
+    { line: "This draft has been accepted.", acceptedVersion: 1 },
+    { line: "This draft has ended." },
+  ];
+  return (
+    <div className="grid min-h-dvh gap-3 bg-muted p-3 sm:grid-cols-2 lg:grid-cols-5 lg:grid-rows-3">
+      <div className="min-w-0 sm:col-span-2 lg:row-span-3">
+        <ChangeKitState state={DRAFT_WITH_PREVIEW} />
+      </div>
+      {panes.map((face) => (
+        <div className="min-h-36 overflow-hidden border" key={face.line ?? face.frame}>
+          <DraftPaneView
+            addressLine={draftAddressLine({ title: "Colours", number: KIT_LINK.number }, false)}
+            face={{
+              frame: face.frame,
+              line: face.line,
+              reload: face.frame !== undefined,
+              ...(face.acceptedVersion === undefined
+                ? {}
+                : { acceptedVersion: face.acceptedVersion }),
+            }}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
 
 const DIFF = [
   "diff --git a/src/server/routes/status.ts b/src/server/routes/status.ts",
@@ -281,7 +316,7 @@ function detail(
 const READ = detail();
 
 type ChangeKitStateEntry = {
-  readonly id: `B-${string}`;
+  readonly id: `B-${string}` | "G-hint";
   readonly label: string;
   readonly answer: Required<Pick<HqChange, "standing" | "may" | "asks">> &
     Pick<HqChange, "base" | "holds" | "mergeCandidates" | "next"> &
@@ -323,6 +358,7 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
     label: "Draft built while working",
     answer: B.readyBuiltWhileWorking,
   },
+  { id: "G-hint", label: "Draft modes hint", answer: B.readyAcceptFirst },
   {
     id: "B-ready-limited",
     label: "Draft ready, limited merge",
@@ -491,7 +527,7 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-versions-owner", label: "Versions, Mate's owner", answer: B.mergeableAuthor },
   { id: "B-version-running", label: "Running version", answer: B.mergeableAuthor },
   { id: "B-version-running-reader", label: "Running version, reader", answer: B.mergeableReader },
-  { id: "B-conversation", label: "Comments", answer: B.mergeableReader },
+  { id: "B-conversation", label: "Conversation", answer: B.mergeableReader },
 ];
 
 const KIT_TIMES = [
@@ -897,12 +933,18 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
                   : undefined
           }
           mateName="Wren"
+          modeHintLink={
+            id === "G-hint" && draftModeLiterals.all.draftMode.hint ? (
+              <InlineButton onClick={noop}>Choose how</InlineButton>
+            ) : undefined
+          }
           chatWorking={state.chatWorking}
           mayMerge={
             id === "B-first" ||
             id === "B-ready" ||
             id === "B-ready-working" ||
-            id === "B-ready-nothing"
+            id === "B-ready-nothing" ||
+            id === "G-hint"
           }
           nameOf={(userId) => KIT_NAMES.get(userId)}
           relatedChange={(number) => (layout.number === number ? layout : undefined)}
@@ -914,7 +956,9 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           onOpenPreview={noop}
           onReadAgain={noop}
           onSelect={noop}
-          openFold={versionsOpen ? "versions" : id === "B-conversation" ? "comments" : undefined}
+          openFold={
+            versionsOpen ? "versions" : id === "B-conversation" ? "conversation" : undefined
+          }
           operation={{ blocked: false, moved: id === "B-moved", reason: undefined }}
           previewVersions={preview.map(({ version }) => version)}
           previews={previews}
@@ -1000,7 +1044,10 @@ const LONG_TALK: ReadonlyArray<HqChangeComment> = Array.from({ length: 7 }, (_, 
 );
 
 function comments(state: ChangeDiscussion["state"]): ChangeDiscussion {
-  return { state, retry: noop };
+  return {
+    state,
+    retry: noop,
+  };
 }
 
 /** The organization's members by their Zerops user id. */
@@ -1010,11 +1057,6 @@ const MEMBERS = new Map([
 ]);
 
 const TALKING = comments({ kind: "read", comments: TALK });
-const FOLDED_COMMENTS = {
-  commentCount: TALK.length,
-  commentsOpen: false,
-  conversation: TALKING,
-} as const;
 const NOVA = { name: "Nova", tint: "slate" } as const;
 const IDLE: ReviewPress = { kind: "idle" };
 const OFFERED = { kind: "offered" } as const;
@@ -1131,13 +1173,10 @@ function Change({
   conversation = TALKING,
   commentCount = CHANGE.comments,
   frame,
-  picture,
   boardTask,
   onClose = noop,
   back,
   titleId,
-  commentsOpen = true,
-  onAskForChanges,
 }: {
   readonly over?: Partial<FlowPullRequest>;
   readonly described?: boolean;
@@ -1146,13 +1185,10 @@ function Change({
   readonly conversation?: ChangeDiscussion;
   readonly commentCount?: number;
   readonly frame?: ChangeReviewViewProps["frame"];
-  readonly picture?: ChangeReviewViewProps["picture"];
   readonly boardTask?: HqChange["task"];
   readonly onClose?: () => void;
   readonly back?: ChangeReviewViewProps["back"];
   readonly titleId?: string | undefined;
-  readonly commentsOpen?: boolean;
-  readonly onAskForChanges?: ChangeReviewViewProps["onAskForChanges"];
 }) {
   const item = pull(described ? { description: WORDS, ...over } : over);
   const current = readout.kind === "read" ? readout.value : undefined;
@@ -1207,45 +1243,21 @@ function Change({
       mateName={NOVA.name}
       nameOf={(id) => MEMBERS.get(id)}
       now={NOW}
-      onAskForChanges={onAskForChanges}
       onClose={onClose}
       onReadAgain={readout.kind === "failed" ? noop : undefined}
       onOpenPage={frame === "page" ? undefined : noop}
       onOpenRun={item.description === undefined ? undefined : noop}
       openFiles={open}
-      openFold={commentsOpen ? "comments" : undefined}
-      picture={picture}
+      openFold="conversation"
       pictures={HARNESS_PICTURES}
       reading={readout.kind === "reading"}
       taskHref={
-        boardTask === undefined ? undefined : `/group/${CHANGE.appId}/board?work=t:${boardTask.id}`
+        boardTask === undefined ? undefined : `/group/${CHANGE.appId}/board?task=${boardTask.id}`
       }
       titleId={titleId}
       trail={frame === "page" ? HARNESS_TRAIL : undefined}
       viewerId="u-ada"
     />
-  );
-}
-
-export function ReviewPanelExample() {
-  return (
-    <div className="flex min-h-dvh justify-end bg-background">
-      <aside className="w-full max-w-[435px] border-s border-rule bg-card p-4 text-foreground">
-        <Change
-          conversation={comments({ kind: "read", comments: [] })}
-          frame="panel"
-          picture={
-            <PictureFrame className="my-2">
-              <img
-                alt="Status page preview"
-                className="block h-auto w-full"
-                src={REVIEW_PANEL_PICTURE}
-              />
-            </PictureFrame>
-          }
-        />
-      </aside>
-    </div>
   );
 }
 
@@ -2685,7 +2697,7 @@ export const REVIEW_STATES: ReadonlyArray<{
   },
   {
     id: "long-conversation",
-    label: "A long discussion, its newest three comments shown",
+    label: "A long conversation, its newest three shown",
     node: <Change conversation={comments({ kind: "read", comments: LONG_TALK })} />,
   },
   {
@@ -2718,8 +2730,8 @@ export const REVIEW_STATES: ReadonlyArray<{
   },
   {
     id: "comment-read-only",
-    label: "Comments, folded",
-    node: <Change {...FOLDED_COMMENTS} />,
+    label: "Conversation, read only",
+    node: <Change />,
   },
   ...RELEASE_SHEETS.map((sheet) => ({
     id: sheet.id,
@@ -2816,32 +2828,19 @@ export function ReviewDialogTry({
 }) {
   const [from, setFrom] = useState<HTMLElement | null>(null);
   const [open, setOpen] = useState(openAtStart);
-  const close = () => setOpen(false);
   const longConversation = state === "long-conversation";
-  const example = longConversation ? undefined : REVIEW_STATES.find((entry) => entry.id === state);
-  const stood =
-    state === "P-comments" ? (
-      <Change
-        {...FOLDED_COMMENTS}
-        onAskForChanges={noop}
-        onClose={close}
-        titleId="review-try-title"
-      />
-    ) : (
-      example?.node
-    );
-  const simulateRead = stood === undefined;
+  const stood = REVIEW_STATES.find((entry) => entry.id === state)?.node;
   const discussion = longConversation ? LONG_TALK : TALK;
   const [read, setRead] = useState(false);
   useEffect(() => {
-    if (!open || !simulateRead) return;
+    if (!open) return;
     const timer = setTimeout(() => {
       setRead(true);
     }, TRY_READ_MS);
     return () => {
       clearTimeout(timer);
     };
-  }, [open, simulateRead]);
+  }, [open]);
   return (
     <div className="flex gap-3 px-2">
       <Button
@@ -2862,13 +2861,15 @@ export function ReviewDialogTry({
         onOpenChange={setOpen}
         open={open}
       >
-        {stood ?? (
+        {!longConversation && stood !== undefined ? (
+          stood
+        ) : (
           <Change
             commentCount={discussion.length}
             conversation={comments(
               read ? { kind: "read", comments: discussion } : { kind: "reading" },
             )}
-            onClose={close}
+            onClose={() => setOpen(false)}
             over={{
               description: longConversation ? WORDS : harnessDescription({ after: TRY_READ_MS }),
             }}

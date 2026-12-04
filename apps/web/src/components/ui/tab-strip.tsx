@@ -41,13 +41,10 @@ interface TabStripProps {
   readonly children: ReactNode;
   /** The strip doubles as the window's drag region (a desktop title bar). */
   readonly dragRegion?: boolean;
-  /** Fit page then panel size. "scroll" keeps the names when both sizes overflow. */
-  readonly fit?: boolean | "scroll";
 }
 
 /** Whether the strip folds the tabs other than the open one to their icons (`tabsCompact`). */
 const TabStripCompactContext = createContext(false);
-const TabStripSizeContext = createContext<"md" | "sm" | undefined>(undefined);
 
 /** Whether this tab shows only its icon: the strip folds, and it is not the open one. */
 const TabFoldedContext = createContext(false);
@@ -75,15 +72,12 @@ function revealTab(list: HTMLElement | null, activeId: string | null) {
  * another, add one) stands after the tabs, outside the scroll, so neither ever scrolls out of
  * reach. The open tab is kept in view when it changes and whenever the strip's room changes.
  */
-function TabStrip({ items, activeId, onSelect, action, children, dragRegion, fit }: TabStripProps) {
+function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: TabStripProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const actionRef = useRef<HTMLSpanElement | null>(null);
-  const normalRef = useRef<HTMLDivElement | null>(null);
-  const smallRef = useRef<HTMLDivElement | null>(null);
   const [hiddenIds, setHiddenIds] = useState<readonly string[]>([]);
   const [compact, setCompact] = useState(false);
-  const [size, setSize] = useState<"md" | "sm">("md");
   const revealActive = useEffectEvent(() => revealTab(listRef.current, activeId));
   /** Each tab's width as last measured with its name shown: a folded tab keeps its named width. */
   const namedWidths = useRef(new Map<string, number>());
@@ -101,45 +95,30 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion, fit
       "[data-slot='scroll-area-viewport']",
     );
     if (!viewport) return;
-    const availableWidth = () => {
-      const root = rootRef.current?.getBoundingClientRect().width ?? 0;
-      const action = actionRef.current;
-      return root - (action === null ? 0 : action.getBoundingClientRect().width + TAB_STRIP_GAP);
-    };
     const fold = () => {
-      const room = availableWidth();
-      const normal = normalRef.current;
-      const small = smallRef.current;
-      if (normal !== null && small !== null) {
-        const shrink = normal.getBoundingClientRect().width > room;
-        setSize(shrink ? "sm" : "md");
-        setCompact(fit !== "scroll" && shrink && small.getBoundingClientRect().width > room);
-        return;
-      }
       const tabs = Array.from(viewport.querySelectorAll<HTMLElement>("[data-tab-id]"));
       for (const tab of tabs) {
         if (tab.dataset.tabCompact !== "true") {
           namedWidths.current.set(tab.dataset.tabId ?? "", tab.getBoundingClientRect().width);
         }
       }
+      const root = rootRef.current?.getBoundingClientRect().width ?? 0;
+      const actionWidth = actionRef.current?.getBoundingClientRect().width ?? 0;
       setCompact(
         tabsCompact({
-          room,
+          room: root - (actionRef.current === null ? 0 : actionWidth + TAB_STRIP_GAP),
           widths: tabs.map((tab) => namedWidths.current.get(tab.dataset.tabId ?? "") ?? 0),
         }),
       );
     };
     const measure = () => {
-      const tabs = Array.from(viewport.querySelectorAll<HTMLElement>("[data-tab-id]"), (tab) => {
-        const box = tab.getBoundingClientRect();
-        return { id: tab.dataset.tabId ?? "", left: box.left, right: box.right };
-      });
-      const span = (tabs.at(-1)?.right ?? 0) - (tabs[0]?.left ?? 0);
-      // When the fitted tabs need no menu, the menu's own width cannot keep a tab clipped.
-      const next =
-        fit && span <= availableWidth()
-          ? []
-          : tabsOutOfView(viewport.getBoundingClientRect(), tabs);
+      const next = tabsOutOfView(
+        viewport.getBoundingClientRect(),
+        Array.from(viewport.querySelectorAll<HTMLElement>("[data-tab-id]"), (tab) => {
+          const box = tab.getBoundingClientRect();
+          return { id: tab.dataset.tabId ?? "", left: box.left, right: box.right };
+        }),
+      );
       setHiddenIds((current) =>
         current.length === next.length && current.every((id, index) => id === next[index])
           ? current
@@ -156,36 +135,17 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion, fit
     observer.observe(viewport);
     if (viewport.firstElementChild) observer.observe(viewport.firstElementChild);
     if (rootRef.current) observer.observe(rootRef.current);
-    if (normalRef.current) observer.observe(normalRef.current);
-    if (smallRef.current) observer.observe(smallRef.current);
     viewport.addEventListener("scroll", measure, { passive: true });
     return () => {
       observer.disconnect();
       viewport.removeEventListener("scroll", measure);
     };
-  }, [fit]);
+  }, []);
 
   const hidden = items.filter((item) => hiddenIds.includes(item.id));
   return (
-    <TabStripCompactContext value={compact}>
-      <div
-        className={cn("flex min-w-0 flex-1 items-center gap-1", fit && "relative")}
-        data-slot="tab-strip"
-        ref={rootRef}
-      >
-        {fit ? (
-          // The named widths remain measurable when counts or fonts change in a folded strip.
-          <div aria-hidden="true" className="invisible absolute size-0 overflow-hidden" inert>
-            <TabStripCompactContext value={false}>
-              <div className="flex w-max gap-1" ref={normalRef}>
-                <TabStripSizeContext value="md">{children}</TabStripSizeContext>
-              </div>
-              <div className="flex w-max gap-1" ref={smallRef}>
-                <TabStripSizeContext value="sm">{children}</TabStripSizeContext>
-              </div>
-            </TabStripCompactContext>
-          </div>
-        ) : null}
+    <TabStripCompactContext.Provider value={compact}>
+      <div className="flex min-w-0 flex-1 items-center gap-1" data-slot="tab-strip" ref={rootRef}>
         <ScrollArea
           className={cn("w-auto min-w-0", dragRegion && DRAG_REGION_CLASS_NAME)}
           data-slot="tab-strip-list"
@@ -194,14 +154,11 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion, fit
           ref={listRef}
           scrollFade
         >
-          <div className="flex h-full w-max min-w-full items-center gap-1">
-            <TabStripSizeContext value={fit ? size : undefined}>{children}</TabStripSizeContext>
-          </div>
+          <div className="flex h-full w-max min-w-full items-center gap-1">{children}</div>
         </ScrollArea>
         <div
           className={cn(
             "flex flex-auto shrink-0 items-center gap-1",
-            fit && "empty:hidden",
             dragRegion && DRAG_REGION_CLASS_NAME,
           )}
           data-slot="tab-strip-end"
@@ -242,7 +199,7 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion, fit
           ) : null}
         </div>
       </div>
-    </TabStripCompactContext>
+    </TabStripCompactContext.Provider>
   );
 }
 
@@ -296,10 +253,9 @@ function Tab({
   ...props
 }: TabProps) {
   const folded = useContext(TabStripCompactContext) && !active;
-  const fittedSize = useContext(TabStripSizeContext);
   const defaultProps = {
     className: cn(
-      tabVariants({ size: fittedSize ?? size, underlined: active && underline !== undefined }),
+      tabVariants({ size, underlined: active && underline !== undefined }),
       active
         ? underline === undefined
           ? "bg-item-picked text-foreground"

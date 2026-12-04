@@ -7,8 +7,7 @@
  * One `?state=` per artboard of the "Mate Crew Tab" board, so each can be put
  * side by side with it (`prototype-is-the-floor`) — Fen's crew on Mossgate:
  * `none` (no crew yet), `setup-start` (*Let Fen suggest a crew* there brings
- * Fen's draft with the setup's next read), `setup-draft`, `setup-unchecked` (builders with no
- * check), `idle` (the default),
+ * Fen's draft with the setup's next read), `setup-draft`, `idle` (the default),
  * `plan`, `working`, `needs`, `stuck`, `own` (the plan, its run dialog opened
  * from *Change*), `outoftime`, `goal`, `job`; `off` is a tab kept open after
  * crew mode went off. `starting` has its builders' copies on their way,
@@ -928,18 +927,9 @@ const DRAFT: CrewDefinition = {
     : DEFINITION.members,
 };
 
-/**
- * `setup-start` has the goal and nobody on the crew; `setup-draft` the crew Fen suggested;
- * `setup-unchecked` that crew with a check for the server's builder only.
- */
+/** `setup-start` has the goal and nobody on the crew; `setup-draft` the crew Fen suggested. */
 const homeOf = (): CrewFiles => {
   if (STATE === "setup-start") return { files: renderCrewHome({ ...DRAFT, members: [] }) };
-  if (STATE === "setup-unchecked") {
-    const members = DRAFT.members.map(({ check, ...member }) =>
-      member.handle === SERVER.handle && check !== undefined ? { ...member, check } : member,
-    );
-    return { files: renderCrewHome({ ...DRAFT, members }) };
-  }
   if (STATE === "setup-from-card") return { files: renderCrewHome({ ...DRAFT, ask: CARD.key }) };
   return { files: renderCrewHome(STATE.startsWith("setup") ? DRAFT : DEFINITION) };
 };
@@ -1104,7 +1094,7 @@ const NONE: CrewSnapshot = {
 };
 
 /** A view is not a closed viewer's to open: the tab draws the column in its place, as the app does. */
-const VIEWS = ["goal", "job", "setup-start", "setup-draft", "setup-unchecked", "setup-from-card"];
+const VIEWS = ["goal", "job", "setup-start", "setup-draft", "setup-from-card"];
 const COLUMN_IN_PLACE = CLOSED !== null && VIEWS.includes(STATE);
 
 function crewRead(): CrewRead {
@@ -1283,7 +1273,7 @@ function Harness() {
                     opensChanges: true,
                   })!}
                   faces={REPORT_FACES}
-                  onPiece={noop}
+                  onMark={noop}
                   onMenu={noop}
                   onOpen={noop}
                   onOpenChat={noop}

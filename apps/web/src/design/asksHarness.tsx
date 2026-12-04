@@ -17,7 +17,6 @@ import { deriveZeropsThreadModel, operationLineWords } from "@t3tools/client-run
 import type { MateOpenDraft } from "@t3tools/client-runtime/zerops/projectFlow";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 import {
-  type CrewRun as CrewRunRecord,
   type OrchestrationThreadActivity,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -47,7 +46,6 @@ import { AskRevealed } from "~/components/ask/AskSecret";
 import { CrewAskCardView, type CrewAskStarted } from "~/components/ask/CrewAsk";
 import type { CrewCardRow } from "~/components/ask/crewCard.logic";
 import { crewRunCardLine } from "~/components/ask/CrewRunAsk";
-import { crewRunDraftOf } from "~/components/ask/crewRunAsk.logic";
 import { type CrewRunCardActions, CrewRunCardView } from "~/components/ask/CrewRunCard";
 import { type CrewRunCardInput, crewRunCard } from "~/components/ask/crewRunCard.logic";
 import {
@@ -1403,7 +1401,7 @@ function CrewSetUp({ density }: { readonly density: AskDensity }) {
 const CREW_RUN_ACTIONS: CrewRunCardActions = {
   onPress: NOTHING,
   onMenu: NOTHING,
-  onPiece: NOTHING,
+  onMark: NOTHING,
   onOpen: NOTHING,
   faces: [],
 };
@@ -1425,7 +1423,7 @@ function CrewRun({ density }: { readonly density: AskDensity }) {
       density={density}
       name="Run the crew"
     >
-      {/* One card through every state, as a conversation keeps it. */}
+      {/* One card through every state, as a conversation keeps it: its marks travel. */}
       <CrewRunSpecimen
         input={shown.input}
         line={
@@ -1474,36 +1472,12 @@ const CREW_RUN_TASK = "Let shoppers save a cart for later";
 
 /**
  * The crew-run card for work in an open Draft, as HQ lists the Mate's Drafts, and in a taken
- * Board task's chapter; `Q-crew-run-own-draft` names none, and builds in the Draft its
- * conversation left.
+ * Board task's chapter.
  */
 const CREW_RUN_DRAFT_STATES: Readonly<
-  Record<
-    string,
-    {
-      readonly open: ReadonlyArray<MateOpenDraft>;
-      readonly forTask: string | null;
-      /** A started run in no Draft: where it lands. */
-      readonly lands?: CrewRunRecord["lands"];
-      /** The card names no Draft: it builds in the one its conversation left. */
-      readonly unnamed?: true;
-    }
-  >
+  Record<string, { readonly open: ReadonlyArray<MateOpenDraft>; readonly forTask: string | null }>
 > = {
-  "Q-crew-run-lands": {
-    open: [{ repo: "app", number: 3, title: "First page" }],
-    forTask: null,
-    lands: [{ host: "appdev", branch: "main" }],
-  },
   "Q-crew-run-draft": { open: [{ repo: "app", number: 3, title: "First page" }], forTask: null },
-  "Q-crew-run-own-draft": {
-    open: [
-      { repo: "app", number: 3, title: "First page" },
-      { repo: "app", number: 5, title: "Opening hours" },
-    ],
-    forTask: null,
-    unnamed: true,
-  },
   "Q-crew-run-closed": { open: [], forTask: null },
   "Q-crew-run-task": {
     open: [{ repo: "app", number: 3, title: "First page" }],
@@ -1511,27 +1485,14 @@ const CREW_RUN_DRAFT_STATES: Readonly<
   },
 };
 
-/** What the conversation's runs left: Draft #3 and, before it, a change since merged. */
-const CREW_RUN_LEFT: ReadonlySet<string> = new Set(["app#2", "app#3"]);
-
 function CrewRunInDraft({
   open,
   forTask,
-  lands,
-  unnamed,
 }: {
   readonly open: ReadonlyArray<MateOpenDraft>;
   readonly forTask: string | null;
-  readonly lands?: CrewRunRecord["lands"];
-  readonly unnamed?: true | undefined;
 }) {
-  const draft =
-    lands === undefined
-      ? crewDraftLine(
-          crewRunDraftOf(unnamed ? undefined : { number: 3 }, open, CREW_RUN_LEFT).draft,
-          open,
-        )
-      : crewDraftLine(undefined, open, lands);
+  const draft = crewDraftLine({ number: 3 }, open);
   return (
     <CrewRunSpecimen
       input={{ ...CREW_RUN_CARD_STATES.proposed.input, draftClosed: draft?.closed === true }}
@@ -1663,12 +1624,7 @@ function Harness() {
               />
             )}
             {inDraft === undefined ? null : (
-              <CrewRunInDraft
-                forTask={inDraft.forTask}
-                lands={inDraft.lands}
-                open={inDraft.open}
-                unnamed={inDraft.unnamed}
-              />
+              <CrewRunInDraft forTask={inDraft.forTask} open={inDraft.open} />
             )}
           </div>
         </div>

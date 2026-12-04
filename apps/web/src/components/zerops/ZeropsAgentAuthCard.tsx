@@ -26,14 +26,8 @@ import {
  * card is exactly the two agent rows it always was.
  */
 import { Card } from "../ui/card";
-import {
-  defaultInstanceIdForAgent,
-  defaultInstanceIdForDriver,
-  ProviderDriverKind,
-} from "@t3tools/contracts";
 import type {
   EnvironmentId,
-  ProviderInstanceId,
   ZeropsAgentAuth,
   ZeropsAgentAuthSnapshot,
   ZeropsAgentId,
@@ -77,11 +71,9 @@ import { Separator } from "~/components/ui/separator";
 export function ZeropsAgentAuthCard({
   snapshot,
   conversationAgentId,
-  agentId,
   signInDemanded = false,
   viewerSubject,
   onSignIn,
-  onManage,
   onCancel,
   onRecheck,
   signOutSupported,
@@ -94,8 +86,6 @@ export function ZeropsAgentAuthCard({
   ...loginProps
 }: {
   readonly snapshot: ZeropsAgentAuthSnapshot;
-  readonly agentId?: ZeropsAgentId | undefined;
-  readonly onManage?: ((instanceId: ProviderInstanceId) => void) | undefined;
   /** Agents Mate signs nobody in to, whose model providers sign in here (OpenCode's keys). */
   readonly otherAgents?: ReactNode;
   /** The environment whose OpenCode the compact list names in a line of its own, where it has it. */
@@ -135,10 +125,8 @@ export function ZeropsAgentAuthCard({
   const ownSignedIn = !signInDemanded && own !== undefined && agentAuthAction(own) === "none";
   const rows = (
     <ZeropsAgentAuthRows
-      agentId={agentId}
-      quietOffers={agentId === undefined && ownSignedIn}
+      quietOffers={ownSignedIn}
       onCancel={onCancel}
-      onManage={onManage}
       onRecheck={onRecheck}
       onSignIn={onSignIn}
       onSignOut={onSignOut}
@@ -150,7 +138,6 @@ export function ZeropsAgentAuthCard({
       {...loginProps}
     />
   );
-  if (agentId !== undefined) return rows;
   if (density === "compact")
     return (
       <CompactAgents
@@ -159,7 +146,6 @@ export function ZeropsAgentAuthCard({
         loginStatus={loginProps.loginStatus}
         addLoginError={loginProps.addLoginError}
         onSignIn={onSignIn}
-        onManage={onManage}
         otherAgents={otherAgents}
         openCodeEnvironmentId={openCodeEnvironmentId}
         rows={rows}
@@ -190,9 +176,9 @@ export function ZeropsAgentAuthCard({
 
 /**
  * The coding agents as the Mate's home card lists them: one line each — its mark, its name, its
- * state and one verb (*Sign in* where that is all it needs, else *Manage* opens Settings).
- * A sign-in running or asking for the person, a check that failed, or a
- * refusal draws its controls in place: nothing that needs a hand hides.
+ * state, one verb (*Sign in* where that is all it needs, else *Manage*) — and, pressed or needed,
+ * every control the card has, in place of the lines. A sign-in running or asking for the person,
+ * a check that failed, or a refusal opens them by itself: nothing that needs a hand hides.
  */
 function CompactAgents({
   snapshot,
@@ -203,7 +189,6 @@ function CompactAgents({
   signOutError,
   viewerSubject,
   onSignIn,
-  onManage,
   rows,
   otherAgents,
   openCodeEnvironmentId,
@@ -216,11 +201,11 @@ function CompactAgents({
   readonly signOutError: ReadonlyMap<ZeropsAgentId, string> | undefined;
   readonly viewerSubject: ZeropsUserId | undefined;
   readonly onSignIn: (agentId: ZeropsAgentId) => void;
-  readonly onManage: ((instanceId: ProviderInstanceId) => void) | undefined;
   readonly rows: ReactNode;
   readonly otherAgents: ReactNode;
   readonly openCodeEnvironmentId: EnvironmentId | undefined;
 }) {
+  const [managing, setManaging] = useState(false);
   const needsHand =
     demanded ||
     addLoginError !== undefined ||
@@ -242,15 +227,26 @@ function CompactAgents({
         (LOGIN_IN_PROGRESS_PHASES.has(login.login?.phase ?? "") ||
           loginStatus?.(login.id).error !== undefined),
     );
-  if (needsHand)
+  const open = managing || needsHand;
+  if (open)
     return (
       <div className="@container min-w-0" data-zerops-agent-auth-card data-density="compact">
+        {/* Opened by a press, it closes the same way; opened by what needs a hand, it stays. */}
+        {needsHand ? null : (
+          <div className="flex min-h-9 items-center justify-between gap-2 ps-0.5">
+            <Text variant="heading">Logins</Text>
+            <Button onClick={() => setManaging(false)} size="sm" variant="ghost">
+              Done
+            </Button>
+          </div>
+        )}
         <div className="-mx-3.5">
           {rows}
           {otherAgents}
         </div>
       </div>
     );
+  const manage = () => setManaging(true);
   return (
     <List
       aria-label="The coding agents it works through"
@@ -309,27 +305,18 @@ function CompactAgents({
                 </Badge>
               )}
             </span>
-            {signInOnly || onManage !== undefined ? (
-              <Button
-                onClick={() =>
-                  signInOnly
-                    ? onSignIn(agent.agentId)
-                    : onManage?.(defaultInstanceIdForAgent(agent.agentId))
-                }
-                size="sm"
-                variant={signInOnly ? "link" : "ghost"}
-              >
-                {signInOnly ? "Sign in" : "Manage"}
-              </Button>
-            ) : null}
+            <Button
+              onClick={() => (signInOnly ? onSignIn(agent.agentId) : manage())}
+              size="sm"
+              variant={signInOnly ? "link" : "ghost"}
+            >
+              {signInOnly ? "Sign in" : "Manage"}
+            </Button>
           </li>
         );
       })}
-      {openCodeEnvironmentId === undefined || onManage === undefined ? null : (
-        <OpenCodeAgentLine
-          environmentId={openCodeEnvironmentId}
-          onManage={() => onManage(defaultInstanceIdForDriver(ProviderDriverKind.make("opencode")))}
-        />
+      {openCodeEnvironmentId === undefined ? null : (
+        <OpenCodeAgentLine environmentId={openCodeEnvironmentId} onManage={manage} />
       )}
     </List>
   );
@@ -372,10 +359,8 @@ interface ZeropsLoginsProps {
  */
 function ZeropsAgentAuthRows({
   snapshot,
-  agentId,
   viewerSubject,
   onSignIn,
-  onManage,
   onCancel,
   onRecheck,
   signOutSupported,
@@ -394,8 +379,6 @@ function ZeropsAgentAuthRows({
   quietOffers = false,
 }: {
   readonly snapshot: ZeropsAgentAuthSnapshot;
-  readonly agentId: ZeropsAgentId | undefined;
-  readonly onManage: ((instanceId: ProviderInstanceId) => void) | undefined;
   /** The conversation's agent is signed in: another agent's bare sign-in is a quiet line, not a row. */
   readonly quietOffers?: boolean | undefined;
   readonly viewerSubject?: ZeropsUserId | undefined;
@@ -420,14 +403,10 @@ function ZeropsAgentAuthRows({
     agentAuthAction(agent) === "sign-in" &&
     classifyAgentRowLogin(agent).kind === "none" &&
     !logins.some((login) => login.agent === agent.agentId && !login.default);
-  const agents =
-    agentId === undefined
-      ? snapshot.agents
-      : snapshot.agents.filter((agent) => agent.agentId === agentId);
-  const offers = agents.filter(offerOnly);
+  const offers = snapshot.agents.filter(offerOnly);
   return (
     <List data-zerops-agent-auth-rows>
-      {agents
+      {snapshot.agents
         .filter((agent) => !offerOnly(agent))
         .map((agent) => (
           <Fragment key={agent.agentId}>
@@ -437,11 +416,6 @@ function ZeropsAgentAuthRows({
               onCancel={onCancel}
               onRecheck={onRecheck}
               onSignIn={onSignIn}
-              onManage={
-                onManage === undefined
-                  ? undefined
-                  : () => onManage(defaultInstanceIdForAgent(agent.agentId))
-              }
               onSignOut={onSignOut}
               quiet={anotherAuthorized(agent)}
               signOutError={signOutError?.get(agent.agentId)}
@@ -495,7 +469,6 @@ function ZeropsAgentAuthRow({
   viewerSubject,
   quiet,
   onSignIn,
-  onManage,
   onCancel,
   onRecheck,
   signOutSupported,
@@ -511,7 +484,6 @@ function ZeropsAgentAuthRow({
   readonly onRecheck?: ((agentId: ZeropsAgentId, loginId?: string) => void) | undefined;
   readonly quiet: boolean;
   readonly onSignIn: (agentId: ZeropsAgentId) => void;
-  readonly onManage: (() => void) | undefined;
   readonly onCancel: (agentId: ZeropsAgentId) => void;
   readonly signOutSupported: boolean;
   readonly onSignOut?: ((agentId: ZeropsAgentId) => void) | undefined;
@@ -600,11 +572,6 @@ function ZeropsAgentAuthRow({
             signOutPending={signOutPending}
             signOutSupported={signOutSupported}
           />
-        )}
-        {onManage === undefined ? null : (
-          <Button size="sm" variant="ghost" onClick={onManage}>
-            Manage
-          </Button>
         )}
       </div>
     </div>

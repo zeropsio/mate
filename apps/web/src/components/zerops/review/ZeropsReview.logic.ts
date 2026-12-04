@@ -1,4 +1,4 @@
-import type { AppWorkRead, AppWorkRow } from "@t3tools/client-runtime/data";
+import { appWorkRows, type AppWorkRead } from "@t3tools/client-runtime/data";
 /**
  * The review's own decisions that are about drawing it, not about the change:
  * its kind line, where it opens from, which key presses it, whose words say
@@ -16,34 +16,16 @@ import {
   type ProductionRun,
   type ReviewPrimary,
   type ReleaseReplaces,
-  type RunVersionOffer,
 } from "@t3tools/client-runtime/zerops";
 import { parseAttachmentUrl } from "@t3tools/shared/hqChanges";
-
-import { workReleaseRows } from "../work/work.logic";
 
 export type ReviewKind = "change" | "release" | "rollback" | "crew-task";
 
 /**
- * The same review sections in a dialog, on their own page, or inside the Work panel.
+ * Where a review stands: a dialog over the conversation, a quick look with its way to the page;
+ * or the page itself, at its own address. The same sections in both, in the same words.
  */
-export type ReviewFrame = "dialog" | "page" | "panel";
-
-/** The panel supplies its own status and actions around the review. */
-export function reviewFrameParts(frame: ReviewFrame) {
-  const standalone = frame !== "panel";
-  return {
-    kicker: frame === "dialog",
-    statusLine: standalone,
-    foot: standalone,
-    openDraft: standalone,
-    runVersion: standalone,
-  };
-}
-
-export function reviewVersionRunOffer(frame: ReviewFrame, offer: RunVersionOffer | null) {
-  return offer?.kind === "start" && !reviewFrameParts(frame).runVersion ? null : offer;
-}
+export type ReviewFrame = "dialog" | "page";
 
 /** The kind line over the title (500 13 muted), after its icon. */
 export function reviewKindLine(kind: ReviewKind, pullKind?: "code" | "recipe"): string {
@@ -84,7 +66,7 @@ export function reviewOrigin(
 /**
  * ⌘↵ (Ctrl+↵ off a Mac) presses the primary — only while it is safe to, and once: a key held
  * down repeats, and Merge would walk on into the release review it hands over to. Typed in a
- * field, it is the field's.
+ * field — the comment box — it is the field's, never the change's.
  */
 export function pressesPrimary(
   event: {
@@ -185,12 +167,11 @@ const PICTURE_SIZE_MAX = 16384;
 export function reviewPictureBox(
   width: string | number | undefined,
   height: string | number | undefined,
-  maxHeight = REVIEW_PICTURE_MAX_HEIGHT,
 ): { readonly aspectRatio: string; readonly width: string } | null {
   const w = pictureSize(width);
   const h = pictureSize(height);
   if (w === null || h === null) return null;
-  const widest = Math.min(w, Math.floor((maxHeight * w) / h));
+  const widest = Math.min(w, Math.floor((REVIEW_PICTURE_MAX_HEIGHT * w) / h));
   return { aspectRatio: `${String(w)} / ${String(h)}`, width: `min(100%, ${String(widest)}px)` };
 }
 
@@ -340,7 +321,6 @@ export type ReleaseStageMark = "on-stage" | "deploying-on-stage" | "failed-on-st
 
 export interface ReleaseChangeRow {
   readonly key: string;
-  readonly work?: AppWorkRow | undefined;
   /** The change's title, or the commit's own words: never HQ's number for the change. */
   readonly title: string;
   /** The change it landed as, whose review the row opens; none for a commit nobody reviewed. */
@@ -354,9 +334,10 @@ export interface ReleaseChangeRow {
 
 /** Rows for HQ's current offer, before the release has a recorded history. */
 export function releaseOfferRows(work: AppWorkRead): ReadonlyArray<ReleaseChangeRow> | undefined {
-  return workReleaseRows(work)?.map((row) => ({
+  const carries = work.answer?.release.carries;
+  if (carries == null) return undefined;
+  return appWorkRows(work, carries).map((row) => ({
     key: row.key,
-    work: row,
     title: row.title,
     change:
       row.change === null ? undefined : { repository: row.change.repo, number: row.change.number },
@@ -387,14 +368,16 @@ export function releaseChangeRows(input: {
   readonly marks: ReadonlyMap<string, ReleaseStageMark>;
 }): ReadonlyArray<ReleaseChangeRow> {
   const rows = new Map<string, ReleaseChangeRow>();
+  const seen = new Set<string>();
   for (const { repository, commits } of input.moved) {
     for (const commit of commits) {
       const key = commit.sha.toLowerCase();
       const { change } = commit;
       const entry = change === null ? key : `${repository}#${String(change.number)}`;
-      if (rows.has(entry)) continue;
+      if (seen.has(key) || rows.has(entry)) continue;
+      seen.add(key);
       rows.set(entry, {
-        key: entry,
+        key,
         title:
           change === null
             ? commit.subject

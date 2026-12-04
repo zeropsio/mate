@@ -274,7 +274,10 @@ export default {
   "zerops-changing": fixture(
     {
       ...directPlace,
-      zerops: [appAddress, { ...apiAddress, on: false, hosts: [] }],
+      zerops: [
+        { ...appAddress, on: false, hosts: [] },
+        { ...apiAddress, on: false, hosts: [] },
+      ],
     },
     {
       busy: new Map([

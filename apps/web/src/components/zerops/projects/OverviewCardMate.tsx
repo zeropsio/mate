@@ -1,4 +1,5 @@
-import { changeWorkKey, shownHqNavigationAtom } from "@t3tools/client-runtime/data";
+import { applicationChangeStandings } from "../SidebarProjectReview.logic";
+import { shownHqNavigationAtom } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
 /**
  * Whose Mate it is (`MateOwnerMark`), on the corner of a card's 64 px face, ringed in the card's
@@ -22,7 +23,7 @@ export const MATE_CHANGE =
  */
 import { useAutomatedKey } from "~/zerops/useAutomationSettings";
 import { useMatePreview } from "~/zerops/projectFlows";
-import { mateTaskWorkState } from "~/zerops/mateTaskWorkState";
+import { useMateTaskChangeStanding } from "~/zerops/useTaskChangeStanding";
 import {
   mateArrivingUntil,
   matePoseOf,
@@ -98,7 +99,6 @@ import {
   ownerBadge,
 } from "../SidebarMateRow.logic";
 import { MateDeletionWaitingWords } from "../SidebarMateDeletingLine";
-import { applicationChangeStandings } from "../SidebarProjectReview.logic";
 import { CardMateSlot, CardMateWrite } from "./overviewSlots";
 import { Button } from "../../ui/button";
 import { PlaceDoors } from "../place/PlaceDoors";
@@ -125,8 +125,8 @@ export function OverviewCardMate({
   onOpen,
   quiet = false,
   card = false,
-  wrapLine = false,
   onVault,
+  spent,
 }: {
   readonly candidate: CandidateRow;
   readonly name: string;
@@ -148,7 +148,10 @@ export function OverviewCardMate({
   /** A verb its container needs (Start, Remove). */
   readonly containerActions: ReactNode;
   readonly onOpen: (() => void) | undefined;
-  /** Shows only the Mate's status and time. The card's Board box carries the asks. */
+  /**
+   * Its card's Waiting on you says what it waits on the viewer for: the row is never lifted and
+   * carries no verb of its own, only its words and its time.
+   */
   readonly quiet?: boolean;
   /**
    * On its project's own page: the same reading as a card in the Mates grid (`MateCard`) — its
@@ -156,10 +159,10 @@ export function OverviewCardMate({
    * change's end.
    */
   readonly card?: boolean;
-  /** Settings reads the card's status and failure words whole. */
-  readonly wrapLine?: boolean;
   /** Opens the page's vault drawer on this Mate's own values: its card's Vault door. */
   readonly onVault?: (() => void) | undefined;
+  /** On its project's page, what it spent this month where it is automated: its card says it. */
+  readonly spent?: string | undefined;
 }) {
   const projectId = candidate.project.id;
   const previews = useMatePreview(groupId, projectId);
@@ -185,32 +188,25 @@ export function OverviewCardMate({
     person,
     clock: (at: string) => formatShortTimestamp(at, timestampFormat),
   };
-  // Its project's code changes, as its menu row reads them (`applicationChangeStandings`).
-  const changes = applicationChangeStandings(flow?.changeStandings);
-  const standingRows = overviewStandingRows(changes, projectId, reader);
+  const standingRows = overviewStandingRows(flow?.changeStandings, projectId, reader);
   const asksForWork = useAtomValue(
     shownHqNavigationAtom,
     (read) => read.structure?.apps.find((app) => app.id === candidate.project.hq?.appId)?.asks,
   );
   const standing = quiet
     ? undefined
-    : currentWorkLine(candidate.project.hq?.mate, changes ?? [], asksForWork, {
-        mateName: name,
-        person,
-        projectId,
-      });
+    : currentWorkLine(
+        candidate.project.hq?.mate,
+        applicationChangeStandings(flow?.changeStandings) ?? [],
+        asksForWork,
+        { mateName: name, person, projectId },
+      );
   const deletion = mateDeletionOfProject(candidate.project);
   const deleting = mateGoing(deletion);
   const pose = matePoseOf(candidate, nowMs, deleting ? "deleting" : "up");
   const row = change === undefined ? undefined : flowStandingLine(change, reader, { previews });
   const says = row?.words;
-  const inReview =
-    changes?.filter(
-      (row) =>
-        row.mateProjectId === projectId &&
-        asksForWork !== undefined &&
-        Object.hasOwn(asksForWork, changeWorkKey(row.repo, row.number)),
-    ).length ?? 0;
+  const inReview = standingRows.filter((row) => row.tone === "asks").length;
   const reviewWaits = inReview > 0;
   const restartSaid = useMateRestartSaid(candidate.key);
   const watch = useMateFaceWatch({
@@ -295,7 +291,7 @@ export function OverviewCardMate({
   // What is read of the organization's key: an automated Mate at rest may wait for it.
   const automatedKey = useAutomatedKey();
   const hq = candidate.project.hq;
-  const linkedStanding = mateTaskWorkState(hq?.mate?.work);
+  const linkedStanding = useMateTaskChangeStanding(hq?.appId ?? null, hq?.mate?.task);
   const automated = mateAutomation(hq?.mate, automatedKey, inReview, linkedStanding);
   const asks = activity !== undefined && asksPerson(activity.kind);
   const second = mateRowSecond({
@@ -492,13 +488,11 @@ export function OverviewCardMate({
         mark={mark}
         name={name}
         onOpen={onOpen}
+        person={person}
         reading={{ ...reading, lift: undefined }}
+        spent={automated === undefined ? undefined : spent}
         standing={containerLine == null && second.kind === "change" ? second.standing : undefined}
         time={stamp}
-        wrapLine={
-          wrapLine &&
-          (containerLine != null || second.kind !== "reply" || reading.tone === "failed")
-        }
       />
     );
   }

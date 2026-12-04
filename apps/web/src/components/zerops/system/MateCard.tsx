@@ -1,11 +1,13 @@
 /**
- * A Mate's detail: a compact card, with room in Settings for its full status or failure.
+ * A Mate on its project's own page: a compact card in a grid, 64 px tall whatever the Mate says.
  * Its face stands at its left, carrying its state. Its first line is who and when (its name, when
  * it last moved) and, at the line's end, the two doors every place has, worded as on a place's
  * line: Sites and Vault (`PlaceDoors`, `look="card"`). Its second line is what it says, cut where
- * it meets a change that waits for review. The change's state label sits under the doors. The
- * whole card opens its conversation. The Mate's requests can be answered there and on the Board.
- * A verb its container needs (Start) takes a line under its words.
+ * it meets a change of its that waits for review: a state's label at the line's end, under the
+ * doors, never a button; an automated Mate's, after them, what it spent this month. The whole card opens its
+ * conversation: what the Mate asks is answered there and on the Board, so the card carries no
+ * answer of its own. Only a verb its container needs (Start) takes a
+ * line under its words.
  *
  * The owner, 2026-11-10: "why not have the sites and vault quick link also … and the review done
  * properly, if its even needed on top of some state indicator"; "dont think the mate card needs
@@ -13,6 +15,7 @@
  * compact".
  */
 import { mateDot, mateLineWords, type MateLineStanding } from "@t3tools/client-runtime/zerops";
+import { PlusIcon } from "lucide-react";
 import { cloneElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 
 import { Badge } from "~/components/ui/badge";
@@ -24,6 +27,15 @@ import { cn } from "~/lib/utils";
 import { drawn } from "../projects/flowSteps";
 import type { MateRowProps } from "./MateRow";
 import { ChangeGlyph } from "../board/ChangeGlyph";
+
+/** The grid of a project's Mates: `MateCard`s, `ComingMateCard`s, then its `AddMateCard`. */
+export function MateCards({ children }: { readonly children: ReactNode }) {
+  return (
+    <ul aria-label="Mates" className="grid grid-cols-2 gap-2.5 max-sm:grid-cols-1">
+      {children}
+    </ul>
+  );
+}
 
 /** A compact card's columns: the face, its words, what stands at its first line's end. */
 const CARD_GRID = "grid min-w-0 grid-cols-[40px_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1.5";
@@ -137,10 +149,12 @@ function changesWaitLine(count: number): string {
 }
 
 /**
- * The Sites door holds the previews. `changes` supplies a review label alongside the Mate's
- * ordinary activity. An HQ `standing` supplies the card's words for a change, with `person`
- * naming whom it waits for. `actions` holds the verbs its container needs.
- * Outside Settings its words share one line, so no state of the Mate changes the card's height.
+ * Props: `MateRowProps` less its previews (they are behind its Sites door); `doors` (its
+ * `PlaceDoors`, `look="card"`); `changes` (its changes that wait for review, where its reading
+ * does not already say so); `standing` (its change's standing as HQ words it: then its one line,
+ * `person` naming whom it waits for); `spent` (an automated Mate's spend this month, held whole at
+ * its line's end); `actions` (a verb its container needs, never an answer).
+ * Its words are one line whatever they say, so no state of the Mate changes the card's height.
  */
 export function MateCard({
   name,
@@ -154,12 +168,13 @@ export function MateCard({
   doors,
   changes,
   standing,
-  wrapLine = false,
+  spent,
 }: Omit<MateRowProps, "parts"> & {
   readonly doors?: ReactNode;
   readonly changes?: MateCardChanges | undefined;
   readonly standing?: MateLineStanding | undefined;
-  readonly wrapLine?: boolean;
+  readonly person?: ((userId: string) => string | undefined) | undefined;
+  readonly spent?: string | undefined;
 }) {
   const stands = standing === undefined ? undefined : mateLineWords(standing);
   const dot = mateDot(standing, false);
@@ -185,16 +200,11 @@ export function MateCard({
             data-zerops-surface="card-mate-changes"
             title={stands}
             tone={dot === "unread" ? undefined : dot}
-            wrap={wrapLine}
           >
             {stands}
           </MateLine>
         ) : (
-          <MateLine
-            title={typeof said === "string" ? said : undefined}
-            tone={reading.tone}
-            wrap={wrapLine}
-          >
+          <MateLine title={typeof said === "string" ? said : undefined} tone={reading.tone}>
             {said}
           </MateLine>
         )}
@@ -212,28 +222,33 @@ export function MateCard({
             </Badge>
           </span>
         )}
+        {spent === undefined ? null : (
+          <MateLine data-zerops-surface="card-mate-spent" held>
+            · {spent}
+          </MateLine>
+        )}
       </CompactCard>
     </li>
   );
 }
 
-/** A compact card gives Settings and a stopped birth room for their full words. */
+/** A compact card's words: one line cut at the card's edge; `held`: whole, the rest gives way. */
 function MateLine({
   children,
+  held = false,
   tone,
-  wrap = false,
   ...rest
 }: {
   readonly children: ReactNode;
+  readonly held?: boolean;
   readonly tone?: "muted" | "ink" | "failed" | "attention" | undefined;
-  readonly wrap?: boolean;
 } & Omit<ComponentProps<"span">, "className" | "children">) {
   return (
     <span
       {...rest}
       className={cn(
-        "min-w-0 text-body leading-4.5",
-        wrap ? "wrap-anywhere whitespace-pre-wrap" : "truncate",
+        "text-body leading-4.5",
+        held ? "flex-none whitespace-nowrap" : "min-w-0 truncate",
         tone === "ink"
           ? "text-foreground"
           : tone === "failed"
@@ -263,7 +278,6 @@ export function ComingMateCard({
   stopped = false,
   onOpen,
   menu,
-  actions,
 }: {
   readonly name: string;
   readonly face: ReactNode;
@@ -271,7 +285,6 @@ export function ComingMateCard({
   readonly stopped?: boolean;
   readonly onOpen?: (() => void) | undefined;
   readonly menu?: ReactNode;
-  readonly actions?: ReactNode;
 }) {
   return (
     // Under way it is busy; stopped, nothing is coming until someone continues it.
@@ -282,12 +295,64 @@ export function ComingMateCard({
         press={onOpen === undefined ? undefined : <Button onClick={onOpen} variant="bare" />}
         surface="mate-coming"
         title={name}
-        verbs={actions}
       >
-        <MateLine title={line} tone={stopped ? "attention" : undefined} wrap={stopped}>
+        <MateLine title={line} tone={stopped ? "attention" : undefined}>
           {line}
         </MateLine>
       </CompactCard>
+    </li>
+  );
+}
+
+/**
+ * The grid's last cell: the one door that adds a Mate to the project, a dashed card on a Mate
+ * card's own columns: its mark where a face stands, its words, its one line. Standing off, it
+ * says why in its line. `alone`: no Mate yet, so it is the whole section, as wide as the column.
+ *
+ * Props: `onAdd`; `why` (why the project takes no Mate now; `null` while it does); `line` (its one
+ * quiet line); `alone`.
+ */
+export function AddMateCard({
+  onAdd,
+  why,
+  line,
+  alone = false,
+}: {
+  readonly onAdd: () => void;
+  readonly why: string | null;
+  readonly line: string;
+  readonly alone?: boolean;
+}) {
+  return (
+    <li className={cn("grid", alone && "col-span-full")}>
+      <Button
+        className="group/add grid"
+        data-zerops-surface="add-mate"
+        disabled={why !== null}
+        onClick={onAdd}
+        variant="bare"
+      >
+        <span className="relative grid min-w-0 grid-cols-[40px_minmax(0,1fr)] content-center gap-x-3 gap-y-1.5 rounded-card px-4 py-3.5 text-start outline-1 -outline-offset-1 outline-foreground/16 outline-dashed transition-colors duration-150 ease-out-strong group-enabled/add:group-hover/add:bg-item-hover">
+          <span
+            aria-hidden="true"
+            className="row-span-2 flex size-10 items-center justify-center self-center rounded-full bg-foreground/4 text-muted-foreground group-disabled/add:opacity-55 *:size-5"
+          >
+            <PlusIcon />
+          </span>
+          <span className="min-h-5 max-w-full truncate text-emphasis leading-5 font-medium text-foreground group-disabled/add:opacity-55">
+            Add a Mate
+          </span>
+          <span
+            className={cn(
+              "max-w-full text-body leading-4.5 text-muted-foreground",
+              // Why it stands off is read whole; its one quiet line is cut at the card's edge.
+              why === null ? "truncate" : "line-clamp-2 text-pretty",
+            )}
+          >
+            {why ?? line}
+          </span>
+        </span>
+      </Button>
     </li>
   );
 }

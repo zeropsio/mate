@@ -1,83 +1,35 @@
-import { createFileRoute, useLocation } from "@tanstack/react-router";
-import { useMemo } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 
 import { ZeropsGroupDetailPage } from "../components/zerops/ProjectPage";
-import {
-  agentSettingsTarget,
-  type AgentSettingsTarget,
-} from "../components/settings/agentSettingsLocation";
 import { parseMirrorSearch } from "../components/zerops/gitMirror.logic";
-import { DRAFT_MODE_HASH } from "../components/zerops/projectMerging/projectMerging.logic";
-import {
-  projectSettingsSection,
-  type ProjectSettingsSection,
-} from "../components/zerops/project/projectSettings.logic";
-
-type GroupSettingsSearch = ReturnType<typeof parseMirrorSearch> &
-  Partial<AgentSettingsTarget> & {
-    readonly setup?: ProjectSettingsSection;
-    readonly place?: string;
-    readonly mate?: string;
-    readonly person?: string;
-  };
+import { rememberSeen } from "../components/zerops/github/githubConnect.logic";
 
 function GroupFlowPage() {
   const { groupId } = Route.useParams();
   const search = Route.useSearch();
-  const { agents, instanceId } = search;
-  const agentSettings = useMemo((): AgentSettingsTarget | undefined => {
-    if (agents === "providers") return { agents, instanceId };
-    if (agents === "usage") return { agents };
-    return undefined;
-  }, [agents, instanceId]);
+  const { mirror, repo } = search;
+  // Read once: the address drops it (replaced, not pushed), so a reload or Back opens no dialog.
+  const [connectReturned] = useState(() => {
+    if (mirror !== groupId) return null;
+    // What was there before the trip, so the picker tells what GitHub added.
+    rememberSeen(search["connect-seen"], search.github);
+    return { repo };
+  });
   const navigate = Route.useNavigate();
-  const hash = useLocation({ select: (location) => location.hash });
-  const section =
-    search.setup ??
-    (search.mirror === groupId
-      ? "code"
-      : hash.startsWith("access-")
-        ? "people"
-        : hash === DRAFT_MODE_HASH
-          ? "merging"
-          : undefined);
-  const mirror =
-    search.mirror === groupId
-      ? {
-          repo: search.repo,
-          close: () => void navigate({ search: { setup: "code" }, replace: true }),
-        }
-      : undefined;
-  return (
-    <ZeropsGroupDetailPage
-      agentSettings={agentSettings}
-      groupId={groupId}
-      key={groupId}
-      mate={search.mate}
-      mirror={mirror}
-      person={search.person}
-      place={search.place}
-      section={section}
-    />
-  );
+  useEffect(() => {
+    if (mirror !== undefined) void navigate({ search: {}, replace: true });
+  }, [mirror, navigate]);
+  return <ZeropsGroupDetailPage connectReturned={connectReturned} groupId={groupId} />;
 }
 
 /**
- * Without a section, Settings opens at the responsive entry screen. The third path segment
- * distinguishes it from a conversation's `/$environmentId/$threadId` route.
+ * A project's own page. Three segments on purpose: a two-segment path is
+ * indistinguishable from `/$environmentId/$threadId`, which is also two, and
+ * a thread wins the match — the page rendered nothing at all.
  */
 export const Route = createFileRoute("/_chat/group/$groupId/flow")({
-  validateSearch: (raw: Record<string, unknown>): GroupSettingsSearch => {
-    const setup = projectSettingsSection(raw.setup);
-    return {
-      ...parseMirrorSearch(raw),
-      ...(setup === undefined ? {} : { setup }),
-      ...(setup === "places" && typeof raw.place === "string" ? { place: raw.place } : {}),
-      ...(setup === "mates" && typeof raw.mate === "string" && raw.mate !== ""
-        ? { mate: raw.mate, ...agentSettingsTarget(raw) }
-        : {}),
-      ...(setup === "people" && typeof raw.person === "string" ? { person: raw.person } : {}),
-    };
-  },
+  // `?mirror=<groupId>&repo=<name>`: back from GitHub's install page, the connect dialog opens again.
+  validateSearch: (raw: Record<string, unknown>) => parseMirrorSearch(raw),
   component: GroupFlowPage,
 });

@@ -1,6 +1,4 @@
 /** Change row copy and the delivery of a merged change. */
-import { PHASE_WORDS } from "@t3tools/client-runtime/zerops";
-
 /** Where a merged change went, as its row says it. */
 export type MergedChangeWhere =
   /** A change to the setup repository: its files go to no place and no release. */
@@ -35,7 +33,7 @@ export function mergedChangeWords(where: MergedChangeWhere): string {
     case "setup":
       return "Setup files, not part of a release";
     case "released":
-      return where.live ? `${PHASE_WORDS.production} in ${where.tag}` : `In ${where.tag}`;
+      return where.live ? `Live in ${where.tag}` : `In ${where.tag}`;
     case "on-stage":
       return "On stage";
     case "deploying-to-stage":
@@ -43,10 +41,10 @@ export function mergedChangeWords(where: MergedChangeWhere): string {
     case "failed-on-stage":
       return "Didn't reach Stage";
     case "waits-for-production":
-      return `${PHASE_WORDS.stage} · waits for production`;
+      return "Merged · waits for production";
     case "merged":
     case "on-main":
-      return PHASE_WORDS.stage;
+      return "Merged";
   }
 }
 

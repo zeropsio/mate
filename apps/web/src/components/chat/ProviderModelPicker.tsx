@@ -296,7 +296,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
           render={
             <Button
               aria-label={availabilityName(props.triggerAriaLabel ?? text, availability)}
-              className="min-w-0 max-w-full"
+              className="min-w-0 shrink"
               data-chat-provider-model-picker="true"
               data-composer-shortcut={props.composer.shortcuts}
               // Unknown catalog evidence reserves the control and keeps its menu shut.
@@ -316,11 +316,22 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
             </span>
           )}
           <Tooltip>
-            <TooltipTrigger render={<span className="min-w-0 truncate" />}>{text}</TooltipTrigger>
+            <TooltipTrigger render={<span className="min-w-0 truncate" />}>
+              {control.kind === "unknown"
+                ? "Reading models…"
+                : shownLabel === null
+                  ? triggerTitle
+                  : shownLabel.model}
+            </TooltipTrigger>
             <TooltipPopup side="top">
               {control.kind === "unknown" ? "Reading models…" : triggerTooltipContent}
             </TooltipPopup>
           </Tooltip>
+          {shownLabel === null || shownLabel.traits.length === 0 ? null : (
+            <span className="shrink-0 whitespace-nowrap">
+              {`· ${shownLabel.traits.join(" · ")}`}
+            </span>
+          )}
           {shownLabel?.fast ? (
             <ZapIcon aria-label="Fast mode on" className="size-3.5 shrink-0 fill-current" />
           ) : null}

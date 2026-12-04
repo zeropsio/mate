@@ -22,9 +22,12 @@
  * left it until its fact is known.
  */
 import {
+  changeHistory,
   changeLineTone,
   changeLiveRelease,
   changeStandingLine,
+  changeStandingWords,
+  standingWords,
   type ChangeHistoryInput,
   type ChangeLiveRelease,
   type ChangePlacement,
@@ -40,8 +43,7 @@ import {
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { ChangeLink, HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import { changeWorkKey, type AppWorkRow } from "@t3tools/client-runtime/data";
-import type { VaultView } from "@t3tools/client-runtime/data";
+import { changeWorkKey, type AppWorkRow, type VaultView } from "@t3tools/client-runtime/data";
 import type { EnvironmentId, OrchestrationThreadActivity } from "@t3tools/contracts";
 import {
   browserCheckCaption,
@@ -50,7 +52,6 @@ import {
   type ZeropsStandupStop,
 } from "@t3tools/client-runtime/zerops/model";
 import { zeropsStatusWord } from "@t3tools/client-runtime/zerops/serviceMap";
-import { workStep } from "@t3tools/client-runtime/zerops/work/workStep";
 
 import type { FixProblem } from "../../zerops/fixRequest";
 import {
@@ -60,8 +61,6 @@ import {
   type VaultAskRestart,
 } from "../zerops/vault/vaultRequest.logic";
 import type { ReviewTarget } from "../../zerops/review";
-import type { WorkActivity } from "../zerops/work/ActivityLine";
-import { workMoment } from "../zerops/work/workTime";
 import {
   browserCheckFailure,
   browserCheckPage,
@@ -170,7 +169,8 @@ export type ResultAction =
   | {
       readonly kind: "review";
       readonly target: ReviewTarget;
-      readonly label?: "View" | "Review";
+      readonly label?: "View" | "Review" | `Ask ${string} to merge`;
+      readonly sentence?: string | undefined;
     }
   /** Ask the person's Mate to fix it, the problem written for it (S6). */
   | { readonly kind: "fix"; readonly problem: FixProblem }
@@ -212,8 +212,6 @@ export interface ResultRow {
     readonly numberLabel: string;
     readonly title: string;
     readonly status: ChangeStatus;
-    readonly summary?: { readonly phase: string; readonly detail?: string | undefined } | undefined;
-    readonly activity?: WorkActivity | undefined;
     readonly link: ChangeLink;
     readonly history: ChangeHistoryInput;
   };
@@ -550,39 +548,47 @@ export function chatStandingRow(
   groupId: string,
   reader: StandingReader,
   placement?: ChangePlacement,
-  workRead?: {
-    readonly row?: AppWorkRow | undefined;
-    readonly reading?: boolean | undefined;
-  },
 ): (ResultRow & Pick<StandingRow, "phraseKey" | "presses">) | null {
   if (change.repo === RECIPE_REPO) return null;
   const { live, ...facts } = change;
   const line = changeStandingLine(facts, reader, placement);
   if (line === undefined) return null;
-  const { phraseKey, presses, number, title, words, button, repository, askToMerge } = line;
-  const { work } = change;
-  const { status } = line;
-  const row = workRead?.row;
-  const missingVerdict =
-    row === undefined && work == null && change.standing?.change?.kind === "merged";
-  const step = workStep(
-    {
-      ...row,
-      ...(missingVerdict ? { state: "unknown" } : {}),
-      changeEvidence: change,
-      acceptedMoment: workMoment(row?.acceptedAt ?? change.acceptedVersion?.acceptedAt),
-    },
-    {},
-    reader,
-  );
-  const phase = step.word || (workRead?.reading ? "Reading work status…" : "");
-  const activity: WorkActivity | undefined =
-    step.tone === "quiet" ? undefined : { tone: step.tone, words: phase, failure: row?.failed[0] };
-  const review =
-    !standingEnded(line) &&
-    step.tone !== "busy" &&
-    status.press !== "Stop" &&
-    (status.press === "Review" || askToMerge !== undefined || button === "Review");
+  const { phraseKey, presses, number, title, button, repository, askToMerge } = line;
+  const copy =
+    phraseKey === null
+      ? undefined
+      : standingWords(change, {
+          reader,
+          readerWords: changeStandingWords(change, line, reader),
+          github: undefined,
+          row: line,
+          status: line.status,
+        });
+  const words =
+    phraseKey === "unknown"
+      ? "Change status unknown"
+      : phraseKey === "working"
+        ? "Draft"
+        : (copy?.summary ?? (copy?.title === title ? undefined : copy?.title));
+  const history = { change, reader, placement, work: change.work, live };
+  const steps = changeHistory(history);
+  const last = steps.at(-1);
+  const merged = steps.find(({ key }) => key === "merged");
+  let status = line.status;
+  if (merged !== undefined && last !== undefined) {
+    const place = last.key === "live" ? "production" : last.key === "stage" ? "stage" : undefined;
+    status = {
+      ...status,
+      ...(place === undefined ? {} : { place }),
+      kind: last.tone === "failed" ? "failed" : last.tone === "live" ? "live" : "arrived",
+      word: last.words,
+      sentence: last === merged ? last.words : `${last.words} · ${merged.words}`,
+    };
+  }
+  const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button);
+  const review = status.press === "Review";
+  // Ended, a change keeps its box: its line says where it went; nothing is left to press.
+  const ended = standingEnded(line);
   return {
     phraseKey,
     presses,
@@ -590,29 +596,32 @@ export function chatStandingRow(
     group: line.tone === "asks" ? "waiting" : "running",
     mark: "change",
     tone:
-      activity?.tone ??
-      (phraseKey === "preview-not-yet" && line.tone === "asks"
-        ? "asks"
-        : CHANGE_RESULT_TONES[changeLineTone(line)]),
+      status.kind === "failed"
+        ? "failed"
+        : phraseKey === "preview-not-yet" && line.tone === "asks"
+          ? "asks"
+          : CHANGE_RESULT_TONES[changeLineTone(line)],
     title: `${title} #${number}`,
     change: {
       numberLabel: `#${number}`,
       title,
       status,
-      summary: { phase },
-      activity,
       link: { appId: groupId, repo: repository, number },
-      history: { change, reader, placement, work, live },
+      history,
     },
     words: words ?? null,
     version: null,
     sub: null,
     url: null,
-    action: {
-      kind: "review",
-      label: review ? "Review" : "View",
-      target: { kind: "change", groupId, repository, number },
-    },
+    action:
+      ended || (!review && label === undefined)
+        ? null
+        : {
+            kind: "review",
+            label: review && askToMerge === undefined ? "Review" : (label ?? "Review"),
+            sentence: status.press === "Stop" ? undefined : askToMerge?.sentence,
+            target: { kind: "change", groupId, repository, number },
+          },
   };
 }
 
@@ -639,18 +648,20 @@ function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
         : detail?.task == null && standingEnded(standingRow(detail))
           ? detail
           : undefined;
-    const workRow = changes.workRows?.get(changeWorkKey(own.repository, own.number));
-    const work = workRow ?? change?.work;
+    const work = changes.workRows?.get(changeWorkKey(own.repository, own.number)) ?? change?.work;
     const live = changeLiveRelease(work, changes.releasesEnded ?? []);
     const row =
       change === undefined
         ? null
         : chatStandingRow(
-            { ...change, ...(work === undefined ? {} : { work }), live },
+            {
+              ...change,
+              ...(work === undefined ? {} : { work }),
+              ...(live === undefined ? {} : { live }),
+            },
             changes.groupId,
             changes.reader,
             changes.placement,
-            { row: workRow, reading: changes.workReading },
           );
     return row === null ? [] : [row];
   });

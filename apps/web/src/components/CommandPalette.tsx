@@ -1,6 +1,5 @@
 "use client";
 
-import { useMainView } from "~/zerops/useMainView";
 import { useRoleOffers } from "~/zerops/usePlatformCapabilities";
 
 import {
@@ -945,19 +944,7 @@ export function OpenCommandPaletteDialog(props: {
     pushPaletteView,
   ]);
 
-  const mainView = useMainView();
   const actionItems: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
-  if (mainView !== null) {
-    actionItems.push({
-      kind: "action",
-      value: "action:main-view:chat",
-      searchTerms: ["chat"],
-      title: "Chat",
-      icon: <MessageSquareIcon className={ITEM_ICON_CLASS} />,
-      disabled: mainView.view !== "chat" && !mainView.canSwitch,
-      run: async () => mainView.open("chat"),
-    });
-  }
 
   if (projects.length > 0) {
     const activeProjectTitle =

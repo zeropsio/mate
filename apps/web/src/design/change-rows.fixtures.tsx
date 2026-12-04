@@ -185,16 +185,7 @@ export const mergedAutomaticallyReport = {
     changes: {
       ...acceptedBySettingReport.facts.changes,
       rows: [],
-      ended: [
-        {
-          ...automaticChangeRecords.merged,
-          work: {
-            key: `c:${automaticChangeRecords.merged.repo}:${automaticChangeRecords.merged.number}`,
-            state: "merged",
-            stands: null,
-          },
-        },
-      ],
+      ended: [automaticChangeRecords.merged],
     },
   },
 } satisfies ComponentProps<typeof TurnReport>;
@@ -212,27 +203,9 @@ export const mergedLiveReport = {
       ...mergedAutomaticallyReport.facts.changes,
       ended: mergedAutomaticallyReport.facts.changes.ended.map((change) => ({
         ...change,
-        work: { ...change.work, state: "live" },
+        work: { key: `c:${change.repo}:${change.number}`, state: "live", stands: null },
       })),
     },
-  },
-} satisfies ComponentProps<typeof TurnReport>;
-
-export const readingWorkReport = {
-  ...mergedLiveReport,
-  facts: {
-    changes: {
-      ...mergedLiveReport.facts.changes,
-      ended: mergedLiveReport.facts.changes.ended.map(({ work: _work, ...change }) => change),
-      workReading: true,
-    },
-  },
-} satisfies ComponentProps<typeof TurnReport>;
-
-export const workWithoutVerdictReport = {
-  ...readingWorkReport,
-  facts: {
-    changes: { ...readingWorkReport.facts.changes, workReading: false },
   },
 } satisfies ComponentProps<typeof TurnReport>;
 

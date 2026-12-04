@@ -3,23 +3,30 @@
  * settings they are, Appearance open, for a made-up viewer in the organization Acme.
  *
  * Served by the dev server at `/design-settings-nav.html` (`?theme=dark`); open it at
- * 1786 × 1000. `?org=none` shows a viewer without an organization. `?page=` selects a section
- * such as `/settings/account` or `/settings/hq`. `?jump=appear` opens ⌘K's jump box over
+ * 1786 × 1000. `?org=none` signed in without an organization: Team and Personas leave the nav.
+ * `?page=` another section's path (`/settings/zerops`). `?jump=appear` opens ⌘K's jump box over
  * it with that typed, over a made-up menu (Tea Shop's Mate Nova, its Production and Stage):
  * what it finds of the settings, the account menu's pages and the places.
  * Fixtures only: no route imports this module.
  */
-import {
-  createMemoryHistory,
-  createRootRoute,
-  createRoute,
-  createRouter,
-  RouterProvider,
-} from "@tanstack/react-router";
 import { StrictMode, useEffect, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 
-import { SettingsSidebarNav } from "~/components/settings/SettingsNavigation";
+import { ConnectionsSettings } from "~/components/settings/ConnectionsSettings";
+import { DiagnosticsSettingsPanel } from "~/components/settings/DiagnosticsSettings";
+import { KeybindingsSettingsPanel } from "~/components/settings/KeybindingsSettings";
+import { ProviderSettingsPanel } from "~/components/settings/ProviderSettingsPanel";
+import { SettingsBreadcrumb } from "~/components/settings/SettingsBreadcrumb";
+import {
+  AppearanceSettingsPanel,
+  ArchivedThreadsPanel,
+  GeneralSettingsPanel,
+} from "~/components/settings/SettingsPanels";
+import { SourceControlSettingsPanel } from "~/components/settings/SourceControlSettings";
+import { ZeropsSettings } from "~/components/settings/ZeropsSettings";
+import { ProviderUpdatePrimaryNotification } from "~/components/ProviderUpdatePrimaryNotification";
+import { AddressesSheetHost } from "~/components/zerops/addresses/AddressesSheetContainer";
+import { SettingsSidebarNav } from "~/components/settings/SettingsSidebarNav";
 import { COMMAND_PALETTE_ID } from "~/commandPaletteBus";
 import { CommandDialog, CommandDialogPopup } from "~/components/ui/command";
 import { Sidebar, SidebarProvider } from "~/components/ui/sidebar";
@@ -35,11 +42,28 @@ import {
   type SidebarJumpIndex,
 } from "~/components/zerops/JumpBox.logic";
 import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
-import { ZeropsSessionContext } from "~/zerops/sessionContext";
+import { legacyStateElement } from "./mount";
 import "../index.css";
 
 const params = new URLSearchParams(location.search);
-const page = params.get("page") ?? "/settings/appearance";
+const sections = {
+  appearance: AppearanceSettingsPanel,
+  general: GeneralSettingsPanel,
+  archived: ArchivedThreadsPanel,
+  providers: ProviderSettingsPanel,
+  diagnostics: DiagnosticsSettingsPanel,
+  keybindings: KeybindingsSettingsPanel,
+  connections: ConnectionsSettings,
+  "source-control": SourceControlSettingsPanel,
+  zerops: ZeropsSettings,
+};
+const requested = params.get("page")?.split("/").at(-1);
+const section =
+  requested !== undefined && Object.hasOwn(sections, requested)
+    ? (requested as keyof typeof sections)
+    : "appearance";
+const page = `/settings/${section}` as const;
+const Panel = sections[section];
 const MENU_WIDTH = 435;
 
 const VIEWER = {
@@ -114,7 +138,7 @@ function HarnessJump({ text }: { readonly text: string }) {
                 openMate: (mate) => log(mate.name),
                 openProject: log,
                 openStop: (stop) => log(stop.projectId),
-                openChangePage: (change) => log(change.key),
+                openChange: (change) => log(change.key),
                 openPage: (page) => log(`${page.to}#${page.hash ?? ""}`),
                 newProject: () => log("new project"),
               },
@@ -132,7 +156,7 @@ function HarnessJump({ text }: { readonly text: string }) {
 
 function HarnessPage() {
   return (
-    <ZeropsSessionContext.Provider value={VIEWER}>
+    <>
       <SidebarProvider
         className="flex h-dvh"
         style={{ "--sidebar-width": `${String(MENU_WIDTH)}px` } as CSSProperties}
@@ -140,23 +164,27 @@ function HarnessPage() {
         <Sidebar side="left">
           <SettingsSidebarNav pathname={page} />
         </Sidebar>
-        <main className="min-w-0 flex-1" />
+        <main className="min-w-0 flex-1 overflow-auto">
+          <SettingsBreadcrumb pathname={page} />
+          <Panel />
+        </main>
       </SidebarProvider>
+      <AddressesSheetHost />
+      <ProviderUpdatePrimaryNotification />
       {JUMP === null ? null : <HarnessJump text={JUMP} />}
-    </ZeropsSessionContext.Provider>
+    </>
   );
 }
 
-const rootRoute = createRootRoute({ component: HarnessPage });
-const router = createRouter({
-  routeTree: rootRoute.addChildren([
-    createRoute({ getParentRoute: () => rootRoute, path: "/settings/$section" }),
-  ]),
-  history: createMemoryHistory({ initialEntries: [page] }),
-});
-
 createRoot(document.getElementById("design")!).render(
   <StrictMode>
-    <RouterProvider router={router} />
+    {legacyStateElement(
+      <HarnessPage />,
+      { viewer: VIEWER },
+      {
+        path: "/settings/$section",
+        entry: page,
+      },
+    )}
   </StrictMode>,
 );

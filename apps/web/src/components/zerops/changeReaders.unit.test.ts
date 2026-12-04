@@ -1,3 +1,4 @@
+import { mateStandingRows, mateStandingStrip } from "./SidebarProjectReview.logic";
 import { expect, it } from "vite-plus/test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -10,7 +11,10 @@ import {
   pooledDraftRead,
   previewStageRead,
 } from "@t3tools/client-runtime/zerops/__fixtures__/addressFacts";
-import { stageNoticeEvidence } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
+import {
+  stageNoticeEvidence,
+  stageNoticePlacement,
+} from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
 import { droppedRepair, mergedRepair } from "~/design/mate-notice.fixtures";
 import type { TimelineEntry } from "~/session-logic";
 import {
@@ -41,25 +45,14 @@ import {
 import { deriveMessagesTimelineRows } from "../chat/MessagesTimeline.logic";
 import { chatStandingRow } from "../chat/runResult.logic";
 import { overviewStandingRows } from "./projects/projectsPageRows";
-import { menuStandingItem, reviewMarkOf } from "./SidebarProjectReview.logic";
+import { mateHeaderReview, menuStandingItem, reviewMarkOf } from "./SidebarProjectReview.logic";
 import { ProjectReviewMarks } from "./SidebarProjectReview";
-import { mateSitesRows } from "./ProjectPlaceSites.logic";
+import { mateSitesRows } from "./SidebarProjectSites.logic";
 import { releaseOfferView } from "./proposal/productionAsk.logic";
 import { lineMarkOf } from "./system/projectLine.logic";
 
-function selectedWorkLine(changes: ReadonlyArray<HqNavigationChange>) {
-  const change = changes[0];
-  if (change === undefined) return undefined;
-  const key = `c:${change.repo}:${change.number}`;
-  return currentWorkLine(
-    { work: { key, state: "making", standing: change.standing } },
-    changes,
-    change.asks ? { [key]: { kind: "review", since: change.updatedAt } } : {},
-  );
-}
-
-// witness: apps/web/src/components/zerops/SidebarProjectReview.tsx | render={draft === undefined ? undefined : <Button variant="bare" />} → render={undefined}
-it("MN277: A sidebar mark offers View for one readable Draft while the Mate works", () => {
+// witness: apps/web/src/components/zerops/SidebarProjectReview.tsx | door={draft !== undefined} → door={false}
+it("MN277: A sidebar mark for one readable Draft opens its review sheet while the Mate works", () => {
   const change = navigationStandingLiteral(3, "Add the contact page", L.working);
   const item = menuStandingItem({
     change,
@@ -77,7 +70,8 @@ it("MN277: A sidebar mark offers View for one readable Draft while the Mate work
       release: undefined,
     }),
   );
-  expect(html).toMatch(/<button[^>]+aria-label="View Draft #3 Add the contact page"/u);
+  expect(html).toMatch(/<span[^>]+aria-label="View Draft #3 Add the contact page"/u);
+  expect(html).toContain("cursor-pointer");
 });
 
 // witness: packages/shared/src/hqRelease.ts | removed: Schema.optionalKey(Schema.Array(ReleaseHistoryChange)), →
@@ -146,8 +140,8 @@ it("MN275: A release ask describes a previous success in the past tense and name
 const groupId = "app";
 const reader = { mateName: "Wren", person: () => undefined, clock: (at: string) => at };
 
-// witness: apps/web/src/components/chat/runResult.logic.ts | label: review ? "Review" : "View", → label: "View",
-it("MN306: The result box opens Review for the exact change when HQ offers a merge request and View after it is sent.", () => {
+// witness: apps/web/src/components/chat/runResult.logic.ts | const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button); → const label = status.press === "Stop" ? "View" : button;
+it("MN306: The result box names HQ's merge recipient when Ask is offered and opens Review for the same change.", () => {
   const change = { ...N.accepted, ...L.mergeableAuthorMayAsk, mergeCandidates: ["ada"] };
   const author = {
     ...reader,
@@ -156,7 +150,8 @@ it("MN306: The result box opens Review for the exact change when HQ offers a mer
   };
   expect(chatStandingRow(change, groupId, author)?.action).toEqual({
     kind: "review",
-    label: "Review",
+    label: "Ask Ada K. to merge",
+    sentence: expect.any(String),
     target: { kind: "change", groupId, repository: change.repo, number: change.number },
   });
   expect(
@@ -168,44 +163,33 @@ it("MN306: The result box opens Review for the exact change when HQ offers a mer
   ).toMatchObject({ label: "View" });
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | const tag = row.liveTag ?? actual; → const tag = row.liveTag;
-it("MN341: The result box uses the Work row’s failure and names its Stage or live standing", () => {
+// witness: apps/web/src/components/chat/runResult.logic.ts | const steps = changeHistory(history); → const steps: ReturnType<typeof changeHistory> = [];
+it("MN341: A merged change's line in its turn says where it runs now, on Stage or live in Production with the release it went out in, who merged it, and turns red where Stage did not take it; breaks: the conversation needs a line per step again to say the change is live, or who merged it takes a click.", () => {
   const { failed: change } = stageNoticeEvidence.changes;
+  const { failed: job } = stageNoticeEvidence.jobs;
   const named = { ...reader, person: (id: string) => (id === "ada" ? "Ada K." : undefined) };
-  const key = `c:${change.repo}:${change.number}`;
-  const mergedWork = { key, state: "merged" as const, stands: null };
-  const merged = chatStandingRow({ ...change, work: mergedWork }, groupId, named)?.change;
-  expect(merged?.summary?.phase).toBe("in main");
-  const work = {
-    ...mergedWork,
-    state: "live" as const,
-    stands: { stage: true, liveIn: "v0.1.0", release: null, reason: null },
-  };
-  const live = chatStandingRow({ ...change, work }, groupId, named);
-  expect(live?.change?.summary?.phase).toBe("live in v0.1.0");
-  expect(live?.action).toEqual({
-    kind: "review",
-    label: "View",
-    target: { kind: "change", groupId, repository: change.repo, number: change.number },
-  });
-  const stage = chatStandingRow({ ...change, work: mergedWork }, groupId, named, undefined, {
-    row: {
-      ...mergedWork,
-      task: null,
-      change: { repo: change.repo, number: change.number },
-      title: change.title,
-      holder: null,
-      ask: null,
-      busy: [],
-      failed: ["stage"],
-      mine: false,
-    },
-  });
-  expect(stage?.change?.activity).toMatchObject({
-    tone: "failed",
-    words: "Stage didn’t take it",
-  });
-  expect(stage?.tone).toBe("failed");
+  const status = (row: ReturnType<typeof chatStandingRow>) => row?.change?.status;
+  const merged = status(chatStandingRow(change, groupId, named));
+  expect(merged?.place).toBeUndefined();
+  expect(merged?.sentence).toContain("Ada K.");
+  const live = status(
+    chatStandingRow(
+      {
+        ...change,
+        work: { key: `c:${change.repo}:${change.number}`, state: "live", stands: null },
+        live: { tag: "v0.1.0" },
+      },
+      groupId,
+      named,
+    ),
+  );
+  expect(live?.place).toBe("production");
+  expect(live?.word).toContain("v0.1.0");
+  expect(live?.sentence).toContain("Ada K.");
+  const stage = status(chatStandingRow(change, groupId, named, stageNoticePlacement([job])));
+  expect(stage?.place).toBe("stage");
+  expect(stage?.kind).toBe("failed");
+  expect(merged?.kind).not.toBe("failed");
 });
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | if (endedChanges.has(changeRoutePath(appId, repo, number))) return null; → if (endedChanges.has(changeRoutePath(appId, repo, number)) && fromMate.settled !== undefined) return null;
@@ -250,8 +234,8 @@ function menuItem(
   return menuStandingItem({ change, among, groupId, by: undefined, reader });
 }
 
-// witness: apps/web/src/components/chat/runResult.logic.ts | const { phraseKey, presses, number, title, words, button, repository, askToMerge } = line; → const { presses, number, title, words, button, repository, askToMerge } = line; const phraseKey = "mergeable";
-it("MN182: The overview, menu and chat share HQ's standing phrases and offers; breaks: one surface says ready to merge while another says the change conflicts.", () => {
+// witness: apps/web/src/components/chat/runResult.logic.ts | const { phraseKey, presses, number, title, button, repository, askToMerge } = line; → const { presses, number, title, button, repository, askToMerge } = line; const phraseKey = "mergeable";
+it("MN182: The overview, menu and chat use the strip's standing phrase and offers for each HQ answer in their given order; breaks: the overview says ready to merge above a strip that says it conflicts.", () => {
   const overview = overviewStandingRows(navigationStandingLiterals, "mate", reader);
   const menus = navigationStandingLiterals.map((change) => menuItem(change));
   const chats = navigationStandingLiterals.map((change) =>
@@ -260,6 +244,9 @@ it("MN182: The overview, menu and chat share HQ's standing phrases and offers; b
   expect(overview.map((row) => row.number)).toEqual(
     navigationStandingLiterals.map((row) => row.number),
   );
+  const strip = new Map(
+    mateStandingRows(navigationStandingLiterals, reader).map((row) => [row.number, row]),
+  );
   for (const [index, change] of navigationStandingLiterals.entries()) {
     const standing = standingRow(change)!;
     const menu = menus[index];
@@ -267,17 +254,21 @@ it("MN182: The overview, menu and chat share HQ's standing phrases and offers; b
     expect(overview[index]).toMatchObject(standing);
     expect(menu?.standingLine).toMatchObject(standing);
     expect(chat).toMatchObject({ phraseKey: standing.phraseKey, presses: standing.presses });
+    const stripRow = strip.get(change.number);
+    if (stripRow !== undefined) expect(stripRow.phraseKey).toBe(standing.phraseKey);
     if (!canViewChange(standing)) {
       expect(overview[index]?.button).toBeUndefined();
       expect(menu?.standingLine?.button).toBeUndefined();
+      expect(chat?.action).toBeNull();
     } else {
       const button = overview[index]?.button;
       expect(button).toBeDefined();
+      if (stripRow !== undefined) expect(button).toBe(stripRow.button);
       expect(menu?.standingLine?.button).toBe(button);
-    }
-    expect(chat?.action).toMatchObject({ kind: "review", target: { number: change.number } });
-    if (!canViewChange(standing) || standingEnded(standing)) {
-      expect(chat?.action).toMatchObject({ label: "View" });
+      // An ended change's box offers nothing in the chat: its number in the words opens it.
+      if (standingEnded(standing)) expect(chat?.action).toBeNull();
+      else
+        expect(chat?.action).toMatchObject({ kind: "review", target: { number: change.number } });
     }
   }
 });
@@ -392,6 +383,9 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
   const detail = { ...author, ...readyDraftReader };
   const [overview] = overviewStandingRows([change], "mate", reader);
   const named = { ...reader, person: () => "Dana" };
+  const standing = mateStandingRows([{ ...change, authorUserId: "dana" }], named);
+  const pill = mateHeaderReview(standing, reader.mateName);
+  const strip = mateStandingStrip(standing, reader.mateName);
   const menu = menuItem(change, [change])!;
   const yourApp = { preview: undefined, changes: [change], history: [detail] };
   const { sites } = mateAddressSites({
@@ -418,7 +412,7 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
     owner: "Dana",
     read: { sites, yourApp, routesRead: true, runs: undefined },
   }).find((service) => service.url === lease.devServers![0]!.url);
-  const doors = [overview, menu.standingLine];
+  const doors = [pill?.rows[0], strip?.lead, overview, menu.standingLine];
   for (const door of doors) {
     expect(door).toMatchObject({ number: change.number, title: change.title, button: "View" });
   }
@@ -427,8 +421,11 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
     action: { label: "View", target: { repository: change.repo, number: change.number } },
     presses: [],
   });
-  expect(selectedWorkLine([change])).toMatchObject({ title: change.title, asks: false });
-  expect(reviewMarkOf([menu], reader.mateName)).toMatchObject({ tone: "neutral", glyph: "circle" });
+  expect(currentWorkLine({ legacyWork: change }, [change], undefined)?.word).toContain(
+    "ready to try",
+  );
+  expect(reviewMarkOf([menu], reader.mateName).asks).toBe(false);
+  expect(strip).toMatchObject({ asking: [], button: "View" });
   expect(
     lineMarkOf(
       { pull: flowChange(detail, "https://hq.example"), tone: "off", standing: overview },

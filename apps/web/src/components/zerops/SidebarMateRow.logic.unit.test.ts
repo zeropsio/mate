@@ -1,11 +1,8 @@
-import { HqCurrentWork, type HqNavigationChange } from "@t3tools/shared/hqStream";
-import type { HqWorkAsk } from "@t3tools/shared/hqWork";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { ConversationRow, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
-import { currentWorkLine, mateLineWords } from "@t3tools/client-runtime/zerops";
-import { mateRestartOf } from "@t3tools/client-runtime/data";
-import type { WorkStepRow } from "@t3tools/client-runtime/zerops/work/workStep";
+import { currentWorkLine } from "@t3tools/client-runtime/zerops";
 import {
   navigationStandingLiteral,
   standingLiterals,
@@ -24,8 +21,6 @@ import {
   type ZeropsAgentActivity,
 } from "../../zerops/agentActivity.ts";
 import { mateRestartSaid } from "../../zerops/mateMoments.logic.ts";
-import { mateDecision } from "./mateDecision.logic.ts";
-import { workRowLine } from "./work/work.logic.ts";
 import {
   mateAsker,
   mateRowAskLine,
@@ -33,6 +28,7 @@ import {
   mateRowLife,
   mateRowSecond,
   mateRowTime,
+  sidebarMateVerbs,
   mateAutomation,
   mateAutomatedLine,
 } from "./SidebarMateRow.logic.ts";
@@ -50,7 +46,7 @@ function selectedWorkLine(changes: ReadonlyArray<HqNavigationChange>) {
   );
 }
 
-// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | if (waiting !== undefined && !startQuestion && second.kind !== "paused") { → if (waiting !== undefined && input.asks !== true && !startQuestion && second.kind !== "paused") {
+// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | if (asksForChange && !startQuestion && second.kind !== "paused") { → if (waiting !== undefined && input.asks !== true && !startQuestion && second.kind !== "paused") {
 it("MN227: A Mate's menu line is its standing while a Draft or change asks the reader and the Mate is at rest", () => {
   const cases = [
     {
@@ -142,156 +138,12 @@ const idleRow = {
   waitsOn: undefined,
 } as const;
 
-function workLines(
-  row: WorkStepRow & {
-    readonly title: string;
-    readonly key: string;
-    readonly ask: HqWorkAsk | null;
-  },
-  change?: HqNavigationChange,
-) {
-  const { key, ask } = row;
-  const work = Schema.decodeUnknownSync(HqCurrentWork)({
-    key,
-    title: row.title,
-    state: row.state,
-    standing: change?.standing ?? null,
-    busy: row.busy,
-    failed: row.failed,
-  });
-  const changes = change === undefined ? [] : [change];
-  const selected = currentWorkLine({ work }, changes, ask === null ? {} : { [key]: ask });
-  const menu = mateRowSecond({ ...idleRow, change: selected });
-  const composer = workRowLine({ ...row, changeEvidence: change });
-  expect(menu.kind).toBe("change");
-  expect(composer.activity?.words ?? composer.words).toBeDefined();
-  return {
-    menu: menu.kind === "change" ? mateLineWords(menu.standing) : undefined,
-    composer: `${composer.activity?.words ?? composer.words} · ${row.title}`,
-    tone: composer.activity?.tone,
-  };
-}
-
-const mergedChange = navigationStandingLiteral(3, "Colours", standingLiterals.mergedInMate);
-
-// witness: packages/client-runtime/src/zerops/mateLine.ts | busy: work.busy, → busy: undefined,
-it("MN421: The Mate menu and composer give the same Work wording while Stage builds a merge", () => {
-  const lines = workLines(
-    {
-      key: "c:web:3",
-      title: mergedChange.title,
-      state: "merged",
-      busy: ["stage"],
-      failed: [],
-      ask: null,
-    },
-    mergedChange,
-  );
-  expect(lines).toMatchObject({ tone: "busy", menu: lines.composer });
-});
-
-// witness: packages/client-runtime/src/zerops/mateLine.ts | failed: work.failed, → failed: undefined,
-it("MN422: The Mate menu and composer give the same Work wording when Stage fails a merge", () => {
-  const lines = workLines(
-    {
-      key: "c:web:3",
-      title: mergedChange.title,
-      state: "merged",
-      busy: [],
-      failed: ["stage"],
-      ask: { kind: "fix", since: mergedChange.updatedAt },
-    },
-    mergedChange,
-  );
-  expect(lines).toMatchObject({ tone: "failed", menu: lines.composer });
-});
-
-// witness: packages/client-runtime/src/zerops/mateLine.ts | ask: asks?.[work.key] ?? null, → ask: link === null ? null : asks?.[work.key] ?? null,
-it("MN423: The Mate menu and composer give the same Work wording when a standalone task asks for an answer", () => {
-  const lines = workLines({
-    key: "t:colours",
-    task: "colours",
-    change: null,
-    title: "Describe the palette",
-    state: "making",
-    busy: [],
-    failed: [],
-    ask: { kind: "answer", since: mergedChange.updatedAt },
-  });
-  expect(lines.menu).toBe(lines.composer);
-});
-
-// witness: packages/client-runtime/src/data/projections/mateRestart.ts | restart.failure.code === "ended" → restart.failure.code === "superseded"
-it("MN424: Ending a waiting restart leaves the Mate menu on its own line after its Work gives way", () => {
-  const at = "2026-12-04T05:30:00Z";
-  const operation = {
-    kind: "mate_restart",
-    id: "restart-1",
-    phase: "restart_accepted",
-    at,
-    acceptedAt: at,
-  };
-  const restart = mateRestartOf({
-    hq: {
-      operation: { ...operation, failure: { step: "read", code: "ended", at, origin: "hq" } },
-    },
-  });
-  expect(mateRowSecond({ ...idleRow, restart })).toMatchObject({ kind: "reply" });
-  const failed = mateRestartOf({
-    hq: {
-      operation: {
-        ...operation,
-        failure: { step: "watch_restart", code: "restart_failed", at, origin: "zerops_process" },
-      },
-    },
-  });
-  expect(mateRowSecond({ ...idleRow, restart: failed })).toEqual({
-    kind: "restart-failed",
-    text: "Restart failed",
-  });
-});
-
-// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | text: mateDotLabel("failed"), → text: activity.errorLine,
-it("MN425: A stopped Mate gives its state in the menu and the provider's error in its detail", () => {
-  const errorLine = "Payment Required: You have exhausted your budget";
-  const activity: ZeropsAgentActivity = {
-    threadId: ThreadId.make("main"),
-    threadKey: "env:main",
-    kind: "failed",
-    status: null,
-    face: "idle",
-    subject: undefined,
-    task: "Fix totals",
-    at: "2026-12-04T05:30:00Z",
-    unread: false,
-    snippet: undefined,
-    pausedUntil: undefined,
-    errorLine,
-  };
-  expect(mateRowView(activity, "idle").reply).toEqual({
-    kind: "words",
-    text: "Stopped on an error",
-    tone: "failed",
-  });
-  expect(
-    mateDecision({
-      name: "Auto",
-      kind: activity.kind,
-      read: true,
-      approvals: [],
-      userInputs: [],
-      failure: errorLine,
-    }),
-  ).toEqual({ kind: "failure", message: errorLine });
-});
-
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | if (landedLine !== undefined) return landedLine; → if (landedLine !== undefined) return said("muted");
 it("MN272: A Mate at rest names its newer Merge ahead of reply words written before the Merge", () => {
   const landed = { number: 3, mergedAt: "2026-11-30T08:20:00.000Z" };
-  expect(
-    mateRowSecond({ ...idleRow, landed, activityAt: "2026-11-30T08:19:00.000Z" }),
-  ).toMatchObject({
+  expect(mateRowSecond({ ...idleRow, landed, activityAt: "2026-11-30T08:19:00.000Z" })).toEqual({
     kind: "landed",
+    text: "Merged #3",
   });
   expect(
     mateRowSecond({ ...idleRow, landed, activityAt: "2026-11-30T08:21:00.000Z" }),
@@ -312,7 +164,7 @@ it("MN273: A working Mate keeps its live step while a Draft asks the reader, and
   ).toMatchObject({ kind: "reply", dotStanding: change });
 });
 
-// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | const second = restingLine(); → const second = change !== undefined && !change.asks ? { kind: "change" as const, standing: change, dotStanding: change } : restingLine();
+// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | const second = restingLine(); → const second = change?.word === "ready" && !change.asks ? { kind: "change" as const, standing: change, dotStanding: change } : restingLine();
 it("MN229: A Draft or change that waits on someone else leaves the Mate's question in ink or its task, sign-in or unsent draft visible in the menu", () => {
   const row = {
     askLine: undefined,
@@ -335,21 +187,19 @@ it("MN229: A Draft or change that waits on someone else leaves the Mate's questi
   } as const;
   const onTask = { ...idle, automated: { task: { number: 12, title: "Fix the checkout total" } } };
 
-  for (const tone of ["quiet", "busy", "failed"] as const) {
+  for (const key of ["failed", "ready", "blocked", "newer-work", "accepting"] as const) {
     const change = {
-      word: "work",
-      tone,
-      asks: false,
       title: "Colours",
-      repo: "web",
-      number: 1,
-    } as const;
-    expect(mateRowSecond({ ...needs, change }), tone).toEqual({
+      word: key,
+      tone: key === "failed" ? ("failed" as const) : ("quiet" as const),
+      asks: false,
+    };
+    expect(mateRowSecond({ ...needs, change }), key).toEqual({
       kind: "reply",
       tone: "ink",
       dotStanding: change,
     });
-    expect(mateRowSecond({ ...onTask, change }), tone).toMatchObject({
+    expect(mateRowSecond({ ...onTask, change }), key).toMatchObject({
       kind: "task",
       text: expect.stringContaining(onTask.automated.task.title),
       dotStanding: change,
@@ -360,7 +210,7 @@ it("MN229: A Draft or change that waits on someone else leaves the Mate's questi
         askLine: { kind: "sign-in", text: "Sign in", waitsOnViewer: true },
         change,
       }),
-      tone,
+      key,
     ).toEqual({ kind: "sign-in", dotStanding: change });
     expect(
       mateRowSecond({
@@ -368,18 +218,11 @@ it("MN229: A Draft or change that waits on someone else leaves the Mate's questi
         askLine: { kind: "draft", text: "Please check the dates", ask: undefined },
         change,
       }),
-      tone,
+      key,
     ).toEqual({ kind: "ask", pending: false, dotStanding: change });
   }
 
-  const change = {
-    word: "ready",
-    tone: "quiet",
-    asks: true,
-    title: "Colours",
-    repo: "web",
-    number: 1,
-  } as const;
+  const change = { title: "Colours", word: "Draft ready", tone: "quiet", asks: true } as const;
   for (const input of [needs, onTask]) {
     expect(mateRowSecond({ ...input, change })).toEqual({
       kind: "change",
@@ -518,6 +361,15 @@ it("MN67: A Mate restarting reads restarting on its row and card for the whole r
     200_001,
   );
   expect(second(pastCap)).toBe("sign-in");
+});
+
+// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts |   "end-restart": null, → "end-restart-off": null,
+it("MN+4: A Mate's row menu keeps the Continue and End HQ offers on its waiting restart or move; breaks: an Owner sees no way to end a restart that holds the Mate", () => {
+  const offered = ["continue-restart", "end-restart", "continue-move", "end-move"];
+  const entries = offered.map((id) => ({ id, label: id, onSelect: () => {} }));
+  expect(
+    sidebarMateVerbs(entries).flatMap((entry) => ("separator" in entry ? [] : [entry.id])),
+  ).toEqual(offered);
 });
 
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | ...(task.checksGivenUp == null ? {} : { checksGivenUp: task.checksGivenUp }), → ...(task.checksGivenUp == null ? { checksGivenUp: task.checksGivenUp } : {}),

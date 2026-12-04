@@ -8,14 +8,6 @@
     "expires": "surface:chat-view-boundary"
   },
   {
-    "path": "apps/web/src/components/CollectionRead.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:collection-read"
-  },
-  {
     "path": "apps/web/src/components/ConfirmDialogHost.tsx",
     "kind": "surface",
     "fingerprint": "missing-flow",
@@ -62,14 +54,6 @@
     "owner": "kit",
     "reason": "A route imports this surface and no flow draws it.",
     "expires": "surface:billing-settings"
-  },
-  {
-    "path": "apps/web/src/components/settings/KeybindingsSettings.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "A route imports this surface and no flow draws it.",
-    "expires": "surface:keybindings-settings"
   },
   {
     "path": "apps/web/src/components/settings/PersonasSettings.tsx",

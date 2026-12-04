@@ -27,7 +27,7 @@ import { CHIEF_SETUP_IDLE, chiefSetupAfter, type ChiefSetup } from "~/zerops/chi
 import type { ChiefPageView } from "~/components/zerops/chief/chiefTop.logic";
 import { ChiefSetupRowLine, SidebarChiefRow } from "~/components/zerops/chief/SidebarChiefRow";
 import { MateFaceAsMark } from "~/components/zerops/primitives";
-import type { BoardAsk } from "@t3tools/client-runtime/data";
+import type { WaitingItem } from "~/zerops/waiting.logic";
 import {
   SidebarChromeHeader,
   SidebarCreateButton,
@@ -67,15 +67,23 @@ function setupOf(name: string): ChiefSetup {
   return CHIEF_SETUP_IDLE;
 }
 
-const ITEMS: ReadonlyArray<BoardAsk> = [
+const ITEMS: ReadonlyArray<WaitingItem> = [
   {
-    kind: "task",
-    key: "t:payment",
-    taskId: "payment",
-    appId: "tea",
-    appName: "Tea Shop",
-    title: "Choose a payment provider",
+    kind: "question",
+    key: "m:rhea",
+    mate: {
+      projectId: "rhea",
+      name: "Rhea",
+      tint: "violet",
+      shape: "squircle",
+      face: "needs",
+      kind: "question",
+      environmentId: "env",
+      threadId: "thread",
+      text: "Stripe or Adyen?",
+    },
   },
+  { kind: "release", key: "r:tea", release: { groupId: "tea", name: "Tea Shop", ahead: 3 } },
 ];
 
 const line = (words: ReactNode, ink: "muted" | "ink") => (
@@ -119,6 +127,15 @@ function pageViewOf(setup: ChiefSetup): Exclude<ChiefPageView, { kind: "reading"
   };
 }
 
+const VERBS = {
+  onOpenMate: () => {},
+  onOpenAskedTask: () => {},
+  onOpenBoard: () => {},
+  onOpenCrew: () => {},
+  onAskToFix: () => {},
+};
+const COUNTS = { running: 2, doneToday: 5 };
+
 function Harness() {
   const [setup, setSetup] = useState<ChiefSetup>(() => setupOf(PAGE));
   const [current, setCurrent] = useState(true);
@@ -145,7 +162,9 @@ function Harness() {
           brand={
             <>
               <SidebarOverviewLink current={false} />
-              {WAITING ? <SidebarWaitingCount items={ITEMS} seat="head" /> : null}
+              {WAITING ? (
+                <SidebarWaitingCount counts={COUNTS} items={ITEMS} seat="head" verbs={VERBS} />
+              ) : null}
             </>
           }
           actions={

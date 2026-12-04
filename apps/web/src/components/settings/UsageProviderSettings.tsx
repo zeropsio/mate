@@ -14,9 +14,10 @@ import {
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
 import { AddUsageLimitSourceDialog } from "./AddUsageLimitSourceDialog";
+import { searchableSetting } from "./settingsSearch";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 
-/** Limits sources for the environment whose Agents settings are open. */
+/** Hub management follows the selected device and access rules of provider settings. */
 export function UsageProviderSettings({
   environmentId,
   environmentLabel,
@@ -35,7 +36,7 @@ export function UsageProviderSettings({
   return (
     <>
       <SettingsSection
-        title="Usage sources"
+        {...searchableSetting("usage-providers")}
         headerAction={
           !readOnly ? (
             <Button size="sm" variant="secondary" onClick={() => setAdding(true)}>
@@ -46,7 +47,7 @@ export function UsageProviderSettings({
         }
       >
         {entries.length === 0 ? (
-          <SettingsRow title="No usage sources configured." />
+          <SettingsRow title="No usage providers configured." />
         ) : (
           entries.map(([id, source]) => {
             const label = source.label?.trim() || source.url;

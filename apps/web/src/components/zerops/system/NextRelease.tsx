@@ -20,7 +20,7 @@ import { nextReleaseView } from "./NextRelease.logic";
 
 /** What `NextRelease` reads: the shapes `useApplicationPlaces(groupId).next` hands over. */
 export interface NextReleaseInput {
-  /** `useReleaseOffer(groupId, flow)`: offered, on its way, its tag, and `onReview(from)`. */
+  /** `useReleaseOffer(groupId)`: offered, on its way, its tag, and `onReview(from)`. */
   readonly release: ReleaseOffer;
   /** `cardReady(flow)`: how many changes and commits, where tested, what production runs. */
   readonly ready: CardReady | undefined;

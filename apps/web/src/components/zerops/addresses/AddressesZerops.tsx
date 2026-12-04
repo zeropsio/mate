@@ -7,7 +7,6 @@ import type { AddressDomain, PlaceAddresses, ZeropsAddress } from "@t3tools/clie
 import { ArrowUpRightIcon } from "lucide-react";
 
 import { InlineButton } from "../../ui/button";
-import { CopyButton } from "../../ui/copy-button";
 import { Spinner } from "../../ui/spinner";
 import { Switch } from "../../ui/switch";
 import { keepsWorking } from "./addresses.logic";
@@ -56,32 +55,29 @@ export function AddressesZerops({
   );
 }
 
-export function ZeropsRow({
+function ZeropsRow({
   ctx,
   address,
   domains,
   mode,
   setMode,
-  byService,
 }: {
   readonly ctx: SheetContext;
   readonly address: ZeropsAddress;
   readonly domains: ReadonlyArray<AddressDomain>;
   readonly mode: WebMode;
   readonly setMode: (mode: WebMode) => void;
-  readonly byService?: boolean;
 }) {
   const key = `zerops:${address.serviceId}`;
   const busy = ctx.busy.has(key);
   const closing = ctx.busy.get(key) === "disable-subdomain-access";
   const opening = ctx.busy.get(key) === "enable-subdomain-access";
-  const asking =
-    ctx.canWrite && mode.kind === "close-zerops" && mode.serviceId === address.serviceId;
+  const asking = mode.kind === "close-zerops" && mode.serviceId === address.serviceId;
   const keeps = keepsWorking(domains, address.serviceId);
   const label = `${address.serviceName}'s Zerops address`;
   const first = address.hosts[0];
   const trouble = ctx.trouble.get(key);
-  const showHosts = address.on && !busy;
+  const on = address.on && first !== undefined;
   return (
     <SheetGroup data={`zerops:${address.serviceName}`}>
       <SheetRow
@@ -89,36 +85,33 @@ export function ZeropsRow({
         more={
           <>
             {busy ? <Spinner aria-hidden="true" size="xs" tone="muted" /> : null}
-            {ctx.canWrite ? (
-              <Switch
-                aria-label={label}
-                // Asked to close, being closed or being opened: the switch already says where it goes.
-                checked={opening || (address.on && !asking && !closing)}
-                disabled={busy || ctx.hold}
-                onCheckedChange={(on) => {
-                  if (!on) setMode({ kind: "close-zerops", serviceId: address.serviceId });
-                  else
-                    void ctx.onWrite({
-                      kind: "enable-subdomain-access",
-                      projectId: ctx.projectId,
-                      serviceId: address.serviceId,
-                    });
-                }}
-              />
-            ) : null}
+            <Switch
+              aria-label={label}
+              // Asked to close, being closed or being opened: the switch already says where it goes.
+              checked={opening || (address.on && !asking && !closing)}
+              disabled={busy || ctx.hold}
+              onCheckedChange={(on) => {
+                if (!on) setMode({ kind: "close-zerops", serviceId: address.serviceId });
+                else
+                  void ctx.onWrite({
+                    kind: "enable-subdomain-access",
+                    projectId: ctx.projectId,
+                    serviceId: address.serviceId,
+                  });
+              }}
+            />
           </>
         }
         name={
-          showHosts && first !== undefined ? (
-            <span className="inline-flex items-center gap-1 font-normal">
+          on && first !== undefined ? (
+            <span className="font-normal">
               <HostLink host={first} service={address.serviceName} />
-              <CopyButton label={first.host} value={first.url} />
             </span>
           ) : (
             <>
-              {byService ? "Zerops address" : <RealName>{address.serviceName}</RealName>}
+              <RealName>{address.serviceName}</RealName>
               <span className="font-normal text-muted-foreground">
-                {closing ? "Turning off" : opening ? "Turning on" : address.on ? "On" : "Off"}
+                {closing ? "Turning off" : opening ? "Turning on" : "Off"}
               </span>
             </>
           )
@@ -126,20 +119,12 @@ export function ZeropsRow({
         // A service that serves the web on several ports has an address for each: the others
         // stand under the first, in the row's own line.
         sub={
-          showHosts && (byService || address.hosts.length > 1) ? (
-            <>
-              {byService ? "Zerops address" : null}
-              {address.hosts.length > 1 ? (
-                <span className="grid gap-1.5 pt-1.5 text-foreground">
-                  {address.hosts.slice(1).map((host) => (
-                    <span className="inline-flex items-center gap-1" key={host.url}>
-                      <HostLink host={host} service={address.serviceName} />
-                      <CopyButton label={host.host} value={host.url} />
-                    </span>
-                  ))}
-                </span>
-              ) : null}
-            </>
+          on && address.hosts.length > 1 ? (
+            <span className="grid gap-1.5 pt-1.5 text-foreground">
+              {address.hosts.slice(1).map((host) => (
+                <HostLink host={host} key={host.url} service={address.serviceName} />
+              ))}
+            </span>
           ) : undefined
         }
       />

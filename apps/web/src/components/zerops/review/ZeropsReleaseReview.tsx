@@ -1,4 +1,3 @@
-import { useAppWork } from "~/zerops/useAppWork";
 import type { HqProblem } from "@t3tools/shared/hqProblems";
 import { problemsFix } from "@t3tools/client-runtime/zerops/hq";
 import { HqProblems } from "./HqProblems";
@@ -6,7 +5,7 @@ import { GitDeliveryStatus, gitWhereLine } from "../GitDeliveryStatus";
 /**
  * A release's review, and a roll back's (R5, R6).
  *
- * What goes live — one row per change, its Mate's face and when it merged — and what happens in
+ * What goes out — one row per change, its Mate's face and when it merged — and what happens in
  * production: the steps HQ runs, in its order, a creation per service production lacks, a deploy
  * per service, and production answering (`ZeropsReleasePlan`). One button does all of it and names
  * the version. Pressed, it stays: the same steps tick in place, and it ends live, or stopped on
@@ -57,9 +56,6 @@ import {
   shortCommit,
   stageRead,
   stageStandings,
-  WORK_GROUP_WORDS,
-  WORK_PLACE_WORDS,
-  WORK_PRESS_WORDS,
   type CompareRead,
   type Moved,
   type ProductionRun,
@@ -84,8 +80,9 @@ import type { ReleaseServicePlan } from "@t3tools/shared/hqRelease";
 import { putLiveAddress } from "~/zerops/putLive.logic";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
 import { useFixMates } from "~/zerops/fixMates";
-import { useOwnDomainOffer } from "~/zerops/ownDomain";
+import { useLacksOwnDomain } from "~/zerops/ownDomain";
 import { useAccountDataOptional, useAccountOrgId } from "~/zerops/ZeropsAccountData";
+import { useAppWork } from "~/zerops/useReleaseStanding";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import {
   NO_ANSWER_IN_TIME,
@@ -125,13 +122,6 @@ import {
   type ReleaseStepLog,
 } from "./ZeropsReleasePlan";
 import { useReleaseSteps, ZeropsReleaseSteps } from "./ZeropsReleaseSteps";
-import { StageLinePress } from "../work/StageLinePress";
-import { releaseStepBar, releaseWorkHandoff, workReleaseActivity } from "../work/mergedStep.logic";
-import type { WorkBarModel } from "../work/workBar.logic";
-import { stageLine, type StageStanding } from "@t3tools/client-runtime/zerops/work/stageLine";
-import { mergedStageStanding } from "../work/stageLine.logic";
-import { useWorkRecovery } from "../work/useWorkRecovery";
-import { useAddEnvironment, useEnvironmentQuestionFacts } from "~/zerops/useAddEnvironment";
 import {
   inProductionWords,
   keyRenewedSteps,
@@ -151,7 +141,7 @@ import {
   type ReleaseValueWrite,
 } from "./releaseSheet.logic";
 import { useGroupName } from "./reviewReads";
-import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
+import { useProductionAddresses } from "~/zerops/useProductionAddresses";
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
 import {
   productionBefore,
@@ -187,47 +177,23 @@ import { Spinner } from "~/components/ui/spinner";
 import { GitBrowserLink, gitCodeLink } from "../gitBrowser/GitBrowserLink";
 import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import { Text } from "~/components/ui/text";
-import { ReleaseWorkGroups } from "../work/ReleaseWorkGroups";
-import { RELEASE_WORK_FOLD } from "../work/releaseWork.logic";
 
 type ReleaseTarget = Extract<ReviewTarget, { readonly kind: "release" | "rollback" }>;
-
-export interface ReleasePanelContent {
-  readonly title: string;
-  readonly titleAction?: ReactNode;
-  readonly changes:
-    | ReadonlyArray<Pick<ReviewReleaseRow, "key" | "title" | "face" | "mate" | "mergedAt" | "work">>
-    | undefined;
-  readonly otherChanges?: ReactNode;
-  readonly status?: ReactNode;
-  readonly body: ReactNode;
-  readonly bar: WorkBarModel<() => void>;
-}
-
-type RenderReleasePanel = (content: ReleasePanelContent) => ReactNode;
 
 /** A release the review lists from what HQ recorded; an HQ that records none is compared instead. */
 const COMPARED = { compare: true } as const;
 /** What production runs and builds from, read from the store; nothing is compared. */
 const PLANNED = { plan: true } as const;
 
-export function ZeropsReleaseReview(
-  props: { readonly onClose: () => void } & (
-    | {
-        readonly frame?: "dialog";
-        readonly target: ReleaseTarget;
-        readonly titleId: string;
-      }
-    | {
-        readonly frame: "panel";
-        readonly target: Extract<ReleaseTarget, { readonly kind: "release" }>;
-        readonly renderPanel: RenderReleasePanel;
-        readonly onLive: (tag: string) => void;
-        readonly workKey?: string | undefined;
-      }
-  ),
-) {
-  const { target, onClose } = props;
+export function ZeropsReleaseReview({
+  target,
+  titleId,
+  onClose,
+}: {
+  readonly target: ReleaseTarget;
+  readonly titleId: string;
+  readonly onClose: () => void;
+}) {
   // What a release lists is its application's detail: held while it is drawn.
   const detail = useHqAppDetail(target.groupId);
   const { flows } = useProjectFlows(
@@ -236,22 +202,6 @@ export function ZeropsReleaseReview(
   );
   const flow = flows.get(target.groupId);
   const name = useGroupName(target.groupId);
-  if (props.frame === "panel") {
-    return flow === undefined ? (
-      <ReleaseReadingView name={name} onClose={onClose} renderPanel={props.renderPanel} />
-    ) : (
-      <ReleaseData
-        detail={detail}
-        flow={flow}
-        name={name}
-        onClose={onClose}
-        onLive={props.onLive}
-        renderPanel={props.renderPanel}
-        workKey={props.workKey}
-      />
-    );
-  }
-  const { titleId } = props;
   const kind = target.kind === "release" ? "release" : "rollback";
   if (flow === undefined && target.kind === "release") {
     return <ReleaseReadingView name={name} onClose={onClose} titleId={titleId} />;
@@ -394,19 +344,13 @@ function ReleaseData({
   titleId,
   onClose,
   onOpenChange,
-  onLive,
-  renderPanel,
-  workKey,
 }: {
   readonly detail: HqAppDetailRead;
   readonly flow: ZeropsProjectFlow;
   readonly name: string | undefined;
-  readonly titleId?: string | undefined;
+  readonly titleId: string | undefined;
   readonly onClose: () => void;
-  readonly onOpenChange?: ((row: ReviewReleaseRow) => void) | undefined;
-  readonly onLive?: ((tag: string) => void) | undefined;
-  readonly renderPanel?: RenderReleasePanel | undefined;
-  readonly workKey?: string | undefined;
+  readonly onOpenChange: (row: ReviewReleaseRow) => void;
 }) {
   const verbs = useFlowVerbs();
   const work = useAppWork(flow.groupId);
@@ -470,49 +414,11 @@ function ReleaseData({
   const contentsKnown = (submittedRows ?? currentRows) !== undefined;
 
   const [mainStage] = flow.ladder.mainStages;
-  const stageStanding = useMemo(() => mergedStageStanding(flow, work), [flow, work]);
-  const addEnvironment = useAddEnvironment();
-  const { addable } = useEnvironmentQuestionFacts(flow.groupId, flow);
-  const stageTarget = mainStage?.target;
-  const stageAddress = putLiveAddress(
-    usePlaceAddresses(stageTarget?.kind === "zerops" ? stageTarget.projectId : undefined),
-  );
-  const stageFailure = stageStanding?.kind === "failed" ? stageStanding : undefined;
-  const failedWork = stageFailure?.work;
-  const failedMate = failedWork?.mate ?? undefined;
-  const failedChange = failedWork?.change;
-  const recoverStage = useWorkRecovery(
-    failedWork === undefined || failedMate === undefined
-      ? undefined
-      : {
-          projectId: failedMate,
-          title: failedWork.title,
-          threadId: failedWork.conversationId,
-          environmentId: failedWork.conversationEnvironmentId,
-          error: stageFailure?.reason,
-          change:
-            failedChange == null
-              ? undefined
-              : { appId: flow.groupId, repo: failedChange.repo, number: failedChange.number },
-        },
-  );
-  const stageFix =
-    failedMate === undefined || recoverStage === undefined
-      ? undefined
-      : {
-          label: WORK_PRESS_WORDS.fix(
-            mates.get(failedMate)?.name ?? failedWork?.holderName ?? "the Mate",
-          ),
-          onPress: () => {
-            recoverStage({ kind: "recover", failure: "stage" });
-            if (renderPanel === undefined) onClose();
-          },
-        };
   const production = flow.environmentInputs.find((entry) => entry.tier === "production");
   // Production's Zerops project, where it is one: a Git destination has no addresses here.
   const productionProject =
     production?.target.kind === "zerops" ? production.target.projectId : undefined;
-  const productionAddresses = usePlaceAddresses(productionProject);
+  const productionAddresses = useProductionAddresses(productionProject);
   // What the platform runs in production now: under the steps, and beside them where it is not
   // this release's (`releaseRunning`).
   const productionRunning = useRunningNow(productionProject);
@@ -562,7 +468,7 @@ function ReleaseData({
     );
     return () => reading.abort();
   }, [appId, orgId, readAppWork, readAttempt, receipt]);
-  const offersDomain = useOwnDomainOffer(
+  const offersDomain = useLacksOwnDomain(
     outcome.kind === "released" ? productionProject : undefined,
   );
   const onAddDomain =
@@ -805,10 +711,6 @@ function ReleaseData({
     // The tag it made is the one the review follows from here.
     setMade(answer.ok ? (answer.tag ?? chosen.tag) : undefined);
   };
-  useEffect(() => {
-    if (press.kind !== "done" || made === undefined || made !== follows.tag) return;
-    if (releaseWorkHandoff(work, workKey, made, outcome.kind)) onLive?.(made);
-  }, [follows.tag, made, onLive, outcome.kind, press.kind, work, workKey]);
 
   // What HQ does in production for the followed release, as its jobs there stand: the steps'
   // marks, clocks and words (`releaseSheetSteps`).
@@ -924,10 +826,7 @@ function ReleaseData({
           plan.again();
         }}
         progress={progress}
-        started={{
-          at: follows.tagged?.taggedAt,
-          by: startedBy,
-        }}
+        started={{ at: follows.tagged?.taggedAt, by: startedBy }}
         running={productionRunning}
         logOf={(service) => {
           const job = jobs.find((entry) => entry.service === service)?.job;
@@ -989,7 +888,7 @@ function ReleaseData({
         onFix={(problem) => {
           if (fixer === undefined) return;
           askMateToFix(fixer.mateProjectId, problem);
-          if (renderPanel === undefined) onClose();
+          onClose();
         }}
         onAddDomain={onAddDomain}
         appId={flow.groupId}
@@ -1002,20 +901,9 @@ function ReleaseData({
         press={press}
         productionMoved={productionMoved}
         replaces={facts.replaces}
-        renderPanel={renderPanel}
         rows={rows}
         untold={flow.release.untold}
         services={facts.services}
-        stage={
-          outcome.kind !== "offered" || stageStanding === undefined
-            ? undefined
-            : {
-                standing: stageStanding,
-                address: stageAddress?.url,
-                onAdd: addable.stage ? () => addEnvironment(flow.groupId, "stage") : undefined,
-              }
-        }
-        stageFix={outcome.kind === "offered" ? stageFix : undefined}
         tag={facts.tag}
         version={{
           value: versionValue,
@@ -1196,15 +1084,6 @@ function useOutsideCommits({
 }
 
 export interface ReleaseReviewViewProps {
-  readonly renderPanel?: RenderReleasePanel | undefined;
-  readonly stage?:
-    | {
-        readonly standing: StageStanding;
-        readonly address?: string | undefined;
-        readonly onAdd?: (() => void) | undefined;
-      }
-    | undefined;
-  readonly stageFix?: ReviewButton | undefined;
   readonly problems?: ReadonlyArray<HqProblem> | undefined;
   /**
    * What the release reads that production's vault lacks: `reading` while its code and
@@ -1231,6 +1110,8 @@ export interface ReleaseReviewViewProps {
     | {
         readonly at: string | undefined;
         readonly by: string | undefined;
+        /** When the tab that pressed saw it live; none for a tab that did not press. */
+        readonly liveAt?: string | undefined;
       }
     | undefined;
   /** What the platform runs or holds waiting in production now (`runningLines`). */
@@ -1324,6 +1205,8 @@ export interface ReleaseReviewViewProps {
 }
 
 const PRODUCTION = { words: "Production", production: true } as const;
+/** How many changes stand before "Show N more". */
+const ROWS_SHOWN = 6;
 
 /**
  * The release before its project is read: every section's place held, the button waiting. Nothing
@@ -1333,32 +1216,27 @@ export function ReleaseReadingView({
   name,
   titleId,
   onClose,
-  renderPanel,
 }: {
   readonly name: string | undefined;
-  readonly titleId?: string | undefined;
+  readonly titleId: string;
   readonly onClose: () => void;
-  readonly renderPanel?: RenderReleasePanel | undefined;
 }) {
   const stateId = useId();
-  const primary = {
-    label: changePressWords("release").label,
-    enabled: false,
-    safe: false,
-    held: { by: stateId, words: RELEASE_READING },
-    onPress: () => undefined,
-  };
-  const body = (
+  return (
     <ZeropsReviewSurface
       consequence=""
       consequenceRoom={RELEASE_TAKES}
       dismiss="Cancel"
-      frame={renderPanel === undefined ? undefined : "panel"}
       kind="release"
       kindLabel={name ?? ""}
       onClose={onClose}
-      panelHeader={renderPanel === undefined ? undefined : null}
-      primary={primary}
+      primary={{
+        label: changePressWords("release").label,
+        enabled: false,
+        safe: false,
+        held: { by: stateId, words: RELEASE_READING },
+        onPress: () => undefined,
+      }}
       subtitle={
         <Skeleton aria-hidden="true" className="my-1 h-2.5 w-56" shape="pill" surface="card" />
       }
@@ -1375,11 +1253,9 @@ export function ReleaseReadingView({
     >
       {/* The least a release says: one change, one service and production answering. What the
           project's reads bring more of only pushes the buttons down. */}
-      {renderPanel === undefined ? (
-        <ReviewSection title={WORK_GROUP_WORDS.carries}>
-          <ReleaseRowsSkeleton count={1} />
-        </ReviewSection>
-      ) : null}
+      <ReviewSection title="What goes out">
+        <ReleaseRowsSkeleton count={1} />
+      </ReviewSection>
       <ReviewSection
         action={<PlanState id={stateId} state={READING_STARTED} />}
         title="What happens in production"
@@ -1388,28 +1264,13 @@ export function ReleaseReadingView({
       </ReviewSection>
     </ZeropsReviewSurface>
   );
-  return renderPanel === undefined
-    ? body
-    : renderPanel({
-        title: "Release",
-        changes: undefined,
-        body,
-        bar: {
-          state: RELEASE_READING,
-          tone: "busy",
-          primary: { id: "release", label: primary.label, intent: null },
-          secondary: undefined,
-          menu: [],
-          pending: null,
-        },
-      });
 }
 
 /** The changes' places while HQ has not listed them: as many rows as it counted, in their size. */
 function ReleaseRowsSkeleton({ count }: { readonly count: number }) {
   return (
     <div aria-busy="true" className="-mx-3 grid">
-      {Array.from({ length: Math.max(1, Math.min(count, RELEASE_WORK_FOLD)) }, (_, index) => (
+      {Array.from({ length: Math.max(1, Math.min(count, ROWS_SHOWN)) }, (_, index) => (
         <Row
           aria-hidden="true"
           key={index}
@@ -1523,28 +1384,6 @@ export function ReleaseReviewView(props: ReleaseReviewViewProps) {
   );
 }
 
-function ReleaseStageLine({ appId, stage }: Pick<ReleaseReviewViewProps, "appId" | "stage">) {
-  if (stage === undefined) return null;
-  const { standing, address, onAdd } = stage;
-  const line = stageLine(standing, { kind: "release", canAdd: onAdd !== undefined });
-  if (line === undefined) return null;
-  return (
-    <Text
-      className="wrap-anywhere"
-      render={<p />}
-      variant={line.tone === "failed" ? "error" : "description"}
-    >
-      {line.text}
-      {line.link === undefined && line.check === undefined ? null : (
-        <>
-          {" "}
-          <StageLinePress address={address} groupId={appId} onAdd={onAdd} stage={line} />
-        </>
-      )}
-    </Text>
-  );
-}
-
 /** The version's field with its rules and what the code declares: shown once asked for. */
 export function ReleaseVersionField({
   version,
@@ -1605,7 +1444,7 @@ export function ReleaseVersionField({
 
 /** A release to a Zerops production, from reading to done (the module's note). */
 function ProductionReleaseView(props: ReleaseReviewViewProps) {
-  const { rows, press, tag, outcome, renderPanel } = props;
+  const { rows, press, tag, outcome } = props;
   const offered = outcome.kind === "offered";
   const checkedVersion =
     props.version === undefined || !offered
@@ -1614,6 +1453,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   // The version stands in words; its field and rules — semver, what the code declares — come when
   // the person asks to change it, or when what they typed is wrong.
   const [changing, setChanging] = useState(false);
+  const [allRows, setAllRows] = useState(false);
   const model = releaseReview({
     tag,
     git: undefined,
@@ -1689,7 +1529,9 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       )
     : [];
   const liveAt =
-    newestEnd(props.progress) ?? (outcome.kind === "released" ? outcome.at : undefined);
+    props.started?.liveAt ??
+    newestEnd(props.progress) ??
+    (outcome.kind === "released" ? outcome.at : undefined);
   // The platform's own work in production while the release runs: each deploy's under its step,
   // anything else said above the plan, where it explains a wait.
   const platform =
@@ -1747,10 +1589,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     stopped && onReviewNew !== undefined && wayOut?.onPress !== onReviewNew
       ? [{ label: "Review a new release", onPress: onReviewNew }]
       : [];
-  const press1 = changePressWords("release", {
-    tag,
-    creates: renderPanel === undefined ? creates : [],
-  }).label;
+  const press1 = changePressWords("release", { tag, creates }).label;
   // The section's own state, at its label: the wait for HQ's plan, or why it was not read. A
   // version that cannot be reviewed under asks HQ nothing: its field says what is wrong.
   const stateId = useId();
@@ -1789,7 +1628,6 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   const primary: ReviewPrimaryButton | undefined = offered
     ? {
         label: press1,
-        busy: press.kind === "running",
         enabled:
           model.primary?.enabled === true &&
           !reading &&
@@ -1844,6 +1682,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
     reasonGone: renewal.kind === "renewed",
     environmentName: props.environmentName,
   });
+  const shown = allRows ? rows : rows.slice(0, ROWS_SHOWN);
   const counted =
     props.changesPending === true ? props.expected : rows.length === 0 ? undefined : rows.length;
   const browse =
@@ -1863,63 +1702,33 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       ? props.untold.filter((service) => !deployed.includes(service))
       : props.untold;
   const version = offered && !nothing ? props.version : undefined;
-  // Where a Mate can act, the sheet and the panel send the same request.
-  const ask =
-    (offered || (stopped && keyStop === undefined)) &&
-    fix !== undefined &&
-    props.fixer !== undefined
-      ? {
-          label:
-            stopped && renderPanel !== undefined
-              ? WORK_PRESS_WORDS.fix(props.fixer)
-              : `Ask ${props.fixer} to ${fix.verb}`,
-          onPress: () => props.onFix(fix.problem),
-        }
-      : undefined;
-  const outsideList =
-    props.outside === undefined ? undefined : (
-      <OutsideCommitsList appId={props.appId} onOpen={props.onOpenChange} outside={props.outside} />
-    );
-  const compareFailure =
-    props.comparisonFailure === undefined ? null : (
-      <ZeropsReadFailure action="Compare again" {...props.comparisonFailure} />
-    );
-  const untoldServices =
-    untold.length === 0 ? null : (
-      <Text className="mt-1.5" render={<p />} variant="description">
-        {cannotTellWhatRuns(untold)}.
-      </Text>
-    );
-  const versionAction =
-    version !== undefined && !changing && checkedVersion?.error === undefined ? (
-      <InlineButton onClick={() => setChanging(true)}>Change</InlineButton>
-    ) : undefined;
-  const body = (
+  return (
     <ZeropsReviewSurface
       consequence={note.words}
       consequenceRoom={unread && note.words === "" ? RELEASE_TAKES : undefined}
       consequenceTone={note.tone}
       dismiss={offered ? "Cancel" : outcome.kind === "released" ? "Done" : "Close"}
-      frame={renderPanel === undefined ? undefined : "panel"}
       held={!offered}
-      ask={props.stageFix === undefined ? ask : undefined}
+      // What HQ refused with a fix a Mate can make: asked for beside the way out.
+      ask={
+        // Offered, or stopped on something a Mate can fix: never for the key, which is a person's.
+        (offered || (stopped && keyStop === undefined)) &&
+        fix !== undefined &&
+        props.fixer !== undefined
+          ? {
+              label: `Ask ${props.fixer} to ${fix.verb}`,
+              onPress: () => {
+                props.onFix(fix.problem);
+              },
+            }
+          : undefined
+      }
       kind="release"
       kindLabel={props.name ?? ""}
-      menu={[
-        ...(props.stageFix !== undefined && primary?.enabled === true && primary.busy !== true
-          ? [primary]
-          : []),
-        ...browse,
-        ...reviewNext,
-      ]}
+      menu={[...browse, ...reviewNext]}
       noteAction={note.action}
       onClose={props.onClose}
-      panelHeader={renderPanel === undefined ? undefined : null}
-      primary={
-        props.stageFix === undefined
-          ? primary
-          : { ...props.stageFix, safe: false, enabled: press.kind !== "running" }
-      }
+      primary={primary}
       subtitle={
         <>
           <WordsOf words={subtitle} />
@@ -1935,24 +1744,17 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
         </>
       }
       title={model.verdict.title}
-      titleAction={renderPanel === undefined ? versionAction : undefined}
       titleId={props.titleId}
       titleWords={<WordsOf words={wordsNaming(model.verdict.title)} />}
       verdict={model.verdict}
       where={PRODUCTION}
     >
       <HqProblems problems={problems} />
-      <ReleaseStageLine appId={props.appId} stage={props.stage} />
-      {renderPanel !== undefined ? (
-        <>
-          {compareFailure}
-          {untoldServices}
-        </>
-      ) : rows.length === 0 &&
-        props.outside === undefined &&
-        props.changesPending !== true &&
-        untold.length === 0 &&
-        props.comparisonFailure === undefined ? null : (
+      {rows.length === 0 &&
+      props.outside === undefined &&
+      props.changesPending !== true &&
+      untold.length === 0 &&
+      props.comparisonFailure === undefined ? null : (
         <ReviewSection
           count={
             counted === undefined
@@ -1964,23 +1766,35 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
                     : [`${String(props.commits)} ${props.commits === 1 ? "commit" : "commits"}`]),
                 ].join(" · ")
           }
-          title={WORK_GROUP_WORDS.carries}
+          title="What goes out"
         >
-          {compareFailure}
+          {props.comparisonFailure === undefined ? null : (
+            <ZeropsReadFailure action="Compare again" {...props.comparisonFailure} />
+          )}
           {props.changesPending === true ? (
             offered ? (
               <ReleaseRowsSkeleton count={props.expected ?? 1} />
             ) : null
           ) : rows.length === 0 ? null : (
-            <ReleaseWorkGroups
-              rows={rows}
-              renderRows={(works) => (
-                <ReviewReleaseRows appId={props.appId} onOpen={props.onOpenChange} rows={works} />
-              )}
+            <ReviewReleaseRows appId={props.appId} onOpen={props.onOpenChange} rows={shown} />
+          )}
+          {rows.length > shown.length ? (
+            <Button onClick={() => setAllRows(true)} size="sm" variant="ghost">
+              Show {rows.length - shown.length} more
+            </Button>
+          ) : null}
+          {props.outside === undefined ? null : (
+            <OutsideCommitsList
+              appId={props.appId}
+              onOpen={props.onOpenChange}
+              outside={props.outside}
             />
           )}
-          {outsideList}
-          {untoldServices}
+          {untold.length === 0 ? null : (
+            <Text className="mt-1.5" render={<p />} variant="description">
+              {cannotTellWhatRuns(untold)}.
+            </Text>
+          )}
         </ReviewSection>
       )}
       {nothing ? null : (
@@ -2044,7 +1858,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
           )}
         </ReviewSection>
       )}
-      {version !== undefined && (changing || checkedVersion?.error !== undefined) ? (
+      {version === undefined ? null : changing || checkedVersion?.error !== undefined ? (
         <ReviewSection title="Version">
           <ReleaseVersionField
             disabled={press.kind === "running"}
@@ -2052,51 +1866,22 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
             version={version}
           />
         </ReviewSection>
-      ) : null}
+      ) : (
+        // A section as its field is: the sheet's last, the one its buttons follow.
+        <section
+          className="flex items-center gap-1.5 text-caption leading-4.5 text-muted-foreground"
+          data-zerops-surface="release-version"
+        >
+          Version
+          <span className="font-mono text-foreground">
+            {checkedVersion?.tag ?? `v${version.value}`}
+          </span>
+          <span aria-hidden="true">·</span>
+          <InlineButton onClick={() => setChanging(true)}>Change</InlineButton>
+        </section>
+      )}
     </ZeropsReviewSurface>
   );
-  if (renderPanel === undefined) return body;
-  const runs =
-    outcome.kind === "released"
-      ? tag
-      : props.replaces.kind === "release"
-        ? props.replaces.tag
-        : undefined;
-  const barNote = offered && primary?.enabled === true && refused === undefined ? "" : note.words;
-  return renderPanel({
-    title: `Release ${tag}`,
-    titleAction: versionAction,
-    changes: props.changesPending === true ? undefined : rows,
-    otherChanges: outsideList,
-    status:
-      outcome.kind !== "superseded" ? undefined : (
-        <>
-          {model.verdict.title} · <WordsOf words={subtitle} />
-        </>
-      ),
-    body,
-    bar: releaseStepBar({
-      outcome: outcome.kind,
-      tag,
-      oldTag: runs,
-      reason: outcome.kind === "failed" ? outcome.error : undefined,
-      state: barNote || (runs === undefined ? "" : WORK_PLACE_WORDS.release(runs)),
-      activity: workReleaseActivity({
-        tag,
-        outcome: outcome.kind,
-        since: props.started?.at,
-        step: where.step,
-        of: steps.length,
-        now: props.now,
-      }),
-      tone: note.tone === "failed" ? "failed" : "quiet",
-      primary,
-      ask,
-      stageFix: props.stageFix,
-      next: reviewNext[0],
-      sentence: offered ? model.consequence : undefined,
-    }),
-  });
 }
 
 const NO_PROBLEMS: ReadonlyArray<HqProblem> = [];
@@ -2137,21 +1922,16 @@ function GitReleaseView(
     readonly git: NonNullable<ReleaseReviewViewProps["git"]>;
   },
 ) {
-  const { rows, press, tag, outcome, renderPanel } = props;
-  const offered = outcome.kind === "offered";
-  const version =
-    offered || (renderPanel === undefined && outcome.kind === "releasing")
-      ? props.version
-      : undefined;
+  const { rows, press, tag } = props;
+  const offered = props.outcome.kind === "offered";
+  const version = offered || props.outcome.kind === "releasing" ? props.version : undefined;
   const checkedVersion =
     version === undefined || !offered
       ? undefined
       : releaseVersionField(version.value, version.tags);
   const [changing, setChanging] = useState(false);
   const inWords =
-    (renderPanel !== undefined || props.replaces.kind === "first") &&
-    !changing &&
-    checkedVersion?.error === undefined;
+    props.replaces.kind === "first" && !changing && checkedVersion?.error === undefined;
   const model = releaseReview({
     tag,
     git: props.git,
@@ -2175,56 +1955,41 @@ function GitReleaseView(
   const refused = press.kind === "refused" ? press.reason : undefined;
   const ready = model.verdict.state === "release-ready";
   const { onReplaceToken } = props;
-  const ask =
-    fix === undefined || props.fixer === undefined
-      ? undefined
-      : { label: `Ask ${props.fixer} to ${fix.verb}`, onPress: () => props.onFix(fix.problem) };
-  const primary =
-    model.primary === undefined ||
-    (model.primary.label === "Replace token" && onReplaceToken === undefined)
-      ? undefined
-      : {
-          ...model.primary,
-          enabled: model.primary.enabled && checkedVersion?.error === undefined,
-          busy: press.kind === "running",
-          label: press.kind === "running" ? `Releasing ${tag}` : model.primary.label,
-          text: `${model.primary.label} to production`,
-          onPress:
-            model.primary.label === "Replace token" && onReplaceToken !== undefined
-              ? onReplaceToken
-              : props.onRelease,
-        };
-  const outsideList =
-    props.outside === undefined ? undefined : (
-      <OutsideCommitsList appId={props.appId} onOpen={props.onOpenChange} outside={props.outside} />
-    );
-  const versionAction =
-    version !== undefined && inWords && offered ? (
-      <InlineButton onClick={() => setChanging(true)}>Change</InlineButton>
-    ) : undefined;
-  const body = (
+  return (
     <ZeropsReviewSurface
       consequence={refused ?? model.consequence}
       consequenceTone={refused === undefined ? undefined : "failed"}
       dismiss="Cancel"
-      frame={renderPanel === undefined ? undefined : "panel"}
-      fix={props.stageFix === undefined ? ask : undefined}
+      fix={
+        fix === undefined || props.fixer === undefined
+          ? undefined
+          : {
+              label: `Ask ${props.fixer} to ${fix.verb}`,
+              onPress: () => {
+                props.onFix(fix.problem);
+              },
+            }
+      }
       kind="release"
       kindLabel={props.name ?? ""}
       onClose={props.onClose}
-      panelHeader={renderPanel === undefined ? undefined : null}
-      menu={
-        props.stageFix !== undefined && primary?.enabled === true && primary.busy !== true
-          ? [primary]
-          : undefined
-      }
       primary={
-        props.stageFix === undefined
-          ? primary
-          : { ...props.stageFix, safe: false, enabled: press.kind !== "running" }
+        model.primary === undefined ||
+        (model.primary.label === "Replace token" && onReplaceToken === undefined)
+          ? undefined
+          : {
+              ...model.primary,
+              enabled: model.primary.enabled && checkedVersion?.error === undefined,
+              busy: press.kind === "running",
+              label: press.kind === "running" ? `Releasing ${tag}` : model.primary.label,
+              text: `${model.primary.label} to production`,
+              onPress:
+                model.primary.label === "Replace token" && onReplaceToken !== undefined
+                  ? onReplaceToken
+                  : props.onRelease,
+            }
       }
       title={`Release ${tag}`}
-      titleAction={renderPanel === undefined ? versionAction : undefined}
       titleId={props.titleId}
       titleWords={<WordsOf words={wordsNaming(`Release ${tag}`)} />}
       verdict={model.verdict}
@@ -2232,8 +1997,7 @@ function GitReleaseView(
       whySaid={model.verdict.why.length > 0 && model.verdict.state !== "release-ready"}
       where={PRODUCTION}
     >
-      <ReleaseStageLine appId={props.appId} stage={props.stage} />
-      <ReviewSection title={renderPanel === undefined ? "Where" : "What happens in production"}>
+      <ReviewSection title="Where">
         {model.repositories?.map((repo) => (
           <div key={repo.repository}>
             <p className="text-body leading-5.5 text-pretty">
@@ -2271,20 +2035,37 @@ function GitReleaseView(
       {props.comparisonFailure === undefined ? null : (
         <ZeropsReadFailure action="Compare again" {...props.comparisonFailure} />
       )}
-      {renderPanel !== undefined || (rows.length === 0 && outsideList === undefined) ? null : (
-        <ReviewSection title={WORK_GROUP_WORDS.carries}>
+      {rows.length === 0 && props.outside === undefined ? null : (
+        <ReviewSection title="What goes out">
           {rows.length === 0 ? null : (
-            <ReleaseWorkGroups
-              rows={rows}
-              renderRows={(works) => (
-                <ReviewReleaseRows appId={props.appId} onOpen={props.onOpenChange} rows={works} />
-              )}
+            <ReviewReleaseRows appId={props.appId} onOpen={props.onOpenChange} rows={rows} />
+          )}
+          {props.outside === undefined ? null : (
+            <OutsideCommitsList
+              appId={props.appId}
+              onOpen={props.onOpenChange}
+              outside={props.outside}
             />
           )}
-          {outsideList}
         </ReviewSection>
       )}
-      {version !== undefined && !inWords ? (
+      {version === undefined ? null : inWords ? (
+        <p
+          className="flex items-center gap-1.5 text-caption leading-4.5 text-muted-foreground"
+          data-zerops-surface="release-version"
+        >
+          Version
+          <span className="font-mono text-foreground">
+            {checkedVersion?.tag ?? `v${version.value}`}
+          </span>
+          {offered ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <InlineButton onClick={() => setChanging(true)}>Change</InlineButton>
+            </>
+          ) : null}
+        </p>
+      ) : (
         <ReviewSection title="Version">
           <ReleaseVersionField
             disabled={press.kind === "running" || !offered}
@@ -2292,34 +2073,9 @@ function GitReleaseView(
             version={version}
           />
         </ReviewSection>
-      ) : null}
+      )}
     </ZeropsReviewSurface>
   );
-  if (renderPanel === undefined) return body;
-  return renderPanel({
-    title: `Release ${tag}`,
-    titleAction: versionAction,
-    changes: props.changesPending === true ? undefined : rows,
-    otherChanges: outsideList,
-    body,
-    bar: releaseStepBar({
-      outcome: outcome.kind,
-      tag,
-      reason: outcome.kind === "failed" ? outcome.error : undefined,
-      state: refused ?? model.verdict.why,
-      activity: workReleaseActivity({
-        tag,
-        outcome: outcome.kind,
-        since: props.started?.at,
-        now: props.now,
-      }),
-      tone: refused === undefined ? "quiet" : "failed",
-      primary,
-      ask,
-      stageFix: props.stageFix,
-      sentence: ready ? model.consequence : undefined,
-    }),
-  });
 }
 
 /** A roll back's list as HQ compared it: its rows and how many move, or why that is not known. */

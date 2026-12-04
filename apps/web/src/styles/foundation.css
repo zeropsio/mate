@@ -403,6 +403,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
      where its face stood; the line's words cross-fade in place, the old rising 3 px out as the
      new rise 3 px in; a batch row's old words fade where they stood. */
   --animate-run-rise: run-rise var(--duration-slow) var(--ease-out-strong) backwards;
+  --animate-task-bar-in: task-bar-in var(--duration-quick) var(--ease-out-strong) backwards;
   --animate-run-mark-done: run-mark-done var(--duration-base) var(--ease-out-strong) both;
   --animate-run-now-in: run-now-in var(--duration-base) var(--ease-out-strong) backwards;
   --animate-run-now-out: run-now-out var(--duration-quick) var(--ease-out-strong) both;
@@ -435,10 +436,11 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --animate-tagpop-arrive: tagpop-arrive var(--duration-base) var(--ease-out-strong);
   /* A crew's minis on their Mate's row: each hops with its face's own turn on its staggered beat
      (`--mate-face-phase`); a cheer when its work ends while watched, a turn-out when it comes to
-     need the person. */
+     need the person. A working Mate's clock's dot breathes, stepped. */
   --animate-mini-march: mini-march 2.4s calc(var(--mate-face-phase, 0) * -0.18s) infinite;
   --animate-mini-cheer: mini-cheer 900ms var(--ease-out-strong) both;
   --animate-mini-turn: mini-turn 560ms var(--ease-out-strong) both;
+  --animate-clock-breathe: clock-breathe 2.4s steps(8, jump-none) infinite alternate;
   /* A project's spend, one hue per series (validated as a pair in both themes with the dataviz
      palette check): Zerops compute, and model tokens on the organization's key. */
   --color-spend-compute: var(--primary);
@@ -689,6 +691,15 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
       animation-timing-function: steps(1, end);
     }
   }
+  /* A working Mate's clock's dot, breathing slowly. */
+  @keyframes clock-breathe {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0.3;
+    }
+  }
   @keyframes zerops-appear {
     from {
       opacity: 0;
@@ -790,14 +801,19 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
 }
 
-/* A dialog's ground, solid as every popup's: nothing behind it shows through. */
-@utility dialog-surface {
-  background: var(--background);
+@utility dialog-glass {
+  background: color-mix(in srgb, var(--background) var(--glass-opacity), transparent);
+  -webkit-backdrop-filter: var(--glass-backdrop);
+  backdrop-filter: var(--glass-backdrop);
   border-color: color-mix(in srgb, var(--contrast-foreground) 10%, transparent);
   box-shadow: var(--zerops-shadow-dialog);
 
   @variant dark {
     border-color: color-mix(in srgb, var(--foreground) 8%, transparent);
+  }
+
+  @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    background: var(--popover) !important;
   }
 }
 
@@ -825,11 +841,19 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   background: color-mix(in srgb, var(--color-black) 75%, transparent);
 }
 
-/* The ground every popup stands on (a popover, a menu, a select's list, a toast, a tooltip over
-   the menu): solid, so the page under it never shows through (the owner, 2026-12-02). */
-@utility popup-surface {
-  background: var(--popover);
+@utility dropdown-glass {
+  background: color-mix(
+    in srgb,
+    var(--popover) 18%,
+    color-mix(in srgb, var(--popover) var(--glass-opacity), transparent)
+  );
+  -webkit-backdrop-filter: var(--glass-backdrop);
+  backdrop-filter: var(--glass-backdrop);
   border: 1px solid color-mix(in srgb, var(--contrast-foreground) 10%, transparent);
+
+  @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    background: var(--popover) !important;
+  }
 }
 
 /* What scrolls under a top bar is gone before it reaches it: the band's first

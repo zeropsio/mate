@@ -170,7 +170,7 @@ function ComboboxPopup({
       >
         <span
           className={cn(
-            "popup-surface relative flex max-h-full min-w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) rounded-card shadow-popup transition-[scale,opacity]",
+            "dropdown-glass relative flex max-h-full min-w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) rounded-card shadow-popup transition-[scale,opacity]",
             className,
           )}
         >

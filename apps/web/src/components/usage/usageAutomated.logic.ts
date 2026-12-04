@@ -9,13 +9,15 @@ import type { HqAppTask, HqTaskLimitsView } from "@t3tools/shared/hqIntake";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 
 import {
+  linkedTaskStanding,
   recordStatus,
-  taskDeliveryStatus,
+  releasedStatus,
   taskStatusWords,
   workedWords,
+  type OpenTaskChange,
   type TaskStatus,
 } from "../../zerops/taskStatus";
-import { knownWorkState } from "@t3tools/client-runtime/zerops";
+import type { ReleaseStandingOf } from "../../zerops/useReleaseStanding";
 
 /** Where a task is followed: in this app where HQ links to it, else where HQ says. */
 export type UsageTaskTarget =
@@ -65,11 +67,14 @@ export function usageMateTasks(input: {
   /** The report's period; `since` null: from the start. */
   readonly since: string | null;
   readonly until: string;
+  readonly openChanges?: ReadonlyArray<OpenTaskChange> | undefined;
+  /** Where a merged task's change stands in production, as the Board says it; merged where not said. */
+  readonly released?: ReleaseStandingOf;
 }): ReadonlyArray<UsageTaskRow> {
   const since = input.since === null ? -Infinity : Date.parse(input.since);
   const statusOf = (task: HqAppTask): TaskStatus => {
     const recorded = recordStatus(task);
-    return taskDeliveryStatus(recorded, task.work);
+    return releasedStatus(recorded, input.released?.(task) ?? "merged") ?? recorded;
   };
   const until = Date.parse(input.until);
   return input.tasks
@@ -82,7 +87,8 @@ export function usageMateTasks(input: {
     .toSorted((left, right) => right.started - left.started)
     .map(({ task }) => {
       const status = statusOf(task);
-      const standing = status === "review" ? knownWorkState(task.work?.state) : undefined;
+      const standing =
+        status === "review" ? linkedTaskStanding(task.change, input.openChanges) : undefined;
       return {
         id: task.id,
         title: task.title,

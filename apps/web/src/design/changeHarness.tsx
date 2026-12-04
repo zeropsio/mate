@@ -5,7 +5,7 @@
  * Served by the dev server at `/design-change.html`. It renders the real review with made-up
  * reads and no session, so there is no door to get through and nothing live to disturb.
  * `?review=<id>` shows one state alone, `?review=all` every one (the default); `?theme=dark` the
- * dark palette.
+ * dark palette. `?review=draft` shows the current review alongside the Draft panes.
  * The page's states are `page`, `page-settle` and `page-reading`; `settle` is the
  * dialog's reads landing late, to set its first frame against its settled one. `?release=<id>`
  * opens the release's sheet in that state (`open` the plain one, `journey` reading to live,
@@ -34,6 +34,7 @@ import {
   CHANGE_KIT_STATES,
   REVIEW_STATES,
   ChangeKitState,
+  DraftLookStage,
   ReleaseDialogTry,
   ReviewDialogTry,
   ReviewPageStage,
@@ -74,6 +75,7 @@ function Harness() {
   }
   const state = CHANGE_KIT_STATES.find((entry) => entry.id === STATE);
   if (state !== undefined) return <ChangeKitState state={state} />;
+  if (REVIEW === "draft") return <DraftLookStage />;
   const shown =
     REVIEW === "all" ? REVIEW_STATES : REVIEW_STATES.filter((entry) => entry.id === REVIEW);
   return (

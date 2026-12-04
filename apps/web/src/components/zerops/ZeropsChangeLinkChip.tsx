@@ -19,10 +19,14 @@
  * application, repository and number are in it — and takes its word from the
  * flow, or from HQ for one the flow does not carry (`useLinkedChange`).
  */
-import { changeLineTone, flowStandingLine } from "@t3tools/client-runtime/zerops";
+import {
+  changeLineTone,
+  flowStandingLine,
+  type FlowPullRequest,
+} from "@t3tools/client-runtime/zerops";
 import { parseChangeUrl } from "@t3tools/shared/hqChanges";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useMemo, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { AppLinkContext } from "../ServiceBrowserLink";
@@ -30,8 +34,8 @@ import { ChangeGlyph } from "./board/ChangeGlyph";
 import { Button, InlineButton } from "../ui/button";
 import { Dot } from "../ui/dot";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { useHqAddress, useMatePreview } from "../../zerops/projectFlows";
-import { useChangeFromFlow } from "../../zerops/useLinkedChange";
+import { useAppsChanges, useHqAddress, useMatePreview } from "../../zerops/projectFlows";
+import { useLinkedChange } from "../../zerops/useLinkedChange";
 import { Text } from "~/components/ui/text";
 
 /**
@@ -68,8 +72,17 @@ export function ZeropsChangeLinkChip({
   const link =
     href === undefined || hqAddress === undefined ? null : parseChangeUrl(href, hqAddress);
 
-  const { pull, linked: landed } = useChangeFromFlow(link);
-  const previews = useMatePreview(link?.appId, pull?.mateProjectId);
+  // The application's open changes and its newest landed ones, held while the chip is drawn.
+  const appId = link?.appId;
+  const { changes } = useAppsChanges(useMemo(() => (appId === undefined ? [] : [appId]), [appId]));
+  const flow = appId === undefined ? undefined : changes.get(appId);
+  const named = (entry: FlowPullRequest) =>
+    entry.repository === link?.repo && entry.number === link.number;
+  const held = flow?.pullRequests.find(named) ?? flow?.merged.find(named);
+  // Only a change the flow does not carry is asked for.
+  const landed = useLinkedChange(link === null || held !== undefined ? null : link);
+  const pull = held ?? (landed.kind === "read" ? landed.pull : undefined);
+  const previews = useMatePreview(appId, pull?.mateProjectId);
   const follow = href === undefined ? null : (openInApp?.(href) ?? null);
   // Drawn from the url while HQ is still answering: the repository and the
   // number are in the address, so the chip does not have to arrive as a

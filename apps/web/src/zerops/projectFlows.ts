@@ -29,6 +29,7 @@ import {
   releaseCandidate,
   releaseReads,
   summarizeEnvironmentServices,
+  type ChangePlacement,
   type GroupStopProject,
 } from "@t3tools/client-runtime/zerops";
 import {
@@ -150,7 +151,7 @@ export function useMatePreview(appId: string | undefined, projectId: string | un
 }
 
 /** The placement facts already delivered by HQ for a change's application and Mate. */
-export function useChangePlacement(appId: string | undefined, projectId?: string) {
+export function useChangePlacement(appId: string | undefined, projectId?: string): ChangePlacement {
   const orgId = useAccountOrgId();
   const read = useProjection(
     appEnvironments,
@@ -328,7 +329,7 @@ export function useCompactProjectFlows(
   const appKey = apps === "every" ? null : apps.join("\n");
   // HQ's rule for this person releasing each application, in its words; who merges, by name, where
   // a release to Git is held by the application's merge limit. On every flow, whether or not its
-  // page plans a release: each door to one asks it (`releaseAvailable`).
+  // page plans a release: each door to one asks it (`releaseOffered`).
   const hqStructure = useAtomValue(hqNavigationAtom);
   const told = hqStructure.orgId === orgId ? hqStructure.structure?.apps : undefined;
   const nameOf = usePersonNames(orgId);

@@ -85,7 +85,3 @@ export function useMediaQuery(query: BreakpointQuery | MediaQueryInput | (string
 export function useIsMobile(): boolean {
   return useMediaQuery("max-md");
 }
-
-export function useNarrowSettings(): boolean {
-  return useMediaQuery("(width < 821px)");
-}

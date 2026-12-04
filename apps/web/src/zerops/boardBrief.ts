@@ -11,11 +11,7 @@ import {
   taskPicturePath,
 } from "@t3tools/shared/taskPictures";
 
-import {
-  materializePicturePrompt,
-  picturesBlockReason,
-  type ComposerPicture,
-} from "~/lib/composerPictures";
+import { materializePicturePrompt, type ComposerPicture } from "~/lib/composerPictures";
 
 type DraftPicture = { readonly picture?: Pick<ComposerPicture, "marks"> | undefined };
 
@@ -36,23 +32,4 @@ export function briefOverBy(brief: string, pictures: ReadonlyArray<DraftPicture>
     pictures.map(() => PATH_AT_MOST),
   );
   return Math.max(0, put.length - BOARD_BRIEF_MAX);
-}
-
-/** The direct put a complete draft can send, and the reasons that hold an incomplete one. */
-export function taskPutOfDraft(
-  title: string,
-  brief: string,
-  pictures: ReadonlyArray<{
-    readonly picture?: Pick<ComposerPicture, "marks" | "preparing"> | undefined;
-  }>,
-) {
-  const words = { title: title.trim(), brief: briefOfDraft(brief, pictures) };
-  const over = briefOverBy(brief, pictures);
-  const preparing = picturesBlockReason(pictures);
-  return {
-    over,
-    preparing,
-    request:
-      words.title !== "" && words.brief !== "" && over === 0 && preparing === null ? words : null,
-  };
 }

@@ -6,8 +6,7 @@
  * The tags sit inside the row but never inside its button: a press, a pointer down or a key on
  * them (or in their popover, which React bubbles through them) never reaches the row.
  */
-import type { AppWorkRow } from "@t3tools/client-runtime/data";
-import { CircleIcon, UsersIcon } from "lucide-react";
+import { RocketIcon, UsersIcon } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -28,8 +27,9 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Row } from "../ui/row";
-import { SectionHeader } from "../ui/section";
+import { Section, SectionHeader } from "../ui/section";
 import { Spinner } from "../ui/spinner";
+import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { cn } from "~/lib/utils";
 import { MateOwnerMark } from "./MateOwnerMark";
@@ -38,6 +38,15 @@ import { REVIEW_ALL_LABEL, type QueuedTarget } from "~/zerops/reviewQueue.logic"
 import { MateFace } from "./primitives";
 import { ownerMark } from "./SidebarMateRow.logic";
 import {
+  TrackDots,
+  TrackFaceWords,
+  WorkTrackBody,
+  type MateWorkTrack,
+} from "./workTrack/WorkTrack";
+import { workTrack, type WorkTrack } from "./workTrack/workTrack.logic";
+import {
+  changeRowKey,
+  mateWorkLine,
   releaseCount,
   releaseTagTip,
   reviewItemByline,
@@ -47,6 +56,8 @@ import {
   reviewPopoverTitle,
   reviewTagOf,
   reviewTogether,
+  type HeaderInventory,
+  type MateHeaderReview,
   type ProjectReviewItem,
   type ReleaseWaiting,
   type ReviewTagRead,
@@ -80,6 +91,7 @@ const MAKER_CUT =
 
 /** The header's pill: Review and Release, one door per half (\`ProjectReviewTags\`). */
 const TAGS_FRAME = "inline-flex h-7 flex-none items-center overflow-hidden rounded-full";
+const QUIET_TAGS = `${TAGS_FRAME} bg-card text-muted-foreground inset-ring-1 inset-ring-border`;
 const TAGS = `${TAGS_FRAME} bg-primary text-primary-foreground has-[>[data-quiet]:only-child]:bg-card has-[>[data-quiet]:only-child]:text-muted-foreground has-[>[data-quiet]:only-child]:inset-ring-1 has-[>[data-quiet]:only-child]:inset-ring-border`;
 
 /**
@@ -164,7 +176,7 @@ export function ProjectReviewTags({
   readonly projectName: string;
   /** Oldest first, as the project's flow lists them. */
   readonly items: ReadonlyArray<ProjectReviewItem>;
-  /** HQ offers the viewer the release (`releaseAvailable`): what waits for production. */
+  /** HQ offers the viewer the release (`releaseOffered`): what waits for production. */
   readonly release: ReleaseWaiting | undefined;
   /** Its seat holds the widest review tag. */
   readonly reserve?: boolean;
@@ -221,16 +233,299 @@ export function ProjectReviewTags({
   );
 }
 
-/** Compact review and release marks for the left menu. */
+/**
+ * A Mate's door in its conversation's top bar, and its application's existing release door. The
+ * Mate's half shows Review when it asks, the current build while one needs showing, and View on
+ * other open work. Its popover is the track.
+ */
+export function HeaderReviewDoor({
+  defaultOpen = false,
+  groupId,
+  review,
+  track,
+  release,
+  progress,
+}: {
+  readonly defaultOpen?: boolean;
+  readonly groupId: string;
+  readonly review: MateHeaderReview | undefined;
+  readonly track?: MateWorkTrack | undefined;
+  readonly release?: ReleaseWaiting | undefined;
+  readonly progress?: string | undefined;
+}): ReactNode {
+  const model = workTrack({
+    rows: review?.rows ?? [],
+    notDraftYet: review?.inventory !== undefined,
+    previewAddresses: track?.previewAddresses,
+    project: track?.project,
+  });
+  const asks = review !== undefined && !review.quiet;
+  const buildFace = model.face.kind === "building" || model.face.kind === "failed";
+  const mine = review !== undefined || buildFace;
+  if (!mine && release === undefined && progress === undefined) return null;
+  const quiet = !asks && (release === undefined || release.quiet === true);
+  return (
+    <span className="ms-3 me-3.5 inline-flex flex-none items-center" data-chat-header-review="">
+      <span
+        className={
+          quiet
+            ? QUIET_TAGS
+            : cn(
+                TAGS,
+                !asks &&
+                  buildFace &&
+                  "[&>button[data-quiet]]:bg-card [&>button[data-quiet]]:text-muted-foreground",
+              )
+        }
+        onClick={stopPress}
+        onKeyDown={stopKeys}
+        onPointerDown={stopPress}
+      >
+        {mine ? (
+          <MateWorkTag
+            asks={asks}
+            buildFace={buildFace}
+            defaultOpen={defaultOpen}
+            groupId={groupId}
+            model={model}
+            review={review}
+            track={track}
+          />
+        ) : null}
+        {progress !== undefined ? (
+          <span
+            className={TAG}
+            data-quiet=""
+            data-menu-tag=""
+            data-release-progress=""
+            role="status"
+          >
+            <RocketIcon aria-hidden="true" className="block size-3.5 flex-none" />
+            {progress}
+          </span>
+        ) : release === undefined ? null : (
+          <ReleaseTag groupId={groupId} phase="rest" release={release} />
+        )}
+      </span>
+    </span>
+  );
+}
+
+function InventoryList({ rows, mateName, lastSeen }: HeaderInventory) {
+  return (
+    <div data-mate-work-list="">
+      <Section
+        aria-label="Not a draft yet"
+        level={3}
+        line={lastSeen === null ? undefined : `last seen ${lastSeen} · ${mateName} is offline`}
+        size="panel"
+        title="Not a draft yet"
+      >
+        <ul className="grid gap-y-1">
+          {rows.map((row) => {
+            const { title, detail } = mateWorkLine(row, mateName);
+            return (
+              <Text
+                className="min-w-0 wrap-anywhere"
+                key={row.key}
+                render={<li />}
+                variant="remark"
+              >
+                <span className="text-foreground">{title}</span>
+                {" · "}
+                {detail}
+              </Text>
+            );
+          })}
+        </ul>
+      </Section>
+    </div>
+  );
+}
+
+function MateWorkTag({
+  asks,
+  buildFace,
+  defaultOpen,
+  groupId,
+  model,
+  review,
+  track,
+}: {
+  readonly asks: boolean;
+  readonly buildFace: boolean;
+  readonly defaultOpen: boolean;
+  readonly groupId: string;
+  readonly model: WorkTrack;
+  readonly review: MateHeaderReview | undefined;
+  readonly track: MateWorkTrack | undefined;
+}) {
+  const openReview = useOpenReview();
+  const [open, setOpen] = useState(defaultOpen);
+  const button = useRef<HTMLButtonElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
+  const openingReview = useRef(false);
+  const target = (row: { readonly repository: string; readonly number: number }) => ({
+    kind: "change" as const,
+    groupId,
+    repository: row.repository,
+    number: row.number,
+  });
+  const rows = review?.rows ?? [];
+  const listed = review !== undefined && rows.length > 0 && (asks || !buildFace);
+  const waiting = review?.waiting;
+  const inventory = review?.inventory;
+  /** A press in the popover opens a review: it takes the focus, and the popover closes. */
+  const opening = (then: () => void) => {
+    openingReview.current = true;
+    setOpen(false);
+    then();
+  };
+  const progress = model.face.kind === "building" ? model.face.progress : undefined;
+  const label = listed
+    ? review.label
+    : "word" in model.face
+      ? `Where this Mate's work is: ${model.face.word}${progress === undefined ? "" : ` ${progress.number} of ${progress.total}`}`
+      : "Where this Mate's work is";
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (next) openingReview.current = false;
+        setOpen(next);
+      }}
+    >
+      <PopoverTrigger
+        render={
+          <Button
+            aria-label={label}
+            className={TAG_PRESS}
+            data-menu-tag=""
+            data-quiet={asks ? undefined : ""}
+            data-zerops-changes={rows.map(changeRowKey).join(" ")}
+            data-zerops-surface="sidebar-project-review"
+            ref={button}
+            variant="bare"
+          />
+        }
+      >
+        <span className={TAG}>
+          {listed ? (
+            // On a phone its words give way to the mini track and the count.
+            <>
+              <span className="contents max-sm:hidden">
+                <ReviewFace busy={false} count={review.count} word={review.word} />
+              </span>
+              <span className="contents sm:hidden">
+                <TrackDots dots={model.dots} ink="current" />
+                <TagCount count={review.count} />
+              </span>
+            </>
+          ) : (
+            <TrackFaceWords model={model} />
+          )}
+        </span>
+      </PopoverTrigger>
+      <PopoverPopup
+        align="start"
+        aria-label={label}
+        className="sm:w-136"
+        collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }}
+        data-zerops-surface="sidebar-project-changes"
+        finalFocus={() => !openingReview.current}
+        // A press opens it calm, nothing lit and no bead's name up; keys land on its first stop.
+        initialFocus={(openType) => (openType === "keyboard" ? true : (popup.current ?? true))}
+        padding="compact"
+        ref={popup}
+        width="xl"
+      >
+        <WorkTrackBody
+          head={
+            waiting === undefined ? undefined : (
+              // One row is its own press. Review all walks the rows HQ asks the reader to review.
+              <div className="flex min-w-0 items-center justify-between gap-3">
+                <Text render={<p />} truncate variant="heading">
+                  {waiting.words}
+                </Text>
+                {waiting.queue.length === 0 ? null : (
+                  <Button
+                    onClick={() => {
+                      const queue = waiting.queue.map(target);
+                      const [lead] = queue;
+                      if (lead === undefined) return;
+                      opening(() =>
+                        openReview(lead, {
+                          from: button.current,
+                          queue,
+                        }),
+                      );
+                    }}
+                    size="xs"
+                    variant="primary"
+                  >
+                    {REVIEW_ALL_LABEL}
+                  </Button>
+                )}
+              </div>
+            )
+          }
+          inventory={inventory === undefined ? undefined : <InventoryList {...inventory} />}
+          line={track?.line}
+          model={model}
+          onOpenChange={(pull, from) => {
+            opening(() => openReview(target(pull), { from: button.current ?? from }));
+          }}
+          onOpenRow={(row, from) => {
+            opening(() => openReview(target(row), { from: button.current ?? from }));
+          }}
+          onStop={track?.onStop}
+          onRelease={
+            track?.onRelease === undefined
+              ? undefined
+              : (from) => {
+                  const release = track.onRelease;
+                  opening(() => release?.(button.current ?? from));
+                }
+          }
+        />
+      </PopoverPopup>
+    </Popover>
+  );
+}
+
+/**
+ * The door's seat while the menu that draws it is still being read: as wide as the door stood on
+ * this page at the last visit (`doorSeatStood`), empty, so the door comes into it and what the
+ * chat is about never moves over for it.
+ */
+export function HeaderReviewSeat({ width }: { readonly width: number }): ReactNode {
+  return (
+    <span
+      aria-hidden="true"
+      className="ms-3 me-3.5 inline-flex flex-none items-center"
+      data-chat-header-review=""
+      data-seat=""
+      style={{ width }}
+    />
+  );
+}
+
+/**
+ * The menu's word on what waits in a project (the owner, 2026-10-12: "in the left menu, just add
+ * some clear indication without the ability to merge … after the name, one for merge one for
+ * release … with small number when there are more"): a mark for the changes waiting on a review
+ * and one for what waits for production, after the row's name. A mark naming one readable Draft
+ * opens that Draft's sheet. Other marks lead to the conversation through its row. The release is
+ * the project's (the owner, 2026-10-18: "it should be accessible from the left menu"): its mark
+ * opens it, and the press goes no further than the mark.
+ */
 export function ProjectReviewMarks({
   groupId,
   projectName,
   items,
   release,
-  waits,
   withRun = false,
 }: Parameters<typeof ProjectReviewTags>[0] & {
-  readonly waits?: ReadonlyArray<Pick<AppWorkRow, "title">> | undefined;
   /**
    * The project's own row: HQ's Put it live of it stands on it in the release mark's place,
    * wherever the person is — under way with its step on hover, stopped with why.
@@ -240,8 +535,8 @@ export function ProjectReviewMarks({
   const openReview = useOpenReview();
   const standing = usePutLiveStanding(groupId);
   const run = withRun ? putLiveMark(projectName, standing) : undefined;
-  const mark = reviewMarkOf(items, projectName, waits);
-  if (mark === undefined && release === undefined && run === undefined) return null;
+  if (items.length === 0 && release === undefined && run === undefined) return null;
+  const mark = items.length === 0 ? undefined : reviewMarkOf(items, projectName);
   const [first] = items;
   const draft =
     items.length === 1 &&
@@ -255,59 +550,77 @@ export function ProjectReviewMarks({
         <Badge
           aria-label={draft === undefined ? mark.label : `View Draft ${draft.label} ${draft.title}`}
           data-zerops-surface="sidebar-project-review-mark"
-          data-row-control={draft === undefined ? undefined : ""}
-          className={draft === undefined ? undefined : "pointer-events-auto"}
-          render={draft === undefined ? undefined : <Button variant="bare" />}
-          role={draft === undefined ? "img" : undefined}
+          role="img"
           door={draft !== undefined}
           onClick={
             draft === undefined
               ? undefined
               : (event) => {
                   stopPress(event);
-                  openReview(draft.target, { from: event.currentTarget });
+                  openReview(draft.target, { from: event.currentTarget.closest("button") });
                 }
           }
           onPointerDown={draft === undefined ? undefined : stopPress}
-          tone={mark.tone}
+          // Its Mate still works on every change it stands for, or every one waits on the people
+          // who merge: a plain fact, asking the person nothing.
+          tone={mark.asks ? "info" : "neutral"}
         >
-          {mark.glyph === "waits" ? <ChangeGlyph /> : <CircleIcon aria-hidden="true" />}
+          <ChangeGlyph />
           {mark.count > 1 ? <span className="tabular-nums">{mark.count}</span> : null}
         </Badge>
       )}
-      {run === undefined && release === undefined ? null : (
+      {run === undefined ? null : (
         <Tooltip>
           <TooltipTrigger
             render={
               <Badge
-                aria-label={run?.tip ?? "Review release"}
-                data-row-control=""
-                className="pointer-events-auto"
-                data-zerops-surface={
-                  run === undefined ? "sidebar-project-release-mark" : "sidebar-project-run-mark"
-                }
+                aria-label={run.tip}
+                data-zerops-surface="sidebar-project-run-mark"
                 door
                 onClick={(event) => {
+                  event.stopPropagation();
                   openReview({ kind: "release", groupId }, { from: event.currentTarget });
                 }}
-                render={<Button variant="bare" />}
-                tone="neutral"
+                role="img"
+                tone={run.kind === "failed" ? "danger" : "info"}
               >
-                {run === undefined
-                  ? "Release"
-                  : run.kind === "failed"
-                    ? "Release failed"
-                    : "Releasing"}
+                {run.kind === "releasing" ? (
+                  <Spinner aria-hidden="true" role="presentation" size="xs" />
+                ) : (
+                  <RocketIcon aria-hidden="true" />
+                )}
               </Badge>
             }
           />
-          <TooltipPopup side="bottom">
-            {run?.tip ?? (release === undefined ? undefined : releaseTagTip(release))}
-          </TooltipPopup>
+          <TooltipPopup side="bottom">{run.tip}</TooltipPopup>
         </Tooltip>
+      )}
+      {release === undefined || run !== undefined ? null : (
+        <Badge
+          aria-label={`Release: ${releaseTagTip(release)}`}
+          data-zerops-surface="sidebar-project-release-mark"
+          door
+          onClick={(event) => {
+            event.stopPropagation();
+            openReview({ kind: "release", groupId }, { from: event.currentTarget });
+          }}
+          role="img"
+          // Somebody else's release: there, as plain as a change its Mate still works on.
+          tone={release.quiet === true ? "neutral" : "info"}
+        >
+          <RocketIcon aria-hidden="true" />
+          <ReleaseMarkCount release={release} />
+        </Badge>
       )}
     </span>
   );
+}
+
+function ReleaseMarkCount({ release }: { readonly release: ReleaseWaiting }) {
+  const { count, atLeast } = releaseCount(release);
+  return count > 1 ? (
+    <span className="tabular-nums">{`${String(count)}${atLeast ? "+" : ""}`}</span>
+  ) : null;
 }
 
 function ReleaseTag({
@@ -331,7 +644,8 @@ function ReleaseTag({
             className={TAG_PRESS}
             data-menu-tag=""
             data-phase={phase}
-            data-quiet=""
+            // Somebody else's to make: a door still, asking the person nothing.
+            data-quiet={release.quiet === true ? "" : undefined}
             data-zerops-surface="sidebar-project-release"
             inert={phase === "exit"}
             onClick={(event) => {
@@ -350,10 +664,11 @@ function ReleaseTag({
   );
 }
 
-/** Release and the count of changes it would take live. */
+/** Release's face: its mark, its word, and its count where more than one waits. */
 function ReleaseFace({ count }: { readonly count: number }) {
   return (
     <>
+      <RocketIcon aria-hidden="true" className="block size-3.5 flex-none" />
       <span>Release</span>
       <TagCount count={count > 1 ? count : undefined} />
     </>

@@ -1,5 +1,9 @@
 /**
- * The merge policy controls and the people they name. HQ owns the rule that admits a merge or release.
+ * Who merges a project's changes and releases it, as its page says and sets it: the row's one line, the people an
+ * Owner or Admin picks from, the draft they edit, and whether it can be saved. The rule itself is
+ * HQ's, mirrored in `@t3tools/shared/zeropsPermissions`; nothing here decides who merges.
+ *
+ * Pure.
  */
 import {
   peopleOfMembers,
@@ -16,6 +20,8 @@ import { roleAtLeast, ZEROPS_ACTIVE_MEMBER_STATUS } from "@t3tools/shared/zerops
 
 import { githubName } from "../gitMirror.logic";
 
+/** What the section is called, above its card and as its choice's name. */
+export const MERGING_TITLE = "Who can merge and release";
 export const DRAFT_MODE_HASH = "draft-mode";
 
 const listMergers = new Intl.ListFormat("en", { type: "disjunction" });
@@ -102,11 +108,27 @@ export function openMains(
   });
 }
 
+/** What the Merging row adds under its line where a limit stands and GitHub's `main` is open. */
+export const OPEN_MAIN_LINE = "GitHub's main is still open";
+
 /** The Merging row's line: where the setting stands. The same people merge and release. */
 export function mergingLine(people: MergersPeople): string {
   if (people === null) return "Everyone working here can merge and release";
   if (people.length === 0) return "Only the Owner and Admins merge and release";
   return `Owner, Admins and ${String(people.length)} ${people.length === 1 ? "person" : "people"} merge and release`;
+}
+
+/**
+ * What the Merging row adds under "Everyone…" where nothing is limited and more than one person
+ * works in the project: how many people that is, so its reach is plain without opening anything.
+ */
+export function everyoneLine(
+  people: MergersPeople | undefined,
+  builders: number | null | undefined,
+) {
+  return people === null && builders != null && builders > 1
+    ? `${String(builders)} people work here`
+    : undefined;
 }
 
 /** One person of the checklist. */
@@ -167,6 +189,24 @@ export function mergingPeople(
   return [...people, ...left];
 }
 
+/** What an Owner or Admin is editing: the choice, and the people picked for the second one. */
+export interface MergingDraft {
+  readonly limited: boolean;
+  /** Kept while "Everyone" is chosen, so choosing back loses no pick. */
+  readonly people: ReadonlyArray<string>;
+}
+
+export const mergingDraft = (people: MergersPeople): MergingDraft => ({
+  limited: people !== null,
+  people: people ?? [],
+});
+
+/** The draft with one person picked or not. */
+export function draftPicked(draft: MergingDraft, userId: string, picked: boolean): MergingDraft {
+  const others = draft.people.filter((candidate) => candidate !== userId);
+  return { ...draft, people: picked ? [...others, userId] : others };
+}
+
 /** Who merges where the project limits it: the Owner and Admins, and whoever it names. */
 export const mergingNow = (
   people: ReadonlyArray<MergingPerson>,
@@ -174,32 +214,22 @@ export const mergingNow = (
 ): ReadonlyArray<MergingPerson> =>
   people.filter((person) => person.always || named.includes(person.userId));
 
-/** Everyone applies immediately. A restricted policy needs the people picked in the sheet. */
-export function whoDecidesChoice(current: MergersPeople, value: string) {
-  if (value === "everyone" && current !== null) return { kind: "apply", people: null } as const;
-  if (value === "limited" && current === null) return { kind: "pick" } as const;
-  return { kind: "keep" } as const;
-}
+/** What saving the draft sends: the people picked, or `null` to lift the limit. */
+export const draftSends = (draft: MergingDraft): MergersPeople =>
+  draft.limited ? draft.people : null;
 
-export function pickMerger(
-  people: ReadonlyArray<string>,
-  userId: string,
-  picked: boolean,
-): ReadonlyArray<string> {
-  const others = people.filter((candidate) => candidate !== userId);
-  return picked ? [...others, userId] : others;
-}
-
-export function mergingPicksFailure(people: ReadonlyArray<string>): string | undefined {
-  if (people.length > HQ_MERGERS_MAX) return `Pick at most ${String(HQ_MERGERS_MAX)} people.`;
-}
-
-/** Close after HQ takes the selection, or when the selection already stands. */
-export async function finishMergingPicks(
+/**
+ * Whether Save has anything to send: the draft differs from what stands, and names no more people
+ * than HQ takes. `tooMany` says the second in words.
+ */
+export function mergingSave(
   current: MergersPeople,
-  people: ReadonlyArray<string>,
-  apply: (people: MergersPeople) => Promise<boolean>,
-  onClose: () => void,
-): Promise<void> {
-  if (sameMergers(current, people) || (await apply(people))) onClose();
+  draft: MergingDraft,
+): { readonly enabled: boolean; readonly tooMany: string | undefined } {
+  const sends = draftSends(draft);
+  const over = sends !== null && sends.length > HQ_MERGERS_MAX;
+  return {
+    enabled: !over && !sameMergers(current, sends),
+    tooMany: over ? `Pick at most ${String(HQ_MERGERS_MAX)} people.` : undefined,
+  };
 }

@@ -22,7 +22,6 @@ import {
   useState,
   type AnimationEvent,
   type CSSProperties,
-  type MouseEventHandler,
   type ReactNode,
 } from "react";
 
@@ -61,12 +60,12 @@ import { NoteMark, WrongWords } from "./ConversationRows";
 import { LineMark } from "./LineMark";
 import { changeCardId, useReportAskOnScreen } from "../ask/askReveal";
 import { ANSWER_CARD, ANSWER_CARD_EDGE, TEXT_EDGE_OUT } from "./runTray";
+import { PressWithSentence, StopPreviewBuildPress } from "../zerops/PressWithSentence";
 import { ChangeHistoryList } from "../zerops/system/ChangeHistoryList";
 import { ChangeStatusLine } from "../zerops/system/ChangeStatusLine";
 import { useChangeRecord } from "../zerops/review/reviewReads";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
-import { ActivityLine } from "../zerops/work/ActivityLine";
-import { formatWorkTime } from "../zerops/work/workTime";
+import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
+import { useStopPreviewBuild } from "~/zerops/useStopPreviewBuild";
 
 type MateOfRun = ResultFacts["mate"];
 
@@ -220,6 +219,7 @@ function ResultBox({
   readonly unfolded?: boolean;
 }) {
   const openReview = useOpenReview();
+  const stop = useStopPreviewBuild();
   const url = preview?.url ?? undefined;
   const address = useLinkDestination(url);
   const addressLabel =
@@ -231,14 +231,8 @@ function ResultBox({
   const { action, tryIt, change } = row;
   const target = action?.kind === "review" ? action.target : undefined;
   const changeTarget = target?.kind === "change" ? target : undefined;
-  const cardId =
-    change === undefined
-      ? undefined
-      : changeCardId({
-          groupId: change.link.appId,
-          repository: change.link.repo,
-          number: change.link.number,
-        });
+  const timeline = useContext(TimelineRowCtx) as TimelineRowSharedState | null;
+  const timestampFormat = timeline?.timestampFormat ?? "locale";
   // Its history unfolds from the change's own record, read while the reader reaches for its line
   // or has it open.
   const [open, setOpen] = useState(unfolded);
@@ -255,9 +249,9 @@ function ResultBox({
   );
   const unfolds = history.length > 0;
   const reach = (to: boolean) => (unfolds ? () => setReaching(to) : undefined);
-  const hasState =
-    change !== undefined && (change.activity !== undefined || change.summary?.phase !== "");
-  const building = change?.activity?.tone === "busy" || change?.status.kind === "waiting";
+  const pin = change?.status.stop;
+  const building = change?.status.kind === "building" || change?.status.kind === "waiting";
+  // In view, a change's box is where it is reviewed: the strip above the composer gives way.
   const inView = useReportAskOnScreen(
     changeTarget === undefined ? `box:${row.key}` : changeCardId(changeTarget),
   );
@@ -268,13 +262,7 @@ function ResultBox({
         ? "text-status-busy-text"
         : "text-muted-foreground";
   return (
-    <Collapsible
-      data-change-card={cardId}
-      data-result-box={row.mark}
-      onOpenChange={setOpen}
-      open={open}
-      ref={inView}
-    >
+    <Collapsible data-result-box={row.mark} onOpenChange={setOpen} open={open} ref={inView}>
       <div
         className={cn(
           "flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-3 py-3",
@@ -282,39 +270,25 @@ function ResultBox({
         )}
       >
         {picture}
-        <div
-          className={cn("min-w-0", change === undefined ? "flex-[1_1_14rem]" : "flex-[1_1_8rem]")}
-        >
+        <div className="min-w-0 flex-[1_1_14rem]">
           <Text
-            className={change === undefined ? "wrap-anywhere" : "flex items-baseline gap-1"}
+            className={change === undefined ? "wrap-anywhere" : undefined}
             render={<p />}
+            truncate={change !== undefined}
             variant="headline"
           >
             {change === undefined ? (
               row.title
             ) : (
               <>
-                {untitled ? null : <span className="min-w-0 truncate">{change.title}</span>}
-                {unfolds && !hasState ? (
-                  <CollapsibleTrigger
-                    aria-label={`History for ${change.numberLabel}`}
-                    className="shrink-0 rounded-mark font-normal text-muted-foreground tabular-nums decoration-dotted underline-offset-4 hover:underline"
-                    onBlur={reach(false)}
-                    onFocus={reach(true)}
-                    onPointerEnter={reach(true)}
-                    onPointerLeave={reach(false)}
-                  >
-                    {change.numberLabel}
-                  </CollapsibleTrigger>
-                ) : (
-                  <span className="shrink-0 font-normal text-muted-foreground tabular-nums">
-                    {change.numberLabel}
-                  </span>
-                )}
+                {untitled ? null : `${change.title} `}
+                <span className="font-normal text-muted-foreground tabular-nums">
+                  {change.numberLabel}
+                </span>
               </>
             )}
           </Text>
-          {change !== undefined && hasState ? (
+          {change !== undefined ? (
             <Text
               onBlur={reach(false)}
               onFocus={reach(true)}
@@ -323,22 +297,9 @@ function ResultBox({
               render={<p />}
               variant="remark"
             >
-              {change.activity === undefined ? (
-                <ChangeStatusLine
-                  status={change.status}
-                  still
-                  summary={change.summary}
-                  unfolds={unfolds}
-                />
-              ) : unfolds ? (
-                <CollapsibleTrigger className="max-w-full rounded-mark decoration-dotted underline-offset-4 hover:underline">
-                  <ActivityLine activity={change.activity} />
-                </CollapsibleTrigger>
-              ) : (
-                <ActivityLine activity={change.activity} />
-              )}
+              <ChangeStatusLine status={change.status} still unfolds={unfolds} />
             </Text>
-          ) : change !== undefined || row.words === null || row.words === "" ? null : (
+          ) : row.words === null || row.words === "" ? null : (
             <Text className={standingInk} render={<p />} variant="remark">
               {row.words}
             </Text>
@@ -376,22 +337,47 @@ function ResultBox({
               <ArrowUpRightIcon aria-hidden="true" />
             </Button>
           )}
+          {pin === undefined || changeTarget === undefined ? null : (
+            <StopPreviewBuildPress
+              key={pin.buildId}
+              send={
+                stop === undefined
+                  ? undefined
+                  : () =>
+                      stop(
+                        {
+                          appId: changeTarget.groupId,
+                          repo: changeTarget.repository,
+                          number: changeTarget.number,
+                        },
+                        pin,
+                      )
+              }
+            />
+          )}
           {action?.kind !== "review" ? null : (
-            <Button
-              aria-label={`${action.label ?? "Review"} ${row.title}`}
+            <PressWithSentence
+              ariaLabel={`${action.label ?? "Review"} ${row.title}`}
+              label={action.label ?? "Review"}
+              sentence={action.sentence}
               size="sm"
-              variant={action.label === "View" ? "secondary" : "primary"}
+              variant={
+                change?.status.kind === "asks" || (change === undefined && action.label !== "View")
+                  ? "primary"
+                  : "secondary"
+              }
               onClick={(event) => openReview(action.target, { from: event.currentTarget })}
-            >
-              {action.label ?? "Review"}
-            </Button>
+            />
           )}
         </span>
       </div>
       {!unfolds ? null : (
         <CollapsiblePanel>
           <div className={cn("pb-3", picture !== null ? "px-3" : ANSWER_CARD_EDGE)}>
-            <ChangeHistoryList steps={history} timeOf={(at) => formatWorkTime(at)} />
+            <ChangeHistoryList
+              steps={history}
+              timeOf={(at) => formatDayAwareTimestamp(at, timestampFormat)}
+            />
           </div>
         </CollapsiblePanel>
       )}
@@ -444,7 +430,6 @@ function PictureTile({
   state,
   more,
   onOpen,
-  opensPreview = false,
   compact,
 }: {
   readonly compact: boolean;
@@ -452,8 +437,8 @@ function PictureTile({
   readonly state: AssetUrlState;
   /** The pictures past the strip's last tile. */
   readonly more: number;
-  readonly onOpen: MouseEventHandler<HTMLButtonElement> | null;
-  readonly opensPreview?: boolean;
+  /** Opens the viewer here; null where nothing here can be opened yet. */
+  readonly onOpen: (() => void) | null;
 }) {
   const intent = useImageIntent(state._tag === "Success" ? state.url : undefined);
   // Its picture could not be shown, and why, as the picture said it (`AssetImage`).
@@ -506,10 +491,7 @@ function PictureTile({
       ) : null}
     </>
   );
-  const pressless = onOpen === null || (!opensPreview && unavailable && more === 0);
-  const openLabel = opensPreview
-    ? "Open Preview in Work"
-    : `Open ${more > 0 ? "the pictures" : "the picture"}`;
+  const pressless = onOpen === null || (unavailable && more === 0);
   return (
     <Tooltip>
       <TooltipTrigger
@@ -527,8 +509,8 @@ function PictureTile({
           ) : (
             // The tile is the press's content: its corners, edge and fill are the picture's.
             <Button
-              aria-label={`${said}. ${openLabel}`}
-              className={cn("block max-w-full shrink-0", !opensPreview && "cursor-zoom-in")}
+              aria-label={`${said}. Open ${more > 0 ? "the pictures" : "the picture"}`}
+              className="block max-w-full shrink-0 cursor-zoom-in"
               {...intent}
               onClick={onOpen}
               variant="bare"
@@ -550,7 +532,7 @@ function PictureTile({
           </PictureFrame>
         )}
       </TooltipTrigger>
-      <TooltipPopup side="bottom">{opensPreview ? openLabel : said}</TooltipPopup>
+      <TooltipPopup side="bottom">{said}</TooltipPopup>
     </Tooltip>
   );
 }
@@ -560,14 +542,6 @@ function pictureUrl(picture: ResultPicture, files: ResultFiles): string | null {
   const state = files.get(picture.kind === "check" ? picture.src : picture.path);
   if (state?._tag === "Success") return state.url;
   return picture.kind === "check" && !picture.src.startsWith("mate-asset:") ? picture.src : null;
-}
-
-function pictureFile(picture: ResultPicture, files: ResultFiles): AssetUrlState {
-  if (picture.kind === "file") return files.get(picture.path) ?? LOADING;
-  return (
-    files.get(picture.src) ??
-    (picture.src.startsWith("mate-asset:") ? LOADING : { _tag: "Success", url: picture.src })
-  );
 }
 
 /**
@@ -618,7 +592,14 @@ function PictureStrip({
             more={last ? more : 0}
             onOpen={opener(index, last ? pictures.length - index : 1)}
             picture={picture}
-            state={pictureFile(picture, files)}
+            state={
+              picture.kind === "file"
+                ? (files.get(picture.path) ?? LOADING)
+                : (files.get(picture.src) ??
+                  (picture.src.startsWith("mate-asset:")
+                    ? LOADING
+                    : { _tag: "Success", url: picture.src }))
+            }
           />
         );
       })}
@@ -715,7 +696,6 @@ function Report({
   readonly files: ResultFiles | null;
 }) {
   const read = useRunResultFacts(outcome);
-  const openReview = useOpenReview();
   const now = facts ?? read;
   const rows = useMemo(() => resultRows(outcome, now), [now, outcome]);
   // The pictures the run took, once: none where its words show the ones the Mate chose.
@@ -734,22 +714,10 @@ function Report({
   const boxes = rows.filter(isBox);
   const wrong = rows.filter((row) => !isBox(row) && isWrong(row));
   const runs = rows.filter((row) => !isBox(row) && !isWrong(row));
-  // Only a run with one change can give its picture and running service to that change.
-  const changes = boxes.filter((row) => row.change !== undefined);
+  // A run with one change still to open or decide can show its running service inside its box.
+  const changes = boxes.filter((row) => row.change !== undefined && row.action !== null);
   const changeBox = changes.length === 1 ? changes[0] : undefined;
-  const action = changeBox?.action;
-  const previewTarget =
-    action?.kind === "review" && action.target.kind === "change" ? action.target : undefined;
-  const workPicture = previewTarget === undefined ? undefined : pictures[0];
-  const otherPictures = workPicture === undefined ? pictures : pictures.slice(1);
-  const preview =
-    changeBox?.change === undefined ||
-    changeBox.change.status.kind === "arrived" ||
-    changeBox.change.status.kind === "live"
-      ? null
-      : (runs.find((row) => row.url !== null) ?? null);
-  const picturesUnderLines =
-    otherPictures.length > 0 && (boxes.length === 0 || workPicture !== undefined);
+  const preview = changeBox === undefined ? null : (runs.find((row) => row.url !== null) ?? null);
   const lines = runs.filter((row) => row !== preview);
   if (rows.length === 0 && pictures.length === 0) return null;
   const strip = (tiles?: number) => (
@@ -757,7 +725,7 @@ function Report({
       compact
       files={files ?? NO_FILES}
       onOpenImage={onOpenImage}
-      pictures={otherPictures}
+      pictures={pictures}
       {...(tiles === undefined ? {} : { tiles })}
     />
   );
@@ -784,14 +752,13 @@ function Report({
               <RunsLine key={row.key} row={row} />
             ))}
             {/* A picture with no box to carry it stands under the lines, on the words' edge. */}
-            {!picturesUnderLines ? null : (
-              <div className="pt-1">
-                {strip(workPicture === undefined ? undefined : STRIP_TILES - 1)}
-              </div>
+            {pictures.length === 0 || boxes.length > 0 ? null : (
+              <div className="pt-1">{strip()}</div>
             )}
           </>
         );
-        const hasSaid = wrong.length > 0 || lines.length > 0 || picturesUnderLines;
+        const hasSaid =
+          wrong.length > 0 || lines.length > 0 || (pictures.length > 0 && boxes.length === 0);
         // In the answer's card its lines stand on the card's inner edge, under the words.
         if (!inCard) return said;
         return hasSaid ? (
@@ -809,22 +776,7 @@ function Report({
               untitled={underTask}
               unfolded={unfolded}
               mate={now.mate}
-              picture={
-                row === changeBox && workPicture !== undefined && previewTarget !== undefined ? (
-                  <PictureTile
-                    compact
-                    more={0}
-                    onOpen={(event) =>
-                      openReview(previewTarget, { from: event.currentTarget, openPreview: true })
-                    }
-                    opensPreview
-                    picture={workPicture}
-                    state={pictureFile(workPicture, files ?? NO_FILES)}
-                  />
-                ) : workPicture === undefined && index === 0 && pictures.length > 0 ? (
-                  strip(1)
-                ) : null
-              }
+              picture={index === 0 && pictures.length > 0 ? strip(1) : null}
               preview={row === changeBox ? preview : null}
               row={row}
             />

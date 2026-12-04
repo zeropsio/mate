@@ -1,6 +1,8 @@
 /**
- * A pick in the panel's Browser view opens a Mate's public address as its own
- * panel tab. The arrow or a new-tab gesture opens it in a new browser tab.
+ * A Mate's public addresses as a person picks them: in the conversation's top
+ * bar (`ChatHeaderLinks`) and in the panel's Browser view. A pick opens the
+ * address as its own tab in the panel; the arrow, or a new-tab gesture, opens
+ * it in a new browser tab.
  */
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { ExternalLinkIcon } from "lucide-react";

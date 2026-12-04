@@ -14,22 +14,21 @@ import type {
   AppPlaceAddressRead,
   FlowPullRequest,
   GroupFlow,
-  ReleaseFailure,
   ZeropsEnvironmentRole,
   CanonicalGroup,
 } from "@t3tools/client-runtime/zerops";
 import type { MatePart } from "@t3tools/client-runtime/zerops/mateParts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import type { ReactNode } from "react";
-import type { AgentSettingsTarget } from "../../settings/agentSettingsLocation";
 
+import type { MateFaceSize } from "../primitives";
 import type { ProductionChip } from "../SidebarProductionChip.logic";
-import type { ZeropsMenuEntry } from "../ZeropsProjectMenu";
 import type { PlaceVault } from "../vault/placeVault.logic";
 import type { ZeropsRowAction } from "../ZeropsProjectRow.logic";
 import { OverviewCardsStandIn } from "./OverviewStandIn";
 import { OtherContainers, OtherProjects } from "./ProjectList";
 import { ProjectCards } from "./ProjectCards";
+import type { ProjectWait } from "./projectCard.logic";
 import type { ChangesUnknown, RowMateActivity, UngroupedRow } from "./projectsView.logic";
 import { Text } from "~/components/ui/text";
 
@@ -103,6 +102,13 @@ export interface ProjectPageSlot {
   readonly unread: (undrawn: boolean) => ReactNode;
 }
 
+/** A wait on a project's card: what waits, its Mate's face, and what its verb does. */
+export interface CardWait {
+  readonly wait: ProjectWait;
+  readonly face: ReactNode;
+  readonly onVerb: (from: HTMLElement) => void;
+}
+
 /**
  * A Mate still being created, on a card's or a page's row, as HQ's birth says it: one statement
  * that fits the row, its tone where the setup stopped, the birth's own page (which says why and who
@@ -115,7 +121,6 @@ export interface ComingBirthRow {
   /** Opens the birth's own page. */
   readonly onOpen: (() => void) | undefined;
   readonly menu: ReactNode;
-  readonly actions: ReadonlyArray<ZeropsMenuEntry>;
 }
 
 /** How a Mate is drawn where a surface lists it (`ZeropsProjectsFlowProps.renderMate`). */
@@ -148,25 +153,17 @@ export interface ZeropsProjectsFlowProps<T> {
       readonly layout: MateLayout;
       readonly parts: ReadonlyArray<MatePart>;
       readonly review?: FlowPullRequest | undefined;
-      /** Shows only the Mate's status and time. The card's Board box carries the asks. */
+      /**
+       * On a card whose Waiting on you says what this Mate waits on the viewer for: its row is
+       * never lifted and carries no verb of its own.
+       */
       readonly quiet?: boolean | undefined;
-      /** The configuration page puts lifecycle actions in the detail's header. */
-      readonly settings?: { readonly actions: ReactNode };
+      /** On its project's page, what an automated Mate spent this month (`automatedMateSpent`). */
+      readonly spent?: string | undefined;
     },
   ) => ReactNode;
-  readonly renderMateConfiguration: (
-    item: T,
-    groupId: string,
-    name: string,
-    operationWaiting: boolean,
-  ) => ReactNode;
-  readonly renderMateSettings: (
-    item: T,
-    groupId: string,
-    agentSettings: AgentSettingsTarget | undefined,
-  ) => ReactNode;
-  readonly workspaceVault: (item: T) => PlaceVault;
-  readonly mateIsMine: (projectId: string) => boolean;
+  /** A Mate's face, beside its name in a row. */
+  readonly renderMateFace: (item: T, size: MateFaceSize) => ReactNode;
   /** A Mate's tint: the colour of its changes on the project's line. */
   readonly mateTint?: ((item: T) => MateTintId | undefined) | undefined;
   /** A pending shared birth's row, where HQ has one. */
@@ -181,11 +178,21 @@ export interface ZeropsProjectsFlowProps<T> {
   readonly renderEnvironment: (item: T, role: ZeropsEnvironmentRole | undefined) => ReactNode;
   /**
    * The release's door on a card (*Review release*), drawn only where the release is offered to
-   * the viewer (`releaseAvailable`).
+   * the viewer (`releaseOffered`).
    */
   readonly renderReleaseVerb?: ((entry: ProjectsFlowGroup<T>) => ReactNode) | undefined;
+  /**
+   * Whether that release waits on the viewer, as the one list says it (`projectReleaseWait`): it
+   * stands among what waits on them. Where it does not — the project is somebody else's — the
+   * same strip stands under "Ready for production", asking them nothing. Absent: it waits.
+   */
+  readonly releaseOnViewer?: ((entry: ProjectsFlowGroup<T>) => boolean) | undefined;
   /** The row's ··· menu: the project's quiet verbs, and its Mates' previews (`flow.mates`). */
-  readonly renderGroupMenu: (entry: ProjectsFlowGroup<T>) => ReactNode;
+  readonly renderGroupMenu: (
+    entry: ProjectsFlowGroup<T>,
+    /** On the project's own page: only what has no other place there (`page`). */
+    options?: { readonly page?: boolean },
+  ) => ReactNode;
   /** Re-probes the containers not answering. */
   readonly onRetryContainers: (items: ReadonlyArray<T>) => void;
   /** The organization's HQ, the page's quiet end (`ZeropsHqCard`). */
@@ -201,8 +208,6 @@ export interface ZeropsProjectsFlowProps<T> {
         readonly chip?: ProductionChip | undefined;
         readonly stageChips?: ReadonlyMap<string, ProductionChip | undefined> | undefined;
         readonly productionSince?: string | undefined;
-        /** The newest release that failed since what production runs now. */
-        readonly releaseFailure?: ReleaseFailure | undefined;
         readonly read?: AppPlaceAddressRead["flow"];
         readonly down?: ReadonlyMap<string, ReadonlyArray<string>> | undefined;
         /** Whether each stage has a publication in progress (`placeLines`). */
@@ -265,8 +270,23 @@ export interface ZeropsProjectsFlowProps<T> {
         readonly onPress: () => void;
       }>)
     | undefined;
-  /** Applications with Board asks for the reader. Only their cards hold the Board box. */
-  readonly waitingProjects: ReadonlySet<string>;
+  /**
+   * What waits on the viewer in a project beside its release (`projectWaits`), each with its
+   * Mate's face and what its one verb does — lifted on its card.
+   */
+  readonly cardWaits?: ((entry: ProjectsFlowGroup<T>) => ReadonlyArray<CardWait>) | undefined;
+  /**
+   * A broken production as what waits on the viewer: who would fix it — their own Mate in the
+   * project (`useAskMateToFix`) — or none, and what its verb does: asks that Mate, or opens the
+   * place's page.
+   */
+  readonly placeFix?:
+    | ((
+        entry: ProjectsFlowGroup<T>,
+      ) =>
+        | { readonly fixer: string | undefined; readonly onVerb: (from: HTMLElement) => void }
+        | undefined)
+    | undefined;
   /**
    * Opens a place's vault over the page (`usePlaceVaultDrawer`): each place line that has one
    * (`placeVaultOf`) ends in its Vault door. None where the account reads no organization.

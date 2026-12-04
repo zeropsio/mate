@@ -68,12 +68,9 @@ const controlVariants = cva(
          */
         ghost:
           "[--control-icon-color:var(--contrast-muted-foreground)] border-transparent text-foreground [:hover,[data-pressed],[data-popup-open]]:bg-item-hover",
-        /**
-         * A ghost in the secondary ink that takes the foreground on hover. The current
-         * preview location (`aria-current="location"`) stays on the picked ground.
-         */
+        /** A ghost in the secondary ink, the foreground's on hover: a quiet way back or aside under a primary press. */
         "ghost-muted":
-          "[--control-icon-color:currentColor] border-transparent text-muted-foreground [:hover,[data-pressed],[data-popup-open]]:bg-item-hover [:hover,[data-pressed],[data-popup-open]]:text-foreground aria-[current=location]:bg-item-picked aria-[current=location]:text-foreground",
+          "[--control-icon-color:currentColor] border-transparent text-muted-foreground [:hover,[data-pressed],[data-popup-open]]:bg-item-hover [:hover,[data-pressed],[data-popup-open]]:text-foreground",
         destructive:
           "border-destructive bg-destructive text-primary-foreground shadow-xs shadow-destructive/24 not-disabled:inset-shadow-[0_1px_--theme(--color-white/16%)] [:active,[data-pressed]]:inset-shadow-[0_1px_--theme(--color-black/8%)] [:disabled,:active,[data-pressed]]:shadow-none [:hover,[data-pressed]]:bg-destructive/90",
         link: "border-transparent text-primary underline-offset-4 [:hover,[data-pressed]]:underline",
@@ -103,8 +100,6 @@ const controlVariants = cva(
           "border-transparent bg-status-attention-surface font-semibold text-status-attention-text tabular-nums [:hover,[data-pressed],[data-popup-open]]:bg-[color-mix(in_oklab,var(--color-status-attention)_22%,var(--color-status-attention-surface))]",
         /** Drawn by `bareButtonClassName` instead: none of the control's look applies. */
         bare: "",
-        /** A face is a quiet door to the page of the person or Mate it depicts. */
-        face: "",
       },
     },
     compoundVariants: [
@@ -136,17 +131,9 @@ function buttonVariants({
   className,
   ...props
 }: VariantProps<typeof controlVariants> & { readonly className?: string | undefined }): string {
-  if (variant === "face") {
-    return cn(
-      bareButtonClassName,
-      "rounded-full hover:ring-1 hover:ring-muted-foreground/50 focus-visible:outline-muted-foreground",
-      className,
-    );
-  }
-  if (variant === "bare") {
-    return cn(bareButtonClassName, props.shape === "round" && "rounded-full", className);
-  }
-  return controlVariants({ className, variant, ...props });
+  return variant === "bare"
+    ? cn(bareButtonClassName, props.shape === "round" && "rounded-full", className)
+    : controlVariants({ className, variant, ...props });
 }
 
 interface ButtonProps extends useRender.ComponentProps<"button"> {

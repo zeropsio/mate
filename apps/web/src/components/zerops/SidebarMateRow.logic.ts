@@ -11,7 +11,7 @@ import { pullRequestName, type AutomatedKeyState } from "../../zerops/automatedM
 import { mateStatus } from "../../zerops/mateStatus.logic";
 import type { WorkState } from "@t3tools/client-runtime/zerops";
 import { TASK_STATUS_WORDS, taskStatusWords } from "../../zerops/taskStatus";
-import { usageLimitWords } from "../../zerops/noticeWords";
+import { mateFailureWords, usageLimitWords } from "../../zerops/noticeWords";
 /**
  * What a Mate's row in the left menu draws, read from what the row knows —
  * pure, so each rule has its table.
@@ -19,10 +19,9 @@ import { usageLimitWords } from "../../zerops/noticeWords";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   matePose,
-  standingBroke,
-  PHASE_WORDS,
   type FlowPullRequest,
   type MateLineStanding,
+  standingBroke,
   type MateLife,
   type MatePoseFacts,
   type ZeropsGroupPendingMember,
@@ -31,6 +30,7 @@ import { CREW_SET_UP_WORD } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewStatus } from "@t3tools/contracts";
 import type { MateMarkState } from "@t3tools/shared/brand";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
+import type { ZeropsMenuEntry } from "./ZeropsProjectMenu";
 
 import {
   answerAwaitedWords,
@@ -456,23 +456,28 @@ export function mateRowView(
           ? said("muted")
           : {
               kind: "words",
-              text: mateDotLabel("failed"),
+              text: mateFailureWords(activity.errorLine, undefined, name),
               tone: "failed",
             },
       );
     case "unread":
       return view(awaited("ink-2") ?? asked("ink-2"));
-    case "paused":
+    case "paused": {
+      const text =
+        activity.limitProvider !== undefined || activity.errorLine === undefined
+          ? undefined
+          : mateFailureWords(activity.errorLine, undefined, name);
       return view(
         {
           kind: "words",
-          text: usageLimitWords(activity.limitProvider ?? "coding agent", undefined, name),
+          text: text ?? usageLimitWords(activity.limitProvider ?? "coding agent", undefined, name),
           tone: "muted",
         },
         activity.pausedUntil === undefined
           ? undefined
           : { kind: "paused", until: activity.pausedUntil },
       );
+    }
     case "idle":
       return view(awaited("muted") ?? asked("muted"));
   }
@@ -885,6 +890,16 @@ export function comingStopped(
   return birth?.attention ?? member.failed === true;
 }
 
+/** A departing Mate offers no menu. A setup menu stands only when it has an action. */
+export function mateRowMenu<
+  A extends { readonly setupOnly?: boolean; readonly entries: ReadonlyArray<unknown> },
+>(input: { readonly deleting: boolean; readonly actions: A | undefined }): A | undefined {
+  const { actions } = input;
+  return input.deleting || (actions?.setupOnly === true && actions.entries.length === 0)
+    ? undefined
+    : actions;
+}
+
 /**
  * A Mate still coming up, or one that never came (`mateComing`), in its row: its face waking
  * (`matePose`), in the colours its person picked, its one line where it has got
@@ -1002,7 +1017,7 @@ type MateRowLine =
   | { readonly kind: "moved"; readonly text: string }
   /** HQ's move of its project placed it but did not rename it in Zerops (`mateMoveLine`). */
   | { readonly kind: "move-failed"; readonly text: string }
-  /** HQ restarts the Mate, or its restart waits for its maker's Continue. */
+  /** HQ restarts the failed Mate, or its restart waits for its maker's Continue. */
   | { readonly kind: "restarting"; readonly text: string }
   /** HQ's restart of it failed: why, until the next restart. */
   | { readonly kind: "restart-failed"; readonly text: string }
@@ -1406,7 +1421,7 @@ export function mateMoveLine(
 
 /**
  * What a Mate's row and card say of HQ's restart of it (`mateRestartOf`), where they say anything:
- * restarting, waiting for its maker's Continue, or failed.
+ * restarting, waiting for its maker's Continue, or why it failed.
  */
 export function mateRestartLine(
   restart: HqOperationStanding | undefined,
@@ -1426,7 +1441,10 @@ export function mateRestartLine(
           : "Restarting stopped: waiting for the person who restarted it",
       };
     case "failed":
-      return { kind: "restart-failed", text: "Restart failed" };
+      return {
+        kind: "restart-failed",
+        text: `Restart failed · ${operationFailureWords(restart.failure)}`,
+      };
   }
 }
 
@@ -1549,9 +1567,7 @@ export function mateRowSecond(input: {
   /** It asks something — a question, an approval, a plan — not only that its change waits. */
   readonly asks?: boolean;
   readonly change?: MateLineStanding | undefined;
-  readonly landed?:
-    | (Pick<FlowPullRequest, "number" | "mergedAt"> & { readonly live?: boolean })
-    | undefined;
+  readonly landed?: Pick<FlowPullRequest, "number" | "mergedAt"> | undefined;
   readonly activityAt?: string | undefined;
   /**
    * An automated Mate, and the task HQ says it is on: at work, asking, stopped or at its limit it
@@ -1590,8 +1606,6 @@ export function mateRowSecond(input: {
   const restLine = moveEnded && view.state === "idle" ? moveLine : undefined;
   if (input.outsideHq) return { kind: "outside" };
   if (input.noContainer) return { kind: "no-container" };
-  if (change?.reportedFailure === true)
-    return { kind: "change", standing: change, dotStanding: change };
   const reply = view.reply;
   const landedLine: MateRowSecond | undefined =
     input.landed?.mergedAt !== undefined &&
@@ -1599,10 +1613,7 @@ export function mateRowSecond(input: {
     Date.parse(input.landed.mergedAt) >= Date.parse(input.activityAt) &&
     reply?.kind === "words" &&
     (view.state === "idle" || view.state === "unread")
-      ? {
-          kind: "landed",
-          text: `${PHASE_WORDS[input.landed.live === true ? "production" : "stage"]} #${input.landed.number}`,
-        }
+      ? { kind: "landed", text: `Merged #${input.landed.number}` }
       : undefined;
   const asked = automated === undefined && askLine !== undefined && askLine.kind !== "sign-in";
   const said = (tone: "muted" | "ink" | "failed" | undefined): MateRowSecond => {
@@ -1667,8 +1678,9 @@ export function mateRowSecond(input: {
       : { ...second, dotStanding: change };
   };
   const second = fallbackLine();
-  const waiting = change?.asks === true ? change : undefined;
-  if (waiting !== undefined && !startQuestion && second.kind !== "paused") {
+  const waiting = change;
+  const asksForChange = waiting?.asks === true;
+  if (asksForChange && !startQuestion && second.kind !== "paused") {
     if (view.state === "working") return { ...second, dotStanding: change };
     return {
       kind: "change",
@@ -1686,7 +1698,7 @@ export function mateRowSecond(input: {
  * 1. the Mate's life — coming up, going, moving, restarting, stopped, outside HQ, with no
  *    container — its sign-in, or its error;
  * 2. the Mate's own question to the viewer (the caller's check);
- * 3. its own Draft or change broken (`standingBroke`);
+ * 3. its own Draft or change broken;
  * 4. its crew waiting on the viewer — something of a crewmate broken, a question, pieces waiting
  *    for review — over "Draft ready" and every other standing of its own change: a crew standing
  *    idle on the viewer is the costlier wait, and the Mate's dot still carries its change;
@@ -1698,4 +1710,35 @@ export function crewMayTakeLine(second: MateRowSecond, view: MateRowView): boole
   if (second.kind === "ask" || second.kind === "none") return true;
   if (second.kind === "moved" || second.kind === "move-failed") return true;
   return second.kind === "reply" && second.tone !== "failed" && view.reply?.kind !== "held";
+}
+
+/** The shared verbs this menu carries, relabelled for a Mate's own menu. */
+const SHARED_VERBS: Readonly<Record<string, string | null>> = {
+  continue: null,
+  "continue-restart": null,
+  "end-restart": null,
+  "continue-mate-change": null,
+  "end-mate-change": null,
+  "continue-move": null,
+  "end-move": null,
+  "continue-handover": null,
+  "end-handover": null,
+  start: null,
+  stop: null,
+  restart: null,
+  assign: "Hand over…",
+  access: null,
+  move: "Move to project…",
+  delete: null,
+};
+
+/** `useMateActions`' entries this menu offers, in its words; the rest are the projects screen's. */
+export function sidebarMateVerbs(
+  entries: ReadonlyArray<ZeropsMenuEntry>,
+): ReadonlyArray<ZeropsMenuEntry> {
+  return entries.flatMap((entry) => {
+    if ("separator" in entry || !(entry.id in SHARED_VERBS)) return [];
+    const label = SHARED_VERBS[entry.id];
+    return [label === null || label === undefined ? entry : { ...entry, label }];
+  });
 }

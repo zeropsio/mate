@@ -6,12 +6,10 @@ import { lastKnownMateWords, MATE_AWAY_GRACE_MS } from "./lastKnownMate.logic";
  * the way up and the platform's verdict on its creation). The menu, the folded headings and
  * the waiting faces read the same answers; the projects page reads the same words.
  */
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import { Atom } from "effect/reactivity";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { resolvePrimaryConversation } from "@t3tools/client-runtime/zerops";
 import {
   accountReadsAtom,
   mateLink as mateLinkProjection,
@@ -23,7 +21,6 @@ import {
 import { useCallback, useMemo, useState } from "react";
 
 import { environmentsWithSnapshotAtom } from "../state/shell";
-import { useThreadShells } from "../state/entities";
 import { hqMainChatsAtom } from "../state/zerops";
 import { restingActivity, type ZeropsAgentActivity } from "./agentActivity";
 import { mateActivityAtom } from "./mateActivityAtoms";
@@ -58,27 +55,13 @@ export function useMateRowActivity(
   );
 }
 
-/** The Mate's own main conversation, from its shell or the one HQ names for this environment. */
-export function useMatePrimaryThread(
-  environmentId: EnvironmentId | null,
-  projectId: string,
-): ScopedThreadRef | null {
-  const threads = useThreadShells();
-  const hqMain = useAtomValue(hqMainChatsAtom)[projectId]?.chat;
-  const primaryId = useMemo(() => {
-    if (environmentId === null) return null;
-    const primary = resolvePrimaryConversation(
-      threads.filter((thread) => thread.environmentId === environmentId),
-    ).primary;
-    return primary?.id ?? (hqMain?.environmentId === environmentId ? hqMain.threadId : null);
-  }, [environmentId, hqMain, threads]);
-  return useMemo(
-    () =>
-      environmentId === null || primaryId === null
-        ? null
-        : scopeThreadRef(environmentId, primaryId),
-    [environmentId, primaryId],
-  );
+/**
+ * The main chat HQ names for each Mate, by its project — its overview's main chat in its
+ * environment: what opening a Mate this page holds no socket to routes to, the route connecting it.
+ */
+export function useHqMainChats(): (projectId: string) => ScopedThreadRef | undefined {
+  const chats = useAtomValue(hqMainChatsAtom);
+  return useCallback((projectId: string) => chats[projectId]?.chat, [chats]);
 }
 
 /**

@@ -55,11 +55,6 @@ const rowVariants = cva("group/row relative flex min-w-0 gap-3 text-left outline
       true: "bg-item-picked",
       false: "",
     },
-    /** A settings list gives its words and lead a little more room. */
-    setting: {
-      true: "min-h-12 px-4 py-3 [&>[data-slot=row-lead]]:size-6",
-      false: "",
-    },
   },
   compoundVariants: [
     {
@@ -136,7 +131,6 @@ interface RowSlotsProps
   readonly line?: ReactNode;
   /** A setting's description: its whole sentence, wrapped. */
   readonly lineWraps?: boolean;
-  readonly titleWraps?: boolean;
   /** A control at the row's end, centred on it: a switch, a select, a menu. */
   readonly control?: ReactNode;
   /**
@@ -158,7 +152,6 @@ function RowSlots({
   size = "md",
   pressable,
   picked,
-  setting,
   lead,
   thumbnail = false,
   title,
@@ -167,7 +160,6 @@ function RowSlots({
   meta,
   line,
   lineWraps = false,
-  titleWraps = false,
   control,
   fieldUnder = false,
   controlStays = false,
@@ -180,7 +172,7 @@ function RowSlots({
   const hasLead = (lead !== undefined && lead !== null) || rowSize === "bar";
   const defaultProps = {
     className: cn(
-      rowVariants({ size: rowSize, pressable, picked, setting }),
+      rowVariants({ size: rowSize, pressable, picked }),
       // The mark stands on the title's line however many lines follow; a one-line row centres it.
       lined || rowSize === "lg" ? "items-start" : "items-center",
       // A control that leaves the words less than 12rem goes under them, at the row's end.
@@ -205,18 +197,11 @@ function RowSlots({
           className={cn("flex min-w-0 flex-1 flex-col", hasControl && !controlStays && "basis-48")}
           data-slot="row-body"
         >
-          <span
-            className={cn(
-              "flex min-w-0 items-center gap-2",
-              HEAD_CLASS[rowSize],
-              titleWraps && "h-auto min-h-5",
-            )}
-          >
+          <span className={cn("flex min-w-0 items-center gap-2", HEAD_CLASS[rowSize])}>
             <span className="flex min-w-0 flex-1 items-center gap-1.5">
               <span
                 className={cn(
-                  "block min-w-0 max-w-full flex-none text-foreground",
-                  titleWraps ? "wrap-anywhere whitespace-normal" : "truncate",
+                  "block min-w-0 max-w-full flex-none truncate text-foreground",
                   // A bar's title is a line of words in their own inks and weights.
                   strong ? "font-semibold" : rowSize === "bar" ? "" : "font-medium",
                 )}

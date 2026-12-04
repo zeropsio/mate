@@ -6,14 +6,15 @@
  *
  * Pure: no React.
  */
-import { projectBoardLocation } from "~/zerops/projectBoardLocation";
 
 /** Where a step of the trail leads; `undefined` on the trail's last step, the page itself. */
-type TrailTarget = { readonly to: "/zerops" } | ReturnType<typeof projectBoardLocation>;
+type TrailTarget =
+  | { readonly kind: "overview" }
+  | { readonly kind: "project"; readonly groupId: string };
 
 interface TrailStep {
   readonly label: string;
-  readonly location: TrailTarget | undefined;
+  readonly to: TrailTarget | undefined;
 }
 
 /**
@@ -26,14 +27,14 @@ export function pageTrail(input: {
   readonly project?: { readonly groupId: string; readonly name: string | undefined } | undefined;
   readonly here?: string | undefined;
 }): ReadonlyArray<TrailStep> {
-  const overview: TrailStep = { label: "Overview", location: { to: "/zerops" } };
+  const overview: TrailStep = { label: "Overview", to: { kind: "overview" } };
   const { project, here } = input;
-  if (project === undefined) return [{ ...overview, location: undefined }];
+  if (project === undefined) return [{ ...overview, to: undefined }];
   if (project.name === undefined) return [overview];
-  if (here === undefined) return [overview, { label: project.name, location: undefined }];
+  if (here === undefined) return [overview, { label: project.name, to: undefined }];
   return [
     overview,
-    { label: project.name, location: projectBoardLocation(project.groupId) },
-    { label: here, location: undefined },
+    { label: project.name, to: { kind: "project", groupId: project.groupId } },
+    { label: here, to: undefined },
   ];
 }

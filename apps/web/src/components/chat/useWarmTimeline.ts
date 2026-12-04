@@ -49,7 +49,7 @@ import { deriveDock, foldBackgroundTasks } from "./conversationDock.logic";
 import { readTimelinePosition } from "./timelineScrollAnchoring";
 import { crewChatEntries } from "../zerops/crew/crewChatSeams";
 import type { MessagesTimeline } from "./MessagesTimeline";
-import { useChangesLeft } from "./useChangesLeft";
+import { useChangesLeft } from "./timelineContext";
 
 type TimelineProps = ComponentProps<typeof MessagesTimeline>;
 

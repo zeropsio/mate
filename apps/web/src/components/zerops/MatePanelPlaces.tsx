@@ -1,9 +1,12 @@
 /**
- * A Mate's project and places as its Zerops and Git panels show them. Each place opens its page.
+ * The project a Mate works in, as its Zerops and Git panels show it: the way to the project's page,
+ * and the project's places as the pages draw them, each opening its own page (decision P6 of the
+ * pages pass, 2026-11-09: the panels never mentioned production, stage or the project).
  *
  * Presentational: the panels' containers read the project (`useMatePanelProject`).
  */
 import type { GroupFlow } from "@t3tools/client-runtime/zerops";
+import { ChevronRightIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -11,6 +14,7 @@ import { panelPlaces, possessive } from "./MatePanelPlaces.logic";
 import type { PlaceLine as PlaceLineModel } from "./projects/projectCard.logic";
 import { NextRelease, type NextReleaseInput } from "./system/NextRelease";
 import { PlaceLine } from "./system/PlaceLine";
+import { SectionAction } from "./system/SectionAction";
 import { Card } from "~/components/ui/card";
 import { Text } from "~/components/ui/text";
 
@@ -73,7 +77,7 @@ function MatePlaces({ project }: { readonly project: MatePanelProject }) {
 
 /**
  * The project a Mate works in, atop its Zerops and Git panels: a small overview card — whose
- * project and its name; its places, one compact line each (production
+ * project and its name with the way to its page; its places, one compact line each (production
  * with its version and address, a stage or that there is none); and what goes to production next,
  * with *Review release* where one waits. A project nothing went live in yet says so in one line,
  * with the way to put it live.
@@ -96,13 +100,19 @@ export function MateProjectCard({
       data-zerops-surface="panel-project"
       render={<section />}
     >
-      <div className="flex min-w-0 flex-col gap-0.5 px-4 pt-3.5 pb-1.5">
-        <Text variant="note">
-          {mateName === undefined ? "This Mate's project" : possessive(mateName, "project")}
-        </Text>
-        <Text truncate variant="headline">
-          {project.name}
-        </Text>
+      <div className="flex min-w-0 items-center justify-between gap-3 px-4 pt-3.5 pb-1.5">
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <Text variant="note">
+            {mateName === undefined ? "This Mate's project" : possessive(mateName, "project")}
+          </Text>
+          <Text truncate variant="headline">
+            {project.name}
+          </Text>
+        </span>
+        <SectionAction onClick={project.onOpenProject}>
+          Open project
+          <ChevronRightIcon aria-hidden="true" />
+        </SectionAction>
       </div>
       {notLive ? (
         <div

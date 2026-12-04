@@ -12,7 +12,6 @@ import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 
 import { isElectron } from "../env";
 import { getLocalStorageItem, removeLocalStorageItem } from "../hooks/useLocalStorage";
-import { useNarrowSettings } from "../hooks/useMediaQuery";
 import { resolveShortcutCommand, shortcutLabelForCommand } from "../keybindings";
 import { isEditableFocused } from "../lib/editableFocus";
 import { isTerminalFocused } from "../lib/terminalFocus";
@@ -22,7 +21,7 @@ import { resolveThreadRouteRef } from "../threadRoutes";
 import { isMacPlatform } from "../lib/utils";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import ThreadSidebar from "./Sidebar";
-import { SettingsSidebarNav } from "./settings/SettingsNavigation";
+import { SettingsSidebarNav } from "./settings/SettingsSidebarNav";
 import { SidebarChromeHeader, SidebarCornerMark } from "./sidebar/SidebarChrome";
 import { MainAppLocationTracker } from "./sidebar/mainAppLocation";
 import { useProjects } from "../state/entities";
@@ -228,8 +227,6 @@ export function AppSidebarLayout({
   // Settings routes show the settings nav in place of the thread sidebar.
   const pathname = useLocation({ select: (location) => location.pathname });
   const isOnSettings = pathname === "/settings" || pathname.startsWith("/settings/");
-  const narrow = useNarrowSettings();
-  const settingsTakeWindow = isOnSettings && narrow;
   const isMacosDesktop = isElectron && isMacPlatform(navigator.platform);
   const [sidebarWidth, setSidebarWidth] = useState(readInitialThreadSidebarWidth);
   // Subscribed rather than read once: the clamp must track live window size,
@@ -258,16 +255,9 @@ export function AppSidebarLayout({
   const [leftOpen] = useState(readSidebarOpen);
   // A page with one job holds the whole window (`wholeWindow.ts`): no menu, rail or opener.
   const whole = useWholeWindowClaimed();
-  const showMenu = !whole && !settingsTakeWindow;
   const sidebarProviderStyle = {
     "--sidebar-width": `${sidebarWidth}px`,
     "--sidebar-width-icon": "76px",
-    ...(settingsTakeWindow
-      ? {
-          "--workspace-titlebar-content-left":
-            "max(var(--workspace-gutter-start), var(--workspace-controls-left))",
-        }
-      : {}),
     ...(isMacosDesktop && !isWindowFullscreen
       ? { "--workspace-controls-left": MACOS_TRAFFIC_LIGHTS_LEFT_INSET }
       : {}),
@@ -317,13 +307,13 @@ export function AppSidebarLayout({
         // padding ran past the bottom by the status bar's height, cutting off the composer's edge
         // where a phone gives the status bar room (an installed app).
         className="h-[calc(100dvh_-_env(safe-area-inset-top))]! min-h-0!"
-        data-sidebar-rail={rail && showMenu ? "" : undefined}
+        data-sidebar-rail={rail && !whole ? "" : undefined}
         defaultOpen={!rail || leftOpen}
         style={sidebarProviderStyle}
       >
         <ProjectProjectionRetention />
         <SidebarAccountMenuProvider>
-          {showMenu ? (
+          {whole ? null : (
             <Sidebar
               side="left"
               collapsible={rail ? "icon" : "offcanvas"}
@@ -351,15 +341,15 @@ export function AppSidebarLayout({
               )}
               <SidebarRail onDoubleClick={resetSidebarWidth} />
             </Sidebar>
-          ) : null}
+          )}
         </SidebarAccountMenuProvider>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="relative flex min-h-0 flex-1">{children}</div>
           {status}
         </div>
-        {showMenu ? <SidebarControl rail={rail} /> : null}
+        {whole ? null : <SidebarControl rail={rail} />}
         {/* A reveal asked from outside the menu — the jump box's — brings it out. */}
-        <SidebarRevealBridge showable={rail && showMenu} />
+        <SidebarRevealBridge showable={!isOnSettings && !whole} />
         <NavigationHistoryShortcuts />
         <MainAppLocationTracker />
       </SidebarProvider>

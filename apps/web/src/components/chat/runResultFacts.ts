@@ -36,7 +36,7 @@ import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { useHqPersonNames } from "../../zerops/useZeropsMateOwners";
 import { useMateOfEnvironment } from "../../zerops/accountEnvironments";
 import { useChangePlacement } from "../../zerops/projectFlows";
-import { useAppWork } from "../../zerops/useAppWork";
+import { useAppWork } from "../../zerops/useReleaseStanding";
 import { useHqAppDetails } from "../../zerops/useHqAppDetail";
 import type { OutcomeModel } from "./conversation.logic";
 import { runEffortFacts, runEffortWords, type ResultFacts } from "./runResult.logic";

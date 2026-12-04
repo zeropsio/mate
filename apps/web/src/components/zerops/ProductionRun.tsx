@@ -5,7 +5,8 @@
  * application's `put_live` operation as HQ's navigation shows it (`usePutLiveStanding`), the same
  * on every device; once it ended done, production's own line says the release it runs.
  *
- * The run belongs to the application. Its actions also serve the first release step in Work.
+ * The run belongs to the project: it is drawn wherever its production is, never in a Mate's
+ * conversation.
  */
 import { operationFailureDetails } from "@t3tools/client-runtime/data";
 
@@ -61,11 +62,11 @@ export interface PutLiveRowProps {
   readonly project: string;
   readonly standing: Exclude<PutLiveStanding, { readonly kind: "none" }>;
   /** Put it live again, after it failed. */
-  readonly onAgain?: (() => void) | undefined;
+  readonly onAgain: () => void;
   /** The release's review, where production's release waits for the person. */
-  readonly onReview?: (() => void) | undefined;
+  readonly onReview: () => void;
   /** Its maker's Continue on their fresh sign-in; absent for anyone else. */
-  readonly onContinue?: (() => void) | undefined;
+  readonly onContinue: (() => void) | undefined;
   /** Ends the waiting run, where HQ offers this reader its End. */
   readonly onEnd?: (() => void) | undefined;
 }
@@ -93,13 +94,16 @@ export function PutLiveRow(props: PutLiveRowProps) {
     );
   const details = standing.kind === "failed" ? operationFailureDetails(standing.failure) : null;
   const action =
-    standing.kind === "review" && props.onReview !== undefined
+    standing.kind === "review"
       ? { label: "Review release", onPress: props.onReview }
-      : standing.kind === "failed" && props.onAgain !== undefined
+      : standing.kind === "failed"
         ? { label: "Put it live again", onPress: props.onAgain }
-        : standing.kind !== "waiting" || props.onContinue === undefined
+        : props.onContinue === undefined
           ? undefined
-          : { label: standing.press, onPress: props.onContinue };
+          : {
+              label: standing.kind === "waiting" ? standing.press : "Continue",
+              onPress: props.onContinue,
+            };
   return (
     <div
       className="grid min-w-0 gap-1 text-line leading-5"
@@ -150,50 +154,39 @@ function ProductionRunRead({
 }) {
   const project = useGroupName(groupId) ?? "The project";
   const openPutLive = useOpenPutLive();
-  const actions = usePutLiveRunActions(groupId, standing);
+  const openReview = useOpenReview();
+  const operations = useAccountOperationsOptional();
+  const orgId = useZeropsSession().activeOrganization?.id;
+  const end = endOperationIntent(standing, orgId, groupId);
   return (
     <PutLiveRow
-      {...actions}
-      onAgain={() => openPutLive(groupId)}
+      onAgain={() => {
+        openPutLive(groupId);
+      }}
+      onContinue={
+        standing.kind === "waiting" && standing.yours && operations !== null && orgId !== undefined
+          ? () => {
+              void operations.submit({
+                kind: "continue-operation",
+                orgId,
+                id: standing.id,
+                appId: groupId,
+              });
+            }
+          : undefined
+      }
+      onEnd={
+        end === undefined || operations === null
+          ? undefined
+          : () => {
+              void operations.submit(end);
+            }
+      }
+      onReview={() => {
+        openReview({ kind: "release", groupId });
+      }}
       project={project}
       standing={standing}
     />
   );
-}
-
-export type PutLiveRunActions = Pick<
-  PutLiveRowProps,
-  "onAgain" | "onReview" | "onContinue" | "onEnd"
->;
-
-export function usePutLiveRunActions(
-  groupId: string,
-  standing: PutLiveStanding | undefined,
-): Omit<PutLiveRunActions, "onAgain"> {
-  const openReview = useOpenReview();
-  const operations = useAccountOperationsOptional();
-  const orgId = useZeropsSession().activeOrganization?.id;
-  const end = standing === undefined ? undefined : endOperationIntent(standing, orgId, groupId);
-  return {
-    onContinue:
-      standing?.kind === "waiting" && standing.yours && operations !== null && orgId !== undefined
-        ? () => {
-            void operations.submit({
-              kind: "continue-operation",
-              orgId,
-              id: standing.id,
-              appId: groupId,
-            });
-          }
-        : undefined,
-    onEnd:
-      end === undefined || operations === null
-        ? undefined
-        : () => {
-            void operations.submit(end);
-          },
-    onReview: () => {
-      openReview({ kind: "release", groupId });
-    },
-  };
 }

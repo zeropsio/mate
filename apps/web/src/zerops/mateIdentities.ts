@@ -57,14 +57,14 @@ export interface ZeropsMateIdentity {
 }
 
 /**
- * Whether a Mate has a project whose Board it can open, from who the Mate is
+ * Whether a Mate's project has a page of its own (`/group/$groupId/flow`), from who the Mate is
  * alone: HQ names its application with it, and the last visit remembered both, so a conversation's
  * header knows on its first frame. `none` for a Mate HQ holds in no project. `unknown` only for a
  * Mate a visit from before the application was remembered left by its project's name: HQ's answer
  * settles it.
  */
-type MateProjectPage =
-  | { readonly kind: "page"; readonly groupId: string }
+export type MateProjectPage =
+  | { readonly kind: "page"; readonly groupId: string; readonly projectName: string | undefined }
   | { readonly kind: "none" }
   | { readonly kind: "unknown" };
 
@@ -75,7 +75,7 @@ export function mateProjectPage(
   mate: Pick<ZeropsMateIdentity, "groupId" | "project">,
 ): MateProjectPage {
   if (mate.groupId !== undefined) {
-    return { kind: "page", groupId: mate.groupId };
+    return { kind: "page", groupId: mate.groupId, projectName: mate.project };
   }
   return mate.project === undefined ? NO_PROJECT_PAGE : PROJECT_PAGE_UNKNOWN;
 }

@@ -1,5 +1,7 @@
+import { useDraftChange } from "./zerops/review/reviewReads";
+import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 import type { ContextMenuItem, ResolvedKeybindingsConfig } from "@t3tools/contracts";
-import { addressAtUrl, type AppAddress } from "@t3tools/client-runtime/zerops";
+import { addressAtUrl, displayChangeTitle, type AppAddress } from "@t3tools/client-runtime/zerops";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabels";
 import {
   Bot,
@@ -7,6 +9,7 @@ import {
   Drama as PersonaIcon,
   Files,
   GitBranch,
+  GitPullRequestArrow,
   Globe,
   Laptop,
   LayersIcon,
@@ -41,8 +44,6 @@ import {
   launcherActions,
   type RightPanelAvailability,
   type RightPanelKind,
-  type RightPanelLauncherKind,
-  type RightPanelLauncherPageKind,
 } from "~/rightPanelKinds";
 import type { RightPanelSurface } from "~/rightPanelStore";
 import { cn } from "~/lib/utils";
@@ -94,9 +95,9 @@ interface RightPanelTabsProps {
   availability: Record<RightPanelKind, RightPanelAvailability>;
   /** Whether a person may add a page here: the "+", its shortcut and its cards. */
   launcher?: boolean | undefined;
-  onAdd: (kind: RightPanelLauncherPageKind) => void;
+  onAdd: (kind: Exclude<RightPanelKind, "file" | "terminal">) => void;
   /** A launcher letter's alias, a page's second part (Code's D: what changed); else `onAdd`. */
-  onAddAt?: (kind: RightPanelLauncherPageKind) => void;
+  onAddAt?: (kind: Exclude<RightPanelKind, "file" | "terminal">) => void;
   onAddTerminal: () => void;
   /** Running + waiting subagents; badges the Agents card in the empty state. */
   liveAgentCount: number;
@@ -122,7 +123,7 @@ const SURFACE_DISABLED_REASONS = {
   express: "Adobe Express isn't set up in this build",
   vault: "Opens from a Mate's chat",
   overview: "Opens from the Chief's chat",
-} as const satisfies Record<RightPanelLauncherKind, string>;
+} as const satisfies Record<Exclude<RightPanelKind, "file">, string>;
 
 /**
  * Overlays that must win over the launcher's letter shortcuts, while they are open: a popup kept
@@ -252,7 +253,7 @@ function ExpressLauncherMark({ className }: { readonly className?: string }) {
 /** A launcher card's mark: a lucide glyph, or a product's own mark (Adobe Express's). */
 type SurfaceLauncherIcon = ComponentType<{ readonly className?: string }>;
 
-function surfaceLauncherIcon(kind: RightPanelLauncherKind): SurfaceLauncherIcon {
+function surfaceLauncherIcon(kind: Exclude<RightPanelKind, "file">): SurfaceLauncherIcon {
   switch (kind) {
     case "terminal":
       return TerminalSquare;
@@ -288,8 +289,8 @@ function surfaceLauncherIcon(kind: RightPanelLauncherKind): SurfaceLauncherIcon 
 /** The launcher's cards for what a conversation can open, each with its mark and its presses. */
 export function surfaceActions(input: {
   readonly availability: Record<RightPanelKind, RightPanelAvailability>;
-  readonly onAdd: (kind: RightPanelLauncherPageKind) => void;
-  readonly onAddAt?: ((kind: RightPanelLauncherPageKind) => void) | undefined;
+  readonly onAdd: (kind: Exclude<RightPanelKind, "file" | "terminal">) => void;
+  readonly onAddAt?: ((kind: Exclude<RightPanelKind, "file" | "terminal">) => void) | undefined;
   readonly onAddTerminal: () => void;
   readonly liveAgentCount: number;
 }): SurfaceAction[] {
@@ -538,8 +539,12 @@ function surfaceTitle(
       return "Vault";
     case "overview":
       return "Overview";
-    case "work":
-      return "Work";
+    case "change":
+      return `${surface.repository} #${String(surface.number)}`;
+    case "draft":
+      return "Draft";
+    case "task":
+      return "Task";
   }
 }
 
@@ -582,9 +587,44 @@ function SurfaceIcon({ surface, theme }: { surface: RightPanelSurface; theme: "l
       return <KeyRound className="size-3 shrink-0" />;
     case "overview":
       return <LayersIcon className="size-3 shrink-0" />;
-    case "work":
+    case "change":
+      return <GitPullRequestArrow className="size-3 shrink-0" />;
+    case "draft":
+      return <Globe className="size-3 shrink-0" />;
+    case "task":
       return <SquareKanbanIcon className="size-3 shrink-0" />;
   }
+}
+
+function DraftTabFace(props: {
+  readonly surface: Extract<RightPanelSurface, { kind: "draft" }>;
+  readonly active: boolean;
+  readonly icon: ReactNode;
+  readonly pending: boolean;
+  readonly onActivate: () => void;
+  readonly onClose: () => void;
+}) {
+  const { pull } = useDraftChange(props.surface);
+  return (
+    <SurfaceTabFace {...props} title={pull === undefined ? "Draft" : displayChangeTitle(pull)} />
+  );
+}
+
+/** A Board task's tab, named by the task's title once the Board's read holds it. */
+function TaskTabFace(props: {
+  readonly surface: Extract<RightPanelSurface, { kind: "task" }>;
+  readonly active: boolean;
+  readonly icon: ReactNode;
+  readonly pending: boolean;
+  readonly onActivate: () => void;
+  readonly onClose: () => void;
+}) {
+  const { setting } = useAppTaskSource("hqAppTasks", props.surface.groupId).read;
+  const title =
+    setting.state === "known"
+      ? setting.held.find((task) => task.id === props.surface.taskId)?.title
+      : undefined;
+  return <SurfaceTabFace {...props} title={title ?? "Task"} />;
 }
 
 /**
@@ -877,14 +917,34 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
                 onMouseDown={handleTabMouseDown}
                 tabId={surface.id}
               >
-                <SurfaceTabFace
-                  active={active}
-                  icon={<SurfaceIcon surface={surface} theme={resolvedTheme} />}
-                  onActivate={() => props.onActivate(surface)}
-                  onClose={() => props.onCloseSurface(surface)}
-                  pending={pending}
-                  title={title}
-                />
+                {surface.kind === "draft" ? (
+                  <DraftTabFace
+                    surface={surface}
+                    active={active}
+                    icon={<SurfaceIcon surface={surface} theme={resolvedTheme} />}
+                    onActivate={() => props.onActivate(surface)}
+                    onClose={() => props.onCloseSurface(surface)}
+                    pending={pending}
+                  />
+                ) : surface.kind === "task" ? (
+                  <TaskTabFace
+                    surface={surface}
+                    active={active}
+                    icon={<SurfaceIcon surface={surface} theme={resolvedTheme} />}
+                    onActivate={() => props.onActivate(surface)}
+                    onClose={() => props.onCloseSurface(surface)}
+                    pending={pending}
+                  />
+                ) : (
+                  <SurfaceTabFace
+                    active={active}
+                    icon={<SurfaceIcon surface={surface} theme={resolvedTheme} />}
+                    onActivate={() => props.onActivate(surface)}
+                    onClose={() => props.onCloseSurface(surface)}
+                    pending={pending}
+                    title={title}
+                  />
+                )}
               </Tab>
             );
           })}

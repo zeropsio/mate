@@ -12,7 +12,7 @@ next: RV42
 - RV16 — The sheet's body names who can merge a ready draft and whether the Mate was told of a failure
 - RV17 — A change ready to merge says each note HQ gives it on its own line; breaks: a merger merges a build made on an older main without being told
 - RV18 — Wherever the sheet offers an Accept press on a Draft whose chat works it says so once beside the press and changes nothing else it says or offers; breaks: a person accepts a Draft without being told its Mate is still working in its chat
-- RV21 — The change line and review distinguish running checks from checks GitHub has not reported
+- RV21 — The strip and sheet share whether merge waits on checks still running or checks GitHub has not reported; breaks: the two surfaces contradict each other before the first checks read
 - RV22 — A conflict sheet shows HQ's waiting or taken notice and resumes offering Ask when the notice is released
 - RV23 — A rollback sheet puts the target commits under Where so its production header names only what is running
 - RV24 — A rule-accepted change keeps its acceptance visible and names the replacement HQ observes even when its change number is lower
@@ -27,7 +27,3 @@ next: RV42
 - RV35 — A first-version review offers to open the running Preview that holds its work.
 - RV36 — Merge describes HQ T9 and T10 including the rollout only when a Stage follows main
 - RV37 — A merged change's sheet names the person HQ recorded merging it, as you for that person; breaks: a colleague's merge reads as anonymous once the conversation no longer has a line for it
-- RV38 — The panel leaves its status and presses to Work while the dialog and page keep theirs.
-- RV39 — A review with no comments has no comments section in any frame.
-- RV40 — Comments starts folded and holds HQ messages from people, Mates and GitHub.
-- RV41 — The change sheet counts the comments it read in a folded section and offers no field to write a comment.

@@ -42,8 +42,6 @@ export interface OpenReviewOptions {
   /** The change review can open directly on a version or its Versions fold. */
   readonly version?: number | undefined;
   readonly openFold?: "versions" | undefined;
-  /** Open a conversation's change at its Preview in Work. */
-  readonly openPreview?: boolean | undefined;
   /**
    * Several changes waiting for the same person, reviewed together in this order
    * (`reviewQueueOrder`): the review opens on `target` and steps through them.

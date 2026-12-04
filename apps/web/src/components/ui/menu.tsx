@@ -75,7 +75,7 @@ function MenuPopup({
       >
         <MenuPrimitive.Popup
           className={cn(
-            "popup-surface relative flex origin-(--transform-origin) rounded-card shadow-popup outline-none focus:outline-none",
+            "dropdown-glass relative flex origin-(--transform-origin) rounded-card shadow-popup outline-none focus:outline-none",
             // Portaled menus can overlap an Electron window drag region (e.g.
             // the Review panel header). Drag hit-testing ignores z-index, so
             // the topmost row would stay unhoverable without this opt-out.

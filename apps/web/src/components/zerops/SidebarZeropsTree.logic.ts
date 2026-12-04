@@ -6,10 +6,9 @@ import type { MenuTreeState } from "@t3tools/client-runtime/data";
 import type { mateEnvironmentsEmptyReason } from "@t3tools/client-runtime/zerops";
 
 import type { AddMateDoor } from "../../zerops/addMateDoor";
-import { placeStateWord, type ProductionChip } from "./SidebarProductionChip.logic";
 
-/** What a key does on a Mate's row: j and k move, x stops it. */
-type SidebarMateKeyAction = "next" | "previous" | "stop";
+/** What a key does on a Mate's row: j and k move, x stops it, e marks it read or unread. */
+type SidebarMateKeyAction = "next" | "previous" | "stop" | "unread";
 
 export function sidebarMateKey(input: {
   readonly key: string;
@@ -24,6 +23,9 @@ export function sidebarMateKey(input: {
     case "x":
     case "X":
       return "stop";
+    case "e":
+    case "E":
+      return "unread";
     default:
       return undefined;
   }
@@ -58,45 +60,136 @@ export function menuEmptyOffer(input: {
   }
 }
 
-/** The project order shortcut belongs to a focused project. Option–Down still jumps to an ask. */
-export function projectMoveKey(input: {
-  readonly key: string;
-  readonly altKey: boolean;
-  readonly shiftKey: boolean;
-  readonly ctrlKey: boolean;
-  readonly metaKey: boolean;
-}): "up" | "down" | undefined {
-  if (!input.altKey || !input.shiftKey || input.ctrlKey || input.metaKey) return undefined;
-  if (input.key === "ArrowUp") return "up";
-  if (input.key === "ArrowDown") return "down";
-  return undefined;
+/** One entry of a project heading's ···: an item, or the line between two groups. */
+export type HeadingMenuEntry =
+  | {
+      readonly kind: "item";
+      readonly label: string;
+      readonly disabled: boolean;
+      /** Why an item stands off, said on it. */
+      readonly why?: string | undefined;
+      /** It deletes: in red. */
+      readonly destructive?: boolean;
+      readonly act: () => void;
+    }
+  | { readonly kind: "separator" };
+
+/**
+ * The place a project's Addresses opens: its production, else its first stage, else its first
+ * Mate's own project; `undefined` while it has none.
+ */
+export function addressesPlace(input: {
+  readonly production: string | undefined;
+  readonly stages: ReadonlyArray<string | undefined>;
+  readonly mates: ReadonlyArray<string>;
+}): string | undefined {
+  return [input.production, ...input.stages, ...input.mates].find((id) => id !== undefined);
 }
 
-/** An open project starts with five rows, in the same order as its full list. */
-export function projectMateRows<T>(rows: ReadonlyArray<T>, expanded: boolean) {
-  const overflow = Math.max(0, rows.length - 5);
-  return { visible: expanded || overflow === 0 ? rows : rows.slice(0, 5), overflow };
-}
-
-/** The project row says the most urgent place trouble in words. */
-export function projectPlaceTrouble(
-  production: ProductionChip | undefined,
-  stages: ReadonlyArray<ProductionChip | undefined>,
-): string | undefined {
-  for (const chip of [production, ...stages]) {
-    if (chip === undefined) continue;
-    const { state, label, git } = chip;
-    if (git?.blocked || git?.standing === "partly" || git?.standing === "refused") {
-      return "Push needs attention";
-    }
-    const place = label === "prod" ? "Production" : "Stage";
-    if (state === "failed") {
-      const word = placeStateWord(label, state);
-      return label === "prod" ? word : `${place} · ${word}`;
-    }
-    if (state === "down" || state === "stopped") {
-      return `${place} · ${placeStateWord(label, state)}`;
-    }
-  }
-  return undefined;
+/**
+ * A project heading's ··· (round 5): Fold, Add a Mate, Open project and its Board first — the
+ * heading's own verbs, none of them on it at rest — then its Addresses where it has a place, Invite people for
+ * someone who may bring people in (the project picked in the invitation), then moving it
+ * among the others, then adding a stage or a production it lacks, and where projects are added.
+ * The New Mate dialog opens over the view on screen: Add a Mate goes nowhere. A project without a
+ * Mate starts one, and offers its Delete last of all, a line apart, in red (app-lifecycle.md).
+ */
+export function projectHeadingMenu(input: {
+  readonly collapsed: boolean;
+  /** Absent where the heading does not fold. */
+  readonly onToggle: (() => void) | undefined;
+  readonly onAddMate: (() => void) | undefined;
+  /** The project has no Mate: adding one starts it (*Start a Mate*). */
+  readonly startMate?: boolean;
+  /** Opens the project's Delete dialog; absent where it has a Mate or the person may not delete. */
+  readonly onDelete?: { readonly name: string; readonly act: () => void } | undefined;
+  /** Opens *Add automated Mates* for the project; absent where HQ makes none or none may be added. */
+  readonly onAddAutomatedMates?: (() => void) | undefined;
+  /** Why the project takes no Mate now, known before the press (`newMateGate`); Add stands off. */
+  readonly addMateWhy?: string | null | undefined;
+  readonly onOpen: () => void;
+  /** Opens the project's Board, on its own page (`/group/$groupId/board`). */
+  readonly onBoard: () => void;
+  /** Opens the addresses sheet for its place (`addressesPlace`); absent while it has none. */
+  readonly onAddresses?: (() => void) | undefined;
+  /** Opens the invitation with this project picked; absent for someone who may not invite. */
+  readonly onInvite?: (() => void) | undefined;
+  readonly reorder:
+    | {
+        readonly canMoveUp: boolean;
+        readonly canMoveDown: boolean;
+        readonly onMove: (direction: "up" | "down") => void;
+      }
+    | undefined;
+  /** "Add stage", "Put it live": what the project lacks, each opening its form or its sheet. */
+  readonly setUp: ReadonlyArray<{ readonly label: string; readonly act: () => void }>;
+  readonly onBrowseProjects: () => void;
+}): ReadonlyArray<HeadingMenuEntry> {
+  const item = (label: string, act: () => void, disabled = false): HeadingMenuEntry => ({
+    kind: "item",
+    label,
+    disabled,
+    act,
+  });
+  const separator: HeadingMenuEntry = { kind: "separator" };
+  const { reorder, onDelete } = input;
+  const addLabel = input.startMate === true ? "Start a Mate" : "Add a project Mate";
+  return [
+    ...(input.onToggle === undefined
+      ? []
+      : [item(input.collapsed ? "Unfold" : "Fold", input.onToggle)]),
+    ...(input.onAddMate === undefined
+      ? []
+      : input.addMateWhy == null
+        ? [item(addLabel, input.onAddMate)]
+        : [
+            {
+              kind: "item" as const,
+              label: addLabel,
+              disabled: true,
+              why: input.addMateWhy,
+              act: input.onAddMate,
+            },
+          ]),
+    ...(input.onAddAutomatedMates === undefined
+      ? []
+      : input.addMateWhy == null
+        ? [item("Add automated Mates…", input.onAddAutomatedMates)]
+        : [
+            {
+              kind: "item" as const,
+              label: "Add automated Mates…",
+              disabled: true,
+              why: input.addMateWhy,
+              act: input.onAddAutomatedMates,
+            },
+          ]),
+    item("Open project", input.onOpen),
+    item("Board", input.onBoard),
+    ...(input.onAddresses === undefined ? [] : [item("Addresses", input.onAddresses)]),
+    ...(input.onInvite === undefined ? [] : [item("Invite people", input.onInvite)]),
+    separator,
+    // Only the moves its place allows: the top project has no Move up, an only one neither.
+    ...(reorder === undefined || (!reorder.canMoveUp && !reorder.canMoveDown)
+      ? []
+      : [
+          ...(reorder.canMoveUp ? [item("Move up", () => reorder.onMove("up"))] : []),
+          ...(reorder.canMoveDown ? [item("Move down", () => reorder.onMove("down"))] : []),
+          separator,
+        ]),
+    ...input.setUp.map(({ label, act }) => item(label, act)),
+    item("All projects", input.onBrowseProjects),
+    ...(onDelete === undefined
+      ? []
+      : [
+          separator,
+          {
+            kind: "item" as const,
+            label: `Delete ${onDelete.name}…`,
+            disabled: false,
+            destructive: true,
+            act: onDelete.act,
+          },
+        ]),
+  ];
 }

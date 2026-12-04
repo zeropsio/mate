@@ -236,4 +236,4 @@ function RecordTable({
 }
 
 /** A record's line: its type, its name, its value, then its copy or that it was found. */
-const COLUMNS = "grid grid-cols-[3.5rem_minmax(0,27%)_minmax(0,1fr)_4.25rem] items-center";
+const COLUMNS = "grid grid-cols-[4rem_minmax(0,34%)_minmax(0,1fr)_4.25rem] items-center";

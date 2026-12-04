@@ -1,4 +1,3 @@
-import { workOperationText } from "@t3tools/client-runtime/zerops/work/workStep";
 /**
  * What goes to production next, said once per page: "2 changes ready for production" with its
  * commits and the one verb (Review release); a release on its way ("Putting v0.1.4 live"); one that
@@ -8,9 +7,10 @@ import { workOperationText } from "@t3tools/client-runtime/zerops/work/workStep"
  * Read from the release the flow offers (`useReleaseOffer`) and the card's reading of it
  * (`cardReady`). Pure: no React.
  */
-import { flowVerbLabel } from "@t3tools/client-runtime/zerops/projectFlow";
-import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { changeTitle, flowVerbLabel } from "@t3tools/client-runtime/zerops/projectFlow";
+import { releaseFailureOf } from "@t3tools/client-runtime/zerops/releaseFacts";
 import { REVIEW_RELEASE_LABEL } from "@t3tools/client-runtime/zerops/reviewVerdict";
+import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
 import type { CardReady } from "../projects/projectCard.logic";
 
@@ -30,6 +30,9 @@ export type NextReleaseView =
       readonly facts: ReadonlyArray<string>;
       readonly verb: string;
     };
+
+/** The words for a release that didn't go through, as design-system.md names it. */
+const DIDNT_GO_LIVE = "Didn't go live";
 
 const plural = (count: number, atLeast: boolean, one: string, many: string) =>
   `${atLeast ? "At least " : ""}${String(count)} ${count === 1 && !atLeast ? one : many}`;
@@ -88,10 +91,10 @@ export function nextReleaseView(input: {
   if (ready?.failed === true)
     return {
       kind: "failed",
-      pill: "Didn't go live",
+      pill: DIDNT_GO_LIVE,
       title: nextReleaseTitle(ready),
       facts: ready.from === undefined ? [] : [`${ready.from} still runs`],
-      verb: WORK_PRESS_WORDS.seeWhy,
+      verb: "See why",
     };
   return {
     kind: "ready",
@@ -101,11 +104,87 @@ export function nextReleaseView(input: {
   };
 }
 
-/** The reader's failed release in the Overview card's asks. */
-export function failedBoardRelease(tag: string) {
+/**
+ * The release waiting for production as an application's flow reads it (`flow.release.summary`),
+ * in the card's shape (`CardReady`), so a page holding a `ZeropsProjectFlow` builds `NextRelease`
+ * as a page holding a `GroupFlow` does (`cardReady`). `undefined` while HQ has not read what a
+ * release would carry, and where it carries nothing.
+ */
+export function readyOfFlow(flow: ZeropsProjectFlow): CardReady | undefined {
+  const { summary, summaryRead } = flow.release;
+  if (summary === undefined || summaryRead === "pending") return undefined;
+  if (summary.total === 0 && (summary.changeCount ?? 0) === 0) return undefined;
   return {
-    kind: "failed",
-    title: workOperationText("release", { failed: true, tag })?.word ?? "Release stopped",
-    verb: WORK_PRESS_WORDS.seeWhy,
-  } as const;
+    count: summary.total,
+    ...(summary.changeCount === undefined ? {} : { changeCount: summary.changeCount }),
+    atLeast: summary.atLeast,
+    stage: flow.ladder.mainStages[0]?.name,
+    from: flow.releases.find((release) => release.standing === "live")?.tag,
+    failed:
+      releaseFailureOf({
+        releases: flow.releases,
+        environmentInputs: flow.environmentInputs,
+        stalled: flow.release.stalled,
+      }) !== undefined,
+    // HQ names a release's changes by their titles, or (an older answer) by their squash subjects,
+    // whose "(#n)" the title drops.
+    ...(summary.subjects.length === 0
+      ? {}
+      : { names: { subjects: summary.subjects.map(changeTitle), more: summary.more } }),
+  };
+}
+
+/**
+ * The next release as the Board's box says it, one row among what waits on the reader: "Release to
+ * production", what it carries ("3 changes merged since v0.1.3"), and its one verb — Review release;
+ * on its way, its tag and See progress; one that didn't go live, what still runs and See why.
+ * `null` while nothing waits or is on its way.
+ */
+export function boardReleaseRow(input: Parameters<typeof nextReleaseView>[0]): {
+  readonly title: string;
+  readonly line: ReadonlyArray<{ readonly text: string; readonly tone?: "failed" }>;
+  readonly verb: string;
+} | null {
+  const view = nextReleaseView(input);
+  const { ready } = input;
+  const title = "Release to production";
+  switch (view.kind) {
+    case "none":
+      return null;
+    case "releasing":
+      return { title, line: [{ text: `${view.title}…` }], verb: view.verb };
+    case "failed":
+      return {
+        title,
+        line: [{ text: DIDNT_GO_LIVE, tone: "failed" }, ...view.facts.map((text) => ({ text }))],
+        verb: view.verb,
+      };
+    case "ready": {
+      if (ready === undefined) return { title, line: [], verb: view.verb };
+      const changes =
+        ready.changeCount === undefined
+          ? plural(ready.count, ready.atLeast, "change", "changes")
+          : plural(ready.changeCount, false, "change", "changes");
+      const since = ready.from === undefined ? "" : ` since ${ready.from}`;
+      // What it carries by name, where HQ read it: one change by its title, more by the first and a
+      // count, so a release whose changes came by no task says where it came from.
+      const names = ready.names;
+      const [first] = names?.subjects ?? [];
+      const rest = names === undefined ? 0 : names.subjects.length - 1 + names.more;
+      return {
+        title,
+        line: [
+          {
+            text:
+              first === undefined
+                ? `${changes} merged${since}`
+                : rest === 0
+                  ? `"${first}" merged${since}`
+                  : `"${first}" and ${plural(rest, false, "more change", "more changes")} merged${since}`,
+          },
+        ],
+        verb: view.verb,
+      };
+    }
+  }
 }

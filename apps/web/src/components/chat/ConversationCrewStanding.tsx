@@ -2,22 +2,24 @@
  * The crew's one press on the conversation's line, after its faces: the crew's current run told
  * as its card tells it (the owner, 2026-12-02). While nothing waits on you, quiet: a short meter
  * of the run's pieces in the Mate's code and its two figures, or a word before any piece. While
- * something of the crew waits on you, amber, with the face of whom it is about and what waits in
- * words — the face alone where the header is narrow.
+ * something of the crew waits on you, amber, with what waits in words — only how many where the
+ * header is narrow.
  *
- * Its popover is the run's card without its frame, compact and literal: the crew's faces, one row
- * of what waits on you with its one press, one line of how far the run is, one quiet line of what
- * it used of its limits while it runs, and its pieces as rows behind a disclosure beside the Crew
- * tab. While a crewmate outside the run needs you, the rows say who and for what instead.
+ * Its popover is the run's card without its frame: the same lanes in one row, the one sentence
+ * where they cannot say it, what the run used of its limits while it runs within them, the card's
+ * one press, and the Crew tab. A run that ended says how it stands first and has no meters. While
+ * a crewmate outside the run needs you, the popover is headed by the crew's faces and their marks.
+ * Names stand in each mark's tooltip and in the Crew tab, never in a list here.
  *
  * It draws `crewStripPress` and `crewRunNow`'s answers and decides nothing; a change of either
  * redraws in place and never moves the faces before it.
  */
 import { CREW_STRIP_OPEN_TAB, crewPossessive } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { ArrowRightIcon, ChevronDownIcon } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
+import { Dot } from "~/components/ui/dot";
 import { Meter } from "~/components/ui/meter";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Separator } from "~/components/ui/separator";
@@ -25,21 +27,10 @@ import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import type { CrewStripAsked, CrewStripPress } from "~/components/zerops/crew/CrewStrip.logic";
 
-import { CrewFold } from "../ask/CrewReport";
-import {
-  FoldChevron,
-  Notice,
-  NoticeRow,
-  PieceList,
-  ProgressLine,
-  Press,
-  Roster,
-  Usage,
-  foldWords,
-} from "../ask/CrewRunCard";
+import { Lanes, Press, Roster, Say, Usage } from "../ask/CrewRunCard";
 import {
   type CrewRunCard,
-  type CrewRunPiece,
+  type CrewRunMark,
   type CrewRunPress,
   crewRunPressLeaves,
 } from "../ask/crewRunCard.logic";
@@ -55,27 +46,26 @@ export interface ConversationCrewStandingProps {
   readonly crew: ReadonlyArray<LineCrewmate>;
   readonly mateName: string;
   readonly onPress: (press: CrewRunPress, from: HTMLElement) => void;
-  readonly onPiece: (piece: CrewRunPiece, from: HTMLElement) => void;
+  readonly onMark: (mark: CrewRunMark, from: HTMLElement) => void;
   /** The Crew tab; absent where it cannot open here. */
   readonly onOpenTab: (() => void) | undefined;
 }
 
-/** What the press shows: amber with whom and what waits, or quiet with how far the run is. */
+/** What the press shows: amber with what waits, or quiet with how far the run is. */
 function PressFace({ press }: { readonly press: CrewStripPress }) {
   if (press.look === "waits")
     return (
       <>
-        {press.face === null ? null : <MateFace size={16} state="needs" tint={press.face.tint} />}
-        {/* Narrow, the face carries it; with no face to wear, the words stay at every width. */}
-        <span className={press.face === null ? undefined : "hidden @4xl/header-actions:inline"}>
-          {press.words}
-        </span>
+        <span className="hidden @4xl/header-actions:inline">{press.words}</span>
+        <span className="@4xl/header-actions:hidden">{press.count}</span>
         <ChevronDownIcon />
       </>
     );
   return (
     <>
-      {press.meter === null ? null : (
+      {press.meter === null ? (
+        <Dot pulse={press.busy} size="sm" tone={press.busy ? "info" : "neutral"} />
+      ) : (
         <span className="flex w-8">
           <Meter
             label={press.label}
@@ -113,26 +103,21 @@ function LineFaces({ crew }: { readonly crew: ReadonlyArray<LineCrewmate> }) {
   );
 }
 
-/** Who outside the run needs the reader and for what, a row each, the first with its press. */
-function Asked({ asked, press }: { readonly asked: CrewStripAsked; readonly press: ReactNode }) {
+/** Who outside the run needs the reader and for what, a line each, then how many more. */
+function Asked({ asked }: { readonly asked: CrewStripAsked }) {
   return (
-    <div className="grid min-w-0 gap-2">
-      {asked.lines.map((line, index) => (
-        <NoticeRow
-          end={index === 0 ? press : undefined}
-          face={{ tint: line.tint, mood: "needs" }}
-          key={line.handle}
-          tone={line.mark === "failed" ? "failed" : "quiet"}
-          words={
-            <>
-              <span className="text-foreground">{line.name}</span>
-              {` · ${line.words}`}
-            </>
-          }
-        />
+    <div className="grid min-w-0 gap-1">
+      {asked.lines.map((line) => (
+        <Text className="line-clamp-2" key={line.handle} render={<p />} variant="remark">
+          <span className="me-1.5 inline-flex -translate-y-px align-middle">
+            <Dot tone={line.mark === "failed" ? "danger" : "warning"} />
+          </span>
+          <span className="text-foreground">{line.name}</span>
+          {` · ${line.words}`}
+        </Text>
       ))}
       {asked.more === 0 ? null : (
-        <Text className="ps-7.5" render={<p />} variant="note">{`and ${asked.more} more`}</Text>
+        <Text render={<p />} variant="note">{`and ${asked.more} more`}</Text>
       )}
     </div>
   );
@@ -144,7 +129,7 @@ export function ConversationCrewStanding({
   crew,
   mateName,
   onPress,
-  onPiece,
+  onMark,
   onOpenTab,
 }: ConversationCrewStandingProps) {
   const popup = useRef<HTMLDivElement>(null);
@@ -153,21 +138,6 @@ export function ConversationCrewStanding({
   const shownPress = asked === null ? (card?.press ?? null) : asked.press;
   // A press that goes somewhere else closes the popover first, so it never stays over where it went.
   const [open, setOpen] = useState(false);
-  const [pieces, setPieces] = useState(false);
-  const pressNode =
-    shownPress === null ? undefined : (
-      <Press
-        onPress={(pressed, from) => {
-          if (crewRunPressLeaves(pressed)) setOpen(false);
-          onPress(pressed, from);
-        }}
-        press={shownPress}
-      />
-    );
-  // The one press stands at the end of the row of what waits, else at the popover's foot.
-  const pressOnNotice = asked === null && card !== null && card.waits !== null;
-  const foldsPieces = card !== null && card.fold === "pieces";
-  const pressAtFoot = asked === null && !pressOnNotice ? pressNode : undefined;
   return (
     <span className="flex shrink-0 items-center gap-3.5" data-conversation-standing>
       <Separator aria-hidden="true" className="h-4 shrink-0" orientation="vertical" />
@@ -189,12 +159,12 @@ export function ConversationCrewStanding({
         <PopoverPopup
           align="start"
           aria-label={press.label}
-          // A press opens it calm, no face's name up; keys land on its first stop.
+          // A press opens it calm, no mark's name up; keys land on its first stop.
           initialFocus={(openType) => (openType === "keyboard" ? true : (popup.current ?? true))}
           ref={popup}
-          width="lg"
+          width="2xl"
         >
-          <div className="flex min-w-0 flex-col gap-3 [--row-ground:var(--color-popover)]">
+          <div className="@container flex min-w-0 flex-col gap-3 [--row-ground:var(--color-popover)]">
             <div className="flex min-w-0 items-center gap-2">
               <Text className="min-w-0" truncate variant="heading">
                 {`${crewPossessive(mateName)} crew`}
@@ -205,66 +175,58 @@ export function ConversationCrewStanding({
                 <Roster faces={card.roster} />
               )}
             </div>
-            {asked === null ? null : <Asked asked={asked} press={pressNode} />}
+            {asked === null ? null : <Asked asked={asked} />}
             {card === null ? null : (
               <>
-                <Notice card={card} end={pressOnNotice ? pressNode : undefined} />
-                <ProgressLine card={card} />
-                {card.usage.length === 0 ? null : (
-                  <Text render={<div />} variant="note">
-                    <Usage card={card} />
-                  </Text>
+                {/* A run that no longer works says how it stands first, in the card's words. */}
+                {card.standing === null ? null : (
+                  <Say
+                    card={{ ...card, say: card.say ?? { tone: "quiet", words: card.standing } }}
+                  />
                 )}
+                <Lanes
+                  card={card}
+                  onMark={(mark, from) => {
+                    setOpen(false);
+                    onMark(mark, from);
+                  }}
+                  track
+                />
+                {card.standing === null ? <Say card={card} /> : null}
                 {card.watch === null ? null : (
                   <Text render={<p />} variant="note">
                     {card.watch}
                   </Text>
                 )}
+                <Usage card={card} />
               </>
             )}
-            {/* The foot: the pieces' disclosure and the Crew tab on its start, the run's one press on
-                its end where nothing waits — never on the count's line, whose words it would cut. */}
-            {!foldsPieces && onOpenTab === undefined && pressAtFoot === undefined ? null : (
-              <div className="grid min-w-0">
-                <div className="flex min-h-8 min-w-0 items-center justify-between gap-3">
-                  <Text className="flex min-w-0 items-center gap-4" render={<div />} variant="note">
-                    {!foldsPieces ? null : (
-                      <InlineButton
-                        aria-expanded={pieces}
-                        onClick={() => setPieces(!pieces)}
-                        tone="muted"
-                      >
-                        {foldWords(card)}
-                        <FoldChevron open={pieces} />
-                      </InlineButton>
-                    )}
-                    {onOpenTab === undefined ? null : (
-                      <InlineButton
-                        onClick={() => {
-                          setOpen(false);
-                          onOpenTab();
-                        }}
-                        tone="muted"
-                      >
-                        {CREW_STRIP_OPEN_TAB}
-                        <ArrowRightIcon />
-                      </InlineButton>
-                    )}
+            {shownPress === null && onOpenTab === undefined ? null : (
+              <div className="flex min-w-0 items-center justify-between gap-3">
+                {shownPress === null ? (
+                  <span />
+                ) : (
+                  <Press
+                    onPress={(pressed, from) => {
+                      if (crewRunPressLeaves(pressed)) setOpen(false);
+                      onPress(pressed, from);
+                    }}
+                    press={shownPress}
+                  />
+                )}
+                {onOpenTab === undefined ? null : (
+                  <Text variant="note">
+                    <InlineButton
+                      onClick={() => {
+                        setOpen(false);
+                        onOpenTab();
+                      }}
+                      tone="muted"
+                    >
+                      {CREW_STRIP_OPEN_TAB}
+                      <ArrowRightIcon />
+                    </InlineButton>
                   </Text>
-                  {pressAtFoot}
-                </div>
-                {!foldsPieces ? null : (
-                  <CrewFold open={pieces}>
-                    <div className="-mx-1.5 max-h-72 overflow-y-auto px-1.5 pt-2">
-                      <PieceList
-                        card={card}
-                        onPiece={(piece, from) => {
-                          setOpen(false);
-                          onPiece(piece, from);
-                        }}
-                      />
-                    </div>
-                  </CrewFold>
                 )}
               </div>
             )}

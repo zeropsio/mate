@@ -13,11 +13,7 @@
  * we should do tiles and just not do reveal").
  */
 import { useAtomValue } from "@effect/atom-react";
-import {
-  shownHqPersonFactsAtom,
-  type BoardAsk,
-  type MateComing,
-} from "@t3tools/client-runtime/data";
+import { shownHqPersonFactsAtom } from "@t3tools/client-runtime/data";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
 import { Atom } from "effect/reactivity";
 import {
@@ -29,6 +25,7 @@ import {
   readZeropsMembership,
 } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
+import type { MateComing } from "@t3tools/client-runtime/data";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { asksPerson } from "@t3tools/shared/threadStatus";
 import { LayoutGridIcon, PanelRightCloseIcon } from "lucide-react";
@@ -74,8 +71,13 @@ import {
   type RailTile,
   type RailTileMate,
 } from "./SidebarRail.logic";
-import { SidebarWaitingCount } from "./SidebarWaiting";
-import { isMateWait, type WaitingItem, type WaitingMateItem } from "~/zerops/waiting.logic";
+import { SidebarWaitingCount, type WaitLabels } from "./SidebarWaiting";
+import {
+  isMateWait,
+  type NeedsYouCounts,
+  type WaitingItem,
+  type WaitingMateItem,
+} from "~/zerops/waiting.logic";
 import { Button } from "../ui/button";
 import { Text } from "~/components/ui/text";
 
@@ -642,6 +644,8 @@ export function SidebarRail({
   overviewCurrent,
   headline,
   waiting,
+  waitingCounts,
+  verbs,
   account,
   showMark,
   openShortcut,
@@ -662,7 +666,10 @@ export function SidebarRail({
   readonly find?: ReactNode;
   readonly overviewCurrent: boolean;
   readonly headline: string;
-  readonly waiting: ReadonlyArray<BoardAsk>;
+  readonly waiting: ReadonlyArray<WaitingItem>;
+  /** What runs for the viewer and what they got today, under the list (`needsYou`). */
+  readonly waitingCounts: NeedsYouCounts;
+  readonly verbs: WaitLabels;
   /** The viewer's photo, opening the account menu (`SidebarZeropsAccountRow`, collapsed). */
   readonly account: ReactNode;
   /** The top cell is the rail's; beside macOS's traffic lights that cell is theirs. */
@@ -698,7 +705,9 @@ export function SidebarRail({
             <RailTip line={headline} name="Overview" shortcut="⌥0" />
           </TooltipPopup>
         </Tooltip>
-        {waiting.length === 0 ? null : <SidebarWaitingCount seat="rail" items={waiting} />}
+        {waiting.length === 0 ? null : (
+          <SidebarWaitingCount counts={waitingCounts} seat="rail" items={waiting} verbs={verbs} />
+        )}
       </div>
       {create}
     </div>

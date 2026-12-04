@@ -1,12 +1,15 @@
 import type { ComponentType } from "react";
 import {
-  Building2Icon,
+  ArchiveIcon,
+  BotIcon,
+  CloudIcon,
   DramaIcon,
+  GitBranchIcon,
   HistoryIcon,
   KeyboardIcon,
+  Link2Icon,
   PaletteIcon,
   Settings2Icon,
-  UserRoundIcon,
   UsersIcon,
   WalletIcon,
   WorkflowIcon,
@@ -18,14 +21,17 @@ import type { SettingsPath } from "./settingsSearch";
 export const SETTINGS_SECTION_ICONS: Readonly<
   Record<SettingsPath, ComponentType<{ className?: string }>>
 > = {
-  "/settings/account": UserRoundIcon,
   "/settings/general": Settings2Icon,
   "/settings/appearance": PaletteIcon,
   "/settings/keybindings": KeyboardIcon,
-  "/settings/hq": Building2Icon,
+  "/settings/providers": BotIcon,
+  "/settings/source-control": GitBranchIcon,
+  "/settings/connections": Link2Icon,
+  "/settings/zerops": CloudIcon,
   "/settings/automation": WorkflowIcon,
   "/settings/team": UsersIcon,
   "/settings/billing": WalletIcon,
   "/settings/activity": HistoryIcon,
   "/settings/personas": DramaIcon,
+  "/settings/archived": ArchiveIcon,
 };

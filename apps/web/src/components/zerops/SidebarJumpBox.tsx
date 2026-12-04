@@ -3,9 +3,10 @@
  * search of the conversations, and what finding and writing do.
  *
  * Finding goes to the thing found. A Mate, or words in its conversation, open
- * that conversation, as its row does (`useOpenMate`). A change found in a
- * conversation opens Work. The menu shows projects and changes elsewhere,
- * or their own page opens if the menu cannot show them.
+ * that conversation, as its row does (`useOpenMate`). A project, a place or a
+ * change is shown where it is in the menu — its project opened, its row
+ * focused and flashed — or, on the settings pages, whose menu is their own,
+ * that thing's own page. The overview, a settings section or a setting opens.
  *
  * Writing sends without opening anything, with what a send from the Mate's
  * own composer carries: the conversation's own model and modes, and what the
@@ -28,22 +29,19 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { useParams, useRouter } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useClientSettings } from "~/hooks/useSettings";
 import { useThreadShells } from "~/state/entities";
 import { useThreadSearch } from "~/state/queries";
-import { resolveThreadRouteRef } from "~/threadRoutes";
 import { spokenUpcomingTimestamp } from "~/timestampFormat";
 import { askNewProject } from "~/zerops/newProjectAsk";
-import { projectBoardLocation } from "~/zerops/projectBoardLocation";
 import { useSidebarJump } from "./sidebarJump";
 import { useMateReadOnly } from "~/zerops/useMateReadOnly";
 import { useMateWrite } from "~/zerops/useMateWrite";
 import { useOpenMate } from "~/zerops/useOpenMate";
-import { useOpenChangePage } from "~/zerops/useOpenZeropsChange";
 import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
 
 import { stackedThreadToast, toastManager } from "~/lib/toasts";
@@ -169,15 +167,13 @@ export function SidebarJumpBox({
 function useJumpPages(): JumpPages {
   const router = useRouter();
   const openMateOf = useOpenMate();
-  const threadRef = useParams({ strict: false, select: resolveThreadRouteRef });
-  const openChangePage = useOpenChangePage(threadRef);
   return useMemo(
     () => ({
       openMate: (mate) => {
         openMateOf({ projectId: mate.projectId });
       },
       openProject: (groupId) => {
-        void router.navigate(projectBoardLocation(groupId));
+        void router.navigate({ to: "/group/$groupId/flow", params: { groupId } });
       },
       openStop: (stop) => {
         void router.navigate({
@@ -185,8 +181,16 @@ function useJumpPages(): JumpPages {
           params: { groupId: stop.groupId, projectId: stop.projectId },
         });
       },
-      openWork: threadRef === null ? undefined : openChangePage,
-      openChangePage,
+      openChange: (change) => {
+        void router.navigate({
+          to: "/change/$groupId/$repository/$number",
+          params: {
+            groupId: change.groupId,
+            repository: change.repository,
+            number: String(change.number),
+          },
+        });
+      },
       // A setting opens on its section scrolled to it and marked, as the settings' own search
       // leaves it (`SettingsPageContainer` reads the hash).
       openPage: (page) => {
@@ -199,7 +203,7 @@ function useJumpPages(): JumpPages {
       // Its page, beside the menu (`ZeropsNewProjectHost`).
       newProject: askNewProject,
     }),
-    [openChangePage, openMateOf, router, threadRef],
+    [openMateOf, router],
   );
 }
 

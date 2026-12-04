@@ -1,3 +1,4 @@
+import { HqEnvironmentId, ZeropsUserId } from "@t3tools/contracts";
 /**
  * The sidebar, in every state it has, at the width it really gets — the thing
  * a string assertion cannot show you.
@@ -30,7 +31,6 @@
 import {
   createMemoryHistory,
   createRootRoute,
-  createRoute,
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
@@ -48,7 +48,7 @@ import { createRoot } from "react-dom/client";
 import { RegistryContext } from "@effect/atom-react";
 import { AtomRegistry } from "effect/reactivity";
 
-import { accountReadsAtom, makeAccountStore, type BoardAsk } from "@t3tools/client-runtime/data";
+import { accountReadsAtom, makeAccountStore } from "@t3tools/client-runtime/data";
 import {
   fixtureOrganization,
   seedHqNavigation,
@@ -80,20 +80,14 @@ import {
   navigationStandingLiteral,
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
-import { mateLineLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
-import {
-  EnvironmentId,
-  HqEnvironmentId,
-  ProjectId,
-  ThreadId,
-  ZeropsUserId,
-} from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import { changeUrl } from "@t3tools/shared/hqChanges";
 import type { MateThreadKind } from "@t3tools/shared/mateLink";
 import { EllipsisIcon, PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
 
 import { COMMAND_PALETTE_ID, onOpenCommandPalette } from "~/commandPaletteBus";
+import { HeaderLinksView, SitesButtonView } from "~/components/chat/ChatHeaderLinks";
 import { ConversationStripView } from "~/components/chat/ConversationStrip";
 import type { LineCrewmate } from "~/components/chat/ConversationStrip.logic";
 import { PanelLayoutControls } from "~/components/chat/PanelLayoutControls";
@@ -103,10 +97,17 @@ import {
   SidebarOverviewLink,
 } from "~/components/sidebar/SidebarChrome";
 import { SidebarChiefRow, SidebarChiefTile } from "~/components/zerops/chief/SidebarChiefRow";
-import { MainViewControl } from "~/components/zerops/MainViewControl";
 import { SidebarScopeButton } from "~/components/zerops/SidebarScopeButton";
 import { SidebarWaitingCount } from "~/components/zerops/SidebarWaiting";
 import { SidebarRail, useRailTiles } from "~/components/zerops/SidebarRail";
+import type { BoardWait } from "@t3tools/client-runtime/data";
+import type {
+  WaitingCrew,
+  WaitingItem,
+  WaitingMate,
+  WaitingRelease,
+  WaitingTask,
+} from "~/zerops/waiting.logic";
 import { Button } from "~/components/ui/button";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { ZeropsProjectLink } from "~/components/zerops/ZeropsProjectLink";
@@ -125,7 +126,7 @@ import {
 } from "~/components/zerops/JumpBox.logic";
 import { SidebarJumpButton } from "~/components/zerops/SidebarJumpButton";
 import { SidebarZeropsAccount } from "~/components/zerops/SidebarZeropsAccount";
-import { useBoardWaitingNext, useWaitsOf } from "~/components/zerops/useSidebarWaiting";
+import { useWaitingNext, useWaitsOf } from "~/components/zerops/useSidebarWaiting";
 import type { MateDecision } from "~/components/zerops/mateDecision.logic";
 import type { SidebarCrewRead } from "~/components/zerops/crew/SidebarCrewMinis.logic";
 import {
@@ -137,12 +138,11 @@ import { Sidebar, SidebarContent, SidebarProvider, useSidebar } from "~/componen
 import { SidebarStage } from "~/components/zerops/SidebarStage";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { setLocalStorageItem } from "~/hooks/useLocalStorage";
-import { writeCollapsedProjects, writeOpenedProjects } from "~/zerops/collapsedProjects";
+import { writeCollapsedProjects } from "~/zerops/collapsedProjects";
 import { openAccountLifetime } from "~/zerops/accountLifetime";
 import { shownInScope, useMateScope } from "~/zerops/mateScope";
 import { isMacPlatform } from "~/lib/utils";
 import { resolveInitialThreadSidebarWidth } from "~/lib/threadSidebarWidth";
-import { projectBoardLocation } from "~/zerops/projectBoardLocation";
 import { spokenUpcomingTimestamp } from "~/timestampFormat";
 import { slashKeyOpensJumpBox } from "~/components/zerops/jumpSlash";
 import { useSidebarJump } from "~/components/zerops/sidebarJump";
@@ -841,7 +841,7 @@ const FLOWS = new Map<string, SidebarProjectFlow>([
           }),
         ],
       ]),
-      releaseAvailable: true,
+      releaseOffered: true,
       releaseContents: changes(
         "Add a search box above the list",
         "Rename the app in the page title",
@@ -919,7 +919,7 @@ const FLOWS = new Map<string, SidebarProjectFlow>([
           }),
         ],
       ]),
-      releaseAvailable: true,
+      releaseOffered: true,
       // Twelve behind: the number a production reaches when nobody released
       // for a fortnight, and the list a hover cannot hold.
       releaseContents: changes(
@@ -957,7 +957,7 @@ const FLOWS = new Map<string, SidebarProjectFlow>([
           }),
         ],
       ]),
-      releaseAvailable: false,
+      releaseOffered: false,
       recipeRead: true,
       recipeTiers: ["stage", "production"],
     },
@@ -989,7 +989,7 @@ const FLOWS = new Map<string, SidebarProjectFlow>([
           }),
         ],
       ]),
-      releaseAvailable: false,
+      releaseOffered: false,
     },
   ],
   [
@@ -997,7 +997,7 @@ const FLOWS = new Map<string, SidebarProjectFlow>([
     {
       pullRequests: [],
       environments: new Map(),
-      releaseAvailable: false,
+      releaseOffered: false,
       recipeRead: true,
       recipeTiers: ["stage", "production"],
     },
@@ -1011,7 +1011,7 @@ const FLOWS = new Map<string, SidebarProjectFlow>([
         pull({ number: 8, title: "Sort teas by strength", mateProjectId: "tea-rio" }),
       ],
       environments: new Map(),
-      releaseAvailable: false,
+      releaseOffered: false,
       recipeRead: true,
       recipeTiers: ["stage", "production"],
     },
@@ -1122,7 +1122,7 @@ function stageComingSet() {
           environments: new Map([
             ["harbor-stage", environment({ projectId: "harbor-stage", tone: "pending" })],
           ]),
-          releaseAvailable: false,
+          releaseOffered: false,
         },
       ],
     ]),
@@ -1213,7 +1213,7 @@ function waitingChangesSet() {
                   },
                 ],
           environments: new Map(),
-          releaseAvailable: false,
+          releaseOffered: false,
         },
       ]),
     ),
@@ -1232,7 +1232,7 @@ function quietDraftSet() {
       { ...navigationStandingLiteral(1, title, ready), mateProjectId, hasHead: false },
     ],
     environments: new Map(),
-    releaseAvailable: false,
+    releaseOffered: false,
   });
   return {
     candidates: [
@@ -1300,7 +1300,7 @@ function reviewReleaseMarksSet() {
               }),
             ],
           ]),
-          releaseAvailable: true,
+          releaseOffered: true,
           releaseSummary,
         },
       ],
@@ -1321,7 +1321,7 @@ function crewWaitsSet() {
   const fen = "kiln-fen";
   const gus = "kiln-gus";
   const hal = "kiln-hal";
-  const base = { pullRequests: [], environments: new Map(), releaseAvailable: false };
+  const base = { pullRequests: [], environments: new Map(), releaseOffered: false };
   const draft = (mateProjectId: string, number: number, title: string) => ({
     ...navigationStandingLiteral(number, title, standingLiterals.ready),
     mateProjectId,
@@ -1417,49 +1417,10 @@ const CREW_WAITS_NAMES: ReadonlyArray<readonly [string, MateTintId]> = [
 /** Which set of fixtures the menu draws. */
 const MENU_STATE = new URLSearchParams(location.search).get("state");
 
-/** `?state=mate-lines`: the line under each Mate's name in every standing `mateLineLiterals` holds. */
-function mateLinesSet() {
-  const mates = mateLineLiterals.flatMap((item) =>
-    item.mates.map((mate, index) => ({ item, mate, index })),
-  );
-  return {
-    candidates: mates.map(({ item, mate }) =>
-      candidate(mate.id, mate.name, group(item.id, item.project).mate()),
-    ),
-    activity: new Map<string, ZeropsAgentActivity>(
-      mates.map(({ mate }, index) => [
-        mate.id,
-        activity({
-          id: mate.id,
-          subject: "Update the application",
-          snippet: mate.says,
-          face: "idle",
-          hours: index + 1,
-        }),
-      ]),
-    ),
-    flows: new Map<string, SidebarProjectFlow>(
-      mateLineLiterals.map((item) => [
-        item.id,
-        {
-          pullRequests: [],
-          changeStandings: item.mates.flatMap((mate) => mate.changes),
-          environments: new Map(),
-          releaseAvailable: false,
-        },
-      ]),
-    ),
-    owners: new Map<string, ZeropsMateOwner>(),
-    person: { mine: true, ownerUserId: "u-harness", waitsOnViewer: true, unseen: null },
-    active: "",
-    collapsed: [],
-  };
-}
-
 function recentDraftsSet() {
   const landed = "sprig-pip";
   const working = "quay-abel";
-  const base = { pullRequests: [], environments: new Map(), releaseAvailable: false };
+  const base = { pullRequests: [], environments: new Map(), releaseOffered: false };
   const owner = {
     name: "Ada Lovelace",
     called: "Ada",
@@ -1538,20 +1499,6 @@ function recentDraftsSet() {
   };
 }
 
-/** An unfolded project with two Mates beyond the first five. */
-function moreMatesSet() {
-  const app = group("docs-team", "Documentation");
-  const names = ["Ada", "Bo", "Cy", "Dee", "Eve", "Fay", "Gil"];
-  return {
-    candidates: names.map((name) => candidate(`docs-${name.toLowerCase()}`, name, app.mate())),
-    activity: new Map<string, ZeropsAgentActivity>(),
-    flows: new Map<string, SidebarProjectFlow>(),
-    owners: new Map<string, ZeropsMateOwner>(),
-    active: "",
-    collapsed: [],
-  };
-}
-
 const FIXTURES: {
   readonly candidates: ReadonlyArray<CandidateRow>;
   readonly activity: ReadonlyMap<string, ZeropsAgentActivity>;
@@ -1595,30 +1542,26 @@ const FIXTURES: {
         active: PLAN_ACTIVE,
         collapsed: PLAN_COLLAPSED,
       }
-    : MENU_STATE === "more-mates"
-      ? moreMatesSet()
-      : MENU_STATE === "stage-coming"
-        ? stageComingSet()
-        : MENU_STATE === "waiting-changes"
-          ? waitingChangesSet()
-          : MENU_STATE === "row-quiet-draft"
-            ? quietDraftSet()
-            : MENU_STATE === "crew-waits"
-              ? crewWaitsSet()
-              : MENU_STATE === "review-release-marks"
-                ? reviewReleaseMarksSet()
-                : MENU_STATE === "recent-drafts"
-                  ? recentDraftsSet()
-                  : MENU_STATE === "mate-lines"
-                    ? mateLinesSet()
-                    : {
-                        candidates: CANDIDATES,
-                        activity: ACTIVITY,
-                        flows: FLOWS,
-                        owners: OWNERS,
-                        active: "links-enzo",
-                        collapsed: [],
-                      };
+    : MENU_STATE === "stage-coming"
+      ? stageComingSet()
+      : MENU_STATE === "waiting-changes"
+        ? waitingChangesSet()
+        : MENU_STATE === "row-quiet-draft"
+          ? quietDraftSet()
+          : MENU_STATE === "crew-waits"
+            ? crewWaitsSet()
+            : MENU_STATE === "review-release-marks"
+              ? reviewReleaseMarksSet()
+              : MENU_STATE === "recent-drafts"
+                ? recentDraftsSet()
+                : {
+                    candidates: CANDIDATES,
+                    activity: ACTIVITY,
+                    flows: FLOWS,
+                    owners: OWNERS,
+                    active: "links-enzo",
+                    collapsed: [],
+                  };
 
 const activityOfCandidate = (item: CandidateRow) => FIXTURES.activity.get(item.project.id);
 
@@ -1789,42 +1732,10 @@ function useReloadedRows(candidates: ReadonlyArray<CandidateRow>) {
     // The tree and its row details arrive with the same HQ answer.
     const registry = AtomRegistry.make();
     const store = makeAccountStore(registry);
-    const marks = MENU_STATE === "review-release-marks" ? sidebarReviewMarksFixture : undefined;
     seedHqNavigation(store, ORGANIZATION.id, {
       structure: answered,
       ...(FIXTURES.person === undefined ? {} : { person: FIXTURES.person }),
-      ...(marks === undefined ? {} : { changes: { [marks.groupId]: marks.changeStandings } }),
     });
-    if (marks !== undefined) {
-      const { groupId, work } = marks;
-      const summaryId = `${groupId}/work`;
-      const revision = { kind: "hq" as const, incarnation: "design", revision: 1 };
-      const rows = [...work.rows].map(([key, row]) => ({
-        family: "hqAppWork" as const,
-        id: `${summaryId}:${key}`,
-        revision,
-        value: {
-          kind: "row" as const,
-          value: row.state === "unknown" ? null : { ...row, state: row.state },
-        },
-      }));
-      store.dispatch({
-        kind: "baseline-commit",
-        scope: `hq:${ORGANIZATION.id}:hq-app-work:${groupId}`,
-        via: "hq-stream",
-        generation: 0,
-        members: [summaryId, ...rows.map(({ id }) => id)],
-        rows: [
-          {
-            family: "hqAppWork",
-            id: summaryId,
-            revision,
-            value: { kind: "summary", value: work.answer },
-          },
-          ...rows,
-        ],
-      });
-    }
     registry.set(accountReadsAtom, {
       organization: fixtureOrganization(ORGANIZATION.id),
       data: store.data,
@@ -1945,6 +1856,12 @@ function SidebarFrame({
     [open, scope],
   );
   const overviewOpen = open === "";
+  const waiting = useWaitsOf({
+    candidates: FIXTURES.candidates,
+    activityOf: activityOfCandidate,
+    releases: HARNESS_RELEASES,
+  });
+  useWaitingNext({ items: waiting.items, activeProjectId: open, enabled: true });
   return (
     <aside
       className="flex h-screen shrink-0 flex-col border-e border-border bg-sidebar text-sidebar-foreground"
@@ -1962,7 +1879,32 @@ function SidebarFrame({
         brand={
           <>
             <SidebarOverviewLink current={overviewOpen} />
-            <SidebarWaitingCount seat="head" items={BOARD_ASKS} />
+            {(WAIT_ALL ?? waiting.items).length === 0 ? null : (
+              <SidebarWaitingCount
+                seat="head"
+                counts={WAIT_ALL === null ? waiting.counts : WAIT_ALL_COUNTS}
+                items={WAIT_ALL ?? waiting.items}
+                verbs={{
+                  onOpenMate: (projectId: string) => {
+                    menuActions.push(`open ${projectId}`);
+                    setOpen(projectId);
+                  },
+                  onOpenAskedTask: (task: { readonly taskId: string }) => {
+                    menuActions.push(`answer ${task.taskId}`);
+                  },
+                  onOpenBoard: (appId: string, taskId: string) => {
+                    menuActions.push(`board ${appId} ${taskId}`);
+                  },
+                  onOpenCrew: (projectId: string) => {
+                    menuActions.push(`crew ${projectId}`);
+                    setOpen(projectId);
+                  },
+                  onAskToFix: (projectId: string, problem: { readonly what: string }) => {
+                    menuActions.push(`ask ${projectId}: ${problem.what}`);
+                  },
+                }}
+              />
+            )}
           </>
         }
         actions={
@@ -2007,6 +1949,13 @@ function SidebarFrame({
               getMateActions={(item, live) => ({
                 muted: item.project.id === "notes-iris",
                 toggleMute: () => {},
+                toggleUnread: () => {},
+                copyLink: () => {},
+                rename: {
+                  initialValue: item.project.name,
+                  validate: (value) => (value.trim() === "" ? "Give the Mate a name." : undefined),
+                  commit: () => {},
+                },
                 ...(live?.face === "working" ? { stop: () => {} } : {}),
                 entries: [
                   { id: "restart", label: "Restart", onSelect: () => {} },
@@ -2015,9 +1964,6 @@ function SidebarFrame({
                 ],
               })}
               onBrowseProjects={() => {}}
-              onOpenGroup={(groupId) => menuActions.push(`board ${groupId}`)}
-              onOpenMatePage={(projectId) => menuActions.push(`settings ${projectId}`)}
-              onAddMate={(groupId) => menuActions.push(`add Mate ${groupId}`)}
               onAskToFix={(mateProjectId, problem) => {
                 menuActions.push(`ask ${mateProjectId}: ${problem.what}`);
               }}
@@ -2025,7 +1971,10 @@ function SidebarFrame({
                 menuActions.push(`open ${item.project.id}`);
                 setOpen(item.project.id);
               }}
-
+              onOpenCrew={(item, setUp) => {
+                menuActions.push(`${setUp ? "set up a crew" : "crew"} ${item.project.id}`);
+                setOpen(item.project.id);
+              }}
               activeProjectId={open}
               shown={shown}
               timestampFormat="24-hour"
@@ -2069,61 +2018,195 @@ const HARNESS_PROJECTS = [
   { id: "design-tokens", name: "Design system tokens and primitives" },
 ];
 const HARNESS_HEADLINE = "Todo needs attention";
+/** Links' stage is ahead of its production: its release waits on the viewer. */
+const HARNESS_RELEASES = [{ groupId: "links", name: "Links", ahead: 3 }];
 
-/** The same Board asks go to the menu, the rail and the next-ask shortcut. */
-const BOARD_ASKS: ReadonlyArray<BoardAsk> =
-  MENU_STATE === "wait-drafts"
-    ? [
-        {
-          kind: "change",
-          key: "c:app:46",
-          appId: "shop",
-          appName: "Shop",
-          change: { repo: "app", number: 46 },
-          mateProjectId: "shop-mira",
-          title: "Keep the basket after sign-in",
-        },
-        {
-          kind: "change",
-          key: "c:app:47",
-          appId: "shop",
-          appName: "Shop",
-          change: { repo: "app", number: 47 },
-          mateProjectId: "shop-mira",
-          title: "Show delivery estimates",
-        },
-      ]
-    : [
-        {
-          kind: "change",
-          key: "c:links:21",
-          appId: "links",
-          appName: "Links",
-          change: { repo: "links", number: 21 },
-          mateProjectId: undefined,
-          title: "Check the link editor",
-        },
-        {
-          kind: "release-failed",
-          key: "release:v0.2.1",
-          appId: "notes",
-          appName: "Notes",
-          tag: "v0.2.1",
-          title: "Release failed",
-        },
-        ...(new URLSearchParams(location.search).get("wait") === "all"
-          ? [
-              {
-                kind: "task" as const,
-                key: "t:k-21",
-                appId: "links",
-                appName: "Links",
-                taskId: "k-21",
-                title: "Show the export's progress",
-              },
-            ]
-          : []),
-      ];
+/** The harness's waits, each Mate's as the one decision lists it, then the releases. */
+function harnessWaits(input: {
+  readonly mates: ReadonlyArray<WaitingMate>;
+  readonly crews?: ReadonlyArray<WaitingCrew>;
+  readonly tasks?: ReadonlyArray<WaitingTask>;
+  /** Board tasks of the viewer's no listed Mate says: asking (HQ's `asksYou`), and held broken. */
+  readonly asked?: ReadonlyArray<BoardWait>;
+  readonly broken?: ReadonlyArray<BoardWait>;
+  readonly releases: ReadonlyArray<WaitingRelease>;
+}): ReadonlyArray<WaitingItem> {
+  return [
+    ...input.mates.map((mate): WaitingItem => ({
+      kind: mate.kind,
+      key: `m:${mate.projectId}`,
+      mate,
+    })),
+    ...(input.crews ?? []).map((crew): WaitingItem => ({
+      kind: "crew",
+      key: `c:${crew.projectId}:${crew.crewmate.handle}:${crew.need.kind}`,
+      crew,
+    })),
+    ...(input.tasks ?? []).map((task): WaitingItem => ({
+      kind: "task",
+      key: `t:${task.projectId}:${task.taskId}`,
+      task,
+    })),
+    ...(input.asked ?? []).map((board): WaitingItem => ({
+      kind: "asked",
+      key: `a:${board.appId}:${board.taskId}`,
+      board,
+    })),
+    ...(input.broken ?? []).map((board): WaitingItem => ({
+      kind: "held",
+      key: `b:${board.appId}:${board.taskId}`,
+      board,
+    })),
+    ...input.releases.map((release): WaitingItem => ({
+      kind: "release",
+      key: `r:${release.groupId}`,
+      release,
+    })),
+  ];
+}
+
+const MATE_WITH_DRAFTS: WaitingMate = {
+  projectId: "shop-mira",
+  name: "Mira",
+  tint: "violet",
+  shape: "squircle",
+  face: "needs",
+  kind: "change",
+  text: "Keep the basket after sign-in",
+  reviewCounts: { drafts: 2, changes: 0 },
+  change: {
+    groupId: "shop",
+    repository: "app",
+    number: 46,
+    title: "Keep the basket after sign-in",
+    queue: [
+      { repository: "app", number: 46 },
+      { repository: "app", number: 47 },
+    ],
+  },
+};
+
+/**
+ * `?wait=all`: one of each thing that waits on the viewer, as the board drew them — a Mate of
+ * theirs stopped on an error, a plan, a question, a change, a crewmate's finished work and its
+ * question, an automated Mate's task, a task the viewer put whose Mate is in none of their lists
+ * asking them, a held task of theirs whose need broke, a release. None has a conversation
+ * here, so a question offers its conversation and a plan waits for its read.
+ * `&state=wait-drafts` puts the Mate with two Drafts first, where the summary names it.
+ */
+const WAIT_ALL: ReadonlyArray<WaitingItem> | null =
+  new URLSearchParams(location.search).get("wait") === "all"
+    ? harnessWaits({
+        mates: [
+          ...(MENU_STATE === "wait-drafts" ? [MATE_WITH_DRAFTS] : []),
+          {
+            projectId: "fen",
+            name: "Fen",
+            tint: "coral",
+            shape: "gem",
+            face: "idle",
+            kind: "failed",
+            text: "The stage build failed: EXPO_TOKEN is missing.",
+            environmentId: "env-fen",
+            threadId: "t-fen",
+          },
+          {
+            projectId: "wren",
+            name: "Wren",
+            tint: "violet",
+            shape: "squircle",
+            face: "needs",
+            kind: "plan",
+            text: "Plan: move search into its own service, in 4 steps. Go ahead?",
+          },
+          {
+            projectId: "rhea",
+            name: "Rhea",
+            tint: "rose",
+            shape: "seal",
+            face: "needs",
+            kind: "question",
+            text: "Stripe or Adyen? Adyen needs a merchant account first.",
+          },
+          {
+            projectId: "noibit",
+            name: "Noibit",
+            tint: "olive",
+            shape: "hexagon",
+            face: "needs",
+            kind: "change",
+            text: "Nightly invoice export to S3",
+            change: {
+              groupId: "links",
+              repository: "app",
+              number: 31,
+              title: "Nightly invoice export to S3",
+            },
+          },
+        ],
+        crews: [
+          {
+            projectId: "fen",
+            mateName: "Fen",
+            environmentId: "env-fen",
+            crewmate: {
+              handle: "sol",
+              name: "Sol",
+              tint: "sky",
+              shape: "squircle",
+              threadId: null,
+            },
+            need: { kind: "ready", taskId: "t-upload" },
+          },
+          {
+            projectId: "fen",
+            mateName: "Fen",
+            environmentId: "env-fen",
+            crewmate: {
+              handle: "fable",
+              name: "Fable",
+              tint: "violet",
+              shape: "seal",
+              threadId: null,
+            },
+            need: { kind: "row", rowId: "a-bucket", row: "question" },
+          },
+        ],
+        tasks: [
+          {
+            projectId: "noibit",
+            name: "Noibit",
+            tint: "olive",
+            shape: "hexagon",
+            taskId: "k-12",
+            title: "Fix the invoice total on refunds",
+            url: null,
+          },
+        ],
+        asked: [
+          {
+            appId: "tea",
+            appName: "Tea Shop",
+            taskId: "k-20",
+            title: "Add a gift note to the checkout",
+            at: "2026-11-27T09:00:00Z",
+          },
+        ],
+        broken: [
+          {
+            appId: "links",
+            appName: "Links",
+            taskId: "k-21",
+            title: "Show the export's progress",
+            at: "2026-11-27T10:00:00Z",
+          },
+        ],
+        releases: [{ groupId: "tea", name: "Tea Shop", ahead: 3 }],
+      })
+    : null;
+
+/** `?wait=all`'s quiet line: what runs for the viewer, and what they got today. */
+const WAIT_ALL_COUNTS = { running: 4, doneToday: 11 };
 
 const JUMP_KEY = isMacPlatform(navigator.platform) ? "⌘K" : "Ctrl+K";
 
@@ -2213,7 +2296,7 @@ function HarnessJumpBox({
     openStop: (stop: { readonly projectId: string }) => {
       jumpActions.push(`page ${stop.projectId}`);
     },
-    openChangePage: (change: { readonly key: string }) => {
+    openChange: (change: { readonly key: string }) => {
       jumpActions.push(`page ${change.key}`);
     },
     openPage: (page: { readonly key: string }) => {
@@ -2305,7 +2388,10 @@ function RailFrame({
   const waiting = useWaitsOf({
     candidates: FIXTURES.candidates,
     activityOf: activityOfCandidate,
+    releases: HARNESS_RELEASES,
   });
+  useWaitingNext({ items: waiting.items, activeProjectId: open, enabled: true });
+  const items = WAIT_ALL ?? waiting.items;
   const projectName = useCallback(
     (groupId: string) => {
       const projects: ReadonlyArray<{ readonly id: string; readonly name?: string | undefined }> =
@@ -2322,9 +2408,26 @@ function RailFrame({
     shown,
     ownerOf: (item) => FIXTURES.owners.get(item.project.id),
     projectName,
-    waiting,
+    waiting: items,
     activeProjectId: open === "" ? null : open,
   });
+  const verbs = {
+    onOpenMate: (projectId: string) => {
+      setOpen(projectId);
+    },
+    onOpenAskedTask: (task: { readonly taskId: string }) => {
+      menuActions.push(`answer ${task.taskId}`);
+    },
+    onOpenBoard: (appId: string, taskId: string) => {
+      menuActions.push(`board ${appId} ${taskId}`);
+    },
+    onOpenCrew: (projectId: string) => {
+      setOpen(projectId);
+    },
+    onAskToFix: (projectId: string) => {
+      menuActions.push(`ask ${projectId}`);
+    },
+  };
   const menu = useSidebar();
   return (
     <SidebarRail
@@ -2373,7 +2476,9 @@ function RailFrame({
       overviewCurrent={open === ""}
       showMark
       tiles={rail.tiles}
-      waiting={BOARD_ASKS}
+      verbs={verbs}
+      waiting={items}
+      waitingCounts={WAIT_ALL === null ? waiting.counts : WAIT_ALL_COUNTS}
     />
   );
 }
@@ -2416,8 +2521,6 @@ function ConversationPane({ open }: { readonly open: string }) {
   const name = candidate?.project.name ?? open;
   const groupId =
     candidate === undefined ? undefined : readZeropsMembership(candidate.project).groupId;
-  const viewControl =
-    groupId === undefined ? null : <MainViewControl chatOffered onChange={() => {}} view="chat" />;
   return (
     <main className="flex min-w-0 flex-1 flex-col">
       <WorkspacePageHeader className="relative bg-toolbar text-toolbar-foreground" data-chat-header>
@@ -2437,7 +2540,6 @@ function ConversationPane({ open }: { readonly open: string }) {
             terminalShortcutLabel={null}
           />
         </div>
-        <div className="hidden shrink-0 items-center md:flex empty:hidden">{viewControl}</div>
         <div className="@container/header-actions flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
           <ConversationStripView
             chats={null}
@@ -2465,17 +2567,25 @@ function ConversationPane({ open }: { readonly open: string }) {
             <Button aria-label="More header actions" size="icon-sm" variant="sidebar">
               <EllipsisIcon className="size-4" />
             </Button>
+            <HeaderLinksView
+              onOpenProject={() => {}}
+              page={
+                groupId === undefined
+                  ? { kind: "none" }
+                  : {
+                      kind: "page",
+                      groupId,
+                      projectName: HARNESS_PROJECTS.find((project) => project.id === groupId)?.name,
+                    }
+              }
+              sites={groupId === undefined ? null : <SitesButtonView />}
+            />
             {groupId === undefined ? (
               <ZeropsProjectLink projectUrl={`https://app.zerops.io/project/${open}`} />
             ) : null}
           </div>
         </div>
       </WorkspacePageHeader>
-      {viewControl === null ? null : (
-        <div className="flex shrink-0 items-center border-b border-border px-4 py-1 md:hidden">
-          {viewControl}
-        </div>
-      )}
       <div className="flex justify-center p-10">
         <p className="max-w-md text-body text-muted-foreground">The conversation opens here.</p>
       </div>
@@ -2484,7 +2594,6 @@ function ConversationPane({ open }: { readonly open: string }) {
 }
 
 function Harness() {
-  useBoardWaitingNext(BOARD_ASKS, true);
   const phone = window.matchMedia("(max-width: 767px)").matches;
   // The Mate whose conversation is open: a row pressed opens it, as in the
   // app, and the selected band slides to it.
@@ -2600,9 +2709,6 @@ writeCollapsedProjects(
         : fold.split(","),
   ),
 );
-if (MENU_STATE === "more-mates") {
-  writeOpenedProjects(new Set(fold === null ? ["docs-team"] : []));
-}
 const order = params.get("order");
 if (order === "custom" || order === "name" || order === "newest" || order === "activity") {
   setLocalStorageItem(PROJECT_ORDER_STORAGE_KEY, order, ProjectOrderSchema);
@@ -2632,34 +2738,32 @@ useSidebarJump.getState().setShowable(true);
 // fixtures' own structure says them.
 const inventoryRegistry = emptyInventoryRegistry();
 
-// The menu uses the real home and Board addresses in its in-memory router.
-const root = createRootRoute({
-  component: () => (
-    // The fixture uses the app's account context across the menu and rail.
-    <ZeropsSessionContext.Provider value={COMING_VIEWER}>
-      <SidebarProvider
-        className="block"
-        defaultOpen={!MENU_CLOSED}
-        style={
-          {
-            "--sidebar-width": `${MENU_WIDTH}px`,
-            "--sidebar-width-icon": "76px",
-          } as CSSProperties
-        }
-      >
-        <RegistryContext value={inventoryRegistry}>
-          <Harness />
-        </RegistryContext>
-      </SidebarProvider>
-    </ZeropsSessionContext.Provider>
-  ),
-});
-const boardRoute = createRoute({
-  getParentRoute: () => root,
-  path: projectBoardLocation("").to,
-});
+// The logo row's mark is a link home, so the harness stands in a router of
+// its own — one page, in memory — and in the sidebar's provider, as the app's
+// menu does.
 const router = createRouter({
-  routeTree: root.addChildren([boardRoute]),
+  routeTree: createRootRoute({
+    component: () => (
+      // The viewer is the whole menu's, as in the app: the waiting stack in the header reads
+      // whose Mates wait on them too.
+      <ZeropsSessionContext.Provider value={COMING_VIEWER}>
+        <SidebarProvider
+          className="block"
+          defaultOpen={!MENU_CLOSED}
+          style={
+            {
+              "--sidebar-width": `${MENU_WIDTH}px`,
+              "--sidebar-width-icon": "76px",
+            } as CSSProperties
+          }
+        >
+          <RegistryContext value={inventoryRegistry}>
+            <Harness />
+          </RegistryContext>
+        </SidebarProvider>
+      </ZeropsSessionContext.Provider>
+    ),
+  }),
   history: createMemoryHistory({ initialEntries: ["/"] }),
 }) as unknown as AppRouter;
 

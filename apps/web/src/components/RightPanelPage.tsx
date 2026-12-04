@@ -8,7 +8,7 @@ import { PageHeader } from "./ui/page-header";
  * Where a page's one action goes: the head's edge, `null` for a page kept open behind another,
  * `undefined` outside any side-panel page (a design harness), where the action stays in place.
  */
-export const RightPanelPageEdgeContext = createContext<HTMLElement | null | undefined>(undefined);
+const PageEdgeContext = createContext<HTMLElement | null | undefined>(undefined);
 
 /**
  * Every side-panel page opens the same way: its title, one line saying what it shows, and at
@@ -17,14 +17,17 @@ export const RightPanelPageEdgeContext = createContext<HTMLElement | null | unde
  * arrives.
  */
 export function RightPanelPage(props: {
-  /** A Board task wears its own head. */
-  readonly kind: RightPanelKind | "task";
+  /** A change's page and a Board task's (`change`, `task`) wear their own heads. */
+  readonly kind: RightPanelKind | "change" | "task";
   /** The Mate's name, while it is known. */
   readonly mate: string | undefined;
   readonly children: ReactNode;
 }) {
   const [edge, setEdge] = useState<HTMLElement | null>(null);
-  const head = props.kind === "task" ? null : rightPanelPageHead(props.kind, props.mate);
+  const head =
+    props.kind === "change" || props.kind === "task"
+      ? null
+      : rightPanelPageHead(props.kind, props.mate);
   if (head === null) return props.children;
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col" data-right-panel-page={props.kind}>
@@ -34,16 +37,16 @@ export function RightPanelPage(props: {
         size="panel"
         title={head.title}
       />
-      <RightPanelPageEdgeContext value={edge}>
+      <PageEdgeContext value={edge}>
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">{props.children}</div>
-      </RightPanelPageEdgeContext>
+      </PageEdgeContext>
     </div>
   );
 }
 
 /** The page's one action, drawn at its head's edge. */
 export function RightPanelPageEdge(props: { readonly children: ReactNode }) {
-  const edge = useContext(RightPanelPageEdgeContext);
+  const edge = useContext(PageEdgeContext);
   if (edge === undefined) return props.children;
   return edge === null ? null : createPortal(props.children, edge);
 }
@@ -53,10 +56,10 @@ export function RightPanelPageEdgeScope(props: {
   readonly hidden: boolean;
   readonly children: ReactNode;
 }) {
-  const edge = useContext(RightPanelPageEdgeContext);
+  const edge = useContext(PageEdgeContext);
   return (
-    <RightPanelPageEdgeContext value={edge === undefined || !props.hidden ? edge : null}>
+    <PageEdgeContext value={edge === undefined || !props.hidden ? edge : null}>
       {props.children}
-    </RightPanelPageEdgeContext>
+    </PageEdgeContext>
   );
 }

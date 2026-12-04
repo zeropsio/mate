@@ -13,12 +13,11 @@ import type { CrewStatus } from "@t3tools/contracts";
 import type { RightPanelSurface } from "./rightPanelStore";
 
 /**
- * In the order a person reaches for them after a reply: what the app's Mates are working on,
- * where it runs and what changed, before the developer's tools; the Mate's own setup,
+ * In the order a person reaches for them after a reply: where the app runs first, then the app
+ * and what changed, before the developer's tools; the Mate's own setup, how it works and talks,
  * comes last. The launcher lists them so.
  */
 export const RIGHT_PANEL_KINDS = [
-  "work",
   "overview",
   "zerops",
   "browser",
@@ -44,7 +43,6 @@ export interface RightPanelAvailabilityInput {
   readonly gitRepo: boolean | null;
   readonly serverThread: boolean;
   readonly zeropsPanel: "available" | "unavailable" | "unknown";
-  /** The conversation's Mate belongs to an application whose work can be opened. */
   /**
    * The crew feed's latest status (`useCrew`); `null` before it answers. The
    * feed's capability alone would only say the method exists (seam 21).
@@ -70,8 +68,6 @@ const CHIEF_PANEL_KINDS: ReadonlySet<RightPanelKind> = new Set([
 ]);
 
 interface RightPanelKindMeta {
-  /** A page's tab label when it has no launcher card. */
-  readonly label?: string;
   readonly launcher: {
     readonly label: string;
     readonly description: string;
@@ -185,7 +181,6 @@ export const RIGHT_PANEL_KIND_META = {
     page: null,
     availability: projectAvailability,
   },
-  work: { launcher: null, page: null, availability: () => "hidden" },
   // Where the Mate's work is and what changed: its project and changes, then the diff. One page
   // for both, so a change and its lines are never two tabs apart (the owner, 2026-11-09). The kind
   // keeps its id `git` so a saved layout opens it.
@@ -302,7 +297,8 @@ export function rightPanelPageHead(
 }
 
 /**
- * A site's tab shows its preview frame in place of the Browser's list of sites.
+ * A site's tab is the site itself, edge to edge under its own address row (`ServiceBrowserPanels`),
+ * in place of the Browser's list of sites.
  */
 export function isRightPanelSite(
   surface: RightPanelSurface,
@@ -310,23 +306,13 @@ export function isRightPanelSite(
   return surface.kind === "browser" && "url" in surface;
 }
 
-export const DROPPED_RIGHT_PANEL_KINDS = [
-  "plan",
-  "pull-request",
-  "preview",
-  "task",
-  "draft",
-  "change",
-] as const;
+export const DROPPED_RIGHT_PANEL_KINDS = ["plan", "pull-request", "preview"] as const;
 
-export type RightPanelLauncherKind = {
+type RightPanelLauncherKind = {
   [Kind in RightPanelKind]: (typeof RIGHT_PANEL_KIND_META)[Kind]["launcher"] extends null
     ? never
     : Kind;
 }[RightPanelKind];
-
-export type RightPanelSingletonKind = Exclude<RightPanelKind, "file" | "terminal" | "work">;
-export type RightPanelLauncherPageKind = Exclude<RightPanelLauncherKind, "terminal">;
 
 const rightPanelKindHasLauncher = (kind: RightPanelKind): kind is RightPanelLauncherKind =>
   RIGHT_PANEL_KIND_META[kind].launcher !== null;

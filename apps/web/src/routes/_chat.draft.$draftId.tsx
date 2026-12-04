@@ -16,7 +16,6 @@ import { waitForDraftHeroTransition } from "../components/chat/draftHeroTransiti
 import { buildThreadRouteParams } from "../threadRoutes";
 import { useThread, useThreadRefs } from "../state/entities";
 import { useMateStandUpHandOver } from "../zerops/useMateStandUp";
-import { workSearch } from "../zerops/mainViewSwitch";
 import type { ChatMessage } from "../types";
 
 function DraftChatThreadRouteView() {
@@ -74,7 +73,6 @@ function DraftChatThreadRouteView() {
       void navigate({
         to: "/$environmentId/$threadId",
         params: buildThreadRouteParams(canonicalThreadRef),
-        search: (previous) => workSearch(previous),
         replace: true,
       });
     });
@@ -111,6 +109,5 @@ function DraftChatThreadRouteView() {
 }
 
 export const Route = createFileRoute("/_chat/draft/$draftId")({
-  validateSearch: workSearch,
   component: DraftChatThreadRouteView,
 });

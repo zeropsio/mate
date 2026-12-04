@@ -29,10 +29,8 @@ import { readOncePerFile } from "@t3tools/client-runtime/zerops/composer/fileRea
 import { sendAway, sendHeld } from "@t3tools/client-runtime/zerops/composer/footerActions";
 import {
   compactRefusal,
-  composerInputClosed,
-  composerTop,
-  type ComposerTopRow,
   composerTurnAsk,
+  composerInputClosed,
   editorHolds,
   insertionRefused,
   sendRefusal,
@@ -77,6 +75,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import {
+  boardCommandWords,
   clampCollapsedComposerCursor,
   type ComposerSubmissionIntent,
   type ComposerTrigger,
@@ -88,6 +87,7 @@ import {
   expandCollapsedComposerCursor,
   isPathSuggestionCurrent,
   replaceTextRange,
+  withBoardCommand,
 } from "../../composer-logic";
 import {
   DEFAULT_CONNECTED_COMPOSER_PLACEHOLDER,
@@ -113,7 +113,6 @@ import {
   persistableImageAttachments,
   composerDraftWords,
   readComposerDraftWords,
-  useComposerFocusRequest,
   useComposerDraftStore,
   useComposerThreadDraftBesideWords,
   useComposerDraftWordsChange,
@@ -122,7 +121,6 @@ import {
 } from "../../composerDraftStore";
 import { usePromptStashStore } from "../../promptStashStore";
 import { ComposerStashBadge } from "./ComposerStashBadge";
-import { ComposerDraftAbout } from "./ChatMessageAbout";
 import { FULL_COMPOSER_MS, fullComposerHeight } from "./fullComposer.logic";
 import { ComposerStashMenu } from "./ComposerStashMenu";
 import { useComposerTriggerState } from "./useComposerTriggerState";
@@ -192,8 +190,8 @@ import { ComposerAskFace, useComposerAskName } from "./ComposerAsk";
 import { ComposerPendingApprovalPanel } from "./ComposerPendingApprovalPanel";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { ComposerVaultAskContainer, useOpenVaultAskId } from "../zerops/vault/VaultAskContainer";
-import { useAskCardsInView, useDockedAsks } from "../ask/askReveal";
-import { ComposerTopStack } from "./ComposerTopStack";
+import { docksAboveComposer } from "../ask/ask.logic";
+import { useAskCardOnScreen, useDockedAsk } from "../ask/askReveal";
 import {
   ComposerAccessControl,
   ComposerModelChoices,
@@ -205,10 +203,8 @@ import { useSyncStateOnChange } from "./composerStateSync";
 import { getComposerPromptInjectionState, getComposerProviderState } from "./composerProviderState";
 import { getTraitsSectionVisibility } from "./TraitsPicker";
 import { ComposerFooterPrimaryActions } from "./ComposerFooterPrimaryActions";
-import { composerMode, type ComposerMode } from "./composerMode.logic";
-import { ComposerDraftTools, ComposerModeView } from "./ComposerModeView";
-import { ComposerTask } from "./ComposerTask";
-import type { BoardTaskInputHandle } from "../zerops/projectAutomation/NewBoardTask";
+import { ComposerAttachFilesButton } from "./ComposerAttachFilesButton";
+import { ComposerPutOnBoardButton } from "./ComposerPutOnBoardButton";
 import { ComposerVaultAddButton, useComposerVaultKeys } from "../zerops/vault/ComposerVaultAdd";
 import { ComposerFullScreenToggle } from "./ComposerFullScreenToggle";
 import { ComposerQuestionAttachments } from "./ComposerQuestionAttachments";
@@ -415,10 +411,11 @@ interface ChatComposerProps {
   onUsageLimitsCommand?: (() => void) | undefined;
   /** Mate's own /mcp: opens the MCP tab; nothing is sent. */
   onMcpCommand?: (() => void) | undefined;
-  /** The conversation's Mate may propose work for its application's Board through `/board`. */
+  /**
+   * The conversation's Mate may put work on its application's Board: Send's split menu offers Put
+   * on board, and `/board` does the same (`boardCommandWords`).
+   */
   boardOffered?: boolean | undefined;
-  /** The conversation's application, as HQ places its Mate. */
-  taskApplicationId: string | null;
   /** The composer's environment is not connected: nothing can be sent. */
   environmentUnavailable: boolean;
 
@@ -493,7 +490,6 @@ interface ChatComposerProps {
 
   // Callbacks
   onCompactContext: () => void;
-  onStartFresh?: (() => void) | undefined;
   onSend: (e?: { preventDefault: () => void }, intent?: ComposerSubmissionIntent) => void;
   /** Whether this composer's send would go now: told as it changes, and false once it unmounts. */
   onSendableChange?: (sendable: boolean) => void;
@@ -565,7 +561,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     zeropsSendBlockReason,
     onSendableChange,
     isPreparingWorktree,
-    taskApplicationId,
     environmentUnavailable,
     activePendingApproval,
     pendingApprovals,
@@ -600,7 +595,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     composerImagesRef,
     composerTerminalContextsRef,
     onCompactContext,
-    onStartFresh,
     onSend,
     onInterrupt,
     backgroundWork,
@@ -619,17 +613,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     scheduleComposerFocus,
     setThreadError,
   } = props;
-  const taskScope =
-    taskApplicationId === null
-      ? null
-      : JSON.stringify([taskApplicationId, scopedThreadKey(routeThreadRef)]);
-  const [taskDraft, setTaskDraft] = useState<{ scope: string; mode: ComposerMode } | null>(null);
-  const scopedTaskDraft = taskDraft?.scope === taskScope ? taskDraft : null;
-  if (taskDraft !== null && scopedTaskDraft === null) setTaskDraft(null);
-  const mode = composerMode(taskApplicationId, scopedTaskDraft?.mode ?? "chat");
-  const taskActive = mode.kind === "task";
-  const taskInputRef = useRef<BoardTaskInputHandle>(null);
-  const onTaskSent = useCallback(() => setTaskDraft(null), []);
   // ------------------------------------------------------------------
   // Store subscriptions (prompt / images / terminal contexts)
   // ------------------------------------------------------------------
@@ -637,7 +620,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // reads what it shows of them and no more — that there are any, that they could be sent, that
   // they set the effort — so a key typed draws none of it again.
   const composerDraft = useComposerThreadDraftBesideWords(composerDraftTarget);
-  const focusRequested = useComposerFocusRequest(composerDraftTarget);
   const promptHasSendableWords = useComposerDraftStore(
     (store) => composerSendableWords(composerDraftWords(store, composerDraftTarget)).length > 0,
   );
@@ -777,7 +759,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     ],
   );
   const zeropsSignInDialog = useZeropsAgentSignInDialog(environmentId);
-  const cancelZeropsAgentLogin = useAgentLoginCancel(routeThreadRef?.environmentId ?? null);
+  const cancelZeropsAgentLogin = useAgentLoginCancel(environmentId);
   const openZeropsAgentSignIn = zeropsSignInDialog.openFor;
   // The instance a started conversation runs on now: another agent's continues it.
   const runsOn =
@@ -1382,48 +1364,33 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const activePendingUserInput = pendingUserInputs[0] ?? null;
   const isChoiceOnlyPendingQuestion = composerWaits.openQuestion === "choice-only";
   const fieldCarriesDraft = promptFieldCarriesDraft(composerWaits);
-  const editorDisabled = composerInputClosed("editor", {
-    connecting: isConnecting,
-    projectMissing: projectSelectionRequired,
-    waits: composerWaits,
-  });
-  // The ask the Mate's turn stopped on stands first; under it everything else that waits on the
-  // person, each in its place (`composerTop`): a value the Mate asked for and the asks its cards
-  // hold open, the crew's run, the Board proposals, and the changes nearest the editor. Each stands
-  // as long as it waits, whatever the conversation's scroll, lit while its card is in view.
-  const turnAsk = composerTurnAsk(composerWaits);
+  // A value the Mate asked for waits after any approval or question: one ask at a time. Its card
+  // stands in the conversation; it docks here too once the Mate's turn has stopped on it, while
+  // that card is out of view.
   const openVaultAskId = useOpenVaultAskId(routeKind === "server" ? routeThreadRef : null);
-  const dockedAsks = useDockedAsks(routeKind === "server" ? scopedThreadKey(routeThreadRef) : null);
-  const cardsInView = useAskCardsInView(
-    useMemo(
-      () => [
-        ...(openVaultAskId === null ? [] : [openVaultAskId]),
-        ...dockedAsks.flatMap((docked) => docked.cards ?? [docked.askId]),
-      ],
-      [dockedAsks, openVaultAskId],
-    ),
-  );
-  const topRows = composerTop([
-    { key: "turn", place: "turn", waits: turnAsk !== null, cardInView: false },
-    {
-      key: `vault:${openVaultAskId ?? ""}`,
-      place: "ask",
-      waits: openVaultAskId !== null,
-      cardInView: openVaultAskId !== null && cardsInView.has(openVaultAskId),
-    },
-    ...dockedAsks.map((docked) => ({
-      key: docked.askId,
-      place: docked.place,
-      waits: true,
-      cardInView: (docked.cards ?? [docked.askId]).some((card) => cardsInView.has(card)),
-    })),
-    { key: "changes", place: "changes", waits: top != null, cardInView: false },
-  ]);
-  // What asks with a field of its own (the turn's ask, a value, a sign-in) closes the tasks drawer
-  // and the shoulder tabs while it waits; the rows that only lead to their cards do not.
-  const composerAsks = topRows.some(({ place }) => place === "turn" || place === "ask");
-  // A phone's folded composer keeps the turn's ask in the drawer over its one line.
-  const showComposerTopDrawer = isComposerCollapsedMobile && turnAsk !== null;
+  const cardOnScreen = useAskCardOnScreen(openVaultAskId);
+  // Any other ask a card offered to dock (an MCP server's setup) stands there by the same rule.
+  const dockedAsk = useDockedAsk(routeKind === "server" ? scopedThreadKey(routeThreadRef) : null);
+  const dockedOnScreen = useAskCardOnScreen(dockedAsk?.askId ?? null);
+  const turnAsk = composerTurnAsk(composerWaits);
+  const docked = {
+    turnRunning: phase === "running",
+  };
+  const ask =
+    turnAsk ??
+    (openVaultAskId !== null && docksAboveComposer("waiting", { ...docked, cardOnScreen })
+      ? "vault"
+      : dockedAsk !== null &&
+          docksAboveComposer("waiting", { ...docked, cardOnScreen: dockedOnScreen })
+        ? "docked"
+        : null);
+  const vaultAskWaits = ask === "vault";
+  const dockedAskWaits = ask === "docked" && dockedAsk !== null;
+  // What the agent asks stands at the composer's top in the look of the change waiting for review
+  // (the owner's pick, S6 on the "Composer Strips" board, 2026-10-12); a phone's folded composer
+  // keeps it in the drawer over its one line.
+  const composerAsks = ask !== null;
+  const showComposerTopDrawer = isComposerCollapsedMobile && composerAsks;
   const askFace = <ComposerAskFace environmentId={environmentId} />;
   const askName = useComposerAskName(environmentId);
   const showCollapsedMobilePromptRow =
@@ -1745,7 +1712,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     return () => {
       observer.disconnect();
     };
-  }, [activeThreadId, composerFooterActionLayoutKey, composerFooterHasWideActions, taskActive]);
+  }, [activeThreadId, composerFooterActionLayoutKey, composerFooterHasWideActions]);
 
   // ------------------------------------------------------------------
   // Image persist effect
@@ -2463,23 +2430,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     });
   }, []);
 
-  useEffect(() => {
-    if (!focusRequested || !fieldCarriesDraft || editorDisabled) return;
-    const frame = window.requestAnimationFrame(() => {
-      if (!useComposerDraftStore.getState().takeFocusRequest(composerDraftTarget)) return;
-      if (isComposerCollapsedMobile) expandMobileComposer();
-      else composerEditorRef.current?.focusAtEnd();
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [
-    composerDraftTarget,
-    editorDisabled,
-    expandMobileComposer,
-    fieldCarriesDraft,
-    focusRequested,
-    isComposerCollapsedMobile,
-  ]);
-
   // ------------------------------------------------------------------
   // Prompt history (ArrowUp / ArrowDown)
   // ------------------------------------------------------------------
@@ -2918,6 +2868,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const handleInterruptPrimaryAction = useCallback(() => {
     void onInterrupt();
   }, [onInterrupt]);
+  // Send's Put on board: the draft goes as `/board <words>`, the same send `/board` makes.
+  const handlePutOnBoard = useCallback(() => {
+    const draft = promptRef.current;
+    if (boardCommandWords(draft) === null)
+      applyPromptReplacement(0, draft.length, withBoardCommand(draft), {
+        expectedText: draft,
+        focusEditorAfterReplace: false,
+      });
+    submitComposer();
+  }, [applyPromptReplacement, promptRef, submitComposer]);
   const scheduleComposerCollapseCheck = useCallback(() => {
     if (!isMobileViewport) {
       return;
@@ -2971,29 +2931,23 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     composerRef,
     () => ({
       focusAtEnd: () => {
-        if (taskActive) taskInputRef.current?.focus();
-        else composerEditorRef.current?.focusAtEnd();
+        composerEditorRef.current?.focusAtEnd();
       },
       focusAt: (cursor: number) => {
-        if (taskActive) taskInputRef.current?.focus(cursor);
-        else composerEditorRef.current?.focusAt(cursor);
+        composerEditorRef.current?.focusAt(cursor);
       },
       // No focus here: what lands takes the caret on the next frame, once the
       // editor has caught up. Focused now, the editor writes its text from
       // before the drop back over the files that just landed.
-      addDroppedFiles: (files, options) =>
-        taskActive
-          ? (taskInputRef.current?.addFiles(files) ?? Promise.resolve())
-          : addComposerAttachments(files, options),
-      insertTextAtEnd: (text, options) => !taskActive && insertComposerTextAtEnd(text, options),
+      addDroppedFiles: addComposerAttachments,
+      insertTextAtEnd: insertComposerTextAtEnd,
       openModelPicker: () => {
-        if (!taskActive) setIsComposerModelPickerOpen(true);
+        setIsComposerModelPickerOpen(true);
       },
       toggleModelPicker: () => {
-        if (!taskActive) setIsComposerModelPickerOpen((open) => !open);
+        setIsComposerModelPickerOpen((open) => !open);
       },
       openControl: (command) => {
-        if (taskActive) return;
         if (composerBlurFrameRef.current !== null) {
           window.cancelAnimationFrame(composerBlurFrameRef.current);
           composerBlurFrameRef.current = null;
@@ -3015,7 +2969,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         trigger.click();
       },
       compactContext: compactThreadContext,
-      isModelPickerOpen: () => !taskActive && isComposerModelPickerOpen,
+      isModelPickerOpen: () => isComposerModelPickerOpen,
       readSnapshot: () => {
         return readComposerSnapshot();
       },
@@ -3034,9 +2988,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             : null,
         );
       },
-      addTerminalContext: (selection) => {
-        if (!taskActive) attachContextAtCursor(selection);
-      },
+      addTerminalContext: attachContextAtCursor,
       getSendContext: () => ({
         prompt: promptRef.current,
         images: composerImagesRef.current,
@@ -3090,7 +3042,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       selectedProvider,
       selectedProviderModels,
       compactThreadContext,
-      taskActive,
     ],
   );
 
@@ -3125,7 +3076,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       />
     );
   const askPanel =
-    turnAsk === "approval" && activePendingApproval !== null ? (
+    ask === "approval" && activePendingApproval !== null ? (
       <ComposerPendingApprovalPanel
         approval={activePendingApproval}
         pendingCount={pendingApprovals.length}
@@ -3133,7 +3084,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         who={askName}
         actions={approvalActions}
       />
-    ) : turnAsk === "question" ? (
+    ) : ask === "question" ? (
       <ComposerPendingUserInputPanel
         pendingUserInputs={pendingUserInputs}
         respondingRequestIds={respondingRequestIds}
@@ -3145,6 +3096,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         face={askFace}
         who={askName}
       />
+    ) : vaultAskWaits ? (
+      <ComposerVaultAskContainer environmentId={environmentId} threadRef={routeThreadRef} />
+    ) : dockedAskWaits ? (
+      dockedAsk.render()
     ) : null;
   const phonePendingAnswerActions = (
     <ComposerPrimaryActions
@@ -3163,61 +3118,21 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       onInterrupt={handleInterruptPrimaryAction}
     />
   );
-  // Each row's own form: the turn's ask in the composer's top unless the folded composer's drawer
-  // holds it; the changes as the strip (`top`), its presses the folded composer's own.
-  const rowOf = (row: ComposerTopRow): ReactNode => {
-    switch (row.place) {
-      case "turn":
-        return isComposerCollapsedMobile ? null : turnAsk === "question" ? (
-          <>
-            {askPanel}
-            <ComposerQuestionAttachments questionAttachments={props.questionAttachments} />
-          </>
-        ) : (
-          askPanel
-        );
-      case "changes":
-        return (
-          <div className="contents" data-chat-composer-collapsed-controls="true">
-            {top}
-          </div>
-        );
-      default:
-        return row.key === `vault:${openVaultAskId ?? ""}` ? (
-          <ComposerVaultAskContainer environmentId={environmentId} threadRef={routeThreadRef} />
-        ) : (
-          (dockedAsks.find((docked) => docked.askId === row.key)?.render() ?? null)
-        );
-    }
-  };
+  // What the agent asks, one at a time, where the change waiting for review stands; it takes the
+  // place of that change until it is answered.
+  const askTop = isComposerCollapsedMobile ? null : ask === "question" ? (
+    <>
+      {askPanel}
+      <ComposerQuestionAttachments questionAttachments={props.questionAttachments} />
+    </>
+  ) : (
+    askPanel
+  );
 
   // Render
   // ------------------------------------------------------------------
   return (
-    <ComposerModeView
-      mode={mode}
-      onMode={(next) => {
-        if (taskScope === null || next === mode.kind) return;
-        if (next === "task") {
-          if (fullComposer === "on") leaveFullComposer();
-          setIsComposerModelPickerOpen(false);
-        } else {
-          scheduleComposerFocus();
-        }
-        setTaskDraft({ scope: taskScope, mode: next });
-      }}
-      task={
-        scopedTaskDraft === null || taskApplicationId === null ? null : (
-          <ComposerTask
-            active={taskActive}
-            appId={taskApplicationId}
-            inputRef={taskInputRef}
-            key={scopedTaskDraft.scope}
-            onSent={onTaskSent}
-          />
-        )
-      }
-    >
+    <>
       <form
         ref={composerFormRef}
         onSubmit={submitComposer}
@@ -3255,7 +3170,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           >
             <div data-chat-composer-collapsed-controls="true">
               {askPanel}
-              {turnAsk === "question" ? (
+              {ask === "question" ? (
                 <ComposerFoldedAnswerRow
                   customAnswer={activePendingProgress?.customAnswer}
                   multiSelect={activePendingProgress?.activeQuestion?.multiSelect}
@@ -3323,7 +3238,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             >
               {/* On a phone a press takes focus before its click: the strip's presses are the
                   folded composer's own, or its opening moved them from under the finger. */}
-              <ComposerTopStack rows={topRows.map((row) => ({ ...row, node: rowOf(row) }))} />
+              {askTop ??
+                (top === null || top === undefined ? null : (
+                  <div className="contents" data-chat-composer-collapsed-controls="true">
+                    {top}
+                  </div>
+                ))}
               {showCollapsedMobilePromptRow ? (
                 <ComposerFoldedPromptRow
                   words={collapsedPromptWords}
@@ -3393,14 +3313,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     />
                   )}
 
-                {fieldCarriesDraft ? (
-                  <ComposerDraftAbout
-                    about={composerDraft.about}
-                    target={composerDraftTarget}
-                    environmentId={environmentId}
-                    editorRef={composerEditorRef}
-                  />
-                ) : null}
                 <div className="relative">
                   <ComposerVaultKeysContext value={vaultKeys}>
                     <ComposerEditorOnWords
@@ -3435,7 +3347,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       onCommandKeyDown={onComposerCommandKey}
                       onPaste={onComposerPaste}
                       placeholder={promptFieldWords}
-                      disabled={editorDisabled}
+                      disabled={composerInputClosed("editor", {
+                        connecting: isConnecting,
+                        projectMissing: projectSelectionRequired,
+                        waits: composerWaits,
+                      })}
                     />
                   </ComposerVaultKeysContext>
                   {isMobileViewport || isComposerApprovalState ? null : (
@@ -3489,11 +3405,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   className={cn(
                     // The toolbar (C4): one quiet control at the text's edge, the
                     // send at the right, 6 over and 12 around, 8 between.
-                    "flex min-w-0 flex-wrap items-center justify-between gap-2 pt-1.5 pe-3 pb-3 ps-3.5",
+                    "flex min-w-0 flex-nowrap items-center justify-between gap-2 overflow-visible pt-1.5 pe-3 pb-3 ps-3.5",
                     showMobilePendingAnswerActions && "hidden sm:flex",
                   )}
                 >
-                  <div className="flex min-w-0 max-w-full flex-auto flex-wrap items-center gap-2">
+                  <div className="-m-1 -ms-3.5 flex min-w-0 flex-1 items-center gap-2 overflow-x-auto p-1 ps-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                     {crewRunsOn !== undefined ? (
                       <CrewRunsOnControl
                         label={crewRunsOn.label}
@@ -3612,13 +3528,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     data-chat-composer-primary-actions-compact={
                       isComposerPrimaryActionsCompact ? "true" : "false"
                     }
-                    className="ms-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2"
+                    className="flex shrink-0 flex-nowrap items-center justify-end gap-2"
                   >
                     <ComposerVaultAddButton
                       environmentId={environmentId}
                       onAdded={insertVaultKey}
                     />
-                    <ComposerDraftTools
+                    <ComposerAttachFilesButton
                       disabled={composerInputClosed("paperclip", {
                         connecting: isConnecting,
                         projectMissing: projectSelectionRequired,
@@ -3627,6 +3543,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       pickerRef={composerFilePickerRef}
                       onFiles={attachComposerFiles}
                     />
+                    {boardOffered ? (
+                      <ComposerPutOnBoardButton
+                        disabled={!hasSendableContent || isSendBusy || heldSend !== null}
+                        onPress={handlePutOnBoard}
+                      />
+                    ) : null}
                     {showMobilePendingAnswerActions ? null : inlineTasksBadge}
                     {showMobilePendingAnswerActions ? null : inlineStashBadge}
                     <ComposerFooterPrimaryActions
@@ -3660,7 +3582,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                         compactDisabled || noProviderAvailable || isSendBusy || isConnecting
                       }
                       compactDisabledReason={resolvedCompactDisabledReason}
-                      onStartFresh={onStartFresh}
                       {...(compactCommandAvailable
                         ? { onCompactContext: compactThreadContext }
                         : {})}
@@ -3673,6 +3594,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         </div>
       </form>
       {zeropsSignInDialog.dialog}
-    </ComposerModeView>
+    </>
   );
 });

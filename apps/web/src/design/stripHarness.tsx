@@ -44,6 +44,7 @@ import type { MateTintId } from "@t3tools/shared/brand";
 import { resolveThreadStatus } from "@t3tools/shared/threadStatus";
 import { EllipsisIcon } from "lucide-react";
 
+import { HeaderLinksView, SitesButtonView } from "~/components/chat/ChatHeaderLinks";
 import { ConversationStripView } from "~/components/chat/ConversationStrip";
 import {
   lineChats,
@@ -55,11 +56,12 @@ import {
 import { Button } from "~/components/ui/button";
 import { threadAgentActivity } from "~/zerops/agentActivity";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
-import { MainViewControl } from "~/components/zerops/MainViewControl";
 import { MateLinkMarker } from "~/components/zerops/MateLinkMarker";
 import { MateStatusMarker } from "~/components/zerops/MateStatusMarker";
+import { HeaderReviewSeat } from "~/components/zerops/SidebarProjectReview";
 import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import { ZeropsProjectLink } from "~/components/zerops/ZeropsProjectLink";
+import { BoardDoor } from "~/components/zerops/projectAutomation/BoardDoor";
 import type { MateStatusAsk } from "~/zerops/mateStatus.logic";
 import { CrewmateMenuPopup } from "~/components/zerops/crew/CrewmateMenu";
 import { crewmateMenuModel } from "~/components/zerops/crew/CrewmateMenu.logic";
@@ -513,39 +515,6 @@ const RUN_ENDED_ASKS: CrewBoard = {
   attention: [need("question", "filters", "task-40", "Should the sale badges come back in May?")],
 };
 
-/**
- * The run finished, and its report never reached the conversation that started it: a row naming
- * no crewmate, standing on the lead's seat, that can go again.
- */
-const RUN_ENDED_BROKE: CrewBoard = {
-  ...RUN_ENDED_ONE,
-  attention: [
-    {
-      ...need(
-        "delivery-failed",
-        "lead",
-        "run-report",
-        "The run's report didn't reach the conversation that started it.",
-      ),
-      id: "delivery:run-report",
-      handle: null,
-      taskId: null,
-      retry: true,
-    },
-  ],
-};
-
-/** Eleven pieces, ten in Fen's code, the last one being built. */
-const RUN_ELEVEN: CrewBoard = {
-  tasks: CATALOGUE.tasks
-    .slice(0, 11)
-    .map((task) =>
-      piece(task.number, task.title, task.owner, task.number === 11 ? "working" : "landed"),
-    ),
-  attention: [],
-  run: CATALOGUE_RUN,
-};
-
 /** Thirty-nine pieces, nine in Fen's code, the crew at work on the next ones. */
 const RUN_LONG: CrewBoard = {
   tasks: Array.from({ length: 39 }, (_, index) => {
@@ -690,8 +659,12 @@ interface HeadState {
   readonly subject?: string | null;
   /** The subject arrives a moment after the line is painted, as the first words sent. */
   readonly lateSubject?: true;
-  /** Show the Chat and Board switch for a grouped Mate or the Zerops project link for a solo Mate. */
-  readonly links?: "project" | "none";
+  /**
+   * The header's links by what is known of the Mate's project: both rooms `held` while it is not
+   * known; `project` at once with Sites' room held until the menu draws it; `none` for a Mate in
+   * no project. Absent: Project and Sites, settled.
+   */
+  readonly links?: "held" | "project" | "none";
   /** The Mate waits on a key: its status after the line, a press for its person, words otherwise. */
   readonly needsKey?: { readonly ask: MateStatusAsk; readonly mine: boolean };
   /** The Mate's link is being made again: past a blip (`held`), or slow, with Try now. */
@@ -700,6 +673,8 @@ interface HeadState {
   readonly board?: CrewBoard;
   /** What the crew's run costs (`crewMetered`): its logins on a Claude plan by default. */
   readonly meter?: CrewMeter;
+  /** The Mate's review door after its name, held at this width (`HeaderReviewSeat`). */
+  readonly review?: number;
   /** The Mate waits on an answer: its status after the line. */
   readonly asks?: true;
   /** The viewer reads along in a colleague's Mate. */
@@ -805,11 +780,13 @@ const STATES: ReadonlyArray<HeadState> = [
   },
   {
     id: "run-asks",
-    title: "With the Mate's question after the line",
+    title:
+      "With the Mate's review door after its name and its own question after the line: nothing clips",
     chats: [{ title: FEN_TASK, activity: "idle" }],
     crew: CATALOGUE_CREW,
     board: RUN_REVIEW,
     on: "lead",
+    review: 76,
     asks: true,
   },
   {
@@ -848,7 +825,7 @@ const STATES: ReadonlyArray<HeadState> = [
   },
   {
     id: "run-ended-one",
-    title: "Ended, its one piece in Fen's code: Finished on the meter's line, no limits",
+    title: "Ended, its one piece in Fen's code: a small popover with no meters",
     chats: [{ title: FEN_TASK, activity: "idle" }],
     crew: CATALOGUE_CREW,
     board: RUN_ENDED_ONE,
@@ -864,25 +841,8 @@ const STATES: ReadonlyArray<HeadState> = [
     on: "lead",
   },
   {
-    id: "run-ended-broke",
-    title:
-      "Ended, its one piece in Fen's code, and its report never arrived: amber, the lead's face, Try again",
-    chats: [{ title: FEN_TASK, activity: "idle" }],
-    crew: CATALOGUE_CREW,
-    board: RUN_ENDED_BROKE,
-    on: "lead",
-  },
-  {
-    id: "run-eleven",
-    title: "Eleven pieces, ten in Fen's code, one being built: the meter and 10/11",
-    chats: [{ title: FEN_TASK, activity: "idle" }],
-    crew: CATALOGUE_CREW,
-    board: RUN_ELEVEN,
-    on: "lead",
-  },
-  {
     id: "run-long",
-    title: "Thirty-nine pieces at work: the meter and 9/39, the pieces six rows and the rest",
+    title: "Thirty-nine pieces at work: the lanes stay one row, the marks wrap in theirs",
     chats: [{ title: FEN_TASK, activity: "idle" }],
     crew: CATALOGUE_CREW,
     board: RUN_LONG,
@@ -899,7 +859,7 @@ const STATES: ReadonlyArray<HeadState> = [
   },
   {
     id: "run-narrow",
-    title: "Beside the Crew tab: the faces fold, the amber press keeps only the face",
+    title: "Beside the Crew tab: the faces fold, the amber press keeps only its count",
     width: 811,
     chats: [{ title: FEN_TASK, activity: "idle" }],
     crew: CATALOGUE_CREW,
@@ -1032,8 +992,16 @@ const STATES: ReadonlyArray<HeadState> = [
     on: "load-tests",
   },
   {
+    id: "links-held",
+    title: "The links before the Mate's project is known — their room held, nothing in it",
+    chats: [{ title: FEN_TASK, activity: "idle" }],
+    crew: [],
+    on: 0,
+    links: "held",
+  },
+  {
     id: "links-project",
-    title: "A Mate in a project — Chat and Board beside its conversations",
+    title: "A Mate in a project, the menu not drawn yet — Versions at once, Sites' room held",
     chats: [{ title: FEN_TASK, activity: "idle" }],
     crew: [],
     on: 0,
@@ -1093,6 +1061,20 @@ function HeaderActions({ links }: { readonly links: HeadState["links"] }) {
         <Button aria-label="More header actions" size="icon-sm" variant="sidebar">
           <EllipsisIcon className="size-4" />
         </Button>
+        <HeaderLinksView
+          board={
+            links === "none" ? null : <BoardDoor count={undefined} groupId={null} place="header" />
+          }
+          onOpenProject={() => {}}
+          page={
+            links === "none"
+              ? { kind: "none" }
+              : links === "held"
+                ? { kind: "unknown" }
+                : { kind: "page", groupId: "acme-docs", projectName: "Acme Docs" }
+          }
+          sites={links === undefined ? <SitesButtonView /> : null}
+        />
         {links === "none" ? (
           <ZeropsProjectLink projectUrl="https://app.zerops.io/project/fen" />
         ) : null}
@@ -1109,10 +1091,6 @@ function Frame({
   /** Presses open the chat pressed: the Mate's own (`0`) or a crewmate's handle. */
   readonly onSwitch?: (on: number | string) => void;
 }) {
-  const viewControl =
-    state.links === "project" ? (
-      <MainViewControl chatOffered onChange={() => {}} view="chat" />
-    ) : null;
   // A reload: what this browser remembers first, the feed's a moment later.
   const [live, setLive] = useState(state.reload !== true && state.arrive !== true);
   useEffect(() => {
@@ -1254,7 +1232,9 @@ function Frame({
           opensChanges: true,
         });
   const press =
-    models === null ? null : crewStripPress({ card, models, watching, acts: !watching });
+    models === null
+      ? null
+      : crewStripPress({ card, models, watching, acts: !watching, mateName: FEN.name });
   const standing =
     press === null
       ? null
@@ -1262,7 +1242,7 @@ function Frame({
           press,
           card,
           onPress: () => {},
-          onPiece: () => {},
+          onMark: () => {},
           onOpenTab: opensTab ? () => {} : undefined,
         };
   const menu = (crewmate: LineCrewmate): ReactNode => {
@@ -1306,13 +1286,15 @@ function Frame({
           className="relative bg-toolbar text-toolbar-foreground"
           data-chat-header
         >
-          <div className="hidden shrink-0 items-center md:flex empty:hidden">{viewControl}</div>
           <div className="@container/header-actions flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             <ConversationStripView
               chats={lineChats(chats, current, activityByThread)}
               crew={crew}
               renderCrewmateMenu={menu}
               standing={standing}
+              trailing={
+                state.review === undefined ? undefined : <HeaderReviewSeat width={state.review} />
+              }
               mate={lineMate({
                 mate: FEN,
                 face: {
@@ -1365,11 +1347,6 @@ function Frame({
             <HeaderActions links={state.links} />
           </div>
         </WorkspacePageHeader>
-        {viewControl === null ? null : (
-          <div className="flex shrink-0 items-center border-b border-border px-4 py-1 md:hidden">
-            {viewControl}
-          </div>
-        )}
         <Conversation />
       </div>
     </section>

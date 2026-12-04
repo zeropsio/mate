@@ -15,6 +15,18 @@ export const GitHubIcon: Icon = (props) => (
   </svg>
 );
 
+export const GitIcon: Icon = (props) => (
+  <svg {...props} viewBox="0 0 256 256">
+    <image href="/git-mark.svg" width="256" height="256" />
+  </svg>
+);
+
+export const JujutsuIcon: Icon = (props) => (
+  <svg {...props} viewBox="0 0 1024 1024">
+    <image href="/jujutsu-mark.svg" width="1024" height="1024" />
+  </svg>
+);
+
 export const GitLabIcon = ({
   monochrome = false,
   ...props

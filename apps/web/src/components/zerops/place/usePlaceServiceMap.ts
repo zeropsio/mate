@@ -15,20 +15,16 @@ import { useAccountDataOptional, useDetailDemand, useProjection } from "~/zerops
 const NO_TOPOLOGY = Atom.make(EMPTY_PROJECT_TOPOLOGY_SNAPSHOT);
 
 /**
- * A place's services from the account's store. Its meters and last day are demanded while the
- * table is open.
+ * A place's services as the service map joins them — each one's type, its use now and its last
+ * day — from the account's store, demanded while the place's page shows them.
  */
-export function usePlaceServiceMap(
-  projectId: string | undefined,
-  showUsage: boolean,
-): {
+export function usePlaceServiceMap(projectId: string | undefined): {
   readonly rows: ReadonlyArray<ZeropsServiceRow> | undefined;
   readonly usageRead: boolean;
 } {
   const account = useAccountDataOptional();
   const orgId = account?.orgId ?? null;
-  const owner =
-    !showUsage || orgId === null || projectId === undefined ? null : usageOwnerOf(orgId, projectId);
+  const owner = orgId === null || projectId === undefined ? null : usageOwnerOf(orgId, projectId);
   useDetailDemand("usage", undefined, owner);
   useDetailDemand("usageHistory", undefined, owner);
   const snapshot = useProjection(

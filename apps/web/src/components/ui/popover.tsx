@@ -19,13 +19,15 @@ function PopoverTrigger({ className, children, ...props }: PopoverPrimitive.Trig
 
 // Popovers hold prose and forms, so a width is fixed rather than a minimum,
 // and every width is capped to the viewport. `xl` holds a list of rows that each end in an
-// action (the menu's Needs you), whose words need the room beside it.
+// action (the menu's Needs you), whose words need the room beside it; `2xl` four lanes in one
+// row, each name whole (a crew run's track).
 const popoverPopupWidthClassName = {
   auto: "",
   sm: "w-64",
   md: "w-80",
   lg: "w-96",
   xl: "w-112",
+  "2xl": "w-144",
 } as const;
 
 // The inset around the content. "compact" suits dense content (a list, a code excerpt, a
@@ -118,7 +120,7 @@ function PopoverPopup({
       >
         <PopoverPrimitive.Popup
           className={cn(
-            "popup-surface relative flex origin-(--transform-origin) rounded-card text-popover-foreground outline-none transition-[scale,opacity] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-card)-1px)] before:shadow-edge data-starting-style:scale-98 data-starting-style:opacity-0",
+            "dropdown-glass relative flex origin-(--transform-origin) rounded-card text-popover-foreground outline-none transition-[scale,opacity] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-card)-1px)] before:shadow-edge data-starting-style:scale-98 data-starting-style:opacity-0",
             // Leaves as it enters, so a closing popover stops covering the page and taking clicks.
             "data-ending-style:scale-98 data-ending-style:opacity-0",
             tooltip &&

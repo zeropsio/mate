@@ -112,7 +112,6 @@ import {
 } from "../ZeropsDeleteMateDialog.logic";
 import { ZeropsMoveToGroupDialog } from "../ZeropsMoveToGroupDialog";
 import { ZeropsProjectAccessDialog } from "../ZeropsProjectAccessDialog";
-import { MateIdentitySheet } from "../project/MateIdentitySheet";
 import { emptyApplications } from "../projects/emptyApps.logic";
 import { ZeropsRenameDialog } from "../ZeropsRenameDialog";
 import { validateBotName } from "../ZeropsEnvironmentCreationDialog.logic";
@@ -168,7 +167,6 @@ type MateDialog =
       readonly operationKind: string;
     }
   | { readonly kind: "rename"; readonly candidate: ZeropsCandidatePresentation }
-  | { readonly kind: "identity"; readonly candidate: ZeropsCandidatePresentation }
   | {
       readonly kind: "face";
       readonly candidate: ZeropsCandidatePresentation;
@@ -242,13 +240,6 @@ interface MateMenuActions {
   readonly entries: ReadonlyArray<ZeropsMenuEntry>;
 }
 
-const MATE_ACTION_BUSY = "Another action for this Mate is in progress.";
-const RENAME_HELD_BY_CONTAINER = "Finish or end the current start or stop first.";
-
-function disabledBecause(why: string | undefined) {
-  return why === undefined ? {} : { disabled: true, why };
-}
-
 /** One message for a project retained by a Mate deletion. */
 export function tellKept(
   project: DeletionProject,
@@ -284,10 +275,30 @@ export interface MateActions {
    * refused): `undefined` where HQ does not say this person may hand it over.
    */
   readonly handOver: (candidate: ZeropsCandidatePresentation) => (() => void) | undefined;
+  /**
+   * *Rename Mate* without its dialog, for a surface that renames in place:
+   * the same validation and the same write. `undefined` where this person
+   * may not rename the Mate.
+   */
+  readonly renameInPlace: (candidate: ZeropsCandidatePresentation) => MateRenameInPlace | undefined;
+  /**
+   * Opens the Mate's *Change face…* dialog, for a menu that places the verb itself: `undefined`
+   * where this person may not change it (where they may not rename it).
+   */
+  readonly changeFace: (candidate: ZeropsCandidatePresentation) => (() => void) | undefined;
   /** Which Mate has a write in flight, so its own row says so and takes no second press. */
   readonly busyKey: string | null;
   /** Why the last write failed; `null` when none did. */
   readonly trouble: string | null;
+}
+
+/** One Mate's name, edited where it stands. */
+export interface MateRenameInPlace {
+  readonly initialValue: string;
+  /** Why this name will not do, or `undefined` when it will. */
+  readonly validate: (value: string) => string | undefined;
+  /** Writes the name — trimmed, inner spaces collapsed, as the dialog writes it. */
+  readonly commit: (value: string) => void;
 }
 
 /** The two reads a caller already holds, handed over rather than taken again here. */
@@ -296,14 +307,9 @@ interface MateActionsInput {
   readonly serverVersions: ReadonlyMap<string, string>;
   /** `candidate.key →` its container machine's level, from `useZeropsContainers`. */
   readonly levels: ReadonlyMap<string, MateContainerLevel>;
-  readonly settings?: boolean | undefined;
 }
 
-export function useMateActions({
-  serverVersions,
-  levels,
-  settings,
-}: MateActionsInput): MateActions {
+export function useMateActions({ serverVersions, levels }: MateActionsInput): MateActions {
   const { activeOrganization, user } = useZeropsSession();
   const operations = useAccountOperations();
   const atomRegistry = useContext(RegistryContext);
@@ -344,7 +350,7 @@ export function useMateActions({
     NO_DELETE_ENVIRONMENTS,
   );
   const faceRequest = useAtomValue(
-    (dialog?.kind === "face" || dialog?.kind === "identity") && activeOrganization !== null
+    dialog?.kind === "face" && activeOrganization !== null
       ? faceRequests(
           JSON.stringify([
             currentAccountEpoch(),
@@ -617,24 +623,24 @@ export function useMateActions({
    * under its application (`renamedProjectName`).
    */
   const rename = useCallback(
-    (candidate: ZeropsCandidatePresentation, name: string, closeOnSuccess: boolean) => {
+    (candidate: ZeropsCandidatePresentation, name: string, fromDialog = false) => {
       if (activeOrganization === null || writing.current.has(candidate.key)) return;
       const full = renamedProjectName(candidate.project, name);
       if (full === undefined) {
-        if (closeOnSuccess) setDialog(null);
+        if (fromDialog) setDialog(null);
         return;
       }
       const replyToDialog = captureDialogReply();
-      setPress({ pending: true, error: null });
+      if (fromDialog) setPress({ pending: true, error: null });
       void write(
         candidate.key,
         () => pressProject(candidate.project.id, { kind: "start-mate-rename", name: full }),
         () => {
-          if (closeOnSuccess) replyToDialog(null);
-          else replyToDialog.ifCurrent(() => setPress(UNPRESSED));
+          if (fromDialog) replyToDialog(null);
         },
         (reason) => {
-          replyToDialog.ifCurrent(() => setPress({ pending: false, error: reason }));
+          if (fromDialog)
+            replyToDialog.ifCurrent(() => setPress({ pending: false, error: reason }));
         },
       );
     },
@@ -967,7 +973,7 @@ export function useMateActions({
    * dialog stays open until HQ answers: a refusal is said there, and nothing changes.
    */
   const saveFace = useCallback(
-    (candidate: ZeropsCandidatePresentation, face: ZeropsMateFace, closeOnSuccess = true) => {
+    (candidate: ZeropsCandidatePresentation, face: ZeropsMateFace) => {
       const isCurrent = captureAccountLifetime();
       const replyToDialog = captureDialogReply();
       Promise.resolve()
@@ -1008,7 +1014,7 @@ export function useMateActions({
         })
         .then(
           () => {
-            if (!isCurrent() || !closeOnSuccess) return;
+            if (!isCurrent()) return;
             // Still saying Saving… as it fades: the face it saved shows through it.
             replyToDialog({ kind: "face", candidate, closing: true });
           },
@@ -1040,7 +1046,6 @@ export function useMateActions({
       const candidate = candidates.find((entry) => entry.project.id === birth.projectId);
       const key = candidate?.key ?? `birth:${birth.projectId ?? birth.id}`;
       const orgId = activeOrganization?.id;
-      const busy = disabledBecause(busyKey === key ? MATE_ACTION_BUSY : undefined);
       return [
         // HQ's operation waiting for this person, its maker: their current token resumes it there.
         ...(orgId !== undefined &&
@@ -1049,7 +1054,7 @@ export function useMateActions({
               {
                 id: "continue-operation",
                 label: sharedBirthPresentation(birth).press,
-                ...busy,
+                disabled: busyKey === key,
                 onSelect: () => {
                   void write(key, async () => {
                     const { progress, evidence } = await operations.submit({
@@ -1073,7 +1078,7 @@ export function useMateActions({
                 id: "end-operation",
                 label: "End",
                 variant: "destructive" as const,
-                ...busy,
+                disabled: busyKey === key,
                 onSelect: () => {
                   if (birth.deletion !== undefined && candidate !== undefined) {
                     setDialog({
@@ -1102,7 +1107,7 @@ export function useMateActions({
                 id: "delete",
                 label: "Delete",
                 variant: "destructive" as const,
-                ...busy,
+                disabled: busyKey === key,
                 onSelect: () => {
                   setPress(UNPRESSED);
                   setDeletingBirth({
@@ -1123,7 +1128,7 @@ export function useMateActions({
                 id: "delete",
                 label: "Delete",
                 variant: "destructive" as const,
-                ...busy,
+                disabled: busyKey === key,
                 onSelect: () => {
                   setPress(UNPRESSED);
                   setDialog({ kind: "delete", candidate, birth: true });
@@ -1142,8 +1147,6 @@ export function useMateActions({
       tags: ZeropsMembership,
       extraQuick: ReadonlyArray<ZeropsMenuEntry> = [],
     ): MateMenuActions => {
-      const busyReason = busyKey === candidate.key ? MATE_ACTION_BUSY : undefined;
-      const busy = disabledBecause(busyReason);
       // HQ's deletion of it waiting for its maker's fresh token: Continue, to its maker alone;
       // nothing else, as a Mate on its way off Zerops offers nothing.
       const endOn = (
@@ -1163,7 +1166,7 @@ export function useMateActions({
                 id,
                 label: "End",
                 variant: "destructive" as const,
-                ...busy,
+                disabled: busyKey === candidate.key,
                 onSelect: () =>
                   setDialog({ kind: "end-operation", candidate, id: intent.id, operationKind }),
               },
@@ -1180,7 +1183,7 @@ export function useMateActions({
                   {
                     id: "continue-operation",
                     label: deletion.press,
-                    ...busy,
+                    disabled: busyKey === candidate.key,
                     onSelect: () => {
                       void write(candidate.key, async () => {
                         const { progress, evidence } = await operations.submit({
@@ -1242,11 +1245,11 @@ export function useMateActions({
           ],
         };
       }
+      const busy = busyKey === candidate.key;
       // HQ's move, restart or hand-over of it, running or waiting for a fresh token: no second one
       // meanwhile, and the Continue HQ offers the reader gives it theirs.
       const moving = projectMoveOf(candidate.project);
       const moveRuns = moving.kind === "going" || moving.kind === "waiting";
-      const moveBusyReason = moveRuns ? "Finish or end the current move first." : busyReason;
       const restarting = mateRestartOf(candidate.project);
       const restartRuns = restarting.kind === "going" || restarting.kind === "waiting";
       const change = mateProjectChangeOf(candidate.project.hq?.operation);
@@ -1254,18 +1257,13 @@ export function useMateActions({
       const canRetry = operates && change?.standing.kind === "failed";
       const handingOver = mateHandOverOf(candidate.project);
       const handOverRuns = handingOver.kind === "going" || handingOver.kind === "waiting";
-      const containerBusy = disabledBecause(
-        changeRuns || restartRuns
-          ? "Finish or end the current container operation first."
-          : busyReason,
-      );
       const orgId = activeOrganization?.id;
       const continueOn = (id: string, standing: typeof restarting) =>
         standing.kind === "waiting" && standing.yours && orgId !== undefined
           ? {
               id,
               label: standing.press,
-              ...busy,
+              disabled: busy,
               onSelect: () => {
                 void write(candidate.key, async () => {
                   const { progress, evidence } = await operations.submit({
@@ -1291,7 +1289,7 @@ export function useMateActions({
             id: "delete",
             label: deleteMateVerb(projectNameInApp(candidate.project)),
             variant: "destructive" as const,
-            ...busy,
+            disabled: busy,
             onSelect: () => {
               openDelete(candidate);
             },
@@ -1300,21 +1298,14 @@ export function useMateActions({
       // A Mate still coming up holds Delete alone.
       if (menu === "setup")
         return { setupOnly: true, entries: deleteAction === undefined ? [] : [deleteAction] };
-      const openFace = settings === true ? undefined : changeFace(candidate);
-      const renameHeld = changeRuns ? RENAME_HELD_BY_CONTAINER : busyReason;
-      const identityHeld =
-        verbs.face === "offered"
-          ? busyReason
-          : verbs.rename
-            ? renameHeld
-            : "Waiting for HQ to confirm access to change the face.";
+      const openFace = changeFace(candidate);
       const serverVersion = serverVersions.get(candidate.key);
       const quick: Array<ZeropsMenuEntry> = [];
       if (verbs.start || (canRetry && change?.kind === "mate_start")) {
         quick.push({
           id: "start",
           label: "Start",
-          ...containerBusy,
+          disabled: busy || changeRuns || restartRuns,
           onSelect: () => start(candidate),
         });
       }
@@ -1322,7 +1313,7 @@ export function useMateActions({
         quick.push({
           id: "restart",
           label: "Restart",
-          ...containerBusy,
+          disabled: busy || restartRuns || changeRuns,
           onSelect: () => {
             setPress(UNPRESSED);
             setDialog({ kind: "restart", candidate });
@@ -1333,7 +1324,7 @@ export function useMateActions({
         quick.push({
           id: "stop",
           label: "Stop",
-          ...containerBusy,
+          disabled: busy || restartRuns || changeRuns,
           onSelect: () => {
             setPress(UNPRESSED);
             setDialog({ kind: "stop", candidate });
@@ -1344,25 +1335,12 @@ export function useMateActions({
       const entries: ZeropsMenuEntry[] = [
         ...quick,
         ...(quick.length > 0 ? [{ id: "quick", separator: true } as const] : []),
-        ...(settings === true && (verbs.rename || verbs.face !== "no")
-          ? [
-              {
-                id: "identity",
-                label: "Name and face",
-                ...disabledBecause(identityHeld),
-                onSelect: () => {
-                  setPress(UNPRESSED);
-                  setDialog({ kind: "identity", candidate });
-                },
-              },
-            ]
-          : []),
-        ...(settings !== true && verbs.rename
+        ...(verbs.rename
           ? [
               {
                 id: "rename-agent",
                 label: "Rename Mate",
-                ...disabledBecause(renameHeld),
+                disabled: busy || changeRuns,
                 onSelect: () => {
                   setPress(UNPRESSED);
                   setDialog({ kind: "rename", candidate });
@@ -1371,26 +1349,16 @@ export function useMateActions({
             ]
           : []),
         ...(openFace !== undefined
-          ? [{ id: "face", label: CHANGE_FACE_VERB, ...busy, onSelect: openFace }]
-          : settings !== true && verbs.face === "held"
-            ? [
-                {
-                  id: "face",
-                  label: CHANGE_FACE_VERB,
-                  disabled: true,
-                  why: "Waiting for HQ to confirm access to change the face.",
-                  onSelect: () => {},
-                },
-              ]
+          ? [{ id: "face", label: CHANGE_FACE_VERB, disabled: busy, onSelect: openFace }]
+          : verbs.face === "held"
+            ? [{ id: "face", label: CHANGE_FACE_VERB, disabled: true, onSelect: () => {} }]
             : []),
         ...(verbs.assign
           ? [
               {
                 id: "assign",
                 label: HAND_OVER_VERB,
-                ...disabledBecause(
-                  handOverRuns ? "Finish or end the current handover first." : busyReason,
-                ),
+                disabled: busy || handOverRuns,
                 onSelect: () => {
                   setPress(UNPRESSED);
                   setDialog({ kind: "assign", candidate });
@@ -1404,7 +1372,7 @@ export function useMateActions({
               {
                 id: "access",
                 label: "Project access…",
-                ...busy,
+                disabled: busy,
                 onSelect: () => {
                   setDialog({ kind: "access", candidate });
                 },
@@ -1424,12 +1392,7 @@ export function useMateActions({
               {
                 id: "move",
                 label: tags.groupId === undefined ? "Move to a project" : "Change project or role",
-                ...disabledBecause(
-                  moveBusyReason ??
-                    (verbs.move === "held"
-                      ? "Waiting for HQ to confirm access to move this Mate."
-                      : undefined),
-                ),
+                disabled: busy || moveRuns || verbs.move === "held",
                 onSelect: () => askMove(candidate),
               },
             ]
@@ -1439,12 +1402,7 @@ export function useMateActions({
               {
                 id: "leave",
                 label: "Leave the project",
-                ...disabledBecause(
-                  moveBusyReason ??
-                    (verbs.leave === "held"
-                      ? "Waiting for HQ to confirm access to leave this project."
-                      : undefined),
-                ),
+                disabled: busy || moveRuns || verbs.leave === "held",
                 onSelect: () => {
                   setPress(UNPRESSED);
                   setDialog({ kind: "move", candidate, moveTo: {} });
@@ -1479,31 +1437,42 @@ export function useMateActions({
       births,
       busyKey,
       operations,
+      user?.id,
       write,
       changeFace,
       serverVersions,
       setDialog,
-      settings,
       start,
       stateOf,
       openDelete,
     ],
   );
 
+  const renameInPlace = useCallback(
+    (candidate: ZeropsCandidatePresentation): MateRenameInPlace | undefined => {
+      const change = mateProjectChangeOf(candidate.project.hq?.operation);
+      if (busyKey === candidate.key || !stateOf(candidate).verbs.rename || change?.open === true)
+        return undefined;
+      const current = projectNameInApp(candidate.project);
+      return {
+        initialValue: current,
+        validate: (value) =>
+          validateBotName(value, taken, {
+            current,
+            appName: readZeropsMembership(candidate.project).label,
+          }),
+        commit: (value) => {
+          rename(candidate, value.replace(/\s+/g, " ").trim());
+        },
+      };
+    },
+    [busyKey, stateOf, rename, taken],
+  );
+
   const close = useCallback(() => {
     choiceRead.current.attempt += 1;
     setDialog(null);
   }, [setDialog]);
-  const identity =
-    dialog?.kind === "identity"
-      ? (candidates.find(({ key }) => key === dialog.candidate.key) ?? dialog.candidate)
-      : undefined;
-  const identityVerbs = identity === undefined ? undefined : stateOf(identity).verbs;
-  const validateName = (candidate: ZeropsCandidatePresentation, value: string) =>
-    validateBotName(value, taken, {
-      current: projectNameInApp(candidate.project),
-      appName: readZeropsMembership(candidate.project).label,
-    });
   const deletion =
     dialog?.kind === "delete" ? mateDeletionOfProject(dialog.candidate.project) : undefined;
   // What the Mate's own dialog says stays of its project, and whether it is the project's last.
@@ -1631,41 +1600,14 @@ export function useMateActions({
           open
           submitLabel="Rename"
           title={`Rename ${projectNameInApp(dialog.candidate.project)}`}
-          validate={(value) => validateName(dialog.candidate, value)}
+          validate={(value) =>
+            validateBotName(value, taken, {
+              current: projectNameInApp(dialog.candidate.project),
+              appName: readZeropsMembership(dialog.candidate.project).label,
+            })
+          }
         />
       ) : null}
-      {identity === undefined || identityVerbs === undefined ? null : (
-        <MateIdentitySheet
-          key={identity.key}
-          name={projectNameInApp(identity.project)}
-          onClose={close}
-          pending={press.pending || facePress.pending}
-          {...(identityVerbs.rename
-            ? {
-                rename: {
-                  validate: (value) => validateName(identity, value),
-                  change: (value) => rename(identity, value, false),
-                  error: press.error,
-                  hold:
-                    mateProjectChangeOf(identity.project.hq?.operation)?.open === true
-                      ? RENAME_HELD_BY_CONTAINER
-                      : undefined,
-                },
-              }
-            : {})}
-          {...(identityVerbs.face === "no"
-            ? {}
-            : {
-                face: {
-                  value: mateFaceOf(tints, identity.project),
-                  error: facePress.error,
-                  ...(identityVerbs.face === "offered"
-                    ? { change: (face) => saveFace(identity, face, false) }
-                    : {}),
-                },
-              })}
-        />
-      )}
       {dialog?.kind === "face" ? (
         <ZeropsChangeFaceDialog
           error={facePress.error}
@@ -1857,6 +1799,8 @@ export function useMateActions({
     handOver,
     busyKey,
     trouble,
+    renameInPlace,
+    changeFace,
   };
 }
 

@@ -1,48 +1,20 @@
-import {
-  EnvironmentId,
-  HqEnvironmentId,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ZeropsUserId,
-  type ServerConfig,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import { HqEnvironmentId, ProjectId, ZeropsUserId } from "@t3tools/contracts";
 import type { Deployment } from "@t3tools/client-runtime/zerops/flow";
 import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
 import {
-  mateLineLiterals,
+  overviewStandingLiterals,
   sitesDraftLiterals,
 } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
-import {
-  draftModeLiterals,
-  newWorkStartLiteral,
-} from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
 import type { HqNavigationEnvironment, HqNavigationJob } from "@t3tools/shared/hqStream";
-import type { AgentSettingsTarget } from "~/components/settings/agentSettingsLocation";
-import type { ProjectSettingsSection } from "~/components/zerops/project/projectSettings.logic";
 
-import {
-  fixtureMateAgentAuth,
-  fixtureMateAgentSettings,
-  fixtureRelayEnvironment,
-  type EvidenceFixture,
-  type FlowEvidence,
-} from "./mount";
+import type { EvidenceFixture, FlowEvidence } from "./mount";
 import type states from "./project-page.states";
-import { NOW } from "./time.fixtures";
 
 export interface ProjectPageProps {
   readonly groupId: string;
-  readonly section?: ProjectSettingsSection;
-  readonly place?: string;
-  readonly mate?: string;
-  readonly agentSettings?: AgentSettingsTarget;
-  readonly standaloneAgentEnvironment?: EnvironmentId;
 }
 
 type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
-type UsageReport = NonNullable<FlowEvidence["account"]>["usageReport"];
 type Baseline = Extract<Commit, { kind: "baseline-commit" }>;
 type Row = Baseline["rows"][number];
 type App = Extract<Row, { family: "hqApp" }>["value"] & {
@@ -60,7 +32,7 @@ type Detail = Extract<Row, { family: "hqAppDetail" }>["value"];
 type DetailRecord =
   | Exclude<Detail, { kind: "recipe" }>
   | (Extract<Detail, { kind: "recipe" }> & {
-      readonly tier: "stage" | "production" | "mate";
+      readonly tier: "stage" | "production";
     });
 type Environment = NonNullable<App["environments"]>[number];
 
@@ -127,9 +99,7 @@ export function projectEvidence({
   routings = [],
   births = [],
   organization,
-  usageReport,
   commits = [],
-  arriving,
   viewerId = "studio-viewer",
   roleCode = "OWNER",
   canCreateProjects = roleCode === "OWNER",
@@ -142,9 +112,7 @@ export function projectEvidence({
   readonly routings?: ReadonlyArray<{ readonly id: string; readonly value: Routing }>;
   readonly births?: ReadonlyArray<Birth>;
   readonly organization?: Organization;
-  readonly usageReport?: UsageReport;
   readonly commits?: ReadonlyArray<Commit>;
-  readonly arriving?: ReadonlyArray<Commit> | undefined;
   readonly viewerId?: string;
   readonly roleCode?: string;
   readonly canCreateProjects?: boolean;
@@ -162,8 +130,6 @@ export function projectEvidence({
     },
     account: {
       orgId,
-      ...(arriving === undefined ? {} : { arriving }),
-      ...(usageReport === undefined ? {} : { usageReport }),
       commits: [
         baseline(`zerops:${orgId}:organization-user:${orgId}`, [
           {
@@ -281,38 +247,11 @@ function fixture(
   groupId: string,
   facts: Parameters<typeof projectEvidence>[0],
 ): EvidenceFixture<ProjectPageProps> {
-  return openSettings(
-    {
-      kind: "evidence",
-      props: { groupId },
-      evidence: projectEvidence(facts),
-    },
-    "places",
-  );
-}
-
-function openSettings(
-  fixture: EvidenceFixture<ProjectPageProps>,
-  section?: ProjectSettingsSection,
-  target: Pick<ProjectPageProps, "place" | "mate" | "agentSettings"> = {},
-): EvidenceFixture<ProjectPageProps> {
-  const { groupId } = fixture.props;
-  const { agentSettings, ...item } = target;
-  const search =
-    section === undefined
-      ? ""
-      : `?${new URLSearchParams({
-          setup: section,
-          ...item,
-          ...(agentSettings === undefined ? {} : { agents: agentSettings.agents }),
-          ...(agentSettings?.instanceId === undefined
-            ? {}
-            : { instanceId: agentSettings.instanceId }),
-        })}`;
   return {
-    ...fixture,
-    props: { groupId, ...(section === undefined ? {} : { section }), ...target },
-    route: { path: "/group/$groupId/flow", entry: `/group/${groupId}/flow${search}` },
+    kind: "evidence",
+    props: { groupId },
+    route: { path: "/group/$groupId/flow", entry: `/group/${groupId}/flow` },
+    evidence: projectEvidence(facts),
   };
 }
 
@@ -417,6 +356,7 @@ function page(
     mates = ["Wren"],
     automated = [],
     morePlaces = false,
+    stageName = `${name} Stage`,
     placements = [],
     births = [],
     facts = {},
@@ -426,10 +366,7 @@ function page(
     stageJobs = [],
     productionJobs = [],
     detail,
-    organization,
-    usageReport,
     roleCode,
-    arriving,
     commits = [],
   }: {
     readonly stage?: Shown<Deployment> | null;
@@ -437,6 +374,7 @@ function page(
     readonly mates?: ReadonlyArray<string>;
     readonly automated?: ReadonlyArray<string>;
     readonly morePlaces?: boolean;
+    readonly stageName?: string;
     readonly placements?: ReadonlyArray<Placement>;
     readonly births?: ReadonlyArray<Birth>;
     readonly facts?: Partial<App>;
@@ -446,11 +384,8 @@ function page(
     readonly stageJobs?: ReadonlyArray<HqNavigationJob>;
     readonly productionJobs?: ReadonlyArray<HqNavigationJob>;
     readonly detail?: ReadonlyArray<DetailRecord>;
-    readonly organization?: Organization;
-    readonly usageReport?: UsageReport;
     readonly roleCode?: string;
     readonly commits?: ReadonlyArray<Commit>;
-    readonly arriving?: ReadonlyArray<Commit>;
   } = {},
 ) {
   const stageId = `${id}-stage`;
@@ -466,7 +401,7 @@ function page(
   const projects = [
     ...mateRows.map((row) => zeropsProject(row.projectId, row.name ?? row.projectId, ["mate"])),
     ...placements.map((row) => zeropsProject(row.projectId, row.name ?? row.projectId)),
-    ...(stage === null ? [] : [zeropsProject(stageId, `${name} Stage`)]),
+    ...(stage === null ? [] : [zeropsProject(stageId, stageName)]),
     ...(production === null ? [] : [zeropsProject(productionId, `${name} Production`)]),
     ...(morePlaces ? [zeropsProject(extraId, `${name} Docs Stage`)] : []),
   ];
@@ -489,10 +424,7 @@ function page(
     projects,
     routings,
     services,
-    arriving,
     commits: [...(detail === undefined ? [] : [projectDetail(id, detail)]), ...commits],
-    ...(organization === undefined ? {} : { organization }),
-    ...(usageReport === undefined ? {} : { usageReport }),
     ...(roleCode === undefined ? {} : { roleCode }),
     stopServices: {
       ...(stage === null ? {} : { [stageId]: stopServices(stageId, stage) }),
@@ -502,204 +434,7 @@ function page(
   });
 }
 
-/**
- * These Mates' containers answer: each card reads its line as its menu row does, where a Mate
- * with no answering container says only that.
- */
-export function withConnectedMates<P extends object>(
-  fixture: EvidenceFixture<P>,
-  mates: ReadonlyArray<{
-    readonly id: string;
-    readonly name: string;
-    readonly appId: string;
-    readonly appName: string;
-  }>,
-): EvidenceFixture<P> {
-  const rows = mates.map(({ id, name, appId, appName }) => ({
-    environmentId: EnvironmentId.make(`env-${id}`),
-    project: {
-      ...zeropsProject(id, `${appName} - ${name}`, ["mate"]),
-      hq: { appId, appName, kind: "mate" as const, mate: { face: "" } },
-    },
-  }));
-  return {
-    ...fixture,
-    evidence: {
-      ...fixture.evidence,
-      atomSeeds: {
-        ...fixture.evidence.atomSeeds,
-        mates: new Map(
-          rows.map(({ environmentId, project }) => [
-            environmentId,
-            {
-              name: project.name,
-              projectId: project.id,
-              tint: "sky",
-              shape: "gem",
-              project: undefined,
-              projectUrl: `https://app.example.test/project/${project.id}`,
-              connected: true,
-            },
-          ]),
-        ),
-        candidates: {
-          state: "known",
-          asOf: { ordinal: 1, atMs: 0 },
-          coverage: "complete",
-          freshness: { kind: "live" },
-          value: rows.map(({ environmentId, project }) => ({
-            key: project.id,
-            project,
-            group: "connected",
-            environmentId,
-            presence: "known",
-            service: { id: "zcp", name: "zcp", status: "ACTIVE" },
-          })),
-        },
-      },
-    },
-  };
-}
-
-/** The Settings list while each Mate in the project has different work. */
-const mateLinesPage = (commits: ReadonlyArray<Commit> = []) => {
-  const mates = mateLineLiterals
-    .flatMap((item) => item.mates)
-    .map((mate) => ({ ...mate, id: `tea-${mate.name.toLowerCase()}` }));
-  let number = 0;
-  const changes = mates.flatMap((mate) =>
-    mate.changes.map((change) => {
-      number += 1;
-      return { ...change, number, mateProjectId: mate.id };
-    }),
-  );
-  return openSettings(
-    withConnectedMates(
-      page("tea", "Tea", { mates: mates.map(({ name }) => name), facts: { changes }, commits }),
-      mates.map((mate) => ({ ...mate, appId: "tea", appName: "Tea" })),
-    ),
-    "mates",
-  );
-};
-
 const teaPage = page("tea", "Tea");
-
-type VaultVariable = Extract<Row, { family: "projectVariables" }>["value"]["rows"][number];
-
-const variable = (key: string, value: string | null, sensitive = false): VaultVariable => ({
-  id: key,
-  key,
-  type: "USER",
-  editable: true,
-  sensitive,
-  value,
-  created: null,
-  lastUpdate: null,
-});
-
-function vaultAnswers(
-  projectId: string,
-  rows: ReadonlyArray<VaultVariable>,
-  serviceRows: ReadonlyArray<Row> = [],
-): ReadonlyArray<Baseline> {
-  return [
-    baseline(`zerops:${projectFixtureOrg}:project-variables:${projectId}`, [
-      {
-        family: "projectVariables",
-        id: projectId,
-        value: { rows, complete: true },
-        revision: zeropsVersion,
-      },
-    ]),
-    baseline(`zerops:${projectFixtureOrg}:variables:${projectId}`, serviceRows),
-  ];
-}
-
-const vaultReads = [
-  ...vaultAnswers(
-    "tea-production",
-    [variable("PUBLIC_LABEL", "Loose leaf"), variable("API_URL", "")],
-    [
-      {
-        family: "serviceVariable",
-        id: "production-secret",
-        value: { ...variable("PAYMENT_SECRET", null, true), serviceId: "tea-production-web" },
-        revision: zeropsVersion,
-      },
-    ],
-  ),
-  ...vaultAnswers("tea-stage", []),
-  ...vaultAnswers("tea-wren", [variable("LOCALE", "en")]),
-];
-
-function teaVaults(arrive: boolean): EvidenceFixture<ProjectPageProps> {
-  const routings = publicAddresses.slice(0, 2);
-  return openSettings(
-    page("tea", "Tea", {
-      services: [
-        {
-          ...webService("tea-production"),
-          serviceStackTypeInfo: { serviceStackTypeCategory: "USER" },
-        },
-        webService("tea-stage"),
-      ],
-      routings,
-      commits: arrive ? [portRoutingsRead] : [portRoutingsRead, ...vaultReads],
-      arriving: arrive ? vaultReads : [dnsWaiting(routings)],
-    }),
-    arrive ? "vault" : undefined,
-  );
-}
-
-const mergingRoster = baseline(`zerops:${projectFixtureOrg}:members:${projectFixtureOrg}`, [
-  {
-    family: "organizationMembers",
-    id: projectFixtureOrg,
-    revision: zeropsVersion,
-    value: [
-      { id: "studio-viewer", name: "Mira Osei", roleCode: "OWNER" },
-      { id: "ada", name: "Ada Keller", roleCode: "BASIC_USER" },
-      { id: "sam", name: "Sam Rivers", roleCode: "BASIC_USER" },
-    ].map(({ id, name, roleCode }) => ({
-      id: `member-${id}`,
-      userId: id,
-      status: "ACTIVE",
-      roleCode,
-      user: { id, fullName: name },
-    })),
-  },
-]);
-
-const heldMate = matePlacement("tea", "tea-dove", "Tea - Dove");
-const heldMatePage = fixture("tea", {
-  apps: [projectApp("tea", "Tea", { projectIds: [heldMate.projectId] })],
-  placements: [
-    {
-      ...heldMate,
-      operation: {
-        id: "move-dove",
-        kind: "project_move",
-        phase: "rename_requested",
-        acceptedAt: createdAt,
-        at: createdAt,
-        failure: { step: "rename_project", code: "token_expired", at: createdAt, origin: "hq" },
-        continueBy: "studio-viewer",
-        offers: ["continue", "end"],
-      },
-    },
-  ],
-  projects: [zeropsProject(heldMate.projectId, "Tea - Dove", ["mate"])],
-  services: [
-    {
-      id: "dove-zcp",
-      projectId: heldMate.projectId,
-      name: "zcp",
-      status: "STOPPED",
-      base: "zcp@1",
-    },
-  ],
-  commits: [projectDetail("tea", [{ kind: "recipe", tier: "mate", value: { state: "absent" } }])],
-});
 const roster = [
   "Wren",
   "Finch",
@@ -860,7 +595,7 @@ const mirroredRepo = {
   mirror: { syncedAt: createdAt, divergedSince: null },
 } as const satisfies Extract<Detail, { kind: "repos" }>["value"][number];
 const codePage = (repo: Extract<Detail, { kind: "repos" }>["value"][number]) =>
-  openSettings(page("tea", "Tea", { detail: [{ kind: "repos", value: [repo] }] }), "code");
+  page("tea", "Tea", { detail: [{ kind: "repos", value: [repo] }] });
 const publicAddresses = ["tea-stage", "tea-production", "tea-docs-stage"].map((projectId) => ({
   id: `${projectId}-route`,
   value: {
@@ -873,86 +608,6 @@ const publicAddresses = ["tea-stage", "tea-production", "tea-docs-stage"].map((p
     locations: [{ path: "/", port: 80, serviceStackId: `${projectId}-web` }],
   },
 }));
-const portRoutingsRead = baseline(`zerops:${projectFixtureOrg}:portRoutings`, []);
-
-function dnsWaiting(routings: typeof publicAddresses) {
-  return baseline(
-    `zerops:${projectFixtureOrg}:routings`,
-    routings.map(({ id, value }) => ({
-      family: "publicRouting",
-      id,
-      revision: { kind: "zerops", version: 2 },
-      value:
-        value.projectId === "tea-production"
-          ? {
-              ...value,
-              domains: value.domains.map((domain) => ({ ...domain, dnsCheckStatus: "FAILED" })),
-            }
-          : value,
-    })),
-  );
-}
-
-const teaPlaces = (waitingForDns = false) =>
-  page("tea", "Tea", {
-    morePlaces: true,
-    routings: publicAddresses,
-    services: publicAddresses.map(({ value }) => webService(value.projectId)),
-    commits: [portRoutingsRead],
-    ...(waitingForDns ? { arriving: [dnsWaiting(publicAddresses)] } : {}),
-    detail: [repos, stageMerge],
-  });
-
-const today = new Date(NOW).toLocaleDateString("en-CA", {
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-const projectCompute = baseline(`zerops:${projectFixtureOrg}:project-spend`, [
-  {
-    family: "projectSpend",
-    id: projectFixtureOrg,
-    value: {
-      firstDay: "2026-10-30",
-      lastDay: today,
-      byProject: { "tea-production": { [today]: 3.2 }, "tea-stage": { [today]: 0.9 } },
-      outsideProjects: {},
-      complete: true,
-    },
-    revision: zeropsVersion,
-  },
-]);
-const totals = {
-  tokens: "170",
-  uncachedInput: "150",
-  cachedInput: "0",
-  cacheCreation: "0",
-  output: "20",
-  reasoning: "0",
-  records: "1",
-  unknownComponents: "0",
-};
-const projectTokens: UsageReport = {
-  generation: { accounting: "1", access: "0".repeat(64), pricing: "design" },
-  exactSince: `${today}T00:00:00Z`,
-  basis: "recorded-provider-usage-current-owner-and-app",
-  state: "complete",
-  coverage: [],
-  coverageMore: false,
-  totals,
-  nativeCosts: {},
-  pricing: {
-    basis: "automatic-api-equivalent-estimate",
-    revision: "design",
-    costUsdNanos: "1500000000",
-    pricedModelEntries: "1",
-    unpricedModelEntries: "0",
-  },
-  groups: [{ key: today, period: today, totals, costUsdNanos: "1500000000" }],
-  groupsMore: false,
-  detail: [],
-  next: null,
-};
 
 const stageMerge = {
   kind: "changes",
@@ -968,143 +623,8 @@ const stageMerge = {
   ],
 } satisfies DetailRecord;
 
-const waitingForDns = teaPlaces(true);
-
-const wrenEnvironment = EnvironmentId.make("env-tea-wren");
-const claudeInstance = ProviderInstanceId.make("claudeAgent");
-export const wrenClaudeProvider: ServerProvider = {
-  instanceId: claudeInstance,
-  driver: ProviderDriverKind.make("claudeAgent"),
-  enabled: true,
-  installed: true,
-  version: "2.1.1",
-  auth: { status: "authenticated" },
-  status: "ready",
-  checkedAt: createdAt,
-  models: [],
-  slashCommands: [],
-  skills: [],
-};
-const wrenConfig: Omit<ServerConfig, "settings"> = {
-  environment: {
-    environmentId: wrenEnvironment,
-    label: "Wren",
-    platform: { os: "linux", arch: "x64" },
-    serverVersion: "0.16.0",
-    capabilities: { repositoryIdentity: false, agentSignOut: true, mateLogins: true },
-  },
-  auth: {
-    policy: "remote-reachable",
-    bootstrapMethods: ["ticket"],
-    sessionMethods: [],
-    sessionCookieName: "mate_session",
-  },
-  cwd: "/workspace",
-  keybindingsConfigPath: "/workspace/keybindings.json",
-  keybindings: [],
-  issues: [],
-  providers: [wrenClaudeProvider],
-  availableEditors: [],
-  observability: {
-    logsDirectoryPath: "/workspace/logs",
-    localTracingEnabled: false,
-    otlpTracesEnabled: false,
-    otlpMetricsEnabled: false,
-    otlpLogsEnabled: false,
-  },
-};
-const wrenAuth = fixtureMateAgentAuth(wrenEnvironment, {
-  available: true,
-  agents: [
-    {
-      agentId: "claude-code",
-      credPresent: true,
-      flagOAuth: true,
-      flagToken: false,
-      state: "authorized",
-      providerAuth: "unknown",
-      authorizedBy: { subject: ZeropsUserId.make("studio-viewer") },
-    },
-    ...(["codex", "antigravity", "grok", "cursor"] as const).map((agentId) => ({
-      agentId,
-      credPresent: false,
-      flagOAuth: false,
-      flagToken: false,
-      state: "not-authorized" as const,
-      providerAuth: "unknown" as const,
-    })),
-  ],
-});
-const wrenPage = mateLinesPage([wrenAuth, ...fixtureMateAgentSettings(wrenConfig)]);
-const wrenSettings: EvidenceFixture<ProjectPageProps> = {
-  ...wrenPage,
-  evidence: {
-    ...wrenPage.evidence,
-    atomSeeds: {
-      ...wrenPage.evidence.atomSeeds,
-      connectedEnvironments: [fixtureRelayEnvironment(wrenEnvironment, "Wren")],
-    },
-  },
-};
-
 export const projectPageFixtures = {
-  default: teaVaults(false),
-  "vault-arrival": teaVaults(true),
-  "places-dns": waitingForDns,
-  "place-detail": openSettings(waitingForDns, "places", { place: "tea-production" }),
-  "mate-detail": openSettings(wrenSettings, "mates", { mate: "tea-wren" }),
-  "mate-agent": openSettings(wrenSettings, "mates", {
-    mate: "tea-wren",
-    agentSettings: { agents: "providers", instanceId: claudeInstance },
-  }),
-  "mate-providers": openSettings(wrenSettings, "mates", {
-    mate: "tea-wren",
-    agentSettings: { agents: "providers" },
-  }),
-  "mate-usage-sources": openSettings(wrenSettings, "mates", {
-    mate: "tea-wren",
-    agentSettings: { agents: "usage" },
-  }),
-  "mate-agent-connecting": openSettings(mateLinesPage([wrenAuth]), "mates", {
-    mate: "tea-wren",
-    agentSettings: { agents: "providers", instanceId: claudeInstance },
-  }),
-  "environment-agents": {
-    ...wrenSettings,
-    props: { groupId: "tea", standaloneAgentEnvironment: wrenEnvironment },
-    route: {
-      path: "/environments/$environmentId/agents",
-      entry: `/environments/${wrenEnvironment}/agents`,
-    },
-  },
-  "mate-detail-held": openSettings(heldMatePage, "mates", { mate: heldMate.projectId }),
-  "mates-add-closed": openSettings(heldMatePage, "mates"),
-  automation: openSettings(teaPage, "automation"),
-  people: openSettings(teaPage, "people"),
-  merging: openSettings(
-    page("tea", "Tea", {
-      arriving: [mergingRoster],
-      facts: {
-        ...draftModeLiterals.off,
-        automaticSteps: { ...draftModeLiterals.off.automaticSteps, setBy: "studio-viewer" },
-        mergers: { people: ["ada", "sam"], setBy: "studio-viewer", setAt: createdAt },
-        newWorkStart: newWorkStartLiteral,
-      },
-    }),
-    "merging",
-  ),
-  project: openSettings(
-    page("tea", "Tea", {
-      organization: { build: "dev" },
-      commits: [projectCompute],
-      usageReport: projectTokens,
-    }),
-    "project",
-  ),
-  "project-reader": openSettings(
-    page("tea", "Tea", { organization: { build: "dev" }, roleCode: "READ_ONLY" }),
-    "project",
-  ),
+  default: teaPage,
   "page-acme": page("acme", "Acme", {
     stage: null,
     production: null,
@@ -1154,12 +674,13 @@ export const projectPageFixtures = {
   "line-notlive": page("tea", "Tea", { production: empty, facts: { releaseOffer } }),
   "line-nostage": page("tea", "Tea", { stage: null, detail: [stageRecipe] }),
   "line-once": page("brew", "Brew", { stage: null, placements: [heldStage] }),
-  "places-setup": page("tea", "Tea", {
-    stage: null,
-    production: null,
-    organization: { build: "dev" },
+  "once-full": page("tea", "Tea", {
+    morePlaces: true,
+    stageName: "Stage",
+    routings: publicAddresses,
+    services: publicAddresses.map(({ value }) => webService(value.projectId)),
+    detail: [repos, stageMerge],
   }),
-  "once-full": teaPlaces(),
   "once-bare": page("tea", "Tea"),
   "once-full-code": codePage(repos.value[0]),
   "code-synced": codePage(mirroredRepo),
@@ -1172,27 +693,29 @@ export const projectPageFixtures = {
     ...mirroredRepo,
     remote: { ...mirroredRepo.remote, invalidSince: createdAt },
   }),
-  "mates-two": openSettings(page("tea", "Tea", { mates: roster.slice(0, 2) }), "mates"),
-  "mate-lines": mateLinesPage(),
-  "mates-three": openSettings(page("tea", "Tea", { mates: roster.slice(0, 3) }), "mates"),
-  "mates-seven": openSettings(page("tea", "Tea", { mates: roster.slice(0, 7) }), "mates"),
-  "mates-twelve": openSettings(page("tea", "Tea", { mates: roster }), "mates"),
-  "mates-none": openSettings(page("tea", "Tea", { mates: [] }), "mates"),
-  "mates-coming": openSettings(
-    page("tea", "Tea", {
-      mates: [],
-      births: [birth("tea-coming", "Tea - Finch", "dev")],
-    }),
-    "mates",
-  ),
-  "mates-automated-one": openSettings(
-    page("tea", "Tea", { mates: [], automated: ["Finch"] }),
-    "automation",
-  ),
-  "mates-automated-three": openSettings(
-    page("tea", "Tea", { mates: [], automated: ["Finch", "Lark", "Junco"] }),
-    "automation",
-  ),
+  "mates-two": page("tea", "Tea", { mates: roster.slice(0, 2) }),
+  "mate-ready-and-rule-stopped": page("tea", "Tea", {
+    detail: [
+      {
+        kind: "changes",
+        value: overviewStandingLiterals.ruleStoppedWithReady.map((change) => ({
+          ...change,
+          appId: "tea",
+          mateProjectId: "tea-wren",
+        })),
+      },
+    ],
+  }),
+  "mates-three": page("tea", "Tea", { mates: roster.slice(0, 3) }),
+  "mates-seven": page("tea", "Tea", { mates: roster.slice(0, 7) }),
+  "mates-twelve": page("tea", "Tea", { mates: roster }),
+  "mates-none": page("tea", "Tea", { mates: [] }),
+  "mates-coming": page("tea", "Tea", {
+    mates: [],
+    births: [birth("tea-coming", "Tea - Finch", "dev")],
+  }),
+  "mates-automated-one": page("tea", "Tea", { mates: [], automated: ["Finch"] }),
+  "mates-automated-three": page("tea", "Tea", { mates: [], automated: ["Finch", "Lark", "Junco"] }),
   "outside-before": outsidePage(undefined),
   "outside-set": outsidePage(address),
   "outside-bare": outsidePage(null),
@@ -1209,10 +732,7 @@ export const projectPageFixtures = {
   "deploy-read-refused": page("tea", "Tea", { stage: refused }),
   "detail-refused": page("tea", "Tea", { commits: [readRefused] }),
   unread: fixture("tea", {}),
-  undrawn: fixture("tea", {
-    apps: [projectApp("tea", "Tea", { hiddenEnvironments: [{ id: "tea-stage", tier: "stage" }] })],
-    projects: [],
-  }),
+  undrawn: fixture("tea", { apps: [projectApp("tea", "Tea")], projects: [] }),
   "no-access": fixture("tea", {
     apps: [projectApp("tea", "Tea")],
     projects: [],

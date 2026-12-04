@@ -147,58 +147,10 @@ export const RETIRED_MECHANISMS: ReadonlyArray<RetiredMechanism> = [
     reason: "phaseWords names every WorkState",
   },
   {
-    token: "laneOf",
-    family: "work",
-    reason: "the Board uses workState for a work's lane",
-    paths: ["apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts"],
-  },
-  {
-    token: "laneState",
-    family: "work",
-    reason: "task headings read the shared work and task words",
-    paths: [
-      "apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts",
-      "apps/web/src/components/zerops/MateTaskCard.tsx",
-    ],
-  },
-  {
-    token: 'id: "waiting"',
-    family: "work",
-    reason: "asks appear in the Board's box and work keeps its state lane",
-    paths: ["apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts"],
-  },
-  {
-    token: "lanes.waiting",
-    family: "work",
-    reason: "asking tasks are a separate list above the state lanes",
-    paths: [
-      "apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts",
-      "apps/web/src/components/zerops/projectAutomation/ProjectAutomation.tsx",
-    ],
-  },
-  {
-    token: "predicted.waiting",
-    family: "work",
-    reason: "a loading asks box is independent of the Board's state lanes",
-    paths: ["apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts"],
-  },
-  {
     token: "thisWeek",
     family: "work",
     reason: "the Board counts the week's work after joining changes and tasks",
     paths: ["apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts"],
-  },
-  {
-    token: "inProgress",
-    family: "work",
-    reason: "change rows carry their WorkState and open Drafts can have an accepted version",
-    paths: ["apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts"],
-  },
-  {
-    token: "inReview",
-    family: "work",
-    reason: "change rows carry their WorkState from HQ's standing for the current revision",
-    paths: ["apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts"],
   },
   {
     token: "BoardMergedChange",

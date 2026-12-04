@@ -419,21 +419,13 @@ shows the change the moment it lands.
   lands with its key state in the same change. Open the state's address to see it. A press that records
   nothing, such as opening a confirmation or a menu, is looked at by opening that address and pressing it.
   What a press records is evidence. A place a person returns to belongs in the route's search.
-- **The Work sidebar shares one harness.** `work.states.ts` reserves the Look addresses for the kit
-  and board review. If the planned addresses change, regenerate `design-work.html` and its `kit-states`
-  with `node scripts/generate-work-harness.mjs`. Open `harness-empty` for the index and its built
-  count, which includes the index. The other addresses link to elements from default-exported maps
-  at `apps/web/src/design/work/<part>.states.tsx` as they are built.
-  Use the existing flow mount for the account and router your element reads. An arrival fixture
-  supplies the initial props and the props the view receives after its first paint.
-- **The Work bar renders its model.** `changeWorkBar` projects the same pinned offers and press
-  sentences as Review. Surfaces with their own offers pass them to `workBar`. The caller sends
-  the press or retries the original request, and keeps its receipt in the model until the owning
-  read has caught up.
+- **Review draws the pinned offer.** The review flow covers change and release in the surface that
+  sends the request. The caller keeps its receipt until the owning read catches up and retries an
+  uncertain request with its original identity.
 - **Fixtures are the only fake:** literal evidence as its source sends it, or the literal inputs of the
   component drawn. They live in `apps/web/src/design`, or in a package's own fixtures when its unit reads them
   too; never beside product code.
-- **Keep look instructions with the surface.** Update the changed surface's `LOOK.md` in the
+- **Keep look instructions with the surface.** Update the changed surface's look guide in the
   [design harness folder](../../../apps/web/src/design/).
 - **Check the look at its key state's address** in the light appearance before landing and repeat it
   in the dark appearance only when the change touches a colour, a token or a theme-sensitive style.

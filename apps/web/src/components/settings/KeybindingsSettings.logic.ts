@@ -11,6 +11,7 @@ import {
   parseKeybindingWhenExpression,
 } from "@t3tools/shared/keybindings";
 
+import { hostedKeybindingAvailable } from "../../keybindings";
 import { isMacPlatform } from "../../lib/utils";
 import { METRIC_OPTIONS, WINDOW_OPTIONS } from "../usage/usageShortcuts";
 
@@ -160,6 +161,10 @@ export function keybindingConflictLabels(
     }
   }
   return [...new Set(conflicts)].toSorted();
+}
+
+export function hostedKeybindings(keybindings: ResolvedKeybindingsConfig, platform: string) {
+  return keybindings.filter((binding) => hostedKeybindingAvailable(binding, platform));
 }
 
 export function buildKeybindingRows(

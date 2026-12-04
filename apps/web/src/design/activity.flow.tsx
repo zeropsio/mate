@@ -7,5 +7,5 @@ import { defineFlow } from "./mount";
 export default defineFlow(states, {
   view: ActivityPagesView,
   frame: "page",
-  states: { "shared-name": sharedNameActivity, "product-names": productNameActivity },
+  states: { "shared-name": sharedNameActivity, "product-names": productNameActivity.props },
 });

@@ -25,6 +25,7 @@ import {
 import { type TimelineMinimapItem } from "./timelineMinimapItems";
 import { type useTimelineMotion } from "./useTimelineMotion";
 import { type useTimelinePersonInput } from "./useTimelinePersonInput";
+import { setTaskBarCard, taskBarCard } from "../zerops/taskCardSight";
 
 /** Each scroll of the list, read: whose it was, whether it left the end, where the person reads, the minimap's marks. */
 export function useTimelineScrollReading({
@@ -38,6 +39,7 @@ export function useTimelineScrollReading({
   minimapItems,
   minimapStripMap,
   setMinimapCurrentIndex,
+  taskBar,
 }: {
   listRef: RefObject<LegendListRef | null>;
   motion: ReturnType<typeof useTimelineMotion>;
@@ -56,6 +58,11 @@ export function useTimelineScrollReading({
   minimapItems: TimelineMinimapItem[];
   minimapStripMap: Map<string, HTMLSpanElement>;
   setMinimapCurrentIndex: Dispatch<SetStateAction<number | null>>;
+  /** The conversation's task cards by row, and its bar's scope (`taskBarCard`); none off a Mate. */
+  taskBar: {
+    readonly scope: string;
+    readonly cards: ReadonlyArray<{ readonly index: number; readonly key: string }>;
+  } | null;
 }) {
   const { placeFolds, followingEndRef, listPlacedRef, followEnd } = motion;
   const { personSessionRef, notePersonSession, wheelLatchRef, onPersonInputRef } = person;
@@ -110,6 +117,26 @@ export function useTimelineScrollReading({
       notePersonSession({ type: "scrolled", at: performance.now(), byPerson: scroll.byPerson });
       const state = listRef.current?.getState?.();
       if (restoringReadingPosition || state?.data !== rows) return own;
+      // Where the task cards stand against the view: which one the bar over the column names.
+      if (taskBar !== null && state !== undefined) {
+        const viewTop = state.scroll ?? 0;
+        const places = taskBar.cards.flatMap(({ index, key }) => {
+          const top = resolveTimelineRowTop(state, index);
+          return top === null
+            ? []
+            : [
+                {
+                  key,
+                  top,
+                  bottom: top + Math.max(1, resolveTimelineRowHeight(state, index) ?? 1),
+                },
+              ];
+        });
+        setTaskBarCard(
+          taskBar.scope,
+          taskBarCard(places, { top: viewTop, bottom: viewTop + (state.scrollLength ?? 0) }),
+        );
+      }
       const isAtEnd = rememberPosition();
       if (isAtEnd !== undefined) {
         onIsAtEndChange(isAtEnd, scroll);
@@ -163,6 +190,7 @@ export function useTimelineScrollReading({
       rememberPosition,
       restoringReadingPosition,
       rows,
+      taskBar,
     ],
   );
   // A move the page made itself (`scrollOwn`: a glide, a fold) is never the

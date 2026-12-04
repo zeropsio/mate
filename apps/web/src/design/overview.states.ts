@@ -8,7 +8,6 @@ export default {
       label: "Project card with places and addresses",
       shows: "known",
     },
-    { id: "mate-lines", label: "What each Mate's line says", shows: "known" },
     { id: "works-cannot-create", label: "Works on projects, cannot create one", shows: "known" },
     { id: "O-kept", label: "Projects with no Mate", shows: "known" },
     { id: "O-outside", label: "Mate outside this HQ", shows: "known" },

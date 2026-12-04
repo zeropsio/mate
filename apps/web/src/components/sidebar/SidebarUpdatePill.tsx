@@ -358,12 +358,13 @@ function SidebarUpdateControl() {
           style={
             showUpdateDetails
               ? {
-                  background: "color-mix(in srgb, var(--update) 18%, var(--popover))",
+                  background:
+                    "color-mix(in srgb, var(--update) 18%, color-mix(in srgb, var(--popover) var(--glass-opacity), transparent))",
                   borderColor: "var(--update-foreground)",
                 }
               : undefined
           }
-          variant={showUpdateDetails ? "popup" : "default"}
+          variant={showUpdateDetails ? "glass" : "default"}
         >
           {showUpdateDetails && state ? (
             <SidebarUpdateReleaseNotesTooltip state={state} tooltip={tooltip} />

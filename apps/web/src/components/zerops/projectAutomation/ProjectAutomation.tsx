@@ -1,3 +1,18 @@
+import { useBoardWaits } from "~/zerops/useTaskSourceSettings";
+/**
+ * An application's Board on its page (`BoardAutomation`): its box and every lane, read from HQ and
+ * read again by the data layer as HQ's navigation says their tasks moved (`hqTaskBoardRefresh`),
+ * and at its foot the sources its tasks come from — GitHub issues by label, a Slack or Discord
+ * channel, webhooks, schedules — one row each, which opens its form, and *Add* to take tasks from
+ * one more. Its head names its pool (`PoolLine`): the automated Mates, which are free, and the
+ * organization's spend this month against its budget; the Mates themselves, and adding one, are
+ * the project page's, with its other Mates. Configured where the project is: Settings
+ * keeps only what is the organization's (its key, its GitHub apps, its Slack and Discord, its
+ * limits and budget).
+ *
+ * An Owner or Admin sets it up on the Board's page; anyone else puts tasks and reads the Board
+ * and the GitHub source.
+ */
 import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
@@ -20,13 +35,12 @@ import { useAppIntake, useAutomatedKey } from "~/zerops/useAutomationSettings";
 import {
   useAppTaskSource,
   useAppTaskStops,
-  useBoardWaits,
   useBoardTaskWrites,
   useGithubApp,
   useOrgTaskSource,
 } from "~/zerops/useTaskSourceSettings";
-import { useAppWork } from "~/zerops/useAppWork";
-import { mateTaskWorkState } from "~/zerops/mateTaskWorkState";
+import { useReleaseStanding, useStageStanding } from "~/zerops/useReleaseStanding";
+import { useMateTaskChangeStanding, useOpenTaskChanges } from "~/zerops/useTaskChangeStanding";
 import {
   useBoardOffers,
   useMateFaces,
@@ -37,7 +51,7 @@ import {
   useTakeOpenings,
   useTakeTask,
 } from "~/zerops/useBoardTasks";
-import { useHqPersonNames, useWaitsOnViewer } from "~/zerops/useZeropsMateOwners";
+import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { openCrewTab } from "~/zerops/crew/crewTab";
@@ -46,7 +60,6 @@ import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import { hqMateVersionsAtom, hqPlacementsAtom } from "~/state/zerops";
 import { useNowMs } from "~/zerops/useNowMs";
-import { receiveWork } from "~/zerops/workReceipts";
 import { useAtomValue } from "@effect/atom-react";
 
 import { Button } from "../../ui/button";
@@ -63,7 +76,6 @@ import { appReaching } from "../../settings/automationSettings.logic";
 import { MateFace } from "../primitives";
 import { lineChangeKey } from "../system/projectLine.logic";
 import { mateAutomation, type MateAutomationLine } from "../SidebarMateRow.logic";
-import { shownHqProjectPeopleAtom } from "@t3tools/client-runtime/data";
 import { BoardLanes } from "./BoardList";
 import { BoardSources } from "./BoardSources";
 import type { BoardChangesView, BoardView, Predicted, SourceControls } from "./boardView";
@@ -77,13 +89,13 @@ import {
 import { AppChannelView, AppIntakeView, AppSchedulesView, AppWebhooksView } from "./sourceForms";
 import {
   boardOf,
+  boardWaitingCount,
   heldOnItsChange,
   poolLine,
   predictedBoard,
   spendLine,
   taskRowPress,
   taskWordsPress,
-  type BoardPersonFilter,
 } from "./taskBoard.logic";
 
 /** Where the organization's connections are set: Settings › Automation. */
@@ -135,15 +147,25 @@ export function useAppBoard(groupId: string): {
   };
 }
 
-/** Task sources and their existing offers, shown under project Settings. */
-export function ProjectTaskSources({
+/**
+ * The Board's page's list: its box and every lane, and at its foot where the project takes tasks
+ * from — which an Owner or Admin sets up here, each source's form a dialog over the page; anyone
+ * else reads the GitHub source.
+ */
+export function BoardAutomation({
   groupId,
   name,
   repos,
+  board,
+  changes,
 }: {
   readonly groupId: string;
-  readonly name: string;
+  /** The project's name; undefined while the listing has not named it. */
+  readonly name: string | undefined;
+  /** Its repositories, where GitHub issues come from once one mirrors there; undefined unread. */
   readonly repos: ReadonlyArray<RepoListEntry> | undefined;
+  readonly board: BoardView;
+  readonly changes: BoardChangesView;
 }) {
   const { activeOrganization } = useZeropsSession();
   const admin = roleAtLeast(activeOrganization?.roleCode, "ADMIN");
@@ -160,11 +182,22 @@ export function ProjectTaskSources({
     });
     return (
       <ProjectAutomationView
+        board={board}
+        changes={changes}
         sources={{ rows, reading: intake.read.intake === undefined, withheld }}
       />
     );
   }
-  return <AdminAutomation groupId={groupId} intake={intake} name={name} repos={repos} />;
+  return (
+    <AdminAutomation
+      board={board}
+      changes={changes}
+      groupId={groupId}
+      intake={intake}
+      name={name ?? "This project"}
+      repos={repos}
+    />
+  );
 }
 
 /**
@@ -181,6 +214,18 @@ function useTakenCount(groupId: string): number {
 }
 
 /**
+ * How many of the application's tasks wait for the reader (`boardWaitingCount`), for
+ * the page's *Board*; `undefined` until HQ answered the Board's read, which the page's Board
+ * section holds open, so counting asks nothing more.
+ */
+export function useBoardWaitingCount(groupId: string): number | undefined {
+  const setting = useAppTaskSource("hqAppTasks", groupId).read.setting;
+  const { live } = usePool(groupId);
+  const held = setting.state === "known" ? setting.held : null;
+  return useMemo(() => (held === null ? undefined : boardWaitingCount(held, live)), [held, live]);
+}
+
+/**
  * How many automated Mates the project has, for what is offered to run on them; `null` while the
  * listing, read only in part, may still hold one.
  */
@@ -190,9 +235,8 @@ export function useAutomatedMateCount(groupId: string): number | null {
 }
 
 /** The project's automated Mates, as its page names them among its Mates: the listing's, no read. */
-export function useAutomatedMates(groupId: string) {
-  const { pool, complete } = usePool(groupId);
-  return { pool, complete };
+export function useAutomatedMates(groupId: string): ReadonlyArray<PoolMate> {
+  return usePool(groupId).pool;
 }
 
 const WITHHELD = { state: "withheld" } as const;
@@ -263,6 +307,7 @@ const landed = new Map<
     readonly live: number;
     readonly liveMore: boolean;
     readonly done: number;
+    readonly doneMore: boolean;
     /**
      * Its tasks that wait for others (Queued) and whose need broke (For you): HQ's
      * navigation counts neither, so the next read's placeholders take them from the last answer.
@@ -278,13 +323,14 @@ function predictedFor(groupId: string, predicted: Predicted): Predicted {
   if (last === undefined) return predicted;
   return {
     ...predicted,
-    notStarted: predicted.notStarted + last.held,
-    box: predicted.box + last.broken,
+    queued: predicted.queued + last.held,
+    waiting: predicted.waiting + last.broken,
     merged: last.merged,
     mergedMore: last.mergedMore,
     live: last.live,
     liveMore: last.liveMore,
-    ended: last.done,
+    done: last.done,
+    doneMore: last.doneMore,
   };
 }
 
@@ -303,6 +349,7 @@ function useTaskBoard(
   pool: ReadonlyArray<PoolMate>,
 ): BoardView {
   const tasks = useAppTaskSource("hqAppTasks", groupId);
+  const { asksYou: answers } = useBoardWaits(groupId);
   const { changes } = useHqAppDetail(groupId);
   const changeLabels = useMemo(
     () =>
@@ -314,7 +361,8 @@ function useTaskBoard(
       ),
     [changes],
   );
-  const workRows = useAppWork(groupId).rows;
+  const released = useReleaseStanding(groupId);
+  const onStage = useStageStanding(groupId);
   const limits = useOrgTaskSource("hqTaskLimits");
   // HQ holds a Mate on its open change only where it runs a version before its change per task.
   const versions = useAtomValue(hqMateVersionsAtom);
@@ -324,9 +372,6 @@ function useTaskBoard(
   const { activeOrganization } = useZeropsSession();
   const personName = useHqPersonNames(activeOrganization?.id);
   const faces = useMateFaces();
-  const waits = useBoardWaits(groupId);
-  const waitsOnViewer = useWaitsOnViewer();
-  const matePeople = useAtomValue(shownHqProjectPeopleAtom);
   const offers = useBoardOffers(groupId);
   const writes = useBoardTaskWrites(groupId);
   const take = useTakeTask(groupId);
@@ -335,12 +380,14 @@ function useTaskBoard(
   const openConversation = useOpenTaskConversation();
   const takenConversations = useAtomValue(takenConversationsAtom);
   const [asking, setAsking] = useState<string | null>(null);
-  // The task whose words stand open in its panel, edited, and whether a save went since.
+  // The task whose words stand open in its panel, edited or told, and whether a save went since.
   const [words, setWords] = useState<{
     readonly taskId: string;
+    readonly kind: "editing" | "telling";
     readonly sent: boolean;
   } | null>(null);
   const setting = tasks.read.setting;
+  const openChanges = useOpenTaskChanges(groupId);
   const held = setting.state === "known" ? setting.held : null;
   const working = useMatesWorking(held, faces);
   // Whether each Mate a taken task's crew works in opens for the reader, as HQ says it.
@@ -361,51 +408,63 @@ function useTaskBoard(
   );
   const crewOpens = useAtomValue(shownMateVisibilitiesAtom(crewMates));
   const openMate = useOpenMate();
+  // The Board's first paint waits until HQ said where each merged task's change stands, so no row
+  // moves lanes as that lands; a task that merges later stands merged until HQ answers for it.
+  const [paintedFor, setPaintedFor] = useState<string | null>(null);
+  const placed =
+    held !== null &&
+    (paintedFor === groupId ||
+      held.every((task) => task.state !== "merged" || released(task) !== undefined));
+  if (placed && paintedFor !== groupId) setPaintedFor(groupId);
   const board = useMemo(() => {
-    if (held === null) return null;
+    if (held === null || !placed) return null;
     const made = boardOf(held, nowMs, {
       appId: groupId,
-      waits,
-      ownsMate: waitsOnViewer,
-      mateOwner: (projectId) => matePeople[projectId]?.owner?.userId,
+      inLine: pool.length > 0,
       live,
+      openChanges,
+      answers,
       changeLabels,
-      workRows,
+      released,
+      onStage,
       held: (projectId) => heldOnItsChange(versions[projectId]),
       viewerId,
       personName,
       mateName: (projectId) => faces.get(projectId)?.name,
+      working,
       takenConversation: (taskId) => takenConversations.get(taskId),
       mateOpens: (projectId) => crewOpens[projectId] === "open",
-      working,
     });
     landed.set(groupId, {
       merged: Math.min(made.lanes.merged.length, made.shown.merged),
       mergedMore: made.lanes.merged.length > made.shown.merged,
       live: Math.min(made.lanes.live.length, made.shown.live),
       liveMore: made.lanes.live.length > made.shown.live,
-      done: made.lanes.ended.length,
-      held: made.lanes.notStarted.filter((row) => row.status === "held").length,
-      broken: made.waitingTasks.filter((row) => row.broken.length > 0).length,
+      done: Math.min(made.lanes.done.length, made.shown.done),
+      doneMore: made.lanes.done.length > made.shown.done,
+      held: made.lanes.queued.filter((row) => row.status === "held").length,
+      broken: made.lanes.waiting.filter((row) => row.broken.length > 0).length,
     });
     return made;
   }, [
     held,
+    placed,
     nowMs,
     groupId,
     live,
+    openChanges,
+    answers,
     changeLabels,
-    workRows,
+    released,
+    onStage,
     versions,
     viewerId,
     personName,
     faces,
+    working,
     takenConversations,
     crewOpens,
-    waits,
-    waitsOnViewer,
-    matePeople,
-    working,
+    pool.length,
   ]);
   const shownIds = useMemo(() => (held === null ? [] : held.map((task) => task.id)), [held]);
   // The reader's own Takes on this Board whose conversation none of their Mate's carries.
@@ -428,7 +487,6 @@ function useTaskBoard(
     [pool],
   );
   return {
-    asks: waits.items,
     read:
       board !== null
         ? { state: "known", board }
@@ -473,20 +531,9 @@ function useTaskBoard(
             onKeep: () => {
               setAsking(null);
             },
-            onStop: (taskId, removal) => {
+            onStop: (taskId) => {
               setAsking(null);
-              stops.stop(
-                taskId,
-                undefined,
-                removal === undefined
-                  ? undefined
-                  : () => {
-                      receiveWork(
-                        { groupId, ...removal.conversation },
-                        { kind: "removed", title: removal.title },
-                      );
-                    },
-              );
+              stops.stop(taskId);
             },
             onTake: (taskId, mateProjectId) => {
               void take.take(taskId, mateProjectId);
@@ -501,22 +548,26 @@ function useTaskBoard(
             onDone: (taskId) => {
               void writes?.done(taskId);
             },
+
             onDropNeed: (taskId, neededId) => {
               void writes?.dropNeed(taskId, neededId);
             },
             wordsOf: (taskId) =>
               taskWordsPress({ taskId, open: words, action: stops.stops[taskId] }),
-            onWords: (taskId) => {
-              setWords({ taskId, sent: false });
+            onWords: (taskId, kind) => {
+              setWords({ taskId, kind, sent: false });
             },
             onWordsClose: () => {
               setWords(null);
             },
             onSaveWords: (taskId, request) => {
-              setWords({ taskId, sent: true });
+              setWords({ taskId, kind: "editing", sent: true });
               void writes?.edit(taskId, request).then((task) => {
                 // Saved: its words stand in the Board's row already; the fields close.
-                if (task !== null) setWords((now) => (now?.taskId === taskId ? null : now));
+                if (task !== null)
+                  setWords((now) =>
+                    now?.taskId === taskId && now.kind === "editing" ? null : now,
+                  );
               });
             },
           },
@@ -528,7 +579,11 @@ function AdminAutomation({
   name,
   repos,
   intake,
+  board,
+  changes,
 }: {
+  readonly board: BoardView;
+  readonly changes: BoardChangesView;
   readonly groupId: string;
   readonly name: string;
   readonly repos: ReadonlyArray<RepoListEntry> | undefined;
@@ -581,6 +636,7 @@ function AdminAutomation({
   return (
     <>
       <ProjectAutomationView
+        changes={changes}
         admin={{
           sources: {
             onTakeFrom: setOpen,
@@ -596,6 +652,7 @@ function AdminAutomation({
             onOpenSettings: openSettings,
           },
         }}
+        board={board}
         sources={sources}
       />
       {open === null ? null : (
@@ -714,7 +771,7 @@ function PoolFace({
 }) {
   const activity = useAtomValue(mateActivityAtom(mate.projectId));
   const placement = useAtomValue(hqPlacementsAtom, (placements) => placements?.get(mate.projectId));
-  const linkedStanding = mateTaskWorkState(placement?.mate?.work);
+  const linkedStanding = useMateTaskChangeStanding(placement?.appId ?? null, placement?.mate?.task);
   const { task } = mate.automation;
   const automation =
     task === null ? mate.automation : { ...mate.automation, task: { ...task, linkedStanding } };
@@ -771,6 +828,7 @@ export function PoolLine({
   readonly workingOf?: ((projectId: string) => boolean) | undefined;
 }) {
   const held = board.read.state === "known" ? board.read.board.blocked : [];
+  // No automated Mate works the Board: its head is its title and New task alone.
   if (pool.length === 0) return null;
   return (
     <span className={POOL_LINE} data-zerops-surface="board-pool">
@@ -818,14 +876,12 @@ export interface AutomationControls {
 export function ProjectAutomationView({
   board,
   changes,
-  person,
   admin,
   sources,
 }: {
   /** The task board; absent, none is drawn. */
   readonly board?: BoardView | undefined;
   readonly changes?: BoardChangesView | undefined;
-  readonly person?: BoardPersonFilter | undefined;
   readonly admin?: AutomationControls | undefined;
   readonly sources?: {
     readonly rows: ReadonlyArray<SourceRow>;
@@ -836,15 +892,18 @@ export function ProjectAutomationView({
   const landed = board === undefined || board.read.state !== "reading";
   return (
     <section
-      aria-label={board === undefined ? undefined : "Board"}
-      // The lanes keep the box rows' inset whether the box stands or not: nothing moves as it comes.
-      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 empty:hidden"
+      aria-label="Board"
+      // With no box over them, the lanes stand on the page's own edge: inset to a box that is
+      // not there, they read as indented for nothing.
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8 sm:[&:not(:has([data-zerops-surface=board-box]))]:-mx-4.75"
       data-zerops-surface="project-automation"
     >
-      {board === undefined ? null : <BoardLanes board={board} changes={changes} person={person} />}
+      {board === undefined ? null : <BoardLanes board={board} changes={changes} />}
       {/* Where its tasks come from, set off from its lanes. */}
       {sources === undefined || sources.reading || !landed ? null : (
-        <BoardSources admin={admin?.sources} sources={sources} />
+        <div className="mt-6 grid min-w-0 grid-cols-[minmax(0,1fr)] empty:hidden">
+          <BoardSources admin={admin?.sources} sources={sources} />
+        </div>
       )}
     </section>
   );

@@ -4,7 +4,7 @@ import { browserTransportFetch } from "@t3tools/client-runtime/data";
  * The signed-in Zerops account, available to every route.
  *
  * It sits outside the router because Zerops identity is independent of T3's
- * environment auth gate: `/zerops` and `/settings/account` are reachable
+ * environment auth gate: `/zerops` and `/settings/zerops` are reachable
  * through more than one branch of that gate, and the session has to outlive
  * route transitions.
  *

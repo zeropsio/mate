@@ -17,8 +17,6 @@ import { useNearViewport } from "../../../hooks/useNearViewport";
 import { ImageIcon } from "lucide-react";
 import { useCallback, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 
-import { cn } from "~/lib/utils";
-
 import ChatMarkdown, {
   MarkdownFileContext,
   MarkdownPictureContext,
@@ -65,17 +63,14 @@ type ChangeCodeAt = GitRepoAt & { readonly sha: string };
 export function ReviewDescription({
   description,
   code,
-  compact = false,
   reading,
   hqAddress,
   pictures,
   onOpenRun,
   fold,
-  title = fold === undefined ? WHAT_IT_DOES : "Description",
 }: {
   /** Where a file it names opens; absent, such a file opens nothing. */
   readonly code?: ChangeCodeAt | undefined;
-  readonly compact?: boolean;
   /** The change's description as its Mate wrote it. */
   readonly description: string | undefined;
   /** The change's record, which may hold its description, is still read. */
@@ -87,14 +82,13 @@ export function ReviewDescription({
   /** Opens the run that made it, where one is known. */
   readonly onOpenRun: (() => void) | undefined;
   readonly fold?: ReviewFoldState | undefined;
-  readonly title?: string | undefined;
 }) {
   // Words once shown stay while the change is read again (a merge reads it anew): the description
   // never gives its place back to a skeleton.
   const [kept, setKept] = useState(description);
   if (description !== undefined && description !== kept) setKept(description);
   const shown = reviewDescription({
-    description: descriptionText(description ?? (reading ? kept : undefined), compact),
+    description: description ?? (reading ? kept : undefined),
     reading,
   });
   // A description that was read for and turned out not to exist folds shut: what stood under its
@@ -115,7 +109,7 @@ export function ReviewDescription({
           setLeaving(false);
         }}
       >
-        <ReviewSection fold={fold} title={title}>
+        <ReviewSection fold={fold} title={fold === undefined ? WHAT_IT_DOES : "Description"}>
           <ReviewSkeleton lines={2} />
         </ReviewSection>
       </div>
@@ -124,7 +118,7 @@ export function ReviewDescription({
   return (
     <ReviewSection
       fold={fold}
-      title={title}
+      title={fold === undefined ? WHAT_IT_DOES : "Description"}
       // Its own heading says it: the label does not say it twice.
       titleShown={
         fold !== undefined || shown.kind !== "body" || !descriptionHeads(shown.text, WHAT_IT_DOES)
@@ -132,13 +126,7 @@ export function ReviewDescription({
     >
       {/* The Mate's words as plain text under the section's name: no box around them. */}
       {shown.kind === "body" ? (
-        <DescriptionBody
-          code={code}
-          compact={compact}
-          hqAddress={hqAddress}
-          pictures={pictures}
-          text={shown.text}
-        />
+        <DescriptionBody code={code} hqAddress={hqAddress} pictures={pictures} text={shown.text} />
       ) : (
         <ReviewSkeleton lines={2} />
       )}
@@ -149,19 +137,6 @@ export function ReviewDescription({
         </Text>
       )}
     </ReviewSection>
-  );
-}
-
-/** Remove the generated signature at the end of a Work description. */
-function descriptionText(text: string | undefined, compact: boolean) {
-  if (!compact || text === undefined) return text;
-  return (
-    text
-      .replace(
-        /(?:^|\r?\n)[ \t]*(?:🤖[ \t]*)?Generated with (?:Claude Code|\[Claude Code\]\([^\r\n)]+\))[ \t\r\n]*$/u,
-        "",
-      )
-      .trimEnd() || undefined
   );
 }
 
@@ -182,13 +157,11 @@ function DescriptionFile({
 }
 
 function DescriptionBody({
-  compact,
   text,
   code,
   hqAddress,
   pictures,
 }: {
-  readonly compact: boolean;
   readonly text: string;
   readonly code: ChangeCodeAt | undefined;
   readonly hqAddress: string | undefined;
@@ -198,15 +171,9 @@ function DescriptionBody({
   const written = useMemo(() => absoluteDescription(text, hqAddress), [hqAddress, text]);
   const draw = useCallback(
     (picture: MarkdownPicture): ReactNode => (
-      <ReviewPicture
-        compact={compact}
-        hqAddress={hqAddress}
-        onOpen={setView}
-        picture={picture}
-        source={pictures}
-      />
+      <ReviewPicture hqAddress={hqAddress} onOpen={setView} picture={picture} source={pictures} />
     ),
-    [compact, hqAddress, pictures],
+    [hqAddress, pictures],
   );
   const openFile = useCallback(
     (file: MarkdownFileElsewhere): ReactNode =>
@@ -214,10 +181,7 @@ function DescriptionBody({
     [code],
   );
   return (
-    <div
-      className={compact ? "[&_:is(h1,h2,h3,h4,h5,h6)]:text-body!" : undefined}
-      data-review-description=""
-    >
+    <div data-review-description="">
       <MarkdownPictureContext value={draw}>
         <MarkdownFileContext value={code === undefined ? null : openFile}>
           {/* Its paths are the Mate's, written in its checkout of the change's repository. */}
@@ -242,13 +206,11 @@ function DescriptionBody({
 
 /** One of the description's pictures: read as the person where it is the HQ's, a link where not. */
 function ReviewPicture({
-  compact,
   picture,
   hqAddress,
   source,
   onOpen,
 }: {
-  readonly compact: boolean;
   readonly picture: MarkdownPicture;
   readonly hqAddress: string | undefined;
   readonly source: HqPictureSource | undefined;
@@ -266,7 +228,6 @@ function ReviewPicture({
   return (
     <HqPicture
       alt={picture.alt}
-      compact={compact}
       height={picture.height}
       onOpen={onOpen}
       source={source}
@@ -277,7 +238,6 @@ function ReviewPicture({
 }
 
 function HqPicture({
-  compact,
   url,
   alt,
   width,
@@ -285,7 +245,6 @@ function HqPicture({
   source,
   onOpen,
 }: {
-  readonly compact: boolean;
   readonly url: string;
   readonly alt: string;
   /** Its size as the description gives it, where it does. */
@@ -298,7 +257,7 @@ function HqPicture({
   const state = useProjectedHqPicture(source, url, near);
   // Only a picture seen arriving fades in: one already read stands as it was.
   const [arriving] = useState(state.kind === "reading");
-  const box = reviewPictureBox(width, height, compact ? 144 : undefined);
+  const box = reviewPictureBox(width, height);
   if (box === null && state.kind !== "read")
     return (
       <span ref={ref}>
@@ -331,12 +290,15 @@ function HqPicture({
               loading="lazy"
               decoding="async"
               alt={alt}
-              className={cn(
-                "block cursor-zoom-in",
-                box === null ? "h-auto w-auto max-w-full" : "size-full",
-                box === null && (compact ? "max-h-36" : "max-h-[560px]"),
-                arriving && "motion-safe:animate-zerops-appear",
-              )}
+              className={
+                box === null
+                  ? arriving
+                    ? "block h-auto max-h-[560px] w-auto max-w-full cursor-zoom-in motion-safe:animate-zerops-appear"
+                    : "block h-auto max-h-[560px] w-auto max-w-full cursor-zoom-in"
+                  : arriving
+                    ? "block size-full cursor-zoom-in motion-safe:animate-zerops-appear"
+                    : "block size-full cursor-zoom-in"
+              }
               data-review-picture=""
               draggable={false}
               height={box === null ? undefined : height}

@@ -25,15 +25,12 @@ import {
   ComposerBannerStack,
   type ComposerBannerStackItem,
 } from "~/components/chat/ComposerBannerStack";
-import { ProviderUpdatePrimaryNotification } from "~/components/ProviderUpdatePrimaryNotification";
 import { Button } from "~/components/ui/button";
 import { ToastProvider } from "~/components/ui/toast";
 import { TooltipProvider } from "~/components/ui/tooltip";
 import { MateMessageRow } from "~/components/zerops/MateMessageRow";
 import { makeNewVersionNotice } from "~/lib/newVersion";
-import { primaryServerProvidersAtom } from "~/state/server";
 import { hqPeopleAtom } from "~/state/zerops";
-import { wrenClaudeProvider } from "./project-page.fixtures";
 import "../index.css";
 
 const CPU: ComposerBannerStackItem = {
@@ -144,57 +141,12 @@ const newVersionRouter = createRouter({
   history: createMemoryHistory({ initialEntries: ["/"] }),
 });
 
-function ProviderUpdate() {
-  return (
-    <ToastProvider>
-      <ProviderUpdatePrimaryNotification />
-      <div
-        className="min-h-screen bg-background text-foreground"
-        data-kit-state="notice-stack/N-provider-update"
-      />
-    </ToastProvider>
-  );
-}
-
-const providerUpdateRouter = createRouter({
-  routeTree: createRootRoute({ component: ProviderUpdate }),
-  history: createMemoryHistory({ initialEntries: ["/"] }),
-});
-
 function shown(name: string | null) {
   switch (name) {
     case "N-mate":
       return conversationNotices();
     case "N-new-version":
       return <RouterProvider router={newVersionRouter} />;
-    case "N-provider-update": {
-      const registry = AtomRegistry.make({
-        initialValues: [
-          [
-            primaryServerProvidersAtom,
-            [
-              {
-                ...wrenClaudeProvider,
-                versionAdvisory: {
-                  status: "behind_latest",
-                  latestVersion: "2.1.2",
-                  updateCommand: null,
-                  canUpdate: false,
-                  checkedAt: wrenClaudeProvider.checkedAt,
-                  message: null,
-                },
-              },
-            ],
-          ],
-        ],
-      });
-      registry.mount(primaryServerProvidersAtom);
-      return (
-        <RegistryContext value={registry}>
-          <RouterProvider router={providerUpdateRouter} />
-        </RegistryContext>
-      );
-    }
     default:
       return undefined;
   }

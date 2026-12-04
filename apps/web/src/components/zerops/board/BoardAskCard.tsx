@@ -6,7 +6,7 @@
  * proposal), its five stops, where it stands in a few words, its crew's count. While it is a
  * proposal the first lines of its brief stand under it, with **Put on board** and Edit — which
  * opens its title and brief under it as New task writes them (`BoardTaskFields`) — at its end and
- * Not now under ··· beside them. On the Board, its end holds the reader's one press (Take, Review), and
+ * Not now beside its title. On the Board, its end holds the reader's one press (Take, Review), and
  * taken into this conversation's Mate, the press and ··· of the task's head here (`TaskAskHead`).
  * Under it only what asks something: a Mate's question with the answer field. Once on the Board
  * its title opens the task beside the conversation, and so does the card wherever nothing else is
@@ -18,7 +18,7 @@ import { messageWords } from "@t3tools/shared/messagePreview";
 import { type ReactNode, use, useState } from "react";
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
-import { AskFooter, ConversationCard, askMarks } from "../../ask/AskCard";
+import { AskCard, AskFooter, ConversationCard, askMarks } from "../../ask/AskCard";
 import type { AskState } from "../../ask/ask.logic";
 import { NOT_NOW } from "../../ask/ask.logic";
 import { useReportAskOnScreen } from "../../ask/askReveal";
@@ -26,8 +26,7 @@ import { Button } from "../../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import { Text } from "../../ui/text";
 import { BoardTaskFields } from "./BoardTaskFields";
-import type { AskAction } from "~/zerops/waiting.logic";
-import { BoardTaskQuestion } from "./BoardTaskRow";
+import { BoardTaskQuestion, type BoardAnswer } from "./BoardTaskRow";
 import { TaskLine, type TaskPutBy } from "./TaskLine";
 import type { TaskLife } from "./taskLife.logic";
 
@@ -37,12 +36,13 @@ export const PUT_ON_BOARD = "Put on board";
 /** What a Mate asks of the task's putter, with the field that answers it where it is theirs. */
 export interface BoardCardQuestion {
   readonly asker: string;
-  readonly question: string | null;
-  readonly act: AskAction;
+  readonly question: string;
+  readonly answer?: BoardAnswer | undefined;
 }
 
 export function BoardAskCardView({
   requestId,
+  appName,
   title,
   brief,
   state,
@@ -60,8 +60,11 @@ export function BoardAskCardView({
   onPut,
   onNotNow,
   onOpenTask,
+  dock = null,
 }: {
   readonly requestId: string;
+  /** The application whose Board it goes on; `null` while not known. */
+  readonly appName: string | null;
   readonly title: string;
   readonly brief: string;
   /** Where its asking stands: waiting, its put under way or refused, or told (put, put off, closed). */
@@ -83,7 +86,7 @@ export function BoardAskCardView({
   readonly question: BoardCardQuestion | null;
   /** On the Board, the reader's one press at its end (Take, Review, the head's); `null`: none. */
   readonly press: ReactNode | null;
-  /** Taken here, the head's ··· beside its press at the card's end; absent: its place's. */
+  /** Taken here, its quiet presses beside its title (the head's ···); absent: its place's. */
   readonly menu?: ReactNode | undefined;
   /** Where it stands on its application's Board, once there: ··· offers its place there. */
   readonly onBoard?: { readonly groupId: string; readonly taskId: string } | null | undefined;
@@ -93,16 +96,22 @@ export function BoardAskCardView({
   readonly onNotNow: () => void;
   /** Opens the task it put beside the conversation (`taskBeside`); absent for a proposal. */
   readonly onOpenTask?: (() => void) | undefined;
+  /** Above the composer while it waits: the asking Mate's face and the way to its card. */
+  readonly dock?: {
+    readonly face: ReactNode;
+    readonly onShowInConversation: () => void;
+  } | null;
 }) {
   const watching = use(ConversationWatchContext);
-  const editable = mayEdit && !watching;
+  // Its title and brief are edited on its card; above the composer, its presses alone.
+  const editable = mayEdit && !watching && dock === null;
   // Its fields open at Edit, and stand open where the put failed before HQ took it.
   const [editing, setEditing] = useState(false);
   const fields = editable && (editing || state.kind === "failed");
   const cardRef = useReportAskOnScreen(requestId);
   const shownTitle = title.trim() === "" ? "A task for the Board" : title;
   const asking = state.kind === "waiting" || state.kind === "working";
-  const presses = (
+  const presses = (density: "full" | "compact") => (
     <AskFooter
       also={
         editable && !fields ? (
@@ -111,13 +120,34 @@ export function BoardAskCardView({
           </Button>
         ) : undefined
       }
-      density="full"
+      density={density}
       main={{ label: PUT_ON_BOARD, onPress: onPut, disabled: !ready }}
+      // In the conversation Not now stands beside the title, under ···.
+      onNotNow={density === "compact" ? onNotNow : undefined}
       state={state}
     />
   );
+  if (dock !== null)
+    return (
+      <AskCard
+        askId={requestId}
+        density="compact"
+        face={dock.face}
+        footer={presses("compact")}
+        kind="board"
+        note={
+          appName === null
+            ? "Everyone in the project can read it."
+            : `Everyone in ${appName} can read it.`
+        }
+        onShowInConversation={dock.onShowInConversation}
+        state={state.kind}
+        title={shownTitle}
+        where={{ scope: "project", detail: appName }}
+      />
+    );
   const end = asking ? (
-    presses
+    presses("full")
   ) : state.kind === "failed" ? (
     <Button onClick={onPut} size="sm" variant="secondary">
       Try again
@@ -163,7 +193,7 @@ export function BoardAskCardView({
             )}
           </>
         }
-        more={
+        titleEnd={
           asking && !watching ? (
             <Menu>
               <MenuTrigger
@@ -192,7 +222,7 @@ export function BoardAskCardView({
                     render={
                       <Link
                         params={{ groupId: onBoard.groupId }}
-                        search={{ work: `t:${onBoard.taskId}` }}
+                        search={{ task: onBoard.taskId }}
                         to="/group/$groupId/board"
                       />
                     }
@@ -232,9 +262,8 @@ export function BoardAskCardView({
         ) : null}
         {question === null ? null : (
           <BoardTaskQuestion
-            act={question.act}
+            answer={question.answer}
             asker={question.asker}
-            asks="you"
             question={question.question}
           />
         )}

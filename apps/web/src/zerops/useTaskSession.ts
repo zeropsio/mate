@@ -2,17 +2,15 @@
  * A task's session (`taskSession`), read for the Mate living in the conversation's environment and
  * the task it is of (`sessionTaskId`: its brief's, else the one an older conversation's id names,
  * else the one its Mate is on): HQ's navigation for its Mate's
- * latest task, the conversation's own run for whether its Mate works on it now (`TaskAtWorkContext`),
- * its application's board (`hqAppTasks`,
+ * latest task, its conversation's active chapter, its application's board (`hqAppTasks`,
  * read again as navigation says its tasks moved) for the task's own record, or, for a task that
  * ended before the board's latest, that record asked of HQ by its id (`hqAppNamedTasks`) — and the person's
  * stop of it, offered by the Board's one Stop rule (`boardOffers`), the same write and the same
  * record the Board's Stop has (`appTaskWrites`).
  */
 import type { EnvironmentId, MateTaskSource } from "@t3tools/contracts";
-import { changeWorkKey } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
-import { createContext, use } from "react";
+import { createContext, use, useEffect, useRef } from "react";
 
 import { toastManager } from "~/lib/toasts";
 
@@ -20,7 +18,8 @@ import { hqPlacementsAtom } from "../state/zerops";
 import { sessionTaskId, taskSession, type TaskSession } from "./taskSession.logic";
 import { useBoardOffers } from "./useBoardTasks";
 import { useAppTaskStops, useBoardTaskWrites, useTaskRecord } from "./useTaskSourceSettings";
-import { useAppWork } from "./useAppWork";
+import { useReleaseStanding } from "./useReleaseStanding";
+import { useOpenTaskChanges } from "./useTaskChangeStanding";
 import { useKnownMate } from "./useZeropsMates";
 
 interface TaskSessionView {
@@ -35,11 +34,7 @@ interface TaskSessionView {
   readonly release: (() => void) | null;
 }
 
-/**
- * The task whose chapter the conversation's run works now (`chapterTaskKey` while the run is
- * active), given by the conversation around its task's surfaces: its Mate works on that task, and on
- * no other of the conversation, whatever HQ names as its Mate's newest task. `null`: none at work.
- */
+/** The task whose brief opened the conversation's active run. */
 export const TaskAtWorkContext = createContext<string | null>(null);
 
 /** HQ's placements, and the project of the Mate living in the environment. */
@@ -62,6 +57,11 @@ export function useTaskSession(
   conversationId: string,
   /** HQ's id of the task its brief carries; `null` where it carries none (an older server's). */
   brief: string | null,
+  /**
+   * This reader says HQ's refusal of the stop: the one surface that stands for the task whatever
+   * scrolled (its bar's host), so a refusal is said once however many surfaces read the session.
+   */
+  announce = false,
 ): TaskSessionView {
   const { projectId, placements } = useMatePlacement(environmentId);
   const working = use(TaskAtWorkContext) === (brief ?? task.title);
@@ -71,12 +71,9 @@ export function useTaskSession(
     projectId === undefined || placements === null ? undefined : placement?.mate?.task;
   const taskId = sessionTaskId({ brief, conversationId, current });
   const appId = placement?.appId ?? null;
-  const { record } = useTaskRecord(appId, taskId);
-  const rows = useAppWork(taskId === null ? null : appId).rows;
-  const change = record?.change;
-  const work = rows.get(
-    record?.work?.key ?? (change ? changeWorkKey(change.repo, change.number) : `t:${taskId}`),
-  );
+  const openChanges = useOpenTaskChanges(appId);
+  const { record, listed, boardKnown } = useTaskRecord(appId, taskId);
+  const released = useReleaseStanding(appId);
   // The one Stop rule (`stopTaskPermission`): an owner or admin, its putter, or its taker.
   const offers = useBoardOffers(appId);
   const stops = useAppTaskStops(appId, taskId === null ? [] : [taskId]);
@@ -86,11 +83,21 @@ export function useTaskSession(
     taskId,
     current,
     working,
-    failure: work?.failed[0],
-    record: record === undefined || work === undefined ? record : { ...record, work },
+    record,
+    openChanges,
+    // Its record off the Board's read: merged, nothing more said; before that read lands, unknown.
+    released: listed !== undefined ? released(listed) : boardKnown ? "merged" : undefined,
     canStop: taskId !== null && offers?.tasks?.[taskId]?.stop === true,
     stop,
   });
+  // HQ's refusal of this stop, said once as it lands: one that stood before this view is not news.
+  const said = useRef(stop);
+  useEffect(() => {
+    if (stop === said.current) return;
+    said.current = stop;
+    if (announce && (stop?.kind === "failed" || stop?.kind === "unresolved"))
+      toastManager.add({ type: "error", title: stop.words });
+  }, [announce, stop]);
   const offer = taskId === null ? undefined : offers?.tasks?.[taskId];
   const writes = useBoardTaskWrites(appId);
   // A taken task's chat offers Done and Release; its Stop stays on the Board.
@@ -98,10 +105,7 @@ export function useTaskSession(
   return {
     session,
     appId,
-    stop:
-      session.stoppable && taskId !== null && !taken
-        ? () => stops.stop(taskId, (words) => toastManager.add({ type: "error", title: words }))
-        : null,
+    stop: session.stoppable && taskId !== null && !taken ? () => stops.stop(taskId) : null,
     done:
       offer?.done === true && taskId !== null && writes !== null
         ? () => void writes.done(taskId)

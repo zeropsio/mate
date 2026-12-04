@@ -29,7 +29,7 @@ import { useHqAppDetailHold } from "../../zerops/useHqAppDetail";
 import { useFlowVerbs } from "../../zerops/flowVerbs";
 import { useProjectFlows } from "../../zerops/projectFlows";
 import { useOpenReview } from "../../zerops/review";
-import { useBoardWaits } from "~/zerops/useTaskSourceSettings";
+import { useViewerWaits } from "./useSidebarWaiting";
 import { useZeropsEnvironmentProject } from "../../zerops/useZeropsEnvironmentProject";
 import { useInventoryRead } from "../../zerops/inventoryContext";
 import { useZeropsSessionOptional } from "../../zerops/ZeropsSessionProvider";
@@ -126,8 +126,8 @@ export function ZeropsGitSurface({
   // The project's line for this Mate: its changes as beads, everybody else's as a count. Its
   // changes wait on the viewer where the one list says so.
   const mateProjectId = mateProject?.id;
-  const waits = useBoardWaits().items.some(
-    (item) => item.kind === "change" && item.mateProjectId === mateProjectId,
+  const waits = useViewerWaits().items.some(
+    (item) => item.kind === "change" && item.mate.projectId === mateProjectId,
   );
   const groupFlow = project?.groupFlow;
   const tint = mate?.tint;

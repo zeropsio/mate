@@ -155,6 +155,7 @@ it("MN368: The crew's press on the conversation's line counts the crew's current
     models: modelsOf(snapshot),
     watching: true,
     acts: true,
+    mateName: "Fen",
   });
   expect(press?.look === "quiet" ? press.meter : press).toEqual({ inCode: 1, total: 7 });
 });
@@ -192,6 +193,7 @@ it("MN369: The crew's press on the conversation's line turns amber exactly while
       models: modelsOf(snapshot),
       watching,
       acts: viewer.kind === "runs",
+      mateName: "Fen",
     });
     const asked = press?.look === "waits" ? press.asked : null;
     return [
@@ -238,6 +240,7 @@ it("MN370: The Crew tab's head counts the crew's current run as the run's card a
     models: modelsOf(snapshot),
     watching: true,
     acts: true,
+    mateName: "Fen",
   });
   const head = crewModeLine({
     run: snapshot.run,
@@ -257,33 +260,4 @@ it("MN370: The Crew tab's head counts the crew's current run as the run's card a
     head: crewInCodeWord(1, 7, "Fen"),
     header: { inCode: 1, total: 7 },
   });
-});
-
-// witness: apps/web/src/components/zerops/crew/CrewRows.logic.ts |       const owner = crewNeedOwner(row, crew.crewmates); →       const owner = row.handle;
-it("MN384: Something the crew sent a conversation of no crewmate's that never arrived stands on the lead's seat in the line's popover, whose press tries it again where it can go again and else sets it aside, both for that row; breaks: the header says Needs you for good over a row nobody can press", () => {
-  const delivery = (id: string, retry: boolean): CrewAttention => ({
-    ...row("delivery-failed", "lead", id, "Words of what did not arrive."),
-    id,
-    handle: null,
-    taskId: null,
-    ...(retry ? { retry: true as const } : {}),
-  });
-  const pressOf = (attention: CrewAttention) => {
-    const snapshot = crewSnapshotFixture({ run: null, attention: [attention] });
-    const press = crewStripPress({
-      card: runNow(snapshot),
-      models: modelsOf(snapshot),
-      watching: false,
-      acts: true,
-    });
-    const asked = press?.look === "waits" ? press.asked : null;
-    return [
-      asked?.lines.map((line) => line.handle),
-      asked?.press?.kind === "command" ? asked.press.command : null,
-    ];
-  };
-  expect([pressOf(delivery("release", true)), pressOf(delivery("hold", false))]).toEqual([
-    [["lead"], { _tag: "operationContinue", handle: "lead", operationId: "release" }],
-    [["lead"], { _tag: "operationDiscard", handle: "lead", operationId: "hold" }],
-  ]);
 });

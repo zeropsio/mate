@@ -110,7 +110,13 @@ import {
 } from "react";
 
 import { useEnvironmentLinks } from "~/routes/-environmentTargets";
-import { readThreadShells, useProjects, useThreadDetail, useThreadStatus } from "~/state/entities";
+import {
+  readThreadShells,
+  useProjects,
+  useThreadDetail,
+  useThreadShells,
+  useThreadStatus,
+} from "~/state/entities";
 import { useConnectMate, useMateScreenLease } from "~/zerops/accountEnvironments";
 import {
   LISTING_CATCH_UP_MS,
@@ -163,7 +169,7 @@ import {
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import {
   useComingClock,
-  useMatePrimaryThread,
+  useHqMainChats,
   useToldActivity,
   useLastKnownMateWords,
 } from "~/zerops/useMenuMateReadings";
@@ -219,7 +225,6 @@ import { mateDeletionLine } from "./SidebarMateRow.logic";
 import { MateDeletionWaitingWords } from "./SidebarMateDeletingLine";
 import { Loading } from "~/components/ui/loading";
 import { Failure, FailureDetails, FailureWords } from "~/components/ui/failure";
-import type { WorkSearch } from "~/zerops/mainViewSwitch";
 
 /** The coming page does not read a server version for its actions. */
 const NO_VERSIONS: ReadonlyMap<string, string> = new Map();
@@ -235,13 +240,11 @@ const EMPTY_SHELL_STATUS =
 export function ZeropsMateComingPage({
   projectId,
   task,
-  work,
   holdScreenLease = false,
 }: {
   readonly projectId: string;
   /** The task whose card the conversation it hands over to opens at (`?task=`). */
   readonly task?: string | undefined;
-  readonly work?: WorkSearch | undefined;
   /** The Chief page discovers its project here. A Mate address holds its lease in the account host. */
   readonly holdScreenLease?: boolean;
 }) {
@@ -260,7 +263,6 @@ export function ZeropsMateComingPage({
       birth={birth}
       birthReady={births.readyProjectIds.includes(projectId)}
       task={task}
-      work={work}
     />
   );
 }
@@ -453,12 +455,10 @@ function ExistingMateComingPage({
   birth,
   birthReady,
   task,
-  work,
 }: {
   readonly projectId: string;
   /** The task whose card the conversation it hands over to opens at (`?task=`). */
   readonly task: string | undefined;
-  readonly work: WorkSearch | undefined;
   readonly birth: MateBirthRead;
   readonly birthReady: boolean;
 }) {
@@ -675,7 +675,24 @@ function ExistingMateComingPage({
   // elsewhere is the main chat HQ names for this project — only ever in the environment its own
   // link opens, so its address never lands on another Mate's conversation.
   const environmentId = mateConversationEnvironment(link, candidate);
-  const threadRef = useMatePrimaryThread(environmentId, projectId);
+  const threads = useThreadShells();
+  const hqMain = useHqMainChats()(projectId);
+  const primaryId = useMemo(
+    () =>
+      environmentId === null
+        ? undefined
+        : (resolvePrimaryConversation(
+            threads.filter((thread) => thread.environmentId === environmentId),
+          ).primary?.id ?? (hqMain?.environmentId === environmentId ? hqMain.threadId : undefined)),
+    [environmentId, hqMain, threads],
+  );
+  const threadRef = useMemo(
+    () =>
+      environmentId === null || primaryId === undefined
+        ? null
+        : scopeThreadRef(environmentId, primaryId),
+    [environmentId, primaryId],
+  );
   const status = useThreadStatus(threadRef);
   const projectPerson = useAtomValue(shownHqProjectPeopleAtom)[projectId];
   const offer = arrivalOffer(
@@ -1277,13 +1294,8 @@ function ExistingMateComingPage({
     const sourcePath = router.state.location.pathname;
     const destination =
       conversation.kind === "existing"
-        ? comingHandOverDestination(conversation.thread, task, work)
-        : {
-            to: "/draft/$draftId" as const,
-            params: { draftId: conversation.id },
-            replace: true,
-            ...(work === undefined ? {} : { search: work }),
-          };
+        ? comingHandOverDestination(conversation.thread, task)
+        : { to: "/draft/$draftId" as const, params: { draftId: conversation.id }, replace: true };
     await Promise.all([router.preloadRoute(destination), chatViewReady()]);
     if (!current() || router.state.location.pathname !== sourcePath) return;
     const handOverId =
