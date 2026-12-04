@@ -36,12 +36,14 @@ import { hqPlacementsAtom } from "../state/zerops";
 import { awaitMateConversation } from "./mateOpening";
 import { matePageDoor, type MatePageDoor } from "./matePageOpening";
 import { newMateView } from "./newMate";
+import type { WorkSearch } from "./mainViewSwitch";
 import { useZeropsDetailCandidates } from "./useZeropsCandidates";
 
 /** Opens a Mate — its row, or its project where the caller holds no row — as every door does. */
 export type OpenMate = (
   mate: ZeropsCandidate | { readonly projectId: string },
   then?: (conversation: ScopedThreadRef) => void,
+  search?: WorkSearch,
 ) => MatePageDoor["kind"];
 
 export function useOpenMate(): OpenMate {
@@ -49,7 +51,7 @@ export function useOpenMate(): OpenMate {
   const { listing } = useZeropsDetailCandidates();
   const placements = useAtomValue(hqPlacementsAtom);
   return useCallback<OpenMate>(
-    (mate, then) => {
+    (mate, then, search) => {
       const projectId = "key" in mate ? mate.project.id : mate.projectId;
       const candidate =
         "key" in mate
@@ -73,8 +75,11 @@ export function useOpenMate(): OpenMate {
           // It waits there for its conversation, and tells `then` once it hands over.
           awaitMateConversation(projectId, then);
           const view = newMateView(projectId);
-          if (router.buildLocation(view).pathname !== router.state.location.pathname)
-            void router.navigate(view);
+          if (
+            router.buildLocation(view).pathname !== router.state.location.pathname ||
+            search !== undefined
+          )
+            void router.navigate({ ...view, ...(search === undefined ? {} : { search }) });
           break;
         }
       }

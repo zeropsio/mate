@@ -53,14 +53,14 @@ import type {
 } from "~/components/zerops/projectAutomation/boardView";
 import type { ReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
 import { BoardPageView, BoardPlaceLine } from "~/components/zerops/projectAutomation/BoardPage";
-import { TaskBesideView } from "~/components/zerops/projectAutomation/TaskBeside";
-import { boardRows, TaskPanel } from "~/components/zerops/projectAutomation/TaskPanel";
+import { boardRows } from "~/components/zerops/projectAutomation/boardView";
+import { MainViewControl } from "~/components/zerops/MainViewControl";
+import { WorkTaskDetail } from "~/components/zerops/work/WorkTaskDetail";
 import { BoardAskCardView } from "~/components/zerops/board/BoardAskCard";
 import { TaskLeadMark } from "~/components/zerops/board/TaskLine";
 import { taskLife } from "~/components/zerops/board/taskLife.logic";
 import { boardAskState } from "~/components/zerops/board/boardAsk.logic";
 import { Crumbs } from "~/components/zerops/system";
-import { Page } from "~/components/ui/page";
 import {
   boardOf,
   type BoardContext,
@@ -2331,72 +2331,59 @@ function BoardPageAt({
   return (
     <div className="grid min-h-dvh grid-cols-[435px_minmax(0,1fr)] bg-background text-foreground max-md:grid-cols-[minmax(0,1fr)]">
       <div aria-hidden="true" className="bg-sidebar max-md:hidden" />
-      <Page width="full">
-        <BoardPageView
-          renderDetail={
-            task === undefined
-              ? undefined
-              : (close, headingRef) => (
-                  <TaskPanel
-                    board={board}
-                    headingRef={headingRef}
-                    key={task.id}
-                    onClose={close}
-                    row={task}
-                    rows={rows}
-                  />
-                )
-          }
-          name="Plant shop"
-          picked={selected ?? undefined}
-          reading={board.read.state === "reading"}
-          pool={
-            <PoolLine
-              board={board}
-              onOpenMate={nothing}
-              pool={BUSY_POOL}
-              workingOf={working(SOL)}
+      <BoardPageView
+        renderDetail={
+          task === undefined
+            ? undefined
+            : (close) => (
+                <WorkTaskDetail board={board} key={task.id} onBack={close} row={task} rows={rows} />
+              )
+        }
+        name="Plant shop"
+        viewControl={<MainViewControl chatOffered onChange={nothing} view="board" />}
+        picked={selected ?? undefined}
+        reading={board.read.state === "reading"}
+        pool={
+          <PoolLine board={board} onOpenMate={nothing} pool={BUSY_POOL} workingOf={working(SOL)} />
+        }
+        list={
+          <ProjectAutomationView
+            admin={admin}
+            board={board}
+            changes={changes}
+            person={person}
+            sources={sources}
+          />
+        }
+        onClose={() => {
+          setSelected(null);
+        }}
+        onPersonChange={setPerson}
+        person={person}
+        settings={{
+          count: settingsCount,
+          link: <Link params={{ groupId: "tea" }} to="/group/$groupId/flow" />,
+        }}
+        trail={
+          <Crumbs trail={[{ label: "Overview", onClick: nothing }, { label: "Plant shop" }]} />
+        }
+        places={
+          <>
+            <BoardPlaceLine
+              groupId="tea"
+              kind="production"
+              place="production"
+              text={productionTrouble ?? "runs v0.4.1"}
             />
-          }
-          list={
-            <ProjectAutomationView
-              admin={admin}
-              board={board}
-              changes={changes}
-              person={person}
-              sources={sources}
+            <BoardPlaceLine
+              groupId="tea"
+              kind="stage"
+              place="stage"
+              text="runs main, 2 ahead of production"
             />
-          }
-          onClose={() => {
-            setSelected(null);
-          }}
-          onPersonChange={setPerson}
-          person={person}
-          settings={{
-            count: settingsCount,
-            link: <Link params={{ groupId: "tea" }} to="/group/$groupId/flow" />,
-          }}
-          trail={
-            <Crumbs trail={[{ label: "Overview", onClick: nothing }, { label: "Plant shop" }]} />
-          }
-          places={
-            <>
-              <BoardPlaceLine
-                groupId="tea"
-                kind="production"
-                place="production"
-                text={productionTrouble ?? "runs v0.4.1"}
-              />
-              <BoardPlaceLine
-                groupId="tea"
-                kind="stage"
-                place="stage"
-                text="runs main, 2 ahead of production"
-              />
-            </>
-          }
-        />
-      </Page>
+          </>
+        }
+      />
     </div>
   );
 }
@@ -2475,10 +2462,11 @@ function BesideAt({ task, open }: { readonly task: string; readonly open: string
             </Button>
           </div>
           <div className="min-h-0 flex-1">
-            <TaskBesideView
+            <WorkTaskDetail
               board={{ ...view, selected: shown, onPick: setShown }}
-              onOpenWork={nothing}
-              taskId={shown}
+              onBack={() => setShown(null)}
+              row={boardRows(view).get(shown)}
+              rows={boardRows(view)}
             />
           </div>
         </div>

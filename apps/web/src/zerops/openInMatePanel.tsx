@@ -3,6 +3,8 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useParams, useRouter } from "@tanstack/react-router";
 import { createContext, useCallback, type ReactNode } from "react";
 
+import type { AppRouter } from "../router";
+import { openChatWork } from "./chatWorkLocation";
 import { useRightPanelStore, type WorkReference } from "../rightPanelStore";
 import { resolveThreadRouteRef } from "../threadRoutes";
 import { previewWindowLocation } from "./previewWindowLocation";
@@ -66,17 +68,23 @@ export function OpenInMatePanelProvider({ children }: { readonly children: React
 }
 
 /** Opens a named draft's Work detail beside the conversation. */
-export function showDraft(conversation: ScopedThreadRef, groupId: string, work: WorkReference) {
-  useRightPanelStore.getState().openWork(conversation, { groupId, work });
+export function showDraft(
+  router: AppRouter,
+  conversation: ScopedThreadRef,
+  groupId: string,
+  work: WorkReference,
+) {
+  openChatWork(router, conversation, { groupId, work });
 }
 
 /** A draft opens in Work in its Mate's conversation, or at its public address from elsewhere. */
 export function useOpenDraft(groupId: string, mateProjectId: string) {
+  const router = useRouter();
   const { conversation, projectId } = useCurrentConversation();
   const openAddress = useOpenAddress();
   return (work: WorkReference, site: { readonly service: string; readonly url: string }) => {
     if (conversation != null && projectId === mateProjectId) {
-      showDraft(conversation, groupId, work);
+      showDraft(router, conversation, groupId, work);
     } else {
       openAddress(groupId, site.service, site.url, null);
     }

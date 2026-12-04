@@ -314,6 +314,7 @@ export const DROPPED_RIGHT_PANEL_KINDS = [
   "plan",
   "pull-request",
   "preview",
+  "task",
   "draft",
   "change",
 ] as const;

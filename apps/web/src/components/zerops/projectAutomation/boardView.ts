@@ -11,13 +11,14 @@ import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import type { OpenLineChange } from "../system/ProjectLineParts";
 import type { BoardChangeMateOf, BoardChangeOverview } from "./boardChanges.logic";
 import type { RowPress, SourceKind, SourceRow } from "./projectAutomation.logic";
-import type {
-  Board,
-  BoardRow,
-  BoardStages,
-  PredictedBoard,
-  QueuedTaskRemoval,
-  WordsPress,
+import {
+  LANES,
+  type Board,
+  type BoardRow,
+  type BoardStages,
+  type PredictedBoard,
+  type QueuedTaskRemoval,
+  type WordsPress,
 } from "./taskBoard.logic";
 
 /** How many rows each lane will hold while the Board reads (`predictedBoard`); none, no lane. */
@@ -133,4 +134,11 @@ export interface BoardChangesView {
   readonly failure?: string | undefined;
   readonly mateOf: BoardChangeMateOf;
   readonly onOpenChange: OpenLineChange;
+}
+
+/** Every row of the Board, by its task. */
+export function boardRows(board: BoardView): ReadonlyMap<string, BoardRow> {
+  if (board.read.state !== "known") return new Map();
+  const { lanes } = board.read.board;
+  return new Map(LANES.flatMap((lane) => lanes[lane.id].map((row) => [row.id, row] as const)));
 }

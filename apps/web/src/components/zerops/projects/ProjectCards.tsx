@@ -629,7 +629,7 @@ function OverviewBoardWaiting({
   const navigate = useNavigate();
   const { board } = useAppBoard(groupId);
   const onPick = (taskId: string) => {
-    void navigate({ ...projectBoardLocation(groupId), search: { task: taskId } });
+    void navigate({ ...projectBoardLocation(groupId), search: { work: `t:${taskId}` } });
   };
   const { changes, release, fixRelease, onOpenAsk } = useBoardRows(
     groupId,

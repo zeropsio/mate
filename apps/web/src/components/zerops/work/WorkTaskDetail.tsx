@@ -1,11 +1,13 @@
 import type { AppWorkRow } from "@t3tools/client-runtime/data";
 import { WORK_STATE_WORDS } from "@t3tools/client-runtime/zerops";
 
-import { Button } from "~/components/ui/button";
+import { Button, InlineButton } from "~/components/ui/button";
+import { Card } from "~/components/ui/card";
 import { EmptyState } from "~/components/ui/empty";
 import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
 import { PanelBar } from "~/components/ui/panel-bar";
+import { Text } from "~/components/ui/text";
 import { taskStatusWords } from "~/zerops/taskStatus";
 
 import { queuePositionWords, taskHandoffWords, whose } from "../board/taskLife.logic";
@@ -13,8 +15,18 @@ import { BoardTaskQuestion } from "../board/BoardTaskRow";
 import { MateFace } from "../primitives";
 import { faceOfRow, holderName, TakePress, VerbPress } from "../projectAutomation/BoardList";
 import type { BoardView } from "../projectAutomation/boardView";
-import { TAKEN_TASK_PRESSES, taskVerbs, type BoardRow } from "../projectAutomation/taskBoard.logic";
-import { TaskPanelBody, TaskStopConfirmation } from "../projectAutomation/TaskPanel";
+import {
+  brokenWords,
+  TAKEN_TASK_PRESSES,
+  taskVerbs,
+  type BoardRow,
+} from "../projectAutomation/taskBoard.logic";
+import {
+  TaskDetailSections,
+  TaskDetailsMeta,
+  TaskStopConfirmation,
+  useTaskWordsEditor,
+} from "./TaskDetailSections";
 import { workActivity } from "./ActivityLine";
 import { useTaskWorkRecovery } from "./useWorkRecovery";
 import { WorkBar } from "./WorkBar";
@@ -23,48 +35,67 @@ import { WorkRowLine } from "./WorkRow";
 import { workRowLine } from "./work.logic";
 import { workBar, type WorkBarPress } from "./workBar.logic";
 
-export function WorkTaskDetail({
-  board,
-  rows,
-  row,
-  work,
-  onBack,
-}: {
+type TaskDetailProps = {
   readonly board: BoardView;
   readonly rows: ReadonlyMap<string, BoardRow>;
   readonly row: BoardRow | undefined;
   readonly work?: AppWorkRow | undefined;
   readonly onBack: () => void;
-}) {
+  readonly openInChat?: (() => void) | undefined;
+};
+
+export function WorkTaskDetail({ row, ...props }: TaskDetailProps) {
+  return row === undefined ? (
+    <MissingTaskDetail {...props} />
+  ) : (
+    <HeldTaskDetail row={row} {...props} />
+  );
+}
+
+function MissingTaskDetail({ board, work, onBack }: Omit<TaskDetailProps, "row">) {
+  const { read } = board;
+  return (
+    <WorkDetailFrame
+      line={
+        work === undefined ? undefined : <WorkRowLine {...workRowLine(work, { detail: true })} />
+      }
+      onBack={onBack}
+      title={work?.title}
+    >
+      {read.state === "reading" ? (
+        <Loading label="The task" shape="lines" />
+      ) : read.state === "failed" ? (
+        <Failure
+          action={
+            <Button onClick={board.onReadAgain} size="sm" variant="ghost">
+              Read again
+            </Button>
+          }
+          cause={read.words}
+          role="alert"
+        />
+      ) : (
+        <EmptyState size="line">This task is no longer available.</EmptyState>
+      )}
+    </WorkDetailFrame>
+  );
+}
+
+function HeldTaskDetail({
+  board,
+  rows,
+  row,
+  work,
+  onBack,
+  openInChat,
+}: Omit<TaskDetailProps, "row"> & { readonly row: BoardRow }) {
   const line =
     work === undefined ? undefined : <WorkRowLine {...workRowLine(work, { detail: true })} />;
-  const face = row === undefined ? undefined : faceOfRow(row, board);
-  const mate = row === undefined ? null : holderName(row, face);
+  const face = faceOfRow(row, board);
+  const mate = holderName(row, face);
   const { failure, press: recovery } = useTaskWorkRecovery(row, work, mate);
-  if (row === undefined) {
-    const { read } = board;
-    return (
-      <WorkDetailFrame line={line} onBack={onBack} title={work?.title}>
-        {read.state === "reading" ? (
-          <Loading label="The task" shape="lines" />
-        ) : read.state === "failed" ? (
-          <Failure
-            action={
-              <Button onClick={board.onReadAgain} size="sm" variant="ghost">
-                Read again
-              </Button>
-            }
-            cause={read.words}
-            role="alert"
-          />
-        ) : (
-          <EmptyState size="line">This task is no longer available.</EmptyState>
-        )}
-      </WorkDetailFrame>
-    );
-  }
-
   const { verbs } = board;
+  const editor = useTaskWordsEditor(row, verbs);
   const press = verbs?.pressOf(row.id) ?? { kind: "idle" };
   const can = taskVerbs({
     row,
@@ -126,8 +157,8 @@ export function WorkTaskDetail({
   const primaryControl = presses.some(({ inMenu }) => !inMenu) ? undefined : can.primary ===
       "take" && verbs !== undefined ? (
     <TakePress label="Take it" row={row} size="sm" variant="primary" verbs={verbs} />
-  ) : can.primary === "open" && verbs !== undefined ? (
-    <VerbPress board={board} row={row} variant="primary" verb="open" verbs={verbs} />
+  ) : can.primary !== null && can.primary !== "done" && verbs !== undefined ? (
+    <VerbPress board={board} row={row} variant="primary" verb={can.primary} verbs={verbs} />
   ) : undefined;
 
   const bar =
@@ -158,6 +189,7 @@ export function WorkTaskDetail({
     );
   return (
     <WorkDetailFrame
+      actions={editor.action}
       bar={bar}
       line={
         line ??
@@ -173,17 +205,38 @@ export function WorkTaskDetail({
         ))
       }
       onBack={onBack}
+      link={
+        !can.conversation || openInChat === undefined ? null : (
+          <InlineButton className="justify-self-end" onClick={openInChat}>
+            Open in chat ›
+          </InlineButton>
+        )
+      }
       surface="work-task-detail"
       title={work?.title ?? row.title}
+      titleEditor={editor.title}
     >
+      <TaskDetailsMeta board={board} row={row} />
       <BoardTaskQuestion
         act={row.act}
         asker={asker ?? "A Mate"}
         asks={row.asks}
         question={row.question}
       />
-      {row.status === "failed" && row.why !== null ? <Failure cause={row.why} size="line" /> : null}
-      <TaskPanelBody board={board} foldHistory row={row} rows={rows} />
+      {row.status === "failed" && row.why !== null ? (
+        <Failure cause={row.why} size="line" />
+      ) : row.status === "stopped" && row.why !== null ? (
+        <Text render={<p />} variant="description">
+          {row.why}
+        </Text>
+      ) : row.broken.length > 0 ? (
+        <Card size="sm" tone="attention" variant="wash">
+          <Text render={<p />} variant="description">
+            {brokenWords(row.broken)}. Drop the need and it goes on without it, or stop this task.
+          </Text>
+        </Card>
+      ) : null}
+      <TaskDetailSections board={board} briefEditor={editor.brief} row={row} rows={rows} />
     </WorkDetailFrame>
   );
 }

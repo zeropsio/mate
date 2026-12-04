@@ -165,7 +165,7 @@ export function CrewHead({
               render={
                 <Link
                   params={{ groupId: task.appId }}
-                  search={{ task: task.taskId }}
+                  search={{ work: `t:${task.taskId}` }}
                   to="/group/$groupId/board"
                 />
               }

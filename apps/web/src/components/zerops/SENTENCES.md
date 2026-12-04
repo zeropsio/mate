@@ -1,5 +1,6 @@
-next: MN419
+next: MN420
 
+- MN419 — Chat and Board keep the selected work and Chat returns to the named or menu conversation
 - MN400 — Production's place opens the offered web service when both web and an API have addresses
 - MN372 — The first go-live step follows only the recorded outcome of the release it started
 - MN363 — A task's progress line in its card or detail shows the phases it can reach and lights its current phase. Work that ends without code reaching main follows the shorter line to Done.

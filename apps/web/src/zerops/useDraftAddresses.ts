@@ -1,3 +1,4 @@
+import { useRouter } from "@tanstack/react-router";
 import type { AppAddress } from "@t3tools/client-runtime/zerops";
 import { draftAddress, handedDraftAddresses } from "@t3tools/client-runtime/zerops/draftAddress";
 import type { ScopedThreadRef } from "@t3tools/contracts";
@@ -27,6 +28,7 @@ export function useDraftAddresses(
   calls: Parameters<typeof handedDraftAddresses>[0],
 ): DraftAddressResolver {
   const openReview = useOpenReview();
+  const router = useRouter();
   const handovers = useMemo(() => handedDraftAddresses(calls), [calls]);
   return useCallback<DraftAddressResolver>(
     (url) => {
@@ -39,7 +41,7 @@ export function useDraftAddresses(
             const { repo, number } = address.change;
             return {
               ...link,
-              open: () => showDraft(threadRef, groupId, { repository: repo, number }),
+              open: () => showDraft(router, threadRef, groupId, { repository: repo, number }),
             };
           }
           return {
@@ -67,6 +69,6 @@ export function useDraftAddresses(
           return null;
       }
     },
-    [addresses, changes, groupId, handovers, openReview, threadRef],
+    [addresses, changes, groupId, handovers, openReview, router, threadRef],
   );
 }

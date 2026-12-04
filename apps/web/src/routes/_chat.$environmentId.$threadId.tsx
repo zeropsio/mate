@@ -29,6 +29,7 @@ import { SidebarInset } from "~/components/ui/sidebar";
 import { MateOpeningView } from "~/components/zerops/MateLinkStage";
 import { Loading } from "~/components/ui/loading";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
+import { workSearch } from "~/zerops/mainViewSwitch";
 import { ObserveAuthorizationKeeper } from "~/zerops/useObserveAuthorization";
 import { useThreadDetail, useThreadShell, useThreadStatus } from "../state/entities";
 import { useEnvironmentQuery } from "../state/query";
@@ -204,7 +205,7 @@ function usePatienceSpent(key: string | null, ms: number): boolean {
 
 export const Route = createFileRoute("/_chat/$environmentId/$threadId")({
   // The task whose card the conversation opens at (`taskCardReveal`).
-  validateSearch: taskCardSearch,
+  validateSearch: (raw) => ({ ...taskCardSearch(raw), ...workSearch(raw) }),
   component: ChatThreadRouteView,
   pendingComponent: ChatThreadRoutePending,
   // This small wrapper stays ready during draft promotion. ChatViewBoundary owns the lazy

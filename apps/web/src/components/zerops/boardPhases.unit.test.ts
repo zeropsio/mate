@@ -57,68 +57,54 @@ it("MN399: The Board orders its six lanes under Production and Stage, with Done 
     const [selection, onSelect] = useState<WorkSelection | null>(null);
     return createElement(BoardPage, { ...props, selection, onSelect });
   }
-  const width = document.createElement("div").getBoundingClientRect();
-  const bounds = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "getBoundingClientRect");
-  Object.defineProperty(HTMLElement.prototype, "getBoundingClientRect", {
-    configurable: true,
-    value(this: HTMLElement) {
-      return this.dataset.zeropsSurface === "board-page" ? { ...width, width: 1300 } : width;
+  await lookAt(
+    legacyStateElement(createElement(InteractiveBoard), evidence, route),
+    async (host) => {
+      const lanes = Array.from(host.querySelectorAll("section[data-zerops-board]"));
+      expect(lanes).toHaveLength(6);
+      expect(lanes.map((lane) => lane.getAttribute("data-zerops-board"))).toEqual([
+        "Working on",
+        "Checked",
+        "Merged",
+        "Live",
+        "Not started",
+        "Done",
+      ]);
+      expect(lanes[5]?.querySelector("[data-zerops-row]")).toBeNull();
+      expect(host.querySelector('[data-zerops-surface="board-box"] h2')?.textContent).toBe(
+        "Waits for you",
+      );
+      expect(host.querySelector('[data-zerops-row] [data-slot="stops"]')).toBeNull();
+      const header = host.querySelector('header[data-slot="page-header"]');
+      const places = Array.from(header?.querySelectorAll("[data-zerops-place]") ?? []);
+      expect(places.map((place) => place.getAttribute("data-zerops-place"))).toEqual([
+        "production",
+        "stage",
+      ]);
+      expect(places[0]?.textContent).toContain("Production · runs v1.2.0 · since ");
+      expect(
+        places.every((place) => place.querySelector("a")?.textContent?.trim() === "Places"),
+      ).toBe(true);
+      expect(header?.querySelectorAll('a[href$="/flow"]')).toHaveLength(1);
+      expect(
+        Array.from(header?.querySelectorAll("button") ?? [], (button) => button.textContent),
+      ).not.toContain("New task");
+      const panel = () =>
+        host.querySelector('[data-preview-panel-mode="inline"] [data-slot="work-detail"]');
+      const option = (number: number) =>
+        host.querySelector<HTMLElement>(`[data-zerops-row="web#${number}"] [role="option"]`);
+      const first = option(32);
+      const second = option(31);
+      expect(first).not.toBeNull();
+      expect(second).not.toBeNull();
+      await act(() => first?.click());
+      expect(panel()?.querySelector("h2")?.textContent).toContain("#32");
+      await act(() => second?.click());
+      expect(panel()?.querySelector("h2")?.textContent).toContain("#31");
+      await act(() => panel()?.querySelector<HTMLElement>('[aria-label="Close Work"]')?.click());
+      expect(panel()).toBeNull();
     },
-  });
-  try {
-    await lookAt(
-      legacyStateElement(createElement(InteractiveBoard), evidence, route),
-      async (host) => {
-        const lanes = Array.from(host.querySelectorAll("section[data-zerops-board]"));
-        expect(lanes).toHaveLength(6);
-        expect(lanes.map((lane) => lane.getAttribute("data-zerops-board"))).toEqual([
-          "Working on",
-          "Checked",
-          "Merged",
-          "Live",
-          "Not started",
-          "Done",
-        ]);
-        expect(lanes[5]?.querySelector("[data-zerops-row]")).toBeNull();
-        expect(host.querySelector('[data-zerops-surface="board-box"] h2')?.textContent).toBe(
-          "Waits for you",
-        );
-        expect(host.querySelector('[data-zerops-row] [data-slot="stops"]')).toBeNull();
-        const header = host.querySelector('header[data-slot="page-header"]');
-        const places = Array.from(header?.querySelectorAll("[data-zerops-place]") ?? []);
-        expect(places.map((place) => place.getAttribute("data-zerops-place"))).toEqual([
-          "production",
-          "stage",
-        ]);
-        expect(places[0]?.textContent).toContain("Production · runs v1.2.0 · since ");
-        expect(
-          places.every((place) => place.querySelector("a")?.textContent?.trim() === "Places"),
-        ).toBe(true);
-        expect(header?.querySelectorAll('a[href$="/flow"]')).toHaveLength(1);
-        expect(
-          Array.from(header?.querySelectorAll("button") ?? [], (button) => button.textContent),
-        ).not.toContain("New task");
-        const panel = () =>
-          host.querySelector('aside[aria-label="Work"] [data-slot="work-detail"]');
-        const option = (number: number) =>
-          host.querySelector<HTMLElement>(`[data-zerops-row="web#${number}"] [role="option"]`);
-        const first = option(32);
-        const second = option(31);
-        expect(first).not.toBeNull();
-        expect(second).not.toBeNull();
-        await act(() => first?.click());
-        expect(panel()?.querySelector("h2")?.textContent).toContain("#32");
-        await act(() => second?.click());
-        expect(panel()?.querySelector("h2")?.textContent).toContain("#31");
-        await act(() => panel()?.querySelector<HTMLElement>('[aria-label="Close Work"]')?.click());
-        expect(panel()).toBeNull();
-      },
-    );
-  } finally {
-    if (bounds === undefined)
-      Reflect.deleteProperty(HTMLElement.prototype, "getBoundingClientRect");
-    else Object.defineProperty(HTMLElement.prototype, "getBoundingClientRect", bounds);
-  }
+  );
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardPage.logic.ts | const next = release.offered ? "release" : undefined; → const next = undefined;

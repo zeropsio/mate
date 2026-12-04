@@ -192,7 +192,7 @@ export function BoardAskCardView({
                     render={
                       <Link
                         params={{ groupId: onBoard.groupId }}
-                        search={{ task: onBoard.taskId }}
+                        search={{ work: `t:${onBoard.taskId}` }}
                         to="/group/$groupId/board"
                       />
                     }

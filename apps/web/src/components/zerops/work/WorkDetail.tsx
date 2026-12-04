@@ -8,9 +8,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { repoUrl, type ChangeMetadataResponse, type HqChange } from "@t3tools/shared/hqChanges";
-import { useRouter } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 
 import { InlineButton } from "~/components/ui/button";
@@ -18,11 +16,12 @@ import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
 import { MenuItem } from "~/components/ui/menu";
 import { Text } from "~/components/ui/text";
-import { useRightPanelStore, type WorkReference } from "~/rightPanelStore";
-import { buildThreadRouteParams, resolveThreadRouteRef } from "~/threadRoutes";
+import { useWorkConversation } from "~/zerops/chatWorkLocation";
+import { workKey, type WorkSearch } from "~/zerops/mainViewSwitch";
+import type { WorkReference, WorkSelection } from "~/rightPanelStore";
+import { resolveThreadRouteRef } from "~/threadRoutes";
 import { useOfficialHq } from "~/zerops/accountHq";
 import { useChangeReviewPress } from "~/zerops/changeActs";
-import { awaitMateConversation } from "~/zerops/mateOpening";
 import {
   previewWindowLocation,
   usePreviewWindowSource,
@@ -72,7 +71,7 @@ import { WorkRowLine } from "./WorkRow";
 import { WorkPlace } from "./WorkPlace";
 import { workPlace } from "./workPlace.logic";
 import { useAppBoard } from "../projectAutomation/ProjectAutomation";
-import { boardRows } from "../projectAutomation/TaskPanel";
+import { boardRows } from "../projectAutomation/boardView";
 import type { ChangeWorkBarInput, ChangeWrite, WorkBarIntent } from "./workBar.logic";
 import { workAftermath } from "./workDrop.logic";
 import { useChangeWorkRecovery } from "./useWorkRecovery";
@@ -99,6 +98,8 @@ interface DetailLook {
 export function WorkDetail({
   work,
   row,
+  selection = work,
+  fromBoard = false,
   mateOf,
   threadRef,
   onConfirmDrop,
@@ -108,6 +109,8 @@ export function WorkDetail({
 }: DetailTarget &
   DetailLook & {
     readonly work: WorkReference;
+    readonly selection?: WorkSelection;
+    readonly fromBoard?: boolean;
     readonly row: AppWorkRow | undefined;
     readonly mateOf: BoardChangeMateOf;
     readonly threadRef?: ScopedThreadRef | undefined;
@@ -172,6 +175,7 @@ export function WorkDetail({
       {...target}
       change={{ ...change, ...(workVerdict === undefined ? {} : { work: workVerdict }) }}
       detail={read.kind === "read" ? read.detail : undefined}
+      fromBoard={fromBoard}
       line={line}
       look={look}
       mate={change.mateGone ? undefined : mateOf(change.mateProjectId)}
@@ -187,6 +191,7 @@ export function WorkDetail({
       row={row}
       status={status}
       task={task}
+      workAddress={{ work: workKey(selection), workApp: groupId }}
     />
   );
 }
@@ -205,6 +210,8 @@ function AdmittedWorkDetail({
   onBack,
   onLook,
   look: panelLook,
+  workAddress,
+  fromBoard,
 }: DetailTarget &
   DetailLook & {
     readonly change: HqChange;
@@ -213,6 +220,8 @@ function AdmittedWorkDetail({
     readonly mate: Mate;
     readonly operation: Press;
     readonly task: BoardRow | null;
+    readonly workAddress: WorkSearch;
+    readonly fromBoard: boolean;
     readonly line: WorkRowLineModel;
     readonly row?: AppWorkRow | undefined;
   }) {
@@ -230,7 +239,7 @@ function AdmittedWorkDetail({
     threadId: row?.conversationId,
   });
   const recover = useChangeWorkRecovery(change, row, runSource.environmentId);
-  const openConversation = useWorkConversation(change, task?.route ?? null, workThread);
+  const openConversation = useWorkConversation(task?.route ?? null, workAddress, workThread);
   const application = useApplicationPlaces(groupId);
   const { addresses, read } = useApplicationAddresses(groupId, application);
   const placement = useChangePlacement(groupId, mateProjectId);
@@ -268,6 +277,7 @@ function AdmittedWorkDetail({
       addresses={addresses}
       change={change}
       onRecover={recover}
+      openInChat={fromBoard && conversation.read ? openConversation : undefined}
       links={{
         ask: canAskMate
           ? (prompt) =>
@@ -282,15 +292,10 @@ function AdmittedWorkDetail({
                   number: change.number,
                   ...(look.head === null ? {} : { head: look.head }),
                 },
-                onOpenThread: (ref) => {
-                  useRightPanelStore.getState().openWork(ref, {
-                    groupId,
-                    work: { repository: change.repo, number: change.number },
-                  });
-                },
+                work: workAddress,
               })
           : undefined,
-        conversation: mine || !conversation.read ? undefined : openConversation,
+        conversation: fromBoard || mine || !conversation.read ? undefined : openConversation,
       }}
       deployedAddress={deployedAddress}
       domain={domain}
@@ -339,53 +344,6 @@ function AdmittedWorkDetail({
       }
     />
   );
-}
-
-function useWorkConversation(
-  change: HqChange,
-  route: string | null,
-  workThread: ScopedThreadRef | null,
-) {
-  const router = useRouter();
-  const open = (thread: ScopedThreadRef) => {
-    useRightPanelStore.getState().openWork(thread, {
-      groupId: change.appId,
-      work: { repository: change.repo, number: change.number },
-    });
-  };
-  if (route === null) {
-    if (workThread === null) return undefined;
-    return () => {
-      open(workThread);
-      void router.navigate({
-        to: "/$environmentId/$threadId",
-        params: buildThreadRouteParams(workThread),
-      });
-    };
-  }
-  const { pathname, search } = new URL(route, DEFAULT_HOSTED_APP_URL);
-  const [, door, id, rest] = pathname.split("/");
-  if (!door || !id || rest !== undefined) return undefined;
-  return () => {
-    if (door === "mate") {
-      const projectId = decodeURIComponent(id);
-      awaitMateConversation(projectId, open);
-      const task = new URLSearchParams(search).get("task");
-      void router.navigate({
-        to: "/mate/$projectId",
-        params: { projectId },
-        search: task === null ? {} : { task },
-      });
-    } else {
-      const ref = resolveThreadRouteRef({
-        environmentId: decodeURIComponent(door),
-        threadId: decodeURIComponent(id),
-      });
-      if (ref === null) return;
-      open(ref);
-      void router.navigate({ href: route });
-    }
-  };
 }
 
 function WorkReviewSections({
@@ -472,6 +430,7 @@ interface WorkDetailViewProps {
   };
   readonly operation: Pick<Press, "blocked" | "press" | "reason" | "request" | "reread" | "retry">;
   readonly onBack: () => void;
+  readonly openInChat?: (() => void) | undefined;
   readonly onRecover?: ReturnType<typeof useChangeWorkRecovery>;
 }
 
@@ -494,6 +453,7 @@ export function WorkDetailView({
   operation,
   onBack,
   onRecover,
+  openInChat,
 }: WorkDetailViewProps) {
   const look = changeReviewLook(change, undefined);
   const [drop, setDrop] = useState<ChangeWrite | null>(null);
@@ -579,11 +539,16 @@ export function WorkDetailView({
         </span>
       }
       link={
-        openMate === undefined ? null : (
-          <Text className="justify-self-end" render={<p />} variant="description">
-            <InlineButton onClick={openMate}>
-              {askToChange ? `Ask ${mateName} to change it` : "Open its conversation"}
-            </InlineButton>
+        openMate === undefined && openInChat === undefined ? null : (
+          <Text className="flex flex-wrap justify-end gap-x-3" render={<p />} variant="description">
+            {openInChat === undefined ? null : (
+              <InlineButton onClick={openInChat}>Open in chat ›</InlineButton>
+            )}
+            {openMate === undefined ? null : (
+              <InlineButton onClick={openMate}>
+                {askToChange ? `Ask ${mateName} to change it` : "Open its conversation"}
+              </InlineButton>
+            )}
           </Text>
         )
       }

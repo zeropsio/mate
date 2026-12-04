@@ -8,7 +8,8 @@ import { taskRecords, workTaskFixture } from "~/design/work/task.states";
 
 import { BoardLanes } from "../projectAutomation/BoardList";
 import { useAppBoard } from "../projectAutomation/ProjectAutomation";
-import { boardRows, TaskPanel } from "../projectAutomation/TaskPanel";
+import { boardRows } from "../projectAutomation/boardView";
+import { WorkTaskDetail } from "./WorkTaskDetail";
 import { WorkPage } from "./WorkPage";
 
 let host: HTMLDivElement;
@@ -49,7 +50,7 @@ function BoardTask({
     "section",
     { "data-board-task-fixture": picked ? "detail" : "list" },
     picked && row !== undefined
-      ? createElement(TaskPanel, { row, rows, board })
+      ? createElement(WorkTaskDetail, { row, rows, board, onBack: () => undefined })
       : createElement(BoardLanes, { board }),
   );
 }
@@ -96,13 +97,13 @@ it("WK54: A queued task offers every compatible Mate the reader can take it into
   ).toEqual(["Anya", "Lark"]);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/TaskPanel.tsx | (can.release || can.done || can.stop || can.remove !== undefined); → (can.release || can.done || can.stop);
+// witness: apps/web/src/components/zerops/work/WorkTaskDetail.tsx | if (remove !== undefined) → if (remove !== undefined && row.lane !== "notStarted")
 it("WK93: A not-started task from the reader's conversation gets a Remove choice in Work and Board", async () => {
   const detail = await show("task-removable", true);
-  const panel = host.querySelector('[data-zerops-surface="board-task-panel"]')!;
+  const panel = host.querySelector('[data-board-task-fixture="detail"]')!;
   for (const [container, label] of [
     [detail, "More actions"],
-    [panel, "More"],
+    [panel, "More actions"],
   ] as const) {
     const trigger = button(container, label);
     expect(trigger).toBeDefined();

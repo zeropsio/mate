@@ -508,7 +508,7 @@ function AdmittedChangeReview({
           : router.buildLocation({
               to: "/group/$groupId/board",
               params: { groupId: change.appId },
-              search: { task: change.task.id },
+              search: { work: `t:${change.task.id}` },
             }).href
       }
       onOlderVersions={

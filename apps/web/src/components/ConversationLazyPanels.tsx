@@ -22,11 +22,6 @@ export const ZeropsGitSurface = appLazy(() =>
 export const ZeropsDataPanel = appLazy(() =>
   import("./zerops/ZeropsDataPanel").then((module) => ({ default: module.ZeropsDataPanel })),
 );
-export const TaskBeside = appLazy(() =>
-  import("./zerops/projectAutomation/TaskBeside").then((module) => ({
-    default: module.TaskBeside,
-  })),
-);
 export const CrewPanel = appLazy(() =>
   import("./zerops/crew/CrewPanel").then((module) => ({ default: module.CrewPanel })),
 );

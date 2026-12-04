@@ -41,15 +41,22 @@ export type WorkPageTarget = { readonly groupId: string } & (
   | {
       readonly work: WorkSelection;
       readonly look?: { readonly runRequest?: PreviewRunRequest | undefined };
+      /** The route owns this selection. The open tab is its in-memory projection. */
+      readonly inAddress?: true;
       readonly mergedStep?: never;
     }
-  | { readonly mergedStep: MergedWorkStep; readonly work?: never; readonly look?: never }
+  | {
+      readonly mergedStep: MergedWorkStep;
+      readonly work?: never;
+      readonly look?: never;
+      readonly inAddress?: never;
+    }
 );
 
 type WorkSurface = WorkPageTarget & { id: `work:${string}`; kind: "work" };
 
 function workSurface(target: WorkPageTarget): WorkSurface {
-  const { groupId, work, look, mergedStep } = target;
+  const { groupId, work, look, mergedStep, inAddress } = target;
   const surface = { id: `work:${groupId}`, kind: "work", groupId } as const;
   if (mergedStep !== undefined) return { ...surface, mergedStep };
   return {
@@ -59,6 +66,7 @@ function workSurface(target: WorkPageTarget): WorkSurface {
         ? { taskId: work.taskId }
         : { repository: work.repository, number: work.number },
     ...(look === undefined ? {} : { look }),
+    ...(inAddress === undefined ? {} : { inAddress }),
   };
 }
 
@@ -105,11 +113,6 @@ export type RightPanelSurface =
   | { id: "overview"; kind: "overview" }
   /** One Work detail or release step for an application. */
   | WorkSurface
-  /**
-   * One Board task, beside the conversation that names it: its card there opens it here, so the
-   * reader keeps the conversation and the task side by side (the owner, 2026-12-02).
-   */
-  | { id: `task:${string}`; kind: "task"; groupId: string; taskId: string }
   | { id: `data:${string}`; kind: "data"; service: string };
 
 const RIGHT_PANEL_STORAGE_KEY = "t3code:right-panel-state:v2";
@@ -131,7 +134,8 @@ const RIGHT_PANEL_STORAGE_KEY = "t3code:right-panel-state:v2";
 // v24 adds the Work page and the application-scoped Work filter.
 // v25 folds saved Draft and Change pages into Work.
 // v26 keeps saved Work selections and drops Work pages opened on a list.
-const RIGHT_PANEL_STORAGE_VERSION = 26;
+// v27 removes the separate task tab, whose selection now lives in the address.
+const RIGHT_PANEL_STORAGE_VERSION = 27;
 const FIRST_VERSION_OPENING_ADDRESSES_ONLY_BY_HAND = 21;
 
 /** Legacy shared review-workspace panel keys are discarded during migration. */
@@ -151,11 +155,6 @@ interface RightPanelStoreState {
   openService: (ref: ScopedThreadRef, service: string, url: string) => void;
   /** One Data tab per service, opened from the service's card or the picker; the singleton `data` picker is replaced when it is the one open. */
   openData: (ref: ScopedThreadRef, service: string) => void;
-  /** One Board task's own tab, focused when it is already open. */
-  openTask: (
-    ref: ScopedThreadRef,
-    task: { readonly groupId: string; readonly taskId: string },
-  ) => void;
   openFile: (ref: ScopedThreadRef, relativePath: string, line?: number) => void;
   openTerminal: (ref: ScopedThreadRef, terminalId: string) => void;
   splitTerminal: (
@@ -308,7 +307,8 @@ function closeWith(
     ...removed.filter((surface) => surface.id === before.activeSurfaceId),
   ];
   for (const surface of inOrder) {
-    if (surface.kind === "terminal") continue;
+    if (surface.kind === "terminal" || (surface.kind === "work" && surface.inAddress === true))
+      continue;
     useClosedViewStore.getState().remember({ threadRef: ref, surface });
   }
 }
@@ -587,17 +587,6 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
           }),
         }));
       },
-      openTask: (ref, task) =>
-        set((state) => ({
-          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) =>
-            upsertSurface(current, {
-              id: `task:${task.groupId}:${task.taskId}`,
-              kind: "task",
-              groupId: task.groupId,
-              taskId: task.taskId,
-            }),
-          ),
-        })),
       openData: (ref, service) =>
         set((state) => ({
           byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => {
@@ -851,7 +840,8 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             key,
             panel.surfaces.reduce(
               (saved, surface) =>
-                surface.kind === "work" && surface.mergedStep !== undefined
+                surface.kind === "work" &&
+                (surface.mergedStep !== undefined || surface.inAddress === true)
                   ? removeSurface(saved, surface.id)
                   : saved,
               panel,

@@ -26,7 +26,8 @@ import { withBrief } from "~/zerops/crew/crewHome";
 import type { UseCrewCommand } from "~/zerops/crew/useCrewCommand";
 import { useMateOpenDrafts } from "~/zerops/useMateOpenDrafts";
 import { useMateAppId } from "~/zerops/useTaskSession";
-import { useRightPanelStore } from "~/rightPanelStore";
+import { useRouter } from "@tanstack/react-router";
+import { openChatWork } from "~/zerops/chatWorkLocation";
 import { taskBeside } from "../zerops/board/boardAsk.logic";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { InlineButton } from "../ui/button";
@@ -96,6 +97,7 @@ function CrewRunAskCard({
   const capabilities = useServerConfigs().get(environmentId)?.environment.capabilities;
   // A client's thread is its engine conversation, which the run reports to.
   const { from, forTask } = crewRunFrom(threadRef.threadId, chapter, capabilities ?? {});
+  const router = useRouter();
   const opens = taskBeside(useMateAppId(environmentId), forTask?.taskId ?? null);
   const whoLivesHere = useZeropsMate(environmentId);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
@@ -140,7 +142,10 @@ function CrewRunAskCard({
           opens === null
             ? undefined
             : () => {
-                useRightPanelStore.getState().openTask(threadRef, opens);
+                openChatWork(router, threadRef, {
+                  groupId: opens.groupId,
+                  work: { taskId: opens.taskId },
+                });
               },
         )}
         title={ask.title}

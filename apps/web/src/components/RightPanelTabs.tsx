@@ -1,4 +1,3 @@
-import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 import type { ContextMenuItem, ResolvedKeybindingsConfig } from "@t3tools/contracts";
 import { addressAtUrl, type AppAddress } from "@t3tools/client-runtime/zerops";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabels";
@@ -541,8 +540,6 @@ function surfaceTitle(
       return "Overview";
     case "work":
       return "Work";
-    case "task":
-      return "Task";
   }
 }
 
@@ -587,26 +584,7 @@ function SurfaceIcon({ surface, theme }: { surface: RightPanelSurface; theme: "l
       return <LayersIcon className="size-3 shrink-0" />;
     case "work":
       return <SquareKanbanIcon className="size-3 shrink-0" />;
-    case "task":
-      return <SquareKanbanIcon className="size-3 shrink-0" />;
   }
-}
-
-/** A Board task's tab, named by the task's title once the Board's read holds it. */
-function TaskTabFace(props: {
-  readonly surface: Extract<RightPanelSurface, { kind: "task" }>;
-  readonly active: boolean;
-  readonly icon: ReactNode;
-  readonly pending: boolean;
-  readonly onActivate: () => void;
-  readonly onClose: () => void;
-}) {
-  const { setting } = useAppTaskSource("hqAppTasks", props.surface.groupId).read;
-  const title =
-    setting.state === "known"
-      ? setting.held.find((task) => task.id === props.surface.taskId)?.title
-      : undefined;
-  return <SurfaceTabFace {...props} title={title ?? "Task"} />;
 }
 
 /**
@@ -899,25 +877,14 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
                 onMouseDown={handleTabMouseDown}
                 tabId={surface.id}
               >
-                {surface.kind === "task" ? (
-                  <TaskTabFace
-                    surface={surface}
-                    active={active}
-                    icon={<SurfaceIcon surface={surface} theme={resolvedTheme} />}
-                    onActivate={() => props.onActivate(surface)}
-                    onClose={() => props.onCloseSurface(surface)}
-                    pending={pending}
-                  />
-                ) : (
-                  <SurfaceTabFace
-                    active={active}
-                    icon={<SurfaceIcon surface={surface} theme={resolvedTheme} />}
-                    onActivate={() => props.onActivate(surface)}
-                    onClose={() => props.onCloseSurface(surface)}
-                    pending={pending}
-                    title={title}
-                  />
-                )}
+                <SurfaceTabFace
+                  active={active}
+                  icon={<SurfaceIcon surface={surface} theme={resolvedTheme} />}
+                  onActivate={() => props.onActivate(surface)}
+                  onClose={() => props.onCloseSurface(surface)}
+                  pending={pending}
+                  title={title}
+                />
               </Tab>
             );
           })}

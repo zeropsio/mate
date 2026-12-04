@@ -219,6 +219,7 @@ import { mateDeletionLine } from "./SidebarMateRow.logic";
 import { MateDeletionWaitingWords } from "./SidebarMateDeletingLine";
 import { Loading } from "~/components/ui/loading";
 import { Failure, FailureDetails, FailureWords } from "~/components/ui/failure";
+import type { WorkSearch } from "~/zerops/mainViewSwitch";
 
 /** The coming page does not read a server version for its actions. */
 const NO_VERSIONS: ReadonlyMap<string, string> = new Map();
@@ -234,11 +235,13 @@ const EMPTY_SHELL_STATUS =
 export function ZeropsMateComingPage({
   projectId,
   task,
+  work,
   holdScreenLease = false,
 }: {
   readonly projectId: string;
   /** The task whose card the conversation it hands over to opens at (`?task=`). */
   readonly task?: string | undefined;
+  readonly work?: WorkSearch | undefined;
   /** The Chief page discovers its project here. A Mate address holds its lease in the account host. */
   readonly holdScreenLease?: boolean;
 }) {
@@ -257,6 +260,7 @@ export function ZeropsMateComingPage({
       birth={birth}
       birthReady={births.readyProjectIds.includes(projectId)}
       task={task}
+      work={work}
     />
   );
 }
@@ -449,10 +453,12 @@ function ExistingMateComingPage({
   birth,
   birthReady,
   task,
+  work,
 }: {
   readonly projectId: string;
   /** The task whose card the conversation it hands over to opens at (`?task=`). */
   readonly task: string | undefined;
+  readonly work: WorkSearch | undefined;
   readonly birth: MateBirthRead;
   readonly birthReady: boolean;
 }) {
@@ -1271,8 +1277,13 @@ function ExistingMateComingPage({
     const sourcePath = router.state.location.pathname;
     const destination =
       conversation.kind === "existing"
-        ? comingHandOverDestination(conversation.thread, task)
-        : { to: "/draft/$draftId" as const, params: { draftId: conversation.id }, replace: true };
+        ? comingHandOverDestination(conversation.thread, task, work)
+        : {
+            to: "/draft/$draftId" as const,
+            params: { draftId: conversation.id },
+            replace: true,
+            ...(work === undefined ? {} : { search: work }),
+          };
     await Promise.all([router.preloadRoute(destination), chatViewReady()]);
     if (!current() || router.state.location.pathname !== sourcePath) return;
     const handOverId =

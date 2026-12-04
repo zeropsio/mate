@@ -49,3 +49,6 @@
   question. A refusal keeps the draft with the receipt's words. HQ's next recipient list ends the
   ask and clears its draft. Steer lives in the reader's own conversation composer. A direct put
   starts in the composer's Task mode.
+- **Work stays open between Chat and Board.** From a conversation with a Work detail, switch to
+  Board. The detail stays on the right and shows the same title and number. Switch back, reload,
+  and go Back to check that the address restores it in each view.

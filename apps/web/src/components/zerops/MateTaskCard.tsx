@@ -287,7 +287,7 @@ export function TaskHeadingEnd({
               render={
                 <Link
                   params={{ groupId: board.groupId }}
-                  search={{ task: board.taskId }}
+                  search={{ work: `t:${board.taskId}` }}
                   to="/group/$groupId/board"
                 />
               }
@@ -358,7 +358,7 @@ export function TaskUpNext({
           render={
             <Link
               params={{ groupId: appId }}
-              search={{ task: taskId }}
+              search={{ work: `t:${taskId}` }}
               to="/group/$groupId/board"
             />
           }
@@ -802,7 +802,7 @@ export function TaskQuestionView({
                 render={
                   <Link
                     params={{ groupId: board.groupId }}
-                    search={{ task: board.taskId }}
+                    search={{ work: `t:${board.taskId}` }}
                     to="/group/$groupId/board"
                   />
                 }
@@ -880,7 +880,7 @@ export function MateTaskMessageRowView({
         render={
           <Link
             params={{ groupId: board.groupId }}
-            search={{ task: board.taskId }}
+            search={{ work: `t:${board.taskId}` }}
             to="/group/$groupId/board"
           />
         }

@@ -11,19 +11,21 @@
  */
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { parseChangeUrl } from "@t3tools/shared/hqChanges";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useCallback } from "react";
 
-import { useRightPanelStore, type WorkReference } from "../rightPanelStore";
+import type { WorkReference } from "../rightPanelStore";
+import { openChatWork } from "./chatWorkLocation";
 import { useHqAddress } from "./projectFlows";
 
 /** A change opens beside the current conversation, or on its own page. */
 export function useOpenChangePage(threadRef?: ScopedThreadRef | null) {
   const navigate = useNavigate();
+  const router = useRouter();
   return useCallback(
     ({ groupId, repository, number }: WorkReference & { readonly groupId: string }) => {
       if (threadRef) {
-        useRightPanelStore.getState().openWork(threadRef, {
+        openChatWork(router, threadRef, {
           groupId,
           work: { repository, number },
         });
@@ -34,7 +36,7 @@ export function useOpenChangePage(threadRef?: ScopedThreadRef | null) {
         params: { groupId, repository, number: String(number) },
       });
     },
-    [navigate, threadRef],
+    [navigate, router, threadRef],
   );
 }
 

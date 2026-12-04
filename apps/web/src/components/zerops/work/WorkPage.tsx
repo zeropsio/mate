@@ -1,12 +1,15 @@
+import { useRouter } from "@tanstack/react-router";
+import { openChatWork, useWorkConversation } from "~/zerops/chatWorkLocation";
 import { changeWorkKey, type AppWorkRow } from "@t3tools/client-runtime/data";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 
 import { useRightPanelStore, type WorkPageTarget } from "~/rightPanelStore";
+import { workKey } from "~/zerops/mainViewSwitch";
 import { useAppWork } from "~/zerops/useAppWork";
 import { useZeropsReviewMates } from "~/zerops/useZeropsReviewMates";
 import { useAppBoard } from "../projectAutomation/ProjectAutomation";
-import { boardRows } from "../projectAutomation/TaskPanel";
+import { boardRows } from "../projectAutomation/boardView";
 import { MergedStep } from "./MergedStep";
 import { WorkDetail } from "./WorkDetail";
 import { WorkTaskDetail } from "./WorkTaskDetail";
@@ -14,12 +17,16 @@ import { WorkTaskDetail } from "./WorkTaskDetail";
 export function WorkPage({
   target,
   threadRef,
+  onClose,
 }: {
   readonly target: WorkPageTarget;
   readonly threadRef: ScopedThreadRef;
+  readonly onClose?: () => void;
 }) {
+  const router = useRouter();
   const { groupId } = target;
-  const close = () => useRightPanelStore.getState().closeSurface(threadRef, `work:${groupId}`);
+  const close =
+    onClose ?? (() => useRightPanelStore.getState().closeSurface(threadRef, `work:${groupId}`));
   return (
     <section
       aria-label="Work"
@@ -29,7 +36,7 @@ export function WorkPage({
         <WorkSelectionDetail
           key={scopedThreadKey(threadRef)}
           onClose={close}
-          onSelect={(next) => useRightPanelStore.getState().openWork(threadRef, next)}
+          onSelect={(next) => openChatWork(router, threadRef, next)}
           target={target}
           threadRef={threadRef}
         />
@@ -70,6 +77,7 @@ export function WorkSelectionDetail({
   if (pull !== undefined) {
     return (
       <WorkDetail
+        fromBoard={threadRef === undefined}
         groupId={groupId}
         key={changeWorkKey(pull.repository, pull.number)}
         look={
@@ -83,6 +91,7 @@ export function WorkSelectionDetail({
         onLook={(runRequest) => onSelect({ groupId, work, look: { runRequest } })}
         release={answer?.release}
         row={selected}
+        selection={work}
         threadRef={threadRef}
         work={pull}
       />
@@ -91,6 +100,7 @@ export function WorkSelectionDetail({
   if ("taskId" in work) {
     return (
       <TaskSelection
+        fromBoard={threadRef === undefined}
         groupId={groupId}
         key={work.taskId}
         onClose={onClose}
@@ -104,12 +114,14 @@ export function WorkSelectionDetail({
 }
 
 function TaskSelection({
+  fromBoard,
   groupId,
   onClose,
   row,
   select,
   taskId,
 }: {
+  readonly fromBoard: boolean;
   readonly groupId: string;
   readonly onClose: () => void;
   readonly row: AppWorkRow | undefined;
@@ -118,11 +130,17 @@ function TaskSelection({
 }) {
   const { board } = useAppBoard(groupId);
   const rows = boardRows(board);
+  const task = rows.get(taskId);
+  const openInChat = useWorkConversation(fromBoard ? (task?.route ?? null) : null, {
+    work: workKey({ taskId }),
+    workApp: groupId,
+  });
   return (
     <WorkTaskDetail
       board={{ ...board, onPick: select }}
       onBack={onClose}
-      row={rows.get(taskId)}
+      openInChat={openInChat}
+      row={task}
       rows={rows}
       work={row}
     />

@@ -178,7 +178,7 @@ export function boardAskLocation(ask: BoardAsk) {
   return {
     ...projectBoardLocation(ask.appId),
     hash: boardAskAnchor(ask.key),
-    search: ask.kind === "task" ? { task: ask.taskId } : {},
+    search: ask.kind === "task" ? { work: `t:${ask.taskId}` } : {},
   };
 }
 

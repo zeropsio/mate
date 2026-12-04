@@ -1,3 +1,4 @@
+import type { WorkSearch } from "./mainViewSwitch";
 /**
  * Handing something to the Mate that can do it.
  *
@@ -71,8 +72,8 @@ export type AskMate = (
      * names it while it works on it, sent now or once the person sends their draft.
      */
     readonly about?: MessageAbout | undefined;
-    /** Opens the caller's panel beside the conversation that received the ask. */
-    readonly onOpenThread?: ((ref: ScopedThreadRef) => void) | undefined;
+    /** Work shown beside the conversation that receives the ask. */
+    readonly work?: WorkSearch | undefined;
   },
 ) => void;
 
@@ -153,12 +154,15 @@ export function useAskMate(
             );
       const askThere = (threadRef: ScopedThreadRef) => {
         askInComposer(threadRef, ask, send, options?.ids, options?.about);
-        options?.onOpenThread?.(threadRef);
       };
       onNavigate?.();
       if (target.kind === "mate" || chat === undefined) {
         // Its door: the conversation it opens — now, or once its own view hands over — is asked.
-        openMate(lookup.kind === "found" ? lookup.row : { projectId: mateProjectId }, askThere);
+        openMate(
+          lookup.kind === "found" ? lookup.row : { projectId: mateProjectId },
+          askThere,
+          options?.work,
+        );
         return;
       }
       const threadRef = scopeThreadRef(target.environmentId, chat.id);
@@ -168,11 +172,15 @@ export function useAskMate(
         params: buildThreadRouteParams(threadRef),
       };
       if (
+        options?.work !== undefined ||
         send ||
         options?.about === undefined ||
         router.buildLocation(view).pathname !== router.state.location.pathname
       ) {
-        void router.navigate(view);
+        void router.navigate({
+          ...view,
+          ...(options?.work === undefined ? {} : { search: options.work }),
+        });
       }
     },
     [listing, onNavigate, openMate, router, threads],

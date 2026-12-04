@@ -1,3 +1,5 @@
+import { useRouter } from "@tanstack/react-router";
+import { openChatWork } from "~/zerops/chatWorkLocation";
 import { useAtomValue } from "@effect/atom-react";
 import { shownHqAppChangesAtom } from "@t3tools/client-runtime/data";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
@@ -67,6 +69,7 @@ export function useOpenReadyWork({
   readonly composerRef: RefObject<ChatComposerHandle | null>;
   readonly draftTarget: ComposerThreadTarget;
 }) {
+  const router = useRouter();
   const standings = useAtomValue(shownHqAppChangesAtom, (apps) =>
     groupId === undefined ? undefined : apps[groupId],
   );
@@ -110,7 +113,7 @@ export function useOpenReadyWork({
           composerSendableWords(words ?? composerRef.current?.readSnapshot().value ?? "") !== "",
       });
       if (decision === "typing") return false;
-      if (decision !== null) store.openWork(threadRef, decision);
+      if (decision !== null) openChatWork(router, threadRef, decision);
       return true;
     };
 
@@ -134,6 +137,7 @@ export function useOpenReadyWork({
     groupId,
     latestTurn,
     resultThreadKey,
+    router,
     standings,
     threadRef,
     timeline,

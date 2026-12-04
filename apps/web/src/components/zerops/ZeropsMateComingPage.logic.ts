@@ -2,6 +2,7 @@ import type { MateDeletion } from "@t3tools/client-runtime/data";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 
 import { buildThreadRouteParams } from "~/threadRoutes";
+import type { WorkSearch } from "~/zerops/mainViewSwitch";
 
 /** What a Mate's deletion does to its coming page, for the person reading it. */
 export interface ComingDeletionStage {
@@ -37,11 +38,17 @@ export function comingDeletionStage(
  * the card of the task its address named (`?task=`, a taken task's Open its conversation), which
  * the conversation scrolls to.
  */
-export function comingHandOverDestination(threadRef: ScopedThreadRef, task?: string) {
+export function comingHandOverDestination(
+  threadRef: ScopedThreadRef,
+  task?: string,
+  work: WorkSearch = {},
+) {
   return {
     to: "/$environmentId/$threadId" as const,
     params: buildThreadRouteParams(threadRef),
     replace: true,
-    ...(task === undefined ? {} : { search: { task } }),
+    ...(task === undefined && work.work === undefined
+      ? {}
+      : { search: { ...(task === undefined ? {} : { task }), ...work } }),
   };
 }

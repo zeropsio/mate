@@ -442,6 +442,10 @@ import { useAlsoWorkingHint } from "./chat/ConversationStrip";
 import { PanelLayoutControls } from "./chat/PanelLayoutControls";
 import { type ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { NoActiveThreadState } from "./NoActiveThreadState";
+import { useMainView } from "~/zerops/useMainView";
+import { useChatWorkLocation } from "~/zerops/chatWorkLocation";
+import { MainViewControl } from "./zerops/MainViewControl";
+import { WorkDetailBackLabel } from "./zerops/work/WorkDetailFrame";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";
 import { RightPanelPage, RightPanelPageEdgeScope } from "./RightPanelPage";
 import {
@@ -569,7 +573,6 @@ import {
   CodeChanges,
   ZeropsGitSurface,
   ZeropsDataPanel,
-  TaskBeside,
   CrewPanel,
   ZeropsProjectsPage,
   ExpressPanel,
@@ -710,6 +713,12 @@ function ConversationView(props: ChatViewProps) {
     () => scopeThreadRef(environmentId, threadId),
     [environmentId, threadId],
   );
+  const ownMate = useZeropsMate(environmentId);
+  const closeAddressedWork = useChatWorkLocation(
+    routeThreadRef,
+    ownMate.kind === "mate" ? (ownMate.mate.groupId ?? undefined) : undefined,
+  );
+  const mainView = useMainView();
   const routeThreadKey = useMemo(() => scopedThreadKey(routeThreadRef), [routeThreadRef]);
   // The conversation its own draft just became (the draft's record stands until the promotion
   // is finalized): read as it opens, so it keeps what the draft's frame showed.
@@ -1628,7 +1637,7 @@ function ConversationView(props: ChatViewProps) {
   // is the container's internal host.
   const zeropsMates = useZeropsMateDirectory();
   // Who lives here as the directory reads it: the composer says nothing until it is known.
-  const whoLivesHereKind = useZeropsMate(environmentId).kind;
+  const whoLivesHereKind = ownMate.kind;
   const mateLinkVoice = useMateVoice();
   // Out of reach while its link is down and its notice speaks: a live card holds where the Mate
   // was last heard and says what the notice says (Milo's stress run 6: "Thinking", its clock
@@ -2071,7 +2080,6 @@ function ConversationView(props: ChatViewProps) {
   const addressTurn = useAddressTurnNotes(activeThreadEnvironmentId, activeThreadKey);
   // The person's other Mates, named with `@`: the Mate hears which Mate is meant and how to ask it.
   // A crewmate's chat is written to the crewmate, and names none.
-  const ownMate = useZeropsMate(environmentId);
   const mateProjectId = ownMate.kind === "mate" ? ownMate.mate.projectId : undefined;
   const boardApp = useApplicationOfProject(mateProjectId);
   // `/board` asks this person's Mate to propose work when the application's Board offers it.
@@ -3157,10 +3165,12 @@ function ConversationView(props: ChatViewProps) {
   );
   const closePreviewPanel = useCallback(() => {
     if (activeThreadRef) {
+      if (activeRightPanelSurface?.kind === "work" && activeRightPanelSurface.inAddress === true)
+        closeAddressedWork();
       setMaximizedRightPanelThreadKey(null);
       useRightPanelStore.getState().close(activeThreadRef);
     }
-  }, [activeThreadRef]);
+  }, [activeRightPanelSurface, activeThreadRef, closeAddressedWork]);
   const addTerminalSurface = useCallback(() => {
     if (!activeThreadRef || !activeThreadId || !activeProject) return;
     const cwd = terminalOpenCwd ?? activeProject.workspaceRoot;
@@ -3329,6 +3339,7 @@ function ConversationView(props: ChatViewProps) {
     storeCloseTerminal,
     closeTerminalMutation,
     activeTerminalLabelsById,
+    closeAddressedWork,
   });
   const copyRightPanelFilePath = useCallback((relativePath: string) => {
     if (typeof window === "undefined" || !navigator.clipboard?.writeText) {
@@ -6876,16 +6887,8 @@ function ConversationView(props: ChatViewProps) {
               return (
                 <WorkPage
                   key={activeRightPanelSurface.id}
+                  onClose={() => closeRightPanelSurface(activeRightPanelSurface)}
                   target={activeRightPanelSurface}
-                  threadRef={activeThreadRef}
-                />
-              );
-            case "task":
-              return (
-                <TaskBeside
-                  groupId={activeRightPanelSurface.groupId}
-                  key={activeRightPanelSurface.id}
-                  taskId={activeRightPanelSurface.taskId}
                   threadRef={activeThreadRef}
                 />
               );
@@ -6947,6 +6950,10 @@ function ConversationView(props: ChatViewProps) {
     composerBannerItems.length > 0 ||
     Boolean(shownThreadSyncPhase && !activeEnvironmentUnavailable);
 
+  const viewControl =
+    mainView === null ? null : (
+      <MainViewControl chatOffered={mainView.canSwitch} onChange={mainView.open} view="chat" />
+    );
   const page = (
     <ServiceBrowserScope
       threadRef={activeThreadRef}
@@ -6973,6 +6980,7 @@ function ConversationView(props: ChatViewProps) {
           {/* A phone's sheet covers the whole header, so the header stays as it is under it: its
               toggle and its actions stand where they stood as the sheet comes and goes. */}
           {!rightPanelOpen || rightPanelCoversHeader ? panelLayoutControls : null}
+          <div className="hidden shrink-0 items-center md:flex empty:hidden">{viewControl}</div>
           <ChatHeader
             watching={watching}
             activeThreadEnvironmentId={activeThread.environmentId}
@@ -7008,6 +7016,11 @@ function ConversationView(props: ChatViewProps) {
             onDeleteProjectScript={deleteProjectScript}
           />
         </WorkspacePageHeader>
+        {viewControl === null ? null : (
+          <div className="flex shrink-0 items-center border-b border-border px-4 py-1 md:hidden">
+            {viewControl}
+          </div>
+        )}
         {watching ? null : zeropsSignInDialog.dialog}
 
         {/* Main content area with optional plan sidebar */}
@@ -7650,7 +7663,9 @@ function ConversationView(props: ChatViewProps) {
             keybindings={keybindings}
             getShortcutContext={getShortcutContext}
           >
-            {rightPanelContent}
+            <WorkDetailBackLabel value={workSheet ? (pageMateName ?? "Chat") : undefined}>
+              {rightPanelContent}
+            </WorkDetailBackLabel>
             <ServiceBrowserPanels
               key={activeThreadKey}
               surfaces={rightPanelState.surfaces}

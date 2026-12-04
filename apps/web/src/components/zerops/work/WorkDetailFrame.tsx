@@ -1,13 +1,16 @@
 import { ChevronLeftIcon, XIcon } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { createContext, use, useEffect, useRef, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { PageHeader } from "~/components/ui/page-header";
 import { PanelBar } from "~/components/ui/panel-bar";
 import { Text } from "~/components/ui/text";
 
+export const WorkDetailBackLabel = createContext<string | undefined>(undefined);
+
 export function WorkDetailFrame({
   title,
+  titleEditor,
   number,
   line,
   place,
@@ -22,6 +25,7 @@ export function WorkDetailFrame({
   onBack,
 }: {
   readonly title: string | undefined;
+  readonly titleEditor?: ReactNode;
   readonly number?: number | undefined;
   readonly line?: ReactNode;
   readonly place?: ReactNode;
@@ -35,6 +39,9 @@ export function WorkDetailFrame({
   readonly focusBack?: boolean;
   readonly onBack: () => void;
 }) {
+  const backLabel = use(WorkDetailBackLabel);
+  const backAction =
+    back ?? (backLabel === undefined ? undefined : { label: backLabel, press: onBack });
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (focusBack) close.current?.focus();
@@ -62,19 +69,19 @@ export function WorkDetailFrame({
       data-zerops-surface={surface}
     >
       <PanelBar>
-        {back === undefined ? null : (
+        {backAction === undefined ? null : (
           <Button
-            aria-label={`Back to ${back.label}`}
-            onClick={back.press}
+            aria-label={`Back to ${backAction.label}`}
+            onClick={backAction.press}
             size="sm"
             variant="ghost-muted"
           >
             <ChevronLeftIcon aria-hidden="true" />
-            {back.label}
+            {backAction.label}
           </Button>
         )}
         <Text className="flex-1" truncate variant="label">
-          {back === undefined ? (title === undefined ? "Work" : `Work · ${title}`) : title}
+          {backAction === undefined ? (title === undefined ? "Work" : `Work · ${title}`) : title}
         </Text>
         <Button
           aria-label="Close Work"
@@ -93,7 +100,7 @@ export function WorkDetailFrame({
             className="[&_h2]:overflow-visible [&_h2]:whitespace-normal [&_h2]:wrap-anywhere"
             line={line}
             size="panel"
-            title={heading}
+            title={titleEditor ?? heading}
           />
           <div className="grid min-w-0 gap-3 px-4 py-3">
             {place}

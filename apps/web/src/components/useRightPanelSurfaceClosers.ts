@@ -18,6 +18,7 @@ export function useRightPanelSurfaceClosers({
   storeCloseTerminal,
   closeTerminalMutation,
   activeTerminalLabelsById,
+  closeAddressedWork,
 }: {
   activeThreadRef: ScopedThreadRef | null;
   /** The panel as drawn. */
@@ -34,11 +35,13 @@ export function useRightPanelSurfaceClosers({
     };
   }) => Promise<AtomCommandResult<unknown, unknown>>;
   activeTerminalLabelsById: Map<string, string>;
+  closeAddressedWork: () => void;
 }) {
   const cleanupRightPanelSurfaces = useCallback(
     (surfaces: readonly RightPanelSurface[]) => {
       if (!activeThreadRef) return;
       for (const surface of surfaces) {
+        if (surface.kind === "work" && surface.inAddress === true) closeAddressedWork();
         if (surface.kind === "terminal") {
           for (const terminalId of surface.terminalIds) {
             storeCloseTerminal(activeThreadRef, terminalId);
@@ -50,7 +53,7 @@ export function useRightPanelSurfaceClosers({
         }
       }
     },
-    [activeThreadRef, closeTerminalMutation, storeCloseTerminal],
+    [activeThreadRef, closeAddressedWork, closeTerminalMutation, storeCloseTerminal],
   );
   const closeEach = useCallback(
     (surfaces: readonly RightPanelSurface[]) => {

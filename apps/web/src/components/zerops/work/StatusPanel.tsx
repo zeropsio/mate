@@ -1,13 +1,14 @@
+import { openChatWork } from "~/zerops/chatWorkLocation";
 import type { AppWorkRead, AppWorkRow } from "@t3tools/client-runtime/data";
 import { STRANDED_TAKE_WORDS, WORK_STATE_WORDS } from "@t3tools/client-runtime/zerops";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { ArrowUpRightIcon } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
 import { Text } from "~/components/ui/text";
-import { useRightPanelStore, type WorkPageTarget, type WorkSelection } from "~/rightPanelStore";
+import type { WorkPageTarget, WorkSelection } from "~/rightPanelStore";
 import { useChangeReviewPress } from "~/zerops/changeActs";
 import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
 import { projectBoardLocation } from "~/zerops/projectBoardLocation";
@@ -23,7 +24,7 @@ import type { BoardView } from "../projectAutomation/boardView";
 import { faceOfRow, holderName, TakePress, VerbPress } from "../projectAutomation/BoardList";
 import { useAppBoard } from "../projectAutomation/ProjectAutomation";
 import { boardQueueWords, taskVerbs, type BoardRow } from "../projectAutomation/taskBoard.logic";
-import { boardRows } from "../projectAutomation/TaskPanel";
+import { boardRows } from "../projectAutomation/boardView";
 import { useChangeReviewMetadata } from "../review/reviewReads";
 import { useChangeWorkRecovery, useTaskWorkRecovery } from "./useWorkRecovery";
 import { workDisconnectedStanding } from "./workActivity.logic";
@@ -125,14 +126,14 @@ function StatusReading({
   readonly read: AppWorkRead;
   readonly view: ReturnType<typeof workView>;
 }) {
+  const router = useRouter();
   const changes = useHqAppDetail(groupId).changes;
   const placement = useChangePlacement(groupId, mateProjectId);
   const session = useZeropsSessionOptional();
   const person = useHqPersonNames(session?.activeOrganization?.id);
   const reader = { mateName: mate.name, userId: session?.user?.id, person };
   const bound = conversationWork(read, mateProjectId, threadRef.threadId);
-  const open = (target: WorkPageTarget) =>
-    useRightPanelStore.getState().openWork(threadRef, target);
+  const open = (target: WorkPageTarget) => openChatWork(router, threadRef, target);
 
   return (
     <StatusPanelView

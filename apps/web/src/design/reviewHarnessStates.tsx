@@ -1226,7 +1226,7 @@ function Change({
       pictures={HARNESS_PICTURES}
       reading={readout.kind === "reading"}
       taskHref={
-        boardTask === undefined ? undefined : `/group/${CHANGE.appId}/board?task=${boardTask.id}`
+        boardTask === undefined ? undefined : `/group/${CHANGE.appId}/board?work=t:${boardTask.id}`
       }
       titleId={titleId}
       trail={frame === "page" ? HARNESS_TRAIL : undefined}

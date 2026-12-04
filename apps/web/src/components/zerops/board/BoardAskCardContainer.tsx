@@ -17,11 +17,12 @@ import {
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 import { useAtomValue } from "@effect/atom-react";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useMemo, useState } from "react";
 import { ArrowUpRightIcon } from "lucide-react";
 
-import { useRightPanelStore } from "~/rightPanelStore";
+import type { AppRouter } from "~/router";
+import { openChatWork } from "~/zerops/chatWorkLocation";
 import { hqPlacementsAtom } from "~/state/zerops";
 import { useThreadDetail } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
@@ -66,9 +67,9 @@ import {
 
 type BoardAskPayload = NonNullable<ReturnType<ReturnType<typeof boardAskSelector>>>;
 
-/** Opens a Board task beside the conversation, in its side panel's `task` tab. */
-const openBeside = (threadRef: ScopedThreadRef, task: OpenedTask) => () => {
-  useRightPanelStore.getState().openTask(threadRef, task);
+/** Opens a Board task beside the conversation, in its Work detail. */
+const openBeside = (router: AppRouter, threadRef: ScopedThreadRef, task: OpenedTask) => () => {
+  openChatWork(router, threadRef, { groupId: task.groupId, work: { taskId: task.taskId } });
 };
 
 export function BoardAskCardContainer({
@@ -131,6 +132,7 @@ function BoardAsk({
   readonly head: TaskHeadOf | undefined;
 }) {
   const { requestId } = ask;
+  const router = useRouter();
   const mate = useKnownMate(environmentId);
   const mateName = mate?.name ?? "Your Mate";
   const location = useMateOfEnvironment(environmentId);
@@ -226,7 +228,7 @@ function BoardAsk({
       onBoard={opens}
       onBrief={setBrief}
       onNotNow={() => void tell({ outcome: "declined" })}
-      onOpenTask={opens === null ? undefined : openBeside(threadRef, opens)}
+      onOpenTask={opens === null ? undefined : openBeside(router, threadRef, opens)}
       onPut={() => void putOnBoard()}
       onTitle={setTitle}
       press={
@@ -437,6 +439,7 @@ function useFollowedTasks(
   /** The conversation the plan's card stands in: each task's title opens it beside it. */
   threadRef: ScopedThreadRef,
 ) {
+  const router = useRouter();
   const board = useAppTaskSource("hqAppTasks", taskIds === null ? null : appId);
   const workRows = useAppWork(taskIds === null ? null : appId).rows;
   const setting = board.read.setting;
@@ -482,7 +485,7 @@ function useFollowedTasks(
       const opens = taskBeside(appId, row.id);
       followed.set(row.id, {
         row,
-        onOpen: opens === null ? undefined : openBeside(threadRef, opens),
+        onOpen: opens === null ? undefined : openBeside(router, threadRef, opens),
         face: row.holder === null ? undefined : faces.get(row.holder.projectId),
       });
     }
@@ -500,6 +503,7 @@ function useFollowedTasks(
     taskIds,
     waits,
     waitsOnViewer,
+    router,
     threadRef,
     working,
   ]);
