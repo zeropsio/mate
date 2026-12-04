@@ -120,17 +120,24 @@ it("WK93: A not-started task from the reader's conversation gets a Remove choice
   }
 });
 
-// witness: apps/web/src/components/zerops/work/WorkTaskDetail.tsx | if (can.done || can.primary === "done") → if (can.done)
-it("WK55: A task the reader took offers Mark done, Put back and a Stop confirmation", async () => {
-  const detail = await show("task-reader-has-it");
+// witness: apps/web/src/components/zerops/work/WorkTaskDetail.tsx | ) : can.primary !== null && verbs !== undefined ? ( → ) : can.primary !== null && can.primary !== "done" && verbs !== undefined ? (
+it("WK55: A task the reader took offers Put back and a Stop confirmation among its choices, and Mark done as its main press once its Mate answered it, in Work and in the Board's panel alike; breaks: an answered task's detail hides its one next move behind More actions while its Board row offers it", async () => {
+  // Its brief reached Anya, which answered it.
+  const detail = await show("task-reader-has-it", true);
+  const panel = host.querySelector('[data-board-task-fixture="detail"]')!;
+  for (const pane of [detail, panel]) {
+    expect(button(pane, "Mark done")).toBeDefined();
+    await act(() => button(pane, "More actions")?.click());
+    expect(
+      Array.from(document.querySelectorAll('[role="menuitem"]'), (item) => item.textContent),
+    ).toEqual(["Put back", "Stop this task"]);
+    await act(() => button(pane, "More actions")?.click());
+  }
   await act(() => button(detail, "More actions")?.click());
-  const items = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
-  expect(items.map((item) => item.textContent)).toEqual([
-    "Mark done",
-    "Put back",
-    "Stop this task",
-  ]);
-  await act(() => items.find((item) => item.textContent === "Stop this task")?.click());
+  const stop = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
+    (item) => item.textContent === "Stop this task",
+  );
+  await act(() => stop?.click());
   expect(button(detail, "Stop")).toBeDefined();
   await act(() => button(detail, "Keep")?.click());
   expect(button(detail, "More actions")).toBeDefined();

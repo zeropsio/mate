@@ -171,7 +171,8 @@ function HeldTaskDetail({
   const has = (id: TaskWorkVerb) => step === undefined || step.menu.some((item) => item.id === id);
   const { remove } = can;
   if (verbs !== undefined) {
-    if ((can.done || can.primary === "done") && has("done"))
+    // Mark done is the main press once its Mate answered it (`taskVerbs`), as on the Board's row.
+    if (can.done && has("done"))
       menu.push({
         id: "done",
         label: TAKEN_TASK_PRESSES.done,
@@ -209,7 +210,7 @@ function HeldTaskDetail({
           verbs={verbs}
         />
       ) : undefined
-    ) : can.primary !== null && can.primary !== "done" && verbs !== undefined ? (
+    ) : can.primary !== null && verbs !== undefined ? (
       <VerbPress board={board} row={row} variant="primary" verb={can.primary} verbs={verbs} />
     ) : undefined;
 

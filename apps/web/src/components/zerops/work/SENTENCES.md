@@ -33,7 +33,7 @@ next: WK126
 - WK52 — Ready work waits while the reader is typing in that conversation
 - WK53 — A second ready work changes what the existing Work page shows
 - WK54 — A queued task offers every compatible Mate the reader can take it into
-- WK55 — A task the reader took offers Mark done, Put back and a Stop confirmation
+- WK55 — A task the reader took offers Put back and a Stop confirmation among its choices, and Mark done as its main press once its Mate answered it, in Work and in the Board's panel alike; breaks: an answered task's detail hides its one next move behind More actions while its Board row offers it
 - WK56 — The reader's own Mate's question has one press to the question in each task surface
 - WK57 — Board and Work draw an answer only while HQ names the reader to answer a task
 - WK58 — The release bar uses the review's own submit and keeps it disabled until the reviewed plan allows release
