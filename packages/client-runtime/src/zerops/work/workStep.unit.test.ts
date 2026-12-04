@@ -582,6 +582,7 @@ it("WSA41: M1g uses Stage’s Git verdict for this work while its push is incomp
   check(
     {
       ...merged,
+      detail: { ...accepted, repo: ref.repo, mergedSha: acceptingPreviewBuild.head },
       stage: {
         kind: "git",
         place,

@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { ReleaseHistory } from "@t3tools/shared/hqRelease";
+import { changeWorkKey } from "@t3tools/shared/hqWork";
 import { Schema } from "effect";
 import {
   knownCopies,
@@ -421,9 +422,20 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
     action: { label: "View", target: { repository: change.repo, number: change.number } },
     presses: [],
   });
-  expect(currentWorkLine({ legacyWork: change }, [change], undefined)?.word).toContain(
-    "ready to try",
-  );
+  expect(
+    currentWorkLine(
+      {
+        work: {
+          key: changeWorkKey(change.repo, change.number),
+          state: "making",
+          standing: change.standing,
+          title: change.title,
+        },
+      },
+      [change],
+      {},
+    ),
+  ).toMatchObject({ number: change.number, title: change.title, tone: "quiet", asks: false });
   expect(reviewMarkOf([menu], reader.mateName).asks).toBe(false);
   expect(strip).toMatchObject({ asking: [], button: "View" });
   expect(

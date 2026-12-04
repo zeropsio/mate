@@ -1,8 +1,9 @@
 import type { EnvironmentId, HqEnvironmentId } from "@t3tools/contracts";
-import type { HqPushNavigationJob } from "@t3tools/shared/hqStream";
+import type { HqDeliveryNavigationJob, HqPushNavigationJob } from "@t3tools/shared/hqStream";
 import type { HqWorkRow } from "@t3tools/shared/hqWork";
 
 import { WORK_PLACE_WORDS, WORK_PRESS_WORDS } from "../phaseWords.ts";
+import { sameCommit } from "../versionName.ts";
 
 type StagePlace = { readonly place: HqEnvironmentId };
 
@@ -13,6 +14,24 @@ export type GitStage = StagePlace & {
   readonly complete: boolean;
   readonly coversRelease?: boolean;
 };
+
+export function gitStageForMerge(
+  { place, branch }: Pick<GitStage, "place" | "branch">,
+  jobs: ReadonlyArray<HqDeliveryNavigationJob>,
+  repo: string | undefined,
+  sha: string | null | undefined,
+): GitStage | undefined {
+  const push = jobs.find(
+    (job): job is HqPushNavigationJob =>
+      job.kind === "push" &&
+      job.state !== "superseded" &&
+      job.service === repo &&
+      sameCommit(job.sha, sha ?? undefined),
+  );
+  return push === undefined
+    ? undefined
+    : { kind: "git", place, branch, pushes: [push], complete: true };
+}
 
 type Building = StagePlace & { readonly kind: "building"; readonly title?: string };
 type Ahead = StagePlace & {

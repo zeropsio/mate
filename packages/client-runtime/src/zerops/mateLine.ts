@@ -13,24 +13,9 @@ export type MateLineStanding = Pick<WorkStep, "word" | "tone"> & {
   readonly reportedFailure?: true;
 };
 
-function lineOf(
-  row: WorkStepRow & { readonly title: string },
-  reader: WorkStepReader,
-): MateLineStanding {
-  const { word, tone } = workStep(row, {}, reader);
-  return {
-    ...row.change,
-    title: row.title,
-    word,
-    tone,
-    asks: row.ask === undefined ? row.changeEvidence?.asks === true : row.ask !== null,
-    ...(tone === "failed" && row.failed?.length ? { reportedFailure: true } : {}),
-  };
-}
-
 /** The row and dot speak about the same Work key selected by HQ. */
 export function currentWorkLine(
-  mate: Pick<HqMate, "work" | "legacyWork"> | null | undefined,
+  mate: Pick<HqMate, "work"> | null | undefined,
   changes: ReadonlyArray<HqNavigationChange>,
   asks: Readonly<Record<string, HqWorkAsk>> | undefined,
   {
@@ -44,20 +29,8 @@ export function currentWorkLine(
   } = {},
 ): MateLineStanding | undefined {
   const work = mate?.work;
+  if (work == null) return undefined;
   const reader = { mateName, person };
-  if (work === undefined) {
-    const change = mate?.legacyWork;
-    if (change === undefined) return undefined;
-    return lineOf(
-      {
-        change,
-        changeEvidence: change,
-        title: displayChangeTitle(change),
-      },
-      reader,
-    );
-  }
-  if (work === null) return undefined;
   const ref = workReference(work.key);
   const link = ref.change;
   const change =
@@ -66,21 +39,27 @@ export function currentWorkLine(
       : changes.find(({ repo, number }) => repo === link.repo && number === link.number);
   const title = work.title ?? (change === undefined ? undefined : displayChangeTitle(change));
   if (title === undefined) return undefined;
-  return lineOf(
-    {
-      ...ref,
-      title,
-      changeEvidence:
-        link === null ? undefined : { ...change, ...link, standing: work.standing ?? undefined },
-      state: knownWorkState(work.state) ?? "unknown",
-      ask: asks?.[work.key] ?? null,
-      busy: work.busy,
-      failed: work.failed,
-      liveTag: work.liveTag ?? undefined,
-      mate: projectId,
-    },
-    reader,
-  );
+  const row = {
+    ...ref,
+    title,
+    changeEvidence:
+      link === null ? undefined : { ...change, ...link, standing: work.standing ?? undefined },
+    state: knownWorkState(work.state) ?? "unknown",
+    ask: asks?.[work.key] ?? null,
+    busy: work.busy,
+    failed: work.failed,
+    liveTag: work.liveTag ?? undefined,
+    mate: projectId,
+  } satisfies WorkStepRow;
+  const { word, tone } = workStep(row, {}, reader);
+  return {
+    ...link,
+    title,
+    word,
+    tone,
+    asks: row.ask !== null,
+    ...(tone === "failed" && work.failed?.length ? { reportedFailure: true } : {}),
+  };
 }
 
 export function standingBroke(standing: Pick<MateLineStanding, "tone">): boolean {

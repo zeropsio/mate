@@ -10,6 +10,7 @@ import {
   navigationStandingLiteral,
   standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
+import { changeWorkKey, type HqWorkAsk } from "@t3tools/shared/hqWork";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
 import { AtomRegistry } from "effect/reactivity";
 import * as Schema from "effect/Schema";
@@ -394,15 +395,22 @@ it("MN390: The menu and project card name the same waiting change as its Mate's 
     "Take orders for whole cakes",
     standingLiterals.failed,
   );
-  const changes = [
-    navigationStandingLiteral(3, "Print the daily menu", standingLiterals.ready),
-    failed,
-  ];
-  const standing = currentWorkLine({ legacyWork: failed }, changes, undefined);
+  const ready = navigationStandingLiteral(3, "Print the daily menu", standingLiterals.ready);
+  const changes = [ready, failed];
+  const key = changeWorkKey(failed.repo, failed.number);
+  const asks = {
+    [changeWorkKey(ready.repo, ready.number)]: { kind: "accept", since: ready.updatedAt },
+    [key]: { kind: "accept", since: failed.updatedAt },
+  } satisfies Record<string, HqWorkAsk>;
+  const standing = currentWorkLine(
+    { work: { key, state: "making", standing: failed.standing, title: failed.title } },
+    changes,
+    asks,
+  );
   const review = mateReviewWait({
     groupId: "bakery",
     changes,
-    asks: undefined,
+    asks,
     standing,
     viewer: "dana",
   });
@@ -426,8 +434,8 @@ it("MN390: The menu and project card name the same waiting change as its Mate's 
   });
 });
 
-// witness: packages/client-runtime/src/data/projections/hqNavigation.ts | const legacyWork = app.asks === undefined ? legacyNavigationWork(app) : undefined; → const legacyWork = app.asks === undefined ? undefined : legacyNavigationWork(app);
-it("MN398: Upgrading HQ preserves the Mate's Work line and the work and task asks in Needs you", () => {
+// witness: packages/client-runtime/src/zerops/mateLine.ts | const ref = workReference(work.key); → const ref = workReference(Object.keys(asks ?? {})[0] ?? work.key);
+it("MN398: The Mate menu follows HQ's selected Work and Needs you keeps the work and task asks across the upgrade", () => {
   const projectId = "fen";
   const appId = "shop";
   const change = {
@@ -435,11 +443,12 @@ it("MN398: Upgrading HQ preserves the Mate's Work line and the work and task ask
     mateProjectId: projectId,
   };
   const question = { appId, taskId: "restore", title: "Restore tags", askedAt: change.updatedAt };
+  const key = changeWorkKey(change.repo, change.number);
   const asks = {
-    "c:web:7": { kind: "accept" as const, since: change.updatedAt },
-    "t:restore": { kind: "answer" as const, since: question.askedAt },
-  };
-  const work = { key: "c:web:7", state: "making", standing: change.standing };
+    "t:restore": { kind: "answer", since: question.askedAt },
+    [key]: { kind: "accept", since: change.updatedAt },
+  } satisfies Record<string, HqWorkAsk>;
+  const work = { key, state: "making", standing: change.standing, title: change.title };
   const placement = matePlacement(appId, projectId, "Fen");
   const observe = (
     mateFields: Partial<typeof placement.mate>,
@@ -484,17 +493,17 @@ it("MN398: Upgrading HQ preserves the Mate's Work line and the work and task ask
   const old = observe({ work: { at: change.updatedAt, lines: [] } }, { asksYou: [question] });
   expect(old).toEqual({
     taskAsk: asks["t:restore"],
-    menu: { number: 7, title: change.title, dot: "attention" },
+    menu: undefined,
     review: 7,
     items: [
       ["t:restore", "task"],
-      ["c:web:7", "change"],
+      [key, "change"],
     ],
     askedAt: question.askedAt,
   });
   expect(
     observe({ work }, { asks, asksYou: [{ ...question, askedAt: "2026-01-15T08:00:00.000Z" }] }),
-  ).toEqual(old);
+  ).toEqual({ ...old, menu: { number: 7, title: change.title, dot: "attention" } });
   expect(observe({ work: null }, { asks: {}, asksYou: [question] })).toMatchObject({
     menu: undefined,
     review: undefined,

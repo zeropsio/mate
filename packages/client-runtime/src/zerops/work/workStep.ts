@@ -7,6 +7,7 @@ import { changePastActor, type StandingReader } from "../standingReader.ts";
 import { changeReviewLook } from "../draftLook.ts";
 import { workCellText, workStepWords, WORK_PRESS_WORDS, type WorkCellId } from "../phaseWords.ts";
 import {
+  acceptanceMode,
   changeReconnect,
   GITHUB_DISCONNECTED,
   namedWorkAskKind,
@@ -16,7 +17,7 @@ import {
 } from "../standingTable.ts";
 import { changeReviewWriteOffers, workRevisionInProgress } from "./changeReviewOffers.ts";
 import { domainOffer } from "./domainOffer.ts";
-import { stageLine, type StageStanding } from "./stageLine.ts";
+import { gitStageForMerge, stageLine, type StageStanding } from "./stageLine.ts";
 import { workAftermath, type ChangeWrite } from "./workDrop.ts";
 
 export type WorkRecovery = {
@@ -56,11 +57,8 @@ export interface WorkStepPress<Action extends WorkStepAction = WorkStepAction> {
   readonly destructive?: boolean;
 }
 
-interface WorkStepDecision {
+interface WorkStepDecision extends ReturnType<typeof workCellText> {
   readonly cell: WorkCellId;
-  readonly word: string;
-  readonly explain?: string;
-  readonly tone?: "busy" | "failed";
   readonly composer?: WorkStep["composer"];
   readonly primary?: WorkStepPress | undefined;
   readonly secondary?: WorkStepPress;
@@ -68,10 +66,8 @@ interface WorkStepDecision {
   readonly hint?: boolean;
 }
 
-export interface WorkStep {
+export interface WorkStep extends Omit<ReturnType<typeof workCellText>, "tone"> {
   readonly cell: WorkCellId;
-  readonly word: string;
-  readonly explain?: string;
   readonly tone: NonNullable<WorkStepDecision["tone"]> | "quiet";
   readonly primary?: WorkStepPress | undefined;
   readonly secondary?: WorkStepPress;
@@ -105,6 +101,7 @@ export type WorkChangeEvidence = {
       | "next"
       | "may"
       | "asks"
+      | "merge"
       | "work"
       | "acceptedVersion"
       | "previewBuild"
@@ -210,7 +207,7 @@ function writingPress(action: ReturnType<typeof changeReviewWriteOffers>["writes
   };
 }
 
-type DecisionOffers = Omit<WorkStepDecision, "cell" | "word" | "explain" | "tone">;
+type DecisionOffers = Omit<WorkStepDecision, "cell" | keyof ReturnType<typeof workCellText>>;
 type TextEvidence = Omit<Parameters<typeof workCellText>[1], "mate">;
 
 /** Word an app operation or a local receipt using the same cells as a Work row. */
@@ -303,12 +300,23 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
     row.reason ??
     build?.parts?.find(({ outcome }) => outcome === "failed")?.reason ??
     build?.reason;
-  const stage =
-    state === "merged" &&
-    (busy.includes("stage") || stands?.stage === true || row.stage?.kind === "git") &&
-    !failed.includes("stage")
-      ? stageLine(row.stage, { kind: "work" })
+  const merge = evidence?.merge;
+  const mergedSha =
+    detail === undefined && merge?.state === "merged" ? merge.mergedSha : detail?.mergedSha;
+  const stageStanding =
+    state === "merged" && !failed.includes("stage")
+      ? row.stage?.kind === "git"
+        ? gitStageForMerge(
+            row.stage,
+            row.stage.pushes,
+            row.change?.repo ?? evidence?.repo,
+            mergedSha,
+          )
+        : busy.includes("stage") || stands?.stage === true
+          ? row.stage
+          : undefined
       : undefined;
+  const stage = stageLine(stageStanding, { kind: "work" });
   const domain = app.domain === undefined ? undefined : domainOffer(app.domain);
   const release = app.answer?.release;
   const tag = release?.tag ?? undefined;
@@ -607,12 +615,13 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
     const canMerge = evidence?.may?.includes("merge") === true;
     const acceptedBy =
       row.acceptedByName ?? changePastActor(evidence?.acceptedVersion?.acceptedBy, reader);
-    const acceptedBySetting =
-      row.acceptedBySetting === true ||
-      (evidence?.acceptedVersion?.byRule === true &&
-        evidence.authorUserId === reader.userId &&
-        reader.userId !== undefined);
-    const acceptor = acceptedBySetting ? "your setting" : acceptedBy;
+    const acceptance =
+      row.acceptedBySetting === true
+        ? "accepted-by-your-setting"
+        : evidence?.acceptedVersion?.byRule === true
+          ? acceptanceMode(evidence.authorUserId, reader.userId)
+          : undefined;
+    const acceptor = acceptance === "accepted-by-your-setting" ? "your setting" : acceptedBy;
     const assigned = evidence?.next?.who;
     const namedMerger =
       evidence?.next?.move === "merge" &&
@@ -633,7 +642,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
     if (merge !== undefined || ask === "merge" || canMerge) {
       return cell(
         "C3",
-        { actor: acceptor, at: row.acceptedMoment },
+        { actor: acceptor, acceptance, at: row.acceptedMoment },
         {
           ...writesWith(merge),
           ...(app.draftModeHint === true &&
@@ -719,7 +728,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
         },
       );
     if (failed.includes("release")) return cell("M14b", {}, { ...opts, composer: "none" });
-    if (row.stage?.kind === "git" && stage?.tone !== undefined) {
+    if (stageStanding?.kind === "git" && stage?.tone !== undefined) {
       const check = stage.check;
       return {
         ...cell(

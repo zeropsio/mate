@@ -41,7 +41,7 @@ it("ZV382: A colleague who cannot stop a Draft's running Preview build sees its 
   expect(changeNextWords(change, colleague)).not.toContain("Dana");
 });
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | [status.word, row.taskWords] → [status.word]
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | [word, row.taskWords] → [word]
 it("ZV365: A task's note joins a change's standing words and never replaces them; breaks: a change ready to merge reads only where its task came from", () => {
   const { task, pullRequest: _pullRequest, ...change } = taskStandingLiterals.mergeableMerger;
   const { byRule: _byRule, ...personVersion } = change.acceptedVersion;

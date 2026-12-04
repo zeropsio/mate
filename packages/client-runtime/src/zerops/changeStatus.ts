@@ -112,6 +112,7 @@ export interface ChangeStatus {
   readonly failureLabel?: string;
   readonly previewNote?: string;
   readonly word: string;
+  readonly summary?: string;
   /** The version's acceptance receipt while the change is ready to merge. */
   readonly accepted?: string;
   readonly sentence: string;
@@ -359,6 +360,7 @@ export function changeStatus(
     ...(place === undefined ? {} : { place }),
     kind,
     word: step.word,
+    ...(step.summary === undefined ? {} : { summary: step.summary }),
     ...(phrase === "mergeable" && change.acceptedVersion !== undefined
       ? { accepted: changeAcceptedWords(change.acceptedVersion, reader) }
       : {}),

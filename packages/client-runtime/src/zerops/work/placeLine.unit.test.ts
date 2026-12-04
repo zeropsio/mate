@@ -345,21 +345,33 @@ it("WSA87: Production prefers its own domain and Stage prefers its Zerops addres
   expect(putLiveAddress([])).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/data/projections/stageStanding.ts | job.service === change.repo && → true &&
+// witness: packages/client-runtime/src/zerops/work/stageLine.ts | job.service === repo && → true &&
 it("WSA90: Merged Work reads a Git Stage check only for its own repository and commit", () => {
   const flow = gitFlow(push("running", "watching"), []);
   const work = { state: "merged", mine: true } as const;
   const reader = { mateName: "Wren", person: () => undefined };
-  const words = (repo: string, commit: string) => {
-    const change = {
+  const stage = mergedStageStanding(flow, undefined);
+  const step = (repo: string, mergedSha: string, stage: StageStanding | undefined) => {
+    const changeEvidence = {
       repo,
-      mergedSha: commit,
-      work: { key: `c:${repo}:1`, state: work.state, stands: null },
-    };
-    const stage = workStageStanding(flow, change, undefined, undefined);
-    return workStep({ ...work, stage }, {}, reader).word;
+      merge: { id: "merge", version: 1, by: "dana", via: "hq", state: "merged", mergedSha },
+    } as const;
+    return workStep({ ...work, changeEvidence, stage }, {}, reader);
   };
-  expect(words("issues", sha)).toContain("CI on staging running");
-  expect(words("app", sha)).toBe(words("issues", "b".repeat(40)));
-  expect(words("app", sha)).not.toContain("Stage");
+  const change = {
+    repo: "issues",
+    mergedSha: sha,
+    work: { key: "c:issues:1", state: work.state, stands: null },
+  };
+  const attributed = workStageStanding(flow, change, undefined, undefined);
+  expect(step(change.repo, sha, attributed)).toMatchObject({ cell: "M1g", tone: "busy" });
+  expect(step(change.repo, sha, stage)).toMatchObject({ cell: "M1g", tone: "busy" });
+  for (const [repo, commit] of [
+    ["app", sha],
+    [change.repo, "b".repeat(40)],
+  ] as const) {
+    const answer = step(repo, commit, stage);
+    expect(answer.cell).toBe("M15");
+    expect(answer.stage).toBeUndefined();
+  }
 });

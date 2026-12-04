@@ -279,9 +279,10 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   reports more waiting conversations than its attention snapshot can name.
 - Navigation serves a Mate’s inventory in `inventoryWork` and its selected Work in a keyed `work`
   value with the selected row's title, proved live tag, busy activities and failures. Earlier
-  Navigation Work can omit those four fields. Older HQ serves inventory in `work.lines` and
-  reader asks on change rows and in `asksYou`. The client accepts those fields while HQ is
-  upgraded. An empty `asks` record and a `null` Work selection are answers.
+  Navigation Work can omit those four fields. The selected key owns the Mate's Work line.
+  Older HQ serves inventory in `work.lines` and reader asks on change rows and in `asksYou`.
+  The client accepts those fields while HQ is upgraded. An empty `asks` record and a `null`
+  Work selection are answers.
 - A release review belongs to HQ’s candidate and the proposed tag and production inputs. The
   same inputs keep their reviewed plan across openings. A changed candidate calls for a new
   review. The approval carries the candidate and the plan hash HQ returned for it.
@@ -293,16 +294,17 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 - HQ’s named standing supplies press permissions and detail independently of Work activity.
   Drop ends a linked task when HQ includes `end-task` in the change's `may`. Preview progress matches
   the accepted version to the reported observation for its own repository, change and version.
-  Stage details match the reported deploy or Git push to the Work's merge at a Stage following
-  `main`. A Work on a Zerops Stage uses HQ's Stage standing and the candidate's carried set,
-  or its own Stage before the first Production. Named standing supplies Stop pins. The shared Work activity line uses the reported
-  activity code and renders progress, its start and its reason when HQ supplies those fields.
+  Per-work Stage reads HQ's Stage standing, activity and failure. Git Stage CI belongs to
+  the Work's repository and merge commit. Named standing supplies Stop pins. The shared Work
+  activity line uses the reported activity code and renders progress, its start and its reason
+  when HQ supplies those fields.
   The first reported failure supplies the status ahead of an ask or activity in the menu,
   conversation, Board and Work bars. In an offered release, a carried Work with HQ's Stage
   fix ask gives the affected Mate's recovery priority for readers who can write to that Mate.
   The original Release press is available in the overflow menu.
-  `phaseWords.ts` owns the wording. The composer and its grouped Work step read the same
-  lifecycle cell, with the Board's queued task origin, position and stranded state. The banner
+  `phaseWords.ts` owns the compact Work wording, including named change summaries.
+  The composer and its grouped Work step read the same lifecycle cell, with the Board's queued
+  task origin, position and stranded state. The banner
   reads the next press word from the same HQ pinned change standing as the detail. A row opens its
   detail, or the release step for works carried by one candidate. A confirmed press can leave
   a receipt when the cell moves the work out of the list. The recovery press in Work detail

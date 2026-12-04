@@ -314,6 +314,7 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
                   next: change.next,
                   may: change.may,
                   asks: change.asks,
+                  merge: change.merge,
                   previewBuild: change.previewBuild,
                   pullRequest: change.pullRequest,
                   authorUserId: change.authorUserId,

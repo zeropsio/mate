@@ -1,10 +1,13 @@
 import type { HqChange } from "@t3tools/shared/hqChanges";
-import type { HqPushNavigationJob } from "@t3tools/shared/hqStream";
 
 import { operationFailureWords } from "../../zerops/hq/operationFailure.ts";
 import { stageStandings } from "../../zerops/stageMarks.ts";
 import { sameCommit } from "../../zerops/versionName.ts";
-import type { GitStage, StageStanding } from "../../zerops/work/stageLine.ts";
+import {
+  gitStageForMerge,
+  type GitStage,
+  type StageStanding,
+} from "../../zerops/work/stageLine.ts";
 import { changeWorkKey, type AppWorkRead, type AppWorkRow } from "./appWork.ts";
 import { hqOperationOf } from "./hqOperation.ts";
 import type { CanonicalProjectFlow } from "./projectFlow.ts";
@@ -16,24 +19,9 @@ type StageFlow = Pick<
   "ladder" | "environmentInputs" | "stageEnvironments" | "stageSetup" | "merged" | "repos"
 > & { readonly release: Pick<CanonicalProjectFlow["release"], "entries" | "git" | "repositories"> };
 
-function gitStage(
-  flow: StageFlow,
-  stage: Environment,
-  change?: Pick<HqChange, "repo" | "mergedSha">,
-): GitStage | undefined {
+function gitStage(flow: StageFlow, stage: Environment): GitStage | undefined {
   if (stage.target.kind !== "git") return undefined;
   const base = { kind: "git", branch: stage.target.branch, place: stage.id } as const;
-  if (change !== undefined) {
-    const environment = flow.stageEnvironments.find(({ id }) => id === stage.id);
-    const job = environment?.jobs.find(
-      (job): job is HqPushNavigationJob =>
-        job.kind === "push" &&
-        job.state !== "superseded" &&
-        job.service === change.repo &&
-        sameCommit(job.sha, change.mergedSha ?? undefined),
-    );
-    return job === undefined ? undefined : { ...base, pushes: [job], complete: true };
-  }
   const delivery = stage.git;
   if (delivery === undefined) return undefined;
   const pushes = delivery.repositories.flatMap(({ job }) => (job === undefined ? [] : [job]));
@@ -150,7 +138,15 @@ export function workStageStanding(
   if (flow === undefined || (row?.state ?? change.work?.state) !== "merged") return undefined;
   if (row?.failed.includes("stage")) return undefined;
   for (const stage of flow.ladder.mainStages) {
-    const git = gitStage(flow, stage, change);
+    if (stage.target.kind !== "git") continue;
+    const jobs = flow.stageEnvironments.find(({ id }) => id === stage.id)?.jobs;
+    if (jobs === undefined) continue;
+    const git = gitStageForMerge(
+      { place: stage.id, branch: stage.target.branch },
+      jobs,
+      change.repo,
+      change.mergedSha,
+    );
     if (git !== undefined) return git;
   }
   // HQ says that this work is on Stage, but does not name which Stage.

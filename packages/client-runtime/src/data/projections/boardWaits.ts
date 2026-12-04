@@ -9,7 +9,7 @@ import { appWorkRecordId } from "../families/hqAppWork.ts";
 import { hqAppsScope, type HqAppValue } from "../families/hqNavigation.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
-import { legacyNavigationWork } from "./hqNavigation.ts";
+import { legacyNavigationAsks } from "./hqNavigation.ts";
 import { zeropsViewerId } from "./zeropsPeople.ts";
 
 /** One Board task waiting on the reader, with its application's name. */
@@ -133,7 +133,7 @@ export const boardWaits: Projection<string, BoardWaitsRead> = {
           task.title,
         ]),
       );
-      const asks = app.asks ?? legacyNavigationWork(app).asks;
+      const asks = app.asks ?? legacyNavigationAsks(app);
       const keys = new Set(Object.keys(asks));
       if (app.asks === undefined)
         for (const { taskId } of app.heldBroken ?? []) keys.add(`t:${taskId}`);

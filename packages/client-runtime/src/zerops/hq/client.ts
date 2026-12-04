@@ -85,7 +85,6 @@ import {
 import type { HqOffers } from "@t3tools/shared/hqOffers";
 import type {
   HqCurrentWork,
-  HqNavigationChange,
   HqHiddenEnvironment,
   HqNavigationApp,
   HqNavigationIntake,
@@ -198,8 +197,6 @@ export interface HqMateRecord {
  */
 export interface HqMate extends Partial<HqMateRecord> {
   readonly work?: HqCurrentWork | null | undefined;
-  /** The navigation change named on HQ versions that have no Work selection. */
-  readonly legacyWork?: HqNavigationChange | undefined;
   readonly preview?: ReadonlyArray<HqPreview> | undefined;
   readonly birthId?: string | null;
   /** The accepted setup import, retained after its browser press ends. */

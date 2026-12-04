@@ -1,6 +1,8 @@
 import { HqWorkState, type HqWork } from "@t3tools/shared/hqWork";
 import * as Schema from "effect/Schema";
 
+import { ACCEPTANCE_MODE_WORDS } from "./standingTable.ts";
+
 export const CHECKING_WORD = "Checking";
 export const WORK_ENDED_WORD = "Done";
 
@@ -122,6 +124,7 @@ export function workStepWords(step: number, of: number, batch = false): string {
 
 type CellText = {
   readonly word: string;
+  readonly summary?: string;
   readonly explain?: string;
   readonly tone?: "busy" | "failed";
 };
@@ -150,6 +153,7 @@ interface CellEvidence {
   readonly app?: string | undefined;
   readonly owner?: string | undefined;
   readonly actor?: string | undefined;
+  readonly acceptance?: keyof typeof ACCEPTANCE_MODE_WORDS | undefined;
   readonly at?: string | undefined;
   readonly tag?: string | undefined;
   readonly oldTag?: string | undefined;
@@ -262,13 +266,22 @@ export const WORK_CELLS = {
     ),
   C2: ({ progress }) =>
     running(`${checking(progress)} · then it merges`, "When the check passes it merges into main."),
-  C3: ({ actor, at, canMerge }) =>
-    quiet(
+  C3: ({ actor, acceptance, at, canMerge }) => {
+    const text = quiet(
       actor === undefined ? checked : `accepted by ${actor}${at === undefined ? "" : ` ${at}`}`,
       canMerge === false
         ? "Checked."
         : "Checked. Merge puts it into main; the next release can take it live.",
-    ),
+    );
+    if (canMerge === false) return text;
+    return {
+      ...text,
+      summary:
+        acceptance === undefined
+          ? "ready to merge"
+          : `ready to merge · ${ACCEPTANCE_MODE_WORDS[acceptance]}`,
+    };
+  },
   C4: ({ actor, app }) =>
     quiet(
       actor === undefined ? checked : `waits for ${actor}`,

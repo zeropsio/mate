@@ -9,12 +9,7 @@
  * @module data/projections/hqNavigation
  */
 import { HQ_OFFER_SET_UP_MATE, type HqOffers } from "@t3tools/shared/hqOffers";
-import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
-import type {
-  HqMateWork,
-  HqNavigationChange,
-  HqNavigationEnvironment,
-} from "@t3tools/shared/hqStream";
+import type { HqMateWork, HqNavigationEnvironment } from "@t3tools/shared/hqStream";
 import { changeWorkKey, type HqWorkAsk } from "@t3tools/shared/hqWork";
 import {
   applicationOffers,
@@ -28,7 +23,7 @@ import {
 import { isMateKind } from "@t3tools/shared/zeropsRoles";
 
 import type { HqMate, HqStructure } from "../../zerops/hq/client.ts";
-import { namedWorkAskKind, standingRow } from "../../zerops/standingTable.ts";
+import { namedWorkAskKind } from "../../zerops/standingTable.ts";
 import {
   hqAppsScope,
   hqStatusScope,
@@ -117,13 +112,13 @@ export const hqAppMateWork: Projection<
         if (app.value.projectIds === undefined ? value.appId !== appId : !projects.has(id))
           return [];
         const legacy = value.mate?.work;
-        const legacyWork = legacy != null && "lines" in legacy ? legacy : undefined;
+        const oldInventory = legacy != null && "lines" in legacy ? legacy : undefined;
         // Its inventory apart from its placement (`mateInventory`); an older HQ's in its work.
         const inventory = read.fact("mateInventory", id);
         const work =
           inventory.kind === "known" && inventory.value.work !== null
             ? inventory.value.work
-            : legacyWork;
+            : oldInventory;
         if (work === undefined) return [];
         const linked = hqMateLink.derive(read, { orgId, projectId: id }) === "live";
         return [[id, { work, linked }]];
@@ -178,7 +173,6 @@ function mateOf(
   mate: NonNullable<PlacementValue["mate"]>,
   /** Who last signed each of its agents in, by login, as HQ keeps it after sign-out too. */
   signers: PlacementValue["everSignedIn"],
-  legacyWork?: HqNavigationChange,
 ): HqMate {
   const { work } = mate;
   return {
@@ -192,32 +186,25 @@ function mateOf(
     ...(mate.task === undefined ? {} : { task: mate.task }),
     ...(mate.taken === undefined ? {} : { taken: mate.taken }),
     ...(work === null || (work !== undefined && "key" in work) ? { work } : {}),
-    ...(legacyWork === undefined ? {} : { legacyWork }),
     // Who last signed each of its agents in, as HQ's record keeps it (`Mine` without an owner).
     ...(signers === undefined || Object.keys(signers).length === 0 ? {} : { signers }),
   };
 }
 
-/** Use HQ's explicit asks and change order while its Work selection is unavailable. */
-export function legacyNavigationWork(app: HqAppValue) {
+/** Ask fields from HQ before it published application Work asks. */
+export function legacyNavigationAsks(app: HqAppValue) {
   const asks: Record<string, HqWorkAsk> = Object.fromEntries(
     (app.asksYou ?? []).map(({ taskId, askedAt }) => [
       `t:${taskId}`,
       { kind: "answer", since: askedAt },
     ]),
   );
-  const lines = new Map<string, HqNavigationChange>();
   for (const change of app.changes ?? []) {
     const ask = namedWorkAskKind(change);
     if (ask !== undefined)
       asks[changeWorkKey(change.repo, change.number)] = { kind: ask, since: change.updatedAt };
-    const projectId = change.mateProjectId;
-    if (projectId == null || change.repo === RECIPE_REPO) continue;
-    const previous = lines.get(projectId);
-    if (previous !== undefined && (previous.asks || !change.asks)) continue;
-    if (standingRow(change) !== undefined) lines.set(projectId, change);
   }
-  return { asks, lines };
+  return asks;
 }
 
 /**
@@ -304,7 +291,6 @@ function structureOf(
           ),
         }),
     apps: listed(read, "hqApp", hqAppsScope(orgId)).map(({ id, value: app }) => {
-      const legacyWork = app.asks === undefined ? legacyNavigationWork(app) : undefined;
       const projects = (
         app.projectIds ??
         [...placements].flatMap(([projectId, placed]) => (placed.appId === id ? [projectId] : []))
@@ -350,7 +336,7 @@ function structureOf(
               },
             }),
         ...(app.births === undefined ? {} : { births: app.births }),
-        asks: app.asks ?? legacyWork?.asks,
+        asks: app.asks ?? legacyNavigationAsks(app),
         ...(app.releaseOffer === undefined ? {} : { releaseOffer: app.releaseOffer }),
         ...(app.intake === undefined ? {} : { intake: app.intake }),
         ...(app.mergers == null ? {} : { mergers: app.mergers }),
@@ -372,7 +358,7 @@ function structureOf(
           mate:
             placement.mate == null
               ? placement.mate
-              : mateOf(placement.mate, placement.everSignedIn, legacyWork?.lines.get(projectId)),
+              : mateOf(placement.mate, placement.everSignedIn),
           ...(placement.operation === undefined ? {} : { operation: placement.operation }),
           ...(placement.offers === undefined ? {} : { offers: placement.offers }),
           ...offered(placementCan(projectId, kind, appFacts)),
