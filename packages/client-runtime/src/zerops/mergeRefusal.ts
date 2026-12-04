@@ -57,12 +57,17 @@ function causeWords(cause: NonNullable<HqMergeRefusal["cause"]>): string | undef
       return cause.access === undefined
         ? "GitHub gave no token."
         : (own(accessWords, cause.access) ?? `GitHub gave no token (${cause.access}).`);
+    case "hq":
+      // HQ's own step stopped it before GitHub was asked: "the history check on the box failed".
+      return cause.message === undefined || cause.message === ""
+        ? "HQ stopped the merge before asking GitHub."
+        : `HQ stopped it: ${cause.message}.`;
     case "github": {
-      // No status: GitHub never answered. HQ says what it received ("no answer within 60 s").
+      // No status: GitHub gave no usable answer; HQ says what it got ("the pull read got no answer").
       if (cause.status === undefined)
         return cause.message === undefined || cause.message === ""
           ? "GitHub never answered the merge."
-          : `GitHub never answered the merge: ${cause.message}.`;
+          : `GitHub: ${cause.message}.`;
       const status = `HTTP ${String(cause.status)}`;
       return cause.message === undefined || cause.message === ""
         ? `GitHub answered ${status}.`
@@ -81,10 +86,12 @@ export function mergeRefusalWords(
   refusal: HqMergeRefusal | undefined,
   titleOf: TitleOf,
 ): string | undefined {
-  // A remote or token cause stopped the merge before GitHub was asked: GitHub refused nothing.
+  // A remote, token or HQ cause stopped the merge before GitHub was asked: GitHub refused nothing.
   const beforeGitHub =
     refusal?.reason === "github_refused" &&
-    (refusal.cause?.step === "remote" || refusal.cause?.step === "token");
+    (refusal.cause?.step === "remote" ||
+      refusal.cause?.step === "token" ||
+      refusal.cause?.step === "hq");
   const words = beforeGitHub
     ? () => "The merge never reached GitHub."
     : refusal === undefined
