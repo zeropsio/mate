@@ -159,6 +159,10 @@
       "types": "./src/zerops/index.ts",
       "default": "./src/zerops/index.ts"
     },
+    "./zerops/work/boardWorkPlacement": {
+      "types": "./src/zerops/work/boardWorkPlacement.ts",
+      "default": "./src/zerops/work/boardWorkPlacement.ts"
+    },
     "./zerops/work/changeReviewOffers": {
       "types": "./src/zerops/work/changeReviewOffers.ts",
       "default": "./src/zerops/work/changeReviewOffers.ts"
@@ -166,6 +170,10 @@
     "./zerops/work/domainOffer": {
       "types": "./src/zerops/work/domainOffer.ts",
       "default": "./src/zerops/work/domainOffer.ts"
+    },
+    "./zerops/work/placeLine": {
+      "types": "./src/zerops/work/placeLine.ts",
+      "default": "./src/zerops/work/placeLine.ts"
     },
     "./zerops/work/stageLine": {
       "types": "./src/zerops/work/stageLine.ts",

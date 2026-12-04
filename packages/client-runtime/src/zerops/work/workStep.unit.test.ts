@@ -87,13 +87,20 @@ type Expected = {
 
 function check(row: WorkStepRow, expected: Expected, app: WorkStepApp = {}) {
   const step = workStep(row, app, reader);
-  const { primary, secondary, menu, explains, ...standing } = expected;
+  const { primary = null, secondary = null, menu = [], explains, ...standing } = expected;
   expect(step).toMatchObject(standing);
-  if (primary !== undefined) expect(step.primary?.id ?? null).toBe(primary);
-  if (secondary !== undefined) expect(step.secondary?.id ?? null).toBe(secondary);
-  if (menu !== undefined) expect(step.menu.map(({ id }) => id)).toEqual(menu);
+  expect({
+    primary: step.primary?.id ?? null,
+    secondary: step.secondary?.id ?? null,
+    menu: step.menu.map(({ id }) => id),
+  }).toEqual({ primary, secondary, menu });
   if (explains !== undefined) expect(step.explain).toContain(explains);
 }
+
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | if (state === "unknown") → if (state === "unknown" && detail === undefined)
+it("WSA+7: Unknown Work carries no presses even when an older Ready read still has offers", () => {
+  check({ ...change, state: "unknown", detail: ready }, { cell: "unknown", waits: false });
+});
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("T1", → return cell("T2",
 it("WSA3: T1 keeps a queued assignment in its Mate’s composer", () => {
@@ -199,7 +206,7 @@ it("WSA12: T9 provides links to the works that occupy its slots", () => {
 it("WSA13: D1 offers no Accept before the Mate hands over the change", () => {
   check(
     { ...change, state: "making", detail: { ...draft, ...standingLiterals.working } },
-    { cell: "D1", primary: null, composer: "row" },
+    { cell: "D1", menu: ["drop"], composer: "row" },
   );
 });
 
@@ -221,7 +228,7 @@ it("WSA81: HQ's new drafting state keeps the previous revision out of the Accept
       ask: ask("accept"),
       detail: { ...ready, ...standingLiterals.newerWorkAuthor },
     },
-    { cell: "D3", composer: "row", waits: true, primary: "accept" },
+    { cell: "D3", composer: "row", waits: true, primary: "accept", menu: ["drop"] },
   );
 });
 
@@ -229,7 +236,7 @@ it("WSA81: HQ's new drafting state keeps the previous revision out of the Accept
 it("WSA14: D2 keeps first Ready in the same Accept flow", () => {
   check(
     { ...change, state: "making", detail: ready },
-    { cell: "D2", primary: "accept", secondary: "accept-merge" },
+    { cell: "D2", primary: "accept", secondary: "accept-merge", menu: ["drop"] },
     { draftModeHint: true },
   );
 });
@@ -238,7 +245,7 @@ it("WSA14: D2 keeps first Ready in the same Accept flow", () => {
 it("WSA15: D3 keeps Accept first when HQ offers a separate merge", () => {
   check(
     { ...change, state: "making", detail: ready },
-    { cell: "D3", primary: "accept", secondary: "accept-merge" },
+    { cell: "D3", primary: "accept", secondary: "accept-merge", menu: ["drop"] },
   );
 });
 
@@ -246,7 +253,7 @@ it("WSA15: D3 keeps Accept first when HQ offers a separate merge", () => {
 it("WSA16: D4 puts the combined Accept and merge first when HQ does", () => {
   check(
     { ...change, state: "making", detail: { ...draft, ...standingLiterals.readyMergeFirst } },
-    { cell: "D4", primary: "accept-merge", secondary: "accept" },
+    { cell: "D4", primary: "accept-merge", secondary: "accept", menu: ["drop"] },
   );
 });
 
@@ -254,7 +261,7 @@ it("WSA16: D4 puts the combined Accept and merge first when HQ does", () => {
 it("WSA17: D5 leaves the later merge to a reader who may merge", () => {
   check(
     { ...change, state: "making", detail: { ...draft, ...standingLiterals.ready } },
-    { cell: "D5", primary: "accept", secondary: null },
+    { cell: "D5", primary: "accept", menu: ["drop"] },
     { automaticMergeWithheld: true },
   );
 });
@@ -282,7 +289,7 @@ it("WSA19: D7 offers the person Accept and lets the rule try again separately", 
       detail: { ...draft, ...standingLiterals.ruleStoppedWithResume },
       ask: ask("try-again"),
     },
-    { cell: "D7", primary: "accept", secondary: "try-again", waits: true },
+    { cell: "D7", primary: "accept", secondary: "try-again", menu: ["drop"], waits: true },
   );
 });
 
@@ -331,7 +338,7 @@ it("WSA23: C1 keeps Stop separate while the accepted version is checking", () =>
       },
       busy: ["preview"],
     },
-    { cell: "C1", tone: "busy", primary: null, secondary: "stop", waits: false },
+    { cell: "C1", tone: "busy", secondary: "stop", menu: ["drop"], waits: false },
   );
 });
 
@@ -347,7 +354,7 @@ it("WSA24: C2 distinguishes a running combined Accept and merge", () => {
       },
       busy: ["preview"],
     },
-    { cell: "C2", tone: "busy", secondary: "stop", waits: false },
+    { cell: "C2", tone: "busy", secondary: "stop", menu: ["drop"], waits: false },
   );
 });
 
@@ -355,7 +362,11 @@ it("WSA24: C2 distinguishes a running combined Accept and merge", () => {
 it("WSA25: Only the first Checked work with the reader's Merge offer opens the mode step", () => {
   const draftModeHint = { draftModeHint: true };
   const first = { ...change, detail: mergeable, ask: ask("merge") };
-  check(first, { cell: "C3", primary: "merge", hint: true, composer: "row" }, draftModeHint);
+  check(
+    first,
+    { cell: "C3", primary: "merge", menu: ["drop"], hint: true, composer: "row" },
+    draftModeHint,
+  );
   const batchRow = { ...change, changeEvidence: mergeable, ask: ask("merge") };
   expect(workStep(batchRow, draftModeHint, reader)).toMatchObject({ cell: "C3", hint: true });
   expect(workStep(first, { draftModeHint: false }, reader).hint).toBeUndefined();
@@ -412,7 +423,7 @@ it("WSA27: C4b offers each named merger through its own pinned write", () => {
 it("WSA28: C5 puts Merge on the reader’s turn when they were asked", () => {
   check(
     { ...change, detail: mergeable, ask: ask("merge"), acceptedByName: "Ada", askedOf: "dana" },
-    { cell: "C5", primary: "merge", waits: true },
+    { cell: "C5", primary: "merge", menu: ["drop"], waits: true },
   );
 });
 
@@ -420,7 +431,7 @@ it("WSA28: C5 puts Merge on the reader’s turn when they were asked", () => {
 it("WSA29: C6 keeps a GitHub check wait separate from a reader ask", () => {
   check(
     { ...change, detail: { ...accepted, ...standingLiterals.mergeWaitsChecks } },
-    { cell: "C6", primary: null, tone: "busy", waits: false },
+    { cell: "C6", menu: ["not-now", "drop"], tone: "busy", waits: false },
   );
 });
 
@@ -458,7 +469,7 @@ it("WSA31: C6c opens the recorded base while it must merge first", () => {
 it("WSA32: C7 lets the reader distinguish sending from merging", () => {
   check(
     { ...change, detail: { ...accepted, ...standingLiterals.sendingBehind } },
-    { cell: "C7", primary: null, tone: "busy" },
+    { cell: "C7", menu: ["drop"], tone: "busy" },
   );
 });
 
@@ -470,7 +481,7 @@ it("WSA33: C8 offers bringing in main when HQ reports a conflict", () => {
       detail: { ...accepted, ...standingLiterals.conflictAuthor },
       ask: ask("ask-mate"),
     },
-    { cell: "C8", primary: "ask-mate", waits: true },
+    { cell: "C8", primary: "ask-mate", menu: ["drop"], waits: true },
   );
 });
 
@@ -495,7 +506,7 @@ it("WSA82: A work a person holds names its Mate, never that person, in the Mate'
 it("WSA34: C9 keeps a refused merge eligible for Merge only when offered", () => {
   check(
     { ...change, detail: { ...accepted, ...standingLiterals.notMergedRefusedMerger } },
-    { cell: "C9", primary: "merge", tone: "failed" },
+    { cell: "C9", primary: "merge", menu: ["drop"], tone: "failed" },
   );
 });
 
@@ -927,6 +938,8 @@ it("WSA80: R2 and R8 leave an accepted run quiet and say where its result will a
       cell: "C1",
       tone: "busy",
       waits: false,
+      secondary: "stop",
+      menu: ["drop"],
       explains: "row above the chat",
     },
   );

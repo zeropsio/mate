@@ -1,5 +1,5 @@
 import type { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
-import { CHIEF_ALREADY_REGISTERED, zeropsRefusedWords } from "../../zerops/hq/refusals.ts";
+import { CHIEF_ALREADY_REGISTERED, zeropsRefusedWords } from "./refusals.ts";
 
 /**
  * How a stopped operation is said to people, by who stopped it (`origin`, `mate-hq

@@ -1,0 +1,365 @@
+import { HqEnvironmentId } from "@t3tools/contracts";
+import type { HqPushCi } from "@t3tools/shared/hqDeploys";
+import type { HqGitNavigationEnvironment, HqPushNavigationJob } from "@t3tools/shared/hqStream";
+import { expect, it } from "vite-plus/test";
+
+import { mergedStageStanding, workStageStanding } from "../../data/projections/stageStanding.ts";
+import { applicationLadder } from "../applicationLadder.ts";
+import { canonicalGroupStopsOf } from "../groupDeploys.ts";
+import { operationFailureWords } from "../hq/operationFailure.ts";
+import { placeLine, putLiveAddress, type ProductionStandingInput } from "./placeLine.ts";
+import type { StageLine, StageStanding } from "./stageLine.ts";
+import { workStep } from "./workStep.ts";
+
+const board = { kind: "board", canAdd: true } as const;
+const settings = { kind: "settings", canAdd: true } as const;
+const release = { kind: "release", canAdd: true } as const;
+const at = "2026-12-03T08:00:00Z";
+const sha = "a".repeat(40);
+const place = HqEnvironmentId.make("stage");
+const tag = "v1.2.0";
+const failedCheck = { name: "Build storefront", url: "https://git.example.test/checks/42" };
+const remote = { url: "https://git.example.test/storefront/issues.git", repositoryId: "7" };
+const attempt = {
+  remote,
+  ref: "refs/heads/staging",
+  sha,
+  credentialKeptAt: at,
+  before: null,
+  phase: "submitting",
+} as const;
+
+function production(
+  standing: ProductionStandingInput,
+  reader: typeof board | typeof settings = board,
+) {
+  const line = placeLine({ kind: "production", standing, addresses: [] }, reader);
+  if (line?.tier !== "production") throw new Error("expected a Production line");
+  return line;
+}
+
+// witness: packages/client-runtime/src/zerops/work/placeLine.ts | : requestedBy.mine → : !requestedBy.mine
+it("WSA+1: Production follows the release outcome and attributes an in-flight release to its requester", () => {
+  const cases = [
+    [{}, "none"],
+    [{ outcome: { kind: "offered" }, offer: tag }, "offered"],
+    [{ outcome: { kind: "released", at }, tag }, "live"],
+    [{ inFlight: tag, chip: { state: "ok", version: "v1.1.0" } }, "releasing"],
+    [{ outcome: { kind: "failed" }, tag }, "failed"],
+    [{ outcome: { kind: "stalled", at }, tag }, "stalled"],
+    [{ outside: true, offer: tag }, "outside"],
+  ] as const satisfies ReadonlyArray<readonly [ProductionStandingInput, string]>;
+  for (const [standing, kind] of cases) {
+    const model = production(standing);
+    expect(model.kind).toBe(kind);
+    expect(production(standing, settings)).toEqual(model);
+  }
+  const inFlight = { inFlight: tag, progress: "1 of 2" };
+  const mine = production({ ...inFlight, requestedBy: { mine: true, name: "Dana" } });
+  const another = production({ ...inFlight, requestedBy: { mine: false, name: "Ada" } });
+  expect(mine.tag).toBe(tag);
+  expect(mine.text).toContain("goes live");
+  expect(mine.text).toContain(inFlight.progress);
+  expect(mine.byline).toBeDefined();
+  expect(mine.byline).not.toContain("Dana");
+  expect(another.byline).toContain("Ada");
+  const live = production({
+    outcome: { kind: "released", at },
+    tag,
+    offer: "v1.3.0",
+    lacksOwnDomain: true,
+  });
+  expect(live).toMatchObject({ kind: "live", tag, at, offer: "v1.3.0" });
+  expect(live.domainLine).toBeDefined();
+  expect(production(inFlight).domainLine).toBeUndefined();
+  expect(
+    production({ chip: { state: "ok", version: tag }, lacksOwnDomain: false }).domainLine,
+  ).toBeUndefined();
+});
+
+function push(
+  verdict: HqPushCi["verdict"],
+  watch: HqPushCi["watch"] = "finished",
+): HqPushNavigationJob {
+  return {
+    id: "stage-push",
+    kind: "push",
+    service: "issues",
+    sha,
+    state: "pushed",
+    cause: "merge",
+    ref: "staging",
+    reason: null,
+    appVersionId: null,
+    processId: null,
+    requestedBy: null,
+    at,
+    endedAt: at,
+    supersededBy: null,
+    evidence: {
+      attempt,
+      nextActor: "none",
+      nextAction: "",
+      confirmed: {
+        ref: attempt.ref,
+        remote,
+        before: null,
+        after: sha,
+        at,
+        via: "answer",
+      },
+      ci: {
+        sha,
+        verdict,
+        watch,
+        failed: verdict === "failed" ? [failedCheck] : [],
+        required: null,
+        done: verdict === "running" ? 1 : 2,
+        total: 2,
+        reason: verdict === "unreadable" ? "Git host is unavailable" : null,
+        readAt: at,
+        until: at,
+      },
+    },
+  };
+}
+
+function stage(standing: StageStanding, reader: typeof board | typeof settings | typeof release) {
+  return placeLine({ kind: "stage", standing, addresses: [] }, reader);
+}
+
+const git = { kind: "git", place, branch: "staging", complete: true, coversRelease: true } as const;
+
+// witness: packages/client-runtime/src/zerops/work/stageLine.ts | link: board ? "details" : undefined, → link: board ? "open" : undefined,
+it("WSA+2: The Board and Settings show the same Stage facts, with actions tied to each standing", () => {
+  const cases: ReadonlyArray<readonly [StageStanding, Partial<StageLine>]> = [
+    [{ kind: "none", count: 2 }, { link: "add" }],
+    [{ kind: "setup" }, { tone: "busy" }],
+    [
+      { kind: "setup-failed", count: 2, reason: "Service limit" },
+      { tone: "failed", link: "details" },
+    ],
+    [
+      { kind: "building", place, title: "Sort receipts" },
+      { text: expect.stringContaining("Sort receipts"), place, tone: "busy" },
+    ],
+    [
+      {
+        kind: "ahead",
+        place,
+        count: 2,
+        liveTag: tag,
+        first: false,
+        together: true,
+        runsMain: true,
+      },
+      { text: expect.stringContaining("2 ahead"), place, link: "open" },
+    ],
+    [
+      { kind: "same", place, tag },
+      { text: expect.stringContaining(tag), place, link: "open" },
+    ],
+    [
+      { ...git, pushes: [push("running", "watching")] },
+      { place, branch: "staging", tone: "busy" },
+    ],
+    [
+      { ...git, pushes: [push("running", "stopped")] },
+      { text: expect.stringContaining("1 of 2"), place, tone: undefined },
+    ],
+    [
+      { ...git, pushes: [push("failed")] },
+      { place, tone: "failed", check: { label: failedCheck.name, url: failedCheck.url } },
+    ],
+    [
+      { ...git, pushes: [push("unreadable")] },
+      { text: expect.stringContaining("Git host is unavailable"), place },
+    ],
+    [
+      { ...git, pushes: [push("none", "watching")] },
+      { place, tone: "busy" },
+    ],
+    [
+      { ...git, pushes: [push("none")] },
+      { word: expect.stringContaining("not reported"), place },
+    ],
+    [
+      { ...git, pushes: [{ ...push("none"), state: "refused" }] },
+      { place, tone: "failed", retryRepo: "issues" },
+    ],
+    [
+      {
+        ...git,
+        pushes: [
+          {
+            ...push("none"),
+            state: "unresolved",
+            evidence: { attempt, nextActor: "person", nextAction: "Confirm the push" },
+          },
+        ],
+      },
+      { place, link: "details" },
+    ],
+    [
+      { ...git, pushes: [{ ...push("none"), state: "queued", evidence: null }] },
+      { place, tone: "busy" },
+    ],
+    [
+      { kind: "failed", place, reason: "Build exited", gitProduction: false },
+      { place, tone: "failed", link: "details" },
+    ],
+    [
+      { kind: "other-source", place, branches: ["demo"] },
+      { text: expect.stringContaining("demo"), place },
+    ],
+  ];
+  for (const [standing, expected] of cases) {
+    const line = stage(standing, board);
+    expect(line).toMatchObject({ ...expected, tier: "stage" });
+    expect(stage(standing, settings)).toEqual(line);
+  }
+  expect(
+    placeLine(
+      { kind: "stage", standing: { kind: "none", count: 2 }, addresses: [] },
+      { kind: "settings", canAdd: false },
+    ),
+  ).toBeUndefined();
+});
+
+function gitFlow(
+  job: HqPushNavigationJob,
+  entries: ReadonlyArray<{ service: string; commit: string }>,
+) {
+  const environment = {
+    id: place,
+    name: "stage",
+    tier: "stage",
+    target: { kind: "git", branch: "staging", delivery: "direct" },
+    sources: ["main"],
+    order: 1,
+    keyHeld: true,
+    keyInvalid: false,
+    jobs: [job],
+    birth: null,
+    release: null,
+  } satisfies HqGitNavigationEnvironment;
+  const repo = {
+    name: "issues",
+    mainHead: sha,
+    updatedAt: at,
+    remote: {
+      ...remote,
+      keptAt: at,
+      keptBy: "owner",
+      expiresAt: null,
+      invalidSince: null,
+      via: "token" as const,
+      githubAppId: null,
+    },
+  };
+  const { environments: environmentInputs } = canonicalGroupStopsOf({
+    environments: [environment],
+    projects: [],
+    versions: new Map(),
+    recipe: undefined,
+    git: { repos: [repo] },
+  });
+  return {
+    ladder: applicationLadder({ environments: environmentInputs }),
+    environmentInputs,
+    stageEnvironments: [environment],
+    merged: [],
+    repos: [repo],
+    release: {
+      entries,
+      git: undefined,
+      repositories: new Map([
+        ["tracker", "issues"],
+        ["storefront", "app"],
+      ]),
+    },
+  };
+}
+
+// witness: packages/client-runtime/src/zerops/work/stageLine.ts | if (reader.kind === "release" && !stage.coversRelease) → if (reader.kind === "release" && pushes.length === 0)
+it("WSA+3: A release sees Git Stage CI only when that Stage carries every repository and commit in the release", () => {
+  const tracker = { service: "tracker", commit: sha };
+  for (const verdict of ["passed", "running", "failed"] as const) {
+    const job = push(verdict, verdict === "running" ? "watching" : "finished");
+    const covered = mergedStageStanding(gitFlow(job, [tracker]), undefined);
+    expect(covered).toMatchObject({ kind: "git", coversRelease: true });
+    const coveredLine = placeLine({ kind: "stage", standing: covered, addresses: [] }, release);
+    expect(coveredLine?.text).toMatch(new RegExp(verdict, "u"));
+    for (const missing of [
+      [tracker, { service: "storefront", commit: sha }],
+      [{ ...tracker, commit: "b".repeat(40) }],
+    ]) {
+      const uncovered = mergedStageStanding(gitFlow(job, missing), undefined);
+      expect(uncovered).toMatchObject({ kind: "git", coversRelease: false });
+      const model = placeLine({ kind: "stage", standing: uncovered, addresses: [] }, release);
+      expect(model?.text).toMatch(/staging.*doesn.t carry.*release.*commits/u);
+      expect(model?.text).not.toMatch(/CI (passed|running|failed)|passed CI/u);
+      expect(model).not.toHaveProperty("check");
+      expect(placeLine({ kind: "stage", standing: uncovered, addresses: [] }, board)?.text).toMatch(
+        new RegExp(verdict, "u"),
+      );
+    }
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/work/placeLine.ts | ? operationFailureWords(failure) → ? failure.code
+it("WSA+4: Places word a structured operation failure through the operation's own reason", () => {
+  const failure = { step: "create", code: "zerops_platform_error", origin: "zerops_process", at };
+  const line = production({
+    tag,
+    outcome: { kind: "failed", error: "Internal platform trace" },
+    failure,
+  });
+  expect(line.reason).toBe(operationFailureWords(failure));
+  expect(line.text).not.toContain("Internal platform trace");
+  expect(line.details).toBe("Internal platform trace");
+});
+
+// witness: packages/client-runtime/src/zerops/work/placeLine.ts | addresses.find(({ url }) => !isPlatformSubdomain(url)) → addresses.find(({ url }) => isPlatformSubdomain(url))
+it("WSA+5: A place opens its own domain ahead of the platform address when both are offered", () => {
+  const fallback = {
+    url: "https://app-1234.prg1.zerops.app",
+    part: "web",
+    answers: "serves",
+  } as const;
+  const own = { ...fallback, url: "https://storefront.example/" };
+  const api = { ...own, url: "https://api.example/", part: "api" };
+  const stopped = { ...own, url: "https://stopped.example/", answers: "stopped" } as const;
+  const addresses = [fallback, stopped, api, own];
+  const line = placeLine(
+    { kind: "production", standing: { chip: { state: "ok", version: tag } }, addresses },
+    board,
+  );
+  expect(line?.address).toEqual({ url: own.url, host: "storefront.example" });
+  const stageLine = placeLine(
+    { kind: "stage", standing: { kind: "same", place, tag }, addresses },
+    board,
+  );
+  expect(stageLine?.address?.url).toBe(fallback.url);
+  expect(putLiveAddress([fallback])?.url).toBe(fallback.url);
+  expect(putLiveAddress([])).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/data/projections/stageStanding.ts | job.service === change.repo && → true &&
+it("WSA+8: Merged Work reads a Git Stage check only for its own repository and commit", () => {
+  const flow = gitFlow(push("running", "watching"), []);
+  const work = { state: "merged", mine: true } as const;
+  const reader = { mateName: "Wren", person: () => undefined };
+  const words = (repo: string, commit: string) => {
+    const change = {
+      repo,
+      mergedSha: commit,
+      work: { key: `c:${repo}:1`, state: work.state, stands: null },
+    };
+    const stage = workStageStanding(flow, change, undefined, undefined);
+    return workStep({ ...work, stage }, {}, reader).word;
+  };
+  expect(words("issues", sha)).toContain("CI on staging running");
+  expect(words("app", sha)).toBe(words("issues", "b".repeat(40)));
+  expect(words("app", sha)).not.toContain("Stage");
+});

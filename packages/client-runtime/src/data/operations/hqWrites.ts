@@ -19,7 +19,7 @@ import type { ProjectionReads } from "../store.ts";
 import type { IntentOf, OperationKind, Settlement } from "./kind.ts";
 import { shownInFacts } from "./shownInFacts.ts";
 import { birthDeletionAcknowledgementId } from "../projections/birthDeletion.ts";
-import { operationFailureWords } from "../projections/operationFailure.ts";
+import { operationFailureWords } from "../../zerops/hq/operationFailure.ts";
 
 interface MateOperationStart {
   readonly orgId: string;

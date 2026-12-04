@@ -10,7 +10,7 @@ import {
   operationFailureWords,
   platformErrorLine,
   waitingWords,
-} from "./operationFailure.ts";
+} from "../../zerops/hq/operationFailure.ts";
 
 const at = "2026-11-09T11:04:31.000Z";
 const failure = (origin: string, code: string, words?: string | null): HqOperationFailure => ({
@@ -21,7 +21,7 @@ const failure = (origin: string, code: string, words?: string | null): HqOperati
   ...(words === undefined ? {} : { zerops: { words, status: 403, error: null, request: null } }),
 });
 
-// witness: packages/client-runtime/src/data/projections/operationFailure.ts | if (failure.origin === "zerops") → if (failure.origin !== "")
+// witness: packages/client-runtime/src/zerops/hq/operationFailure.ts | if (failure.origin === "zerops") → if (failure.origin !== "")
 it("PJ128: A stopped operation reads by who stopped it: Zerops' refusal as Zerops' own words or its code, a failed Zerops process and HQ's own stop each as their own sentence, and a code or origin this build does not know as the code; breaks: HQ's stop or a failed build is blamed on a refusal by Zerops, or Zerops' reason hides behind a code", () => {
   const byOrigin = [
     failure("zerops", "several_containers", null),
@@ -90,7 +90,7 @@ it("PJ128: A stopped operation reads by who stopped it: Zerops' refusal as Zerop
     expect(operationFailureWords(unknown)).toContain(unknown.code);
 });
 
-// witness: packages/client-runtime/src/data/projections/operationFailure.ts | if (failure.tokenIds !== undefined && failure.tokenIds.length > 0) return failure.tokenIds; → if (failure.tokenIds !== undefined && failure.tokenIds.length > 0) return failure.tokenIds.slice(0, 1);
+// witness: packages/client-runtime/src/zerops/hq/operationFailure.ts | if (failure.tokenIds !== undefined && failure.tokenIds.length > 0) return failure.tokenIds; → if (failure.tokenIds !== undefined && failure.tokenIds.length > 0) return failure.tokenIds.slice(0, 1);
 it("PJ164: An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code", () => {
   const cases: ReadonlyArray<readonly [HqOperationFailure, string]> = [
     [
@@ -310,7 +310,7 @@ const decodeFailure = (failure: unknown) =>
     failure,
   }).failure!;
 
-// witness: packages/client-runtime/src/data/projections/operationFailure.ts | return failure.origin === "zerops" ? JSON → return failure.origin !== "" ? JSON
+// witness: packages/client-runtime/src/zerops/hq/operationFailure.ts | return failure.origin === "zerops" ? JSON → return failure.origin !== "" ? JSON
 it("PJ129: Zerops' whole answer is given as text for a Zerops refusal and for nothing else; breaks: support gets a sentence without the answer behind it, or Details open on a stop Zerops never answered", () => {
   const details = operationFailureDetails(decodeFailure(refusedCreate));
   for (const part of ["403", "insufficientPermissions", "Insufficient permissions", "/project/v4"])
@@ -330,7 +330,7 @@ it("PJ129: Zerops' whole answer is given as text for a Zerops refusal and for no
     expect(operationFailureDetails(notZerops)).toBeNull();
 });
 
-// witness: packages/client-runtime/src/data/projections/operationFailure.ts | if (failure.origin !== "hq" || failure.code !== ACCESS_LOST) return null; → if (failure.origin !== "hq") return null;
+// witness: packages/client-runtime/src/zerops/hq/operationFailure.ts | if (failure.origin !== "hq" || failure.code !== ACCESS_LOST) return null; → if (failure.origin !== "hq") return null;
 it("PJ145: A birth waiting on lost access has its own line, which differs for a reader HQ offers Continue and never shows HQ's code, and no other failure takes that line; breaks: a person who lost access is told their sign-in ran out, or another stop reads as lost access", () => {
   const lost = { ...failure("hq", "access_lost"), step: "import" };
   const continues = accessLostLine(lost, true);
@@ -344,7 +344,7 @@ it("PJ145: A birth waiting on lost access has its own line, which differs for a 
   expect(accessLostLine({ ...lost, origin: "zerops" }, true)).toBeNull();
 });
 
-// witness: packages/client-runtime/src/data/projections/operationFailure.ts | const ZEROPS_NOT_ANSWERING_WORDS = "Zerops has not been answering, so HQ stopped asking."; → const ZEROPS_NOT_ANSWERING_WORDS = "Zerops had an internal error.";
+// witness: packages/client-runtime/src/zerops/hq/operationFailure.ts | const ZEROPS_NOT_ANSWERING_WORDS = "Zerops has not been answering, so HQ stopped asking."; → const ZEROPS_NOT_ANSWERING_WORDS = "Zerops had an internal error.";
 it("PJ151: A read Zerops stopped answering is said as Zerops not answering, never as its internal error; breaks: a person is told Zerops broke when it was only silent.", () => {
   const silent = failure("hq", "zerops_not_answering");
   expect(operationFailureWords(silent)).not.toContain("internal error");
@@ -398,13 +398,13 @@ it("PJ153: An access change whose Zerops retries are spent decodes with its fail
   expect(Option.getOrNull(row)?.operation?.failure?.step).toBe("zerops");
 });
 
-// witness: packages/client-runtime/src/data/projections/operationFailure.ts | if (failure.origin === "zerops" && failure.code === OBSERVATION_REFUSED) → if (failure.origin === "zerops" && failure.code === "")
+// witness: packages/client-runtime/src/zerops/hq/operationFailure.ts | if (failure.origin === "zerops" && failure.code === OBSERVATION_REFUSED) → if (failure.origin === "zerops" && failure.code === "")
 it("PJ146: A check of an operation that Zerops refused reads in words, never as HQ's internal code; breaks: a person reads `Zerops refused: operation_observation_refused`", () => {
   const refused = failure("zerops", "operation_observation_refused", null);
   expect(operationFailureWords(refused)).not.toContain(refused.code);
 });
 
-// witness: packages/client-runtime/src/data/projections/operationFailure.ts | ${PLATFORM_ERROR_WAY[way]}` → ${PLATFORM_ERROR_WAY.continue}`
+// witness: packages/client-runtime/src/zerops/hq/operationFailure.ts | ${PLATFORM_ERROR_WAY[way]}` → ${PLATFORM_ERROR_WAY.continue}`
 it("PJ141: A Zerops platform error reads as Zerops' fault with the person's project fine, names Continue only for a reader HQ offers it, and a build failed on the person's code keeps its own sentence; breaks: the person is told to fix a project Zerops failed, or is told to Continue where no Continue exists", () => {
   const stopped = { ...failure("zerops_process", "zerops_platform_error"), step: "import" };
   const offersContinue = "Try again when";

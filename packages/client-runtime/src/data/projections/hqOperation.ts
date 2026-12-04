@@ -9,7 +9,7 @@
  */
 import type { HqOperation } from "../../zerops/hq/client.ts";
 import type { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
-import { waitingWords, type WaitingWords } from "./operationFailure.ts";
+import { waitingWords, type WaitingWords } from "../../zerops/hq/operationFailure.ts";
 
 /** HQ's offer of an operation's Continue to the person reading (spec "Operation offers"). */
 const CONTINUE = "continue";

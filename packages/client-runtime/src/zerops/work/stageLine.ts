@@ -48,7 +48,7 @@ export type StageStanding =
     })
   | (StagePlace & { readonly kind: "other-source"; readonly branches: ReadonlyArray<string> });
 
-type StageReader =
+export type StageReader =
   | { readonly kind: "board" | "release"; readonly canAdd: boolean }
   | { readonly kind: "work" };
 
@@ -71,6 +71,9 @@ function gitLine(stage: GitStage, reader: StageReader): StageLine {
   const { pushes, branch, place } = stage;
   const onBranch = reader.kind === "board" ? "" : ` on ${branch}`;
   const base = { place, branch };
+  if (reader.kind === "release" && !stage.coversRelease)
+    return { ...base, text: `Stage on ${branch} doesn’t carry this release’s commits.` };
+
   const refused = pushes.find(({ state }) => state === "refused");
   const unresolved = pushes.find(({ state }) => state === "unresolved");
   const pushing = pushes.some(({ state }) => state === "queued" || state === "submitting");
@@ -105,7 +108,7 @@ function gitLine(stage: GitStage, reader: StageReader): StageLine {
       text:
         reader.kind === "work"
           ? `${text} Main has it.`
-          : reader.kind === "release" && stage.coversRelease
+          : reader.kind === "release"
             ? `${text} The release uses the same commits.`
             : text,
       word: word("failed"),
@@ -166,7 +169,7 @@ function gitLine(stage: GitStage, reader: StageReader): StageLine {
       text:
         reader.kind === "work"
           ? `Pushed to ${branch}. CI passed.`
-          : reader.kind === "release" && stage.coversRelease
+          : reader.kind === "release"
             ? `Main passed CI${onBranch}.`
             : `CI passed${onBranch}.`,
       word: word("passed"),

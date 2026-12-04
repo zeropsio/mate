@@ -25,7 +25,7 @@ import {
   platformErrorLine,
   waitingWords,
   type WaitingPress,
-} from "./operationFailure.ts";
+} from "../../zerops/hq/operationFailure.ts";
 
 export interface BirthEvidence {
   readonly birth: Pick<HqBirth, "operation" | "projectId" | "importProcessId">;

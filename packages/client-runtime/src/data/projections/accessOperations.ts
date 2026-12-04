@@ -17,7 +17,7 @@ import {
   operationFailureWords,
   waitingWords,
   type WaitingPress,
-} from "./operationFailure.ts";
+} from "../../zerops/hq/operationFailure.ts";
 
 type Operation = NonNullable<HqAccessOperation["operation"]>;
 type ChangeKind = HqAccessOperation["change"]["kind"];

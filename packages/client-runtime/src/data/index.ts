@@ -202,8 +202,9 @@ export {
   waitingWords,
   type WaitingPress,
   type WaitingWords,
-} from "./projections/operationFailure.ts";
+} from "../zerops/hq/operationFailure.ts";
 export { hqOperationOf, type HqOperationStanding } from "./projections/hqOperation.ts";
+export { mergedStageStanding, workStageStanding } from "./projections/stageStanding.ts";
 export {
   mateDeletionOf,
   mateDeletionOfProject,

@@ -12,7 +12,7 @@
 import { PROJECT_GOING_STATUSES } from "../../zerops/mateEnvironments.ts";
 import type { HqOperation } from "../../zerops/hq/client.ts";
 import type { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
-import type { WaitingWords } from "./operationFailure.ts";
+import type { WaitingWords } from "../../zerops/hq/operationFailure.ts";
 import { hqOperationOf } from "./hqOperation.ts";
 
 /** HQ's kind of a Mate's deletion. */
