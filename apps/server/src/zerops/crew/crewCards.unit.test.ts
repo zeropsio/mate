@@ -76,7 +76,7 @@ it("CM63: A run's report names every task that landed together, and every task t
   ]).toEqual([[landed], 1, false, false]);
 });
 
-// witness: apps/server/src/zerops/crew/crewCards.ts | ...(run.ask === undefined ? {} : { ask: run.ask }), end, landed }, → ...(run.ask === undefined ? {} : { ask: run.ask }), end: end.kind === "not-finished" ? { kind: "no-draft" } : end, landed },
+// witness: apps/server/src/zerops/crew/crewCards.ts |         end, →         end: end.kind === "not-finished" ? { kind: "no-draft" } : end,
 it("CM64: The crew end card carries the run's end decision intact, including the branch and each holding copy, so the conversation draws the right last row", () => {
   const holding = [{ task: "Search box", copy: "Rin" }];
   const ends: ReadonlyArray<CrewRunEnd> = [
@@ -115,7 +115,7 @@ it("CM65: The landing's final paragraph carries both crew trailers in the form H
   }
 });
 
-// witness: apps/server/src/zerops/crew/crewCards.ts |         ? landedWhere(run.places) →         ? [`Landed: ${quoted(run.landed)}.`]
+// witness: apps/server/src/zerops/crew/crewCards.ts |         ? landedWhere(places) →         ? [`Landed: ${quoted(run.landed)}.`]
 it("CM75: A stopped run's report says where each landing is: in its Draft, only on a builder's copy the Draft does not hold it from yet, or in a dev service's tree on its branch; breaks: the Mate tells the person stopped work is in the Draft while it sits on a builder's copy", () => {
   const report = crewRunReport({
     run: "run-1",

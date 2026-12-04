@@ -2364,7 +2364,7 @@ it("CD124: A piece added while no run is on that depends on work landed on anoth
   expect([w.turns("frontend"), waits()]).toEqual([["task"], []]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 13; → export const CREW_STATE_VERSION = 1;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 14; → export const CREW_STATE_VERSION = 1;
 it.effect(
   "CD106: A crew whose snapshot was written before a run could wait for its Draft starts its next run as any other; breaks: after an update a crew that stood refuses every Start",
   () =>
@@ -2403,7 +2403,7 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 13; → export const CREW_STATE_VERSION = 4;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 14; → export const CREW_STATE_VERSION = 4;
 it.effect(
   "CD120: A crew whose snapshot was written before a run's report named its run and its card refolds that snapshot from its events, so a report still waiting to reach the Mate's conversation names both; breaks: the report waiting at an update arrives without them, and the card's line never finds how its run ended",
   () =>
@@ -2849,7 +2849,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 13; → export const CREW_STATE_VERSION = 3;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 14; → export const CREW_STATE_VERSION = 3;
 it.effect(
   "CD119: A crew whose snapshot was written before a run could name its Board task is folded again from its record, so the run it holds is the one its record started, for its task; breaks: after an update the crew trusts a snapshot without the task and its run tells HQ nothing",
   () =>

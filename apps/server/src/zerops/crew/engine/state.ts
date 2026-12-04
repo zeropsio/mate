@@ -539,9 +539,10 @@ export interface AppliedCrew {
  * (`task.verdict.attempt`), the person's answers the lead's next turn carries (`lead.heard`), and a
  * task that closes with nothing to land ending answered or reviewed; 13 the landings a piece under
  * way hears of with its next turn (`landedMeanwhile`), where a run in no Draft lands (`run.lands`)
- * and the lead's next turn telling it (`lead.landsOn`).
+ * and the lead's next turn telling it (`lead.landsOn`); 14 where each landing of a run that did
+ * not finish stands, in a pending report's card receipt (`runEnd.places`).
  */
-export const CREW_STATE_VERSION = 13;
+export const CREW_STATE_VERSION = 14;
 
 /**
  * What a noted error is about: a task, a host (its freeze or its claim) or the crew's members (a

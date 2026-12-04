@@ -7,6 +7,7 @@ import {
   CREW_NO_CODE_TASK_STATES,
   ConversationId,
   type CrewCommand,
+  type CrewLandedPlace,
   type CrewRunDraft,
   type CrewRunDraftKey,
   type CrewRunEnd,
@@ -17,7 +18,7 @@ import {
   type RunId,
 } from "@t3tools/contracts";
 import type { HqTaskProgressState } from "@t3tools/shared/hqIntake";
-import { crewRunReport, type CrewLandedPlace } from "../crewCards.ts";
+import { crewRunReport } from "../crewCards.ts";
 import {
   copyAtHead,
   decideDraft,

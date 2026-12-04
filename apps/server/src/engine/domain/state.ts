@@ -58,9 +58,10 @@ export const KEPT_ENDED_RUNS = 16;
  * card (`message`). 35 knows the crew's card asking its lead to describe its run's Draft
  * (`card.kind` "describe"). 36 keeps on a run the person's messages queued before it that go in
  * its turn (`folded`). 37 keeps on a run the gate's refusals its driver could not tell the
- * agent (`refused`).
+ * agent (`refused`). 38 keeps, on a queued crew report's card, where each landing of a run that
+ * did not finish stands (`card.runEnd.places`).
  */
-export const STATE_VERSION = 37;
+export const STATE_VERSION = 38;
 
 export interface RunRecord {
   readonly id: RunId;

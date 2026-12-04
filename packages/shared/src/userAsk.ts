@@ -10,6 +10,8 @@
  * attachments asks by its attachments, whatever placeholder text the client
  * put in front of them for the agent.
  */
+import type { CrewLandedPlace } from "@t3tools/contracts";
+
 import { messagePictures, pictureWords } from "./composerPictures.ts";
 import { messagePreviewText } from "./messagePreview.ts";
 
@@ -169,3 +171,54 @@ export function userAskPreviewText(message: UserAskSource): string | null {
   if (ask === null) return null;
   return ask.kind === "text" ? messagePreviewText(ask.text) : attachmentsLabel(ask);
 }
+
+/*
+ * Where each landing of a crew run that did not finish stands, in the words the run's report says
+ * it to the Mate (the server's text) and its card says it to the person: one source, so the two
+ * never tell different places.
+ */
+/** Where landings stand, and what takes them on from there; the landings' titles in the order met. */
+export interface CrewLandedGroup {
+  /** "Landed in Draft #3 (branch first-page)"; "Landed" for a place this build cannot name. */
+  readonly heading: string;
+  /** What comes of them next, where something does; `null` for none. */
+  readonly next: string | null;
+  readonly tasks: ReadonlyArray<string>;
+}
+
+const placeWords = (place: CrewLandedPlace): Pick<CrewLandedGroup, "heading" | "next"> => {
+  switch (place.kind) {
+    case "draft":
+      return { heading: `Landed in Draft #${place.number} (branch ${place.branch})`, next: null };
+    case "copy":
+      return {
+        heading: `Landed only on ${place.copy}'s copy, not in Draft #${place.number} yet`,
+        next: "the crew's next run in it takes it there",
+      };
+    case "tree":
+      return {
+        heading:
+          place.host === null
+            ? "Landed in the Mate's code"
+            : `Landed in ${place.host}'s tree${place.branch === null ? "" : ` on branch ${place.branch}`}`,
+        next: null,
+      };
+    case "unknown":
+      return { heading: "Landed", next: null };
+  }
+};
+
+/** Landings grouped by where they stand, each place in the order it is first met. */
+export const crewLandedGroups = (
+  places: ReadonlyArray<{ readonly task: string; readonly place: CrewLandedPlace }>,
+): ReadonlyArray<CrewLandedGroup> => {
+  const groups = new Map<string, { words: ReturnType<typeof placeWords>; tasks: Array<string> }>();
+  for (const { task, place } of places) {
+    const words = placeWords(place);
+    const key = `${words.heading}\n${words.next ?? ""}`;
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, { words, tasks: [task] });
+    else group.tasks.push(task);
+  }
+  return [...groups.values()].map(({ words, tasks }) => ({ ...words, tasks }));
+};

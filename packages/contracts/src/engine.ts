@@ -493,15 +493,42 @@ export const CrewRunEnd = forwardCompatibleUnion({
 export type CrewRunEnd = typeof CrewRunEnd.Type;
 
 /**
+ * Where a landing of a run that did not finish stands: in the run's Draft, on a builder's own copy
+ * the Draft does not hold it from yet (the crew's next run in it takes it there), or in a dev
+ * service's tree on the branch it has checked out. A place from a newer build decodes as `unknown`.
+ */
+export const CrewLandedPlace = forwardCompatibleUnion({
+  key: "kind",
+  known: ["draft", "copy", "tree", "unknown"],
+  members: [
+    Schema.Struct({ kind: Schema.Literal("draft"), number: PositiveInt, branch: Schema.String }),
+    Schema.Struct({ kind: Schema.Literal("copy"), copy: Schema.String, number: PositiveInt }),
+    Schema.Struct({
+      kind: Schema.Literal("tree"),
+      host: Schema.NullOr(Schema.String),
+      branch: Schema.NullOr(Schema.String),
+    }),
+  ],
+  fallback: unknownKind,
+  toFallback: toUnknownKind,
+});
+export type CrewLandedPlace = typeof CrewLandedPlace.Type;
+
+/**
  * A run's end, as its report to the Mate that started it carries it. `run` and `ask` name the run
  * and the crew-run card whose press started it, so the card's line finds its own report; a report
- * recorded before they were carried has neither.
+ * recorded before they were carried has neither. `places` says where each landing of a run that
+ * did not finish stands, in `landed`'s order; a finished run's landings are in its Drafts, and a
+ * report recorded before places were carried has none.
  */
 export const CrewRunEndReceipt = Schema.Struct({
   run: Schema.optionalKey(CrewRunId),
   ask: Schema.optionalKey(TrimmedNonEmptyString),
   end: CrewRunEnd,
   landed: Schema.Array(Schema.String),
+  places: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ task: Schema.String, place: CrewLandedPlace })),
+  ),
 });
 export type CrewRunEndReceipt = typeof CrewRunEndReceipt.Type;
 
