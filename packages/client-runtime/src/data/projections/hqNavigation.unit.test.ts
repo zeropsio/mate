@@ -6,9 +6,11 @@ import {
   hqAppsScope,
   hqOrganizationScope,
   hqStatusScope,
+  mateInventoryFamily,
   placementFamily,
   placementsScope,
 } from "../families/hqNavigation.ts";
+import { scopeOf } from "../families/spec.ts";
 import { emptyAccount, linkKeys, type AccountState, type ScopeKey } from "../model.ts";
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
@@ -16,6 +18,7 @@ import type { StreamEvent } from "../streamMachine.ts";
 import { liveProjects } from "../__fixtures__/account.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
 import { boardWaits } from "./boardWaits.ts";
+import { sameValue } from "./equal.ts";
 import { hqAppChanges, hqAppMateWork, hqNavigation, hqNavigationAnswered } from "./hqNavigation.ts";
 import { hqMateIdentities } from "./hqMateIdentity.ts";
 import { membersScope } from "../families/organizationMembers.ts";
@@ -26,6 +29,7 @@ const NAV: ReadonlyArray<ScopeKey> = [
   hqStatusScope(ORG),
   hqAppsScope(ORG),
   placementsScope(ORG),
+  scopeOf(mateInventoryFamily, ORG),
 ];
 const revision = { kind: "hq", incarnation: "i", revision: 1 } as const;
 
@@ -273,18 +277,18 @@ it("PJ188: HQ's work report keeps all its lines and their times when the separat
     { work: null, inventoryWork: work },
     { work: { at, lines: [] }, inventoryWork: work },
   ]) {
-    const value = placementFamily.hq!.decode(
-      {
-        projectId: "ada",
-        appId: "shop",
-        name: "Ada",
-        kind: "mate",
-        signedInNow: {},
-        everSignedIn: {},
-        mate: { ...mate, ...fields },
-      },
-      "project:ada",
-    );
+    // One project record, read by each family its key feeds, as HQ's adapter does.
+    const record = {
+      projectId: "ada",
+      appId: "shop",
+      name: "Ada",
+      kind: "mate",
+      signedInNow: {},
+      everSignedIn: {},
+      mate: { ...mate, ...fields },
+    };
+    const value = placementFamily.hq!.decode(record, "project:ada");
+    const inventory = mateInventoryFamily.hq!.decode(record, "project:ada");
     expect(value).not.toBeNull();
     const state = apply(read, [
       {
@@ -300,6 +304,12 @@ it("PJ188: HQ's work report keeps all its lines and their times when the separat
             revision: { ...revision, revision: 2 },
             value: value!,
           },
+          {
+            family: "mateInventory",
+            id: "ada",
+            revision: { ...revision, revision: 2 },
+            value: inventory!,
+          },
         ],
       },
     ]);
@@ -307,6 +317,45 @@ it("PJ188: HQ's work report keeps all its lines and their times when the separat
       hqAppMateWork.derive(readsOfState(state), { orgId: ORG, appId: "shop" }).ada?.work,
     ).toEqual(work);
   }
+});
+
+// witness: packages/client-runtime/src/data/families/hqNavigation.ts | const Mate = navigationRecord(placedMate); → const Mate = navigationRecord({ ...placedMate, inventoryWork });
+it("PJ200: A Mate's project record whose work inventory alone moved leaves its placement as it was, and only its inventory moves; breaks: every surface that reads where a Mate is placed, what it is called or whose it is draws again on each save its crew makes", () => {
+  const line = {
+    repo: "app",
+    head: "abc",
+    host: "apppool-1",
+    branch: "crew/builder",
+    kind: "crew-copy" as const,
+    unsaved: 1,
+    unpushed: 0,
+    at: "2026-10-06T00:00:00.000Z",
+  };
+  const record = (unsaved: number) => ({
+    projectId: "ada",
+    appId: "shop",
+    name: "Ada",
+    kind: "mate",
+    signedInNow: {},
+    everSignedIn: {},
+    mate: {
+      face: "Fern",
+      madeBy: null,
+      standupRequestedBy: null,
+      bornAt: "2026-10-06T00:00:00.000Z",
+      inventoryWork: { at: "2026-10-06T00:00:00.000Z", lines: [{ ...line, unsaved }] },
+    },
+  });
+  const read = (unsaved: number) => ({
+    placement: placementFamily.hq!.decode(record(unsaved), "project:ada"),
+    inventory: mateInventoryFamily.hq!.decode(record(unsaved), "project:ada"),
+  });
+  const before = read(1);
+  const after = read(4);
+  expect({
+    placement: sameValue(before.placement, after.placement),
+    inventory: sameValue(before.inventory, after.inventory),
+  }).toEqual({ placement: true, inventory: false });
 });
 
 /** The shop limiting who merges to `people`, read by a Basic user whose Zerops user id is `user`. */

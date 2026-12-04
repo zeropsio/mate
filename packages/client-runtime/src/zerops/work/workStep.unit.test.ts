@@ -475,7 +475,7 @@ it("WSA33: C8 offers bringing in main when HQ reports a conflict", () => {
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | const mate = (row.holder?.kind === "person" ? undefined : row.holderName) ?? reader.mateName; → const mate = row.holderName ?? reader.mateName;
-it("WSA+1: A work a person holds names its Mate, never that person, in the Mate's moves: a conflict offers asking the Mate to bring main in by the Mate's name; breaks: the press reads \"Ask Ales to merge main into it\" though it asks the Mate", () => {
+it("WSA82: A work a person holds names its Mate, never that person, in the Mate's moves: a conflict offers asking the Mate to bring main in by the Mate's name; breaks: the press reads \"Ask Ales to merge main into it\" though it asks the Mate", () => {
   const step = workStep(
     {
       ...change,

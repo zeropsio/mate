@@ -45,13 +45,7 @@ export const hqMateIdentities: Projection<string, Readonly<Record<string, HqMate
         projectName = zerops.kind === "known" ? (zerops.value.name?.trim() ?? "") : "";
         if (projectName === "") continue;
       }
-      const {
-        face,
-        birthId,
-        work: _work,
-        inventoryWork: _inventoryWork,
-        ...record
-      } = placement.mate ?? {};
+      const { face, birthId, work: _work, ...record } = placement.mate ?? {};
       const mate =
         placement.mate == null
           ? placement.mate

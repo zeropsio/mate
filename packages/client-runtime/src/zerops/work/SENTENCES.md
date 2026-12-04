@@ -1,4 +1,4 @@
-next: WSA82
+next: WSA83
 
 - WSA2 — Every change keeps its own work row and shares its linked task's brief, with a separate row for each task that made no listed change
 - WSA3 — T1 keeps a queued assignment in its Mate’s composer
@@ -80,4 +80,4 @@ next: WSA82
 - WSA78 — HQ reconnect leaves the right to reconnect with the admitted reader
 - WSA79 — R6 names release membership only after Merge and the membership answer
 - WSA80 — R2 and R8 leave an accepted run quiet and say where its result will appear
-- WSA+1 — A work a person holds names its Mate, never that person, in the Mate's moves: a conflict offers asking the Mate to bring main in by the Mate's name; breaks: the press reads "Ask Ales to merge main into it" though it asks the Mate
+- WSA82 — A work a person holds names its Mate, never that person, in the Mate's moves: a conflict offers asking the Mate to bring main in by the Mate's name; breaks: the press reads "Ask Ales to merge main into it" though it asks the Mate

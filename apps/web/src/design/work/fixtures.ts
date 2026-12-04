@@ -630,7 +630,6 @@ export function workFixture(
     work: {
       answer,
       rows: new Map([...workRows].map(([key, row]) => [key, { ...row, key }])),
-      observations: {},
       unavailable: false,
       reconnecting: false,
     },

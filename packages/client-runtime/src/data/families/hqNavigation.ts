@@ -1,9 +1,10 @@
 /**
  * What HQ's one `navigation` scope holds of the organization, as fact families: the organization's
  * own record (`hqOrganization`), how its HQ stands (`hqStatus`, apart: it ticks), its applications (`hqApp`), where HQ places each project and what
- * it computed of the reader for it (`placement`), and its open births in no application
- * (`hqBirth`). HQ names people by Zerops user id alone; an older HQ's `person:<id>` and `press:<id>`
- * records are read by no family. One delivery of the scope commits its records of every family
+ * it computed of the reader for it (`placement`), a Mate's work inventory apart from it
+ * (`mateInventory`: it moves while the Mate works, its placement does not), and its open births in
+ * no application (`hqBirth`). HQ names people by Zerops user id alone; an older HQ's
+ * `person:<id>` and `press:<id>` records are read by no family. One delivery of the scope commits its records of every family
  * together. A record leaves only by HQ's explicit removal, with its reason; nothing is inferred
  * from a record missing.
  *
@@ -90,7 +91,12 @@ const App = navigationRecord({
   operation: HqOperation,
 });
 const PersonFacts = navigationRecord(HqPersonFactsSchema.fields);
-const Mate = navigationRecord(HqNavigationMate.fields);
+const { inventoryWork, ...placedMate } = HqNavigationMate.fields;
+// A placement leaves its Mate's inventory out: `mateInventory` holds it.
+const Mate = navigationRecord(placedMate);
+const Inventory = Schema.Struct({
+  mate: Schema.optionalKey(Schema.NullOr(Schema.Struct({ inventoryWork }))),
+});
 const Project = navigationRecord({
   ...HqNavigationProject.fields,
   mate: Schema.NullOr(Mate),
@@ -106,6 +112,15 @@ export type HqAppValue = Omit<typeof App.Type, "environments"> & {
   readonly unreadEnvironments?: ReadonlyArray<UnreadEnvironment>;
 };
 export type PlacementValue = typeof Project.Type;
+/**
+ * A Mate's work inventory as its project's record carries it (`HqNavigationMate.inventoryWork`),
+ * held apart from its placement: its lines move on every save while the Mate works, and nothing
+ * that reads where a Mate is placed, what it is called or whose it is draws anew for that.
+ * `null`: the record carries none.
+ */
+export interface MateInventoryValue {
+  readonly work: NonNullable<typeof HqNavigationMate.Type.inventoryWork> | null;
+}
 export type HqPersonFacts = typeof PersonFacts.Type;
 /**
  * An open birth HQ holds in no application (`birth:<id>`), the same object as an application's
@@ -119,6 +134,7 @@ declare module "../model.ts" {
     readonly hqStatus: HqStatusValue;
     readonly hqApp: HqAppValue;
     readonly placement: PlacementValue;
+    readonly mateInventory: MateInventoryValue;
     readonly hqBirth: HqBirthValue;
   }
 }
@@ -162,6 +178,7 @@ const decodeApp = (raw: unknown): Option.Option<HqAppValue> =>
     };
   });
 const decodeProject = Schema.decodeUnknownOption(Project);
+const decodeInventory = Schema.decodeUnknownOption(Inventory);
 const decodeBirth = Schema.decodeUnknownOption(NavigationBirth);
 
 /** The id a `<prefix>:<id>` key names; `null` for another prefix. */
@@ -238,6 +255,20 @@ export const placementFamily: FamilySpec<"placement"> = {
     scope: "navigation",
     ...prefixed("project"),
     decode: (raw) => Option.getOrNull(decodeProject(raw)),
+  },
+};
+
+export const mateInventoryFamily: FamilySpec<"mateInventory"> = {
+  family: "mateInventory",
+  authority: "hq",
+  scope: navigation("hq-mate-inventories"),
+  hq: {
+    scope: "navigation",
+    ...prefixed("project"),
+    decode: (raw) =>
+      Option.getOrNull(
+        Option.map(decodeInventory(raw), ({ mate }) => ({ work: mate?.inventoryWork ?? null })),
+      ),
   },
 };
 

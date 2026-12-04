@@ -117,8 +117,13 @@ export const hqAppMateWork: Projection<
         if (app.value.projectIds === undefined ? value.appId !== appId : !projects.has(id))
           return [];
         const legacy = value.mate?.work;
+        const legacyWork = legacy != null && "lines" in legacy ? legacy : undefined;
+        // Its inventory apart from its placement (`mateInventory`); an older HQ's in its work.
+        const inventory = read.fact("mateInventory", id);
         const work =
-          value.mate?.inventoryWork ?? (legacy != null && "lines" in legacy ? legacy : undefined);
+          inventory.kind === "known" && inventory.value.work !== null
+            ? inventory.value.work
+            : legacyWork;
         if (work === undefined) return [];
         const linked = hqMateLink.derive(read, { orgId, projectId: id }) === "live";
         return [[id, { work, linked }]];

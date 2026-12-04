@@ -99,7 +99,6 @@ function unreadRow(key: string, live?: HqWork["live"]): AppWorkRow {
 export interface AppWorkRead {
   readonly answer?: HqWork;
   readonly rows: ReadonlyMap<string, AppWorkRow>;
-  readonly observations: ReturnType<typeof hqAppMateWork.derive>;
   readonly releaseAction?: "release" | "put-live";
   readonly mayRelease?: boolean;
   readonly unavailable: boolean;
@@ -108,7 +107,6 @@ export interface AppWorkRead {
 
 export const EMPTY_APP_WORK: AppWorkRead = {
   rows: new Map(),
-  observations: {},
   unavailable: false,
   reconnecting: false,
 };
@@ -136,7 +134,7 @@ export function appWorkActiveRows(work: AppWorkRead) {
 }
 
 /** Use the Mate's reported holder of each work copy. A helper is never the work's conversation. */
-function conversationHolders(observations: AppWorkRead["observations"]) {
+function conversationHolders(observations: ReturnType<typeof hqAppMateWork.derive>) {
   return new Map(
     Object.entries(observations).map(([mateId, { work }]) => {
       const byWork = new Map<string, Set<string>>();
@@ -348,7 +346,6 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
                 },
               },
         rows,
-        observations,
         ...(releaseAction === undefined ? {} : { releaseAction }),
         ...(mayRelease === undefined ? {} : { mayRelease }),
         unavailable,

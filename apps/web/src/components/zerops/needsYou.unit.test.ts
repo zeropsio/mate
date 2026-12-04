@@ -461,14 +461,14 @@ it("MN398: Upgrading HQ preserves the Mate's Work line and the work and task ask
     askedAt: question.askedAt,
   });
   expect(
-    observe(
-      { work, inventoryWork: inventory },
-      { asks, asksYou: [{ ...question, askedAt: "2026-01-15T08:00:00.000Z" }] },
-    ),
+    observe({ work }, { asks, asksYou: [{ ...question, askedAt: "2026-01-15T08:00:00.000Z" }] }),
   ).toEqual({ ...old, work });
-  expect(
-    observe({ work: null, inventoryWork: inventory }, { asks: {}, asksYou: [question] }),
-  ).toMatchObject({ work: null, menu: undefined, review: undefined, items: [] });
+  expect(observe({ work: null }, { asks: {}, asksYou: [question] })).toMatchObject({
+    work: null,
+    menu: undefined,
+    review: undefined,
+    items: [],
+  });
 });
 
 // witness: apps/web/src/zerops/waiting.logic.ts | workingOnIt: crewAtIt || (working && inHand === task.id), → workingOnIt: crewAtIt || working,

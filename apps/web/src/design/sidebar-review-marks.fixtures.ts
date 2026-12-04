@@ -83,7 +83,6 @@ export const sidebarReviewMarksFixture = {
   work: {
     answer,
     rows,
-    observations: {},
     unavailable: false,
     reconnecting: false,
   } satisfies AppWorkRead,

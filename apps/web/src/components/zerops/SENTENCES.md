@@ -1,4 +1,4 @@
-next: MN429
+next: MN430
 
 - MN419 — Chat and Board keep the selected work and Chat returns to the named or menu conversation
 - MN400 — Production's place opens the offered web service when both web and an API have addresses
@@ -337,4 +337,4 @@ next: MN429
 - MN426 — Board work rows open their details without action buttons and the Ready head opens batch confirmation
 - MN427 — An accepting Draft stays in HQ's lane in both the Board and composer and leaves Waits for you
 - MN428 — The Board folds two disconnected works from one repository into one reconnect step with both titles
-- MN+1 — A task a person took whose run in its chapter ended says Answered with Mark done only while its crew is not at it, as the Board files it: a crew working, waiting on someone or paused keeps the chapter from Answered, and a crew finished or stopped does not; breaks: the chapter asks for Mark done while the Board says the task's crew is still at it
+- MN429 — A task a person took whose run in its chapter ended says Answered with Mark done only while its crew is not at it, as the Board files it: a crew working, waiting on someone or paused keeps the chapter from Answered, and a crew finished or stopped does not; breaks: the chapter asks for Mark done while the Board says the task's crew is still at it
