@@ -2,8 +2,15 @@
   `/design-settings-nav.html?state=default` in light at 1786 × 1000 with a 435 px menu.
   Count two group headings and look for the highlighted Appearance row.
 
+- **Global Settings opens its own section list below 821 px.** Open
+  `/design-settings-sections.html?state=default` in light at 390 × 844. Count five sections
+  under You and six under Organization. In `member`, Billing and Activity leave the list.
+  In `without-organization`, Automation is the only Organization row. In the signed-in app,
+  open Settings from the account menu, choose Appearance, then use Settings in the trail to
+  return to the list. Back in the list's trail returns to the main app.
+
 - **Account and HQ have their own Settings pages.** In light appearance at 1786 × 1000 with a
-  435 px menu, open Account under You. At 390 px use the sidebar toggle to open the same page.
+  435 px menu, open Account under You. At 390 px, open Account from the Settings section list.
   Read the identity, the active role and organization on its line, and the Sign out button.
   Open HQ under Organization and check the organization policy and HQ card after their reads arrive.
   The organization switch is in the account menu.
@@ -71,6 +78,6 @@
   selected on that press. Choose the restricted policy, pick a person in the sheet, and press
   Done. The sheet closes and the restricted radio shows the new count.
 - **General holds browser preferences.** Open `/design-general-settings.html?state=default` in
-  light at 1786 × 1000 and at 390 px. Under Settings › General, check Notifications, Composer,
-  Display, About and Labs. About identifies the running version. Open Labs to see the Adobe
-  Express preview switch.
+  light at 1786 × 1000 and `/design-general-settings.html?state=narrow` at 390 px. Under Settings ›
+  General, check Notifications, Composer, Display, About and Labs. About identifies the running
+  version. Open Labs to see the Adobe Express preview switch.

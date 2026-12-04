@@ -1,25 +1,20 @@
-import { SettingsBreadcrumb } from "~/components/settings/SettingsBreadcrumb";
+import { GlobalSettingsFrame } from "~/components/settings/GlobalSettingsFrame";
 import { GeneralSettingsPanel } from "~/components/settings/SettingsPanels";
-import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 
-import states from "./general-settings.states";
 import { defineFlow } from "./mount";
+import states from "./general-settings.states";
 
-function GeneralSettingsView() {
-  return (
-    <>
-      <WorkspacePageHeader>
-        <SettingsBreadcrumb pathname="/settings/general" />
-      </WorkspacePageHeader>
-      <div className="min-h-0 flex flex-1 flex-col">
-        <GeneralSettingsPanel />
-      </div>
-    </>
-  );
-}
+const general: Parameters<typeof GlobalSettingsFrame>[0] = {
+  pathname: "/settings/general",
+  narrow: false,
+  children: <GeneralSettingsPanel />,
+};
 
-export default defineFlow<(typeof states.states)[number], Record<string, never>>(states, {
-  view: GeneralSettingsView,
+export default defineFlow(states, {
+  view: GlobalSettingsFrame,
   frame: "page",
-  states: { default: {} },
+  states: {
+    default: general,
+    narrow: { ...general, narrow: true },
+  },
 });

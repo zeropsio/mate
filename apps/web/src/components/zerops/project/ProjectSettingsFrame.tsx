@@ -1,14 +1,12 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ChevronRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { SettingsFrame, SettingsSectionRow } from "~/components/settings/SettingsFrame";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { List } from "~/components/ui/list";
-import { PageHeader } from "~/components/ui/page-header";
-import { Row } from "~/components/ui/row";
 import { SectionHeader } from "~/components/ui/section";
-import { useMediaQuery } from "~/hooks/useMediaQuery";
+import { useNarrowSettings } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
 import { PageTrail, usePageTrail, type Crumb } from "../system";
 import {
@@ -42,7 +40,7 @@ export function ProjectSettingsFrame({
   readonly children: (section: ProjectSettingsSection) => ReactNode;
 }) {
   const navigate = useNavigate();
-  const narrow = useMediaQuery("(width < 821px)");
+  const narrow = useNarrowSettings();
   const projectTrail = usePageTrail({ project: { groupId, name }, here: "Settings" });
   const sections = projectSettingsSections(attention, summary);
   const activeId = section ?? (narrow ? undefined : DEFAULT_PROJECT_SETTINGS_SECTION);
@@ -76,28 +74,29 @@ export function ProjectSettingsFrame({
           },
           ...(item === undefined ? [] : [{ label: item }]),
         ];
-  const breadcrumb = <PageTrail trail={trail} />;
   return (
-    <div className="grid min-w-0 gap-6" data-zerops-surface="project-settings">
-      {narrow && item !== undefined ? (
-        breadcrumb
-      ) : (
-        <PageHeader
-          actions={
-            narrow ? undefined : (
-              <Button
-                render={<Link params={{ groupId }} to="/group/$groupId/board" />}
-                size="sm"
-                variant="secondary"
-              >
-                Back to Board
-              </Button>
-            )
-          }
-          title={narrow ? (active?.label ?? "Settings") : "Settings"}
-          trail={breadcrumb}
-        />
-      )}
+    <SettingsFrame
+      actions={
+        narrow ? undefined : (
+          <Button
+            render={<Link params={{ groupId }} to="/group/$groupId/board" />}
+            size="sm"
+            variant="secondary"
+          >
+            Back to Board
+          </Button>
+        )
+      }
+      data-zerops-surface="project-settings"
+      title={
+        narrow && item !== undefined
+          ? undefined
+          : narrow
+            ? (active?.label ?? "Settings")
+            : "Settings"
+      }
+      trail={<PageTrail trail={trail} />}
+    >
       <div
         className={cn(
           "grid min-w-0 items-start gap-6",
@@ -110,26 +109,13 @@ export function ProjectSettingsFrame({
               <nav aria-label="Project settings">
                 <List edges render={<ul />}>
                   {sections.map(({ id, label, summary, attention }) => (
-                    <li key={id}>
-                      <Row
-                        control={
-                          <>
-                            {attention && (
-                              <Badge aria-label="Needs attention" dot role="img" tone="warning" />
-                            )}
-                            <ChevronRightIcon
-                              aria-hidden="true"
-                              className="size-4 text-muted-foreground"
-                            />
-                          </>
-                        }
-                        line={summary}
-                        pressable
-                        render={<Link {...sectionLocation({ setup: id })} />}
-                        size="sm"
-                        title={label}
-                      />
-                    </li>
+                    <SettingsSectionRow
+                      attention={attention}
+                      key={id}
+                      render={<Link {...sectionLocation({ setup: id })} />}
+                      summary={summary}
+                      title={label}
+                    />
                   ))}
                 </List>
               </nav>
@@ -195,6 +181,6 @@ export function ProjectSettingsFrame({
           </section>
         )}
       </div>
-    </div>
+    </SettingsFrame>
   );
 }

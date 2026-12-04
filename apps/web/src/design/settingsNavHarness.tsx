@@ -19,7 +19,7 @@ import {
 import { StrictMode, useEffect, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 
-import { SettingsSidebarNav } from "~/components/settings/SettingsSidebarNav";
+import { SettingsSidebarNav } from "~/components/settings/SettingsNavigation";
 import { COMMAND_PALETTE_ID } from "~/commandPaletteBus";
 import { CommandDialog, CommandDialogPopup } from "~/components/ui/command";
 import { Sidebar, SidebarProvider } from "~/components/ui/sidebar";
