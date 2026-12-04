@@ -1,4 +1,4 @@
-next: WK95
+next: WK96
 
 - WK7 — The work picture opens the copy serving the displayed work before offering a start
 - WK8 — A version that is already starting offers no second start
@@ -58,3 +58,4 @@ next: WK95
 - WK92 — A person sees their Drop's way back as a new work, and a watcher sees who dropped it
 - WK93 — A not-started task from the reader's conversation gets a Remove choice in Work and Board
 - WK94 — GitHub-disconnected work offers its repository's reconnect only to the Owner or Admin HQ asks, and other readers see who it waits for
+- WK95 — A watched first release invites a manager to add a missing domain and Production links to pending domain setup

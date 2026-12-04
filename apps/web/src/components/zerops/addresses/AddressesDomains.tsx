@@ -87,6 +87,11 @@ function targetLabel(
 
 const NEEDS_RECORDS = new Set<AddressDomain["face"]>(["adding", "dns", "elsewhere"]);
 
+export type DomainWriteContext = Pick<
+  SheetContext,
+  "busy" | "canWrite" | "forget" | "hold" | "onWrite" | "placeName" | "projectId" | "trouble"
+>;
+
 /** Our own add, drawn before the routings hold it. */
 const isOwn = (domain: AddressDomain) => domain.routingId.startsWith("own:");
 
@@ -698,14 +703,14 @@ function RecordsStage({
 }
 
 /** The press that has the platform look a routing's domains up again. */
-function CheckNow({
+export function CheckNow({
   ctx,
   domain,
   label,
   variant = "primary",
   held = false,
 }: {
-  readonly ctx: SheetContext;
+  readonly ctx: DomainWriteContext;
   readonly domain: AddressDomain;
   readonly label: string;
   readonly variant?: "primary" | "secondary";
@@ -740,8 +745,9 @@ const WAY = [
 ];
 
 /** *Put it on your domain*: the domain, what it opens, its www twin; then the add, or the ask first. */
-function AddDomainForm({
+export function AddDomainForm({
   ctx,
+  compact = false,
   existing,
   targets,
   first,
@@ -749,7 +755,8 @@ function AddDomainForm({
   onDone,
   onTaken,
 }: {
-  readonly ctx: SheetContext;
+  readonly ctx: DomainWriteContext;
+  readonly compact?: boolean;
   /** The place's domains, our own add under way not among them. */
   readonly existing: ReadonlyArray<string>;
   readonly targets: ReadonlyArray<ServicePortChoice>;
@@ -758,9 +765,9 @@ function AddDomainForm({
   /** Opened by a press: the field takes the caret, and the form comes into view. */
   readonly focused: boolean;
   /** Leaves the form; absent where it is all the section holds. */
-  readonly onDone: (() => void) | undefined;
+  readonly onDone?: (() => void) | undefined;
   /** Zerops took the add: the form is done. */
-  readonly onTaken: () => void;
+  readonly onTaken?: () => void;
 }) {
   const revealed = useRevealed<HTMLFormElement>();
   const id = useId();
@@ -793,9 +800,22 @@ function AddDomainForm({
         port: chosen.port,
       })
       .then((taken) => {
-        if (taken) onTaken();
+        if (taken) onTaken?.();
       });
   };
+  const submit = (
+    <Button
+      className={compact ? "max-w-1/2 shrink-0" : undefined}
+      disabled={!ready || busy || ctx.hold}
+      size="sm"
+      type="submit"
+    >
+      {busy ? <Spinner aria-hidden="true" /> : null}
+      <span className={compact ? "truncate" : undefined}>
+        {name === "" || problem !== null ? "Add domain" : `Add ${name}`}
+      </span>
+    </Button>
+  );
   return (
     <Card
       data-addresses-form="add-domain"
@@ -811,7 +831,7 @@ function AddDomainForm({
       size="md"
       variant="flat"
     >
-      {first ? (
+      {first && !compact ? (
         <div className="grid gap-1.5">
           <div className="font-semibold text-foreground text-body">Put it on your domain</div>
           <ol className="m-0 flex list-none flex-wrap items-center gap-x-2 gap-y-1 p-0 text-muted-foreground text-caption">
@@ -829,26 +849,35 @@ function AddDomainForm({
       ) : null}
       <div
         className={
-          targets.length > 1
-            ? "grid grid-cols-[minmax(0,1fr)_minmax(0,0.6fr)] gap-3 max-sm:grid-cols-1"
-            : "grid max-w-md gap-3"
+          compact
+            ? "grid gap-3"
+            : targets.length > 1
+              ? "grid grid-cols-[minmax(0,1fr)_minmax(0,0.6fr)] gap-3 max-sm:grid-cols-1"
+              : "grid max-w-md gap-3"
         }
       >
         <div className="grid gap-1.5">
-          <Label htmlFor={`${id}-domain`}>Your domain</Label>
-          <Input
-            aria-invalid={problem === null ? undefined : true}
-            autoComplete="off"
-            autoFocus={focused}
-            id={`${id}-domain`}
-            onChange={(event) => {
-              setTyped(event.target.value);
-              forget("add-domain");
-            }}
-            placeholder="yourshop.com"
-            spellCheck={false}
-            value={typed}
-          />
+          <Label className={compact ? "sr-only" : undefined} htmlFor={`${id}-domain`}>
+            Your domain
+          </Label>
+          <div className={compact ? "flex min-w-0 items-center gap-2" : undefined}>
+            <Input
+              aria-invalid={problem === null ? undefined : true}
+              autoComplete="off"
+              autoFocus={focused}
+              className={compact ? "min-w-0 flex-1" : undefined}
+              id={`${id}-domain`}
+              onChange={(event) => {
+                setTyped(event.target.value);
+                forget("add-domain");
+              }}
+              placeholder="yourshop.com"
+              size={compact ? "sm" : "default"}
+              spellCheck={false}
+              value={typed}
+            />
+            {compact ? submit : null}
+          </div>
         </div>
         {targets.length > 1 ? (
           <div className="grid gap-1.5">
@@ -884,26 +913,29 @@ function AddDomainForm({
       ) : offered === null || existing.includes(offered) ? null : (
         <label className="inline-flex cursor-pointer items-center gap-2 text-body">
           <Checkbox checked={twin} onCheckedChange={(on) => setTwin(on === true)} />
-          Also {offered}
+          <span className="min-w-0 wrap-anywhere">Also {offered}</span>
         </label>
       )}
       <Trouble text={ctx.trouble.get("add-domain")} />
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-        <Button disabled={!ready || busy || ctx.hold} size="sm" type="submit">
-          {busy ? <Spinner aria-hidden="true" /> : null}
-          {name === "" || problem !== null ? "Add domain" : `Add ${name}`}
-        </Button>
-        {onDone === undefined ? null : (
-          <Button onClick={onDone} size="sm" type="button" variant="ghost">
-            Cancel
-          </Button>
-        )}
-        {first ? null : (
-          <Text className="ms-1" variant="note">
-            Next you get the records to add where you bought it.
-          </Text>
-        )}
-      </div>
+      {compact ? (
+        <Text render={<p />} variant="note">
+          It stays on the Zerops address too.
+        </Text>
+      ) : (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+          {submit}
+          {onDone === undefined ? null : (
+            <Button onClick={onDone} size="sm" type="button" variant="ghost">
+              Cancel
+            </Button>
+          )}
+          {first ? null : (
+            <Text className="ms-1" variant="note">
+              Next you get the records to add where you bought it.
+            </Text>
+          )}
+        </div>
+      )}
     </Card>
   );
 }

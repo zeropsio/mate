@@ -83,7 +83,7 @@ import type { ReleaseServicePlan } from "@t3tools/shared/hqRelease";
 import { putLiveAddress } from "~/zerops/putLive.logic";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
 import { useFixMates } from "~/zerops/fixMates";
-import { useLacksOwnDomain } from "~/zerops/ownDomain";
+import { useOwnDomainOffer } from "~/zerops/ownDomain";
 import { useAccountDataOptional, useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import {
@@ -517,7 +517,7 @@ function ReleaseData({
     );
     return () => reading.abort();
   }, [appId, orgId, readAppWork, readAttempt, receipt]);
-  const offersDomain = useLacksOwnDomain(
+  const offersDomain = useOwnDomainOffer(
     outcome.kind === "released" ? productionProject : undefined,
   );
   const onAddDomain =

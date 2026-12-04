@@ -1,21 +1,25 @@
 import { WORK_GROUP_WORDS } from "@t3tools/client-runtime/zerops";
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
-import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 
+import { Button, InlineButton } from "~/components/ui/button";
 import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
 import { Loading } from "~/components/ui/loading";
+import { PanelBar } from "~/components/ui/panel-bar";
 import { Text } from "~/components/ui/text";
 import type { MergedWorkStep } from "~/rightPanelStore";
 import { useFixMates } from "~/zerops/fixMates";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import {
   putLiveDisabled,
+  putLiveAddress,
   putLiveRun,
   type PutLiveRun,
   type PutLiveSheetModel,
 } from "~/zerops/putLive.logic";
 import { useZeropsReviewMates, type ZeropsReviewMate } from "~/zerops/useZeropsReviewMates";
 import { useAppReleaseEnded } from "~/zerops/useZeropsChangeLandedEvents";
+import { useProductionAddresses } from "~/zerops/useProductionAddresses";
 
 import { usePutLiveRunActions, type PutLiveRunActions } from "../ProductionRun";
 import { usePutLiveForm } from "../PutLiveHost";
@@ -25,6 +29,14 @@ import { ZeropsReleaseReview, type ReleasePanelContent } from "../review/ZeropsR
 import { firstReleaseBar } from "./mergedStep.logic";
 import { OfferedWorkBar, WorkBar } from "./WorkBar";
 import { WorkDetailFrame } from "./WorkDetailFrame";
+import {
+  OpenProduction,
+  ProductionDomainLink,
+  ProductionLiveLine,
+  WorkDomainStep,
+  useProductionDomain,
+  type ProductionDomain,
+} from "./WorkDomainStep";
 import { WorkGroupHead } from "./WorkGroupHead";
 import { WorkRow } from "./WorkRow";
 import { workRowLine } from "./work.logic";
@@ -53,7 +65,7 @@ export function MergedStep({
       target={{ kind: "release", groupId }}
     />
   ) : (
-    <FirstReleaseStep groupId={groupId} onLive={onLive} {...navigation} />
+    <FirstReleaseStep groupId={groupId} key={groupId} onLive={onLive} {...navigation} />
   );
 }
 
@@ -80,14 +92,36 @@ function FirstReleaseStep({
   const failed = run?.kind === "ended" && run.event.outcome === "failed" ? run.event : undefined;
   const [fixer] = useFixMates(failed === undefined ? undefined : { projectId: groupId, groupId });
   const askToFix = useAskMateToFix();
-  const live = run?.kind === "ended" && run.event.outcome === "live";
-  const followed = useRef(false);
-  useEffect(() => {
-    if (live && !followed.current) {
-      followed.current = true;
-      onLive();
-    }
-  }, [live, onLive]);
+  const live = run?.kind === "ended" && run.event.outcome === "live" ? run.event : undefined;
+  const [step, setStep] = useState<"ending" | "live" | "domain">("ending");
+  const projectId = live === undefined ? undefined : form.productionProject;
+  const domain = useProductionDomain(projectId, step === "ending");
+  const address = putLiveAddress(useProductionAddresses(projectId));
+  if (live !== undefined) {
+    const change = form.changes?.length === 1 ? form.changes[0] : undefined;
+    const title = change?.title ?? form.project;
+    const number = change?.change?.number;
+    const release = { tag: live.tag, since: live.endedAt };
+    return step === "domain" && domain !== undefined ? (
+      <WorkDomainStep
+        back={{ label: number === undefined ? title : `#${number}`, press: () => setStep("live") }}
+        domain={domain}
+        onClose={onBack}
+        release={release}
+      />
+    ) : (
+      <FirstReleaseLiveView
+        address={address}
+        domain={domain}
+        number={number}
+        onBack={onBack}
+        onDomain={() => setStep("domain")}
+        onLater={() => setStep("live")}
+        release={release}
+        title={title}
+      />
+    );
+  }
 
   const start = () => void form.start();
   return (
@@ -119,6 +153,59 @@ function FirstReleaseStep({
             }
       }
     />
+  );
+}
+
+export function FirstReleaseLiveView({
+  address,
+  domain,
+  number,
+  onBack,
+  onDomain,
+  onLater,
+  release,
+  title,
+}: MergedStepNavigation & {
+  readonly address: ReturnType<typeof putLiveAddress>;
+  readonly domain: ProductionDomain | undefined;
+  readonly number: number | undefined;
+  readonly onDomain: () => void;
+  readonly onLater: () => void;
+  readonly release: { readonly tag: string; readonly since: string };
+  readonly title: string;
+}) {
+  const ending = domain?.offer === "ending";
+  return (
+    <WorkDetailFrame
+      bar={
+        ending || address !== undefined ? (
+          <PanelBar className="flex-wrap justify-end" edge="top">
+            {ending ? (
+              <>
+                <InlineButton onClick={onLater} tone="muted">
+                  Later, keep this address
+                </InlineButton>
+                <Button onClick={onDomain} size="sm">
+                  Put it on your domain…
+                </Button>
+              </>
+            ) : (
+              <OpenProduction address={address} />
+            )}
+          </PanelBar>
+        ) : undefined
+      }
+      line={`live in ${release.tag}`}
+      number={number}
+      onBack={onBack}
+      surface={ending ? "first-release-ending" : "first-release-live"}
+      title={title}
+    >
+      <div className="grid min-w-0 justify-items-start gap-1.5">
+        <ProductionLiveLine address={address} invite={ending} since={release.since} />
+        <ProductionDomainLink domain={domain} onOpen={onDomain} />
+      </div>
+    </WorkDetailFrame>
   );
 }
 

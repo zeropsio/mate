@@ -1,8 +1,6 @@
 /**
- * Settings › Places (`ProjectPlaceSites`) and the release review use this read for their
- * "Put it on your domain" offer. Each reads the place's addresses while its surface is drawn
- * and waits for the routings before showing the offer. `addressTurnNotes` reads the same
- * addresses for what the Mate is told.
+ * Places, Work, Board and release review wait for Zerops' routing read before offering a domain.
+ * `addressTurnNotes` reads the same addresses for what the Mate is told.
  */
 import {
   addresses,
@@ -12,6 +10,8 @@ import {
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 
+import { domainOffer } from "./domainOffer";
+import { useProjectRoleOffers } from "./usePlatformCapabilities";
 import { useAccountOrgId, useDetailDemand, useProjection } from "./ZeropsAccountData";
 
 const NOT_READ = Atom.make<PlaceAddresses>({
@@ -27,9 +27,18 @@ const NOT_READ = Atom.make<PlaceAddresses>({
   nothingDeployed: false,
 });
 
-/** Whether the project is read and has no domain of its own; `false` outside an account. */
-export function useLacksOwnDomain(projectId: string | undefined): boolean {
-  return lacksOwnDomain(usePlaceAddresses(projectId));
+/** The add door in Places and release review. */
+export function useOwnDomainOffer(projectId: string | undefined): boolean {
+  const place = usePlaceAddresses(projectId);
+  const { manageAddresses } = useProjectRoleOffers(projectId);
+  return (
+    domainOffer({
+      lacksOwnDomain: lacksOwnDomain(place),
+      manageAddresses,
+      runEnded: false,
+      face: undefined,
+    }) === "line"
+  );
 }
 
 /** A place's addresses while it is drawn; reading nothing outside an account or without a project. */

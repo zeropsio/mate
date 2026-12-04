@@ -1,4 +1,4 @@
-import { XIcon } from "lucide-react";
+import { ChevronLeftIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -17,6 +17,7 @@ export function WorkDetailFrame({
   bar,
   page,
   surface,
+  back,
   focusBack = false,
   onBack,
 }: {
@@ -30,6 +31,7 @@ export function WorkDetailFrame({
   readonly bar?: ReactNode;
   readonly page?: ReactNode;
   readonly surface?: string;
+  readonly back?: { readonly label: string; readonly press: () => void } | undefined;
   readonly focusBack?: boolean;
   readonly onBack: () => void;
 }) {
@@ -60,8 +62,19 @@ export function WorkDetailFrame({
       data-zerops-surface={surface}
     >
       <PanelBar>
+        {back === undefined ? null : (
+          <Button
+            aria-label={`Back to ${back.label}`}
+            onClick={back.press}
+            size="sm"
+            variant="ghost-muted"
+          >
+            <ChevronLeftIcon aria-hidden="true" />
+            {back.label}
+          </Button>
+        )}
         <Text className="flex-1" truncate variant="label">
-          {title === undefined ? "Work" : `Work · ${title}`}
+          {back === undefined ? (title === undefined ? "Work" : `Work · ${title}`) : title}
         </Text>
         <Button
           aria-label="Close Work"

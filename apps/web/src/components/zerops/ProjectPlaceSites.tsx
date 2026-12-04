@@ -39,7 +39,7 @@ import type { FixProblem } from "~/zerops/fixRequest";
 import { usePublicAccess } from "~/zerops/usePublicAccess";
 import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
 import { useRunningNow } from "~/zerops/activity/useRunningNow";
-import { useLacksOwnDomain } from "~/zerops/ownDomain";
+import { useOwnDomainOffer } from "~/zerops/ownDomain";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { useOpenReview } from "~/zerops/review";
 import { useRunVersionCommands } from "~/zerops/useRunVersion";
@@ -694,8 +694,7 @@ function AddYourDomain({
   readonly manage: ManageDoor;
   readonly projectId: string;
 }) {
-  const lacks = useLacksOwnDomain(projectId);
-  if (!useProjectRoleOffers(projectId).manageAddresses || !lacks) return null;
+  if (!useOwnDomainOffer(projectId)) return null;
   return (
     <Row
       data-sites-nav=""

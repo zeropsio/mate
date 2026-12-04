@@ -100,8 +100,12 @@ const NOT_READ = Atom.make<PlaceAddresses>({
 });
 const NO_FACTS = Atom.make<PlaceFacts>({ name: undefined, ipv4: { state: "reading" } });
 
-/** One place's writes, as the sheet shows them and asks for them. */
-function useAddressWriter(place: PlaceKey | null) {
+/** One place's writes, shared by its address controls. */
+export function useAddressWriter(orgId: string | null, projectId: string | undefined) {
+  const place = useMemo(
+    () => (orgId === null || projectId === undefined ? null : { orgId, projectId }),
+    [orgId, projectId],
+  );
   const operations = useAccountOperations();
   const held = useAddressFlights((state) =>
     place === null ? NO_PLACE_FLIGHTS : (state.byPlace[placeKeyOf(place)] ?? NO_PLACE_FLIGHTS),
@@ -217,7 +221,7 @@ function useAddressContents(shown: AddressesSheetTarget | null, open: boolean) {
     () => (sites === undefined ? [] : addressPlaces(sites, nowMs)),
     [nowMs, sites],
   );
-  const { own, busy, trouble, unsure, write, forget } = useAddressWriter(key);
+  const { own, busy, trouble, unsure, write, forget } = useAddressWriter(orgId ?? null, projectId);
   const place = useMemo(() => withOwnWrites(read, own), [own, read]);
   const here = places.find((each) => each.projectId === key?.projectId);
   const placeName = here?.name ?? facts.name ?? "This project";

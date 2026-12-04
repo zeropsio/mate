@@ -106,7 +106,13 @@ it("MN410: An Overview card lists every ask in its application's Board box and N
   });
   for (const { app } of cases) {
     const board = legacyStateElement(
-      createElement(BoardPage, { groupId: app, task: null, onTask: () => {} }),
+      createElement(BoardPage, {
+        domainOpen: false,
+        groupId: app,
+        onDomain: () => {},
+        task: null,
+        onTask: () => {},
+      }),
       evidence,
       { path: "/group/$groupId/board", entry: `/group/${app}/board` },
     );

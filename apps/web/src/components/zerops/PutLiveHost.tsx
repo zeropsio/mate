@@ -7,7 +7,7 @@
  * device. Where HQ ends it at the release's review, the review opens in every tab that watched it
  * run.
  */
-import { applicationEnvironments } from "@t3tools/client-runtime/zerops";
+import { applicationEnvironments, productionProjectOf } from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { useAtomValue } from "@effect/atom-react";
 import { hqOperationOf } from "@t3tools/client-runtime/data";
@@ -347,6 +347,7 @@ export function usePutLiveForm(groupId: string) {
     standing,
     release,
     releases: flow?.releases,
+    productionProject: flow === undefined ? undefined : productionProjectOf(flow.environments),
   };
 }
 

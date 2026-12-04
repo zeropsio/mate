@@ -11,3 +11,6 @@
 - **Board rows share the Work layout.** Use `tea-reading` in `/design-project-board.html` for the
   held rows. In `all-phases`, compare the inset of the faces and the line below each title. Use
   `release-offered` to see the release row under Merged and the empty Waits for you box.
+- **The Production line carries the domain setup.** Compare `production-domain`, a manager
+  offered the add on a Zerops address, with `production-domain-pending`, a reader who can see
+  the name and the DNS step. The link opens the same detail as live work.

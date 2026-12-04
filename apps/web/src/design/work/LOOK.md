@@ -27,6 +27,13 @@
   lasts until the next message in the conversation.
 - **Look at disconnected GitHub work.** Open `bar-github-reconnect` for the Owner or Admin's
   reconnect press and `bar-github-wait` for the reader who sees who can reconnect it.
+- **Live on a Zerops address, with your own domain when you want it.** In `step-first`, read the
+  address line under Creates in Zerops. In `L5`, the result arrives with its Zerops address and the
+  two choices. `L1` shows the quiet link after Later or when reopening live work. `LD-add` takes
+  a domain and offers its www twin and the service when there is a choice. At 390 px the field
+  and Add stay inside the panel. In `LD-dns` compare the DNS records with their Copy buttons.
+  `LD-adding`, `LD-else`, `LD-cert`, `LD-certfail` and `LD-removing` follow the routing read.
+  `L1-domain-pending` leads back to that setup. In `LD-live`, Open uses the custom address.
 - **Tasks in Work use the Board's body, offers and writes.** Use `task-not-started` to look at
   the queue and the Take destination menu, `task-asks` for an automated Mate's answer field
   and `task-own-mate-asks` for the press to the reader's own Mate's question. Use `task-removable`

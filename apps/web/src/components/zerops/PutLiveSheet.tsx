@@ -240,7 +240,13 @@ export function PutLiveBody({
           <Skeleton className="my-0.75 h-3 w-56" shape="pill" />
         </p>
       ) : where.creates.length === 0 ? null : (
-        <p className={STOP_LINE}>{putLiveCreatesLine(where.creates)}</p>
+        <>
+          <p className={STOP_LINE}>{putLiveCreatesLine(where.creates)}</p>
+          <p className={STOP_LINE}>
+            It opens first on a Zerops address. Your own domain comes right after it’s live, or any
+            time later.
+          </p>
+        </>
       )}
       {where.shapes === undefined ? (
         // Who it is for, still read: both answers' room held.

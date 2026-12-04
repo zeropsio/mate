@@ -1,6 +1,7 @@
 import type { AppWorkRow } from "@t3tools/client-runtime/data";
 import {
   WORK_PLACE_WORDS,
+  productionProjectOf,
   type AppAddress,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
@@ -56,6 +57,13 @@ import { useApplicationAddresses } from "../system/useApplicationAddresses";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { ChangeWorkBar } from "./WorkBar";
 import { WorkDetailFrame } from "./WorkDetailFrame";
+import {
+  ProductionDomainLink,
+  ProductionLiveLine,
+  WorkDomainStep,
+  useProductionDomain,
+  type ProductionDomain,
+} from "./WorkDomainStep";
 import { WorkDropStep } from "./WorkDropStep";
 import { workRowLine, type WorkRowLineModel } from "./work.logic";
 import { WorkRowLine } from "./WorkRow";
@@ -228,6 +236,11 @@ function AdmittedWorkDetail({
       : application.places.find(
           (place) => place.kind === "production" && place.addressVersion?.release === liveTag,
         );
+  const domain = useProductionDomain(
+    change.work?.state === "live" && application.flow !== undefined
+      ? productionProjectOf(application.flow.environments)
+      : undefined,
+  );
   const mateName = mate?.name ?? "the Mate";
   const mine = person?.mine === true;
   const canAskMate = mine && conversation.write && mate !== undefined && change.mateGone !== true;
@@ -275,6 +288,8 @@ function AdmittedWorkDetail({
         conversation: mine || !conversation.read ? undefined : openConversation,
       }}
       deployedAddress={deployedAddress}
+      domain={domain}
+      productionSince={livePlace === undefined ? undefined : application.productionSince}
       stage={stage}
       mate={mate}
       onBack={onBack}
@@ -420,6 +435,8 @@ interface WorkDetailViewProps {
   readonly reader: Omit<StandingReader, "clock">;
   readonly placement?: ChangeWorkBarInput["placement"];
   readonly deployedAddress?: AppAddress | undefined;
+  readonly domain?: ProductionDomain | undefined;
+  readonly productionSince?: string | undefined;
   readonly mate: Mate;
   readonly line: WorkRowLineModel;
   readonly row?: AppWorkRow | undefined;
@@ -445,6 +462,8 @@ interface WorkDetailViewProps {
 export function WorkDetailView({
   change,
   deployedAddress,
+  domain,
+  productionSince,
   sections,
   stage,
   addresses,
@@ -461,6 +480,7 @@ export function WorkDetailView({
 }: WorkDetailViewProps) {
   const look = changeReviewLook(change, undefined);
   const [drop, setDrop] = useState<ChangeWrite | null>(null);
+  const [domainOpen, setDomainOpen] = useState(false);
   const now = useNowMs(look.row?.phraseKey === "dropped-in-mate");
   const deployed = change.work?.state === "merged" || change.work?.state === "live";
   const view: WorkPreviewWindow["view"] = deployed
@@ -516,6 +536,17 @@ export function WorkDetailView({
     );
   }
   const takeOut = aftermath.kind === "landed" ? aftermath.ask : undefined;
+  const liveTag = change.work?.stands?.liveIn ?? undefined;
+  if (domainOpen && domain !== undefined) {
+    return (
+      <WorkDomainStep
+        back={{ label: `#${change.number}`, press: () => setDomainOpen(false) }}
+        domain={domain}
+        onClose={onBack}
+        release={liveTag === undefined ? undefined : { tag: liveTag, since: productionSince }}
+      />
+    );
+  }
   const askToChange = look.open && ask !== undefined;
   const openMate = askToChange ? () => ask("") : links.conversation;
   const { reason, request, reread } = operation;
@@ -559,13 +590,19 @@ export function WorkDetailView({
         )
       }
       place={
-        <WorkPlace
-          choice={place}
-          fullPage={preview.location}
-          line={stage === undefined ? undefined : { place: stage, title: WORK_PLACE_WORDS.stage }}
-          onOpen={preview.onOpen}
-          onStart={preview.onStart}
-        />
+        <>
+          {domain === undefined || deployedAddress === undefined ? null : (
+            <ProductionLiveLine address={deployedAddress} since={productionSince} />
+          )}
+          <ProductionDomainLink domain={domain} onOpen={() => setDomainOpen(true)} />
+          <WorkPlace
+            choice={place}
+            fullPage={preview.location}
+            line={stage === undefined ? undefined : { place: stage, title: WORK_PLACE_WORDS.stage }}
+            onOpen={preview.onOpen}
+            onStart={preview.onStart}
+          />
+        </>
       }
       title={title}
       bar={

@@ -26,6 +26,10 @@ import {
 
 export type ProjectBoardProps = ComponentProps<typeof BoardPage>;
 type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
+type PlatformEvidence = Pick<
+  Parameters<typeof projectEvidence>[0],
+  "roleCode" | "services" | "routings"
+>;
 type BoardDelivery = {
   readonly release: Partial<HqWork["release"]>;
   readonly live?: HqWork["live"];
@@ -52,12 +56,14 @@ function board(
     environments = [],
     withoutMates = false,
     delivery,
+    platform,
   }: {
     readonly automated?: boolean;
     readonly commits?: ReadonlyArray<Commit>;
     readonly environments?: ReadonlyArray<HqNavigationEnvironment>;
     readonly withoutMates?: boolean;
     readonly delivery?: BoardDelivery;
+    readonly platform?: PlatformEvidence;
   } = {},
 ): EvidenceFixture<ProjectBoardProps> {
   const members = withoutMates ? [] : automated ? [...mates, automation] : mates;
@@ -71,7 +77,7 @@ function board(
   ];
   return {
     kind: "evidence",
-    props: { groupId: appId, task: null, onTask: () => {} },
+    props: { domainOpen: false, groupId: appId, task: null, onDomain: () => {}, onTask: () => {} },
     route: { path: "/group/$groupId/board", entry: "/group/postcards/board" },
     evidence: projectEvidence({
       viewerId,
@@ -98,6 +104,7 @@ function board(
           : placement;
       }),
       projects,
+      ...platform,
       commits: [
         ...(changes === undefined
           ? []
@@ -416,6 +423,43 @@ export const boardPreviewChanges: ReadonlyArray<HqChange> = [
   },
 ];
 
+const productionId = `${appId}-production`;
+const productionService = {
+  id: `${productionId}-web`,
+  projectId: productionId,
+  name: "web",
+  status: "ACTIVE",
+  base: "nodejs@22",
+  subdomainAccess: true,
+  ports: [{ port: 3000, scheme: "http" }],
+};
+const live = liveReleases[0]!;
+const productionDomain = board("dana", liveChanges, {
+  delivery: { live, release: {} },
+  environments: stageEnvironments,
+  platform: { roleCode: "OWNER", services: [productionService] },
+});
+const productionDomainPending = board("dana", liveChanges, {
+  delivery: { live, release: {} },
+  environments: stageEnvironments,
+  platform: {
+    roleCode: "BASIC_USER",
+    services: [productionService],
+    routings: [
+      {
+        id: "postcards-domain",
+        value: {
+          projectId: productionId,
+          isEditable: true,
+          sslEnabled: true,
+          domains: [{ domainName: "postcards.example", dnsCheckStatus: "PENDING" }],
+          locations: [{ path: "/", port: 3000, serviceStackId: productionService.id }],
+        },
+      },
+    ],
+  },
+});
+
 export const projectBoardFixtures = {
   "O-author": board("dana", author),
   "O-colleague": board("lee", [visibleToColleague]),
@@ -454,6 +498,8 @@ export const projectBoardFixtures = {
       })),
     },
   }),
+  "production-domain": productionDomain,
+  "production-domain-pending": productionDomainPending,
   "O-stage": board("dana", stageChanges, {
     commits: boardTaskReads(appId, [stageTask]),
     environments: stageEnvironments,

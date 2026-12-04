@@ -8,6 +8,7 @@
  * still centred, easing aside as it does; with less, a sheet over it; on a phone, from the foot.
  * Esc closes it and gives the keyboard back to its row.
  */
+import { productionProjectOf } from "@t3tools/client-runtime/zerops";
 import { Link } from "@tanstack/react-router";
 import {
   useEffect,
@@ -36,6 +37,7 @@ import { projectSettingsSections } from "../project/projectSettings.logic";
 import { useProjectSettings } from "../project/useProjectSettings";
 import { PageTrail, usePageTrail } from "../system";
 import { useApplicationPlaceRead } from "../system/useApplicationPlaces";
+import { ProductionDomainLink, WorkDomainStep, useProductionDomain } from "../work/WorkDomainStep";
 import { useGroupName } from "../ZeropsGroupDetail";
 import { boardProductionTrouble } from "./boardPage.logic";
 import type { BoardView } from "./boardView";
@@ -59,11 +61,15 @@ const COLUMN = "max-w-[calc(var(--container-4xl)_-_3rem)]";
 const COLUMN_SPLIT = "max-w-[calc(var(--container-4xl)_-_3rem_+_456px)]";
 
 export function BoardPage({
+  domainOpen,
   groupId,
+  onDomain,
   task,
   onTask,
 }: {
+  readonly domainOpen: boolean;
   readonly groupId: string;
+  readonly onDomain: (open: boolean) => void;
   /** The task picked, from the address; `null`: none. */
   readonly task: string | null;
   /** Picks a task, or none, in the address. */
@@ -85,6 +91,10 @@ export function BoardPage({
     (section) => section.attention,
   ).length;
   const trouble = boardProductionTrouble(facts);
+  const domain = useProductionDomain(
+    flow === undefined ? undefined : productionProjectOf(flow.environments),
+  );
+  const live = changes.work?.answer?.live;
   const [person, setPerson] = useState<BoardPersonFilter>("everyone");
   const addMate = useAddMate();
   const addDoor = useAddMateDoor()(groupId);
@@ -109,9 +119,24 @@ export function BoardPage({
     <ZeropsHostedFrame bar={false} width="full">
       <BoardPageView
         board={view}
+        domainLine={
+          domain?.offer === "line" ? (
+            <ProductionDomainLink domain={domain} onOpen={() => onDomain(true)} />
+          ) : undefined
+        }
+        domainStep={
+          domainOpen && domain !== undefined ? (
+            <WorkDomainStep
+              domain={domain}
+              onClose={() => onDomain(false)}
+              release={live == null ? undefined : { tag: live.tag, since: live.at ?? undefined }}
+            />
+          ) : undefined
+        }
         name={name}
         onPersonChange={setPerson}
         person={person}
+        productionTag={live?.tag}
         pool={
           // Its room is held until the pool and the lanes are read: which Mates are free is said
           // once, never taken back. Where no automated Mate works the Board, nothing stands there,
@@ -131,7 +156,8 @@ export function BoardPage({
           />
         }
         onClose={() => {
-          onTask(null);
+          if (domainOpen) onDomain(false);
+          else onTask(null);
         }}
         settings={{
           count: settingsCount,
@@ -168,7 +194,10 @@ export function BoardPageView({
   person,
   onPersonChange,
   pool,
+  productionTag,
   trouble,
+  domainLine,
+  domainStep,
   list,
   board,
   onClose,
@@ -180,7 +209,10 @@ export function BoardPageView({
   readonly onPersonChange: (person: BoardPersonFilter) => void;
   /** The line under the title: the Board's pool (`PoolLine`). */
   readonly pool?: ReactNode;
+  readonly productionTag?: string | undefined;
   readonly trouble?: { readonly text: string; readonly link: ReactElement } | undefined;
+  readonly domainLine?: ReactNode;
+  readonly domainStep?: ReactNode;
   /** The Board's list (`ProjectAutomationView`, or the harness's view of it). */
   readonly list: ReactNode;
   readonly board: BoardView;
@@ -207,7 +239,8 @@ export function BoardPageView({
   };
   useRevealPicked(body, row?.id);
   const panel =
-    row === undefined ? null : (
+    domainStep ??
+    (row === undefined ? null : (
       <TaskPanel
         board={board}
         headingRef={heading}
@@ -216,7 +249,7 @@ export function BoardPageView({
         row={row}
         rows={rows}
       />
-    );
+    ));
   const split = wide && panel !== null;
   useColumnGlide(column, split);
   return (
@@ -225,7 +258,7 @@ export function BoardPageView({
       data-zerops-surface="board-page"
       ref={page}
       onKeyDown={(event) => {
-        if (event.key !== "Escape" || row === undefined || event.defaultPrevented) return;
+        if (event.key !== "Escape" || panel === null || event.defaultPrevented) return;
         // Escape in a field or a menu is theirs.
         if (
           event.target instanceof HTMLElement &&
@@ -259,17 +292,30 @@ export function BoardPageView({
             </>
           }
           line={
-            trouble === undefined ? (
-              pool
-            ) : (
-              <>
-                {pool}
-                <span className="block" data-zerops-surface="board-production-trouble">
-                  {`Production · ${trouble.text} · `}
-                  <InlineButton render={trouble.link}>Places</InlineButton>
+            <>
+              {pool}
+              {trouble === undefined && domainLine === undefined ? null : (
+                <span
+                  className="block wrap-anywhere"
+                  data-zerops-surface={
+                    trouble === undefined ? "board-production-domain" : "board-production-trouble"
+                  }
+                >
+                  {"Production · "}
+                  {domainLine === undefined || productionTag === undefined
+                    ? null
+                    : `${productionTag} · `}
+                  {trouble === undefined ? null : (
+                    <>
+                      {`${trouble.text} · `}
+                      <InlineButton render={trouble.link}>Places</InlineButton>
+                      {domainLine === undefined ? null : " · "}
+                    </>
+                  )}
+                  {domainLine}
                 </span>
-              </>
-            )
+              )}
+            </>
           }
           title={name}
           trail={trail}
