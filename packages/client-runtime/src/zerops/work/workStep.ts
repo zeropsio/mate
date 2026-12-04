@@ -595,6 +595,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
       );
     }
     const merge = write("merge");
+    const canMerge = evidence?.may?.includes("merge") === true;
     const acceptedBy =
       row.acceptedByName ?? changePastActor(evidence?.acceptedVersion?.acceptedBy, reader);
     const acceptedBySetting =
@@ -620,13 +621,15 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
     ) {
       return cell("C5", { actor: acceptedBy }, writesWith(merge));
     }
-    if (merge !== undefined || ask === "merge" || evidence?.may?.includes("merge") === true) {
+    if (merge !== undefined || ask === "merge" || canMerge) {
       return cell(
         "C3",
         { actor: acceptor, at: row.acceptedMoment },
         {
           ...writesWith(merge),
-          ...(app.draftModeHint === true && !watcher && own && merge !== undefined
+          ...(app.draftModeHint === true &&
+          own &&
+          (detail === undefined ? canMerge : merge !== undefined)
             ? { hint: true }
             : {}),
         },

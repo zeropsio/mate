@@ -7,6 +7,7 @@ import type {
   HqNewWorkStartValue,
 } from "@t3tools/shared/hqModes";
 import type { OperationKind } from "./kind.ts";
+import type { RunToEnd } from "./runToEnd.ts";
 
 interface AppModeTarget {
   readonly orgId: string;
@@ -78,12 +79,7 @@ export const HQ_MODE_WRITE_KINDS = [
 /** The confirmation only authorizes the choice the person was shown. */
 export function draftModeWrite(
   target: AppModeTarget,
-  row: {
-    readonly mode: HqDraftModeValue;
-    readonly offered: boolean;
-    readonly chosen: boolean;
-    readonly lowering: boolean;
-  },
+  row: DraftModeChoice,
   answer?: "confirm" | "cancel",
 ) {
   if (!row.offered || row.chosen || answer === "cancel" || (row.lowering && answer !== "confirm"))
@@ -91,11 +87,36 @@ export function draftModeWrite(
   return { kind: "set-draft-mode" as const, ...target, mode: row.mode };
 }
 
-/** A hint still reported by navigation names the same account operation on every render. */
-export function draftModeHintWrite(target: AppModeTarget, shown: boolean) {
-  if (!shown) return undefined;
+interface DraftModeChoice {
+  readonly mode: HqDraftModeValue;
+  readonly offered: boolean;
+  readonly chosen: boolean;
+  readonly lowering: boolean;
+}
+
+/** Save and Merge can both record the same first-time choice as seen. */
+export function draftModeHintWrite(target: AppModeTarget) {
   return {
     intent: { kind: "see-draft-mode-hint" as const, ...target },
     requestId: `draft-mode-hint/${encodeURIComponent(target.orgId)}/${encodeURIComponent(target.appId)}`,
   };
+}
+
+export async function saveDraftModeHint(
+  run: RunToEnd,
+  target: AppModeTarget,
+  row: DraftModeChoice,
+) {
+  if (!row.offered) return;
+  const { orgId } = target;
+  const mode = draftModeWrite(target, row, "confirm");
+  if (mode !== undefined) {
+    await run(mode, { orgId, unobserved: "HQ did not confirm your draft mode." });
+  }
+  const seen = draftModeHintWrite(target);
+  await run(seen.intent, {
+    orgId,
+    requestId: seen.requestId,
+    unobserved: "HQ did not confirm that you saw this choice.",
+  });
 }

@@ -329,13 +329,22 @@ it("WSA24: C2 distinguishes a running combined Accept and merge", () => {
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | app.draftModeHint === true && !watcher && own && merge !== undefined → app.draftModeHint !== true && !watcher && own && merge !== undefined
-it("WSA25: C3 places the mode hint on the first Checked work with Merge", () => {
-  check(
-    { ...change, detail: mergeable, ask: ask("merge") },
-    { cell: "C3", primary: "merge", hint: true, composer: "row" },
-    { draftModeHint: true },
-  );
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | app.draftModeHint === true && → app.draftModeHint !== undefined &&
+it("WSA25: Only the first Checked work with the reader's Merge offer opens the mode step", () => {
+  const draftModeHint = { draftModeHint: true };
+  const first = { ...change, detail: mergeable, ask: ask("merge") };
+  check(first, { cell: "C3", primary: "merge", hint: true, composer: "row" }, draftModeHint);
+  const batchRow = { ...change, changeEvidence: mergeable, ask: ask("merge") };
+  expect(workStep(batchRow, draftModeHint, reader)).toMatchObject({ cell: "C3", hint: true });
+  expect(workStep(first, { draftModeHint: false }, reader).hint).toBeUndefined();
+  expect(workStep({ ...first, mine: false }, draftModeHint, reader).hint).toBeUndefined();
+  expect(
+    workStep({ ...first, detail: undefined, changeEvidence: undefined }, draftModeHint, reader)
+      .hint,
+  ).toBeUndefined();
+  expect(
+    workStep({ ...change, state: "making", detail: ready }, draftModeHint, reader).hint,
+  ).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | "C4", → "C3",

@@ -109,7 +109,6 @@ import {
 } from "../gitBrowser/GitBrowserLink";
 import { RunVersionDialog, RunVersionOpen } from "../RunVersionDialog";
 import { mirrorDivergedSince } from "../gitMirror.logic";
-import { useDraftModeHintLink } from "./useDraftModeHintLink";
 import { ProcessSteps } from "../primitives";
 import { RunningClock } from "../system/RunningLine";
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
@@ -292,11 +291,6 @@ function AdmittedChangeReview({
   const conversation = useMateConversationOffers(runSource.environmentId ?? null, person?.entry);
   const watching = conversation.read && !conversation.write;
   const canAskMate = conversation.write && person?.mine === true && change.mateGone !== true;
-  const modeHintLink = useDraftModeHintLink(
-    change.appId,
-    !watching && look.draft && change.standing?.draft?.kind === "ready",
-    props.onClose,
-  );
   const viewerId = session?.user?.id;
   const nameOf = useHqPersonNames(session?.activeOrganization?.id);
   const mates = useZeropsReviewMates(change.appId);
@@ -409,7 +403,6 @@ function AdmittedChangeReview({
       mayMerge={offers?.merge}
       mirrorPaused={mirrorPaused}
       chatWorking={chatWorking}
-      modeHintLink={modeHintLink}
       nameOf={nameOf}
       mateNameOf={(id) => mates.get(id)?.name}
       relatedChange={(number) => {
@@ -1042,7 +1035,6 @@ export interface ChangeReviewViewProps {
   readonly mayMerge?: boolean | undefined;
   /** The chat that holds the Draft works now; absent where nothing proves it. */
   readonly chatWorking?: true | undefined;
-  readonly modeHintLink?: ReactNode;
   readonly viewerId?: string | undefined;
   readonly nameOf?: ((userId: string) => string | undefined) | undefined;
   readonly mateNameOf?: ConversationReader["mateNameOf"] | undefined;
@@ -1307,8 +1299,7 @@ export function ChangeReviewView({
         standingNotes.length === 0 &&
         notes.length === 0 &&
         stage === undefined &&
-        task === null &&
-        props.modeHintLink === undefined ? undefined : (
+        task === null ? undefined : (
           <>
             {stage === undefined ? null : (
               <Text
@@ -1328,11 +1319,6 @@ export function ChangeReviewView({
               <ChangeRelations lines={notes} summary={baseNoteSummary(relations)} />
             )}
             {task}
-            {props.modeHintLink === undefined ? null : (
-              <Text className="mt-2" render={<p />} variant="remark">
-                You can let {mateName}'s drafts move by themselves. {props.modeHintLink}
-              </Text>
-            )}
           </>
         )
       }

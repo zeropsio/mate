@@ -1,3 +1,4 @@
+import { draftModeLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
 import type { ComponentProps } from "react";
 
 import { WorkBatchStepView } from "~/components/zerops/work/WorkBatchStep";
@@ -7,9 +8,10 @@ import { defineFlow, stateElement } from "../mount";
 import workStates from "../work.states";
 import { batchIdle, statusWorkRows } from "./status.fixtures";
 
-const items = statusWorkRows(3).flatMap(({ key, title, batch }) =>
-  batch === undefined ? [] : [{ key, title, write: batch.write }],
-);
+const items = statusWorkRows(3).flatMap((work) => {
+  const { key, title, batch } = work;
+  return batch === undefined ? [] : [{ key, title, write: batch.write, work }];
+});
 const [first, second, third] = items.map(({ write }) => write.link);
 const accepted = { kind: "succeeded" } as const;
 const offer = { action: "accept", items, label: "Accept all 3…" } satisfies WorkBatchOffer;
@@ -22,6 +24,28 @@ const step = {
   onStop: noop,
   offer,
 };
+const mergeItems = statusWorkRows(20).flatMap((work) => {
+  const { key, title, batch } = work;
+  if (batch?.write.kind !== "merge-reviewed-change") return [];
+  return [
+    {
+      key,
+      title,
+      write: batch.write,
+      work: { ...work, holderName: "Wren", changeEvidence: { may: ["merge"] as const } },
+    },
+  ];
+});
+const mergeStep = {
+  ...step,
+  offer: { action: "merge", items: mergeItems, label: "Merge all 2…" },
+  draftModes: {
+    draftMode: draftModeLiterals.all.draftMode,
+    save: async () => {},
+    recordMerge: noop,
+  },
+  state: batchIdle,
+} satisfies ComponentProps<typeof WorkBatchStepView>;
 const running = {
   kind: "running",
   current: second!,
@@ -40,6 +64,7 @@ const done = {
 
 const states = [
   { id: "B1", label: "Choose works to accept", shows: "idle" },
+  { id: "batch-first-checked", label: "Merge batch offers the mode choice", shows: "idle" },
   { id: "B2", label: "Sending the batch", shows: "running" },
   { id: "batch-stopping", label: "Stop after the current work", shows: "stopping" },
   { id: "B3", label: "Batch done with a refusal", shows: "done" },
@@ -60,6 +85,7 @@ const flow = defineFlow<
     frame: "page",
     states: {
       B1: { ...step, state: batchIdle },
+      "batch-first-checked": mergeStep,
       B2: { ...step, state: running },
       "batch-stopping": { ...step, state: { ...running, kind: "stopping" } },
       B3: { ...step, state: done },
@@ -69,6 +95,7 @@ const flow = defineFlow<
 
 export default {
   B1: stateElement(flow, "B1"),
+  "batch-first-checked": stateElement(flow, "batch-first-checked"),
   B2: stateElement(flow, "B2"),
   "batch-stopping": stateElement(flow, "batch-stopping"),
   B3: stateElement(flow, "B3"),

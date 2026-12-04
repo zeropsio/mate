@@ -8,6 +8,8 @@
   Accept all 3…. In `B1`, untick two rows and see Accept 1 become disabled. Compare with
   `B2` and `batch-stopping` to see the current send. In `B3`, the refused work comes first
   and Done returns to the list. The Board's Ready and Checked heads open this step too.
+  In `batch-first-checked`, Choose opens the mode form. The batch's back press returns to the same
+  two checked rows.
 - **The conversation opens one Work detail.** Use `mount-closed` to open a status row by its
   chevron. In `mount-open`, follow the draft link in the conversation to see the result and its
   ready draft side by side. Press × to close Work. The result's View or Review opens the change's
@@ -24,6 +26,10 @@
   acknowledges the press and the application's read confirms the version named by the press.
   Compare `detail-making` with `detail-colleague` to see an empty and a populated review read.
   Open `detail-reread` in a short window to see the reason and Read again below the scrolling body.
+- **The first Checked Work offers a choice for next time.** In `detail-first-checked`, the Choose
+  link arrives with Merge. Open it to see two manual choices and Save in the detail. Expand the
+  automatic choices from the same form. At 390 px, Choose opens a step with the work number on its
+  back button.
 - **Drop confirms one work.** Open ⋯ in `detail-ready`, choose Drop it…, then Keep it to return
   to the same draft. In `detail-confirm-drop`, the linked GitHub pull request and the next open
   confirmed by zcp each get a line. `detail-confirm-task-drop` says “The task ends too.” In

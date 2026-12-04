@@ -1,4 +1,4 @@
-next: OP138
+next: OP139
 
 - OP67 — A birth deletion sends its own id, follows its HQ navigation outcome and presents an unconfirmed-setup warning once before acknowledging it, staying ended afterward; breaks: an accepted start is mistaken for completion, another deletion is followed, the warning repeats, or an acknowledged deletion reopens
 - OP1 — A second retry press while its answer is pending sends no second write
@@ -97,7 +97,7 @@ next: OP138
 - OP126 — Let it try again resumes the rule with the original request id on retry; breaks: the press stops a merge or resumes the rule twice
 - OP127 — Cancelling a lower mode sends nothing and confirming sends its value; breaks: a cancelled press stops waiting merges
 - OP128 — The switch PUT repeats only its value after a lost answer and returns HQ's answer; breaks: retry turns automatic steps back on
-- OP129 — Showing the same hint while navigation still says it is unseen sends a single value PUT; breaks: rendering a ready draft repeats the write
+- OP129 — Repeated presses for the same draft mode hint send one seen PUT
 - OP130 — A mode refusal retains HQ's reason and retry sends nothing; breaks: the rejected choice can be sent again without a new press
 - OP131 — The new work start PUT sends the choice and keeps HQ's answer; breaks: the setting claims a value HQ does not hold
 - OP133 — A base repair reaches the Mate once before HQ first answers and is refused without a handoff when HQ is restarting
@@ -105,3 +105,4 @@ next: OP138
 - OP135 — A New task's pictures are kept before its put and its brief names each where its label stood, and a picture that is not kept puts nothing and refuses the put as never sent, so the next press puts it whole; breaks: a task goes on the Board without its pictures or with them swapped, or a refused picture reads as a put whose answer was lost
 - OP136 — A Merge claim stays pending until its own attempt settles, keeping HQ's refusal code and reason
 - OP137 — An accepted Zerops address switch stays in flight while the service read predates the write
+- OP138 — Save records the first Checked mode hint only after HQ confirms the selected mode

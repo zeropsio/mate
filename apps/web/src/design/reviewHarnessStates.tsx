@@ -5,7 +5,6 @@
 import { HqEnvironmentId, ZeropsUserId } from "@t3tools/contracts";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
 import { acceptingPreviewBuild } from "@t3tools/client-runtime/zerops/__fixtures__/acceptingPreviewBuild";
-import { draftModeLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
 import {
   acceptingAlreadyBuiltLiteral,
   baseStandingLiterals,
@@ -55,7 +54,7 @@ import {
   ChangeReviewView as ProjectedChangeReviewView,
   type ChangeReviewViewProps,
 } from "~/components/zerops/review/ZeropsChangeReview";
-import { Button, InlineButton } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { RunVersionDialog } from "~/components/zerops/RunVersionDialog";
 import { CrewTaskReviewView } from "~/components/zerops/review/ZeropsCrewTaskReview";
@@ -282,7 +281,7 @@ function detail(
 const READ = detail();
 
 type ChangeKitStateEntry = {
-  readonly id: `B-${string}` | "G-hint";
+  readonly id: `B-${string}`;
   readonly label: string;
   readonly answer: Required<Pick<HqChange, "standing" | "may" | "asks">> &
     Pick<HqChange, "base" | "holds" | "mergeCandidates" | "next"> &
@@ -324,7 +323,6 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
     label: "Draft built while working",
     answer: B.readyBuiltWhileWorking,
   },
-  { id: "G-hint", label: "Draft modes hint", answer: B.readyAcceptFirst },
   {
     id: "B-ready-limited",
     label: "Draft ready, limited merge",
@@ -899,18 +897,12 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
                   : undefined
           }
           mateName="Wren"
-          modeHintLink={
-            id === "G-hint" && draftModeLiterals.all.draftMode.hint ? (
-              <InlineButton onClick={noop}>Choose how</InlineButton>
-            ) : undefined
-          }
           chatWorking={state.chatWorking}
           mayMerge={
             id === "B-first" ||
             id === "B-ready" ||
             id === "B-ready-working" ||
-            id === "B-ready-nothing" ||
-            id === "G-hint"
+            id === "B-ready-nothing"
           }
           nameOf={(userId) => KIT_NAMES.get(userId)}
           relatedChange={(number) => (layout.number === number ? layout : undefined)}

@@ -23,7 +23,7 @@ next: WSA81
 - WSA22 — D10 keeps Accept away while a newer version is being made
 - WSA23 — C1 keeps Stop separate while the accepted version is checking
 - WSA24 — C2 distinguishes a running combined Accept and merge
-- WSA25 — C3 places the mode hint on the first Checked work with Merge
+- WSA25 — Only the first Checked work with the reader's Merge offer opens the mode step
 - WSA26 — C4 keeps the already recorded merger and the take-back offer
 - WSA27 — C4b offers each named merger through its own pinned write
 - WSA28 — C5 puts Merge on the reader’s turn when they were asked

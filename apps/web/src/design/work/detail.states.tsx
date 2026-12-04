@@ -1,5 +1,6 @@
 import type { AppAddress } from "@t3tools/client-runtime/zerops";
 import { HqEnvironmentId } from "@t3tools/contracts";
+import { draftModeLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
 import { runVersionLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import { standingLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/overviewStanding";
 import type { ChangeMetadataResponse, HqChange, HqChangeComment } from "@t3tools/shared/hqChanges";
@@ -175,6 +176,24 @@ const readyScenario = scenario(ready, "Amos", {
 
   links: { ask: noAction },
 });
+const firstCheckedScenario = scenario(
+  {
+    ...checked,
+    ...common,
+    ...standingLiterals.mergeableAuthor,
+    authorUserId: "amos",
+    mateProjectId: "amos",
+    work: { key: `c:${checked.repo}:${common.number}`, state: "checked", stands: null },
+    acceptedVersion: { ...checked.acceptedVersion!, acceptedBy: "amos", acceptedAt: at },
+  },
+  "Amos",
+  { line: readyScenario.props.line, links: readyScenario.props.links },
+);
+const draftModes = {
+  draftMode: draftModeLiterals.all.draftMode,
+  save: async () => {},
+  recordMerge: noAction,
+};
 const dropped = {
   ...ready,
   ...standingLiterals.droppedInMate,
@@ -270,6 +289,7 @@ const flow = defineFlow(
     area: workStates.area,
     states: [
       { id: "detail-ready", label: "detail-ready" },
+      { id: "detail-first-checked", label: "First Checked offers the mode choice" },
       { id: "detail-reread", label: "detail-reread" },
       { id: "detail-making", label: "detail-making" },
       { id: "detail-colleague", label: "detail-colleague" },
@@ -295,6 +315,15 @@ const flow = defineFlow(
     sheetWidth: 435,
     states: {
       "detail-ready": readyScenario,
+      "detail-first-checked": {
+        kind: "arrival",
+        initial: { ...readyScenario.props, draftModes },
+        props: {
+          ...firstCheckedScenario.props,
+          draftModes,
+          reader: { ...firstCheckedScenario.props.reader, userId: "amos" },
+        },
+      },
       "detail-dropped": {
         ...droppedScenario,
         props: {
@@ -463,6 +492,7 @@ const dropStepFlow = defineFlow(
 
 export default {
   "detail-ready": stateElement(flow, "detail-ready"),
+  "detail-first-checked": stateElement(flow, "detail-first-checked"),
   "detail-reread": stateElement(flow, "detail-reread"),
   "detail-making": stateElement(flow, "detail-making"),
   "detail-colleague": stateElement(flow, "detail-colleague"),

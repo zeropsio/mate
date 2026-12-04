@@ -17,6 +17,7 @@ import { InlineButton } from "~/components/ui/button";
 import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { useWorkConversation } from "~/zerops/chatWorkLocation";
 import { workKey, type WorkSearch } from "~/zerops/mainViewSwitch";
 import type { MergedWorkStep, WorkReference, WorkSelection } from "~/rightPanelStore";
@@ -53,7 +54,6 @@ import { MateFace } from "../primitives";
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
 import type { BoardRow } from "../projectAutomation/taskBoard.logic";
 import { useChangeReviewRead, useChangeReviewSections } from "../review/reviewReads";
-import { DraftModeHintLink, useDraftModeHint } from "../review/useDraftModeHintLink";
 import { ChangeReviewView } from "../review/ZeropsChangeReview";
 import { placeLineAddress } from "../system/PlaceLine.logic";
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
@@ -67,6 +67,12 @@ import {
   type ProductionDomain,
 } from "./WorkDomainStep";
 import { WorkDropStep } from "./WorkDropStep";
+import {
+  WORK_DRAFT_MODE_LINK,
+  WorkDraftModeStep,
+  useWorkDraftModes,
+  type WorkDraftModes,
+} from "./WorkDraftModeStep";
 import { workRowLine, type WorkRowLineModel } from "./work.logic";
 import { WorkRowLine } from "./WorkRow";
 import { WorkPlace } from "./WorkPlace";
@@ -158,9 +164,7 @@ export function WorkDetail({
       />
     );
   const change = read.kind === "read" ? read.detail.change : published;
-  const { hint: draftModeHint, record: markDraftModeHint } = useDraftModeHint(groupId);
   const operation = useChangeReviewPress(read, readAgain, groupId, ({ press }) => {
-    if (press === "merge") markDraftModeHint();
     const conversationId = threadRef?.threadId ?? row?.conversationId;
     if (press !== "drop" || change === undefined || conversationId == null) return;
     receiveWork(
@@ -185,7 +189,6 @@ export function WorkDetail({
       {...target}
       change={{ ...change, ...(workVerdict === undefined ? {} : { work: workVerdict }) }}
       detail={read.kind === "read" ? read.detail : undefined}
-      draftModeHint={draftModeHint}
       fromBoard={fromBoard}
       line={line}
       look={look}
@@ -210,7 +213,6 @@ export function WorkDetail({
 function AdmittedWorkDetail({
   change,
   detail,
-  draftModeHint,
   status,
   mate,
   operation,
@@ -231,7 +233,6 @@ function AdmittedWorkDetail({
   DetailLook & {
     readonly change: HqChange;
     readonly detail: ChangeMetadataResponse | undefined;
-    readonly draftModeHint: boolean;
     readonly status: ReactNode;
     readonly mate: Mate;
     readonly operation: Press;
@@ -259,6 +260,7 @@ function AdmittedWorkDetail({
   const recover = useChangeWorkRecovery(change, row, runSource.environmentId);
   const openConversation = useWorkConversation(task?.route ?? null, workAddress, workThread);
   const application = useApplicationPlaces(groupId);
+  const draftModes = useWorkDraftModes(groupId);
   const { addresses, read } = useApplicationAddresses(groupId, application);
   const placement = useChangePlacement(groupId, mateProjectId);
   const liveTag = change.work?.stands?.liveIn ?? undefined;
@@ -302,7 +304,6 @@ function AdmittedWorkDetail({
   const target = flow?.release.releaseTarget?.target;
   const stepApp: WorkStepApp = {
     name: application.groupName,
-    draftModeHint,
     answer,
     releaseAction,
     mayRelease,
@@ -385,6 +386,7 @@ function AdmittedWorkDetail({
       }}
       deployedAddress={deployedAddress}
       domain={domain}
+      draftModes={draftModes}
       productionSince={
         row?.liveAt ?? (livePlace === undefined ? undefined : application.productionSince)
       }
@@ -522,6 +524,7 @@ interface WorkDetailViewProps {
     readonly conversation?: (() => void) | undefined;
   };
   readonly operation: Pick<Press, "blocked" | "press" | "reason" | "request" | "reread" | "retry">;
+  readonly draftModes?: WorkDraftModes;
   readonly onBack: () => void;
   readonly openInChat?: (() => void) | undefined;
   readonly onRecover?: ReturnType<typeof useChangeWorkRecovery>;
@@ -531,6 +534,7 @@ export function WorkDetailView({
   change,
   deployedAddress,
   domain,
+  draftModes,
   productionSince,
   sections,
   stage: stageStanding,
@@ -555,6 +559,8 @@ export function WorkDetailView({
   const look = changeReviewLook(change, undefined);
   const [drop, setDrop] = useState<ChangeWrite | null>(null);
   const [domainOpen, setDomainOpen] = useState(false);
+  const [modeOpen, setModeOpen] = useState(false);
+  const narrow = useMediaQuery("max-sm");
   const now = useNowMs(look.row?.phraseKey === "dropped-in-mate");
   const deployed = change.work?.state === "merged" || change.work?.state === "live";
   const view: WorkPreviewWindow["view"] = deployed
@@ -563,14 +569,6 @@ export function WorkDetailView({
       : { kind: "running", target: deployedAddress }
     : workPreviewCopy(addresses, preview.read, change, look, preview.version);
   const { mateName } = reader;
-  function press(intent: WorkBarIntent<ChangeWrite>) {
-    if (intent.kind === "retry") {
-      void operation.retry?.();
-    } else {
-      void operation.press(intent.action);
-    }
-  }
-
   const title = row?.title ?? look.title;
   const live = (row?.state ?? change.work?.state) === "live";
   const step = workStep(
@@ -584,12 +582,32 @@ export function WorkDetailView({
       closedWhen: workDropMoment(change.closedAt, now),
       acceptedMoment: workMoment(row?.acceptedAt ?? change.acceptedVersion?.acceptedAt),
     },
-    { ...app, ladder: placement?.ladder },
+    { ...app, ladder: placement?.ladder, draftModeHint: draftModes?.draftMode?.hint },
     { ...reader, canRecover: onRecover !== undefined, mayAskMate: links.ask !== undefined },
   );
   const { stage } = step;
   const place = stage === undefined || deployedAddress !== undefined ? workPlace(view) : null;
   const ask = links.ask;
+  const showModes = step.hint === true && draftModes !== undefined;
+  function press(intent: WorkBarIntent<ChangeWrite>) {
+    if (intent.kind === "retry") {
+      void operation.retry?.();
+    } else {
+      void operation.press(intent.action);
+      if (intent.action.press === "merge" && showModes) draftModes.recordMerge();
+    }
+  }
+  if (modeOpen && !showModes) setModeOpen(false);
+  const modeStep =
+    modeOpen && showModes ? (
+      <WorkDraftModeStep
+        mateName={mateName}
+        modes={draftModes}
+        onBack={() => setModeOpen(false)}
+        page={narrow ? { label: `#${change.number}`, close: onBack } : undefined}
+      />
+    ) : undefined;
+  if (narrow && modeStep !== undefined) return modeStep;
   if (drop !== null) {
     return (
       <WorkDropStep
@@ -684,75 +702,77 @@ export function WorkDetailView({
       }
       title={title}
       bar={
-        <>
-          {showNotice ? (
-            <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 pb-2">
-              {reason === undefined ? null : (
-                <Text className="min-w-0 wrap-anywhere" role="status" variant="error">
-                  {reason}
-                </Text>
-              )}
-              {reread === undefined ? null : (
-                <InlineButton onClick={reread}>Read again</InlineButton>
-              )}
-            </div>
-          ) : null}
-          <ChangeWorkBar
-            blocked={operation.blocked}
-            change={change}
-            detailLink={
-              step.hint === true || step.domain === "line" ? (
-                <>
-                  {step.hint === true ? (
-                    <DraftModeHintLink appId={change.appId} close={onBack}>
-                      Next time, should Accept merge too? Choose ›
-                    </DraftModeHintLink>
-                  ) : null}
-                  {step.domain === "line" ? (
-                    <ProductionDomainLink domain={domain} onOpen={() => setDomainOpen(true)} />
-                  ) : null}
-                </>
-              ) : undefined
-            }
-            onDrop={setDrop}
-            onPress={press}
-            onRecover={onRecover}
-            onStep={(action) => {
-              switch (action.kind) {
-                case "release":
-                case "put-live":
-                  onRelease?.(action.kind);
-                  break;
-                case "domain":
-                  setDomainOpen(true);
-                  break;
-                case "open":
-                  window.open(action.url, "_blank", "noopener,noreferrer");
-                  break;
-                case "open-base":
-                  onOpenBase?.(action.repo, action.number);
-                  break;
-                case "places":
-                  onPlaces?.();
-                  break;
-                case "board":
-                  onBoard?.();
-                  break;
-                case "keep-address":
-                  onBack();
-                  break;
-                case "prompt":
-                  ask?.(action.prompt);
-                  break;
+        modeStep ?? (
+          <>
+            {showNotice ? (
+              <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 pb-2">
+                {reason === undefined ? null : (
+                  <Text className="min-w-0 wrap-anywhere" role="status" variant="error">
+                    {reason}
+                  </Text>
+                )}
+                {reread === undefined ? null : (
+                  <InlineButton onClick={reread}>Read again</InlineButton>
+                )}
+              </div>
+            ) : null}
+            <ChangeWorkBar
+              blocked={operation.blocked}
+              change={change}
+              detailLink={
+                showModes || step.domain === "line" ? (
+                  <>
+                    {showModes ? (
+                      <InlineButton onClick={() => setModeOpen(true)}>
+                        {WORK_DRAFT_MODE_LINK}
+                      </InlineButton>
+                    ) : null}
+                    {step.domain === "line" ? (
+                      <ProductionDomainLink domain={domain} onOpen={() => setDomainOpen(true)} />
+                    ) : null}
+                  </>
+                ) : undefined
               }
-            }}
-            placement={placement}
-            reader={reader}
-            step={step}
-            row={row}
-            request={request}
-          />
-        </>
+              onDrop={setDrop}
+              onPress={press}
+              onRecover={onRecover}
+              onStep={(action) => {
+                switch (action.kind) {
+                  case "release":
+                  case "put-live":
+                    onRelease?.(action.kind);
+                    break;
+                  case "domain":
+                    setDomainOpen(true);
+                    break;
+                  case "open":
+                    window.open(action.url, "_blank", "noopener,noreferrer");
+                    break;
+                  case "open-base":
+                    onOpenBase?.(action.repo, action.number);
+                    break;
+                  case "places":
+                    onPlaces?.();
+                    break;
+                  case "board":
+                    onBoard?.();
+                    break;
+                  case "keep-address":
+                    onBack();
+                    break;
+                  case "prompt":
+                    ask?.(action.prompt);
+                    break;
+                }
+              }}
+              placement={placement}
+              reader={reader}
+              step={step}
+              row={row}
+              request={request}
+            />
+          </>
+        )
       }
     >
       {sections}

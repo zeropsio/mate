@@ -19,6 +19,7 @@ export interface WorkBatchItem {
   readonly key: string;
   readonly title: string;
   readonly write: WorkBatchWrite;
+  readonly work: WorkRow;
 }
 
 export interface WorkBatchOffer {
@@ -32,7 +33,8 @@ export function workBatchOffer(
   action: WorkBatchAction,
   rows: ReadonlyArray<WorkRow>,
 ): WorkBatchOffer | undefined {
-  const entries = rows.flatMap(({ batch, title }) => {
+  const entries = rows.flatMap((work) => {
+    const { batch, title } = work;
     if (batch === undefined) return [];
     if ((action === "accept") !== (batch.write.kind === "accept-revision")) return [];
     const { write, baseNumber } = batch;
@@ -47,6 +49,7 @@ export function workBatchOffer(
           key: changeWorkKey(repository, number),
           title,
           write,
+          work,
         },
         baseNumber,
       },
