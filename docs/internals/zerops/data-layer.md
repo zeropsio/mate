@@ -245,9 +245,9 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   assignment, including work held by a person, and uses the Board task's put origin for its
   conversation queue. A null assignment keeps the Work row on the Board and its waits mark on the
   project name. The menu takes its waits mark and count from application Work when Navigation
-  reports application asks. The menu takes the current Work key from Navigation and reads that
-  key's failure from application Work. The release row uses the current offer and its carried
-  keys to show the reader's work with this Mate.
+  reports application asks. The Mate menu reads HQ's selected Work and the ask for that key from
+  Navigation. Its line and the composer's Work row both use `workStep`. The release row uses
+  the current offer and its carried keys to show the reader's work with this Mate.
   The Board includes boxed work in its lane count and draws its row once, in the box. Board Live
   groups follow HQ's release memberships. The current release stays open and earlier releases
   with known membership start folded. A change without release evidence or a Work verdict has no
@@ -257,17 +257,18 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   A failed release is an application ask, and its recovery action stays on the Production line.
 - The application Work answer owns the release offer independently of a Mate's visible rows.
 - Navigation serves a Mate’s inventory in `inventoryWork` and its selected Work in a keyed `work`
-  value with the selected row’s title and proved live tag. Earlier Navigation Work can omit the
-  title and tag. Older HQ serves inventory in `work.lines` and reader asks on change rows and in
-  `asksYou`. The client accepts those fields while HQ is upgraded. An empty `asks` record and a
-  `null` Work selection are answers.
+  value with the selected row's title, proved live tag, busy activities and failures. Earlier
+  Navigation Work can omit those four fields. Older HQ serves inventory in `work.lines` and
+  reader asks on change rows and in `asksYou`. The client accepts those fields while HQ is
+  upgraded. An empty `asks` record and a `null` Work selection are answers.
 - A release review belongs to HQ’s candidate and the proposed tag and production inputs. The
   same inputs keep their reviewed plan across openings. A changed candidate calls for a new
   review. The approval carries the candidate and the plan hash HQ returned for it.
 - After HQ acknowledges a Work press, its reader waits for a complete application Work answer
   from a read started after that receipt. The press stays pending until that answer arrives.
   An unsuccessful read can be requested again without sending the press again.
-- HQ’s named standing still supplies press permissions and detail. Preview progress matches the
+- HQ’s named standing still supplies press permissions and detail. Drop ends a linked task when
+  HQ includes `end-task` in the change's `may`. Preview progress matches the
   accepted version to the reported observation for its own repository, change and version.
   Stage details match the reported deploy or Git push to the Work's merge at a Stage following
   `main`. A Work on a Zerops Stage uses HQ's Stage standing and the candidate's carried set,

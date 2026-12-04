@@ -52,7 +52,7 @@ next: WK116
 - WK84 — The conversation names its bound work and only that row is marked in the composer panel
 - WK87 — The Checked row, detail line and bar name the actors from the Work row and keep HQ's Merge offer
 - WK90 — Drop names the unshipped work, the branch it leaves and every recorded consequence of this press
-- WK115 — Confirming a task-born Drop ends its task in the same pinned request
+- WK115 — Drop names and ends the linked task in the same pinned request only when HQ offers end-task
 - WK91 — The Work menu offers a pinned Drop only where HQ offered it for the reader, even on the reader's own work
 - WK92 — A person sees their Drop's way back as a new work, and a watcher sees who dropped it
 - WK93 — A not-started task from the reader's conversation gets a Remove choice in Work and Board

@@ -194,8 +194,11 @@ export function OverviewCardMate({
   );
   const standing = quiet
     ? undefined
-    : currentWorkLine(candidate.project.hq?.mate, changes ?? [], asksForWork);
-  const changePerson = standing?.key === "waits-for-person" ? person(standing.userId) : undefined;
+    : currentWorkLine(candidate.project.hq?.mate, changes ?? [], asksForWork, {
+        mateName: name,
+        person,
+        projectId,
+      });
   const deletion = mateDeletionOfProject(candidate.project);
   const deleting = mateGoing(deletion);
   const pose = matePoseOf(candidate, nowMs, deleting ? "deleting" : "up");
@@ -346,7 +349,6 @@ export function OverviewCardMate({
               second,
               reply: view.reply,
               askLine,
-              changePerson,
               pausedUntil: (at) => formatUpcomingTimestamp(at, timestampFormat),
             }),
         });
@@ -490,7 +492,6 @@ export function OverviewCardMate({
         mark={mark}
         name={name}
         onOpen={onOpen}
-        person={person}
         reading={{ ...reading, lift: undefined }}
         standing={containerLine == null && second.kind === "change" ? second.standing : undefined}
         time={stamp}

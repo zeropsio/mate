@@ -217,7 +217,6 @@ next: ZV514
 - ZV281 — A replay keeps the same notice keys after more facts arrive; breaks: the chat counts the same Merge again on reconnect.
 - ZV282 — A conversation can only show notices from its own reader-visible HQ changes; breaks: another Mate's change or a change the reader no longer sees appears in the chat.
 - ZV296 — A quiet mergeable change names the merger HQ records, and a change waiting on checks names GitHub
-- ZV300 — A described newer Draft has the same Mate line for its author and a colleague
 - ZV301 — A declared base is named even when it has no newer version; breaks: a current stack reads as work from main
 - ZV302 — A newer accepted base version is named alongside the declared base; breaks: the review hides a newer version the draft can bring in
 - ZV303 — An excluded accepted change is named as absent; breaks: the Preview says it contains work it leaves out
@@ -236,7 +235,7 @@ next: ZV514
 - ZV316 — A ready Draft asking its author gives amber before an unseen reply
 - ZV317 — A mergeable change gives amber to the merger HQ asks and stays quiet for a colleague
 - ZV318 — A conflict gives amber to the author HQ asks and stays quiet for a colleague
-- ZV319 — A blocked Draft gives amber to the person HQ asks and stays quiet for a colleague
+- ZV319 — A blocked Draft shows the failure tone to both the person HQ asks and a colleague
 - ZV320 — Newer work gives amber to the author HQ asks and stays quiet for a colleague
 - ZV321 — Accepting, merging and waiting give blue for an unseen reply and otherwise no dot
 - ZV330 — A ready Draft with an unfamiliar note keeps the plain ready row and its offers; breaks: a note from a newer HQ blanks a Draft
@@ -268,7 +267,7 @@ next: ZV514
 - ZV360 — A failed change handover explains its failure class and offers a fix draft to its Mate; breaks: the handover notice shows agent diagnostics or offers no fix
 - ZV364 — Where merged changes stand is asked of HQ at most fifty changes a read, and the answers come back as one list; breaks: a Board with many merged tasks is refused for asking too many at once
 - ZV365 — A task's note joins a change's standing words and never replaces them; breaks: a change ready to merge reads only where its task came from
-- ZV366 — HQ's quiet merger gets Ready to merge and Review while a reader sees who can merge and gets View
+- ZV366 — HQ's merger sees Checked and Review while another reader sees who can merge and gets View
 - ZV367 — A working Draft offers View without asking for review
 - ZV368 — An HQ-confirmed Drop keeps its Dropped notice and clears its offered presses
 - ZV369 — An Accepted change with a newer revision stays a numbered Change while its Draft still supplies the review standing

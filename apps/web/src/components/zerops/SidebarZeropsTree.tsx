@@ -140,12 +140,7 @@ import {
 
 import { cn } from "~/lib/utils";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import {
-  changeStandingLine,
-  mateLineWithFailure,
-  mateLineWords,
-} from "@t3tools/client-runtime/zerops";
-import { useWorkFailure } from "~/zerops/useAppWork";
+import { changeStandingLine, mateLineWords } from "@t3tools/client-runtime/zerops";
 import { formatShortTimestamp, formatUpcomingTimestamp } from "~/timestampFormat";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
@@ -1827,7 +1822,11 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     // One Mate's row, as its project's (solo), under its open group (kid), or in no project.
     const openSoloBoard = group !== undefined && kind === "solo" ? refs.openPage : undefined;
     const workLineOf = (item: T) =>
-      currentWorkLine(item.project.hq?.mate, changesByMate.get(item.project.id) ?? [], workAsks);
+      currentWorkLine(item.project.hq?.mate, changesByMate.get(item.project.id) ?? [], workAsks, {
+        mateName: projectNameInApp(item.project),
+        person,
+        projectId: item.project.id,
+      });
     const mateRow = (item: T, at: "solo" | "kid" | "alone") => {
       const active = item.project.id === activeProjectId;
       const number = numbers.get(item.project.id);
@@ -1852,7 +1851,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             candidate={item}
             change={change}
             landed={latestMateMerge(flow?.merged, item.project.id)}
-            changePerson={change?.key === "waits-for-person" ? person(change.userId) : undefined}
             coming={getComing?.(item)}
             conversationsRead={getConversationsRead?.(item) === true}
             crewFacts={crewRows.get(item.project.id)}
@@ -2133,10 +2131,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                 reviewWaits: reviewWaits(leadEntry.item),
                 change: leadStanding,
                 landed: latestMateMerge(flow?.merged, leadEntry.projectId),
-                changePerson:
-                  leadStanding?.key === "waits-for-person"
-                    ? person(leadStanding.userId)
-                    : undefined,
                 tint: faceOf(leadEntry.item.project).tint,
                 asks: asks.length > 0,
                 crew: crewRows.get(leadEntry.projectId),
@@ -2724,7 +2718,6 @@ interface GroupLeadInput<T extends RosterCandidate> {
   readonly reviewWaits: boolean;
   readonly change: MateLineStanding | undefined;
   readonly landed?: FlowPullRequest | undefined;
-  readonly changePerson: string | undefined;
   readonly tint: MateTintId;
   /** It asks the viewer something they can answer: the line says the ask. */
   readonly asks: boolean;
@@ -2832,7 +2825,7 @@ function GroupRowWords<T extends RosterCandidate>({
                   second={state.second}
                   standingLine={
                     state.second.kind === "change"
-                      ? mateLineWords(state.second.standing, lead.changePerson)
+                      ? mateLineWords(state.second.standing)
                       : undefined
                   }
                   view={state.view}
@@ -3362,8 +3355,6 @@ function useMateRowState<T extends RosterCandidate>({
   // What is read of the organization's key: an automated Mate at rest may wait for it.
   const automatedKey = useAutomatedKey();
   const hq = candidate.project.hq;
-  const selectedWork = hq?.mate?.work;
-  const failure = useWorkFailure(hq?.appId ?? null, selectedWork?.key);
   const linkedStanding = mateTaskWorkState(hq?.mate?.work);
   const automated = mateAutomation(hq?.mate, automatedKey, inReview, linkedStanding);
   // The one line under the name (round 5, `mateRowSecond`).
@@ -3383,10 +3374,7 @@ function useMateRowState<T extends RosterCandidate>({
     waitsOn,
     startQuestion: activity?.asksFor === "start",
     asks,
-    change:
-      watch.updating || status?.kind === "limit"
-        ? undefined
-        : mateLineWithFailure(change, failure, selectedWork?.title),
+    change: watch.updating || status?.kind === "limit" ? undefined : change,
     landed: landed === undefined ? undefined : { ...landed, live: landed.work?.state === "live" },
     activityAt: activity?.at,
     automated,
@@ -3450,7 +3438,6 @@ function MateRowView<T extends RosterCandidate>({
   inReview,
   change,
   landed,
-  changePerson,
   project,
   kid = false,
   placeTrouble,
@@ -3489,7 +3476,6 @@ function MateRowView<T extends RosterCandidate>({
   readonly inReview?: number | undefined;
   readonly change?: MateLineStanding | undefined;
   readonly landed?: FlowPullRequest | undefined;
-  readonly changePerson?: string | undefined;
   /**
    * Its project, if it belongs to one. The project's name prefixes a solo Mate's name.
    */
@@ -3539,8 +3525,7 @@ function MateRowView<T extends RosterCandidate>({
   });
   const warmIntent = useWarmIntent(activity?.threadKey);
   const unread = activity?.unread === true;
-  const standingLine =
-    second.kind === "change" ? mateLineWords(second.standing, changePerson) : undefined;
+  const standingLine = second.kind === "change" ? mateLineWords(second.standing) : undefined;
   const canStop = actions?.stop !== undefined;
   const hasActions = canStop || onOpenBoard !== undefined;
   const matePage =

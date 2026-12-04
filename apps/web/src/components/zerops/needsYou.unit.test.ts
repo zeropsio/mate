@@ -434,7 +434,11 @@ it("MN398: Upgrading HQ preserves the Mate's Work line and the work and task ask
         menu:
           menu === undefined
             ? undefined
-            : { key: menu.key, number: menu.number, title: menu.title, dot: mateDot(menu, false) },
+            : {
+                number: menu.number,
+                title: menu.title,
+                dot: mateDot(menu, false),
+              },
         review,
         items: waits.items.map(({ key, kind }) => [key, kind]),
         askedAt: waits.asksYou[0]?.at,
@@ -448,7 +452,7 @@ it("MN398: Upgrading HQ preserves the Mate's Work line and the work and task ask
   expect(old).toMatchObject({
     work: undefined,
     taskAsk: asks["t:restore"],
-    menu: { key: "ready", number: 7, title: change.title, dot: "attention" },
+    menu: { number: 7, title: change.title, dot: "attention" },
     review: { change: { groupId: appId, repository: "web", number: 7 } },
     items: [
       ["t:restore", "task"],

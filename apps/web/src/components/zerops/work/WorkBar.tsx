@@ -281,7 +281,6 @@ export function ChangeWorkBar({
             change: input.change,
             title: input.row?.title ?? changeReviewLook(input.change, input.selectedVersion).title,
             mateName: input.reader.mateName,
-            taskId: input.row?.task,
           }),
           from: drop.from,
         };

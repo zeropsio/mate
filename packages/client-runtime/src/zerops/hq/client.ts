@@ -88,13 +88,13 @@ import {
 import type { HqOffers } from "@t3tools/shared/hqOffers";
 import type {
   HqCurrentWork,
+  HqNavigationChange,
   HqHiddenEnvironment,
   HqNavigationApp,
   HqNavigationIntake,
   HqNavigationMateTask,
   HqNavigationTakenTask,
 } from "@t3tools/shared/hqStream";
-import type { MateLineStanding } from "../mateLine.ts";
 import { HqMergersAnswer, type HqMergers, type HqMergersRequest } from "@t3tools/shared/hqMergers";
 import {
   type HqAutomaticSteps,
@@ -201,8 +201,8 @@ export interface HqMateRecord {
  */
 export interface HqMate extends Partial<HqMateRecord> {
   readonly work?: HqCurrentWork | null | undefined;
-  /** The menu's change line on HQ versions that have no Work selection. */
-  readonly legacyWorkLine?: MateLineStanding | undefined;
+  /** The navigation change named on HQ versions that have no Work selection. */
+  readonly legacyWork?: HqNavigationChange | undefined;
   readonly preview?: ReadonlyArray<HqPreview> | undefined;
   readonly birthId?: string | null;
   /** The accepted setup import, retained after its browser press ends. */

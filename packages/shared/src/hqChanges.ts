@@ -427,13 +427,16 @@ const HqChangePress = Schema.Literals([
   "drop",
 ]);
 export type HqChangePress = typeof HqChangePress.Type;
-const isChangePress = Schema.is(HqChangePress);
-const HqChangePresses = Schema.Array(Schema.String).pipe(
+// End-task modifies a Drop. It has no press or next move of its own.
+const HqChangeOffer = Schema.Union([HqChangePress, Schema.Literal("end-task")]);
+export type HqChangeOffer = typeof HqChangeOffer.Type;
+const isChangeOffer = Schema.is(HqChangeOffer);
+const HqChangeOffers = Schema.Array(Schema.String).pipe(
   Schema.decodeTo(
-    Schema.Array(HqChangePress),
-    SchemaTransformation.transform<ReadonlyArray<HqChangePress>, ReadonlyArray<string>>({
-      decode: (presses) => presses.filter(isChangePress),
-      encode: (presses) => presses,
+    Schema.Array(HqChangeOffer),
+    SchemaTransformation.transform<ReadonlyArray<HqChangeOffer>, ReadonlyArray<string>>({
+      decode: (offers) => offers.filter(isChangeOffer),
+      encode: (offers) => offers,
     }),
   ),
 );
@@ -493,7 +496,7 @@ export const HqChangeLifecycleFields = {
   asked: Schema.optionalKey(HqAsked),
   mergeCandidates: Schema.optionalKey(Schema.Array(Schema.String)),
   standing: HqChangeStanding,
-  may: HqChangePresses,
+  may: HqChangeOffers,
   asks: Schema.Boolean,
   next: Schema.optionalKey(Schema.NullOr(HqChangeNext)),
 };
@@ -501,7 +504,7 @@ export const HqChangeLifecycleFields = {
 export function withoutUnknownStandingOffers<
   T extends {
     readonly standing?: HqChangeStanding;
-    readonly may?: ReadonlyArray<HqChangePress>;
+    readonly may?: ReadonlyArray<HqChangeOffer>;
     readonly asks?: boolean;
     readonly next?: HqChangeNext | null;
   },

@@ -83,13 +83,14 @@ it("MN310: The menu's Review tag shows one when exactly one change asks the read
   expect(reviewTagOf(quiet, "Harbor")).toMatchObject({ quiet: true, count: undefined });
 });
 
-// witness: packages/client-runtime/src/zerops/mateLine.ts | ({ standing }) => standing?.draft?.kind === "ready" && standing.change?.kind !== "newer-work", → ({ standing, asks }) => asks === true && standing?.draft?.kind === "ready" && standing.change?.kind !== "newer-work",
-it("MN215: An open Draft takes the same Mate line for a colleague without asking them", () => {
+// witness: packages/client-runtime/src/zerops/mateLine.ts | ask: asks?.[work.key] ?? null, → ask: null,
+it("MN215: An open Draft gives the HQ reader their turn and shows its ready wording to a colleague", () => {
   const [, authorDraft] = menuStandingLiterals.application;
   const author = navigationOfOverviewLiteral(authorDraft);
   const colleague = navigationOfOverviewLiteral(menuStandingLiterals.colleagueDraft);
   const line = selectedWorkLine([colleague]);
-  expect(line).toMatchObject({ key: selectedWorkLine([author])?.key });
+  expect(line).toMatchObject({ asks: false });
+  expect(selectedWorkLine([author])?.word).toBe(`${line?.word} · your turn`);
   expect(mateDot(line, false)).toBeUndefined();
 });
 
@@ -102,7 +103,7 @@ it("MN230: The application menu takes its Mate standings from code changes", () 
 
   const codeStandings = applicationChangeStandings([change]);
   expect(selectedWorkLine(codeStandings ?? [])).toMatchObject({
-    key: "ready",
+    title: change.title,
     asks: true,
   });
 });

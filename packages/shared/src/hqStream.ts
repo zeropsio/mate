@@ -28,7 +28,7 @@ import {
 } from "./hqChanges.ts";
 import { EnvironmentBirth, HqDeployOutcome, HqPushOutcome } from "./hqDeploys.ts";
 import { ReleaseRollout, HqReleaseTarget, TierStop } from "./hqRelease.ts";
-import { HqWorkAsk } from "./hqWork.ts";
+import { HqWorkAsk, HqWorkRow } from "./hqWork.ts";
 
 export { HqAttentionValue };
 
@@ -420,6 +420,8 @@ export const HqCurrentWork = Schema.Struct({
   standing: Schema.NullOr(HqChangeStanding),
   title: Schema.optionalKey(Schema.String),
   liveTag: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  busy: Schema.optionalKey(HqWorkRow.fields.busy),
+  failed: Schema.optionalKey(HqWorkRow.fields.failed),
 });
 export type HqCurrentWork = typeof HqCurrentWork.Type;
 

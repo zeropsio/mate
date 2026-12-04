@@ -2,7 +2,7 @@ import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { messagePreviewText } from "@t3tools/shared/messagePreview";
 import { formatDayAwareTimestamp } from "../timestampFormat";
 import type { ZeropsAgentActivity } from "./agentActivity";
-import { mateFailureWords, usageLimitHistoryWords } from "./noticeWords";
+import { usageLimitHistoryWords } from "./noticeWords";
 
 /** Source state is always qualified by its own time, never a reconnect or browser clock. */
 export function lastKnownMateWords(
@@ -22,9 +22,7 @@ export function lastKnownMateWords(
           timestampFormat,
         )
       : held.kind === "failed"
-        ? held.errorLine === undefined
-          ? `${name}'s work failed.`
-          : mateFailureWords(held.errorLine, undefined, name)
+        ? `${name} stopped on an error.`
         : held.kind === "approval"
           ? `${name} was waiting for approval.`
           : held.kind === "input"

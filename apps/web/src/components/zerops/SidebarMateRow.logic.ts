@@ -11,7 +11,7 @@ import { pullRequestName, type AutomatedKeyState } from "../../zerops/automatedM
 import { mateStatus } from "../../zerops/mateStatus.logic";
 import type { WorkState } from "@t3tools/client-runtime/zerops";
 import { TASK_STATUS_WORDS, taskStatusWords } from "../../zerops/taskStatus";
-import { mateFailureWords, usageLimitWords } from "../../zerops/noticeWords";
+import { usageLimitWords } from "../../zerops/noticeWords";
 /**
  * What a Mate's row in the left menu draws, read from what the row knows —
  * pure, so each rule has its table.
@@ -456,28 +456,23 @@ export function mateRowView(
           ? said("muted")
           : {
               kind: "words",
-              text: mateFailureWords(activity.errorLine, undefined, name),
+              text: mateDotLabel("failed"),
               tone: "failed",
             },
       );
     case "unread":
       return view(awaited("ink-2") ?? asked("ink-2"));
-    case "paused": {
-      const text =
-        activity.limitProvider !== undefined || activity.errorLine === undefined
-          ? undefined
-          : mateFailureWords(activity.errorLine, undefined, name);
+    case "paused":
       return view(
         {
           kind: "words",
-          text: text ?? usageLimitWords(activity.limitProvider ?? "coding agent", undefined, name),
+          text: usageLimitWords(activity.limitProvider ?? "coding agent", undefined, name),
           tone: "muted",
         },
         activity.pausedUntil === undefined
           ? undefined
           : { kind: "paused", until: activity.pausedUntil },
       );
-    }
     case "idle":
       return view(awaited("muted") ?? asked("muted"));
   }
@@ -1411,7 +1406,7 @@ export function mateMoveLine(
 
 /**
  * What a Mate's row and card say of HQ's restart of it (`mateRestartOf`), where they say anything:
- * restarting, waiting for its maker's Continue, or why it failed.
+ * restarting, waiting for its maker's Continue, or failed.
  */
 export function mateRestartLine(
   restart: HqOperationStanding | undefined,
@@ -1431,10 +1426,7 @@ export function mateRestartLine(
           : "Restarting stopped: waiting for the person who restarted it",
       };
     case "failed":
-      return {
-        kind: "restart-failed",
-        text: `Restart failed · ${operationFailureWords(restart.failure)}`,
-      };
+      return { kind: "restart-failed", text: "Restart failed" };
   }
 }
 
@@ -1569,8 +1561,7 @@ export function mateRowSecond(input: {
    */
   readonly automated?: MateAutomationLine | undefined;
 }): MateRowSecond {
-  const { view, askLine, change: standing, automated } = input;
-  const change = standing;
+  const { view, askLine, change, automated } = input;
   // A row says an automated Mate at work works, its clock how long.
   const automatedRowLine = (line: MateAutomationLine, state: MateRowState) =>
     mateAutomatedLine(line, state, { saysWorking: true });
@@ -1599,7 +1590,7 @@ export function mateRowSecond(input: {
   const restLine = moveEnded && view.state === "idle" ? moveLine : undefined;
   if (input.outsideHq) return { kind: "outside" };
   if (input.noContainer) return { kind: "no-container" };
-  if (change?.key === "work-failed")
+  if (change?.reportedFailure === true)
     return { kind: "change", standing: change, dotStanding: change };
   const reply = view.reply;
   const landedLine: MateRowSecond | undefined =
@@ -1671,21 +1662,12 @@ export function mateRowSecond(input: {
       return { kind: "paused", until: view.slot.until };
     }
     const second = restingLine();
-    if (second.kind === "change") return second;
-    // Keep the Draft's dot when a different line supplies the words.
-    switch (change?.key) {
-      case "failed":
-      case "ready":
-      case "blocked":
-      case "newer-work":
-      case "accepting":
-        return { ...second, dotStanding: change };
-      default:
-        return second;
-    }
+    return change === undefined || second.kind === "change"
+      ? second
+      : { ...second, dotStanding: change };
   };
   const second = fallbackLine();
-  const waiting = standing?.asks === true ? standing : undefined;
+  const waiting = change?.asks === true ? change : undefined;
   if (waiting !== undefined && !startQuestion && second.kind !== "paused") {
     if (view.state === "working") return { ...second, dotStanding: change };
     return {

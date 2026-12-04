@@ -512,7 +512,6 @@ export {
 export {
   mateDot,
   mateLineWords,
-  mateLineWithFailure,
   currentWorkLine,
   standingBroke,
   type MateLineStanding,

@@ -1,3 +1,4 @@
+import { mateRestartOf, operationFailureWords } from "@t3tools/client-runtime/data";
 import { projectNameInApp, readZeropsMembership } from "@t3tools/client-runtime/zerops";
 import { isZcpService } from "@t3tools/client-runtime/zerops/containerAddress";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
@@ -82,6 +83,7 @@ export function MateOperationalSettings({
   const connectedId = !setupOnly && candidate.group === "connected" ? environmentId : null;
   const holding =
     candidate.group === "ready" ? `Connecting to ${name}…` : "Available when the Mate connects.";
+  const restart = mateRestartOf(project);
   const render = (server: MateSettingsServerRow) => (
     <MateSettings
       access={
@@ -131,6 +133,9 @@ export function MateOperationalSettings({
         : {
             workspace: {
               server,
+              ...(restart.kind === "failed"
+                ? { restartFailure: operationFailureWords(restart.failure) }
+                : {}),
               addresses:
                 orgId === null ? undefined : () => openAddresses({ orgId, projectId: project.id }),
               vault: onVault === undefined ? undefined : { open: onVault, count: vaultCount },

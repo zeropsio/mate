@@ -187,6 +187,9 @@ it("ZV231: The row keeps the exact presses in the order HQ offers them so Drop s
     const answer = standingLiterals[name];
     expect(standingRow(answer)?.presses, name).toEqual("may" in answer ? answer.may : []);
   }
+  expect(
+    standingRow({ ...standingLiterals.ready, may: ["accept", "drop", "end-task"] })?.presses,
+  ).toEqual(["accept", "drop"]);
 });
 
 // witness: packages/client-runtime/src/zerops/standingTable.ts | asks ? "asks" : "quiet" → asks ? "quiet" : "asks"

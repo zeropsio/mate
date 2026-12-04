@@ -14,17 +14,15 @@ export function workDropConfirmation({
   change,
   title,
   mateName,
-  taskId,
   waitingTitle,
 }: {
   readonly action: ChangeWrite;
-  readonly change: Pick<HqChange, "pullRequest" | "task">;
+  readonly change: Pick<HqChange, "pullRequest" | "may">;
   readonly title: string;
   readonly mateName: string;
-  readonly taskId?: string | null | undefined;
   readonly waitingTitle?: string;
 }) {
-  const endTask = change.task !== undefined || taskId != null;
+  const endTask = change.may.includes("end-task");
   return {
     action: endTask ? { ...action, write: { ...action.write, endTask: true } } : action,
     question: `Drop “${title}”?`,

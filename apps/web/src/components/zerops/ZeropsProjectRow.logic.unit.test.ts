@@ -234,7 +234,7 @@ it("MN27: A move HQ still runs outranks its Mate's own line, and one that ended 
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | if (second.kind === "change") return !standingBroke(second.standing); → if (second.kind === "change") return false;
 it("MN353: A Mate whose crew waits on the viewer gives its menu line to the crew over its own Draft ready, and keeps it only for its own Draft broken; breaks: a crew stands idle for an hour on the person's review while its Mate's row says only Draft ready", () => {
   const view = { state: "idle", reply: undefined, slot: { kind: "age" } } as const;
-  const crewTakes = (key: "ready" | "failed") => {
+  const crewTakes = (tone: "quiet" | "failed") => {
     const second = mateRowSecond({
       view,
       askLine: undefined,
@@ -242,11 +242,16 @@ it("MN353: A Mate whose crew waits on the viewer gives its menu line to the crew
       noContainer: false,
       mine: true,
       waitsOn: undefined,
-      change: { key, asks: true, title: "Colours", repo: "web", number: 1 },
+      change: {
+        word: tone === "failed" ? "check didn’t pass" : "ready",
+        tone,
+        asks: true,
+        title: "Colours",
+      },
     });
     return [second.kind, crewMayTakeLine(second, view as Parameters<typeof crewMayTakeLine>[1])];
   };
-  expect([crewTakes("ready"), crewTakes("failed")]).toEqual([
+  expect([crewTakes("quiet"), crewTakes("failed")]).toEqual([
     ["change", true],
     ["change", false],
   ]);

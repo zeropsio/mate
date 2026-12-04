@@ -16,5 +16,7 @@ const MATE_RESTART = "mate_restart";
 export function mateRestartOf(project: {
   readonly hq?: { readonly operation?: HqOperation | undefined } | undefined;
 }): HqOperationStanding {
-  return hqOperationOf(project.hq?.operation, MATE_RESTART);
+  const restart = hqOperationOf(project.hq?.operation, MATE_RESTART);
+  // HQ retains the last restart on the project. Its End press closes a waiting restart.
+  return restart.kind === "failed" && restart.failure.code === "ended" ? { kind: "none" } : restart;
 }

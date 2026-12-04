@@ -575,7 +575,6 @@ export function WorkDetailView({
           change,
           title,
           mateName,
-          taskId: row?.task,
         }}
       />
     );

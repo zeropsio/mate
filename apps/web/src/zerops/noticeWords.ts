@@ -32,7 +32,7 @@ export function usageLimitWords(
     : `${mateName} hit ${name} — can continue at ${reset}.`;
 }
 
-/** Expected refusals have one voice across the web menu, conversation and jump box. */
+/** Expected refusals have one voice in conversation and failure detail. */
 export function mateFailureWords(
   error: string,
   driver?: string | null,

@@ -154,22 +154,14 @@ export function MateCard({
   doors,
   changes,
   standing,
-  person,
   wrapLine = false,
 }: Omit<MateRowProps, "parts"> & {
   readonly doors?: ReactNode;
   readonly changes?: MateCardChanges | undefined;
   readonly standing?: MateLineStanding | undefined;
-  readonly person?: ((userId: string) => string | undefined) | undefined;
   readonly wrapLine?: boolean;
 }) {
-  const stands =
-    standing === undefined
-      ? undefined
-      : mateLineWords(
-          standing,
-          standing.key === "waits-for-person" ? person?.(standing.userId) : undefined,
-        );
+  const stands = standing === undefined ? undefined : mateLineWords(standing);
   const dot = mateDot(standing, false);
   const said = line ?? reading.text;
   return (

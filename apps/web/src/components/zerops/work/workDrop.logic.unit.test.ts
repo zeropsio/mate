@@ -1,5 +1,7 @@
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { standingLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
+import { HqChangeLifecycleFields } from "@t3tools/shared/hqChanges";
+import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
 import { changeBarFixtures } from "~/design/work/bar.states";
@@ -20,7 +22,7 @@ const details = { action: drop, title: "Three-day forecast", mateName: "Amos" };
 
 // witness: packages/client-runtime/src/zerops/work/workDrop.ts | ...(change.pullRequest?.state === "open" ? ["Its pull request on GitHub closes too."] : []), → ...(change.pullRequest?.state === "closed" ? ["Its pull request on GitHub closes too."] : []),
 it("WK90: Drop names the unshipped work, the branch it leaves and every recorded consequence of this press", () => {
-  const base = { ...details, change: {} };
+  const base = { ...details, change: { may: ["drop"] as const } };
   const pullRequest = {
     state: "open",
     url: "https://github.com/acme/weather/pull/9",
@@ -34,10 +36,13 @@ it("WK90: Drop names the unshipped work, the branch it leaves and every recorded
   expect(plain.consequences[0]).toMatch(/branch.*Amos.*new work/i);
   expect(plain.consequences[0]).toMatch(/can’t undo/i);
 
-  const withPr = workDropConfirmation({ ...base, change: { pullRequest } });
+  const withPr = workDropConfirmation({ ...base, change: { ...base.change, pullRequest } });
   expect(withPr.consequences.slice(1)).toEqual([expect.stringMatching(/GitHub closes/)]);
   expect(
-    workDropConfirmation({ ...base, change: { pullRequest: { ...pullRequest, state: "closed" } } }),
+    workDropConfirmation({
+      ...base,
+      change: { ...base.change, pullRequest: { ...pullRequest, state: "closed" } },
+    }),
   ).toEqual(plain);
 
   const withWaiting = workDropConfirmation({ ...base, waitingTitle });
@@ -46,22 +51,32 @@ it("WK90: Drop names the unshipped work, the branch it leaves and every recorded
   ]);
 
   expect(
-    workDropConfirmation({ ...base, change: { pullRequest }, waitingTitle }).consequences,
+    workDropConfirmation({ ...base, change: { ...base.change, pullRequest }, waitingTitle })
+      .consequences,
   ).toEqual([...plain.consequences, withPr.consequences[1], withWaiting.consequences[1]]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/workDrop.ts | action: endTask ? { ...action, write: { ...action.write, endTask: true } } : action, → action: endTask ? { ...action, write: { ...action.write, endTask: false } } : action,
-it("WK115: Confirming a task-born Drop ends its task in the same pinned request", () => {
+// witness: packages/client-runtime/src/zerops/work/workDrop.ts | change.may.includes("end-task") → change.may.includes("drop")
+it("WK115: Drop names and ends the linked task in the same pinned request only when HQ offers end-task", () => {
   const task = {
     id: "forecast-task",
     title: details.title,
     source: { kind: "board", putBy: "dana", title: details.title },
   } as const;
-  for (const evidence of [{ change: { task } }, { change: {}, taskId: task.id }] as const) {
-    const confirmation = workDropConfirmation({ ...details, ...evidence });
-    expect(confirmation.action).toEqual({ ...drop, write: { ...drop.write, endTask: true } });
-  }
-  expect(workDropConfirmation({ ...details, change: {}, taskId: null }).action).toEqual(drop);
+  const decodeMay = Schema.decodeUnknownSync(HqChangeLifecycleFields.may);
+  const change = { ...changeBarFixtures["bar-ready"].change, task };
+  const keep = workDropConfirmation({
+    ...details,
+    change: { ...change, may: decodeMay(["drop"]) },
+  });
+  const end = workDropConfirmation({
+    ...details,
+    change: { ...change, may: decodeMay(["drop", "end-task"]) },
+  });
+  expect(keep.action).toEqual(drop);
+  expect(keep.consequences).not.toContain("The task ends too.");
+  expect(end.action).toEqual({ ...drop, write: { ...drop.write, endTask: true } });
+  expect(end.consequences).toEqual([...keep.consequences, "The task ends too."]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/workDrop.ts | : reader.person(change.closedBy); → : reader.person(reader.userId ?? "");

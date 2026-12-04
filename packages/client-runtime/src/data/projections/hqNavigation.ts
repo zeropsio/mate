@@ -11,7 +11,11 @@ import * as Schema from "effect/Schema";
  */
 import { HQ_OFFER_SET_UP_MATE, type HqOffers } from "@t3tools/shared/hqOffers";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
-import type { HqMateWork, HqNavigationEnvironment } from "@t3tools/shared/hqStream";
+import type {
+  HqMateWork,
+  HqNavigationChange,
+  HqNavigationEnvironment,
+} from "@t3tools/shared/hqStream";
 import { changeWorkKey, HqWorkAskKind, type HqWorkAsk } from "@t3tools/shared/hqWork";
 import {
   applicationOffers,
@@ -25,7 +29,7 @@ import {
 import { isMateKind } from "@t3tools/shared/zeropsRoles";
 
 import type { HqMate, HqStructure } from "../../zerops/hq/client.ts";
-import { legacyChangeLine, type MateLineStanding } from "../../zerops/mateLine.ts";
+import { standingRow } from "../../zerops/standingTable.ts";
 import {
   hqAppsScope,
   hqStatusScope,
@@ -170,7 +174,7 @@ function mateOf(
   mate: NonNullable<PlacementValue["mate"]>,
   /** Who last signed each of its agents in, by login, as HQ keeps it after sign-out too. */
   signers: PlacementValue["everSignedIn"],
-  legacyWorkLine?: MateLineStanding,
+  legacyWork?: HqNavigationChange,
 ): HqMate {
   const { work } = mate;
   return {
@@ -184,7 +188,7 @@ function mateOf(
     ...(mate.task === undefined ? {} : { task: mate.task }),
     ...(mate.taken === undefined ? {} : { taken: mate.taken }),
     ...(work === null || (work !== undefined && "key" in work) ? { work } : {}),
-    ...(legacyWorkLine === undefined ? {} : { legacyWorkLine }),
+    ...(legacyWork === undefined ? {} : { legacyWork }),
     // Who last signed each of its agents in, as HQ's record keeps it (`Mine` without an owner).
     ...(signers === undefined || Object.keys(signers).length === 0 ? {} : { signers }),
   };
@@ -200,7 +204,7 @@ export function legacyNavigationWork(app: HqAppValue) {
       { kind: "answer", since: askedAt },
     ]),
   );
-  const lines = new Map<string, MateLineStanding>();
+  const lines = new Map<string, HqNavigationChange>();
   for (const change of app.changes ?? []) {
     if (change.asks) {
       const move = change.next?.move;
@@ -213,8 +217,7 @@ export function legacyNavigationWork(app: HqAppValue) {
     if (projectId == null || change.repo === RECIPE_REPO) continue;
     const previous = lines.get(projectId);
     if (previous !== undefined && (previous.asks || !change.asks)) continue;
-    const line = legacyChangeLine(change);
-    if (line !== undefined) lines.set(projectId, line);
+    if (standingRow(change) !== undefined) lines.set(projectId, change);
   }
   return { asks, lines };
 }

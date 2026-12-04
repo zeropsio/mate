@@ -427,7 +427,7 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
     action: { label: "View", target: { repository: change.repo, number: change.number } },
     presses: [],
   });
-  expect(selectedWorkLine([change])?.key).toBe("ready");
+  expect(selectedWorkLine([change])).toMatchObject({ title: change.title, asks: false });
   expect(reviewMarkOf([menu], reader.mateName)).toMatchObject({ tone: "neutral", glyph: "circle" });
   expect(
     lineMarkOf(

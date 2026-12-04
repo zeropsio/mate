@@ -452,7 +452,10 @@ const dropStepFlow = defineFlow(
       "detail-confirm-task-drop": {
         kind: "arrival",
         initial: confirmDrop,
-        props: { ...confirmDrop, work: { ...confirmDrop.work, taskId: "forecast-task" } },
+        props: {
+          ...confirmDrop,
+          work: { ...confirmDrop.work, change: { ...ready, may: [...ready.may, "end-task"] } },
+        },
       },
     },
   },

@@ -38,6 +38,7 @@ export function MateSettings({
   readonly renderHeader: (lifecycle: ReactNode) => ReactNode;
   readonly workspace?: {
     readonly server?: MateSettingsServerRow;
+    readonly restartFailure?: string;
     readonly addresses?: (() => void) | undefined;
     readonly vault?: { readonly open: () => void; readonly count: number | undefined } | undefined;
     readonly platformUrl: string;
@@ -112,6 +113,15 @@ export function MateSettings({
           <List edges>
             {workspace.server === undefined ? null : (
               <Row controlStays lineWraps setting size="sm" {...workspace.server} />
+            )}
+            {workspace.restartFailure === undefined ? null : (
+              <Row
+                line={workspace.restartFailure}
+                lineWraps
+                setting
+                size="sm"
+                title="Restart failed"
+              />
             )}
             {workspace.addresses === undefined ? null : (
               <MateSettingsAction

@@ -4,6 +4,7 @@ import type {
   HqChangeNotice,
   HqChangeNext,
   HqChangePress,
+  HqChangeOffer,
   HqChangeStanding,
   HqDraftStanding,
   HqNotMergedReason,
@@ -23,7 +24,7 @@ type PreviewBuildEvidence = Pick<
 
 type StandingAnswer = {
   readonly standing?: HqChangeStanding | AskStanding | undefined;
-  readonly may?: ReadonlyArray<HqChangePress> | undefined;
+  readonly may?: ReadonlyArray<HqChangeOffer> | undefined;
   readonly asks?: boolean | undefined;
   readonly previewBuild?: PreviewBuildEvidence | undefined;
   readonly base?: HqChange["base"] | undefined;
@@ -322,7 +323,7 @@ export function changeReconnect(change: {
 export function readerMove(
   change: {
     readonly next?: HqChangeNext | null | undefined;
-    readonly may?: ReadonlyArray<HqChangePress> | undefined;
+    readonly may?: ReadonlyArray<HqChangeOffer> | undefined;
     readonly asks?: boolean | undefined;
   },
   userId: string | undefined,
@@ -361,8 +362,9 @@ export function standingRow(
     };
   }
 
-  const { standing, may, asks, previewBuild, task } = value;
-  if (standing === undefined || may === undefined || asks === undefined) return undefined;
+  const { standing, may: offers, asks, previewBuild, task } = value;
+  if (standing === undefined || offers === undefined || asks === undefined) return undefined;
+  const may = offers.filter((offer) => offer !== "end-task");
   const draft = "draft" in standing && standing.draft !== null;
   const accepted = hasAcceptedVersion(value);
   const item =

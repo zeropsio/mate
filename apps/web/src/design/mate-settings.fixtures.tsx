@@ -63,9 +63,19 @@ const mateTools = {
   },
 } satisfies ComponentProps<typeof McpPanelBody>;
 
-function mateFixture({ automated = false, waiting = false, connecting = false } = {}): Props {
+function mateFixture({
+  automated = false,
+  waiting = false,
+  connecting = false,
+  restartFailure,
+}: {
+  readonly automated?: boolean;
+  readonly waiting?: boolean;
+  readonly connecting?: boolean;
+  readonly restartFailure?: string;
+} = {}): Props {
   const status = waiting
-    ? "Restart failed · The container did not come back."
+    ? "Restarting stopped: waiting for you to continue"
     : connecting
       ? `Connecting to ${name}…`
       : "Ready";
@@ -152,6 +162,7 @@ function mateFixture({ automated = false, waiting = false, connecting = false } 
       />
     ),
     workspace: {
+      ...(restartFailure === undefined ? {} : { restartFailure }),
       server: connecting
         ? { title: "Server", line: status }
         : {
@@ -177,6 +188,7 @@ export const mateSettingsFixtures = {
   "own-mate": { kind: "arrival", initial: mateFixture({ connecting: true }), props: own } as const,
   "automated-mate": mateFixture({ automated: true }),
   "operation-waiting": mateFixture({ waiting: true }),
+  "restart-failed": mateFixture({ restartFailure: "The container did not come back." }),
   "not-connected": mateFixture({ connecting: true }),
   "name-and-face": {
     ...own,

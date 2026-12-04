@@ -3,7 +3,6 @@ import { expect, it } from "vite-plus/test";
 import { currentWorkLine, mateDot, mateLineWords } from "./mateLine.ts";
 import {
   menuStandingLiterals,
-  overviewStandingLiterals,
   standingLiterals as standing,
   navigationStandingLiteral,
 } from "./standingLiterals.ts";
@@ -19,6 +18,7 @@ const titled = (...answers: ReadonlyArray<Answer>) =>
 
 function selectedWorkLine(
   changes: ReadonlyArray<Omit<Parameters<typeof currentWorkLine>[1][number], "hasHead">>,
+  person?: (id: string) => string | undefined,
 ) {
   const change = changes[0];
   if (change === undefined) return undefined;
@@ -27,10 +27,11 @@ function selectedWorkLine(
     { work: { key, state: "making", standing: change.standing } },
     changes.map((item) => ({ ...item, hasHead: true })),
     change.asks ? { [key]: { kind: "review", since: change.updatedAt } } : {},
+    person === undefined ? undefined : { person },
   );
 }
 
-// witness: packages/client-runtime/src/zerops/mateLine.ts | liveTag: liveTag ?? undefined, → liveTag: undefined,
+// witness: packages/client-runtime/src/zerops/mateLine.ts | liveTag: work.liveTag ?? undefined, → liveTag: undefined,
 it("ZV512: A Mate's menu uses the title and proved release tag of HQ's selected Work", () => {
   const change = {
     ...navigationStandingLiteral(7, "An older title", standing.mergeableAuthor),
@@ -50,26 +51,28 @@ it("ZV512: A Mate's menu uses the title and proved release tag of HQ's selected 
   expect(words).toContain(work.liveTag);
 });
 
-// witness: packages/client-runtime/src/zerops/mateLine.ts | standing?.change?.kind === "rebuilding" → standing?.change?.kind === "rebuild-failed"
+// witness: packages/client-runtime/src/zerops/mateLine.ts | standing: work.standing ?? undefined → standing: undefined
 it("ZV418: A change that is being rebuilt keeps a progress line in its Mate's menu", () => {
   const answer = selectedWorkLine(titled(standing.rebuilding));
-  expect(answer).toMatchObject({ key: "rebuilding", asks: false });
+  expect(answer).toMatchObject({ tone: "busy", asks: false });
 });
 
-// witness: packages/client-runtime/src/zerops/mateLine.ts | const userId = Array.isArray(who) && who.length === 1 ? who[0] : undefined; → const userId = undefined;
+// witness: packages/client-runtime/src/zerops/mateLine.ts | const reader = { mateName, person }; → const reader = { mateName, person: () => undefined };
 it("ZV296: A quiet mergeable change names the merger HQ records, and a change waiting on checks names GitHub", () => {
   const heron = menuStandingLiterals.rows.find((mate) => mate.projectId === "heron")!;
-  expect(selectedWorkLine([...heron.changes, ...titled(standing.githubWaitChecks)])).toMatchObject({
-    key: "waits-for-person",
-    userId: "ada",
-  });
+  const { userId, called } = menuStandingLiterals.person;
+  expect(
+    selectedWorkLine([...heron.changes, ...titled(standing.githubWaitChecks)], (id) =>
+      id === userId ? called : undefined,
+    ),
+  ).toMatchObject({ word: expect.stringContaining(called) });
   expect(selectedWorkLine(titled(standing.githubWaitChecks))).toMatchObject({
-    key: "waits-for-checks",
+    word: expect.stringContaining("GitHub"),
   });
 });
 
-// witness: packages/client-runtime/src/zerops/mateLine.ts | may?.includes("merge") === true → may?.includes("ask") === true
-it("ZV366: HQ's quiet merger gets Ready to merge and Review while a reader sees who can merge and gets View", () => {
+// witness: packages/client-runtime/src/zerops/mateLine.ts | const reader = { mateName, person }; → const reader = { mateName, person: () => undefined };
+it("ZV366: HQ's merger sees Checked and Review while another reader sees who can merge and gets View", () => {
   const names = new Map([
     ["dana", "Dana"],
     ["ada", "Ada"],
@@ -91,14 +94,14 @@ it("ZV366: HQ's quiet merger gets Ready to merge and Review while a reader sees 
     next: { who: ["ada"], move: "merge" },
   } as const;
   expect(selectedWorkLine([change])).toMatchObject({
-    key: "mergeable",
     asks: false,
     title: "Colours",
-    state: "making",
     repo: "web",
     number: 1,
   });
-  expect(selectedWorkLine([readOnly])).toMatchObject({ key: "waits-for-person", userId: "ada" });
+  expect(selectedWorkLine([readOnly], reader.person)).toMatchObject({
+    word: expect.stringContaining("Ada"),
+  });
   expect(changeStandingLine(change, reader)).toMatchObject({
     tone: "quiet",
     button: "Review",
@@ -107,15 +110,6 @@ it("ZV366: HQ's quiet merger gets Ready to merge and Review while a reader sees 
     tone: "quiet",
     button: "View",
   });
-});
-
-// witness: packages/client-runtime/src/zerops/mateLine.ts | item.standing.draft?.kind === "ready" → item.standing.draft?.kind === "ready" && item.asks === true
-it("ZV300: A described newer Draft has the same Mate line for its author and a colleague", () => {
-  const answer = { key: "newer-work" };
-  expect(selectedWorkLine(overviewStandingLiterals.newerWork)).toMatchObject(answer);
-  expect(selectedWorkLine(overviewStandingLiterals.newerWorkColleague)).toMatchObject(answer);
-  expect(selectedWorkLine(titled(standing.newerWorkReader))?.key).toBe("work");
-  expect(selectedWorkLine(titled(standing.newerWorkAuthorWorking))?.key).toBe("work");
 });
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | if (line !== undefined && standingBroke(line)) return "failed"; → if (line?.asks === true) return "failed";
@@ -140,25 +134,21 @@ it("ZV317: A mergeable change gives amber to the merger HQ asks and stays quiet 
 it("ZV318: A conflict gives amber to the author HQ asks and stays quiet for a colleague", () => {
   expect(mateDot(selectedWorkLine(titled(standing.conflictAuthor)), false)).toBe("attention");
   const colleague = selectedWorkLine(titled(standing.conflictReader));
-  expect(colleague?.key).toBe("conflict");
   expect(mateDot(colleague, false)).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/mateLine.ts | if (line?.asks === true) return "attention"; → if (line?.asks === false) return "attention";
-it("ZV319: A blocked Draft gives amber to the person HQ asks and stays quiet for a colleague", () => {
-  expect(mateDot(selectedWorkLine(titled(standing.blockedBaseNotAccepted)), false)).toBe(
-    "attention",
-  );
-  const colleague = selectedWorkLine(titled(menuStandingLiterals.colleague.blocked));
-  expect(colleague?.key).toBe("blocked");
-  expect(mateDot(colleague, false)).toBeUndefined();
+// witness: packages/client-runtime/src/zerops/mateLine.ts | if (line !== undefined && standingBroke(line)) return "failed"; → if (line !== undefined && line.asks && standingBroke(line)) return "failed";
+it("ZV319: A blocked Draft shows the failure tone to both the person HQ asks and a colleague", () => {
+  for (const answer of [standing.blockedBaseNotAccepted, menuStandingLiterals.colleague.blocked]) {
+    const line = selectedWorkLine(titled(answer));
+    expect(mateDot(line, false)).toBe("failed");
+  }
 });
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | if (line?.asks === true) return "attention"; → if (line?.asks === false) return "attention";
 it("ZV320: Newer work gives amber to the author HQ asks and stays quiet for a colleague", () => {
   expect(mateDot(selectedWorkLine(titled(standing.newerWorkAuthor)), false)).toBe("attention");
   const colleague = selectedWorkLine(titled(menuStandingLiterals.colleague.newerWork));
-  expect(colleague?.key).toBe("newer-work");
   expect(mateDot(colleague, false)).toBeUndefined();
 });
 

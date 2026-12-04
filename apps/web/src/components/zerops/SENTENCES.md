@@ -1,4 +1,4 @@
-next: MN421
+next: MN426
 
 - MN419 — Chat and Board keep the selected work and Chat returns to the named or menu conversation
 - MN400 — Production's place opens the offered web service when both web and an API have addresses
@@ -184,7 +184,7 @@ next: MN421
 - MN209 — HQ's rebuilding standing keeps the accepted current revision under Checked and shows the queued Rebuild
 - MN210 — A change with failed GitHub checks or a failed Rebuild, or one whose branch is stuck, says where it stands in the attention ink for a reader it does not ask; breaks: a change that cannot move on reads like any other open change
 - MN213 — The Preview's version names its change's base and the accepted work excluded from it; breaks: the Sites row hides a change the Preview leaves out
-- MN215 — An open Draft takes the same Mate line for a colleague without asking them
+- MN215 — An open Draft gives the HQ reader their turn and shows its ready wording to a colleague
 - MN217 — A work build draws progress while active and reports a failure at the Preview only when that address serves its failed attempt; breaks: another version's address is marked failed
 - MN219 — Working attention with an old result or a queued run has no clock until the displayed conversation reports its run start
 - MN220 — Later readings of the same run keep its first reported start and a different run uses its own start
@@ -329,3 +329,8 @@ next: MN421
 - MN413 — Choosing who decides applies without Save
 - MN414 — A Board batch press needs two offers pinned to Drafts or Accepted versions
 - MN420 — The Chat switch counts boxed asks outside its Mate, including a failed release
+- MN421 — The Mate menu and composer give the same Work wording while Stage builds a merge
+- MN422 — The Mate menu and composer give the same Work wording when Stage fails a merge
+- MN423 — The Mate menu and composer give the same Work wording when a standalone task asks for an answer
+- MN424 — Ending a waiting restart leaves the Mate menu on its own line after its Work gives way
+- MN425 — A stopped Mate gives its state in the menu and the provider's error in its detail
