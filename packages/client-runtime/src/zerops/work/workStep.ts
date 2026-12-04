@@ -246,7 +246,9 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
   const detail = row.detail;
   const evidence = detail ?? row.changeEvidence;
   const look = detail === undefined ? undefined : changeReviewLook(detail, row.selectedVersion);
-  const mate = row.holderName ?? reader.mateName;
+  // Every word here names the Mate (its press, its fix, its work); a work a person holds names
+  // that person, never its Mate.
+  const mate = (row.holder?.kind === "person" ? undefined : row.holderName) ?? reader.mateName;
   const watcher = reader.watching === true;
   const ask = row.ask === undefined ? namedWorkAskKind(evidence, reader.userId) : row.ask?.kind;
   const own =
