@@ -1,4 +1,4 @@
-next: WSA83
+next: WSA91
 
 - WSA2 — Every change keeps its own work row and shares its linked task's brief, with a separate row for each task that made no listed change
 - WSA3 — T1 keeps a queued assignment in its Mate’s composer
@@ -81,11 +81,11 @@ next: WSA83
 - WSA79 — R6 names release membership only after Merge and the membership answer
 - WSA80 — R2 and R8 leave an accepted run quiet and say where its result will appear
 - WSA82 — A work a person holds names its Mate, never that person, in the Mate's moves: a conflict offers asking the Mate to bring main in by the Mate's name; breaks: the press reads "Ask Ales to merge main into it" though it asks the Mate
-- WSA+1 — Production follows the release outcome and attributes an in-flight release to its requester
-- WSA+2 — The Board and Settings show the same Stage facts, with actions tied to each standing
-- WSA+3 — A release sees Git Stage CI only when that Stage carries every repository and commit in the release
-- WSA+4 — Places word a structured operation failure through the operation's own reason
-- WSA+5 — A place opens its own domain ahead of the platform address when both are offered
-- WSA+6 — Board Work retains its HQ lane and shares waiting groups across equivalent cells
-- WSA+7 — Unknown Work carries no presses even when an older Ready read still has offers
-- WSA+8 — Merged Work reads a Git Stage check only for its own repository and commit
+- WSA83 — Production follows the release outcome and attributes an in-flight release to its requester
+- WSA84 — The Board and Settings show the same Stage facts, with actions tied to each standing
+- WSA85 — A release sees Git Stage CI only when that Stage carries every repository and commit in the release
+- WSA86 — Places word a structured operation failure through the operation's own reason
+- WSA87 — Production prefers its own domain and Stage prefers its Zerops address when both are offered
+- WSA88 — Board Work retains its HQ lane and shares waiting groups across equivalent cells
+- WSA89 — Unknown Work carries no presses even when an older Ready read still has offers
+- WSA90 — Merged Work reads a Git Stage check only for its own repository and commit

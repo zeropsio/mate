@@ -5,7 +5,7 @@ import type { WorkCellId } from "../phaseWords.ts";
 import { boardWorkPlacement } from "./boardWorkPlacement.ts";
 
 // witness: packages/client-runtime/src/zerops/work/boardWorkPlacement.ts | lane: state, → lane: cell === "C1" ? ("making" as const) : state,
-it("WSA+6: Board Work retains its HQ lane and shares waiting groups across equivalent cells", () => {
+it("WSA88: Board Work retains its HQ lane and shares waiting groups across equivalent cells", () => {
   const cells = {
     unknown: ["unknown"],
     T1: ["notStarted"],

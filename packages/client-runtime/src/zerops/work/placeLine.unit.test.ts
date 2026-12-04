@@ -39,7 +39,7 @@ function production(
 }
 
 // witness: packages/client-runtime/src/zerops/work/placeLine.ts | : requestedBy.mine → : !requestedBy.mine
-it("WSA+1: Production follows the release outcome and attributes an in-flight release to its requester", () => {
+it("WSA83: Production follows the release outcome and attributes an in-flight release to its requester", () => {
   const cases = [
     [{}, "none"],
     [{ outcome: { kind: "offered" }, offer: tag }, "offered"],
@@ -131,7 +131,7 @@ function stage(standing: StageStanding, reader: typeof board | typeof settings |
 const git = { kind: "git", place, branch: "staging", complete: true, coversRelease: true } as const;
 
 // witness: packages/client-runtime/src/zerops/work/stageLine.ts | link: board ? "details" : undefined, → link: board ? "open" : undefined,
-it("WSA+2: The Board and Settings show the same Stage facts, with actions tied to each standing", () => {
+it("WSA84: The Board and Settings show the same Stage facts, with actions tied to each standing", () => {
   const cases: ReadonlyArray<readonly [StageStanding, Partial<StageLine>]> = [
     [{ kind: "none", count: 2 }, { link: "add" }],
     [{ kind: "setup" }, { tone: "busy" }],
@@ -282,7 +282,7 @@ function gitFlow(
 }
 
 // witness: packages/client-runtime/src/zerops/work/stageLine.ts | if (reader.kind === "release" && !stage.coversRelease) → if (reader.kind === "release" && pushes.length === 0)
-it("WSA+3: A release sees Git Stage CI only when that Stage carries every repository and commit in the release", () => {
+it("WSA85: A release sees Git Stage CI only when that Stage carries every repository and commit in the release", () => {
   const tracker = { service: "tracker", commit: sha };
   for (const verdict of ["passed", "running", "failed"] as const) {
     const job = push(verdict, verdict === "running" ? "watching" : "finished");
@@ -308,7 +308,7 @@ it("WSA+3: A release sees Git Stage CI only when that Stage carries every reposi
 });
 
 // witness: packages/client-runtime/src/zerops/work/placeLine.ts | ? operationFailureWords(failure) → ? failure.code
-it("WSA+4: Places word a structured operation failure through the operation's own reason", () => {
+it("WSA86: Places word a structured operation failure through the operation's own reason", () => {
   const failure = { step: "create", code: "zerops_platform_error", origin: "zerops_process", at };
   const line = production({
     tag,
@@ -321,7 +321,7 @@ it("WSA+4: Places word a structured operation failure through the operation's ow
 });
 
 // witness: packages/client-runtime/src/zerops/work/placeLine.ts | addresses.find(({ url }) => !isPlatformSubdomain(url)) → addresses.find(({ url }) => isPlatformSubdomain(url))
-it("WSA+5: A place opens its own domain ahead of the platform address when both are offered", () => {
+it("WSA87: Production prefers its own domain and Stage prefers its Zerops address when both are offered", () => {
   const fallback = {
     url: "https://app-1234.prg1.zerops.app",
     part: "web",
@@ -346,7 +346,7 @@ it("WSA+5: A place opens its own domain ahead of the platform address when both 
 });
 
 // witness: packages/client-runtime/src/data/projections/stageStanding.ts | job.service === change.repo && → true &&
-it("WSA+8: Merged Work reads a Git Stage check only for its own repository and commit", () => {
+it("WSA90: Merged Work reads a Git Stage check only for its own repository and commit", () => {
   const flow = gitFlow(push("running", "watching"), []);
   const work = { state: "merged", mine: true } as const;
   const reader = { mateName: "Wren", person: () => undefined };

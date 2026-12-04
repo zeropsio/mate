@@ -98,7 +98,7 @@ function check(row: WorkStepRow, expected: Expected, app: WorkStepApp = {}) {
 }
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | if (state === "unknown") → if (state === "unknown" && detail === undefined)
-it("WSA+7: Unknown Work carries no presses even when an older Ready read still has offers", () => {
+it("WSA89: Unknown Work carries no presses even when an older Ready read still has offers", () => {
   check({ ...change, state: "unknown", detail: ready }, { cell: "unknown", waits: false });
 });
 

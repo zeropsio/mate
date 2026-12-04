@@ -218,10 +218,10 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   standing. Its Board link goes to the Production line. Production and Stage read the existing
   application place facts and Work verdicts above the Board's person filter. Production's release
   press and the menu's quiet release tag read the available offer independently of the asks.
-- The Board and Settings read `placeLine` for both places, and release readers share its
-  `stageLine` wording. `productionStanding` reads the release outcome, its requester and the
-  Production chip. Operation failures use `operationFailureWords`. `putLiveAddress` picks the
-  Production address shared by Places, the release step and the Live Work line.
+- The client runtime owns the shared Places answer in `placeLine`. `stageLine` owns Stage wording
+  and `productionStanding` owns Production wording from the release outcome, requester and
+  Production chip. `operationFailureWords` owns structured operation failure wording.
+  `putLiveAddress` owns the Production address choice.
 - The Stage standing projection reads the main-following places from `applicationLadder`.
   Navigation's deploy and Git push jobs supply the build or CI result. A release only reads
   Git Stage CI when its repositories and commits match the Stage's pushes. The application Work
@@ -252,9 +252,9 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   It reads each Mate's selected Work and the ask for that key from the same answer. The Mate menu
   line and the composer's Work row both use `workStep`. The release row uses the current offer
   and its carried keys to show the reader's work with this Mate.
-- `workStep` supplies the word, the waits mark and the primary, secondary and menu presses.
-  `boardWorkPlacement` keeps HQ's lane and groups waiting work by its `workStep` cell.
-  Boxed work is drawn once. A clash keeps HQ's lane and has its own cell without adding to the
+- The client runtime owns the Work word, waits mark and press order in `workStep`.
+  `boardWorkPlacement` takes the lane from HQ's Work state and the waiting group from the `workStep` cell.
+- Boxed work is drawn once. A clash keeps HQ's lane and has its own cell without adding to the
   Checked count. Disconnected works in one repository share a row and reconnect step. Outside
   Production opens the Merged lane as a closed In main fold. Live groups follow HQ's release
   memberships, with an explicit group for work without a recorded release. The current release
