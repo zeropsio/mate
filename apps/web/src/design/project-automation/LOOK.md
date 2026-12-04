@@ -3,6 +3,10 @@
   `/design-project-automation.html` to check the compact Chat and Board switch before the
   title, the Settings count and the two Places links under the pool line. At 390 px the switch
   sits below the bar.
+- **The Chat switch counts what waits elsewhere.** Open `/design-main-view.html` with
+  `all-in-chat` for zero and `more-on-board` for two after the Board read arrives. In
+  `/design-project-board.html?state=release-failed`, the Release group holds one ask and the
+  Production line carries its recovery action.
 - **Overview cards show their Board asks.** `/design-overview.html?state=waiting` shows Tea with
   one review and Postcards with a question, a review and a failed release. The Board places the
   failed release on the Production line. Needs you carries the Overview asks under each project.

@@ -15,6 +15,7 @@ export default {
     { id: "O-legend", label: "Open changes and a draft in progress", shows: "read" },
     { id: "all-phases", label: "Work in every Board lane", shows: "read" },
     { id: "release-offered", label: "Release offered on the Production line", shows: "read" },
+    { id: "release-failed", label: "A failed release waits for the reader", shows: "read" },
     { id: "live-history", label: "Current, earlier and unknown release membership", shows: "read" },
     { id: "production-domain", label: "Production offers a custom domain", shows: "read" },
     { id: "production-domain-pending", label: "Production’s domain waits for DNS", shows: "read" },

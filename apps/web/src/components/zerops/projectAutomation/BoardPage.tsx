@@ -124,6 +124,7 @@ export function BoardPage({
       : undefined;
   const view: BoardView = {
     ...board,
+    release,
     selected: pickedTask,
     selectedChange: pickedChange,
     onPick: onTask,

@@ -10,6 +10,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it } from "vite-plus/test";
 
 import { legacyStateElement, stateElement } from "../../design/mount";
+import mainView from "../../design/main-view.flow";
 import { overviewFixtures } from "../../design/overview.fixtures";
 import overview from "../../design/overview.flow";
 import projectBoard from "../../design/project-board.flow";
@@ -142,8 +143,8 @@ function NeedsYou() {
   return createElement(BoardWaitingList, { items, onClose: () => {} });
 }
 
-// witness: apps/web/src/components/zerops/projects/ProjectCards.tsx | asks: board.asks, → asks: board.asks?.slice(0, 2),
-it("MN410: Overview and Needs you keep the same asks while the Board gives a failed release to Production", async () => {
+// witness: apps/web/src/components/zerops/projects/ProjectCards.tsx | asks: boardBoxAsks(board.asks, release.releasing), → asks: boardBoxAsks(board.asks?.slice(0, 2), release.releasing),
+it("MN410: Overview, Needs you and the Board show the same asks while Production holds the release recovery action", async () => {
   const { evidence } = overviewFixtures.waiting;
   const cases = [
     { app: "tea", name: "Tea", keys: ["c:web:3"] },
@@ -155,6 +156,7 @@ it("MN410: Overview and Needs you keep the same asks while the Board gives a fai
       words: row.textContent,
       answer: row.querySelector("textarea") !== null,
     }));
+  const askOf = ({ key, answer }: ReturnType<typeof rows>[number]) => ({ key, answer });
 
   const cards = new Map<string, ReturnType<typeof rows>>();
   await lookAt(stateElement(overview, "waiting"), (host) => {
@@ -182,16 +184,16 @@ it("MN410: Overview and Needs you keep the same asks while the Board gives a fai
       { path: "/group/$groupId/board", entry: `/group/${app}/board` },
     );
     await lookAt(board, (host) => {
-      expect(rows(host.querySelector('[data-zerops-surface="board-box"]'))).toEqual(
-        cards.get(app)?.filter(({ key }) => !key?.startsWith("release:")),
-      );
+      const box = host.querySelector('[data-zerops-surface="board-box"]');
+      expect(rows(box).map(askOf)).toEqual(cards.get(app)?.map(askOf));
+      expect(
+        box?.querySelector('[data-zerops-row^="release:"] [data-zerops-primary-action]'),
+      ).toBeNull();
       if (app === "postcards") {
-        expect(host.querySelector('[data-zerops-place="production"]')?.textContent).toContain(
-          "v1.2.0 didn't go live",
-        );
-        expect(host.querySelector('[data-zerops-place="production"]')?.id).toBe(
-          "board-ask-release:v1.2.0",
-        );
+        const production = host.querySelector('[data-zerops-place="production"]');
+        expect(production?.textContent).toContain("v1.2.0 didn't go live");
+        expect(production?.id).toBe("board-ask-release:v1.2.0");
+        expect(production?.querySelector("[data-zerops-primary-action]")).not.toBeNull();
       }
     });
   }
@@ -217,6 +219,27 @@ it("MN410: Overview and Needs you keep the same asks while the Board gives a fai
       });
     }
   });
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return asks.filter(({ key }) => work.get(key)?.mate !== mateProjectId).length; → return asks.filter(({ key }) => work.has(key) && work.get(key)?.mate !== mateProjectId).length;
+it("MN420: The Chat switch counts boxed asks outside its Mate, including a failed release", async () => {
+  for (const [state, count] of [
+    ["all-in-chat", 0],
+    ["more-on-board", 2],
+  ] as const) {
+    await lookAt(stateElement(mainView, state), async (host) => {
+      if (state === "more-on-board") {
+        await act(
+          () =>
+            new Promise<void>((resolve) => {
+              requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+            }),
+        );
+      }
+      const board = host.querySelector('[aria-label="Main view"] button[aria-pressed="false"]');
+      expect(Number(board?.textContent?.match(/\d+$/u)?.[0]), state).toBe(count);
+    });
+  }
 });
 
 type DeliveryState = keyof typeof workDeliveryFixtures;

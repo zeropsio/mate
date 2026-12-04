@@ -49,6 +49,7 @@ import type { RowPress } from "./projectAutomation.logic";
 import {
   NO_TASKS_WORDS,
   activeTask,
+  boardBoxAsks,
   boardLanes,
   BOARD_WAIT_GROUPS,
   boardItemIsMine,
@@ -567,9 +568,8 @@ function BoardReleaseRow({
 }) {
   return (
     <BoardListRow
-      anchor={option !== undefined ? boardAskAnchor(rowKey) : undefined}
       end={
-        fix !== undefined ? (
+        option !== undefined ? null : fix !== undefined ? (
           <Button onClick={fix.press} size="sm" variant="secondary">
             {WORK_PRESS_WORDS.fix(fix.name)}
           </Button>
@@ -604,13 +604,12 @@ function boardWaitingGroups(
   box: BoardBox,
   appWork: AppWorkRead | undefined,
   expanded: ReadonlySet<string> | undefined,
-  releasing?: boolean,
 ) {
-  const entries = box.entries.flatMap(({ ask, item }) =>
-    releasing === true && ask.kind === "release-failed"
-      ? []
-      : [{ ask, item, work: appWork?.rows.get(ask.key) }],
-  );
+  const entries = box.entries.map(({ ask, item }) => ({
+    ask,
+    item,
+    work: appWork?.rows.get(ask.key),
+  }));
   const grouped = Map.groupBy(entries, ({ ask, item, work }) => boardWaitGroup(ask, item, work));
   return BOARD_WAIT_GROUPS.flatMap((group) => {
     const all = grouped.get(group.key);
@@ -627,7 +626,7 @@ export function BoardWaitingBox({
   board,
   changes,
   optionOf,
-  groups = boardWaitingGroups(box, changes?.work, undefined, board.release?.releasing),
+  groups = boardWaitingGroups(box, changes?.work, undefined),
   toggle,
 }: {
   readonly box: BoardBox;
@@ -825,7 +824,7 @@ export function BoardLanes({
     stages: changes?.stages,
     appWork: changes?.work,
     person,
-    asks: board.asks?.filter((ask) => ask.kind !== "release-failed"),
+    asks: boardBoxAsks(board.asks, board.release?.releasing),
   });
   const groups = boardWaitingGroups(box, changes?.work, toggled);
   const laneItems = lanes.flatMap(({ items }) => items);

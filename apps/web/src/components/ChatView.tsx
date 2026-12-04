@@ -444,7 +444,7 @@ import { type ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { NoActiveThreadState } from "./NoActiveThreadState";
 import { useMainView } from "~/zerops/useMainView";
 import { useChatWorkLocation } from "~/zerops/chatWorkLocation";
-import { MainViewControl } from "./zerops/MainViewControl";
+import { ChatMainViewControl, MainViewControl } from "./zerops/MainViewControl";
 import { WorkDetailBackLabel } from "./zerops/work/WorkDetailFrame";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";
 import { RightPanelPage, RightPanelPageEdgeScope } from "./RightPanelPage";
@@ -6951,7 +6951,14 @@ function ConversationView(props: ChatViewProps) {
     Boolean(shownThreadSyncPhase && !activeEnvironmentUnavailable);
 
   const viewControl =
-    mainView === null ? null : (
+    mainView === null ? null : workApp && chromeMate.mate.projectId !== undefined ? (
+      <ChatMainViewControl
+        chatOffered={mainView.canSwitch}
+        groupId={viewGroupId}
+        mateProjectId={chromeMate.mate.projectId}
+        onChange={mainView.open}
+      />
+    ) : (
       <MainViewControl chatOffered={mainView.canSwitch} onChange={mainView.open} view="chat" />
     );
   const page = (

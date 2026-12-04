@@ -241,6 +241,7 @@ function boardWorkRead(
           state,
           ask: changeAsk(change),
           mine: change.authorUserId === viewerId,
+          mate: change.mateProjectId,
           holder: { kind: "mate", id: change.mateProjectId },
           busy: [],
           failed: [],
@@ -492,6 +493,37 @@ function deliveryBoard(key: keyof typeof workDeliveryFixtures) {
   });
 }
 
+const ownAsk = {
+  ...author[0]!,
+  asks: true,
+  mateProjectId: mates[0]!.projectId,
+  authorUserId: "dana",
+};
+const otherAsk = {
+  ...visibleToColleague,
+  asks: true,
+  mateProjectId: mates[1]!.projectId,
+};
+const production = stageEnvironments.find(({ tier }) => tier === "production")!;
+const releaseWaitBoard = board("dana", [ownAsk, otherAsk], {
+  environments: [
+    {
+      ...production,
+      release: {
+        id: "postcards-release",
+        tag: "v1.2.0",
+        requestedBy: "dana",
+        planned: true,
+        ended: true,
+        landed: false,
+        endedAt: ownAsk.updatedAt,
+        leftOut: [],
+      },
+    },
+  ],
+  commits: boardTaskReads(appId, []),
+});
+
 export const projectBoardFixtures = {
   "O-author": board("dana", author),
   "O-colleague": board("lee", [visibleToColleague]),
@@ -519,6 +551,7 @@ export const projectBoardFixtures = {
       release: { candidate: "release-candidate", gate: "open", tag: "v1.2.1", outside: 1 },
     },
   }),
+  "release-failed": releaseWaitBoard,
   "live-history": board("dana", liveChanges, {
     environments: stageEnvironments,
     delivery: {
@@ -546,3 +579,10 @@ export const projectBoardFixtures = {
   "changes-unread": board("lee", undefined),
   "changes-refused": board("lee", [visibleToColleague], { commits: [detailRefused] }),
 } satisfies Record<(typeof states.states)[number]["id"], EvidenceFixture<ProjectBoardProps>>;
+
+export const boardSwitchFixture = {
+  groupId: appId,
+  mateProjectId: ownAsk.mateProjectId,
+  inChat: board("dana", [ownAsk]).evidence,
+  onBoard: releaseWaitBoard.evidence,
+};

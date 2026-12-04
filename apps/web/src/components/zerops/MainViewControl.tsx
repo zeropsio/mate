@@ -1,14 +1,39 @@
-import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import type { MainView } from "~/zerops/mainViewSwitch";
+import { useAppWork } from "~/zerops/useAppWork";
+import { useBoardWaits } from "~/zerops/useTaskSourceSettings";
+
+import { Toggle, ToggleGroup } from "../ui/toggle-group";
+import { boardBoxAsks, boardOnlyWaitCount } from "./projectAutomation/taskBoard.logic";
+import { useReleaseOfferFromWork } from "./ZeropsReleaseVerb";
+
+interface ViewSwitch {
+  readonly chatOffered: boolean;
+  readonly onChange: (view: MainView) => void;
+}
+
+export function ChatMainViewControl({
+  groupId,
+  mateProjectId,
+  ...control
+}: ViewSwitch & {
+  readonly groupId: string;
+  readonly mateProjectId: string;
+}) {
+  const { items } = useBoardWaits(groupId);
+  const work = useAppWork(groupId);
+  const { releasing } = useReleaseOfferFromWork(groupId, work);
+  const count = boardOnlyWaitCount(boardBoxAsks(items, releasing), work.rows, mateProjectId);
+  return <MainViewControl {...control} boardWaitCount={count} view="chat" />;
+}
 
 export function MainViewControl({
   view,
   chatOffered,
+  boardWaitCount,
   onChange,
-}: {
+}: ViewSwitch & {
   readonly view: MainView;
-  readonly chatOffered: boolean;
-  readonly onChange: (view: MainView) => void;
+  readonly boardWaitCount?: number;
 }) {
   return (
     <ToggleGroup
@@ -24,7 +49,7 @@ export function MainViewControl({
         Chat
       </Toggle>
       <Toggle type="button" value="board">
-        Board
+        {boardWaitCount === undefined ? "Board" : `Board · ${boardWaitCount}`}
       </Toggle>
     </ToggleGroup>
   );

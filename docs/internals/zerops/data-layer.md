@@ -251,6 +251,9 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   groups follow HQ's release memberships. The current release stays open and earlier releases
   with known membership start folded. A change without release evidence or a Work verdict has no
   Board row.
+- The Board's waiting box and the Chat switch use the same application asks from `boardWaits`.
+  The switch uses the Work projection's Mate assignment to subtract the current Mate's rows.
+  A failed release is an application ask, and its recovery action stays on the Production line.
 - The application Work answer owns the release offer independently of a Mate's visible rows.
 - Navigation serves a Mate’s inventory in `inventoryWork` and its selected Work in a keyed `work`
   value with the selected row’s title and proved live tag. Earlier Navigation Work can omit the

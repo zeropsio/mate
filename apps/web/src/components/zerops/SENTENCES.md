@@ -1,4 +1,4 @@
-next: MN420
+next: MN421
 
 - MN419 — Chat and Board keep the selected work and Chat returns to the named or menu conversation
 - MN400 — Production's place opens the offered web service when both web and an API have addresses
@@ -323,7 +323,7 @@ next: MN420
 - MN407 — An unfolded project shows its first five Mates and offers the rest in order
 - MN408 — Option Shift arrows move a focused project, leaving Option Down to the waiting shortcut
 - MN409 — A project row says Release failed when Production and Stage both failed
-- MN410 — Overview and Needs you keep the same asks while the Board gives a failed release to Production
+- MN410 — Overview, Needs you and the Board show the same asks while Production holds the release recovery action
 - MN411 — A project group and a solo Mate each show one Board press
 - MN412 — A named vault row shows the number of vault values and the ones still to set from its own project's vault read
 - MN413 — Choosing who decides applies without Save
@@ -332,3 +332,4 @@ next: MN420
 - MN416 — A merged change for a non-Production repository has no release line and leaves the Board release count alone
 - MN417 — Board and Work detail show unknown Production history for a merge with pending membership
 - MN418 — Board and Work detail show live work without a release tag when HQ supplies none
+- MN420 — The Chat switch counts boxed asks outside its Mate, including a failed release

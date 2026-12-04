@@ -40,7 +40,7 @@ import { makeRowFill } from "./cardRowFill";
 import { StopReadAgain } from "../StopReadAgain";
 import { BoardWaitingBox } from "../projectAutomation/BoardList";
 import { useAppBoard } from "../projectAutomation/ProjectAutomation";
-import { boardWorkWithAsks } from "../projectAutomation/taskBoard.logic";
+import { boardBoxAsks, boardWorkWithAsks } from "../projectAutomation/taskBoard.logic";
 import { useBoardRows } from "../projectAutomation/useBoardRows";
 import { ProjectCardStandIn } from "./OverviewStandIn";
 import { ComingMateFace, drawn, GroupName, matesOf, type FlowMateEntry } from "./flowSteps";
@@ -638,7 +638,7 @@ function OverviewBoardWaiting({
     releaseFailure,
   );
   const { box } = boardWorkWithAsks(board.read, changes.sections, {
-    asks: board.asks,
+    asks: boardBoxAsks(board.asks, release.releasing),
     stages: changes.stages,
   });
   return (

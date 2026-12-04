@@ -1196,6 +1196,20 @@ function outsideMergedGroups(items: ReadonlyArray<BoardItem>, nowMs: number) {
   };
 }
 
+/** A new rollout answers the failed release's ask while it is under way. */
+export function boardBoxAsks(asks: BoardView["asks"] = [], releasing?: boolean) {
+  return releasing === true ? asks.filter(({ kind }) => kind !== "release-failed") : asks;
+}
+
+/** Count the boxed asks outside the Mate's own work, including project asks. */
+export function boardOnlyWaitCount(
+  asks: ReadonlyArray<BoardAsk>,
+  work: AppWorkRead["rows"],
+  mateProjectId: string,
+) {
+  return asks.filter(({ key }) => work.get(key)?.mate !== mateProjectId).length;
+}
+
 /** Join the Board's asks to the work it has read, keeping each boxed row out of its lane. */
 export function boardWorkWithAsks(
   read: BoardView["read"],

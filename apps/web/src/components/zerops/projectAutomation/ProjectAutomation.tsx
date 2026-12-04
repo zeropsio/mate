@@ -324,11 +324,7 @@ function useTaskBoard(
   const { activeOrganization } = useZeropsSession();
   const personName = useHqPersonNames(activeOrganization?.id);
   const faces = useMateFaces();
-  const waits = useBoardWaits();
-  const asks = useMemo(
-    () => waits.items.filter((item) => item.appId === groupId),
-    [groupId, waits.items],
-  );
+  const waits = useBoardWaits(groupId);
   const waitsOnViewer = useWaitsOnViewer();
   const matePeople = useAtomValue(shownHqProjectPeopleAtom);
   const offers = useBoardOffers(groupId);
@@ -432,7 +428,7 @@ function useTaskBoard(
     [pool],
   );
   return {
-    asks,
+    asks: waits.items,
     read:
       board !== null
         ? { state: "known", board }

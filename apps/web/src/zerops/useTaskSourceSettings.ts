@@ -210,9 +210,17 @@ export function useTaskRecord(appId: string | null, taskId: string | null) {
 
 const NO_WAITS = Atom.make(NO_BOARD_WAITS);
 
-/** The tasks HQ names for this reader, shared by the Board and Needs you. */
-export function useBoardWaits() {
-  return useProjection(boardWaits, useAccountOrgId(), NO_WAITS);
+/** The asks HQ names for this reader, optionally within one application's Board. */
+export function useBoardWaits(appId?: string) {
+  const waits = useProjection(boardWaits, useAccountOrgId(), NO_WAITS);
+  return useMemo(() => {
+    if (appId === undefined) return waits;
+    return {
+      asksYou: waits.asksYou.filter((task) => task.appId === appId),
+      heldBroken: waits.heldBroken.filter((task) => task.appId === appId),
+      items: waits.items.filter((ask) => ask.appId === appId),
+    };
+  }, [appId, waits]);
 }
 
 const NO_STOPS = Atom.make<Readonly<Record<string, TaskWriteAction>>>({});
