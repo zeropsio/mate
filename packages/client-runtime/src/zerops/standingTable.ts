@@ -12,6 +12,8 @@ import type {
   HqReadyNote,
 } from "@t3tools/shared/hqChanges";
 import { mateTaskSourceLabel } from "@t3tools/contracts";
+import { HqWorkAskKind } from "@t3tools/shared/hqWork";
+import * as Schema from "effect/Schema";
 
 import { blockingHolds } from "./baseNote.ts";
 
@@ -342,6 +344,21 @@ export function readerMove(
     return move;
   if (change.asks !== true) return undefined;
   return change.may?.find(isReaderMove);
+}
+
+const isWorkAsk = Schema.is(HqWorkAskKind);
+
+/** Older named reads can tell the reader's ask using the same closed set as app-work. */
+export function namedWorkAskKind(
+  change: Parameters<typeof readerMove>[0] | undefined,
+  userId?: string,
+): typeof HqWorkAskKind.Type | undefined {
+  if (change?.asks !== true) return undefined;
+  const move = change.next?.move;
+  if (move !== undefined) return isWorkAsk(move) ? move : undefined;
+  const offered = readerMove(change, userId);
+  if (offered !== undefined) return isWorkAsk(offered) ? offered : undefined;
+  return change.may?.includes("review") === true ? "review" : undefined;
 }
 
 /** A disconnected change takes the row before its open Draft, following HQ's next move. */

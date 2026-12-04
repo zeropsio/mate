@@ -32,6 +32,7 @@ import { boardAsksOpen } from "./board/boardAsk.logic.ts";
 import { taskLife } from "./board/taskLife.logic.ts";
 import { taskSession } from "../../zerops/taskSession.logic.ts";
 import { taskInHand } from "../../zerops/taskStatus.ts";
+import { workView } from "./work/work.logic";
 import { taskBeside } from "./board/boardAsk.logic.ts";
 import { usageMateTasks } from "../usage/usageAutomated.logic.ts";
 
@@ -292,7 +293,7 @@ it("MN404: Not started keeps HQ queue positions and shows five rows until the re
       ({ id }) => id === "notStarted",
     );
   const closed = queueOf(new Set());
-  expect(closed?.count).toBe(12);
+  expect(closed?.count).toBe(11);
   expect(closed?.items.map(({ key }) => key)).toEqual(
     positions
       .slice()
@@ -306,7 +307,12 @@ it("MN404: Not started keeps HQ queue positions and shows five rows until the re
     queueOf(new Set(["notStarted"]))
       ?.items.map(({ key }) => key)
       .slice(-2),
-  ).toEqual(["11", "next"]);
+  ).toEqual(["10", "11"]);
+  expect(
+    boardLanes({ state: "known", board }, undefined, new Set(), { nowMs: NOW })
+      .lanes.find(({ id }) => id === "making")
+      ?.items.map(({ key }) => key),
+  ).toEqual(["next"]);
   expect(boardQueueWords(board.lanes.making[0]!, undefined)).toContain("Sol");
 });
 
@@ -633,7 +639,7 @@ function deliveryRead(answer: Partial<HqWork>, rows: ReadonlyArray<AppWorkRow> =
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | ...(tag === current ? {} : { fold: "closed" as const }), → ...(tag === current ? {} : { fold: "open" as const }),
 it("MN234: Live opens the current release and folds earlier work by the tags HQ supplied, keeping the head of a release whose membership is unknown", () => {
-  const records = [5, 4, 3, 2, 1].map((version) => {
+  const records = [5, 4, 3, 2, 1, 6].map((version) => {
     const row = mergedTask(`v${version}`, version, NOW_ISO, true);
     return {
       ...row,
@@ -693,15 +699,21 @@ it("MN234: Live opens the current release and folds earlier work by the tags HQ 
     ["v0.1.1", false, 1],
     ["v0.0.9", true, 0],
     ["v0.0.8", false, 0],
+    ["without-release", true, 1],
   ]);
   expect(live?.groups?.find(({ key }) => key === "v0.0.9")?.note).toContain("v0.0.9");
   expect(live?.groups?.find(({ key }) => key === "v0.0.8")?.note).toBeUndefined();
-  expect(live?.items.map(({ key }) => key)).toEqual(["v5"]);
-  expect(liveLane(new Set(["live/v0.1.1"]))?.items.map(({ key }) => key)).toEqual(["v5", "v1"]);
+  expect(live?.flatItems).toEqual([]);
+  expect(live?.items.map(({ key }) => key)).toEqual(["v5", "v6"]);
+  expect(liveLane(new Set(["live/v0.1.1"]))?.items.map(({ key }) => key)).toEqual([
+    "v5",
+    "v1",
+    "v6",
+  ]);
   expect(taskHeading("live", false)).toEqual({ words: "live", tone: "finished" });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const count = release ? visibleCarries?.length : selected.length; → const count = inLane.length;
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const count = release ? visibleCarries?.length : counted.length; → const count = inLane.length;
 it("MN343: Merged counts the release candidate, groups other merged work, and shows the reader’s share in Mine", () => {
   const records = [1, 2, 3].map((number) => mergedTask(`m${number}`, number, NOW_ISO));
   const board = { state: "known", board: boardOf(records, NOW, { appId: "shop" }) } as const;
@@ -738,8 +750,8 @@ it("MN343: Merged counts the release candidate, groups other merged work, and sh
   expect(merged("mine")).toMatchObject({ count: 1, items: [{ key: "m1" }], otherCarries: 1 });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const outsideMerged = merged && outside ? outsideMergedGroups(items, nowMs) : undefined; → const outsideMerged = merged && outside ? outsideMergedGroups(selected, nowMs) : undefined;
-it("MN402: A folded Board lane fills its visible slots after boxing asks and keeps the full lane count", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const waits = counted.filter((item) => boxed.has(item)).length; → const waits = items.filter((item) => boxed.has(item)).length;
+it("MN402: The In main fold keeps its count when an existing task ask is boxed and expands only the lane rows", () => {
   const board = boardOf(
     Array.from({ length: 7 }, (_, index) =>
       mergedTask(`m${String(index + 1)}`, index + 1, `2026-11-0${String(7 - index)}T12:00:00Z`),
@@ -748,7 +760,7 @@ it("MN402: A folded Board lane fills its visible slots after boxing asks and kee
     { appId: "shop" },
   );
   // The merged standing can reach the Board before navigation clears the task's ask.
-  const { box, lanes } = boardLanes({ state: "known", board }, undefined, new Set(), {
+  const { box, lanes } = boardLanes({ state: "known", board }, undefined, new Set(["merged"]), {
     nowMs: NOW,
     appWork: deliveryRead({ release: { ...RELEASE, reason: "outside-production" } }),
     asks: [
@@ -764,9 +776,9 @@ it("MN402: A folded Board lane fills its visible slots after boxing asks and kee
     more: merged?.more,
   }).toEqual({
     count: 7,
-    shown: ["m2", "m3", "m4", "m5", "m6"],
+    shown: ["m2", "m3", "m4", "m5", "m6", "m7"],
     waits: 1,
-    more: { id: "merged", open: false, label: "Earlier · 1" },
+    more: undefined,
   });
 });
 
@@ -785,7 +797,7 @@ it("MN235: A task with no Production history reads in main under Merged", () => 
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const outside = answer?.release.reason === "outside-production"; → const outside = false;
-it("MN237: With outside production the Board keeps the plain Merged lane and folds earlier merges without offering Live", () => {
+it("MN237: With outside Production the Board folds In main and has no Live lane", () => {
   const board = boardOf(
     [
       mergedTask("a", 1, "2026-11-26T12:00:00Z"),
@@ -804,12 +816,83 @@ it("MN237: With outside production the Board keeps the plain Merged lane and fol
   });
   const merged = lanes.find(({ id }) => id === "merged");
   expect(merged).toMatchObject({
-    label: PHASE_WORDS.stage,
+    label: "In main",
     count: 6,
-    items: [{ key: "a" }, { key: "b" }, { key: "older-0" }, { key: "older-1" }, { key: "older-2" }],
-    more: { open: false },
+    fold: { open: false },
+    items: [],
   });
   expect(lanes.some(({ id }) => id === "live")).toBe(false);
+  const expanded = boardLanes({ state: "known", board }, undefined, new Set(["merged"]), {
+    nowMs: NOW,
+    appWork,
+  }).lanes.find(({ id }) => id === "merged");
+  expect(expanded?.items.map(({ key }) => key)).toEqual([
+    "a",
+    "b",
+    "older-0",
+    "older-1",
+    "older-2",
+    "older-3",
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | lane: state, → lane: pull.standing?.draft?.kind === "accepting" ? "making" : state,
+it("MN427: An accepting Draft stays in HQ's lane in both the Board and composer and leaves Waits for you", () => {
+  const change = {
+    ...overviewStandingLiterals.author[1],
+    ...standingLiterals.acceptingThenMerges,
+  };
+  const key = changeWorkKey(change.repo, change.number);
+  const verdict = { key, state: "checked", stands: null } as const;
+  const row: AppWorkRow = {
+    ...verdict,
+    title: change.title,
+    change: { repo: change.repo, number: change.number },
+    task: null,
+    ask: { kind: "accept", since: NOW_ISO },
+    busy: ["preview"],
+    failed: [],
+    mine: true,
+    mate: change.mateProjectId,
+    holder: { kind: "mate", id: change.mateProjectId },
+    changeEvidence: change,
+  };
+  const appWork = deliveryRead(
+    {
+      phases: { making: [], checked: [key], merged: [], live: [] },
+    },
+    [row],
+  );
+  const sections = boardChangeRows({
+    changes: [flowChange({ ...change, work: verdict }, "https://hq.example")],
+    workRows: appWork.rows,
+    reader: { userId: "dana", person: () => undefined, clock: (at) => at },
+  });
+  const result = boardLanes({ state: "known", board: boardOf([], NOW, {}) }, sections, new Set(), {
+    appWork,
+    asks: [
+      {
+        kind: "change",
+        appId: "shop",
+        appName: "Shop",
+        key,
+        title: change.title,
+        change: row.change!,
+        mateProjectId: change.mateProjectId,
+      },
+    ],
+  });
+  const lane = result.lanes.find(({ items }) => items.some(({ workKey }) => workKey === key));
+  const composer = workView(appWork, change.mateProjectId);
+  expect(lane?.id).toBe("checked");
+  expect(result.models.get(lane!.items[0]!.key)?.step.cell).toBe("C2");
+  expect(result.box.entries).toHaveLength(0);
+  expect(composer).toMatchObject({
+    making: 0,
+    checked: 1,
+    waiting: new Set(),
+    rows: [{ key, state: lane?.id }],
+  });
 });
 
 // witness: apps/web/src/zerops/taskSession.logic.ts | taskDeliveryStatus(recorded, record?.work) → recorded
@@ -1189,7 +1272,7 @@ it("MN386: The Board keeps a held task's holder, ask and age together in its Wor
 });
 
 // witness: apps/web/src/zerops/taskStatus.ts |     input.status === "taken" && input.change === null && !input.briefQueued && !input.workingOnIt →     input.status === "taken" && input.change === null && !input.briefQueued
-it("MN387: A taken task its Mate answered without code — no change linked, its brief not waiting, its Mate not at work on it — waits on its taker as one answer: its chapter says Answered, its line says Answered short of Done on the shorter line, and the Board's task keeps its Mark done action; while its Mate works on it, it is none of those; breaks: the chapter asks for Mark done while the Board and Work say the task is still being made", () => {
+it("MN387: A taken task its Mate answered without code — no change linked, its brief not waiting, its Mate not at work on it — waits on its taker as one answer: its chapter says Answered and its line says Answered short of Done on the shorter line; while its Mate works on it, it is none of those; breaks: the chapter asks for Mark done while the Board and Work say the task is still being made", () => {
   const mine = task({
     id: "a",
     state: "taken",
@@ -1265,7 +1348,7 @@ it("MN388: A task a person took reads as worked on, on the Board, only while its
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |             offer.done && row.answered →             offer.done
-it("MN389: A taken task promotes Mark done in its Board lane and panel once its Mate answers. While its Mate or crew is at work on it, the lane row offers no press and Mark done stays among the taker's other panel choices; breaks: a task its Mate is still working on offers Mark done as the reader's next move", () => {
+it("MN389: A taken task promotes Mark done in its detail once its Mate answers. While its Mate or crew is at work on it, Mark done stays among the taker's other choices; breaks: a task its Mate is still working on offers Mark done as the reader's next move", () => {
   const mine = task({
     id: "m",
     state: "taken",

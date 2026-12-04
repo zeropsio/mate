@@ -1,24 +1,13 @@
-import { workStep } from "@t3tools/client-runtime/zerops/work/workStep";
-import {
-  changeLineTone,
-  changeNextWords,
-  changePressWords,
-  changeStatus,
-  flowStandingLine,
-  type WorkState,
-  type ChangePlacement,
-  type ChangeStandingLine,
-  type ChangeStatus,
-  type FlowPullRequest,
-  type StandingReader,
+import type {
+  ChangePlacement,
+  FlowPullRequest,
+  StandingReader,
+  WorkState,
 } from "@t3tools/client-runtime/zerops";
-import { readerMove, standingRow } from "@t3tools/client-runtime/zerops/standingTable";
-
 import { changeWorkKey, type AppWorkRow } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { HqWorkVerdict } from "@t3tools/shared/hqWork";
 import { taskDeliveryStatus } from "~/zerops/taskStatus";
-import { askAct, type AskAction } from "~/zerops/waiting.logic";
 
 /**
  * Who holds a change now, as its row's lead draws them: the Mate whose Draft it is, the person
@@ -32,33 +21,14 @@ export type ChangeHolder =
 
 export interface BoardChangeRow {
   readonly pull: FlowPullRequest;
-  readonly work?: HqWorkVerdict | undefined;
-  /** Who holds it now (`changeHolder`). */
+  readonly work: HqWorkVerdict;
+  readonly appWork?: AppWorkRow | undefined;
   readonly holder: ChangeHolder;
-  /** Whether its Mate belongs to the reader, also named for a change from an older release. */
   readonly mateIsMine?: boolean | undefined;
-  /** Merged with no further release pending. */
   readonly endsMerged: boolean;
-  readonly who: string;
-  /** Its number as every lane says it: "#8". */
-  readonly numberLabel: string;
-  readonly status: ChangeStatus;
   readonly failure?: string | undefined;
   readonly lane: WorkState;
   readonly taskId: string | null;
-  /** The next move HQ names, where the status has not already said it. */
-  readonly next: string | undefined;
-  /** What the reader does next on it (`readerMove`), after where it stands: "Merge it". */
-  readonly move?: string;
-  readonly asks: boolean;
-  /** The reader's one press, in the box only: outside it the move is someone else's. */
-  readonly button: ChangeStandingLine["button"];
-  readonly act?: AskAction;
-  /**
-   * Where it stands needs attention, as the words it says do (`changeLineTone`): a conflict, a
-   * failed build or checks, a dropped base; never a quiet state the reader is asked about.
-   */
-  readonly stuck: boolean;
 }
 
 export type BoardChangeMateOf = (projectId: string) =>
@@ -112,77 +82,18 @@ export function boardChangeRows(input: {
     const verdict = work ?? pull.work;
     if (verdict === undefined || verdict.state === "unknown") continue;
     const { state } = verdict;
-    const failure = work?.failed[0];
     const mate = input.mateOf?.(pull.mateProjectId);
-    const reader = { ...input.reader, mateName: mate?.name ?? "Its Mate" };
-    const placement = { previews: mate?.previews };
     const terminal = state === "merged" || state === "live" || state === "ended";
-    const line = terminal ? undefined : flowStandingLine(pull, reader, placement);
-    const step = workStep(
-      { ...work, changeEvidence: { ...pull, repo: pull.repository } },
-      {},
-      reader,
-    );
-    const name = step.word;
-    const status: ChangeStatus =
-      state === "live" || state === "merged"
-        ? {
-            kind: state === "live" ? "live" : "arrived",
-            word: name,
-            sentence: `${pull.title} · ${name}`,
-          }
-        : {
-            ...(line?.status ??
-              changeStatus({ ...pull, repo: pull.repository }, reader, placement)),
-            word: name,
-          };
-    const asks = step.waits;
-    const review = asks && failure === undefined;
-    const author = pull.authorUserId ?? undefined;
-    const who =
-      mate?.automated === true
-        ? mate.name
-        : mate?.mine === true || (author !== undefined && author === reader.userId)
-          ? "You"
-          : ((author === undefined ? undefined : reader.person(author)) ?? reader.mateName);
-    const move = terminal ? undefined : readerMove(pull, reader.userId);
-    const press = review ? standingRow(pull)?.presses[0] : undefined;
     rows.push({
       pull,
-      work: { ...verdict, state },
+      work: verdict,
+      appWork: work,
       lane: state,
       taskId: work?.task ?? pull.task?.id ?? null,
-      holder: terminal ? { kind: "nobody" } : changeHolder(pull, reader, asks),
+      holder: terminal ? { kind: "nobody" } : changeHolder(pull, input.reader, pull.asks === true),
       mateIsMine: mate?.mine,
       endsMerged: state === "merged" && taskDeliveryStatus("merged", verdict) !== "unreleased",
-      who,
-      numberLabel: `#${pull.number}`,
-      status,
-      failure,
-      asks,
-      next:
-        terminal || asks || line?.phraseKey === "mergeable"
-          ? undefined
-          : changeNextWords(
-              { repo: pull.repository, asks: pull.asks, next: pull.next },
-              reader,
-              who,
-            ),
-      button: review ? line?.button : undefined,
-      ...(review
-        ? {
-            act: askAct({
-              kind: "change",
-              change: {
-                press: press === undefined ? line?.button : changePressWords(press).label,
-              },
-            }),
-          }
-        : {}),
-      stuck: line !== undefined && changeLineTone(line) === "attention",
-      ...(move === undefined
-        ? {}
-        : { move: changePressWords(move, { mateName: reader.mateName }).label }),
+      failure: work?.failed[0],
     });
   }
   rows.sort(

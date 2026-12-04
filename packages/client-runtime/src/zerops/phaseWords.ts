@@ -2,6 +2,7 @@ import { HqWorkState, type HqWork } from "@t3tools/shared/hqWork";
 import * as Schema from "effect/Schema";
 
 export const CHECKING_WORD = "Checking";
+export const WORK_ENDED_WORD = "Done";
 
 export const PHASE_WORDS = {
   draft: "Working on",
@@ -27,7 +28,9 @@ export const WORK_GROUP_WORDS = {
   yours: "Yours",
   unassigned: "Unassigned",
   merged: (tag: string | null) => (tag === null ? "Merged so far" : `Merged since ${tag}`),
+  inMain: "In main",
   live: (tag: string) => `In ${tag}`,
+  liveUntracked: "Release not recorded",
   unknownLive: (tag: string) => `What ${tag} carried is not known`,
   carries: "What goes live",
 } as const;
@@ -38,6 +41,7 @@ export const WORK_EMPTY_WORDS = {
   stage: (tag: string | null) =>
     tag === null ? "Nothing merged yet" : `Nothing merged since ${tag}`,
   stageUnavailable: "Release membership is unavailable",
+  inMain: "Nothing in main yet",
   production: "Nothing live yet",
 } as const;
 
@@ -375,7 +379,7 @@ export const WORK_CELLS = {
     ),
   M14: ({ tag, reason, first, oldTag }) =>
     failed(
-      `${tag} didn’t go live`,
+      tag === undefined ? "release didn’t go live" : `${tag} didn’t go live`,
       first
         ? `${because("It stopped while starting", reason)} Production exists, but ${tag} isn’t running there.`
         : `${because("The release stopped", reason)} ${oldTag === undefined ? "This work stays in main." : `Production still runs ${oldTag}.`}`,
@@ -411,4 +415,10 @@ export const WORK_CELLS = {
 export type WorkCellId = keyof typeof WORK_CELLS;
 export function workCellText(id: WorkCellId, evidence: CellEvidence): CellText {
   return WORK_CELLS[id](evidence);
+}
+
+/** Group heads use the cell's word before adding any person or run context. */
+export function workCellHeading(id: WorkCellId): string {
+  const { word } = workCellText(id, { mate: "" });
+  return word.trim().replace(/^./u, (first) => first.toUpperCase());
 }

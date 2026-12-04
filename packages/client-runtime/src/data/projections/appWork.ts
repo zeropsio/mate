@@ -83,7 +83,7 @@ function unreadRow(key: string, live?: HqWork["live"]): AppWorkRow {
   return {
     key,
     ...ref,
-    title: ref.change === null ? "Work details unavailable" : `Change #${ref.change.number}`,
+    title: "Work details unavailable",
     state: live == null ? "unknown" : "live",
     ask: null,
     mine: false,

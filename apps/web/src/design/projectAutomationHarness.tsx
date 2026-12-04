@@ -18,7 +18,8 @@ import { workOperationText } from "@t3tools/client-runtime/zerops/work/workStep"
  */
 import type { AppIntakeRead, TaskSourceSettingValue } from "@t3tools/client-runtime/data";
 import { changeWorkKey } from "@t3tools/client-runtime/data";
-import { STRANDED_TAKE_WORDS, type ChangeStatus } from "@t3tools/client-runtime/zerops";
+import { STRANDED_TAKE_WORDS } from "@t3tools/client-runtime/zerops";
+import type { HqChangeNext, HqChangeStanding } from "@t3tools/shared/hqChanges";
 import type { MateTaskSource } from "@t3tools/contracts";
 import {
   createMemoryHistory,
@@ -62,7 +63,6 @@ import {
   type BoardContext,
   type BoardPersonFilter,
 } from "~/components/zerops/projectAutomation/taskBoard.logic";
-import { askAct } from "~/zerops/waiting.logic";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
 import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
 import {
@@ -1417,91 +1417,37 @@ function LiveBoardPage() {
   );
 }
 
-/** One of the shop's open changes that asks Mara, as the Board's box reads it. */
-const waitingChange = (
-  number: number,
-  title: string,
-  mateProjectId: string,
-  who: string,
-  place: NonNullable<ChangeStatus["place"]>,
-  phase: Exclude<BoardChangeRow["lane"], "unknown">,
-  short: string,
-  move: string | undefined,
-  stuck = false,
-): BoardChangeRow => ({
-  pull: {
-    repository: "shop",
-    number,
-    title,
-    kind: "code",
-    mateProjectId,
-    url: undefined,
-    merged: false,
-    mergedAt: undefined,
-    headSha: undefined,
-    baseBranch: "main",
-    line: `shop #${String(number)}`,
-    updatedAt: ago(40),
-  },
-  holder: { kind: "person", userId: ME, name: "you" },
-  endsMerged: false,
-  who,
-  numberLabel: `#${String(number)}`,
-  lane: phase,
-  taskId: null,
-  status: {
-    place,
-    kind: stuck ? "stuck" : "asks",
-    word: short,
-    sentence: `${title} · ${short}`,
-  },
-  next: undefined,
-  asks: true,
-  button: "Review",
-  act: askAct({
-    kind: "change",
-    change: {
-      press: place === "preview" && !stuck ? "Merge" : place === "draft" ? "Accept" : "Review",
-    },
-  }),
-  stuck,
-  ...(move === undefined ? {} : { move }),
-});
 /** Three of the shop's changes that ask Mara: a merge, a conflict, and a Draft. */
 const WAITING_CHANGES: BoardChangesView = {
   sections: {
     rows: [
-      waitingChange(
-        47,
-        WISHLIST.title,
-        "p-quill",
-        "You",
-        "preview",
-        "checked",
-        "ready to merge",
-        "Merge it",
-      ),
-      waitingChange(
-        56,
-        "Fix the search on phones",
-        SOL.projectId,
-        "Sol",
-        "preview",
-        "checked",
-        "conflicts with main",
-        undefined,
-        true,
-      ),
-      waitingChange(
-        59,
-        "Show care tips on each plant",
-        "p-lark",
-        "You",
-        "draft",
-        "making",
-        "ready",
-        "Accept it",
-      ),
+      grammarChange({
+        number: 47,
+        title: WISHLIST.title,
+        mate: "p-quill",
+        phase: "checked",
+        holder: { kind: "person", userId: ME, name: "you" },
+        move: "merge",
+        minutes: 40,
+      }),
+      grammarChange({
+        number: 56,
+        title: "Fix the search on phones",
+        mate: SOL.projectId,
+        phase: "checked",
+        holder: { kind: "person", userId: ME, name: "you" },
+        move: "ask-mate",
+        minutes: 40,
+      }),
+      grammarChange({
+        number: 59,
+        title: "Show care tips on each plant",
+        mate: "p-lark",
+        phase: "making",
+        holder: { kind: "person", userId: ME, name: "you" },
+        move: "accept",
+        minutes: 40,
+      }),
     ],
   },
   mateOf: (projectId) => {
@@ -1523,58 +1469,49 @@ const ONE_WAITING_CHANGE: BoardChangesView = {
  * carries; a task Lark answered without code, waiting on Mara's Mark done; no-code tasks in Done;
  * queued and held tasks in Not started.
  */
-const grammarChange = (input: {
+function grammarChange(input: {
   readonly number: number;
   readonly title: string;
   readonly mate: string;
-  readonly who: string;
-  readonly phase: Exclude<BoardChangeRow["lane"], "unknown">;
-  readonly kind?: ChangeStatus["kind"];
-  readonly short: string;
+  readonly phase: BoardChangeRow["lane"];
   readonly holder: BoardChangeRow["holder"];
-  readonly press?: string;
-  readonly stuck?: boolean;
-  readonly next?: string;
+  readonly move?: HqChangeNext["move"];
   readonly minutes: number;
-  readonly endsMerged?: boolean;
-}): BoardChangeRow => {
-  const merged = input.phase === "merged" || input.phase === "live";
+}): BoardChangeRow {
+  const { number, title, mate, phase, holder, move, minutes } = input;
+  const merged = phase === "merged" || phase === "live";
+  const standing: HqChangeStanding = {
+    draft: phase !== "making" ? null : move === "accept" ? { kind: "ready" } : { kind: "working" },
+    change: move === "ask-mate" ? { kind: "conflict" } : null,
+  };
   return {
     pull: {
       repository: "shop",
-      number: input.number,
-      title: input.title,
+      number,
+      title,
       kind: "code",
-      mateProjectId: input.mate,
+      mateProjectId: mate,
       url: undefined,
       merged,
-      mergedAt: merged ? ago(input.minutes) : undefined,
+      mergedAt: merged ? ago(minutes) : undefined,
       headSha: undefined,
       baseBranch: "main",
-      line: `shop #${String(input.number)}`,
-      updatedAt: ago(input.minutes),
+      line: `shop #${number}`,
+      updatedAt: ago(minutes),
+      asks: move !== undefined && holder.kind === "person" && holder.userId === ME,
+      standing,
+      next:
+        move === undefined
+          ? undefined
+          : { move, who: holder.kind === "person" ? [holder.userId] : "mate" },
     },
-    holder: input.holder,
-    endsMerged: input.endsMerged ?? false,
-    who: input.who,
-    numberLabel: `#${String(input.number)}`,
-    lane: input.phase,
+    holder,
+    endsMerged: false,
+    work: { key: changeWorkKey("shop", number), state: phase, stands: null },
+    lane: phase,
     taskId: null,
-    status: {
-      place: input.phase === "checked" ? "preview" : merged ? "stage" : "draft",
-      kind: input.kind ?? (input.press === undefined ? "open" : "asks"),
-      word: input.short,
-      sentence: `${input.title} · ${input.short}`,
-    },
-    next: input.next,
-    asks: input.press !== undefined,
-    button: input.press === undefined ? undefined : "Review",
-    ...(input.press === undefined
-      ? {}
-      : { act: askAct({ kind: "change", change: { press: input.press } }) }),
-    stuck: input.stuck === true,
   };
-};
+}
 const mine = { kind: "person", userId: ME, name: "you" } as const;
 const takenByMe = (mateProjectId: string, minutes: number) => ({
   taker: { kind: "person" as const, userId: ME, mateProjectId },
@@ -1662,21 +1599,16 @@ const GRAMMAR_CHANGES: BoardChangesView = {
         number: 21,
         title: "Care tips on plant pages",
         mate: "p-lark",
-        who: "You",
         phase: "making",
-        short: "ready",
         holder: mine,
-        press: "Accept",
+        move: "accept",
         minutes: 20,
       }),
       grammarChange({
         number: 23,
         title: "Tidy the footer links",
         mate: "p-quill",
-        who: "You",
         phase: "making",
-        kind: "building",
-        short: "building",
         holder: { kind: "mate" },
         minutes: 5,
       }),
@@ -1684,45 +1616,34 @@ const GRAMMAR_CHANGES: BoardChangesView = {
         number: 9,
         title: "Wishlist",
         mate: "p-quill",
-        who: "You",
         phase: "checked",
-        kind: "stuck",
-        short: "conflicts with main",
         holder: mine,
-        press: "Ask Quill to merge main",
-        stuck: true,
+        move: "ask-mate",
         minutes: 50,
       }),
       grammarChange({
         number: 19,
         title: "Round prices the same way everywhere",
         mate: "p-moss",
-        who: "Rhea",
         phase: "checked",
-        short: "ready to merge",
         holder: { kind: "person", userId: RHEA, name: "Rhea" },
-        next: "Rhea merges it",
+        move: "merge",
         minutes: 90,
       }),
       grammarChange({
         number: 12,
         title: "Compress the plant photos",
         mate: "p-lark",
-        who: "You",
         phase: "checked",
-        short: "ready to merge",
         holder: mine,
-        press: "Merge",
+        move: "merge",
         minutes: 2 * HOUR,
       }),
       grammarChange({
         number: 38,
         title: "Light filter",
         mate: PIM.projectId,
-        who: "Pim",
         phase: "merged",
-        kind: "arrived",
-        short: "waits for a release",
         holder: { kind: "nobody" },
         minutes: 4 * HOUR,
       }),
@@ -1730,10 +1651,7 @@ const GRAMMAR_CHANGES: BoardChangesView = {
         number: 36,
         title: "Watering guide images",
         mate: WREN.projectId,
-        who: "Wren",
         phase: "live",
-        kind: "live",
-        short: "live",
         holder: { kind: "nobody" },
         minutes: DAY,
       }),
@@ -1741,10 +1659,7 @@ const GRAMMAR_CHANGES: BoardChangesView = {
         number: 35,
         title: "Add a sitemap",
         mate: "p-lark",
-        who: "You",
         phase: "live",
-        kind: "live",
-        short: "live",
         holder: { kind: "nobody" },
         minutes: 30 * HOUR,
       }),
@@ -2303,8 +2218,8 @@ function BoardPageAt({
 }) {
   const [selected, setSelected] = useState(open);
   const [person, setPerson] = useState<BoardPersonFilter>("everyone");
-  const changeAsks = (changes?.sections.rows ?? []).flatMap(({ pull, asks }) =>
-    asks
+  const changeAsks = (changes?.sections.rows ?? []).flatMap(({ pull }) =>
+    pull.asks
       ? [
           {
             kind: "change" as const,

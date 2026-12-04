@@ -3,8 +3,9 @@
  *
  * @module data/projections/boardWaits
  */
-import { changeWorkKey, workReference } from "@t3tools/shared/hqWork";
+import { changeWorkKey, workReference, type HqWorkAsk } from "@t3tools/shared/hqWork";
 
+import { appWorkRecordId } from "../families/hqAppWork.ts";
 import { hqAppsScope, type HqAppValue } from "../families/hqNavigation.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
@@ -43,6 +44,7 @@ export type BoardAsk = BoardAskBase &
         readonly kind: "change";
         readonly change: { readonly repo: string; readonly number: number };
         readonly mateProjectId: string | undefined;
+        readonly ask?: HqWorkAsk;
       }
     | {
         readonly kind: "task";
@@ -116,7 +118,8 @@ export const boardWaits: Projection<string, BoardWaitsRead> = {
           task.title,
         ]),
       );
-      const keys = new Set(Object.keys(app.asks ?? legacyNavigationWork(app).asks));
+      const asks = app.asks ?? legacyNavigationWork(app).asks;
+      const keys = new Set(Object.keys(asks));
       if (app.asks === undefined)
         for (const { taskId } of app.heldBroken ?? []) keys.add(`t:${taskId}`);
       for (const key of [...keys].sort(
@@ -124,14 +127,19 @@ export const boardWaits: Projection<string, BoardWaitsRead> = {
       )) {
         const { change, task } = workReference(key);
         const base = { key, appId: id, appName };
+        const fact = read.fact("hqAppWork", appWorkRecordId(id, `work:${key}`));
+        const title =
+          fact.kind === "known" && fact.value.kind === "row" ? fact.value.value?.title : undefined;
         if (change !== null) {
           const record = changes.get(key);
+          const ask = asks[key];
           items.push({
             ...base,
             kind: "change",
             change,
-            title: record?.title ?? `Change #${change.number}`,
+            title: title ?? record?.title ?? "Work details unavailable",
             mateProjectId: record?.mateProjectId,
+            ...(ask === undefined ? {} : { ask }),
           });
         } else if (task !== null) {
           const answer = answers.get(task);
@@ -139,7 +147,7 @@ export const boardWaits: Projection<string, BoardWaitsRead> = {
             ...base,
             kind: "task",
             taskId: task,
-            title: tasks.get(task) ?? "Task",
+            title: title ?? tasks.get(task) ?? "Task",
             ...(answer === undefined ? {} : { answer }),
           });
         }

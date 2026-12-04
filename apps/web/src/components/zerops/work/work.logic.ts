@@ -14,9 +14,11 @@ import {
 import { type WorkActivity } from "./ActivityLine";
 import {
   workStep,
+  type WorkStep,
   type WorkStepApp,
   type WorkStepRow,
 } from "@t3tools/client-runtime/zerops/work/workStep";
+import { workCellHeading } from "@t3tools/client-runtime/zerops/phaseWords";
 import { shortAge, workMoment } from "./workTime";
 
 export type WorkRow = AppWorkRow;
@@ -41,10 +43,15 @@ export function workRowLine(
     detail,
     nowMs,
     app = {},
+    step = workStep({ ...row, acceptedMoment: workMoment(row.acceptedAt, "", nowMs) }, app, {
+      mateName: row.holderName ?? "Its Mate",
+      person: () => undefined,
+    }),
   }: {
     readonly detail?: boolean;
     readonly nowMs?: number | undefined;
     readonly app?: WorkStepApp;
+    readonly step?: WorkStep;
   } = {},
 ): WorkRowLineModel {
   const { holder, holderName, holderOwner, holderIsMine } = row;
@@ -60,10 +67,6 @@ export function workRowLine(
       : detail && row.ask?.since === at
         ? workMoment(at ?? undefined, "", nowMs)
         : shortAge(at, nowMs);
-  const step = workStep({ ...row, acceptedMoment: workMoment(row.acceptedAt, "", nowMs) }, app, {
-    mateName: holderName ?? "Its Mate",
-    person: () => undefined,
-  });
   return step.tone === "quiet"
     ? { owner, words: step.word || undefined, time }
     : {
@@ -202,7 +205,7 @@ export function workReleaseRows(work: AppWorkRead): ReadonlyArray<WorkRow> | und
 }
 
 const FLAT_WORK_LIMIT = 12;
-const WORK_GROUP_ORDER = ["waits", "checking", "merging", "making", "others"] as const;
+const WORK_GROUP_ORDER = ["waits", "checking", "merging", "making", "C8", "C13", "others"] as const;
 type ActiveGroup = (typeof WORK_GROUP_ORDER)[number];
 
 export interface WorkGroup<Row = WorkRow> {
@@ -214,28 +217,25 @@ export interface WorkGroup<Row = WorkRow> {
   readonly note?: string;
 }
 
-type WorkGrouping = Pick<
-  WorkRow,
-  | "ask"
-  | "state"
-  | "failed"
-  | "busy"
-  | "holder"
-  | "mine"
-  | "holderOwnerId"
-  | "holderOwner"
-  | "acceptedAt"
-> & {
+type WorkGrouping = Pick<WorkRow, "ask" | "state" | "holder" | "mine"> & {
+  readonly step?: WorkStep;
+  readonly holderOwnerId?: string | undefined;
+  readonly holderOwner?: string | undefined;
+  readonly acceptedAt?: string | undefined;
   readonly holderName?: string | undefined;
   readonly updatedAt?: string | undefined;
   readonly waitsForOthers?: boolean;
 };
 
 export function workGroupKey(row: WorkGrouping): ActiveGroup {
-  if (workStep(row, {}, { mateName: row.holderName ?? "Its Mate", person: () => undefined }).waits)
-    return "waits";
-  if (row.failed.length > 0) return "others";
-  if (row.busy.includes("preview")) return "checking";
+  const step =
+    row.step ??
+    workStep(row, {}, { mateName: row.holderName ?? "Its Mate", person: () => undefined });
+  if (step.cell === "C8" || step.cell === "C13") return step.cell;
+  if (step.waits) return "waits";
+  if (step.tone === "failed") return "others";
+  if (step.cell === "C1" || step.cell === "C2") return "checking";
+  if (step.cell === "C11") return "merging";
   if (row.waitsForOthers === true) return "others";
   if (row.state === "making" && row.holder !== null) return "making";
   return "others";
@@ -265,7 +265,7 @@ export function workGroups<Row extends WorkGrouping>(
     return [
       {
         key,
-        label: WORK_GROUP_WORDS[key],
+        label: key === "C8" || key === "C13" ? workCellHeading(key) : WORK_GROUP_WORDS[key],
         rows,
         ...(grouped && key !== "waits" ? { holders: workHolders(rows) } : {}),
       },

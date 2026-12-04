@@ -1,4 +1,14 @@
-import { workOperationText, workStep } from "@t3tools/client-runtime/zerops/work/workStep";
+import {
+  workOperationText,
+  workStep,
+  type WorkStep,
+  type WorkStepApp,
+} from "@t3tools/client-runtime/zerops/work/workStep";
+import {
+  workCellHeading,
+  workCellText,
+  type WorkCellId,
+} from "@t3tools/client-runtime/zerops/phaseWords";
 /**
  * The application's Board shows the work in its HQ state. The box above it lists questions and
  * the changes that ask the reader.
@@ -33,6 +43,7 @@ import type { BoardSource, ConversationSource, MateTaskSource } from "@t3tools/c
 import { askAct, type AskAction } from "~/zerops/waiting.logic";
 import { pullRequestName } from "~/zerops/automatedMate.logic";
 import {
+  displayChangeTitle,
   knownWorkState,
   WORK_EMPTY_WORDS,
   WORK_GROUP_WORDS,
@@ -48,8 +59,8 @@ import {
   taskDeliveryStatus,
   TASK_STATUS_WORDS,
   taskStatusTone,
-  taskInHand,
   taskStatusWords,
+  taskInHand,
   workedWords,
   type TaskStatus,
   type TaskTone,
@@ -68,10 +79,9 @@ import type { BoardChangeOverview, BoardChangeRow } from "./boardChanges.logic";
 import type { BoardView } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
 
-/** Rows Done shows before its fold and the minimum Merged shows with outside production. */
+/** The first page in the Board’s recent work. */
 export const RECENT_SHOWN = 5;
 const QUEUE_SHOWN = 5;
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** The Board's order and the heading for each work state. */
 export type Lane = WorkState;
@@ -736,7 +746,6 @@ export function boardOf(
 
 /** A change on the Board: HQ's standing of it, and the task it became where the Board holds it. */
 export interface BoardChangeItem {
-  readonly delivery?: WorkDeliveryLine | undefined;
   readonly kind: "change";
   readonly key: string;
   readonly workKey: string;
@@ -751,20 +760,15 @@ export type BoardItem =
       readonly kind: "task";
       readonly key: string;
       readonly workKey: string;
-      readonly delivery?: WorkDeliveryLine | undefined;
       readonly row: BoardRow;
       readonly change?: BoardChangeRow;
     }
   | BoardChangeItem;
 
-const taskItem = (
-  row: BoardRow,
-  delivery: WorkDeliveryLine | undefined,
-): Extract<BoardItem, { kind: "task" }> => ({
+const taskItem = (row: BoardRow): Extract<BoardItem, { kind: "task" }> => ({
   kind: "task",
   key: row.id,
   workKey: row.work?.key ?? `t:${row.id}`,
-  delivery,
   row,
 });
 
@@ -785,22 +789,6 @@ function endedStatus(
   return status === "done" || status === "failed" || status === "stopped" ? status : "closed";
 }
 
-type WorkDeliveryLine =
-  | { readonly kind: "outside-candidate" | "history-unknown" | "live"; readonly words: string }
-  | { readonly kind: "not-production"; readonly words?: never };
-
-function workDeliveryLine(work: HqWorkVerdict | undefined): WorkDeliveryLine | undefined {
-  if (work === undefined) return undefined;
-  const step = workStep(work, {}, { mateName: "Its Mate", person: () => undefined });
-  if (step.cell === "L1" && work.stands?.liveIn === null) return { kind: "live", words: step.word };
-  if (step.cell === "M16") return { kind: "history-unknown", words: step.explain ?? step.word };
-  if (step.cell === "M7")
-    return work.stands?.reason === "not-production"
-      ? { kind: "not-production" }
-      : { kind: "outside-candidate", words: step.explain ?? step.word };
-  return undefined;
-}
-
 /** Use Work keys for rows and task IDs to join each change to its brief. */
 function laneRows(
   read: BoardView["read"],
@@ -817,7 +805,7 @@ function laneRows(
   const open: BoardItem[] = [];
   const terminal: BoardItem[] = [];
   for (const task of tasks) {
-    const item = taskItem(task, workDeliveryLine(task.work));
+    const item = taskItem(task);
     if (changeKeys.has(item.workKey)) continue;
     (isEndedLane(task.lane) ? terminal : taskOnly).push(item);
   }
@@ -826,15 +814,13 @@ function laneRows(
     const task = change.taskId === null ? null : (byId.get(change.taskId) ?? null);
     const key = lineChangeKey(pull);
     const workKey = changeWorkKey(pull.repository, pull.number);
-    const delivery = workDeliveryLine(change.work);
-    // Keep task actions on its terminal row, in the lane where the change stands.
+    // Keep the task linked from its terminal row in the lane where the change stands.
     const item: BoardItem =
       task !== null && isEndedLane(state)
         ? {
             kind: "task",
             key,
             workKey,
-            delivery,
             row: {
               ...task,
               lane: state,
@@ -847,7 +833,6 @@ function laneRows(
             kind: "change",
             key,
             workKey,
-            delivery,
             change,
             task,
             age: shortAge(pull.mergedAt ?? pull.updatedAt ?? null, nowMs),
@@ -862,7 +847,7 @@ export const boardTaskOf = (item: BoardItem) => (item.kind === "task" ? item.row
 
 function boardLaneOf(item: BoardItem): Lane {
   if (item.kind === "change") return item.change.lane;
-  return item.row.briefQueued ? "notStarted" : item.row.lane;
+  return item.row.lane;
 }
 
 /** Use HQ's queue position, the Mate already holding a brief, or the needs it still holds. */
@@ -892,39 +877,29 @@ export function boardItemIsMine(item: BoardItem, work: AppWorkRow | undefined): 
   );
 }
 
-function boardGroupRow(item: BoardItem, work: AppWorkRow | undefined) {
+function boardGroupRow(item: BoardItem, model: BoardWorkRow) {
   const task = boardTaskOf(item);
-  const pull = item.change?.pull;
-  const holder = task?.holder;
-  const checking = pull?.standing?.draft?.kind === "accepting";
-  const waiting = task?.status === "waiting" || item.change?.holder.kind === "person";
-  const namedHolder =
-    holder?.kind === "person"
-      ? { kind: "person", id: holder.userId }
-      : holder?.kind === "pool"
-        ? { kind: "mate", id: holder.projectId }
-        : pull === undefined || item.change?.holder.kind === "nobody"
-          ? null
-          : { kind: "mate", id: pull.mateProjectId };
+  const { work, step, holder, holderName, updatedAt } = model;
   return {
-    busy: work?.busy ?? (checking ? ["preview"] : []),
-    failed: work?.failed ?? [],
     item,
-    ask: null,
+    step,
+    holder,
+    holderName,
+    updatedAt,
+    ask: work?.ask ?? null,
     state: boardLaneOf(item),
-    holder: work === undefined ? namedHolder : work.holder,
-    waitsForOthers: waiting,
+    waitsForOthers: task?.status === "waiting" || item.change?.holder.kind === "person",
     mine: boardItemIsMine(item, work),
-    holderName:
-      work?.holderName ?? (holder?.kind === "pool" ? holder.name : holder?.called) ?? undefined,
-    updatedAt:
-      work?.updatedAt ??
-      pull?.updatedAt ??
-      (task?.latestAt ? new Date(task.latestAt).toISOString() : undefined),
+    holderOwner: work?.holderOwner,
+    holderOwnerId: work?.holderOwnerId,
+    acceptedAt: work?.acceptedAt,
   };
 }
 
-function namedBoardHolder(item: BoardItem | undefined, ask: BoardAsk | undefined) {
+function namedBoardHolder(
+  item: BoardItem | undefined,
+  ask: BoardAsk | undefined,
+): (NonNullable<AppWorkRow["holder"]> & { readonly name?: string | undefined }) | null {
   const task = item === undefined ? null : boardTaskOf(item);
   const taskHolder = task?.holder;
   const change = item?.change;
@@ -945,87 +920,89 @@ function namedBoardHolder(item: BoardItem | undefined, ask: BoardAsk | undefined
 export function boardWorkRow(
   item: BoardItem | undefined,
   work: AppWorkRow | undefined,
-  {
-    ask,
-    mateName,
-    nowMs,
-  }: {
-    readonly ask?: BoardAsk | undefined;
-    readonly mateName: (id: string) => string | undefined;
-    readonly nowMs?: number;
-  },
+  { ask, mateName = () => undefined, nowMs, app = {} }: BoardWorkRowOptions = {},
 ) {
   const task = item === undefined ? null : boardTaskOf(item);
   const pull = item?.change?.pull;
+  work ??= item?.change?.appWork;
+  if (work?.state === "unknown") work = undefined;
   const named = namedBoardHolder(item, ask);
   const holder = work === undefined ? named : work.holder;
   const holderName =
     work?.holderName ??
     (holder?.id === named?.id ? named?.name : undefined) ??
     (holder?.kind === "mate" ? mateName(holder.id) : undefined);
-  const state = work?.state ?? (item === undefined ? undefined : boardLaneOf(item));
-  const when = task?.latestAt ? new Date(task.latestAt).toISOString() : pull?.updatedAt;
+  const when =
+    pull?.updatedAt ?? (task?.latestAt ? new Date(task.latestAt).toISOString() : undefined);
   const crew = task?.crew;
-  const taskOnly = work?.change == null && pull === undefined;
-  const line = workRowLine(
-    {
-      ...work,
-      holder,
-      holderName,
-      state,
-      changeEvidence:
-        pull === undefined ? work?.changeEvidence : { ...pull, repo: pull.repository },
+  const verdict = item?.change?.work ?? task?.work;
+  const updatedAt = work?.updatedAt ?? when ?? (ask?.kind === "task" ? ask.answer?.at : undefined);
+  const evidence = {
+    ...(work ?? {
+      ...verdict,
+      state: verdict?.state ?? (item === undefined ? undefined : boardLaneOf(item)),
+      change:
+        pull === undefined
+          ? ask?.kind === "change"
+            ? ask.change
+            : null
+          : { repo: pull.repository, number: pull.number },
+      task: task?.id ?? null,
       ask:
-        work === undefined && ask?.kind === "task"
-          ? { kind: ask.answer === undefined ? "broken-need" : "answer", since: when ?? "" }
-          : work?.ask,
-      stands: work === undefined ? (item?.change?.work?.stands ?? task?.work?.stands) : work.stands,
-      failed: work?.failed ?? (task?.status === "failed" ? ["task"] : undefined),
-      updatedAt: work?.updatedAt ?? when ?? (ask?.kind === "task" ? ask.answer?.at : undefined),
-      taskStanding:
-        !taskOnly || task === null
-          ? undefined
-          : {
-              offers: [],
-              position: task.position ?? undefined,
-            },
-    },
-    { nowMs },
-  );
+        ask?.kind === "change"
+          ? ask.ask
+          : ask?.kind === "task"
+            ? {
+                kind: ask.answer === undefined ? ("broken-need" as const) : ("answer" as const),
+                since: updatedAt ?? "",
+              }
+            : undefined,
+      mine: item === undefined ? undefined : boardItemIsMine(item, undefined),
+    }),
+    changeEvidence:
+      work?.changeEvidence ?? (pull === undefined ? undefined : { ...pull, repo: pull.repository }),
+    holder,
+    holderName,
+    updatedAt,
+    acceptedMoment: workMoment(work?.acceptedAt, "", nowMs),
+    taskStanding:
+      task === null || (work === undefined ? pull !== undefined : work.change !== null)
+        ? undefined
+        : { offers: [], position: task.position ?? undefined },
+  };
+  const step = workStep(evidence, app, {
+    mateName: holderName ?? "Its Mate",
+    person: (id) => (named?.kind === "person" && named.id === id ? named.name : undefined),
+  });
+  const line = workRowLine(evidence, { nowMs, step });
   const queue =
-    task === null || ask !== undefined
+    work !== undefined || task === null || ask !== undefined
       ? null
       : boardQueueWords(
           task,
           task.holder?.projectId === undefined ? undefined : mateName(task.holder.projectId),
         );
-  const taskWord =
-    task === null
-      ? undefined
-      : task.status === "done" || task.status === "stopped" || task.status === "closed"
-        ? taskStatusWords(task.status)
-        : crew?.state === "waiting"
-          ? TASK_STATUS_WORDS.waiting
-          : task.atWork
-            ? TASK_STATUS_WORDS.working
-            : undefined;
-  const delivery = item?.delivery?.words;
+  const taskWord = task?.state ?? (task?.atWork ? TASK_STATUS_WORDS.working : undefined);
   const words =
     (queue === null ? line.words : [queue, line.words].filter(Boolean).join(" · ")) ??
-    delivery ??
-    taskWord;
+    (work === undefined && line.activity === undefined ? taskWord : undefined);
   const number =
-    pull?.number ??
     work?.change?.number ??
+    pull?.number ??
     (ask?.kind === "change" ? ask.change.number : undefined);
   return {
+    work,
+    step,
     holder,
     holderName,
+    updatedAt,
+    title:
+      work?.title ??
+      (pull === undefined ? (task?.title ?? ask?.title ?? "") : displayChangeTitle(pull)),
     number: number === undefined ? undefined : changeNumberLabel(number, undefined),
     line: {
       ...line,
       words,
-      wordsWrap: delivery !== undefined && words === delivery ? true : undefined,
       note: crew == null ? undefined : `crew · ${crew.done} of ${crew.total}`,
       noteTitle:
         crew != null && !crew.opens
@@ -1035,26 +1012,41 @@ export function boardWorkRow(
   };
 }
 
-export const BOARD_WAIT_GROUPS = [
-  { key: "asks", label: "Asks you" },
-  { key: "ready", label: "Ready" },
-  { key: "checked", label: "Checked" },
-  { key: "failed", label: "Didn't pass" },
-  { key: "release", label: "Release" },
-] as const;
+interface BoardWorkRowOptions {
+  readonly ask?: BoardAsk | undefined;
+  readonly mateName?: ((id: string) => string | undefined) | undefined;
+  readonly nowMs?: number | undefined;
+  readonly app?: WorkStepApp | undefined;
+}
 
-export function boardWaitGroup(
-  ask: BoardAsk,
-  item: BoardItem | undefined,
-  row: AppWorkRow | undefined,
-): (typeof BOARD_WAIT_GROUPS)[number]["key"] {
-  if (ask.kind === "release-failed") return "release";
-  if (ask.kind === "task") return ask.answer === undefined ? "failed" : "asks";
-  const move = row?.ask?.kind ?? item?.change?.pull.next?.move;
-  if (row?.failed.length || item?.change?.stuck === true) return "failed";
-  if (move === "accept" || move === "accept-merge") return "ready";
-  if (move === "merge") return "checked";
-  return "asks";
+export type BoardWorkRow = ReturnType<typeof boardWorkRow>;
+
+export const BOARD_WAIT_GROUPS: ReadonlyArray<WorkCellId> = [
+  "T5",
+  "T6",
+  "D3",
+  "C3",
+  "C8",
+  "C13",
+  "M14",
+];
+
+export function boardWaitGroup(ask: BoardAsk, step: WorkStep): WorkCellId | undefined {
+  if (ask.kind === "release-failed") return "M14";
+  if (ask.kind === "task") return ask.answer === undefined ? "T6" : "T5";
+  if (!step.waits) return undefined;
+  switch (step.cell) {
+    // All Ready variants share the same heading and the same pinned Accept batch.
+    case "D2":
+    case "D4":
+    case "D5":
+      return "D3";
+    // Both checked variants use the Merge batch.
+    case "C5":
+      return "C3";
+    default:
+      return step.cell;
+  }
 }
 
 interface BoardMore {
@@ -1139,15 +1131,14 @@ function liveGroups(
       rows,
     };
   });
-  return { groups, ungrouped: [...remaining.values()] };
-}
-
-function outsideMergedGroups(items: ReadonlyArray<BoardItem>, nowMs: number) {
-  const week = items.filter((item) => nowMs - Date.parse(workEndedAt(item)) < WEEK_MS).length;
-  return {
-    rows: items.slice(0, Math.max(week, RECENT_SHOWN)),
-    earlier: items.slice(Math.max(week, RECENT_SHOWN)),
-  };
+  if (remaining.size > 0) {
+    groups.push({
+      key: "without-release",
+      label: WORK_GROUP_WORDS.liveUntracked,
+      rows: [...remaining.values()],
+    });
+  }
+  return groups;
 }
 
 /** A new rollout answers the failed release's ask while it is under way. */
@@ -1158,10 +1149,45 @@ export function boardBoxAsks(asks: BoardView["asks"] = [], releasing?: boolean) 
 /** Count the boxed asks outside the Mate's own work, including project asks. */
 export function boardOnlyWaitCount(
   asks: ReadonlyArray<BoardAsk>,
-  work: AppWorkRead["rows"],
+  work: AppWorkRead,
   mateProjectId: string,
 ) {
-  return asks.filter(({ key }) => work.get(key)?.mate !== mateProjectId).length;
+  const waiting = new Set<string>();
+  for (const ask of asks) {
+    const row = work.rows.get(ask.key);
+    if (row?.mate === mateProjectId) continue;
+    if (ask.kind !== "change" || row === undefined || row.state === "unknown") {
+      waiting.add(ask.key);
+      continue;
+    }
+    const { step } = boardWorkRow(undefined, row, { ask, app: work });
+    if (boardWaitGroup(ask, step) === undefined) continue;
+    waiting.add(step.cell === "C13" ? `git:${ask.change.repo}` : ask.key);
+  }
+  return waiting.size;
+}
+
+interface BoardWaitingEntry {
+  readonly ask: BoardAsk;
+  readonly item: BoardItem | undefined;
+  readonly model: BoardWorkRow;
+  readonly group: WorkCellId;
+}
+
+interface ReconnectMember {
+  readonly rowKey: string;
+  readonly workKey: string;
+  readonly title: string;
+  readonly change: { readonly repository: string; readonly number: number };
+  readonly reconnect: string | undefined;
+}
+
+export interface BoardReconnect {
+  readonly repo: string;
+  readonly members: ReadonlyArray<ReconnectMember>;
+  readonly title: string;
+  readonly step: ReturnType<typeof workCellText>;
+  readonly reconnect: string | undefined;
 }
 
 /** Join the Board's asks to the work it has read, keeping each boxed row out of its lane. */
@@ -1171,12 +1197,22 @@ export function boardWorkWithAsks(
   {
     nowMs = Date.now(),
     asks = [],
+    appWork,
+    mateName,
+    person = "everyone",
   }: {
     readonly nowMs?: number;
     readonly asks?: BoardView["asks"];
+    readonly appWork?: AppWorkRead | undefined;
+    readonly mateName?: BoardWorkRowOptions["mateName"];
+    readonly person?: BoardPersonFilter | undefined;
   } = {},
 ) {
   const work = laneRows(read, sections, nowMs);
+  const options = { nowMs, mateName, app: appWork };
+  const models = new Map(
+    work.map((item) => [item.key, boardWorkRow(item, appWork?.rows.get(item.workKey), options)]),
+  );
   const byChange = new Map<string, BoardItem>();
   const byTask = new Map<string, BoardItem>();
   for (const item of work) {
@@ -1185,24 +1221,92 @@ export function boardWorkWithAsks(
     if (task !== null && !byTask.has(task.id)) byTask.set(task.id, item);
   }
   const boxed = new Set<BoardItem>();
-  const entries = asks.map((ask) => {
+  const entries = asks.flatMap<BoardWaitingEntry>((ask) => {
     const source = ask.kind === "task" ? byTask.get(ask.taskId) : byChange.get(ask.key);
-    if (source !== undefined) boxed.add(source);
     // A linked Draft lends its lane row to the box. A task ask needs the task's answer control.
     const item =
       ask.kind === "task" && source?.kind === "change" && source.task !== null
         ? {
-            ...taskItem(source.task, source.delivery),
+            ...taskItem(source.task),
             change: source.change,
           }
         : source;
-    return { ask, item };
+    const model = boardWorkRow(item, appWork?.rows.get(ask.key), { ...options, ask });
+    const group = boardWaitGroup(ask, model.step);
+    if (group === undefined) return [];
+    if (source !== undefined) boxed.add(source);
+    return [{ ask, item, model, group }];
   });
-  const box = {
-    entries,
-    placeholders: read.state === "reading" ? Math.max(0, read.predicted.box - asks.length) : 0,
+  const byRepo = new Map<string, Map<string, ReconnectMember>>();
+  function collectReconnect(
+    rowKey: string,
+    workKey: string,
+    model: BoardWorkRow,
+    change: { readonly repo: string; readonly number: number } | null | undefined,
+  ) {
+    if (model.step.cell !== "C13" || change == null) return;
+    const { repo, number } = change;
+    const members = byRepo.get(repo) ?? new Map<string, ReconnectMember>();
+    if (members.has(workKey)) return;
+    const primary = model.step.primary;
+    members.set(workKey, {
+      rowKey,
+      workKey,
+      title: model.title,
+      change: { repository: repo, number },
+      reconnect:
+        primary !== undefined && "kind" in primary.action && primary.action.kind === "reconnect"
+          ? primary.label
+          : undefined,
+    });
+    byRepo.set(repo, members);
+  }
+  // A reconnect offered to this reader already has a place in the box. Keep that row as the
+  // repository's entry, along with every disconnected work visible to the reader.
+  for (const { ask, model } of entries)
+    if (ask.kind === "change") collectReconnect(ask.key, ask.key, model, ask.change);
+  const visible = work.filter(
+    (item) =>
+      person !== "mine" || boxed.has(item) || boardItemIsMine(item, models.get(item.key)?.work),
+  );
+  for (const item of visible) {
+    const model = models.get(item.key);
+    if (model === undefined || item.change === undefined || boxed.has(item)) continue;
+    const { repository, number } = item.change.pull;
+    collectReconnect(item.key, item.workKey, model, { repo: repository, number });
+  }
+  const reconnects = new Map<string, BoardReconnect>();
+  const folded = new Set<string>();
+  for (const [repo, byKey] of byRepo) {
+    const members = [...byKey.values()];
+    const [first, ...rest] = members;
+    if (first === undefined || rest.length === 0) continue;
+    const reconnect = members.find((member) => member.reconnect !== undefined)?.reconnect;
+    reconnects.set(first.rowKey, {
+      repo,
+      members,
+      title: `${members.length} works in ${repo}`,
+      step: workCellText("C13", {
+        mate: "",
+        repo,
+        count: members.length,
+        canReconnect: reconnect !== undefined,
+      }),
+      reconnect,
+    });
+    for (const member of rest) folded.add(member.workKey);
+  }
+  return {
+    work: visible.filter((item) => !folded.has(item.workKey)),
+    boxed,
+    models,
+    reconnects,
+    box: {
+      entries: entries.filter(({ ask }) => !folded.has(ask.key)),
+      reconnects,
+      placeholders: read.state === "reading" ? Math.max(0, read.predicted.box - asks.length) : 0,
+    },
   };
-  return { work, boxed, box };
 }
 
 /** Form the box and lanes from the same Work keys and the reader's view of them. */
@@ -1215,24 +1319,25 @@ export function boardLanes(
     person = "everyone",
     appWork,
     asks,
+    mateName,
   }: {
     readonly nowMs?: number;
     readonly person?: BoardPersonFilter | undefined;
     readonly appWork?: AppWorkRead | undefined;
     readonly asks?: BoardView["asks"];
+    readonly mateName?: BoardWorkRowOptions["mateName"];
   } = {},
 ) {
   const answer = appWork?.answer;
-  const { work, boxed, box } = boardWorkWithAsks(read, sections, {
+  const { work, boxed, box, models, reconnects } = boardWorkWithAsks(read, sections, {
     nowMs,
     asks,
+    appWork,
+    mateName,
+    person,
   });
   const mine = person === "mine";
-  const workOf = (item: BoardItem) => appWork?.rows.get(item.workKey);
-  const byLane = Map.groupBy(
-    mine ? work.filter((item) => boxed.has(item) || boardItemIsMine(item, workOf(item))) : work,
-    boardLaneOf,
-  );
+  const byLane = Map.groupBy(work, boardLaneOf);
   const byKey = new Map((byLane.get("merged") ?? []).map((item) => [item.workKey, item]));
   const carries = appWork === undefined ? undefined : workReleaseRows(appWork);
   const visibleCarries = mine ? carries?.filter((row) => row.mine) : carries;
@@ -1258,7 +1363,10 @@ export function boardLanes(
     const selected = !release
       ? inLane
       : visibleCarries === undefined
-        ? inLane.filter(({ delivery }) => delivery !== undefined)
+        ? inLane.filter(({ key }) => {
+            const cell = models.get(key)?.step.cell;
+            return cell === "M7" || cell === "M16" || cell === "M17" || cell === "M18";
+          })
         : visibleCarries.flatMap(({ key }) => {
             const item = byKey.get(key);
             return item === undefined ? [] : [item];
@@ -1267,18 +1375,29 @@ export function boardLanes(
       release && visibleCarries !== undefined
         ? new Set(visibleCarries.map(({ key }) => key))
         : undefined;
-    const notCarried =
+    const excluded =
       carryKeys === undefined
         ? []
         : inLane.filter((item) => !carryKeys.has(item.workKey) && !boxed.has(item));
-    const items = selected.filter((item) => !boxed.has(item));
-    const count = release ? visibleCarries?.length : selected.length;
-    const waits = selected.length - items.length;
+    const untracked = [...selected.filter((item) => !boxed.has(item)), ...excluded].filter(
+      ({ key }) => merged && models.get(key)?.step.cell === "M18",
+    );
+    const notCarried = excluded.filter(({ key }) => models.get(key)?.step.cell !== "M18");
+    const items = selected.filter(
+      (item) => !boxed.has(item) && models.get(item.key)?.step.cell !== "M18",
+    );
+    const counted =
+      id === "checked"
+        ? selected.filter(({ key }) => models.get(key)?.step.cell !== "C8")
+        : selected;
+    const count = release ? visibleCarries?.length : counted.length;
+    const waits = counted.filter((item) => boxed.has(item)).length;
     const predicted = read.state === "reading" ? (read.predicted[id] ?? 0) : 0;
     const history = id === "live" ? answer?.phases.live : undefined;
     if (
       selected.length === 0 &&
       notCarried.length === 0 &&
+      untracked.length === 0 &&
       !count &&
       predicted === 0 &&
       (history?.length ?? 0) === 0 &&
@@ -1286,56 +1405,67 @@ export function boardLanes(
     )
       return [];
 
-    const groupedLive = history?.length ? liveGroups(items, history, tag) : undefined;
+    const carryGroups: WorkGroup<BoardItem>[] = [];
+    if (notCarried.length > 0)
+      carryGroups.push({ key: "outside", label: "Not in this release", rows: notCarried });
+    if (untracked.length > 0)
+      carryGroups.push({
+        key: "untracked",
+        label: workCellHeading("M18"),
+        rows: untracked,
+        fold: "closed",
+      });
     const groups =
       id === "making" || id === "checked"
         ? workGroups(
-            items.map((item) => boardGroupRow(item, workOf(item))),
+            items.flatMap((item) => {
+              const model = models.get(item.key);
+              return model === undefined ? [] : [boardGroupRow(item, model)];
+            }),
             [],
             count,
           ).map((group) => boardLaneGroup(group, id, toggled, ({ item }) => item, false))
-        : notCarried.length > 0
-          ? [
-              boardLaneGroup(
-                { key: "outside", label: "Not in this release", rows: notCarried },
-                id,
-                toggled,
-                (item) => item,
-                true,
-              ),
-            ]
-          : groupedLive?.groups.map((group) =>
-              boardLaneGroup(group, id, toggled, (item) => item, true),
-            );
+        : (id === "live" ? liveGroups(items, history ?? [], tag) : carryGroups).map((group) =>
+            boardLaneGroup(group, id, toggled, (item) => item, true),
+          );
     const expanded = toggled.has(id);
-    const limit = id === "notStarted" ? QUEUE_SHOWN : id === "ended" ? 0 : null;
-    const outsideMerged = merged && outside ? outsideMergedGroups(items, nowMs) : undefined;
+    const inMain = merged && outside;
+    const fold = id === "ended" || (inMain && selected.length > 0) ? { open: expanded } : undefined;
     const window =
-      outsideMerged !== undefined
-        ? { rows: expanded ? items : outsideMerged.rows, more: outsideMerged.earlier.length }
+      fold !== undefined
+        ? { rows: expanded ? items : [], more: 0 }
         : merged
           ? workRowWindow(items, expanded)
-          : {
-              rows: expanded || limit === null ? items : items.slice(0, limit),
-              more: limit === null ? 0 : Math.max(0, items.length - limit),
-            };
+          : id === "notStarted"
+            ? {
+                rows: expanded ? items : items.slice(0, QUEUE_SHOWN),
+                more: Math.max(0, items.length - QUEUE_SHOWN),
+              }
+            : { rows: items, more: 0 };
     const emptyWords =
-      !ready || items.length > 0 || waits > 0 || (count ?? 0) > 0 || groups !== undefined
+      !ready || items.length > 0 || waits > 0 || (count ?? 0) > 0 || groups.length > 0
         ? undefined
         : id === "making"
           ? WORK_EMPTY_WORDS.draft
           : id === "checked"
             ? WORK_EMPTY_WORDS.preview
             : merged
-              ? release && carries === undefined
-                ? WORK_EMPTY_WORDS.stageUnavailable
-                : WORK_EMPTY_WORDS.stage(tag ?? null)
+              ? inMain
+                ? WORK_EMPTY_WORDS.inMain
+                : release && carries === undefined
+                  ? WORK_EMPTY_WORDS.stageUnavailable
+                  : WORK_EMPTY_WORDS.stage(tag ?? null)
               : WORK_EMPTY_WORDS.production;
-    const flatItems = merged || groups === undefined ? window.rows : (groupedLive?.ungrouped ?? []);
+    const flatItems = id === "making" || id === "checked" || id === "live" ? [] : window.rows;
     return [
       {
         ...lane,
-        label: release ? WORK_GROUP_WORDS.merged(tag ?? null) : lane.name,
+        label: inMain
+          ? WORK_GROUP_WORDS.inMain
+          : release
+            ? WORK_GROUP_WORDS.merged(tag ?? null)
+            : lane.name,
+        note: inMain ? workCellText("M10", { mate: "" }).explain : undefined,
         named: !(read.state === "reading" && merged && answer === undefined),
         liveSince:
           id === "live" && tag !== undefined
@@ -1343,33 +1473,25 @@ export function boardLanes(
             : undefined,
         count: count || (id === "ended" ? predicted : 0) || undefined,
         waits,
-        items:
-          groups === undefined
-            ? flatItems
-            : merged
-              ? [...flatItems, ...groups.flatMap(visibleGroupItems)]
-              : [...groups.flatMap(visibleGroupItems), ...flatItems],
+        items: fold?.open === false ? [] : [...flatItems, ...groups.flatMap(visibleGroupItems)],
         flatItems,
         groups,
         emptyWords,
         otherCarries: release && mine ? (carries?.length ?? 0) - (visibleCarries?.length ?? 0) : 0,
         placeholders:
-          id === "ended" && !expanded
+          fold?.open === false
             ? 0
             : id === "notStarted" && !expanded
               ? Math.min(predicted, QUEUE_SHOWN)
               : Math.max(predicted, (count ?? 0) - selected.length),
-        fold: id === "ended" ? { open: expanded } : undefined,
+        fold,
         more:
-          window.more === 0 || id === "ended"
+          window.more === 0
             ? undefined
             : {
                 id,
                 open: expanded,
-                label:
-                  outsideMerged !== undefined
-                    ? `Earlier · ${window.more}`
-                    : `Show all ${items.length}`,
+                label: `Show all ${items.length}`,
               },
         pendingMore:
           read.state === "reading" &&
@@ -1377,7 +1499,7 @@ export function boardLanes(
       },
     ];
   });
-  return { box, lanes: listed, empty };
+  return { box, lanes: listed, empty, models, reconnects };
 }
 
 /** A task's own mark, where no face carries its state. */

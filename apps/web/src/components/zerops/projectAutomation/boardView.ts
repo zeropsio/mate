@@ -126,6 +126,7 @@ export interface SourceControls {
  * face) and the way into a change's review.
  */
 export interface BoardChangesView {
+  readonly appId?: string;
   readonly sections: BoardChangeOverview;
   readonly work?: AppWorkRead;
   /** HQ's words where the changes could not be read. */

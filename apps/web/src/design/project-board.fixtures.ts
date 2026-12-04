@@ -209,7 +209,7 @@ const stageEnvironments: ReadonlyArray<HqNavigationEnvironment> = (
   };
 });
 
-function boardWorkRead(
+export function boardWorkRead(
   id: string,
   changes: ReadonlyArray<HqChange>,
   viewerId: string,
@@ -235,7 +235,7 @@ function boardWorkRead(
         value: {
           task: change.task?.id ?? null,
           change: { repo: change.repo, number: change.number },
-          title: change.acceptedVersion?.title ?? change.title,
+          title: change.task?.title ?? change.acceptedVersion?.title ?? change.title,
           state,
           ask: fixtureWorkAsk(change),
           mine: change.authorUserId === viewerId,
@@ -406,6 +406,22 @@ const readyBatchChanges: ReadonlyArray<HqChange> = [
   next: { who: ["dana"], move: "accept" },
   revision: { head: draft.head, text: title, state: "ready" },
 }));
+
+const disconnectedChanges = (canReconnect: boolean): ReadonlyArray<HqChange> =>
+  [
+    { repo: "web", title: "Keep unsent postcard drafts" },
+    { repo: "web", title: "Search the postcard archive" },
+    { repo: "guide", title: "Explain postcard sizes" },
+  ].map(({ repo, title }, index) => ({
+    ...accepted,
+    repo,
+    number: 61 + index,
+    title,
+    acceptedVersion: { ...accepted.acceptedVersion, title },
+    standing: { draft: null, change: { kind: "blocked", reason: "GitHub disconnected" } },
+    next: { who: "structure-writers", move: "reconnect" },
+    asks: canReconnect,
+  }));
 
 export const boardPreviewChanges: ReadonlyArray<HqChange> = [
   {
@@ -585,6 +601,20 @@ export const projectBoardFixtures = {
   }),
   "O-preview-builds": board("dana", boardPreviewChanges),
   "ready-batch": board("dana", readyBatchChanges),
+  "github-disconnected": board("dana", disconnectedChanges(true), {
+    platform: { roleCode: "OWNER" },
+  }),
+  "github-disconnected-reader": board("lee", disconnectedChanges(false)),
+  "in-main": board("dana", stageChanges, {
+    delivery: { release: { reason: "outside-production" } },
+  }),
+  "not-tracked": board(
+    "dana",
+    workDeliveryFixtures["outside-candidate"].alongside.concat(
+      workDeliveryFixtures["outside-candidate"].change,
+    ),
+    { delivery: { release: { reason: "nothing-new", carries: [] } } },
+  ),
   "tea-asked": board("ada", merger),
   "tea-reading": board("ada", undefined, { commits: [detailReading] }),
   "changes-unread": board("lee", undefined),

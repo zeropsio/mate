@@ -1,3 +1,4 @@
+import { WORK_ENDED_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { workOperationText, workStep } from "@t3tools/client-runtime/zerops/work/workStep";
 /**
  * A Board task's life, as every surface that draws it says it — its card in a conversation, its
@@ -29,7 +30,7 @@ export const TASK_STOP_NAMES: Readonly<Record<TaskStop, string>> = {
   checked: PHASE_WORDS.preview,
   merged: PHASE_WORDS.stage,
   live: PHASE_WORDS.production,
-  ended: "Done",
+  ended: WORK_ENDED_WORD,
 };
 
 /** Work that makes code: to production. */

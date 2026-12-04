@@ -6,6 +6,7 @@
  * when it ended (`endedWords`).
  */
 import type { WorkState } from "@t3tools/client-runtime/zerops";
+import { WORK_ENDED_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { workStep } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import type { HqWorkVerdict } from "@t3tools/shared/hqWork";
@@ -52,7 +53,7 @@ export const TASK_STATUS_WORDS: Readonly<Record<Exclude<TaskStatus, "review">, s
   live: wordOf("live"),
   final: wordOf("merged"),
   closed: "Closed",
-  done: "Done",
+  done: WORK_ENDED_WORD,
   failed: wordOf("making", "task"),
   stopped: "Stopped",
 };

@@ -135,6 +135,7 @@ export function useBoardRows(
     else onSelectChange({ repository, number });
   };
   const changesView: BoardChangesView = {
+    appId: groupId,
     sections,
     mateOf,
     work,

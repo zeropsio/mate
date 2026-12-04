@@ -212,7 +212,7 @@ it("MN410: Overview, Needs you and the Board show the same asks while Production
   });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return asks.filter(({ key }) => work.get(key)?.mate !== mateProjectId).length; → return asks.filter(({ key }) => work.has(key) && work.get(key)?.mate !== mateProjectId).length;
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | waiting.add(ask.key); → if (row !== undefined) waiting.add(ask.key);
 it("MN420: The Chat switch counts boxed asks outside its Mate, including a failed release", async () => {
   for (const [state, count] of [
     ["all-in-chat", 0],
@@ -228,7 +228,68 @@ it("MN420: The Chat switch counts boxed asks outside its Mate, including a faile
         );
       }
       const board = host.querySelector('[aria-label="Main view"] button[aria-pressed="false"]');
-      expect(Number(board?.textContent?.match(/\d+$/u)?.[0]), state).toBe(count);
+      expect(board?.textContent?.match(/\d+$/u)?.[0], state).toBe(
+        count === 0 ? undefined : String(count),
+      );
+    });
+  }
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/BoardList.tsx | const end = onOpen === undefined ? null : CHEVRON; → const end = onOpen === undefined ? null : <Button onClick={(event) => onOpen?.(event.currentTarget)}>Review</Button>;
+it("MN426: Board work rows open their details without action buttons and the Ready head opens batch confirmation", async () => {
+  const { props, evidence, route } = projectBoardFixtures["ready-batch"];
+  function InteractiveBoard() {
+    const [selection, onSelect] = useState<WorkSelection | null>(null);
+    return createElement(BoardPage, { ...props, selection, onSelect });
+  }
+  await lookAt(
+    legacyStateElement(createElement(InteractiveBoard), evidence, route),
+    async (host) => {
+      const box = host.querySelector('[data-zerops-surface="board-box"]')!;
+      const rows = [...box.querySelectorAll("li[data-zerops-row]")];
+      expect(rows).toHaveLength(3);
+      expect(box.querySelectorAll("li[data-zerops-row] button")).toHaveLength(0);
+      const first = rows[0]!.querySelector<HTMLElement>('[role="option"]');
+      const title = first?.querySelector('[data-slot="row-title"]')?.textContent;
+      expect(title).toBeTruthy();
+      await act(() => first?.click());
+      expect(host.querySelector('[data-slot="work-detail"] h2')?.textContent).toContain(title);
+      const batch = box.querySelector<HTMLButtonElement>("button");
+      expect(batch).not.toBeNull();
+      await act(() => batch?.click());
+      const step = document.querySelector('[data-slot="sheet-popup"]');
+      expect(step?.querySelectorAll('ul[aria-label="Works in this batch"] li')).toHaveLength(3);
+    },
+  );
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | if (first === undefined || rest.length === 0) continue; → if (first === undefined || rest.length < 2) continue;
+it("MN428: The Board folds two disconnected works from one repository into one reconnect step with both titles", async () => {
+  for (const [fixture, parent, mayReconnect] of [
+    ["github-disconnected", '[data-zerops-surface="board-box"]', true],
+    ["github-disconnected-reader", 'section[data-zerops-board="Checked"]', false],
+  ] as const) {
+    await lookAt(stateElement(projectBoard, fixture), async (host) => {
+      const rows = host.querySelectorAll(`${parent} [data-zerops-row]`);
+      expect(rows).toHaveLength(2);
+      const opener = host.querySelector<HTMLElement>(
+        `${parent} [data-state="C13"] [role="option"]`,
+      );
+      expect(opener).not.toBeNull();
+      await act(() => opener?.click());
+      const step = document.querySelector('[data-slot="sheet-popup"]');
+      const titles = Array.from(
+        step?.querySelectorAll('li [data-slot="row-title"]') ?? [],
+        (row) => row.textContent,
+      );
+      expect(titles.toSorted()).toEqual([
+        "Keep unsent postcard drafts",
+        "Search the postcard archive",
+      ]);
+      const reconnect =
+        step?.querySelector<HTMLAnchorElement>('[data-slot="sheet-footer"] a') ?? null;
+      if (mayReconnect) expect(new URLSearchParams(reconnect?.search).get("repo")).toBe("web");
+      else expect(reconnect).toBeNull();
     });
   }
 });

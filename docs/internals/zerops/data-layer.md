@@ -213,8 +213,8 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 `t3code/no-upward-data-import` holds it with no exceptions.
 
 - The Board’s waiting box, the Overview project cards and the menu’s Needs you list share the
-  account’s Board asks from HQ navigation. The shared box keeps the projected title as Board
-  details and presses arrive. A failed production release asks the requester named on the release
+  account’s Board asks from HQ navigation and the title from each admitted application Work row.
+  Older named reads supply their title while Work is unavailable. A failed production release asks the requester named on the release
   standing. Its Board link goes to the Production line. Production and Stage read the existing
   application place facts and Work verdicts above the Board's person filter. Production's release
   press and the menu's quiet release tag read the available offer independently of the asks.
@@ -244,14 +244,17 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   projection or the same HQ verdict on a named read. The composer scopes work by HQ's `mate`
   assignment, including work held by a person, and uses the Board task's put origin for its
   conversation queue. A null assignment keeps the Work row on the Board and its waits mark on the
-  project name. The menu takes its waits mark and count from application Work when Navigation
-  reports application asks. The Mate menu reads HQ's selected Work and the ask for that key from
-  Navigation. Its line and the composer's Work row both use `workStep`. The release row uses
-  the current offer and its carried keys to show the reader's work with this Mate.
-  The Board includes boxed work in its lane count and draws its row once, in the box. Board Live
-  groups follow HQ's release memberships. The current release stays open and earlier releases
-  with known membership start folded. A change without release evidence or a Work verdict has no
-  Board row.
+  project name. The menu takes its waits mark and count from HQ's application asks in Navigation.
+  It reads each Mate's selected Work and the ask for that key from the same answer. The Mate menu
+  line and the composer's Work row both use `workStep`. The release row uses the current offer
+  and its carried keys to show the reader's work with this Mate.
+- The Board follows HQ's lane and lets `workStep` supply each row's word and waiting group.
+  Boxed work is drawn once. A clash keeps HQ's lane and has its own cell without adding to the
+  Checked count. Disconnected works in one repository share a row and reconnect step. Outside
+  Production opens the Merged lane as a closed In main fold. Live groups follow HQ's release
+  memberships, with an explicit group for work without a recorded release. The current release
+  stays open and earlier releases with known membership start folded. A named change needs a Work
+  verdict to appear on the Board.
 - The Board's waiting box and the Chat switch use the same application asks from `boardWaits`.
   The switch uses the Work projection's Mate assignment to subtract the current Mate's rows.
   A failed release is an application ask, and its recovery action stays on the Production line.

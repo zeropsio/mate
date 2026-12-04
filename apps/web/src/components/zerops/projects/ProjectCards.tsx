@@ -631,21 +631,14 @@ function OverviewBoardWaiting({
   const onPick = (taskId: string) => {
     void navigate({ ...projectBoardLocation(groupId), search: { work: `t:${taskId}` } });
   };
-  const { changes, release, fixRelease, onOpenAsk } = useBoardRows(
-    groupId,
-    board,
-    onPick,
-    releaseFailure,
-  );
+  const { changes, release, onOpenAsk } = useBoardRows(groupId, board, onPick, releaseFailure);
   const { box } = boardWorkWithAsks(board.read, changes.sections, {
+    appWork: changes.work,
+    mateName: (id) => board.faceOf?.(id)?.name ?? changes.mateOf(id)?.name,
     asks: boardBoxAsks(board.asks, release.releasing),
   });
   return (
-    <BoardWaitingBox
-      board={{ ...board, release, fixRelease, onPick, onOpenAsk }}
-      box={box}
-      changes={changes}
-    />
+    <BoardWaitingBox board={{ ...board, release, onPick, onOpenAsk }} box={box} changes={changes} />
   );
 }
 

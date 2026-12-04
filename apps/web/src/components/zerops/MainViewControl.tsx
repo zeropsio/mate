@@ -22,7 +22,7 @@ export function ChatMainViewControl({
   const { items } = useBoardWaits(groupId);
   const work = useAppWork(groupId);
   const { releasing } = useReleaseOfferFromWork(groupId, work);
-  const count = boardOnlyWaitCount(boardBoxAsks(items, releasing), work.rows, mateProjectId);
+  const count = boardOnlyWaitCount(boardBoxAsks(items, releasing), work, mateProjectId);
   return <MainViewControl {...control} boardWaitCount={count} view="chat" />;
 }
 
@@ -49,7 +49,7 @@ export function MainViewControl({
         Chat
       </Toggle>
       <Toggle type="button" value="board">
-        {boardWaitCount === undefined ? "Board" : `Board · ${boardWaitCount}`}
+        {boardWaitCount ? `Board · ${boardWaitCount}` : "Board"}
       </Toggle>
     </ToggleGroup>
   );

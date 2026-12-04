@@ -1,14 +1,16 @@
 /** The Board's lanes and the work that waits for the reader, in Work's rows and groups. */
-import type { AppWorkRead, BoardAsk } from "@t3tools/client-runtime/data";
+import type { BoardAsk } from "@t3tools/client-runtime/data";
+import { SEND_TAKEN_LABEL, WORK_GROUP_WORDS } from "@t3tools/client-runtime/zerops";
+import { workCellHeading } from "@t3tools/client-runtime/zerops/phaseWords";
+import { Link } from "@tanstack/react-router";
 import {
-  displayChangeTitle,
-  SEND_TAKEN_LABEL,
-  WORK_PRESS_WORDS,
-} from "@t3tools/client-runtime/zerops";
-import { ArrowUpFromLineIcon, ChevronDownIcon, ChevronRightIcon } from "lucide-react";
+  ArrowUpFromLineIcon,
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+} from "lucide-react";
 
 import { boardAskAnchor } from "~/zerops/projectBoardLocation";
-import { REVIEW_RELEASE_LABEL } from "~/zerops/review";
 import {
   useEffect,
   useId,
@@ -29,11 +31,20 @@ import { Failure } from "../../ui/failure";
 import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import { Row } from "../../ui/row";
 import { SectionHeader } from "../../ui/section";
+import {
+  Sheet,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetPanel,
+  SheetPopup,
+  SheetTitle,
+} from "../../ui/sheet";
 import { Skeleton } from "../../ui/skeleton";
 import { Text } from "../../ui/text";
-import { AskAct } from "../AskAct";
 import { BoardTaskQuestion } from "../board/BoardTaskRow";
 import { HolderMark } from "../board/TaskLine";
+import { githubConnectLocation } from "../gitMirror.logic";
 import { failedBoardRelease } from "../system/NextRelease.logic";
 import type { WorkActivity } from "../work/ActivityLine";
 import { WorkEmptyLine } from "../work/WorkEmptyLine";
@@ -54,13 +65,12 @@ import {
   BOARD_WAIT_GROUPS,
   boardItemIsMine,
   boardTaskOf,
-  boardWaitGroup,
-  boardWorkRow,
-  taskVerbs,
   type BoardItem,
   type BoardLaneGroup,
   type BoardPersonFilter,
+  type BoardReconnect,
   type BoardRow,
+  type BoardWorkRow,
   type RowLead,
   type TaskVerb,
   TAKEN_TASK_PRESSES,
@@ -343,7 +353,7 @@ interface RowOption {
   readonly onFocus: () => void;
 }
 
-/** Board selection and actions around the shared work row. */
+/** Board selection and disclosures around the shared work row. */
 function BoardListRow({
   rowKey,
   anchor,
@@ -392,6 +402,7 @@ function BoardWorkItem({
   board,
   changes,
   ask,
+  model,
   option,
 }: {
   readonly item: BoardItem | undefined;
@@ -399,10 +410,10 @@ function BoardWorkItem({
   readonly board: BoardView;
   readonly changes: BoardChangesView | undefined;
   readonly ask: BoardAsk | undefined;
+  readonly model: BoardWorkRow;
   readonly option: RowOption | undefined;
 }) {
   const task = item === undefined ? null : boardTaskOf(item);
-  const work = changes?.work?.rows.get(ask?.key ?? item?.workKey ?? rowKey);
   const faceOf = (id: string) => {
     const face = board.faceOf?.(id);
     if (face !== undefined) return face;
@@ -411,15 +422,7 @@ function BoardWorkItem({
       ? undefined
       : ({ name: mate.name, tint: mate.tint ?? "slate", shape: mate.shape } satisfies BoardFace);
   };
-  const {
-    holder,
-    holderName: named,
-    number,
-    line,
-  } = boardWorkRow(item, work, {
-    ask,
-    mateName: (id) => faceOf(id)?.name,
-  });
+  const { holder, holderName: named, number, line, work, title } = model;
   const picked =
     (task !== null && task.id === board.selected) ||
     (board.selectedChange !== undefined && board.selectedChange === (ask?.key ?? item?.workKey));
@@ -432,43 +435,15 @@ function BoardWorkItem({
       : press.kind === "refused"
         ? { tone: "failed", words: press.words }
         : line.activity;
-  let end: ReactNode = ask === undefined ? null : CHEVRON;
   let onOpen: ComponentProps<typeof WorkRow>["onOpen"];
-  if (item?.kind === "task") {
-    const { row } = item;
-    const { primary } = taskVerbs({
-      row,
-      offer: verbs?.offerOf(row.id),
-      press,
-      stranded: verbs?.strandedOf(row.id) === true,
-    });
-    if (verbs !== undefined && (primary === "open" || primary === "take" || primary === "done")) {
-      end = (
-        <span
-          className={cn(
-            "block",
-            picked
-              ? "invisible"
-              : ask === undefined &&
-                  primary !== "open" &&
-                  "pointer-events-none opacity-0 group-focus-within/task:pointer-events-auto group-focus-within/task:opacity-100 group-hover/task:pointer-events-auto group-hover/task:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
-          )}
-        >
-          <VerbPress board={board} row={row} variant="secondary" verb={primary} verbs={verbs} />
-        </span>
-      );
-    }
-    if (pull !== undefined && changes !== undefined)
-      onOpen = (from) => changes.onOpenChange(pull, from);
-    else if (onPick !== undefined) onOpen = () => onPick(row.id);
-  } else if (item?.kind === "change" && changes !== undefined) {
-    const open = (from: HTMLElement) => changes.onOpenChange(item.change.pull, from);
-    onOpen = open;
-    if (ask !== undefined && item.change.act !== undefined)
-      end = <AskAct act={item.change.act} onPress={open} />;
+  if (pull !== undefined && changes !== undefined) {
+    onOpen = (from) => changes.onOpenChange(pull, from);
+  } else if (item?.kind === "task" && onPick !== undefined) {
+    onOpen = () => onPick(item.row.id);
   } else if (ask !== undefined && onOpenAsk !== undefined) {
     onOpen = (from) => onOpenAsk(ask, from);
   }
+  const end = onOpen === undefined ? null : CHEVRON;
   const state =
     item?.kind === "task"
       ? `${item.row.lane}:${item.row.status}`
@@ -503,10 +478,7 @@ function BoardWorkItem({
         line: { ...line, activity },
         number,
         onOpen,
-        title:
-          ask?.title ??
-          task?.title ??
-          (pull === undefined ? (work?.title ?? "") : displayChangeTitle(pull)),
+        title,
       }}
       rowKey={rowKey}
       state={state}
@@ -557,32 +529,15 @@ function BoardReleaseRow({
   rowKey,
   onOpen,
   option,
-  fix,
 }: {
   readonly release: ReturnType<typeof failedBoardRelease>;
   readonly rowKey: string;
   readonly onOpen: ((from: HTMLElement) => void) | undefined;
   readonly option: RowOption | undefined;
-  readonly fix?: BoardView["fixRelease"];
 }) {
   return (
     <BoardListRow
-      end={
-        option !== undefined ? null : fix !== undefined ? (
-          <Button onClick={fix.press} size="sm" variant="secondary">
-            {WORK_PRESS_WORDS.fix(fix.name)}
-          </Button>
-        ) : onOpen === undefined ? null : (
-          <Button
-            data-zerops-primary-action={REVIEW_RELEASE_LABEL}
-            onClick={(event) => onOpen(event.currentTarget)}
-            size="sm"
-            variant="secondary"
-          >
-            {release.verb}
-          </Button>
-        )
-      }
+      end={onOpen === undefined ? null : CHEVRON}
       option={option}
       row={{
         lead: <ArrowUpFromLineIcon aria-hidden="true" />,
@@ -597,23 +552,122 @@ function BoardReleaseRow({
   );
 }
 
+function BoardReconnectRow({
+  group,
+  changes,
+  selected,
+  option,
+  rowKey,
+  anchor,
+  back,
+}: {
+  readonly group: BoardReconnect;
+  readonly changes: BoardChangesView | undefined;
+  readonly selected: string | undefined;
+  readonly option: RowOption | undefined;
+  readonly rowKey: string;
+  readonly anchor?: string | undefined;
+  readonly back: string;
+}) {
+  const [from, setFrom] = useState<HTMLElement | null>(null);
+  const { members, reconnect, repo, step, title } = group;
+  const { appId, onOpenChange } = changes ?? {};
+  const close = () => setFrom(null);
+  return (
+    <>
+      <BoardListRow
+        anchor={anchor}
+        end={CHEVRON}
+        option={option}
+        picked={members.some(({ workKey }) => workKey === selected)}
+        pieces={
+          anchor === undefined
+            ? undefined
+            : members
+                .slice(1)
+                .map(({ workKey }) => (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0"
+                    id={boardAskAnchor(workKey)}
+                    key={workKey}
+                  />
+                ))
+        }
+        row={{ title, line: { words: step.word }, onOpen: setFrom }}
+        rowKey={rowKey}
+        state="C13"
+      />
+      {from === null ? null : (
+        <Sheet
+          onOpenChange={(open) => {
+            if (!open) close();
+          }}
+          open
+        >
+          <SheetPopup
+            className="max-sm:w-full"
+            finalFocus={() => (from.isConnected ? from : true)}
+            variant="inset"
+          >
+            <SheetHeader>
+              <div className="self-start">
+                <InlineButton onClick={close} tone="muted">
+                  <ChevronLeftIcon aria-hidden="true" />
+                  {back}
+                </InlineButton>
+              </div>
+              <SheetTitle>{title}</SheetTitle>
+              <SheetDescription>{step.explain}</SheetDescription>
+            </SheetHeader>
+            <SheetPanel>
+              <ul aria-label="Works in this repository" className="m-0 list-none p-0">
+                {members.map(({ workKey, title, change }) => (
+                  <li key={workKey}>
+                    <WorkRow
+                      line={{}}
+                      onOpen={
+                        onOpenChange === undefined
+                          ? undefined
+                          : () => {
+                              close();
+                              onOpenChange(change, from);
+                            }
+                      }
+                      title={title}
+                      titleWraps
+                    />
+                  </li>
+                ))}
+              </ul>
+            </SheetPanel>
+            {reconnect === undefined || appId === undefined ? null : (
+              <SheetFooter>
+                <Button
+                  render={<Link {...githubConnectLocation(appId, repo)} />}
+                  size="sm"
+                  variant="primary"
+                >
+                  {reconnect}
+                </Button>
+              </SheetFooter>
+            )}
+          </SheetPopup>
+        </Sheet>
+      )}
+    </>
+  );
+}
+
 type BoardBox = ReturnType<typeof boardLanes>["box"];
 
-function boardWaitingGroups(
-  box: BoardBox,
-  appWork: AppWorkRead | undefined,
-  expanded: ReadonlySet<string> | undefined,
-) {
-  const entries = box.entries.map(({ ask, item }) => ({
-    ask,
-    item,
-    work: appWork?.rows.get(ask.key),
-  }));
-  const grouped = Map.groupBy(entries, ({ ask, item, work }) => boardWaitGroup(ask, item, work));
-  return BOARD_WAIT_GROUPS.flatMap((group) => {
-    const all = grouped.get(group.key);
+function boardWaitingGroups(box: BoardBox, expanded: ReadonlySet<string> | undefined) {
+  const grouped = Map.groupBy(box.entries, ({ group }) => group);
+  return [...new Set([...BOARD_WAIT_GROUPS, ...grouped.keys()])].flatMap((key) => {
+    const all = grouped.get(key);
     if (all === undefined) return [];
-    const id = `box-${group.key}`;
+    const group = { key, label: workCellHeading(key) };
+    const id = `box-${key}`;
     const open = expanded?.has(id) ?? true;
     return [{ group, id, open, all, ...workRowWindow(all, open) }];
   });
@@ -625,7 +679,7 @@ export function BoardWaitingBox({
   board,
   changes,
   optionOf,
-  groups = boardWaitingGroups(box, changes?.work, undefined),
+  groups = boardWaitingGroups(box, undefined),
   toggle,
 }: {
   readonly box: BoardBox;
@@ -660,24 +714,23 @@ export function BoardWaitingBox({
                 id={heading}
                 level={3}
                 size="panel"
-                title="Waiting on you"
+                title={WORK_GROUP_WORDS.waits}
               />
             ) : (
               <Text id={heading} render={<h2 />} variant="heading">
-                Waits for you
+                {WORK_GROUP_WORDS.waits}
               </Text>
             )}
           </div>
           {groups.map(({ group, id, open, all, rows, more }) => {
             const label = `${heading}-${id}`;
-            const action =
-              group.key === "ready" ? "accept" : group.key === "checked" ? "merge" : undefined;
+            const action = group.key === "D3" ? "accept" : group.key === "C3" ? "merge" : undefined;
             const offer =
               action === undefined
                 ? undefined
                 : workBatchOffer(
                     action,
-                    all.flatMap(({ work }) => (work === undefined ? [] : [work])),
+                    all.flatMap(({ model: { work } }) => (work === undefined ? [] : [work])),
                   );
             return (
               <section key={id}>
@@ -693,11 +746,24 @@ export function BoardWaitingBox({
                   className={WORK_ROWS}
                   role={overview ? undefined : "listbox"}
                 >
-                  {rows.map(({ ask, item }) => {
+                  {rows.map(({ ask, item, model }) => {
                     const option = optionOf?.(ask.key);
+                    const reconnect = box.reconnects.get(ask.key);
+                    if (reconnect !== undefined)
+                      return (
+                        <BoardReconnectRow
+                          anchor={option === undefined ? undefined : boardAskAnchor(ask.key)}
+                          back={overview ? "Overview" : "Board"}
+                          changes={changes}
+                          group={reconnect}
+                          key={ask.key}
+                          option={option}
+                          rowKey={ask.key}
+                          selected={board.selectedChange}
+                        />
+                      );
                     return ask.kind === "release-failed" ? (
                       <BoardReleaseRow
-                        fix={board.fixRelease}
                         key={ask.key}
                         onOpen={
                           onOpenAsk === undefined ? undefined : (from) => onOpenAsk(ask, from)
@@ -713,6 +779,7 @@ export function BoardWaitingBox({
                         changes={changes}
                         item={item}
                         key={ask.key}
+                        model={model}
                         option={option}
                         rowKey={ask.key}
                       />
@@ -720,10 +787,7 @@ export function BoardWaitingBox({
                   })}
                 </ul>
                 {more > 0 && toggle !== undefined ? (
-                  <MoreRows
-                    more={{ id, open, label: open ? "Show fewer" : `Show ${more} more` }}
-                    toggle={toggle}
-                  />
+                  <MoreRows more={{ id, open, label: `Show ${more} more` }} toggle={toggle} />
                 ) : null}
               </section>
             );
@@ -833,12 +897,13 @@ export function BoardLanes({
     readonly stop: string | null;
   }>({ shown: [], stop: null });
   useRowMotion(list, read.state === "known");
-  const { box, lanes, empty } = boardLanes(read, changes?.sections, toggled, {
+  const { box, lanes, empty, models, reconnects } = boardLanes(read, changes?.sections, toggled, {
     appWork: changes?.work,
+    mateName: (id) => board.faceOf?.(id)?.name ?? changes?.mateOf(id)?.name,
     person,
     asks: boardBoxAsks(board.asks, board.release?.releasing),
   });
-  const groups = boardWaitingGroups(box, changes?.work, toggled);
+  const groups = boardWaitingGroups(box, toggled);
   const laneItems = lanes.flatMap(({ items }) => items);
   const shown = [
     ...groups.flatMap(({ rows }) => rows.map(({ ask }) => ask.key)),
@@ -846,10 +911,14 @@ export function BoardLanes({
   ];
   const isSelected = (item: BoardItem) =>
     board.selectedChange === item.workKey ||
+    reconnects.get(item.key)?.members.some(({ workKey }) => workKey === board.selectedChange) ===
+      true ||
     (board.selected != null && boardTaskOf(item)?.id === board.selected);
   const selectedAsk = box.entries.find(
     ({ ask, item }) =>
       ask.key === board.selectedChange ||
+      reconnects.get(ask.key)?.members.some(({ workKey }) => workKey === board.selectedChange) ===
+        true ||
       (ask.kind === "task" && ask.taskId === board.selected) ||
       (item !== undefined && isSelected(item)),
   );
@@ -906,17 +975,34 @@ export function BoardLanes({
       setCursor(key);
     },
   });
-  const itemRow = (item: BoardItem) => (
-    <BoardWorkItem
-      ask={undefined}
-      board={board}
-      changes={changes}
-      item={item}
-      key={item.key}
-      option={optionOf(item.key)}
-      rowKey={item.key}
-    />
-  );
+  const itemRow = (item: BoardItem) => {
+    const reconnect = reconnects.get(item.key);
+    if (reconnect !== undefined)
+      return (
+        <BoardReconnectRow
+          back="Board"
+          changes={changes}
+          group={reconnect}
+          key={item.key}
+          option={optionOf(item.key)}
+          rowKey={item.key}
+          selected={board.selectedChange}
+        />
+      );
+    const model = models.get(item.key);
+    return model === undefined ? null : (
+      <BoardWorkItem
+        ask={undefined}
+        board={board}
+        changes={changes}
+        item={item}
+        key={item.key}
+        model={model}
+        option={optionOf(item.key)}
+        rowKey={item.key}
+      />
+    );
+  };
   if (
     groups.length === 0 &&
     box.placeholders === 0 &&
@@ -962,6 +1048,7 @@ export function BoardLanes({
           );
         const body = (
           <>
+            {lane.note === undefined ? null : <WorkEmptyLine words={lane.note} />}
             {lane.waits === 0 ? null : (
               <Text className={GROUP_NOTE} render={<p />} variant="meta">
                 {lane.waits} {lane.waits === 1 ? "of them waits" : "of them wait"} for you above
@@ -1068,7 +1155,7 @@ function MoreRows({
   );
 }
 
-/** The end of a row in the box, which the row itself presses: a quiet chevron. */
+/** The quiet chevron on a row that opens a detail. */
 const CHEVRON = (
   <ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" strokeWidth={1.5} />
 );

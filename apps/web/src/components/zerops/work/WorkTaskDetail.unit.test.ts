@@ -87,8 +87,13 @@ function button(container: ParentNode, name: string) {
 
 // witness: apps/web/src/components/zerops/projectAutomation/BoardList.tsx | const into = verbs.offerOf(row.id)?.takeInto ?? []; → const into = verbs.offerOf(row.id)?.takeInto.slice(0, 1) ?? [];
 it("WK54: A queued task offers every compatible Mate the reader can take it into", async () => {
-  const detail = await show("task-not-started");
+  const detail = await show("task-not-started", true);
   expect(detail.querySelector("h2")?.textContent).toBe(taskRecords["task-not-started"].title);
+  const laneRow = host.querySelector(
+    `[data-board-task-fixture="list"] [data-zerops-task="${taskRecords["task-not-started"].id}"]`,
+  );
+  expect(laneRow?.querySelector('[role="option"]')).toBeTruthy();
+  expect(laneRow?.querySelector("button")).toBeNull();
   const take = button(detail, "Take it");
   expect(take?.getAttribute("aria-haspopup")).toBe("menu");
   await act(() => take?.click());

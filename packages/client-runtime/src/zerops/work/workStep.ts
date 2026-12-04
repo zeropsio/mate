@@ -9,9 +9,9 @@ import { workCellText, workStepWords, WORK_PRESS_WORDS, type WorkCellId } from "
 import {
   changeReconnect,
   GITHUB_DISCONNECTED,
+  namedWorkAskKind,
   notMergedReasonWords,
   RECONNECT_GITHUB,
-  readerMove,
   standingRow,
 } from "../standingTable.ts";
 import { changeReviewWriteOffers } from "./changeReviewOffers.ts";
@@ -248,12 +248,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
   const look = detail === undefined ? undefined : changeReviewLook(detail, row.selectedVersion);
   const mate = row.holderName ?? reader.mateName;
   const watcher = reader.watching === true;
-  const ask =
-    row.ask === undefined
-      ? evidence?.asks === true
-        ? (evidence.next?.move ?? readerMove(evidence, reader.userId))
-        : undefined
-      : row.ask?.kind;
+  const ask = row.ask === undefined ? namedWorkAskKind(evidence, reader.userId) : row.ask?.kind;
   const own =
     !watcher &&
     (row.holderIsMine ??
@@ -546,7 +541,9 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
   }
 
   function checked(): WorkStepDecision {
-    if (ask === "ask-mate" || change?.kind === "conflict") {
+    const notMergedBecauseOfConflict =
+      change?.kind === "not-merged" && change.reason === "conflict";
+    if (ask === "ask-mate" || change?.kind === "conflict" || notMergedBecauseOfConflict) {
       const taken =
         (change?.kind === "conflict" || change?.kind === "not-merged") && change.notice === "taken";
       return cell(

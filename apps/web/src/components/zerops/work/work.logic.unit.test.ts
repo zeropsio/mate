@@ -120,7 +120,7 @@ it("WK75: Every reader ask comes first, busy works have their own head, and mine
     row("elsewhere", { state: "checked", mine: true }),
     row("older", { holder, updatedAt: "2026-02-17" }),
     row("newer", { holder, mine: true, updatedAt: "2026-02-20" }),
-    row("checking", { holder, busy: ["preview"] }),
+    row("checking", { holder, change: { repo: "web", number: 9 }, busy: ["preview"] }),
     row("own-failure", { ask, failed: ["preview"], mine: true }),
     row("answer", { ask: { ...ask, kind: "answer" }, task: "t-1" }),
   ];

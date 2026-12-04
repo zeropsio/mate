@@ -1,4 +1,3 @@
-import * as Schema from "effect/Schema";
 /**
  * The organization as HQ's navigation says it, for the surfaces that place projects: its
  * applications with the projects HQ places in each, the Mates it holds in none, the presses it
@@ -16,7 +15,7 @@ import type {
   HqNavigationChange,
   HqNavigationEnvironment,
 } from "@t3tools/shared/hqStream";
-import { changeWorkKey, HqWorkAskKind, type HqWorkAsk } from "@t3tools/shared/hqWork";
+import { changeWorkKey, type HqWorkAsk } from "@t3tools/shared/hqWork";
 import {
   applicationOffers,
   environmentOffers,
@@ -29,7 +28,7 @@ import {
 import { isMateKind } from "@t3tools/shared/zeropsRoles";
 
 import type { HqMate, HqStructure } from "../../zerops/hq/client.ts";
-import { standingRow } from "../../zerops/standingTable.ts";
+import { namedWorkAskKind, standingRow } from "../../zerops/standingTable.ts";
 import {
   hqAppsScope,
   hqStatusScope,
@@ -195,8 +194,6 @@ function mateOf(
 }
 
 /** Use HQ's explicit asks and change order while its Work selection is unavailable. */
-const isWorkAsk = Schema.is(HqWorkAskKind);
-
 export function legacyNavigationWork(app: HqAppValue) {
   const asks: Record<string, HqWorkAsk> = Object.fromEntries(
     (app.asksYou ?? []).map(({ taskId, askedAt }) => [
@@ -206,13 +203,9 @@ export function legacyNavigationWork(app: HqAppValue) {
   );
   const lines = new Map<string, HqNavigationChange>();
   for (const change of app.changes ?? []) {
-    if (change.asks) {
-      const move = change.next?.move;
-      asks[changeWorkKey(change.repo, change.number)] = {
-        kind: isWorkAsk(move) ? move : "review",
-        since: change.updatedAt,
-      };
-    }
+    const ask = namedWorkAskKind(change);
+    if (ask !== undefined)
+      asks[changeWorkKey(change.repo, change.number)] = { kind: ask, since: change.updatedAt };
     const projectId = change.mateProjectId;
     if (projectId == null || change.repo === RECIPE_REPO) continue;
     const previous = lines.get(projectId);

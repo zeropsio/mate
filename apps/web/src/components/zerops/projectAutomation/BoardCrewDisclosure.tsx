@@ -232,7 +232,7 @@ function PieceList({
       </ul>
       {pieces.length > PIECE_LIMIT ? (
         <InlineButton className="ms-3 justify-self-start" onClick={() => setExpanded(!expanded)}>
-          {expanded ? "Show fewer" : `Show ${pieces.length - PIECE_LIMIT} more`}
+          {expanded ? "Show less" : `Show ${pieces.length - PIECE_LIMIT} more`}
         </InlineButton>
       ) : null}
     </>

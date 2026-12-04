@@ -53,7 +53,7 @@ export function WorkRowLine({
         </Tooltip>
       )}
       {time === undefined ? null : (
-        <span className={cn("shrink-0", compact && "max-[820px]:hidden")}>
+        <span className={cn("shrink-0 max-sm:hidden", compact && "max-[820px]:hidden")}>
           {hasWords || note !== undefined ? "· " : ""}
           {time}
         </span>

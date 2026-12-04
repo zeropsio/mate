@@ -1,11 +1,15 @@
 import { mateLineLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
+import {
+  overviewStandingLiterals,
+  standingLiterals,
+} from "@t3tools/client-runtime/zerops/__fixtures__/overviewStanding";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import type { ComponentProps } from "react";
 
 import type { ZeropsProjectsPage } from "~/components/zerops/ZeropsProjectsPage";
 import type { EvidenceFixture, FlowEvidence } from "./mount";
 import type states from "./overview.states";
-import { boardPreviewChanges, boardStageEvidence, boardTaskReads } from "./project-board.fixtures";
+import { boardStageEvidence, boardTaskReads, boardWorkRead } from "./project-board.fixtures";
 import {
   matePlacement,
   projectApp,
@@ -154,18 +158,37 @@ const galleryTask = {
   work: { key: "c:web:7", state: "checked", stands: null },
 } as const satisfies HqAppTask;
 const askedAt = minutesAgo(5);
+const teaDraft = {
+  ...overviewStandingLiterals.author[0]!,
+  ...standingLiterals.ready,
+  number: 3,
+  title: "Add an iced tea option",
+  mateProjectId: "wren",
+};
+const galleryChange = {
+  ...overviewStandingLiterals.merger[0]!,
+  ...standingLiterals.mergeableSoleMerger,
+  ...galleryTask.change,
+  mateProjectId: "finch",
+  work: galleryTask.work,
+  task: {
+    id: galleryTask.id,
+    title: galleryTask.title,
+    source: { kind: "board", title: galleryTask.title, putBy: "studio-viewer" },
+  },
+} as const;
 const postcardProduction = boardStageEvidence.environments.find(
   ({ tier }) => tier === "production",
 )!;
 const waiting = {
   ...listed,
   apps: [
-    { ...tea, asks: { "c:web:3": { kind: "review", since: askedAt } } },
+    { ...tea, asks: { "c:web:3": { kind: "accept", since: askedAt } } },
     {
       ...postcards,
       asks: {
         [paperTask.work.key]: { kind: "answer", since: askedAt },
-        [galleryTask.work.key]: { kind: "review", since: askedAt },
+        [galleryTask.work.key]: { kind: "merge", since: askedAt },
       },
       asksYou: [{ appId: postcards.id, taskId: paperTask.id, title: paperTask.title, askedAt }],
       environments: [
@@ -186,25 +209,10 @@ const waiting = {
     },
   ],
   commits: [
-    projectDetail(tea.id, []),
-    projectDetail(postcards.id, [
-      {
-        kind: "changes",
-        value: [
-          {
-            ...boardPreviewChanges[3]!,
-            ...galleryTask.change,
-            mateProjectId: "finch",
-            work: galleryTask.work,
-            task: {
-              id: galleryTask.id,
-              title: galleryTask.title,
-              source: { kind: "board", title: galleryTask.title, putBy: "studio-viewer" },
-            },
-          },
-        ],
-      },
-    ]),
+    projectDetail(tea.id, [{ kind: "changes", value: [teaDraft] }]),
+    boardWorkRead(tea.id, [teaDraft], "studio-viewer"),
+    projectDetail(postcards.id, [{ kind: "changes", value: [galleryChange] }]),
+    boardWorkRead(postcards.id, [galleryChange], "studio-viewer"),
     ...boardTaskReads(postcards.id, [paperTask, galleryTask]),
   ],
 } as const satisfies ProjectFacts;

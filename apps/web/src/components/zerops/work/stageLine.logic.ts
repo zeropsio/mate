@@ -1,11 +1,11 @@
 import {
+  changeWorkKey,
   hqOperationOf,
   operationFailureWords,
   type AppWorkRead,
   type AppWorkRow,
 } from "@t3tools/client-runtime/data";
 import { sameCommit, stageStandings } from "@t3tools/client-runtime/zerops";
-import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqPushNavigationJob } from "@t3tools/shared/hqStream";
 
@@ -103,10 +103,14 @@ export function mergedStageStanding(
     const merge = flow.merged.find(({ mergeCommitSha }) =>
       deploying.some((sha) => sameCommit(sha, mergeCommitSha)),
     );
+    const title =
+      merge === undefined
+        ? undefined
+        : work?.rows.get(changeWorkKey(merge.repository, merge.number))?.title;
     return {
       kind: "building",
       place,
-      ...(merge === undefined ? {} : { title: changeTitle(merge.title) }),
+      ...(title === undefined ? {} : { title }),
     };
   }
   const liveTag = work?.answer?.live?.tag;
