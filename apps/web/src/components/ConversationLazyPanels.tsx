@@ -35,14 +35,8 @@ export const ZeropsProjectsPage = appLazy(() =>
     default: module.ZeropsProjectsPage,
   })),
 );
-export const McpPanel = appLazy(() =>
-  import("./mcp/McpPanel").then((module) => ({ default: module.McpPanel })),
-);
 export const ExpressPanel = appLazy(() =>
   import("./express/ExpressPanel").then((module) => ({ default: module.ExpressPanel })),
-);
-export const PersonaPanel = appLazy(() =>
-  import("./persona/PersonaPanel").then((module) => ({ default: module.PersonaPanel })),
 );
 export const ZeropsPanel = appLazy(() =>
   import("./zerops/ZeropsPanel").then((module) => ({ default: module.ZeropsPanel })),

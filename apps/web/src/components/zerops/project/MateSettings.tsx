@@ -21,6 +21,7 @@ export interface MateSettingsServerRow {
 export function MateSettings({
   actions,
   agents,
+  configuration,
   dialogs,
   project,
   access,
@@ -29,6 +30,7 @@ export function MateSettings({
 }: {
   readonly actions: MateSettingsRead;
   readonly agents?: ReactNode;
+  readonly configuration?: ReactNode;
   readonly dialogs?: ReactNode;
   readonly project?: { readonly name: string; readonly role: string | null };
   readonly access?: ReactNode;
@@ -64,10 +66,11 @@ export function MateSettings({
           <List edges>{agents}</List>
         </Section>
       )}
-      {identity === undefined ? null : (
+      {identity === undefined && configuration == null ? null : (
         <Section title="Mate">
           <List edges>
-            <MateSettingsAction action={identity} />
+            {identity === undefined ? null : <MateSettingsAction action={identity} />}
+            {configuration}
           </List>
         </Section>
       )}

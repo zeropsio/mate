@@ -54,9 +54,13 @@
   In Agents, compare the state and action on each row with the same Mate's agents in the
   conversation's Zerops panel. Follow Provider instances and Usage sources for that Mate.
   On an automated Mate follow the organization key row to Automation settings.
+  In `mate-settings` state `own-mate`, open Persona and Tools after their summaries arrive.
+  Compare the current persona and templates with the Persona tab, and the configured tools and
+  Add a tool press with the Tools tab. The tab also reflects its conversation's agent and proposals.
+  At 390 px check that each sheet fits and closes back to its row.
   Read the own Mate, automated Mate, operation waiting, and not connected states in `mate-settings`
   at 390 px and in the desktop column. The grouped configuration uses rows at least 48 px tall
-  with room for one control. While the Mate connects, read the pending state in Agents and
+  with room for one control. While the Mate connects, read the pending state in Agents, Mate and
   Workspace alongside the Project rows.
   Automation holds the pool, its organization's budget status, and task sources.
   Scroll a wide People table within its section at `/design-people.html?state=many`. Match its

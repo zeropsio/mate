@@ -23,6 +23,7 @@ import { accessColumnAnchor } from "../projects/accessTable.logic";
 import { roleProjectKind, usePlaceAccessPeople } from "../projects/ProjectPeople";
 import { useMateAgents } from "../useMateAgents";
 import { useProjectVault } from "../vault/VaultPanelContainer";
+import { MateSettingsConfiguration } from "./MateSettingsConfiguration";
 import { MateSettings, MateSettingsLink, type MateSettingsServerRow } from "./MateSettings";
 import { mateSettingsActions } from "./projectSettings.logic";
 
@@ -78,6 +79,7 @@ export function MateOperationalSettings({
       ? vault.scopes.reduce((total, scope) => total + scope.values.length, 0)
       : undefined;
   const platformUrl = zeropsProjectUrl(project.id);
+  const connectedId = !setupOnly && candidate.group === "connected" ? environmentId : null;
   const holding =
     candidate.group === "ready" ? `Connecting to ${name}…` : "Available when the Mate connects.";
   const render = (server: MateSettingsServerRow) => (
@@ -112,6 +114,11 @@ export function MateOperationalSettings({
           </>
         )
       }
+      configuration={
+        setupOnly ? null : (
+          <MateSettingsConfiguration environmentId={connectedId} holding={holding} name={name} />
+        )
+      }
       dialogs={dialogs}
       {...(label === undefined || setupOnly
         ? {}
@@ -134,8 +141,8 @@ export function MateOperationalSettings({
     />
   );
   const held: MateSettingsServerRow = { title: "Server", line: holding };
-  return !setupOnly && candidate.group === "connected" && environmentId !== null ? (
-    <ZeropsMateUpdateControl environmentId={environmentId} mateName={name}>
+  return connectedId !== null ? (
+    <ZeropsMateUpdateControl environmentId={connectedId} mateName={name}>
       {({ settings }) =>
         render(settings ?? { title: "Server", line: "Reading the server version…" })
       }

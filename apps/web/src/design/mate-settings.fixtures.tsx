@@ -2,6 +2,8 @@ import type { ZeropsMateFace } from "@t3tools/client-runtime/zerops";
 import type { ZeropsAgentAuthSnapshot } from "@t3tools/contracts";
 import type { ComponentProps } from "react";
 
+import { McpPanelBody } from "~/components/mcp/McpPanel";
+import { PersonaPanelBody } from "~/components/persona/PersonaPanel";
 import { Button } from "~/components/ui/button";
 import { Row } from "~/components/ui/row";
 import { MateAutomatedMark } from "~/components/zerops/MateAutomatedMark";
@@ -9,7 +11,10 @@ import { ZeropsAgentAuthCard } from "~/components/zerops/ZeropsAgentAuthCard";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { MateIdentitySheet } from "~/components/zerops/project/MateIdentitySheet";
 import { MateSettingsLink, type MateSettings } from "~/components/zerops/project/MateSettings";
+import { MateSettingsPanel } from "~/components/zerops/project/MateSettingsConfiguration";
 import { MateCard } from "~/components/zerops/system/MateCard";
+import { mcpFixtures } from "./mcp.fixtures";
+import { personaFixtures } from "./persona.fixtures";
 
 type Props = ComponentProps<typeof MateSettings>;
 const name = "Wren";
@@ -37,6 +42,26 @@ const connectedAgents: ZeropsAgentAuthSnapshot = {
     })),
   ],
 };
+const toolList = mcpFixtures.list.state.list;
+const mateTools = {
+  ...mcpFixtures.list,
+  driver: null,
+  mateName: name,
+  state: {
+    ...mcpFixtures.list.state,
+    list: {
+      ...toolList,
+      // The Mate-wide list has configuration state without a conversation's live status.
+      servers: toolList.servers.map((server) => ({
+        ...server,
+        agents: server.agents.map(({ driver, state }) => ({
+          driver,
+          state: state === "disabled" ? ("disabled" as const) : ("configured" as const),
+        })),
+      })),
+    },
+  },
+} satisfies ComponentProps<typeof McpPanelBody>;
 
 function mateFixture({ automated = false, waiting = false, connecting = false } = {}): Props {
   const status = waiting
@@ -91,6 +116,20 @@ function mateFixture({ automated = false, waiting = false, connecting = false } 
         onSignIn={ignore}
         snapshot={connectedAgents}
       />
+    ),
+    configuration: (
+      <>
+        <MateSettingsPanel kind="persona" line={connecting ? status : "Default"} name={name}>
+          {connecting ? null : <PersonaPanelBody {...personaFixtures.default} mate={name} />}
+        </MateSettingsPanel>
+        <MateSettingsPanel
+          kind="mcp"
+          line={connecting ? status : `${mateTools.state.list.servers.length} tools`}
+          name={name}
+        >
+          {connecting ? null : <McpPanelBody {...mateTools} />}
+        </MateSettingsPanel>
+      </>
     ),
     project: { name: "Field Notes", role: "Dev" },
     access: (

@@ -8,7 +8,7 @@ import { PageHeader } from "./ui/page-header";
  * Where a page's one action goes: the head's edge, `null` for a page kept open behind another,
  * `undefined` outside any side-panel page (a design harness), where the action stays in place.
  */
-const PageEdgeContext = createContext<HTMLElement | null | undefined>(undefined);
+export const RightPanelPageEdgeContext = createContext<HTMLElement | null | undefined>(undefined);
 
 /**
  * Every side-panel page opens the same way: its title, one line saying what it shows, and at
@@ -34,16 +34,16 @@ export function RightPanelPage(props: {
         size="panel"
         title={head.title}
       />
-      <PageEdgeContext value={edge}>
+      <RightPanelPageEdgeContext value={edge}>
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">{props.children}</div>
-      </PageEdgeContext>
+      </RightPanelPageEdgeContext>
     </div>
   );
 }
 
 /** The page's one action, drawn at its head's edge. */
 export function RightPanelPageEdge(props: { readonly children: ReactNode }) {
-  const edge = useContext(PageEdgeContext);
+  const edge = useContext(RightPanelPageEdgeContext);
   if (edge === undefined) return props.children;
   return edge === null ? null : createPortal(props.children, edge);
 }
@@ -53,10 +53,10 @@ export function RightPanelPageEdgeScope(props: {
   readonly hidden: boolean;
   readonly children: ReactNode;
 }) {
-  const edge = useContext(PageEdgeContext);
+  const edge = useContext(RightPanelPageEdgeContext);
   return (
-    <PageEdgeContext value={edge === undefined || !props.hidden ? edge : null}>
+    <RightPanelPageEdgeContext value={edge === undefined || !props.hidden ? edge : null}>
       {props.children}
-    </PageEdgeContext>
+    </RightPanelPageEdgeContext>
   );
 }

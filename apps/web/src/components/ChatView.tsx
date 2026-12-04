@@ -572,13 +572,12 @@ import {
   TaskBeside,
   CrewPanel,
   ZeropsProjectsPage,
-  McpPanel,
   ExpressPanel,
-  PersonaPanel,
   ZeropsPanel,
   VaultPanelContainer,
   FilePreviewPanel,
 } from "./ConversationLazyPanels";
+import { McpPanel, PersonaPanel } from "./MateConfigurationPanels";
 import { Text } from "~/components/ui/text";
 
 const EMPTY_ACTIVITIES: OrchestrationThreadActivity[] = [];
