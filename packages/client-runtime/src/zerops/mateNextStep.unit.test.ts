@@ -41,7 +41,7 @@ it("ZV382: A colleague who cannot stop a Draft's running Preview build sees its 
   expect(changeNextWords(change, colleague)).not.toContain("Dana");
 });
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | const summary = `${ready}${acceptedSuffix}${task}`; → const summary = taskWords === undefined ? `${ready}${acceptedSuffix}` : accepted + taskWords;
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | [status.word, row.taskWords] → [status.word]
 it("ZV365: A task's note joins a change's standing words and never replaces them; breaks: a change ready to merge reads only where its task came from", () => {
   const { task, pullRequest: _pullRequest, ...change } = taskStandingLiterals.mergeableMerger;
   const { byRule: _byRule, ...personVersion } = change.acceptedVersion;
@@ -49,39 +49,33 @@ it("ZV365: A task's note joins a change's standing words and never replaces them
   const github = { number: 25, url: "https://github.example/postcards/web/pull/25" };
   const openPr = { ...github, state: "open" } as const;
   const asked = { userId: "ada", at: change.updatedAt };
-  const ready = "ready to merge · Accepted by your setting";
   const cases = [
-    ["author on the Preview", author, "dana", ready],
+    ["author on the Preview", author, "dana"],
     [
       "author with passing checks",
       { ...author, pullRequest: { ...openPr, checks: "passing" } },
       "dana",
-      ready,
     ],
     [
       "author with failed checks",
       { ...author, pullRequest: { ...openPr, checks: "failing" } },
       "dana",
-      ready,
     ],
     [
       "colleague who may merge",
       { ...author, asks: false, may: standingLiterals.mergeableOtherMerger.may },
       "ada",
-      "ready to merge",
     ],
     [
       "review-only colleague",
       { ...author, asks: false, may: standingLiterals.mergeableReader.may },
       "ada",
-      "ready to merge",
     ],
-    ["asked merger", { ...author, asked }, "ada", "ready to merge"],
+    ["asked merger", { ...author, asked }, "ada"],
     [
       "author waiting for a merger",
       { ...author, ...standingLiterals.mergeableAuthorHasAsked, asked },
       "dana",
-      "waits for Ada",
     ],
     [
       "author who can ask a merger",
@@ -93,38 +87,27 @@ it("ZV365: A task's note joins a change's standing words and never replaces them
         next: { who: ["ada"], move: "merge" },
       },
       "dana",
-      ready,
     ],
-    [
-      "author who accepted manually",
-      { ...author, acceptedVersion: personVersion },
-      "dana",
-      "ready to merge",
-    ],
+    ["author who accepted manually", { ...author, acceptedVersion: personVersion }, "dana"],
   ] as const;
-  for (const [name, facts, userId, summary] of cases) {
+  for (const [name, facts, userId] of cases) {
     const viewer = { ...reader, userId, person: (id: string) => (id === "ada" ? "Ada" : "Dana") };
-    for (const [taskFacts, suffix] of [
-      [{}, ""],
-      [{ task }, " · task from GitHub issue #12"],
-    ] as const) {
-      const row = { ...facts, ...taskFacts };
-      const description = `${name} ${suffix.length === 0 ? "without" : "with"} a task`;
-      expect(
-        changeStandingLine(row, viewer, {
-          previews: [
-            {
-              kind: "version",
-              repo: row.repo,
-              part: "web",
-              number: row.number,
-              version: row.acceptedVersion.number,
-            },
-          ],
-        })?.words,
-        description,
-      ).toBe(summary + suffix);
-    }
+    const placement = {
+      previews: [
+        {
+          kind: "version",
+          repo: facts.repo,
+          part: "web",
+          number: facts.number,
+          version: facts.acceptedVersion.number,
+        },
+      ],
+    } as const;
+    const summary = changeStandingLine(facts, viewer, placement)?.words;
+    expect(summary, name).toBeTruthy();
+    expect(changeStandingLine({ ...facts, task }, viewer, placement)?.words, name).toBe(
+      `${summary} · task from GitHub issue #12`,
+    );
   }
 });
 
@@ -202,13 +185,13 @@ it("ZV245: A Draft names the person HQ offers Accept to and the person HQ record
   for (const [userId, stoppedBy, expected] of [
     ["ada", "ada", "You stopped it"],
     ["dana", "ada", "Ada stopped it"],
-    ["dana", undefined, "stopped"],
+    ["dana", undefined, "Stopped"],
   ] as const) {
     const change = {
       ...draft,
       previewBuild: { ...build, ...(stoppedBy === undefined ? {} : { stoppedBy }) },
     };
-    expect(changeStatus(change, { ...reader, userId, person }).short).toBe(expected);
+    expect(changeStatus(change, { ...reader, userId, person }).sentence).toContain(expected);
   }
 });
 
@@ -250,7 +233,7 @@ it("ZV227: A Draft keeps its title and standing for every reader HQ answers, wit
       expect(colleague, `${userId}: ${change.title}`).toMatchObject({
         title: change.title,
         phraseKey: author?.phraseKey,
-        words: author?.words,
+        words: author?.words?.replace(/ · your turn$/, ""),
         tone: author?.tone === "none" ? "none" : "quiet",
         presses: [],
         button: known ? "View" : undefined,

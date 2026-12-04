@@ -146,7 +146,6 @@ import {
   mateLineWords,
 } from "@t3tools/client-runtime/zerops";
 import { useWorkFailure } from "~/zerops/useAppWork";
-import { ActivityLine, workActivity } from "./work/ActivityLine";
 import { formatShortTimestamp, formatUpcomingTimestamp } from "~/timestampFormat";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
@@ -4053,8 +4052,6 @@ function MateSecondLine({
         </span>
       );
     case "change": {
-      const evidence = second.standing.activity;
-      const activity = evidence === undefined ? undefined : workActivity(evidence);
       return (
         <span
           className={cn(
@@ -4063,14 +4060,7 @@ function MateSecondLine({
           )}
           data-zerops-surface="sidebar-mate-change"
         >
-          {activity === undefined ? (
-            (standingLine ?? mateLineWords(second.standing))
-          ) : (
-            <span className="flex min-w-0 items-center gap-1">
-              <ActivityLine activity={activity} />
-              <span className="truncate">· {second.standing.title}</span>
-            </span>
-          )}
+          {standingLine ?? mateLineWords(second.standing)}
         </span>
       );
     }

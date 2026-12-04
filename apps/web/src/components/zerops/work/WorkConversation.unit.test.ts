@@ -29,7 +29,7 @@ it("WK84: The conversation names its bound work and only that row is marked in t
   const head = renderToStaticMarkup(createElement(WorkConversationTitle, { row: bound }));
   expect(head).toContain("Change 7");
   expect(head).toContain("#7");
-  expect(head).toContain("Checked");
+  expect(head).toContain("checked");
   expect(
     renderToStaticMarkup(
       createElement(WorkConversationTitle, { row: conversationWork(read, "anya", "new") }),

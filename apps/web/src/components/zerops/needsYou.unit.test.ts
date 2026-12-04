@@ -354,7 +354,7 @@ it("MN390: A project card uses its Mate's Work line and each change's own press.
     changes: [ready, failed],
     mate: { work: { key: "c:web:4", state: "making", standing: failed.standing ?? null } },
     asks: {
-      "c:web:3": { kind: "accept", since: ready.updatedAt },
+      "c:web:3": { kind: "accept" as const, since: ready.updatedAt },
       "c:web:4": { kind: "review", since: failed.updatedAt },
     },
     groupId: "bakery",
@@ -397,8 +397,8 @@ it("MN398: Upgrading HQ preserves the Mate's Work line and the work and task ask
   const inventory = { at: change.updatedAt, lines: [] };
   const question = { appId, taskId: "restore", title: "Restore tags", askedAt: change.updatedAt };
   const asks = {
-    "c:web:7": { kind: "accept", since: change.updatedAt },
-    "t:restore": { kind: "answer", since: question.askedAt },
+    "c:web:7": { kind: "accept" as const, since: change.updatedAt },
+    "t:restore": { kind: "answer" as const, since: question.askedAt },
   };
   const work = { key: "c:web:7", state: "making", standing: change.standing };
   const placement = matePlacement(appId, projectId, "Fen");

@@ -1,3 +1,4 @@
+import type { WorkStepAction } from "@t3tools/client-runtime/zerops/work/workStep";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { useNavigate } from "@tanstack/react-router";
 import { EllipsisIcon } from "lucide-react";
@@ -33,7 +34,7 @@ import {
   type WorkBarModel,
   type WorkRecovery,
 } from "./workBar.logic";
-import { DROP_WORK, workDropConfirmation } from "./workDrop.logic";
+import { DROP_WORK, workDropConfirmation } from "@t3tools/client-runtime/zerops/work/workDrop";
 
 function PressSentence({
   children,
@@ -234,13 +235,15 @@ type BarControls<Action> = Omit<WorkBarProps<Action>, "model" | "primaryControl"
 export function useChangeWorkBarPress(
   onPress: WorkBarProps<ChangeWrite>["onPress"],
   onRecover: ((recovery: WorkRecovery) => void) | undefined,
+  onStep?: (action: Exclude<WorkStepAction, ChangeWrite | WorkRecovery>) => void,
 ) {
   const navigate = useNavigate();
   return (intent: WorkBarIntent<ChangeBarAction>, from: HTMLElement) => {
     if (intent.kind === "retry") {
       onPress(intent, from);
     } else if ("kind" in intent.action) {
-      onRecover?.(intent.action);
+      if (intent.action.kind === "recover") onRecover?.(intent.action);
+      else onStep?.(intent.action);
     } else if (intent.action.press === "reconnect") {
       void navigate(intent.action.location);
     } else {
@@ -253,6 +256,7 @@ export function ChangeWorkBar({
   onPress,
   onDrop,
   onRecover,
+  onStep,
   edge,
   leading,
   tools,
@@ -263,6 +267,9 @@ export function ChangeWorkBar({
   BarControls<ChangeWrite> & {
     readonly onDrop?: ((action: ChangeWrite) => void) | undefined;
     readonly onRecover?: ((recovery: WorkRecovery) => void) | undefined;
+    readonly onStep?:
+      | ((action: Exclude<WorkStepAction, ChangeWrite | WorkRecovery>) => void)
+      | undefined;
   }) {
   const [drop, setDrop] = useState<{ action: ChangeWrite; from: HTMLElement } | null>(null);
   const confirmation =
@@ -278,14 +285,18 @@ export function ChangeWorkBar({
           }),
           from: drop.from,
         };
-  const press = useChangeWorkBarPress((intent, from) => {
-    if (intent.kind === "press" && intent.action.press === "drop") {
-      if (onDrop === undefined) setDrop({ action: intent.action, from });
-      else onDrop(intent.action);
-    } else {
-      onPress(intent, from);
-    }
-  }, onRecover);
+  const press = useChangeWorkBarPress(
+    (intent, from) => {
+      if (intent.kind === "press" && intent.action.press === "drop") {
+        if (onDrop === undefined) setDrop({ action: intent.action, from });
+        else onDrop(intent.action);
+      } else {
+        onPress(intent, from);
+      }
+    },
+    onRecover,
+    onStep,
+  );
   return (
     <>
       <WorkBar

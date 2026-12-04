@@ -46,7 +46,7 @@ it("ZV502: A change keeps the tag of its landed release after a newer one while 
   const firstLiveAt = "2026-12-03T07:11:44Z";
   const work = {
     key: "c:web:3",
-    state: "live",
+    state: "live" as const,
     stands: { stage: true, release: null, reason: null, liveIn: "v0.1.9" },
   };
   const ended = [

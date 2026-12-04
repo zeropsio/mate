@@ -23,7 +23,7 @@ next: RV42
 - RV31 — Review credits a rule acceptance to the rule for every reader; breaks: a rule acceptance is attributed to the current author or loses its rule label
 - RV32 — Accept and Try show Preview build progress and describe HQ T8 on Stop; breaks: a person cannot tell how far a running build has got or what Stop will do
 - RV33 — A merged sheet shows the matching Stage result and carries its refusal reason when reported; breaks: a merged change can look deployed when its Stage deploy failed
-- RV34 — Try is offered only for an older main or a failed try and only when HQ offers it for the shown version; breaks: an unnecessary build can block Merge or a person cannot retry a failed build
+- RV34 — Try is offered for the shown version whenever HQ offers it
 - RV35 — A first-version review offers to open the running Preview that holds its work.
 - RV36 — Merge describes HQ T9 and T10 including the rollout only when a Stage follows main
 - RV37 — A merged change's sheet names the person HQ recorded merging it, as you for that person; breaks: a colleague's merge reads as anonymous once the conversation no longer has a line for it

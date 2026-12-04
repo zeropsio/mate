@@ -95,7 +95,7 @@ function failedBuild(change: HqChange, failure: "preview" | "stage") {
     title: change.title,
     mate: change.mateProjectId,
     state: failure === "preview" ? "making" : "merged",
-    ask: failure === "preview" ? { kind: "accept", since: change.updatedAt } : null,
+    ask: { kind: "fix", since: change.updatedAt },
     mine: true,
     holder: { kind: "mate", id: change.mateProjectId },
     busy: [],

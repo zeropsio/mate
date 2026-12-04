@@ -3,46 +3,17 @@ import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
 import type { ApplicationLadder } from "./applicationLadder.ts";
 import { buildProgress, previewBuildInProgress, waitingForPreviewStage } from "./buildProgress.ts";
-import { BUILD_SUMMARY_WORDS, buildWords, shortBuildWords, type BuildState } from "./buildWords.ts";
+import { buildWords, type BuildState } from "./buildWords.ts";
 import { stopPreviewBuildPin } from "./changeAct.ts";
 import type { HqDeliveryEnvironment } from "./hq/environments.ts";
+import { workStep } from "./work/workStep.ts";
 import { CHECKING_WORD } from "./phaseWords.ts";
 import { displayChangeTitle } from "./projectFlow.ts";
 import { changeOnStage } from "./stageMarks.ts";
-import {
-  GITHUB_DISCONNECTED,
-  standingRow,
-  type StandingPhraseKey,
-  type StandingRow,
-} from "./standingTable.ts";
+import { standingRow, type StandingRow } from "./standingTable.ts";
 
-export interface StandingReader {
-  readonly mateName: string;
-  readonly userId?: string | undefined;
-  readonly person: (userId: string) => string | undefined;
-  readonly clock: (iso: string) => string;
-  readonly relatedChange?: (
-    repo: string,
-    number: number,
-  ) =>
-    | { readonly title: string; readonly authorUserId?: HqChange["authorUserId"] | undefined }
-    | undefined;
-}
-
-export const unnamedStandingReader: StandingReader = {
-  mateName: "Its Mate",
-  person: () => undefined,
-  clock: (iso) => iso,
-};
-
-/** Name a past actor only from the user HQ recorded for that event. */
-export function changePastActor(
-  userId: string | undefined,
-  reader: Pick<StandingReader, "userId" | "person">,
-): string | undefined {
-  if (userId === undefined) return undefined;
-  return userId === reader.userId ? "you" : reader.person(userId);
-}
+import { changePastActor, unnamedStandingReader, type StandingReader } from "./standingReader.ts";
+export { changePastActor, unnamedStandingReader, type StandingReader } from "./standingReader.ts";
 
 /** The accepted version's receipt, in the reader's words and clock. */
 export function changeAcceptedWords(
@@ -87,6 +58,9 @@ export function changeMergedWords(
 type ChangeIdentity = Pick<HqChange, "repo" | "number">;
 type ChangeFacts = ChangeIdentity &
   Pick<HqChange, "title"> & {
+    readonly asked?: HqChange["asked"] | undefined;
+    readonly authorUserId?: HqChange["authorUserId"] | undefined;
+  } & {
     readonly [
       Field in
         | "acceptedVersion"
@@ -99,6 +73,7 @@ type ChangeFacts = ChangeIdentity &
         | "revision"
         | "standing"
         | "state"
+        | "work"
     ]?: HqNavigationChange[Field] | undefined;
   };
 
@@ -136,7 +111,7 @@ export interface ChangeStatus {
   readonly build?: BuildState;
   readonly failureLabel?: string;
   readonly previewNote?: string;
-  readonly short: string;
+  readonly word: string;
   /** The version's acceptance receipt while the change is ready to merge. */
   readonly accepted?: string;
   readonly sentence: string;
@@ -197,26 +172,6 @@ export function changeStageDeployment(
     environments?.filter(({ id }) => mainStages.some((stage) => stage.id === id)),
     stageScope,
   );
-}
-
-/** Show a recorded Stage job for a change that the caller already knows landed. */
-export function stageBuildStatus(
-  change: Pick<HqChange, "title" | "mergedSha">,
-  placement: ChangePlacement,
-): ChangeStatus | undefined {
-  const build = changeStageDeployment(change, placement);
-  if (build === undefined) return undefined;
-  const input = { place: "stage", title: change.title, state: build } as const;
-  const words = buildWords(input);
-  return {
-    place: "stage",
-    kind: build.kind === "live" ? "arrived" : build.kind,
-    build,
-    short: shortBuildWords(input),
-    sentence: words.line,
-    ...(build.kind === "failed" ? { failureLabel: BUILD_SUMMARY_WORDS.stage.failed } : {}),
-    ...(words.verb === undefined ? {} : { press: words.verb }),
-  };
 }
 
 /** Resolve only the actor HQ names for this move. */
@@ -318,45 +273,6 @@ function previewBuildState(
   return { origin, state: previewBuildInProgress(build?.steps) };
 }
 
-const STUCK_WORDS: Partial<Record<StandingPhraseKey, string>> = {
-  conflict: "conflicts with main",
-  "base-dropped": "its base was dropped",
-  "base-first": "its base must merge first",
-  "blocked-base-not-accepted": "built on a draft",
-  "blocked-base-dropped": "its base was dropped",
-  "blocked-github-disconnected": GITHUB_DISCONNECTED,
-  "blocked-holds-other-work": "contains other work",
-  "rule-stopped": "automatic accept stopped",
-  "ready-could-not-build": "could not go on the Preview",
-  "sending-diverged": "differs from GitHub",
-  "not-merged": "was not merged",
-  "not-merged-conflict": "was not merged",
-  "not-merged-refused": "was not merged",
-  "not-merged-check-failed": "was not merged",
-  "not-merged-no-right": "was not merged",
-  "not-merged-turned-off": "was not merged",
-  "not-merged-not-now": "was not merged",
-};
-
-const OPEN_WORDS: Partial<Record<StandingPhraseKey, string>> = {
-  working: "in progress",
-  "ready-after-failure": "changed since it did not pass",
-  "ready-first-version": "ready",
-  "ready-built-while-working": "ready",
-  "preview-not-yet": "has not been on the Preview yet",
-  "newer-work": "has newer work",
-  "sending-pending": "on its way to GitHub",
-  "sending-behind": "GitHub has an earlier version",
-  "github-wait-checks": "waits for GitHub's checks",
-  "github-wait-review": "needs a review on GitHub",
-  "merge-waits-review": "waiting for a GitHub review",
-  "merge-waits-base": "waits for its base to merge",
-  "merging-claimed": "merging",
-  "merging-unknown": "waits for GitHub's answer",
-  unknown: "status unknown",
-};
-
-/** The Work surfaces name an active check without exposing its pipeline steps. */
 export function changeCheckingWords(status: ChangeStatus | undefined) {
   const build = status?.build;
   return build?.kind === "building" || build?.kind === "waiting" ? CHECKING_WORD : undefined;
@@ -370,6 +286,7 @@ export function changeStatus(
 ): ChangeStatus {
   const title = displayChangeTitle(change);
   const row = standingRow(change);
+  const step = workStep({ changeEvidence: change }, {}, reader);
   const preview = previewBuildState(change, row, reader);
   if (preview !== undefined && change.state !== "closed") {
     const { origin, state: build } = preview;
@@ -393,12 +310,11 @@ export function changeStatus(
     } as const;
     const words = buildWords(input);
     const place = build.kind === "stopped" ? "draft" : "preview";
-    const short = shortBuildWords(input);
     return {
       place,
       kind: build.kind,
       build,
-      short,
+      word: step.word,
       sentence: build.kind === "stopped" ? `"${title}" · ${words.line}` : words.line,
       ...(build.kind === "failed" ? { failureLabel: "Did not pass" } : {}),
       press:
@@ -430,45 +346,23 @@ export function changeStatus(
         ? ON_PREVIEW
         : OFF_PREVIEW
       : undefined;
-  const stuck = phrase == null ? undefined : STUCK_WORDS[phrase];
-  const asks = row?.tone === "asks";
+  const asks = step.waits;
   const kind =
-    change.state === "closed" ? "stopped" : stuck !== undefined ? "stuck" : asks ? "asks" : "open";
-  const merger =
-    !asks && phrase === "mergeable" && change.next?.move === "merge"
-      ? changeNextActor(change.next, reader)?.name
-      : undefined;
-  const checks =
-    phrase === "merge-waits-checks"
-      ? change.pullRequest?.checks === "pending"
-        ? "checks running"
-        : "waiting for GitHub checks"
-      : undefined;
-  const short =
-    kind === "stopped"
-      ? "dropped"
-      : (stuck ??
-        checks ??
-        (change.standing?.change?.kind === "newer-work"
-          ? OPEN_WORDS["newer-work"]
-          : phrase == null
-            ? undefined
-            : OPEN_WORDS[phrase]) ??
-        (draft
-          ? "ready"
-          : previewNote === OFF_PREVIEW
-            ? `ready to merge · ${previewNote}`
-            : merger === undefined
-              ? "ready to merge"
-              : `waits for ${merger} to merge`));
+    change.state === "closed"
+      ? "stopped"
+      : step.tone === "failed"
+        ? "stuck"
+        : asks
+          ? "asks"
+          : "open";
   return {
     ...(place === undefined ? {} : { place }),
     kind,
-    short,
+    word: step.word,
     ...(phrase === "mergeable" && change.acceptedVersion !== undefined
       ? { accepted: changeAcceptedWords(change.acceptedVersion, reader) }
       : {}),
-    sentence: `"${title}" · ${short}`,
+    sentence: step.word === "" ? `"${title}"` : `"${title}" · ${step.word}`,
     ...(previewNote === undefined ? {} : { previewNote }),
     ...(asks ? { press: "Review" as const } : {}),
   };

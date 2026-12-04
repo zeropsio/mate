@@ -1,3 +1,4 @@
+import * as Schema from "effect/Schema";
 /**
  * The organization as HQ's navigation says it, for the surfaces that place projects: its
  * applications with the projects HQ places in each, the Mates it holds in none, the presses it
@@ -11,7 +12,7 @@
 import { HQ_OFFER_SET_UP_MATE, type HqOffers } from "@t3tools/shared/hqOffers";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { HqMateWork, HqNavigationEnvironment } from "@t3tools/shared/hqStream";
-import { changeWorkKey, type HqWorkAsk } from "@t3tools/shared/hqWork";
+import { changeWorkKey, HqWorkAskKind, type HqWorkAsk } from "@t3tools/shared/hqWork";
 import {
   applicationOffers,
   environmentOffers,
@@ -190,6 +191,8 @@ function mateOf(
 }
 
 /** Use HQ's explicit asks and change order while its Work selection is unavailable. */
+const isWorkAsk = Schema.is(HqWorkAskKind);
+
 export function legacyNavigationWork(app: HqAppValue) {
   const asks: Record<string, HqWorkAsk> = Object.fromEntries(
     (app.asksYou ?? []).map(({ taskId, askedAt }) => [
@@ -200,8 +203,9 @@ export function legacyNavigationWork(app: HqAppValue) {
   const lines = new Map<string, MateLineStanding>();
   for (const change of app.changes ?? []) {
     if (change.asks) {
+      const move = change.next?.move;
       asks[changeWorkKey(change.repo, change.number)] = {
-        kind: change.next?.move ?? "review",
+        kind: isWorkAsk(move) ? move : "review",
         since: change.updatedAt,
       };
     }

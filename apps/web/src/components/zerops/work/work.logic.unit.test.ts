@@ -7,7 +7,7 @@ import { workGroups, workOpenOffer, workReleaseRows, workView, type WorkRow } fr
 
 const { acceptedVersion } = runVersionLiterals.change;
 const readers = [{ id: "dana" }, { id: "sam" }, { id: "lee" }];
-const ask = { kind: "accept", since: "2026-02-19T10:00:00Z" };
+const ask = { kind: "accept", since: "2026-02-19T10:00:00Z" } as const;
 const row = (key: string, patch: Partial<AppWorkRow> = {}): WorkRow => ({
   key,
   title: key,
@@ -41,7 +41,7 @@ const work = (rows: ReadonlyArray<AppWorkRow>) => {
       release: {
         candidate: "candidate",
         carries: keys("merged"),
-        gate: "open",
+        gate: "open" as const,
         reason: null,
         tag: "v1.0.0",
         inFlight: null,
@@ -60,7 +60,7 @@ it("WK74: A Mate's status rows and queue follow HQ's Mate assignment", () => {
     row("a-asks", { ...mine, ask, holder }),
     row("a-crew", { ...mine, holder: { kind: "person", id: "reader" } }),
     row("b-asks", { mate: "b", ask, mine: true, holder }),
-    row("a-busy", { ...mine, state: "checked", busy: ["merging"] }),
+    row("a-busy", { ...mine, state: "checked", busy: ["preview"] }),
     row("board-check", { mate: null, mine: true, state: "checked", ask, holder }),
     row("a-other", { mate: "a", state: "checked", ask }),
     row("a-queue", { ...mine, task: "queue-here", state: "notStarted" }),
@@ -68,7 +68,12 @@ it("WK74: A Mate's status rows and queue follow HQ's Mate assignment", () => {
     row("b-queue", { mate: "b", mine: true, state: "notStarted" }),
     row("board-queue", { mate: null, mine: true, state: "notStarted" }),
     row("a-delivered-ask", { mate: "a", state: "merged", ask }),
-    row("a-live-failure", { ...mine, state: "live", failed: ["stage"] }),
+    row("a-live-failure", {
+      ...mine,
+      state: "live",
+      failed: ["task"],
+      ask: { ...ask, kind: "retry" },
+    }),
     row("a-release-failed", { ...mine, state: "merged", failed: ["release"] }),
     row("a-live", { ...mine, state: "live" }),
   ]);
@@ -108,17 +113,16 @@ it("WK80: The release detail shows the work evidence for the carried keys", () =
   expect(workView(read, "a").release).toBeUndefined();
 });
 
-// witness: apps/web/src/components/zerops/work/work.logic.ts | if (row.ask !== null) return "waits"; → if (row.ask !== null && row.mine) return "waits";
+// witness: apps/web/src/components/zerops/work/work.logic.ts | return "waits"; → return row.mine ? "waits" : "others";
 it("WK75: Every reader ask comes first, busy works have their own head, and mine does not change it", () => {
   const holder = { kind: "mate", id: "a" };
   const rows = [
     row("elsewhere", { state: "checked", mine: true }),
     row("older", { holder, updatedAt: "2026-02-17" }),
     row("newer", { holder, mine: true, updatedAt: "2026-02-20" }),
-    row("merging", { holder, busy: ["merging"] }),
     row("checking", { holder, busy: ["preview"] }),
     row("own-failure", { ask, failed: ["preview"], mine: true }),
-    row("answer", { ask, busy: ["preview"] }),
+    row("answer", { ask: { ...ask, kind: "answer" }, task: "t-1" }),
   ];
   const queue = [
     row("first", { state: "notStarted" }),
@@ -128,7 +132,6 @@ it("WK75: Every reader ask comes first, busy works have their own head, and mine
     [
       ["waits", ["own-failure", "answer"]],
       ["checking", ["checking"]],
-      ["merging", ["merging"]],
       ["making", ["newer", "older"]],
       ["others", ["elsewhere"]],
       ["queued", ["first", "second"]],

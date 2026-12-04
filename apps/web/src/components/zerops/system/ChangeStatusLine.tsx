@@ -66,9 +66,9 @@ function StatusMark({ status, still }: { readonly status: ChangeStatus; readonly
 /** Its state's words without the step count its ring draws: "Build", not "Build · 1 of 3". */
 function withoutCount(status: ChangeStatus): string {
   const progress = status.build?.kind === "building" ? status.build.progress : undefined;
-  if (progress === undefined) return status.short;
+  if (progress === undefined) return status.word;
   const count = ` · ${progress.number} of ${progress.total}`;
-  return status.short.endsWith(count) ? status.short.slice(0, -count.length) : status.short;
+  return status.word.endsWith(count) ? status.word.slice(0, -count.length) : status.word;
 }
 
 /**
@@ -96,7 +96,7 @@ export function ChangeStatusLine({
 }) {
   const phaseWord = summary?.phase;
   const detail =
-    summary === undefined ? (still ? withoutCount(status) : status.short) : summary.detail;
+    summary === undefined ? (still ? withoutCount(status) : status.word) : summary.detail;
   const spoken =
     summary === undefined ? status.sentence : [summary.phase, detail].filter(Boolean).join(" · ");
   const subjectTitle = typeof subject === "string" ? subject : subject?.title;

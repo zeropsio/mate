@@ -1,4 +1,4 @@
-import type { AddressDomain } from "@t3tools/client-runtime/data";
+import type { AddressDomain } from "../placeAddresses.ts";
 
 /** A pending domain is visible to readers. Starting one requires a complete address read and the write offer. */
 export function domainOffer({

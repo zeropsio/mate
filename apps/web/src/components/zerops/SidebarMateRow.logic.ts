@@ -20,7 +20,7 @@ import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   matePose,
   standingBroke,
-  WORK_STATE_WORDS,
+  PHASE_WORDS,
   type FlowPullRequest,
   type MateLineStanding,
   type MateLife,
@@ -1610,7 +1610,7 @@ export function mateRowSecond(input: {
     (view.state === "idle" || view.state === "unread")
       ? {
           kind: "landed",
-          text: `${WORK_STATE_WORDS[input.landed.live === true ? "live" : "merged"]} #${input.landed.number}`,
+          text: `${PHASE_WORDS[input.landed.live === true ? "production" : "stage"]} #${input.landed.number}`,
         }
       : undefined;
   const asked = automated === undefined && askLine !== undefined && askLine.kind !== "sign-in";

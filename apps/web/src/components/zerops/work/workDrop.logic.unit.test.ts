@@ -5,7 +5,7 @@ import { expect, it } from "vite-plus/test";
 import { changeBarFixtures } from "~/design/work/bar.states";
 
 import type { ChangeWrite } from "./workBar.logic";
-import { workAftermath, workDropConfirmation } from "./workDrop.logic";
+import { workAftermath, workDropConfirmation } from "@t3tools/client-runtime/zerops/work/workDrop";
 
 const drop = {
   press: "drop",
@@ -18,7 +18,7 @@ const drop = {
 } satisfies ChangeWrite;
 const details = { action: drop, title: "Three-day forecast", mateName: "Amos" };
 
-// witness: apps/web/src/components/zerops/work/workDrop.logic.ts | ...(change.pullRequest?.state === "open" ? ["Its pull request on GitHub closes too."] : []), → ...(change.pullRequest?.state === "closed" ? ["Its pull request on GitHub closes too."] : []),
+// witness: packages/client-runtime/src/zerops/work/workDrop.ts | ...(change.pullRequest?.state === "open" ? ["Its pull request on GitHub closes too."] : []), → ...(change.pullRequest?.state === "closed" ? ["Its pull request on GitHub closes too."] : []),
 it("WK90: Drop names the unshipped work, the branch it leaves and every recorded consequence of this press", () => {
   const base = { ...details, change: {} };
   const pullRequest = {
@@ -50,25 +50,21 @@ it("WK90: Drop names the unshipped work, the branch it leaves and every recorded
   ).toEqual([...plain.consequences, withPr.consequences[1], withWaiting.consequences[1]]);
 });
 
-// witness: apps/web/src/components/zerops/work/workDrop.logic.ts | action: endTask ? { ...action, write: { ...action.write, endTask: true } } : action, → action: endTask ? { ...action, write: { ...action.write, endTask: false } } : action,
+// witness: packages/client-runtime/src/zerops/work/workDrop.ts | action: endTask ? { ...action, write: { ...action.write, endTask: true } } : action, → action: endTask ? { ...action, write: { ...action.write, endTask: false } } : action,
 it("WK115: Confirming a task-born Drop ends its task in the same pinned request", () => {
   const task = {
     id: "forecast-task",
     title: details.title,
     source: { kind: "board", putBy: "dana", title: details.title },
   } as const;
-  for (const evidence of [
-    { change: { task } },
-    { change: {}, taskId: task.id },
-    { change: { work: { key: `t:${task.id}`, state: "making", stands: null } } },
-  ] as const) {
+  for (const evidence of [{ change: { task } }, { change: {}, taskId: task.id }] as const) {
     const confirmation = workDropConfirmation({ ...details, ...evidence });
     expect(confirmation.action).toEqual({ ...drop, write: { ...drop.write, endTask: true } });
   }
   expect(workDropConfirmation({ ...details, change: {}, taskId: null }).action).toEqual(drop);
 });
 
-// witness: apps/web/src/components/zerops/work/workDrop.logic.ts | : reader.person(change.closedBy); → : reader.person(reader.userId ?? "");
+// witness: packages/client-runtime/src/zerops/work/workDrop.ts | : reader.person(change.closedBy); → : reader.person(reader.userId ?? "");
 it("WK92: A person sees their Drop's way back as a new work, and a watcher sees who dropped it", () => {
   const fixture = changeBarFixtures["bar-ready"];
   const change = {
@@ -79,8 +75,8 @@ it("WK92: A person sees their Drop's way back as a new work, and a watcher sees 
     closedAt: "2026-01-19T11:52:00.000Z",
   };
   const look = changeReviewLook(change, undefined);
-  const now = Date.parse("2026-01-19T11:52:15.000Z");
-  const outcome = workAftermath(change, look, change.title, fixture.reader, true, now);
+  const when = "just now";
+  const outcome = workAftermath(change, look, change.title, fixture.reader, true, when);
   expect(outcome).toMatchObject({
     kind: "dropped",
     meta: expect.stringMatching(/just now/),
@@ -89,7 +85,7 @@ it("WK92: A person sees their Drop's way back as a new work, and a watcher sees 
   });
 
   const other = { ...fixture.reader, userId: "theo" };
-  expect(workAftermath(change, look, change.title, other, false, now)).toMatchObject({
+  expect(workAftermath(change, look, change.title, other, false, when)).toMatchObject({
     kind: "dropped",
     meta: expect.stringMatching(/Dana/),
     ask: undefined,
@@ -103,7 +99,7 @@ it("WK92: A person sees their Drop's way back as a new work, and a watcher sees 
       change.title,
       fixture.reader,
       true,
-      now,
+      when,
     ).kind,
-  ).toBe("other");
+  ).toBe("dropped");
 });

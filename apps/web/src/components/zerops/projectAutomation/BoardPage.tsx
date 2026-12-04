@@ -34,7 +34,8 @@ import { ProductionDomainLink, WorkDomainStep, useProductionDomain } from "../wo
 import { WorkDetailBackLabel } from "../work/WorkDetailFrame";
 import { WorkSelectionDetail } from "../work/WorkPage";
 import { StageLinePress } from "../work/StageLinePress";
-import { mergedStageStanding, stageLine } from "../work/stageLine.logic";
+import { stageLine } from "@t3tools/client-runtime/zerops/work/stageLine";
+import { mergedStageStanding } from "../work/stageLine.logic";
 import { useGroupName } from "../ZeropsGroupDetail";
 import { boardProductionLine, boardProductionPress } from "./boardPage.logic";
 import type { BoardView } from "./boardView";

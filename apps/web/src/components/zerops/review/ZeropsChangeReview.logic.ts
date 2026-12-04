@@ -39,7 +39,7 @@ import {
   type StandingPhraseKey,
 } from "@t3tools/client-runtime/zerops/standingTable";
 import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
-import { changeReviewWriteOffers } from "~/zerops/changeReviewOffers";
+import { changeReviewWriteOffers } from "@t3tools/client-runtime/zerops/work/changeReviewOffers";
 import { githubConnectLocation, reconcileMirrorAsk } from "../gitMirror.logic";
 import type { ProcessStep } from "../primitives";
 
@@ -479,9 +479,9 @@ export function changeSheetVerdict(
         body: `Waiting for ${base} to merge.`,
       });
     case "ready-stopped": {
-      const { short } = status();
+      const { word } = status();
       return sheet({
-        title: short.charAt(0).toUpperCase() + short.slice(1),
+        title: word.charAt(0).toUpperCase() + word.slice(1),
         body: PREVIEW_BUILD_MAY_FINISH,
       });
     }

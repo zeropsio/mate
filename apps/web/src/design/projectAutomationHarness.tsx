@@ -1,3 +1,4 @@
+import { workOperationText } from "@t3tools/client-runtime/zerops/work/workStep";
 /**
  * A project's Board where the project is: the whole Board (the pool of its automated Mates, every
  * lane and its sources of tasks) as an Owner or Admin sets it up and as anyone else reads it; the
@@ -17,12 +18,7 @@
  */
 import type { AppIntakeRead, TaskSourceSettingValue } from "@t3tools/client-runtime/data";
 import { changeWorkKey } from "@t3tools/client-runtime/data";
-import {
-  WORK_STATE_WORDS,
-  STRANDED_TAKE_WORDS,
-  workActivityWords,
-  type ChangeStatus,
-} from "@t3tools/client-runtime/zerops";
+import { STRANDED_TAKE_WORDS, type ChangeStatus } from "@t3tools/client-runtime/zerops";
 import type { MateTaskSource } from "@t3tools/contracts";
 import {
   createMemoryHistory,
@@ -1456,8 +1452,8 @@ const waitingChange = (
   status: {
     place,
     kind: stuck ? "stuck" : "asks",
-    short,
-    sentence: `${title} · ${WORK_STATE_WORDS[phase]} · ${short}`,
+    word: short,
+    sentence: `${title} · ${short}`,
   },
   next: undefined,
   asks: true,
@@ -1567,8 +1563,8 @@ const grammarChange = (input: {
     status: {
       place: input.phase === "checked" ? "preview" : merged ? "stage" : "draft",
       kind: input.kind ?? (input.press === undefined ? "open" : "asks"),
-      short: input.short,
-      sentence: `${input.title} · ${WORK_STATE_WORDS[input.phase]} · ${input.short}`,
+      word: input.short,
+      sentence: `${input.title} · ${input.short}`,
     },
     next: input.next,
     asks: input.press !== undefined,
@@ -1810,7 +1806,9 @@ const PAGE_STATES: ReadonlyArray<{
       <BoardPageAt
         admin={ADMIN}
         open={null}
-        productionTrouble={workActivityWords("release", true, "v0.4.2")}
+        productionTrouble={
+          workOperationText("release", { failed: true, tag: "v0.4.2" })?.word ?? ""
+        }
         settingsCount={2}
         view={board(BOARD_TASKS, "$9.12 of $50", { live: BOARD_LIVE })}
       />

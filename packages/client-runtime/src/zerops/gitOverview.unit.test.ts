@@ -158,12 +158,16 @@ it("ZV184: A repository's open changes are said as their count, each status with
   expect(gitChangesStatus([])).toBeUndefined();
   expect(gitChangesStatus([row(pull("app", 3))])).toEqual({
     open: 1,
-    words: "ready to merge",
+    words: "checked · your turn",
     tone: "off",
   });
   expect(
     gitChangesStatus([row(pull("app", 3)), row(pull("app", 2)), row(pull("app", 1, true))]),
-  ).toEqual({ open: 3, words: "2 ready to merge, 1 conflicts with main", tone: "attention" });
+  ).toEqual({
+    open: 3,
+    words: "2 checked · your turn, 1 clashes with main · your turn",
+    tone: "attention",
+  });
 });
 
 // witness: packages/client-runtime/src/zerops/gitOverview.ts | tab === "open" || → false ||

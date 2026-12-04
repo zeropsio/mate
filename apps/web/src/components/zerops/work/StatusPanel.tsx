@@ -1,6 +1,5 @@
 import { openChatWork } from "~/zerops/chatWorkLocation";
 import type { AppWorkRead, AppWorkRow } from "@t3tools/client-runtime/data";
-import { STRANDED_TAKE_WORDS, WORK_STATE_WORDS } from "@t3tools/client-runtime/zerops";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { Link, useRouter } from "@tanstack/react-router";
 import { ArrowUpRightIcon } from "lucide-react";
@@ -25,11 +24,10 @@ import { AskAct } from "../AskAct";
 import type { BoardView } from "../projectAutomation/boardView";
 import { faceOfRow, holderName, TakePress, VerbPress } from "../projectAutomation/BoardList";
 import { useAppBoard } from "../projectAutomation/ProjectAutomation";
-import { boardQueueWords, taskVerbs, type BoardRow } from "../projectAutomation/taskBoard.logic";
+import { taskVerbs, type BoardRow } from "../projectAutomation/taskBoard.logic";
 import { boardRows } from "../projectAutomation/boardView";
 import { useChangeReviewMetadata } from "../review/reviewReads";
 import { useChangeWorkRecovery, useTaskWorkRecovery } from "./useWorkRecovery";
-import { workDisconnectedStanding } from "./workActivity.logic";
 import { useChangeWorkBarPress, WorkBarPressButton } from "./WorkBar";
 import {
   conversationWork,
@@ -196,7 +194,7 @@ function StatusReading({
         // The detail uses the same read and receipt for its first offer.
         const hasPress =
           row.ask !== null ||
-          workRecoveryPress(row.failed[0], mate.name) !== undefined ||
+          workRecoveryPress(row.ask, row.failed[0], mate.name) !== undefined ||
           (published !== undefined &&
             changeWorkBar({ ...input, change: published }).primary !== undefined);
         return (
@@ -243,16 +241,19 @@ function statusLine(
   mate: string,
   change: ChangeWorkBarInput["change"] | undefined,
 ): WorkRowLineModel {
-  const { words, time, activity } = workRowLine(row);
-  if (stranded) return { activity: { words: STRANDED_TAKE_WORDS, tone: "failed" } };
-  const disconnected = change === undefined ? undefined : workDisconnectedStanding(change);
-  if (disconnected !== undefined) return { words: disconnected.words, time };
-  const queue = task === undefined ? null : boardQueueWords(task, mate);
-  if (queue === null) return { words, time, activity };
-  return {
-    words: row.state === "notStarted" ? `${WORK_STATE_WORDS.notStarted} · ${queue}` : queue,
-    time,
-  };
+  return workRowLine({
+    ...row,
+    holderName: row.holderName ?? mate,
+    changeEvidence: change,
+    taskStanding:
+      task == null && !stranded
+        ? undefined
+        : {
+            offers: [],
+            position: task?.position ?? undefined,
+            stranded,
+          },
+  });
 }
 
 function StatusChangePress({

@@ -1,7 +1,7 @@
 import { workActivity } from "~/components/zerops/work/ActivityLine";
 
 export const checking = workActivity(
-  { busy: [{ kind: "checking", step: 2, of: 3, since: "2026-01-19T11:50:00Z" }], failed: [] },
+  { busy: [{ kind: "preview", step: 2, of: 3, since: "2026-01-19T11:50:00Z" }], failed: [] },
   Date.parse("2026-01-19T11:51:20Z"),
 );
 

@@ -9,6 +9,7 @@ import { changeReviewActions, type ReviewAction } from "../../zerops/changeAct.t
 import { changePastActor } from "../../zerops/changeStatus.ts";
 import { changeReviewLook } from "../../zerops/draftLook.ts";
 import { nameUnderApp } from "../../zerops/groups.ts";
+import type { WorkChangeEvidence } from "../../zerops/work/workStep.ts";
 import { appWorkRecordId, hqAppWorkScope } from "../families/hqAppWork.ts";
 import { hqProtocolOf } from "../families/hqProtocol.ts";
 import type { Projection } from "../store.ts";
@@ -25,7 +26,8 @@ import {
 import { zeropsPeople, zeropsViewerId } from "./zeropsPeople.ts";
 import { platformMembership } from "./platformCapabilities.ts";
 
-export type AppWorkRow = HqWorkRow & {
+export type AppWorkRow = Omit<HqWorkRow, "state"> & {
+  readonly state: HqWorkRow["state"] | "unknown";
   readonly key: string;
   readonly holderName?: string;
   readonly holderOwner?: string;
@@ -38,7 +40,9 @@ export type AppWorkRow = HqWorkRow & {
   readonly acceptedByName?: string;
   readonly askedOfName?: string;
   readonly liveAt?: string;
+  readonly liveTag?: string;
   readonly batch?: AppWorkBatchOffer;
+  readonly changeEvidence?: WorkChangeEvidence;
 };
 
 type AppWorkBatchWrite = Extract<
@@ -53,7 +57,7 @@ interface AppWorkBatchOffer {
 
 /** Batch writes use the same offered revision or version pin as the single-work review. */
 export function appWorkBatchOffer(
-  row: Pick<HqWorkRow, "state" | "ask" | "failed">,
+  row: Pick<AppWorkRow, "state" | "ask" | "failed">,
   change: HqChange | undefined,
 ): AppWorkBatchOffer | undefined {
   if (change === undefined || row.failed.length > 0) return undefined;
@@ -87,6 +91,7 @@ function unreadRow(key: string, live?: HqWork["live"]): AppWorkRow {
     busy: [],
     failed: [],
     stands: null,
+    ...(live == null ? {} : { liveTag: live.tag }),
     ...(live?.at == null ? {} : { liveAt: live.at }),
   };
 }
@@ -96,6 +101,7 @@ export interface AppWorkRead {
   readonly rows: ReadonlyMap<string, AppWorkRow>;
   readonly observations: ReturnType<typeof hqAppMateWork.derive>;
   readonly releaseAction?: "release" | "put-live";
+  readonly mayRelease?: boolean;
   readonly unavailable: boolean;
   readonly reconnecting: boolean;
 }
@@ -169,7 +175,6 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
 
       const answer = summary.value.value;
       const liveReleases = answer.phases.live ?? [];
-      const landedAt = new Map(liveReleases.map(({ tag, at }) => [tag, at]));
       const liveByKey = new Map(
         liveReleases.flatMap((release) =>
           (release.keys ?? []).map((key) => [key, release] as const),
@@ -221,7 +226,7 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
         }
         const row = fact.kind === "known" && fact.value.kind === "row" ? fact.value.value : null;
         if (row === null) {
-          rows.set(key, unreadRow(key, liveByKey.get(key)));
+          rows.set(key, unreadRow(key, fact.kind === "known" ? undefined : liveByKey.get(key)));
           continue;
         }
         const change = details.get(key);
@@ -262,8 +267,7 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
           row.askedOf === undefined
             ? undefined
             : (changePastActor(row.askedOf, reader) ?? "a merger");
-        const liveIn = row.state === "live" ? row.stands?.liveIn : undefined;
-        const liveAt = liveIn == null ? undefined : landedAt.get(liveIn);
+        const landed = row.state === "live" ? liveByKey.get(key) : undefined;
         const batch = appWorkBatchOffer(row, change);
         rows.set(key, {
           ...row,
@@ -275,15 +279,31 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
           ...(holderPerson?.ownerUserId == null ? {} : { holderOwnerId: holderPerson.ownerUserId }),
           ...(holderPerson?.mine === undefined ? {} : { holderIsMine: holderPerson.mine }),
           ...(change?.updatedAt === undefined ? {} : { updatedAt: change.updatedAt }),
+          ...(change === undefined
+            ? {}
+            : {
+                changeEvidence: {
+                  standing: change.standing,
+                  next: change.next,
+                  may: change.may,
+                  asks: change.asks,
+                  previewBuild: change.previewBuild,
+                  pullRequest: change.pullRequest,
+                  authorUserId: change.authorUserId,
+                  repo: change.repo,
+                },
+              }),
           ...(accepted === undefined ? {} : { acceptedAt: accepted.acceptedAt }),
           ...(acceptedByName === undefined ? {} : { acceptedByName }),
           ...(askedOfName === undefined ? {} : { askedOfName }),
-          ...(liveAt == null ? {} : { liveAt }),
+          ...(landed === undefined ? {} : { liveTag: landed.tag }),
+          ...(landed?.at == null ? {} : { liveAt: landed.at }),
           ...(batch === undefined ? {} : { batch }),
         });
       }
 
       let releaseAction: AppWorkRead["releaseAction"];
+      let mayRelease: boolean | undefined;
       if (app.kind === "known" && answer.release.candidate !== null) {
         const facts = applicationFacts(
           app.value,
@@ -295,10 +315,12 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
             applicationProjects(facts),
             (role) => releasePermission(role, facts.projectIds, facts.production, facts.mergers),
           );
-          if (permission?.allow === true) releaseAction = "release";
+          mayRelease = permission?.allow;
+          if (mayRelease === true) releaseAction = "release";
         } else if (answer.release.reason === "first-setup" && facts.production === null) {
           const { viewer } = platformMembership.derive(read, orgId);
-          if (viewer !== undefined && mayCreateProjects(viewer)) releaseAction = "put-live";
+          mayRelease = viewer === undefined ? undefined : mayCreateProjects(viewer);
+          if (mayRelease === true) releaseAction = "put-live";
         }
       }
       const admitted = (keys: ReadonlyArray<string>) => keys.filter((key) => !withdrawn.has(key));
@@ -328,6 +350,7 @@ export const appWork: Projection<{ readonly orgId: string; readonly appId: strin
         rows,
         observations,
         ...(releaseAction === undefined ? {} : { releaseAction }),
+        ...(mayRelease === undefined ? {} : { mayRelease }),
         unavailable,
         reconnecting: freshness.reconnecting,
       };

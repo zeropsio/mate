@@ -47,3 +47,9 @@ export function workElapsed(since: string, nowMs = Date.now()): string | undefin
   if (hours > 0) return minutes % 60 === 0 ? `${hours}h` : `${hours}h ${minutes % 60}m`;
   return seconds % 60 === 0 ? `${minutes}m` : `${minutes}m ${seconds % 60}s`;
 }
+
+export function workDropMoment(at: string | null, nowMs: number): string | undefined {
+  return at !== null && nowMs - Date.parse(at) < 60_000
+    ? "just now"
+    : workMoment(at ?? undefined, "", nowMs);
+}

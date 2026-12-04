@@ -112,7 +112,7 @@ function scenario(
     brief,
     reviewRecord = review,
     ...props
-  }: Pick<Detail, "line" | "links" | "onRecover" | "release"> & {
+  }: Pick<Detail, "line" | "links" | "onRecover" | "app"> & {
     readonly brief?: string;
     readonly reviewRecord?: typeof review;
   },
@@ -257,7 +257,11 @@ const starting = {
 
 function deliveryDetail(key: keyof typeof workDeliveryFixtures) {
   const { change, release } = workDeliveryFixtures[key];
-  return scenario(change, "Wren", { line: { owner: "your Wren" }, links: {}, release });
+  return scenario(change, "Wren", {
+    line: { owner: "your Wren" },
+    links: {},
+    app: { answer: { live: null, release } },
+  });
 }
 
 const flow = defineFlow(

@@ -3,8 +3,9 @@ import {
   productionProjectOf,
   type AppAddress,
   type StandingReader,
-  type WorkReleaseSelection,
 } from "@t3tools/client-runtime/zerops";
+import { workStep, type WorkStepApp } from "@t3tools/client-runtime/zerops/work/workStep";
+import { useNavigate } from "@tanstack/react-router";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { repoUrl, type ChangeMetadataResponse, type HqChange } from "@t3tools/shared/hqChanges";
@@ -13,11 +14,10 @@ import { useState, type ReactNode } from "react";
 import { InlineButton } from "~/components/ui/button";
 import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
-import { MenuItem } from "~/components/ui/menu";
 import { Text } from "~/components/ui/text";
 import { useWorkConversation } from "~/zerops/chatWorkLocation";
 import { workKey, type WorkSearch } from "~/zerops/mainViewSwitch";
-import type { WorkReference, WorkSelection } from "~/rightPanelStore";
+import type { MergedWorkStep, WorkReference, WorkSelection } from "~/rightPanelStore";
 import { resolveThreadRouteRef } from "~/threadRoutes";
 import { useOfficialHq } from "~/zerops/accountHq";
 import { useChangeReviewPress } from "~/zerops/changeActs";
@@ -49,7 +49,7 @@ import { MateFace } from "../primitives";
 import type { BoardChangeMateOf } from "../projectAutomation/boardChanges.logic";
 import type { BoardRow } from "../projectAutomation/taskBoard.logic";
 import { useChangeReviewRead, useChangeReviewSections } from "../review/reviewReads";
-import { useDraftModeHintLink } from "../review/useDraftModeHintLink";
+import { DraftModeHintLink, useDraftModeHint } from "../review/useDraftModeHintLink";
 import { ChangeReviewView } from "../review/ZeropsChangeReview";
 import { placeLineAddress } from "../system/PlaceLine.logic";
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
@@ -58,7 +58,6 @@ import { ChangeWorkBar } from "./WorkBar";
 import { WorkDetailFrame } from "./WorkDetailFrame";
 import {
   ProductionDomainLink,
-  ProductionLiveLine,
   WorkDomainStep,
   useProductionDomain,
   type ProductionDomain,
@@ -71,10 +70,12 @@ import { workPlace } from "./workPlace.logic";
 import { useAppBoard } from "../projectAutomation/ProjectAutomation";
 import { boardRows } from "../projectAutomation/boardView";
 import type { ChangeWorkBarInput, ChangeWrite, WorkBarIntent } from "./workBar.logic";
-import { workAftermath } from "./workDrop.logic";
+import { workDropMoment, workMoment } from "./workTime";
+import { MergedStep } from "./MergedStep";
 import { useChangeWorkRecovery } from "./useWorkRecovery";
 import { StageLinePress } from "./StageLinePress";
-import { stageLine, workStageStanding, type StageStanding } from "./stageLine.logic";
+import { type StageStanding } from "@t3tools/client-runtime/zerops/work/stageLine";
+import { workStageStanding } from "./stageLine.logic";
 
 type Mate = ReturnType<BoardChangeMateOf>;
 type Press = ReturnType<typeof useChangeReviewPress>;
@@ -83,6 +84,9 @@ interface DetailTarget {
   readonly groupId: string;
   readonly onBack: () => void;
   readonly answer?: AppWorkRead["answer"];
+  readonly releaseAction?: AppWorkRead["releaseAction"];
+  readonly mayRelease?: boolean | undefined;
+  readonly onOpenBase?: ((repo: string, number: number) => void) | undefined;
 }
 
 interface DetailLook {
@@ -150,7 +154,9 @@ export function WorkDetail({
       />
     );
   const change = read.kind === "read" ? read.detail.change : published;
+  const { hint: draftModeHint, record: markDraftModeHint } = useDraftModeHint(groupId);
   const operation = useChangeReviewPress(read, readAgain, groupId, ({ press }) => {
+    if (press === "merge") markDraftModeHint();
     const conversationId = threadRef?.threadId ?? row?.conversationId;
     if (press !== "drop" || change === undefined || conversationId == null) return;
     receiveWork(
@@ -175,6 +181,7 @@ export function WorkDetail({
       {...target}
       change={{ ...change, ...(workVerdict === undefined ? {} : { work: workVerdict }) }}
       detail={read.kind === "read" ? read.detail : undefined}
+      draftModeHint={draftModeHint}
       fromBoard={fromBoard}
       line={line}
       look={look}
@@ -199,10 +206,14 @@ export function WorkDetail({
 function AdmittedWorkDetail({
   change,
   detail,
+  draftModeHint,
   status,
   mate,
   operation,
   answer,
+  releaseAction,
+  mayRelease,
+  onOpenBase,
   task,
   line,
   row,
@@ -216,6 +227,7 @@ function AdmittedWorkDetail({
   DetailLook & {
     readonly change: HqChange;
     readonly detail: ChangeMetadataResponse | undefined;
+    readonly draftModeHint: boolean;
     readonly status: ReactNode;
     readonly mate: Mate;
     readonly operation: Press;
@@ -226,6 +238,8 @@ function AdmittedWorkDetail({
     readonly row?: AppWorkRow | undefined;
   }) {
   const { mateProjectId } = change;
+  const navigate = useNavigate();
+  const [releaseStep, setReleaseStep] = useState<MergedWorkStep>();
   const look = changeReviewLook(change, undefined);
   const session = useZeropsSessionOptional();
   const nameOf = useHqPersonNames(session?.activeOrganization?.id);
@@ -260,7 +274,42 @@ function AdmittedWorkDetail({
   const canAskMate = mine && conversation.write && mate !== undefined && change.mateGone !== true;
   const previewSource = usePreviewWindowSource();
   const run = useWorkVersionRun(change, runSource, session?.user?.id, panelLook?.runRequest);
-  const stage = workStageStanding(application.flow, change, row, answer);
+  const flow = application.flow;
+  const stage = workStageStanding(flow, change, row, answer);
+  const rollout = flow?.environmentInputs.find(({ tier }) => tier === "production")?.release;
+  const tag =
+    answer?.release.inFlight ??
+    (row?.failed.includes("release") ? flow?.release.stalled?.tag : undefined);
+  const tagged = tag == null ? undefined : flow?.releases.find((release) => release.tag === tag);
+  const actor =
+    tag == null
+      ? undefined
+      : rollout?.tag === tag
+        ? (rollout.requestedBy ?? tagged?.by)
+        : tagged?.by;
+  const git = flow?.release.releaseTarget;
+  const stepApp: WorkStepApp = {
+    name: application.groupName,
+    draftModeHint,
+    answer,
+    releaseAction,
+    mayRelease,
+    gitProductionBranch: git?.target.kind === "git" ? git.target.branch : undefined,
+    domain: domain?.evidence,
+    ...(tag == null
+      ? {}
+      : {
+          releaseRun: {
+            tag,
+            actor: actor === undefined ? undefined : nameOf(actor),
+            mine: actor !== undefined && actor === session?.user?.id,
+            failure:
+              flow?.release.stalled?.tag === tag
+                ? flow.release.stalled.reasons.join(". ") || "The release stopped."
+                : undefined,
+          },
+        }),
+  };
   const stageTarget =
     stage?.kind === "ahead"
       ? application.flow?.ladder.mainStages.find(({ id }) => id === stage.place)?.target
@@ -275,6 +324,10 @@ function AdmittedWorkDetail({
     number: change.number,
   });
 
+  if (releaseStep !== undefined) {
+    const back = () => setReleaseStep(undefined);
+    return <MergedStep groupId={groupId} onBack={back} onLive={back} step={releaseStep} />;
+  }
   return (
     <WorkDetailView
       addresses={addresses}
@@ -302,13 +355,25 @@ function AdmittedWorkDetail({
       }}
       deployedAddress={deployedAddress}
       domain={domain}
-      productionSince={livePlace === undefined ? undefined : application.productionSince}
+      productionSince={
+        row?.liveAt ?? (livePlace === undefined ? undefined : application.productionSince)
+      }
       stage={stage}
       mate={mate}
       onBack={onBack}
       operation={operation}
       line={line}
-      release={answer?.release}
+      app={stepApp}
+      onOpenBase={onOpenBase}
+      onBoard={() => void navigate({ to: "/group/$groupId/board", params: { groupId } })}
+      onRelease={setReleaseStep}
+      onPlaces={() =>
+        void navigate({
+          to: "/group/$groupId/flow",
+          params: { groupId },
+          search: { setup: "places" },
+        })
+      }
       row={row}
       placement={placement}
       preview={{
@@ -341,7 +406,6 @@ function AdmittedWorkDetail({
             onBack={onBack}
             task={task}
             viewerId={session?.user?.id}
-            watching={conversation.read && !conversation.write}
           />
         )
       }
@@ -357,7 +421,6 @@ function WorkReviewSections({
   onBack,
   task,
   viewerId,
-  watching,
 }: {
   readonly detail: ChangeMetadataResponse;
   readonly hqAddress: string | undefined;
@@ -366,15 +429,9 @@ function WorkReviewSections({
   readonly onBack: () => void;
   readonly task: BoardRow | null;
   readonly viewerId: string | undefined;
-  readonly watching: boolean;
 }) {
   const { change } = detail;
   const look = changeReviewLook(change, undefined);
-  const modeHintLink = useDraftModeHintLink(
-    change.appId,
-    !watching && look.draft && change.standing?.draft?.kind === "ready",
-    onBack,
-  );
   const review = useChangeReviewSections(detail, look);
   const comments = useChangeDiscussion({
     appId: change.appId,
@@ -394,7 +451,6 @@ function WorkReviewSections({
       frame="panel"
       hqAddress={hqAddress}
       mateName={mateName}
-      modeHintLink={modeHintLink}
       nameOf={nameOf}
       onClose={onBack}
       panelHeader={null}
@@ -415,7 +471,11 @@ interface WorkDetailViewProps {
   readonly productionSince?: string | undefined;
   readonly mate: Mate;
   readonly line: WorkRowLineModel;
-  readonly release?: WorkReleaseSelection | undefined;
+  readonly app?: WorkStepApp | undefined;
+  readonly onRelease?: ((step: MergedWorkStep) => void) | undefined;
+  readonly onBoard?: (() => void) | undefined;
+  readonly onPlaces?: (() => void) | undefined;
+  readonly onOpenBase?: ((repo: string, number: number) => void) | undefined;
   readonly row?: AppWorkRow | undefined;
   readonly preview: {
     readonly location: PreviewLocation;
@@ -449,9 +509,13 @@ export function WorkDetailView({
   placement,
   mate,
   line,
-  release,
+  app,
   row,
   preview,
+  onRelease,
+  onPlaces,
+  onBoard,
+  onOpenBase,
   links,
   operation,
   onBack,
@@ -459,7 +523,6 @@ export function WorkDetailView({
   openInChat,
 }: WorkDetailViewProps) {
   const look = changeReviewLook(change, undefined);
-  const stage = stageLine(stageStanding, { kind: "work" });
   const [drop, setDrop] = useState<ChangeWrite | null>(null);
   const [domainOpen, setDomainOpen] = useState(false);
   const now = useNowMs(look.row?.phraseKey === "dropped-in-mate");
@@ -478,25 +541,25 @@ export function WorkDetailView({
     }
   }
 
-  const place = stage === undefined || deployedAddress !== undefined ? workPlace(view) : null;
   const title = row?.title ?? look.title;
-  const aftermath = workAftermath(change, look, title, reader, links.ask !== undefined, now);
+  const live = (row?.state ?? change.work?.state) === "live";
+  const step = workStep(
+    {
+      ...row,
+      detail: change,
+      stage: stageStanding,
+      stageAddress: stageStanding?.kind === "ahead" ? deployedAddress : undefined,
+      liveAddress: live ? deployedAddress : undefined,
+      liveMoment: workMoment(productionSince),
+      closedWhen: workDropMoment(change.closedAt, now),
+      acceptedMoment: workMoment(row?.acceptedAt ?? change.acceptedVersion?.acceptedAt),
+    },
+    { ...app, ladder: placement?.ladder },
+    { ...reader, canRecover: onRecover !== undefined, mayAskMate: links.ask !== undefined },
+  );
+  const { stage } = step;
+  const place = stage === undefined || deployedAddress !== undefined ? workPlace(view) : null;
   const ask = links.ask;
-  if (aftermath.kind === "dropped") {
-    const bringBack = aftermath.ask;
-    return (
-      <WorkDetailFrame line={aftermath.meta} number={change.number} onBack={onBack} title={title}>
-        <Text render={<p />} variant="description">
-          {aftermath.line}
-        </Text>
-        {bringBack === undefined || ask === undefined ? null : (
-          <Text render={<p />} variant="description">
-            <InlineButton onClick={() => ask(bringBack.prompt)}>{bringBack.label}</InlineButton>
-          </Text>
-        )}
-      </WorkDetailFrame>
-    );
-  }
   if (drop !== null) {
     return (
       <WorkDropStep
@@ -517,7 +580,6 @@ export function WorkDetailView({
       />
     );
   }
-  const takeOut = aftermath.kind === "landed" ? aftermath.ask : undefined;
   const liveTag = change.work?.stands?.liveIn ?? undefined;
   if (domainOpen && domain !== undefined) {
     return (
@@ -542,9 +604,9 @@ export function WorkDetailView({
           )}
           <WorkRowLine
             {...line}
-            {...(stage?.word === undefined
+            {...(step.word === ""
               ? {}
-              : { words: stage.word, activity: undefined, wordsWrap: true })}
+              : { words: step.word, activity: undefined, wordsWrap: true })}
           />
         </span>
       }
@@ -583,26 +645,24 @@ export function WorkDetailView({
       }
       place={
         <>
-          {domain === undefined || deployedAddress === undefined ? null : (
-            <ProductionLiveLine address={deployedAddress} since={productionSince} />
-          )}
-          <ProductionDomainLink domain={domain} onOpen={() => setDomainOpen(true)} />
-          {stage === undefined ? null : (
+          {step.explain === undefined ? null : (
             <Text className="wrap-anywhere" render={<p />} variant="description">
-              {stage.text}
-              {stage.check !== undefined ||
-              (stage.link === "open" && deployedAddress !== undefined) ? (
-                <>
-                  {" "}
-                  <StageLinePress
-                    address={deployedAddress?.url}
-                    groupId={undefined}
-                    stage={stage}
-                  />
-                </>
-              ) : null}
+              {step.explain}
             </Text>
           )}
+          {step.hint === true ? (
+            <DraftModeHintLink appId={change.appId} close={onBack}>
+              Next time, should Accept merge too? Choose ›
+            </DraftModeHintLink>
+          ) : null}
+          {step.domain === "line" ? (
+            <ProductionDomainLink domain={domain} onOpen={() => setDomainOpen(true)} />
+          ) : null}
+          {stage?.link === "open" &&
+          step.primary?.id !== "try-stage" &&
+          deployedAddress !== undefined ? (
+            <StageLinePress address={deployedAddress.url} groupId={undefined} stage={stage} />
+          ) : null}
           <WorkPlace
             choice={place}
             fullPage={preview.location}
@@ -632,14 +692,38 @@ export function WorkDetailView({
             onDrop={setDrop}
             onPress={press}
             onRecover={onRecover}
-            overflowItems={
-              takeOut === undefined || ask === undefined ? undefined : (
-                <MenuItem onClick={() => ask(takeOut.prompt)}>{takeOut.label}</MenuItem>
-              )
-            }
+            onStep={(action) => {
+              switch (action.kind) {
+                case "release":
+                case "put-live":
+                  onRelease?.(action.kind);
+                  break;
+                case "domain":
+                  setDomainOpen(true);
+                  break;
+                case "open":
+                  window.open(action.url, "_blank", "noopener,noreferrer");
+                  break;
+                case "open-base":
+                  onOpenBase?.(action.repo, action.number);
+                  break;
+                case "places":
+                  onPlaces?.();
+                  break;
+                case "board":
+                  onBoard?.();
+                  break;
+                case "keep-address":
+                  onBack();
+                  break;
+                case "prompt":
+                  ask?.(action.prompt);
+                  break;
+              }
+            }}
             placement={placement}
             reader={reader}
-            release={release}
+            step={step}
             row={row}
             request={request}
           />

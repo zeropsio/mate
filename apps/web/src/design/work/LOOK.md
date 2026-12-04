@@ -44,6 +44,10 @@
   `detail-not-production`, `detail-history-unknown` and `detail-live-untagged` with the matching
   states on `/design-project-board.html`. The release count comes from the work carried by the
   selection.
+- **Board, composer and Work detail say the same Work state.** The client-runtime Work decision
+  supplies the word, what the person can do and whose turn it is. Stage for a particular work
+  reads the work's own activity and verdict. Compare the reader with Merge in `detail-colleague`
+  with the reader waiting for GitHub in `bar-github-wait`.
 - **Stage follows the evidence for each reader.** Compare `detail-stage-building` with
   `detail-stage-running`. The merge's Stage address appears with the running version.
   In `step-release`, the Stage line arrives with the carried work. In `step-release-many`,

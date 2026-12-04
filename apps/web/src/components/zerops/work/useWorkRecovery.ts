@@ -1,5 +1,5 @@
 import type { AppWorkRow } from "@t3tools/client-runtime/data";
-import { workActivityWords } from "@t3tools/client-runtime/zerops";
+import { workOperationText } from "@t3tools/client-runtime/zerops/work/workStep";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { repoUrl, type HqChange } from "@t3tools/shared/hqChanges";
@@ -32,7 +32,7 @@ export function useWorkRecovery(target: RecoveryTarget | undefined) {
   return ({ failure }: WorkRecovery) => {
     const { change, error, projectId, threadId, title } = target;
     const prompt = fixRequestPrompt({
-      what: `${workActivityWords(failure, true)} for “${title}”${change ? ` (${change.repo} #${change.number})` : ""}`,
+      what: `${workOperationText(failure, { failed: true })?.word ?? "Work stopped"} for “${title}”${change ? ` (${change.repo} #${change.number})` : ""}`,
       error,
       ask: failure === "task" ? "Try this task again." : "Find out why and fix the build.",
     });
@@ -71,8 +71,7 @@ export function useTaskWorkRecovery(
   work: AppWorkRow | undefined,
   mateName: string | null,
 ) {
-  const failure =
-    work?.failed[0] ?? row?.failure ?? (row?.status === "failed" ? "task" : undefined);
+  const failure = work?.ask?.kind === "retry" ? "task" : (work?.failed[0] ?? row?.failure);
   const projectId = work?.mate ?? row?.holder?.projectId;
   const recover = useWorkRecovery(
     failure === undefined || projectId === undefined || row === undefined
@@ -85,7 +84,7 @@ export function useTaskWorkRecovery(
           error: row.why ?? undefined,
         },
   );
-  const press = workRecoveryPress(failure, work?.holderName ?? mateName ?? "the Mate");
+  const press = workRecoveryPress(work?.ask, failure, work?.holderName ?? mateName ?? "the Mate");
   if (press === undefined || recover === undefined) return { failure, press: undefined };
   const { action, ...button } = press;
   return { failure, press: { ...button, action: () => recover(action) } };

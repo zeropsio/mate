@@ -10,7 +10,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 
-import { domainOffer } from "./domainOffer";
+import { domainOffer } from "@t3tools/client-runtime/zerops/work/domainOffer";
 import { useProjectRoleOffers } from "./usePlatformCapabilities";
 import { useAccountOrgId, useDetailDemand, useProjection } from "./ZeropsAccountData";
 

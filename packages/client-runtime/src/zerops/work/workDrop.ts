@@ -1,9 +1,10 @@
-import type { StandingReader } from "@t3tools/client-runtime/zerops";
-import type { ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
-import type { ChangeWrite } from "./workBar.logic";
-import { workMoment } from "./workTime";
+import type { StandingReader } from "../standingReader.ts";
+import type { ReviewAction } from "../changeAct.ts";
+import type { ChangeReviewLook } from "../draftLook.ts";
+
+export type ChangeWrite = Extract<ReviewAction, { readonly write: unknown }>;
 
 export const DROP_WORK = "Drop it";
 
@@ -17,14 +18,13 @@ export function workDropConfirmation({
   waitingTitle,
 }: {
   readonly action: ChangeWrite;
-  readonly change: Pick<HqChange, "pullRequest" | "task" | "work">;
+  readonly change: Pick<HqChange, "pullRequest" | "task">;
   readonly title: string;
   readonly mateName: string;
   readonly taskId?: string | null | undefined;
   readonly waitingTitle?: string;
 }) {
-  const endTask =
-    change.task !== undefined || taskId != null || change.work?.key.startsWith("t:") === true;
+  const endTask = change.task !== undefined || taskId != null;
   return {
     action: endTask ? { ...action, write: { ...action.write, endTask: true } } : action,
     question: `Drop “${title}”?`,
@@ -44,24 +44,25 @@ export function workAftermath(
   title: string,
   reader: Pick<StandingReader, "mateName" | "userId" | "person">,
   mayAsk: boolean,
-  nowMs: number,
+  when?: string,
 ) {
   const { mateName } = reader;
-  if (look.row?.phraseKey === "dropped-in-mate") {
+  if (look.row?.phraseKey === "dropped-in-mate" || look.row?.phraseKey === "dropped-on-github") {
     const actor =
       change.closedByMate === true
         ? mateName
         : change.closedBy === undefined || change.closedBy === reader.userId
           ? undefined
           : reader.person(change.closedBy);
-    const justNow = change.closedAt !== null && nowMs - Date.parse(change.closedAt) < 60_000;
-    const when = justNow ? "just now" : workMoment(change.closedAt ?? undefined, "", nowMs);
     return {
       kind: "dropped" as const,
       meta: [actor === undefined ? "Dropped" : `Dropped by ${actor}`, when]
         .filter(Boolean)
         .join(" · "),
-      line: "Dropped. Nothing reached main. Its code is kept on its branch.",
+      line:
+        actor === undefined
+          ? "Dropped. Nothing reached main and its code is kept on its branch."
+          : `Dropped by ${actor}. Its code is kept on its branch.`,
       ask:
         mayAsk &&
         change.closedByMate !== true &&

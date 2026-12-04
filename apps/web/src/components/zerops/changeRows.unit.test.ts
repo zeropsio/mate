@@ -19,7 +19,7 @@ import type { TimelineEntry } from "../../session-logic";
 import { deriveConversationStructure, deriveOutcome } from "../chat/conversation.logic";
 import { resultRows } from "../chat/runResult.logic";
 
-// witness: apps/web/src/components/zerops/work/workActivity.logic.ts | if (phase === undefined && reading) return { words: "Reading work status…" }; → if (phase !== undefined && reading) return { words: "Reading work status…" };
+// witness: apps/web/src/components/zerops/work/workActivity.logic.ts | (reading ? "Reading work status…" : "") → ""
 it("MN405: The turn result distinguishes a pending Work read from a read with no verdict and keeps its View offer.", () => {
   const { facts, outcome } = readingWorkReport;
   const pending = resultRows(outcome, facts)[0];
@@ -42,8 +42,8 @@ it("MN307: The result names your setting from matching detail and keeps navigati
   const stale = resultRows(outcome, {
     changes: { ...facts.changes, ended: [{ ...record, updatedAt: "2026-01-15T08:00:00.000Z" }] },
   })[0];
-  expect(current?.words).toContain("Accepted by your setting");
-  expect(stale?.words).toBe("ready to merge");
+  expect(current?.words).toContain("accepted by your setting");
+  expect(stale?.words).toBe("checked · your turn");
   expect(stale?.action).toEqual(current?.action);
   expect(current?.action).toMatchObject({
     kind: "review",
@@ -58,7 +58,7 @@ it("MN314: The turn result says Checking and offers View while the Preview is ge
   expect(resultRows(outcome)).toEqual([]);
   expect(resultRows(outcome, facts)).toMatchObject([
     {
-      change: { activity: { words: "Checking", tone: "busy" } },
+      change: { activity: { words: "checking · 1 of 1", tone: "busy" } },
       action: {
         kind: "review",
         label: "View",
@@ -79,7 +79,7 @@ it("MN315: The turn result says the check did not pass and offers Review for tha
   const change = facts.changes.rows[0]!;
   expect(resultRows(outcome, facts)).toMatchObject([
     {
-      change: { activity: { words: "Check did not pass", tone: "failed" } },
+      change: { activity: { words: "check didn’t pass · your turn", tone: "failed" } },
       action: {
         kind: "review",
         label: "Review",

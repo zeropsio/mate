@@ -9,7 +9,7 @@ import { Text } from "~/components/ui/text";
 import { stoppedWords } from "~/zerops/stoppedWords";
 import { useGitEnvironmentOffers, useGitTargetOperations } from "~/zerops/useGitTargetOperations";
 
-import { ADD_STAGE_LABEL, type StageLine } from "./stageLine.logic";
+import { ADD_STAGE_LABEL, type StageLine } from "@t3tools/client-runtime/zerops/work/stageLine";
 
 export function StageLinePress({
   address,

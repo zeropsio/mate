@@ -28,6 +28,12 @@ function production(
     route: face === "live" ? undefined : route,
     pending: face === "live" ? undefined : domain,
     offer,
+    evidence: {
+      lacksOwnDomain: face !== "live",
+      manageAddresses: true,
+      runEnded: offer === "ending",
+      face,
+    },
   };
 }
 

@@ -252,7 +252,7 @@ it("PW17: When its work reaches Merged and then Live, the full page follows it f
     mergedAt: draft.updatedAt,
     work: { key: `c:${draft.repo}:${draft.number}`, state: "merged", stands: null },
   } as const;
-  const live = { ...change, work: { ...change.work, state: "live" } };
+  const live = { ...change, work: { ...change.work, state: "live" as const } };
   const work = { repository: draft.repo, number: draft.number };
   const oldCopy = previewWindowView(addresses, draftAddress.host, "ready", application);
   expect(previewWindowWork(oldCopy, draftAddress.host, work)).toEqual({ work });

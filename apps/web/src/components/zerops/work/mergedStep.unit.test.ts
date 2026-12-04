@@ -67,7 +67,7 @@ it("WK82: The release bar holds its state and presses through the receipt, then 
       now: Date.parse("2026-12-03T10:00:14Z"),
     }),
   });
-  expect(running.activity?.words).toBe("Putting v2 live · step 1 of 2 · 14s");
+  expect(running.activity?.words).toBe("releasing v2 · step 1 of 2 · 14s");
   expect(running.primary).toBeUndefined();
 
   const failed = releaseStepBar({

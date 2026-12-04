@@ -5,12 +5,8 @@
  * the task worked (`workedWords`, never the wall time since it came), and for one that ended,
  * when it ended (`endedWords`).
  */
-import {
-  WORK_STATE_WORDS,
-  workActivityWords,
-  workStateWords,
-  type WorkState,
-} from "@t3tools/client-runtime/zerops";
+import type { WorkState } from "@t3tools/client-runtime/zerops";
+import { workStep } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import type { HqWorkVerdict } from "@t3tools/shared/hqWork";
 
@@ -36,27 +32,34 @@ export type TaskStatus =
  * Each status in a word or two, as every surface says it beside its dot: the Board's lane words
  * where a lane holds it, including the phase words for its work.
  */
+const wordOf = (state: WorkState, failed?: "task") =>
+  workStep(
+    { state, ...(failed === undefined ? {} : { failed: [failed] }) },
+    {},
+    { mateName: "Its Mate", person: () => undefined },
+  ).word;
+
 export const TASK_STATUS_WORDS: Readonly<Record<Exclude<TaskStatus, "review">, string>> = {
   held: "Waits for other tasks",
   queued: "Queued",
-  taken: WORK_STATE_WORDS.making,
+  taken: wordOf("making"),
   starting: "Starting",
   working: "Working",
   waiting: "Waiting for you",
   stopping: "Stopping",
-  merged: WORK_STATE_WORDS.merged,
-  unreleased: WORK_STATE_WORDS.merged,
-  live: WORK_STATE_WORDS.live,
-  final: WORK_STATE_WORDS.merged,
+  merged: wordOf("merged"),
+  unreleased: wordOf("merged"),
+  live: wordOf("live"),
+  final: wordOf("merged"),
   closed: "Closed",
   done: "Done",
-  failed: workActivityWords("task", true),
+  failed: wordOf("making", "task"),
   stopped: "Stopped",
 };
 
 export function taskStatusWords(status: TaskStatus, standing?: WorkState): string {
   if (status !== "review") return TASK_STATUS_WORDS[status];
-  return workStateWords(standing);
+  return standing === undefined ? "" : wordOf(standing);
 }
 
 /** What a status's dot means: its Mate at work, a person needed, a change to look at, a failure, or quiet. */

@@ -1803,7 +1803,10 @@ function useReloadedRows(candidates: ReadonlyArray<CandidateRow>) {
         family: "hqAppWork" as const,
         id: `${summaryId}:${key}`,
         revision,
-        value: { kind: "row" as const, value: row },
+        value: {
+          kind: "row" as const,
+          value: row.state === "unknown" ? null : { ...row, state: row.state },
+        },
       }));
       store.dispatch({
         kind: "baseline-commit",

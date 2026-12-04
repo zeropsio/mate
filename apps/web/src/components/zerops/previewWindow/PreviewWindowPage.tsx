@@ -18,7 +18,6 @@ import { PreviewFrame } from "../preview/PreviewFrame";
 import { previewAddressDetails } from "../preview/preview.logic";
 import { useChangeReviewRead } from "../review/reviewReads";
 import { useWorkRecovery } from "../work/useWorkRecovery";
-import { formatWorkTime } from "../work/workTime";
 import {
   previewWindowBackLabel,
   previewWindowView,
@@ -217,7 +216,7 @@ function AdmittedWorkPreview(
                 blocked: operation.blocked,
                 change,
                 placement,
-                reader: { mateName, userId, person, clock: formatWorkTime },
+                reader: { mateName, userId, person },
                 request: operation.request,
                 row,
                 selectedVersion,

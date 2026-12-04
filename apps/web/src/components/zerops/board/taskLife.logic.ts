@@ -1,3 +1,4 @@
+import { workOperationText, workStep } from "@t3tools/client-runtime/zerops/work/workStep";
 /**
  * A Board task's life, as every surface that draws it says it — its card in a conversation, its
  * row on the Board, its opened panel's head: its line of stops, its words and their ink, whether
@@ -7,9 +8,6 @@
 import {
   BUILD_SUMMARY_WORDS,
   PHASE_WORDS,
-  WORK_STATE_WORDS,
-  workActivityWords,
-  workWords,
   type ChangeStageState,
   type WorkState,
 } from "@t3tools/client-runtime/zerops";
@@ -26,11 +24,11 @@ export type TaskStop = WorkState;
 
 /** What each stop is called, on its mark and under it: its lane's heading. */
 export const TASK_STOP_NAMES: Readonly<Record<TaskStop, string>> = {
-  notStarted: WORK_STATE_WORDS.notStarted,
-  making: WORK_STATE_WORDS.making,
-  checked: WORK_STATE_WORDS.checked,
-  merged: WORK_STATE_WORDS.merged,
-  live: WORK_STATE_WORDS.live,
+  notStarted: "Not started",
+  making: PHASE_WORDS.draft,
+  checked: PHASE_WORDS.preview,
+  merged: PHASE_WORDS.stage,
+  live: PHASE_WORDS.production,
   ended: "Done",
 };
 
@@ -247,8 +245,16 @@ function taskRowStanding(
     }
     case "review":
       return row.linkedStanding === "checked"
-        ? { words: WORK_STATE_WORDS.checked, tone: "success", fact: change }
-        : { words: workWords({ state: "making", ask: "accept" }).bar, tone: "info", fact: change };
+        ? { words: PHASE_WORDS.preview, tone: "success", fact: change }
+        : {
+            words: workStep(
+              { state: "making", ask: { kind: "accept", since: "" } },
+              {},
+              { mateName: "Its Mate", person: () => undefined },
+            ).word,
+            tone: "info",
+            fact: change,
+          };
     case "stopping":
       return { words: "Stopping", tone: "neutral", fact: null };
     case "starting":
@@ -307,7 +313,7 @@ function taskRowStanding(
       }
       if (row.atWork)
         return {
-          words: name === null ? workActivityWords("making") : `${name} is at work`,
+          words: name === null ? (workOperationText("task", {})?.word ?? "") : `${name} is at work`,
           tone: "info",
           pulse: true,
           fact: spentSoFar(row.cost),
@@ -338,7 +344,11 @@ function taskRowStanding(
     case "done":
       return { words: "Done", tone: "success", fact: null };
     case "failed":
-      return { words: workActivityWords("task", true), tone: "danger", fact: row.why };
+      return {
+        words: workOperationText("task", { failed: true })?.word ?? "",
+        tone: "danger",
+        fact: row.why,
+      };
     case "stopped":
       return { words: "Stopped", tone: "neutral", fact: row.why };
   }
@@ -377,7 +387,7 @@ export function taskLife(input: TaskLifeInput): TaskLife {
       ? normal
       : {
           ...normal,
-          words: workActivityWords(failure, true),
+          words: workOperationText(failure, { failed: true })?.word ?? "Stopped",
           tone: "danger",
           pulse: false,
           yours: false,

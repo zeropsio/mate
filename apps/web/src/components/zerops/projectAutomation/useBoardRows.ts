@@ -9,7 +9,7 @@ import type { WorkReference } from "~/rightPanelStore";
 import { useFixMates } from "~/zerops/fixMates";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { menuTreeAtom } from "~/zerops/menuRows";
-import { useChangePlacement, useHqAddress } from "~/zerops/projectFlows";
+import { useHqAddress } from "~/zerops/projectFlows";
 import { useOpenReview } from "~/zerops/review";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
@@ -21,7 +21,6 @@ import { applicationChangeStandings } from "../SidebarProjectReview.logic";
 import { useReleaseOfferFromWork } from "../ZeropsReleaseVerb";
 import { boardChangeRows } from "./boardChanges.logic";
 import type { BoardChangesView, BoardView } from "./boardView";
-import { boardStagesOf } from "./taskBoard.logic";
 
 /**
  * The Board's change rows and the ways to open an ask, shared with the Overview card.
@@ -78,7 +77,6 @@ export function useBoardRows(
           },
         };
   const workRows = work.rows;
-  const placement = useChangePlacement(groupId);
   const { user, activeOrganization } = useZeropsSession();
   const person = useHqPersonNames(activeOrganization?.id);
   const members = useAtomValue(
@@ -115,10 +113,6 @@ export function useBoardRows(
     return (projectId: string) => mates.get(projectId);
   }, [appName, faceOf, members]);
   const changes = detail.changes;
-  const stages = useMemo(
-    () => boardStagesOf(changes, placement, workRows),
-    [changes, placement, workRows],
-  );
   const sections = useMemo(
     () =>
       boardChangeRows({
@@ -140,7 +134,6 @@ export function useBoardRows(
   };
   const changesView: BoardChangesView = {
     sections,
-    stages,
     mateOf,
     work,
     failure: detail.failure?.message,

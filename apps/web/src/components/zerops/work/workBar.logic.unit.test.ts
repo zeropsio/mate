@@ -1,12 +1,4 @@
-import { appWorkBatchOffer, type AppWorkRow } from "@t3tools/client-runtime/data";
-import {
-  changePressWords,
-  changeStandingLine,
-  flowChange,
-  mateLineWithFailure,
-  mateLineWords,
-  workStateWords,
-} from "@t3tools/client-runtime/zerops";
+import { changePressWords, changeStandingLine } from "@t3tools/client-runtime/zerops";
 import { standingLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { HqChange } from "@t3tools/shared/hqChanges";
 import { HqNavigationChange } from "@t3tools/shared/hqStream";
@@ -14,18 +6,7 @@ import { Schema } from "effect";
 import { expect, it } from "vite-plus/test";
 
 import { changeBarFixtures, offeredBarFixtures } from "~/design/work/bar.states";
-import { taskRecords } from "~/design/work/task.states";
-import { chatStandingRow } from "../../chat/runResult.logic";
-import { taskLife } from "../board/taskLife.logic";
-import { boardChangeRows } from "../projectAutomation/boardChanges.logic";
-import {
-  boardLanes,
-  boardOf,
-  boardWorkRow,
-  taskHeading,
-} from "../projectAutomation/taskBoard.logic";
-import { workActivity } from "./ActivityLine";
-import { changeWorkBar, workBar, workRecoveryPress, type WorkBarModel } from "./workBar.logic";
+import { changeWorkBar, workBar, type WorkBarModel } from "./workBar.logic";
 import { formatWorkTime } from "./workTime";
 
 function inline<Action>({ primary, secondary }: WorkBarModel<Action>) {
@@ -36,7 +17,7 @@ function intents<Action>(bar: WorkBarModel<Action>) {
   return [...inline(bar), ...bar.menu].map(({ intent }) => intent);
 }
 
-// witness: apps/web/src/components/zerops/work/workBar.logic.ts | const look = changeReviewLook(change, selectedVersion); → const look = changeReviewLook(reader.userId === change.authorUserId && change.may.length === 0 ? { ...change, may: ["drop"] } : change, selectedVersion);
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | menu: writes.filter((press) => press.id !== primary?.id && press.id !== secondary?.id), → menu: writes.filter((press) => press.id !== "drop"),
 it("WK91: The Work menu offers a pinned Drop only where HQ offered it for the reader, even on the reader's own work", () => {
   for (const fixture of [
     changeBarFixtures["bar-ready"],
@@ -85,11 +66,11 @@ it("WK94: GitHub-disconnected work offers its repository's reconnect only to the
   };
   const compact = decodeNavigation(navigation);
   expect(compact.next).toEqual({ who: "structure-writers", move: "reconnect" });
-  expect(changeStandingLine(compact)?.words).toBe("GitHub disconnected");
+  expect(changeStandingLine(compact)?.words).toBe("can’t merge · GitHub disconnected");
   const offered = changeWorkBar({ ...writer, change });
-  expect(offered.state).toBe("GitHub disconnected");
+  expect(offered.state).toBe("can’t merge · GitHub disconnected · your turn");
   expect(offered.primary).toMatchObject({
-    label: "Reconnect GitHub",
+    label: "Reconnect GitHub…",
     intent: {
       kind: "press",
       action: {
@@ -103,9 +84,7 @@ it("WK94: GitHub-disconnected work offers its repository's reconnect only to the
     },
   });
   const waiting = changeWorkBar({ ...reader, change: decode(reader.change) });
-  expect(waiting.state).toBe(
-    "GitHub disconnected · Waits for an Owner or Admin to reconnect GitHub",
-  );
+  expect(waiting.state).toBe("can’t merge · GitHub disconnected");
   expect(intents(waiting)).toEqual([]);
   for (const next of [
     { who: "everyone", move: "reconnect" },
@@ -153,16 +132,17 @@ it("WK11: A bar can offer only a menu while keeping its standing visible", () =>
   expect(stage.menu.map(({ id }) => id)).toEqual(["add-stage"]);
 });
 
-// witness: apps/web/src/components/zerops/work/workBar.logic.ts | tone: standing.activity?.tone ?? "quiet" → tone: "quiet"
-it("WK12: A running check has one standing and pins Stop to that build for either Accept choice", () => {
+// witness: apps/web/src/components/zerops/work/workBar.logic.ts | activity === undefined || step.tone === "quiet" → true
+it("WK12: A running check pins Stop to that build for either Accept choice", () => {
   const checking = changeBarFixtures["bar-checking"];
   const bar = changeWorkBar(checking);
   const automatic = changeWorkBar(changeBarFixtures["bar-checking-merge"]);
   expect(bar.tone).toBe("busy");
-  expect(bar.state).toBe("Checking · step 2 of 3 · 1m 20s");
-  expect(automatic.state).toBe(bar.state);
-  expect(automatic.primary?.intent).toEqual(bar.primary?.intent);
-  expect(bar.primary?.intent).toMatchObject({
+  expect(bar.activity?.words).toBe("checking · 1 of 1 · 1m 20s");
+  expect(automatic.state).toBe(`${bar.state} · then it merges`);
+  expect(automatic.secondary?.intent).toEqual(bar.secondary?.intent);
+  expect(bar.primary).toBeUndefined();
+  expect(bar.secondary?.intent).toMatchObject({
     kind: "press",
     action: {
       press: "stop",
@@ -174,14 +154,23 @@ it("WK12: A running check has one standing and pins Stop to that build for eithe
   });
 });
 
-// witness: apps/web/src/components/zerops/work/ActivityLine.tsx | return { tone: "failed", words: word, failure: fact.kind, reason: fact.reason }; → return { tone: "busy", words: word, failure: fact.kind, reason: fact.reason };
-it("WK13: A check failure keeps the offered rule restart and uses the failed tone", () => {
-  const bar = changeWorkBar({ ...changeBarFixtures["bar-did-not-pass"], canRecover: true });
-  expect(bar).toMatchObject({
-    tone: "failed",
-    primary: { id: "recover" },
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | ask?.kind !== "fix") return undefined; → false) return undefined;
+it("WK13: A check failure keeps the offered rule restart and offers recovery only on HQ’s fix ask", () => {
+  const fixture = changeBarFixtures["bar-did-not-pass"];
+  const bar = changeWorkBar({ ...fixture, canRecover: true });
+  expect(bar.tone).toBe("failed");
+  expect(bar.primary?.id).toBe("try-again");
+  const failed = changeBarFixtures["bar-check-needs-fix"];
+  const fixed = changeWorkBar({ ...failed, canRecover: true });
+  expect(fixed.primary?.id).toBe("recover");
+  const withoutAsk = changeWorkBar({
+    ...failed,
+    row: { ...failed.row, ask: null },
+    canRecover: true,
   });
-  expect(bar.menu).toContainEqual(
+  expect(withoutAsk.tone).toBe("failed");
+  expect(withoutAsk.primary).toBeUndefined();
+  expect(bar.primary).toEqual(
     expect.objectContaining({
       intent: {
         kind: "press",
@@ -194,101 +183,7 @@ it("WK13: A check failure keeps the offered rule restart and uses the failed ton
   );
 });
 
-// witness: apps/web/src/components/zerops/work/workBar.logic.ts | label: failure === "task" ? WORK_PRESS_WORDS.retry(mateName) : WORK_PRESS_WORDS.fix(mateName), → label: WORK_PRESS_WORDS.fix(mateName),
-it("WK89: Failed Preview, Stage and task work share recovery presses, with Stage failure off the Board row", () => {
-  for (const [failure, fixture, words] of [
-    ["preview", changeBarFixtures["bar-check-needs-fix"], "Check did not pass"],
-    ["stage", changeBarFixtures["bar-stage-needs-fix"], "Stage build did not pass"],
-  ] as const) {
-    const { change, reader, row } = fixture;
-    const standingReader = { ...reader, clock: (at: string) => at };
-    const menu = mateLineWithFailure(
-      { key: "ready", state: row.state, asks: true, title: row.title },
-      row.failed[0],
-    );
-    const sections = boardChangeRows({
-      changes: [flowChange(change, "https://hq.example")],
-      workRows: new Map([[row.key, row]]),
-      reader: standingReader,
-    });
-    const board = boardLanes({ state: "known", board: boardOf([], 0, {}) }, sections, new Set(), {
-      nowMs: 0,
-    })
-      .lanes.flatMap(({ items }) => items)
-      .find((item) => item.workKey === row.key);
-    expect(board).toBeDefined();
-    const chat = chatStandingRow(change, change.appId, standingReader, undefined, { row });
-    const bar = changeWorkBar({ ...fixture, canRecover: true });
-    expect(mateLineWords(menu!)).toBe(`${words} · ${row.title}`);
-    expect(workStateWords(row.state, ["preview"], row.failed)).toBe(words);
-    const boardActivity = boardWorkRow(board, row, { mateName: () => undefined, nowMs: 0 }).line
-      .activity;
-    if (failure === "stage") expect(boardActivity).toBeUndefined();
-    else expect(boardActivity).toMatchObject({ words, tone: "failed" });
-    expect(chat?.change?.summary?.phase).toBe(words);
-    expect(bar).toMatchObject({
-      state: words,
-      tone: "failed",
-      primary: {
-        label: `Ask ${reader.mateName} to fix it`,
-        intent: { kind: "press", action: { kind: "recover", failure } },
-      },
-    });
-    expect(bar.secondary).toBeUndefined();
-    if (failure === "preview") {
-      expect(bar.menu.map(({ id }) => id)).toEqual(["accept", "accept-merge", "drop"]);
-      expect(changeWorkBar(fixture).primary).toBeUndefined();
-      expect(board?.change?.act).toBeUndefined();
-      expect(appWorkBatchOffer(row, change)).toBeUndefined();
-      for (const kind of ["fix", "retry"]) {
-        expect(
-          appWorkBatchOffer({ ...row, failed: [], ask: { kind, since: change.updatedAt } }, change),
-        ).toBeUndefined();
-      }
-    }
-  }
-
-  const failed = ["task"];
-  const word = "Stopped on an error";
-  const record = { ...taskRecords["task-reader-has-it"], state: "failed" } as const;
-  const row: AppWorkRow = {
-    key: `t:${record.id}`,
-    state: "making",
-    title: record.title,
-    task: record.id,
-    change: null,
-    failed,
-    busy: ["making"],
-    ask: null,
-    mine: true,
-    holder: null,
-    stands: null,
-  };
-  const task = mateLineWithFailure(undefined, row.failed[0], row.title);
-  const activity = workActivity(row);
-  const { lanes } = boardOf([record], 0, { workRows: new Map([[row.key, row]]) });
-  const life = taskLife({ row: lanes.making[0]!, holder: "Auto", proposal: null });
-  expect(mateLineWords(task!)).toBe(`${word} · ${row.title}`);
-  expect(workStateWords(row.state, row.busy, row.failed)).toBe(word);
-  expect(life).toMatchObject({ words: word, tone: "danger" });
-  expect(taskHeading("failed", false)).toEqual({ words: word, tone: "failed" });
-  expect(taskHeading("working", false, undefined, failed[0]).words).toBe(word);
-  expect(
-    workBar({
-      state: activity!.words,
-      tone: activity!.tone,
-      presses: [workRecoveryPress(failed[0], "Auto")!],
-    }),
-  ).toMatchObject({
-    state: word,
-    primary: {
-      label: "Let Auto try again",
-      intent: { kind: "press", action: { kind: "recover", failure: "task" } },
-    },
-  });
-});
-
-// witness: apps/web/src/components/zerops/work/workActivity.logic.ts | changePastActor(accepted?.acceptedBy, reader) → changePastActor(undefined, reader)
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | changePastActor(evidence?.acceptedVersion?.acceptedBy, reader) → changePastActor(undefined, reader)
 it("WK14: A colleague's accepted work names the acceptor from the version and keeps the reader's Merge", () => {
   for (const [fixture, acceptor] of [
     [changeBarFixtures["bar-accepted"], "you"],
@@ -309,7 +204,7 @@ it("WK14: A colleague's accepted work names the acceptor from the version and ke
       ...fixture,
       change: { ...fixture.change, ...standingLiterals.mergeableReader },
     });
-    expect(readOnly.state).toBe(bar.state);
+    expect(readOnly.state).toBe(bar.state.replace(/ · your turn$/u, ""));
     expect(intents(readOnly)).toEqual([]);
   }
 });
@@ -337,7 +232,7 @@ it("WK15: A merge ask keeps the other recipients in the menu and targets only th
   expect(intents(sending).every((intent) => intent === null)).toBe(true);
 });
 
-// witness: apps/web/src/components/zerops/work/workBar.logic.ts | writes.some(({ press }) => press === "take-back") → writes.some(({ press }) => press === "merge")
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | writesWith(undefined, write("take-back")) → writesWith()
 it("WK16: The reader can take back an existing merge ask directly and still ask another recipient", () => {
   const bar = changeWorkBar(changeBarFixtures["bar-asked"]);
   expect(bar.state).toContain("Theo");
@@ -345,7 +240,7 @@ it("WK16: The reader can take back an existing merge ask directly and still ask 
   expect(bar.menu.map(({ id }) => id)).toEqual(["ask:rhea", "ask:luis", "drop"]);
 });
 
-// witness: packages/client-runtime/src/zerops/phaseWords.ts | : change?.kind === "merging" → : false
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | if (change?.kind === "merging") return cell("C11"); → if (change?.kind === "merging") return cell("C3");
 it("WK17: While a merge is running the bar reports activity and carries no repeat Merge", () => {
   const accepted = changeBarFixtures["bar-accepted"];
   const press = changeWorkBar(accepted).primary?.intent;
@@ -364,7 +259,7 @@ it("WK17: While a merge is running the bar reports activity and carries no repea
   expect(intents(bar)).toEqual([]);
 });
 
-// witness: apps/web/src/components/zerops/work/workBar.logic.ts | action.press === "drop" || → action.press === "ask-mate" || action.press === "drop" ||
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | writesWith(taken ? undefined : write("ask-mate")) → writesWith()
 it("WK18: The author can ask their Mate to resolve a conflict directly and a reader cannot", () => {
   const fixture = changeBarFixtures["bar-conflict"];
   const author = changeWorkBar(fixture);
@@ -372,7 +267,7 @@ it("WK18: The author can ask their Mate to resolve a conflict directly and a rea
     ...fixture,
     change: { ...fixture.change, ...standingLiterals.conflictReader },
   });
-  expect(reader.state).toBe(author.state);
+  expect(author.state).toBe(`${reader.state} · your turn`);
   expect(intents(reader)).toEqual([]);
   expect(author.primary?.intent).toMatchObject({
     action: {
@@ -385,12 +280,12 @@ it("WK18: The author can ask their Mate to resolve a conflict directly and a rea
   });
 });
 
-// witness: apps/web/src/components/zerops/work/workActivity.logic.ts | workMoment(change.closedAt ?? undefined, " ") → workMoment(change.updatedAt, " ")
+// witness: apps/web/src/components/zerops/work/workBar.logic.ts | closedWhen: workMoment(change.closedAt ?? undefined), → closedWhen: undefined,
 it("WK19: Dropped work displays its closing time and leaves no available press", () => {
   const fixture = changeBarFixtures["bar-dropped"];
   const bar = changeWorkBar(fixture);
   expect(bar.state).toContain(formatWorkTime(fixture.change.closedAt!));
-  expect(bar.state).toContain(fixture.reader.mateName);
+  expect(bar.state).toContain("Dropped by Anya");
   expect(intents(bar)).toEqual([]);
 });
 
@@ -416,7 +311,7 @@ it("WK20: An HQ refusal shows its reason and leaves the still offered press avai
   expect(recorded.state).not.toBe(changeWorkBar(changeBarFixtures["bar-accepted"]).state);
 });
 
-// witness: apps/web/src/components/zerops/work/workBar.logic.ts | action.press === "rebuild" || → action.press === "try-again" ||
+// witness: packages/client-runtime/src/zerops/work/changeReviewOffers.ts | const writes = actions.filter((action) => action.press !== "review"); → const writes = actions.filter((action) => action.press !== "review" && action.press !== "rebuild");
 it("WK21: Trying on today's main belongs in the menu when the review offers it", () => {
   const fixture = changeBarFixtures["bar-menu"];
   const bar = changeWorkBar(fixture);
@@ -432,7 +327,7 @@ it("WK21: Trying on today's main belongs in the menu when the review offers it",
   });
 });
 
-// witness: apps/web/src/components/zerops/work/workBar.logic.ts | action.press === "not-now" || → action.press === "stop" ||
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | press.id !== primary?.id && press.id !== secondary?.id → press.id !== "not-now" && press.id !== primary?.id && press.id !== secondary?.id
 it("WK22: The offered Not now stays behind the menu and stops only the accepted version's automatic merge", () => {
   const fixture = changeBarFixtures["bar-not-now"];
   const bar = changeWorkBar(fixture);

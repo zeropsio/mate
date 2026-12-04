@@ -4,12 +4,7 @@ import {
   type AppWorkRow,
   type BoardAsk,
 } from "@t3tools/client-runtime/data";
-import {
-  applicationLadder,
-  BUILD_SUMMARY_WORDS,
-  flowChange,
-  workActivityWords,
-} from "@t3tools/client-runtime/zerops";
+import { flowChange } from "@t3tools/client-runtime/zerops";
 import {
   overviewStandingLiterals as literals,
   standingLiterals,
@@ -23,7 +18,6 @@ import type { BoardView } from "./projectAutomation/boardView";
 import {
   boardLanes,
   boardOf,
-  boardStagesOf,
   boardWorkRow,
   type BoardItem,
 } from "./projectAutomation/taskBoard.logic";
@@ -32,7 +26,7 @@ import { changeBarFixtures } from "../../design/work/bar.states";
 import { workBatchOffer } from "./work/workBatch.logic";
 
 function published(changes: ReadonlyArray<HqChange> | undefined, taskId?: string) {
-  return new Map(
+  return new Map<string, AppWorkRow>(
     (changes ?? [])
       .filter(
         ({ heldBy, acceptedVersion }) => heldBy === undefined || acceptedVersion !== undefined,
@@ -169,11 +163,19 @@ it("MN401: A task with an open Draft keeps its question and answer field in the 
   expect(lanes.flatMap(({ items }) => items.map(({ key }) => key))).not.toContain("web#24");
 });
 
-function stageLines(environments: typeof boardStageEvidence.environments | undefined) {
+function stageLines(reported: boolean) {
   const { changes, stageTask } = boardStageEvidence;
-  const ladder = applicationLadder({ environments });
   const workRows = published(changes);
-  const stages = boardStagesOf(changes, { ladder, environments }, workRows);
+  if (reported) {
+    for (const [key, row] of workRows) {
+      if (row.change?.number === 32) workRows.set(key, { ...row, busy: ["stage"] });
+      if (row.change?.number === 33)
+        workRows.set(key, {
+          ...row,
+          stands: { stage: true, reason: null, release: null, liveIn: null },
+        });
+    }
+  }
   const sections = boardChangeRows({
     changes: changes.map((change) => flowChange(change, "https://hq.example")),
     reader: { person: () => undefined, clock: (at) => at },
@@ -183,7 +185,6 @@ function stageLines(environments: typeof boardStageEvidence.environments | undef
   const board = boardOf([stageTask], now, { workRows });
   const { lanes } = boardLanes({ state: "known", board }, sections, new Set(), {
     nowMs: now,
-    stages,
   });
   const items = lanes.find(({ id }) => id === "merged")?.items ?? [];
   const lines = new Map(
@@ -193,37 +194,35 @@ function stageLines(environments: typeof boardStageEvidence.environments | undef
         : [
             [
               item.change.pull.number,
-              boardWorkRow(item, undefined, { mateName: () => undefined, nowMs: now }).line,
+              boardWorkRow(item, workRows.get(item.workKey), {
+                mateName: () => undefined,
+                nowMs: now,
+              }).line,
             ] as const,
           ],
     ),
   );
-  return { lines, stages };
+  return lines;
 }
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const stage = state === "merged" ? stages?.get(key) : undefined; → const stage = undefined;
-it("MN320: The Board gives a queued or building Stage deploy to its merged change's own row as the jobs arrive; breaks: a task reports Stage is live while its deploy runs", () => {
-  const { lines: unread } = stageLines(undefined);
-  const { lines: read, stages } = stageLines(boardStageEvidence.environments);
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | if (busy.includes("stage")) return cell("M1", { stage }, opts); → if (busy.includes("stage")) return cell("M15", {}, opts);
+it("MN320: The Board gives Stage activity only to the merged work HQ marks busy", () => {
+  const unread = stageLines(false);
+  const read = stageLines(true);
   expect([...unread.keys()]).toEqual([...read.keys()]);
-  const queued = stages.get("web#31");
-  expect(queued?.kind).toBe("waiting");
-  expect(read.get(31)?.words).toBe(BUILD_SUMMARY_WORDS.stage.waiting);
-  const building = stages.get("web#32");
-  expect(building?.kind).toBe("building");
+  expect(read.get(31)?.words).toBe("in main");
   expect(unread.get(32)?.activity).toBeUndefined();
-  expect(read.get(32)?.activity).toMatchObject({ tone: "busy", words: workActivityWords("stage") });
+  expect(read.get(32)?.activity).toMatchObject({ tone: "busy", words: "in main · going to Stage" });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | if (stage !== undefined) stages.set(lineChangeKey(key), stage); → if (stage !== undefined && stage.kind !== "arrived") stages.set(lineChangeKey(key), stage);
-it("MN321: The Board marks the merged change whose Stage deploy went live while it still waits for Production; breaks: the completed Stage deploy still looks underway", () => {
-  const { lines, stages } = stageLines(boardStageEvidence.environments);
-  const live = stages.get("web#33");
-  expect(live?.build?.kind).toBe("live");
-  expect(lines.get(33)?.words).toBe(BUILD_SUMMARY_WORDS.stage.live);
+// witness: packages/client-runtime/src/zerops/phaseWords.ts | M15: ({ releaseReason }) => quiet(inMain, → M15: ({ releaseReason }) => quiet("on Stage",
+it("MN321: The Board keeps a staged work in main before Production membership is reported", () => {
+  const lines = stageLines(true);
+  expect(lines.get(33)?.words).toBe("in main");
+  expect(lines.get(33)?.activity).toBeUndefined();
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const busy = stage === "building" ? ["stage"] : activity.busy; → const busy = stage === "building" ? ["stage"] : [];
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | || draft?.kind === "accepting" || change?.kind === "rebuilding") → || draft?.kind === "accepting")
 it("MN323: The Board uses Work's checking activity for Accept and for rebuilds", () => {
   const sections = read(boardPreviewChanges);
   const items = boardLanes(
@@ -234,7 +233,10 @@ it("MN323: The Board uses Work's checking activity for Accept and for rebuilds",
   for (const number of [41, 42]) {
     const item = items.find(({ change }) => change?.pull.number === number);
     const line = boardWorkRow(item, undefined, { mateName: () => undefined }).line;
-    expect(line.activity).toMatchObject({ tone: "busy", words: workActivityWords("preview") });
+    expect(line.activity).toMatchObject({
+      tone: "busy",
+      words: expect.stringMatching(/^checking/),
+    });
   }
 });
 
@@ -291,7 +293,7 @@ it("MN261: The Board offers Review for the author's ready Draft in its box; an o
   expect(making[0]?.next).toContain("Sam");
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const asks = work?.ask != null; → const asks = false;
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const asks = step.waits; → const asks = false;
 it("MN201: Each open change has one Board work row, marked when HQ says it asks the reader", () => {
   for (const { id, changes, waiting } of readers) {
     const { rows } = read(changes, id);
@@ -303,7 +305,7 @@ it("MN201: Each open change has one Board work row, marked when HQ says it asks 
   expect(rows.map(({ lane }) => lane)).toEqual(["making", "making", "checked"]);
 });
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | ? OPEN_WORDS["newer-work"] → ? undefined
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("D10", {}, writesWith()); → return cell("unknown");
 it("MN374: A Board row carries HQ's reason for making a newer revision even when it has an accepted version", () => {
   const accepted = literals.author[1];
   for (const [id, evidence] of [
@@ -312,13 +314,13 @@ it("MN374: A Board row carries HQ's reason for making a newer revision even when
     ["lee", standingLiterals.newerWorkReader],
   ] as const) {
     const { rows } = read([{ ...accepted, ...evidence }], id);
-    expect(rows.map(({ lane, status }) => [lane, status.short])).toEqual([
-      ["making", "has newer work"],
+    expect(rows.map(({ lane, status }) => [lane, status.word])).toEqual([
+      ["making", expect.stringMatching(/^working on it/)],
     ]);
   }
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const state = workState ?? knownWorkState(pull.work?.state); → const state = workState ?? knownWorkState(pull.work?.state) ?? "ended";
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const verdict = work ?? pull.work; → const verdict = work ?? pull.work ?? { key: "", state: "ended" as const, stands: null };
 it("MN202: The Board skips a change with no Work verdict and still shows changes with a projected or named verdict", () => {
   const [projected, named] = literals.readers.author;
   const { work: _work, ...unproved } = {
@@ -329,7 +331,11 @@ it("MN202: The Board skips a change with no Work verdict and still shows changes
     projected,
     {
       ...named,
-      work: { key: changeWorkKey(named.repo, named.number), state: "checked", stands: null },
+      work: {
+        key: changeWorkKey(named.repo, named.number),
+        state: "checked" as const,
+        stands: null,
+      },
     },
     unproved,
   ].map((change) => flowChange(change, "https://hq.example"));
@@ -362,7 +368,7 @@ it("MN205: The Board puts questions before change asks in the box and each lane 
     workedMs: null,
     detail: null,
     change: { repo: "web", number: 24 },
-    work: { key: "c:web:24", state: "checked", stands: null },
+    work: { key: "c:web:24", state: "checked" as const, stands: null },
     pullRequest: { number: 61, url: "https://github.example/postcards/web/pull/61" },
     link: null,
   };
@@ -373,7 +379,7 @@ it("MN205: The Board puts questions before change asks in the box and each lane 
         ...task,
         id: "other-repo",
         change: { repo: "docs", number: 24 },
-        work: { key: "c:docs:24", state: "checked", stands: null },
+        work: { key: "c:docs:24", state: "checked" as const, stands: null },
       },
       {
         ...task,
@@ -533,7 +539,7 @@ it("MN205: The Board puts questions before change asks in the box and each lane 
       {
         ...task,
         state: "merged",
-        work: { key: "c:web:30", state: "merged", stands: null },
+        work: { key: "c:web:30", state: "merged" as const, stands: null },
         change: null,
         changes: changes.map(({ repository, number }) => ({ repo: repository, number })),
       },
@@ -619,7 +625,7 @@ it("MN210: A change with failed GitHub checks or a failed Rebuild, or one whose 
   expect(read(literals.readers.colleague, "lee").rows.map(({ stuck }) => stuck)).toContain(false);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const state = workState ?? knownWorkState(pull.work?.state); → const state = knownWorkState(pull.work?.state) ?? workState;
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | const verdict = work ?? pull.work; → const verdict = pull.work ?? work;
 it("MN299: The Board follows a published Work verdict ahead of a stale named verdict and leaves out a combined Draft with no verdict", () => {
   const [draft, change] = literals.author;
   const mergedAt = "2026-12-01T10:00:00Z";
@@ -630,7 +636,7 @@ it("MN299: The Board follows a published Work verdict ahead of a stale named ver
       number: 31,
       mergedAt,
       state: "merged" as const,
-      work: { key: changeWorkKey(change.repo, 31), state: "merged", stands: null },
+      work: { key: changeWorkKey(change.repo, 31), state: "merged" as const, stands: null },
     },
   ];
   const workRows = published([change, ...merged]);

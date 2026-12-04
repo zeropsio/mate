@@ -1,13 +1,9 @@
-import {
-  WORK_STATE_WORDS,
-  workActivityWords,
-  workStandingActivity,
-  workWords,
-} from "./phaseWords.ts";
 import { displayChangeTitle, type FlowPullRequest } from "./projectFlow.ts";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { workReference, type HqWorkAsk } from "@t3tools/shared/hqWork";
 import type { HqMate } from "./hq/client.ts";
+import { knownWorkState } from "./phaseWords.ts";
+import { workOperationText, workStep, type WorkStepRow } from "./work/workStep.ts";
 import { standingRow } from "./standingTable.ts";
 
 /** A change standing as HQ answers this reader. */
@@ -66,7 +62,8 @@ export type MateLineStanding = (
     readonly asks: boolean;
     readonly state?: string;
     readonly liveTag?: string;
-    readonly activity?: ReturnType<typeof workStandingActivity>;
+    readonly row?: WorkStepRow;
+    readonly failure?: string;
   };
 
 function waitingFor(item: MateStanding): Waiting | undefined {
@@ -84,21 +81,28 @@ function lineOf(
   state: string | undefined,
   asks: boolean,
   liveTag?: string | null,
+  ask?: HqWorkAsk | null,
 ): MateLineStanding {
   const { title, repo, number } = item;
-  const name = { title, repo, number };
+  const who = item.next?.move === "merge" ? item.next.who : undefined;
+  const row: WorkStepRow = {
+    state: knownWorkState(state),
+    ask,
+    changeEvidence: { ...item, asks },
+    askedOf: Array.isArray(who) && who.length === 1 ? who[0] : undefined,
+    liveTag: liveTag ?? undefined,
+  };
+  const name = { title, repo, number, row };
   if (state === "merged" || state === "live" || state === "ended")
     return { key: "work", ...name, state, asks, ...(liveTag == null ? {} : { liveTag }) };
   const failure = failureUrgency.find(([, matches]) => matches(item))?.[0];
   const mark = urgency.find(([, matches]) => matches(item))?.[0];
-  const activity = workStandingActivity(item.standing);
   return {
     ...(failure !== undefined || mark !== undefined
       ? { key: failure ?? mark! }
       : (waitingFor(item) ?? { key: "work" })),
     ...name,
     ...(state === undefined ? {} : { state }),
-    ...(activity.busy.length > 0 || activity.failed.length > 0 ? { activity } : {}),
     asks,
   };
 }
@@ -129,6 +133,7 @@ export function currentWorkLine(
     work.state,
     asked,
     work.liveTag,
+    asks?.[work.key] ?? null,
   );
 }
 
@@ -144,7 +149,7 @@ export function mateLineWithFailure(
     key: "work-failed",
     title,
     asks: line?.asks ?? false,
-    activity: { busy: [], failed: [failure] },
+    failure,
   };
 }
 
@@ -166,54 +171,18 @@ export function mateDot(line: MateLineStanding | undefined, unseen: boolean) {
   return unseen ? "unread" : undefined;
 }
 
-/**
- * The selected Work's state, activity or failure. The ask mark carries the reader's attention.
- */
-function standingFact(standing: MateLineStanding, person?: string): string | undefined {
-  switch (standing.key) {
-    case "work":
-      return workWords({ state: standing.state, tag: standing.liveTag }).menu || undefined;
-    case "work-failed":
-      return workActivityWords(standing.activity?.failed[0], true);
-    case "failed":
-    case "rebuild-failed":
-      return workActivityWords("preview", true);
-    case "rule-stopped":
-      return workActivityWords("rule-stopped", true);
-    case "not-merged":
-      return workActivityWords("merge", true);
-    case "ready":
-      return workWords({ state: standing.state, ask: "accept" }).menu;
-    case "mergeable":
-      return WORK_STATE_WORDS.checked;
-    case "conflict":
-      return workActivityWords("conflict", true);
-    case "blocked":
-      return "Draft blocked";
-    case "newer-work":
-      return "Has newer work";
-    case "accepting":
-    case "rebuilding":
-      return workActivityWords("preview");
-    case "merging":
-      return workActivityWords("merging");
-    case "waits-for-person":
-    case "waits-for-merge": {
-      if (standing.state === "checked") return WORK_STATE_WORDS.checked;
-      const merger = standing.key === "waits-for-person" ? person : undefined;
-      return `Waits for ${merger ?? "a merger"}`;
-    }
-    case "waits-for-checks":
-      return "Waits for GitHub’s checks";
-    case "waits-for-github-review":
-      return "Waits for a review on GitHub";
-  }
-}
-
-/**
- * The menu and application overview pair the same Work wording with its title.
- */
+/** The menu and application overview pair the same Work wording with its title. */
 export function mateLineWords(standing: MateLineStanding, person?: string): string {
-  const fact = standingFact(standing, person);
-  return fact === undefined ? standing.title : `${fact} · ${standing.title}`;
+  const fact =
+    standing.failure === undefined
+      ? workStep(
+          {
+            ...standing.row,
+            askedOfName: person,
+          },
+          {},
+          { mateName: "Its Mate", person: () => undefined },
+        ).word
+      : workOperationText(standing.failure, { failed: true })?.word;
+  return !fact ? standing.title : `${fact} · ${standing.title}`;
 }

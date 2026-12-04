@@ -4,7 +4,6 @@ import {
   displayChangeTitle,
   mateLineWords,
   currentWorkLine,
-  READER_MOVE_WORD,
   REVIEW_LABEL,
   standingBroke,
 } from "@t3tools/client-runtime/zerops";
@@ -40,7 +39,7 @@ export interface WaitingChange {
   readonly repository: string;
   readonly number: number;
   readonly title: string;
-  /** Its press's button word (`READER_MOVE_WORD`). */
+  /** Its offered press. */
   readonly press?: string | undefined;
   /** Its press's full words, where the button word shortens them. */
   readonly pressWords?: string | undefined;
@@ -415,9 +414,8 @@ export function mateReviewWait(input: {
 }
 
 function pressOf(move: ReaderMove, mateName: string): Pick<WaitingChange, "press" | "pressWords"> {
-  const press = READER_MOVE_WORD[move];
   const words = changePressWords(move, { mateName }).label;
-  return words === press ? { press } : { press, pressWords: words };
+  return move === "ask-mate" ? { press: "Ask Mate", pressWords: words } : { press: words };
 }
 
 /** What waits in a Mate's own conversation — asking, stopped, its changes, its sign-in — if any. */

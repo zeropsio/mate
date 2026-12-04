@@ -1,13 +1,10 @@
+import { workStep } from "@t3tools/client-runtime/zerops/work/workStep";
 import {
   changeLineTone,
   changeNextWords,
   changePressWords,
   changeStatus,
   flowStandingLine,
-  READER_MOVE_WORD,
-  knownWorkState,
-  workStandingActivity,
-  workStateWords,
   type WorkState,
   type ChangePlacement,
   type ChangeStandingLine,
@@ -112,26 +109,34 @@ export function boardChangeRows(input: {
   const rows: BoardChangeRow[] = [];
   for (const pull of input.changes ?? []) {
     const work = input.workRows?.get(changeWorkKey(pull.repository, pull.number));
-    const workState = knownWorkState(work?.state);
-    const verdict = workState === undefined ? pull.work : work;
-    const state = workState ?? knownWorkState(pull.work?.state);
-    if (state === undefined) continue;
-    const failure = (work ?? workStandingActivity(pull.standing)).failed[0];
+    const verdict = work ?? pull.work;
+    if (verdict === undefined || verdict.state === "unknown") continue;
+    const { state } = verdict;
+    const failure = work?.failed[0];
     const mate = input.mateOf?.(pull.mateProjectId);
     const reader = { ...input.reader, mateName: mate?.name ?? "Its Mate" };
     const placement = { previews: mate?.previews };
     const terminal = state === "merged" || state === "live" || state === "ended";
     const line = terminal ? undefined : flowStandingLine(pull, reader, placement);
-    const name = workStateWords(state, work?.busy);
+    const step = workStep(
+      { ...work, changeEvidence: { ...pull, repo: pull.repository } },
+      {},
+      reader,
+    );
+    const name = step.word;
     const status: ChangeStatus =
       state === "live" || state === "merged"
         ? {
             kind: state === "live" ? "live" : "arrived",
-            short: name,
+            word: name,
             sentence: `${pull.title} · ${name}`,
           }
-        : (line?.status ?? changeStatus({ ...pull, repo: pull.repository }, reader, placement));
-    const asks = work?.ask != null;
+        : {
+            ...(line?.status ??
+              changeStatus({ ...pull, repo: pull.repository }, reader, placement)),
+            word: name,
+          };
+    const asks = step.waits;
     const review = asks && failure === undefined;
     const author = pull.authorUserId ?? undefined;
     const who =
@@ -144,7 +149,7 @@ export function boardChangeRows(input: {
     const press = review ? standingRow(pull)?.presses[0] : undefined;
     rows.push({
       pull,
-      work: verdict,
+      work: { ...verdict, state },
       lane: state,
       taskId: work?.task ?? pull.task?.id ?? null,
       holder: terminal ? { kind: "nobody" } : changeHolder(pull, reader, asks),
@@ -175,7 +180,9 @@ export function boardChangeRows(input: {
           }
         : {}),
       stuck: line !== undefined && changeLineTone(line) === "attention",
-      ...(move === undefined ? {} : { move: READER_MOVE_WORD[move] }),
+      ...(move === undefined
+        ? {}
+        : { move: changePressWords(move, { mateName: reader.mateName }).label }),
     });
   }
   rows.sort(

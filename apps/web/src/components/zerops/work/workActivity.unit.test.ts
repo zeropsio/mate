@@ -6,33 +6,33 @@ import { workActivity } from "./ActivityLine";
 it("WK77: A Work activity uses only reported progress and a failure supersedes it", () => {
   const since = "2026-01-19T11:50:00Z";
   const now = Date.parse("2026-01-19T11:51:20Z");
-  const checking = { kind: "checking", step: 2, of: 3, since };
+  const checking = { kind: "preview", step: 2, of: 3, since };
   expect(workActivity({ busy: ["preview"], failed: [] }, now)).toEqual({
     tone: "busy",
-    words: "Checking",
+    words: "checking",
   });
-  expect(workActivity({ busy: [{ kind: "checking", step: 2, since }], failed: [] }, now)).toEqual({
+  expect(workActivity({ busy: [{ kind: "preview", step: 2, since }], failed: [] }, now)).toEqual({
     tone: "busy",
-    words: "Checking · 1m 20s",
+    words: "checking · 1m 20s",
     elapsed: "1m 20s",
   });
   expect(workActivity({ busy: [checking], failed: [] }, now)).toEqual({
     tone: "busy",
-    words: "Checking · step 2 of 3 · 1m 20s",
+    words: "checking · step 2 of 3 · 1m 20s",
     elapsed: "1m 20s",
   });
   expect(
     workActivity(
       {
         busy: [checking],
-        failed: [{ ...checking, kind: "check", reason: "The service did not start." }],
+        failed: [{ ...checking, kind: "preview", reason: "The service did not start." }],
       },
       now,
     ),
   ).toEqual({
     tone: "failed",
-    words: "Check did not pass",
-    failure: "check",
+    words: "check didn’t pass",
+    failure: "preview",
     reason: "The service did not start.",
   });
 });

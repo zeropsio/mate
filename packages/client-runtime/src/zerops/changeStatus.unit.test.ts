@@ -7,7 +7,7 @@ import { recordedValue } from "../data/__fixtures__/recorded.ts";
 import { acceptingPreviewBuild } from "./__fixtures__/acceptingPreviewBuild.ts";
 import { stageNoticeEvidence, stageNoticePlacement } from "./__fixtures__/changeNotices.ts";
 import { applicationLadder } from "./applicationLadder.ts";
-import { changeStatus, stageBuildStatus } from "./changeStatus.ts";
+import { changeStageDeployment, changeStatus } from "./changeStatus.ts";
 import type { HqJob } from "./hq/environments.ts";
 import { rebuildingPreviewLiteral, standingLiterals } from "./standingLiterals.ts";
 
@@ -64,12 +64,12 @@ it("ZV477: A Preview status omits reported part names with one part or several",
       { ...other, state: "started" },
     ],
   ] as const) {
-    const { short, sentence } = changeStatus(
+    const { word, sentence } = changeStatus(
       { ...building, previewBuild: { ...acceptingPreviewBuild, steps: reports } },
       reader,
     );
     for (const { part } of reports) {
-      expect(short).not.toContain(part);
+      expect(word).not.toContain(part);
       expect(sentence).not.toContain(part);
     }
   }
@@ -119,7 +119,7 @@ it("ZV478: Offline, a held Preview stage and an unavailable stage retain their d
   for (const [change, reason, word] of cases) {
     const status = changeStatus(change, reader);
     expect(status).toMatchObject({ place: "preview", kind: "waiting", build: { reason } });
-    expect(status.short).toContain(word);
+    expect(status.sentence).toContain(word);
   }
 });
 
@@ -147,8 +147,8 @@ it("ZV479: A failed Preview retains the reported phase and refusal and offers Re
     build: { step: { phase: part.phase }, reason: part.reason },
     press: "Review",
   });
-  expect(status.short).toContain(part.reason);
-  expect(status.short).not.toContain(part.part);
+  expect(status.sentence).toContain(part.reason);
+  expect(status.word).not.toContain(part.part);
   expect(status.stop).toBeUndefined();
 });
 
@@ -166,7 +166,7 @@ it("ZV480: A stopped Accept returns to the Draft with no Stop pin", () => {
   expect(status.stop).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | const asks = row?.tone === "asks"; → const asks = row?.tone === "quiet";
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | const asks = step.waits; → const asks = false;
 it("ZV481: Review stands at the Draft or Preview when HQ asks this reader and stays open for someone else's move", () => {
   expect(changeStatus({ ...draft, ...standingLiterals.ready }, reader)).toMatchObject({
     place: "draft",
@@ -191,7 +191,7 @@ it("ZV481: Review stands at the Draft or Preview when HQ asks this reader and st
     { previews },
   );
   expect(other).toMatchObject({ place: "preview", kind: "open" });
-  expect(other.short).toContain(reader.person("mira"));
+  expect(other.word).toContain(reader.person("mira"));
 });
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | stageScope, → "all",
@@ -221,27 +221,25 @@ it("ZV482: A merged change reads the build and failure of its matching Stage dep
     jobs: [job],
   } as const;
   const ladder = applicationLadder({ environments: [stage] });
-  expect(stageBuildStatus(merged, { ladder, environments: [stage] })).toMatchObject({
-    place: "stage",
+  expect(changeStageDeployment(merged, { ladder, environments: [stage] })).toMatchObject({
     kind: "building",
-    press: "See progress",
   });
   const reason = "port 3000 never opened";
   const failed = { ...stage, jobs: [{ ...job, state: "failed", reason }] } as const;
-  const status = stageBuildStatus(merged, { ladder, environments: [failed] });
-  expect(status).toMatchObject({ place: "stage", kind: "failed", press: "See why" });
-  expect(status?.short).toContain(reason);
-  expect(status?.short).not.toContain(job.service);
+  expect(changeStageDeployment(merged, { ladder, environments: [failed] })).toMatchObject({
+    kind: "failed",
+    reason,
+  });
 
   const history = {
     ...stage,
     jobs: [{ ...job, id: "current", sha: "c".repeat(40) }, ...failed.jobs],
   } as const;
-  expect(stageBuildStatus(merged, { ladder, environments: [history] })).toMatchObject({
+  expect(changeStageDeployment(merged, { ladder, environments: [history] })).toMatchObject({
     kind: "failed",
   });
   expect(
-    stageBuildStatus(merged, { ladder, environments: [history], stageScope: "current" }),
+    changeStageDeployment(merged, { ladder, environments: [history], stageScope: "current" }),
   ).toBeUndefined();
 });
 
@@ -262,7 +260,8 @@ it("ZV483: A Try reports the accepted version's title, uses different build word
     kind: "building",
     stop: { buildId: acceptingPreviewBuild.id, expectedVersion: rebuild.acceptedVersion.number },
   });
-  expect(status.short).not.toBe(changeStatus(building, reader).short);
+  expect(status.sentence).not.toBe(changeStatus(building, reader).sentence);
+  expect(status.sentence).toContain("on the Preview again");
   expect(status.sentence).toContain(rebuild.acceptedVersion.title);
   expect(status.sentence).not.toContain(rebuild.title);
 });
@@ -300,13 +299,14 @@ it("ZV489: An Acceptance claims Preview only for the change and version HQ obser
   expect(changeStatus(displaced, reader, { previews }).place).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | ? `ready to merge · ${previewNote}` → ? "ready to merge"
+// witness: packages/client-runtime/src/zerops/changeStatus.ts | : OFF_PREVIEW → : ON_PREVIEW
 it("ZV490: A mergeable accepted version away from its Preview keeps its merge standing and says where it no longer runs", () => {
   const previews = [{ ...observation, version: accepted.number + 1 }];
   const status = changeStatus(acceptedChange, reader, { previews });
   expect(status.place).toBeUndefined();
-  expect(status.short).toBe("ready to merge · not on the Preview now");
-  expect(changeStatus(acceptedChange, reader, { previews: [] }).short).toBe(status.short);
+  expect(status.word).toBe("checked");
+  expect(status.previewNote).toBe("not on the Preview now");
+  expect(changeStatus(acceptedChange, reader, { previews: [] }).word).toBe(status.word);
 });
 
 const mergedChange = recordedChange("change.merged");
@@ -322,23 +322,12 @@ it("ZV492: A merged change names Stage only for a matching deploy to a Stage tha
   const draftStage = { ...stage, sources: ["mate-project"] };
   for (const environments of [[], [draftStage]]) {
     const ladder = applicationLadder({ environments });
-    expect(stageBuildStatus(mergedChange, { ladder, environments })).toBeUndefined();
+    expect(changeStageDeployment(mergedChange, { ladder, environments })).toBeUndefined();
   }
   const environments = [stage];
   const ladder = applicationLadder({ environments });
-  expect(stageBuildStatus(mergedChange, { ladder, environments })).toMatchObject({
-    place: "stage",
-    build: { kind: "live" },
-  });
-});
-
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | short: shortBuildWords(input), → short: "waits for a release",
-it("ZV493: A completed matching Stage deploy says deployed", () => {
-  const environments = [stage];
-  const ladder = applicationLadder({ environments });
-  expect(stageBuildStatus(mergedChange, { ladder, environments })).toMatchObject({
-    place: "stage",
-    short: "deployed",
+  expect(changeStageDeployment(mergedChange, { ladder, environments })).toMatchObject({
+    kind: "live",
   });
 });
 
@@ -351,7 +340,7 @@ it("ZV474: Stage jobs that HQ skips or leaves unresolved report their own reason
     ["unresolved", "A person must inspect the original handle in Zerops"],
   ] as const) {
     expect(
-      stageBuildStatus(change, stageNoticePlacement([{ ...job, state, reason }])),
-    ).toMatchObject({ place: "stage", kind: "failed", build: { kind: "failed", reason } });
+      changeStageDeployment(change, stageNoticePlacement([{ ...job, state, reason }])),
+    ).toMatchObject({ kind: "failed", reason });
   }
 });

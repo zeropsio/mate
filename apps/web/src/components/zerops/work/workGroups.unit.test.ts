@@ -23,7 +23,7 @@ it("WK111: The Mate's status groups rows sharing a standing from two, and offers
         : { label: group.label, count: group.rows.length, action: group.action },
     );
   }
-  const ready = (count: number) => ({ label: "Ready to try", count, action: "accept" });
+  const ready = (count: number) => ({ label: "ready to try · your turn", count, action: "accept" });
   expect(grouped(2)).toEqual([ready(2)]);
   expect(grouped(5)).toEqual([
     ready(3),
@@ -34,8 +34,8 @@ it("WK111: The Mate's status groups rows sharing a standing from two, and offers
     ready(3),
     { label: "Checked", count: 2, action: "merge" },
     "Use the same labels on mobile",
-    { label: "Working on", count: 5, action: undefined },
-    { label: "Merged", count: 9, action: undefined },
+    { label: "working on it", count: 5, action: undefined },
+    { label: "in main", count: 9, action: undefined },
   ]);
 });
 

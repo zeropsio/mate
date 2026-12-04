@@ -22,7 +22,8 @@ import { expect, it } from "vite-plus/test";
 import { boardStageEvidence } from "~/design/project-board.fixtures";
 
 import { releaseStepBar } from "./mergedStep.logic";
-import { mergedStageStanding, stageLine, workStageStanding } from "./stageLine.logic";
+import { stageLine } from "@t3tools/client-runtime/zerops/work/stageLine";
+import { mergedStageStanding, workStageStanding } from "./stageLine.logic";
 
 const [stage, production] = boardStageEvidence.environments;
 const [queued, building, live, failed] = boardStageEvidence.changes;
@@ -127,7 +128,7 @@ function carried(...changes: typeof boardStageEvidence.changes) {
           mine: true,
           holder: null,
           mate: change.mateProjectId,
-          busy: [],
+          busy: change.number === building!.number ? ["stage"] : [],
           failed: didFail ? ["stage"] : [],
           stands: {
             stage: change.number === live!.number,
@@ -150,7 +151,7 @@ function carried(...changes: typeof boardStageEvidence.changes) {
       release: {
         candidate: "release-candidate",
         carries: keys,
-        gate: "open",
+        gate: "open" as const,
         reason: null,
         tag: "v1.2.1",
         inFlight: null,
@@ -216,7 +217,7 @@ function gitStage(
   };
 }
 
-// witness: apps/web/src/components/zerops/work/stageLine.logic.ts | if (work || (board && !reader.canAdd)) return undefined; → if (work) return undefined;
+// witness: packages/client-runtime/src/zerops/work/stageLine.ts | if (work || (board && !reader.canAdd)) return undefined; → if (work) return undefined;
 it("WK96: An application without Stage offers Add Stage only to an allowed reader", () => {
   const none = mergedStageStanding(flow([production!]), carried(live!));
   expect(stageLine(none, board)?.link).toBe("add");
@@ -240,7 +241,7 @@ it("WK97: While Stage is being set up the Board and release wait without offerin
   }
 });
 
-// witness: apps/web/src/components/zerops/work/stageLine.logic.ts | ...(board ? { link: "details" } : {}), → ...(board ? { link: "add" } : {}),
+// witness: packages/client-runtime/src/zerops/work/stageLine.ts | ...(board ? { link: "details" } : {}), → ...(board ? { link: "add" } : {}),
 it("WK98: Setup failure directs the Board to its details and the release stops offering Add Stage", () => {
   const operation = {
     ...setup,
@@ -253,7 +254,7 @@ it("WK98: Setup failure directs the Board to its details and the release stops o
   expect(stageLine(stopped, work)).toBeUndefined();
 });
 
-// witness: apps/web/src/components/zerops/work/stageLine.logic.ts | if (deployed?.kind === "building" || deployed?.kind === "waiting") → if (deployed?.kind === "waiting")
+// witness: apps/web/src/components/zerops/work/stageLine.logic.ts | if (row?.busy.includes("stage")) return { kind: "building", place: stage.id }; → if (false) return { kind: "building", place: stage.id };
 it("WK99: The Board and release show Stage building main and the card follows its own deploy", () => {
   const app = flow([zeropsStage(building!.mergedSha!), production!]);
   const selection = carried(building!, queued!);
@@ -304,7 +305,7 @@ it("WK100: Running Stage links to the deployment and counts the release carries 
   const row = selection.rows.get(changeWorkKey(live!.repo, live!.number));
   const onCard = workStageStanding(app, live!, row, selected.answer);
   expect(stageLine(onCard, work)).toMatchObject({ link: "open", place: stage!.id });
-  expect(stageLine(onCard, work)?.text).toContain(answer.release.tag);
+  expect(stageLine(onCard, work)?.text).toBe("On Stage.");
 });
 
 // witness: apps/web/src/components/zerops/work/stageLine.logic.ts | if (runsMain && liveTag !== undefined && work?.answer?.release.reason === "nothing-new") → if (runsMain && liveTag !== undefined && work?.answer?.release.reason !== "nothing-new")
@@ -320,7 +321,7 @@ it("WK101: Stage at Production's version supplies a Board address and no release
   expect(stageLine(current, release)).toBeUndefined();
 });
 
-// witness: apps/web/src/components/zerops/work/stageLine.logic.ts | if (!carried && flow.ladder.production !== "none") continue; → if (!carried) continue;
+// witness: apps/web/src/components/zerops/work/stageLine.logic.ts | if (stands?.stage !== true) return undefined; → if (stands?.stage !== true || flow.ladder.production === "none") return undefined;
 it("WK102: Work on Stage can be tried before the application has a first Production release", () => {
   const first = flow([zeropsStage(live!.mergedSha!)]);
   const withProduction = flow([zeropsStage(live!.mergedSha!), production!]);
@@ -336,10 +337,12 @@ it("WK102: Work on Stage can be tried before the application has a first Product
   expect(stageLine(current, release)?.link).toBe("open");
   const row = selection.rows.get(changeWorkKey(live!.repo, live!.number));
   expect(stageLine(workStageStanding(first, live!, row, noRelease), work)?.link).toBe("open");
-  expect(stageLine(workStageStanding(withProduction, live!, row, noRelease), work)).toBeUndefined();
+  expect(stageLine(workStageStanding(withProduction, live!, row, noRelease), work)?.link).toBe(
+    "open",
+  );
 });
 
-// witness: apps/web/src/components/zerops/work/stageLine.logic.ts | const done = running.reduce((total, record) => total + record.done, 0); → const done = running.reduce((total, record) => total + record.total, 0);
+// witness: packages/client-runtime/src/zerops/work/stageLine.ts | const done = running.reduce((total, record) => total + record.done, 0); → const done = running.reduce((total, record) => total + record.total, 0);
 it("WK103: Running Git Stage shows the reported completion counts on the Board and release", () => {
   const app = flow([
     gitStage({ verdict: "running", done: 3, total: 7, watch: "watching" }),
@@ -367,7 +370,7 @@ it("WK104: A passed Git Stage check is evidence for a release of the same commit
   expect(stageLine(sameCommit, release)?.tone).not.toBe("busy");
 });
 
-// witness: apps/web/src/components/zerops/work/stageLine.logic.ts | const failure = failed.failed[0]; → const failure = failed.failed.at(1);
+// witness: packages/client-runtime/src/zerops/work/stageLine.ts | const failure = failed.failed[0]; → const failure = failed.failed.at(1);
 it("WK105: A failed Git Stage check supplies its host link to the Board, release and matching card", () => {
   const app = flow([
     gitStage({ verdict: "failed", failed: [{ name: "postcard-build", url }] }),
@@ -387,7 +390,7 @@ it("WK105: A failed Git Stage check supplies its host link to the Board, release
   expect(stageLine(onCard, work)?.check?.url).toBe(url);
 });
 
-// witness: apps/web/src/components/zerops/work/stageLine.logic.ts | const unreadable = ci.find(({ verdict }) => verdict === "unreadable"); → const unreadable = ci.find(({ verdict }) => verdict === "none");
+// witness: packages/client-runtime/src/zerops/work/stageLine.ts | const unreadable = ci.find(({ verdict }) => verdict === "unreadable"); → const unreadable = ci.find(({ verdict }) => verdict === "none");
 it("WK106: An unreadable Git Stage check reports the owner's reason without a failed-check link", () => {
   const reason = "Origin rejected access to checks";
   const current = mergedStageStanding(
@@ -400,7 +403,7 @@ it("WK106: An unreadable Git Stage check reports the owner's reason without a fa
   }
 });
 
-// witness: apps/web/src/components/zerops/work/stageLine.logic.ts | ({ verdict, watch }) => verdict === "none" && watch === "watching", → ({ verdict }) => verdict === "none",
+// witness: packages/client-runtime/src/zerops/work/stageLine.ts | ({ verdict, watch }) => verdict === "none" && watch === "watching", → ({ verdict }) => verdict === "none",
 it("WK107: Git Stage without reported checks waits only while HQ is watching", () => {
   const pending = mergedStageStanding(
     flow([gitStage({ verdict: "none", watch: "watching", total: 0, done: 0 })]),
@@ -416,7 +419,7 @@ it("WK107: Git Stage without reported checks waits only while HQ is watching", (
   }
 });
 
-// witness: apps/web/src/components/zerops/work/stageLine.logic.ts | ...(reader.kind === "board" ? { retryRepo: refused.service } : {}), → ...(reader.kind !== "work" ? { retryRepo: refused.service } : {}),
+// witness: packages/client-runtime/src/zerops/work/stageLine.ts | ...(reader.kind === "board" ? { retryRepo: refused.service } : {}), → ...(reader.kind !== "work" ? { retryRepo: refused.service } : {}),
 it("WK108: A Git Stage push refusal offers Stage's retry on the Board alone", () => {
   const app = flow([gitStage("refused"), production!]);
   const selection = carried(live!);

@@ -639,7 +639,6 @@ function OverviewBoardWaiting({
   );
   const { box } = boardWorkWithAsks(board.read, changes.sections, {
     asks: boardBoxAsks(board.asks, release.releasing),
-    stages: changes.stages,
   });
   return (
     <BoardWaitingBox

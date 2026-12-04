@@ -1,9 +1,9 @@
 import type { AddressDomain } from "@t3tools/client-runtime/data";
 import { expect, it } from "vite-plus/test";
 
-import { domainOffer } from "~/zerops/domainOffer";
+import { domainOffer } from "@t3tools/client-runtime/zerops/work/domainOffer";
 
-// witness: apps/web/src/zerops/domainOffer.ts | if (!lacksOwnDomain || !manageAddresses) return "none"; → if (!lacksOwnDomain || manageAddresses) return "none";
+// witness: packages/client-runtime/src/zerops/work/domainOffer.ts | if (!lacksOwnDomain || !manageAddresses) return "none"; → if (!lacksOwnDomain || manageAddresses) return "none";
 it("WK95: A watched first release invites a manager to add a missing domain and Production links to pending domain setup", () => {
   const firstDomain = [
     [true, true, true, "ending"],

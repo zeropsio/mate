@@ -1,4 +1,5 @@
-import { workActivityWords, workStepWords } from "@t3tools/client-runtime/zerops";
+import { workOperationText } from "@t3tools/client-runtime/zerops/work/workStep";
+import { workStepWords } from "@t3tools/client-runtime/zerops";
 
 import { Dot } from "~/components/ui/dot";
 import { Spinner } from "~/components/ui/spinner";
@@ -38,18 +39,22 @@ export function workActivity(
   const code = failure ?? busy[0];
   if (code === undefined) return undefined;
   const fact = typeof code === "string" ? { kind: code } : code;
-  const word = workActivityWords(fact.kind, failure !== undefined, fact.tag);
-  if (word === "") return undefined;
-  if (failure !== undefined)
-    return { tone: "failed", words: word, failure: fact.kind, reason: fact.reason };
   const progress =
     fact.step === undefined || fact.of === undefined
       ? undefined
       : workStepWords(fact.step, fact.of, fact.batch);
+  const word = workOperationText(fact.kind, {
+    failed: failure !== undefined,
+    tag: fact.tag,
+    progress,
+  })?.word;
+  if (word === undefined) return undefined;
+  if (failure !== undefined)
+    return { tone: "failed", words: word, failure: fact.kind, reason: fact.reason };
   const elapsed = fact.since === undefined ? undefined : workElapsed(fact.since, nowMs);
   return {
     tone: "busy",
-    words: [word, progress, elapsed].filter(Boolean).join(" · "),
+    words: [word, elapsed].filter(Boolean).join(" · "),
     ...(elapsed === undefined ? {} : { elapsed }),
   };
 }

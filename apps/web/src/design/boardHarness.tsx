@@ -107,7 +107,7 @@ function rowOf(
   released?: "unreleased" | "live",
   working?: boolean,
 ): BoardRow {
-  const task =
+  const task: HqAppTask =
     released === undefined
       ? record
       : {

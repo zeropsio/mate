@@ -3,7 +3,7 @@ import { HqWork, type HqWorkVerdict } from "@t3tools/shared/hqWork";
 import { HqScopeDelivery } from "@t3tools/shared/hqStream";
 import * as Schema from "effect/Schema";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
-import { flowChange, WORK_STATE_WORDS } from "@t3tools/client-runtime/zerops";
+import { flowChange, PHASE_WORDS } from "@t3tools/client-runtime/zerops";
 import {
   overviewStandingLiterals,
   standingLiterals,
@@ -52,12 +52,12 @@ const TASK_WORK = {
   failed: "ended",
   closed: "ended",
   stopped: "ended",
-} satisfies Record<HqAppTask["state"], string>;
+} satisfies Record<HqAppTask["state"], HqWorkVerdict["state"]>;
 
 const taskWork = (
   id: string,
   change: HqAppTask["change"],
-  state: string,
+  state: HqWorkVerdict["state"],
   release: "pending" | "carried" | "not-carried" | null = null,
 ): HqWorkVerdict => ({
   key: change === null ? `t:${id}` : changeWorkKey(change.repo, change.number),
@@ -165,7 +165,7 @@ it("MN129: A task a person took stays under their name and their Mate, and moves
   ]);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return lane === "checked" && pull.standing?.draft?.kind === "accepting" ? "making" : lane; → return "checked";
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return item.change.lane; → return "checked";
 it("MN373: HQ's newer Draft moves one previously checked work to Working on for every Board reader", () => {
   const checked = overviewStandingLiterals.author[1];
   const ref = { repo: checked.repo, number: checked.number };
@@ -175,7 +175,7 @@ it("MN373: HQ's newer Draft moves one previously checked work to Working on for 
     work: taskWork(linked.id, ref, "checked"),
   };
   const board = { state: "known", board: boardOf([brief], NOW, {}) } as const;
-  const rowsFor = (change: HqChange, userId: string, state: string) => {
+  const rowsFor = (change: HqChange, userId: string, state: HqWorkVerdict["state"]) => {
     const sections = boardChangeRows({
       changes: [
         flowChange(
@@ -200,10 +200,10 @@ it("MN373: HQ's newer Draft moves one previously checked work to Working on for 
     expect(
       lanes.map(({ name, count }) => [name, count]),
       reader,
-    ).toEqual([[WORK_STATE_WORDS.making, 1]]);
+    ).toEqual([[PHASE_WORDS.draft, 1]]);
     const row = lanes[0]?.items[0];
     expect(boardWorkRow(row, undefined, { mateName: () => undefined }).line.words).toBe(
-      "has newer work",
+      "working on it",
     );
   }
 });
@@ -310,14 +310,14 @@ it("MN404: Not started keeps HQ queue positions and shows five rows until the re
   expect(boardQueueWords(board.lanes.making[0]!, undefined)).toContain("Sol");
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | { id: "checked", name: WORK_STATE_WORDS.checked }, → { id: "checked", name: WORK_STATE_WORDS.making },
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | { id: "checked", name: PHASE_WORDS.preview }, → { id: "checked", name: PHASE_WORDS.draft },
 it("MN146: The Board gives each work state one lane heading and keeps the separate Done heading for ended work", () => {
   expect(LANES.map(({ id, name }) => [id, name])).toEqual([
-    ["making", WORK_STATE_WORDS.making],
-    ["checked", WORK_STATE_WORDS.checked],
-    ["merged", WORK_STATE_WORDS.merged],
-    ["live", WORK_STATE_WORDS.live],
-    ["notStarted", WORK_STATE_WORDS.notStarted],
+    ["making", PHASE_WORDS.draft],
+    ["checked", PHASE_WORDS.preview],
+    ["merged", PHASE_WORDS.stage],
+    ["live", PHASE_WORDS.production],
+    ["notStarted", "Not started"],
     ["ended", "Done"],
   ]);
 });
@@ -541,16 +541,16 @@ it("MN160: A task a person took while their Mate was on another says Next, quiet
     merged: taskHeading("merged", true),
   }).toEqual({
     waiting: [{ words: "Next", tone: "quiet" }],
-    reached: [{ words: "Working on", tone: "working" }],
+    reached: [{ words: "working on it", tone: "working" }],
     cardWaiting: { words: "Next", tone: "quiet" },
-    cardReached: { words: "Working on", tone: "working" },
-    review: { words: LANES.find((lane) => lane.id === "checked")?.name, tone: "review" },
-    merged: { words: "Merged", tone: "finished" },
+    cardReached: { words: "working on it", tone: "working" },
+    review: { words: "checked", tone: "review" },
+    merged: { words: "in main", tone: "finished" },
   });
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | lanes[lane].push(row); → lanes[lane === "merged" ? "ended" : lane].push(row);
-it("MN231: A task whose change merged and waits for every production stands under Merged, apart from the tasks that ended any other way under Done, and says Merged wherever it is drawn; breaks: a merged task is lost among the failed and stopped ones, so what waits for the next release cannot be told from what ended", () => {
+it("MN231: A task whose change merged reads in main and is grouped under Merged, apart from tasks grouped under Done", () => {
   const { lanes } = boardOf(
     [
       task({ id: "m", state: "merged", mate: sol, endedAt: "2026-11-27T11:00:00Z" }),
@@ -569,7 +569,7 @@ it("MN231: A task whose change merged and waits for every production stands unde
   }).toEqual({
     merged: ["m"],
     done: ["c", "f"],
-    said: { words: "Merged", tone: "finished" },
+    said: { words: "in main", tone: "finished" },
   });
 });
 
@@ -698,7 +698,7 @@ it("MN234: Live opens the current release and folds earlier work by the tags HQ 
   expect(live?.groups?.find(({ key }) => key === "v0.0.8")?.note).toBeUndefined();
   expect(live?.items.map(({ key }) => key)).toEqual(["v5"]);
   expect(liveLane(new Set(["live/v0.1.1"]))?.items.map(({ key }) => key)).toEqual(["v5", "v1"]);
-  expect(taskHeading("live", false)).toEqual({ words: "Live", tone: "finished" });
+  expect(taskHeading("live", false)).toEqual({ words: "live", tone: "finished" });
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const count = release ? visibleCarries?.length : selected.length; → const count = inLane.length;
@@ -770,8 +770,8 @@ it("MN402: A folded Board lane fills its visible slots after boxing asks and kee
   });
 });
 
-// witness: apps/web/src/zerops/taskStatus.ts | merged: WORK_STATE_WORDS.merged, → merged: "Done",
-it("MN235: A merged task whose production says nothing more — a release with no recorded history decides it — stands under Merged and says Merged, never under Live; breaks: the Board claims a change runs in production when nobody knows, or a merge sits among the failed and stopped tasks in Done", () => {
+// witness: packages/client-runtime/src/zerops/phaseWords.ts | const inMain = "in main"; → const inMain = "done";
+it("MN235: A task with no Production history reads in main under Merged", () => {
   const { lanes } = boardOf([mergedTask("m", 9, "2026-11-27T11:00:00Z")], NOW, {
     appId: "shop",
   });
@@ -780,7 +780,7 @@ it("MN235: A merged task whose production says nothing more — a release with n
     said: lanes.merged.map((row) => taskHeading(row.status, false))[0],
   }).toEqual({
     merged: ["m"],
-    said: { words: "Merged", tone: "finished" },
+    said: { words: "in main", tone: "finished" },
   });
 });
 
@@ -804,7 +804,7 @@ it("MN237: With outside production the Board keeps the plain Merged lane and fol
   });
   const merged = lanes.find(({ id }) => id === "merged");
   expect(merged).toMatchObject({
-    label: WORK_STATE_WORDS.merged,
+    label: PHASE_WORDS.stage,
     count: 6,
     items: [{ key: "a" }, { key: "b" }, { key: "older-0" }, { key: "older-1" }, { key: "older-2" }],
     more: { open: false },
@@ -813,7 +813,7 @@ it("MN237: With outside production the Board keeps the plain Merged lane and fol
 });
 
 // witness: apps/web/src/zerops/taskSession.logic.ts | taskDeliveryStatus(recorded, record?.work) → recorded
-it("MN236: A task’s chapter and Usage say Live or Merged from its named Work verdict", () => {
+it("MN236: A task’s chapter and Usage say live or in main from its named Work verdict", () => {
   const merged = mergedTask("m", 9, "2026-11-27T11:00:00Z");
   const chapter = (state: "live" | "merged") => {
     const session = taskSession({
@@ -837,8 +837,8 @@ it("MN236: A task’s chapter and Usage say Live or Merged from its named Work v
     chapter: [chapter("live"), chapter("merged")],
     usage: [usage("live"), usage("merged")],
   }).toEqual({
-    chapter: ["Live", "Merged"],
-    usage: ["Live", "Merged"],
+    chapter: ["live", "in main"],
+    usage: ["live", "in main"],
   });
 });
 
@@ -1184,7 +1184,7 @@ it("MN386: The Board keeps a held task's holder, ask and age together in its Wor
     boardWorkRow(box.entries[0]?.item, undefined, { ask, mateName: () => undefined, nowMs: NOW }),
   ).toMatchObject({
     holder: { kind: "person", id: ivo.userId },
-    line: { owner: "Ivo", words: "asks you", time: "2h" },
+    line: { owner: "Ivo", words: "Ivo asks you · your turn", time: "2h" },
   });
 });
 

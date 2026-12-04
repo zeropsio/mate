@@ -61,7 +61,7 @@ export function WorkSelectionDetail({
   readonly threadRef?: ScopedThreadRef | undefined;
 }) {
   const { groupId, work, look } = target;
-  const { answer, rows } = useAppWork(groupId);
+  const { answer, rows, releaseAction, mayRelease } = useAppWork(groupId);
   const mates = useZeropsReviewMates(groupId);
   const selected =
     "taskId" in work
@@ -78,6 +78,8 @@ export function WorkSelectionDetail({
     return (
       <WorkDetail
         answer={answer}
+        releaseAction={releaseAction}
+        mayRelease={mayRelease}
         fromBoard={threadRef === undefined}
         groupId={groupId}
         key={changeWorkKey(pull.repository, pull.number)}
@@ -89,6 +91,7 @@ export function WorkSelectionDetail({
         mateOf={(id) => mates.get(id)}
         onBack={onClose}
         onConfirmDrop={"taskId" in work ? () => onSelect({ groupId, work: pull }) : undefined}
+        onOpenBase={(repository, number) => onSelect({ groupId, work: { repository, number } })}
         onLook={(runRequest) => onSelect({ groupId, work, look: { runRequest } })}
         row={selected}
         selection={work}

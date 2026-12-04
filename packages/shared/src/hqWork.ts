@@ -1,18 +1,52 @@
 import * as Schema from "effect/Schema";
 
-export const HqWorkAsk = Schema.Struct({ kind: Schema.String, since: Schema.String });
+export const HqWorkState = Schema.Literals([
+  "notStarted",
+  "making",
+  "checked",
+  "merged",
+  "live",
+  "ended",
+]);
+export type HqWorkState = typeof HqWorkState.Type;
+
+export const HqWorkAskKind = Schema.Literals([
+  "fix",
+  "retry",
+  "answer",
+  "broken-need",
+  "accept",
+  "accept-merge",
+  "merge",
+  "ask-mate",
+  "review",
+  "try-again",
+  "rebuild",
+  "reconnect",
+]);
+export const HqWorkAsk = Schema.Struct({ kind: HqWorkAskKind, since: Schema.String });
 export type HqWorkAsk = typeof HqWorkAsk.Type;
 
+const WorkActivity = Schema.Array(Schema.Literals(["preview", "stage", "release"]));
+const WorkFailures = Schema.Array(Schema.Literals(["preview", "stage", "release", "task"]));
 const HqWorkStands = Schema.Struct({
   stage: Schema.Boolean,
-  release: Schema.NullOr(Schema.String),
-  reason: Schema.NullOr(Schema.String),
+  release: Schema.NullOr(Schema.Literals(["carried", "pending", "not-carried"])),
+  reason: Schema.NullOr(
+    Schema.Literals([
+      "outside-candidate",
+      "not-production",
+      "no-candidate",
+      "outside-production",
+      "history-unknown",
+    ]),
+  ),
   liveIn: Schema.NullOr(Schema.String),
 });
 
 export const HqWorkVerdict = Schema.Struct({
   key: Schema.String,
-  state: Schema.String,
+  state: Schema.Union([HqWorkState, Schema.Literal("unknown")]),
   stands: Schema.NullOr(HqWorkStands),
 });
 export type HqWorkVerdict = typeof HqWorkVerdict.Type;
@@ -21,15 +55,15 @@ export const HqWorkRow = Schema.Struct({
   task: Schema.NullOr(Schema.String),
   change: Schema.NullOr(Schema.Struct({ repo: Schema.String, number: Schema.Int })),
   title: Schema.String,
-  state: Schema.String,
+  state: HqWorkState,
   ask: Schema.NullOr(HqWorkAsk),
   acceptedBy: Schema.optionalKey(Schema.String),
   askedOf: Schema.optionalKey(Schema.String),
   mine: Schema.Boolean,
   holder: Schema.NullOr(Schema.Struct({ kind: Schema.String, id: Schema.String })),
   mate: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  busy: Schema.Array(Schema.String),
-  failed: Schema.Array(Schema.String),
+  busy: WorkActivity,
+  failed: WorkFailures,
   stands: Schema.NullOr(HqWorkStands),
 });
 export type HqWorkRow = typeof HqWorkRow.Type;
@@ -48,8 +82,20 @@ export const HqWork = Schema.Struct({
   release: Schema.Struct({
     candidate: Schema.NullOr(Schema.String),
     carries: Schema.NullOr(Keys),
-    gate: Schema.String,
-    reason: Schema.NullOr(Schema.String),
+    gate: Schema.Literals(["open", "closed"]),
+    reason: Schema.NullOr(
+      Schema.Literals([
+        "first-setup",
+        "outside-production",
+        "pending",
+        "in-flight",
+        "no-group-main",
+        "nothing-merged",
+        "nothing-new",
+        "git-unsettled",
+        "git-credential",
+      ]),
+    ),
     tag: Schema.NullOr(Schema.String),
     inFlight: Schema.NullOr(Schema.String),
     outside: Schema.NullOr(Schema.Int),

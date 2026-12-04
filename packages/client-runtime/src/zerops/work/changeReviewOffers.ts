@@ -1,10 +1,8 @@
-import {
-  changePressWords,
-  changeReviewActions,
-  type ApplicationLadder,
-} from "@t3tools/client-runtime/zerops";
-import type { ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { HqChange } from "@t3tools/shared/hqChanges";
+
+import { changePressWords, type ApplicationLadder } from "../applicationLadder.ts";
+import { changeReviewActions } from "../changeAct.ts";
+import type { ChangeReviewLook } from "../draftLook.ts";
 
 /** The pinned writes that Review and Work offer, in HQ's order and in the reader's words. */
 export function changeReviewWriteOffers(
@@ -20,15 +18,7 @@ export function changeReviewWriteOffers(
     readonly nameOf: (userId: string) => string | undefined;
   },
 ) {
-  const key = look.row?.phraseKey;
-  const changeSide = change.standing?.change;
-  const mainMoved =
-    key === "mergeable" &&
-    changeSide?.kind === "mergeable" &&
-    changeSide.notes?.includes("main moved");
-  const actions = changeReviewActions(change, look).filter(
-    ({ press }) => press !== "rebuild" || mainMoved || key === "rebuild-failed",
-  );
+  const actions = changeReviewActions(change, look);
   const writes = actions.filter((action) => action.press !== "review");
   const firstAccept = writes.find(
     ({ press }) => press === "accept" || press === "accept-merge",

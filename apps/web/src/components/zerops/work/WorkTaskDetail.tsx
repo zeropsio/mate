@@ -1,5 +1,5 @@
 import type { AppWorkRow } from "@t3tools/client-runtime/data";
-import { WORK_STATE_WORDS } from "@t3tools/client-runtime/zerops";
+import { workStep, type TaskWorkVerb } from "@t3tools/client-runtime/zerops/work/workStep";
 
 import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -106,38 +106,84 @@ function HeldTaskDetail({
   const asker = row.holder?.kind === "pool" ? (row.holder.name ?? mate) : mate;
   const holder = whose(row, mate);
   const origin = [row.origin.words, row.age].filter(Boolean).join(" · ");
+  const need = row.broken[0];
+  const taskOffers: Array<TaskWorkVerb> = [];
+  if (can.primary === "take") taskOffers.push("take");
+  if (can.primary === "open") taskOffers.push("send");
+  if (can.primary === "drop") taskOffers.push("drop-need");
+  if (can.primary === "review") taskOffers.push("review");
+  if (can.done || can.primary === "done") taskOffers.push("done");
+  if (can.release) taskOffers.push("put-back");
+  if (can.stop) taskOffers.push("stop");
+  if (can.remove !== undefined) taskOffers.push("remove");
+  if (row.act?.kind === "answer" || row.act?.kind === "conversation") taskOffers.push("answer");
+  if (need !== undefined && board.onPick !== undefined) taskOffers.push("open-need");
+  const step =
+    work === undefined
+      ? undefined
+      : workStep(
+          {
+            ...work,
+            state: row.briefQueued ? "notStarted" : work.state,
+            taskStanding: {
+              offers: taskOffers,
+              position: work.mate == null ? undefined : (row.position ?? undefined),
+              reason: row.why ?? undefined,
+              stranded: can.primary === "open",
+              need:
+                need?.title == null
+                  ? undefined
+                  : { title: need.title, ended: need.ended !== null && need.ended !== "failed" },
+            },
+          },
+          {},
+          {
+            mateName: mate ?? "the Mate",
+            person: () => undefined,
+            canRecover: recovery !== undefined,
+          },
+        );
+  const run = failure === undefined ? undefined : workActivity({ busy: [], failed: [failure] });
   const activity =
-    failure === undefined ? undefined : workActivity({ busy: [], failed: [failure] });
-  const standing =
+    run === undefined || step?.tone === "quiet"
+      ? undefined
+      : { ...run, words: step?.word ?? run.words };
+  const taskStatus =
     row.lane === "notStarted"
-      ? [
-          WORK_STATE_WORDS.notStarted,
-          row.position === null ? null : queuePositionWords(row.position),
-        ]
+      ? ["Not started", row.position === null ? null : queuePositionWords(row.position)]
           .filter(Boolean)
           .join(" · ")
       : row.briefQueued
         ? taskHandoffWords(mate)
         : (row.state ?? taskStatusWords(row.status, row.linkedStanding));
+  const standing = step !== undefined && work?.state !== "ended" ? step.word : taskStatus;
   const presses: Array<WorkBarPress<() => void>> = [];
-  if (recovery !== undefined) presses.push(recovery);
+  if (recovery !== undefined && (step === undefined || step.primary?.id === "recover"))
+    presses.push(recovery);
+  if (step?.primary?.id === "open-need" && need !== undefined)
+    presses.push({
+      id: step.primary.id,
+      label: step.primary.label,
+      action: () => board.onPick?.(need.taskId),
+    });
+  const has = (id: TaskWorkVerb) => step === undefined || step.menu.some((item) => item.id === id);
   const { remove } = can;
   if (verbs !== undefined) {
-    if (can.done || can.primary === "done")
+    if ((can.done || can.primary === "done") && has("done"))
       presses.push({
         id: "done",
         label: TAKEN_TASK_PRESSES.done,
         inMenu: true,
         action: () => verbs.onDone(row.id),
       });
-    if (can.release)
+    if (can.release && has("put-back"))
       presses.push({
         id: "release",
         label: TAKEN_TASK_PRESSES.release,
         inMenu: true,
         action: () => verbs.onRelease(row.id),
       });
-    if (can.stop)
+    if (can.stop && has("stop"))
       presses.push({
         id: "stop",
         label: "Stop this task",
@@ -145,7 +191,7 @@ function HeldTaskDetail({
         destructive: true,
         action: () => verbs.onAsk(row.id),
       });
-    if (remove !== undefined)
+    if (remove !== undefined && has("remove"))
       presses.push({
         id: "remove",
         label: "Remove",
@@ -156,7 +202,15 @@ function HeldTaskDetail({
   }
   const primaryControl = presses.some(({ inMenu }) => !inMenu) ? undefined : can.primary ===
       "take" && verbs !== undefined ? (
-    <TakePress label="Take it" row={row} size="sm" variant="primary" verbs={verbs} />
+    step === undefined || step.primary?.id === "take" ? (
+      <TakePress
+        label={step?.primary?.label ?? "Take it"}
+        row={row}
+        size="sm"
+        variant="primary"
+        verbs={verbs}
+      />
+    ) : undefined
   ) : can.primary !== null && can.primary !== "done" && verbs !== undefined ? (
     <VerbPress board={board} row={row} variant="primary" verb={can.primary} verbs={verbs} />
   ) : undefined;
@@ -179,6 +233,7 @@ function HeldTaskDetail({
               : (activity?.words ?? standing),
           tone:
             activity?.tone ??
+            (press.kind === "idle" ? step?.tone : undefined) ??
             (press.kind === "working" ? "busy" : press.kind === "refused" ? "failed" : "quiet"),
         })}
         onPress={(intent) => {
@@ -217,6 +272,11 @@ function HeldTaskDetail({
       titleEditor={editor.title}
     >
       <TaskDetailsMeta board={board} row={row} />
+      {step?.explain === undefined ? null : (
+        <Text render={<p />} variant="description">
+          {step.explain}
+        </Text>
+      )}
       <BoardTaskQuestion
         act={row.act}
         asker={asker ?? "A Mate"}

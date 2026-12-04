@@ -15,7 +15,6 @@ import {
   LANES,
   type Board,
   type BoardRow,
-  type BoardStages,
   type PredictedBoard,
   type QueuedTaskRemoval,
   type WordsPress,
@@ -129,7 +128,6 @@ export interface SourceControls {
 export interface BoardChangesView {
   readonly sections: BoardChangeOverview;
   readonly work?: AppWorkRead;
-  readonly stages?: BoardStages;
   /** HQ's words where the changes could not be read. */
   readonly failure?: string | undefined;
   readonly mateOf: BoardChangeMateOf;

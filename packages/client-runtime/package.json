@@ -159,6 +159,26 @@
       "types": "./src/zerops/index.ts",
       "default": "./src/zerops/index.ts"
     },
+    "./zerops/work/changeReviewOffers": {
+      "types": "./src/zerops/work/changeReviewOffers.ts",
+      "default": "./src/zerops/work/changeReviewOffers.ts"
+    },
+    "./zerops/work/domainOffer": {
+      "types": "./src/zerops/work/domainOffer.ts",
+      "default": "./src/zerops/work/domainOffer.ts"
+    },
+    "./zerops/work/stageLine": {
+      "types": "./src/zerops/work/stageLine.ts",
+      "default": "./src/zerops/work/stageLine.ts"
+    },
+    "./zerops/work/workDrop": {
+      "types": "./src/zerops/work/workDrop.ts",
+      "default": "./src/zerops/work/workDrop.ts"
+    },
+    "./zerops/work/workStep": {
+      "types": "./src/zerops/work/workStep.ts",
+      "default": "./src/zerops/work/workStep.ts"
+    },
     "./zerops/gitBrowse/*": {
       "types": "./src/zerops/gitBrowse/*.ts",
       "default": "./src/zerops/gitBrowse/*.ts"

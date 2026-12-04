@@ -457,8 +457,7 @@ export function workFixture(
         state === "merged" || state === "live"
           ? {
               stage,
-              release:
-                state === "live" ? "live" : carries.includes(key) ? "carried" : "not-carried",
+              release: carries.includes(key) ? "carried" : "not-carried",
               reason: null,
               liveIn: state === "live" ? (earlierTags.get(change.number) ?? productionTag) : null,
             }

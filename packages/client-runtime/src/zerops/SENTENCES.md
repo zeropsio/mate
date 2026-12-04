@@ -360,7 +360,6 @@ next: ZV514
 - ZV489 — An Acceptance claims Preview only for the change and version HQ observes on this Mate
 - ZV490 — A mergeable accepted version away from its Preview keeps its merge standing and says where it no longer runs
 - ZV492 — A merged change names Stage only for a matching deploy to a Stage that follows main
-- ZV493 — A completed matching Stage deploy says deployed
 - ZV494 — A change's history lists only the steps that happened, oldest first: each version accepted, its merge, Stage taking it or not, and the release it went live in, each with the time and the person HQ recorded and no time where HQ recorded none; breaks: the history reads newest first, guesses a time, or tells a step that never happened
 - ZV495 — Under Last activity a project stands at the moment a Mate of it started coming up, before that Mate did any work, and falls back to its Mates' own work once that making failed; breaks: a project being made sinks below quieter ones until its Mate is set up
 - ZV496 — Under Last activity a Mate in no project stands among the Mates in no project at the moment its making started, before it did any work, and falls back once that making failed; breaks: a Mate being made outside any project stays below quieter ones until it is set up
@@ -368,11 +367,6 @@ next: ZV514
 - ZV499 — A Mate below this app's floor offers Restart unless its tooling answered that it installs nothing newer; breaks: a page with nothing to press for a Mate a restart would repair
 - ZV502 — A change keeps the tag of its landed release after a newer one while HQ places the change live
 - ZV504 — A Mate keeps its own name while HQ and Zerops show different application names
-- ZV505 — A row can leave out the phase already named by its head
-- ZV506 — A Work bar names the accepted actor or the live version and its recorded time
-- ZV507 — The menu's Work wording can fit both an ask and a version
-- ZV508 — The Work activity words name the action and the target release
-- ZV509 — A Work failure names what failed, including the target release
 - ZV510 — The place words distinguish Stage at the live version from first production
 - ZV511 — Work headings and counts name the reader's asks and the release boundary
 - ZV512 — A Mate's menu uses the title and proved release tag of HQ's selected Work

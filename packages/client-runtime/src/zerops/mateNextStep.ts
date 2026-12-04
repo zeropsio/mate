@@ -40,7 +40,6 @@ import {
   notMergedReasonWords,
   standingRow,
   WAIT_FOR_GITHUB_RECONNECT,
-  type ReaderMove,
   type StandingRow,
 } from "./standingTable.ts";
 
@@ -128,24 +127,6 @@ const moveWords: Partial<Record<HqChangeNext["move"], readonly [string, string]>
   "merge-main": ["merges main into it", "merge main into it"],
   "build-preview": ["builds it on the Preview", "build it on the Preview"],
 };
-
-/**
- * The reader's own next move (`readerMove`) in one or two words, wherever it is said: a button on
- * what waits for them, and a line's end after where the change stands ("Ask Dove to merge main into
- * it" is Update). HQ's full words (`changePressWords`) are a button's tooltip; a conflict's reason
- * stays in its line.
- */
-export const READER_MOVE_WORD = {
-  accept: "Accept",
-  "accept-merge": "Accept",
-  "try-again": "Try again",
-  stop: "Stop",
-  rebuild: "Recheck",
-  merge: "Merge",
-  ask: "Ask",
-  "take-back": "Take back",
-  "ask-mate": "Update",
-} as const satisfies Record<ReaderMove, string>;
 
 function capital(words: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
@@ -301,11 +282,7 @@ export function changeStandingLine(
           status,
         });
   const said =
-    row.phraseKey === "unknown"
-      ? "Change status unknown"
-      : row.phraseKey === "working"
-        ? "Draft"
-        : (words?.summary ?? (words?.title === title ? undefined : words?.title));
+    status.word === "" ? undefined : [status.word, row.taskWords].filter(Boolean).join(" · ");
   return {
     ...row,
     repository: change.repo,
@@ -315,7 +292,7 @@ export function changeStandingLine(
     status,
     draftLabel: readerWords.draftLabel,
     words: said,
-    state: words?.state ?? said,
+    state: said,
     detail: words?.listDetail,
     namedAsk: words?.namedAsk,
     button: canViewChange(row) ? standingButton(row, words) : undefined,
@@ -488,7 +465,7 @@ export function standingWords(
     case "ready-stopped":
       return {
         title: "Draft ready",
-        detail: `${changeTitle} · ${status.short}`,
+        detail: `${changeTitle} · ${status.word}`,
         summary: "stopped",
       };
     case "ready-could-not-build":
@@ -502,10 +479,10 @@ export function standingWords(
     case "accepting-waiting-offline":
     case "accepting-waiting-stage":
     case "accepting-unavailable": {
-      const { short } = status;
+      const { word } = status;
       return {
         ...accepting,
-        detail: short,
+        detail: word,
         button: "Stop",
       };
     }
@@ -607,7 +584,7 @@ export function standingWords(
       const acceptedSuffix = mode === undefined ? "" : ` · ${mode}`;
       const task = taskWords === undefined ? "" : ` · ${taskWords}`;
       const offPreview = onPreview ? undefined : status.previewNote;
-      const ready = offPreview === undefined ? "ready to merge" : status.short;
+      const ready = offPreview === undefined ? "ready to merge" : status.word;
       const summary = `${ready}${acceptedSuffix}${task}`;
       const titleDetail = `${changeTitle}${acceptedSuffix}${task}`;
       const recipient = change.asked?.userId;
@@ -705,7 +682,7 @@ export function standingWords(
       };
     case "merge-waits-checks":
     case "merge-waits-review": {
-      const statusDetail = capital(status.short);
+      const statusDetail = capital(status.word);
       return {
         title: `${label} merges when ready`,
         detail: pr(statusDetail),

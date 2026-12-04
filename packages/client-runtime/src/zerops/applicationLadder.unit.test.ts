@@ -66,7 +66,7 @@ it("ZV486: Stop describes HQ T8 without promising to recall a build already star
   });
 });
 
-// witness: apps/web/src/zerops/changeReviewOffers.ts | ...action, → ...action, ...(action.press === "merge" ? { sentence: "Adds this change to main. Builds nothing." } : {}),
+// witness: packages/client-runtime/src/zerops/work/changeReviewOffers.ts | ...action, → ...action, ...(action.press === "merge" ? { sentence: "Adds this change to main. Builds nothing." } : {}),
 it("ZV487: HQ change and release press consequences have one client owner", () => {
   const root = NodeURL.fileURLToPath(new URL("../../../../", import.meta.url));
   const owner = "packages/client-runtime/src/zerops/applicationLadder.ts";

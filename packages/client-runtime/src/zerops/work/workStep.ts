@@ -1,0 +1,831 @@
+import type { HqChange } from "@t3tools/shared/hqChanges";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import type { HqWork, HqWorkRow, HqWorkVerdict } from "@t3tools/shared/hqWork";
+
+import { type ApplicationLadder } from "../applicationLadder.ts";
+import { changePastActor, type StandingReader } from "../standingReader.ts";
+import { changeReviewLook } from "../draftLook.ts";
+import { workCellText, workStepWords, WORK_PRESS_WORDS, type WorkCellId } from "../phaseWords.ts";
+import {
+  changeReconnect,
+  GITHUB_DISCONNECTED,
+  notMergedReasonWords,
+  RECONNECT_GITHUB,
+  readerMove,
+  standingRow,
+} from "../standingTable.ts";
+import { changeReviewWriteOffers } from "./changeReviewOffers.ts";
+import { domainOffer } from "./domainOffer.ts";
+import { stageLine, type StageStanding } from "./stageLine.ts";
+import { workAftermath, type ChangeWrite } from "./workDrop.ts";
+
+export type WorkRecovery = {
+  readonly kind: "recover";
+  readonly failure: "preview" | "stage" | "task" | "release" | "merge";
+};
+
+export type TaskWorkVerb =
+  | "take"
+  | "add-mate"
+  | "send"
+  | "answer"
+  | "open-need"
+  | "drop-need"
+  | "edit"
+  | "remove"
+  | "stop"
+  | "put-back"
+  | "done"
+  | "review";
+
+export type WorkStepAction =
+  | ChangeWrite
+  | WorkRecovery
+  | { readonly kind: "task"; readonly verb: TaskWorkVerb }
+  | { readonly kind: "reconnect" }
+  | { readonly kind: "release" | "put-live" | "places" | "board" | "domain" | "keep-address" }
+  | { readonly kind: "open"; readonly url: string }
+  | { readonly kind: "open-base"; readonly repo: string; readonly number: number }
+  | { readonly kind: "prompt"; readonly prompt: string };
+
+export interface WorkStepPress<Action extends WorkStepAction = WorkStepAction> {
+  readonly id: string;
+  readonly label: string;
+  readonly action: Action;
+  readonly sentence?: string | undefined;
+  readonly destructive?: boolean;
+}
+
+interface WorkStepDecision {
+  readonly cell: WorkCellId;
+  readonly word: string;
+  readonly explain?: string;
+  readonly tone?: "busy" | "failed";
+  readonly composer?: WorkStep["composer"];
+  readonly primary?: WorkStepPress | undefined;
+  readonly secondary?: WorkStepPress;
+  readonly menu?: ReadonlyArray<WorkStepPress>;
+  readonly hint?: boolean;
+}
+
+export interface WorkStep {
+  readonly cell: WorkCellId;
+  readonly word: string;
+  readonly explain?: string;
+  readonly tone: NonNullable<WorkStepDecision["tone"]> | "quiet";
+  readonly primary?: WorkStepPress | undefined;
+  readonly secondary?: WorkStepPress;
+  readonly menu: ReadonlyArray<WorkStepPress>;
+  readonly composer: "row" | `fold:${string}` | "receipt" | "none";
+  readonly waits: boolean;
+  readonly hint?: boolean;
+  readonly stage?: NonNullable<ReturnType<typeof stageLine>>;
+  readonly domain?: ReturnType<typeof domainOffer>;
+}
+
+type TaskStanding = {
+  readonly offers: ReadonlyArray<TaskWorkVerb>;
+  readonly position?: number | undefined;
+  readonly takeInto?: string | null | undefined;
+  readonly reason?: string | undefined;
+  readonly need?: { readonly title: string; readonly ended: boolean } | undefined;
+  readonly slot?:
+    | { readonly repo: string; readonly open: ReadonlyArray<WorkStepPress> }
+    | undefined;
+  readonly stranded?: boolean | undefined;
+};
+
+export type WorkChangeEvidence = {
+  readonly asked?: HqChange["asked"] | undefined;
+  readonly authorUserId?: HqChange["authorUserId"] | undefined;
+} & {
+  readonly [
+    Field in
+      | "standing"
+      | "next"
+      | "may"
+      | "asks"
+      | "work"
+      | "acceptedVersion"
+      | "previewBuild"
+      | "pullRequest"
+      | "state"
+      | "repo"
+  ]?: HqNavigationChange[Field] | undefined;
+};
+
+export type WorkStepRow = {
+  readonly [Field in Exclude<keyof HqWorkRow, "state">]?: HqWorkRow[Field] | undefined;
+} & {
+  readonly state?: HqWorkVerdict["state"] | undefined;
+  readonly detail?: HqChange | undefined;
+  readonly changeEvidence?: WorkChangeEvidence | undefined;
+  readonly holderName?: string | undefined;
+  readonly holderOwner?: string | undefined;
+  readonly holderIsMine?: boolean | undefined;
+  readonly acceptedByName?: string | undefined;
+  readonly askedOfName?: string | undefined;
+  readonly liveTag?: string | undefined;
+  readonly acceptedMoment?: string | undefined;
+  readonly acceptedBySetting?: boolean | undefined;
+  readonly selectedVersion?: number | undefined;
+  readonly baseTitle?: string | undefined;
+  readonly taskStanding?: TaskStanding | undefined;
+  readonly stage?: StageStanding | undefined;
+  readonly reason?: string | undefined;
+  readonly stageAddress?: { readonly url: string } | undefined;
+  readonly liveAddress?: { readonly host: string; readonly url: string } | undefined;
+  readonly liveMoment?: string | undefined;
+  readonly closedWhen?: string | undefined;
+};
+
+export interface WorkStepApp {
+  readonly name?: string | undefined;
+  readonly ladder?: ApplicationLadder | undefined;
+  readonly answer?: Pick<HqWork, "release" | "live"> | undefined;
+  readonly releaseAction?: "release" | "put-live" | undefined;
+  readonly mayRelease?: boolean | undefined;
+  readonly releaseRun?:
+    | {
+        readonly tag: string;
+        readonly mine: boolean;
+        readonly actor?: string | undefined;
+        readonly step?: number | undefined;
+        readonly failure?: string | undefined;
+        readonly first?: boolean | undefined;
+      }
+    | undefined;
+  readonly gitProductionBranch?: string | undefined;
+  readonly automaticMergeWithheld?: boolean | undefined;
+  readonly draftModeHint?: boolean | undefined;
+  readonly disconnectedCount?: number | undefined;
+  readonly domain?: Parameters<typeof domainOffer>[0] | undefined;
+}
+
+export interface WorkStepReader extends Pick<StandingReader, "mateName" | "userId" | "person"> {
+  readonly canRecover?: boolean | undefined;
+  readonly mayAskMate?: boolean | undefined;
+  readonly watching?: boolean | undefined;
+}
+
+function offered<Action extends WorkStepAction>(
+  id: string,
+  label: string,
+  action: Action,
+): WorkStepPress<Action> {
+  return { id, label, action };
+}
+
+export function workRecoveryPress(
+  ask: WorkStepRow["ask"],
+  failure: string | undefined,
+  mate: string,
+) {
+  if (failure === "task" ? ask?.kind !== "retry" : ask?.kind !== "fix") return undefined;
+  if (
+    failure !== "preview" &&
+    failure !== "stage" &&
+    failure !== "task" &&
+    failure !== "release" &&
+    failure !== "merge"
+  )
+    return undefined;
+  return offered<WorkRecovery>(
+    "recover",
+    failure === "task" ? WORK_PRESS_WORDS.retry(mate) : WORK_PRESS_WORDS.fix(mate),
+    { kind: "recover", failure },
+  );
+}
+
+function writingPress(action: ReturnType<typeof changeReviewWriteOffers>["writes"][number]) {
+  const { press, write, label, sentence } = action;
+  return {
+    ...offered(
+      press === "ask" && write.kind === "ask-version-merge" ? `ask:${write.userId}` : press,
+      press === "drop" ? `${label}…` : label,
+      { press, write } as ChangeWrite,
+    ),
+    sentence,
+    ...(press === "drop" ? { destructive: true } : {}),
+  };
+}
+
+type DecisionOffers = Omit<WorkStepDecision, "cell" | "word" | "explain" | "tone">;
+type TextEvidence = Omit<Parameters<typeof workCellText>[1], "mate">;
+
+/** Word an app operation or a local receipt using the same cells as a Work row. */
+export function workOperationText(
+  kind: string,
+  report: {
+    readonly failed?: boolean;
+    readonly tag?: string | undefined;
+    readonly progress?: string | undefined;
+  },
+) {
+  const { failed, tag, progress } = report;
+  switch (kind) {
+    case "preview":
+      return workCellText(failed ? "D6" : "C1", { mate: "Mate", progress });
+    case "stage":
+      return workCellText(failed ? "M2" : "M1", { mate: "Mate" });
+    case "release":
+      return tag === undefined
+        ? undefined
+        : workCellText(failed ? "M14" : "M12", { mate: "Mate", tag, progress });
+    case "task":
+      return workCellText(failed ? "T7" : "T4", { mate: "Mate" });
+    case "merging":
+      return workCellText("C11", { mate: "Mate" });
+    default:
+      return undefined;
+  }
+}
+
+/** Work arranges the offers from the owning reads, against the standing those reads prove. */
+export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepReader): WorkStep {
+  const detail = row.detail;
+  const evidence = detail ?? row.changeEvidence;
+  const look = detail === undefined ? undefined : changeReviewLook(detail, row.selectedVersion);
+  const mate = row.holderName ?? reader.mateName;
+  const watcher = reader.watching === true;
+  const ask =
+    row.ask === undefined
+      ? evidence?.asks === true
+        ? (evidence.next?.move ?? readerMove(evidence, reader.userId))
+        : undefined
+      : row.ask?.kind;
+  const own =
+    !watcher &&
+    (row.holderIsMine ??
+      row.mine ??
+      (evidence?.authorUserId !== undefined && evidence.authorUserId === reader.userId));
+  const keeps = !watcher && row.mate !== null && (own || ask !== undefined);
+  const aftermath =
+    detail !== undefined && look !== undefined
+      ? workAftermath(
+          detail,
+          look,
+          row.title ?? look.title,
+          { ...reader, mateName: mate },
+          !watcher && reader.mayAskMate === true,
+          row.closedWhen,
+        )
+      : undefined;
+  const prompt =
+    aftermath?.kind === "landed" || aftermath?.kind === "dropped" ? aftermath.ask : undefined;
+  const askMate =
+    prompt === undefined
+      ? []
+      : [offered("ask-mate-work", prompt.label, { kind: "prompt", prompt: prompt.prompt })];
+  const writes =
+    detail === undefined || look === undefined || watcher
+      ? []
+      : changeReviewWriteOffers(detail, look, {
+          ladder: app.ladder,
+          mateName: mate,
+          nameOf: reader.person,
+        }).writes.map(writingPress);
+  const writesWith = (primary?: WorkStepPress, secondary?: WorkStepPress): DecisionOffers => ({
+    ...(primary === undefined ? {} : { primary }),
+    ...(secondary === undefined ? {} : { secondary }),
+    menu: writes.filter((press) => press.id !== primary?.id && press.id !== secondary?.id),
+  });
+  const primary = (press: WorkStepPress | undefined): DecisionOffers =>
+    press === undefined ? {} : { primary: press };
+  const write = (id: string) => writes.find((press) => press.id === id);
+  const state = row.state ?? evidence?.work?.state;
+  const stands = row.stands === undefined ? evidence?.work?.stands : row.stands;
+  const busy = row.busy ?? [];
+  const failed = row.failed ?? [];
+  const draft = evidence?.standing?.draft;
+  const change = evidence?.standing?.change;
+  const build = evidence?.previewBuild;
+  const reason =
+    row.reason ??
+    build?.parts?.find(({ outcome }) => outcome === "failed")?.reason ??
+    build?.reason;
+  const stage =
+    state === "merged" &&
+    (busy.includes("stage") || stands?.stage === true || row.stage?.kind === "git") &&
+    !failed.includes("stage")
+      ? stageLine(row.stage, { kind: "work" })
+      : undefined;
+  const domain = app.domain === undefined ? undefined : domainOffer(app.domain);
+  const release = app.answer?.release;
+  const tag = release?.tag ?? undefined;
+  const oldTag = app.answer?.live?.tag;
+  const recovery = (failure: WorkRecovery["failure"]) =>
+    !watcher && reader.canRecover === true ? workRecoveryPress(row.ask, failure, mate) : undefined;
+
+  const decision = classify();
+  const here = keeps || (decision.cell === "T1" && !watcher);
+  const waits =
+    !watcher &&
+    ask !== undefined &&
+    decision.cell !== "unknown" &&
+    decision.tone !== "busy" &&
+    decision.cell !== "C12";
+  return {
+    ...decision,
+    word: waits && decision.word !== "" ? `${decision.word} · your turn` : decision.word,
+    tone: decision.tone ?? "quiet",
+    composer: here ? (decision.composer ?? "row") : "none",
+    waits,
+    menu: decision.menu ?? [],
+    ...(domain === undefined ? {} : { domain }),
+    ...(stage === undefined ? {} : { stage }),
+  };
+
+  function cell(
+    id: WorkCellId,
+    facts: TextEvidence = {},
+    offers: DecisionOffers = {},
+  ): WorkStepDecision {
+    return { cell: id, ...workCellText(id, { mate, ...facts }), ...offers };
+  }
+
+  function classify(): WorkStepDecision {
+    if (state === "unknown") return cell("unknown", {}, { composer: "none" });
+    if (
+      aftermath?.kind === "dropped" ||
+      change?.kind === "dropped" ||
+      (change?.kind !== "merged" &&
+        (evidence?.state === "closed" || (state === "ended" && row.change != null)))
+    ) {
+      return cell(
+        "C12",
+        {
+          stage:
+            aftermath?.kind === "dropped"
+              ? { word: aftermath.meta, text: aftermath.line }
+              : undefined,
+        },
+        { composer: "receipt", menu: askMate },
+      );
+    }
+    if (state === "live") return live();
+    if (state === "merged" || change?.kind === "merged") return merged();
+    if (
+      ask === "answer" ||
+      ask === "broken-need" ||
+      ask === "retry" ||
+      (state === "making" && failed.includes("task")) ||
+      state === "notStarted" ||
+      state === "ended" ||
+      row.taskStanding?.stranded === true ||
+      (evidence === undefined &&
+        row.change == null &&
+        (state === "making" || row.taskStanding !== undefined))
+    ) {
+      const step = task();
+      if (
+        state !== "notStarted" &&
+        !own &&
+        ask === undefined &&
+        step.cell !== "unknown" &&
+        (row.holderIsMine === false || watcher)
+      ) {
+        const { word, explain, tone } = step;
+        return cell(
+          "T8",
+          {
+            observed: {
+              word,
+              ...(explain === undefined ? {} : { explain }),
+              ...(tone === undefined ? {} : { tone }),
+            },
+          },
+          { composer: "none" },
+        );
+      }
+      return step;
+    }
+    if (
+      ask === "reconnect" ||
+      (change?.kind === "blocked" && change.reason === GITHUB_DISCONNECTED)
+    ) {
+      const canReconnect =
+        !watcher &&
+        (row.ask === undefined
+          ? evidence !== undefined && changeReconnect(evidence) === "reconnect"
+          : ask === "reconnect");
+      const press = canReconnect
+        ? offered("reconnect", `${RECONNECT_GITHUB}…`, { kind: "reconnect" })
+        : undefined;
+      return cell(
+        "C13",
+        { canReconnect, repo: evidence?.repo ?? row.change?.repo, count: app.disconnectedCount },
+        { ...primary(press), menu: [] },
+      );
+    }
+    if (row.selectedVersion !== undefined && look?.draft !== true && draft != null)
+      return checked();
+
+    if (change?.kind === "rebuild-failed" || ask === "rebuild") {
+      const again = write("rebuild");
+      const unavailable = build?.origin === "rebuild" && build.state === "unavailable";
+      const fix = recovery("preview");
+      if (unavailable) {
+        const retry = again === undefined ? undefined : { ...again, label: "Try again" };
+        return cell("C10-unavailable", {}, writesWith(retry));
+      }
+      return cell("C10", {}, writesWith(fix ?? (ask === "rebuild" ? again : undefined)));
+    }
+    if (busy.includes("preview") || draft?.kind === "accepting" || change?.kind === "rebuilding") {
+      const index = build?.steps?.findIndex(({ state }) => state === "started") ?? -1;
+      const progress =
+        index < 0 || build?.steps === undefined
+          ? undefined
+          : workStepWords(index + 1, build.steps.length, true);
+      const automatic = draft?.kind === "accepting" && draft.note === "then merges";
+      return cell(
+        automatic ? "C2" : "C1",
+        { progress, rebuilding: change?.kind === "rebuilding" },
+        writesWith(undefined, write("stop")),
+      );
+    }
+    if (change?.kind === "merging") return cell("C11");
+    if (draft?.kind === "rule-stopped" || ask === "try-again") {
+      return cell(
+        "D7",
+        { reason },
+        writesWith(
+          write("accept") ?? write("accept-merge") ?? write("try-again"),
+          write("accept") === undefined ? undefined : write("try-again"),
+        ),
+      );
+    }
+    if (draft?.kind === "failed" || (state !== "checked" && failed.includes("preview"))) {
+      return cell(
+        build?.origin === "work" ? "D8" : "D6",
+        { reason },
+        writesWith(recovery("preview")),
+      );
+    }
+    if (change?.kind === "newer-work") return cell("D10", {}, writesWith());
+    if (
+      draft?.kind === "ready" ||
+      ask === "accept" ||
+      ask === "accept-merge" ||
+      (state === "making" && ask === "review" && draft == null)
+    ) {
+      if (watcher || (!own && ask === undefined && writes.length === 0)) {
+        return cell("D9", { owner: row.holderOwner, reason: "ready" }, { composer: "none" });
+      }
+      const accept = write("accept");
+      const both = write("accept-merge");
+      const first = writes.find(({ id }) => id === "accept" || id === "accept-merge");
+      const id =
+        first !== undefined && first === both
+          ? "D4"
+          : app.automaticMergeWithheld === true
+            ? "D5"
+            : app.draftModeHint === true
+              ? "D2"
+              : "D3";
+      return cell(id, {}, writesWith(first, first === both ? accept : both));
+    }
+    if (draft?.kind === "blocked") return cell("D8", { reason: draft.reason }, writesWith());
+    if (draft?.kind === "working" || (state === "making" && change == null)) {
+      return watcher || (row.holderIsMine === false && ask === undefined)
+        ? cell("D9", { owner: row.holderOwner }, { composer: "none" })
+        : cell("D1", {}, writesWith());
+    }
+    if (change != null || state === "checked" || ask === "merge" || ask === "ask-mate")
+      return checked();
+    return cell("unknown", {}, { composer: "none" });
+  }
+
+  function task(): WorkStepDecision {
+    const task = row.taskStanding;
+    const verbs = watcher ? [] : (task?.offers ?? []);
+    const press = (verb: TaskWorkVerb, label: string) =>
+      verbs.includes(verb) ? offered(verb, label, { kind: "task", verb }) : undefined;
+    const menu = [
+      press("edit", "Edit"),
+      press("remove", "Remove"),
+      press("stop", WORK_PRESS_WORDS.stop),
+      press("drop-need", "Remove the need"),
+      press("put-back", "Put back"),
+      press("done", "Mark done"),
+    ].filter((value) => value !== undefined);
+    if (state === "notStarted") {
+      if (row.mate != null || task?.position !== undefined)
+        return cell("T1", { count: task?.position }, { menu });
+      const take = press("take", task?.takeInto ? `Take into ${task.takeInto}` : "Take it");
+      const add = press("add-mate", "Add a Mate…");
+      return cell(
+        add !== undefined || task?.takeInto === null ? "T2b" : "T2",
+        {},
+        { ...primary(take ?? add), composer: "none", menu },
+      );
+    }
+    if (task?.stranded === true)
+      return cell("T3", {}, { ...primary(press("send", "Send it again")), menu });
+    if (ask === "retry" || failed.includes("task"))
+      return cell(
+        "T7",
+        { reason: row.reason ?? task?.reason },
+        { ...primary(recovery("task")), menu },
+      );
+    if (state === "ended") return cell("unknown", {}, { composer: "none" });
+    if (ask === "answer") return cell("T5", {}, { ...primary(press("answer", "Answer")), menu });
+    if (ask === "broken-need" || task?.need !== undefined)
+      return cell(
+        "T6",
+        { title: task?.need?.title, reason: task?.need?.ended ? "ended" : "failed" },
+        { ...primary(press("open-need", "Open the needed task")), menu },
+      );
+    if (task?.slot !== undefined)
+      return cell(
+        "T9",
+        { repo: task.slot.repo, count: task.slot.open.length },
+        { menu: [...task.slot.open, ...menu] },
+      );
+    return cell("T4", {}, { menu });
+  }
+
+  function checked(): WorkStepDecision {
+    if (ask === "ask-mate" || change?.kind === "conflict") {
+      const taken =
+        (change?.kind === "conflict" || change?.kind === "not-merged") && change.notice === "taken";
+      return cell(
+        "C8",
+        { taken, watcher: watcher || (!own && ask === undefined), owner: row.holderOwner },
+        writesWith(taken ? undefined : write("ask-mate")),
+      );
+    }
+    const waiting =
+      change?.kind === "merge-waits" || change?.kind === "github-wait"
+        ? change.reason
+        : change?.kind === "base-first" || change?.kind === "base-dropped"
+          ? "base"
+          : undefined;
+    const url = evidence?.pullRequest?.url;
+    if (waiting === "review")
+      return cell(
+        "C6b",
+        {},
+        primary(
+          url === undefined
+            ? undefined
+            : offered("open-pr", "Open the pull request", { kind: "open", url }),
+        ),
+      );
+    if (waiting === "base") {
+      const base = evidence?.next?.on;
+      return cell(
+        "C6c",
+        { title: base === undefined ? undefined : row.baseTitle },
+        primary(
+          base === undefined
+            ? undefined
+            : offered("open-base", "Open the work it builds on", { kind: "open-base", ...base }),
+        ),
+      );
+    }
+    if (waiting === "checks")
+      return cell("C6", { taken: evidence?.pullRequest?.checks === "pending" }, writesWith());
+    if (change?.kind === "sending")
+      return cell("C7", { reason: change.reason }, writesWith(write("ask-mate")));
+    if (change?.kind === "not-merged") {
+      const phrase = (look?.row ?? (evidence === undefined ? undefined : standingRow(evidence)))
+        ?.phraseKey;
+      return cell(
+        "C9",
+        { reason: phrase == null ? undefined : notMergedReasonWords(phrase) },
+        writesWith(change.reason === "check failed" ? recovery("preview") : write("merge")),
+      );
+    }
+    const merge = write("merge");
+    const acceptedBy =
+      row.acceptedByName ?? changePastActor(evidence?.acceptedVersion?.acceptedBy, reader);
+    const acceptedBySetting =
+      row.acceptedBySetting === true ||
+      (evidence?.acceptedVersion?.byRule === true &&
+        evidence.authorUserId === reader.userId &&
+        reader.userId !== undefined);
+    const acceptor = acceptedBySetting ? "your setting" : acceptedBy;
+    const assigned = evidence?.next?.who;
+    const namedMerger =
+      evidence?.next?.move === "merge" &&
+      Array.isArray(assigned) &&
+      assigned.length === 1 &&
+      assigned[0] !== reader.userId
+        ? assigned[0]
+        : undefined;
+    const askedOf = row.askedOf ?? evidence?.asked?.userId ?? namedMerger;
+    if (
+      askedOf !== undefined &&
+      askedOf === reader.userId &&
+      ask === "merge" &&
+      acceptedBy !== "you"
+    ) {
+      return cell("C5", { actor: acceptedBy }, writesWith(merge));
+    }
+    if (merge !== undefined || ask === "merge" || evidence?.may?.includes("merge") === true) {
+      return cell(
+        "C3",
+        { actor: acceptor, at: row.acceptedMoment },
+        {
+          ...writesWith(merge),
+          ...(app.draftModeHint === true && !watcher && own && merge !== undefined
+            ? { hint: true }
+            : {}),
+        },
+      );
+    }
+    if (
+      askedOf !== undefined ||
+      row.askedOfName !== undefined ||
+      write("take-back") !== undefined
+    ) {
+      return cell(
+        "C4",
+        {
+          actor: row.askedOfName ?? (askedOf === undefined ? undefined : reader.person(askedOf)),
+          app: app.name,
+        },
+        { ...writesWith(undefined, write("take-back")), composer: "receipt" },
+      );
+    }
+    const request = writes.find(({ id }) => id.startsWith("ask:"));
+    if (request !== undefined) return cell("C4b", { app: app.name }, writesWith(request));
+    return cell("C3", { actor: acceptor, at: row.acceptedMoment, canMerge: false }, writesWith());
+  }
+
+  function merged(): WorkStepDecision {
+    const fold = release?.candidate == null ? "row" : (`fold:${release.candidate}` as const);
+    const carried = stands?.release === "carried";
+    const why = stands?.reason;
+    const run = app.releaseRun;
+    const inFlight = release?.inFlight;
+    const releasePress =
+      carried && !watcher && app.releaseAction === "release" && tag !== undefined
+        ? offered("release", WORK_PRESS_WORDS.release(tag), { kind: "release" })
+        : undefined;
+    const first =
+      carried && !watcher && app.releaseAction === "put-live"
+        ? offered("put-live", WORK_PRESS_WORDS.first, { kind: "put-live" })
+        : undefined;
+    const opts = { menu: askMate };
+    if (carried && inFlight != null) {
+      const active = run?.tag === inFlight ? run : undefined;
+      const progress = active?.step === undefined ? undefined : workStepWords(active.step, 2, true);
+      return cell(
+        active?.mine === true ? "M12" : "M13",
+        {
+          tag: inFlight,
+          actor: active?.actor,
+          progress,
+          oldTag,
+          app: app.name,
+          first: active?.first,
+        },
+        { ...opts, composer: active?.mine === true ? "row" : "receipt" },
+      );
+    }
+    if (failed.includes("release") && run?.failure !== undefined && run.mine) {
+      const retry =
+        releasePress === undefined ? [] : [{ ...releasePress, label: `Release ${tag} again…` }];
+      return cell(
+        failed.includes("stage") ? "M2+M14" : "M14",
+        {
+          tag: run.tag,
+          reason: run.failure,
+          oldTag,
+          first: run.first,
+        },
+        { ...primary(recovery("release")), menu: [...retry, ...askMate] },
+      );
+    }
+    if (failed.includes("stage"))
+      return cell(
+        "M2",
+        { reason, oldTag },
+        {
+          ...primary(recovery("stage")),
+          menu: releasePress === undefined ? askMate : [releasePress, ...askMate],
+        },
+      );
+    if (failed.includes("release")) return cell("M14b", {}, { ...opts, composer: "none" });
+    if (row.stage?.kind === "git" && stage?.tone !== undefined) {
+      const check = stage.check;
+      return {
+        ...cell(
+          "M1g",
+          { stage },
+          {
+            ...opts,
+            ...primary(
+              check === undefined
+                ? undefined
+                : offered("stage-check", check.label, { kind: "open", url: check.url }),
+            ),
+          },
+        ),
+        tone: stage.tone,
+      };
+    }
+    if (busy.includes("stage")) return cell("M1", { stage }, opts);
+    if (why === "outside-production" || release?.reason === "outside-production") {
+      return cell(
+        "M10",
+        {},
+        {
+          composer: "receipt",
+          menu: [offered("places", "Places", { kind: "places" }), ...askMate],
+        },
+      );
+    }
+    if (why === "history-unknown") return cell("M16", {}, { ...opts, composer: "receipt" });
+    if (why === "outside-candidate" || why === "not-production") {
+      if (release?.reason === "first-setup")
+        return cell(
+          "M17",
+          { reason: why === "not-production" ? row.change?.repo : undefined },
+          { ...opts, composer: "none" },
+        );
+      if (release?.reason === "nothing-new") return cell("M18", {}, { ...opts, composer: "none" });
+      return cell("M7", {}, { ...opts, composer: "receipt" });
+    }
+    if (stands?.release === "pending") return cell("M6", {}, { ...opts, composer: "none" });
+    if (release?.reason === "first-setup" && carried) {
+      if (first !== undefined)
+        return cell("M8", { tag, stage }, { ...opts, primary: first, composer: fold });
+      if (app.mayRelease === false) return cell("M9", {}, { ...opts, composer: "receipt" });
+    }
+    if (carried && app.mayRelease === false && tag !== undefined)
+      return cell(
+        "M5",
+        { tag, app: app.name },
+        { composer: "receipt", menu: [offered("board", "Board", { kind: "board" }), ...askMate] },
+      );
+    if (releasePress !== undefined) {
+      const id =
+        app.gitProductionBranch !== undefined ? "M11" : stands?.stage === true ? "M3" : "M4";
+      const tryStage =
+        id === "M3" && row.stageAddress !== undefined
+          ? offered("try-stage", "Try on Stage ↗", { kind: "open", url: row.stageAddress.url })
+          : undefined;
+      return cell(
+        id,
+        { tag, stage, branch: app.gitProductionBranch },
+        {
+          ...opts,
+          primary: tryStage ?? releasePress,
+          ...(tryStage === undefined ? {} : { menu: [releasePress, ...askMate] }),
+          composer: fold,
+        },
+      );
+    }
+    if (why === "no-candidate") return cell("M19", {}, { ...opts, composer: "none" });
+    return cell("M15", { releaseReason: release?.reason }, { ...opts, composer: "receipt" });
+  }
+
+  function live(): WorkStepDecision {
+    const actual = stands?.liveIn ?? undefined;
+    const tag = row.liveTag ?? actual;
+    const address = row.liveAddress;
+    const open =
+      address === undefined
+        ? undefined
+        : offered("open-live", "Open", { kind: "open", url: address.url });
+    if (failed.includes("task"))
+      return cell(
+        "L4",
+        { tag, reason },
+        { ...primary(recovery("task")), menu: askMate, composer: "row" },
+      );
+    if (
+      tag === undefined &&
+      (release?.reason === "outside-production" || stands?.reason === "outside-production")
+    )
+      return cell(
+        "L3",
+        {},
+        {
+          composer: "none",
+          menu: askMate,
+          primary: offered("places", "Places", { kind: "places" }),
+        },
+      );
+    if (domain === "ending" && !watcher)
+      return cell(
+        "L5",
+        { tag, address: address?.host, at: row.liveMoment },
+        {
+          composer: "receipt",
+          primary: offered("domain", "Put it on your domain…", { kind: "domain" }),
+          secondary: offered("keep-address", "Later, keep this address", { kind: "keep-address" }),
+          menu: askMate,
+        },
+      );
+    const earlier = row.liveTag !== undefined && actual !== undefined && row.liveTag !== actual;
+    return cell(
+      earlier ? "L2" : "L1",
+      { tag, address: address?.host, at: row.liveMoment },
+      { ...primary(open), composer: earlier ? "none" : "receipt", menu: askMate },
+    );
+  }
+}

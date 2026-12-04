@@ -1,3 +1,81 @@
-next: WSA3
+next: WSA81
 
 - WSA2 — Every change keeps its own work row and shares its linked task's brief, with a separate row for each task that made no listed change
+- WSA3 — T1 keeps a queued assignment in its Mate’s composer
+- WSA4 — T2 offers Take to a reader with an eligible Mate
+- WSA5 — T2b offers Add a Mate when its reader can create one
+- WSA6 — T3 offers resending only while the brief is stranded
+- WSA7 — T4 keeps work being made in the holder’s composer
+- WSA8 — T5 keeps an unanswered question in the reader’s composer
+- WSA9 — T6 opens a task this work needs when that task broke
+- WSA10 — T7 takes precedence over a Draft when its task failed
+- WSA11 — T8 gives a colleague no presses for someone else’s work
+- WSA12 — T9 provides links to the works that occupy its slots
+- WSA13 — D1 offers no Accept before the Mate hands over the change
+- WSA14 — D2 keeps first Ready in the same Accept flow
+- WSA15 — D3 keeps Accept first when HQ offers a separate merge
+- WSA16 — D4 puts the combined Accept and merge first when HQ does
+- WSA17 — D5 leaves the later merge to a reader who may merge
+- WSA18 — D6 keeps repeating a failed check in the menu beside recovery
+- WSA19 — D7 offers the person Accept and lets the rule try again separately
+- WSA20 — D8 keeps a Draft blocked by its base out of the acceptance flow
+- WSA21 — D9 shows a colleague’s Ready work without offering its writes
+- WSA22 — D10 keeps Accept away while a newer version is being made
+- WSA23 — C1 keeps Stop separate while the accepted version is checking
+- WSA24 — C2 distinguishes a running combined Accept and merge
+- WSA25 — C3 places the mode hint on the first Checked work with Merge
+- WSA26 — C4 keeps the already recorded merger and the take-back offer
+- WSA27 — C4b offers each named merger through its own pinned write
+- WSA28 — C5 puts Merge on the reader’s turn when they were asked
+- WSA29 — C6 keeps a GitHub check wait separate from a reader ask
+- WSA30 — C6b opens the PR when an approving GitHub review is needed
+- WSA31 — C6c opens the recorded base while it must merge first
+- WSA32 — C7 lets the reader distinguish sending from merging
+- WSA33 — C8 offers bringing in main when HQ reports a conflict
+- WSA34 — C9 keeps a refused merge eligible for Merge only when offered
+- WSA35 — C10 gives recovery the primary and keeps a repeat in the menu
+- WSA36 — C10-unavailable promotes the pinned rebuild when the build service did not answer
+- WSA37 — C11 keeps a merge already running free of a second Merge press
+- WSA38 — C12 keeps a receipt for work dropped on GitHub
+- WSA39 — C13 offers Reconnect only on the owning reader’s ask
+- WSA40 — M1 keeps a Stage build on its work while that build is running
+- WSA41 — M1g uses Stage’s Git verdict for this work while its push is incomplete
+- WSA42 — M2 keeps Stage recovery on the merge whose build failed
+- WSA43 — M3 folds a work proved on Stage into its carried release
+- WSA44 — M4 offers release on carried work without a Stage run
+- WSA45 — M5 keeps the carried receipt readable and gives a non-releaser Board
+- WSA46 — M6 keeps the release press out while membership is pending
+- WSA47 — M7 keeps a receipt for a work outside the selected release
+- WSA48 — M8 opens the put-live sheet for work carried in the first release
+- WSA49 — M9 keeps first Production setup away from a reader without the offer
+- WSA50 — M10 points to Places when Production is managed elsewhere
+- WSA51 — M11 describes the production branch when its carried release pushes to Git
+- WSA52 — M12 keeps the release run in the initiator’s composer
+- WSA53 — M13 keeps a receipt while someone else runs a carried release
+- WSA54 — M14 leaves Release again in the menu after the reader’s release failed
+- WSA55 — M14b does not ask a reader to recover someone else’s release
+- WSA56 — M2+M14 uses a single recovery for both failures on the same work
+- WSA57 — M15 keeps a receipt while Git evidence holds a release closed
+- WSA58 — M16 keeps unknown Production history away from the release offer
+- WSA59 — M17 does not fold work outside the first release into Put it live
+- WSA60 — M18 does not offer release on contradictory membership
+- WSA61 — M19 does not keep work in the composer when nothing is selectable
+- WSA62 — L1 makes the production address available for the latest landing
+- WSA63 — L2 keeps the earlier landing separate from the current production tag
+- WSA64 — L3 sends the reader to Places for an untracked production deploy
+- WSA65 — L4 keeps a later failed task eligible for retry without changing its landing
+- WSA66 — L5 offers domain setup at the end of the first live run
+- WSA67 — HQ fix makes an attributed failure recoverable for its reader
+- WSA68 — HQ retry keeps a task distinct from a change’s failed Preview
+- WSA69 — HQ answer puts a question ahead of standing for its linked change
+- WSA70 — HQ broken-need keeps a dependency failure distinct from a Mate question
+- WSA71 — HQ accept makes the ready work wait for the person
+- WSA72 — HQ accept-merge stands as a Ready decision before its detail arrives
+- WSA73 — HQ merge waits for the reader when the accepted detail has not arrived
+- WSA74 — HQ ask-mate reads clashes with main and your turn before detail arrives
+- WSA75 — HQ review keeps a failed Draft actionable with its reader’s ask
+- WSA76 — HQ try-again shows the stopped rule while a full detail is still arriving
+- WSA77 — HQ rebuild keeps the admitted rebuild write pinned to its accepted version
+- WSA78 — HQ reconnect leaves the right to reconnect with the admitted reader
+- WSA79 — R6 names release membership only after Merge and the membership answer
+- WSA80 — R2 and R8 leave an accepted run quiet and say where its result will appear

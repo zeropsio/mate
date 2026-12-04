@@ -4,8 +4,8 @@ next: WK116
 - WK8 — A version that is already starting offers no second start
 - WK10 — Both Accept choices stay inline in the reader's preferred order
 - WK11 — A bar can offer only a menu while keeping its standing visible
-- WK12 — A running check has one standing and pins Stop to that build for either Accept choice
-- WK13 — A check failure keeps the offered rule restart and uses the failed tone
+- WK12 — A running check pins Stop to that build for either Accept choice
+- WK13 — A check failure keeps the offered rule restart and offers recovery only on HQ’s fix ask
 - WK14 — A colleague's accepted work names the acceptor from the version and keeps the reader's Merge
 - WK15 — A merge ask keeps the other recipients in the menu and targets only the chosen recipient
 - WK16 — The reader can take back an existing merge ask directly and still ask another recipient
@@ -43,7 +43,6 @@ next: WK116
 - WK70 — The Work moment identifies the day for an older event
 - WK71 — Activity elapsed keeps the seconds from the activity's own start
 - WK72 — A Work row without a holder does not attribute it to a Mate
-- WK73 — A grouped Work row can omit its state while the Making detail names it
 - WK74 — A Mate's status rows and queue follow HQ's Mate assignment
 - WK75 — Every reader ask comes first, busy works have their own head, and mine does not change it
 - WK77 — A Work activity uses only reported progress and a failure supersedes it
@@ -52,7 +51,6 @@ next: WK116
 - WK82 — The release bar holds its state and presses through the receipt, then shows activity or the way out
 - WK84 — The conversation names its bound work and only that row is marked in the composer panel
 - WK87 — The Checked row, detail line and bar name the actors from the Work row and keep HQ's Merge offer
-- WK89 — Failed Preview, Stage and task work share recovery presses, with Stage failure off the Board row
 - WK90 — Drop names the unshipped work, the branch it leaves and every recorded consequence of this press
 - WK115 — Confirming a task-born Drop ends its task in the same pinned request
 - WK91 — The Work menu offers a pinned Drop only where HQ offered it for the reader, even on the reader's own work

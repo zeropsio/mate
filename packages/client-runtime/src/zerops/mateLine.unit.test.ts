@@ -30,7 +30,7 @@ function selectedWorkLine(
   );
 }
 
-// witness: packages/client-runtime/src/zerops/mateLine.ts | tag: standing.liveTag → tag: undefined
+// witness: packages/client-runtime/src/zerops/mateLine.ts | liveTag: liveTag ?? undefined, → liveTag: undefined,
 it("ZV512: A Mate's menu uses the title and proved release tag of HQ's selected Work", () => {
   const change = {
     ...navigationStandingLiteral(7, "An older title", standing.mergeableAuthor),
@@ -56,7 +56,7 @@ it("ZV418: A change that is being rebuilt keeps a progress line in its Mate's me
   expect(answer).toMatchObject({ key: "rebuilding", asks: false });
 });
 
-// witness: packages/client-runtime/src/zerops/mateLine.ts | const who = item.next?.move === "merge" ? item.next.who : undefined; → const who = item.next?.move === "review" ? item.next.who : undefined;
+// witness: packages/client-runtime/src/zerops/mateLine.ts | const userId = Array.isArray(who) && who.length === 1 ? who[0] : undefined; → const userId = undefined;
 it("ZV296: A quiet mergeable change names the merger HQ records, and a change waiting on checks names GitHub", () => {
   const heron = menuStandingLiterals.rows.find((mate) => mate.projectId === "heron")!;
   expect(selectedWorkLine([...heron.changes, ...titled(standing.githubWaitChecks)])).toMatchObject({
@@ -90,7 +90,7 @@ it("ZV366: HQ's quiet merger gets Ready to merge and Review while a reader sees 
     ...standing.mergeableReader,
     next: { who: ["ada"], move: "merge" },
   } as const;
-  expect(selectedWorkLine([change])).toEqual({
+  expect(selectedWorkLine([change])).toMatchObject({
     key: "mergeable",
     asks: false,
     title: "Colours",

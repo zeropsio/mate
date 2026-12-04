@@ -9,8 +9,8 @@ function change(
   number: number,
   title: string,
   state: "merged" | "live",
-  reason: string | null,
-  release: string | null,
+  reason: NonNullable<HqWorkVerdict["stands"]>["reason"],
+  release: NonNullable<HqWorkVerdict["stands"]>["release"],
   repo = merged.repo,
 ): DeliveryChange {
   return {
@@ -36,7 +36,12 @@ const candidate = {
   inFlight: null,
   outside: 0,
 } satisfies HqWork["release"];
-const inFlight = { ...candidate, gate: "closed", reason: "in-flight", inFlight: "v1.2.1" };
+const inFlight = {
+  ...candidate,
+  gate: "closed",
+  reason: "in-flight",
+  inFlight: "v1.2.1",
+} satisfies HqWork["release"];
 
 export const workDeliveryFixtures = {
   "outside-candidate": {

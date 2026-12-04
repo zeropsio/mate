@@ -57,17 +57,26 @@ const event = (store: AccountStore, scope: ScopeKey, streamEvent: StreamEvent) =
 function readWork(
   store: AccountStore,
   value: HqWork,
-  supplied: ReadonlyArray<HqWorkRow | null>,
+  supplied: ReadonlyArray<
+    | (Omit<HqWorkRow, "state" | "ask"> & {
+        readonly state: string;
+        readonly ask: { readonly kind: string; readonly since: string } | null;
+      })
+    | null
+    | undefined
+  >,
   rev = 1,
 ) {
   const keys = [
     "work",
-    ...supplied.map((row, i) =>
-      row?.task != null && row.change === null ? `work:t:${row.task}` : `work:${key(i + 1)}`,
+    ...supplied.flatMap((row, i) =>
+      row === undefined
+        ? []
+        : [row?.task != null && row.change === null ? `work:t:${row.task}` : `work:${key(i + 1)}`],
     ),
   ];
   const owner = { orgId: ORG, ownerId: appId };
-  const raws = [value, ...supplied];
+  const raws = [value, ...supplied.filter((row) => row !== undefined)];
   store.dispatch({
     kind: "baseline-commit",
     scope: workScope,
@@ -93,7 +102,7 @@ function start(store: AccountStore, scope: ScopeKey) {
 const projected = (store: AccountStore) =>
   appWork.derive(readsOfState(store.state()), { orgId: ORG, appId });
 
-// witness: packages/client-runtime/src/data/projections/appWork.ts | permission?.allow === true → false
+// witness: packages/client-runtime/src/data/projections/appWork.ts | if (mayRelease === true) releaseAction = "release"; → if (false) releaseAction = "release";
 it("PJ193: Work keeps its last complete answer and the reader’s release permission during a reread", () => {
   const store = makeAccountStore(AtomRegistry.make());
   for (const input of [
@@ -160,12 +169,13 @@ it("PJ193: Work keeps its last complete answer and the reader’s release permis
   expect(projected(store).releaseAction).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/data/projections/appWork.ts | rows.set(key, unreadRow(key, liveByKey.get(key))); → rows.delete(key);
+// witness: packages/client-runtime/src/data/projections/appWork.ts | rows.set(key, unreadRow(key, fact.kind === "known" ? undefined : liveByKey.get(key))); → rows.delete(key);
 it("PJ194: Work counts HQ’s exact membership and keeps a bad row beside the readable rows", () => {
   const store = makeAccountStore(AtomRegistry.make());
   start(store, workScope);
   const current = { tag: "v1.1.0", at: time };
-  const earlier = { tag: "v1.0.0", at: "2026-12-01T10:00:00Z", keys: [key(4)] };
+  const earlier = { tag: "v1.0.0", at: "2026-12-01T10:00:00Z", keys: [key(4), key(6)] };
+  const stands = { stage: true, release: null, reason: null, liveIn: "v1.0.0" };
   readWork(
     store,
     {
@@ -177,8 +187,9 @@ it("PJ194: Work counts HQ’s exact membership and keeps a bad row beside the re
       row,
       null,
       { ...row, state: "future-state", title: "Export" },
-      null,
+      undefined,
       { ...row, change: { repo: "api", number: 5 }, state: "ended" },
+      { ...row, change: { repo: "api", number: 6 }, stands, state: "live" },
     ],
   );
   const view = projected(store);
@@ -188,11 +199,17 @@ it("PJ194: Work counts HQ’s exact membership and keeps a bad row beside the re
   expect(merged.map(({ key, state }) => [key, state])).toEqual([
     [key(1), "merged"],
     [key(2), "unknown"],
-    [key(3), "future-state"],
+    [key(3), "unknown"],
   ]);
   expect(carried.map((entry) => entry.key)).toEqual([key(1), key(3)]);
   expect(view.rows.get(key(4))).toMatchObject({ state: "live", liveAt: earlier.at });
   expect(view.rows.get(key(5))?.state).toBe("ended");
+  expect(view.rows.get(key(6))).toMatchObject({
+    state: "live",
+    liveTag: earlier.tag,
+    liveAt: earlier.at,
+    stands,
+  });
 });
 
 // witness: packages/client-runtime/src/data/projections/appWork.ts | ...row, → ...row, mate: row.holder?.id ?? null,
@@ -335,7 +352,7 @@ it("PJ199: Checked Work names the accepter and the person asked to merge before 
   });
   event(store, roster, { kind: "baseline-committed" });
   start(store, workScope);
-  const checked = { ...row, state: "checked" };
+  const checked = { ...row, state: "checked" as const };
   readWork(store, { ...work, phases: { ...work.phases, checked: [key(1), key(2)], merged: [] } }, [
     { ...checked, acceptedBy: "user", askedOf: "robin" },
     {

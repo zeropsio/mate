@@ -168,21 +168,21 @@ it("MN306: The result box opens Review for the exact change when HQ offers a mer
   ).toMatchObject({ label: "View" });
 });
 
-// witness: apps/web/src/components/zerops/work/workActivity.logic.ts | tag: (read?.stands ?? change.work?.stands)?.liveIn → tag: undefined
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | const tag = row.liveTag ?? actual; → const tag = row.liveTag;
 it("MN341: The result box uses the Work row’s failure and names its Stage or live standing", () => {
   const { failed: change } = stageNoticeEvidence.changes;
   const named = { ...reader, person: (id: string) => (id === "ada" ? "Ada K." : undefined) };
   const key = `c:${change.repo}:${change.number}`;
-  const mergedWork = { key, state: "merged", stands: null };
+  const mergedWork = { key, state: "merged" as const, stands: null };
   const merged = chatStandingRow({ ...change, work: mergedWork }, groupId, named)?.change;
-  expect(merged?.summary?.phase).toMatch(/^Merged by Ada K\..* · on Stage$/);
+  expect(merged?.summary?.phase).toBe("in main");
   const work = {
     ...mergedWork,
-    state: "live",
+    state: "live" as const,
     stands: { stage: true, liveIn: "v0.1.0", release: null, reason: null },
   };
   const live = chatStandingRow({ ...change, work }, groupId, named);
-  expect(live?.change?.summary?.phase).toBe("Live in v0.1.0");
+  expect(live?.change?.summary?.phase).toBe("live in v0.1.0");
   expect(live?.action).toEqual({
     kind: "review",
     label: "View",
@@ -203,7 +203,7 @@ it("MN341: The result box uses the Work row’s failure and names its Stage or l
   });
   expect(stage?.change?.activity).toMatchObject({
     tone: "failed",
-    words: "Stage build did not pass",
+    words: "Stage didn’t take it",
   });
   expect(stage?.tone).toBe("failed");
 });

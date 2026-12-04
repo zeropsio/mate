@@ -7,13 +7,16 @@ import {
 import {
   WORK_GROUP_WORDS,
   reviewAddresses,
-  workStateWords,
-  workWords,
   type AppAddress,
   type RunVersionOffer,
 } from "@t3tools/client-runtime/zerops";
 
-import { workActivity, type WorkActivity } from "./ActivityLine";
+import { type WorkActivity } from "./ActivityLine";
+import {
+  workStep,
+  type WorkStepApp,
+  type WorkStepRow,
+} from "@t3tools/client-runtime/zerops/work/workStep";
 import { shortAge, workMoment } from "./workTime";
 
 export type WorkRow = AppWorkRow;
@@ -28,72 +31,51 @@ export interface WorkRowLineModel {
   readonly noteTitle?: string | undefined;
 }
 
-type WorkRowLineEvidence = Pick<AppWorkRow, "holder" | "state" | "ask" | "busy" | "failed"> & {
-  readonly holderName?: string | undefined;
-  readonly holderOwner?: string | undefined;
-  readonly holderIsMine?: boolean | undefined;
-  readonly updatedAt?: string | undefined;
-  readonly acceptedAt?: string | undefined;
-  readonly acceptedByName?: string | undefined;
-  readonly askedOfName?: string | undefined;
-};
-
-function workRowAge(row: WorkRowLineEvidence, nowMs?: number): string | undefined {
-  const at = row.updatedAt ?? row.acceptedAt ?? row.ask?.since;
-  return at === undefined ? undefined : shortAge(at, nowMs);
-}
-
-/** A Checked row and its bar use the same actors and moment. */
-export function workRowStanding(row: WorkRowLineEvidence, nowMs?: number, actor?: string | null) {
-  const { state, ask, acceptedAt, askedOfName } = row;
-  const waitsForMerge = ask?.kind === "merge";
-  const time = waitsForMerge
-    ? workMoment(acceptedAt ?? ask.since, "", nowMs)
-    : workRowAge(row, nowMs);
-  return {
-    ...workWords({
-      state,
-      ask: ask?.kind,
-      actor: actor ?? row.acceptedByName,
-      askedOf: askedOfName,
-      at: waitsForMerge || askedOfName !== undefined ? time : undefined,
-    }),
-    time,
-  };
-}
-
 /** Use the row's attribution and age even while its detail is still loading. */
 export function workRowLine(
-  row: WorkRowLineEvidence,
+  row: WorkStepRow & {
+    readonly updatedAt?: string | undefined;
+    readonly acceptedAt?: string | undefined;
+  },
   {
-    detail = false,
+    detail,
     nowMs,
-    actor,
+    app = {},
   }: {
     readonly detail?: boolean;
     readonly nowMs?: number | undefined;
-    readonly actor?: string | null | undefined;
+    readonly app?: WorkStepApp;
   } = {},
 ): WorkRowLineModel {
   const { holder, holderName, holderOwner, holderIsMine } = row;
-  let owner = holder === null ? undefined : holderName;
+  let owner = holder == null ? undefined : holderName;
   if (owner !== undefined && holder?.kind === "mate") {
     if (holderIsMine === true) owner = `your ${owner}`;
     else if (holderOwner !== undefined) owner = `${holderOwner}’s ${owner}`;
   }
-  const activity = workActivity(row, nowMs);
-  if (activity !== undefined)
-    return {
-      owner,
-      activity,
-      time: activity.elapsed === undefined ? workRowAge(row, nowMs) : undefined,
-    };
-  const words = workRowStanding(row, nowMs, actor);
-  return {
-    owner,
-    words: detail ? (words.detail ?? words.row) : words.row,
-    time: words.time,
-  };
+  const at = row.updatedAt ?? row.acceptedAt ?? row.ask?.since;
+  const time =
+    at === undefined
+      ? undefined
+      : detail && row.ask?.since === at
+        ? workMoment(at ?? undefined, "", nowMs)
+        : shortAge(at, nowMs);
+  const step = workStep({ ...row, acceptedMoment: workMoment(row.acceptedAt, "", nowMs) }, app, {
+    mateName: holderName ?? "Its Mate",
+    person: () => undefined,
+  });
+  return step.tone === "quiet"
+    ? { owner, words: step.word || undefined, time }
+    : {
+        owner,
+        time,
+        activity: {
+          tone: step.tone,
+          words: step.word,
+          reason: row.reason,
+          failure: step.tone === "failed" ? row.failed?.[0] : undefined,
+        },
+      };
 }
 /** What this reader can follow with the Mate named by HQ. */
 export function workView(
@@ -114,7 +96,7 @@ export function workView(
       mine(row) && (tasks === undefined || (row.task !== null && tasks.queuedHere(row.task))),
   );
   const needsReader = (row: WorkRow) =>
-    row.ask !== null || row.failed.some((code) => code !== "release");
+    workStep(row, work, { mateName: row.holderName ?? "Its Mate", person: () => undefined }).waits;
   const waitsForReader = (row: WorkRow) =>
     needsReader(row) || (row.task !== null && tasks?.stranded?.(row.task) === true);
   const delivered = Array.from(work.rows.values()).filter(
@@ -146,14 +128,10 @@ export function workView(
   };
 }
 
-const READY_TO_TRY = "Ready to try";
-const CHECKED = "Checked";
-
 function statusGroupWord(row: WorkRow): string {
-  const word = workStateWords(row.state, row.busy, row.failed);
-  if (row.failed.length === 0 && (row.ask?.kind === "accept" || row.ask?.kind === "accept-merge"))
-    return READY_TO_TRY;
-  return word;
+  if (row.batch?.write.kind === "merge-reviewed-change") return "Checked";
+  return workStep(row, {}, { mateName: row.holderName ?? "Its Mate", person: () => undefined })
+    .word;
 }
 
 /** The expanded list groups like words, in the order the composer presents them. */
@@ -169,7 +147,13 @@ export function workStatusGroups(rows: ReadonlyArray<WorkRow>) {
       }
   >(([word, members]) => {
     if (typeof word !== "string" || members.length < 2) return { kind: "row", row: members[0]! };
-    const action = word === READY_TO_TRY ? "accept" : word === CHECKED ? "merge" : undefined;
+    const offer = members[0]?.batch?.write;
+    const action =
+      offer?.kind === "accept-revision"
+        ? "accept"
+        : offer?.kind === "merge-reviewed-change"
+          ? "merge"
+          : undefined;
     return { kind: "group", label: word, rows: members, action };
   });
 }
@@ -248,10 +232,10 @@ type WorkGrouping = Pick<
 };
 
 export function workGroupKey(row: WorkGrouping): ActiveGroup {
-  if (row.ask !== null) return "waits";
+  if (workStep(row, {}, { mateName: row.holderName ?? "Its Mate", person: () => undefined }).waits)
+    return "waits";
   if (row.failed.length > 0) return "others";
   if (row.busy.includes("preview")) return "checking";
-  if (row.busy.includes("merging")) return "merging";
   if (row.waitsForOthers === true) return "others";
   if (row.state === "making" && row.holder !== null) return "making";
   return "others";

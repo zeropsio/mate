@@ -7,7 +7,7 @@ import { PanelBar } from "~/components/ui/panel-bar";
 import { Text } from "~/components/ui/text";
 
 import type { ChangeWrite } from "./workBar.logic";
-import { DROP_WORK, workDropConfirmation } from "./workDrop.logic";
+import { DROP_WORK, workDropConfirmation } from "@t3tools/client-runtime/zerops/work/workDrop";
 
 export function WorkDropStep({
   number,

@@ -146,7 +146,6 @@ export {
 export { changeNoticeRows, previewBuildFailure, type ChangeNoticeRow } from "./changeNotices.ts";
 export {
   PHASE_WORDS,
-  WORK_STATE_WORDS,
   WORK_GROUP_WORDS,
   WORK_EMPTY_WORDS,
   WORK_PLACE_WORDS,
@@ -154,15 +153,9 @@ export {
   WORK_CONVERSATION_WORDS,
   WORK_BATCH_WORDS,
   WORK_PRESS_WORDS,
-  workStateWords,
-  workActivityWords,
-  workDeliveryLine,
   workReleaseReason,
-  type WorkDeliveryLine,
   type WorkReleaseSelection,
-  workStandingActivity,
   workStepWords,
-  workWords,
 } from "./phaseWords.ts";
 export { knownWorkState, type WorkState } from "./phaseWords.ts";
 export { works } from "./work/works.ts";
@@ -174,7 +167,6 @@ export {
   changeNextActor,
   changePastActor,
   changeStageDeployment,
-  stageBuildStatus,
   previewBuildTitle,
   previewReplacementNote,
   type ChangePlacement,
@@ -204,7 +196,6 @@ export {
 export {
   changeLineTone,
   changeNextWords,
-  READER_MOVE_WORD,
   changeNoticeWords,
   changeStandingLine,
   changeStandingWords,

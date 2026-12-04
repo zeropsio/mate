@@ -1,8 +1,7 @@
-import type { HqChangeStanding } from "@t3tools/shared/hqChanges";
-import type { HqWork, HqWorkVerdict } from "@t3tools/shared/hqWork";
+import { HqWorkState, type HqWork } from "@t3tools/shared/hqWork";
+import * as Schema from "effect/Schema";
 
 export const CHECKING_WORD = "Checking";
-const MAKING_WORD = "Making";
 
 export const PHASE_WORDS = {
   draft: "Working on",
@@ -11,16 +10,12 @@ export const PHASE_WORDS = {
   production: "Live",
 } as const;
 
-export const WORK_STATE_WORDS = {
-  notStarted: "Not started",
-  making: PHASE_WORDS.draft,
-  checked: PHASE_WORDS.preview,
-  merged: PHASE_WORDS.stage,
-  live: PHASE_WORDS.production,
-  ended: "Ended",
-} as const;
+export type WorkState = HqWorkState;
+const isWorkState = Schema.is(HqWorkState);
 
-export type WorkState = keyof typeof WORK_STATE_WORDS;
+export function knownWorkState(state: string | undefined): WorkState | undefined {
+  return isWorkState(state) ? state : undefined;
+}
 
 export const WORK_GROUP_WORDS = {
   waits: "Waits for you",
@@ -28,7 +23,7 @@ export const WORK_GROUP_WORDS = {
   merging: "Merging",
   making: "In the making",
   others: "Waits for others",
-  queued: WORK_STATE_WORDS.notStarted,
+  queued: "Not started",
   yours: "Yours",
   unassigned: "Unassigned",
   merged: (tag: string | null) => (tag === null ? "Merged so far" : `Merged since ${tag}`),
@@ -72,7 +67,7 @@ export function workReleaseReason(code: string | null): string | undefined {
     case "nothing-new":
       return undefined;
     case "pending":
-      return "Checking what will go out";
+      return "Working out what the next release carries…";
     case "outside-production":
       return "Production is managed outside Mate";
     case "no-group-main":
@@ -87,38 +82,6 @@ export function workReleaseReason(code: string | null): string | undefined {
 }
 
 export type WorkReleaseSelection = Pick<HqWork["release"], "inFlight" | "tag">;
-
-export type WorkDeliveryLine =
-  | { readonly kind: "outside-candidate" | "history-unknown" | "live"; readonly words: string }
-  | { readonly kind: "not-production"; readonly words?: never };
-
-/** Wording for HQ's per-work delivery evidence and the selection it describes. */
-export function workDeliveryLine(
-  work: HqWorkVerdict | undefined,
-  release?: WorkReleaseSelection,
-): WorkDeliveryLine | undefined {
-  if (work?.state === "live" && work.stands?.liveIn === null)
-    return { kind: "live", words: PHASE_WORDS.production.toLowerCase() };
-  if (work?.state !== "merged") return undefined;
-  switch (work.stands?.reason) {
-    case "outside-candidate": {
-      const tag = release?.inFlight ?? release?.tag;
-      return {
-        kind: "outside-candidate",
-        words:
-          tag == null
-            ? "merged · goes live with a later release"
-            : `merged · goes live with the release after ${tag}`,
-      };
-    }
-    case "not-production":
-      return { kind: "not-production" };
-    case "history-unknown":
-      return { kind: "history-unknown", words: "in main · whether Production has it isn't known" };
-    default:
-      return undefined;
-  }
-}
 
 export const WORK_COUNT_WORDS = {
   waits: (count: number, total = count) =>
@@ -139,7 +102,6 @@ export const WORK_BATCH_WORDS = {
 
 export const WORK_PRESS_WORDS = {
   stop: "Stop",
-  check: "Let it try again",
   board: "Board",
   fix: (mate: string) => `Ask ${mate} to fix it`,
   retry: (mate: string) => `Let ${mate} try again`,
@@ -154,187 +116,297 @@ export function workStepWords(step: number, of: number, batch = false): string {
   return `${batch ? "" : "step "}${step} of ${of}`;
 }
 
-type WorkWords = {
-  readonly row?: string;
-  readonly detail?: string;
-  readonly bar: string;
-  readonly menu: string;
+type CellText = {
+  readonly word: string;
+  readonly explain?: string;
+  readonly tone?: "busy" | "failed";
 };
+const quiet = (word: string, explain?: string): CellText =>
+  explain === undefined ? { word } : { word, explain };
+const failed = (word: string, explain: string): CellText => ({ word, explain, tone: "failed" });
+const running = (word: string, explain: string): CellText => ({
+  word,
+  explain: explain + " You can close this; the row above the chat shows what happens.",
+  tone: "busy",
+});
+const ready = "ready to try";
+const working = "working on it";
+const queued = "not started";
+const checked = "checked";
+const inMain = "in main";
+const notLive = "merged · not live yet";
+const live = (tag?: string) => (tag === undefined ? "live" : `live in ${tag}`);
+const checking = (progress?: string) =>
+  progress === undefined ? "checking" : `checking · ${progress}`;
+const because = (line: string, reason?: string) =>
+  reason === undefined ? `${line}.` : `${line}. ${reason.replace(/[.!?]$/u, "")}.`;
 
-function sentence(word: string, menu?: string) {
-  const bar = word.charAt(0).toUpperCase() + word.slice(1);
-  return { row: word, bar, menu: menu ?? bar };
-}
-
-function acceptedWords(actor: string | null | undefined, at: string | undefined): WorkWords {
-  const words = sentence(actor == null ? "accepted" : `accepted by ${actor}`, PHASE_WORDS.preview);
-  return at === undefined ? words : { ...words, bar: `${words.bar} ${at}` };
-}
-
-/** Wording for facts the Work read names. Optional actors are supplied by the owning read. */
-export function workWords({
-  state,
-  ask,
-  actor,
-  askedOf,
-  at,
-  tag,
-  queuePosition,
-}: {
-  readonly state: string | undefined;
-  readonly ask?: string | undefined;
-  readonly actor?: string | null | undefined;
-  readonly askedOf?: string | undefined;
+interface CellEvidence {
+  readonly mate: string;
+  readonly app?: string | undefined;
+  readonly owner?: string | undefined;
+  readonly actor?: string | undefined;
   readonly at?: string | undefined;
-  readonly tag?: string | null | undefined;
-  readonly queuePosition?: number | undefined;
-}): WorkWords {
-  switch (ask) {
-    case "accept":
-    case "accept-merge":
-      return sentence("ready");
-    case "answer":
-      return sentence("asks you");
-    case "broken-need":
-      return sentence("a needed task didn’t pass");
-    case "asks-other":
-      if (actor != null) return sentence(`asks ${actor}`);
-      break;
-    case "merge":
-      return acceptedWords(actor, at);
-    case "merge-main":
-    case "conflict":
-      return sentence("conflicts with main");
-    case "merge-after-check":
-      return {
-        row: "then it merges",
-        bar: `${CHECKING_WORD} · then it merges`,
-        menu: CHECKING_WORD,
-      };
-  }
-  switch (knownWorkState(state)) {
-    case "notStarted":
-      return {
-        ...(actor == null ? {} : { row: `put by ${actor}` }),
-        bar:
-          queuePosition === undefined
-            ? WORK_STATE_WORDS.notStarted
-            : `Not started · ${queuePosition} in line`,
-        menu: "",
-      };
-    case "making":
-      return { detail: MAKING_WORD, bar: MAKING_WORD, menu: WORK_GROUP_WORDS.making };
-    case "checked": {
-      if (askedOf !== undefined) {
-        const words = sentence(`asked ${askedOf} to merge`, PHASE_WORDS.preview);
-        return at === undefined ? words : { ...words, bar: `${words.bar} · ${at}` };
+  readonly tag?: string | undefined;
+  readonly oldTag?: string | undefined;
+  readonly title?: string | undefined;
+  readonly reason?: string | undefined;
+  readonly repo?: string | undefined;
+  readonly branch?: string | undefined;
+  readonly count?: number | undefined;
+  readonly progress?: string | undefined;
+  readonly stage?:
+    | {
+        readonly word?: string | undefined;
+        readonly text: string;
+        readonly link?: string | undefined;
+        readonly tone?: CellText["tone"] | undefined;
       }
-      return actor == null
-        ? {
-            row: "checked",
-            bar: at ? `Accepted ${at}` : PHASE_WORDS.preview,
-            menu: PHASE_WORDS.preview,
-          }
-        : acceptedWords(actor, at);
-    }
-    case "merged":
-      return {
-        bar:
-          actor == null ? PHASE_WORDS.stage : `Merged by ${actor}${at ? ` ${at}` : ""} · on Stage`,
-        menu: PHASE_WORDS.stage,
-      };
-    case "live":
-      return {
-        bar: tag == null ? PHASE_WORDS.production : `Live in ${WORK_PLACE_WORDS.live(tag, at)}`,
-        menu: tag == null ? PHASE_WORDS.production : `Live · ${tag}`,
-      };
-    case "ended":
-      return sentence(WORK_STATE_WORDS.ended);
-    case undefined:
-      return { bar: "", menu: "" };
-  }
+    | undefined;
+  readonly address?: string | undefined;
+  readonly first?: boolean | undefined;
+  readonly rebuilding?: boolean | undefined;
+  readonly taken?: boolean | undefined;
+  readonly watcher?: boolean | undefined;
+  readonly canMerge?: boolean | undefined;
+  readonly canReconnect?: boolean | undefined;
+  readonly observed?: CellText | undefined;
+  readonly releaseReason?: HqWork["release"]["reason"] | undefined;
 }
 
-export function knownWorkState(state: string | undefined): WorkState | undefined {
-  return state !== undefined && Object.hasOwn(WORK_STATE_WORDS, state)
-    ? (state as WorkState)
-    : undefined;
+function liveLine({ address, at, tag }: CellEvidence) {
+  const place =
+    address !== undefined ? `Live at ${address}` : tag !== undefined ? `Live in ${tag}` : undefined;
+  return place === undefined
+    ? "Production runs this work."
+    : `${place}${at === undefined ? "" : ` since ${at}`}.`;
 }
 
-export function workStateWords(
-  state: string | undefined,
-  busy: ReadonlyArray<string> = [],
-  failed: ReadonlyArray<string> = [],
-): string {
-  if (failed[0] !== undefined) return workActivityWords(failed[0], true);
-  if (state === "checked" && busy.includes("preview")) return CHECKING_WORD;
-  const known = knownWorkState(state);
-  return known === undefined ? "" : WORK_STATE_WORDS[known];
-}
+const tryFirst = () =>
+  quiet(ready, "Try it first. Accept checks this version with a clean build; you merge it after.");
 
-export function workActivityWords(code: string | undefined, failed = false, tag?: string): string {
-  if (failed) {
-    switch (code) {
-      case "preview":
-      case "check":
-        return "Check did not pass";
-      case "draft":
-        return "Draft could not be prepared";
-      case "task":
-        return "Stopped on an error";
-      case "rule-stopped":
-        return "Automatic accept stopped";
-      case "conflict":
-        return workWords({ state: "checked", ask: "conflict" }).bar;
-      case "merge":
-        return "Merge was refused";
-      case "stage":
-        return "Stage build did not pass";
-      case "release":
-        return tag === undefined ? "Release did not go live" : `${tag} didn’t go live`;
-    }
-  } else {
-    switch (code) {
-      case "making":
-        return MAKING_WORD;
-      case "preview":
-      case "checking":
-        return CHECKING_WORD;
-      case "merging":
-        return WORK_GROUP_WORDS.merging;
-      case "stage":
-      case "staging":
-        return "Building Stage";
-      case "release":
-      case "releasing":
-        return tag === undefined ? "Putting work live" : `Putting ${tag} live`;
-    }
-  }
-  return "";
-}
+/** The Work matrix. The classifier selects a cell and supplies only evidence from the owning reads. */
+export const WORK_CELLS = {
+  unknown: () => quiet(""),
+  T1: ({ count, mate }) =>
+    quiet(
+      count === undefined ? queued : `${queued} · ${count} in line`,
+      `In line. ${mate} starts it when the earlier tasks finish.`,
+    ),
+  T2: () => quiet(queued, "Waits for someone to take it."),
+  T2b: () => quiet(queued, "Nobody has taken it yet. Taking a task needs your own Mate."),
+  T3: ({ mate }) =>
+    quiet(
+      `its brief didn’t reach ${mate}`,
+      `${mate} hasn’t received its brief yet. You can send it again.`,
+    ),
+  T4: ({ mate }) => quiet(working, `${mate} is working on it. You can keep writing.`),
+  T5: ({ mate }) => quiet(`${mate} asks you`, `${mate} needs your answer to go on.`),
+  T6: ({ title, reason }) =>
+    quiet(
+      title === undefined ? "a needed task didn’t pass" : `waits for ${title}`,
+      title === undefined
+        ? "A task this needs couldn’t finish. Decide whether it still needs it."
+        : `It needs “${title}”, which ${reason}. Decide whether it still needs it.`,
+    ),
+  T7: ({ mate, reason }) => failed("stopped on an error", because(`${mate} stopped`, reason)),
+  T8: ({ observed }) => observed ?? quiet(working),
+  T9: ({ mate, count, repo }) =>
+    quiet(
+      "waits for a free slot",
+      `${mate} has ${count} open works in ${repo}. It can open this one when one of them merges or is dropped.`,
+    ),
+  D1: ({ mate }) =>
+    quiet(
+      working,
+      `${mate} is still changing it. The row above the chat shows when it’s ready to try.`,
+    ),
+  D2: tryFirst,
+  D3: tryFirst,
+  D4: () =>
+    quiet(
+      ready,
+      "Try it first. Accept and merge checks this version and merges it when it passes.",
+    ),
+  D5: () =>
+    quiet(
+      ready,
+      "Try it first. Accept checks this version so someone who merges can put it into main.",
+    ),
+  D6: ({ reason }) =>
+    failed("check didn’t pass", because("The check didn’t pass", reason) + " Main is untouched."),
+  D7: ({ reason }) =>
+    failed(
+      "automatic accept stopped",
+      because("The rule stopped", reason) + " You can accept it yourself or let it try again.",
+    ),
+  D8: ({ mate, reason }) =>
+    failed("couldn’t prepare it", because(`${mate} couldn’t prepare it`, reason)),
+  D9: ({ owner, mate, reason }) =>
+    quiet(
+      reason === "ready" ? ready : working,
+      owner === undefined ? `Work with ${mate}.` : `${owner}’s work with ${mate}.`,
+    ),
+  D10: ({ mate }) =>
+    quiet(working, `${mate} made a newer version. Accept appears when it’s handed over.`),
+  C1: ({ mate, progress, rebuilding }) =>
+    running(
+      checking(progress),
+      rebuilding
+        ? `${mate} checks the accepted version again on today’s main.`
+        : `${mate} checks the accepted version with a clean build.`,
+    ),
+  C2: ({ progress }) =>
+    running(`${checking(progress)} · then it merges`, "When the check passes it merges into main."),
+  C3: ({ actor, at, canMerge }) =>
+    quiet(
+      actor === undefined ? checked : `accepted by ${actor}${at === undefined ? "" : ` ${at}`}`,
+      canMerge === false
+        ? "Checked."
+        : "Checked. Merge puts it into main; the next release can take it live.",
+    ),
+  C4: ({ actor, app }) =>
+    quiet(
+      actor === undefined ? checked : `waits for ${actor}`,
+      `Checked. Only named people merge${app === undefined ? " here" : ` in ${app}`}${actor === undefined ? "." : `; ${actor} has it waiting.`}`,
+    ),
+  C4b: ({ app }) =>
+    quiet(
+      checked,
+      `Checked. Only named people merge${app === undefined ? " here" : ` in ${app}`}; you can ask one to merge it.`,
+    ),
+  C5: ({ actor }) =>
+    quiet(
+      actor === undefined ? checked : `${actor} asks you to merge`,
+      `${actor ?? "The person who accepted it"} asks you to merge.`,
+    ),
+  C6: ({ taken }) =>
+    running(
+      taken ? "GitHub checks running" : "waits for GitHub checks",
+      "GitHub runs its checks before this can merge.",
+    ),
+  C6b: () => quiet("waits for a GitHub review", "GitHub needs an approving review first."),
+  C6c: ({ title }) =>
+    quiet(
+      title === undefined ? "waits for another work" : `waits for ${title}`,
+      title === undefined
+        ? "It builds on another work that must merge first."
+        : `It builds on “${title}”, which must merge first.`,
+    ),
+  C7: ({ reason }) =>
+    reason === "diverged"
+      ? failed("sending to GitHub", "GitHub’s branch has commits Mate didn’t make.")
+      : running("sending to GitHub", "Mate brings GitHub in step before merging."),
+  C8: ({ mate, owner, taken, watcher }) =>
+    taken
+      ? running("clashes with main", `${mate} is bringing main in.`)
+      : quiet(
+          "clashes with main",
+          watcher
+            ? `It clashes with main. ${owner ?? "Its owner"} can ask ${mate} to bring main in.`
+            : `Main moved and clashes with it. Ask ${mate} to bring main in.`,
+        ),
+  C9: ({ reason }) => failed("didn’t merge", reason ?? "It hasn’t merged."),
+  C10: () =>
+    failed(
+      "no longer builds on main",
+      "This version no longer builds on today’s main. Main is untouched.",
+    ),
+  "C10-unavailable": () =>
+    failed("couldn’t be checked", "The build service didn’t answer. Nothing changed."),
+  C11: () => running("merging", "Merging into main."),
+  C12: ({ stage }) => quiet(stage?.word ?? "dropped", stage?.text ?? "Closed. Its code is kept."),
+  C13: ({ repo, count, canReconnect }) =>
+    quiet(
+      "can’t merge · GitHub disconnected",
+      canReconnect
+        ? `GitHub is disconnected for ${repo}. ${count === undefined || count < 2 ? "Reconnect it in Settings › Git." : `Reconnecting frees ${count} checked works.`}`
+        : "Waits for an organisation owner or admin to reconnect GitHub.",
+    ),
+  M1: ({ stage }) =>
+    running(stage?.word ?? "in main · going to Stage", "In main. Stage is building it."),
+  M1g: ({ stage }) =>
+    stage?.tone === "busy"
+      ? running(stage.word ?? inMain, stage.text)
+      : quiet(stage?.word ?? inMain, stage?.text),
+  M2: ({ reason, oldTag }) =>
+    failed(
+      "Stage didn’t take it",
+      because("Stage couldn’t build main with it", reason) +
+        (oldTag === undefined ? " Production is untouched." : ` Production keeps ${oldTag}.`),
+    ),
+  M3: ({ stage, tag }) => quiet(notLive, stage?.text ?? `In main. Release ${tag} takes it live.`),
+  M4: ({ tag }) => quiet(notLive, `In main. Release ${tag} takes it live.`),
+  M5: ({ app, tag }) =>
+    quiet(
+      notLive,
+      `In main. You can’t release${app === undefined ? " here" : ` in ${app}`}; someone who can puts ${tag} live.`,
+    ),
+  M6: () => quiet(inMain, "Working out what the next release carries…"),
+  M7: () => quiet(inMain, "In main. The selected release doesn’t carry it."),
+  M8: ({ tag, stage }) =>
+    quiet(
+      notLive,
+      `${stage?.link === undefined ? "" : "On Stage. "}Put it live creates Production at its own address${tag === undefined ? "." : ` and makes this part of its first version, ${tag}.`}`,
+    ),
+  M9: () =>
+    quiet(notLive, "Production isn’t set up. Someone who manages the project can put it live."),
+  M10: () => quiet(inMain, "Production runs outside Mate, which has no release for this work."),
+  M11: ({ tag, branch }) =>
+    quiet(
+      notLive,
+      `Release ${tag} pushes it to ${branch}; the repository handles what happens next.`,
+    ),
+  M12: ({ first, app, tag, oldTag, progress }) =>
+    running(
+      [first ? `putting ${app ?? "the app"} live` : `releasing ${tag}`, progress]
+        .filter(Boolean)
+        .join(" · "),
+      oldTag === undefined
+        ? "The release is running."
+        : `Production keeps ${oldTag} until ${tag} is live.`,
+    ),
+  M13: ({ actor, tag, progress }) =>
+    running(
+      `going live in ${tag}`,
+      `${actor === undefined ? `The release of ${tag} is running` : `${actor} is releasing ${tag}`}${progress === undefined ? "" : ` · ${progress}`}.`,
+    ),
+  M14: ({ tag, reason, first, oldTag }) =>
+    failed(
+      `${tag} didn’t go live`,
+      first
+        ? `${because("It stopped while starting", reason)} Production exists, but ${tag} isn’t running there.`
+        : `${because("The release stopped", reason)} ${oldTag === undefined ? "This work stays in main." : `Production still runs ${oldTag}.`}`,
+    ),
+  M14b: () => quiet(inMain),
+  "M2+M14": ({ tag, reason, oldTag }) =>
+    failed(
+      `Stage and ${tag} failed`,
+      `${because("Stage couldn’t build it and the release stopped", reason)} ${oldTag === undefined ? "This work stays in main." : `Production still runs ${oldTag}.`}`,
+    ),
+  M15: ({ releaseReason }) => quiet(inMain, workReleaseReason(releaseReason ?? null) ?? "In main."),
+  M16: () => quiet(inMain, "Whether Production has it isn’t known."),
+  M17: ({ reason }) =>
+    quiet(
+      inMain,
+      reason === undefined
+        ? "Put it live doesn’t carry it."
+        : `Put it live doesn’t carry it: ${reason} isn’t part of Production.`,
+    ),
+  M18: () => quiet("not tracked", "There’s no recorded release for this work."),
+  M19: () => quiet(inMain, "In main. Nothing can be released yet."),
+  L1: (input) => quiet(live(input.tag), liveLine(input)),
+  L2: ({ tag }) => quiet(live(tag), `Live since ${tag}; later releases kept it.`),
+  L3: () => quiet("on Production? Unknown", "Production now runs a deploy Mate didn’t make."),
+  L4: ({ tag, reason }) =>
+    quiet(
+      live(tag),
+      `${tag === undefined ? "Live." : `Live in ${tag}.`} ${because("A later run of its task stopped", reason)}`,
+    ),
+  L5: (input) => quiet(live(input.tag), `${liveLine(input)} Want it on your own domain?`),
+} satisfies Record<string, (evidence: CellEvidence) => CellText>;
 
-/** The activity codes a named HQ change standing can say when the Work row is unavailable. */
-export function workStandingActivity(standing: HqChangeStanding | undefined): {
-  readonly busy: ReadonlyArray<string>;
-  readonly failed: ReadonlyArray<string>;
-} {
-  const draft = standing?.draft;
-  const change = standing?.change;
-  const failed =
-    draft?.kind === "failed" || change?.kind === "rebuild-failed"
-      ? ["preview"]
-      : draft?.kind === "rule-stopped"
-        ? ["rule-stopped"]
-        : change?.kind === "not-merged"
-          ? ["merge"]
-          : change?.kind === "conflict"
-            ? ["conflict"]
-            : [];
-  const busy =
-    (draft?.kind === "accepting" && draft.reason === "building") || change?.kind === "rebuilding"
-      ? ["preview"]
-      : change?.kind === "merging"
-        ? ["merging"]
-        : [];
-  return { busy, failed };
+export type WorkCellId = keyof typeof WORK_CELLS;
+export function workCellText(id: WorkCellId, evidence: CellEvidence): CellText {
+  return WORK_CELLS[id](evidence);
 }

@@ -135,7 +135,7 @@ it("RV41: The change sheet counts the comments it read in a folded section and o
   expect(markup).not.toContain("<textarea");
 });
 
-// witness: apps/web/src/zerops/changeReviewOffers.ts | mergeRoute: change.mergeRoute, → mergeRoute: undefined,
+// witness: packages/client-runtime/src/zerops/work/changeReviewOffers.ts | mergeRoute: change.mergeRoute, → mergeRoute: undefined,
 it("RV29: Review describes HQ T4 and T7 with the GitHub destination before there is a pull request", () => {
   const { accepted } = changeNoticeLiterals;
   const revision = { state: "ready", head: accepted.head, text: "described-draft" } as const;
@@ -162,7 +162,7 @@ it("RV29: Review describes HQ T4 and T7 with the GitHub destination before there
   expect(automatic.writes[0]?.sentence).toBe(internal[1]?.sentence);
 });
 
-// witness: apps/web/src/zerops/changeReviewOffers.ts | nameOf(action.write.userId) → nameOf(action.write.link.repo)
+// witness: packages/client-runtime/src/zerops/work/changeReviewOffers.ts | nameOf(action.write.userId) → nameOf(action.write.link.repo)
 it("RV30: Review names the recipient of each merge ask, including when another person has already been asked", () => {
   const { accepted } = changeNoticeLiterals;
   const sheet = (change: HqChange) =>
@@ -703,11 +703,11 @@ const mergeWaitsChange = (checks?: "pending"): HqChange => {
   };
 };
 
-// witness: packages/client-runtime/src/zerops/changeStatus.ts | change.pullRequest?.checks === "pending" → (change.pullRequest?.checks ?? "pending") === "pending"
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | taken: evidence?.pullRequest?.checks === "pending" → taken: true
 it("RV21: The change line and review distinguish running checks from checks GitHub has not reported", () => {
   for (const [checks, expected] of [
-    ["pending", "Checks running"],
-    [undefined, "Waiting for GitHub checks"],
+    ["pending", "GitHub checks running"],
+    [undefined, "Waits for GitHub checks"],
   ] as const) {
     const change = mergeWaitsChange(checks);
     const look = changeReviewLook(change, undefined);
@@ -729,7 +729,7 @@ it("RV21: The change line and review distinguish running checks from checks GitH
     });
 
     expect(verdict.statusDetail).toBe(expected);
-    expect(line?.status.short).toBe(expected.charAt(0).toLowerCase() + expected.slice(1));
+    expect(line?.status.word).toBe(checks === "pending" ? expected : "waits for GitHub checks");
   }
 });
 
@@ -818,8 +818,8 @@ it("RV33: A merged sheet shows the matching Stage result and carries its refusal
   ]);
 });
 
-// witness: apps/web/src/zerops/changeReviewOffers.ts | ({ press }) => press !== "rebuild" || mainMoved || key === "rebuild-failed", → () => true,
-it("RV34: Try is offered only for an older main or a failed try and only when HQ offers it for the shown version; breaks: an unnecessary build can block Merge or a person cannot retry a failed build", () => {
+// witness: packages/client-runtime/src/zerops/work/changeReviewOffers.ts | const writes = actions.filter((action) => action.press !== "review"); → const writes = actions.filter((action) => action.press !== "review" && action.press !== "rebuild");
+it("RV34: Try is offered for the shown version whenever HQ offers it", () => {
   const { accepted } = changeNoticeLiterals;
   const mainMoved = { ...accepted, ...standingLiterals.mergeableMainMoved };
   const verdict = (change: HqChange) =>
@@ -831,9 +831,10 @@ it("RV34: Try is offered only for an older main or a failed try and only when HQ
     ...standingLiterals.mergeableAuthor,
     may: mainMoved.may,
   };
-  expect(offered(ordinary)).toBeUndefined();
+  expect(offered(ordinary)).toBeDefined();
   expect(offered({ ...mainMoved, may: ["review", "merge"] })).toBeUndefined();
-  const [rebuild, merge] = verdict(mainMoved).writes;
+  const rebuild = offered(mainMoved);
+  const merge = verdict(mainMoved).writes.find(({ press }) => press === "merge");
   expect(rebuild).toMatchObject({
     press: "rebuild",
     sentence: expect.any(String),

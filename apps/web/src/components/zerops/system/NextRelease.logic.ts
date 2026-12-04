@@ -1,3 +1,4 @@
+import { workOperationText } from "@t3tools/client-runtime/zerops/work/workStep";
 /**
  * What goes to production next, said once per page: "2 changes ready for production" with its
  * commits and the one verb (Review release); a release on its way ("Putting v0.1.4 live"); one that
@@ -8,7 +9,7 @@
  * (`cardReady`). Pure: no React.
  */
 import { flowVerbLabel } from "@t3tools/client-runtime/zerops/projectFlow";
-import { workActivityWords, WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { REVIEW_RELEASE_LABEL } from "@t3tools/client-runtime/zerops/reviewVerdict";
 
 import type { CardReady } from "../projects/projectCard.logic";
@@ -104,7 +105,7 @@ export function nextReleaseView(input: {
 export function failedBoardRelease(tag: string) {
   return {
     kind: "failed",
-    title: workActivityWords("release", true, tag),
+    title: workOperationText("release", { failed: true, tag })?.word ?? "Release stopped",
     verb: WORK_PRESS_WORDS.seeWhy,
   } as const;
 }

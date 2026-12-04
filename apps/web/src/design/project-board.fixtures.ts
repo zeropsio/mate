@@ -3,6 +3,7 @@ import type { HqWork, HqWorkRow } from "@t3tools/shared/hqWork";
 import { acceptingPreviewBuild } from "@t3tools/client-runtime/zerops/__fixtures__/acceptingPreviewBuild";
 import {
   changeWorkKey,
+  fixtureWorkAsk,
   overviewStandingLiterals,
   standingLiterals,
   taskStandingLiterals,
@@ -44,9 +45,6 @@ const automation = { projectId: "pax", name: "Pax", owner: null };
 const { author, colleague, readers, mates, merger, stuck, empty, legend } =
   overviewStandingLiterals;
 const [, visibleToColleague] = colleague;
-
-const changeAsk = (change: HqChange) =>
-  change.asks ? { kind: change.next?.move ?? "review", since: change.updatedAt } : null;
 
 function board(
   viewerId: string,
@@ -95,7 +93,7 @@ function board(
           environments,
           asks: Object.fromEntries(
             (changes ?? []).flatMap((change) => {
-              const ask = changeAsk(change);
+              const ask = fixtureWorkAsk(change);
               return ask === null ? [] : [[changeWorkKey(change.repo, change.number), ask]];
             }),
           ),
@@ -218,7 +216,7 @@ function boardWorkRead(
   delivery?: BoardDelivery,
 ): Commit {
   const phaseOf = (change: HqChange) =>
-    change.work?.state ??
+    (change.work?.state === "unknown" ? undefined : change.work?.state) ??
     (change.mergedSha != null
       ? "merged"
       : change.closedAt !== null
@@ -239,7 +237,7 @@ function boardWorkRead(
           change: { repo: change.repo, number: change.number },
           title: change.acceptedVersion?.title ?? change.title,
           state,
-          ask: changeAsk(change),
+          ask: fixtureWorkAsk(change),
           mine: change.authorUserId === viewerId,
           mate: change.mateProjectId,
           holder: { kind: "mate", id: change.mateProjectId },
@@ -363,7 +361,7 @@ const liveChanges = stageChanges.slice(0, 2).map((change, index) => {
     ...change,
     work: {
       key: changeWorkKey(change.repo, change.number),
-      state: "live",
+      state: "live" as const,
       stands: { stage: true, release: null, reason: null, liveIn: tag },
     },
   };

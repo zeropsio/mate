@@ -9,7 +9,7 @@ import { useMemo, type ComponentProps } from "react";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
-import { domainOffer } from "~/zerops/domainOffer";
+import { domainOffer } from "@t3tools/client-runtime/zerops/work/domainOffer";
 import { usePlaceAddresses } from "~/zerops/ownDomain";
 import { putLiveAddress } from "~/zerops/putLive.logic";
 import { useProjectRoleOffers } from "~/zerops/usePlatformCapabilities";
@@ -39,6 +39,7 @@ export interface ProductionDomain {
   readonly route: ReadonlyArray<AddressDomain> | undefined;
   readonly pending: AddressDomain | undefined;
   readonly offer: ReturnType<typeof domainOffer>;
+  readonly evidence: Parameters<typeof domainOffer>[0];
 }
 
 /** Work and Board follow the same Zerops routing read and in-flight writes as Places. */
@@ -56,19 +57,20 @@ export function useProductionDomain(
     [place.domains],
   );
   const pending = route?.find(({ face }) => face !== "live");
-  const offer = domainOffer({
+  const evidence = {
     lacksOwnDomain: lacksOwnDomain(place) && place.webTargets.length > 0,
     manageAddresses,
     runEnded,
     face: pending?.face,
-  });
+  };
   return projectId === undefined
     ? undefined
     : {
         place,
         route,
         pending,
-        offer,
+        offer: domainOffer(evidence),
+        evidence,
         ctx: {
           busy,
           canWrite: manageAddresses,

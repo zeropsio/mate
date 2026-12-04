@@ -97,7 +97,7 @@ it("WK54: A queued task offers every compatible Mate the reader can take it into
   ).toEqual(["Anya", "Lark"]);
 });
 
-// witness: apps/web/src/components/zerops/work/WorkTaskDetail.tsx | if (remove !== undefined) → if (remove !== undefined && row.lane !== "notStarted")
+// witness: apps/web/src/components/zerops/work/WorkTaskDetail.tsx | if (remove !== undefined && has("remove")) → if (remove !== undefined && row.lane !== "notStarted")
 it("WK93: A not-started task from the reader's conversation gets a Remove choice in Work and Board", async () => {
   const detail = await show("task-removable", true);
   const panel = host.querySelector('[data-board-task-fixture="detail"]')!;

@@ -94,7 +94,12 @@ import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { receiveWork } from "~/zerops/workReceipts";
 
 import { WorkBarMenu } from "../work/WorkBar";
-import { DROP_WORK, workAftermath, workDropConfirmation } from "../work/workDrop.logic";
+import {
+  DROP_WORK,
+  workAftermath,
+  workDropConfirmation,
+} from "@t3tools/client-runtime/zerops/work/workDrop";
+import { workDropMoment } from "../work/workTime";
 
 import {
   GitBrowserLink,
@@ -1225,7 +1230,7 @@ export function ChangeReviewView({
     look.title,
     { mateName, person: nameOf, userId: props.viewerId },
     ask !== undefined,
-    now,
+    workDropMoment(change.closedAt, now),
   );
   const bringBack = aftermath.kind === "dropped" ? aftermath.ask : undefined;
   const takeOut = aftermath.kind === "landed" ? aftermath.ask : undefined;

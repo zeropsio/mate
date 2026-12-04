@@ -197,11 +197,11 @@ next: MN421
 - MN390 — A project card uses its Mate's Work line and each change's own press. A failed Draft keeps its title and Review action, and a conflict offers a short press with HQ's full words preserved; breaks: a failed Draft is offered for Accept or a long action crowds the reason
 - MN229 — A Draft or change that waits on someone else leaves the Mate's question in ink or its task, sign-in or unsent draft visible in the menu
 - MN230 — The application menu takes its Mate standings from code changes
-- MN231 — A task whose change merged and waits for every production stands under Merged, apart from the tasks that ended any other way under Done, and says Merged wherever it is drawn; breaks: a merged task is lost among the failed and stopped ones, so what waits for the next release cannot be told from what ended
+- MN231 — A task whose change merged reads in main and is grouped under Merged, apart from tasks grouped under Done
 - MN232 — While the Board reads, merged tasks hold rows up to the visible limit and the folded Done heading keeps the count of other ended tasks
 - MN234 — Live opens the current release and folds earlier work by the tags HQ supplied, keeping the head of a release whose membership is unknown
-- MN235 — A merged task whose production says nothing more — a release with no recorded history decides it — stands under Merged and says Merged, never under Live; breaks: the Board claims a change runs in production when nobody knows, or a merge sits among the failed and stopped tasks in Done
-- MN236 — A task’s chapter and Usage say Live or Merged from its named Work verdict
+- MN235 — A task with no Production history reads in main under Merged
+- MN236 — A task’s chapter and Usage say live or in main from its named Work verdict
 - MN237 — With outside production the Board keeps the plain Merged lane and folds earlier merges without offering Live
 - MN240 — Git settles and leaves out a listed project whose change offer is unstated; breaks: the page never settles
 - MN242 — The review dialog shows the newest three of five or more comments until the reader opens the earlier ones, and the change page shows all comments; breaks: a long conversation pushes the sheet's presses out of the dialog
@@ -269,8 +269,8 @@ next: MN421
 - MN316 — A ready Draft stays neutral in the turn result.
 - MN317 — The turn result marks a merged change as complete when navigation has dropped it.
 - MN319 — A delivered repair notice reads failure details only from the build it names.
-- MN320 — The Board gives a queued or building Stage deploy to its merged change's own row as the jobs arrive; breaks: a task reports Stage is live while its deploy runs
-- MN321 — The Board marks the merged change whose Stage deploy went live while it still waits for Production; breaks: the completed Stage deploy still looks underway
+- MN320 — The Board gives Stage activity only to the merged work HQ marks busy
+- MN321 — The Board keeps a staged work in main before Production membership is reported
 - MN322 — The Board names a Stage build failure in its Stage line, with no failure on the merged row
 - MN323 — The Board uses Work's checking activity for Accept and for rebuilds
 - MN333 — Sites opens the same Draft and crew hosts offered by the shared address list
@@ -328,8 +328,4 @@ next: MN421
 - MN412 — A named vault row shows the number of vault values and the ones still to set from its own project's vault read
 - MN413 — Choosing who decides applies without Save
 - MN414 — A Board batch press needs two offers pinned to Drafts or Accepted versions
-- MN415 — Board and Work detail name the accepted release that an outside-candidate merge follows
-- MN416 — A merged change for a non-Production repository has no release line and leaves the Board release count alone
-- MN417 — Board and Work detail show unknown Production history for a merge with pending membership
-- MN418 — Board and Work detail show live work without a release tag when HQ supplies none
 - MN420 — The Chat switch counts boxed asks outside its Mate, including a failed release

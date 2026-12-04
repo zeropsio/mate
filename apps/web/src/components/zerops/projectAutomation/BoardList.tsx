@@ -418,7 +418,6 @@ function BoardWorkItem({
     line,
   } = boardWorkRow(item, work, {
     ask,
-    stages: changes?.stages,
     mateName: (id) => faceOf(id)?.name,
   });
   const picked =
@@ -835,7 +834,6 @@ export function BoardLanes({
   }>({ shown: [], stop: null });
   useRowMotion(list, read.state === "known");
   const { box, lanes, empty } = boardLanes(read, changes?.sections, toggled, {
-    stages: changes?.stages,
     appWork: changes?.work,
     person,
     asks: boardBoxAsks(board.asks, board.release?.releasing),
