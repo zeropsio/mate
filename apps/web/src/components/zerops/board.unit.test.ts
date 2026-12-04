@@ -785,7 +785,7 @@ it("MN364: A merged task's line ends at Merged where nothing says it goes live �
   });
 });
 
-// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |       const yours = row.asks === "you"; →       const yours = row.asks !== null;
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | asks: answers.has(task.id) || awaitsReader ? "you" : null, → asks: awaitsReader ? "you" : null,
 it("MN365: A task waits on the reader, in the attention's ink and words, only where it asks them: its Mate's question to the person who put it, their crew's question to its taker, the need they put that broke; the same wait on someone else says whom, quietly; breaks: a reader is called to answer a colleague's question, or misses their own", () => {
   const mine = { ...put, putBy: "u-mara" };
   const rows = lifeRows(

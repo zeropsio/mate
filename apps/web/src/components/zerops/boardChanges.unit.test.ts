@@ -61,18 +61,22 @@ function stageLines(environments: typeof boardStageEvidence.environments | undef
         : [item.change.pull.number, changeLine(item.change, item.stage)],
     ),
   );
-  return { lines, stages };
+  return { lines, stages, items };
 }
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | if (linked.includes("building")) return "building"; → if (linked.includes("building")) return "live";
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | stage: status === "live" ? undefined : stages?.get(key), → stage: undefined,
 it("MN320: The Board gives a queued or building Stage deploy to its merged change's own row as the jobs arrive; breaks: a task reports Stage is live while its deploy runs", () => {
   const { lines: unread } = stageLines(undefined);
-  const { lines: read, stages } = stageLines(boardStageEvidence.environments);
+  const { lines: read, stages, items } = stageLines(boardStageEvidence.environments);
   expect([...unread.keys()]).toEqual([...read.keys()]);
   expect(unread.get(32)).not.toContainEqual({ text: BUILD_SUMMARY_WORDS.stage.building });
   const queued = stages.get("web#31");
   expect(queued?.kind).toBe("waiting");
   expect(read.get(31)?.slice(-2)).toEqual([{ text: "Stage" }, { text: queued?.word }]);
+  expect(items.find((item) => item.key === "web#32")).toMatchObject({
+    kind: "change",
+    task: { id: boardStageEvidence.stageTask.id },
+  });
   expect(read.get(32)?.at(-1)).toEqual({ text: BUILD_SUMMARY_WORDS.stage.building });
 });
 
