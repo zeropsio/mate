@@ -1,4 +1,4 @@
-next: AK36
+next: AK37
 
 - AK1 — A schedule ask proposes the schedule its fence names, its weekday and its clock as HQ counts them and its zone the Mate's or else the person's, and a fence with no brief, a cadence HQ has not, a week with no day or a time off the clock proposes none; breaks: the card offers a schedule HQ refuses, or makes one on another day or at another time than the Mate proposed
 - AK2 — A crew card says its crew is set up only once the Mate's own crew names that card as the one it was set up from; a crew set up otherwise, or one only HQ's last word names, says only that the Mate has a crew; breaks: a card nobody pressed says its crew is set up
@@ -31,3 +31,4 @@ next: AK36
 - AK33 — A crew card's builder starts with the setup the card named for it, and a reviewer with none; breaks: every builder's fresh copy starts without its dependencies installed, and its first build fails
 - AK34 — A crew run card that names no Draft builds in its conversation's own — the newest of the Mate's open Drafts its runs left — and on main where none they left is open or HQ has not said, a Draft the card names stands, and Start builds on main where the person picked main over the Draft the card chose; breaks: the crew builds on main, or on an older Draft, beside the Draft the conversation's work lives in, or Start ignores the person's pick
 - AK35 — A crew run card counts the lead's own question for the person as what waits on its reader, as a builder's is: while the lead plans with no piece yet and while pieces are built, with the lead's face, its words and a press to answer it; breaks: a lead waiting on the person shows nothing above the composer and the header names nobody
+- AK36 — A stopped run's report card says where each landing is, as its report to the Mate says it — in its Draft, only on a builder's copy the Draft does not hold it from yet, or in a dev service's tree on its branch — each place once, in the order first named; breaks: the card tells the person stopped work is in their code while it sits on a builder's copy

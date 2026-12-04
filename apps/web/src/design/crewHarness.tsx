@@ -1038,7 +1038,15 @@ const REPORTS: Readonly<
       run: "run-1",
       ask: REPORT_ASK,
       end: { kind: "not-finished", holding: HELD.slice(3, 5) },
-      landed: ADDED,
+      landed: [...ADDED, "Skip link", "Search endpoint"],
+      // Where a stopped run left each landing: handed to its Draft, waiting on a builder's own
+      // copy, and in a dev service's tree.
+      places: [
+        { task: "Main navigation", place: { kind: "draft", number: 12, branch: BRANCH.branch } },
+        { task: "Breadcrumbs", place: { kind: "copy", copy: "Tove", number: 12 } },
+        { task: "Skip link", place: { kind: "copy", copy: "Tove", number: 12 } },
+        { task: "Search endpoint", place: { kind: "tree", host: "apidev", branch: "api/search" } },
+      ],
     },
   },
   landed: {

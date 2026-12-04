@@ -1,14 +1,26 @@
 /**
  * The crew's end report as the Mate's conversation draws it (`CrewReport`): how the run ended,
- * then where each of its pieces is now — added to the Mate's code, still with a crewmate, or
- * open with nobody on it — read off the run's end receipt.
+ * then where each of its pieces is now — added to the Mate's code, landed where a stopped run left
+ * it (in its Draft, only on a builder's copy, in a dev service's tree: `crewLandedGroups`, the
+ * words its report tells the Mate), still with a crewmate, or open with nobody on it — read off
+ * the run's end receipt.
  */
 import type { CrewRunDraft, CrewRunEndReceipt } from "@t3tools/contracts";
+import { crewLandedGroups } from "@t3tools/shared/userAsk";
 
 /** A piece by the name its title leads with (up to the first ":"), and its whole title. */
 export interface CrewReportPiece {
   readonly name: string;
   readonly title: string;
+}
+
+/** Pieces that landed in one place, under the words that say where. */
+export interface CrewReportLanded {
+  /** "Added" for a Draft's or a tree's finished work; where a stopped run left it otherwise. */
+  readonly heading: string;
+  /** What takes them on from there, where something does; `null` for none. */
+  readonly next: string | null;
+  readonly pieces: ReadonlyArray<CrewReportPiece>;
 }
 
 /** A crewmate and the pieces still in its own copy, not yet in the Mate's code. */
@@ -24,7 +36,8 @@ export interface CrewReportEnd {
   readonly verdict: string;
   /** Where the work was added: one branch, or each tree's, by its host. */
   readonly drafts: ReadonlyArray<Pick<CrewRunDraft, "host" | "branch">>;
-  readonly added: ReadonlyArray<CrewReportPiece>;
+  /** By place, each in the order the receipt first names it. */
+  readonly landed: ReadonlyArray<CrewReportLanded>;
   /** By crewmate, in the order the receipt first names each. */
   readonly held: ReadonlyArray<CrewReportHolder>;
   readonly heldCount: number;
@@ -54,6 +67,16 @@ export function crewReportEnd(receipt: CrewRunEndReceipt, mateName: string): Cre
     held.set(copy, pieces);
   }
   const left = holding.length > 0;
+  // A stopped run's landings stand where it left them; a report recorded before it said where
+  // says only that they landed, as its text did.
+  const groups =
+    landed.length === 0
+      ? []
+      : end.kind !== "not-finished"
+        ? [{ heading: "Added", next: null, tasks: landed }]
+        : receipt.places === undefined || receipt.places.length === 0
+          ? [{ heading: "Landed", next: null, tasks: landed }]
+          : crewLandedGroups(receipt.places);
   const [tone, verdict]: readonly [CrewReportEnd["tone"], string] =
     end.kind === "draft"
       ? ["added", `Added to ${mateName}’s code`]
@@ -66,7 +89,11 @@ export function crewReportEnd(receipt: CrewRunEndReceipt, mateName: string): Cre
     tone,
     verdict,
     drafts: end.kind === "draft" ? end.drafts : [],
-    added: landed.map(crewReportPiece),
+    landed: groups.map(({ heading, next, tasks }) => ({
+      heading,
+      next,
+      pieces: tasks.map(crewReportPiece),
+    })),
     held: [...held].map(([name, pieces]) => ({ name, pieces })),
     heldCount: holding.length - open.length,
     open,
@@ -75,4 +102,4 @@ export function crewReportEnd(receipt: CrewRunEndReceipt, mateName: string): Cre
 
 /** Whether an ended run's report says more than its verdict: a branch, or any piece. */
 export const crewReportSaysMore = (end: CrewReportEnd): boolean =>
-  end.drafts.length > 0 || end.added.length > 0 || end.held.length > 0 || end.open.length > 0;
+  end.drafts.length > 0 || end.landed.length > 0 || end.held.length > 0 || end.open.length > 0;

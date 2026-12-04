@@ -4,7 +4,8 @@
  * pieces are now behind its fold; in the conversation it stands as the crew's one line, the turn
  * the Mate's answer answers. A report recorded before reports named their card draws it all here:
  * how the run ended, first, as words with a tone; then where its pieces are now (`crewReportEnd`),
- * each group under its count — added to the Mate's code, still with a crewmate (a row each, its
+ * each group under its count — added to the Mate's code, or, for a stopped run, each place its
+ * landings stand in (and what takes them on from there), still with a crewmate (a row each, its
  * face and its pieces), open with nobody on it. A piece goes by its name, its whole title on hover
  * and in the group's unfolded list. Reports recorded as text keep their original words.
  */
@@ -237,11 +238,20 @@ export function CrewReportGroups({
           </p>
         </section>
       )}
-      {end.added.length === 0 ? null : (
-        <PieceGroup count={end.added.length} label="Added" lines={[end.added]}>
-          {(open, onOpen) => <Pieces onOpen={onOpen} open={open} pieces={end.added} />}
+      {end.landed.map(({ heading, next, pieces }) => (
+        <PieceGroup count={pieces.length} key={heading} label={heading} lines={[pieces]}>
+          {(open, onOpen) => (
+            <>
+              <Pieces onOpen={onOpen} open={open} pieces={pieces} />
+              {next === null ? null : (
+                <Text render={<p />} variant="description">
+                  {`${next.charAt(0).toUpperCase()}${next.slice(1)}.`}
+                </Text>
+              )}
+            </>
+          )}
         </PieceGroup>
-      )}
+      ))}
       {end.held.length === 0 ? null : (
         <PieceGroup
           count={end.heldCount}

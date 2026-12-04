@@ -21,7 +21,13 @@ it("AK15: The crew's end report says how its run ended first, then where each pi
     tone: "stopped",
     verdict: "Stopped before it finished",
     drafts: [],
-    added: [{ name: "Main navigation", title: "Main navigation" }],
+    landed: [
+      {
+        heading: "Landed",
+        next: null,
+        pieces: [{ name: "Main navigation", title: "Main navigation" }],
+      },
+    ],
     held: [
       {
         name: "Tove",
@@ -35,4 +41,30 @@ it("AK15: The crew's end report says how its run ended first, then where each pi
     heldCount: 3,
     open: [{ name: "Review Foundations", title: "Review Foundations" }],
   });
+});
+
+// witness: apps/web/src/components/ask/crewReport.logic.ts | : crewLandedGroups(receipt.places); → : [{ heading: "Added", next: null, tasks: landed }];
+it("AK36: A stopped run's report card says where each landing is, as its report to the Mate says it — in its Draft, only on a builder's copy the Draft does not hold it from yet, or in a dev service's tree on its branch — each place once, in the order first named; breaks: the card tells the person stopped work is in their code while it sits on a builder's copy", () => {
+  const stopped: CrewRunEndReceipt = {
+    end: { kind: "not-finished", holding: [] },
+    landed: ["Sign-in form", "Footer links", "Search", "Cookie notice"],
+    places: [
+      { task: "Sign-in form", place: { kind: "draft", number: 3, branch: "first-page" } },
+      { task: "Footer links", place: { kind: "copy", copy: "Sol", number: 3 } },
+      { task: "Search", place: { kind: "tree", host: "appdev", branch: "main" } },
+      { task: "Cookie notice", place: { kind: "copy", copy: "Sol", number: 3 } },
+    ],
+  };
+  expect(
+    crewReportEnd(stopped, "Wren").landed.map(({ heading, pieces }) => [
+      pieces.map((piece) => piece.title),
+      heading.includes("Draft #3 (branch first-page)"),
+      heading.includes("Sol's copy"),
+      heading.includes("appdev"),
+    ]),
+  ).toEqual([
+    [["Sign-in form"], true, false, false],
+    [["Footer links", "Cookie notice"], false, true, false],
+    [["Search"], false, false, true],
+  ]);
 });
