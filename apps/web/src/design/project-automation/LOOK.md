@@ -1,8 +1,8 @@
-- **The project opens on its Board.** Press a project in the menu, on the Projects page, in the
-  Mate bar or in a breadcrumb. Use `page-production-trouble` in
-  `/design-project-automation.html` to check the compact Chat and Board switch before the
-  title, the Settings count and the two Places links under the pool line. At 390 px the switch
-  sits below the bar.
+- **The project opens on its Board.** Press a project in the menu, on the Projects page or in a
+  breadcrumb. In the `links-project` example on `/design-strip.html`, the Mate bar opens Board
+  through the Chat | Board switch. Use `page-production-trouble` in `/design-project-automation.html`
+  to check the switch before the title, the Settings count and the two Places links under the pool
+  line. At 390 px the switch sits below the bar.
 - **The Chat switch counts what waits elsewhere.** Open `/design-main-view.html` with
   `all-in-chat` for a bare Board label and `more-on-board` for two after the Board read arrives. In
   `/design-project-board.html?state=release-failed`, the failed release group holds one ask and the

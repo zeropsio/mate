@@ -3,8 +3,8 @@
  *
  * First the project, as the Zerops panel opens with it (`MateProjectCard`): its places and what
  * waits for production; under it the project's line as a picture for this Mate (`ProjectLine`):
- * its changes as beads between the project's stations, work on disk that is no change yet among
- * them, everybody else's as a count; its corner leads to the project's page with the line in full.
+ * its changes as beads between the project's stations, work on disk among them, and everybody
+ * else's changes as a count.
  * Then per code repository it works in, under its service's hostname — a real name, in the face
  * of names — with where its code goes on GitHub and how that stands, this Mate's work as a change
  * row in plain words ("1 file not committed yet", "Ready to
@@ -115,7 +115,6 @@ export function ZeropsGitPanel({
         <div className="flex min-w-0 flex-col gap-3">
           <MateProjectCard mateName={mateName} project={project} />
           <ProjectLine
-            board={{ groupId: project.groupId }}
             onOpenChange={(pull, from) => {
               onOpenPull?.(pull, from);
             }}

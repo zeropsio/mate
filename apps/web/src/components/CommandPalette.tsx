@@ -26,7 +26,6 @@ import {
   ServerIcon,
   SettingsIcon,
   SquarePenIcon,
-  SquareKanbanIcon,
   SunIcon,
   TextSearchIcon,
 } from "lucide-react";
@@ -949,22 +948,15 @@ export function OpenCommandPaletteDialog(props: {
   const mainView = useMainView();
   const actionItems: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
   if (mainView !== null) {
-    for (const view of ["chat", "board"] as const) {
-      actionItems.push({
-        kind: "action",
-        value: `action:main-view:${view}`,
-        searchTerms: [view],
-        title: view === "chat" ? "Chat" : "Board",
-        icon:
-          view === "chat" ? (
-            <MessageSquareIcon className={ITEM_ICON_CLASS} />
-          ) : (
-            <SquareKanbanIcon className={ITEM_ICON_CLASS} />
-          ),
-        disabled: view !== mainView.view && !mainView.canSwitch,
-        run: async () => mainView.open(view),
-      });
-    }
+    actionItems.push({
+      kind: "action",
+      value: "action:main-view:chat",
+      searchTerms: ["chat"],
+      title: "Chat",
+      icon: <MessageSquareIcon className={ITEM_ICON_CLASS} />,
+      disabled: mainView.view !== "chat" && !mainView.canSwitch,
+      run: async () => mainView.open("chat"),
+    });
   }
 
   if (projects.length > 0) {

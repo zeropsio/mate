@@ -228,6 +228,7 @@ it("MN420: The Chat switch counts boxed asks outside its Mate, including a faile
         );
       }
       const board = host.querySelector('[aria-label="Main view"] button[aria-pressed="false"]');
+      expect(board, state).not.toBeNull();
       expect(board?.textContent?.match(/\d+$/u)?.[0], state).toBe(
         count === 0 ? undefined : String(count),
       );

@@ -58,6 +58,7 @@ export function useMainView() {
     work: search.work,
   });
   return {
+    appId,
     view,
     canSwitch: next !== null,
     open: (target: MainView) => {

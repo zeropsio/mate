@@ -63,8 +63,8 @@ export interface ZeropsMateIdentity {
  * Mate a visit from before the application was remembered left by its project's name: HQ's answer
  * settles it.
  */
-export type MateProjectPage =
-  | { readonly kind: "page"; readonly groupId: string; readonly projectName: string | undefined }
+type MateProjectPage =
+  | { readonly kind: "page"; readonly groupId: string }
   | { readonly kind: "none" }
   | { readonly kind: "unknown" };
 
@@ -75,7 +75,7 @@ export function mateProjectPage(
   mate: Pick<ZeropsMateIdentity, "groupId" | "project">,
 ): MateProjectPage {
   if (mate.groupId !== undefined) {
-    return { kind: "page", groupId: mate.groupId, projectName: mate.project };
+    return { kind: "page", groupId: mate.groupId };
   }
   return mate.project === undefined ? NO_PROJECT_PAGE : PROJECT_PAGE_UNKNOWN;
 }

@@ -17,9 +17,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { ArrowUpRightIcon, ChevronDownIcon, EllipsisIcon, SquareTerminalIcon } from "lucide-react";
-import { useNavigate } from "@tanstack/react-router";
-import { projectBoardLocation } from "~/zerops/projectBoardLocation";
+import { ChevronDownIcon, EllipsisIcon, SquareTerminalIcon } from "lucide-react";
 import {
   memo,
   useCallback,
@@ -63,7 +61,6 @@ import { useAppWork } from "~/zerops/useAppWork";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "~/rightPanelLayout";
 import { MateFaceAsMark } from "../zerops/primitives";
-import { ChatHeaderLinks } from "./ChatHeaderLinks";
 import { ConversationStrip } from "./ConversationStrip";
 import { ClosedChatsMenu } from "./ClosedChatsMenu";
 import { registerThreadSyncSlot } from "./threadSyncSlot";
@@ -250,10 +247,9 @@ export const ChatHeader = memo(function ChatHeader({
   const actionsCollapsed = isMobile || isNarrowHeader;
   // A phone's header has room for the Mate, what waits on the person and one panel toggle: the
   // terminal drawer's goes into the menu, as CSS takes its button out below the same width
-  // (`PanelLayoutControls`), and the project's page with it.
+  // (`PanelLayoutControls`).
   const phone = useMediaQuery("max-sm");
   const terminalInMenu = phone && onToggleTerminal !== undefined;
-  const navigate = useNavigate();
   const [actionsOpen, setActionsOpen] = useState(false);
   const [actionsContainer] = useState(() => {
     const container = document.createElement("div");
@@ -289,8 +285,8 @@ export const ChatHeader = memo(function ChatHeader({
   // share and leaves out what only one of them has.
   const whoLivesHere = useZeropsMate(activeThreadEnvironmentId);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
-  // Whether its project has a page, known from who the Mate is on the first frame: the header's
-  // links never wait for the menu to say it, and never show one they would take back.
+  // The Mate's application scopes the conversation's Work. Its placement also tells the bar
+  // when to offer the Zerops project link for a Mate outside an application.
   const projectPage = mate === undefined || mate.chief === true ? undefined : mateProjectPage(mate);
   const projectWork = useAppWork(projectPage?.kind === "page" ? projectPage.groupId : null);
   const boundWork = conversationWork(
@@ -538,9 +534,7 @@ export const ChatHeader = memo(function ChatHeader({
   const showProjectScripts =
     !watching && whoLivesHere.kind === "nobody" && activeProjectScripts !== undefined;
   const projectActionsInMenu = actionsCollapsed && (showProjectScripts || showOpenInPicker);
-  const projectPageInMenu = phone && projectPage?.kind === "page" ? projectPage : undefined;
-  const otherActionsInMenu =
-    projectActionsInMenu || terminalInMenu || projectPageInMenu !== undefined;
+  const otherActionsInMenu = projectActionsInMenu || terminalInMenu;
   const closedChatsInMenu = lead === "title" && !watching;
   const menuShown = otherActionsInMenu || closedChatsInMenu;
   if (!menuShown && actionsOpen) setActionsOpen(false);
@@ -801,26 +795,13 @@ export const ChatHeader = memo(function ChatHeader({
             >
               <div ref={mountMenuActions} className="contents" />
               {createPortal(headerActions, actionsContainer)}
-              {projectPageInMenu !== undefined || terminalInMenu ? (
+              {terminalInMenu ? (
                 <>
                   {projectActionsInMenu ? <MenuSeparator /> : null}
-                  {projectPageInMenu === undefined ? null : (
-                    <MenuItem
-                      data-zerops-surface="header-project-page"
-                      onClick={() => {
-                        void navigate(projectBoardLocation(projectPageInMenu.groupId));
-                      }}
-                    >
-                      Board
-                      <ArrowUpRightIcon aria-hidden="true" />
-                    </MenuItem>
-                  )}
-                  {terminalInMenu ? (
-                    <MenuItem data-header-terminal onClick={onToggleTerminal}>
-                      <SquareTerminalIcon />
-                      {terminalOpen ? "Hide terminal" : "Terminal"}
-                    </MenuItem>
-                  ) : null}
+                  <MenuItem data-header-terminal onClick={onToggleTerminal}>
+                    <SquareTerminalIcon />
+                    {terminalOpen ? "Hide terminal" : "Terminal"}
+                  </MenuItem>
                 </>
               ) : null}
               {closedChatsInMenu && actionsOpen ? (
@@ -831,13 +812,6 @@ export const ChatHeader = memo(function ChatHeader({
               ) : null}
             </MenuPopup>
           </Menu>
-          {/* Project arrives with the conversation, as the Zerops link beside it does. */}
-          <ConversationOpeningWaits
-            aria-hidden={conversationLoading ? true : undefined}
-            className={conversationLoading ? "invisible contents" : "contents"}
-          >
-            <ChatHeaderLinks page={projectPage} projectInMenu={phone} />
-          </ConversationOpeningWaits>
           {mate === undefined ? null : (
             <ConversationOpeningWaits
               aria-hidden={conversationLoading ? true : undefined}

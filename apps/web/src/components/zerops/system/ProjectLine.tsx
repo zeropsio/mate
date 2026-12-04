@@ -15,15 +15,9 @@
  *
  * Props: `view` (`projectLine(…)`; `undefined` while the project is unread: it holds the line's
  * height, nothing drawn); `held`; `onOpenChange(pull, from)` (a bead: the change's review);
- * `surface`; `board` (a panel's picture: the way to the whole picture, the project's Board, in
- * its corner).
+ * `surface`.
  */
-import { Link } from "@tanstack/react-router";
-import { Maximize2Icon } from "lucide-react";
-
-import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import {
   Caption,
   LineLegend,
@@ -37,17 +31,12 @@ import {
 } from "./ProjectLineParts";
 import type { ProjectLineView } from "./projectLine.logic";
 
-/** The corner door's words: every Mate's changes stand on the project's Board. */
-const OPEN_THE_BOARD = "Open the Board";
-
 interface ProjectLineProps {
   readonly view: ProjectLineView | undefined;
   /** The project's reads have not answered: the line's shape alone. */
   readonly held?: boolean | undefined;
   readonly onOpenChange: OpenLineChange;
   readonly surface?: "page" | "panel" | undefined;
-  /** The project whose Board the corner door opens; none, no door. */
-  readonly board?: { readonly groupId: string } | undefined;
 }
 
 const UNREAD: ProjectLineView = { stations: [], segments: [] };
@@ -74,7 +63,6 @@ export function ProjectLine({
   held = false,
   onOpenChange,
   surface = "page",
-  board,
 }: ProjectLineProps) {
   const band = surface === "page";
   const line = (
@@ -89,27 +77,6 @@ export function ProjectLine({
       {view?.legend !== undefined && !held ? (
         <LineLegend band={band} beads={view.segments[0]?.beads ?? []} legend={view.legend} />
       ) : null}
-      {board === undefined ? null : (
-        // In the corner under production, which holds no word: a panel is too narrow to clear
-        // its name.
-        <span className="absolute right-1.5 bottom-1.5 z-1 flex">
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  aria-label={OPEN_THE_BOARD}
-                  render={<Link params={{ groupId: board.groupId }} to="/group/$groupId/board" />}
-                  size="icon-sm"
-                  variant="ghost"
-                />
-              }
-            >
-              <Maximize2Icon aria-hidden="true" />
-            </TooltipTrigger>
-            <TooltipPopup side="top">{OPEN_THE_BOARD}</TooltipPopup>
-          </Tooltip>
-        </span>
-      )}
     </div>
   );
   // In a panel it is a card of its own; in a band it is the band's.

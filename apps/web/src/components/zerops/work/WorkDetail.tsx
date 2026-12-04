@@ -29,12 +29,14 @@ import {
   usePreviewWindowSource,
   type PreviewRunRequest,
 } from "~/zerops/previewWindowLocation";
+import { projectBoardLocation } from "~/zerops/projectBoardLocation";
 import { useChangePlacement } from "~/zerops/projectFlows";
 import { putLiveOf } from "~/zerops/putLive.logic";
 import type { AppAddressesRead } from "~/zerops/useAppAddresses";
 import { useAskMate } from "~/zerops/useAskMate";
 import { useChangeDiscussion } from "~/zerops/useChangeDiscussion";
 import { applicationOperationAtom } from "~/zerops/useEnvironmentOperation";
+import { useMainView } from "~/zerops/useMainView";
 import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useRunVersionSource } from "~/zerops/useRunVersion";
@@ -244,6 +246,9 @@ function AdmittedWorkDetail({
   }) {
   const { mateProjectId } = change;
   const navigate = useNavigate();
+  const mainView = useMainView();
+  const boardInSwitch =
+    mainView?.view === "chat" && mainView.appId === groupId && mainView.canSwitch;
   const [releaseStep, setReleaseStep] = useState<MergedWorkStep>();
   const look = changeReviewLook(change, undefined);
   const session = useZeropsSessionOptional();
@@ -397,7 +402,7 @@ function AdmittedWorkDetail({
       line={line}
       app={stepApp}
       onOpenBase={onOpenBase}
-      onBoard={() => void navigate({ to: "/group/$groupId/board", params: { groupId } })}
+      onBoard={boardInSwitch ? undefined : () => void navigate(projectBoardLocation(groupId))}
       onRelease={setReleaseStep}
       onPlaces={() =>
         void navigate({
@@ -767,7 +772,11 @@ export function WorkDetailView({
               }}
               placement={placement}
               reader={reader}
-              step={step}
+              step={
+                onBoard === undefined
+                  ? { ...step, menu: step.menu.filter(({ id }) => id !== "board") }
+                  : step
+              }
               row={row}
               request={request}
             />

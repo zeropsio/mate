@@ -44,7 +44,6 @@ import type { MateTintId } from "@t3tools/shared/brand";
 import { resolveThreadStatus } from "@t3tools/shared/threadStatus";
 import { EllipsisIcon } from "lucide-react";
 
-import { HeaderLinksView } from "~/components/chat/ChatHeaderLinks";
 import { ConversationStripView } from "~/components/chat/ConversationStrip";
 import {
   lineChats,
@@ -56,6 +55,7 @@ import {
 import { Button } from "~/components/ui/button";
 import { threadAgentActivity } from "~/zerops/agentActivity";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
+import { MainViewControl } from "~/components/zerops/MainViewControl";
 import { MateLinkMarker } from "~/components/zerops/MateLinkMarker";
 import { MateStatusMarker } from "~/components/zerops/MateStatusMarker";
 import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
@@ -690,12 +690,8 @@ interface HeadState {
   readonly subject?: string | null;
   /** The subject arrives a moment after the line is painted, as the first words sent. */
   readonly lateSubject?: true;
-  /**
-   * The header's links by what is known of the Mate's project: both rooms `held` while it is not
-   * known; `project` at once with Sites' room held until the menu draws it; `none` for a Mate in
-   * no project. Absent: Project and Sites, settled.
-   */
-  readonly links?: "held" | "project" | "none";
+  /** Show the Chat and Board switch for a grouped Mate or the Zerops project link for a solo Mate. */
+  readonly links?: "project" | "none";
   /** The Mate waits on a key: its status after the line, a press for its person, words otherwise. */
   readonly needsKey?: { readonly ask: MateStatusAsk; readonly mine: boolean };
   /** The Mate's link is being made again: past a blip (`held`), or slow, with Try now. */
@@ -1036,16 +1032,8 @@ const STATES: ReadonlyArray<HeadState> = [
     on: "load-tests",
   },
   {
-    id: "links-held",
-    title: "The links before the Mate's project is known — their room held, nothing in it",
-    chats: [{ title: FEN_TASK, activity: "idle" }],
-    crew: [],
-    on: 0,
-    links: "held",
-  },
-  {
     id: "links-project",
-    title: "A Mate in a project, the menu not drawn yet — Versions at once, Sites' room held",
+    title: "A Mate in a project — Chat and Board beside its conversations",
     chats: [{ title: FEN_TASK, activity: "idle" }],
     crew: [],
     on: 0,
@@ -1105,16 +1093,6 @@ function HeaderActions({ links }: { readonly links: HeadState["links"] }) {
         <Button aria-label="More header actions" size="icon-sm" variant="sidebar">
           <EllipsisIcon className="size-4" />
         </Button>
-        <HeaderLinksView
-          onOpenProject={() => {}}
-          page={
-            links === "none"
-              ? { kind: "none" }
-              : links === "held"
-                ? { kind: "unknown" }
-                : { kind: "page", groupId: "acme-docs", projectName: "Acme Docs" }
-          }
-        />
         {links === "none" ? (
           <ZeropsProjectLink projectUrl="https://app.zerops.io/project/fen" />
         ) : null}
@@ -1131,6 +1109,10 @@ function Frame({
   /** Presses open the chat pressed: the Mate's own (`0`) or a crewmate's handle. */
   readonly onSwitch?: (on: number | string) => void;
 }) {
+  const viewControl =
+    state.links === "project" ? (
+      <MainViewControl chatOffered onChange={() => {}} view="chat" />
+    ) : null;
   // A reload: what this browser remembers first, the feed's a moment later.
   const [live, setLive] = useState(state.reload !== true && state.arrive !== true);
   useEffect(() => {
@@ -1324,6 +1306,7 @@ function Frame({
           className="relative bg-toolbar text-toolbar-foreground"
           data-chat-header
         >
+          <div className="hidden shrink-0 items-center md:flex empty:hidden">{viewControl}</div>
           <div className="@container/header-actions flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             <ConversationStripView
               chats={lineChats(chats, current, activityByThread)}
@@ -1382,6 +1365,11 @@ function Frame({
             <HeaderActions links={state.links} />
           </div>
         </WorkspacePageHeader>
+        {viewControl === null ? null : (
+          <div className="flex shrink-0 items-center border-b border-border px-4 py-1 md:hidden">
+            {viewControl}
+          </div>
+        )}
         <Conversation />
       </div>
     </section>

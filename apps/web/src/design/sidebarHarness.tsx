@@ -94,7 +94,6 @@ import type { MateThreadKind } from "@t3tools/shared/mateLink";
 import { EllipsisIcon, PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
 
 import { COMMAND_PALETTE_ID, onOpenCommandPalette } from "~/commandPaletteBus";
-import { HeaderLinksView } from "~/components/chat/ChatHeaderLinks";
 import { ConversationStripView } from "~/components/chat/ConversationStrip";
 import type { LineCrewmate } from "~/components/chat/ConversationStrip.logic";
 import { PanelLayoutControls } from "~/components/chat/PanelLayoutControls";
@@ -104,6 +103,7 @@ import {
   SidebarOverviewLink,
 } from "~/components/sidebar/SidebarChrome";
 import { SidebarChiefRow, SidebarChiefTile } from "~/components/zerops/chief/SidebarChiefRow";
+import { MainViewControl } from "~/components/zerops/MainViewControl";
 import { SidebarScopeButton } from "~/components/zerops/SidebarScopeButton";
 import { SidebarWaitingCount } from "~/components/zerops/SidebarWaiting";
 import { SidebarRail, useRailTiles } from "~/components/zerops/SidebarRail";
@@ -2416,6 +2416,8 @@ function ConversationPane({ open }: { readonly open: string }) {
   const name = candidate?.project.name ?? open;
   const groupId =
     candidate === undefined ? undefined : readZeropsMembership(candidate.project).groupId;
+  const viewControl =
+    groupId === undefined ? null : <MainViewControl chatOffered onChange={() => {}} view="chat" />;
   return (
     <main className="flex min-w-0 flex-1 flex-col">
       <WorkspacePageHeader className="relative bg-toolbar text-toolbar-foreground" data-chat-header>
@@ -2435,6 +2437,7 @@ function ConversationPane({ open }: { readonly open: string }) {
             terminalShortcutLabel={null}
           />
         </div>
+        <div className="hidden shrink-0 items-center md:flex empty:hidden">{viewControl}</div>
         <div className="@container/header-actions flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
           <ConversationStripView
             chats={null}
@@ -2462,24 +2465,17 @@ function ConversationPane({ open }: { readonly open: string }) {
             <Button aria-label="More header actions" size="icon-sm" variant="sidebar">
               <EllipsisIcon className="size-4" />
             </Button>
-            <HeaderLinksView
-              onOpenProject={() => {}}
-              page={
-                groupId === undefined
-                  ? { kind: "none" }
-                  : {
-                      kind: "page",
-                      groupId,
-                      projectName: HARNESS_PROJECTS.find((project) => project.id === groupId)?.name,
-                    }
-              }
-            />
             {groupId === undefined ? (
               <ZeropsProjectLink projectUrl={`https://app.zerops.io/project/${open}`} />
             ) : null}
           </div>
         </div>
       </WorkspacePageHeader>
+      {viewControl === null ? null : (
+        <div className="flex shrink-0 items-center border-b border-border px-4 py-1 md:hidden">
+          {viewControl}
+        </div>
+      )}
       <div className="flex justify-center p-10">
         <p className="max-w-md text-body text-muted-foreground">The conversation opens here.</p>
       </div>
