@@ -275,11 +275,11 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 - After HQ acknowledges a Work press, its reader waits for a complete application Work answer
   from a read started after that receipt. The press stays pending until that answer arrives.
   An unsuccessful read can be requested again without sending the press again.
-- When the reader's Work row is making with no ask, the current Work answer takes precedence
-  over Ready standing for the previous revision. A new Accept offer needs HQ's handover.
-- HQ’s named standing still supplies press permissions and detail. Drop ends a linked task when
-  HQ includes `end-task` in the change's `may`. Preview progress matches the
-  accepted version to the reported observation for its own repository, change and version.
+- When the reader's Work row is making with no ask, its status follows the current Work answer
+  ahead of Ready standing for the previous revision.
+- HQ’s named standing supplies press permissions and detail independently of Work activity.
+  Drop ends a linked task when HQ includes `end-task` in the change's `may`. Preview progress matches
+  the accepted version to the reported observation for its own repository, change and version.
   Stage details match the reported deploy or Git push to the Work's merge at a Stage following
   `main`. A Work on a Zerops Stage uses HQ's Stage standing and the candidate's carried set,
   or its own Stage before the first Production. Named standing supplies Stop pins. The shared Work activity line uses the reported

@@ -29,24 +29,16 @@ export function changeReviewWriteOffers(
   change: HqChange,
   look: ChangeReviewLook,
   {
-    busy,
     ladder,
     mateName,
     nameOf,
-    revising = workRevisionInProgress(change.standing),
   }: {
-    readonly busy?: HqWorkRow["busy"] | undefined;
     readonly ladder?: ApplicationLadder | undefined;
     readonly mateName: string;
     readonly nameOf: (userId: string) => string | undefined;
-    readonly revising?: boolean;
   },
 ) {
-  const actions = changeReviewActions(change, look);
-  const canAcceptRevision = !revising && busy?.includes("preview") !== true;
-  const writes = actions
-    .filter((action) => action.press !== "review")
-    .filter(({ write }) => canAcceptRevision || write.kind !== "accept-revision");
+  const writes = changeReviewActions(change, look).filter((action) => action.press !== "review");
   const firstAccept = writes.find(
     ({ press }) => press === "accept" || press === "accept-merge",
   )?.press;

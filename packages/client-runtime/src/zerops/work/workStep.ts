@@ -282,11 +282,9 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
     detail === undefined || look === undefined || watcher
       ? []
       : changeReviewWriteOffers(detail, look, {
-          busy: row.busy,
           ladder: app.ladder,
           mateName: mate,
           nameOf: reader.person,
-          revising,
         }).writes.map(writingPress);
   const writesWith = (primary?: WorkStepPress, secondary?: WorkStepPress): DecisionOffers => ({
     ...(primary === undefined ? {} : { primary }),

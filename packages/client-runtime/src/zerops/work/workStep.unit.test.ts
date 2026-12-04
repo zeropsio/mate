@@ -210,17 +210,22 @@ it("WSA13: D1 offers no Accept before the Mate hands over the change", () => {
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeReviewOffers.ts | work.ask === null → work.ask === undefined
-it("WSA81: HQ's new drafting state keeps the previous revision out of the Accept offers", () => {
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | }).writes.map(writingPress); → }).writes.filter(({ write }) => write.kind !== "accept-revision" || (!revising && !row.busy?.includes("preview"))).map(writingPress);
+it("WSA81: HQ's Accept offers stay available during Preview and while a revision is in progress", () => {
   const stale = { ...change, state: "making", ask: null, detail: ready } as const;
   const step = workStep(stale, {}, reader);
   expect(step).toMatchObject({ cell: "D1", composer: "row", waits: false });
   expect(step.primary).toBeUndefined();
   expect(step.secondary).toBeUndefined();
-  expect(step.menu.some(({ id }) => id === "accept" || id === "accept-merge")).toBe(false);
   const checking = workStep({ ...stale, ask: ask("accept"), busy: ["preview"] }, {}, reader);
   expect(checking.cell).toBe("C1");
-  expect(checking.menu.some(({ id }) => id === "accept" || id === "accept-merge")).toBe(false);
+  expect({
+    revising: step.menu.map(({ id }) => id),
+    checking: checking.menu.map(({ id }) => id),
+  }).toEqual({
+    revising: ["accept", "accept-merge", "drop"],
+    checking: ["accept", "accept-merge", "drop"],
+  });
   check(
     {
       ...change,

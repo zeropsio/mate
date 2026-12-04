@@ -12,7 +12,7 @@ next: WSA91
 - WSA11 — T8 gives a colleague no presses for someone else’s work
 - WSA12 — T9 provides links to the works that occupy its slots
 - WSA13 — D1 offers no Accept before the Mate hands over the change
-- WSA81 — HQ's new drafting state keeps the previous revision out of the Accept offers
+- WSA81 — HQ's Accept offers stay available during Preview and while a revision is in progress
 - WSA14 — D2 keeps first Ready in the same Accept flow
 - WSA15 — D3 keeps Accept first when HQ offers a separate merge
 - WSA16 — D4 puts the combined Accept and merge first when HQ does

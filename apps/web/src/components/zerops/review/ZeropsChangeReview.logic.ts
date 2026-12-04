@@ -274,11 +274,9 @@ export function changeSheetVerdict(
   const standing = workRow?.changeEvidence?.standing ?? change.standing;
   const revising = workRevisionInProgress(standing, workRow);
   const { firstAccept, writes } = changeReviewWriteOffers(change, look, {
-    busy: workRow?.busy,
     ladder,
     mateName,
     nameOf,
-    revising,
   });
   const work =
     look.row?.phraseKey === "preview-not-yet" && firstAccept !== undefined
