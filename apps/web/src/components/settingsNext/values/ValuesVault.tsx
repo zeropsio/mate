@@ -1,0 +1,159 @@
+import type { VaultScope, VaultValue } from "@t3tools/client-runtime/data";
+import type { ReactNode } from "react";
+
+import { Button } from "~/components/ui/button";
+import { Card } from "~/components/ui/card";
+import { EmptyState } from "~/components/ui/empty";
+import { Failure } from "~/components/ui/failure";
+import { List } from "~/components/ui/list";
+import { Loading } from "~/components/ui/loading";
+import { Row } from "~/components/ui/row";
+import { Section } from "~/components/ui/section";
+import {
+  Sheet,
+  SheetDescription,
+  SheetHeader,
+  SheetPanel,
+  SheetPopup,
+  SheetTitle,
+  SheetTrigger,
+} from "~/components/ui/sheet";
+import { Text } from "~/components/ui/text";
+import { VaultPanelBody, type VaultPanelBodyProps } from "~/components/zerops/vault/VaultPanel";
+import { vaultName } from "~/components/zerops/vault/vault.logic";
+import { showOf, usedByWords } from "~/components/zerops/vault/vaultGroups.logic";
+import { useIsMobile } from "~/hooks/useMediaQuery";
+
+import { valuesPanel, type ValuesPanel } from "./values.logic";
+
+export function ValuesDoor({
+  name,
+  children,
+}: {
+  readonly name: string;
+  readonly children: ReactNode;
+}) {
+  const phone = useIsMobile();
+  return (
+    <Sheet>
+      <Row
+        control={
+          <SheetTrigger
+            render={<Button aria-label={`Open values for ${name}`} size="sm" variant="secondary" />}
+          >
+            Open values
+          </SheetTrigger>
+        }
+        controlStays
+        size="sm"
+        title={name}
+      />
+      <SheetPopup
+        className="max-w-xl max-md:h-[75dvh] max-md:max-w-none"
+        side={phone ? "bottom" : "right"}
+      >
+        <SheetHeader className="shrink-0">
+          <SheetTitle className="me-8">{name} · values</SheetTitle>
+          <SheetDescription>
+            Changes can restart the services that use these values.
+          </SheetDescription>
+        </SheetHeader>
+        {children}
+      </SheetPopup>
+    </Sheet>
+  );
+}
+
+export function ValuesVault(props: VaultPanelBodyProps) {
+  const values = valuesPanel(props);
+  const mateName = props.who.kind === "mate" ? props.who.name : null;
+  if (values.kind === "edit") {
+    return (
+      <div className="min-h-0 flex-1">
+        <VaultPanelBody
+          {...values.panel}
+          renderValueSummary={(scope, value) => (
+            <ValueSummary mateName={mateName} scope={scope} value={value} />
+          )}
+        />
+      </div>
+    );
+  }
+  return <ValuesReadOnly values={values} />;
+}
+
+function ValuesReadOnly({ values }: { readonly values: Extract<ValuesPanel, { kind: "read" }> }) {
+  const { view, who, onRetry } = values;
+  const mateName = who.kind === "mate" ? who.name : null;
+  const scopes = view.scopes.filter((scope) => scope.values.length > 0);
+  return (
+    <SheetPanel>
+      {view.status === "failed" && (
+        <Failure
+          action={
+            onRetry === undefined ? undefined : (
+              <Button onClick={onRetry} size="sm" variant="secondary">
+                Try again
+              </Button>
+            )
+          }
+          cause="Couldn't read the vault"
+          role="alert"
+          size="line"
+        />
+      )}
+      {scopes.map((scope) => (
+        <Section key={scope.id} level={3} size="panel" title={vaultName(scope, mateName)}>
+          <Card variant="flat">
+            <List>
+              {scope.values.map((value) => (
+                <Row
+                  key={value.id}
+                  meta={<ValueSummary mateName={mateName} scope={scope} value={value} />}
+                  size="sm"
+                  title={<Text variant="code">{value.key}</Text>}
+                />
+              ))}
+            </List>
+          </Card>
+        </Section>
+      ))}
+      {scopes.length === 0 &&
+        view.status !== "failed" &&
+        (view.complete ? (
+          <EmptyState size="row">No values yet.</EmptyState>
+        ) : (
+          <Loading label="Reading values" shape="rows" />
+        ))}
+    </SheetPanel>
+  );
+}
+
+function ValueSummary({
+  mateName,
+  scope,
+  value,
+}: {
+  readonly mateName: string | null;
+  readonly scope: VaultScope;
+  readonly value: VaultValue;
+}) {
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      {(value.readers.length > 0 || scope.kind === "mate") && (
+        <Text truncate variant="meta">
+          {usedByWords(value, scope, mateName)}
+        </Text>
+      )}
+      {showOf(value).kind === "unset" ? (
+        <Text className="shrink-0" variant="meta">
+          Not set
+        </Text>
+      ) : (
+        <Text aria-label="Masked" className="shrink-0" variant="meta">
+          ••••
+        </Text>
+      )}
+    </span>
+  );
+}

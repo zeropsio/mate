@@ -18,6 +18,7 @@ import type {
   VaultRevealed,
   VaultScope,
   VaultScopeRef,
+  VaultValue,
   VaultView,
   VaultWrite,
 } from "@t3tools/client-runtime/data";
@@ -114,6 +115,8 @@ export interface VaultPanelBodyProps {
   readonly renderDeployConfig?: (hostname: string) => ReactNode;
   /** Decrypts a secret for the person who asks to see it; no Show without it. */
   readonly onReveal?: (scope: VaultScopeRef, id: string) => Promise<VaultRevealed>;
+  /** The closed row's summary, for a surface that keeps values masked while listing them. */
+  readonly renderValueSummary?: (scope: VaultScope, value: VaultValue) => ReactNode;
   /** The clock relative times are read against; now when absent. */
   readonly nowMs?: number;
   /** Reads the vault again after a read that failed: *Try again*; none without it. */
@@ -500,6 +503,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
         open={openRow === rowKey}
         restarting={restarting}
         scope={entry.scope}
+        summary={props.renderValueSummary?.(entry.scope, entry.value)}
         value={entry.value}
         view={view}
       />
@@ -709,7 +713,11 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
                           <>
                             <Separator />
                             <List>
-                              <VaultManagedRows onReveal={props.onReveal} scope={scope} />
+                              <VaultManagedRows
+                                onReveal={props.onReveal}
+                                renderValueSummary={props.renderValueSummary}
+                                scope={scope}
+                              />
                             </List>
                           </>
                         ) : null}

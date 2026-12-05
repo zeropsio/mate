@@ -24,7 +24,7 @@ import {
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { FileCodeIcon } from "lucide-react";
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useMemo, useRef, type ComponentType } from "react";
 
 import { InlineButton } from "~/components/ui/button";
 import { useActiveProjectTarget, type ActiveProjectTarget } from "~/hooks/useActiveProjectTarget";
@@ -148,6 +148,7 @@ export function ProjectVaultPanel({
   actor,
   onWritten,
   renderDeployConfig,
+  body: Body = VaultPanelBody,
 }: {
   /** `undefined` until known: a write that guessed the project would land on somebody else's. */
   readonly project: VaultProject | undefined;
@@ -155,6 +156,7 @@ export function ProjectVaultPanel({
   readonly actor: VaultPanelBodyProps["actor"];
   readonly onWritten?: (change: VaultChange) => void;
   readonly renderDeployConfig?: VaultPanelBodyProps["renderDeployConfig"];
+  readonly body?: ComponentType<VaultPanelBodyProps>;
 }) {
   const projectId = project?.projectId ?? null;
   const shown = useProjectVault(projectId);
@@ -249,7 +251,7 @@ export function ProjectVaultPanel({
     [project, run, shown],
   );
   return (
-    <VaultPanelBody
+    <Body
       actor={actor}
       impactOf={(scope, write) => vaultImpact(shown, scope, write)}
       onRestart={onRestart}

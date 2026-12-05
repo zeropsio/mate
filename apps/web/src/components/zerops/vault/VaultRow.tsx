@@ -132,6 +132,7 @@ interface VaultRowProps {
   readonly view: VaultView;
   readonly scope: VaultScope;
   readonly value: VaultValue;
+  readonly summary?: ReactNode;
   /** The value's name in words; its key stands beside it. */
   readonly label: string;
   readonly open: boolean;
@@ -226,7 +227,7 @@ export function VaultRow(props: VaultRowProps) {
               <span className="truncate">{activity.reason}</span>
             </span>
           ) : (
-            <VaultShown show={showOf(value)} />
+            (props.summary ?? <VaultShown show={showOf(value)} />)
           )}
         </span>
         {/* Every value opens in place: the same mark the folded services wear says so. */}
@@ -568,14 +569,22 @@ function RowBody(props: VaultRowProps) {
 export function VaultManagedRows({
   scope,
   onReveal,
+  renderValueSummary,
 }: {
   readonly scope: VaultScope;
   readonly onReveal?: ((scope: VaultScopeRef, id: string) => Promise<VaultRevealed>) | undefined;
+  readonly renderValueSummary?: ((scope: VaultScope, value: VaultValue) => ReactNode) | undefined;
 }) {
   return (
     <>
       {scope.values.map((value) => (
-        <VaultManagedRow key={value.id} onReveal={onReveal} scope={scope} value={value} />
+        <VaultManagedRow
+          key={value.id}
+          onReveal={onReveal}
+          scope={scope}
+          summary={renderValueSummary?.(scope, value)}
+          value={value}
+        />
       ))}
     </>
   );
@@ -585,10 +594,12 @@ function VaultManagedRow({
   scope,
   value,
   onReveal,
+  summary,
 }: {
   readonly scope: VaultScope;
   readonly value: VaultValue;
   readonly onReveal?: ((scope: VaultScopeRef, id: string) => Promise<VaultRevealed>) | undefined;
+  readonly summary?: ReactNode;
 }) {
   const reference = referenceFor(scope, value.key).own;
   const hidden = value.sensitive || looksSecret(value.key);
@@ -616,9 +627,9 @@ function VaultManagedRow({
         variant="remark"
       >
         <span className="min-w-0 truncate" data-vault-shown={shown === null ? undefined : ""}>
-          {hidden && shown === null ? <VaultDots /> : (shown ?? value.value)}
+          {shown ?? summary ?? (hidden ? <VaultDots /> : value.value)}
         </span>
-        {hidden && (onReveal !== undefined || !value.sensitive) ? (
+        {summary === undefined && hidden && (onReveal !== undefined || !value.sensitive) ? (
           <Tip tip={shown === null ? "Show it to you" : "Hide"}>
             <Button
               aria-label={shown === null ? "Show" : "Hide"}
