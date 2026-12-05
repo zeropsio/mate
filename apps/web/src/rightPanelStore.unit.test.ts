@@ -1,25 +1,144 @@
-import { expect, it } from "vite-plus/test";
-import { migratePersistedRightPanelState } from "./rightPanelStore.ts";
+import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 
-// witness: apps/web/src/rightPanelStore.ts | if (kind === undefined || !KNOWN_SURFACE_KINDS.has(kind)) return []; → if (kind === undefined) return [];
+import { RightPanelPage } from "./components/RightPanelPage";
+import { createMemoryStorage } from "./lib/storage";
+import { useRightPanelStore, type RightPanelSurface } from "./rightPanelStore";
+import {
+  accountStorageKeyOf,
+  closeAccountLifetime,
+  openAccountLifetime,
+} from "./zerops/accountLifetime";
+
+const owner = "right-panel";
+const ref = scopeThreadRef(EnvironmentId.make("mate-a"), ThreadId.make("conversation"));
+const threadKey = scopedThreadKey(ref);
+const storageKey = accountStorageKeyOf(owner, "t3code:right-panel-state:v3");
+const git = { id: "git", kind: "git" } as const;
+const work = { id: "work:g", kind: "work", groupId: "g" };
+const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+let storage: ReturnType<typeof createMemoryStorage>;
+
+beforeEach(() => {
+  storage = createMemoryStorage();
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: { localStorage: storage },
+  });
+});
+
+afterEach(async () => {
+  await closeAccountLifetime();
+  if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
+  else Reflect.deleteProperty(globalThis, "window");
+});
+
+function openWithPanel(panel: unknown) {
+  storage.setItem(storageKey, JSON.stringify({ state: { byThreadKey: { [threadKey]: panel } } }));
+  openAccountLifetime(owner);
+  return useRightPanelStore.getState().byThreadKey[threadKey];
+}
+
+// witness: apps/web/src/rightPanelStore.ts | const isOpen = panel.isOpen && surfaces.length > 0; → const isOpen = panel.isOpen;
 it("RP1: A saved Work tab is discarded and its empty conversation panel stays closed", () => {
-  const threadKey = "mate-a:conversation";
-  const saved = {
-    byThreadKey: {
-      [threadKey]: {
-        isOpen: true,
-        activeSurfaceId: "work",
-        surfaces: [{ id: "work", kind: "work" }],
+  expect(openWithPanel({ surfaces: [work], activeSurfaceId: work.id, isOpen: true })).toEqual({
+    surfaces: [],
+    activeSurfaceId: null,
+    isOpen: false,
+  });
+});
+
+// witness: apps/web/src/rightPanelStore.ts | const fallbackId = isOpen ? surfaces[0]?.id : undefined; → const fallbackId = isOpen ? surfaces[1]?.id : undefined;
+it("RP2: An open saved panel selects the first surviving tab when its active tab is unreadable", () => {
+  const legacyKey = accountStorageKeyOf(owner, "t3code:right-panel-state:v2");
+  const legacyBytes = `{
+  "state": { "byThreadKey": { "${threadKey}": { "surfaces": [{"id":"git","kind":"git"}], "activeSurfaceId": "git", "isOpen": true } } },
+  "version": 28
+}
+`;
+  storage.setItem(legacyKey, legacyBytes);
+
+  expect(openWithPanel({ surfaces: [work, git], activeSurfaceId: work.id, isOpen: true })).toEqual({
+    surfaces: [git],
+    activeSurfaceId: "git",
+    isOpen: true,
+  });
+
+  useRightPanelStore.getState().open(ref, "files");
+  expect(JSON.parse(storage.getItem(storageKey) ?? "null")).toEqual({
+    state: {
+      byThreadKey: {
+        [threadKey]: {
+          surfaces: [git, { id: "files", kind: "files" }],
+          activeSurfaceId: "files",
+          isOpen: true,
+        },
       },
     },
-  };
+  });
+  expect(storage.getItem(legacyKey)).toBe(legacyBytes);
+});
 
-  for (const version of [27, 23]) {
-    const { byThreadKey } = migratePersistedRightPanelState(saved, version);
-    expect(byThreadKey[threadKey], `storage version ${version}`).toEqual({
-      isOpen: false,
-      activeSurfaceId: null,
-      surfaces: [],
-    });
+// witness: apps/web/src/rightPanelStore.ts | surface.id === changeSurfaceId(kind, surface) → surface.id.startsWith(`${kind}:`)
+it("RP3: Unknown and malformed saved tabs are discarded while every readable tab can render its page", () => {
+  const surfaces = [
+    { id: "files", kind: "files" },
+    { id: "agents", kind: "agents" },
+    { id: "zerops", kind: "zerops" },
+    { id: "browser", kind: "browser" },
+    { id: "service:app", kind: "browser", service: "app", url: "https://app.example" },
+    { id: "mac", kind: "mac" },
+    { id: "data", kind: "data" },
+    { id: "data:db", kind: "data", service: "db" },
+    git,
+    { id: "crew", kind: "crew" },
+    { id: "mcp", kind: "mcp" },
+    { id: "persona", kind: "persona" },
+    { id: "express", kind: "express" },
+    { id: "vault", kind: "vault" },
+    { id: "overview", kind: "overview" },
+    {
+      id: "terminal:shell",
+      kind: "terminal",
+      resourceId: "shell",
+      terminalIds: ["shell", "logs"],
+      activeTerminalId: "logs",
+      splitDirection: "vertical",
+    },
+    {
+      id: "file:README.md",
+      kind: "file",
+      relativePath: "README.md",
+      revealLine: 3,
+      revealRequestId: 1,
+    },
+    { id: "change:g:app:1", kind: "change", groupId: "g", repository: "app", number: 1 },
+    { id: "draft:g:app:2", kind: "draft", groupId: "g", repository: "app", number: 2 },
+    { id: "task:g:t", kind: "task", groupId: "g", taskId: "t" },
+  ] satisfies RightPanelSurface[];
+  const panel = openWithPanel({
+    surfaces: [
+      { id: "future", kind: "future" },
+      { id: "change:g:app:3", kind: "change", groupId: "g", repository: "app" },
+      { id: "change:g:app:4", kind: "change", groupId: "g", repository: "app", number: 5 },
+      ...surfaces,
+    ],
+    activeSurfaceId: "git",
+    isOpen: true,
+  });
+
+  expect(panel).toEqual({ surfaces, activeSurfaceId: "git", isOpen: true });
+  for (const { id, kind } of panel!.surfaces) {
+    const markup = renderToStaticMarkup(
+      createElement(RightPanelPage, {
+        kind,
+        mate: undefined,
+        children: createElement("output", null, id),
+      }),
+    );
+    expect(markup).toContain(`<output>${id}</output>`);
   }
 });

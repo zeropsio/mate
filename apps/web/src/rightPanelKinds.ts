@@ -1,5 +1,5 @@
 /**
- * Exhaustive right-panel availability, launcher copy, and migration policy.
+ * Exhaustive right-panel availability, launcher copy, and page headers.
  *
  * Availability controls whether a kind can be launched; it never reconciles
  * persisted surfaces. In particular, Code and Zerops tabs remain visible when
@@ -12,29 +12,7 @@ import type { CrewStatus } from "@t3tools/contracts";
 
 import type { RightPanelSurface } from "./rightPanelStore";
 
-/**
- * In the order a person reaches for them after a reply: where the app runs first, then the app
- * and what changed, before the developer's tools; the Mate's own setup, how it works and talks,
- * comes last. The launcher lists them so.
- */
-export const RIGHT_PANEL_KINDS = [
-  "overview",
-  "zerops",
-  "browser",
-  "mac",
-  "git",
-  "agents",
-  "crew",
-  "files",
-  "file",
-  "data",
-  "vault",
-  "terminal",
-  "mcp",
-  "persona",
-  "express",
-] as const;
-export type RightPanelKind = (typeof RIGHT_PANEL_KINDS)[number];
+export type RightPanelKind = RightPanelSurface["kind"];
 
 export type RightPanelAvailability = "available" | "unavailable" | "unknown" | "hidden";
 
@@ -94,6 +72,13 @@ interface RightPanelKindMeta {
 const projectAvailability = (input: RightPanelAvailabilityInput): RightPanelAvailability =>
   input.projectOpen ? "available" : "unavailable";
 
+const resourcePage = {
+  launcher: null,
+  page: null,
+  availability: () => "hidden",
+} as const satisfies RightPanelKindMeta;
+
+/** Launcher order, from where the app runs through to the Mate's own setup. */
 export const RIGHT_PANEL_KIND_META = {
   // The organization's cards, a Chief's alone: its header's Overview opens them too.
   overview: {
@@ -105,6 +90,16 @@ export const RIGHT_PANEL_KIND_META = {
     },
     page: null,
     availability: (input) => (input.chief === true ? "available" : "hidden"),
+  },
+  zerops: {
+    launcher: {
+      label: "Zerops",
+      description: "See the project's services.",
+      shortcut: "Z",
+      unavailableHint: "Available in a Zerops project.",
+    },
+    page: { title: "Zerops", line: () => "The project's services and what each one uses." },
+    availability: (input) => input.zeropsPanel,
   },
   browser: {
     launcher: {
@@ -129,15 +124,27 @@ export const RIGHT_PANEL_KIND_META = {
     page: { title: "Mac", line: (mate) => `The app ${mate} opened on your paired Mac.` },
     availability: (input) => input.zeropsPanel,
   },
-  zerops: {
+  // Where the Mate's work is and what changed: its project and changes, then the diff.
+  git: {
     launcher: {
-      label: "Zerops",
-      description: "See the project's services.",
-      shortcut: "Z",
-      unavailableHint: "Available in a Zerops project.",
+      label: "Code",
+      description: "See where the work is, and what changed.",
+      shortcut: "G",
+      alias: "D",
+      unavailableHint: "Available for Git repositories.",
     },
-    page: { title: "Zerops", line: () => "The project's services and what each one uses." },
-    availability: (input) => input.zeropsPanel,
+    page: {
+      title: "Code",
+      line: (mate) => `Where ${mate}'s work is, and what changed.`,
+    },
+    // The project's side needs a Zerops project; what changed needs only a repository: a Mate's
+    // workspace is no repository of its own, but the services' checkouts below it are.
+    availability: (input) =>
+      input.zeropsPanel === "available" || (input.serverThread && input.gitRepo === true)
+        ? "available"
+        : input.zeropsPanel === "unknown" || (input.serverThread && input.gitRepo === null)
+          ? "unknown"
+          : "unavailable",
   },
   agents: {
     launcher: {
@@ -180,30 +187,6 @@ export const RIGHT_PANEL_KIND_META = {
     launcher: null,
     page: null,
     availability: projectAvailability,
-  },
-  // Where the Mate's work is and what changed: its project and changes, then the diff. One page
-  // for both, so a change and its lines are never two tabs apart (the owner, 2026-11-09). The kind
-  // keeps its id `git` so a saved layout opens it.
-  git: {
-    launcher: {
-      label: "Code",
-      description: "See where the work is, and what changed.",
-      shortcut: "G",
-      alias: "D",
-      unavailableHint: "Available for Git repositories.",
-    },
-    page: {
-      title: "Code",
-      line: (mate) => `Where ${mate}'s work is, and what changed.`,
-    },
-    // The project's side needs a Zerops project; what changed needs only a repository: a Mate's
-    // workspace is no repository of its own, but the services' checkouts below it are.
-    availability: (input) =>
-      input.zeropsPanel === "available" || (input.serverThread && input.gitRepo === true)
-        ? "available"
-        : input.zeropsPanel === "unknown" || (input.serverThread && input.gitRepo === null)
-          ? "unknown"
-          : "unavailable",
   },
   data: {
     launcher: {
@@ -280,7 +263,12 @@ export const RIGHT_PANEL_KIND_META = {
     // A Labs preview: nothing of it shows until the person turns it on (`useExpressGate`).
     availability: (input) => (input.express === true ? "available" : "hidden"),
   },
+  change: resourcePage,
+  draft: resourcePage,
+  task: resourcePage,
 } satisfies Record<RightPanelKind, RightPanelKindMeta>;
+
+export const RIGHT_PANEL_KINDS = Object.keys(RIGHT_PANEL_KIND_META) as readonly RightPanelKind[];
 
 /** The head a side-panel page opens with; `mate` is the Mate's name while it is known. */
 export function rightPanelPageHead(
@@ -306,9 +294,7 @@ export function isRightPanelSite(
   return surface.kind === "browser" && "url" in surface;
 }
 
-export const DROPPED_RIGHT_PANEL_KINDS = ["plan", "pull-request", "preview"] as const;
-
-type RightPanelLauncherKind = {
+export type RightPanelLauncherKind = {
   [Kind in RightPanelKind]: (typeof RIGHT_PANEL_KIND_META)[Kind]["launcher"] extends null
     ? never
     : Kind;

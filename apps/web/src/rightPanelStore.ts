@@ -1,4 +1,3 @@
-import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
 /**
  * Thread-scoped right-panel surface state.
  *
@@ -9,141 +8,148 @@ import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
  * singleton surfaces.
  */
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts";
-import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
-
+import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
 import {
-  accountLocalStorage,
-  onAccountLifetimeOpen,
-  onAccountLifetimeClose,
-} from "./zerops/accountLifetime";
+  ForwardCompatibleArray,
+  ForwardCompatibleRecord,
+  NonNegativeInt,
+  PositiveInt,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
+import { create } from "zustand";
 
-let resettingAccount = false;
-const storage = {
-  ...accountLocalStorage,
-  setItem(key: string, value: string) {
-    if (!resettingAccount) accountLocalStorage.setItem(key, value);
-  },
-};
-import { DROPPED_RIGHT_PANEL_KINDS, type RightPanelKind } from "./rightPanelKinds";
 import { useClosedViewStore } from "./closedViewStore";
+import { storedStore } from "./lib/storedState";
 
-export type RightPanelSurface =
-  | {
-      id: `terminal:${string}`;
-      kind: "terminal";
-      resourceId: string;
-      terminalIds: string[];
-      activeTerminalId: string;
-      splitDirection?: "horizontal" | "vertical";
-    }
-  | { id: "files"; kind: "files" }
-  | {
-      id: `file:${string}`;
-      kind: "file";
-      relativePath: string;
-      revealLine: number | null;
-      revealRequestId: number;
-    }
-  | { id: "agents"; kind: "agents" }
-  | { id: "zerops"; kind: "zerops" }
-  | { id: "browser"; kind: "browser" }
-  | { id: `service:${string}`; kind: "browser"; service: string; url: string }
-  /** The app an agent opened on the paired Mac, live. */
-  | { id: "mac"; kind: "mac" }
-  | { id: "data"; kind: "data" }
-  /** Code: where the Mate's work is, and what changed (once two tabs, Git and Diff). */
-  | { id: "git"; kind: "git" }
-  /** The crew's one home: its setup, or its section above its board. */
-  | { id: "crew"; kind: "crew" }
-  | { id: "mcp"; kind: "mcp" }
-  /** How the Mate works and talks in every chat: its persona and the templates to start from. */
-  | { id: "persona"; kind: "persona" }
-  /** Adobe Express, whose saved pictures go into the message. */
-  | { id: "express"; kind: "express" }
-  /** The Zerops project's variables: Shared and each service's, who reads them, what is not live. */
-  | { id: "vault"; kind: "vault" }
-  /** The organization's project cards, in a Chief's conversation. */
-  | { id: "overview"; kind: "overview" }
-  /**
-   * One change, drawn where the reader already is.
-   *
-   * A Mate writes a pull request's address into its conversation, and the app
-   * draws that change in full. Following the link out to a forge the reader
-   * has to sign into is the long way round to a worse copy, and so is leaving
-   * the conversation for a page of our own (the owner, 2026-09-19: "it linking
-   * to a gitea, when we are supposed to already have a panel tab for pull
-   * requests").
-   */
-  | {
-      id: `change:${string}`;
-      kind: "change";
-      groupId: string;
-      repository: string;
-      number: number;
-    }
-  | { id: `draft:${string}`; kind: "draft"; groupId: string; repository: string; number: number }
-  /**
-   * One Board task, beside the conversation that names it: its card there opens it here, so the
-   * reader keeps the conversation and the task side by side (the owner, 2026-12-02).
-   */
-  | { id: `task:${string}`; kind: "task"; groupId: string; taskId: string }
-  | { id: `data:${string}`; kind: "data"; service: string };
+const singleton = <Kind extends string>(kind: Kind) =>
+  Schema.Struct({ id: Schema.Literal(kind), kind: Schema.Literal(kind) });
 
-const RIGHT_PANEL_STORAGE_KEY = "t3code:right-panel-state:v2";
-// v9 removed the "plan" surface kind (plans render inline in the transcript).
-// v10 keys pull-request surfaces by reference instead of a singleton tab.
-// v11 stops persisting the pull-request list's shared panel, so a restart opens the page fresh.
-// v12 removed pull-request surfaces with the embedded review workspace.
-// v13 remembers whether the thread-scoped Zerops default has been handled.
-// v14 removed the "preview" surface kind with the in-app browser.
-// v15 adds the "browser" surface kind (S8b — the container's own live browser view).
-// v16 adds the "data" surface kind (S-dataconsole — the project's managed data services).
-// v17 keys data surfaces by service (`data:<hostname>`), the singleton being the service picker.
-// v18 drops v13's Zerops default record: the panel opens only when the person opens it.
-// v19 adds the "crew" surface kind (the crew's board).
-// v20 adds the "mcp" surface kind (the Mate's MCP servers).
-// v21 drops the address tabs Browser opened by itself: a tab exists only for an address a person opened.
-// v22 folds the "diff" surface into Code (`git`): an open Diff tab opens Code.
-// v23 drops tabs saved with a draft id and a change kind.
-// 28: drop surfaces of kinds this build does not know (the Work-panel builds stored up to 27).
-const RIGHT_PANEL_STORAGE_VERSION = 28;
+const TerminalSurface = Schema.Struct({
+  id: Schema.TemplateLiteral(["terminal:", Schema.String]),
+  kind: Schema.Literal("terminal"),
+  resourceId: Schema.NonEmptyString,
+  terminalIds: Schema.mutable(Schema.UniqueArray(Schema.NonEmptyString)),
+  activeTerminalId: Schema.String,
+  splitDirection: Schema.optionalKey(Schema.Literals(["horizontal", "vertical"])),
+}).check(
+  Schema.makeFilter(
+    ({ id, resourceId, terminalIds, activeTerminalId }) =>
+      id === `terminal:${resourceId}` && terminalIds.includes(activeTerminalId),
+  ),
+);
 
-const KNOWN_SURFACE_KINDS: ReadonlySet<string> = new Set<RightPanelSurface["kind"]>([
-  "terminal",
-  "files",
-  "file",
-  "agents",
-  "browser",
-  "mac",
-  "data",
-  "git",
-  "crew",
-  "mcp",
-  "persona",
-  "express",
-  "overview",
-  "change",
-  "draft",
-  "task",
-  "vault",
-  "zerops",
+const FileSurface = Schema.Struct({
+  id: Schema.TemplateLiteral(["file:", Schema.String]),
+  kind: Schema.Literal("file"),
+  relativePath: Schema.NonEmptyString,
+  revealLine: Schema.NullOr(PositiveInt),
+  revealRequestId: NonNegativeInt,
+}).check(Schema.makeFilter(({ id, relativePath }) => id === `file:${relativePath}`));
+
+const SiteSurface = Schema.Struct({
+  id: Schema.TemplateLiteral(["service:", Schema.String]),
+  kind: Schema.Literal("browser"),
+  service: Schema.String,
+  url: Schema.String.check(Schema.makeFilter(isBrowsableUrl)),
+}).check(Schema.makeFilter(({ id, service }) => id === `service:${service}`));
+
+const DataSurface = Schema.Struct({
+  id: Schema.TemplateLiteral(["data:", Schema.String]),
+  kind: Schema.Literal("data"),
+  service: Schema.NonEmptyString,
+}).check(Schema.makeFilter(({ id, service }) => id === `data:${service}`));
+
+const changeSurfaceId = <Kind extends "change" | "draft">(
+  kind: Kind,
+  { groupId, repository, number }: { groupId: string; repository: string; number: number },
+) => `${kind}:${groupId}:${repository}:${number}` as const;
+
+const changeSurface = <Kind extends "change" | "draft">(kind: Kind) =>
+  Schema.Struct({
+    id: Schema.TemplateLiteral([`${kind}:`, Schema.String]),
+    kind: Schema.Literal(kind),
+    groupId: Schema.NonEmptyString,
+    repository: Schema.NonEmptyString,
+    number: PositiveInt,
+  }).check(Schema.makeFilter((surface) => surface.id === changeSurfaceId(kind, surface)));
+
+const TaskSurface = Schema.Struct({
+  id: Schema.TemplateLiteral(["task:", Schema.String]),
+  kind: Schema.Literal("task"),
+  groupId: Schema.NonEmptyString,
+  taskId: Schema.NonEmptyString,
+}).check(Schema.makeFilter(({ id, groupId, taskId }) => id === `task:${groupId}:${taskId}`));
+
+const SingletonSurface = Schema.Union([
+  singleton("files"),
+  singleton("agents"),
+  singleton("zerops"),
+  singleton("browser"),
+  singleton("mac"),
+  singleton("data"),
+  singleton("git"),
+  singleton("crew"),
+  singleton("mcp"),
+  singleton("persona"),
+  singleton("express"),
+  singleton("vault"),
+  singleton("overview"),
 ]);
-const FIRST_VERSION_OPENING_ADDRESSES_ONLY_BY_HAND = 21;
 
-/** Legacy shared review-workspace panel keys are discarded during migration. */
-const isPullRequestsPanelKey = (threadKey: string) => threadKey.endsWith(":pull-requests-panel");
+const Surface = Schema.Union([
+  ...SingletonSurface.members,
+  TerminalSurface,
+  FileSurface,
+  SiteSurface,
+  DataSurface,
+  changeSurface("change"),
+  changeSurface("draft"),
+  TaskSurface,
+]);
 
-export interface ThreadRightPanelState {
-  isOpen: boolean;
-  activeSurfaceId: string | null;
-  surfaces: RightPanelSurface[];
-}
+export type RightPanelSurface = typeof Surface.Type;
+type SingletonSurfaceKind = (typeof SingletonSurface.Type)["kind"];
+
+const ThreadPanelFields = Schema.Struct({
+  isOpen: Schema.Boolean,
+  activeSurfaceId: Schema.NullOr(Schema.String),
+  surfaces: ForwardCompatibleArray(Surface),
+});
+
+const ThreadPanel = ThreadPanelFields.pipe(
+  Schema.decodeTo(
+    Schema.toType(ThreadPanelFields),
+    SchemaTransformation.transform({
+      decode: (panel): typeof ThreadPanelFields.Type => {
+        const ids = new Set<string>();
+        const surfaces = panel.surfaces.filter(({ id }) => {
+          if (ids.has(id)) return false;
+          ids.add(id);
+          return true;
+        });
+        const isOpen = panel.isOpen && surfaces.length > 0;
+        const savedActiveId =
+          panel.activeSurfaceId !== null && ids.has(panel.activeSurfaceId)
+            ? panel.activeSurfaceId
+            : null;
+        const fallbackId = isOpen ? surfaces[0]?.id : undefined;
+        return { isOpen, activeSurfaceId: savedActiveId ?? fallbackId ?? null, surfaces };
+      },
+      encode: (panel) => panel,
+    }),
+  ),
+);
+
+export type ThreadRightPanelState = typeof ThreadPanel.Type;
+
+const ThreadPanels = ForwardCompatibleRecord(ThreadPanel);
+type ThreadPanels = typeof ThreadPanels.Type;
 
 interface RightPanelStoreState {
-  byThreadKey: Record<string, ThreadRightPanelState>;
-  open: (ref: ScopedThreadRef, kind: Exclude<RightPanelKind, "file" | "terminal">) => void;
+  byThreadKey: ThreadPanels;
+  open: (ref: ScopedThreadRef, kind: SingletonSurfaceKind) => void;
   openService: (ref: ScopedThreadRef, service: string, url: string) => void;
   /** One Data tab per service, opened from the service's card or the picker; the singleton `data` picker is replaced when it is the one open. */
   openData: (ref: ScopedThreadRef, service: string) => void;
@@ -183,7 +189,7 @@ interface RightPanelStoreState {
   show: (ref: ScopedThreadRef) => void;
   close: (ref: ScopedThreadRef) => void;
   toggleVisibility: (ref: ScopedThreadRef) => void;
-  toggle: (ref: ScopedThreadRef, kind: Exclude<RightPanelKind, "file" | "terminal">) => void;
+  toggle: (ref: ScopedThreadRef, kind: SingletonSurfaceKind) => void;
   removeThread: (ref: ScopedThreadRef) => void;
 }
 
@@ -193,9 +199,7 @@ const EMPTY_THREAD_STATE: ThreadRightPanelState = {
   surfaces: [],
 };
 
-const singletonSurface = (
-  kind: Exclude<RightPanelKind, "file" | "terminal">,
-): RightPanelSurface => {
+const singletonSurface = (kind: SingletonSurfaceKind): typeof SingletonSurface.Type => {
   switch (kind) {
     case "files":
       return { id: "files", kind };
@@ -259,10 +263,10 @@ const upsertSurface = (
 });
 
 const updateThread = (
-  byThreadKey: Record<string, ThreadRightPanelState>,
+  byThreadKey: ThreadPanels,
   threadKey: string,
   updater: (current: ThreadRightPanelState) => ThreadRightPanelState,
-): Record<string, ThreadRightPanelState> => {
+): ThreadPanels => {
   const current = byThreadKey[threadKey] ?? EMPTY_THREAD_STATE;
   const next = updater(current);
   if (!next.isOpen && next.activeSurfaceId === null && next.surfaces.length === 0) {
@@ -308,151 +312,12 @@ function normalizeRevealLine(line: number | undefined): number | null {
   return Math.max(1, Math.trunc(line));
 }
 
-export function migratePersistedRightPanelState(
-  persistedState: unknown,
-  /** The version the state was stored at; `undefined` reads it as the current one. */
-  version?: number,
-): {
-  byThreadKey: Record<string, ThreadRightPanelState>;
-} {
-  const dropsAddressTabs =
-    version !== undefined && version < FIRST_VERSION_OPENING_ADDRESSES_ONLY_BY_HAND;
-  if (!persistedState || typeof persistedState !== "object") {
-    return { byThreadKey: {} };
-  }
-  const byThreadKey =
-    "byThreadKey" in persistedState &&
-    persistedState.byThreadKey &&
-    typeof persistedState.byThreadKey === "object"
-      ? Object.fromEntries(
-          Object.entries(persistedState.byThreadKey as Record<string, ThreadRightPanelState>)
-            .filter(([threadKey]) => !isPullRequestsPanelKey(threadKey))
-            .map(([threadKey, threadState]) => {
-              const validThreadState =
-                threadState && typeof threadState === "object" ? threadState : null;
-              const migratedSurfaces = Array.isArray(validThreadState?.surfaces)
-                ? validThreadState.surfaces.flatMap<RightPanelSurface>((surface) => {
-                    const kind = (surface as { kind?: string }).kind;
-                    if (kind === "diff") return [{ id: "git", kind: "git" }];
-                    if (kind === undefined || !KNOWN_SURFACE_KINDS.has(kind)) return [];
-                    if (
-                      surface.kind === "change" &&
-                      typeof surface.id === "string" &&
-                      surface.id.startsWith("draft:")
-                    ) {
-                      return [];
-                    }
-                    if (
-                      kind !== undefined &&
-                      DROPPED_RIGHT_PANEL_KINDS.includes(
-                        kind as (typeof DROPPED_RIGHT_PANEL_KINDS)[number],
-                      )
-                    ) {
-                      return [];
-                    }
-                    if (surface.kind === "data" && surface.id !== "data") {
-                      if (
-                        !("service" in surface) ||
-                        typeof surface.service !== "string" ||
-                        surface.service === "" ||
-                        surface.id !== `data:${surface.service}`
-                      )
-                        return [];
-                    }
-                    if (surface.kind === "browser" && surface.id !== "browser") {
-                      if (
-                        dropsAddressTabs ||
-                        !("url" in surface) ||
-                        typeof surface.url !== "string" ||
-                        !isBrowsableUrl(surface.url) ||
-                        !("service" in surface) ||
-                        typeof surface.service !== "string" ||
-                        surface.id !== `service:${surface.service}`
-                      )
-                        return [];
-                    }
-                    if (surface.kind === "file") {
-                      const revealLine =
-                        typeof surface.revealLine === "number" &&
-                        Number.isFinite(surface.revealLine)
-                          ? Math.max(1, Math.trunc(surface.revealLine))
-                          : null;
-                      const revealRequestId =
-                        typeof surface.revealRequestId === "number" &&
-                        Number.isSafeInteger(surface.revealRequestId) &&
-                        surface.revealRequestId >= 0
-                          ? surface.revealRequestId
-                          : 0;
-                      return [{ ...surface, revealLine, revealRequestId }];
-                    }
-                    if (surface.kind !== "terminal") return [surface];
-                    if (
-                      !("resourceId" in surface) ||
-                      typeof surface.resourceId !== "string" ||
-                      surface.id !== `terminal:${surface.resourceId}`
-                    ) {
-                      return [];
-                    }
-                    const terminalIds =
-                      "terminalIds" in surface && Array.isArray(surface.terminalIds)
-                        ? [
-                            ...new Set(
-                              surface.terminalIds.filter(
-                                (terminalId): terminalId is string =>
-                                  typeof terminalId === "string",
-                              ),
-                            ),
-                          ]
-                        : [surface.resourceId];
-                    const activeTerminalId =
-                      "activeTerminalId" in surface &&
-                      typeof surface.activeTerminalId === "string" &&
-                      terminalIds.includes(surface.activeTerminalId)
-                        ? surface.activeTerminalId
-                        : (terminalIds[0] ?? surface.resourceId);
-                    return [
-                      {
-                        ...surface,
-                        terminalIds: terminalIds.length > 0 ? terminalIds : [surface.resourceId],
-                        activeTerminalId,
-                      },
-                    ];
-                  })
-                : [];
-              // Diff and Git both open fold into one Code tab.
-              const surfaces = migratedSurfaces.filter(
-                (surface, index) =>
-                  migratedSurfaces.findIndex((entry) => entry.id === surface.id) === index,
-              );
-              const storedActiveSurfaceId = validThreadState?.activeSurfaceId;
-              const rawActiveSurfaceId =
-                storedActiveSurfaceId === "diff" ? "git" : storedActiveSurfaceId;
-              const persistedActiveSurfaceId = surfaces.some(
-                (surface) => surface.id === rawActiveSurfaceId,
-              )
-                ? (rawActiveSurfaceId ?? null)
-                : null;
-              // A migration that dropped every surface (e.g. plan-only panels
-              // in v9) must not reopen an empty panel.
-              const isOpen =
-                surfaces.length > 0 &&
-                (typeof validThreadState?.isOpen === "boolean"
-                  ? validThreadState.isOpen
-                  : persistedActiveSurfaceId !== null);
-              // An open panel needs an active surface: if migration dropped
-              // the persisted one (e.g. plan was active), fall back to the
-              // first survivor instead of rendering an open empty panel.
-              const activeSurfaceId =
-                persistedActiveSurfaceId ?? (isOpen ? (surfaces[0]?.id ?? null) : null);
-              return [threadKey, { isOpen, surfaces, activeSurfaceId }];
-            }),
-        )
-      : {};
-  return { byThreadKey };
-}
-
 export const useRightPanelStore = create<RightPanelStoreState>()(
-  persist(
+  storedStore(
+    "t3code:right-panel-state:v3",
+    {
+      byThreadKey: ThreadPanels,
+    },
     (set, get) => ({
       byThreadKey: {},
       open: (ref, kind) =>
@@ -502,7 +367,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         set((state) => ({
           byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) =>
             upsertSurface(current, {
-              id: `draft:${change.groupId}:${change.repository}:${String(change.number)}`,
+              id: changeSurfaceId("draft", change),
               kind: "draft",
               groupId: change.groupId,
               repository: change.repository,
@@ -514,7 +379,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         set((state) => ({
           byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => {
             const surface: RightPanelSurface = {
-              id: `change:${change.groupId}:${change.repository}:${String(change.number)}`,
+              id: changeSurfaceId("change", change),
               kind: "change",
               groupId: change.groupId,
               repository: change.repository,
@@ -795,33 +660,13 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
           return { byThreadKey: rest };
         }),
     }),
-    {
-      name: RIGHT_PANEL_STORAGE_KEY,
-      version: RIGHT_PANEL_STORAGE_VERSION,
-      skipHydration: true,
-      storage: createJSONStorage(() => storage),
-      partialize: (state) => ({ byThreadKey: state.byThreadKey }),
-      migrate: migratePersistedRightPanelState,
-    },
   ),
 );
 
 export function selectThreadRightPanelState(
-  byThreadKey: Record<string, ThreadRightPanelState>,
+  byThreadKey: ThreadPanels,
   ref: ScopedThreadRef | null | undefined,
 ): ThreadRightPanelState {
   if (!ref) return EMPTY_THREAD_STATE;
   return byThreadKey[scopedThreadKey(ref)] ?? EMPTY_THREAD_STATE;
 }
-
-onAccountLifetimeOpen(() => {
-  void useRightPanelStore.persist.rehydrate();
-});
-onAccountLifetimeClose(() => {
-  resettingAccount = true;
-  try {
-    useRightPanelStore.setState(useRightPanelStore.getInitialState(), true);
-  } finally {
-    resettingAccount = false;
-  }
-});

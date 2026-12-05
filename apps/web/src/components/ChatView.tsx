@@ -189,7 +189,7 @@ import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "../rightPanelLayout";
 import {
   isRightPanelSite,
   resolveRightPanelAvailability,
-  type RightPanelKind,
+  type RightPanelLauncherKind,
 } from "../rightPanelKinds";
 import {
   selectThreadRightPanelState,
@@ -6708,7 +6708,7 @@ function ConversationView(props: ChatViewProps) {
           : attachmentEnvironmentConfig.environment.capabilities.matePersona === true,
       express: expressOn,
     });
-    const onAddRightPanelSurface = (kind: Exclude<RightPanelKind, "file" | "terminal">): void => {
+    const onAddRightPanelSurface = (kind: Exclude<RightPanelLauncherKind, "terminal">): void => {
       switch (kind) {
         case "files":
           addFilesSurface();

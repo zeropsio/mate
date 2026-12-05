@@ -133,7 +133,7 @@ export function ServiceBrowserPanels({
   read = "ready",
   viewGroupId,
 }: {
-  surfaces: RightPanelSurface[];
+  surfaces: readonly RightPanelSurface[];
   activeSurfaceId: string | null;
   addresses: ReadonlyArray<AppAddress>;
   crewCopies?: ReadonlyArray<AppAddress>;

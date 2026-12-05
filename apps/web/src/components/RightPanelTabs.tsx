@@ -44,6 +44,7 @@ import {
   launcherActions,
   type RightPanelAvailability,
   type RightPanelKind,
+  type RightPanelLauncherKind,
 } from "~/rightPanelKinds";
 import type { RightPanelSurface } from "~/rightPanelStore";
 import { cn } from "~/lib/utils";
@@ -95,9 +96,9 @@ interface RightPanelTabsProps {
   availability: Record<RightPanelKind, RightPanelAvailability>;
   /** Whether a person may add a page here: the "+", its shortcut and its cards. */
   launcher?: boolean | undefined;
-  onAdd: (kind: Exclude<RightPanelKind, "file" | "terminal">) => void;
+  onAdd: (kind: Exclude<RightPanelLauncherKind, "terminal">) => void;
   /** A launcher letter's alias, a page's second part (Code's D: what changed); else `onAdd`. */
-  onAddAt?: (kind: Exclude<RightPanelKind, "file" | "terminal">) => void;
+  onAddAt?: (kind: Exclude<RightPanelLauncherKind, "terminal">) => void;
   onAddTerminal: () => void;
   /** Running + waiting subagents; badges the Agents card in the empty state. */
   liveAgentCount: number;
@@ -123,7 +124,7 @@ const SURFACE_DISABLED_REASONS = {
   express: "Adobe Express isn't set up in this build",
   vault: "Opens from a Mate's chat",
   overview: "Opens from the Chief's chat",
-} as const satisfies Record<Exclude<RightPanelKind, "file">, string>;
+} as const satisfies Record<RightPanelLauncherKind, string>;
 
 /**
  * Overlays that must win over the launcher's letter shortcuts, while they are open: a popup kept
@@ -253,7 +254,7 @@ function ExpressLauncherMark({ className }: { readonly className?: string }) {
 /** A launcher card's mark: a lucide glyph, or a product's own mark (Adobe Express's). */
 type SurfaceLauncherIcon = ComponentType<{ readonly className?: string }>;
 
-function surfaceLauncherIcon(kind: Exclude<RightPanelKind, "file">): SurfaceLauncherIcon {
+function surfaceLauncherIcon(kind: RightPanelLauncherKind): SurfaceLauncherIcon {
   switch (kind) {
     case "terminal":
       return TerminalSquare;
@@ -289,8 +290,8 @@ function surfaceLauncherIcon(kind: Exclude<RightPanelKind, "file">): SurfaceLaun
 /** The launcher's cards for what a conversation can open, each with its mark and its presses. */
 export function surfaceActions(input: {
   readonly availability: Record<RightPanelKind, RightPanelAvailability>;
-  readonly onAdd: (kind: Exclude<RightPanelKind, "file" | "terminal">) => void;
-  readonly onAddAt?: ((kind: Exclude<RightPanelKind, "file" | "terminal">) => void) | undefined;
+  readonly onAdd: (kind: Exclude<RightPanelLauncherKind, "terminal">) => void;
+  readonly onAddAt?: ((kind: Exclude<RightPanelLauncherKind, "terminal">) => void) | undefined;
   readonly onAddTerminal: () => void;
   readonly liveAgentCount: number;
 }): SurfaceAction[] {
