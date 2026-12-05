@@ -113,7 +113,7 @@ function knownNarrowings(source: string): ReadonlySet<string> {
 }
 
 const READINESS_OWNERS =
-  /\b(?:function|const)\s+(mateComing|mateComingPage|arrivalHoldsThrough|arrivalAwaitsAnswer|arrivalLinkHolds|mateArrivalShown|firstBuildState|firstBuildTargets|firstBuildsOf|listingLacksCreation|recoveryNotice)\b/gu;
+  /\b(?:function|const)\s+(mateComing|mateComingPage|arrivalHoldsThrough|arrivalAwaitsAnswer|arrivalLinkHolds|mateArrivalShown|firstBuildState|firstBuildTargets|firstBuildsOf|recoveryNotice)\b/gu;
 const READINESS_IMPORTS =
   /import\s+[^;]*\b(?:mateComing|mateComingPage|arrivalHoldsThrough|arrivalAwaitsAnswer|arrivalLinkHolds|mateArrivalShown)\b[^;]*from/gu;
 const READINESS_IMPORT_NAMES =

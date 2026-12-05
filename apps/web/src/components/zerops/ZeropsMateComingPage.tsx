@@ -119,8 +119,6 @@ import {
 } from "~/state/entities";
 import { useConnectMate, useMateScreenLease } from "~/zerops/accountEnvironments";
 import {
-  LISTING_CATCH_UP_MS,
-  listingLacksCreation,
   mateConnectKey,
   mateConversationEnvironment,
   mateFeedReadsAtom,
@@ -482,7 +480,7 @@ function ExistingMateComingPage({
   const viewer = user?.id;
   // Which agent this project's other Mates use, read while it comes up: its sign-in is ready in it.
   useUsualAgent(projectId);
-  const { listing, wholeForPerson, refresh: rereadListing } = useZeropsDetailCandidates();
+  const { listing, wholeForPerson } = useZeropsDetailCandidates();
   const held = useMemo(() => heldCandidates(listing), [listing]);
   const candidate = held.rows.find((candidate) => candidate.project.id === projectId);
   const arrivalCandidates = useMemo(
@@ -517,32 +515,6 @@ function ExistingMateComingPage({
   const creation = candidate?.group === "connected" ? undefined : made;
   const { health } = useZeropsContainers();
   const containerHealth = candidate === undefined ? undefined : health.get(candidate.key);
-  // Made here and still not listed a minute on: its organization's projects are read once more —
-  // a deletion the socket pushed leaves the listing's time at its last full read.
-  const unlisted = creation !== undefined && candidate === undefined;
-  // From the press of Create or Add.
-  const madeAt = creation?.startedAt;
-  const reread = useRef(false);
-  useEffect(() => {
-    if (!unlisted || madeAt === undefined || reread.current) return;
-    const timer = setTimeout(
-      () => {
-        reread.current = true;
-        rereadListing();
-      },
-      Math.max(0, madeAt + LISTING_CATCH_UP_MS + 1_000 - Date.now()),
-    );
-    return () => clearTimeout(timer);
-  }, [madeAt, rereadListing, unlisted]);
-  // Made here, and gone before it ever connected: a whole listing read well after lacks it.
-  const listingLacksIt =
-    creation !== undefined &&
-    listingLacksCreation({
-      listed: candidate !== undefined,
-      complete: held.complete,
-      listedAtMs: listing.state === "known" ? listing.asOf.atMs : undefined,
-      madeAtMs: creation.startedAt,
-    });
   // What opens it is its machine (`mateLink`): found by its project while its row stands for the
   // project, and before the listing names it at all.
   const recovery = useMateRecovery(projectId, candidate?.service?.id);
@@ -579,7 +551,6 @@ function ExistingMateComingPage({
           made: {
             startedAt: creation.startedAt,
             setUpFailed: creation.failed?.uncertain === false ? creation.failed.reason : undefined,
-            listingLacksIt,
           },
         },
   );

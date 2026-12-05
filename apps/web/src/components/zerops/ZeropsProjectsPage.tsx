@@ -620,13 +620,9 @@ export function useZeropsProjectConnection(): {
   /**
    * Ends a birth or an opening on an admitted environment, from wherever it was admitted: this
    * hook's own `connectContainer`, or a late success this page only observed (another view's
-   * Connect reached the door first). The organization it was made in is read again, and the person lands
-   * in the conversation — exactly what a successful `connectContainer` always does.
+   * Connect reached the door first). The person lands in the conversation.
    */
-  readonly finishBirth: (
-    environmentId: EnvironmentId,
-    organizationId: string | null,
-  ) => Promise<void>;
+  readonly finishBirth: (environmentId: EnvironmentId) => Promise<void>;
 } {
   const { health } = useZeropsContainers();
   const { organization } = useAccountData();
@@ -647,23 +643,12 @@ export function useZeropsProjectConnection(): {
   const openedRef = useRef<OpeningTarget | null>(null);
 
   const finishBirth = useCallback(
-    async (environmentId: EnvironmentId, organizationId: string | null) => {
-      // The environment is real now. When the lists last read it — right
-      // after the creation writes — the project was still NEW with no
-      // container, which the left menu rightly leaves out; here it is ACTIVE
-      // with a zcp, so its organization's inventory is read again and the row
-      // appears.
-      if (organizationId !== null && organization !== null) {
-        invalidateZerops({
-          topic: "inventory",
-          organization: makeOrganizationRef(organization.account, organizationId),
-        });
-      }
+    async (environmentId: EnvironmentId) => {
       setOpening(null);
       setConnectError(null);
       await navigate({ to: "/", search: { environmentId: String(environmentId) } });
     },
-    [navigate, organization],
+    [navigate],
   );
 
   /** The organization the connected container's opening was in. */
@@ -705,12 +690,12 @@ export function useZeropsProjectConnection(): {
           setUpgradeOrigin(result.upgradeRequired ? containerOrigin : null);
           return;
         }
-        await finishBirth(result.environmentId, organizationOf(containerOrigin));
+        await finishBirth(result.environmentId);
       } finally {
         setConnectingOrigin(null);
       }
     },
-    [exchangeZeropsIdentity, finishBirth, organizationOf, targetOf],
+    [exchangeZeropsIdentity, finishBirth, targetOf],
   );
 
   // A Mate being opened connects the moment its container answers ready.
@@ -842,7 +827,7 @@ export function ZeropsProjectsContent({
     );
     if (admitted?.environmentId === undefined) return;
     finishedBirthProjectsRef.current.add(admitted.project.id);
-    void finishBirth(admitted.environmentId, admitted.project.clientId ?? null);
+    void finishBirth(admitted.environmentId);
   }, [candidates, connectingOrigin, finishBirth, opening]);
   // Every row's container as the container store holds it (DESIGN §4.5): the
   // platform's processes hold a boot's cap (H7/R9), and the Mate flag is read

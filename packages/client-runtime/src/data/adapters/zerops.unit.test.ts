@@ -14,8 +14,11 @@ import { projectsScope } from "../families/project.ts";
 import { ROUTE_SERVICE, servicesScope } from "../families/service.ts";
 import { activeScope } from "../families/version.ts";
 import { linkKeys } from "../model.ts";
+import { mateArrival } from "../projections/mateArrival.ts";
+import { mateRecovery } from "../projections/mateRecovery.ts";
 import { platformMembership } from "../projections/platformCapabilities.ts";
 import { platformInventory } from "../projections/platformInventory.ts";
+import { organizationProjects } from "../projections/projects.ts";
 import { accountReadsAtom } from "../reads.ts";
 import { factOf } from "../reducer.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
@@ -804,6 +807,122 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | Effect.andThen(rereadMembership(projects, true)), → Effect.andThen(rereadMembership(projects)),
+it.effect(
+  "AD128: An inventory reread refreshes projects and services once on their open receiver and keeps demanded details live",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const project = { id: "v2", clientId: ORG, name: "Shop", status: "ACTIVE", _version: 1 };
+      const service = { id: "v3", projectId: project.id, name: "mate", status: "ACTIVE" };
+      let projects = [project];
+      let services: ReadonlyArray<typeof service> = [];
+      const fixture = fixtureWire(
+        platform(
+          (path) => ({
+            items: path === PROJECT_SEARCH ? projects : path === SERVICE_SEARCH ? services : [],
+          }),
+          (path) => ({
+            status: 200,
+            body: path === `/project/${project.id}` ? project : { list: [] },
+          }),
+        ),
+      );
+      const { fiber, link } = yield* running(store, fixture);
+      const demands = [
+        { family: "project", listing: "project", ownerId: project.id },
+        { family: "process", listing: "history", ownerId: project.id },
+      ] as const;
+      for (const demand of demands) link.demandDetail(demand);
+      yield* settle;
+      const details = () =>
+        demands.map((demand) => store.state().streams.get(detailScopeOf(ORG, demand)));
+      const before = details();
+      expect(before).toMatchObject([{ phase: "live" }, { phase: "live" }]);
+
+      const sent = fixture.requests.length;
+      projects = [{ ...project, name: "Shop renamed", _version: 2 }];
+      services = [service];
+      link.reread();
+      yield* settle;
+
+      expect(
+        fixture.requests
+          .slice(sent)
+          .map(({ method, path, body }) => [method, path, body?.receiverId]),
+      ).toEqual([
+        ["POST", PROJECT_SEARCH, undefined],
+        ["POST", SERVICE_SEARCH, undefined],
+      ]);
+      expect(fixture.opens()).toBe(1);
+      expect(store.state().streams.get(linkKeys.zerops(ORG))?.phase).toBe("live");
+      expect(details()).toEqual(before);
+      const read = readsOfState(store.state());
+      expect(organizationProjects.derive(read, ORG).projects).toMatchObject([
+        { name: "Shop renamed" },
+      ]);
+      expect(read.members(servicesScope(ORG)).ids).toEqual([service.id]);
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | const { status, body } = yield* getMember(link.get, scope, id, path); → const { status, body } = yield* link.get(path);
+it.effect(
+  "AD129: A project's membership pushes list a birth and let its owner's deletion end an unopened arrival, even before its first row is read",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const project = { id: "v2", clientId: ORG, name: "Shop", status: "NEW", _version: 1 };
+      const unreadProjectId = "v3";
+      let projects: ReadonlyArray<typeof project> = [];
+      const fixture = fixtureWire(
+        platform(
+          (path) => ({ items: path === PROJECT_SEARCH ? projects : [] }),
+          () => ({ status: 404, body: null }),
+        ),
+      );
+      const { fiber } = yield* running(store, fixture);
+      const subscription = fixture.subscription(PROJECT_SEARCH, "listStream");
+      projects = [project];
+      yield* fixture.push(subscription, { add: [project.id] });
+      yield* settle;
+      const read = () => readsOfState(store.state());
+      expect(organizationProjects.derive(read(), ORG).projects.map(({ id }) => id)).toEqual([
+        project.id,
+      ]);
+
+      projects = [];
+      yield* fixture.push(subscription, { add: [unreadProjectId] });
+      yield* settle;
+      expect(read().fact("project", unreadProjectId).kind).toBe("unknown");
+      yield* fixture.push(subscription, { delete: [project.id, unreadProjectId] });
+      yield* settle;
+
+      expect(organizationProjects.derive(read(), ORG).projects).toEqual([]);
+      for (const projectId of [project.id, unreadProjectId]) {
+        const recovery = mateRecovery.derive(read(), {
+          orgId: ORG,
+          projectId,
+          serviceId: undefined,
+        });
+        expect(
+          mateArrival({
+            birth: { kind: "none" },
+            firstBuild: { kind: "unread" },
+            candidate: undefined,
+            tab: { made: { startedAt: 0 } },
+            nowMs: 0,
+            recovery,
+          }).page,
+        ).toEqual({
+          kind: "unreachable",
+          reachability: { kind: "gone", because: "direct-not-found" },
+        });
+      }
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
 // witness: packages/client-runtime/src/data/adapters/zeropsWire.ts | [/^\/process\/[^/?]+$/u, "processNotFound"], → [/^\/process\/[^/?]+$/u, "processGone"],
 it.effect(
   "AD86: A process Zerops answers processNotFound for is read once for as long as the page stands, through a retry, a re-read of the listing and a new hold; breaks: every retry asks Zerops again for a process that no longer exists",
@@ -832,6 +951,7 @@ it.effect(
       expect(asks()).toBe(1);
       link.reread();
       yield* settle;
+      expect(asks()).toBe(1);
       yield* reopened(store, fixture);
       expect(asks()).toBe(1);
       release();

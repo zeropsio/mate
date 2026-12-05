@@ -253,14 +253,14 @@ export function zeropsNavigationLink(options: {
   readonly retryDetail: (demand: DetailDemand) => void;
   /** Renew a held own row without reviving a refusal. */
   readonly renew: (demand: DetailDemand) => void;
-  /** The viewer's access may have changed: the attempt under way ends, and the next reads all. */
+  /** Refresh the project and service memberships on the open receiver. */
   readonly reread: () => void;
 } {
   const { orgId, store } = options;
   // Catalogue verification, route previews and detail holds all read the same member's fact.
   const getMember = (get: ZeropsLink["get"], scope: ScopeKey, id: string, path: string) =>
     Effect.gen(function* () {
-      const { spec, detail } = scopeListing(scope);
+      const { spec } = scopeListing(scope);
       const { family } = spec;
       if (isFinalDeletion(family, factOf(store.state(), family, id)))
         return { status: 404, body: null };
@@ -270,7 +270,7 @@ export function zeropsNavigationLink(options: {
           kind: "proven-deletion",
           family,
           id,
-          ...(detail !== null || spec.zerops?.goneForGood === true ? { scope } : {}),
+          scope,
           evidence: `GET ${path} answered 404`,
         });
       return answer;
@@ -380,8 +380,8 @@ export function zeropsNavigationLink(options: {
   const familyOf = (scope: ScopeKey) => scopeSpec(scope).family;
   /** Looks at the demanded details again in the attempt under way, if one is. */
   let wakeAttempt: (() => void) | null = null;
-  /** Ends the attempt under way, if one is, so the next registers every scope again. */
-  let endAttempt: (() => void) | null = null;
+  /** Refreshes inventory under the registrations of the open attempt, if one is. */
+  let rereadAttempt: (() => void) | null = null;
   /**
    * When each sampled detail was last read whole, across attempts: a new demand inside its
    * family's `freshMs` reads nothing. Our own write forgets it, and so does a push that says its
@@ -585,13 +585,6 @@ export function zeropsNavigationLink(options: {
       const navigationReady = new Map(scopes.map((scope) => [scope, Deferred.makeUnsafe<void>()]));
       /** What ends this attempt from its side work: the credential refused, or access changed. */
       const ended = yield* Deferred.make<never, StreamFault>();
-      const end = () => Deferred.doneUnsafe(ended, Effect.fail(ACCESS_CHANGED));
-      endAttempt = end;
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          if (endAttempt === end) endAttempt = null;
-        }),
-      );
       /**
        * A read beside the frames whose credential no longer passes ends the attempt: the session
        * and access are the link's. A read that fails transiently is tried again alone; one the
@@ -852,7 +845,7 @@ export function zeropsNavigationLink(options: {
       /** Concurrent requests share their read, with one further read if asked during it. */
       const rereading = new Map<
         ScopeKey,
-        { again: boolean; done: Deferred.Deferred<void, StreamFault> }
+        { again: boolean; refreshServices: boolean; done: Deferred.Deferred<void, StreamFault> }
       >();
       /**
        * Reads a navigation scope's membership again, its answer the scope's baseline under the
@@ -860,11 +853,15 @@ export function zeropsNavigationLink(options: {
        * asking again meanwhile reads once more after it. A read that cannot finish ends the
        * attempt, whose next one registers every scope again.
        */
-      const rereadMembership = (scope: ScopeKey): Effect.Effect<void, StreamFault> =>
+      const rereadMembership = (
+        scope: ScopeKey,
+        refreshServices = false,
+      ): Effect.Effect<void, StreamFault> =>
         Effect.suspend(() => {
           const current = rereading.get(scope);
           if (current !== undefined) {
             current.again = true;
+            current.refreshServices ||= refreshServices;
             return Deferred.await(current.done);
           }
           const registration = registrations.find(
@@ -872,12 +869,18 @@ export function zeropsNavigationLink(options: {
           );
           if (registration === undefined || streamOf(store.state(), scope).phase !== "live")
             return Effect.void;
-          const pending = { again: false, done: Deferred.makeUnsafe<void, StreamFault>() };
+          const pending = {
+            again: false,
+            refreshServices,
+            done: Deferred.makeUnsafe<void, StreamFault>(),
+          };
           rereading.set(scope, pending);
           const generation = generationOf(scope);
           const read = Effect.gen(function* () {
             do {
               pending.again = false;
+              const alsoRefreshServices = pending.refreshServices;
+              pending.refreshServices = false;
               const membersBefore = store.state().memberships.get(scope)?.members;
               store.dispatch({ kind: "baseline-begin", scope, generation });
               const answer = yield* readAgain(
@@ -891,13 +894,15 @@ export function zeropsNavigationLink(options: {
               if (list === undefined)
                 return yield* Effect.fail(corrupt("A baseline answer is malformed."));
               const rows = rowsOf(registration.family, list.items);
+              // An inventory request shares this service read with a newly listed project.
               if (
                 scope === projectsScope(orgId) &&
-                rows.some(
-                  (row) =>
-                    membersBefore?.get(row.id) !== "member" &&
-                    factOf(store.state(), "project", row.id)?.content.kind !== "purged",
-                )
+                (alsoRefreshServices ||
+                  rows.some(
+                    (row) =>
+                      membersBefore?.get(row.id) !== "member" &&
+                      factOf(store.state(), "project", row.id)?.content.kind !== "purged",
+                  ))
               ) {
                 if (!(yield* refreshProjectServices())) return yield* Effect.fail(ACCESS_CHANGED);
               }
@@ -1600,6 +1605,20 @@ export function zeropsNavigationLink(options: {
       );
       // Only details with a navigation scope wait for it; independent queries open at once.
       const details = yield* Effect.forkIn(observeForever, attemptScope);
+      const projects = projectsScope(orgId);
+      const refreshInventory = Deferred.await(navigationReady.get(projects)!).pipe(
+        Effect.andThen(rereadMembership(projects, true)),
+        Effect.ignore, // The membership read already reports its fault to the attempt.
+        Effect.forkIn(attemptScope),
+      );
+      const run = Effect.runForkWith(yield* Effect.context());
+      const reread = () => void run(refreshInventory);
+      rereadAttempt = reread;
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          if (rereadAttempt === reread) rereadAttempt = null;
+        }),
+      );
       yield* Effect.raceAllFirst([
         Effect.gen(function* () {
           yield* registerNavigation;
@@ -1643,6 +1662,6 @@ export function zeropsNavigationLink(options: {
       tellScope(scope, { kind: "manual-retry" });
     },
     renew: (demand) => demands.renew(detailScopeOf(orgId, demand)),
-    reread: () => endAttempt?.(),
+    reread: () => rereadAttempt?.(),
   };
 }

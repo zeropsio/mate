@@ -45,7 +45,7 @@ export const Invalidation = Schema.Union([
      */
     change: Schema.Literals(["granted", "lapsed", "renew-now", "grants-written"]),
   }),
-  /** The organization's Zerops listing is read again: every scope registered anew. */
+  /** Refresh the organization's project and service memberships. */
   Schema.Struct({ topic: Schema.Literal("inventory"), organization: OrganizationRef }),
   Schema.Struct({ topic: Schema.Literal("project"), project: ProjectRef }),
   Schema.Struct({

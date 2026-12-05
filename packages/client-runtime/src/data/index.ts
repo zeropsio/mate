@@ -522,8 +522,6 @@ export {
   mateComingInputOf,
   comingOfBirth,
   mateComingDeadlines,
-  listingLacksCreation,
-  LISTING_CATCH_UP_MS,
   arrivalHoldsThrough,
   arrivalAwaitsAnswer,
   mateArrivalShown,

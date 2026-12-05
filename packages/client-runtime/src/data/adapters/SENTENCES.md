@@ -1,5 +1,7 @@
-next: AD128
+next: AD130
 
+- AD128 — An inventory reread refreshes projects and services once on their open receiver and keeps demanded details live
+- AD129 — A project's membership pushes list a birth and let its owner's deletion end an unopened arrival, even before its first row is read
 - AD95 — The first REST project roster uses the account's verified sign-in membership before the membership detail can answer; breaks: Shop is missing while the receiver opens.
 - AD1 — Every record of HQ's first navigation delivery, as HQ sends it, is held when it arrives: the organization, HQ's status, each placed project, the update policy and the persona templates; none is dropped
 - AD2 — The organization's GitHub apps, as HQ sends them, are held whole when a screen asks for them: each app, each installation and each repository with what uses it; HQ's answer is never refused as unreadable

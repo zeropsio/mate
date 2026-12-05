@@ -104,6 +104,9 @@ a fresh token the same way, and no surface continues a birth otherwise.
 - The menu, Mate page and Projects page join the same arrival evidence through `mateComingInputOf`.
   HQ's complete navigation establishes whether it holds an open birth. For a Mate outside a birth,
   Zerops owns the first build. Its history must answer before an empty process list can support Remove.
+- Zerops pushes project membership changes on the open receiver. An inventory reload refreshes
+  project and service memberships on that receiver. During a birth, a project missing from the
+  roster remains unconfirmed until the birth or the project's own read supplies a verdict.
 - The descriptor's tooling read owns the version-floor answer. An older descriptor, a failed read
   or an unreadable update leaves Restart available to an operator.
   Older servers' reported update status still feeds update displays and operation settlement.

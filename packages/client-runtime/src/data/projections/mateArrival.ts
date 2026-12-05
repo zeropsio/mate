@@ -80,8 +80,6 @@ export interface MateComingTab {
     | {
         readonly startedAt?: number | undefined;
         readonly setUpFailed?: string | undefined;
-        /** A whole listing read well after this tab made it lacks it (`listingLacksCreation`). */
-        readonly listingLacksIt?: boolean | undefined;
       }
     | undefined;
 }
@@ -169,7 +167,7 @@ function youngAt(at: string | undefined, nowMs: number | undefined, graceMs: num
 
 /**
  * How long after this tab pressed a Mate its listing may still lack the container its press went
- * through with: the press's own half minute, then the listing's catch-up (`LISTING_CATCH_UP_MS`).
+ * through with.
  */
 const CONTAINER_CATCH_UP_MS = 3 * 60_000;
 
@@ -303,9 +301,7 @@ function comingWords(input: MateComingInput): MateComing | undefined {
   if (
     made !== undefined &&
     !answered &&
-    (candidate === undefined
-      ? made.listingLacksIt !== true
-      : candidate.group === "provisioning" || link !== undefined)
+    (candidate === undefined || candidate.group === "provisioning" || link !== undefined)
   ) {
     return { kind: "coming", line: COMING_UP_LINE };
   }
@@ -334,30 +330,6 @@ function comingWords(input: MateComingInput): MateComing | undefined {
     return { kind: "coming", line: COMING_UP_LINE };
   }
   return undefined;
-}
-
-/**
- * How long after this tab made a Mate its organization's listing may still lack the project: the
- * platform's push of a new project lands within seconds.
- */
-export const LISTING_CATCH_UP_MS = 60_000;
-
-/**
- * Whether a whole listing, read well after this tab made the Mate, lacks its project: it went
- * before it ever connected. A partial listing, one read before the platform's could hold it, or a
- * creation with no time says nothing.
- */
-export function listingLacksCreation(input: {
-  readonly listed: boolean;
-  readonly complete: boolean;
-  /** When the listing was read, wall ms. */
-  readonly listedAtMs: number | undefined;
-  /** When the platform took this tab's creation, wall ms. */
-  readonly madeAtMs: number | undefined;
-}): boolean {
-  if (input.listed || !input.complete) return false;
-  if (input.listedAtMs === undefined || input.madeAtMs === undefined) return false;
-  return input.listedAtMs - input.madeAtMs > LISTING_CATCH_UP_MS;
 }
 
 /** What a Mate's own view shows (`ZeropsMateComingPage`). */
@@ -684,7 +656,7 @@ export function mateArrival(
       unavailable ||
       ((input.listing?.complete === true || input.listing?.wholeForPerson === true) &&
         !bringing &&
-        (made === undefined || made.listingLacksIt === true)),
+        made === undefined),
     linked: !unavailable && !listedOnly && input.link?.environmentId !== undefined,
     reachability,
   });
