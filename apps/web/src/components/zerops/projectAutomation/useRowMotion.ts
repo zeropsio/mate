@@ -19,7 +19,7 @@ interface Stood {
 
 /**
  * The Board's rows move instead of jumping, while the person watches: after every paint each row
- * (`data-zerops-task`, its state in `data-state`) and each lane's heading (`data-zerops-lane`) is
+ * (`data-zerops-row`, the one key it alone has, its state in `data-state`) and each lane's heading (`data-zerops-lane`) is
  * measured in the list's box; one that stood elsewhere slides from there (transform only), a row
  * that arrives fades in rising 4 px, one that leaves fades where it stood, and a row whose state
  * changed is lit once. Nothing moves on the first paint of a read Board (`ready`), nor under
@@ -39,19 +39,21 @@ export function useRowMotion(list: RefObject<HTMLElement | null>, ready: boolean
     const box = host.getBoundingClientRect();
     const now = new Map<string, Stood>();
     for (const node of host.querySelectorAll<HTMLElement>(
-      "[data-zerops-task], [data-zerops-lane]",
+      "[data-zerops-row], [data-zerops-lane]",
     )) {
+      // A row by its own key, never by its task's: a task with two changes draws two rows, and a
+      // change no task carries has no task to be found by.
       const key =
-        node.dataset.zeropsTask === undefined
+        node.dataset.zeropsRow === undefined
           ? `lane:${node.dataset.zeropsLane ?? ""}`
-          : `task:${node.dataset.zeropsTask}`;
+          : `row:${node.dataset.zeropsRow}`;
       const rect = node.getBoundingClientRect();
       const here: Stood = {
         top: rect.top - box.top,
         left: rect.left - box.left,
         width: rect.width,
         columns:
-          node.dataset.zeropsTask === undefined ? "" : getComputedStyle(node).gridTemplateColumns,
+          node.dataset.zeropsRow === undefined ? "" : getComputedStyle(node).gridTemplateColumns,
         state: node.dataset.state ?? "",
         node,
       };
@@ -101,6 +103,7 @@ function flash(row: HTMLElement): void {
 function fadeWhereItStood(host: HTMLElement, before: Stood): void {
   const ghost = before.node.cloneNode(true);
   if (!(ghost instanceof HTMLElement)) return;
+  ghost.removeAttribute("data-zerops-row");
   ghost.removeAttribute("data-zerops-task");
   ghost.removeAttribute("data-zerops-lane");
   ghost.setAttribute("aria-hidden", "true");
