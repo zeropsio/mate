@@ -38,25 +38,18 @@ const plural = (count: number, atLeast: boolean, one: string, many: string) =>
   `${atLeast ? "At least " : ""}${String(count)} ${count === 1 && !atLeast ? one : many}`;
 
 /** "2 changes ready for production", "At least 3 changes ready for production". */
-export function nextReleaseTitle(
-  ready: Pick<CardReady, "count" | "atLeast" | "changeCount"> | undefined,
-): string {
-  if (ready === undefined) return "Changes ready for production";
-  const changes =
-    ready.changeCount === undefined
-      ? plural(ready.count, ready.atLeast, "change", "changes")
-      : plural(ready.changeCount, false, "change", "changes");
+export function nextReleaseTitle(count: number | undefined, atLeast = false): string {
+  if (count === undefined) return "Changes ready for production";
+  const changes = plural(count, atLeast, "change", "changes");
   return `${changes} ready for production`;
 }
 
 /** What stands muted after the title: its commits where they are counted apart, where it is now. */
 function readyFacts(ready: CardReady | undefined, onStage: boolean | undefined): string[] {
   if (ready === undefined) return [];
-  const facts: string[] = [];
-  if (ready.changeCount !== undefined)
-    facts.push(
-      `${String(ready.count)}${ready.atLeast ? "+" : ""} ${ready.count === 1 && !ready.atLeast ? "commit" : "commits"}`,
-    );
+  const facts = [
+    `${String(ready.count)}${ready.atLeast ? "+" : ""} ${ready.count === 1 && !ready.atLeast ? "commit" : "commits"}`,
+  ];
   if (ready.stage !== undefined && onStage !== undefined)
     facts.push(onStage ? `on ${ready.stage}` : `not on ${ready.stage} yet`);
   return facts;
@@ -96,6 +89,7 @@ export function nextReleaseView(input: {
     };
   }
   if (!release.offered) return { kind: "none" };
+  const title = nextReleaseTitle(ready?.changeCount);
   const standing = productionStanding(
     release.standing ?? (ready?.failed === true ? { outcome: { kind: "failed" } } : {}),
   );
@@ -103,13 +97,13 @@ export function nextReleaseView(input: {
     return {
       kind: "failed",
       pill: standing.text,
-      title: nextReleaseTitle(ready),
+      title,
       facts: ready?.from === undefined ? [] : [`${ready.from} still runs`],
       verb: "See why",
     };
   return {
     kind: "ready",
-    title: nextReleaseTitle(ready),
+    title,
     facts: readyFacts(ready, input.onStage),
     verb: REVIEW_RELEASE_LABEL,
   };
@@ -124,16 +118,15 @@ export function nextReleaseView(input: {
 export function readyOfFlow(flow: ZeropsProjectFlow): CardReady | undefined {
   const { summary, summaryRead } = flow.release;
   if (summary === undefined || summaryRead === "pending") return undefined;
-  if (summary.total === 0 && (summary.changeCount ?? 0) === 0) return undefined;
+  if (summary.total === 0 && summary.changeCount === 0) return undefined;
   return {
     count: summary.total,
-    ...(summary.changeCount === undefined ? {} : { changeCount: summary.changeCount }),
+    changeCount: summary.changeCount,
     atLeast: summary.atLeast,
     stage: flow.ladder.mainStages[0]?.name,
     from: flow.releases.find((release) => release.standing === "live")?.tag,
     failed: flow.releaseFailure !== undefined,
-    // HQ names a release's changes by their titles, or (an older answer) by their squash subjects,
-    // whose "(#n)" the title drops.
+    // Keep the Board's titles free of the change number HQ can append.
     ...(summary.subjects.length === 0
       ? {}
       : { names: { subjects: summary.subjects.map(changeTitle), more: summary.more } }),
@@ -167,10 +160,7 @@ export function boardReleaseRow(input: Parameters<typeof nextReleaseView>[0]): {
       };
     case "ready": {
       if (ready === undefined) return { title, line: [], verb: view.verb };
-      const changes =
-        ready.changeCount === undefined
-          ? plural(ready.count, ready.atLeast, "change", "changes")
-          : plural(ready.changeCount, false, "change", "changes");
+      const changes = plural(ready.changeCount, false, "change", "changes");
       const since = ready.from === undefined ? "" : ` since ${ready.from}`;
       // What it carries by name, where HQ read it: one change by its title, more by the first and a
       // count, so a release whose changes came by no task says where it came from.

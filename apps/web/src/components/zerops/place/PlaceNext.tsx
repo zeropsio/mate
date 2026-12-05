@@ -40,7 +40,7 @@ export function PlaceNextRelease({
       <PlaceNextCard
         facts={[...(release.reason === undefined ? [] : [release.reason]), from, creates]}
         state="waiting"
-        title={nextReleaseTitle(ready)}
+        title={nextReleaseTitle(ready?.changeCount)}
       >
         {children}
       </PlaceNextCard>

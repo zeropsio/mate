@@ -24,8 +24,10 @@ export const CHANGES_HELD = 40;
 
 /** Main's pending work before a project has a production place. */
 export function firstReleaseWaiting({ main, production }: Pick<GroupFlow, "main" | "production">) {
-  if (production.kind !== "absent" || (main.changeCount ?? main.notLive) === 0) return undefined;
-  return { count: main.notLive, atLeast: main.notLiveAtLeast, changeCount: main.changeCount };
+  const { releaseSummary } = main;
+  const count = releaseSummary === undefined ? main.notLive : releaseSummary.changeCount;
+  if (production.kind !== "absent" || count === 0) return undefined;
+  return { count, atLeast: releaseSummary === undefined && main.notLiveAtLeast };
 }
 
 /**

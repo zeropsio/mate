@@ -9,6 +9,20 @@ export const PROTOCOL_2_CORE = {
 const AT = "2026-11-28T10:00:00Z";
 const HEAD = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 export const CHANGE_LINK = { appId: "shop", repo: "web", number: 7 };
+
+/** Expected decoded Change fields from a capture that predates the removal of its null receipt. */
+export function expectedChangeRecord(value: unknown): unknown {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("receipt" in value) ||
+    value.receipt !== null
+  ) {
+    return value;
+  }
+  const { receipt: _receipt, ...change } = value;
+  return change;
+}
 export const DRAFT_PIN = { expectedHead: HEAD, expectedText: "text-3" };
 export const VERSION_PIN = { expectedVersion: 2 };
 export const MERGE_RECIPIENT = { ...VERSION_PIN, userId: "user-9" };

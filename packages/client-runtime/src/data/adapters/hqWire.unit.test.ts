@@ -1,4 +1,4 @@
-import { expect, it } from "@effect/vitest";
+import { assert, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -12,6 +12,7 @@ import {
   DRAFT_PIN,
   MERGE_RECIPIENT,
   VERSION_PIN,
+  expectedChangeRecord,
 } from "../__fixtures__/hqProtocol2.ts";
 import { recorded, recordedValue } from "../__fixtures__/recorded.ts";
 import { settle } from "../__fixtures__/zeropsWire.ts";
@@ -47,16 +48,24 @@ const changeAnswer =
     status: number,
     name: `change.${string}`,
     read: (api: ReturnType<typeof hqAnswering>) => Promise<unknown>,
+    expected: (answer: unknown) => unknown = (answer) => answer,
   ) =>
   async () => {
     const answer = recordedValue(`${route} ${status}`, `mate-hq/${name}`);
     const decoded = await read(hqAnswering(status, answer)).catch((error: unknown) => error);
-    expect(decoded, name).toStrictEqual(answer);
+    expect(decoded, name).toStrictEqual(expected(answer));
   };
 
 const changeMetadata = (name: `change.${string}`) =>
-  changeAnswer("GET /api/apps/:appId/changes/:repo/:n/metadata", 200, name, (api) =>
-    api.changeMetadata(CHANGE_LINK),
+  changeAnswer(
+    "GET /api/apps/:appId/changes/:repo/:n/metadata",
+    200,
+    name,
+    (api) => api.changeMetadata(CHANGE_LINK),
+    (answer) => {
+      assert(typeof answer === "object" && answer !== null && "change" in answer);
+      return { ...answer, change: expectedChangeRecord(answer.change) };
+    },
   );
 
 const acceptRoute = "POST /api/apps/:appId/changes/:repo/:n/accept";

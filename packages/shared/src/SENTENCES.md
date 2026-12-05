@@ -1,4 +1,4 @@
-next: SH43
+next: SH44
 
 - SH34 — HQ can name an accepted change's running Rebuild without clearing its offered Stop
 - SH36 — A mergeable standing keeps HQ's current notes and does not read the retired rule note as mergeable
@@ -41,3 +41,4 @@ next: SH43
 - SH40 — A failed probe ends its wait, a late answer replaces failure, and a failed refresh keeps a known answer; breaks: a Mate whose provider never answers waits for good
 - SH41 — A conversation's kind comes from the engine row, with its pause read as idle; breaks: two readers give the same row different kinds
 - SH42 — A V1 shell's work on helpers outlasts an ended error; breaks: a running Mate's row turns red after its turn ends
+- SH43 — An HQ release offer includes its change count even while the summary is pending

@@ -231,7 +231,7 @@ it("PJ51: An accepted release keeps production releasing until HQ publishes its 
             releaseOffer: {
               head: "a".repeat(40),
               suggestion: "v1.2.5",
-              summary: { subjects: [], total: 0, more: 0, atLeast: false },
+              summary: { subjects: [], total: 0, changeCount: 0, more: 0, atLeast: false },
               gate: ended ? { allow: true } : { allow: false, reason: "Releasing v1.2.4…" },
               inFlight: ended ? null : "v1.2.4",
             },

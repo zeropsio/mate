@@ -1901,7 +1901,7 @@ const HARNESS_HEADLINE = "Todo needs attention";
 /** Links' stage is ahead of its production: its release waits on the viewer. */
 const HARNESS_WAITS = harnessWaits({
   mates: [],
-  releases: [{ groupId: "links", name: "Links", ahead: 3 }],
+  releases: [{ groupId: "links", name: "Links", summary: { total: 3, changeCount: 3 } }],
 });
 
 /** The harness's waits, each Mate's as the one decision lists it, then the releases. */
@@ -2084,7 +2084,7 @@ const WAIT_ALL: ReadonlyArray<WaitingItem> | null =
             at: "2026-11-27T10:00:00Z",
           },
         ],
-        releases: [{ groupId: "tea", name: "Tea Shop", ahead: 3 }],
+        releases: [{ groupId: "tea", name: "Tea Shop", summary: { total: 3, changeCount: 3 } }],
       })
     : null;
 

@@ -46,6 +46,7 @@
  */
 
 import type { EnvironmentBirth } from "@t3tools/shared/hqDeploys";
+import type { HqNavigationReleaseOffer } from "@t3tools/shared/hqStream";
 import type { RoleProjectKind } from "@t3tools/shared/zeropsRoles";
 
 import {
@@ -156,7 +157,9 @@ export interface GroupFlowInput {
     readonly suggestion: string;
     /** How many changes are merged and not live (`releaseContentsSummary(...).total`). */
     readonly waiting: number;
-    readonly changeCount?: number | undefined;
+    readonly summary?:
+      | Pick<HqNavigationReleaseOffer["summary"], "total" | "atLeast" | "changeCount">
+      | undefined;
     /** Whether that is only how many at least (`releaseContentsSummary(...).atLeast`). */
     readonly waitingAtLeast: boolean;
     /** Production's services whose commit cannot be told (`releaseReads`' `untold`). */
@@ -190,7 +193,7 @@ export interface GroupFlowMain {
   readonly hasCode: boolean | undefined;
   /** Changes merged and not live. */
   readonly notLive: number;
-  readonly changeCount?: number | undefined;
+  readonly releaseSummary?: GroupFlowInput["release"]["summary"];
   /** Whether that is only how many at least: HQ stopped counting. */
   readonly notLiveAtLeast: boolean;
 }
@@ -573,7 +576,7 @@ function nextStepOf(
     failedStops: [...failedProduction, ...failedStages],
     pullRequests: input.pullRequests,
     notLive: input.release.waiting,
-    ...(input.release.changeCount === undefined ? {} : { changeCount: input.release.changeCount }),
+    changeCount: input.release.summary?.changeCount,
     notLiveAtLeast: input.release.waitingAtLeast,
     canRelease:
       production.kind !== "absent" &&
@@ -643,7 +646,7 @@ export function groupFlow(input: GroupFlowInput): GroupFlow {
     head: input.mainHead === undefined ? undefined : shortCommit(input.mainHead),
     hasCode: input.mainHasCode ?? (landedCode ? true : undefined),
     notLive: input.release.waiting,
-    ...(input.release.changeCount === undefined ? {} : { changeCount: input.release.changeCount }),
+    releaseSummary: input.release.summary,
     notLiveAtLeast: input.release.waitingAtLeast,
   };
   const stops = input.stops.map((stop) => withFirstDeploy(stopOf(stop), stop));

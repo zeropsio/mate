@@ -396,11 +396,7 @@ function Harness() {
           </Surface>
           <Surface label="block (place page) · NextBlock for Stage" width={720}>
             <SectionHeader size="panel" title="Next release" />
-            <NextRelease
-              density="block"
-              ready={{ ...READY, changeCount: undefined, count: 2 }}
-              release={offer({})}
-            >
+            <NextRelease density="block" ready={{ ...READY, count: 2 }} release={offer({})}>
               <ChangeList>
                 <ChangeRow
                   at={MERGED.mergedAt}

@@ -320,6 +320,8 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 - `boardWaits` provides the task question details used by Board answer controls.
   A failed release is an application ask, and its recovery action stays on the Production line.
 - The application Work answer owns the release offer independently of a Mate's visible rows.
+  Navigation carries the offer's change count. A Git comparison supplies only commit evidence
+  when the Navigation offer is absent.
 - The organization-wide Needs you projection indexes HQ's Work and Board asks, the Mate's
   conversation questions and crew needs, the viewer's sign-in standing, and the application
   Work release offer. An application Work ask supplies the entry when Work and the Board name

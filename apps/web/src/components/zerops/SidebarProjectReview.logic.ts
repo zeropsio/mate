@@ -39,7 +39,7 @@ import type { MateFlowChange } from "@t3tools/client-runtime/zerops/projectFlow"
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
-import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import type { HqNavigationChange, HqNavigationReleaseOffer } from "@t3tools/shared/hqStream";
 import {
   changeStandingLine,
   type FlowPullRequest,
@@ -322,8 +322,7 @@ export interface ReleaseWaiting {
   /** Commits on main production does not run. */
   readonly waiting: number;
   readonly atLeast: boolean;
-  /** The changes among those commits, when HQ counted them. */
-  readonly changeCount?: number | undefined;
+  readonly summary?: Pick<HqNavigationReleaseOffer["summary"], "changeCount"> | undefined;
   /**
    * The release is offered to the person but is not their move (`releaseWaitsOnViewer`): the
    * project is somebody else's. Its tag and mark stay a door, in the quiet ink, asking nothing.
@@ -339,10 +338,10 @@ export function releaseCount(release: ReleaseWaiting): {
   readonly count: number;
   readonly atLeast: boolean;
 } {
-  const { changeCount } = release;
-  return changeCount === undefined || changeCount <= 0
+  const { summary } = release;
+  return summary === undefined || summary.changeCount <= 0
     ? { count: release.waiting, atLeast: release.atLeast }
-    : { count: changeCount, atLeast: false };
+    : { count: summary.changeCount, atLeast: false };
 }
 
 /** The Release tag's tooltip: what waits for production. */

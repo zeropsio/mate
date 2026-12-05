@@ -835,7 +835,7 @@ function ProjectCard<T>({
     key: "release",
     face: <PackageIcon className="size-4" />,
     // The card is the project: its release says what it carries, not the project's name.
-    text: nextReleaseTitle(ready),
+    text: nextReleaseTitle(ready?.changeCount),
     verb: drawn(releaseDoor) ? releaseDoor : null,
   };
   const waits = [

@@ -805,6 +805,7 @@ const offer = (patch: Partial<ReleaseOffer>): ReleaseOffer => ({
 });
 const READY: CardReady = {
   count: 3,
+  changeCount: 3,
   atLeast: false,
   stage: "Stage",
   from: "v0.4.1",

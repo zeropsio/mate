@@ -292,7 +292,9 @@ export function ProjectPageBody<T>({
           // Its state where it is not calm; a live project's places say theirs.
           flow.production.kind === "absent" ? (
             <ProjectState>
-              {firstRelease === undefined ? "Not live yet" : nextReleaseTitle(firstRelease)}
+              {firstRelease === undefined
+                ? "Not live yet"
+                : nextReleaseTitle(firstRelease.count, firstRelease.atLeast)}
             </ProjectState>
           ) : flow.production.kind === "outside" ? (
             <ProjectState>{PRODUCTION_OUTSIDE_MATE}</ProjectState>

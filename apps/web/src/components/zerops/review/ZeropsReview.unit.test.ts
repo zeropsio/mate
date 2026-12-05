@@ -197,7 +197,6 @@ it("RV16: The sheet's body names who can merge a ready draft and whether the Mat
     mergeability: "clean",
     behind: false,
     comments: 0,
-    receipt: null,
   } as const;
   const failed = {
     ...base,
@@ -400,7 +399,6 @@ it("RV17: A change ready to merge says each note HQ gives it on its own line; br
     mergeability: "clean",
     behind: false,
     comments: 0,
-    receipt: null,
   } as const;
   const pullRequest = (checks: "pending" | "failing" | "passing") =>
     ({ number: 358, url: "https://github.com/acme/web/pull/358", state: "open", checks }) as const;
@@ -516,7 +514,6 @@ it("RV18: Wherever the sheet offers an Accept press on a Draft whose chat works 
     mergeability: "clean",
     behind: false,
     comments: 0,
-    receipt: null,
   } as const;
   const sentence =
     "Wren is still working in this draft's chat. Accept takes the version shown here; what it pushes later becomes the next version.";
@@ -583,7 +580,6 @@ const acceptingStageChange = (
     mergeability: "clean",
     behind: false,
     comments: 0,
-    receipt: null,
     ...standingLiterals.acceptingStage,
     previewBuild: {
       id: "build-stage",

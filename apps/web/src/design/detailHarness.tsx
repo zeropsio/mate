@@ -1391,7 +1391,7 @@ function StopState({ fixture }: { readonly fixture: StopFixture }) {
       })}
       view={view}
       untold={[]}
-      waiting={{ commits: waiting, total: waiting.length, atLeast: false }}
+      waitingCommits={production ? waiting : undefined}
       platformServices={fixture.platformServices}
       usageRead
       access={fixture.access}

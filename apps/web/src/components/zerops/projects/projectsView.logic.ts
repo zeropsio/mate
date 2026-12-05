@@ -539,13 +539,7 @@ export interface GroupFlowReads {
     readonly inFlight?: string | undefined;
     /** What it would put live, per comparison HQ answered (`Moved`). */
     readonly contents: ReadonlyArray<Moved>;
-    readonly summary?:
-      | {
-          readonly total: number;
-          readonly atLeast: boolean;
-          readonly changeCount?: number | undefined;
-        }
-      | undefined;
+    readonly summary?: GroupFlowInput["release"]["summary"];
     /** Production's services whose commit cannot be told. */
     readonly untold: ReadonlyArray<string>;
   };
@@ -597,9 +591,7 @@ function releaseInputOf(release: GroupFlowReads["release"]): GroupFlowInput["rel
     gate: release.gate,
     suggestion: release.suggestion,
     waiting: total,
-    ...(release.summary?.changeCount === undefined
-      ? {}
-      : { changeCount: release.summary.changeCount }),
+    summary: release.summary,
     waitingAtLeast: atLeast,
     untold: release.untold,
     inFlight: release.inFlight,

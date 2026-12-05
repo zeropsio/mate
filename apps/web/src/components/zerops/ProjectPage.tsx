@@ -364,12 +364,12 @@ function useProjectPageFacts(
               ? "unknown"
               : productionRunsOf(deployments.get(production.target.projectId)),
           waiting: (() => {
-            const waiting =
-              flow.release.summary ?? releaseContentsSummary(flow.release.contents, 20);
+            const { summary, contents } = flow.release;
+            const waiting = summary ?? releaseContentsSummary(contents, 20);
             return {
               count: waiting.total,
               atLeast: waiting.atLeast,
-              changeCount: waiting.changeCount,
+              changeCount: summary?.changeCount,
             };
           })(),
           // Entries are what `main` would put in a release: none says it holds no code, once the

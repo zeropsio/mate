@@ -767,20 +767,12 @@ function ZeropsProjectStopDetailPage({
         verdict={verdict}
         view={view}
         untold={production ? flow.release.untold : NO_UNTOLD}
-        waiting={
+        waitingCommits={
           production
-            ? {
-                commits:
-                  onItsWay !== undefined
-                    ? onItsWay.unlisted.map((subject) => ({ subject }))
-                    : flow.release.summary?.changeCount !== undefined
-                      ? flow.release.summary.subjects.map((subject) => ({ subject }))
-                      : [],
-                total: notLive.count,
-                changeCount: flow.release.summary?.changeCount,
-                atLeast: notLive.atLeast,
-              }
-            : NOTHING_WAITING
+            ? (onItsWay?.unlisted ?? flow.release.summary?.subjects)?.map((subject) => ({
+                subject,
+              }))
+            : undefined
         }
       />
     </>
@@ -791,17 +783,6 @@ function ZeropsProjectStopDetailPage({
 interface WaitingCommit {
   readonly sha?: string;
   readonly subject: string;
-}
-
-/**
- * What `main` has that a production does not: the commits HQ listed, and how many there are in
- * all — at least that many where HQ stopped counting.
- */
-interface StopWaiting {
-  readonly changeCount?: number | undefined;
-  readonly commits: ReadonlyArray<WaitingCommit>;
-  readonly total: number;
-  readonly atLeast: boolean;
 }
 
 /** *Run again* on the verdict: the failed deploy, asked again in HQ. */
@@ -1024,7 +1005,7 @@ export function ZeropsStopPane({
   untold,
   verdict,
   view,
-  waiting,
+  waitingCommits,
   vault,
   onManageAddresses,
   offerAddressSetup = false,
@@ -1147,8 +1128,8 @@ export function ZeropsStopPane({
   readonly stopsUnverified?: ReadonlyArray<HqProblem> | undefined;
   /** What HQ answered of the deploys the last verb pressed here asked for. */
   readonly deployAnswer?: HqDeployAnswer | undefined;
-  /** What `main` has that this production does not; nothing for a stage. */
-  readonly waiting: StopWaiting;
+  /** Commit subjects HQ lists for the release panel, when available. */
+  readonly waitingCommits?: ReadonlyArray<WaitingCommit> | undefined;
   /** A production's services whose commit cannot be told, said beside what waits. */
   readonly untold: ReadonlyArray<string>;
   /** Every public address of the stop, for its menu; each service row lists its own. */
@@ -1317,13 +1298,13 @@ export function ZeropsStopPane({
   });
   // Where HQ listed only the subjects (commits outside a Mate's change), they stand as rows.
   const subjectRows =
-    changeRows.length > 0
-      ? []
-      : waiting.commits.map((commit, index) => (
+    changeRows.length === 0
+      ? waitingCommits?.map((commit, index) => (
           <ChangeRow key={commit.sha ?? index} title={commit.subject} />
-        ));
+        ))
+      : undefined;
   const nextRows =
-    changeRows.length + subjectRows.length === 0 && untold.length === 0 ? undefined : (
+    changeRows.length === 0 && !subjectRows?.length && untold.length === 0 ? undefined : (
       <>
         <ChangeList label={production ? "Changes in the next release" : "Changes to approve"} page>
           {changeRows}
@@ -1857,6 +1838,5 @@ const NO_RELEASES: ReadonlyArray<FlowReleaseRow> = [];
 /** What a release carried while HQ is asked: nothing is known yet. */
 const CARRIED_READING: MovedCommits = { state: "reading" };
 const NO_ASKS: ReadonlyMap<string, ReadonlyArray<CompareRead>> = new Map();
-const NOTHING_WAITING: StopWaiting = { commits: [], total: 0, atLeast: false };
 /** A stage, whose verdict never speaks of what production runs. */
 const NO_UNTOLD: ReadonlyArray<string> = [];

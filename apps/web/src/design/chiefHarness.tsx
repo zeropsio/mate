@@ -83,7 +83,11 @@ const ITEMS: ReadonlyArray<WaitingItem> = [
       text: "Stripe or Adyen?",
     },
   },
-  { kind: "release", key: "r:tea", release: { groupId: "tea", name: "Tea Shop", ahead: 3 } },
+  {
+    kind: "release",
+    key: "r:tea",
+    release: { groupId: "tea", name: "Tea Shop", summary: { total: 3, changeCount: 3 } },
+  },
 ];
 
 const line = (words: ReactNode, ink: "muted" | "ink") => (

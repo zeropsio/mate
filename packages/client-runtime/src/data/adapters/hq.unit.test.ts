@@ -14,6 +14,7 @@ import {
   INCARNATION,
   LATER_DRAFT_CHANGE,
   NAVIGATION,
+  expectedChangeRecord,
   scopeReady,
 } from "../__fixtures__/hqProtocol2.ts";
 import { gitEnvironment, gitRemote, hqFixtureWire } from "../__fixtures__/hqWire.ts";
@@ -68,7 +69,15 @@ it("AD118: The recorded change stream frame decodes in full with its changes and
     const decoded = hqAppDetailFamily.hq?.decode(value, key);
     return { key: decoded?.kind, value: decoded?.value };
   });
-  expect({ ...frame, values }, name).toStrictEqual(answer);
+  assert(typeof answer === "object" && answer !== null && "values" in answer);
+  assert(Array.isArray(answer.values));
+  const expected = answer.values.map((entry: unknown) => {
+    assert(typeof entry === "object" && entry !== null && "key" in entry && "value" in entry);
+    return entry.key === "changes" && Array.isArray(entry.value)
+      ? { ...entry, value: entry.value.map(expectedChangeRecord) }
+      : entry;
+  });
+  expect({ ...frame, values }, name).toStrictEqual({ ...answer, values: expected });
 });
 
 // witness: packages/client-runtime/src/data/adapters/hq.ts | yield* Effect.logWarning("HQ sent an unreadable Mate entry", { projectId: id }); → return;

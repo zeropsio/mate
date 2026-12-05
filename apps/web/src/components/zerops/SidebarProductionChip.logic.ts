@@ -225,7 +225,7 @@ function chipOf(
       ? {}
       : { rollsBackTo: facts.rollsBackTo }),
     ...(facts.waiting === undefined ? {} : { waiting: facts.waiting }),
-    ...(facts.changeCount === undefined ? {} : { changeCount: facts.changeCount }),
+    changeCount: facts.changeCount,
     ...(facts.waiting !== undefined && facts.waitingAtLeast === true
       ? { waitingAtLeast: true as const }
       : {}),

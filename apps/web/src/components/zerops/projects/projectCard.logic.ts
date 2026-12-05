@@ -419,7 +419,7 @@ export function placeLabel(line: Pick<PlaceLine, "kind" | "name">): string {
 
 /** The release a card offers: how many changes, where they were tested, what production runs. */
 export interface CardReady {
-  readonly changeCount?: number | undefined;
+  readonly changeCount: number;
   readonly count: number;
   readonly atLeast: boolean;
   /** The stage they were tested on; `undefined` where the project has none. */
@@ -441,14 +441,15 @@ export interface CardReady {
  */
 export function cardReady(flow: Pick<GroupFlow, "production" | "mainStages" | "main">) {
   const { production } = flow;
+  const { releaseSummary } = flow.main;
   const offered =
     production.kind === "ready-to-release" ||
     (production.kind === "deploy-failed" && production.candidate !== undefined);
-  if (!offered || production.candidate === undefined) return undefined;
+  if (!offered || releaseSummary === undefined) return undefined;
   return {
-    count: production.candidate.waiting,
-    ...(flow.main.changeCount === undefined ? {} : { changeCount: flow.main.changeCount }),
-    atLeast: flow.main.notLiveAtLeast,
+    count: releaseSummary.total,
+    changeCount: releaseSummary.changeCount,
+    atLeast: releaseSummary.atLeast,
     stage: flow.mainStages?.[0]?.name,
     from: production.stop.version?.label,
     failed: production.kind === "deploy-failed",

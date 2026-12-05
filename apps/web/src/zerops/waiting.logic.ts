@@ -12,6 +12,7 @@ import type { BoardWait } from "@t3tools/client-runtime/data";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import type { HqNavigationReleaseOffer } from "@t3tools/shared/hqStream";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 
 export type WaitingKind = "plan" | "question" | "failed" | "change" | "sign-in";
@@ -67,12 +68,10 @@ export interface WaitingMate {
 
 /** A project whose next release is offered: what is on its stage, not yet in production. */
 export interface WaitingRelease {
-  readonly changeCount?: number | undefined;
   readonly groupId: string;
   readonly name: string;
   readonly action?: "release" | "put-live" | "failed";
-  /** How many changes the release would carry; unknown where HQ did not count. */
-  readonly ahead: number | undefined;
+  readonly summary: Pick<HqNavigationReleaseOffer["summary"], "total" | "changeCount"> | undefined;
 }
 
 /** Who on a Mate's crew needs the viewer, as its face shows it. */
@@ -392,9 +391,8 @@ export function waitingTitle(item: WaitingItem): string {
 
 export function releaseWaitingLine(release: WaitingRelease): string {
   if (release.action === "failed") return "The release did not reach production.";
-  const { ahead } = release;
-  if (ahead === undefined || ahead <= 0) return "What is on stage is not in production yet.";
-  if (release.changeCount !== undefined)
-    return `${changesCountWords(ahead, false, release.changeCount)} waiting for production.`;
-  return `${String(ahead)} change${ahead === 1 ? " is" : "s are"} on stage, not yet in production.`;
+  const { summary } = release;
+  if (summary === undefined || summary.total <= 0)
+    return "What is on stage is not in production yet.";
+  return `${changesCountWords(summary.total, false, summary.changeCount)} waiting for production.`;
 }

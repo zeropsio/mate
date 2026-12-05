@@ -214,7 +214,6 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
           };
         }
         if (item.kind === "release" || (item.kind === "board" && item.need === "release-failed")) {
-          const summary = app?.releaseOffer?.summary;
           return {
             key,
             kind: "release",
@@ -222,8 +221,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
               groupId: item.appId,
               name: appName,
               action: item.kind === "release" ? item.action : "failed",
-              ahead: summary?.total,
-              changeCount: summary?.changeCount,
+              summary: app?.releaseOffer?.summary,
             },
           };
         }

@@ -677,11 +677,9 @@ export function changeTitle(subject: string): string {
   return title.length === 0 ? subject : title;
 }
 
-/** What a release would carry, as much of it as a hover has room for. */
+/** The commits in a release comparison, with as many subjects as a hover has room for. */
 export interface ReleaseContentsSummary {
-  /** Present for DB-backed offers: subjects are change titles, total counts commits. */
-  readonly changeCount?: number;
-  /** The tasks, newest first, in the words the person asked for them in. */
+  /** The commit subjects, newest first. */
   readonly subjects: ReadonlyArray<string>;
   /** How many more there are than the summary lists. */
   readonly more: number;

@@ -286,7 +286,6 @@ const CHANGE: HqChange = {
   behind: false,
   comments: 0,
   branch: "status-page",
-  receipt: null,
   standing: { draft: null, change: null },
   may: [],
   asks: false,

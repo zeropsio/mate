@@ -655,8 +655,6 @@ const HqChangeRecord = Schema.Struct({
   checksGivenUp: Schema.optionalKey(
     Schema.NullOr(Schema.Struct({ reason: Schema.Literals(["tries", "no-agent", "usage-limit"]) })),
   ),
-  /** HQ still sends null until the retired receipt key is removed from the wire. */
-  receipt: Schema.optionalKey(Schema.Null),
 });
 export const HqChange = HqChangeRecord.pipe(
   Schema.decodeTo(

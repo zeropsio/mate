@@ -1,7 +1,23 @@
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 import { HqChangeStanding } from "./hqChanges.ts";
-import { HqNavigationChange } from "./hqStream.ts";
+import { HqNavigationChange, HqNavigationReleaseOffer } from "./hqStream.ts";
+
+// witness: packages/shared/src/hqStream.ts | changeCount: Schema.Int, → changeCount: Schema.optionalKey(Schema.Int),
+it("SH43: An HQ release offer includes its change count even while the summary is pending", () => {
+  const decode = Schema.decodeUnknownSync(HqNavigationReleaseOffer);
+  const summary = { subjects: [], total: 0, more: 0, atLeast: false };
+  const offer = {
+    head: null,
+    suggestion: "v0.1.0",
+    summary,
+    summaryRead: "pending",
+    gate: { allow: false, reason: "Reading what a release would carry…" },
+    inFlight: null,
+  };
+  expect(() => decode(offer)).toThrow(/changeCount/);
+  expect(decode({ ...offer, summary: { ...summary, changeCount: 0 } }).summary.changeCount).toBe(0);
+});
 
 // witness: packages/shared/src/hqChanges.ts | Schema.Struct({ kind: Schema.Literal("rebuilding") }), → Schema.Struct({ kind: Schema.Literal("rebuilding"), reason: Schema.String }),
 it("SH34: HQ can name an accepted change's running Rebuild without clearing its offered Stop", () => {

@@ -477,13 +477,7 @@ export interface SidebarProjectFlow {
    * What a release would carry, per production service: how many changes wait
    * for production, the count the production chip wears.
    */
-  readonly releaseSummary?:
-    | {
-        readonly total: number;
-        readonly atLeast: boolean;
-        readonly changeCount?: number | undefined;
-      }
-    | undefined;
+  readonly releaseSummary?: GroupFlowReads["release"]["summary"];
   readonly releaseContents?: ReadonlyArray<Moved> | undefined;
   /** The Mate tier as `main` holds it, which pairs each Mate's previews (`servicePairs`). */
   readonly mateTier?: string | undefined;
@@ -1539,7 +1533,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         productionStop === undefined ? undefined : buildingOf(stopDeployments(productionStop.id)),
       waiting: projectFlow.main.notLive,
       waitingAtLeast: projectFlow.main.notLiveAtLeast,
-      changeCount: projectFlow.main.changeCount,
+      changeCount: projectFlow.main.releaseSummary?.changeCount,
       untold: flow?.releaseUntold ?? NO_UNTOLD,
       serving: productionServing,
       stages,
@@ -1945,7 +1939,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                 ? {
                     waiting: projectFlow.main.notLive,
                     atLeast: projectFlow.main.notLiveAtLeast,
-                    changeCount: projectFlow.main.changeCount,
+                    summary: projectFlow.main.releaseSummary,
                     // Offered, and somebody else's to make: its mark asks the person nothing.
                     ...(appWaits.some(
                       (wait) =>

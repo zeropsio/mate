@@ -31,7 +31,6 @@ import {
   type MovedCommits,
   type ProductionRun,
   type ReleaseGate,
-  type ReleaseContentsSummary,
   type ReleaseComparison,
   type ReleaseEntry,
   type Moved,
@@ -43,6 +42,7 @@ import type { HqChange, RepoListEntry } from "@t3tools/shared/hqChanges";
 import type {
   HqNavigationApp,
   HqNavigationChange,
+  HqNavigationReleaseOffer,
   HqNavigationRollout,
 } from "@t3tools/shared/hqStream";
 import {
@@ -68,7 +68,7 @@ export interface ZeropsReleaseOffer {
   readonly comparisonFailure?:
     | { readonly reason: string; readonly again?: (() => void) | undefined }
     | undefined;
-  readonly summary?: ReleaseContentsSummary | undefined;
+  readonly summary?: HqNavigationReleaseOffer["summary"] | undefined;
   /** "pending" while HQ has not read what a release would carry: `summary` then counts nothing. */
   readonly summaryRead?: "pending" | undefined;
   readonly gate: ReleaseGate;

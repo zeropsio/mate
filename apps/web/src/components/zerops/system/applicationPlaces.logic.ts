@@ -113,7 +113,7 @@ export function applicationPlaceFacts<T extends PlaceItem>(input: {
       building: productionBuilding(production.kind, buildingOf(prodDeployment)),
       waiting: entry.flow.main.notLive,
       waitingAtLeast: entry.flow.main.notLiveAtLeast,
-      changeCount: entry.flow.main.changeCount,
+      changeCount: entry.flow.main.releaseSummary?.changeCount,
       untold: read?.release.untold ?? NO_UNTOLD,
       serving: prodServing,
       releases,
