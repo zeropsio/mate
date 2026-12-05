@@ -53,7 +53,7 @@ import { Failure } from "../../ui/failure";
 import { MateFace } from "../primitives";
 import { CrewHead, type CrewHeadMenuItem } from "./CrewHead";
 import {
-  crewModeLine,
+  crewHeadMode,
   crewModePressLock,
   crewWhereLine,
   type CrewModePressKind,
@@ -61,7 +61,10 @@ import {
 import { CrewInFensCode } from "./CrewInFensCode";
 import type { CrewmateMenuItemId } from "./CrewmateMenu.logic";
 import { CrewPress } from "./CrewParts";
-import { crewRunCount } from "../../ask/crewRunCard.logic";
+import {
+  crewRunClockStart,
+  crewRunStanding,
+} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { CrewRows } from "./CrewRows";
 import { CREW_ORIGIN } from "./CrewRows.logic";
 import type { CrewMeterRead } from "~/zerops/crew/useCrewMeter";
@@ -201,26 +204,27 @@ export function CrewSection(props: CrewSectionProps) {
   const run = snapshot.run;
   const { meter, plan } = props.cost;
   // The run's clock moves on the minute only while a crew turn runs.
-  const nowMs = useNowMs(run?.state === "running" && run.countingFrom != null);
-  const mode = crewModeLine({
+  const nowMs = useNowMs(crewRunClockStart(run) != null);
+  const changes = access.crew === null;
+  const standing = crewRunStanding(
+    {
+      snapshot,
+      working: new Set(
+        view.crewmates.filter((row) => row.working).map((row) => row.crewmate.handle),
+      ),
+      mateName: props.mateName,
+      nowMs,
+      plan,
+      meter,
+      acts: changes,
+      canFix: () => false,
+    },
     run,
-    workingCount: view.workingCount,
-    tasks: snapshot.board.tasks,
-    pieces: crewRunCount(snapshot.board.tasks, run),
-    mateName: props.mateName,
-    readying: snapshot.crewmates.some(
-      (mate) => mate.lane?.state === "creating" || mate.lane?.state === "setting-up",
-    ),
-    waitsOnYou: snapshot.attention.length > 0,
-    nowMs,
-    plan,
-    meter,
-  });
+  );
+  const mode = crewHeadMode(standing);
   const engineError =
     snapshot.lastError === null ? null : crewNamingTheMate(snapshot.lastError, props.mateName);
   const lead = view.lead;
-  // The goal, a crewmate added and a run's start each reach the whole crew.
-  const changes = access.crew === null;
   // The mode line's press by what it sends: Stop is every member's (D6), the rest the crew's.
   const press =
     mode.press !== null && crewModePressLock(mode.press.kind, run, access) === null
@@ -233,10 +237,10 @@ export function CrewSection(props: CrewSectionProps) {
         task={props.task}
         where={crewWhereLine(props.draft, props.task)}
         error={props.errorAt(CREW_ORIGIN.run) ?? engineError}
-        letItWork={run === null || run.state === "finished" || run.state === "stopped"}
+        letItWork={!standing.active}
         mode={{ ...mode, press }}
         // A crew the viewer may not run asks nothing of them: no amber dot.
-        waits={changes && snapshot.attention.length > 0}
+        waits={changes && standing.hasAttention}
         onGoal={changes ? () => props.onHeadMenu("goal") : null}
         onMenu={changes ? props.onHeadMenu : null}
         onModePress={props.onModePress}

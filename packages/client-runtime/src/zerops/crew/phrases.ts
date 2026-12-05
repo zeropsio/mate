@@ -1885,3 +1885,9 @@ export const crewInCodeWord = (inCode: number, total: number, mateName: string):
 
 /** Where every press on the crew stands: the Crew tab. */
 export const CREW_STRIP_OPEN_TAB = "Open the Crew tab";
+
+/** The title's lead when one was given, otherwise the whole title. */
+export function crewTaskName(title: string): string {
+  const colon = title.indexOf(":");
+  return (colon > 0 ? title.slice(0, colon).trim() : "") || title;
+}

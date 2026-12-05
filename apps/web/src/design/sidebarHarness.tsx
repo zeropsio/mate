@@ -145,7 +145,7 @@ import { resolveInitialThreadSidebarWidth } from "~/lib/threadSidebarWidth";
 import { spokenUpcomingTimestamp } from "~/timestampFormat";
 import { slashKeyOpensJumpBox } from "~/components/zerops/jumpSlash";
 import { useSidebarJump } from "~/components/zerops/sidebarJump";
-import type { ZeropsAgentActivity } from "~/zerops/agentActivity";
+import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import { PROJECT_ORDER_STORAGE_KEY, ProjectOrderSchema } from "~/zerops/projectOrderPreference";
 import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
 import { emptyInventoryRegistry } from "./harnessKit";

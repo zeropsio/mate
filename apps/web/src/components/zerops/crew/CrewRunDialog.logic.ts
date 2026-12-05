@@ -1,3 +1,7 @@
+import {
+  CREW_RUN_DEFAULT_LIMITS,
+  crewRunResumeLimit,
+} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 /**
  * The run dialog's choices (PRD §4.8, Δ16) — *Let the crew work on its own*:
  * how much it may spend and for how long (each an amount or *No limit*), the
@@ -45,18 +49,8 @@ export interface CrewRunDraft {
   readonly leadMayStart: boolean;
 }
 
-const DEFAULT_HOURS = 8;
-const DEFAULT_USAGE_PERCENT = 80;
-
-/**
- * The limits a crew's first run starts from, as the run dialog offers them: its hours and its plan's
- * stop; its spend is the person's to choose (`null`). The Crew tab's head says them at rest.
- */
-export const CREW_RUN_DEFAULT_LIMITS = {
-  budgetUsd: null,
-  timeLimitHours: DEFAULT_HOURS,
-  stopAtUsagePercent: DEFAULT_USAGE_PERCENT,
-} as const;
+const { timeLimitHours: DEFAULT_HOURS, stopAtUsagePercent: DEFAULT_USAGE_PERCENT } =
+  CREW_RUN_DEFAULT_LIMITS;
 
 /** Who may land in this crew: the lead only with a lead, the check only without one. */
 function crewLandingModes(hasLead: boolean): ReadonlyArray<CrewLandingMode> {
@@ -220,16 +214,6 @@ export const crewStartFromCard = <C extends Extract<CrewCommand, { readonly _tag
   ...(draft === undefined || (onMain && orMain !== undefined) ? {} : { draft }),
 });
 
-/** The limit that stopped a paused run, which *Keep going* asks more of; `null` for any other stop. */
-type CrewResumeLimit = "budget" | "time" | "usage";
-
-export function crewResumeLimit(run: CrewRun | null): CrewResumeLimit | null {
-  if (run?.state !== "paused") return null;
-  return run.reason === "budget" || run.reason === "time" || run.reason === "usage"
-    ? run.reason
-    : null;
-}
-
 export interface CrewResumeDraft {
   /** More money or more time: an amount, or *No limit*. */
   readonly more: CrewLimitKind;
@@ -246,7 +230,7 @@ export interface CrewResumeDraft {
 export function crewResumeDraft(run: CrewRun): CrewResumeDraft {
   const { budgetUsd, timeLimitHours, stopAtUsagePercent } = run.options;
   const again =
-    crewResumeLimit(run) === "time"
+    crewRunResumeLimit(run) === "time"
       ? timeLimitHours === "unlimited"
         ? DEFAULT_HOURS
         : timeLimitHours
@@ -280,7 +264,7 @@ export function crewResumeCommand(draft: CrewResumeDraft, run: CrewRun): CrewCom
     runId: run.id,
     ...(draft.landing === run.options.landing ? {} : { landing: draft.landing }),
   } as const;
-  const limit = crewResumeLimit(run);
+  const limit = crewRunResumeLimit(run);
   if (limit === null) return resume;
   if (limit === "usage") {
     if (!draft.usageStop) return { ...resume, stopAtUsagePercent: null };

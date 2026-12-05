@@ -65,17 +65,18 @@ import {
 } from "./crewAsk.logic";
 import {
   CREW_CARD_WORDS,
-  type CrewCardRow,
   crewCardDefaults,
   crewCardLine,
-  crewCardRow,
   crewCardStart,
   crewCardStarts,
   crewCardState,
   crewPressFailedWords,
 } from "./crewCard.logic";
 import { CrewRunCardView, useCrewRunCard } from "./CrewRunCard";
-import { crewStartRefused } from "./crewRunCard.logic";
+import {
+  crewSetupSeat,
+  crewStartRefused,
+} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 
 const NO_PROVIDERS: ReadonlyArray<ServerProvider> = [];
 
@@ -190,7 +191,7 @@ function CrewAskCard({
           rows: new Map(
             snapshot.crewmates.map((row) => [
               row.handle,
-              crewCardRow(row, {
+              crewSetupSeat(row, {
                 working: working.has(row.handle),
                 tasks: snapshot.board.tasks,
                 mateName,
@@ -265,7 +266,7 @@ function CrewAskCard({
 export interface CrewAskStarted {
   readonly crewmates: ReadonlyArray<Pick<Crewmate, "handle" | "displayName" | "tint" | "kind">>;
   /** Each crewmate's row, by handle (`crewCardRow`). */
-  readonly rows: ReadonlyMap<string, CrewCardRow>;
+  readonly rows: ReadonlyMap<string, ReturnType<typeof crewSetupSeat>>;
 }
 
 /**

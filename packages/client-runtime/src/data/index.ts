@@ -61,6 +61,7 @@ export {
 export {
   createMateActivityReaders,
   projectMateActivity,
+  seenResultsOf,
   underWay,
   type MateActivityInput,
   type MateActivityView,
@@ -69,6 +70,7 @@ export {
   activityMomentOf,
   activityOfNow,
   agentActivitySnippet,
+  answerAwaitedWords,
   listedMateFace,
   mateAwake,
   mateBirthFace,

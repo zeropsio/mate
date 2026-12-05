@@ -50,7 +50,7 @@ import { useComposerDraftStore } from "~/composerDraftStore";
 import { useClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import { formatShortTimestamp, formatUpcomingTimestamp } from "~/timestampFormat";
-import type { ZeropsAgentActivity } from "~/zerops/agentActivity";
+import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { mateFace } from "~/zerops/mateFace.logic";
 import { useOpenReview } from "~/zerops/review";

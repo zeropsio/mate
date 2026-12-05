@@ -1,6 +1,6 @@
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { Link } from "@tanstack/react-router";
-import type { ZeropsAgentActivity } from "~/zerops/agentActivity";
+import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import type { ArrivalOffer } from "~/zerops/mateArrival";
 import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
 import type { MatePageOpening } from "~/zerops/matePageOpening";

@@ -16,7 +16,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 
-import type { ZeropsAgentActivity } from "./agentActivity";
+import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import { mateActivityAtom } from "./mateActivityAtoms";
 import type { MateFaceFacts } from "./mateFace.logic";
 import { mateIdentityPose, type ZeropsMateIdentity } from "./mateIdentities";

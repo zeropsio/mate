@@ -7,7 +7,7 @@ import type { GroupFlowComing, GroupFlowMate } from "@t3tools/client-runtime/zer
 import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
-import { mateBirthFace } from "~/zerops/agentActivity";
+import { mateBirthFace } from "@t3tools/client-runtime/data";
 import { MateFace, type MateFaceSize } from "../primitives";
 import type { ProjectsFlowGroup } from "./ZeropsProjectsFlow";
 

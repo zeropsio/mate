@@ -44,7 +44,8 @@ import {
 } from "~/components/ask/AskCard";
 import { AskRevealed } from "~/components/ask/AskSecret";
 import { CrewAskCardView, type CrewAskStarted } from "~/components/ask/CrewAsk";
-import type { CrewCardRow } from "~/components/ask/crewCard.logic";
+import type { crewSetupSeat } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+type CrewCardRow = ReturnType<typeof crewSetupSeat>;
 import { crewRunCardLine } from "~/components/ask/CrewRunAsk";
 import { type CrewRunCardActions, CrewRunCardView } from "~/components/ask/CrewRunCard";
 import { type CrewRunCardInput, crewRunCard } from "~/components/ask/crewRunCard.logic";

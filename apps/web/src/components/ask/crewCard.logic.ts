@@ -10,11 +10,9 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import {
   CREW_COPIES_READYING,
-  CREW_COPY_READYING,
-  crewBrokenCopyWord,
   crewRefusalSentence,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type { CrewCommand, CrewTask, Crewmate } from "@t3tools/contracts";
+import type { CrewCommand } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import {
   type CrewDefinition,
@@ -128,59 +126,6 @@ export function crewCardDefaults(hasLead: boolean, meter: CrewMeter, plan: strin
     .filter((part) => part !== null)
     .join(" · ")
     .replace(/^./u, (first) => first.toUpperCase());
-}
-
-/** A crewmate's row once the crew stands: its copy coming, what it does, or what it asks. */
-export interface CrewCardRow {
-  readonly words: string;
-  readonly tone: "working" | "waiting" | "failed" | "quiet";
-  /** Its copy is being made or set up: the crew is still starting. */
-  readonly readying: boolean;
-  /** Its copy could not be made: *Try again* asks for it once more. */
-  readonly retry: boolean;
-}
-
-const AT_WORK: Readonly<Record<Crewmate["kind"], string>> = {
-  writer: "Building",
-  reader: "Reviewing",
-  lead: "Planning",
-};
-
-/**
- * A started crewmate's row: its copy first while it is being made or broke, then a question its
- * open task waits on — the person sees what a builder asked, whoever answers it — then the task
- * it works on, else its part.
- */
-export function crewCardRow(
-  crewmate: Pick<Crewmate, "kind" | "lane" | "openTaskId" | "jobFirstLine">,
-  input: {
-    readonly working: boolean;
-    readonly tasks: ReadonlyArray<Pick<CrewTask, "id" | "state" | "title" | "question">>;
-    readonly mateName: string;
-  },
-): CrewCardRow {
-  const lane = crewmate.lane;
-  const row = (words: string, tone: CrewCardRow["tone"]): CrewCardRow => ({
-    words,
-    tone,
-    readying: false,
-    retry: false,
-  });
-  if (lane?.state === "creating") return { ...row(CREW_COPY_READYING, "working"), readying: true };
-  if (lane?.state === "setting-up") {
-    return { ...row("Setting up its copy", "working"), readying: true };
-  }
-  const broken = lane === null ? null : crewBrokenCopyWord(lane, input.mateName);
-  if (broken !== null) return { ...row(broken, "failed"), retry: lane?.state === "failed" };
-  const task = input.tasks.find((candidate) => candidate.id === crewmate.openTaskId);
-  if (task?.state === "blocked" && task.question !== null && task.question.trim() !== "") {
-    return row(`Asks: ${task.question.trim()}`, "waiting");
-  }
-  if (input.working) {
-    const doing = AT_WORK[crewmate.kind];
-    return row(task === undefined ? doing : `${doing} “${task.title}”`, "working");
-  }
-  return row(crewmate.jobFirstLine, "quiet");
 }
 
 /**

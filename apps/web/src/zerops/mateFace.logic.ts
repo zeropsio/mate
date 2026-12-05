@@ -8,7 +8,7 @@
 import type { MatePoseFacts } from "@t3tools/client-runtime/zerops";
 import type { MateMarkState } from "@t3tools/shared/brand";
 
-import { mateFaceOf, type ZeropsAgentActivity } from "./agentActivity";
+import { mateFaceOf, type ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import { mateHeaderCues, mateRowCues, type MateFaceCue } from "./mateMoments.logic";
 
 /** What a face watched change while it was on screen (`useMateFaceWatch`). */

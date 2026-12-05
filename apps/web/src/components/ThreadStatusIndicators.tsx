@@ -19,7 +19,7 @@ import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { vcsEnvironment } from "../state/vcs";
 import { useUiStateStore } from "../uiStateStore";
 import { resolveChangeRequestPresentation } from "../sourceControlPresentation";
-import { threadStatusPill, type ThreadStatusPill } from "~/zerops/statusPill";
+import { threadStatusPill, type ThreadStatusPill } from "@t3tools/client-runtime/data";
 import { THREAD_STATUS_TONE_CLASSES } from "./Sidebar.logic";
 import type { SidebarThreadSummary } from "../types";
 import { formatWorktreePathForDisplay } from "../worktreeCleanup";

@@ -3,9 +3,9 @@ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 
-import type { ZeropsAgentActivity } from "./agentActivity";
+import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import { BETWEEN_STEPS, createLiveStepPacer, sameLiveStep, type ShownLiveSteps } from "./liveStep";
-import { underWay } from "./mateActivity";
+import { underWay } from "@t3tools/client-runtime/data";
 import {
   mateActivityAtom,
   matesActivityAtom,
@@ -21,7 +21,9 @@ export interface MatesActivity {
 
 /** Enumeration is composed from stable project readers; the menu asks only for order/count facts. */
 export function useMatesActivity(menu = false): MatesActivity {
-  const read = useAtomValue(menu ? matesMenuActivityAtom : matesActivityAtom);
+  const read = useAtomValue<ReadonlyMap<string, ZeropsAgentActivity>>(
+    menu ? matesMenuActivityAtom : matesActivityAtom,
+  );
   const activity = usePacedLiveSteps(read);
   return useMemo(
     () => ({

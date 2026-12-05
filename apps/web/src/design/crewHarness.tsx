@@ -93,7 +93,8 @@ import { CrewSetup } from "~/components/zerops/crew/CrewSetup";
 import { resolveRightPanelAvailability } from "~/rightPanelKinds";
 import type { CrewTabProposal } from "~/zerops/crew/crewTab";
 import { readCrewThread, type CrewRead } from "~/zerops/crew/useCrew";
-import { threadAgentActivity } from "~/zerops/agentActivity";
+import { threadAgentActivity } from "@t3tools/client-runtime/data";
+import { liveStepWords } from "~/zerops/liveStep";
 import { environmentActivitiesAtom } from "~/zerops/mateActivityAtoms";
 import { hqPlacementsAtom } from "~/state/zerops";
 import { zeropsMatesAtom } from "~/zerops/useZeropsMates";
@@ -1169,7 +1170,13 @@ function Tab() {
 
 /** Each crewmate's chat as its row reads it: at work on its step, or at rest. */
 const ACTIVITIES = new Map(
-  SHELLS.map((shell) => [shell.id, threadAgentActivity(shell, undefined)] as const),
+  SHELLS.map(
+    (shell) =>
+      [
+        shell.id,
+        threadAgentActivity(shell, undefined, { nowMs: Date.now(), liveStepWords }),
+      ] as const,
+  ),
 );
 
 /** The tab reads its crewmates' chats through the app's atoms: the harness answers them. */

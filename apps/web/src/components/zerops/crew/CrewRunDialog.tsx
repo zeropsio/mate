@@ -1,3 +1,7 @@
+import {
+  crewRunPhase,
+  crewRunResumeLimit,
+} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 /**
  * *Let the crew work on its own* (PRD §4.8): the limits a run works under —
  * how much it may spend and for how long, each an amount or *No limit*, and a
@@ -66,7 +70,6 @@ import {
   crewLandingOptions,
   crewResumeCommand,
   crewResumeDraft,
-  crewResumeLimit,
   crewDraftShown,
   crewRunDraft,
   crewSpendBlocker,
@@ -128,7 +131,8 @@ export function CrewRunDialog({
   );
   const { meter, plan } = useCrewMeter(environmentId, snapshot);
   const run = snapshot?.run ?? null;
-  const resuming = ask?.mode === "resume" && run?.state === "paused" ? run : null;
+  const phase = run === null ? null : crewRunPhase(run);
+  const resuming = ask?.mode === "resume" && (phase === "paused" || phase === "limit") ? run : null;
   // Why the last press did not take, kept until the next press: a refusal in the crew's words, or
   // a press the Mate never answered (it restarted, or the connection went) — never dropped silently.
   const [dropped, setDropped] = useState<string | null>(null);
@@ -564,7 +568,7 @@ export function CrewResumeBody(props: {
 }) {
   const { run } = props;
   const [draft, setDraft] = useState<CrewResumeDraft>(() => crewResumeDraft(run));
-  const limit = crewResumeLimit(run);
+  const limit = crewRunResumeLimit(run);
   const command = crewResumeCommand(draft, run);
   const { budgetUsd, timeLimitHours } = run.options;
   const line =

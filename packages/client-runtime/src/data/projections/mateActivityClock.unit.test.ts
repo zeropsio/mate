@@ -9,9 +9,8 @@ import {
 } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
 import { expect, it } from "vite-plus/test";
-import { matesActivityOf } from "../../zerops/mateActivity.ts";
+import { projectMateActivity, type MateActivityInput } from "./mateActivity.ts";
 
-const PROJECT = "p-mate";
 const ENVIRONMENT = EnvironmentId.make("env-mate");
 const THREAD = ThreadId.make("main");
 const OLD = "2026-11-21T15:24:00.000Z";
@@ -77,63 +76,56 @@ const main: NonNullable<MateLiveView["main"]> = {
 function report(
   working: number,
   overview: Pick<MateLiveView, "conversations" | "main">,
-  previous?: Parameters<typeof matesActivityOf>[1],
+  previous?: MateActivityInput["previous"],
   questions: MateAttention["questions"] = [],
 ) {
-  return matesActivityOf(
-    {
-      projectIds: [PROJECT],
+  return projectMateActivity({
+    attention: {
+      live: true,
+      unseen: 0,
       attention: {
-        [PROJECT]: {
-          live: true,
-          unseen: 0,
-          attention: {
-            source: { environmentId: ENVIRONMENT, epoch: 1, incarnation: "mate", revision: 1 },
-            mainThreadId: THREAD,
-            lastThreadId: THREAD,
-            working,
-            waiting: questions.length,
-            results: [],
-            questions,
-            truncated: false,
-          },
-        },
+        source: { environmentId: ENVIRONMENT, epoch: 1, incarnation: "mate", revision: 1 },
+        mainThreadId: THREAD,
+        lastThreadId: THREAD,
+        working,
+        waiting: questions.length,
+        results: [],
+        questions,
+        truncated: false,
       },
-      overviews: new Map([
-        [PROJECT, { presence: { online: true, since: START, overview: "live" }, ...overview }],
-      ]),
-      threads: [],
-      sockets: new Map(),
-      standing: new Set(),
-      lastVisitedAtById: {},
     },
+    overview: { presence: { online: true, since: START, overview: "live" }, ...overview },
+    shell: null,
+    followed: false,
+    visitedAt: undefined,
     previous,
-    NOW,
-  );
+    nowMs: NOW,
+    liveStepWords: (step) => ({ words: step.kind }),
+  });
 }
 
-// witness: apps/web/src/zerops/mateActivity.ts | if (runId == null) return {}; → if (runId == null) return { runSince: activity.at };
-it("MN219: Working attention with an old result or a queued run has no clock until the displayed conversation reports its run start", () => {
+// witness: packages/client-runtime/src/data/projections/mateActivity.ts | if (runId == null) return {}; → if (runId == null) return { runSince: activity.at };
+it("PJ+1: Working attention with an old result or a queued run has no clock until the displayed conversation reports its run start", () => {
   const previous = report(0, { conversations: [idleRow] });
-  expect(previous.get(PROJECT)).toMatchObject({ kind: "idle", at: OLD });
+  expect(previous).toMatchObject({ kind: "idle", at: OLD });
 
   const newWords = { ...idleRow, subject: SUBJECT, at: Date.parse(START) };
   const attentionFirst = report(1, { conversations: [newWords] }, previous);
-  expect(attentionFirst.get(PROJECT)).toMatchObject({ kind: "working", at: OLD, task: SUBJECT });
-  expect(attentionFirst.get(PROJECT)?.runSince).toBeUndefined();
-  expect(report(1, { main }).get(PROJECT)?.runSince).toBeUndefined();
+  expect(attentionFirst).toMatchObject({ kind: "working", at: OLD, task: SUBJECT });
+  expect(attentionFirst?.runSince).toBeUndefined();
+  expect(report(1, { main })?.runSince).toBeUndefined();
 
   const queued: ConversationRow = {
     ...workingRow,
     state: { kind: "queued", since: Date.parse(START) - 1_000 },
   };
   const inQueue = report(1, { conversations: [queued] }, attentionFirst);
-  expect(inQueue.get(PROJECT)?.runSince).toBeUndefined();
-  expect(report(1, { conversations: [workingRow] }, inQueue).get(PROJECT)?.runSince).toBe(START);
+  expect(inQueue?.runSince).toBeUndefined();
+  expect(report(1, { conversations: [workingRow] }, inQueue)?.runSince).toBe(START);
 });
 
-// witness: apps/web/src/zerops/mateActivity.ts | return { runSince: previous.runSince, clockRunId: runId }; → return { runSince: activity.at, clockRunId: runId };
-it("MN220: Later readings of the same run keep its first reported start and a different run uses its own start", () => {
+// witness: packages/client-runtime/src/data/projections/mateActivity.ts | return { runSince: previous.runSince, clockRunId: runId }; → return { runSince: activity.at, clockRunId: runId };
+it("PJ+2: Later readings of the same run keep its first reported start and a different run uses its own start", () => {
   const running = report(1, { conversations: [workingRow] });
   const newer = "2026-11-29T15:41:00.000Z";
   const revised: ConversationRow = {
@@ -141,7 +133,7 @@ it("MN220: Later readings of the same run keep its first reported start and a di
     state: { kind: "working", since: Date.parse(newer), waitsOnHelpers: false },
   };
   const continuing = report(1, { conversations: [revised] }, running);
-  expect(continuing.get(PROJECT)?.runSince).toBe(START);
+  expect(continuing?.runSince).toBe(START);
 
   const waiting: ConversationRow = {
     ...revised,
@@ -151,7 +143,7 @@ it("MN220: Later readings of the same run keep its first reported start and a di
     { threadId: THREAD, turnId: TurnId.make(RUN), kind: "approval" },
   ]);
   const next = report(1, { conversations: [revised] }, awaitingApproval);
-  expect(next.get(PROJECT)?.runSince).toBe(START);
+  expect(next?.runSince).toBe(START);
 
   const newRun = RunId.make("run-next");
   const replacement: ConversationRow = {
@@ -159,9 +151,9 @@ it("MN220: Later readings of the same run keep its first reported start and a di
     activeRunId: newRun,
     latestRun: { id: newRun, end: null, endedAt: null },
   };
-  expect(report(1, { conversations: [replacement] }, next).get(PROJECT)?.runSince).toBe(newer);
+  expect(report(1, { conversations: [replacement] }, next)?.runSince).toBe(newer);
 
   const mainTurn = { ...main, latestTurn: { ...turn, startedAt: newer } };
-  expect(report(1, { main: mainTurn }, continuing).get(PROJECT)?.runSince).toBe(START);
-  expect(report(1, { main: mainTurn }).get(PROJECT)?.runSince).toBe(newer);
+  expect(report(1, { main: mainTurn }, continuing)?.runSince).toBe(START);
+  expect(report(1, { main: mainTurn })?.runSince).toBe(newer);
 });

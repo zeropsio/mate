@@ -204,7 +204,7 @@ it("PJ206: Needs you lists each keyed conversation question even when Mate repor
   expect(byMate[projectId]).toEqual({ items, count });
 });
 
-// witness: packages/client-runtime/src/data/projections/needsYou.ts | if (row.kind === "ready-to-land") return []; → if (row.kind === "ready") return [];
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | .filter((row) => row.kind !== "ready-to-land") → .filter((row) => row.kind !== "review-wait")
 it("PJ207: Needs you shows the crew question and the ready task once each", () => {
   const { store, read } = account();
   const mate: MateLiveView = {

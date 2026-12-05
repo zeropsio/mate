@@ -10,10 +10,13 @@ import { expect, it } from "vite-plus/test";
 
 import { readCrewThread } from "~/zerops/crew/useCrew";
 
-import { type CrewRunViewer, crewRunCount, crewRunNow } from "../ask/crewRunCard.logic";
+import { type CrewRunViewer, crewRunNow } from "../ask/crewRunCard.logic";
 import { crewStripModels, crewStripPress } from "./crew/CrewStrip.logic";
-import { crewModeLine } from "./crew/CrewHead.logic";
-import { CREW_RUN_DEFAULT_LIMITS } from "./crew/CrewRunDialog.logic";
+import { crewHeadMode } from "./crew/CrewHead.logic";
+import {
+  CREW_RUN_DEFAULT_LIMITS,
+  crewRunStanding,
+} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { CREW_ROW_NO_THREAD, crewPrimaryNeed, type CrewRowAction } from "./crew/CrewRows.logic";
 
 const NOW = Date.parse("2026-09-27T10:00:00.000Z");
@@ -61,7 +64,24 @@ const runNow = (snapshot: CrewSnapshot, viewer: CrewRunViewer = { kind: "runs" }
     opensChanges: true,
   });
 
-// witness: apps/web/src/components/zerops/crew/CrewRows.logic.ts | return { face, mark: broken ? "failed" : needsYou ? "attention" : null, needsYou }; → return { face, mark: needsYou ? "attention" : broken ? "failed" : null, needsYou };
+const modeOf = (snapshot: CrewSnapshot) =>
+  crewHeadMode(
+    crewRunStanding(
+      {
+        snapshot,
+        working: new Set(["backend"]),
+        mateName: "Fen",
+        nowMs: NOW,
+        meter: "plan",
+        plan: "your Claude plan",
+        acts: true,
+        canFix: () => true,
+      },
+      snapshot.run,
+    ),
+  );
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | broken || needs.some((need) => crewNeedBroken(need.kind)) → false
 it("MN345: A crewmate on the conversation's line wears its Crew tab row's face, marked amber while it needs the viewer and red while something of it is broken, red outranking amber; breaks: the line shows a crewmate idle while it asks the viewer, or amber while its checks fail", () => {
   const models = modelsOf(
     crewSnapshotFixture({
@@ -85,21 +105,10 @@ it("MN345: A crewmate on the conversation's line wears its Crew tab row's face, 
   ]);
 });
 
-// witness: apps/web/src/components/zerops/crew/CrewHead.logic.ts | crewRunLimitsWords(run, elapsedMs, input.meter, input.plan), → crewRunLimitsWords(run, run.elapsedMs, input.meter, input.plan),
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | crewRunLimitParts(ownRun, elapsedMs, meter, plan) → crewRunLimitParts(ownRun, ownRun.elapsedMs, meter, plan)
 it("MN350: The Crew tab's head says where a run working on its own stands against its limits, its clock running on while a crewmate works, and at rest the limits the next run keeps; breaks: the head's clock stands still while the crew works, or the head loses its limits at rest and the rows jump when a run starts", () => {
   const run = { ...crewSnapshotFixture().run!, countingFrom: "2026-09-27T09:50:00.000Z" };
-  const head = (snapshot: CrewSnapshot) =>
-    crewModeLine({
-      run: snapshot.run,
-      workingCount: 1,
-      tasks: snapshot.board.tasks,
-      pieces: null,
-      mateName: "Fen",
-      waitsOnYou: false,
-      nowMs: NOW,
-      meter: "plan",
-      plan: "your Claude plan",
-    }).limits;
+  const head = (snapshot: CrewSnapshot) => modeOf(snapshot).limits;
   expect([head(crewSnapshotFixture({ run })), head(crewSnapshotFixture({ run: null }))]).toEqual([
     // Ten minutes on the clock since it last counted, a crewmate at work all of them.
     crewRunLimitsWords(run, run.elapsedMs + 10 * 60_000, "plan", "your Claude plan"),
@@ -138,7 +147,7 @@ it("MN351: The Crew tab fills one press only: the lead's plan's Start while a pl
   ]).toEqual(["question", "plan", null]);
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts |   const ours = run !== null && (key === null || run.ask === key) ? run : null; →   const ours = run !== null && run.ask === key ? run : null;
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return run !== null && (ask === null || run.ask === ask) ? run : null; → return run !== null && run.ask === ask ? run : null;
 it("MN368: The crew's press on the conversation's line counts the crew's current run as the run's card does, whichever card started it — its pieces in the Mate's code against all its pieces — and never a piece an earlier run added; breaks: the header says 2 of 7 while the run's card says 1 of 7, or shows nothing for a run started from the Crew tab", () => {
   // The run started at 08:00 from the Crew tab: Camera shake went in at 07:55, before it.
   const fixture = crewSnapshotFixture();
@@ -221,7 +230,7 @@ it("MN369: The crew's press on the conversation's line turns amber exactly while
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts |   const counted = (run === null ? tasks : crewRunTasks(tasks, run)) →   const counted = tasks
+// witness: apps/web/src/components/zerops/crew/CrewHead.logic.ts | progress: standing.progress?.words ?? null, → progress: null,
 it("MN370: The Crew tab's head counts the crew's current run as the run's card and the line's press do — its pieces in the Mate's code of its pieces — and never a piece an earlier run added; breaks: the Crew tab says 2 of 8 while the card and the header say 1 of 7", () => {
   // The run started at 08:00: Camera shake went in at 07:55, before it.
   const fixture = crewSnapshotFixture();
@@ -239,17 +248,7 @@ it("MN370: The Crew tab's head counts the crew's current run as the run's card a
     watching: true,
     acts: true,
   });
-  const head = crewModeLine({
-    run: snapshot.run,
-    workingCount: 1,
-    tasks: snapshot.board.tasks,
-    pieces: crewRunCount(snapshot.board.tasks, snapshot.run),
-    mateName: "Fen",
-    waitsOnYou: false,
-    nowMs: NOW,
-    meter: "plan",
-    plan: "your Claude plan",
-  });
+  const head = modeOf(snapshot);
   expect({
     head: head.progress,
     header: header?.look === "quiet" ? header.meter : header,

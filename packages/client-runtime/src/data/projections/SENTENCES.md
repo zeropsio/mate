@@ -187,3 +187,5 @@ next: PJ214
 - PJ211 — Work links directly to the conversation only when HQ names one holder conversation
 - PJ212 — The live login reports progress once the Mate's overview says it needs sign-in
 - PJ213 — A Mate with no HQ owner waits on nobody even when its maker can sign in
+- PJ+1 — Working attention with an old result or a queued run has no clock until the displayed conversation reports its run start
+- PJ+2 — Later readings of the same run keep its first reported start and a different run uses its own start

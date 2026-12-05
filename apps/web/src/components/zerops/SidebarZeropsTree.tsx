@@ -182,7 +182,7 @@ import {
   mateAwake,
   mateBirthFace,
   type ZeropsAgentActivity,
-} from "~/zerops/agentActivity";
+} from "@t3tools/client-runtime/data";
 import { useBuildsUnderWay } from "~/zerops/ZeropsAccountData";
 import { type HqOutage } from "~/zerops/hqNavigation";
 import type { MateComing, MenuTree } from "@t3tools/client-runtime/data";

@@ -1,3 +1,4 @@
+import { crewRunPhase } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 /**
  * The lead's plan (PRD §4.6, §5.4) — one block, in the lead's row in the
  * Crew tab and above the composer in the lead's chat: the lead's words (in
@@ -78,7 +79,8 @@ export function crewPlanPresses(input: {
   const taskIds = plan.rows.map((row) => row.taskId);
   const run = snapshot.run;
   const accept = crewPlanCommand("planAccept", taskIds);
-  const running = run?.state === "running" || run?.state === "finishing";
+  const phase = run === null ? null : crewRunPhase(run);
+  const running = phase === "running" || phase === "finishing";
   const locks = crewPlanLocks(run, taskIds, input.access);
   return {
     start:
@@ -101,7 +103,10 @@ export function crewPlanPresses(input: {
       running || accept === null || locks.change !== null
         ? null
         : () =>
-            openRunDialog({ mode: run?.state === "paused" ? "resume" : "start", after: accept }),
+            openRunDialog({
+              mode: phase === "paused" || phase === "limit" ? "resume" : "start",
+              after: accept,
+            }),
     drop:
       locks.drop !== null
         ? null

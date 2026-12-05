@@ -1,3 +1,4 @@
+import { crewRunActive } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 /**
  * The Crew tab's host (PRD §4.3, seam S6): for the crew the tab read, its
  * column or one of its views in place of it — setup, the goal, a crewmate's
@@ -343,12 +344,7 @@ export function CrewSectionHost({
     return (
       <CrewSection
         task={runTask}
-        draft={crewDraftLine(
-          run === null || run.state === "finished" || run.state === "stopped"
-            ? undefined
-            : run.draft,
-          openDrafts,
-        )}
+        draft={crewDraftLine(!crewRunActive(run) ? undefined : run.draft, openDrafts)}
         waiting={{
           members: waiting,
           onAdd: changeLocked ? null : () => void editorCommands.send({ _tag: "apply" }),

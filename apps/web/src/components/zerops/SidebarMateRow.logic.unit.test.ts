@@ -1,3 +1,4 @@
+import type { ThreadLiveStep } from "@t3tools/contracts";
 import { ConversationRow, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
@@ -13,7 +14,7 @@ import {
   threadAgentActivity,
   type AgentActivityThread,
   type ZeropsAgentActivity,
-} from "../../zerops/agentActivity.ts";
+} from "@t3tools/client-runtime/data";
 import { mateRestartSaid } from "../../zerops/mateMoments.logic.ts";
 import {
   mateAsker,
@@ -26,6 +27,8 @@ import {
   mateAutomation,
   mateAutomatedLine,
 } from "./SidebarMateRow.logic.ts";
+
+const reading = { nowMs: 0, liveStepWords: (step: ThreadLiveStep) => ({ words: step.kind }) };
 
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | if (askLine !== undefined) return { kind: "ask" }; → if (askLine !== undefined && reply?.kind !== "live") return { kind: "ask" };
 it("MN462: A Mate's menu line is its main conversation's last message — the Mate's words when it wrote last, the person's when they did — never its Work's standing, a step or a cue to the reader, and only its sign-in or its usage limit takes the line from it; breaks: a working Mate's row reads its step, or a change's title and state, instead of what was last said", () => {
@@ -263,7 +266,10 @@ it("MN115: A Mate's row whose latest ask is another Mate's message leads it with
     });
   const askLineOf = (row: ConversationRow) =>
     mateRowAskLine({
-      view: mateRowView(rowAgentActivity(row, EnvironmentId.make("env-1"), undefined), "idle"),
+      view: mateRowView(
+        rowAgentActivity(row, EnvironmentId.make("env-1"), undefined, reading),
+        "idle",
+      ),
       signIn: undefined,
       draft: undefined,
       sent: undefined,
@@ -299,7 +305,10 @@ it("MN168: A Mate's row whose latest ask is a task's brief names the task by its
     });
   const askLineOf = (row: ConversationRow) =>
     mateRowAskLine({
-      view: mateRowView(rowAgentActivity(row, EnvironmentId.make("env-1"), undefined), "idle"),
+      view: mateRowView(
+        rowAgentActivity(row, EnvironmentId.make("env-1"), undefined, reading),
+        "idle",
+      ),
       signIn: undefined,
       draft: undefined,
       sent: undefined,
@@ -316,7 +325,7 @@ it("MN168: A Mate's row whose latest ask is a task's brief names the task by its
   });
 });
 
-// witness: apps/web/src/zerops/agentActivity.ts | ...(thread.latestUserMessagePreview?.from === "task" ? { askedByTask: true as const } : {}), → ...({}),
+// witness: packages/client-runtime/src/data/projections/agentActivity.ts | ...(thread.latestUserMessagePreview?.from === "task" ? { askedByTask: true as const } : {}), → ...({}),
 it("MN169: A Mate's row read off the thread its page follows names a task's brief the same way, by its title after the Board's mark and nobody's name, and another Mate's message by that Mate alone; breaks: on the conversation's own page the row reads \"You: <task>\"", () => {
   const thread = (from: "task" | "mate" | undefined, text: string) =>
     ({
@@ -334,7 +343,7 @@ it("MN169: A Mate's row read off the thread its page follows names a task's brie
     }) as unknown as AgentActivityThread;
   const askLineOf = (each: AgentActivityThread) =>
     mateRowAskLine({
-      view: mateRowView(threadAgentActivity(each, undefined), "idle"),
+      view: mateRowView(threadAgentActivity(each, undefined, reading), "idle"),
       signIn: undefined,
       draft: undefined,
       sent: undefined,

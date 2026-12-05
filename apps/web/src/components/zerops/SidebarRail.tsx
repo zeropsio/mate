@@ -36,7 +36,7 @@ import {
   answerAwaitedWords,
   mateBirthFace,
   type ZeropsAgentActivity,
-} from "~/zerops/agentActivity";
+} from "@t3tools/client-runtime/data";
 import { useMenuFolds } from "~/zerops/menuFolds";
 import { useSidebarReveal } from "~/zerops/sidebarReveal";
 import { useProjectMateActivity } from "~/zerops/useZeropsAgentActivity";

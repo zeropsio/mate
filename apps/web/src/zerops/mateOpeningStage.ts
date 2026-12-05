@@ -1,7 +1,7 @@
 /** Whether the link verdict has a state line for the Mate's conversation composition. */
 import type { MateVoice } from "@t3tools/client-runtime/zerops/environments";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
-import type { ZeropsAgentActivity } from "./agentActivity";
+import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import { lastKnownMateWords } from "./lastKnownMate.logic";
 import { usageLimitHistoryWords } from "./noticeWords";
 

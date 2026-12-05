@@ -1,7 +1,7 @@
 import { ThreadId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
-import type { ZeropsAgentActivity } from "../../zerops/agentActivity.ts";
+import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import { mateStatus } from "../../zerops/mateStatus.logic.ts";
 import { statusAskDoor } from "./ask.logic";
 

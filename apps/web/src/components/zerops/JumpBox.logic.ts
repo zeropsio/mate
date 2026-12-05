@@ -26,7 +26,7 @@ import { matePose, type MatePoseFacts } from "@t3tools/client-runtime/zerops";
 import { maskSecrets, messageWords } from "@t3tools/shared/messagePreview";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 
-import { mateFaceOf, type ZeropsAgentActivity } from "~/zerops/agentActivity";
+import { mateFaceOf, type ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 
 import type { SettingsPath } from "../settings/settingsSearch";
 import type { SidebarAccountDestination } from "./SidebarZeropsAccount.logic";

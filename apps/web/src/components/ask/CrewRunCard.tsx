@@ -1,3 +1,4 @@
+import { crewRunOfCard, crewRunPhase } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 /**
  * A crew run as its one card in the conversation, a member of the conversation's own card
  * (`ConversationCard`): the lead's face in the mark's place, the run's title and the rest of the
@@ -679,7 +680,8 @@ function useCrewRunSurface({
   const [dialog, setDialog] = useState<CrewRunDialogAsk | null>(null);
   const run = snapshot?.run ?? null;
   // The run's clock and how long a wait stood move on, by the minute, while the run works.
-  const nowMs = useNowMs(run?.state === "running" && (ask === null || run.ask === ask));
+  const ownRun = crewRunOfCard(run, ask);
+  const nowMs = useNowMs(ownRun !== null && crewRunPhase(ownRun) === "running");
   const workingKey =
     view?.crewmates
       .filter((row) => row.working)

@@ -24,7 +24,7 @@ import type { HqMate, HqPlacement } from "@t3tools/client-runtime/zerops/hq";
 import { EnvironmentId, ThreadId, ZeropsUserId } from "@t3tools/contracts";
 
 import type { SharedBirthRow } from "~/components/zerops/SidebarComingEnds";
-import { restingActivity, type ZeropsAgentActivity } from "~/zerops/agentActivity";
+import { restingActivity, type ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import {
   birthPresentation,
   MENU_LOADING,

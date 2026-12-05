@@ -42,7 +42,7 @@ import { useState } from "react";
 import { cn } from "~/lib/utils";
 
 import { formatRelativeTimeLabel } from "../../../timestampFormat";
-import { mateFaceFor } from "../../../zerops/agentActivity";
+import { mateFaceFor } from "@t3tools/client-runtime/data";
 import type { ZeropsMateIdentity } from "../../../zerops/mateIdentities";
 import { useOpenReview } from "../../../zerops/review";
 import { compactSidebarTimeLabel } from "../../Sidebar.logic";

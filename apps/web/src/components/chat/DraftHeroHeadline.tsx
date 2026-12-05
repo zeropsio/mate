@@ -40,7 +40,7 @@ import { MateMark } from "../MateMark";
 import { MateFace } from "../zerops/primitives";
 import { PersonaFailure, PersonaWay, personaWayWords } from "../persona/PersonaAsk";
 import type { MatePersonaView } from "../persona/useMatePersonaAsk";
-import { mateFaceFor } from "~/zerops/agentActivity";
+import { mateFaceFor } from "@t3tools/client-runtime/data";
 import { draftHeroHeadlineKind, draftHeroProjectName } from "./DraftHeroHeadline.logic";
 
 interface DraftHeroHeadlineProps {

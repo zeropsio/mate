@@ -5,7 +5,7 @@
  */
 import type { EnvironmentId } from "@t3tools/contracts";
 
-import { activityOfNow, mateFaceFor } from "../../zerops/agentActivity";
+import { activityOfNow, mateFaceFor } from "@t3tools/client-runtime/data";
 import { mateIdentityPose, zeropsMateAt } from "../../zerops/mateIdentities";
 import { useNowMs } from "../../zerops/useNowMs";
 import { useMatesActivity } from "../../zerops/useZeropsAgentActivity";

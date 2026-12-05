@@ -34,6 +34,7 @@ import { scopedThreadKey, scopeThreadRef } from "../../environment/scoped.ts";
 import type { EnvironmentThreadShell } from "../../state/models.ts";
 import { candidateContainerRuns, type ZeropsCandidate } from "../../zerops/candidates.ts";
 import { mateStartQuestion } from "../../zerops/mateNextStep.ts";
+import { mateAnswerWaitLine } from "../../zerops/model/mateMessage.ts";
 import { matePose, type MatePoseFacts } from "../../zerops/matePose.ts";
 import { statusLabel, statusPulses } from "../../zerops/statusPresentation.ts";
 import type { MateComing } from "./mateArrival.ts";
@@ -772,3 +773,13 @@ const awaitsAnswerOf = (row: ConversationRow, nowMs: number) => {
   );
   return names.length === 0 ? {} : { awaitsAnswer: names };
 };
+
+/**
+ * What a Mate at rest waits on of other Mates, in a row's quiet words ("Waiting for Fia's answer");
+ * none while it works, waits on its person, stopped on an error or sleeps at a limit: those win.
+ */
+export function answerAwaitedWords(activity: ZeropsAgentActivity | undefined): string | undefined {
+  if (activity?.awaitsAnswer === undefined || activity.usageLimited) return undefined;
+  if (activity.kind !== "idle" && activity.kind !== "done") return undefined;
+  return mateAnswerWaitLine(activity.awaitsAnswer);
+}

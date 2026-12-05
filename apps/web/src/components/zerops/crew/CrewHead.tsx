@@ -8,7 +8,7 @@
  * The mode line's height is its own: its words change in place, fading in,
  * and nothing under it moves. It leads with the amber dot while anything of
  * the crew waits on the viewer, as the conversation's line does; under it, in
- * every state, the crew's limits (`crewModeLine`). Over it, in every state
+ * every state, the crew's limits. Over it, in every state
  * too, one line says where the crew builds and, while its run is for one, the
  * Board task — which opens the Board at that task (`crewWhereLine`): the head
  * never grows or shrinks.

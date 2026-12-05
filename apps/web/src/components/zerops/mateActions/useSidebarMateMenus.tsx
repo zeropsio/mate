@@ -38,7 +38,7 @@ import { buildThreadRouteParams } from "~/threadRoutes";
 import { useUiStateStore } from "~/uiStateStore";
 
 import { useStopConversation } from "~/zerops/conversationStop";
-import type { ZeropsAgentActivity } from "~/zerops/agentActivity";
+import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import { useMateActions } from "./useMateActions";
 import { useMutedMates } from "~/zerops/mutedMates";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";

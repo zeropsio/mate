@@ -1,3 +1,4 @@
+import { crewRunActive } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 /**
  * The Board task the crew's run that is on is for (`CrewRun.from.task`, set by Start on a card in
  * that task's chapter): its id, its application, whose Board opens at it, and its title off that
@@ -18,7 +19,7 @@ export function useCrewRunTask(
   environmentId: EnvironmentId,
   run: CrewRun | null,
 ): CrewRunTask | null {
-  const on = run !== null && run.state !== "finished" && run.state !== "stopped";
+  const on = crewRunActive(run);
   const taskId = on ? (run.from?.task ?? null) : null;
   const appId = useMateAppId(environmentId);
   // The Board is read only for a run that names a task.

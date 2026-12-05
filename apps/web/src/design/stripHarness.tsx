@@ -54,7 +54,8 @@ import {
   type LineCrewmate,
 } from "~/components/chat/ConversationStrip.logic";
 import { Button } from "~/components/ui/button";
-import { threadAgentActivity } from "~/zerops/agentActivity";
+import { threadAgentActivity } from "@t3tools/client-runtime/data";
+import { liveStepWords } from "~/zerops/liveStep";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { MateLinkMarker } from "~/components/zerops/MateLinkMarker";
 import { MateStatusMarker } from "~/components/zerops/MateStatusMarker";
@@ -1193,7 +1194,10 @@ function Frame({
       (each) =>
         [
           each.id,
-          threadAgentActivity(each, lastVisitedAtById[`${ENVIRONMENT}:${each.id}`]),
+          threadAgentActivity(each, lastVisitedAtById[`${ENVIRONMENT}:${each.id}`], {
+            nowMs: Date.parse(at(30)),
+            liveStepWords,
+          }),
         ] as const,
     ),
   );
@@ -1213,7 +1217,10 @@ function Frame({
   const chats = mateChats(chatShells);
   // What the data layer reads of the Mate: here, the chat of its own on screen, else its main one.
   const its = seat === undefined ? chatShells[state.on as number]! : chats[0]!;
-  const activity = threadAgentActivity(its, lastVisitedAtById[`${ENVIRONMENT}:${its.id}`]);
+  const activity = threadAgentActivity(its, lastVisitedAtById[`${ENVIRONMENT}:${its.id}`], {
+    nowMs: Date.parse(at(30)),
+    liveStepWords,
+  });
   // Each crewmate's Crew tab row, as the app reads it: the line's faces and marks are the rows'.
   const models =
     view === null || snapshot === null
@@ -1236,9 +1243,9 @@ function Frame({
     remembered:
       state.reload === true
         ? {
-            faces: state.crew.map((each) => ({
-              handle: each.handle,
-              displayName: each.displayName,
+            seats: state.crew.map((each) => ({
+              id: each.handle,
+              name: each.displayName,
               tint: each.tint,
               lead: each.kind === "lead",
             })),

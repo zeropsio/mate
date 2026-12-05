@@ -51,7 +51,7 @@ import {
   answerAwaitedWords,
   mateFaceFor,
   type ZeropsAgentActivity,
-} from "~/zerops/agentActivity";
+} from "@t3tools/client-runtime/data";
 import type { ZeropsRowAction } from "../ZeropsProjectRow.logic";
 import { COMING_UP_LINE, NOT_SET_UP_LINE, type MenuTreeState } from "@t3tools/client-runtime/data";
 

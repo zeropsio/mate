@@ -26,7 +26,7 @@ import { useEffect, useRef } from "react";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { zeropsEnvironmentsAtom } from "../state/zerops";
 import { useUiStateStore } from "../uiStateStore";
-import { seenResultsOf } from "./mateActivity";
+import { seenResultsOf } from "@t3tools/client-runtime/data";
 
 /** The app's connection registry, once its runtime is built. */
 const connectionRegistryAtom = connectionAtomRuntime.atom(

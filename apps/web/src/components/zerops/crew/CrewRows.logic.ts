@@ -19,11 +19,9 @@
  * Pure: the thread's facts are handed in (`CrewRowThread`), read by the one
  * status resolver where the tab draws.
  */
-import { matePose } from "@t3tools/client-runtime/zerops";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   CREW_CARRY_ON_MESSAGE,
-  CREW_CHECKING_ITS_WORK,
   CREW_COPY_READYING,
   CREW_ROW_VERBS,
   crewCopyAssignmentDetail,
@@ -31,32 +29,27 @@ import {
   crewPendingOperationWord,
   crewAskLeadToReviewMessage,
   crewAskToCommitWord,
-  crewAskedLeadWord,
   crewBackToMateWord,
-  crewBrokenCopyWord,
   crewCommitEditAsk,
-  crewDoneCheckedWord,
-  crewDoneGoingInWord,
-  crewGoingInWord,
   crewGoneDependency,
   crewJobSentence,
-  crewLeadAnsweringWord,
-  crewLeadCheckingWord,
-  crewNeedSentence,
   crewPreviewRecovery,
-  crewReadyWords,
   crewReworkMessage,
   crewRowVerbLine,
-  crewSentBackWord,
   crewServedWord,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
+import {
+  crewLeadWorkWords,
+  crewNeedOwner,
+  crewOpenPieceWords,
+  crewRowStanding,
+} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import type { CrewAccess, CrewLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import type { CrewmateView, CrewView } from "@t3tools/client-runtime/zerops/projections/crew";
 import type {
   CrewAttention,
   CrewCommand,
   CrewSnapshot,
-  CrewTask,
   CrewTint,
   ThreadId,
 } from "@t3tools/contracts";
@@ -64,7 +57,7 @@ import type { MateMarkState } from "@t3tools/shared/brand";
 import { maskSecrets } from "@t3tools/shared/messagePreview";
 import { isCrewCard } from "@t3tools/shared/userAsk";
 
-import type { ZeropsAgentActivity } from "~/zerops/agentActivity";
+import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import type { LiveStepWords } from "~/zerops/liveStep";
 
 /**
@@ -197,84 +190,6 @@ export interface CrewRowModel {
  * of it is broken.
  */
 export type CrewMark = "attention" | "failed";
-
-/** What the crew needs of you that says something of a crewmate is broken: its checks, its copy. */
-export function crewNeedBroken(kind: string): boolean {
-  return kind === "check-failed" || kind === "copy-missing";
-}
-
-/**
- * A crewmate's face and its corner mark — the one place they are decided, so a crewmate looks the
- * same in the Crew tab, on the conversation's line and in the menu, read from the crew's live
- * feed or, until that answers, from HQ's digest of it. The face: at work while it works; asking
- * while it needs you — happy while all it has is finished work to review; waking while its copy
- * is made (`matePose`); else its chat's own. The mark: red over amber.
- */
-export function crewFace(input: {
-  /** Its chat's own face; idle before its first turn. */
-  readonly face: MateMarkState;
-  /** Its chat's turn runs, or an operation of it does. */
-  readonly working: boolean;
-  /** Its copy of the app is being made. */
-  readonly readying: boolean;
-  /** The kinds of what the crew needs of you through it (`crewNeedsByHandle`). */
-  readonly needs: ReadonlyArray<string>;
-  /** Something of it is broken that no need says: its copy of the app. */
-  readonly broken: boolean;
-}): { readonly face: MateMarkState; readonly mark: CrewMark | null; readonly needsYou: boolean } {
-  const plan = input.needs.includes("plan");
-  const asked = input.needs.filter((kind) => kind !== "plan");
-  const finished = asked.length > 0 && asked.every((kind) => kind === "ready-to-land");
-  const needsYou = input.needs.length > 0;
-  const face: MateMarkState = input.working
-    ? "working"
-    : needsYou
-      ? finished && !plan
-        ? "done"
-        : "needs"
-      : matePose(input.face === "sleep" ? "idle" : input.face, {
-          life: input.readying ? "coming" : "up",
-        });
-  const broken = input.broken || asked.some(crewNeedBroken);
-  return { face, mark: broken ? "failed" : needsYou ? "attention" : null, needsYou };
-}
-
-/**
- * What the crew needs from you, by whose row says it: a crewmate's own rows
- * in the snapshot's order; a row naming nobody on the crew goes to the lead's,
- * or the first row's, so nothing that needs you goes unsaid.
- */
-/** Whose row a need stands on: its crewmate's, or for one naming nobody on the crew the lead's or the first crewmate's. */
-export function crewNeedOwner(
-  row: { readonly handle: string | null },
-  crewmates: ReadonlyArray<{ readonly handle: string; readonly kind: string }>,
-): string | null {
-  if (row.handle !== null && crewmates.some((mate) => mate.handle === row.handle)) {
-    return row.handle;
-  }
-  return crewmates.find((mate) => mate.kind === "lead")?.handle ?? crewmates[0]?.handle ?? null;
-}
-
-/**
- * What the crew needs from you, by whose row says it: a crewmate's own rows
- * in the snapshot's order; a row naming nobody on the crew goes to the lead's,
- * or the first row's, so nothing that needs you goes unsaid.
- */
-export function crewNeedsByHandle<Row extends { readonly handle: string | null }>(
-  attention: ReadonlyArray<Row>,
-  crewmates: ReadonlyArray<{ readonly handle: string; readonly kind: string }>,
-): ReadonlyMap<string, ReadonlyArray<Row>> {
-  const fallback =
-    crewmates.find((mate) => mate.kind === "lead")?.handle ?? crewmates[0]?.handle ?? null;
-  const known = new Set(crewmates.map((mate) => mate.handle));
-  const byHandle = new Map<string, Array<Row>>();
-  for (const row of attention) {
-    const handle = row.handle !== null && known.has(row.handle) ? row.handle : fallback;
-    if (handle === null) continue;
-    byHandle.set(handle, [...(byHandle.get(handle) ?? []), row]);
-  }
-  return byHandle;
-}
 
 const labelled = (verb: keyof typeof CREW_ROW_VERBS, mateName: string): Labelled => ({
   label: CREW_ROW_VERBS[verb],
@@ -647,94 +562,6 @@ export function crewActionOffered(
   }
 }
 
-/**
- * A need's line: its sentence in ink, red for failing checks or a copy gone, finished work
- * muted with its size. A need about another task than the one the row is on
- * names that task first.
- */
-function needLine(
-  row: CrewAttention,
-  snapshot: Pick<CrewSnapshot, "crewmates" | "hosts" | "board">,
-  onTaskId: string | null,
-  mateName: string,
-): CrewRowLine {
-  const task = snapshot.board.tasks.find((entry) => entry.id === row.taskId);
-  const about = task === undefined || task.id === onTaskId ? "" : `${task.title} · `;
-  if (row.kind === "ready-to-land") {
-    return {
-      text: `${about}${crewReadyWords(mateName)}`,
-      tone: "muted",
-      diff: task?.diffStat ?? undefined,
-    };
-  }
-  return {
-    text: `${about}${crewNeedSentence(row, snapshot, mateName)}`,
-    // Something broken is red: failing checks, a copy gone.
-    tone: crewNeedBroken(row.kind) ? "failed" : "ink",
-  };
-}
-
-/** Where an open task stands while its crewmate is not at it, when nothing about it needs you. */
-function standing(
-  task: CrewTask,
-  view: Pick<CrewView, "lead" | "personLands">,
-  mateName: string,
-): string | null {
-  switch (task.state) {
-    case "merging":
-    case "checking":
-      return CREW_CHECKING_ITS_WORK;
-    case "review":
-      return crewDoneCheckedWord(view.lead !== null);
-    case "ready":
-      return view.personLands ? crewReadyWords(mateName) : crewDoneGoingInWord(mateName);
-    case "landing":
-      return crewGoingInWord(mateName);
-    case "blocked":
-      return crewAskedLeadWord(task.question);
-    case "rework":
-      return crewSentBackWord(task.reason);
-    case "proposed":
-    case "queued":
-    case "working":
-    case "waiting-on-you":
-    case "landed":
-    case "answered":
-    case "reviewed":
-    case "parked":
-    case "discarded":
-      return null;
-  }
-}
-
-/**
- * The lead's second line: while it works, what it is on as the crew's tasks
- * say it — a task it checks, a crewmate's question it answers — else what
- * you last asked it, the plan's subject while its plan waits.
- */
-function leadOn(
-  snapshot: Pick<CrewSnapshot, "board" | "crewmates" | "attention">,
-  thread: CrewRowThread,
-): CrewRowLine | null {
-  if (thread.working) {
-    const reviewing = snapshot.board.tasks.find((task) => task.state === "review");
-    if (reviewing !== undefined) {
-      return { text: crewLeadCheckingWord(reviewing.title), tone: "ink-2" };
-    }
-    // A question the lead takes first is one the person has not been handed.
-    const asking = snapshot.board.tasks.find(
-      (task) =>
-        task.state === "blocked" &&
-        !snapshot.attention.some((row) => row.kind === "question" && row.taskId === task.id),
-    );
-    const asker = snapshot.crewmates.find((mate) => mate.handle === asking?.owner);
-    if (asker !== undefined) {
-      return { text: crewLeadAnsweringWord(asker.displayName), tone: "ink-2" };
-    }
-  }
-  return thread.asked === null ? null : { text: thread.asked, tone: "ink-2" };
-}
-
 export function crewRowModel(input: {
   readonly row: CrewmateView;
   readonly snapshot: CrewSnapshot;
@@ -747,56 +574,56 @@ export function crewRowModel(input: {
   const { row, snapshot, view, thread, attention, mateName } = input;
   const mate = row.crewmate;
   const lead = mate.kind === "lead";
-  const plan = attention.some((entry) => entry.kind === "plan");
-  const asked = attention.filter((entry) => entry.kind !== "plan");
-
-  // What it is on: its open task, else the task a need is about, else — the lead — what it works at.
-  const onTask =
-    row.openTask ??
-    snapshot.board.tasks.find((task) => asked.some((entry) => entry.taskId === task.id)) ??
-    null;
+  const standingRow = crewRowStanding({
+    mate,
+    needs: attention,
+    snapshot,
+    face: thread.face,
+    working: thread.working,
+    mateName,
+  });
+  const { plan, onTask, broken, pending } = standingRow;
   const job: CrewRowLine = {
     text: crewJobSentence(mate.jobFirstLine, mate.displayName),
     tone: "muted",
   };
+  const leadWords =
+    lead && (thread.working || plan)
+      ? ((thread.working ? crewLeadWorkWords(snapshot) : null) ?? thread.asked)
+      : null;
   const line2: CrewRowLine =
     onTask !== null
       ? { text: onTask.title, tone: "ink-2" }
-      : lead && (thread.working || plan)
-        ? (leadOn(snapshot, thread) ?? job)
-        : job;
+      : leadWords === null
+        ? job
+        : { text: leadWords, tone: "ink-2" };
 
-  const needs: ReadonlyArray<CrewRowNeed> = asked.map((entry) => ({
-    id: entry.id,
-    line: needLine(entry, snapshot, onTask?.id ?? null, mateName),
-    ...(entry.copyAssignment === undefined
-      ? {}
-      : {
-          detail: crewCopyAssignmentDetail(entry.copyAssignment),
-        }),
-    ...(entry.operation === undefined
-      ? {}
-      : { detail: crewOperationDetail(entry.operation.confirmedStage) }),
-    actions: crewNeedActions(entry, snapshot, mateName),
-  }));
+  const needs: ReadonlyArray<CrewRowNeed> = standingRow.needs.map(
+    ({ need: entry, words, broken }) => ({
+      id: entry.id,
+      line: {
+        text: words,
+        tone: broken ? "failed" : entry.kind === "ready-to-land" ? "muted" : "ink",
+      },
+      ...(entry.copyAssignment === undefined
+        ? {}
+        : {
+            detail: crewCopyAssignmentDetail(entry.copyAssignment),
+          }),
+      ...(entry.operation === undefined
+        ? {}
+        : { detail: crewOperationDetail(entry.operation.confirmedStage) }),
+      actions: crewNeedActions(entry, snapshot, mateName),
+    }),
+  );
 
   // Its step: a broken copy in red, a copy on its way, the live step while it works; else where
   // its task stands — unless a need says it.
   const open = row.openTask;
-  const needsOnOpen = open !== null && asked.some((entry) => entry.taskId === open.id);
-  const standsAt = open === null || needsOnOpen ? null : standing(open, view, mateName);
-  // A copy gone that you are asked to rebuild is said once, by its need.
-  const broken =
-    mate.lane === null || asked.some((entry) => entry.kind === "copy-missing")
-      ? null
-      : crewBrokenCopyWord(mate.lane, mateName);
-  const readying = mate.lane?.state === "creating" || mate.lane?.state === "setting-up";
-  const pending = snapshot.operations?.findLast(
-    (operation) =>
-      operation.handle === mate.handle &&
-      operation.status === "running" &&
-      operation.stage !== "dispatched",
-  );
+  const needsOnOpen =
+    open !== null && standingRow.needs.some(({ need }) => need.taskId === open.id);
+  const standsAt = open === null || needsOnOpen ? null : crewOpenPieceWords(open, view, mateName);
+  const readying = standingRow.copy.readying !== null;
   const pendingWords = pending === undefined ? null : crewPendingOperationWord(pending, mateName);
   const line3: CrewRowLine | null =
     broken !== null
@@ -814,7 +641,9 @@ export function crewRowModel(input: {
               : { text: standsAt, tone: "muted" };
 
   // What it does next: its queue, less what a need already names.
-  const named = new Set(asked.flatMap((entry) => (entry.taskId === null ? [] : [entry.taskId])));
+  const named = new Set(
+    standingRow.needs.flatMap(({ need }) => (need.taskId === null ? [] : [need.taskId])),
+  );
   const next = row.queuedTasks
     .filter((task) => !named.has(task.id))
     .map((task) => ({
@@ -833,23 +662,15 @@ export function crewRowModel(input: {
   const servedWords =
     servedHost === undefined ? null : crewServedWord(servedHost, snapshot.crewmates, mateName);
 
-  const shown = crewFace({
-    face: thread.face,
-    working: thread.working || pending !== undefined,
-    readying,
-    needs: attention.map((entry) => entry.kind),
-    broken: broken !== null,
-  });
-
   return {
     handle: mate.handle,
     name: mate.displayName,
     tint: mate.tint,
     lead,
     threadId: mate.currentThreadId,
-    pose: shown.face,
-    needsYou: shown.needsYou,
-    mark: shown.mark,
+    pose: standingRow.face,
+    needsYou: standingRow.needsYou,
+    mark: standingRow.mark,
     slot:
       pending !== undefined && !thread.working
         ? { kind: "clock", since: pending.startedAt }

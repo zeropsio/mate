@@ -1,3 +1,4 @@
+import { crewTaskName } from "@t3tools/client-runtime/zerops/crew/phrases";
 /**
  * The crew's end report as the Mate's conversation draws it (`CrewReport`): how the run ended,
  * then where each of its pieces is now — added to the Mate's code, landed where a stopped run left
@@ -47,9 +48,7 @@ export interface CrewReportEnd {
 
 /** "Foundations: Material controls…" is "Foundations"; a title with no lead of its own is whole. */
 export function crewReportPiece(title: string): CrewReportPiece {
-  const colon = title.indexOf(":");
-  const name = colon > 0 ? title.slice(0, colon).trim() : "";
-  return { name: name === "" ? title : name, title };
+  return { name: crewTaskName(title), title };
 }
 
 export function crewReportEnd(receipt: CrewRunEndReceipt, mateName: string): CrewReportEnd {

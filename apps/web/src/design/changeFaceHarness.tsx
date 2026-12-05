@@ -32,7 +32,7 @@ import { ZeropsChangeFaceDialog } from "~/components/zerops/ZeropsChangeFaceDial
 import { mateFaceOf } from "~/components/zerops/ZeropsChangeFaceDialog.logic";
 import { deleteMateVerb } from "~/components/zerops/ZeropsDeleteMateDialog.logic";
 import { SidebarContent, SidebarProvider } from "~/components/ui/sidebar";
-import type { ZeropsAgentActivity } from "~/zerops/agentActivity";
+import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import "../index.css";
 import { legacyStateElement } from "./mount";
 import { minutesAgo } from "./time.fixtures";

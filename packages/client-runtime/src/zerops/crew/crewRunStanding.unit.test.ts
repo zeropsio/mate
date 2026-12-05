@@ -77,7 +77,7 @@ it("CA13: A proposal is unavailable once the Mate says its crew mode is turned o
   expect(crewRunStanding(detail(snapshot, { card: proposal }), null).phase).toBe("unavailable");
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | run?.state === "running" || run?.state === "paused" || run?.state === "finishing" → run?.state === "paused" || run?.state === "finishing"
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return run?.state === "running" || run?.state === "paused" || run?.state === "finishing"; → return run?.state === "paused" || run?.state === "finishing";
 it("CA14: Another card cannot start the crew while its current run is already at work", () => {
   const other = run("running", { ask: "earlier-card" });
   expect(crewRunStanding(detail(crew(), { card: proposal }), other).phase).toBe("elsewhere");

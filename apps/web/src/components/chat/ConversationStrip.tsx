@@ -48,7 +48,7 @@ import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CrewmateMenu } from "../zerops/crew/CrewmateMenu";
-import { crewFaces } from "~/zerops/crew/crewDigest";
+import { crewRunStanding } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { MateDot } from "../zerops/MateDot";
 import { MateOwnerMark } from "../zerops/MateOwnerMark";
 import { MateFace, MateFaceAsMark } from "../zerops/primitives";
@@ -826,7 +826,10 @@ export function ConversationStrip({
 
   const lined = lineCrew({
     view,
-    remembered: held === null ? undefined : { faces: crewFaces(held, false) },
+    remembered:
+      held === null
+        ? undefined
+        : crewRunStanding({ overview: held, mine: false, current: false }, null),
     crewChat,
     mateName: mate.name,
     connected: mate.connected,

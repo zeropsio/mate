@@ -1,7 +1,7 @@
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { messagePreviewText } from "@t3tools/shared/messagePreview";
 import { formatDayAwareTimestamp } from "../timestampFormat";
-import type { ZeropsAgentActivity } from "./agentActivity";
+import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import { usageLimitHistoryWords } from "./noticeWords";
 
 /** Source state is always qualified by its own time, never a reconnect or browser clock. */

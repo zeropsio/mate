@@ -4,7 +4,7 @@ import { usageLimitWords } from "./noticeWords";
 import { formatUpcomingTimestamp } from "../timestampFormat";
 import type { AgentAdmissionAttention } from "@t3tools/client-runtime/data";
 import { asksPerson } from "@t3tools/shared/threadStatus";
-import type { ZeropsAgentActivity } from "./agentActivity";
+import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import { mateStartQuestion } from "@t3tools/client-runtime/zerops";
 
 type SignInStatus = Pick<

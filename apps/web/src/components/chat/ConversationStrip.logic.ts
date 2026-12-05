@@ -30,7 +30,7 @@ import { sessionRunsTurn } from "@t3tools/shared/threadStatus";
 
 import type { CrewMark, CrewRowModel } from "~/components/zerops/crew/CrewRows.logic";
 import type { MateFaceCue } from "~/zerops/mateMoments.logic";
-import { type ZeropsAgentActivity, mateFaceFor } from "~/zerops/agentActivity";
+import { type ZeropsAgentActivity, mateFaceFor } from "@t3tools/client-runtime/data";
 import { mateFace, type MateFaceFacts } from "~/zerops/mateFace.logic";
 
 function createdAtOf(thread: Pick<EnvironmentThreadShell, "createdAt">): number {
@@ -193,9 +193,9 @@ export interface LineCrewmate {
 
 /** A crew as HQ last told this tab of it (`useMateCrew`): its faces, the lead first. */
 interface RememberedLineCrew {
-  readonly faces: ReadonlyArray<{
-    readonly handle: string;
-    readonly displayName: string;
+  readonly seats: ReadonlyArray<{
+    readonly id: string;
+    readonly name: string;
     readonly tint: MateTintId;
     readonly lead: boolean;
   }>;
@@ -252,15 +252,15 @@ export function lineCrew(input: {
   }
   // The feed has answered with no crew: none is drawn, save the chat on screen's own.
   const read = view !== null;
-  const faces = read ? [] : (input.remembered?.faces ?? []);
+  const faces = read ? [] : (input.remembered?.seats ?? []);
   const atRest = mateFaceFor(input.connected, undefined);
   const drawn = faces.map((face): LineCrewmate => ({
-    handle: face.handle,
-    name: face.displayName,
+    handle: face.id,
+    name: face.name,
     tint: face.tint,
     face: atRest,
     lead: face.lead,
-    open: opens(face.handle),
+    open: opens(face.id),
     known: false,
     threadId: null,
     role: crewmateRoleWords(mateName, face.lead ? "lead" : null),

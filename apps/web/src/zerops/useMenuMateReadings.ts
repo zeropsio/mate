@@ -22,7 +22,7 @@ import { useCallback, useMemo, useState } from "react";
 
 import { environmentsWithSnapshotAtom } from "../state/shell";
 import { hqMainChatsAtom } from "../state/zerops";
-import { restingActivity, type ZeropsAgentActivity } from "./agentActivity";
+import { restingActivity, type ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import { mateActivityAtom } from "./mateActivityAtoms";
 import type { MatesActivity } from "./useZeropsAgentActivity";
 import { useEnvironmentLinks } from "../routes/-environmentTargets";

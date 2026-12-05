@@ -2,13 +2,13 @@
  * The crew's current run above the composer: while something of it waits on the reader in the
  * Mate's own conversation, the run stands there as one row of the composer's top (`composerTop`),
  * however the conversation is scrolled; while its card is in view the row is only lit. It says what
- * waits in the header's words (`crewRunWaitWords`), wears the face of the crewmate it is about,
+ * waits in the header's words, wears the face of the crewmate it is about,
  * says how long where the crew knows, and goes to its card only where the card stands in this
  * conversation (started from the Crew tab or another conversation, it stands in none here).
  */
+import { crewRunCardKey } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import type { CrewRun, CrewRunStarting } from "@t3tools/contracts";
 
-import { crewRunWaitWords } from "../zerops/crew/CrewStrip.logic";
 import { askKeyOf } from "./ask.logic";
 import type { CrewRunCard, CrewRunFace } from "./crewRunCard.logic";
 
@@ -31,16 +31,6 @@ export interface CrewRunDock {
   readonly face: CrewRunFace | null;
   /** The run's card in this conversation, by its key, which "Show in conversation" goes to. */
   readonly card: string | null;
-}
-
-/** The card that names the crew's current run, by its key: the start's, else the run's. */
-export function crewRunCardKey(
-  crew: {
-    readonly run: Pick<CrewRun, "ask"> | null;
-    readonly starting?: Pick<CrewRunStarting, "ask"> | undefined;
-  } | null,
-): string | null {
-  return crew?.starting?.ask ?? crew?.run?.ask ?? null;
 }
 
 /**
@@ -70,7 +60,7 @@ export function crewRunDock(input: {
     key !== null && run?.ask === key && run.from?.conversationId === input.conversationId;
   return {
     askId: crewRunCardId(key),
-    words: crewRunWaitWords(waits),
+    words: waits.words,
     waited: waits.waited,
     face: input.card?.roster.find((face) => face.handle === waits.face) ?? null,
     card: here ? key : null,

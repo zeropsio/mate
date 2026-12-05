@@ -33,6 +33,8 @@ import {
   type ZeropsUserId,
 } from "@t3tools/contracts";
 
+import type { CrewDigest, OverviewLogins } from "@t3tools/shared/mateLink";
+
 import {
   agentOwnershipAllowsTurns,
   resolveAgentOwnership,
@@ -176,5 +178,31 @@ export function crewAccess(input: {
         })),
       ),
     composer,
+  };
+}
+
+/**
+ * Whether a task's review is the viewer's to open: its crewmate's login is theirs to run, read as
+ * `crewLoginLock` reads it (`crewAccess.ts`) — a project token's or one with no credential is
+ * anybody's, a person's sign-in only its signer's — from the Mate's overview: its crewmates'
+ * logins and whose each is.
+ */
+export function crewTaskReviewable(
+  crew: Pick<CrewDigest, "crewmates" | "readyTasks">,
+  logins: OverviewLogins,
+  viewerSubject: ZeropsUserId | undefined,
+): (taskId: string) => boolean {
+  return (taskId) => {
+    const owner = crew.readyTasks.find((task) => task.id === taskId)?.owner;
+    const key = crew.crewmates.find((mate) => mate.handle === owner)?.loginKey ?? null;
+    const login = key === null ? undefined : logins[key];
+    if (login === undefined || login.token) return true;
+    return agentOwnershipAllowsTurns(
+      resolveAgentOwnership({
+        credPresent: login.present,
+        authorizedBy: login.signedInBy === null ? undefined : { subject: login.signedInBy },
+        viewerSubject,
+      }),
+    );
   };
 }

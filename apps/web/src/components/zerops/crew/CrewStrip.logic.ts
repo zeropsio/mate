@@ -14,24 +14,15 @@
  * Pure: the threads' facts and the run's card are handed in.
  */
 import type { CrewView } from "@t3tools/client-runtime/zerops/projections/crew";
-import {
-  CREW_MINI_NEEDS_WORD,
-  CREW_WRAPPING_UP,
-} from "@t3tools/client-runtime/zerops/crew/phrases";
+import { CREW_MINI_NEEDS_WORD } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { crewNeedsByHandle } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import type { CrewSnapshot } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 
 import { CREW_CARD_WORDS } from "../../ask/crewCard.logic";
-import type {
-  CrewRunCard,
-  CrewRunPhase,
-  CrewRunPress,
-  CrewRunSay,
-  CrewRunWait,
-} from "../../ask/crewRunCard.logic";
+import type { CrewRunCard, CrewRunPress, CrewRunSay } from "../../ask/crewRunCard.logic";
 import {
   type CrewMark,
-  crewNeedsByHandle,
   crewRowModel,
   type CrewRowModel,
   type CrewRowThread,
@@ -162,43 +153,6 @@ function askedOf(
 }
 
 /**
- * What waits, in the fewest words: the same thing the run's card's press is about, as the header's
- * press and the composer's dock (`crewRunDock`) both say it.
- */
-export function crewRunWaitWords(waits: CrewRunWait): string {
-  switch (waits.kind) {
-    case "plan":
-      return "Plan to start";
-    case "review":
-      return `${waits.pieces} to review`;
-    case "asks":
-      return `${waits.who} asks`;
-    case "fails":
-      return "A check fails";
-    case "stuck":
-      return "A piece is stuck";
-    case "copy":
-      return "A copy failed";
-    case "paused":
-      return "Paused";
-    case "limit":
-      return "At its limit";
-    case "late":
-      return "A copy is late";
-  }
-}
-
-/** Where the run stands in a word while it works; once it no longer does, the card's (`standing`). */
-const PHASE_WORD: Readonly<Partial<Record<CrewRunPhase, string>>> = {
-  starting: "Starting",
-  late: "Starting",
-  planning: "Planning",
-  paused: "Paused",
-  limit: "At its limit",
-  finishing: CREW_WRAPPING_UP,
-};
-
-/**
  * How far a run is, on one line: its pieces in the Mate's code against its pieces ("10/11", "in
  * Juno's code"), then the run's state in a word — "Finished", "Paused" — or, while it works, how
  * many pieces are being built. Before any piece, the state alone; `null` for a card with no run.
@@ -213,10 +167,7 @@ export interface CrewRunProgressLine {
 export function crewRunProgressLine(card: CrewRunCard): CrewRunProgressLine | null {
   const progress = card.progress;
   if (progress === null) return null;
-  const state =
-    card.standing ??
-    PHASE_WORD[card.phase] ??
-    (progress.building === 0 ? null : `${progress.building} building`);
+  const state = card.progressWords;
   return {
     meter: progress.total === 0 ? null : { inCode: progress.inCode, total: progress.total },
     place: progress.place,
@@ -231,7 +182,7 @@ export function crewRunProgressLine(card: CrewRunCard): CrewRunProgressLine | nu
 export function crewRunNotice(card: CrewRunCard): CrewRunSay | null {
   const waits = card.waits;
   if (waits === null) return card.say;
-  return { tone: "waiting", words: waits.words ?? crewRunWaitWords(waits), face: waits.face };
+  return { tone: "waiting", words: waits.detail ?? waits.words, face: waits.face };
 }
 
 /**
@@ -253,7 +204,7 @@ export function crewStripPress(input: {
   // The seats that wear a mark, in the crew's order: what of the crew needs this reader.
   const marked = watching ? [] : [...input.models.values()].filter((model) => model.mark !== null);
   if (card?.waits != null && !watching) {
-    const words = crewRunWaitWords(card.waits);
+    const words = card.waits.words;
     const face = card.roster.find((each) => each.handle === card.waits?.face);
     return {
       look: "waits",
@@ -299,18 +250,18 @@ export function crewStripPress(input: {
     };
   }
   if (card === null) return null;
-  const line = crewRunProgressLine(card);
-  const word = card.standing ?? PHASE_WORD[card.phase];
-  if (line?.meter != null) {
-    const { inCode, total } = line.meter;
-    const figures = `${inCode} of ${total} ${total === 1 ? "piece is" : "pieces are"} ${line.place}`;
+  const { progress, phaseWords: word, progressWords } = card;
+  if (progress !== null && progress.total > 0) {
     return {
       look: "quiet",
-      meter: line.meter,
-      words: `${inCode}/${total}`,
-      label: line.state === null ? figures : `${figures} · ${line.state}`,
+      meter: { inCode: progress.inCode, total: progress.total },
+      words: progress.compact,
+      label:
+        progressWords === null
+          ? progress.description
+          : `${progress.description} · ${progressWords}`,
     };
   }
-  if (word === undefined) return null;
+  if (word === null) return null;
   return { look: "quiet", meter: null, words: word, label: word };
 }

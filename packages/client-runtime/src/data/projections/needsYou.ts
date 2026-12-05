@@ -1,9 +1,8 @@
 import type { MateAttentionQuestion, ZeropsUserId } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
-import { mateMarkStateForThreadStatus } from "@t3tools/shared/threadStatus";
-
-import { agentOwnershipAllowsTurns, resolveAgentOwnership } from "../../zerops/agentOwnership.ts";
+import { crewTaskReviewable } from "../../zerops/crew/crewAccess.ts";
+import { crewRunStanding } from "../../zerops/crew/crewRunStanding.ts";
 import { mateSignInNeeded, type MateSignInStanding } from "../../zerops/mateSignIn.ts";
 import { appWorkRecordId } from "../families/hqAppWork.ts";
 import { hqAppsScope, placementsScope } from "../families/hqNavigation.ts";
@@ -77,47 +76,23 @@ function crewWaits(
 ): ReadonlyArray<CrewWait> {
   if (overview?.presence.overview !== "live" || overview.crew?.status !== "applied") return [];
   const { crew } = overview;
-  const fallback = crew.crewmates.find(({ lead }) => lead) ?? crew.crewmates[0];
-  if (fallback === undefined) return [];
-  const crewmates = new Map(crew.crewmates.map((mate) => [mate.handle, mate]));
-  const base = { kind: "crew", projectId } as const;
-  const rows = crew.attention.flatMap((row): ReadonlyArray<CrewWait> => {
-    if (row.kind === "ready-to-land") return [];
-    const mate = (row.handle === null ? undefined : crewmates.get(row.handle)) ?? fallback;
-    return [{ ...base, handle: mate.handle, sourceKey: row.id, need: "attention", code: row.kind }];
-  });
-  const named = new Set(rows.map(({ handle }) => handle));
-  const chats = crew.crewmates.flatMap((mate): ReadonlyArray<CrewWait> => {
-    if (
-      mate.threadKind === null ||
-      mateMarkStateForThreadStatus(mate.threadKind) !== "needs" ||
-      named.has(mate.handle)
-    )
-      return [];
-    return [
-      { ...base, handle: mate.handle, sourceKey: mate.handle, need: "chat", turnId: mate.turnId },
-    ];
-  });
-  const ready = crew.personLands
-    ? crew.readyTasks.flatMap((task): ReadonlyArray<CrewWait> => {
-        const owner = crewmates.get(task.owner);
-        const login = owner?.loginKey == null ? undefined : overview.logins?.[owner.loginKey];
-        if (
-          login !== undefined &&
-          !login.token &&
-          !agentOwnershipAllowsTurns(
-            resolveAgentOwnership({
-              credPresent: login.present,
-              authorizedBy: login.signedInBy === null ? undefined : { subject: login.signedInBy },
-              viewerSubject: viewer,
-            }),
-          )
-        )
-          return [];
-        return [{ ...base, handle: (owner ?? fallback).handle, sourceKey: task.id, need: "ready" }];
-      })
-    : [];
-  return [...rows, ...chats, ...ready];
+  const standing = crewRunStanding({ overview: crew, mine: true, current: true }, null);
+  const reviewable = crewTaskReviewable(crew, overview.logins ?? {}, viewer);
+  return (
+    standing?.waits.flatMap((wait): ReadonlyArray<CrewWait> => {
+      const base = { kind: "crew", projectId, handle: wait.seat.id } as const;
+      switch (wait.kind) {
+        case "row":
+          return [{ ...base, sourceKey: wait.row.id, need: "attention", code: wait.row.kind }];
+        case "chat":
+          return [{ ...base, sourceKey: wait.seat.id, need: "chat", turnId: wait.seat.turnId }];
+        case "ready":
+          return reviewable(wait.task.id)
+            ? [{ ...base, sourceKey: wait.task.id, need: "ready" }]
+            : [];
+      }
+    }) ?? []
+  );
 }
 
 /** The current viewer's waits in one organization, indexed by the keys the owners publish. */

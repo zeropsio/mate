@@ -92,8 +92,9 @@ of the Mate's public address from that browser, since it takes a separate path.
 
 - The Mate's Crew snapshot owns the run, its pieces, its attention and its clock. The Crew digest
   relayed by HQ carries enough evidence for the menu's crewmate faces and attention summary.
-  Run phase, progress and limits require the detailed read. Shared Crew standing projects each
-  read at the coverage it provides.
+  The conversation card, header and dock and the Crew tab read phase, progress, waits and
+  limits from client-runtime's detailed Crew standing. The menu and Needs you read the
+  overview standing from the digest. Both use the same face and attention rules.
 
 - The signed-in web host holds the Mate named by the address before rendering its page. The
   account reads that Mate's project directly. It reads the service HQ names when placement has
@@ -231,6 +232,11 @@ holds (a press it runs, a draft), a module in `apps/web/src/zerops` beside that 
 A `*.logic.ts` under `apps/web/src/components` shapes one surface's view from the verdicts it receives.
 It supplies that surface's order, folding, tones, sizes and wording. Shared verdicts and shared
 wording belong in the owning layer.
+
+- The project's Mate activity projection reconciles the followed conversation, HQ overview,
+  and published attention. Web faces and activity labels use its readings. Tab code supplies
+  the subscription state, visits, and live-step presentation.
+
 Imports run one way: `components/` → `apps/web/src/zerops` → `packages/client-runtime` →
 `packages/shared`, never back. `t3code/no-upward-components-import` holds the web half with no
 exceptions. Inside the client runtime `data` imports `zerops` and never the reverse:

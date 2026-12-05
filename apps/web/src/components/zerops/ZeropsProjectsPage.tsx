@@ -114,7 +114,7 @@ import {
   activityOfNow,
   listedMateFace,
   type ZeropsAgentActivity,
-} from "~/zerops/agentActivity";
+} from "@t3tools/client-runtime/data";
 import { mateAutomation } from "./SidebarMateRow.logic";
 import type { ZeropsRowPresentation } from "./ZeropsProjectRow.logic";
 import { creationStartAgain, environmentCreationNames } from "./environmentCreationCard.logic";

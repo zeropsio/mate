@@ -1,3 +1,4 @@
+import { crewNeedsByHandle } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 /**
  * The crew's rows in the Crew tab — each the menu's Mate row
  * (`CrewRows.logic.ts` says what each line says): the face wearing its state,
@@ -51,7 +52,7 @@ import {
 
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
-import { agentActivitySnippet, type ZeropsAgentActivity } from "~/zerops/agentActivity";
+import { agentActivitySnippet, type ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import { useCrewTry } from "~/components/zerops/crew/useCrewTry";
 import { createLiveStepPacer, type ShownLiveSteps, type LiveStepWords } from "~/zerops/liveStep";
 import { environmentActivitiesAtom } from "~/zerops/mateActivityAtoms";
@@ -71,7 +72,6 @@ import { CrewDots, CrewPress, CrewTextButton, CrewTip, useArrived } from "./Crew
 import {
   CREW_ORIGIN,
   crewActionOffered,
-  crewNeedsByHandle,
   crewPrimaryNeed,
   crewRowModel,
   crewRowThread,

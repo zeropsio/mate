@@ -19,7 +19,7 @@ import {
 import type { ReactNode } from "react";
 
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
-import type { ZeropsAgentActivity } from "~/zerops/agentActivity";
+import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 import { usePersonFace } from "~/zerops/useZeropsMateOwners";
 

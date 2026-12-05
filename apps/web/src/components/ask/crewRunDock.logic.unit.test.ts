@@ -66,7 +66,7 @@ it("AK28: While something of the crew's current run waits on its reader, the run
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts |                     face: question.who, →                     face: undefined,
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return wait({ kind: "asks", who: nameOf(question.face) }, question); → return wait({ kind: "asks", who: nameOf(question.face) }, { ...question, face: null });
 it("AK29: The crew's run above the composer wears the face of the crewmate what waits is about — whose finished piece waits for review, who asks — and the lead's for the plan; breaks: the lead's face stands over a builder's question, so the person answers the wrong crewmate", () => {
   const noPlan = FIXTURE.attention.filter((row) => row.kind !== "plan");
   const without = (id: string) => FIXTURE.board.tasks.filter((task) => task.id !== id);

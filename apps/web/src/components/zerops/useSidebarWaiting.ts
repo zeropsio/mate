@@ -14,6 +14,7 @@ import {
   mateShapeOf,
   projectNameInApp,
 } from "@t3tools/client-runtime/zerops";
+import { crewRunStanding } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { MATE_SHAPE_OF_TINT } from "@t3tools/shared/brand";
 import type { BoardWait } from "@t3tools/client-runtime/data";
@@ -21,7 +22,6 @@ import { Atom } from "effect/reactivity";
 import { useCallback, useEffect, useMemo } from "react";
 
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { crewFaces } from "~/zerops/crew/crewDigest";
 import { useMateCrews } from "~/zerops/crew/useCrew";
 import { nextWaitingMate, useSidebarReveal } from "~/zerops/sidebarReveal";
 import { useMenuRows } from "~/zerops/useMenuRows";
@@ -85,6 +85,25 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
   const orgId = useAccountOrgId();
   const attention = useProjection(matesAttention, orgId, NO_ATTENTION);
   const waitsOnViewer = useWaitsOnViewer();
+  const crewViews = useMemo(
+    () =>
+      new Map(
+        [...crews].map(([projectId, { crew, current, environmentId }]) => [
+          projectId,
+          {
+            environmentId,
+            standing:
+              crew === null
+                ? undefined
+                : crewRunStanding(
+                    { overview: crew, current, mine: waitsOnViewer(projectId) },
+                    null,
+                  ),
+          },
+        ]),
+      ),
+    [crews, waitsOnViewer],
+  );
   const viewMates = useMemo(() => {
     const tints = assignCandidateMateTints(mates);
     return new Map(
@@ -168,12 +187,8 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
           return { key, kind: "sign-in", mate: { ...signIn, text } };
         }
         if (item.kind === "crew") {
-          const crew = crews.get(item.projectId);
-          const face =
-            crew?.crew == null
-              ? undefined
-              : crewFaces(crew.crew, true).find(({ handle }) => handle === item.handle);
-          const tint = face?.tint ?? "slate";
+          const crew = crewViews.get(item.projectId);
+          const seat = crew?.standing?.seats.find(({ id }) => id === item.handle);
           const need: WaitingCrewNeed =
             item.need === "attention"
               ? { kind: "row", rowId: item.sourceKey, row: item.code }
@@ -189,10 +204,10 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
               environmentId: view?.place.environmentId ?? crew?.environmentId,
               crewmate: {
                 handle: item.handle,
-                name: face?.displayName ?? item.handle,
-                tint,
-                shape: MATE_SHAPE_OF_TINT[tint],
-                threadId: face?.threadId ?? null,
+                name: seat?.name ?? item.handle,
+                tint: seat?.tint ?? "slate",
+                shape: seat?.shape ?? MATE_SHAPE_OF_TINT.slate,
+                threadId: seat?.threadId ?? null,
               },
               need,
             },
@@ -265,24 +280,18 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
         const board: BoardWait = { appId: item.appId, appName, taskId, title, at };
         return { key, kind: need === "answer" ? "asked" : "held", board };
       });
-  }, [apps, boardDetails, changes, crews, needs.items, order, viewMates]);
+  }, [apps, boardDetails, changes, crewViews, needs.items, order, viewMates]);
   const counts = useMemo(() => {
     const now = new Date();
     return waitingActivityCounts({
       dayStart: new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime(),
-      mates: mateIds.map((id) => {
-        const crew = crews.get(id);
-        return {
-          mine: waitsOnViewer(id),
-          attention: attention[id],
-          crewWorking:
-            crew?.current && crew.crew !== null
-              ? crewFaces(crew.crew, true).filter((face) => face.state === "working").length
-              : 0,
-        };
-      }),
+      mates: mateIds.map((id) => ({
+        mine: waitsOnViewer(id),
+        attention: attention[id],
+        crewWorking: crewViews.get(id)?.standing?.workingCount ?? 0,
+      })),
     });
-  }, [attention, crews, mateIds, waitsOnViewer]);
+  }, [attention, crewViews, mateIds, waitsOnViewer]);
   return { items, count: needs.count, counts };
 }
 

@@ -1,3 +1,4 @@
+import { crewRunPhase } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 /**
  * The lead's plan (PRD §4.6, §5.4): the tasks its `crew_propose` left on the
  * crew as `proposed`, one line per task — whose it is, what it is, and what it
@@ -117,17 +118,18 @@ export function crewPlanStart(
   const accept = crewPlanCommand("planAccept", taskIds);
   if (accept === null) return null;
   if (run === null) return { kind: "dialog", dialog: "start", after: accept };
-  switch (run.state) {
+  switch (crewRunPhase(run)) {
     case "running":
+    case "planning":
     case "finishing":
       return { kind: "send", commands: [accept] };
-    case "finished":
+    case "ended":
     case "stopped":
       return { kind: "send", commands: [{ _tag: "start", ...run.options }, accept] };
+    case "limit":
+      return { kind: "dialog", dialog: "resume", after: accept };
     case "paused":
-      return run.reason === "budget" || run.reason === "time" || run.reason === "usage"
-        ? { kind: "dialog", dialog: "resume", after: accept }
-        : { kind: "send", commands: [{ _tag: "resume", runId: run.id }, accept] };
+      return { kind: "send", commands: [{ _tag: "resume", runId: run.id }, accept] };
   }
 }
 

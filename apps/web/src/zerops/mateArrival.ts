@@ -32,7 +32,7 @@ import {
 
 import { signInPhrase, signInPhraseWords } from "@t3tools/client-runtime/zerops/agentSignIn";
 
-import { mateFaceFor } from "./agentActivity";
+import { mateFaceFor } from "@t3tools/client-runtime/data";
 import { mateComingHeadlineClauses, type MateViewKind } from "./mateComing";
 import type { MateSetupRetryState, MateStandUpPhase } from "./mateStandUp";
 import { mateQuestion, type ZeropsMateIdentity } from "./mateIdentities";

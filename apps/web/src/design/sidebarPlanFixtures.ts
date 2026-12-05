@@ -28,7 +28,7 @@ import {
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 
 import type { SidebarProjectFlow } from "~/components/zerops/SidebarZeropsTree";
-import type { ZeropsAgentActivity } from "~/zerops/agentActivity";
+import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();

@@ -13,7 +13,6 @@ import {
   type CrewRunViewer,
   crewRunCard,
   crewRunCardSharer,
-  crewRunTasks,
 } from "./crewRunCard.logic.ts";
 import { crewRunTell } from "./crewRunAsk.logic.ts";
 
@@ -51,7 +50,7 @@ const crewOn = (fields: Partial<CrewSnapshot> = {}): CrewSnapshot =>
 
 const taskOf = (id: string): CrewTask => FIXTURE.board.tasks.find((task) => task.id === id)!;
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts |   const ours = run !== null && (key === null || run.ask === key) ? run : null; →   const ours = run !== null ? run : null;
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | return run !== null && (ask === null || run.ask === ask) ? run : null; → return run;
 it("AK4: A crew run card says it started the crew only once the crew's latest run names that card, and then what became of that run; another run under way took its place, and a Mate with no crew, or crews off, has nothing to start; breaks: a card nobody pressed says the crew is on it, or a card offers Start while another run works", () => {
   const at = (crew: CrewSnapshot | null) => {
     const card = crewRunCard(input(crew));
@@ -80,7 +79,7 @@ it("AK4: A crew run card says it started the crew only once the crew's latest ru
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts |   if (lead === undefined) →   if (lead === null)
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | } else if (lead === undefined) { → } else if (false) {
 it("AK5: A crew run card's Start tells the crew's lead to plan the new goal once the run is on, and a crew with no lead has nobody to plan it, so its card offers no Start; breaks: the run starts and nobody works, its clock never moving", () => {
   const ask = { goal: "Show one quiet line above the form.\n\n## Done when\n- It shows." };
   const offered = (crew: CrewSnapshot) => crewRunCard(input(crew))?.press?.kind ?? null;
@@ -99,7 +98,7 @@ it("AK5: A crew run card's Start tells the crew's lead to plan the new goal once
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts |     crew?.starting?.ask === key || (run?.ask === key && report !== null && run.id !== report.run); →     crew?.starting?.ask === key || (run?.ask === key && report !== null && run.id === report.run);
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | ownRun.id === card.report.run → ownRun.id !== card.report.run
 it("AK23: A crew run card, once its run's end report arrived in the conversation, says how the run ended in the report's own words and tone, whichever run the crew is on since, until the card's press starts the crew again; breaks: the card says Finished while its report says the run stopped with work left, or an earlier run's report stands for the run the card started again", () => {
   const report: CrewRunEndReceipt = {
     run: RUN.id,
@@ -122,7 +121,7 @@ it("AK23: A crew run card, once its run's end report arrived in the conversation
   });
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts |         Date.parse(task.createdAt) >= startedAt || →         Date.parse(task.createdAt) >= 0 ||
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (Date.parse(task.createdAt) >= start) return true; → if (Date.parse(task.createdAt) >= 0) return true;
 it("AK38: A crew run card counts each piece of its own run once — in the Mate's code, being built, and on the plan in all — and leaves out the pieces of an earlier run, pieces taken off the plan and pieces closed with nothing to add; breaks: the card counts another run's work, or a dropped piece, as work left to do", () => {
   const later = { createdAt: "2026-09-27T09:30:00.000Z" };
   const card = crewRunCard(
@@ -158,7 +157,7 @@ it("AK38: A crew run card counts each piece of its own run once — in the Mate'
   }).toEqual({ inCode: 1, building: 1, total: 7 });
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts |     !runs || →     false ||
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts | const runs = viewer.kind === "runs"; → const runs = viewer.kind !== "runs";
 it("AK26: A crew run card offers one press, for what waits on its reader first — the lead's plan, then a finished piece's review where the run leaves it to the person, a crewmate's question, a stopped piece — and none to a reader who may not run the crew, who is told who may; breaks: the card asks for a review while the lead's plan holds the crew, or offers a colleague a press the server refuses", () => {
   const noPlan = FIXTURE.attention.filter((row) => row.kind !== "plan");
   const without = (...ids: ReadonlyArray<string>) =>
@@ -202,10 +201,11 @@ it("AK26: A crew run card offers one press, for what waits on its reader first �
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts | !inBefore(task)), → false),
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | task.state !== "landed" || (task.landedAt !== null && Date.parse(task.landedAt) >= start) → task.state === "landed" && task.landedAt !== null && Date.parse(task.landedAt) >= start
 it("AK27: A crew run started again on what a stopped run left draws the pieces it took over — those made before it and still open when it started — and leaves out what was in the Mate's code before it or taken off the plan; breaks: Finish starts a run whose card shows no pieces and nothing left to do", () => {
   const again = { startedAt: "2026-09-27T09:30:00.000Z" };
-  expect(crewRunTasks(FIXTURE.board.tasks, again).map((task) => task.id)).toEqual([
+  const card = crewRunCard(input(crewOn({ run: { ...RUN, ...again } })));
+  expect(card?.pieces.map((piece) => piece.id).toSorted()).toEqual([
     "task-12",
     "task-13",
     "task-14",
@@ -215,7 +215,7 @@ it("AK27: A crew run started again on what a stopped run left draws the pieces i
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts |     at === undefined ? null : formatCrewDuration(Math.max(0, input.nowMs - Date.parse(at))); →     at === undefined ? null : `${Math.max(0, input.nowMs - Date.parse(at))} ms`;
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | at === undefined ? null : formatCrewDuration(Math.max(0, nowMs - Date.parse(at))); → at === undefined ? null : `${Math.max(0, nowMs - Date.parse(at))} ms`;
 it("AK32: A crew run's card read again from a crew that says the same — its feed answered anew, its threads joined anew, the clock on within the minute — is the card already drawn, and a crew that changed is a new card; breaks: the card and the header's popover are drawn again on every unrelated thread update or clock tick", () => {
   const read = crewRunCardSharer();
   const first = read(crewRunCard(input(crewOn({ attention: FIXTURE.attention }))));
@@ -232,7 +232,7 @@ it("AK32: A crew run's card read again from a crew that says the same — its fe
   expect([again === first, changed === first]).toEqual([true, false]);
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts | (row) => row.kind === "question" && row.taskId === null && row.handle === lead.handle, → (row) => row.kind === "question" && row.taskId === null && row.handle !== lead.handle,
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | need.taskId === null && need.handle === lead?.handle, → need.taskId === null && need.handle !== lead?.handle,
 it("AK35: A crew run card counts the lead's own question for the person as what waits on its reader, as a builder's is: while the lead plans with no piece yet and while pieces are built, with the lead's face, its words and a press to answer it; breaks: a lead waiting on the person shows nothing above the composer and the header names nobody", () => {
   const asked: CrewAttention = {
     id: "question:lead",
@@ -246,7 +246,18 @@ it("AK35: A crew run card counts the lead's own question for the person as what 
   };
   const waits = (crew: CrewSnapshot) => {
     const card = crewRunCard(input(crew));
-    return { phase: card?.phase, waits: card?.waits ?? null, press: card?.press?.kind ?? null };
+    const waiting = card?.waits;
+    const asks =
+      waiting?.kind === "asks"
+        ? {
+            kind: waiting.kind,
+            who: waiting.who,
+            face: waiting.face,
+            waited: waiting.waited,
+            words: waiting.detail,
+          }
+        : (waiting ?? null);
+    return { phase: card?.phase, waits: asks, press: card?.press?.kind ?? null };
   };
   const asks = {
     kind: "asks",

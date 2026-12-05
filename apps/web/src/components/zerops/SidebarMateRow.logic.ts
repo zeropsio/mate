@@ -36,7 +36,7 @@ import {
   mateFaceOf,
   restingWhenFree,
   type ZeropsAgentActivity,
-} from "~/zerops/agentActivity";
+} from "@t3tools/client-runtime/data";
 import { mateDeleting, type MateStopStanding } from "@t3tools/client-runtime/zerops/mateState";
 import {
   mateDeletionOfProject,

@@ -10,7 +10,7 @@ import {
 } from "./crewAsk.logic";
 import type { AskState } from "./ask.logic";
 import { crewCardLine, crewCardStart, crewPressFailedWords } from "./crewCard.logic";
-import { crewStartRefused } from "./crewRunCard.logic";
+import { crewStartRefused } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 
 const stateOf = (
   mate: { readonly status: "off" | "none" | "applied" | null; readonly ask: string | undefined },
@@ -162,7 +162,7 @@ const refusal = (ask: string, text: string) => ({
   at: "2026-12-02T11:31:30.000Z",
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts | : crew.attention.find((row) => row.kind === "draft-refused" && row.ask === key); → : crew.attention.find((row) => row.kind === "draft-refused");
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | snapshot?.attention.find((note) => note.kind === "draft-refused" && note.ask === ask); → snapshot?.attention.find((note) => note.kind === "draft-refused");
 it("AK21: A crew card whose start its Draft refused says why in place under its Start — a builder's copy holding work the Draft lacks among the reasons — and says nothing of another card's start, or while its own still waits; breaks: the card offers Start again as if nothing happened and the reason stands only on the Crew tab's rows", () => {
   const held =
     "Ivo's copy still holds work that is in no Draft yet (Task 1). Land or discard it, then start again.";

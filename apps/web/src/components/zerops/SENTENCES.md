@@ -187,8 +187,6 @@ next: MN470
 - MN213 — The Preview's version names its change's base and the accepted work excluded from it; breaks: the Sites row hides a change the Preview leaves out
 - MN215 — An open Draft gives the HQ reader their turn and shows its ready wording to a colleague
 - MN217 — A work build draws progress while active and reports a failure at the Preview only when that address serves its failed attempt; breaks: another version's address is marked failed
-- MN219 — Working attention with an old result or a queued run has no clock until the displayed conversation reports its run start
-- MN220 — Later readings of the same run keep its first reported start and a different run uses its own start
 - MN221 — A Mate row shows its working words without a time until the displayed run has a start
 - MN222 — A folded project leads with its working Mate while that Mate's run start is unknown
 - MN223 — A project page says not live yet once
