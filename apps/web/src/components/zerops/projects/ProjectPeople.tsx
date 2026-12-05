@@ -280,7 +280,7 @@ function placeChanges(
  * becomes of this tab; how each person's change goes is the viewer's own `access:` keys
  * (`accessOperations`), each waiting one's *Continue* and each stopped one's *Delete* here too.
  */
-function useAccessChanges() {
+export function useAccessChanges() {
   const operations = useAccountOperationsOptional();
   const session = useZeropsSessionOptional();
   const orgId = session?.activeOrganization?.id ?? null;
@@ -542,14 +542,17 @@ function useFocusedColumn(): string | undefined {
   return hash.startsWith("access-") ? hash.slice("access-".length) : undefined;
 }
 
-/**
- * The People on an app's page, for the group `groupId`: its people by its places, one place's
- * level changed at a time, or the same everywhere from a person's row.
- */
-export function ProjectPeople({ groupId }: { groupId: string }) {
+/** The group's places, member list, grants and Mate ownership for both access surfaces. */
+export function useProjectAccessFacts(groupId: string) {
   const projects = useGroupProjects(groupId);
   const hidden = useHiddenPlaces(groupId);
   const { base, clientId } = useAccessReads(projects);
+  return { projects, hidden, base, clientId };
+}
+
+/** The People on an app's page, with edits by place or across a person's places. */
+export function ProjectPeople({ groupId }: { groupId: string }) {
+  const { projects, hidden, base, clientId } = useProjectAccessFacts(groupId);
   const view = useMemo(
     () => accessTable({ ...base, projects: [...projects, ...hidden] }),
     [base, hidden, projects],

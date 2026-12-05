@@ -4,12 +4,17 @@
  * access change HQ runs (`start-access-changes`, `readAccess`), which gives `READ_ONLY` on that one
  * project unless the person reaches it already and then deletes the request — or declines it.
  */
-import { orgReadAccessRequests, type ReadAccessRead } from "@t3tools/client-runtime/data";
+import {
+  NO_ACCESS_OPERATIONS,
+  orgReadAccessRequests,
+  type AccessOperationRow,
+  type ReadAccessRead,
+} from "@t3tools/client-runtime/data";
 import type { ReadAccessRequest } from "@t3tools/client-runtime/zerops/hq";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { captureAccountLifetime } from "./accountLifetime";
 import { useAccountOperationsOptional, type AccountOperations } from "./accountOperations";
@@ -23,7 +28,10 @@ type Intent = Parameters<AccountOperations["submit"]>[0];
 
 const UNREAD = Atom.make<ReadAccessRead>({ state: "unread" });
 
-export function useReadAccessRequests(shown: boolean) {
+export function useReadAccessRequests(
+  shown: boolean,
+  changes: ReadonlyArray<AccessOperationRow> = NO_ACCESS_OPERATIONS,
+) {
   const store = useAccountStoreForAdapters();
   const orgId = useAccountOrgId();
   const operations = useAccountOperationsOptional();
@@ -35,6 +43,24 @@ export function useReadAccessRequests(shown: boolean) {
   useEffect(() => {
     if (shown && host !== null && key !== null) return host.demand(key);
   }, [host, key, shown]);
+
+  // HQ closes the request when its grant finishes, including a grant continued from another page.
+  const grants = useMemo(
+    () => new Set(changes.filter(({ kind }) => kind === "readAccess").map(({ id }) => id)),
+    [changes],
+  );
+  const previous = useRef({ key, grants });
+  useEffect(() => {
+    const last = previous.current;
+    previous.current = { key, grants };
+    if (
+      host !== null &&
+      key !== null &&
+      last.key === key &&
+      [...last.grants].some((id) => !grants.has(id))
+    )
+      void host.again(key);
+  }, [grants, host, key]);
 
   /** Projects and requests being written now, and what a refusal said, by the same key. */
   const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
@@ -79,16 +105,11 @@ export function useReadAccessRequests(shown: boolean) {
   );
 
   const available = operations !== null && host !== null && key !== null;
-  /** Reads the list again: a grant HQ ended took its request away. */
-  const again = useCallback(() => {
-    if (host !== null && key !== null) void host.again(key);
-  }, [host, key]);
   return {
     read,
     busy,
     troubles,
     available,
-    again,
     ask: (projectId: string) => {
       if (key !== null) run(projectId, { kind: "ask-read-access", orgId: key.orgId, projectId });
     },

@@ -13,7 +13,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { AccessOperationRow as AccessOperation } from "@t3tools/client-runtime/data";
 import type { ReadAccessRequest } from "@t3tools/client-runtime/zerops/hq";
 import type { HqHiddenEnvironment } from "@t3tools/shared/hqStream";
-import { useEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { hqNavigationAtom } from "~/state/zerops";
 import { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
@@ -42,18 +42,8 @@ export function ReadAccessRequests({
   readonly onContinue?: (id: string) => Promise<void>;
   readonly onDelete?: (id: string) => Promise<void>;
 }) {
-  const asks = useReadAccessRequests(view.kind === "table");
+  const asks = useReadAccessRequests(view.kind === "table", changes);
   const grants = changes.filter(({ kind }) => kind === "readAccess");
-  // A grant whose key left was ended by HQ, its request with it: the list is read again.
-  const grantIds = grants.map(({ id }) => id).join(",");
-  const seen = useRef(grantIds);
-  const { again } = asks;
-  useEffect(() => {
-    const now = new Set(grantIds.split(","));
-    const left = seen.current.split(",").some((id) => id !== "" && !now.has(id));
-    seen.current = grantIds;
-    if (left) again();
-  }, [again, grantIds]);
   if (view.kind !== "table" || !asks.available || asks.read.state !== "known" || orgId === null)
     return null;
   const open = asks.read.requests;
