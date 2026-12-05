@@ -107,7 +107,29 @@ const RIGHT_PANEL_STORAGE_KEY = "t3code:right-panel-state:v2";
 // v21 drops the address tabs Browser opened by itself: a tab exists only for an address a person opened.
 // v22 folds the "diff" surface into Code (`git`): an open Diff tab opens Code.
 // v23 drops tabs saved with a draft id and a change kind.
-const RIGHT_PANEL_STORAGE_VERSION = 23;
+// 28: drop surfaces of kinds this build does not know (the Work-panel builds stored up to 27).
+const RIGHT_PANEL_STORAGE_VERSION = 28;
+
+const KNOWN_SURFACE_KINDS: ReadonlySet<string> = new Set<RightPanelSurface["kind"]>([
+  "terminal",
+  "files",
+  "file",
+  "agents",
+  "browser",
+  "mac",
+  "data",
+  "git",
+  "crew",
+  "mcp",
+  "persona",
+  "express",
+  "overview",
+  "change",
+  "draft",
+  "task",
+  "vault",
+  "zerops",
+]);
 const FIRST_VERSION_OPENING_ADDRESSES_ONLY_BY_HAND = 21;
 
 /** Legacy shared review-workspace panel keys are discarded during migration. */
@@ -312,6 +334,7 @@ export function migratePersistedRightPanelState(
                 ? validThreadState.surfaces.flatMap<RightPanelSurface>((surface) => {
                     const kind = (surface as { kind?: string }).kind;
                     if (kind === "diff") return [{ id: "git", kind: "git" }];
+                    if (kind === undefined || !KNOWN_SURFACE_KINDS.has(kind)) return [];
                     if (
                       surface.kind === "change" &&
                       typeof surface.id === "string" &&
