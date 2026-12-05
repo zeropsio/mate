@@ -380,9 +380,10 @@ that answer, ordered after every read begun before it, and reads nothing again. 
   A Take's receipt updates its task in the account store. The row follows HQ as soon as the
   receipt arrives or a Board read says the task has left the queue.
 
-- The client draws role offers from `teamRoles.ts` and uses the named project access rules in
-  `projectAccess.ts` for member and grant decisions. Locally mirrored HQ verbs use the shared
-  rules in `packages/shared/src/zeropsPermissions.ts`. The owner decides at the write.
+For locally mirrored verbs, each offer comes from one pure rule. HQ mirrors live in
+`packages/shared/src/zeropsPermissions.ts`. Zerops mirrors live beside their domains in
+`packages/client-runtime/src/zerops`. `viewerOffers` in `teamRoles.ts` names the client's role
+offers, and `projectAccess.ts` owns member and grant decisions. The owner decides at the write.
 
 Resolve a lost answer by its original request identity, handle or uniquely attributable owner
 evidence. Never blindly repeat a write that may have been accepted. A disappearing process or an
