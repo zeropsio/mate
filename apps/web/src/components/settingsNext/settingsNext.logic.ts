@@ -25,6 +25,8 @@ export interface SettingsSearch {
   readonly setup?: SettingsSectionId;
   readonly place?: string;
   readonly domain?: string;
+  readonly member?: string;
+  readonly invite?: true;
 }
 
 /** Without a known section the address opens the index, with Places alongside it when it fits. */
@@ -33,6 +35,10 @@ export function settingsSearch(raw: Record<string, unknown>): SettingsSearch {
     (id) => id === raw.setup,
   );
   if (setup === undefined) return {};
+  if (setup === "people") {
+    if (raw.invite === true) return { setup, invite: true };
+    if (typeof raw.member === "string" && raw.member !== "") return { setup, member: raw.member };
+  }
   const place =
     setup === "places" && typeof raw.place === "string" && raw.place !== "" ? raw.place : undefined;
   if (place === undefined) return { setup };

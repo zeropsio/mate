@@ -16,7 +16,7 @@ import type { AccessOperationRow as AccessOperation } from "@t3tools/client-runt
 import type { OrgMembership } from "@t3tools/client-runtime/zerops/teamRoles";
 import { mayChangeAccess } from "@t3tools/client-runtime/zerops/projectAccess";
 import { Trash2Icon } from "lucide-react";
-import { useMemo, useState, type ComponentProps } from "react";
+import { useMemo, useState, type ComponentProps, type ReactNode } from "react";
 
 import {
   AlertDialog,
@@ -105,6 +105,7 @@ function TeamMemberView({
   takeOver,
   initialPickerOpen,
   operations = NO_OPERATIONS,
+  projectAccess,
 }: {
   readonly person: TeamPerson;
   readonly viewerRole: string | undefined;
@@ -124,13 +125,17 @@ function TeamMemberView({
   readonly initialPickerOpen: boolean;
   /** The viewer's access changes for this person, as HQ shows them. */
   readonly operations?: ReadonlyArray<AccessOperation>;
+  /** Another layout for the person's read-only project access. */
+  readonly projectAccess?: ((person: TeamPerson) => ReactNode) | undefined;
 }) {
   // HQ changes a person by their Zerops account: one Zerops doesn't name can't be changed.
   const unnamed = person.userId === undefined;
   const roleEditable = actions !== undefined && person.change !== null;
   const memberRole = person.membership.roleCode;
   const accessEditable =
-    actions !== undefined && mayChangeAccess({ viewerRole, memberRole, self: person.you });
+    projectAccess === undefined &&
+    actions !== undefined &&
+    mayChangeAccess({ viewerRole, memberRole, self: person.you });
 
   const [membership, setMembership] = useState(person.membership);
   const role = usePress();
@@ -150,15 +155,18 @@ function TeamMemberView({
   const removal = usePress();
   const [askingRemove, setAskingRemove] = useState(false);
 
-  const chips = projectChips({
-    draft: shownDraft,
-    saved,
-    projects,
-    memberRole,
-    viewerRole,
-    editable: accessEditable,
-    self: person.you,
-  });
+  const chips =
+    projectAccess === undefined
+      ? projectChips({
+          draft: shownDraft,
+          saved,
+          projects,
+          memberRole,
+          viewerRole,
+          editable: accessEditable,
+          self: person.you,
+        })
+      : [];
   const candidates = projects.filter(({ projectId }) => shownDraft[projectId] === undefined);
   const lowersSelf =
     person.you &&
@@ -232,7 +240,9 @@ function TeamMemberView({
       <Separator />
 
       <section aria-label="Project access" className="grid gap-3.5">
-        {grants === null && held === null ? (
+        {projectAccess !== undefined && (person.reach !== null || grants !== null) ? (
+          projectAccess(person)
+        ) : grants === null && held === null ? (
           grantsUnread === undefined ? (
             <Loading count={2} label="Their projects" shape="rows" />
           ) : (
@@ -261,7 +271,7 @@ function TeamMemberView({
             onChoose={(projectId, choice) => setDraft(withChoice(shownDraft, projectId, choice))}
           />
         )}
-        {grants !== null && chips.length === 0 && !accessEditable ? (
+        {projectAccess === undefined && grants !== null && chips.length === 0 && !accessEditable ? (
           <EmptyState size="row">Every project as their role gives it.</EmptyState>
         ) : null}
         {accessEditable ? (
@@ -375,37 +385,62 @@ type TeamMemberPageState =
   | { readonly kind: "missing" }
   | { readonly kind: "member"; readonly detail: ComponentProps<typeof TeamMemberView> };
 
-export function TeamMemberPageView({ state }: { readonly state: TeamMemberPageState }) {
-  return (
-    <SettingsPageContainer width="wide">
-      {state.kind === "reading" ? (
-        <Loading label="Who is on the team" shape="page" />
-      ) : state.kind === "unreadable" ? (
-        <Failure cause={state.line} />
-      ) : state.kind === "missing" ? (
-        <EmptyState
-          action={
+export function TeamMemberPageView({
+  state,
+  embedded,
+}: {
+  readonly state: TeamMemberPageState;
+  readonly embedded?: boolean;
+}) {
+  const content =
+    state.kind === "reading" ? (
+      <Loading label="Who is on the team" shape="page" />
+    ) : state.kind === "unreadable" ? (
+      <Failure cause={state.line} />
+    ) : state.kind === "missing" ? (
+      <EmptyState
+        action={
+          embedded ? undefined : (
             <Button render={<Link to="/settings/team" />} size="sm" variant="link">
               Back to the team
             </Button>
-          }
-        >
-          They're no longer on the team.
-        </EmptyState>
-      ) : (
-        <TeamMemberView
-          // A person read again starts the page's drafts over.
-          key={`${state.detail.person.key}:${JSON.stringify(state.detail.person.membership)}`}
-          {...state.detail}
-        />
-      )}
-    </SettingsPageContainer>
-  );
+          )
+        }
+      >
+        They're no longer on the team.
+      </EmptyState>
+    ) : (
+      <TeamMemberView
+        // A person read again starts the page's drafts over.
+        key={`${state.detail.person.key}:${JSON.stringify(state.detail.person.membership)}`}
+        {...state.detail}
+      />
+    );
+  return embedded ? content : <SettingsPageContainer width="wide">{content}</SettingsPageContainer>;
 }
 
 /** Settings → Team → one person. */
 export function TeamMemberPage({ clientUserId }: { readonly clientUserId: string }) {
   const navigate = useNavigate();
+  return (
+    <TeamMember
+      clientUserId={clientUserId}
+      onRemoved={() => void navigate({ to: "/settings/team" })}
+    />
+  );
+}
+
+export function TeamMember({
+  clientUserId,
+  embedded = false,
+  onRemoved,
+  projectAccess,
+}: {
+  readonly clientUserId: string;
+  readonly embedded?: boolean;
+  readonly onRemoved: () => void;
+  readonly projectAccess?: ComponentProps<typeof TeamMemberView>["projectAccess"];
+}) {
   const ids = useMemo(() => [clientUserId], [clientUserId]);
   const team = useTeam(ids);
   const { view, clientId, startAccessChange } = team;
@@ -466,10 +501,11 @@ export function TeamMemberPage({ clientUserId }: { readonly clientUserId: string
     [team.operations, userId],
   );
 
-  if (view.kind !== "people") return <TeamMemberPageView state={view} />;
-  if (person == null) return <TeamMemberPageView state={{ kind: "missing" }} />;
+  if (view.kind !== "people") return <TeamMemberPageView embedded={embedded} state={view} />;
+  if (person == null) return <TeamMemberPageView embedded={embedded} state={{ kind: "missing" }} />;
   return (
     <TeamMemberPageView
+      embedded={embedded}
       state={{
         kind: "member",
         detail: {
@@ -479,10 +515,11 @@ export function TeamMemberPage({ clientUserId }: { readonly clientUserId: string
           ...(grantsUnread === undefined || read?.refused === true
             ? {}
             : { onGrantsAgain: () => team.retryGrants(clientUserId) }),
-          onRemoved: () => void navigate({ to: "/settings/team" }),
+          onRemoved,
           operations,
           organizationName: team.organizationName,
           person,
+          projectAccess,
           projects: team.projects,
           ...(takesOver && person.userId !== undefined
             ? {

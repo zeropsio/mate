@@ -152,11 +152,15 @@ const listed = (words: ReadonlyArray<string>): string =>
 /** What a person reaches, in words: "everything", "on Snap and Beviro", "on 3 projects". */
 export function reachWords(reach: TeamReach): string {
   if (reach.kind === "everything") return "everything";
-  const total = reach.projects.length + reach.unnamed;
+  const total = reachedProjectCount(reach);
   if (total === 0) return "no projects yet";
   if (reach.unnamed === 0 && total <= 2)
     return `on ${listed(reach.projects.map(({ name }) => name))}`;
   return `on ${total} projects`;
+}
+
+export function reachedProjectCount(reach: Extract<TeamReach, { kind: "projects" }>): number {
+  return reach.projects.length + reach.unnamed;
 }
 
 function reachOf(member: ZeropsOrganizationMember, input: TeamInput): TeamReach | null {

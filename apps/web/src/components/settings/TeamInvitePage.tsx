@@ -308,28 +308,52 @@ type TeamInvitePageState =
   | { readonly kind: "refused" }
   | { readonly kind: "form"; readonly form: ComponentProps<typeof TeamInviteView> };
 
-export function TeamInvitePageView({ state }: { readonly state: TeamInvitePageState }) {
-  return (
-    <SettingsPageContainer width="wide">
-      {state.kind === "refused" ? (
-        <EmptyState>Only an organization owner or admin can invite.</EmptyState>
-      ) : (
-        <TeamInviteView {...state.form} />
-      )}
-    </SettingsPageContainer>
-  );
+export function TeamInvitePageView({
+  state,
+  embedded,
+}: {
+  readonly state: TeamInvitePageState;
+  readonly embedded?: boolean;
+}) {
+  const content =
+    state.kind === "refused" ? (
+      <EmptyState>Only an organization owner or admin can invite.</EmptyState>
+    ) : (
+      <TeamInviteView {...state.form} />
+    );
+  return embedded ? content : <SettingsPageContainer width="wide">{content}</SettingsPageContainer>;
 }
 
 /** Settings → Team → Invite; `?project=<group id>` picks the project it was opened from. */
 export function TeamInvitePage() {
   const router = useRouter();
   const { project: from } = useSearch({ from: "/settings/team_/invite" });
-  const team = useTeam();
-  const { clientId, startAccessChange, sudoAhead } = team;
   // The team is where this page leads back to: its code is fetched ahead, so it paints at once.
   useEffect(() => {
     void router.preloadRoute({ to: "/settings/team" }).catch(() => undefined);
   }, [router]);
+  return (
+    <TeamInvitation
+      from={from}
+      onSent={(address) => {
+        noteInvitationSent(address);
+        void router.navigate({ to: "/settings/team" });
+      }}
+    />
+  );
+}
+
+export function TeamInvitation({
+  from,
+  embedded = false,
+  onSent,
+}: {
+  readonly from: string | undefined;
+  readonly embedded?: boolean;
+  readonly onSent: (address: string) => void;
+}) {
+  const team = useTeam();
+  const { clientId, startAccessChange, sudoAhead } = team;
   const actions: TeamInviteActions = {
     confirm: sudoAhead,
     send: async ({ email, name, names, membership, grants }) => {
@@ -340,19 +364,16 @@ export function TeamInvitePage() {
     },
   };
   if (team.view.kind === "people" && team.view.invite.length === 0)
-    return <TeamInvitePageView state={{ kind: "refused" }} />;
+    return <TeamInvitePageView embedded={embedded} state={{ kind: "refused" }} />;
   return (
     <TeamInvitePageView
+      embedded={embedded}
       state={{
         kind: "form",
         form: {
           actions,
           from,
-          onSent: (address) => {
-            // Back to the team, which grows their row in once Zerops lists it.
-            noteInvitationSent(address);
-            void router.navigate({ to: "/settings/team" });
-          },
+          onSent,
           organizationName: team.organizationName,
           projects: team.invitable,
           viewerRole: team.viewerRole,

@@ -37,58 +37,15 @@ import {
   type TeamView,
 } from "./teamSettings.logic";
 import { Loading } from "../ui/loading";
-import { INVITE_UNCONFIRMED } from "./teamMember.logic";
-import { useTeam } from "./useTeam";
+import { useTeam, useTeamResend } from "./useTeam";
 import { Failure } from "../ui/failure";
 import { cn } from "~/lib/utils";
 
-/** The name an invitation was typed with, as Zerops takes it: first word, then the rest. */
-const typedNames = (person: TeamPerson) => {
-  if (person.name === person.email) return undefined;
-  const [firstName = "", ...rest] = person.name.trim().split(/\s+/u);
-  return { firstName, lastName: rest.join(" ") };
-};
-
 /** Settings → Team. */
 export function TeamSettings() {
-  const {
-    view,
-    startAccessChange,
-    sudoAhead,
-    operations,
-    continueAccessChange,
-    deleteAccessChange,
-  } = useTeam();
-  // Each Send again while HQ answers its start, and HQ's refusal of it, by membership id.
-  const [presses, setPresses] = useState<Readonly<Record<string, TeamSendAgain>>>({});
-  const sendAgain = (person: TeamPerson) => {
-    if (person.userId === undefined) return;
-    const names = typedNames(person);
-    const held = (press: TeamSendAgain | null) =>
-      setPresses(({ [person.key]: _left, ...rest }) =>
-        press === null ? rest : { ...rest, [person.key]: press },
-      );
-    const userId = person.userId;
-    held({ state: "sending" });
-    // Zerops' confirmation first, from the press, as an invitation needs it.
-    sudoAhead()
-      .then((answer) => {
-        if (answer === "cancelled") throw new Error(INVITE_UNCONFIRMED);
-        return startAccessChange({
-          kind: "resend",
-          userId,
-          ...(names === undefined ? {} : { names }),
-        });
-      })
-      .then(
-        () => held(null),
-        (cause: unknown) =>
-          held({
-            state: "refused",
-            trouble: cause instanceof Error ? cause.message : "HQ didn't take it.",
-          }),
-      );
-  };
+  const team = useTeam();
+  const { view, operations, continueAccessChange, deleteAccessChange } = team;
+  const { presses, sendAgain } = useTeamResend(team);
   // Taken once on arrival: the visit keeps it, nothing after it sees it again.
   const [sent] = useState(invitationSentTo);
   useEffect(forgetInvitationSent, []);

@@ -20,7 +20,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import type { HqAccessChange } from "@t3tools/client-runtime/zerops/hq";
 import { Atom } from "effect/reactivity";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
   useAccountDataOptional,
@@ -36,8 +36,14 @@ import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
 import { writeTrouble } from "~/zerops/zeropsWrite";
 
-import { accessProjects, inviteProjects } from "./teamMember.logic";
-import { teamGrantIds, teamPeople, type TeamPlace } from "./teamSettings.logic";
+import { accessProjects, INVITE_UNCONFIRMED, inviteProjects } from "./teamMember.logic";
+import {
+  teamGrantIds,
+  teamPeople,
+  type TeamPerson,
+  type TeamPlace,
+  type TeamSendAgain,
+} from "./teamSettings.logic";
 
 const UNREAD_MEMBERS = Atom.make<MembersRead>({
   fact: { kind: "unknown" },
@@ -55,6 +61,50 @@ const UNREAD_GRANTS = Atom.make<
 >({});
 
 type Intent = Parameters<AccountOperations["submit"]>[0];
+
+/** Repeats an invitation after Zerops confirms the viewer, then follows HQ's access operation. */
+export function useTeamResend({
+  startAccessChange,
+  sudoAhead,
+}: Pick<ReturnType<typeof useTeam>, "startAccessChange" | "sudoAhead">) {
+  const [presses, setPresses] = useState<Readonly<Record<string, TeamSendAgain>>>({});
+
+  const sendAgain = (person: TeamPerson) => {
+    const userId = person.userId;
+    if (userId === undefined) return;
+    const names = invitationNames(person);
+    const held = (press: TeamSendAgain | null) =>
+      setPresses(({ [person.key]: _left, ...rest }) =>
+        press === null ? rest : { ...rest, [person.key]: press },
+      );
+    held({ state: "sending" });
+    sudoAhead()
+      .then((answer) => {
+        if (answer === "cancelled") throw new Error(INVITE_UNCONFIRMED);
+        return startAccessChange({
+          kind: "resend",
+          userId,
+          ...(names === undefined ? {} : { names }),
+        });
+      })
+      .then(
+        () => held(null),
+        (cause: unknown) =>
+          held({
+            state: "refused",
+            trouble: cause instanceof Error ? cause.message : "HQ didn't take it.",
+          }),
+      );
+  };
+  return { presses, sendAgain };
+}
+
+/** The name an invitation was typed with, as Zerops takes it. */
+function invitationNames(person: TeamPerson) {
+  if (person.name === person.email) return undefined;
+  const [firstName = "", ...rest] = person.name.trim().split(/\s+/u);
+  return { firstName, lastName: rest.join(" ") };
+}
 
 /** The team, and the grants of `grantsOf` too: every developer and guest, else these people. */
 export function useTeam(grantsOf?: ReadonlyArray<string>) {
