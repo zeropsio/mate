@@ -50,22 +50,6 @@ export function createMemoryStorage() {
   };
 }
 
-function isStateStorage(
-  storage: Partial<StateStorage> | null | undefined,
-): storage is StateStorage {
-  return (
-    storage !== null &&
-    storage !== undefined &&
-    typeof storage.getItem === "function" &&
-    typeof storage.setItem === "function" &&
-    typeof storage.removeItem === "function"
-  );
-}
-
-export function resolveStorage(storage: Partial<StateStorage> | null | undefined): StateStorage {
-  return isStateStorage(storage) ? storage : createMemoryStorage();
-}
-
 /** Keep the latest value and serialize it when the debounce fires or `flush` runs. */
 export function createDeferredStorage<TValue, TStored = string>(
   baseStorage: {

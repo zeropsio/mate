@@ -1,40 +1,41 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import { ForwardCompatibleRecord, type ScopedThreadRef } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
 
-import {
-  accountLocalStorage,
-  onAccountLifetimeOpen,
-  onAccountLifetimeClose,
-} from "./zerops/accountLifetime";
-
-let resettingAccount = false;
-const storage = {
-  ...accountLocalStorage,
-  setItem(key: string, value: string) {
-    if (!resettingAccount) accountLocalStorage.setItem(key, value);
-  },
-};
+import { storedStore } from "./lib/storedState";
 
 /**
  * What a thread's Code page shows under "What changed": a repository's changes not committed
  * (`unstaged`), or everything not on main (`branch`: its commits main lacks, and what is not
  * committed beside them). Without a repository, the first of the conversation's repositories.
  */
-export type DiffPanelSelection =
-  | { kind: "branch"; baseRef: string | null; repository?: string }
-  | { kind: "unstaged"; repository?: string };
+const DiffPanelSelection = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("branch"),
+    baseRef: Schema.NullOr(Schema.String),
+    repository: Schema.optionalKey(Schema.String),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("unstaged"),
+    repository: Schema.optionalKey(Schema.String),
+  }),
+]);
+export type DiffPanelSelection = typeof DiffPanelSelection.Type;
 
-export type DiffRenderMode = "stacked" | "split";
+const DiffRenderMode = Schema.Literals(["stacked", "split"]);
+export type DiffRenderMode = typeof DiffRenderMode.Type;
 
 const DEFAULT_SELECTION: DiffPanelSelection = { kind: "branch", baseRef: null };
 
 /** A repository's comparison bases are its own: by thread, then by repository (`""`: none named). */
-type BranchBaseRefs = Record<string, Record<string, string | null>>;
+const BranchBaseRefs = ForwardCompatibleRecord(
+  ForwardCompatibleRecord(Schema.NullOr(Schema.String)),
+);
+type BranchBaseRefs = typeof BranchBaseRefs.Type;
 
 interface DiffPanelStoreState {
-  byThreadKey: Record<string, DiffPanelSelection>;
+  byThreadKey: Readonly<Record<string, DiffPanelSelection>>;
   branchBaseRefByThreadKey: BranchBaseRefs;
   diffRenderMode: DiffRenderMode;
   setDiffRenderMode: (mode: DiffRenderMode) => void;
@@ -68,7 +69,13 @@ function withBaseRef(
 }
 
 export const useDiffPanelStore = create<DiffPanelStoreState>()(
-  persist(
+  storedStore(
+    "t3code:diff-panel-state:v2",
+    {
+      byThreadKey: ForwardCompatibleRecord(DiffPanelSelection),
+      branchBaseRefByThreadKey: BranchBaseRefs,
+      diffRenderMode: DiffRenderMode,
+    },
     (set) => ({
       byThreadKey: {},
       branchBaseRefByThreadKey: {},
@@ -97,7 +104,12 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
                   previous.baseRef,
                 )
               : state.branchBaseRefByThreadKey;
-          const baseRef = branchBaseRefByThreadKey[threadKey]?.[repository ?? ""] ?? null;
+          const baseRefs = branchBaseRefByThreadKey[threadKey];
+          const repositoryKey = repository ?? "";
+          const baseRef =
+            baseRefs && Object.hasOwn(baseRefs, repositoryKey)
+              ? (baseRefs[repositoryKey] ?? null)
+              : null;
           const inRepository = repository === undefined ? {} : { repository };
           return {
             byThreadKey: {
@@ -151,57 +163,13 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
           return { byThreadKey, branchBaseRefByThreadKey };
         }),
     }),
-    {
-      name: "t3code:diff-panel-state:v1",
-      version: 3,
-      // Version 1 also held a turn's diff, which no longer exists: those selections are dropped.
-      // Versions before 3 held one comparison base per thread: it stays as the base of none named.
-      migrate: (persisted) => {
-        const state = persisted as Partial<
-          Pick<DiffPanelStoreState, "byThreadKey" | "diffRenderMode">
-        > & { branchBaseRefByThreadKey?: Record<string, unknown> };
-        return {
-          ...state,
-          byThreadKey: Object.fromEntries(
-            Object.entries(state.byThreadKey ?? {}).filter(
-              ([, selection]) => selection.kind === "branch" || selection.kind === "unstaged",
-            ),
-          ),
-          branchBaseRefByThreadKey: Object.fromEntries(
-            Object.entries(state.branchBaseRefByThreadKey ?? {}).map(([key, baseRef]) => [
-              key,
-              { "": typeof baseRef === "string" ? baseRef : null },
-            ]),
-          ),
-        };
-      },
-      skipHydration: true,
-      storage: createJSONStorage(() => storage),
-      partialize: (state) => ({
-        byThreadKey: state.byThreadKey,
-        branchBaseRefByThreadKey: state.branchBaseRefByThreadKey,
-        diffRenderMode: state.diffRenderMode,
-      }),
-    },
   ),
 );
 
 export function selectThreadDiffPanelSelection(
-  byThreadKey: Record<string, DiffPanelSelection>,
+  byThreadKey: DiffPanelStoreState["byThreadKey"],
   ref: ScopedThreadRef | null | undefined,
 ): DiffPanelSelection {
   if (!ref) return DEFAULT_SELECTION;
   return byThreadKey[scopedThreadKey(ref)] ?? DEFAULT_SELECTION;
 }
-
-onAccountLifetimeOpen(() => {
-  void useDiffPanelStore.persist.rehydrate();
-});
-onAccountLifetimeClose(() => {
-  resettingAccount = true;
-  try {
-    useDiffPanelStore.setState(useDiffPanelStore.getInitialState(), true);
-  } finally {
-    resettingAccount = false;
-  }
-});

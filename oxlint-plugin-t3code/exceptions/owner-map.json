@@ -4360,22 +4360,6 @@
     "expires": "never"
   },
   {
-    "path": "apps/web/src/diffPanelStore.ts",
-    "kind": "derive-use",
-    "fingerprint": "call createJSONStorage",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/diffPanelStore.ts",
-    "kind": "derive-use",
-    "fingerprint": "import createJSONStorage",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
     "path": "apps/web/src/editorPreferences.ts",
     "kind": "derive-use",
     "fingerprint": "call getLocalStorageItem",
@@ -4692,22 +4676,6 @@
     "kind": "derive-use",
     "fingerprint": "import recoveryNotice",
     "owner": "readiness",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/terminalUiStateStore.ts",
-    "kind": "derive-use",
-    "fingerprint": "call createJSONStorage",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/terminalUiStateStore.ts",
-    "kind": "derive-use",
-    "fingerprint": "import createJSONStorage",
-    "owner": "browser-stored state",
     "reason": "Existing import or call of an owner-only derivation.",
     "expires": "never"
   },

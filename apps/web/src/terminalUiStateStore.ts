@@ -1,8 +1,3 @@
-import {
-  accountLocalStorage,
-  onAccountLifetimeOpen,
-  onAccountLifetimeClose,
-} from "./zerops/accountLifetime";
 /**
  * Single Zustand store for terminal UI state keyed by scoped thread identity.
  *
@@ -10,11 +5,12 @@ import {
  * API constrained to store actions/selectors.
  */
 
-import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { type ScopedThreadRef } from "@t3tools/contracts";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { ForwardCompatibleRecord, type ScopedThreadRef } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
+import * as SchemaGetter from "effect/SchemaGetter";
 import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
-import { resolveStorage } from "./lib/storage";
+import { storedStore } from "./lib/storedState";
 import {
   DEFAULT_THREAD_TERMINAL_HEIGHT,
   DEFAULT_THREAD_TERMINAL_ID,
@@ -22,52 +18,24 @@ import {
   type ThreadTerminalGroup,
 } from "./types";
 
-interface ThreadTerminalUiState {
-  terminalOpen: boolean;
-  terminalHeight: number;
-  terminalIds: string[];
-  activeTerminalId: string;
-  terminalGroups: ThreadTerminalGroup[];
-  activeTerminalGroupId: string;
-}
-
-// Keep the old storage key so existing drawer layout preferences migrate.
-const TERMINAL_UI_STATE_STORAGE_KEY = "t3code:terminal-state:v1";
-
-interface PersistedTerminalUiStateStoreState {
-  terminalUiStateByThreadKey?: Record<string, ThreadTerminalUiState>;
-  terminalStateByThreadKey?: Record<string, ThreadTerminalUiState>;
-}
-
-export function migratePersistedTerminalUiStateStoreState(
-  persistedState: unknown,
-  _version: number,
-): PersistedTerminalUiStateStoreState {
-  if (!persistedState || typeof persistedState !== "object") {
-    return { terminalUiStateByThreadKey: {} };
-  }
-
-  const candidate = persistedState as PersistedTerminalUiStateStoreState;
-  const persistedUiStateByThreadKey =
-    candidate.terminalUiStateByThreadKey ?? candidate.terminalStateByThreadKey ?? {};
-  const terminalUiStateByThreadKey = Object.fromEntries(
-    Object.entries(persistedUiStateByThreadKey).filter(([threadKey]) =>
-      parseScopedThreadKey(threadKey),
+const TerminalIds = Schema.mutable(Schema.Array(Schema.String));
+const ThreadTerminalUiState = Schema.Struct({
+  terminalOpen: Schema.Boolean,
+  terminalHeight: Schema.Number,
+  terminalIds: TerminalIds,
+  activeTerminalId: Schema.String,
+  terminalGroups: Schema.mutable(
+    Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        terminalIds: TerminalIds,
+        splitDirection: Schema.optionalKey(Schema.Literals(["horizontal", "vertical"])),
+      }),
     ),
-  );
-
-  return { terminalUiStateByThreadKey };
-}
-
-let changingAccount = false;
-function createTerminalUiStateStorage() {
-  return resolveStorage({
-    ...accountLocalStorage,
-    setItem: (key, value) => {
-      if (!changingAccount) accountLocalStorage.setItem(key, value);
-    },
-  });
-}
+  ),
+  activeTerminalGroupId: Schema.String,
+});
+type ThreadTerminalUiState = typeof ThreadTerminalUiState.Type;
 
 function normalizeTerminalIds(terminalIds: string[]): string[] {
   const normalizedIds: string[] = [];
@@ -572,7 +540,7 @@ function removeRecordEntry<T>(record: Record<string, T>, key: string): Record<st
 }
 
 interface TerminalUiStateStoreState {
-  terminalUiStateByThreadKey: Record<string, ThreadTerminalUiState>;
+  terminalUiStateByThreadKey: Readonly<Record<string, ThreadTerminalUiState>>;
   /** Closed ids hidden from stale server metadata until that id is explicitly opened again. */
   suppressedTerminalIdsByThreadKey: Record<string, string[]>;
   setTerminalOpen: (threadRef: ScopedThreadRef, open: boolean) => void;
@@ -594,7 +562,18 @@ interface TerminalUiStateStoreState {
 }
 
 export const useTerminalUiStateStore = create<TerminalUiStateStoreState>()(
-  persist(
+  storedStore(
+    "t3code:terminal-state:v2",
+    {
+      terminalUiStateByThreadKey: ForwardCompatibleRecord(
+        ThreadTerminalUiState.pipe(
+          Schema.decode({
+            decode: SchemaGetter.transform(normalizeThreadTerminalUiState),
+            encode: SchemaGetter.passthrough(),
+          }),
+        ),
+      ),
+    },
     (set, get) => {
       const updateTerminal = (
         threadRef: ScopedThreadRef,
@@ -764,7 +743,9 @@ export const useTerminalUiStateStore = create<TerminalUiStateStoreState>()(
             if (orphanedIds.size === 0) {
               return state;
             }
-            const nextTerminalUiStateByThreadKey = { ...state.terminalUiStateByThreadKey };
+            const nextTerminalUiStateByThreadKey: Record<string, ThreadTerminalUiState> = {
+              ...state.terminalUiStateByThreadKey,
+            };
             const nextSuppressedTerminalIdsByThreadKey = {
               ...state.suppressedTerminalIdsByThreadKey,
             };
@@ -779,24 +760,5 @@ export const useTerminalUiStateStore = create<TerminalUiStateStoreState>()(
           }),
       };
     },
-    {
-      name: TERMINAL_UI_STATE_STORAGE_KEY,
-      version: 4,
-      storage: createJSONStorage(createTerminalUiStateStorage),
-      migrate: migratePersistedTerminalUiStateStoreState,
-      partialize: (state) => ({
-        terminalUiStateByThreadKey: state.terminalUiStateByThreadKey,
-      }),
-    },
   ),
 );
-
-onAccountLifetimeOpen(() => {
-  void useTerminalUiStateStore.persist.rehydrate();
-});
-
-onAccountLifetimeClose(() => {
-  changingAccount = true;
-  useTerminalUiStateStore.setState(useTerminalUiStateStore.getInitialState(), true);
-  changingAccount = false;
-});
