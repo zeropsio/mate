@@ -1,17 +1,19 @@
-import { foldDraftBranches } from "./zerops/draftStorage";
-import {
-  accountLocalStorage,
-  onAccountLifetimeOpen,
-  onAccountLifetimeClose,
-} from "./zerops/accountLifetime";
+import { ForwardCompatibleArray, PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import { create } from "zustand";
 
 import { PersistedComposerImageAttachment } from "./composerDraftStore";
 import { reconcileInlinePicturePlaceholders, restorePicturePlaces } from "./lib/composerPictures";
-import { createMemoryStorage, type StateStorage } from "./lib/storage";
+import { storedValue } from "./lib/storedState";
+import {
+  accountLocalStorage,
+  onAccountLifetimeClose,
+  onAccountLifetimeOpen,
+} from "./zerops/accountLifetime";
+import { foldDraftBranches } from "./zerops/draftStorage";
 
-export const PROMPT_STASH_STORAGE_KEY = "t3code:prompt-stash:v2";
+const PROMPT_STASH_STORAGE_KEY = "t3code:prompt-stash:v2";
 /**
  * v1 bucketed entries into per-provider-instance queues and stored a model
  * selection with each prompt. The stash is provider-agnostic now, so the old
@@ -58,7 +60,9 @@ const StashEntrySchema = Schema.Struct({
    * this field lets the UI show "N images still saving" until
    * `finalizeEntryImages` lands, and flags entries orphaned by a reload.
    */
-  pendingImageCount: Schema.optionalKey(Schema.Number),
+  pendingImageCount: Schema.optionalKey(
+    Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: PROVIDER_SEND_TURN_MAX_ATTACHMENTS })),
+  ),
   /**
    * The pictures the prompt held, in the order they sat, saved or not: a
    * restore takes the place of each one that does not come back out of the
@@ -101,12 +105,40 @@ export function restoreStashedPictures<I extends { readonly id: string }>(
   };
 }
 
-const PersistedPromptStashState = Schema.Struct({
-  entries: Schema.Array(StashEntrySchema),
+const RawStashEntries = Schema.Array(Schema.Unknown);
+const RawStashEntry: Schema.Codec<PromptStashEntry, unknown> = StashEntrySchema;
+const IndexedStashEntry = Schema.Struct({ index: Schema.Int, entry: RawStashEntry });
+const StashQueueProjection = Schema.Struct({
+  raw: RawStashEntries,
+  readable: ForwardCompatibleArray(IndexedStashEntry),
 });
-type PersistedPromptStashState = typeof PersistedPromptStashState.Type;
+const StashQueue = RawStashEntries.pipe(
+  Schema.decodeTo(
+    StashQueueProjection,
+    SchemaTransformation.transform<
+      typeof StashQueueProjection.Encoded,
+      typeof RawStashEntries.Type
+    >({
+      decode: (raw) => ({ raw, readable: raw.map((entry, index) => ({ index, entry })) }),
+      encode: ({ raw }) => raw,
+    }),
+  ),
+);
+const storedStash = storedValue(
+  PROMPT_STASH_STORAGE_KEY,
+  Schema.NullOr(Schema.Struct({ state: Schema.Struct({ entries: StashQueue }) })),
+  null,
+);
 
-const decodePersistedPromptStashState = Schema.decodeUnknownSync(PersistedPromptStashState);
+interface StashSlot {
+  readonly raw: unknown;
+  readonly entry?: PromptStashEntry;
+}
+
+const offeredEntries = (slots: ReadonlyArray<StashSlot>) =>
+  slots.flatMap(({ entry }) => (entry ? [entry] : []));
+
+const newSlot = (entry: PromptStashEntry): StashSlot => ({ raw: entry, entry });
 
 /**
  * `pendingImageCount` only has meaning within the session that wrote it: the
@@ -118,25 +150,22 @@ const decodePersistedPromptStashState = Schema.decodeUnknownSync(PersistedPrompt
  * The images are genuinely gone (they were never written), so they are
  * recorded as unreadable to keep the prompt itself restorable.
  */
-function clearOrphanedPendingImages(
-  entries: ReadonlyArray<PromptStashEntry>,
-  encodingHere: ReadonlySet<string> = new Set(),
-): ReadonlyArray<PromptStashEntry> {
-  return entries.map((entry) => {
-    if (!entry.pendingImageCount || encodingHere.has(entry.id)) return entry;
-    const lostCount = entry.pendingImageCount;
-    return {
-      ...entry,
-      pendingImageCount: 0,
-      unreadableImageNames: [
-        ...(entry.unreadableImageNames ?? []),
-        ...Array.from(
-          { length: lostCount },
-          (_, index) => `image ${index + 1} (not saved before reload)`,
-        ),
-      ],
-    };
-  });
+function settlePendingImages(
+  entry: PromptStashEntry,
+  encodingHere: ReadonlySet<string>,
+): PromptStashEntry {
+  if (!entry.pendingImageCount || encodingHere.has(entry.id)) return entry;
+  return {
+    ...entry,
+    pendingImageCount: 0,
+    unreadableImageNames: [
+      ...(entry.unreadableImageNames ?? []),
+      ...Array.from(
+        { length: entry.pendingImageCount },
+        (_, index) => `image ${index + 1} (not saved before reload)`,
+      ),
+    ],
+  };
 }
 
 /**
@@ -174,18 +203,13 @@ export function partitionStashAttachments(
  * vanish on reload, and callers clear the composer on the strength of a
  * successful stash, so they must be told the difference.
  */
-function resolveBaseStorage(): { storage: StateStorage; durable: boolean } {
+const storageIsDurable = (() => {
   try {
-    if (typeof localStorage !== "undefined") {
-      return { storage: accountLocalStorage, durable: true };
-    }
+    return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
   } catch {
-    // Fall through to the in-memory store.
+    return false;
   }
-  return { storage: createMemoryStorage(), durable: false };
-}
-
-const { storage: baseStashStorage, durable: storageIsDurable } = resolveBaseStorage();
+})();
 
 /**
  * Persists the queue, immediately rather than debounced. Stashing is a
@@ -196,61 +220,45 @@ const { storage: baseStashStorage, durable: storageIsDurable } = resolveBaseStor
  * Returns whether the write will survive a reload: false on a quota rejection
  * or when only the in-memory fallback is available.
  */
-function persistEntries(entries: ReadonlyArray<PromptStashEntry>): {
+function persistEntries(slots: ReadonlyArray<StashSlot>): {
   /** The write succeeded (possibly only into the in-memory fallback). */
   written: boolean;
   /** The write will survive a reload. */
   durable: boolean;
 } {
+  if (!storageIsDurable) return { written: true, durable: false };
   try {
-    const landed = baseStashStorage.setItem(
+    const written = accountLocalStorage.setItem(
       PROMPT_STASH_STORAGE_KEY,
       JSON.stringify({
         version: PROMPT_STASH_STORAGE_VERSION,
-        state: { entries },
+        state: { entries: slots.map(({ raw }) => raw) },
       }),
     );
-    // A full origin skips the write rather than throwing.
-    if (landed === false) {
-      console.error("[PROMPT-STASH] Could not persist stash: browser storage is full.");
-      return { written: false, durable: false };
-    }
-    return { written: true, durable: storageIsDurable };
+    return { written, durable: written };
   } catch (error) {
     console.error("[PROMPT-STASH] Could not persist stash (storage quota?).", error);
     return { written: false, durable: false };
   }
 }
 
-/** Reads the persisted queue as it stands now: another tab may have changed it since. */
-function readPersistedEntries(): ReadonlyArray<PromptStashEntry> | null {
-  try {
-    const raw = baseStashStorage.getItem(PROMPT_STASH_STORAGE_KEY);
-    if (typeof raw !== "string" || raw.length === 0) return null;
-    const parsed: unknown = JSON.parse(raw);
-    const state = (parsed as { state?: unknown } | null)?.state;
-    if (!state) return null;
-    return decodePersistedPromptStashState(state).entries;
-  } catch {
-    return null;
-  }
-}
-
 /**
- * Every change starts from the stored queue, so a tab never drops what another tab stashed. Only
- * this tab's own pending entries are still encoding; the stored queue keeps others' raw counts.
+ * Every change starts from the stored queue. The index pairs each readable entry with its raw
+ * value even if an unreadable entry has the same id. Settling images affects the view alone.
  */
-const currentEntries = (local: ReadonlyArray<PromptStashEntry>) => {
-  const stored = readPersistedEntries();
-  if (stored === null) return local;
+function currentEntries(local: ReadonlyArray<PromptStashEntry>): StashSlot[] {
+  const stored = storageIsDurable ? storedStash.read() : null;
+  if (stored === null) return local.map(newSlot);
+  const { raw, readable } = stored.state.entries;
+  const slots: StashSlot[] = raw.map((value) => ({ raw: value }));
   const encodingHere = new Set(
     local.filter((entry) => entry.pendingImageCount).map((entry) => entry.id),
   );
-  return clearOrphanedPendingImages(stored, encodingHere);
-};
-
-/** The queue a tab opens with, settling pending counts its writer can no longer finish. */
-const loadEntries = () => clearOrphanedPendingImages(readPersistedEntries() ?? []);
+  for (const { index, entry } of readable) {
+    slots[index] = { raw: raw[index], entry: settlePendingImages(entry, encodingHere) };
+  }
+  return slots;
+}
 
 interface PromptStashStoreState {
   entries: ReadonlyArray<PromptStashEntry>;
@@ -293,8 +301,13 @@ interface PromptStashStoreState {
 export const usePromptStashStore = create<PromptStashStoreState>()((set, get) => ({
   entries: [],
   stashEntry: (entry) => {
-    const nextEntries = [entry, ...currentEntries(get().entries)];
-    const evicted = nextEntries.length > MAX_STASH_ENTRIES ? (nextEntries.pop() ?? null) : null;
+    const nextEntries = [newSlot(entry), ...currentEntries(get().entries)];
+    let evicted: PromptStashEntry | null = null;
+    if (offeredEntries(nextEntries).length > MAX_STASH_ENTRIES) {
+      const oldest = nextEntries.findLastIndex((slot) => slot.entry !== undefined);
+      const [removed] = nextEntries.splice(oldest, 1);
+      evicted = removed?.entry ?? null;
+    }
     const { written, durable } = persistEntries(nextEntries);
     // A rejected write must not leave the entry visible either: the caller
     // keeps the composer intact on failure, so a stashed copy would
@@ -302,34 +315,33 @@ export const usePromptStashStore = create<PromptStashStoreState>()((set, get) =>
     if (!written) {
       return { evicted: null, written: false, durable: false };
     }
-    set(() => ({ entries: nextEntries }));
+    set(() => ({ entries: offeredEntries(nextEntries) }));
     return { evicted, written: true, durable };
   },
   takeEntry: (entryId) => {
     const entries = currentEntries(get().entries);
-    const entry = entries.find((candidate) => candidate.id === entryId) ?? null;
+    const entry = entries.find((slot) => slot.entry?.id === entryId)?.entry ?? null;
     if (!entry) return { entry: null, durable: true };
-    const nextEntries = entries.filter((candidate) => candidate.id !== entryId);
+    const nextEntries = entries.filter((slot) => slot.entry?.id !== entryId);
     const { durable } = persistEntries(nextEntries);
-    set(() => ({ entries: nextEntries }));
+    set(() => ({ entries: offeredEntries(nextEntries) }));
     return { entry, durable };
   },
   finalizeEntryImages: (entryId, images) => {
     const entries = currentEntries(get().entries);
-    const index = entries.findIndex((candidate) => candidate.id === entryId);
-    const existing = index === -1 ? undefined : entries[index];
+    const index = entries.findIndex((slot) => slot.entry?.id === entryId);
+    const existing = entries[index]?.entry;
     // Restored or deleted mid-encode: nothing to attach to.
     if (!existing) return { attached: false, durable: true };
-    const nextEntries = [...entries];
-    nextEntries[index] = {
+    entries[index] = newSlot({
       ...existing,
       attachments: images.attachments,
       droppedImageNames: images.droppedImageNames,
       unreadableImageNames: images.unreadableImageNames,
       pendingImageCount: 0,
-    };
-    const { durable } = persistEntries(nextEntries);
-    set(() => ({ entries: nextEntries }));
+    });
+    const { durable } = persistEntries(entries);
+    set(() => ({ entries: offeredEntries(entries) }));
     return { attached: true, durable };
   },
 }));
@@ -340,18 +352,8 @@ onAccountLifetimeOpen(() => {
       accountLocalStorage.setItem(PROMPT_STASH_STORAGE_KEY, value),
     );
   }
-  usePromptStashStore.setState({ entries: loadEntries() });
+  usePromptStashStore.setState({ entries: offeredEntries(currentEntries([])) });
 });
 onAccountLifetimeClose(() => {
   usePromptStashStore.setState({ entries: [] });
 });
-
-/**
- * Test seam: seeds the persisted payload through the same storage the store
- * reads and rehydrates, without needing a real `localStorage` global.
- * Pass an empty string to clear.
- */
-export function writePromptStashStorageForTest(raw: string): void {
-  baseStashStorage.setItem(PROMPT_STASH_STORAGE_KEY, raw);
-  usePromptStashStore.setState({ entries: loadEntries() });
-}
