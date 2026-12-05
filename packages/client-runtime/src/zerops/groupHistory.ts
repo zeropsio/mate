@@ -148,7 +148,7 @@ export function historyNote(kind: "reading" | "empty"): string {
     case "reading":
       return "Reading the history…";
     case "empty":
-      return "Nothing has landed on this repository yet.";
+      return "No deploys yet. Each merge to main lands here.";
   }
 }
 

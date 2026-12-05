@@ -54,6 +54,7 @@ import {
   type ZeropsRouteOffer,
 } from "@t3tools/client-runtime/zerops";
 import {
+  DEPLOYS_ASIDE,
   releaseNotCreated,
   releasesNotDeployed,
   serviceRows,
@@ -76,6 +77,7 @@ import {
 import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
 
 import { ZeropsStopPane } from "~/components/zerops/PlacePage";
+import { ZeropsHistoryView } from "~/components/zerops/ZeropsHistoryView";
 import { changesOfRelease } from "~/components/zerops/place/placePage.logic";
 import { GitStopDetail, ProductionRemoval } from "~/components/zerops/GitStopDetail";
 import { AccountDataContext, type AccountData } from "~/zerops/accountData";
@@ -1328,10 +1330,33 @@ function StopState({ fixture }: { readonly fixture: StopFixture }) {
       deployAgain={{ running: () => false, onDeployAgain: () => {} }}
       carried={production ? fixture.carried : undefined}
       trail={trail(group, production ? "Production" : "Stage")}
-      deployed={new Map(stop.version.sha === undefined ? [] : [[name, stop.version.sha]])}
       enablingServiceId={null}
       groupId={group.toLowerCase()}
-      history={history}
+      stageDeploys={
+        production
+          ? undefined
+          : {
+              count:
+                history.kind === "read"
+                  ? `${String(history.total)} ${DEPLOYS_ASIDE}`
+                  : DEPLOYS_ASIDE,
+              content: (
+                <ZeropsHistoryView
+                  here={name}
+                  history={history}
+                  names={NAMES}
+                  request={{
+                    appId: group.toLowerCase(),
+                    repo: "appdev",
+                    deployed: new Map(
+                      stop.version.sha === undefined ? [] : [[name, stop.version.sha]],
+                    ),
+                  }}
+                  tags={TAGS}
+                />
+              ),
+            }
+      }
       names={NAMES}
       onEnableRoute={() => {}}
       onManageAddresses={fixture.offerAddressSetup === true ? () => {} : undefined}
@@ -1342,7 +1367,6 @@ function StopState({ fixture }: { readonly fixture: StopFixture }) {
       pending={new Set()}
       release={release}
       releases={releases}
-      repo={production ? undefined : "appdev"}
       routeTrouble={null}
       routes={routes}
       runAgain={
@@ -1360,7 +1384,6 @@ function StopState({ fixture }: { readonly fixture: StopFixture }) {
         services: fixture.services,
       })}
       stop={stop}
-      tags={TAGS}
       trouble={null}
       renewKey={
         fixture.renewKey === undefined ? undefined : { run: fixture.renewKey, onRenew: () => {} }

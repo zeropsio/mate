@@ -37,7 +37,7 @@ import { StopPublicAccessStatus } from "./StopPublicAccess";
  *
  * The flow is the application's, read while the page is drawn (`projectFlows`),
  * and history summaries use recorded domain rows. Commit comparisons are requested only after
- * the person expands a release (`useReleaseComparisons`).
+ * the person opens History or expands a release.
  *
  * Structural only — what a row says is `projectFlow.ts`'s and
  * `groupHistory.ts`'s (rule R5).
@@ -102,7 +102,6 @@ import { useRunningNow } from "~/zerops/activity/useRunningNow";
 import { useOpenReview } from "~/zerops/review";
 import { useReleaseComparisons, type ComparedCommits } from "~/zerops/useReleaseComparisons";
 import { useHqAppDetail, useHqAppFailure } from "~/zerops/useHqAppDetail";
-import { type ZeropsHistoryState } from "~/zerops/useRepositoryHistory";
 import { Card } from "~/components/ui/card";
 import { EmptyState } from "~/components/ui/empty";
 import { Button } from "../ui/button";
@@ -116,7 +115,11 @@ import type { AccessTableView, columnPeople } from "./projects/accessTable.logic
 import { possessive } from "./MatePanelPlaces.logic";
 import { Link } from "@tanstack/react-router";
 import { ZeropsRoleTag } from "./ZeropsEnvironmentRow";
-import { ZeropsHistoryView, type HistoryChange, type HistoryNames } from "./ZeropsHistoryView";
+import {
+  ZeropsRepositoryHistory,
+  type HistoryChange,
+  type HistoryNames,
+} from "./ZeropsHistoryView";
 import { MateFace, VerdictPanel, VerdictPanelWaiting } from "./primitives";
 import { ZeropsDeployAnswer } from "./ZeropsDeployAnswer";
 import { deployAnswerSaid, unverifiedStops } from "@t3tools/client-runtime/zerops/hq";
@@ -128,7 +131,7 @@ import {
   ReleaseRowsWaiting,
   ZeropsReleaseRows,
 } from "./ZeropsReleaseRows";
-import { RecordedStageHistory, type RecordedStageHistoryProps } from "./RecordedStageHistory";
+import { RecordedStageHistory } from "./RecordedStageHistory";
 import { ZeropsStopMenu } from "./ZeropsStopMenu";
 import { useEnableRoute } from "~/zerops/useEnableRoute";
 import {
@@ -408,9 +411,6 @@ function ZeropsProjectStopDetailPage({
   const deployed = useMemo(() => deployedShas(shown), [shown]);
   const stage = stop?.tier === "stage";
   const production = stop?.tier === "production";
-  // Only a stage draws its deploys: a production moves by release, and its
-  // releases are the list it is read by.
-  const history: ZeropsHistoryState = { kind: "read", commits: [], total: 0 };
   const [expandedReleases, setExpandedReleases] = useState<ReadonlySet<string>>(() => new Set());
   const onReleaseExpanded = (tag: string, open: boolean) =>
     setExpandedReleases((current) => {
@@ -638,14 +638,31 @@ function ZeropsProjectStopDetailPage({
         }
         carried={carried}
         onReleaseExpanded={onReleaseExpanded}
-        recordedHistory={
+        stageDeploys={
           stage && repo !== undefined
             ? {
-                repo: { appId: groupId, repo },
-                changes: flow.changesKnown
-                  ? flow.merged.filter((change) => change.repository === repo)
-                  : undefined,
-                publication: flow.repos?.find((entry) => entry.name === repo),
+                content: (
+                  <RecordedStageHistory
+                    changes={
+                      flow.changesKnown
+                        ? flow.merged.filter((change) => change.repository === repo)
+                        : undefined
+                    }
+                    key={repo}
+                    onOpenChange={openChange}
+                    publication={flow.repos?.find((entry) => entry.name === repo)}
+                    repo={{ appId: groupId, repo }}
+                  >
+                    <ZeropsRepositoryHistory
+                      here={stop.name}
+                      names={names}
+                      onOpenChange={openChange}
+                      repos={flow.repos}
+                      request={{ appId: groupId, repo, deployed }}
+                      tags={tags}
+                    />
+                  </RecordedStageHistory>
+                ),
               }
             : undefined
         }
@@ -691,24 +708,19 @@ function ZeropsProjectStopDetailPage({
                 },
               }
         }
-        deployed={deployed}
         enablingServiceId={route.enablingServiceId}
-        history={history}
-
         groupId={groupId}
         names={names}
         onEnableRoute={(serviceId) => {
           void route.enable(projectId, serviceId);
         }}
         onOpenCarriedChange={openCarried}
-        onOpenChange={openChange}
         onRollBack={(tag, from) => {
           openReview({ kind: "rollback", groupId, tag }, { from });
         }}
         pending={verbs.pending}
         release={release}
         releases={production ? flow.releases : NO_RELEASES}
-        repo={repo}
         routeTrouble={route.trouble}
         routes={routes}
         deployAgain={
@@ -761,7 +773,6 @@ function ZeropsProjectStopDetailPage({
             : rowsRunningAgain(services, askedAgain)
         }
         stop={stop}
-        tags={tags}
         renewKey={renewKey}
         trouble={verbs.trouble}
         verdict={verdict}
@@ -958,7 +969,7 @@ export function ZeropsStopPane({
   readAgain,
   carried,
   onReleaseExpanded,
-  recordedHistory,
+  stageDeploys,
   trail,
   line,
   releasing,
@@ -974,19 +985,15 @@ export function ZeropsStopPane({
   onOpenPull,
   liveBy,
   askToFix,
-  deployed,
   enablingServiceId,
   groupId,
-  history,
   names,
   onEnableRoute,
   onOpenCarriedChange,
-  onOpenChange,
   onRollBack,
   pending,
   release,
   releases,
-  repo,
   routeTrouble,
   routes,
   runAgain,
@@ -998,7 +1005,6 @@ export function ZeropsStopPane({
   deployAnswer,
   services: readServices,
   stop,
-  tags,
   trouble,
   renewKey,
   runningNow,
@@ -1142,7 +1148,9 @@ export function ZeropsStopPane({
    */
   readonly carried?: ReadonlyMap<string, ComparedCommits> | undefined;
   readonly onReleaseExpanded?: ((tag: string, open: boolean) => void) | undefined;
-  readonly recordedHistory?: RecordedStageHistoryProps | undefined;
+  readonly stageDeploys?:
+    | { readonly content: React.ReactNode; readonly count?: string }
+    | undefined;
   /** Opens the review of the change that landed a commit a release carried. */
   readonly onOpenCarriedChange?:
     | ((repository: string, change: HistoryChange, from: HTMLElement) => void)
@@ -1153,16 +1161,7 @@ export function ZeropsStopPane({
   readonly onRollBack: (tag: string, from: HTMLElement) => void;
   /** What the last flow verb's refusal said — a *Roll back* refused says so here. */
   readonly trouble: string | null;
-  /** A stage's deploys: what has landed on its repository, as HQ compares it. */
-  readonly history: ZeropsHistoryState;
-  /** `full sha → the release that shipped it`. */
-  readonly tags: ReadonlyMap<string, ReadonlyArray<string>>;
-  /** Opens the review of the change that landed a commit of the stage's history. */
-  readonly onOpenChange?: ((change: HistoryChange, from: HTMLElement) => void) | undefined;
-  /** `environment name → the whole sha it runs`, for the history's own marks. */
-  readonly deployed: ReadonlyMap<string, string>;
   readonly names: HistoryNames;
-  readonly repo: string | undefined;
   readonly onEnableRoute?: ((serviceId: string) => void) | undefined;
   /** Which one is being opened, so its row says so and takes no second press. */
   readonly enablingServiceId?: string | null;
@@ -1579,43 +1578,24 @@ export function ZeropsStopPane({
               <PlaceSection
                 label={
                   <SectionHeader
-                    count={
-                      recordedHistory === undefined
-                        ? repo !== undefined && history.kind === "read"
-                          ? `${String(history.total)} ${DEPLOYS_ASIDE}`
-                          : DEPLOYS_ASIDE
-                        : undefined
-                    }
+                    count={stageDeploys === undefined ? DEPLOYS_ASIDE : stageDeploys.count}
                     title="Deploys"
                   />
                 }
               >
                 <Card className="min-w-0" size="md">
-                  {recordedHistory !== undefined ? (
-                    <RecordedStageHistory {...recordedHistory} onOpenChange={onOpenChange} />
+                  {stageDeploys !== undefined ? (
+                    stageDeploys.content
                   ) : servicesWaiting ? (
                     <div aria-hidden="true" className="flex flex-col gap-2.5 py-1">
                       <Skeleton className="h-3 w-2/3" surface="card" />
                       <Skeleton className="h-3 w-1/2" surface="card" />
                     </div>
-                  ) : repo === undefined ? (
+                  ) : (
                     <Text render={<p />} variant="description">
                       No repository is declared for this environment&rsquo;s services, so its
                       history cannot be read.
                     </Text>
-                  ) : history.kind === "read" && history.commits.length === 0 ? (
-                    <Text render={<p />} variant="description">
-                      No deploys yet. Each merge to main lands here.
-                    </Text>
-                  ) : (
-                    <ZeropsHistoryView
-                      here={stop.name}
-                      history={history}
-                      names={names}
-                      onOpenChange={onOpenChange}
-                      request={{ appId: groupId, repo, deployed }}
-                      tags={tags}
-                    />
                   )}
                 </Card>
               </PlaceSection>

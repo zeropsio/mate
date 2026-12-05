@@ -169,6 +169,8 @@ load it shows no project rows and says so.
 - Production's active place version identifies the release on Live, including while its successor
   builds. HQ's recorded membership supplies that release's changes independently of how much
   merged work the Board has read.
+- The Stage Deploys summary uses HQ's recorded changes. Opening History asks HQ for the commits
+  at the repository listing's recorded `main` head.
 - The chat box, Work detail, change review and full-page preview use `changeLiveRelease` for a
   work's live version. A landed rollout can identify its own changes while HQ's positions arrive.
   An earlier landed release names the version only while HQ's position still places the work live.

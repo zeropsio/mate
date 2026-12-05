@@ -6,8 +6,8 @@
  * review; one none did — a person's, a recipe's — is a line. Every commit's id opens its page in
  * the Git browser.
  *
- * Mounted by the group's page and the stop's own; an opened release lists what it carried in its
- * own rows (`ZeropsReleaseCarried`).
+ * Mounted inside a Stage's opened History; an opened release lists what it carried in its own
+ * rows (`ZeropsReleaseCarried`).
  *
  * Same language as the left menu: one spine, a node per commit, and the stops that are running a
  * commit wear their name on it. The rows sit flush and the rail is opaque for the same reason they
@@ -25,7 +25,7 @@ import {
 import { RUNNING_HERE } from "@t3tools/client-runtime/zerops/flow";
 import { ChevronRightIcon } from "lucide-react";
 
-import type { ZeropsHistoryState } from "~/zerops/useRepositoryHistory";
+import { useRepositoryHistory, type ZeropsHistoryState } from "~/zerops/useRepositoryHistory";
 import { useNowMs } from "~/zerops/useNowMs";
 
 import { ZeropsReadFailure } from "./ZeropsReadFailure";
@@ -54,14 +54,7 @@ interface ZeropsHistoryRequest {
 /** The change of HQ's that landed a commit, as a row opens its review. */
 export type HistoryChange = NonNullable<HistoryEntry["change"]>;
 
-export function ZeropsHistoryView({
-  request,
-  history,
-  tags,
-  names = {},
-  onOpenChange,
-  here,
-}: {
+interface ZeropsHistoryViewProps {
   readonly request: ZeropsHistoryRequest;
   readonly history: ZeropsHistoryState;
   /** `full sha → the releases that shipped it` (`releaseTagsByCommit`). */
@@ -74,7 +67,28 @@ export function ZeropsHistoryView({
   readonly here?: string | undefined;
   /** Opens the review of the change that landed a commit. Absent, a row is a line and nothing more. */
   readonly onOpenChange?: ((change: HistoryChange, from: HTMLElement) => void) | undefined;
+}
+
+export function ZeropsRepositoryHistory({
+  repos,
+  request,
+  ...view
+}: Omit<ZeropsHistoryViewProps, "history"> & {
+  readonly repos: Parameters<typeof useRepositoryHistory>[0]["repos"];
 }) {
+  const { appId, repo } = request;
+  const history = useRepositoryHistory({ appId, repo, repos });
+  return <ZeropsHistoryView {...view} history={history} request={request} />;
+}
+
+export function ZeropsHistoryView({
+  request,
+  history,
+  tags,
+  names = {},
+  onOpenChange,
+  here,
+}: ZeropsHistoryViewProps) {
   // One clock for the whole list, the app's minute tick: rows age together and
   // move on as the minute turns, not only when something else re-renders them.
   const now = useNowMs();
@@ -86,10 +100,14 @@ export function ZeropsHistoryView({
   if (history.kind === "reading") {
     return <HistoryNote>{historyNote("reading")}</HistoryNote>;
   }
-  const entries = groupHistory({ commits: history.commits, deployed: request.deployed, tags });
-  if (entries.length === 0) {
-    return <HistoryNote>{historyNote("empty")}</HistoryNote>;
+  if (history.commits.length === 0) {
+    return (
+      <Text render={<p />} variant="description">
+        {historyNote("empty")}
+      </Text>
+    );
   }
+  const entries = groupHistory({ commits: history.commits, deployed: request.deployed, tags });
   const earlier = historyEarlier(entries.length, history.total);
   return (
     <>

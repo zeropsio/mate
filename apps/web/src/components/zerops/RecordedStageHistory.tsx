@@ -1,6 +1,9 @@
 import { displayChangeTitle, type FlowPullRequest } from "@t3tools/client-runtime/zerops";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
+import type { ReactNode } from "react";
 
+import { InlineButton } from "~/components/ui/button";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Row } from "~/components/ui/row";
 import { GitBrowserLink, type GitRepoAt } from "./gitBrowser/GitBrowserLink";
 import type { HistoryChange } from "./ZeropsHistoryView";
@@ -8,19 +11,21 @@ import { ChangeAge } from "./system/ChangeRow";
 import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
 
-export interface RecordedStageHistoryProps {
+interface RecordedStageHistoryProps {
   readonly repo: GitRepoAt;
   readonly changes: ReadonlyArray<FlowPullRequest> | undefined;
   readonly publication: RepoListEntry | undefined;
   readonly onOpenChange?: ((change: HistoryChange, from: HTMLElement) => void) | undefined;
+  readonly children: ReactNode;
 }
 
-/** Overview history uses recorded domain rows; History explicitly opens Git. */
+/** Recorded changes are shown before History is opened to read the commits. */
 export function RecordedStageHistory({
   repo,
   changes,
   publication,
   onOpenChange,
+  children,
 }: RecordedStageHistoryProps) {
   return (
     <div data-zerops-surface="recorded-stage-history">
@@ -48,7 +53,17 @@ export function RecordedStageHistory({
           <ChangeAge at={publication.updatedAt} />
         </Text>
       )}
-      <GitBrowserLink to={{ ...repo, view: "commits" }}>History</GitBrowserLink>
+      <Collapsible>
+        <CollapsibleTrigger render={<InlineButton />}>History</CollapsibleTrigger>
+        <CollapsiblePanel>
+          <div className="flex flex-col gap-2 pt-2">
+            {children}
+            <div>
+              <GitBrowserLink to={{ ...repo, view: "commits" }}>Browse in Git</GitBrowserLink>
+            </div>
+          </div>
+        </CollapsiblePanel>
+      </Collapsible>
     </div>
   );
 }
