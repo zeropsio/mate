@@ -1,8 +1,11 @@
 export interface OwnerRow {
   readonly concept: string;
   readonly owner: readonly [string, ...string[]];
+  /** Named exports or member names qualified by their exported interface. */
   readonly answer: ReadonlyArray<string>;
   readonly derive: ReadonlyArray<string>;
+  /** Legacy, private or external derivations the lint rule keeps out of consumers. */
+  readonly restricted?: ReadonlyArray<string>;
   readonly wireFields?: ReadonlyArray<string>;
   readonly wireTypes?: ReadonlyArray<string>;
   readonly words?: ReadonlyArray<string>;
@@ -19,7 +22,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     concept: "work state words",
     owner: [`${RUNTIME}/work/workStep.ts`, `${RUNTIME}/phaseWords.ts`],
     answer: ["workStep", "WORK_CELLS"],
-    derive: ["standingRow", "phraseKey", "changeStatus", "standingWords", "TASK_STATUS_WORDS"],
+    derive: [],
+    restricted: ["standingRow", "phraseKey", "changeStatus", "standingWords", "TASK_STATUS_WORDS"],
     wireFields: ["state", "adding", "mergeAsk"],
     wireTypes: [
       "ChangeLink",
@@ -52,7 +56,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "releaseStep",
       "releaseWord",
     ],
-    derive: ["releaseFailureOf", "releaseFailure", "releaseFailureWords", "rollBackTarget"],
+    derive: ["releaseFailureOf", "releaseFailure"],
+    restricted: ["releaseFailureWords", "rollBackTarget"],
     wireFields: ["rollBack"],
     wireTypes: [
       "CompareCommit",
@@ -81,7 +86,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     concept: "browser-stored state",
     owner: [`${WEB}/lib/storedState.ts`],
     answer: ["storedStore", "storedValue"],
-    derive: ["createJSONStorage", "getLocalStorageItem", "useLocalStorage"],
+    derive: [],
+    restricted: ["createJSONStorage", "getLocalStorageItem", "useLocalStorage"],
   },
   {
     concept: "agent and Mate sign-in standing",
@@ -110,7 +116,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "apps/server/src/environment/ServerEnvironment.ts",
     ],
     answer: ["mateServerCompatibility", "MINIMUM_MATE_SERVER_VERSION"],
-    derive: ["makeServerEnvironmentCapabilities"],
+    derive: [],
+    restricted: ["makeServerEnvironmentCapabilities"],
   },
   {
     concept: "Mate activity and face",
@@ -142,13 +149,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     concept: "open Mate route",
     owner: [`${WEB}/threadRoutes.ts`, `${WEB}/routes/-environmentTargets.ts`],
     answer: ["useOpenMate", "useOpenMateFromRouter", "resolveThreadRouteRef"],
-    derive: [
-      "openMenuMate",
-      "useRouteMateProject",
-      "selectOpenMatePathname",
-      "matchOpenMateRoute",
-      "resolveOpenMateConversation",
-    ],
+    derive: ["selectOpenMatePathname", "matchOpenMateRoute", "resolveOpenMateConversation"],
+    restricted: ["openMenuMate", "useRouteMateProject"],
     wireTypes: ["HqChatLink"],
     read: "`useOpenMate` from `threadRoutes.ts`",
   },
@@ -156,7 +158,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     concept: "addresses and place names",
     owner: [`${RUNTIME}/appAddresses.ts`, `${RUNTIME}/work/placeLine.ts`],
     answer: ["appAddresses", "placeLine", "environmentTitle", "placeLineAddress", "putLiveAddress"],
-    derive: ["placeTitle"],
+    derive: [],
+    restricted: ["placeTitle"],
     wireTypes: [
       "HqEnvironmentTarget",
       "HqHiddenEnvironment",
@@ -175,10 +178,11 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: [
       "makeSettingsReads",
       "makeAccountSettingsReads",
-      "settingsReadHost",
+      "SettingsReadScope.settingsReadHost",
       "useSettingsReadHost",
     ],
-    derive: ["hostFor", "makeSettingsReadHosts"],
+    derive: ["makeSettingsReadHosts"],
+    restricted: ["hostFor"],
     wireTypes: [
       "HqActivityActor",
       "HqActivityEntry",
@@ -220,7 +224,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "stageCoversRelease",
       "stageLine",
     ],
-    derive: ["applicationStage"],
+    derive: [],
+    restricted: ["applicationStage"],
     wireTypes: ["HqDeployAnswer", "HqPreview", "HqPushNavigationJob", "StopBuildPin"],
   },
   {
@@ -244,7 +249,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     concept: "time words",
     owner: [`${SHARED}/timeWords.ts`],
     answer: ["agoWords", "compactAgoParts", "elapsedWords"],
-    derive: [
+    derive: [],
+    restricted: [
       "formatDuration",
       "formatElapsedDurationLabel",
       "formatRelativeTime",
@@ -255,7 +261,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     concept: "work title",
     owner: [`${PROJECTIONS}/appWork.ts`],
     answer: ["appWork"],
-    derive: ["changeTitle", "displayChangeTitle"],
+    derive: [],
+    restricted: ["changeTitle", "displayChangeTitle"],
     read: "the Work title from HQ in appWork",
   },
   {
@@ -267,13 +274,11 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "mateComingPage",
       "arrivalHoldsThrough",
       "arrivalAwaitsAnswer",
-      "arrivalLinkHolds",
       "mateArrivalShown",
       "firstBuildState",
-      "firstBuildTargets",
-      "firstBuildsOf",
       "recoveryNotice",
     ],
+    restricted: ["arrivalLinkHolds", "firstBuildTargets", "firstBuildsOf"],
     wireTypes: ["HqOperationFailure", "HqProblem"],
   },
   {

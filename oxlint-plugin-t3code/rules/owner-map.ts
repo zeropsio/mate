@@ -18,13 +18,13 @@ const DATA_PATH = "packages/client-runtime/src/data/";
 
 type Kind = "derive-define" | "derive-use" | "wire-type" | "wire-field" | "word";
 
-const rowsBy = (key: "answer" | "derive" | "wireFields" | "wireTypes" | "words") =>
-  new Map(OWNER_MAP.flatMap((row) => (row[key] ?? []).map((name) => [name, row] as const)));
-const answers = rowsBy("answer");
-const derivations = rowsBy("derive");
-const fields = rowsBy("wireFields");
-const words = rowsBy("words");
-const wireTypes = rowsBy("wireTypes");
+const rowsBy = (names: (row: OwnerRow) => ReadonlyArray<string>) =>
+  new Map(OWNER_MAP.flatMap((row) => names(row).map((name) => [name, row] as const)));
+const answers = rowsBy((row) => row.answer.map((name) => name.slice(name.lastIndexOf(".") + 1)));
+const derivations = rowsBy((row) => [...row.derive, ...(row.restricted ?? [])]);
+const fields = rowsBy((row) => row.wireFields ?? []);
+const words = rowsBy((row) => row.words ?? []);
+const wireTypes = rowsBy((row) => row.wireTypes ?? []);
 
 // State and adding are generic names. Restrict them to identifiable Change reads.
 const CHANGE_RECORD_NAME = /^(?:change|pull|[\w$]+Change)$/u;

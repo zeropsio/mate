@@ -17,6 +17,9 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   typecheck, the runtime cycle ratchet, the engine state shapes, the web build and the server
   pack. The web build takes the switches of the `prod` setup in `zerops.yml`, including the
   service worker and the design harness, and fails if they are missing. CI runs the stages against its clean checkout.
+- When removing duplicate client exports or clones, shrink `scripts/owner-map-baseline.json`.
+  `node scripts/check-owner-map.ts --print-baseline` lists the current findings. The gate refuses
+  added allowances and allowances that no longer correspond to a duplicate.
 
 - Unit files are `*.unit.test.ts` directly beside a `SENTENCES.md`. `scripts/check-sentences.ts`,
   always in the gate, holds the list's format, the mapping of ids to cases, witness lines and

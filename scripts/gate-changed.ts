@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalDate:off globalJsonInEffect:off -- host gate runner.
+import { OWNER_MAP } from "@t3tools/oxlint-plugin-t3code/ownerMap";
 import { HostProcessArchitecture, HostProcessPlatform } from "@t3tools/shared/hostProcess";
 import { Jsonc } from "effect/encoding";
 import { getOrThrow } from "effect/Result";
@@ -12,6 +13,7 @@ import * as NodeUtil from "node:util";
 import {
   failureEnrollmentSnapshots,
   guardScopePaths,
+  ownerMapBaseline,
   runtimeCycleExcludes,
   runtimeCycleSourceRoots,
   sourceAliases,
@@ -1123,6 +1125,8 @@ const alwaysRunStages = new Set([
   "css theme tokens",
   "generated theme tokens",
   "doc paths",
+  // The first committed owner-map seed can be in branch history rather than the comparison tree.
+  "owner map",
 ]);
 // The stages that cost seconds and fail most often: one ending red stops every stage still
 // running, so a landing holds its lock for seconds, not for the slowest stage, to report a red
@@ -1398,8 +1402,8 @@ function deployedBuild(root: string, stage: GateStage): GateStage {
 export type StageInputSets = ReadonlyMap<string, ReadonlySet<string>>;
 
 /**
- * The input sets of the builds, the runtime cycle ratchet and the state shape check. A stage runs only when the diff
- * touches its set: every other file it reads is the same as on `main`, which passed it.
+ * The input sets of the builds and scoped guards. A stage runs only when the diff touches its set:
+ * every other file it reads is the same as on `main`, which passed it.
  * `files` is the worktree's inventory with the diff's paths, so a deleted input still selects.
  */
 export function stageInputSets(
@@ -1427,6 +1431,17 @@ export function stageInputSets(
     return names;
   };
   const sets = new Map<string, ReadonlySet<string>>();
+  sets.set(
+    "owner map",
+    new Set([
+      ownerMapBaseline,
+      "imported.lock",
+      ...manifests,
+      ...OWNER_MAP.flatMap((row) => row.owner),
+      ...under(["apps/web", "packages", "oxlint-plugin-t3code"]),
+      ...graph.files.inputFiles(["scripts/check-owner-map.ts"], universe),
+    ]),
+  );
   for (const { packageName, stage, readsAsRoute, deployed } of buildStages) {
     // Every kind of workspace dependency, transitively: the server pack bundles its devDependencies.
     const owners = new Set([packageName]);
@@ -1579,6 +1594,16 @@ const gateStageTable = {
       c.ci ? [] : ["--base", c.comparison!],
     ),
   ],
+  "owner-map": (c: StageContext): GateStage[] =>
+    c.ci || c.touched.has("owner map")
+      ? [
+          nodeCheck(
+            "owner map",
+            "scripts/check-owner-map.ts",
+            c.ci ? [] : ["--base", c.comparison!],
+          ),
+        ]
+      : [],
   "runtime-cycles": scopedStage(runtimeCycleStage, (c): GateStage[] => [
     nodeCheck(
       runtimeCycleStage,

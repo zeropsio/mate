@@ -1,4 +1,4 @@
-next: GA25
+next: GA30
 
 - GA1 — A required CI job cannot run a command outside the landing gate's stage table
 - GA2 — A landing numbers a branch's lane-local sentence from the list's next number without requiring a declared delta
@@ -24,3 +24,8 @@ next: GA25
 - GA22 — A client that repeats a mapped verdict gets the owner and answer in the lint finding
 - GA23 — The owner map guard permits an owner's derivation, a data-layer field read, and synthetic test and design inputs
 - GA24 — A ledgered owner map finding covers one occurrence and cannot hide another occurrence in the same file
+- GA25 — A second cross-file definition of an exported client name is refused
+- GA26 — A new client file that copies more than 200 normalized tokens is refused
+- GA27 — A ledgered clone keeps its allowance when one copy moves to another file
+- GA28 — Adding allowances for new duplicate exports or clones is refused
+- GA29 — A map row pointing to a missing owner path or export is refused

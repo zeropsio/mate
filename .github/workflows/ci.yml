@@ -346,6 +346,9 @@ jobs:
       - name: Reconcile guard exceptions
         run: node scripts/gate-changed.ts --stage guard-ledgers
 
+      - name: Check concept owners and duplicate code
+        run: node scripts/gate-changed.ts --stage owner-map
+
       - name: Check CSS motion
         run: node scripts/gate-changed.ts --stage css-motion
 

@@ -7,6 +7,7 @@ import * as NodePath from "node:path";
  * Source roots the oxlint-side guards scan. Each rule decides from a file's path whether it applies.
  */
 export const guardScopePaths = ["apps", "packages", "infra"] as const;
+export const ownerMapBaseline = "scripts/owner-map-baseline.json";
 
 export const failureEnrollmentSnapshots = {
   client: "oxlint-plugin-t3code/failure-to-empty-enrollment.json",
