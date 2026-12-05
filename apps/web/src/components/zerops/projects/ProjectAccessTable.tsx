@@ -313,7 +313,7 @@ function AccessGrid({
                     data-focus={focus === column.projectId || undefined}
                     key={cell.projectId}
                   >
-                    <Cell
+                    <ProjectGrantCell
                       busy={
                         saving?.has(row.key) === true ||
                         saving?.has(cellKey(row, cell.projectId)) === true
@@ -510,7 +510,7 @@ const cellTip = (cell: AccessCell, column: AccessColumn, row: AccessRow): string
   ].join(" ");
 };
 
-function Cell({
+export function ProjectGrantCell({
   row,
   column,
   cell,
@@ -651,7 +651,7 @@ function StackedRow({
               >
                 <dt className="truncate text-muted-foreground">{column.label}</dt>
                 <dd>
-                  <Cell
+                  <ProjectGrantCell
                     busy={
                       saving?.has(row.key) === true ||
                       saving?.has(cellKey(row, cell.projectId)) === true

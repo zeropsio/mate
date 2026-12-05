@@ -64,6 +64,13 @@ export function accessOperationWithdrawal(
   return "delete";
 }
 
+/** People HQ already holds a running or waiting access change for. */
+export function activeAccessChangeTargets(rows: ReadonlyArray<AccessOperationRow>) {
+  return new Set(
+    rows.flatMap(({ state, userId }) => (state !== "failed" && userId !== null ? [userId] : [])),
+  );
+}
+
 const KIND_WORDS: { readonly [K in ChangeKind]: string } = {
   invite: "Sending the invitation",
   resend: "Sending the invitation again",

@@ -23,7 +23,7 @@ const row: AccessRow = {
   avatarUrl: null,
   email: null,
   role: "Owner",
-  roleCode: "OWNER",
+  organizationRole: "OWNER",
   you: true,
   self: false,
   pending: false,
@@ -43,7 +43,7 @@ const reader: AccessRow = {
   short: "Rob C.",
   initials: "RC",
   role: "Guest",
-  roleCode: "NO_ACCESS",
+  organizationRole: "NO_ACCESS",
   you: false,
   cells: [
     { projectId: "production", level: "none", byDefault: true, choices: [], fixed: null },
@@ -60,10 +60,22 @@ const table = {
   candidates: [],
 } satisfies Props["grants"];
 
+const noOffers = { may: { invite: false, addMember: false }, members: {} };
+const noWrite = async () => {};
+
 const base: Props = {
+  access: {
+    organization: { state: "known", ...noOffers },
+    projects: {
+      production: { state: "known", ...noOffers, projectId: "production" },
+      juniper: { state: "known", ...noOffers, projectId: "juniper" },
+    },
+    stages: { "git-stage": { state: "withheld" } },
+  },
   changes: [],
   faces: { juniper: { tint: "sky", shape: "hexagon" } },
-  gitStage: true,
+  gitStages: [{ id: "git-stage", label: "Git Stage" }],
+  grantActions: { saving: new Set(), troubles: {}, changeGrant: noWrite, addAccess: noWrite },
   grants: table,
   groupId: "orchard",
   projectIds: ["production", "juniper"],
@@ -75,6 +87,7 @@ const request = {
   userId: "rob",
   projectId: "production",
   askedAt: "2026-12-05T16:30:00Z",
+  may: { grant: false, decline: false },
 };
 
 const waiting: AccessOperationRow = {
@@ -113,18 +126,68 @@ const otherMaker: AccessOperationRow = {
   endable: true,
 };
 
-const noWrite = async () => {};
-
 export default defineFlow<(typeof states.states)[number], Props, Props["grants"]["kind"]>(states, {
   view: AccessView,
   frame: "page",
   states: {
-    reader: { ...base, requests: { state: "known", requests: [request] } },
+    reader: {
+      ...base,
+      requestActions: { busy: new Set(), troubles: {}, grant: noWrite, decline: noWrite },
+      requests: { state: "known", requests: [request] },
+    },
+    "reviewing-requests": {
+      ...base,
+      requestActions: { busy: new Set(), troubles: {}, grant: noWrite, decline: noWrite },
+      requests: {
+        state: "known",
+        requests: [
+          { ...request, may: { grant: true, decline: false } },
+          { ...request, id: "lena-asks", userId: "lena", may: { grant: false, decline: true } },
+        ],
+      },
+    },
+    "changing-grants": {
+      ...base,
+      access: {
+        organization: {
+          state: "known",
+          ...noOffers,
+          may: { ...noOffers.may, invite: true },
+        },
+        projects: {
+          production: {
+            state: "known",
+            projectId: "production",
+            may: { invite: true, addMember: true },
+            members: {
+              lena: { changeGrant: false, addMember: false },
+              rob: { changeGrant: false, addMember: true },
+            },
+          },
+          juniper: {
+            state: "known",
+            projectId: "juniper",
+            may: { invite: true, addMember: false },
+            members: {
+              lena: { changeGrant: false, addMember: false },
+              rob: { changeGrant: true, addMember: false },
+            },
+          },
+        },
+        stages: {
+          "git-stage": {
+            state: "known",
+            repositories: [{ repo: "orchard", access: "listed", readers: ["lena-git", "rob-git"] }],
+          },
+        },
+      },
+    },
     reading: {
       ...base,
+      access: { organization: { state: "reading" }, projects: {}, stages: {} },
       grants: { kind: "reading" },
       requests: { state: "reading" },
-      gitStage: undefined,
+      gitStages: [],
     },
     partial: {
       ...base,

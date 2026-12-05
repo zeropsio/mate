@@ -1,5 +1,5 @@
 export { sharedHq } from "./anchor.ts";
-export type { ReadAccessRequest } from "./readAccess.ts";
+export type { ReadAccessRequest } from "@t3tools/contracts";
 export {
   HQ_WRITE_UNCERTAIN,
   HqError,

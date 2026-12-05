@@ -23,6 +23,7 @@ import { hqActivityFamily } from "./hqActivity.ts";
 import { hqTakeOverFamily, hqTakeOverRequestFamily } from "./hqTakeOver.ts";
 import { hqRepoGovernanceFamily } from "./hqRepoGovernance.ts";
 import { hqReadAccessRequestsFamily } from "./hqReadAccess.ts";
+import { hqAccessOffersFamily, hqGitStageAccessFamily } from "./hqSettingsAccess.ts";
 import {
   hqAppDiscordFamily,
   hqAppSchedulesFamily,
@@ -162,6 +163,8 @@ export const FAMILIES = defineFamilies([
   hqTakeOverRequestFamily,
   hqIntakeRevealFamily,
   hqReadAccessRequestsFamily,
+  hqAccessOffersFamily,
+  hqGitStageAccessFamily,
   hqRepoGovernanceFamily,
   hqSlackFamily,
   hqSlackManifestFamily,

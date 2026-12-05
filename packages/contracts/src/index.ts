@@ -49,5 +49,6 @@ export * from "./engineCall.ts";
 export * from "./engineWire.ts";
 export * from "./mateHealth.ts";
 export * from "./wire/keptGit.ts";
+export * from "./wire/hqAccess.ts";
 export * from "./wire/project.ts";
 export * from "./wire/repoStorage.ts";

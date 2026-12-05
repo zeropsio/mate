@@ -5,6 +5,7 @@ import { makeGitCredentials } from "./hqGitCredentials.ts";
 import { makeObserveCredential } from "./hqObserveCredential.ts";
 import { makeReadAccessRequests } from "./hqReadAccess.ts";
 import { makeRepoGovernance } from "./hqRepoGovernance.ts";
+import { makeSettingsAccess } from "./hqSettingsAccess.ts";
 import { makeSettingsReadHosts, type SettingsReadScope } from "./hqSettingsReads.ts";
 import { makeTakeOver } from "./hqTakeOver.ts";
 import { makeTaskSourceSettings } from "./hqTaskSources.ts";
@@ -16,6 +17,7 @@ const factories = {
   observeCredential: makeObserveCredential,
   readAccessRequests: makeReadAccessRequests,
   repoGovernance: makeRepoGovernance,
+  access: makeSettingsAccess,
   takeOver: makeTakeOver,
   taskSources: makeTaskSourceSettings,
 };

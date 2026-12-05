@@ -385,6 +385,7 @@ export { makeBrowserHqApi } from "./adapters/hqBrowser.ts";
 export {
   accessOperations,
   accessOperationWithdrawal,
+  activeAccessChangeTargets,
   NO_ACCESS_OPERATIONS,
   type AccessOperationRow,
 } from "./projections/accessOperations.ts";
@@ -757,6 +758,11 @@ export {
   type RepoGovernanceProjection,
 } from "./projections/hqRepoGovernance.ts";
 export { orgReadAccessRequests, type ReadAccessRead } from "./projections/readAccess.ts";
+export {
+  settingsAccess,
+  type SettingsAccessKey,
+  type SettingsAccessRead,
+} from "./projections/settingsAccess.ts";
 export { observeCredential, type ObserveCredentialRead } from "./projections/observeCredential.ts";
 export {
   authorizesObserveByItself,

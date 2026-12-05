@@ -139,8 +139,15 @@ export function ZeropsAccountData({ children }: { readonly children: ReactNode }
   }, [observation, orgId, user]);
   // The person's access moving in Zerops' own data has HQ read again what it shows them.
   useEffect(
-    () => followAccessChanges(registry, observation.accessChanged),
-    [observation, registry],
+    () =>
+      followAccessChanges(registry, (projects) => {
+        observation.accessChanged(projects);
+        if (settingsReads === null) return;
+        const { target, settingsReadHost } = settingsReads;
+        settingsReadHost(target.api, "access")?.accessChanged();
+        settingsReadHost(target.api, "readAccessRequests")?.accessChanged();
+      }),
+    [observation, registry, settingsReads],
   );
   useEffect(() => () => observation.stop(), [observation]);
   useEffect(

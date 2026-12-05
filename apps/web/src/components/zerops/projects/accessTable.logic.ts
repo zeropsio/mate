@@ -76,7 +76,7 @@ export interface AccessRow extends PersonFace {
   /** The membership (`clientUser`) id. */
   readonly key: string;
   /** Their organization role: what each place gives them unless it says otherwise. */
-  readonly roleCode: ZeropsOrgRole;
+  readonly organizationRole: ZeropsOrgRole;
   readonly you: boolean;
   /** The viewer's own row: giving up their own full access asks first. */
   readonly self: boolean;
@@ -181,7 +181,7 @@ export function everywhereChanges(input: {
       : [
           cellChange({
             clientUserId: row.key,
-            memberRole: row.roleCode,
+            memberRole: row.organizationRole,
             projectId: cell.projectId,
             choice,
           }),
@@ -245,7 +245,7 @@ export function accessTable(input: ProjectPeopleInput): AccessTableView {
     .map(({ column }) => column);
 
   const viewer = input.viewer;
-  const { editAccess: editable } = viewerOffers({ activeOrganization: viewer ?? null });
+  const editable = viewer !== undefined && viewerOffers({ activeOrganization: viewer }).editAccess;
   const candidates: Array<AccessCandidate> = [];
   const ranked = people.flatMap((member) => {
     const role = asOrgRole(member.roleCode);
@@ -309,7 +309,7 @@ export function accessTable(input: ProjectPeopleInput): AccessTableView {
     const row: AccessRow = {
       ...face,
       key: member.id,
-      roleCode: role,
+      organizationRole: role,
       you: face.userId !== undefined && face.userId === input.viewerUserId,
       self,
       pending,
@@ -356,7 +356,7 @@ const levelsFor = (role: ZeropsOrgRole): ReadonlyArray<Exclude<CellChoice, "defa
  * A cell's choices: each level but the one the organization gives, then that default by its word,
  * what holds now checked.
  */
-function cellChoices(role: ZeropsOrgRole, level: CellLevel): ReadonlyArray<CellChoiceEntry> {
+export function cellChoices(role: ZeropsOrgRole, level: CellLevel): ReadonlyArray<CellChoiceEntry> {
   const base = defaultLevel(role);
   return [
     ...levelsFor(role).map((choice) => ({

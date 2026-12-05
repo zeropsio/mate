@@ -163,14 +163,14 @@ function cells<Places extends ReadonlyArray<Column>>(
 
 function row(
   person: Face,
-  roleCode: Row["roleCode"],
+  organizationRole: Row["organizationRole"],
   levels: readonly [Level, Level, Level, Level],
   access: Partial<Pick<Row, "you" | "self" | "pending" | "everywhere" | "withdraw">> = {},
 ): Row {
   return {
     ...person,
     key: `cu-${person.userId}`,
-    roleCode,
+    organizationRole,
     you: false,
     self: false,
     pending: false,

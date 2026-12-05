@@ -143,6 +143,13 @@ read-access grant) is an HQ operation too, one per person: the web starts it wit
 token and draws its progress, its failure and who may continue it only from HQ's `access:` navigation
 keys, never from a copy of its own.
 
+- Project Settings reads HQ's Access offers for the organization and each place. The project
+  read carries the person's current Zerops token for that request alone. Each read access request
+  carries its own offers. Git Stage access comes from HQ's read of the attached repositories.
+  A move of the viewer's access refreshes the held reads through the account's existing access
+  event. Changes to a person's membership or project grant refresh the affected project offers.
+  See `zeropsio/mate-hq:spec/protocol.md` under Read access requests, S13a and S17a.
+
 The menu draws one tree made of HQ's records only (`menuTree`): HQ's applications are its groups,
 their environments, placed projects, Mates and open births their members and, as their presses, the
 stages and productions HQ holds a setup press of and lists no project of yet; its Mates and births

@@ -510,10 +510,14 @@ export function AddAccess({
   candidates,
   adding,
   onAdd,
+  label,
+  empty,
 }: {
   readonly candidates: ReadonlyArray<AccessCandidate>;
   readonly adding: boolean;
   readonly onAdd: (picks: ReadonlyArray<AccessPick>) => void;
+  readonly label?: string;
+  readonly empty?: string;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -524,6 +528,7 @@ export function AddAccess({
       open={open}
     >
       <PopoverTrigger
+        aria-label={label}
         disabled={adding}
         render={<Button data-zerops-surface="add-access" size="sm" variant="ghost" />}
       >
@@ -534,6 +539,7 @@ export function AddAccess({
         {open ? (
           <AddAccessPicker
             candidates={candidates}
+            {...(empty === undefined ? {} : { empty })}
             onAdd={(picks) => {
               setOpen(false);
               onAdd(picks);
@@ -549,9 +555,11 @@ export function AddAccess({
 function AddAccessPicker({
   candidates,
   onAdd,
+  empty = "Everyone here has access.",
 }: {
   readonly candidates: ReadonlyArray<AccessCandidate>;
   readonly onAdd: (picks: ReadonlyArray<AccessPick>) => void;
+  readonly empty?: string;
 }) {
   const [query, setQuery] = useState("");
   const [ticked, setTicked] = useState<Readonly<Record<string, GivenLevel>>>({});
@@ -586,9 +594,7 @@ function AddAccessPicker({
       {shown.length === 0 ? (
         <div className="px-2.5 pb-1">
           <EmptyState size="row">
-            {query.trim() === ""
-              ? "Everyone here has access."
-              : `Nobody matches “${query.trim()}”.`}
+            {query.trim() === "" ? empty : `Nobody matches “${query.trim()}”.`}
           </EmptyState>
         </div>
       ) : (

@@ -24,6 +24,7 @@ import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine"
 
 import { CELL_WORDS, type AccessTableView } from "./accessTable.logic";
 import { CARD_SECTION } from "./ProjectAccessChips";
+import { ReadAccessRequestActions } from "./ReadAccessRequestActions";
 import { Failure } from "~/components/ui/failure";
 import { Text } from "~/components/ui/text";
 import { SectionHeader } from "~/components/ui/section";
@@ -55,92 +56,73 @@ export function ReadAccessRequests({
       : (view.rows.find((row) => row.userId === userId)?.name ??
         view.candidates.find((candidate) => candidate.userId === userId)?.name);
 
-  const lines = view.editable
-    ? open.flatMap((request) => {
-        const place = places.find(({ projectId }) => projectId === request.projectId);
-        if (place === undefined) return [];
-        // A member who reaches none of the app is a candidate, not a row: still in the organization.
-        const row = view.rows.find(({ userId }) => userId === request.userId);
-        const candidate = view.candidates.find(({ userId }) => userId === request.userId);
-        const name = row?.name ?? candidate?.name;
-        const level =
-          row !== undefined
-            ? row.cells.find(({ projectId }) => projectId === place.projectId)?.level
-            : candidate !== undefined
-              ? place.unread
-                ? "unknown"
-                : "none"
-              : undefined;
-        // Read or more already (from the table, or given before): the ask is met.
-        const met = level === "read" || level === "basic" || level === "full" || level === "owner";
-        const pressing = asks.busy.has(request.id);
-        // The viewer's grant of this request runs, waits or stopped: said below, never pressed
-        // twice. Decline stays: HQ ends the grant with the request.
-        const granting =
-          pressing ||
-          grants.some(
-            ({ userId, projectIds }) =>
-              userId === request.userId && projectIds?.includes(request.projectId) === true,
-          );
-        return [
-          <li className="flex flex-wrap items-center gap-2" key={request.id}>
-            <span className="text-body text-foreground">
-              {name ?? "Someone no longer in the organization"} asks for read access to{" "}
-              {place.label}
-              {level === undefined || level === "none" ? "." : ` (has ${CELL_WORDS[level]} now).`}
-            </span>
-            {name !== undefined && level === "none" ? (
-              <Button disabled={granting} onClick={() => asks.grant(request)} size="sm">
-                Grant read access
-              </Button>
-            ) : null}
-            {met ? (
-              <Button
-                disabled={granting}
-                onClick={() => asks.grant(request)}
-                size="sm"
-                variant="secondary"
-              >
-                Close as granted
-              </Button>
-            ) : (
-              <Button
-                disabled={pressing}
-                onClick={() => asks.decline(request)}
-                size="sm"
-                variant="secondary"
-              >
-                Decline
-              </Button>
-            )}
-          </li>,
-        ];
-      })
+  const lines = open.flatMap((request) => {
+    if (!request.may.grant && !request.may.decline) return [];
+    const place = places.find(({ projectId }) => projectId === request.projectId);
+    if (place === undefined) return [];
+    // A member who reaches none of the app is a candidate, not a row: still in the organization.
+    const row = view.rows.find(({ userId }) => userId === request.userId);
+    const candidate = view.candidates.find(({ userId }) => userId === request.userId);
+    const name = row?.name ?? candidate?.name;
+    const level =
+      row !== undefined
+        ? row.cells.find(({ projectId }) => projectId === place.projectId)?.level
+        : candidate !== undefined
+          ? place.unread
+            ? "unknown"
+            : "none"
+          : undefined;
+    // Read or more already (from the table, or given before): the ask is met.
+    const met = level === "read" || level === "basic" || level === "full" || level === "owner";
+    const pressing = asks.busy.has(request.id);
+    // The viewer's grant of this request runs, waits or stopped: said below, never pressed
+    // twice. Decline stays: HQ ends the grant with the request.
+    const granting = grants.some(
+      ({ userId, projectIds }) =>
+        userId === request.userId && projectIds?.includes(request.projectId) === true,
+    );
+    return [
+      <li className="flex flex-wrap items-center gap-2" key={request.id}>
+        <span className="text-body text-foreground">
+          {name ?? "Someone no longer in the organization"} asks for read access to {place.label}
+          {level === undefined || level === "none" ? "." : ` (has ${CELL_WORDS[level]} now).`}
+        </span>
+        <ReadAccessRequestActions
+          busy={pressing}
+          grantLabel={met ? "Close as granted" : "Grant read access"}
+          granting={granting}
+          onDecline={asks.decline}
+          onGrant={asks.grant}
+          request={request}
+        />
+      </li>,
+    ];
+  });
+  const personal = view.editable
+    ? []
     : askLines(
         places.filter(({ unread }) => unread),
         open,
         asks,
       );
 
-  const ongoing = view.editable
-    ? grants.flatMap((change) => {
-        const name = nameOf(change.userId);
-        return name === undefined
-          ? []
-          : [
-              <li className="flex flex-wrap items-baseline gap-x-2 text-body" key={change.id}>
-                <span className="text-foreground">{name}:</span>
-                <AccessOperationRow
-                  operation={change}
-                  {...(onContinue === undefined ? {} : { onContinue })}
-                  {...(onDelete === undefined ? {} : { onDelete })}
-                />
-              </li>,
-            ];
-      })
-    : [];
+  const ongoing = grants.flatMap((change) => {
+    const name = nameOf(change.userId);
+    return name === undefined
+      ? []
+      : [
+          <li className="flex flex-wrap items-baseline gap-x-2 text-body" key={change.id}>
+            <span className="text-foreground">{name}:</span>
+            <AccessOperationRow
+              operation={change}
+              {...(onContinue === undefined ? {} : { onContinue })}
+              {...(onDelete === undefined ? {} : { onDelete })}
+            />
+          </li>,
+        ];
+  });
 
-  return <ReadAccessSection lines={[...lines, ...ongoing]} said={said} />;
+  return <ReadAccessSection lines={[...lines, ...personal, ...ongoing]} said={said} />;
 }
 
 /**

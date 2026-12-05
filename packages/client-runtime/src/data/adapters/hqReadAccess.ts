@@ -1,6 +1,6 @@
 /**
- * The organization's open read access requests, read once per demand and again after an ask or a
- * close of ours (`again`), which settles once that read has landed.
+ * The organization's open read access requests, refreshed when the viewer's access changes or
+ * after an ask or a close of ours (`again`), which settles once that read has landed.
  */
 import type { HqApi } from "../../zerops/hq/client.ts";
 import {
@@ -27,9 +27,10 @@ export function makeReadAccessRequests(options: {
     id: readAccessId(key),
     scope: readAccessScope(key),
     link: readAccessLink(key),
-    read: () => api.readAccessRequests(),
+    read: (signal) => api.readAccessRequests(signal),
   });
   return {
+    accessChanged: () => reads.againEvery("hqReadAccessRequests", () => true),
     demand: (key: ReadAccessKey): (() => void) => (closed ? () => {} : reads.demand(spec(key))),
     /**
      * Reads the list again after a write of ours: settles once a read started after the write has

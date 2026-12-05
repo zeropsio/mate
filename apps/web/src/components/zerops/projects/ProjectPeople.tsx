@@ -569,7 +569,7 @@ export function ProjectPeople({ groupId }: { groupId: string }) {
           [
             cellChange({
               clientUserId: row.key,
-              memberRole: row.roleCode,
+              memberRole: row.organizationRole,
               projectId: column.projectId,
               choice,
             }),

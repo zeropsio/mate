@@ -1,11 +1,16 @@
 import { ObserveCredential } from "./observeCredential.ts";
-import { ReadAccessRequest, ReadAccessRequests, type ReadAccessOutcome } from "./readAccess.ts";
+import type { ReadAccessOutcome } from "./readAccess.ts";
 import { type HqProblem, HqRefusal } from "@t3tools/shared/hqProblems";
 import {
+  HqAccessOffers,
+  HqGitStageAccess,
   HqRepoStorage,
+  ReadAccessRequest,
+  ReadAccessRequests,
   type HqRepoCapRequest,
   type KeptGitAnswer,
   type MatePersona,
+  type ReadAccessRequestRow,
 } from "@t3tools/contracts";
 import { HqRemoteRefusal } from "@t3tools/shared/hqGitTargets";
 import { HqGitOperationReceipt, type HqGitTargetIntent } from "@t3tools/shared/hqGitTargets";
@@ -1207,8 +1212,16 @@ export interface HqApi {
     appId: string,
     signal?: AbortSignal,
   ) => Promise<ReadonlyArray<RepoGovernanceEntry>>;
+  readonly accessOffers: (projectId?: string, signal?: AbortSignal) => Promise<HqAccessOffers>;
+  readonly gitStageAccess: (
+    appId: string,
+    stageId: string,
+    signal?: AbortSignal,
+  ) => Promise<HqGitStageAccess>;
   /** The organization's open read access requests: every one to an Admin or Owner, else their own. */
-  readonly readAccessRequests: () => Promise<ReadonlyArray<ReadAccessRequest>>;
+  readonly readAccessRequests: (
+    signal?: AbortSignal,
+  ) => Promise<ReadonlyArray<ReadAccessRequestRow>>;
   /** Asks for read access to an environment; asking again answers the request still open. */
   readonly askReadAccess: (projectId: string) => Promise<ReadAccessRequest>;
   /** An Admin or Owner closes an open request; HQ writes nothing at Zerops. */
@@ -3083,12 +3096,33 @@ export function makeHqApi(input: {
       } while (after !== undefined);
       return entries;
     },
-    readAccessRequests: async () =>
+    accessOffers: async (projectId, signal) =>
+      decoded(
+        HqAccessOffers,
+        "access offers",
+      )(
+        await authorized("/api/access/offers", {
+          ...detailReadInit(signal),
+          method: "POST",
+          body: JSON.stringify(projectId === undefined ? {} : await withAccess({ projectId })),
+        }),
+      ),
+    gitStageAccess: async (appId, stageId, signal) =>
+      decoded(
+        HqGitStageAccess,
+        "Git Stage access",
+      )(
+        await authorized(
+          `/api/apps/${encodeURIComponent(appId)}/git-stages/${encodeURIComponent(stageId)}/access`,
+          detailReadInit(signal),
+        ),
+      ),
+    readAccessRequests: async (signal) =>
       (
         await decoded(
           ReadAccessRequests,
           "read access requests",
-        )(await authorized("/api/read-access-requests"))
+        )(await authorized("/api/read-access-requests", detailReadInit(signal)))
       ).requests,
     askReadAccess: async (projectId) =>
       decoded(
