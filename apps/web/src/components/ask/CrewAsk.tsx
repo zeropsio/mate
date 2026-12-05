@@ -116,8 +116,7 @@ function CrewAskCard({
 }) {
   const { environmentId } = threadRef;
   const whoLivesHere = useZeropsMate(environmentId);
-  const config = useServerConfigs().get(environmentId);
-  const providers = config?.providers ?? NO_PROVIDERS;
+  const providers = useServerConfigs().get(environmentId)?.providers ?? NO_PROVIDERS;
   const agentAuth = useZeropsAgentAuth(environmentId);
   // Which logins may run, as the model picker reads them: an installed agent signed out may not.
   const availability = useMemo(
@@ -208,7 +207,6 @@ function CrewAskCard({
       places,
       mateTint: mate?.tint,
       conversationId: threadRef.threadId,
-      capabilities: config?.environment.capabilities ?? {},
     });
     if (plan.kind !== "ready") return;
     setRefused(null);

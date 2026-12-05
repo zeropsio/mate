@@ -95,27 +95,32 @@ it("AK17: A crew card's Start saves the crew it proposed with its goal and start
     effort: undefined,
     place: undefined,
   }));
-  const startOn = (places: { readonly devHosts: ReadonlyArray<string>; pools: string[] }) =>
+  const startOn = (
+    places: { readonly devHosts: ReadonlyArray<string>; pools: string[] },
+    members = seats,
+  ) =>
     crewCardStart({
       ask,
-      seats,
+      seats: members,
       places,
       mateTint: undefined,
       conversationId: "mate-thread",
-      capabilities: { crewCardAsk: true, crewSetupRun: true },
     });
-  const one = startOn({ devHosts: [], pools: ["shoppool"] });
+  const pool = { devHosts: [], pools: ["shoppool"] };
+  const one = startOn(pool);
   expect(
     one.kind === "ready"
       ? [
           one.definition.brief.text.includes("Catalogue every component."),
           one.definition.members.find((member) => member.kind === "writer")?.pool,
+          one.definition.ask,
           one.apply,
         ]
       : one,
   ).toEqual([
     true,
     "shoppool",
+    ask.key,
     {
       _tag: "apply",
       from: { conversationId: "mate-thread" },
@@ -133,6 +138,14 @@ it("AK17: A crew card's Start saves the crew it proposed with its goal and start
         },
       },
     },
+  ]);
+  const noLead = startOn(
+    pool,
+    seats.filter((seat) => seat.kind !== "lead"),
+  );
+  expect(noLead.kind === "ready" ? [noLead.definition.ask, noLead.apply] : noLead).toEqual([
+    ask.key,
+    { _tag: "apply", from: { conversationId: "mate-thread" } },
   ]);
   expect(startOn({ devHosts: ["appdev"], pools: ["shoppool"] }).kind).toBe("edit");
 });
@@ -195,7 +208,6 @@ it("AK30: A crew card's builder starts with the check the card named for it, and
     places,
     mateTint: undefined,
     conversationId: "mate-thread",
-    capabilities: {},
   });
   expect(
     start.kind === "ready"
@@ -228,7 +240,6 @@ it("AK33: A crew card's builder starts with the setup the card named for it, and
     places,
     mateTint: undefined,
     conversationId: "mate-thread",
-    capabilities: {},
   });
   expect(
     start.kind === "ready"

@@ -70,16 +70,11 @@ export function crewCardStart(input: {
   readonly places: CrewPlaces;
   readonly mateTint: MateTintId | undefined;
   readonly conversationId: string;
-  /** What the Mate's server reads: a crew named by its card, a first run on Start. */
-  readonly capabilities: {
-    readonly crewCardAsk?: boolean | undefined;
-    readonly crewSetupRun?: boolean | undefined;
-  };
 }): CrewCardStart {
   const { ask } = input;
   const crew = crewFromAsk({
     seats: input.seats,
-    ask: input.capabilities.crewCardAsk === true ? ask.key : undefined,
+    ask: ask.key,
     crew: "crew",
     ...input.places,
     ...(input.mateTint === undefined ? {} : { mateTint: input.mateTint }),
@@ -95,11 +90,9 @@ export function crewCardStart(input: {
   }
   const from = { conversationId: input.conversationId };
   const hasLead = definition.members.some((member) => member.kind === "lead");
-  // The first run names the card, so it goes only to a server that keeps the crew's card too.
-  const firstRun =
-    hasLead && input.capabilities.crewSetupRun === true && input.capabilities.crewCardAsk === true
-      ? crewStartCommand({ ...crewRunDraft(null, true), budget: "unlimited" }, true, false)
-      : null;
+  const firstRun = hasLead
+    ? crewStartCommand({ ...crewRunDraft(null, true), budget: "unlimited" }, true, false)
+    : null;
   if (firstRun === null) return { kind: "ready", definition, apply: { _tag: "apply", from } };
   const source = {
     key: ask.key,
