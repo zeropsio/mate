@@ -133,8 +133,10 @@ export function productionStanding(input: ProductionStandingInput): ProductionSt
   if (production !== undefined && "stop" in production && production.stop.git !== undefined)
     return { kind: "unknown", text: production.stop.git.line };
   if (production?.kind === "absent") return { kind: "none", text: WORK_PLACE_WORDS.none };
-  if (chip?.state === "down") return { kind: "down", text: "Down" };
-  if (chip?.state === "stopped") return { kind: "stopped", text: "Stopped" };
+  const unavailable =
+    chip?.state === "down" || chip?.state === "stopped"
+      ? { kind: chip.state, text: chip.state === "down" ? "Down" : "Stopped" }
+      : undefined;
   if (outcome?.kind === "releasing" || inFlight != null || chip?.state === "releasing") {
     const tag = inFlight ?? (outcome?.kind === "releasing" ? input.tag : chip?.next);
     if (outcome?.kind !== "releasing" && tag === undefined)
@@ -151,15 +153,23 @@ export function productionStanding(input: ProductionStandingInput): ProductionSt
         : requestedBy.mine
           ? "You started it"
           : `Started by ${requestedBy.name ?? "someone else"}`;
+    const releaseLine = progress === undefined ? text : `${text} · ${progress}`;
+    if (unavailable !== undefined) {
+      return {
+        ...unavailable,
+        byline: byline === undefined ? releaseLine : `${releaseLine} · ${byline}`,
+      };
+    }
     return {
       kind: "releasing",
       tone: "busy",
       label: rollsBackTo === undefined ? PRODUCTION_RELEASING : "Rolling back",
       tag,
       byline,
-      text: progress === undefined ? text : `${text} · ${progress}`,
+      text: releaseLine,
     };
   }
+  if (unavailable !== undefined) return unavailable;
   if (outcome?.kind === "refused") {
     const tag = input.tag ?? chip?.next;
     return {

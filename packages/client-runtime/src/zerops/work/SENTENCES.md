@@ -1,4 +1,4 @@
-next: WSA95
+next: WSA96
 
 - WSA2 — Every change keeps its own work row and shares its linked task's brief, with a separate row for each task that made no listed change
 - WSA3 — T1 keeps a queued assignment in its Mate’s composer
@@ -93,3 +93,4 @@ next: WSA95
 - WSA92 — Rung records show only their own Work times and acknowledge a Draft try only for its recorded version
 - WSA93 — Work progress follows the current check, Stage and carried release without borrowing steps from another release
 - WSA94 — A stranded Work with a null HQ ask offers resending without asking the reader to take a turn
+- WSA95 — A Down or Stopped Production line keeps its status and names the in-flight release and its requester beneath it

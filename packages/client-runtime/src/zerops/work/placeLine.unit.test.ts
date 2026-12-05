@@ -92,6 +92,22 @@ it("WSA83: Production follows the release outcome and attributes an in-flight re
   ).toBeUndefined();
 });
 
+// witness: packages/client-runtime/src/zerops/work/placeLine.ts | byline: byline === undefined ? releaseLine : `${releaseLine} · ${byline}` → byline: releaseLine
+it("WSA95: A Down or Stopped Production line keeps its status and names the in-flight release and its requester beneath it", () => {
+  const requestedBy = { mine: false, name: "Ada" };
+  for (const state of ["down", "stopped"] as const) {
+    const chip = { state };
+    const idle = production({ chip });
+    expect(idle.kind).toBe(state);
+    expect(idle.byline).toBeUndefined();
+
+    const line = production({ chip, inFlight: tag, requestedBy });
+    expect(line.kind).toBe(state);
+    expect(line.byline).toContain(tag);
+    expect(line.byline).toContain(requestedBy.name);
+  }
+});
+
 function push(
   verdict: HqPushCi["verdict"],
   watch: HqPushCi["watch"] = "finished",
