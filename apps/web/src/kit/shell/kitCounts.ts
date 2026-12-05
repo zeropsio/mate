@@ -161,10 +161,10 @@ export const KIT_GUARDS = [
     line: "A fact that failed or was never read, shown as if there were none",
   },
   {
-    rule: "web-never-derives",
+    rule: "owner-map",
     area: "Data and words",
     name: "Verdicts worked out here",
-    line: "A status, grant or readiness the client works out instead of reading it",
+    line: "A domain answer worked out outside its owner",
   },
   {
     rule: "no-remote-io-outside-data-layer",

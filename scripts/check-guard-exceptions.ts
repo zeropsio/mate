@@ -201,13 +201,13 @@ export const RATCHET_RULES = [
   "no-theme-escape-hatches",
   "reduced-motion-home",
   "protected-roots-render-only",
-  "web-never-derives",
+  "owner-map",
   "zerops-runtime-zones",
 ] as const;
 
 /**
  * Guards born with findings already in the code. A base from before such a guard holds neither the
- * guard nor a ledger of it, so its first ledger is its own baseline there. A base that holds the
+ * guard nor a ledger of it, so its first committed ledger is the baseline there. A base that holds the
  * guard is past that: its ledger only shrinks, and a ledger it no longer holds is an empty one, so
  * deleting an emptied ledger never opens the door again.
  */
@@ -228,7 +228,7 @@ const BORN_WITH_FINDINGS: ReadonlySet<string> = new Set([
   "flow-renders-only",
   "reduced-motion-home",
   "protected-roots-render-only",
-  "web-never-derives",
+  "owner-map",
 ]);
 
 /** The ledger a guard born with findings holds in the working tree. */
@@ -400,7 +400,22 @@ export const loadRatchetBaseline = (cwd: string, base: string): RatchetBaseline 
       offset = headerEnd + 1;
       if (ledgerPath.endsWith("/no-legacy-notice-policy.json")) continue;
       const ruleName = NodePath.basename(ledgerPath, ".json");
-      if (BORN_WITH_FINDINGS.has(ruleName)) continue;
+      if (BORN_WITH_FINDINGS.has(ruleName)) {
+        if (guardHeldAt(cwd, revision, ruleName)) continue;
+        const introduced = git([
+          "log",
+          "--reverse",
+          "--format=%H",
+          "--diff-filter=A",
+          `${revision}..${head}`,
+          "--",
+          ledgerPath,
+        ]).split("\n")[0];
+        if (introduced !== undefined && introduced !== "") {
+          contents.set(ledgerPath, Buffer.from(git(["show", `${introduced}:${ledgerPath}`])));
+        }
+        continue;
+      }
       // Before a guard existed its baseline was empty. Once introduced, its ledger is required
       // even when every module satisfies the rule.
       if (!guardHeldAt(cwd, revision, ruleName)) {
@@ -910,7 +925,9 @@ export const checkGuardExceptions = <E, R>(options: GuardExceptionCheckOptions<E
       });
       problemCount +=
         result.unlisted.length + result.dead.length + result.changed.length + result.expired.length;
-      reports.push(formatReconcileReport({ ruleName, result }));
+      reports.push(
+        formatReconcileReport({ ruleName, result, suggestException: ruleName !== "owner-map" }),
+      );
     }
 
     return {

@@ -2,9 +2,8 @@
 /**
  * Shared exception-ledger support for the design-system guards. Oxlint rules use the AST scope;
  * CSS check scripts produce `css-declaration` findings and reconcile the same rule ledger with
- * the CSS scope. Rules inspect one finding at a time, so rule-time suppression is a membership
- * check; drivers receive every finding and reconcile them as a multiset, consuming one entry per
- * occurrence.
+ * the CSS scope. Rules suppress reviewed findings during lint; drivers receive every finding and
+ * reconcile them as a multiset, consuming one entry per occurrence.
  */
 
 import * as Schema from "effect/Schema";
@@ -387,11 +386,22 @@ const suggestedEntry = ({
     expires: "…",
   });
 
-/** Formats the human instruction and the final machine marker emitted by all three AST rules. */
-export const formatFindingMessage = (finding: FindingMessage): string =>
-  `${finding.summary}\nto except it, add to oxlint-plugin-t3code/exceptions/${finding.ruleName}.json: ${suggestedEntry(
-    { path: "<repo path>", kind: finding.kind, fingerprint: finding.fingerprint },
-  )}\n${FINDING_MESSAGE_MARKER}${encodeFindingMessageJson(finding)}`;
+/** Formats the human instruction and the final machine marker emitted by AST rules. */
+export const formatFindingMessage = (
+  finding: FindingMessage,
+  { suggestException = true } = {},
+): string => {
+  const suggestion = suggestException
+    ? `\nto except it, add to oxlint-plugin-t3code/exceptions/${finding.ruleName}.json: ${suggestedEntry(
+        {
+          path: "<repo path>",
+          kind: finding.kind,
+          fingerprint: finding.fingerprint,
+        },
+      )}`
+    : "";
+  return `${finding.summary}${suggestion}\n${FINDING_MESSAGE_MARKER}${encodeFindingMessageJson(finding)}`;
+};
 
 /** Recovers a guard finding from its fixed final marker, or returns undefined for other messages. */
 export const parseFindingMessage = (message: string): FindingMessage | undefined => {
@@ -418,15 +428,19 @@ export const shouldReportLedgered = (): boolean => process.env.T3CODE_GUARD_REPO
 export const formatReconcileReport = ({
   ruleName,
   result,
+  suggestException = true,
 }: {
   readonly ruleName: string;
   readonly result: ReconcileResult;
+  readonly suggestException?: boolean;
 }): string => {
   const lines = [
-    ...result.unlisted.map(
-      (finding) =>
-        `${ruleName}: unlisted ${finding.path}:${finding.kind} — add to oxlint-plugin-t3code/exceptions/${ruleName}.json: ${suggestedEntry(finding)}`,
-    ),
+    ...result.unlisted.map((finding) => {
+      const location = `${ruleName}: unlisted ${finding.path}:${finding.kind}`;
+      return suggestException
+        ? `${location} — add to oxlint-plugin-t3code/exceptions/${ruleName}.json: ${suggestedEntry(finding)}`
+        : location;
+    }),
     ...result.dead.map(
       (candidate) =>
         `${ruleName}: ${candidate.path}:${candidate.kind} — entry no longer matches anything — delete it`,

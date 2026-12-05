@@ -48,7 +48,8 @@ import noUpwardComponentsImport from "./rules/no-upward-components-import.ts";
 import noUpwardDataImport from "./rules/no-upward-data-import.ts";
 import reducedMotionHome from "./rules/reduced-motion-home.ts";
 import protectedRootsRenderOnly from "./rules/protected-roots-render-only.ts";
-import webNeverDerives from "./rules/web-never-derives.ts";
+import knownValueInRuntime from "./rules/known-value-in-runtime.ts";
+import ownerMap from "./rules/owner-map.ts";
 import zeropsRuntimeZones from "./rules/zerops-runtime-zones.ts";
 import routeNesting from "./rules/route-nesting.ts";
 import noUnknownClasses from "./rules/no-unknown-classes.ts";
@@ -113,7 +114,8 @@ export default definePlugin({
     "no-upward-data-import": noUpwardDataImport,
     "reduced-motion-home": reducedMotionHome,
     "protected-roots-render-only": protectedRootsRenderOnly,
-    "web-never-derives": webNeverDerives,
+    "known-value-in-runtime": knownValueInRuntime,
+    "owner-map": ownerMap,
     "zerops-runtime-zones": zeropsRuntimeZones,
     "route-nesting": routeNesting,
     "no-theme-escape-hatches": noThemeEscapeHatches,

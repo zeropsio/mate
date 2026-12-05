@@ -269,8 +269,8 @@ numbered steps of these. Every ask is the same card, in two densities, both comp
 - **R4** — No legacy vocabulary in user-facing copy
   - _Enforced by:_ `t3code/no-legacy-vocabulary` (closed sink list, word boundaries)
 - **R5** — One status resolver, one phrase producer
-  - _Enforced by:_ `packages/shared/src/threadStatus.ts` + the vector test + `t3code/web-never-derives`
-    (the named consumers import a shared status module and hold no local status phrase)
+  - _Enforced by:_ `packages/shared/src/threadStatus.ts` + the vector test + `t3code/owner-map`
+    (status words belong to their producers)
   - _Test(s):_ `packages/shared/src/shared.unit.test.ts` (the one-resolver sentence: every vector
     through the resolver and the relay's awareness phase)
 - **R6** — No continuous repaint

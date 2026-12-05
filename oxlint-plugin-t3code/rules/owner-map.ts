@@ -1,0 +1,314 @@
+import { defineRule, type CreateRule, type ESTree } from "@oxlint/plugins";
+import * as Option from "effect/Option";
+import {
+  formatFindingMessage,
+  loadExceptionLedger,
+  normalizeFingerprint,
+  shouldReportLedgered,
+  type ExceptionEntry,
+} from "../exceptions.ts";
+import { OWNER_MAP, type OwnerRow } from "../ownerMap.ts";
+import { getPropertyName, resolveVariable, unwrapExpression } from "../utils.ts";
+
+const RULE_NAME = "owner-map";
+const SOURCE_PATH = /(?:^|\/)((?:apps|packages|infra)\/[^/]+\/.+)$/u;
+const FIXTURE =
+  /(?:^|\/)(?:design|__tests__|__fixtures__|testing)\/|\.(?:test|spec|bench|scenario)\.[cm]?[jt]sx?$/u;
+const DATA_PATH = "packages/client-runtime/src/data/";
+
+type Kind = "derive-define" | "derive-use" | "wire-type" | "wire-field" | "word";
+
+const rowsBy = (key: "answer" | "derive" | "wireFields" | "wireTypes" | "words") =>
+  new Map(OWNER_MAP.flatMap((row) => (row[key] ?? []).map((name) => [name, row] as const)));
+const answers = rowsBy("answer");
+const derivations = rowsBy("derive");
+const fields = rowsBy("wireFields");
+const words = rowsBy("words");
+const wireTypes = rowsBy("wireTypes");
+
+// State and adding are generic names. Restrict them to identifiable Change reads.
+const CHANGE_RECORD_NAME = /^(?:change|pull|[\w$]+Change)$/u;
+const CHANGE_COLLECTION_NAME = /^(?:changes|pulls|pullRequests|[\w$]+Changes)$/u;
+const CHANGE_RECORD_TYPES = new Set([
+  "HqChange",
+  "HqNavigationChange",
+  "HqTaskChange",
+  "FlowPullRequest",
+  "MateFlowChange",
+]);
+
+function typeOf(node: ESTree.Node | undefined) {
+  return node !== undefined && "typeAnnotation" in node ? node.typeAnnotation : undefined;
+}
+
+function isChangeType(node: ESTree.Node, collection = false): boolean {
+  switch (node.type) {
+    case "TSTypeAnnotation":
+    case "TSParenthesizedType":
+    case "TSTypeOperator":
+      return isChangeType(node.typeAnnotation, collection);
+    case "TSUnionType":
+    case "TSIntersectionType":
+      return node.types.some((type) => isChangeType(type, collection));
+    case "TSArrayType":
+      return collection && isChangeType(node.elementType);
+    case "TSTypeReference": {
+      const name = node.typeName.type === "TSQualifiedName" ? node.typeName.right : node.typeName;
+      if (name.type !== "Identifier") return false;
+      return collection
+        ? (name.name === "Array" || name.name === "ReadonlyArray") &&
+            node.typeArguments?.params.some((item) => isChangeType(item)) === true
+        : CHANGE_RECORD_TYPES.has(name.name);
+    }
+    default:
+      return false;
+  }
+}
+
+function staticField(key: ESTree.Node, computed: boolean): string | undefined {
+  return computed && key.type === "Identifier"
+    ? undefined
+    : Option.getOrUndefined(getPropertyName(key));
+}
+
+function expressionName(node: ESTree.Node): string | undefined {
+  if (node.type === "Identifier") return node.name;
+  if (node.type === "MemberExpression") return staticField(node.property, node.computed);
+  return undefined;
+}
+
+function staticWord(node: ESTree.Node): string | undefined {
+  if ((node.type === "Literal" || node.type === "JSXText") && typeof node.value === "string") {
+    return node.value;
+  }
+  if (node.type === "TemplateLiteral" && node.expressions.length === 0) {
+    return node.quasis[0]?.value.cooked ?? undefined;
+  }
+  if (node.type === "BinaryExpression" && node.operator === "+") {
+    const left = staticWord(node.left);
+    const right = staticWord(node.right);
+    if (left !== undefined && right !== undefined) return left + right;
+  }
+  return undefined;
+}
+
+export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): CreateRule {
+  const ledgerByPath = new Map<string, Map<string, number>>();
+  for (const { path, kind, fingerprint } of entries) {
+    const counts = ledgerByPath.get(path) ?? new Map<string, number>();
+    const key = `${kind}:${fingerprint}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+    ledgerByPath.set(path, counts);
+  }
+
+  return {
+    meta: {
+      type: "problem",
+      docs: { description: "Domain verdicts are derived by the owners in the owner map." },
+    },
+    create(context) {
+      const path = SOURCE_PATH.exec(context.filename.replaceAll("\\", "/"))?.[1];
+      if (path === undefined || FIXTURE.test(path)) return {};
+      const inApp = path.startsWith("apps/");
+      const inData = path.startsWith(DATA_PATH);
+      const remaining = new Map(ledgerByPath.get(path));
+      const aliasedDerivations = new Set<string>();
+      const includeLedgered = shouldReportLedgered();
+      const textOf = (node: ESTree.Node) =>
+        normalizeFingerprint(context.sourceCode.text.slice(node.start, node.end));
+
+      const report = (
+        node: ESTree.Node,
+        kind: Kind,
+        name: string,
+        row: OwnerRow,
+        fingerprint: string,
+      ) => {
+        if (row.owner.includes(path)) return;
+        const key = `${kind}:${fingerprint}`;
+        const count = remaining.get(key) ?? 0;
+        const ledgered = count > 0;
+        if (ledgered) remaining.set(key, count - 1);
+        if (ledgered && !includeLedgered) return;
+        const answer = row.read ?? row.answer.map((item) => `\`${item}\``).join(" or ");
+        context.report({
+          node,
+          message: formatFindingMessage(
+            {
+              ruleName: RULE_NAME,
+              kind,
+              fingerprint,
+              summary: `\`${name}\` belongs to ${row.concept} (${row.owner[0]}). Read ${answer}.`,
+              ledgered,
+            },
+            { suggestException: false },
+          ),
+        });
+      };
+      const define = (name: ESTree.BindingIdentifier | null) => {
+        if (name === null) return;
+        const row = derivations.get(name.name) ?? answers.get(name.name);
+        if (row !== undefined) report(name, "derive-define", name.name, row, name.name);
+      };
+      const useWireType = (node: ESTree.Node, name: string, fingerprint: string) => {
+        const row = wireTypes.get(name);
+        if (inApp && row !== undefined) report(node, "wire-type", name, row, fingerprint);
+      };
+      const useWord = (node: ESTree.Node) => {
+        const word = staticWord(node)?.trim();
+        if (word === undefined) return;
+        const row = words.get(word);
+        if (row === undefined) return;
+        if (node.parent?.type === "BinaryExpression" && staticWord(node.parent)?.trim() === word)
+          return;
+        report(node, "word", word, row, word);
+      };
+
+      const typedChange = (node: ESTree.Node) => {
+        const annotation = typeOf(node);
+        return annotation != null && isChangeType(annotation);
+      };
+      const changeCollectionItem = (binding: ESTree.Node): boolean => {
+        const callback = binding.parent;
+        if (
+          (callback?.type !== "ArrowFunctionExpression" &&
+            callback?.type !== "FunctionExpression") ||
+          callback.params[0] !== binding ||
+          callback.parent?.type !== "CallExpression" ||
+          callback.parent.callee.type !== "MemberExpression"
+        )
+          return false;
+        const collection = callback.parent.callee.object;
+        const declarations = resolveVariable(context, collection)?.defs ?? [];
+        const annotated = declarations
+          .map((def) => typeOf(def.name))
+          .filter((type) => type != null);
+        return annotated.length > 0
+          ? annotated.some((type) => isChangeType(type, true))
+          : CHANGE_COLLECTION_NAME.test(expressionName(collection) ?? "");
+      };
+      const readsChange = (value: ESTree.Node, seen = new Set<ESTree.Node>()): boolean => {
+        const node = Option.getOrUndefined(unwrapExpression(value));
+        if (node === undefined || seen.has(node)) return false;
+        if (CHANGE_RECORD_NAME.test(expressionName(node) ?? "")) return true;
+        seen.add(node);
+        return (
+          resolveVariable(context, node)?.defs.some(
+            (def) =>
+              typedChange(def.name) ||
+              changeCollectionItem(def.name) ||
+              (def.node.type === "VariableDeclarator" &&
+                def.node.id.type === "Identifier" &&
+                def.node.init !== null &&
+                readsChange(def.node.init, seen)),
+          ) ?? false
+        );
+      };
+      const readField = (node: ESTree.Node, field: string | undefined, change: () => boolean) => {
+        if (inData || field === undefined) return;
+        const row = fields.get(field);
+        if (row === undefined || ((field === "state" || field === "adding") && !change())) return;
+        report(node, "wire-field", field, row, textOf(node));
+      };
+
+      return {
+        Program(node) {
+          for (const statement of node.body) {
+            if (statement.type !== "ImportDeclaration") continue;
+            for (const specifier of statement.specifiers) {
+              if (
+                specifier.type === "ImportSpecifier" &&
+                specifier.imported.type === "Identifier" &&
+                specifier.imported.name !== specifier.local.name &&
+                derivations.has(specifier.imported.name)
+              ) {
+                aliasedDerivations.add(specifier.local.name);
+              }
+            }
+          }
+        },
+        FunctionDeclaration(node) {
+          define(node.id);
+        },
+        FunctionExpression(node) {
+          define(node.id);
+        },
+        VariableDeclarator(node) {
+          if (
+            node.parent.type === "VariableDeclaration" &&
+            node.parent.kind === "const" &&
+            node.id.type === "Identifier"
+          ) {
+            define(node.id);
+          }
+        },
+        ImportSpecifier(node) {
+          const name = Option.getOrUndefined(getPropertyName(node.imported));
+          if (name === undefined) return;
+          const row = derivations.get(name);
+          const fingerprint = `import ${textOf(node)}`;
+          if (row !== undefined) report(node, "derive-use", name, row, fingerprint);
+          useWireType(node, name, fingerprint);
+        },
+        CallExpression(node) {
+          const callee = Option.getOrUndefined(unwrapExpression(node.callee));
+          if (callee === undefined) return;
+          let name = expressionName(callee);
+          if (callee.type === "Identifier" && aliasedDerivations.has(callee.name)) {
+            const imported = resolveVariable(context, callee)?.defs.find(
+              (def) => def.type === "ImportBinding",
+            )?.node;
+            if (imported?.type === "ImportSpecifier")
+              name = Option.getOrUndefined(getPropertyName(imported.imported));
+          }
+          if (name === undefined) return;
+          const row = derivations.get(name);
+          if (row !== undefined) report(node, "derive-use", name, row, `call ${textOf(callee)}`);
+        },
+        TSQualifiedName(node) {
+          if (!inApp || !wireTypes.has(node.right.name)) return;
+          if (
+            resolveVariable(context, node.left)?.defs.some(
+              (def) => def.node.type === "ImportNamespaceSpecifier",
+            )
+          ) {
+            useWireType(node, node.right.name, `import ${textOf(node)}`);
+          }
+        },
+        TSImportType(node) {
+          const name =
+            node.qualifier?.type === "TSQualifiedName" ? node.qualifier.right : node.qualifier;
+          if (name !== null) useWireType(node, name.name, `import ${textOf(name)}`);
+        },
+        MemberExpression(node) {
+          readField(node, staticField(node.property, node.computed), () =>
+            readsChange(node.object),
+          );
+        },
+        ObjectPattern(node) {
+          if (inData) return;
+          const parent = node.parent;
+          const readsChangePattern = () =>
+            typedChange(node) ||
+            changeCollectionItem(node) ||
+            (parent?.type === "VariableDeclarator" &&
+              parent.init !== null &&
+              readsChange(parent.init)) ||
+            (parent?.type === "Property" &&
+              CHANGE_RECORD_NAME.test(staticField(parent.key, parent.computed) ?? ""));
+          for (const property of node.properties) {
+            if (property.type === "Property") {
+              readField(property, staticField(property.key, property.computed), readsChangePattern);
+            }
+          }
+        },
+        Literal: useWord,
+        BinaryExpression: useWord,
+        TemplateLiteral: useWord,
+        JSXText: useWord,
+      };
+    },
+  };
+}
+
+export default defineRule(createOwnerMapRule(loadExceptionLedger(RULE_NAME).entries));
