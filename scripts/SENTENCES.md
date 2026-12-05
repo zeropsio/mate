@@ -1,4 +1,4 @@
-next: GA19
+next: GA22
 
 - GA1 — A required CI job cannot run a command outside the landing gate's stage table
 - GA2 — A landing numbers a branch's lane-local sentence from the list's next number without requiring a declared delta
@@ -18,3 +18,6 @@ next: GA19
 - GA16 — A failure turned into a value in the Mate's Zerops code is reported unless the ledger holds it; breaks: the next reader's failure reads as no
 - GA17 — A landing refuses a pin that joins HQ main only after the landing's fetch
 - GA18 — A witness replay exhausts its file allowance only when the file exceeds its CPU budget
+- GA19 — T1 reuses a completed worktree receipt with matching inputs
+- GA20 — editing one indexed source runs T1 and unit witness replay again
+- GA21 — a changed lockfile or vp executable invalidates a shared guard result

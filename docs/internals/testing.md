@@ -10,7 +10,9 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   case is retired forward: one commit, on a card naming
   its id, removes the id from `SENTENCES.md` and deletes the case; it is never skipped or retried.
 - The gate (`scripts/gate-changed.ts`) and CI's required jobs run the same stage table. T1, the
-  sentence check, guard ledgers and the repository guards run on every diff. Other stages run when
+  sentence check, guard ledgers and the repository guards cover every diff. A builder gate can
+  reuse T1 and unit witness replay from a completed receipt in the same worktree when their inputs
+  and toolchain match. The landing runs its own T1 and witness replay. Other stages run when
   the diff touches their inputs: these include workflow schema, lockfile policy, release smoke,
   typecheck, the runtime cycle ratchet, the engine state shapes, the web build and the server
   pack. The web build takes the switches of the `prod` setup in `zerops.yml`, including the

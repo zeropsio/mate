@@ -20,7 +20,16 @@ import {
 } from "./gate-input-scopes.ts";
 import { fileReadInputs, hasFileReads } from "./gate-file-inputs.ts";
 import { staleDependencies } from "./gate-installed-dependencies.ts";
-import { canReuseStage, stageInputHash } from "./gate/stage-reuse.ts";
+import {
+  canReuseStage,
+  checkoutIndex,
+  documentation,
+  stageKey,
+  stageInputHash,
+  testStageInputs,
+  toolchainIdentity,
+  worktreeTestStages,
+} from "./gate/stage-reuse.ts";
 import type { TimeoutRisk } from "./gate-timing-reporter.ts";
 import {
   failureSummary,
@@ -39,7 +48,6 @@ import { parse as parseYaml } from "yaml";
 const webTestRoot = "apps/web/test";
 const gateDefinition = "scripts/gate-changed.ts";
 const sourceFile = /\.[cm]?[jt]sx?$/u;
-const documentation = (path: string) => /^(?:docs|\.plans)\//u.test(path) || /\.md$/iu.test(path);
 const packageManifest = (path: string) =>
   /(?:^|\/)(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/u.test(path);
 /** The root files every workspace package reads: a change to one changes every package. */
@@ -709,9 +717,10 @@ const readGit = async (root: string, args: ReadonlyArray<string>) =>
 
 /** Everything a receipt reads from Git about the lane, read concurrently once per evaluation. */
 async function laneSnapshot(root: string, comparison: string) {
-  const [changes, inventory, head, committedPaths, surfaceLedger] = await Promise.all([
+  const [changes, index, dirty, head, committedPaths, surfaceLedger] = await Promise.all([
     Promise.all(laneReads(comparison).map((args) => readGit(root, args))),
-    readGit(root, ["ls-files", "--cached", "--others", "--exclude-standard", "-z"]),
+    readGit(root, ["ls-files", "--stage", "-v", "-z"]),
+    readGit(root, ["diff", "--name-only", "--no-renames", "-z"]),
     readGit(root, ["rev-parse", "--verify", "HEAD^{commit}"]),
     readGit(root, ["diff", "--name-only", "-z", comparison, "HEAD"]),
     readGit(root, [
@@ -722,14 +731,16 @@ async function laneSnapshot(root: string, comparison: string) {
       "oxlint-plugin-t3code/exceptions/surface-in-flow.json",
     ]),
   ]);
+  const { tracked, cleanBlobs } = checkoutIndex(index, dirty);
   return {
     headSha: head.trim(),
     paths: lanePaths(changes),
     // R26 reads the committed diff and ledger even when the working tree has the same contents.
     guardGitInputs: [committedPaths, surfaceLedger],
-    inventory: inventory
-      .split("\0")
-      .filter((path) => path && !path.startsWith(".gate-receipt.json")),
+    inventory: [...tracked, ...(changes[1]?.split("\0") ?? [])].filter(
+      (path) => path && !path.startsWith(".gate-receipt.json"),
+    ),
+    cleanBlobs,
   };
 }
 
@@ -932,7 +943,7 @@ function scanned(root: string, roots: ReadonlyArray<string>): string[] {
       else if (
         entry.isSymbolicLink() ||
         /\.(?:[cm]?[jt]sx?|css)$/u.test(entry.name) ||
-        /^(?:components\.json|package\.json|[jt]sconfig(?:\.[^/]*)?\.json|\.gitignore|\.ignore|\.oxlintignore)$/u.test(
+        /^(?:components\.json|package\.json|[jt]sconfig(?:\.[^/]*)?\.json|\.gitignore|\.ignore|\.oxlintignore|\.oxlintrc\.jsonc?)$/u.test(
           entry.name,
         )
       )
@@ -1008,12 +1019,13 @@ function stageReads(
     );
   } else if (stage.name === "guard ledgers") {
     files.push(
+      "vite.config.ts",
       ...scanned(root, ["apps/web", ...guardScopePaths]),
       ...universe.filter(
         (path) =>
           guardScopePaths.some((directory) => path.startsWith(`${directory}/`)) ||
           path.startsWith("oxlint-plugin-t3code/") ||
-          /(?:^|\/)(?:\.gitignore|\.ignore|\.oxlintignore|components\.json|[jt]sconfig(?:\.[^/]*)?\.json)$/u.test(
+          /(?:^|\/)(?:\.gitignore|\.ignore|\.oxlintignore|\.oxlintrc\.jsonc?|components\.json|[jt]sconfig(?:\.[^/]*)?\.json)$/u.test(
             path,
           ),
       ),
@@ -1052,35 +1064,46 @@ function stageHashes(
   root: string,
   comparison: string,
   base: ReadonlyMap<string, string>,
-  { paths, inventory, guardGitInputs }: Awaited<ReturnType<typeof laneSnapshot>>,
+  { paths, inventory, guardGitInputs, cleanBlobs }: Awaited<ReturnType<typeof laneSnapshot>>,
   stages: GateStage[],
   graph: ReturnType<typeof buildGateGraph>,
   inputSets: StageInputSets,
   selection: string,
+  toolchain: string | undefined,
 ): Record<string, string> {
+  const testInputs =
+    toolchain === undefined ? undefined : testStageInputs(root, inventory, cleanBlobs, toolchain);
   return Object.fromEntries(
-    stages.map((stage) => {
+    stages.flatMap((stage) => {
+      const command = {
+        ...stage,
+        args: stage.args.map((arg) => (arg === comparison ? "<comparison>" : arg)),
+      };
+      if (worktreeTestStages.has(stage.name)) {
+        return testInputs === undefined
+          ? []
+          : [[stage.name, stageKey(JSON.stringify(command), testInputs)] as const];
+      }
       const { files, baseline } = stageReads(root, stage, {
         universe: inventory,
         paths,
         graph,
         inputSets,
       });
-      const command = {
-        ...stage,
-        args: stage.args.map((arg) => (arg === comparison ? "<comparison>" : arg)),
-      };
+      const inputs = stageInputHash(
+        root,
+        files,
+        baseIdentity(base, [...baseline].sort()),
+        stage.name === "guard ledgers" ? cleanBlobs : undefined,
+      );
       return [
-        stage.name,
-        NodeCrypto.createHash("sha256")
-          .update(
-            JSON.stringify([
-              stage.name === "guard ledgers" ? guardGitInputs : selection,
-              command,
-              stageInputHash(root, files, baseIdentity(base, [...baseline].sort())),
-            ]),
-          )
-          .digest("hex"),
+        [
+          stage.name,
+          stageKey(
+            JSON.stringify([stage.name === "guard ledgers" ? guardGitInputs : selection, command]),
+            inputs,
+          ),
+        ] as const,
       ];
     }),
   );
@@ -1092,8 +1115,6 @@ const sharedStageNames = new Set(["guard ledgers", "runtime cycle ratchet"]);
 // written to the shared stage cache. The CI guard stages cost under 2 s together, less than naming
 // their inputs would.
 const alwaysRunStages = new Set([
-  "t1",
-  "unit witness replay",
   "sentences",
   "check touched files",
   "imported lock",
@@ -1130,15 +1151,12 @@ const signalledStopGraceMs = 1_000;
 const exclusiveStage = (name: string) =>
   name === "unit witness replay" || name === "witness replay" || name.startsWith("related ");
 
-/** Share only successful stages whose checkout inputs and local toolchain match. */
-async function sharedStageCache(
+/** Tool overrides and symlinks into source scopes can move reads outside the checkout. */
+function identifiesCheckout(
   root: string,
-  base: ReadonlyMap<string, string>,
-  inventory: ReadonlyArray<string>,
-  full: boolean,
-) {
+  { inventory, cleanBlobs }: Awaited<ReturnType<typeof laneSnapshot>>,
+): boolean {
   if (
-    full ||
     process.env.CI ||
     process.env.GITHUB_ACTIONS ||
     process.env.NODE_OPTIONS ||
@@ -1149,7 +1167,7 @@ async function sharedStageCache(
     process.env.VP_OVERRIDE_PACKAGES ||
     Object.keys(process.env).some((key) => /^T3CODE_.*LEDGER_DIRECTORY$/u.test(key))
   ) {
-    return undefined;
+    return false;
   }
 
   // The checks can follow links, whereas Git inventories the link text, not its target.
@@ -1164,110 +1182,24 @@ async function sharedStageCache(
       );
     });
   };
-  if (
-    ["apps/web", ...guardScopePaths, ...runtimeCycleReadRoots(root)].some(hasLink) ||
-    inventory.some(
-      (file) =>
-        /^(?:scripts|oxlint-plugin-t3code|apps|packages)\//u.test(file) &&
-        !/(?:^|\/)node_modules(?:\/|$)/u.test(file) &&
-        NodeFS.lstatSync(NodePath.join(root, file), { throwIfNoEntry: false })?.isSymbolicLink(),
-    )
-  ) {
-    return undefined;
-  }
+  return (
+    !["apps/web", ...guardScopePaths, ...runtimeCycleReadRoots(root)].some(hasLink) &&
+    !inventory.some((file) => {
+      if (!/^(?:scripts|oxlint-plugin-t3code|apps|packages)\//u.test(file)) return false;
+      const blob = cleanBlobs.get(file);
+      return blob === undefined
+        ? NodeFS.lstatSync(NodePath.join(root, file), { throwIfNoEntry: false })?.isSymbolicLink()
+        : blob.startsWith("120000 ");
+    })
+  );
+}
 
-  const env = stageEnvironment(root);
-  const snapshot = async () => {
-    try {
-      const { hashGuardContext, hashPackageTrees, makeGuardSourceHasher } =
-        await import("./lib/guard-cache.ts");
-      const node = NodeChildProcess.spawnSync("which", ["node"], {
-        cwd: root,
-        env,
-        encoding: "utf8",
-      });
-      if (
-        node.status !== 0 ||
-        NodeFS.realpathSync(node.stdout.trim()) !== NodeFS.realpathSync(process.execPath)
-      ) {
-        return undefined;
-      }
-      const tools = hashPackageTrees(
-        ["vite-plus", "madge", "effect", "@effect/platform-node"].map((name) =>
-          NodePath.join(root, "scripts/node_modules", name, "package.json"),
-        ),
-        true,
-      );
-      const runLint = (args: ReadonlyArray<string>) =>
-        NodeChildProcess.spawnSync("vp", ["lint", ...args], {
-          cwd: root,
-          env,
-          encoding: "utf8",
-          maxBuffer: 64 * 1024 * 1024,
-        });
-      const version = runLint(["--version"]);
-      const config = runLint(["--print-config"]);
-      const selection = runLint(["--debug=files", ...guardScopePaths]);
-      if ([version, config, selection].some((result) => result.status !== 0)) {
-        return undefined;
-      }
-      if (!/^Version: \S+/u.test(version.stdout.trim())) return undefined;
-      const files = selection.stdout
-        .split(/\r?\n/u)
-        .filter(Boolean)
-        .map((file) =>
-          (NodePath.isAbsolute(file) ? NodePath.relative(root, file) : file).replaceAll("\\", "/"),
-        )
-        .sort();
-      if (files.some((file) => !guardScopePaths.some((scope) => file.startsWith(`${scope}/`))))
-        return undefined;
-      const context = hashGuardContext({
-        cwd: root,
-        config: config.stdout,
-        version: version.stdout.trim(),
-        ruleNames: [],
-      });
-      const source = makeGuardSourceHasher(root, files);
-      const guard = NodeCrypto.createHash("sha256")
-        .update(context)
-        .update(JSON.stringify(files.map((file) => [file, source(file)])))
-        .digest("hex");
-      const executable = NodeFS.readFileSync(
-        NodePath.join(root, "node_modules/.bin/vp"),
-        "utf8",
-      ).replaceAll(root, "<repo>");
-      return { tools, guard, executable, jobs: env.MATE_TEST_JOBS };
-    } catch {
-      // An unidentifiable toolchain must run the checks rather than reuse a result.
-      return undefined;
-    }
-  };
-  const before = await snapshot();
-  if (!before) return undefined;
+/** Successful guard and cycle checks may also be reused across worktrees. */
+function sharedStageCache() {
   const directory = NodePath.join(
     process.env.XDG_CACHE_HOME || NodePath.join(NodeOS.homedir(), ".cache"),
     "mate-gate-stages",
   );
-  const key = (stage: GateStage, fingerprint: string | undefined) => {
-    if (!sharedStageNames.has(stage.name) || fingerprint === undefined) return undefined;
-    // Before enrollment the guard also reads the lane's Git history, not just its base tree.
-    if (
-      stage.name === "guard ledgers" &&
-      Object.values(failureEnrollmentSnapshots).some((snapshot) => !base.has(snapshot))
-    )
-      return undefined;
-    return NodeCrypto.createHash("sha256")
-      .update(
-        JSON.stringify([
-          fingerprint,
-          HostProcessPlatform.defaultValue(),
-          HostProcessArchitecture.defaultValue(),
-          process.version,
-          before,
-        ]),
-      )
-      .digest("hex");
-  };
   const has = (value: string) => {
     try {
       return NodeFS.readFileSync(NodePath.join(directory, `${value}.json`), "utf8") === value;
@@ -1288,8 +1220,7 @@ async function sharedStageCache(
       if (temporary) NodeFS.rmSync(temporary, { force: true });
     }
   };
-  const unchanged = async () => JSON.stringify(await snapshot()) === JSON.stringify(before);
-  return { key, has, put, unchanged };
+  return { has, put };
 }
 
 function readReceipt(path: string): GateReceipt | undefined {
@@ -1977,7 +1908,10 @@ async function sinceGated(
       )
     );
   };
-  const steps = selected.filter((stage) => alwaysRunStages.has(stage.name) || reads(stage));
+  const steps = selected.filter(
+    (stage) =>
+      alwaysRunStages.has(stage.name) || worktreeTestStages.has(stage.name) || reads(stage),
+  );
   const left = selected.filter((stage) => !steps.includes(stage)).map((stage) => stage.name);
   console.log(
     `Passed ${commit}: ${differing.length} files differ from HEAD; ${
@@ -2155,7 +2089,22 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
       args: step.args.map((arg) => (arg === comparison ? "<comparison>" : arg)),
     }));
     const full = args.includes("--full") || args.includes("--force");
-    const shared = await sharedStageCache(root, baseTree, lane.inventory, full);
+    const tools = full || !identifiesCheckout(root, lane) ? undefined : toolchainIdentity(root);
+    const toolchain =
+      tools === undefined
+        ? undefined
+        : JSON.stringify([
+            tools,
+            HostProcessPlatform.defaultValue(),
+            HostProcessArchitecture.defaultValue(),
+            stageEnvironment(root).MATE_TEST_JOBS,
+          ]);
+    const shared = toolchain === undefined ? undefined : sharedStageCache();
+    // Before enrollment the guard also reads the lane's Git history.
+    const shareable = (name: string) =>
+      sharedStageNames.has(name) &&
+      (name !== "guard ledgers" ||
+        Object.values(failureEnrollmentSnapshots).every((snapshot) => baseTree.has(snapshot)));
     const fingerprintsFor = (snapshot: typeof lane) => {
       const fingerprints = stageHashes(
         root,
@@ -2166,11 +2115,13 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
         graph,
         snapshot === lane ? inputSets : inputSetsFor(snapshot),
         selection,
+        toolchain,
       );
-      if (shared)
+      if (toolchain !== undefined)
         for (const step of steps) {
-          const key = shared.key(step, fingerprints[step.name]);
-          if (key) fingerprints[step.name] = key;
+          if (shareable(step.name)) {
+            fingerprints[step.name] = stageKey(fingerprints[step.name]!, toolchain);
+          }
         }
       return fingerprints;
     };
@@ -2184,7 +2135,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
         diffHash(root, baseTree, after.paths) === hash &&
         selectionHash(root) === selection &&
         JSON.stringify(fingerprintsFor(after)) === JSON.stringify(fingerprints) &&
-        (!shared || (await shared.unchanged()))
+        (tools === undefined || toolchainIdentity(root) === tools)
       );
     };
     const previousReceipt = full ? undefined : readReceipt(receiptPath);
@@ -2195,19 +2146,20 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
         .filter(
           (step) =>
             !alwaysRunStages.has(step.name) &&
+            (!sharedStageNames.has(step.name) || (shared !== undefined && shareable(step.name))) &&
             canReuseStage(
               step.name,
               fingerprints[step.name],
               selection,
               previousReceipt,
-              shared?.key(step, fingerprints[step.name]) !== undefined,
+              shared !== undefined && shareable(step.name),
             ),
         )
         .map((step) => [step.name, { name: step.name, status: 0, durationMs: 0 }]),
     );
     if (shared)
       for (const step of steps) {
-        const key = shared.key(step, fingerprints[step.name]);
+        const key = shareable(step.name) ? fingerprints[step.name] : undefined;
         if (!reusable.has(step.name) && key && shared.has(key))
           reusable.set(step.name, { name: step.name, status: 0, durationMs: 0 });
       }
@@ -2384,7 +2336,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
       );
     if (shared)
       for (const step of steps) {
-        const key = shared.key(step, fingerprints[step.name]);
+        const key = shareable(step.name) ? fingerprints[step.name] : undefined;
         if (key) shared.put(key);
       }
     receipt.completed = true;

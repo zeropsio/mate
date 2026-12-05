@@ -4,7 +4,14 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { expect, it } from "vite-plus/test";
 import { buildGateGraph, selectGateSteps, stageInputSets } from "./gate-changed.ts";
-import { canReuseStage, stageInputHash } from "./gate/stage-reuse.ts";
+import {
+  canReuseStage,
+  checkoutIndex,
+  stageInputHash,
+  stageKey,
+  testStageInputs,
+  toolchainIdentity,
+} from "./gate/stage-reuse.ts";
 import { failureSummary } from "./gate-log.ts";
 
 // witness: scripts/gate-changed.ts | gateChanged || paths.some((path) => files.has(path)) → paths.some((path) => files.has(path))
@@ -146,6 +153,82 @@ it("GA4: a passing guard stage is reused only while its identified inputs match"
     expect(reuse(false)).toBe(false);
     NodeFS.writeFileSync(NodePath.join(root, "guarded.ts"), "two");
     expect(reuse()).toBe(false);
+  } finally {
+    NodeFS.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+const passedStage = (name: string, fingerprint: string) => ({
+  completed: true,
+  selectionHash: "selection",
+  stageHashes: { [name]: fingerprint },
+  selectedStages: [{ name }],
+  results: [{ name, status: 0, durationMs: 1 }],
+});
+
+// witness: scripts/gate/stage-reuse.ts | previous.completed !== true → previous.completed === true
+it("GA19: T1 reuses a completed worktree receipt with matching inputs", () => {
+  const index = "H 100644 78981922613b2afb6025042ff6bd878ac1994e85 0\tsource.ts\0";
+  const { tracked, cleanBlobs } = checkoutIndex(index, "");
+  const fingerprint = () => testStageInputs(".", [...tracked], cleanBlobs, "installed tools");
+  const passed = passedStage("t1", fingerprint());
+  expect(canReuseStage("t1", fingerprint(), "selection", passed, false)).toBe(true);
+  expect(
+    canReuseStage("t1", fingerprint(), "selection", { ...passed, completed: false }, false),
+  ).toBe(false);
+});
+
+// witness: scripts/gate/stage-reuse.ts | stage === "0" && !dirty.has(path) → stage === "0"
+it("GA20: editing one indexed source runs T1 and unit witness replay again", () => {
+  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "gate-tests-"));
+  try {
+    const index = "H 100644 78981922613b2afb6025042ff6bd878ac1994e85 0\tsource.ts\0";
+    const fingerprint = (changed: string) => {
+      const { tracked, cleanBlobs } = checkoutIndex(index, changed);
+      return testStageInputs(root, [...tracked], cleanBlobs, "installed tools");
+    };
+    const before = fingerprint("");
+    NodeFS.writeFileSync(NodePath.join(root, "source.ts"), "export const tick = 2;\n");
+    const after = fingerprint("source.ts\0");
+    for (const name of ["t1", "unit witness replay"]) {
+      expect(canReuseStage(name, after, "selection", passedStage(name, before), false)).toBe(false);
+    }
+  } finally {
+    NodeFS.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// witness: scripts/gate/stage-reuse.ts | const bytes = NodeFS.readFileSync(absolute); → const bytes = path === "node_modules/.bin/vp" ? Buffer.alloc(0) : NodeFS.readFileSync(absolute);
+it("GA21: a changed lockfile or vp executable invalidates a shared guard result", () => {
+  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "gate-tools-"));
+  try {
+    for (const path of [
+      "vite.config.ts",
+      "pnpm-lock.yaml",
+      "node_modules/.modules.yaml",
+      "node_modules/.bin/vp",
+      "scripts/node_modules/vite-plus/package.json",
+      "scripts/node_modules/madge/package.json",
+      "scripts/node_modules/effect/package.json",
+      "scripts/node_modules/@effect/platform-node/package.json",
+    ]) {
+      const file = NodePath.join(root, path);
+      NodeFS.mkdirSync(NodePath.dirname(file), { recursive: true });
+      NodeFS.writeFileSync(file, "original");
+    }
+    const sharedKey = () => {
+      const tools = toolchainIdentity(root);
+      expect(tools).toBeDefined();
+      return stageKey("guard inputs", tools!);
+    };
+    const original = sharedKey();
+    const passed = passedStage("guard ledgers", original);
+    for (const path of ["pnpm-lock.yaml", "node_modules/.bin/vp"]) {
+      const file = NodePath.join(root, path);
+      NodeFS.writeFileSync(file, "changed");
+      expect(canReuseStage("guard ledgers", sharedKey(), "selection", passed, true)).toBe(false);
+      NodeFS.writeFileSync(file, "original");
+    }
   } finally {
     NodeFS.rmSync(root, { recursive: true, force: true });
   }
