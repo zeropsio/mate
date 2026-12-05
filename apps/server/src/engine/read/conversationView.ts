@@ -96,7 +96,10 @@ export interface ConversationView {
   readonly activeRun: ViewRun | null;
   /** The runs waiting their turn, the oldest first. */
   readonly queued: ReadonlyArray<ViewRun>;
-  /** The latest run that ended. */
+  /**
+   * The latest run that ended, never the compaction the engine runs itself once a turn ended: its
+   * housekeeping, which the client draws as no turn, so its end is no result anybody could see.
+   */
   readonly lastEnded: ViewRun | null;
   /** A usage limit holds the queue until then (`unknown`: until a probe or the person). */
   readonly pausedUntil: number | "unknown" | null;
@@ -246,8 +249,10 @@ export const readConversationView = (conversationId: ConversationId) =>
       SELECT * FROM engine_run WHERE conversation_id = ${conversationId} AND state != 'ended'
       ORDER BY ordinal
     `;
+    // The client's rule for the engine's own compaction (`hidden` in client-runtime's mateEngine).
     const [ended] = yield* sql<RunRow>`
       SELECT * FROM engine_run WHERE conversation_id = ${conversationId} AND state = 'ended'
+        AND NOT (maintenance = 1 AND joins IS NOT NULL AND json_extract(trigger_json, '$.cause') = 'compaction' AND json_extract(trigger_json, '$.kind') = 'wake')
       ORDER BY ordinal DESC LIMIT 1
     `;
     const runs = yield* Effect.forEach(notEnded, runOf);
