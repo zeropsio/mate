@@ -10,9 +10,9 @@ import type {
 } from "@t3tools/contracts";
 import {
   zeropsAgentUnavailableReason,
-  zeropsLoginTitle,
   zeropsLoginUnavailableReason,
-} from "@t3tools/shared/zeropsAgentAuth";
+} from "@t3tools/client-runtime/zerops/agentLogin";
+import { zeropsLoginTitle } from "@t3tools/shared/zeropsAgentAuth";
 
 import { AUTOMATED_MATE_SIGNS_NOBODY_IN } from "../ZeropsAutomation.ts";
 import type { MateLogin } from "../ZeropsLogins.ts";

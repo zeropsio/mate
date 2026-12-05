@@ -67,10 +67,7 @@ import { mateLoginAsAgentRow } from "./logins.ts";
 import type { Known } from "./knowledge/index.ts";
 
 /** The auth kind behind a `needs-sign-in` answer — what button copy to show. */
-export type ZeropsAgentSignInKind = Exclude<
-  ZeropsAgentAuthKind["kind"],
-  "authorized" | "registering"
->;
+type ZeropsAgentSignInKind = Exclude<ZeropsAgentAuthKind["kind"], "authorized" | "registering">;
 
 export type ZeropsAgentAvailability = (
   | { readonly kind: "ready" }

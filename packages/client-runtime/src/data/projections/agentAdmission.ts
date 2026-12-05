@@ -24,8 +24,6 @@ import {
 import {
   classifyZeropsAgentAuth,
   mateLoginState,
-  zeropsAgentUnavailableReason,
-  zeropsLoginUnavailableReason,
   zeropsLoginTitle,
 } from "@t3tools/shared/zeropsAgentAuth";
 
@@ -38,7 +36,12 @@ import {
   type ZeropsAgentAvailability,
   type ZeropsAgentAuthRead,
 } from "../../zerops/agentAvailability.ts";
-import { agentAuthAction, mateAgentAuthSnapshot } from "../../zerops/agentLogin.ts";
+import {
+  agentAuthAction,
+  mateAgentAuthSnapshot,
+  zeropsAgentUnavailableReason,
+  zeropsLoginUnavailableReason,
+} from "../../zerops/agentLogin.ts";
 import type { AgentAdmissionAttention } from "../../zerops/agentAdmissionAttention.ts";
 
 /**

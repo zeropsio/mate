@@ -21,10 +21,8 @@ import {
   type ServerProvider,
   type ZeropsAgentAuthSnapshot,
 } from "@t3tools/contracts";
-import {
-  classifyZeropsAgentAuth,
-  zeropsAgentUnavailableReason,
-} from "@t3tools/shared/zeropsAgentAuth";
+import { zeropsAgentUnavailableReason } from "@t3tools/client-runtime/zerops/agentLogin";
+import { classifyZeropsAgentAuth } from "@t3tools/shared/zeropsAgentAuth";
 
 import { withoutUnworkableSlashCommands } from "./providerSlashCommands.ts";
 

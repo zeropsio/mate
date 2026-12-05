@@ -11,13 +11,12 @@
  */
 import {
   AGENT_OWNERSHIP_RECOVERY_LABEL,
-  AGENT_SIGN_IN_LABELS,
   ZEROPS_AGENT_NAMES,
 } from "@t3tools/client-runtime/zerops/agentSignIn";
+import { agentSignInStanding } from "@t3tools/client-runtime/zerops/agentLogin";
 import type {
   ZeropsAgentAuthUnknown,
   ZeropsAgentAvailability,
-  ZeropsAgentSignInKind,
 } from "@t3tools/client-runtime/zerops/agentAvailability";
 import { knownPresentation } from "@t3tools/client-runtime/zerops/knowledge";
 import type { ZeropsAgentId } from "@t3tools/contracts";
@@ -46,18 +45,6 @@ export interface ZeropsAgentPickerPanelView {
    */
   readonly continueNotice?: string | undefined;
 }
-
-const SIGN_IN_LABEL: Readonly<Record<ZeropsAgentSignInKind, (agentId: ZeropsAgentId) => string>> = {
-  "not-authorized": (agentId) => AGENT_SIGN_IN_LABELS[agentId],
-  reconnect: () => "Sign in again",
-  "needs-reauth": () => "Sign in again",
-};
-
-const SIGN_IN_STATUS: Readonly<Record<ZeropsAgentSignInKind, (agentName: string) => string>> = {
-  "not-authorized": () => "Not signed in.",
-  reconnect: (agentName) => `${agentName} needs to reconnect.`,
-  "needs-reauth": (agentName) => `${agentName} no longer accepts this sign-in.`,
-};
 
 /**
  * What the panel says while the agent's sign-in is not known. Only the
@@ -127,14 +114,22 @@ export function resolveZeropsAgentPickerPanelView(input: {
         showCancel: false,
         continueNotice,
       };
-    case "registering":
+    case "registering": {
+      const { label, actionLabel } = agentSignInStanding({
+        agentId: input.agentId,
+        auth: "registering",
+      });
       return {
         agentName,
-        statusLine: "Signed in — registering with Zerops…",
-        primaryAction: { kind: "continue", label: "Registering…", disabled: true },
+        statusLine: label,
+        primaryAction:
+          actionLabel === undefined
+            ? null
+            : { kind: "continue", label: actionLabel, disabled: true },
         showCancel: false,
         continueNotice,
       };
+    }
     case "signing-in":
       return {
         agentName,
@@ -143,18 +138,22 @@ export function resolveZeropsAgentPickerPanelView(input: {
         showCancel: true,
         continueNotice,
       };
-    case "needs-sign-in":
+    case "needs-sign-in": {
+      const { label, actionLabel } = agentSignInStanding({
+        agentId: input.agentId,
+        auth: availability.signInKind,
+      });
       return {
         agentName,
-        statusLine: SIGN_IN_STATUS[availability.signInKind](agentName),
-        primaryAction: {
-          kind: "sign-in",
-          label: SIGN_IN_LABEL[availability.signInKind](input.agentId),
-          disabled: false,
-        },
+        statusLine: label,
+        primaryAction:
+          actionLabel === undefined
+            ? null
+            : { kind: "sign-in", label: actionLabel, disabled: false },
         showCancel: false,
         continueNotice,
       };
+    }
     case "someone-else":
       return {
         agentName,

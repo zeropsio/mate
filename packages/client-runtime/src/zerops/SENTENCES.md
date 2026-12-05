@@ -1,4 +1,4 @@
-next: ZV519
+next: ZV520
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -370,3 +370,4 @@ next: ZV519
 - ZV516 — A Mate whose stand-in probe failed still asks for sign-in
 - ZV517 — An extra subscription still registering without a check leaves the Mate needing sign-in
 - ZV518 — Owners and admins can manage GitHub connections, schedules, automation, merging and access. A project worker can approve a proposal there
+- ZV519 — An agent or named login offers the action of its current attempt or credential, so a failed attempt cannot hide a valid login

@@ -263,6 +263,9 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 - The Mate overview supplies its sign-in verdict and current login signers. HQ's person facts
   supply the reader's entry and name the owner the Mate waits for. The direct agent-auth feed
   supplies progress on an active sign-in.
+- The client runtime owns the wording for an agent or login's sign-in standing. Coding agents
+  and the model picker read it, and the server and composer use it to say why a credential
+  prevents a turn.
 - The Board’s waiting box and doors, the Overview cards and filter, the menu and rail, and the
   Mate review marks take their waiting counts from `needsYou`. Each shows the organization,
   application or Mate slice it can open. Details supply titles and destinations for those keys.

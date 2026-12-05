@@ -86,13 +86,20 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "agent and Mate sign-in standing",
     owner: [
+      `${RUNTIME}/agentLogin.ts`,
       `${RUNTIME}/mateSignIn.ts`,
       `${PROJECTIONS}/mateSignIn.ts`,
       `${SHARED}/mateSignInAnswer.ts`,
       "apps/server/src/zerops/hqOverview/mateOverviewFeed.ts",
     ],
-    answer: ["mateSignInStanding", "mateSignIn"],
-    derive: ["signInIdentity", "agentAuthLabel", "agentAuthAction", "mateErrorWords"],
+    answer: [
+      "agentSignInStanding",
+      "mateSignInStanding",
+      "mateSignIn",
+      "zeropsAgentUnavailableReason",
+      "zeropsLoginUnavailableReason",
+    ],
+    derive: ["signInIdentity", "agentAuthAction"],
     wireFields: ["signedInNow"],
     wireTypes: ["OverviewLogins"],
   },

@@ -1,6 +1,5 @@
 import {
   AGENT_OWNERSHIP_RECOVERY_LABEL,
-  AGENT_SIGN_IN_LABELS,
   ZEROPS_AGENT_NAMES,
 } from "@t3tools/client-runtime/zerops/agentSignIn";
 /**
@@ -52,11 +51,8 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import {
-  agentAuthAction,
-  agentAuthLabel,
-  agentLoginLabel,
-  classifyAgentRowLogin,
-  type ZeropsAgentLoginPresentation,
+  agentSignInStanding,
+  type AgentSignInStanding,
 } from "@t3tools/client-runtime/zerops/agentLogin";
 import { resolveAgentAuthorizer } from "@t3tools/client-runtime/zerops/agentOwnership";
 import { OpenCodeAgentLine } from "./OpenCodeAgentKeys";
@@ -122,7 +118,8 @@ export function ZeropsAgentAuthCard({
   // available; the header alone demands, and only while the conversation's own
   // agent needs a sign-in.
   const own = snapshot.agents.find((agent) => agent.agentId === conversationAgentId);
-  const ownSignedIn = !signInDemanded && own !== undefined && agentAuthAction(own) === "none";
+  const ownSignedIn =
+    !signInDemanded && own !== undefined && agentSignInStanding(own).action === "none";
   const rows = (
     <ZeropsAgentAuthRows
       quietOffers={ownSignedIn}
@@ -211,10 +208,9 @@ function CompactAgents({
     addLoginError !== undefined ||
     (signOutError?.size ?? 0) > 0 ||
     snapshot.agents.some((agent) => {
-      const login = classifyAgentRowLogin(agent);
-      const action = agentAuthAction(agent);
+      const { phase, action } = agentSignInStanding(agent, agent.login);
       return (
-        (login.kind !== "none" && login.kind !== "succeeded") ||
+        phase !== "none" ||
         action === "check-again" ||
         action === "register-again" ||
         agent.verification?.reason !== undefined ||
@@ -224,7 +220,7 @@ function CompactAgents({
     logins.some(
       (login) =>
         !login.default &&
-        (LOGIN_IN_PROGRESS_PHASES.has(login.login?.phase ?? "") ||
+        (agentSignInStanding(login, login.login).action === "continue" ||
           loginStatus?.(login.id).error !== undefined),
     );
   const open = managing || needsHand;
@@ -256,8 +252,9 @@ function CompactAgents({
       render={<ul />}
     >
       {snapshot.agents.map((agent) => {
-        const login = classifyAgentRowLogin(agent);
-        const action = agentAuthAction(agent);
+        const standing = agentSignInStanding(agent, agent.login);
+        const signIn = standing.action === "sign-in";
+        const tone = signIn ? "off" : standing.tone;
         const ownership = resolveAgentOwnership({
           credPresent: agent.credPresent,
           authorizedBy: resolveAgentAuthorizer(agent, viewerSubject),
@@ -266,8 +263,7 @@ function CompactAgents({
         // Whose login it is, is a fact of the row and never an alarm: a colleague's Mate works
         // through its person's login, and whoever reads along is asked for nothing. Where the
         // viewer is the one who must sign in, the conversation asks them.
-        const status = agentStatusPresentation(agent, login, true);
-        const signedIn = action === "none" && status.tone === "ok";
+        const signedIn = standing.action === "none" && tone === "ok";
         const word = signedIn
           ? ownership === "mine"
             ? "signed in by you"
@@ -276,9 +272,11 @@ function CompactAgents({
               : agent.state === "authorized-token"
                 ? "signed in by a project token"
                 : "signed in"
-          : status.label;
+          : signIn
+            ? standing.label
+            : (standing.badge ?? standing.label);
         const extra = logins.filter((entry) => !entry.default && entry.agent === agent.agentId);
-        const signInOnly = action === "sign-in" && login.kind === "none" && extra.length === 0;
+        const signInOnly = signIn && extra.length === 0;
         return (
           <li
             // One size for the row: the agent's name and its state words share a baseline, and a
@@ -293,14 +291,14 @@ function CompactAgents({
               <span className="shrink-0 font-medium text-foreground">
                 {ZEROPS_AGENT_NAMES[agent.agentId]}
               </span>
-              {status.tone === "ok" || status.tone === "off" ? (
+              {tone === "ok" || tone === "off" ? (
                 <span className="min-w-0 truncate text-muted-foreground">
                   {extra.length === 0
                     ? word
                     : `${word} · ${String(extra.length)} more ${extra.length === 1 ? "login" : "logins"}`}
                 </span>
               ) : (
-                <Badge dot tone={STATUS_BADGE_TONE[status.tone]}>
+                <Badge dot tone={STATUS_BADGE_TONE[tone]}>
                   {word}
                 </Badge>
               )}
@@ -394,14 +392,13 @@ function ZeropsAgentAuthRows({
   // required" stayed lit after Claude Code was signed in).
   const anotherAuthorized = (agent: ZeropsAgentAuth) =>
     snapshot.agents.some(
-      (other) => other.agentId !== agent.agentId && agentAuthAction(other) === "none",
+      (other) => other.agentId !== agent.agentId && agentSignInStanding(other).action === "none",
     );
   // Nothing of its own to show — no sign-in running, no further login — so all it offers is a
   // sign-in, which the signed-in conversation does not need.
   const offerOnly = (agent: ZeropsAgentAuth) =>
     quietOffers &&
-    agentAuthAction(agent) === "sign-in" &&
-    classifyAgentRowLogin(agent).kind === "none" &&
+    agentSignInStanding(agent, agent.login).action === "sign-in" &&
     !logins.some((login) => login.agent === agent.agentId && !login.default);
   const offers = snapshot.agents.filter(offerOnly);
   return (
@@ -455,7 +452,7 @@ function ZeropsAgentAuthRows({
         >
           <span>{ZEROPS_AGENT_NAMES[agent.agentId]} isn’t signed in.</span>
           <Button size="sm" variant="link" onClick={() => onSignIn(agent.agentId)}>
-            {AGENT_SIGN_IN_LABELS[agent.agentId]}
+            {agentSignInStanding(agent).actionLabel}
           </Button>
         </Text>
       ))}
@@ -490,9 +487,11 @@ function ZeropsAgentAuthRow({
   readonly signOutPending: boolean;
   readonly signOutError?: string | undefined;
 }) {
-  const login = classifyAgentRowLogin(agent);
-  const label = login.kind === "none" ? agentAuthLabel(agent) : agentLoginLabel(login);
-  const status = agentStatusPresentation(agent, login, quiet);
+  const standing = agentSignInStanding(agent, agent.login);
+  const credential = standing.phase === "none" ? standing : agentSignInStanding(agent);
+  const quietOffer = quiet && standing.action === "sign-in";
+  const tone = quietOffer ? "off" : standing.tone;
+  const badge = quietOffer ? standing.label : (standing.badge ?? standing.label);
   // Whose subscription a turn here would spend. Silent for your own agent —
   // telling someone their own login is theirs is noise on every screen.
   const ownership = resolveAgentOwnership({
@@ -507,7 +506,7 @@ function ZeropsAgentAuthRow({
       className="flex flex-col items-stretch gap-2.5 px-4 py-2.5 text-body @sm:flex-row @sm:items-center @sm:justify-between"
       data-agent-id={agent.agentId}
       data-agent-state={agent.state}
-      data-agent-login-phase={login.kind}
+      data-agent-login-phase={standing.phase}
       data-zerops-agent-auth-row
     >
       <div className="flex min-w-0 items-center gap-3" data-zerops-agent-identity>
@@ -517,12 +516,12 @@ function ZeropsAgentAuthRow({
             {ZEROPS_AGENT_NAMES[agent.agentId]}
           </span>
           <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-            <Badge dot tone={STATUS_BADGE_TONE[status.tone]}>
-              {status.label}
+            <Badge dot tone={STATUS_BADGE_TONE[tone]}>
+              {badge}
             </Badge>
-            {label === status.label ? null : (
+            {badge === standing.label ? null : (
               <Text className="min-w-0" variant="note">
-                {label}
+                {standing.label}
               </Text>
             )}
           </div>
@@ -553,17 +552,16 @@ function ZeropsAgentAuthRow({
             {agent.verification?.reason ?? agent.registration?.reason}
           </Text>
         )}
-        {(agentAuthAction(agent) === "check-again" ||
-          agentAuthAction(agent) === "register-again") &&
+        {(credential.action === "check-again" || credential.action === "register-again") &&
         onRecheck !== undefined &&
         ownership !== "someone-else" ? (
           <Button size="md" variant="primary" onClick={() => onRecheck(agent.agentId)}>
-            {agentAuthAction(agent) === "check-again" ? "Check again" : "Register again"}
+            {credential.actionLabel}
           </Button>
         ) : (
           <ZeropsAgentAuthActionSlot
             agent={agent}
-            login={login}
+            standing={standing}
             onCancel={onCancel}
             onSignIn={onSignIn}
             onSignOut={onSignOut}
@@ -603,49 +601,6 @@ function RunsOnLine({
   );
 }
 
-const LOGIN_IN_PROGRESS_PHASES: ReadonlySet<string> = new Set([
-  "starting",
-  "menu",
-  "awaiting-browser",
-  "awaiting-code",
-  "verifying-code",
-]);
-
-/** A further login's status: its login walker while one runs, else its own state. */
-function loginStatusPresentation(login: MateLoginRow): {
-  readonly label: string;
-  readonly tone: "attention" | "busy" | "failed" | "off" | "ok";
-} {
-  switch (login.login?.phase) {
-    case "starting":
-    case "menu":
-    case "verifying-code":
-      return { label: "Signing in", tone: "busy" };
-    case "awaiting-browser":
-    case "awaiting-code":
-      return { label: "Action required", tone: "attention" };
-    case "failed":
-      if (login.state !== "authorized") return { label: "Sign-in failed", tone: "failed" };
-      break;
-    default:
-      break;
-  }
-  if (login.verification?.status === "checking") return { label: "Checking", tone: "busy" };
-  if (login.verification?.status === "unknown" && login.verification.checkedAt !== undefined)
-    return { label: "Couldn't verify", tone: "failed" };
-  switch (login.state) {
-    case "authorized":
-      return { label: login.kind === "apiKey" ? "Added" : "Authorized", tone: "ok" };
-    case "registering":
-      return { label: "Checking", tone: "busy" };
-    case "reconnect":
-    case "needs-reauth":
-      return { label: "Sign in again", tone: "attention" };
-    case "not-authorized":
-      return { label: login.kind === "apiKey" ? "No key" : "Not signed in", tone: "off" };
-  }
-}
-
 /**
  * One login beyond its agent's own: whose it is, which crewmates run on it,
  * and what can be done — sign it in, sign it out (your own account), remove
@@ -672,11 +627,11 @@ function ZeropsLoginRow({
   readonly onSignOut?: ((login: MateLoginRow) => void) | undefined;
   readonly onRemove?: ((login: MateLoginRow) => void) | undefined;
 }) {
-  const presentation = loginStatusPresentation(login);
+  const standing = agentSignInStanding(login, login.login);
   const signer = mateLoginSignerLine(login, viewerSubject, nameOf);
   const someoneElses = login.signedInBy !== undefined && login.signedInBy !== viewerSubject;
   const signerName = login.signedInBy === undefined ? "" : (nameOf?.(login.signedInBy) ?? "");
-  const walking = login.login !== undefined && LOGIN_IN_PROGRESS_PHASES.has(login.login.phase);
+  const walking = standing.action === "continue";
   const signedIn = login.state === "authorized" || login.state === "registering";
   const pending = status?.pending ?? false;
 
@@ -692,10 +647,10 @@ function ZeropsLoginRow({
         <div className="min-w-0">
           <span className="block leading-5 font-medium text-foreground">{login.title}</span>
           <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-            <Badge dot tone={STATUS_BADGE_TONE[presentation.tone]}>
-              {presentation.label}
+            <Badge dot tone={STATUS_BADGE_TONE[standing.tone]}>
+              {standing.label}
             </Badge>
-            {signer === presentation.label ? null : (
+            {signer === standing.label ? null : (
               <Text className="min-w-0" variant="note">
                 {signer}
               </Text>
@@ -723,7 +678,7 @@ function ZeropsLoginRow({
               size="md"
               variant="primary"
             >
-              Continue authorization
+              {standing.actionLabel}
             </Button>
           ) : null}
           {walking && onCancel !== undefined ? (
@@ -737,26 +692,17 @@ function ZeropsLoginRow({
               Cancel
             </Button>
           ) : null}
-          {!walking &&
-          login.verification?.status === "unknown" &&
-          login.verification.checkedAt !== undefined &&
-          !someoneElses &&
-          onRecheck !== undefined ? (
+          {standing.action === "check-again" && !someoneElses && onRecheck !== undefined ? (
             <Button
               disabled={pending}
               size="md"
               variant="primary"
               onClick={() => onRecheck(login.agent, login.id)}
             >
-              Check again
+              {standing.actionLabel}
             </Button>
           ) : null}
-          {!walking &&
-          login.verification?.status !== "unknown" &&
-          login.verification?.status !== "checking" &&
-          !signedIn &&
-          login.kind === "subscription" &&
-          onSignIn !== undefined ? (
+          {standing.action === "sign-in" && onSignIn !== undefined ? (
             <Button
               data-zerops-login-sign-in
               disabled={pending}
@@ -766,7 +712,7 @@ function ZeropsLoginRow({
               size="md"
               variant={someoneElses ? "link" : "primary"}
             >
-              {someoneElses ? AGENT_OWNERSHIP_RECOVERY_LABEL : "Sign in"}
+              {someoneElses ? AGENT_OWNERSHIP_RECOVERY_LABEL : standing.actionLabel}
             </Button>
           ) : null}
           {!walking &&
@@ -959,50 +905,9 @@ function AgentLogo({
   );
 }
 
-function agentStatusPresentation(
-  agent: ZeropsAgentAuth,
-  login: ZeropsAgentLoginPresentation,
-  quiet: boolean,
-): { readonly label: string; readonly tone: "attention" | "busy" | "failed" | "off" | "ok" } {
-  switch (login.kind) {
-    case "starting":
-    case "menu":
-      return { label: "Signing in", tone: "busy" };
-    case "verifying-code":
-      return { label: "Checking the code", tone: "busy" };
-    case "confirming":
-      return { label: "Confirming", tone: "busy" };
-    case "awaiting-browser":
-    case "awaiting-code":
-      return { label: "Action required", tone: "attention" };
-    case "succeeded":
-      return { label: "Authorized", tone: "ok" };
-    case "failed":
-      return { label: "Sign-in failed", tone: "failed" };
-    case "none": {
-      const action = agentAuthAction(agent);
-      if (action === "sign-in") {
-        return quiet
-          ? { label: agentAuthLabel(agent), tone: "off" }
-          : { label: "Action required", tone: "attention" };
-      }
-      if (action === "check-again" || action === "register-again")
-        return { label: agentAuthLabel(agent), tone: "failed" };
-      if (action === "registering" && agent.verification?.status === "checking")
-        return { label: "Checking", tone: "busy" };
-      if (action === "registering" && agent.registration?.status === "accepted")
-        return { label: "Registration accepted", tone: "off" };
-      if (action === "registering") {
-        return { label: "Registering", tone: "busy" };
-      }
-      return { label: agentAuthLabel(agent), tone: "ok" };
-    }
-  }
-}
-
 function ZeropsAgentAuthActionSlot({
   agent,
-  login,
+  standing,
   onSignIn,
   onCancel,
   onSignOut,
@@ -1012,7 +917,7 @@ function ZeropsAgentAuthActionSlot({
   signOutError,
 }: {
   readonly agent: ZeropsAgentAuth;
-  readonly login: ZeropsAgentLoginPresentation;
+  readonly standing: AgentSignInStanding;
   readonly onSignIn: (agentId: ZeropsAgentId) => void;
   readonly onCancel: (agentId: ZeropsAgentId) => void;
   readonly onSignOut?: ((agentId: ZeropsAgentId) => void) | undefined;
@@ -1021,55 +926,41 @@ function ZeropsAgentAuthActionSlot({
   readonly signOutPending: boolean;
   readonly signOutError?: string | undefined;
 }) {
-  switch (login.kind) {
-    case "none":
-      return (
-        <ZeropsAgentAuthActionButton
-          agent={agent}
-          onSignIn={onSignIn}
-          onSignOut={onSignOut}
-          ownership={ownership}
-          signOutError={signOutError}
-          signOutPending={signOutPending}
-          signOutSupported={signOutSupported}
-        />
-      );
-    case "starting":
-    case "menu":
-    case "awaiting-browser":
-    case "awaiting-code":
-    case "verifying-code":
-      return (
-        <div className="flex flex-wrap items-center gap-2 @sm:justify-end">
-          <Button
-            data-zerops-agent-primary-action
-            onClick={() => {
-              onSignIn(agent.agentId);
-            }}
-            size="md"
-            variant="primary"
-          >
-            Continue authorization
-          </Button>
-          <CancelLoginButton agentId={agent.agentId} onCancel={onCancel} />
-        </div>
-      );
-    case "confirming":
-    case "succeeded":
-      return null;
-    case "failed":
-      return (
+  if (standing.action === "continue") {
+    return (
+      <div className="flex flex-wrap items-center gap-2 @sm:justify-end">
         <Button
-          onClick={() => {
-            onSignIn(agent.agentId);
-          }}
+          data-zerops-agent-primary-action
+          onClick={() => onSignIn(agent.agentId)}
           size="md"
           variant="primary"
         >
-          Review authorization
+          {standing.actionLabel}
         </Button>
-      );
+        <CancelLoginButton agentId={agent.agentId} onCancel={onCancel} />
+      </div>
+    );
   }
+  if (standing.action === "review") {
+    return (
+      <Button onClick={() => onSignIn(agent.agentId)} size="md" variant="primary">
+        {standing.actionLabel}
+      </Button>
+    );
+  }
+  if (standing.phase !== "none") return null;
+  return (
+    <ZeropsAgentAuthActionButton
+      agent={agent}
+      standing={standing}
+      onSignIn={onSignIn}
+      onSignOut={onSignOut}
+      ownership={ownership}
+      signOutError={signOutError}
+      signOutPending={signOutPending}
+      signOutSupported={signOutSupported}
+    />
+  );
 }
 
 function CancelLoginButton({
@@ -1103,6 +994,7 @@ function CancelLoginButton({
  */
 function ZeropsAgentAuthActionButton({
   agent,
+  standing,
   onSignIn,
   onSignOut,
   ownership,
@@ -1111,6 +1003,7 @@ function ZeropsAgentAuthActionButton({
   signOutError,
 }: {
   readonly agent: ZeropsAgentAuth;
+  readonly standing: AgentSignInStanding;
   readonly onSignIn: (agentId: ZeropsAgentId) => void;
   readonly onSignOut?: ((agentId: ZeropsAgentId) => void) | undefined;
   readonly ownership: ZeropsAgentOwnership;
@@ -1118,7 +1011,7 @@ function ZeropsAgentAuthActionButton({
   readonly signOutPending: boolean;
   readonly signOutError?: string | undefined;
 }) {
-  const action = agentAuthAction(agent);
+  const { action, actionLabel } = standing;
   if (action === "sign-in") {
     return (
       <Button
@@ -1129,19 +1022,16 @@ function ZeropsAgentAuthActionButton({
         size="md"
         variant={ownership === "someone-else" ? "link" : "primary"}
       >
-        {ownership === "someone-else"
-          ? AGENT_OWNERSHIP_RECOVERY_LABEL
-          : AGENT_SIGN_IN_LABELS[agent.agentId]}
+        {ownership === "someone-else" ? AGENT_OWNERSHIP_RECOVERY_LABEL : actionLabel}
       </Button>
     );
   }
-  if (action === "registering" && agent.registration?.status === "accepted") return null;
-  if (action === "registering") {
+  if (action === "registering" && actionLabel !== undefined) {
     // The watcher marks this within seconds of the credential artifact
     // appearing — there is nothing for the user to click while it does.
     return (
       <Button disabled size="sm" variant="secondary">
-        {agent.verification?.status === "checking" ? "Checking…" : "Registering…"}
+        {actionLabel}
       </Button>
     );
   }

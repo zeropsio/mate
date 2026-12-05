@@ -61,22 +61,6 @@ export function signedOutAgent(
 /** The secondary offer for replacing an existing agent sign-in. */
 export const AGENT_OWNERSHIP_RECOVERY_LABEL = "Use my own account instead…";
 
-/**
- * An error as a Mate's surface says it: a sign-in failure with the Mate as its subject and the
- * agent only what the person signs in to — "Sage is signed out of Claude. Sign in again to
- * continue." (F7: the driver's words name Claude, and its adapter does not know the Mate). Any
- * other error as it was said.
- */
-export function mateErrorWords(
-  error: string,
-  mate: string | undefined,
-  driver?: string | null,
-): string {
-  const agent = signedOutAgent(error, driver);
-  if (agent === null) return error;
-  return `${mate === undefined ? "Signed" : `${mate} is signed`} out of ${agent}. Sign in again to continue.`;
-}
-
 // What a person is told they sign a Mate in with, and which agent is a project's usual one.
 
 export const ZEROPS_AGENT_NAMES = {

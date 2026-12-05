@@ -145,55 +145,6 @@ export function zeropsLoginTitle(login: Pick<ZeropsLogin, "agent" | "kind" | "la
 }
 
 /**
- * What an agent that cannot be picked says about it — the model picker's
- * tooltip, and (since D6's `turnRefusal` reuses this classification) the
- * server's own refusal text for the same agent. Neither names a specific
- * place to act: the model picker itself offers sign-in per agent now, the
- * Zerops panel's card still does too, and a future client may offer it
- * somewhere else again — the text says what to do, not where.
- */
-export function zeropsAgentUnavailableReason(
-  agentId: ZeropsAgentId,
-  kind: Exclude<ZeropsAgentAuthKind["kind"], "authorized">,
-): string {
-  const name = AGENT_NAMES[agentId];
-  switch (kind) {
-    case "registering":
-      return `${name} is signed in and being registered with Zerops. It will be ready in a moment.`;
-    case "reconnect":
-      return `${name} is signed in on this project, but this container has no login for it (it was rebuilt). Sign in again.`;
-    case "needs-reauth":
-      return `${name}'s login on this project no longer works. Sign in again.`;
-    case "not-authorized":
-      return `${name} is not signed in on this project. Sign it in to use it.`;
-  }
-}
-
-/**
- * {@link zeropsAgentUnavailableReason} for a login. A default login is its
- * agent's; another login has no platform flag, so "registering" is its own
- * check still answering and a lost login is simply one to sign in again.
- */
-export function zeropsLoginUnavailableReason(
-  login: Pick<ZeropsLogin, "agent" | "kind" | "label" | "default">,
-  kind: Exclude<ZeropsAgentAuthKind["kind"], "authorized">,
-): string {
-  if (login.default) return zeropsAgentUnavailableReason(login.agent, kind);
-  const title = zeropsLoginTitle(login);
-  switch (kind) {
-    case "registering":
-      return `${title} is signed in and being checked. It will be ready in a moment.`;
-    case "reconnect":
-    case "needs-reauth":
-      return `${title}'s login on this project no longer works. Sign in again.`;
-    case "not-authorized":
-      return login.kind === "apiKey"
-        ? `${title} has no key stored on this project. Add it again.`
-        : `${title} is not signed in on this project. Sign it in to use it.`;
-  }
-}
-
-/**
  * The latest sign-in of a login that succeeded, whatever was started after it: this attempt if it
  * succeeded, else the success it carries (`lastSucceeded`). An attempt started, cancelled or
  * failed after a sign-in changes nothing about whose credential it is.

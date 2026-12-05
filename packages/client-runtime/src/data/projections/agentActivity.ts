@@ -579,7 +579,7 @@ function agentActivityQuestion(
 
 /**
  * The error's first line, while the Mate stands stopped on it; a sign-in failure in the row's
- * words — under the Mate's name, what the person signs in to (`mateErrorWords`).
+ * words — under the Mate's name, what the person signs in to.
  */
 function agentActivityErrorLine(
   thread: Pick<AgentActivityThread, "session">,

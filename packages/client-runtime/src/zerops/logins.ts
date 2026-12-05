@@ -26,8 +26,9 @@ import type {
   ZeropsLogin,
   ZeropsLoginState,
 } from "@t3tools/contracts";
-import { zeropsLoginTitle, zeropsLoginUnavailableReason } from "@t3tools/shared/zeropsAgentAuth";
+import { zeropsLoginTitle } from "@t3tools/shared/zeropsAgentAuth";
 
+import { zeropsLoginUnavailableReason } from "./agentLogin.ts";
 import { resolveOwnedAgentId } from "./agentOwnership.ts";
 
 export interface MateLoginRow extends ZeropsLogin {

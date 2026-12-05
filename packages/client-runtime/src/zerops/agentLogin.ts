@@ -1,29 +1,21 @@
-/**
- * Agent CLI login presentation — S7 plan D4, server-driven since follow-up
- * F8.
- *
- * The card's "Sign in" button no longer types anything into a terminal
- * itself: it asks the server (`ZeropsAgentLogin`, `zerops.agentLogin.start`)
- * to run the agent CLI's own login command in a dedicated terminal and walk
- * its output. What the user needs to act on rides back on the same
- * `ZeropsAgentAuth` row, in the optional `login` field — this module is the
- * pure classification of that field into what the card renders, mirroring
- * `classifyAgentAuth`'s own shape so a state can never get a label from one
- * branch and a button from another.
- */
 import type {
   ZeropsAgentAuth,
   ZeropsAgentAuthSnapshot,
+  ZeropsAgentId,
   ZeropsAgentLoginPhase,
   ZeropsAgentLoginState,
+  ZeropsLogin,
+  ZeropsLoginState,
 } from "@t3tools/contracts";
 import {
   classifyZeropsAgentAuth,
   mateLoginState,
+  zeropsLoginTitle,
   type ZeropsAgentAuthFields,
 } from "@t3tools/shared/zeropsAgentAuth";
 import type { OpenCodeProviderFields } from "@t3tools/shared/openCodeKeyProviders";
 
+import { AGENT_SIGN_IN_LABELS, ZEROPS_AGENT_NAMES } from "./agentSignIn.ts";
 import {
   knownPresentation,
   type Known,
@@ -33,169 +25,271 @@ import {
 
 type AgentAuthFields = ZeropsAgentAuthFields &
   Pick<ZeropsAgentAuth, "verification" | "registration">;
+type LoginIdentity = Pick<ZeropsLogin, "agent" | "kind" | "label" | "default">;
+type LoginStandingFields = LoginIdentity & Pick<ZeropsLogin, "state" | "verification">;
+type SignInSubject =
+  | (AgentAuthFields & Pick<ZeropsAgentAuth, "agentId">)
+  | { readonly agentId: ZeropsAgentId; readonly auth: ZeropsLoginState }
+  | LoginStandingFields;
 
-/**
- * The card's labels and actions are two views onto the one classification
- * every surface shares (`@t3tools/shared/zeropsAgentAuth`): the platform flag
- * decides, the agent CLI's own check only refines it. So a state can never get
- * a label from one branch and a button from another, and the row can never
- * disagree with the model picker.
- */
-const classifyAgentAuth = classifyZeropsAgentAuth;
+type AuthAction = "sign-in" | "registering" | "check-again" | "register-again" | "none";
+type RunningLoginPhase = Exclude<ZeropsAgentLoginPhase, "cancelled" | "failed" | "succeeded">;
+type SignInPhase = RunningLoginPhase | "failed" | "none" | "confirming";
 
-export function agentAuthLabel(agent: AgentAuthFields): string {
-  if (agent.verification?.status === "checking") return "Checking…";
+interface SignInPresentation<Action = AuthAction> {
+  readonly label: string;
+  readonly tone: "attention" | "busy" | "failed" | "off" | "ok";
+  readonly action: Action;
+  readonly actionLabel?: string;
+  /** The status badge when it precedes a longer status line. */
+  readonly badge?: string;
+}
+
+export interface AgentSignInStanding extends SignInPresentation<
+  AuthAction | "continue" | "review"
+> {
+  readonly phase: SignInPhase;
+  /** The refusal for the credential's current state, independent of any attempt to change it. */
+  readonly reason: string | undefined;
+}
+
+type UnavailableAuth = Exclude<ZeropsLoginState, "authorized">;
+type RefusalWords = (name: string, extra?: LoginIdentity) => string;
+
+const UNAVAILABLE_STANDING: Readonly<
+  Record<UnavailableAuth, SignInPresentation & { readonly reason: RefusalWords }>
+> = {
+  "not-authorized": {
+    label: "Not signed in",
+    badge: "Action required",
+    tone: "attention",
+    action: "sign-in",
+    reason: (name, extra) =>
+      extra?.kind === "apiKey"
+        ? `${name} has no key stored on this project. Add it again.`
+        : `${name} is not signed in on this project. Sign it in to use it.`,
+  },
+  reconnect: {
+    label: "This container has no login for it — sign in again",
+    badge: "Action required",
+    tone: "attention",
+    action: "sign-in",
+    actionLabel: "Sign in again",
+    reason: (name, extra) =>
+      extra === undefined
+        ? `${name} is signed in on this project, but this container has no login for it (it was rebuilt). Sign in again.`
+        : `${name}'s login on this project no longer works. Sign in again.`,
+  },
+  "needs-reauth": {
+    label: "Its login no longer works — sign in again",
+    badge: "Action required",
+    tone: "attention",
+    action: "sign-in",
+    actionLabel: "Sign in again",
+    reason: (name) => `${name}'s login on this project no longer works. Sign in again.`,
+  },
+  registering: {
+    label: "Signed in — registering with Zerops…",
+    badge: "Registering",
+    tone: "busy",
+    action: "registering",
+    actionLabel: "Registering…",
+    reason: (name, extra) =>
+      `${name} is signed in and being ${extra === undefined ? "registered with Zerops" : "checked"}. It will be ready in a moment.`,
+  },
+};
+
+const AUTH_STANDING: Readonly<Record<ZeropsLoginState, SignInPresentation>> = {
+  ...UNAVAILABLE_STANDING,
+  authorized: { label: "Authorized", tone: "ok", action: "none" },
+};
+
+export function zeropsAgentUnavailableReason(
+  agentId: ZeropsAgentId,
+  state: UnavailableAuth,
+): string {
+  return UNAVAILABLE_STANDING[state].reason(ZEROPS_AGENT_NAMES[agentId]);
+}
+
+export function zeropsLoginUnavailableReason(login: LoginIdentity, state: UnavailableAuth): string {
+  return login.default
+    ? zeropsAgentUnavailableReason(login.agent, state)
+    : UNAVAILABLE_STANDING[state].reason(zeropsLoginTitle(login), login);
+}
+
+const CHECK_AGAIN = {
+  label: "Couldn't verify",
+  tone: "failed",
+  action: "check-again",
+  actionLabel: "Check again",
+} as const;
+
+function agentAuthPresentation(
+  agent: AgentAuthFields,
+  state = classifyZeropsAgentAuth(agent).kind,
+): SignInPresentation {
+  if (agent.verification?.status === "checking")
+    return {
+      label: "Checking…",
+      badge: "Checking",
+      tone: "busy",
+      action: "registering",
+      ...(agent.registration?.status === "accepted" ? {} : { actionLabel: "Checking…" }),
+    };
   if (agent.verification?.status === "unknown" && agent.verification.checkedAt !== undefined)
-    return "Couldn't verify";
-  if (agent.registration?.status === "failed") return "Signed in — registration failed";
-  if (agent.registration?.status === "accepted" && agent.state === "local-only")
-    return "Registration accepted";
-  const presentation = classifyAgentAuth(agent);
-  switch (presentation.kind) {
-    case "not-authorized":
-      return "Not signed in";
-    case "reconnect":
-      return "This container has no login for it — sign in again";
-    case "needs-reauth":
-      return "Its login no longer works — sign in again";
-    case "registering":
-      return "Signed in — registering with Zerops…";
-    case "authorized":
-      return presentation.token ? "Authorized (token)" : "Authorized";
-  }
+    return CHECK_AGAIN;
+  if (agent.registration?.status === "failed")
+    return {
+      label: "Signed in — registration failed",
+      tone: "failed",
+      action: "register-again",
+      actionLabel: "Register again",
+    };
+  if (state === "registering" && agent.registration?.status === "accepted")
+    return { label: "Registration accepted", tone: "off", action: "registering" };
+  if (state === "authorized" && agent.state === "authorized-token")
+    return { ...AUTH_STANDING.authorized, label: "Authorized (token)" };
+  return AUTH_STANDING[state];
 }
 
-/** What the row's action slot should render: an enabled sign-in button, a disabled placeholder, or nothing. */
-type ZeropsAgentAuthAction = "sign-in" | "registering" | "check-again" | "register-again" | "none";
-
-export function agentAuthAction(agent: AgentAuthFields): ZeropsAgentAuthAction {
-  if (agent.verification?.status === "checking") return "registering";
-  if (agent.verification?.status === "unknown" && agent.verification.checkedAt !== undefined)
-    return "check-again";
-  if (agent.registration?.status === "failed") return "register-again";
-  const presentation = classifyAgentAuth(agent);
-  switch (presentation.kind) {
-    case "not-authorized":
-    case "reconnect":
-    case "needs-reauth":
-      return "sign-in";
-    case "registering":
-      return "registering";
-    case "authorized":
-      return "none";
-  }
+/** The credential's action without an attempt overlay, for turn and dialog decisions. */
+export function agentAuthAction(agent: AgentAuthFields): AuthAction {
+  return agentAuthPresentation(agent).action;
 }
 
-// ---------------------------------------------------------------------------
-// Server-driven login session (S7 follow-up F8)
-// ---------------------------------------------------------------------------
-
-/**
- * What the card renders for an in-progress (or just-finished) server-driven
- * login session. `"none"` — no session, or a `cancelled` one (equivalent to
- * having none: the user can start a fresh one) — means the row falls back
- * to the baseline `agentAuthLabel`/`agentAuthAction` classification above.
- */
-export type ZeropsAgentLoginPresentation =
-  | { readonly kind: "none" }
-  | { readonly kind: "starting" }
-  | { readonly kind: "menu" }
-  | {
-      readonly kind: "awaiting-browser";
-      readonly url: string | undefined;
-      readonly code: string | undefined;
-    }
-  | { readonly kind: "awaiting-code" }
-  | { readonly kind: "verifying-code" }
-  /** The login succeeded and the agent's own check has not answered yet — row only, see {@link classifyAgentRowLogin}. */
-  | { readonly kind: "confirming" }
-  | { readonly kind: "succeeded" }
-  | { readonly kind: "failed"; readonly message: string | undefined };
-
-export function classifyAgentLogin(
-  login: ZeropsAgentLoginState | undefined,
-): ZeropsAgentLoginPresentation {
-  if (login === undefined || login.phase === "cancelled") {
-    return { kind: "none" };
-  }
-  switch (login.phase) {
-    case "starting":
-      return { kind: "starting" };
-    case "menu":
-      return { kind: "menu" };
-    case "awaiting-browser":
-      return { kind: "awaiting-browser", url: login.url, code: login.code };
-    case "awaiting-code":
-      return { kind: "awaiting-code" };
-    case "verifying-code":
-      return { kind: "verifying-code" };
-    case "succeeded":
-      return { kind: "succeeded" };
-    case "failed":
-      return { kind: "failed", message: login.message };
-  }
+function extraLoginPresentation(login: LoginStandingFields): SignInPresentation {
+  if (login.verification?.status === "checking")
+    return { label: "Checking", tone: "busy", action: "none" };
+  if (login.verification?.status === "unknown" && login.verification.checkedAt !== undefined)
+    return CHECK_AGAIN;
+  if (login.state === "registering") return { label: "Checking", tone: "busy", action: "none" };
+  if (login.state === "authorized")
+    return { ...AUTH_STANDING.authorized, label: login.kind === "apiKey" ? "Added" : "Authorized" };
+  const { label, tone, actionLabel } = AUTH_STANDING[login.state];
+  const canSignIn = login.kind === "subscription" && login.verification?.status !== "unknown";
+  return {
+    label:
+      login.kind === "apiKey" && login.state === "not-authorized"
+        ? "No key"
+        : (actionLabel ?? label),
+    tone: login.state === "not-authorized" ? "off" : tone,
+    action: canSignIn ? "sign-in" : "none",
+    ...(canSignIn ? { actionLabel: "Sign in" } : {}),
+  };
 }
 
-/**
- * The login as an agent's row shows it, next to the verified status. A login
- * still running is what the row is about; a finished one steps aside, or it
- * would outlive the truth — a `succeeded` session stays in the feed until the
- * next start, and the row said "Authorized" long after a sign-out. So
- * `succeeded` shows the verified status itself once the agent's check has
- * answered (the server resets it to `unknown` when the login succeeds), and
- * is `confirming` until then — never "signed out" over a login that just
- * succeeded. `failed` shows the verified status too once that says the agent
- * is signed in after all (the terminal, another browser). The dialog reads the raw phase: it is the one place a finished
- * attempt is still the subject.
- */
-export function classifyAgentRowLogin(
-  agent: AgentAuthFields & Pick<ZeropsAgentAuth, "login">,
-): ZeropsAgentLoginPresentation {
-  const login = classifyAgentLogin(agent.login);
+const CONTINUE = { action: "continue", actionLabel: "Continue authorization" } as const;
+const SESSION_STANDING: Readonly<
+  Record<Exclude<SignInPhase, "none" | "failed">, SignInPresentation<"continue" | "none">>
+> = {
+  starting: { ...CONTINUE, label: "Starting…", badge: "Signing in", tone: "busy" },
+  menu: {
+    ...CONTINUE,
+    label: "Choosing “Claude account with subscription”…",
+    badge: "Signing in",
+    tone: "busy",
+  },
+  "awaiting-browser": {
+    ...CONTINUE,
+    label: "Waiting for you to finish signing in",
+    badge: "Action required",
+    tone: "attention",
+  },
+  "awaiting-code": {
+    ...CONTINUE,
+    label: "Paste the code from your browser",
+    badge: "Action required",
+    tone: "attention",
+  },
+  "verifying-code": {
+    ...CONTINUE,
+    label: "Checking the code…",
+    badge: "Checking the code",
+    tone: "busy",
+  },
+  confirming: {
+    label: "Confirming the sign-in…",
+    badge: "Confirming",
+    tone: "busy",
+    action: "none",
+  },
+};
+
+/** A finished attempt yields to newer credential evidence. A success with its check still unanswered is confirming. */
+export function agentSignInStanding(
+  agent: SignInSubject,
+  session?: Pick<ZeropsAgentLoginState, "phase" | "message">,
+): AgentSignInStanding {
+  const login = "agent" in agent ? agent : undefined;
+  const agentId = "agentId" in agent ? agent.agentId : agent.agent;
+  const rawAgent = "providerAuth" in agent ? agent : undefined;
+  const state =
+    "auth" in agent
+      ? agent.auth
+      : "agent" in agent
+        ? agent.state
+        : classifyZeropsAgentAuth(agent).kind;
+  const base =
+    rawAgent !== undefined
+      ? agentAuthPresentation(rawAgent, state)
+      : login !== undefined
+        ? extraLoginPresentation(login)
+        : AUTH_STANDING[state];
+  const reason =
+    state === "authorized"
+      ? undefined
+      : login === undefined
+        ? zeropsAgentUnavailableReason(agentId, state)
+        : zeropsLoginUnavailableReason(login, state);
+  const ended = base.action === "check-again" || base.action === "register-again";
+  const phase = session?.phase;
+
   if (
-    (login.kind === "succeeded" || login.kind === "failed") &&
-    (agentAuthAction(agent) === "check-again" || agentAuthAction(agent) === "register-again")
+    phase === "succeeded" &&
+    !ended &&
+    state !== "authorized" &&
+    rawAgent?.providerAuth === "unknown"
   )
-    return { kind: "none" };
-  if (login.kind === "succeeded") {
-    return classifyAgentAuth(agent).kind !== "authorized" && agent.providerAuth === "unknown"
-      ? { kind: "confirming" }
-      : { kind: "none" };
+    return { ...SESSION_STANDING.confirming, phase: "confirming", reason };
+  if (phase === "failed" && state !== "authorized" && (login !== undefined || !ended)) {
+    const label = "Sign-in failed";
+    return login === undefined
+      ? {
+          phase,
+          reason,
+          label: session?.message ?? label,
+          badge: label,
+          tone: "failed",
+          action: "review",
+          actionLabel: "Review authorization",
+        }
+      : { ...base, phase, reason, label, tone: "failed" };
   }
-  if (login.kind === "failed" && classifyAgentAuth(agent).kind === "authorized") {
-    return { kind: "none" };
+  if (loginInFlight(phase)) {
+    const presentation = SESSION_STANDING[phase];
+    return login === undefined
+      ? { ...presentation, phase, reason }
+      : {
+          ...presentation,
+          phase,
+          reason,
+          label:
+            phase === "verifying-code" ? "Signing in" : (presentation.badge ?? presentation.label),
+        };
   }
-  return login;
-}
-
-/** The text label for every login-session phase except `awaiting-browser`, which renders structured actions instead (see the card). */
-export function agentLoginLabel(presentation: ZeropsAgentLoginPresentation): string {
-  switch (presentation.kind) {
-    case "none":
-      return "";
-    case "starting":
-      return "Starting…";
-    case "menu":
-      return "Choosing “Claude account with subscription”…";
-    case "awaiting-browser":
-      return "Waiting for you to finish signing in";
-    case "awaiting-code":
-      return "Paste the code from your browser";
-    case "verifying-code":
-      return "Checking the code…";
-    case "confirming":
-      return "Confirming the sign-in…";
-    case "succeeded":
-      return "Authorized";
-    case "failed":
-      return presentation.message ?? "Sign-in failed";
-  }
+  const actionLabel =
+    base.action === "sign-in"
+      ? (base.actionLabel ?? AGENT_SIGN_IN_LABELS[agentId])
+      : base.actionLabel;
+  return { ...base, phase: "none", reason, ...(actionLabel === undefined ? {} : { actionLabel }) };
 }
 
 export type OtherAgentFields = OpenCodeProviderFields;
 
 /** A login that has not ended: its credential is not a sign-in until it does. */
-export const loginInFlight = (phase: ZeropsAgentLoginPhase | undefined): boolean =>
+export const loginInFlight = (
+  phase: ZeropsAgentLoginPhase | undefined,
+): phase is RunningLoginPhase =>
   phase !== undefined && phase !== "succeeded" && phase !== "failed" && phase !== "cancelled";
 
 /** The agent-auth feed as its surfaces read it (DESIGN §2.C C13, §3.4). */
@@ -223,7 +317,7 @@ const AGENT_AUTH_SURFACE: KnownSurface<ZeropsAgentAuthSnapshot> = {
 /** Personal credentials without a signer enter the sign-in surfaces as signed out. */
 export function mateAgentAuthSnapshot(snapshot: ZeropsAgentAuthSnapshot): ZeropsAgentAuthSnapshot {
   const agents = snapshot.agents.map<ZeropsAgentAuth>((agent) => {
-    const auth = classifyAgentAuth(agent).kind;
+    const auth = classifyZeropsAgentAuth(agent).kind;
     const state = mateLoginState(auth, agent.flagToken, agent.authorizedBy?.subject);
     if (state === auth) return agent;
     return {
