@@ -1,4 +1,5 @@
 import { writeBrowserStorage } from "../lib/storage";
+import { storedValue } from "../lib/storedState";
 import type { DesktopBridge } from "@t3tools/contracts";
 import { safeErrorLogAttributes } from "@t3tools/client-runtime/errors";
 import * as Schema from "effect/Schema";
@@ -75,21 +76,14 @@ function getSystemDark() {
   );
 }
 
-function isThemePreferenceMode(value: string | null): value is ThemePreferenceMode {
-  return value === "light" || value === "dark" || value === "system";
-}
+const appearancePreference = storedValue.browserText(
+  THEME_APPEARANCE_MODE_STORAGE_KEY,
+  Schema.Literals(["light", "dark", "system"]),
+  DEFAULT_THEME_SNAPSHOT.appearanceMode,
+);
 
 /** The stored appearance; nothing stored, or storage unavailable, follows the system. */
-export function readAppearanceModePreference(): ThemePreferenceMode {
-  if (typeof window === "undefined") return DEFAULT_THEME_SNAPSHOT.appearanceMode;
-  try {
-    const raw = window.localStorage.getItem(THEME_APPEARANCE_MODE_STORAGE_KEY);
-    if (isThemePreferenceMode(raw)) return raw;
-  } catch {
-    // Unreadable storage falls back to following the system.
-  }
-  return DEFAULT_THEME_SNAPSHOT.appearanceMode;
-}
+export const readAppearanceModePreference = appearancePreference.read;
 
 export function writeAppearanceModePreference(appearanceMode: ThemePreferenceMode): void {
   if (typeof window === "undefined") return;

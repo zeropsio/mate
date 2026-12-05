@@ -6,6 +6,7 @@ import { onAccountLifetimeClose } from "../zerops/accountLifetime";
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
   type EnvironmentId,
+  ForwardCompatibleRecord,
   isProviderDriverKind,
   type KeybindingCommand,
   type KeybindingRule,
@@ -70,7 +71,7 @@ export const ENVIRONMENT_RECONNECT_WARNING_GRACE_MS = 2_000;
  */
 export const UNCONFIRMED_SEND_AFTER_MS = 60_000;
 
-export const LastInvokedScriptByProjectSchema = Schema.Record(ProjectId, Schema.String);
+export const LastInvokedScriptByProjectSchema = ForwardCompatibleRecord(Schema.String, ProjectId);
 
 export function shouldDockDraftHeroForSubmission(input: {
   isDraftHeroState: boolean;

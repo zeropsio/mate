@@ -5,15 +5,17 @@
  * the project order: a per-viewer convenience, never sent anywhere, so a
  * mute on one device leaves the others ringing.
  */
+import { ForwardCompatibleArray } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { useCallback } from "react";
 
-import { useLocalStorage } from "../hooks/useLocalStorage";
+import { storedValue } from "../lib/storedState";
 
-const MUTED_MATES_STORAGE_KEY = "mate:zerops:muted-mates";
-const MutedMatesSchema = Schema.Array(Schema.String);
-
-const NOBODY_MUTED: ReadonlyArray<string> = [];
+const mutedMatesPreference = storedValue(
+  "mate:zerops:muted-mates",
+  ForwardCompatibleArray(Schema.String),
+  [],
+);
 
 /** `muted` with `environmentId` muted if it was not, and unmuted if it was. */
 export function withMuteToggled(
@@ -29,14 +31,10 @@ export function useMutedMates(): {
   readonly muted: ReadonlyArray<string>;
   readonly toggle: (environmentId: string) => void;
 } {
-  const [muted, setMuted] = useLocalStorage(
-    MUTED_MATES_STORAGE_KEY,
-    NOBODY_MUTED,
-    MutedMatesSchema,
-  );
+  const [muted, setMuted] = mutedMatesPreference.use();
   const toggle = useCallback(
     (environmentId: string) => {
-      setMuted((current) => [...withMuteToggled(current, environmentId)]);
+      setMuted((current) => withMuteToggled(current, environmentId));
     },
     [setMuted],
   );

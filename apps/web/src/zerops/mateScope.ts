@@ -6,11 +6,12 @@
  */
 import * as Schema from "effect/Schema";
 
-import { useLocalStorage } from "../hooks/useLocalStorage";
+import { storedValue } from "../lib/storedState";
 
 export const MATE_SCOPE_STORAGE_KEY = "mate:zerops:mate-scope";
 export const MateScopeSchema = Schema.Literals(["everyone", "mine"]);
 export type MateScope = typeof MateScopeSchema.Type;
+const mateScopePreference = storedValue(MATE_SCOPE_STORAGE_KEY, MateScopeSchema, "everyone");
 
 /** The two scopes, in the words the account menu offers them. */
 export const MATE_SCOPE_CHOICES: ReadonlyArray<{
@@ -22,7 +23,7 @@ export const MATE_SCOPE_CHOICES: ReadonlyArray<{
 ];
 
 export function useMateScope(): readonly [MateScope, (next: MateScope) => void] {
-  return useLocalStorage(MATE_SCOPE_STORAGE_KEY, "everyone", MateScopeSchema);
+  return mateScopePreference.use();
 }
 
 /**

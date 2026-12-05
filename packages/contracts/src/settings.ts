@@ -2,7 +2,13 @@ import * as Effect from "effect/Effect";
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
-import { ProjectId, TrimmedNonEmptyString, TrimmedString } from "./baseSchemas.ts";
+import {
+  ForwardCompatibleArray,
+  ForwardCompatibleRecord,
+  ProjectId,
+  TrimmedNonEmptyString,
+  TrimmedString,
+} from "./baseSchemas.ts";
 import { UsageLimitSourceId } from "./usageLimitSourceId.ts";
 import { ThreadEnvMode, WorktreeSubmodules } from "./environment.ts";
 import {
@@ -113,94 +119,82 @@ export type NotificationMode = typeof NotificationMode.Type;
 
 export const DiffColorScheme = Schema.Literals(["red-green", "blue-orange"]);
 
+/** Use the field default when a saved client preference is absent or unreadable. */
+export function clientPreference<Value, Encoded>(
+  schema: Schema.Codec<Value, Encoded>,
+  fallback: NoInfer<Value>,
+) {
+  return schema.pipe(
+    Schema.catchDecoding(() => Effect.succeedSome(fallback)),
+    Schema.withDecodingDefaultType(Effect.succeed(fallback)),
+  );
+}
+
 export const ClientSettingsSchema = Schema.Struct({
-  notificationMode: NotificationMode.pipe(
-    Schema.withDecodingDefault(Effect.succeed("off" as const)),
+  notificationMode: clientPreference(NotificationMode, "off"),
+  inAppNotificationsEnabled: clientPreference(Schema.Boolean, false),
+  sendShortcut: clientPreference(
+    Schema.Literals(["enter", "mod-enter-multiline", "mod-enter"]),
+    "enter",
   ),
-  inAppNotificationsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
-  sendShortcut: Schema.Literals(["enter", "mod-enter-multiline", "mod-enter"]).pipe(
-    Schema.withDecodingDefault(Effect.succeed("enter")),
-  ),
-  diffColorScheme: DiffColorScheme.pipe(
-    Schema.withDecodingDefault(Effect.succeed("red-green" as const)),
-  ),
-  appearanceContrast: AppearanceContrast.pipe(
-    Schema.withDecodingDefault(Effect.succeed(DEFAULT_APPEARANCE_CONTRAST)),
-  ),
+  diffColorScheme: clientPreference(DiffColorScheme, "red-green"),
+  appearanceContrast: clientPreference(AppearanceContrast, DEFAULT_APPEARANCE_CONTRAST),
   // Desktop-only: require holding the quit shortcut (Cmd/Ctrl+Q) before the
   // app quits; a quick tap only shows a hint. Browser clients ignore it.
-  confirmQuit: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
-  dismissedProviderUpdateNotificationKeys: Schema.Array(TrimmedNonEmptyString).pipe(
-    Schema.withDecodingDefault(Effect.succeed([])),
+  confirmQuit: clientPreference(Schema.Boolean, true),
+  dismissedProviderUpdateNotificationKeys: clientPreference(
+    ForwardCompatibleArray(TrimmedNonEmptyString),
+    [],
   ),
-  diffIgnoreWhitespace: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
-  glassOpacity: GlassOpacity.pipe(
-    Schema.withDecodingDefault(Effect.succeed(DEFAULT_GLASS_OPACITY)),
-  ),
-  fontSizeInterface: InterfaceFontSize.pipe(
-    Schema.withDecodingDefault(Effect.succeed(DEFAULT_INTERFACE_FONT_SIZE)),
-  ),
-  fontSizePrompt: PromptFontSize.pipe(
-    Schema.withDecodingDefault(Effect.succeed(DEFAULT_PROMPT_FONT_SIZE)),
-  ),
-  fontSizeCode: CodeFontSize.pipe(
-    Schema.withDecodingDefault(Effect.succeed(DEFAULT_CODE_FONT_SIZE)),
-  ),
-  fontSizeTerminal: TerminalFontSize.pipe(
-    Schema.withDecodingDefault(Effect.succeed(DEFAULT_TERMINAL_FONT_SIZE)),
-  ),
-  fontFamilyCode: FontFamilyPreference.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
-  fontFamilyComposer: FontFamilyPreference.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
-  fontFamilySans: FontFamilyPreference.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
-  fontFamilyTerminal: FontFamilyPreference.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  diffIgnoreWhitespace: clientPreference(Schema.Boolean, true),
+  glassOpacity: clientPreference(GlassOpacity, DEFAULT_GLASS_OPACITY),
+  fontSizeInterface: clientPreference(InterfaceFontSize, DEFAULT_INTERFACE_FONT_SIZE),
+  fontSizePrompt: clientPreference(PromptFontSize, DEFAULT_PROMPT_FONT_SIZE),
+  fontSizeCode: clientPreference(CodeFontSize, DEFAULT_CODE_FONT_SIZE),
+  fontSizeTerminal: clientPreference(TerminalFontSize, DEFAULT_TERMINAL_FONT_SIZE),
+  fontFamilyCode: clientPreference(FontFamilyPreference, ""),
+  fontFamilyComposer: clientPreference(FontFamilyPreference, ""),
+  fontFamilySans: clientPreference(FontFamilyPreference, ""),
+  fontFamilyTerminal: clientPreference(FontFamilyPreference, ""),
   // Grayscale `-webkit-font-smoothing: antialiased` (thinner strokes);
   // disabling restores the platform's heavier default. No effect off macOS.
-  fontSmoothing: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
-  // Model favorites. Historically keyed by provider kind, now
-  // widened to `ProviderInstanceId` so users can favorite a specific model
-  // on a custom provider instance (e.g. "Codex Personal · gpt-5") without
-  // the UI collapsing it into the same bucket as the default Codex. The
-  // widening is backward-compatible by construction: prior provider-kind
-  // strings satisfy the `ProviderInstanceId` slug schema, so previously
-  // persisted favorites decode unchanged and continue to point at the
-  // default instance for their kind (because `defaultInstanceIdForDriver(kind)`
-  // uses the same slug). The field name is kept as `provider` for storage
-  // stability; new call sites should treat the value as an instance id.
-  favorites: Schema.Array(
-    Schema.Struct({
-      provider: ProviderInstanceId,
-      model: TrimmedNonEmptyString,
-    }),
-  ).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
-  providerModelPreferences: Schema.Record(
-    ProviderInstanceId,
-    Schema.Struct({
-      hiddenModels: Schema.Array(Schema.String).pipe(
-        Schema.withDecodingDefault(Effect.succeed([])),
-      ),
-      modelOrder: Schema.Array(Schema.String).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
-    }),
-  ).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+  fontSmoothing: clientPreference(Schema.Boolean, true),
+  // Keep the storage field name. Model favorites identify a provider instance;
+  // the default instance IDs use the same slugs as the original driver kinds.
+  favorites: clientPreference(
+    ForwardCompatibleArray(
+      Schema.Struct({ provider: ProviderInstanceId, model: TrimmedNonEmptyString }),
+    ),
+    [],
+  ),
+  providerModelPreferences: clientPreference(
+    ForwardCompatibleRecord(
+      Schema.Struct({
+        hiddenModels: clientPreference(ForwardCompatibleArray(Schema.String), []),
+        modelOrder: clientPreference(ForwardCompatibleArray(Schema.String), []),
+      }),
+      ProviderInstanceId,
+    ),
+    {},
+  ),
   // Labs: the Adobe Express panel (preview), off until a person turns it on in Settings.
-  adobeExpressPanel: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
-  followUpBehavior: Schema.Literals(["queue", "steer"]).pipe(
-    Schema.withDecodingDefault(Effect.succeed("queue")),
+  adobeExpressPanel: clientPreference(Schema.Boolean, false),
+  followUpBehavior: clientPreference(Schema.Literals(["queue", "steer"]), "queue"),
+  showSkillsInSlashMenu: clientPreference(Schema.Boolean, true),
+  sidebarProjectGroupingOverrides: clientPreference(
+    ForwardCompatibleRecord(SidebarProjectGroupingMode, TrimmedNonEmptyString),
+    {},
   ),
-  showSkillsInSlashMenu: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
-  sidebarProjectGroupingOverrides: Schema.Record(
-    TrimmedNonEmptyString,
-    SidebarProjectGroupingMode,
-  ).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
-  sidebarProjectSortOrder: SidebarProjectSortOrder.pipe(
-    Schema.withDecodingDefault(Effect.succeed(DEFAULT_SIDEBAR_PROJECT_SORT_ORDER)),
+  sidebarProjectSortOrder: clientPreference(
+    SidebarProjectSortOrder,
+    DEFAULT_SIDEBAR_PROJECT_SORT_ORDER,
   ),
-  sidebarThreadSortOrder: SidebarThreadSortOrder.pipe(
-    Schema.withDecodingDefault(Effect.succeed(DEFAULT_SIDEBAR_THREAD_SORT_ORDER)),
+  sidebarThreadSortOrder: clientPreference(
+    SidebarThreadSortOrder,
+    DEFAULT_SIDEBAR_THREAD_SORT_ORDER,
   ),
-  timestampFormat: TimestampFormat.pipe(
-    Schema.withDecodingDefault(Effect.succeed(DEFAULT_TIMESTAMP_FORMAT)),
-  ),
-  wordWrap: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  timestampFormat: clientPreference(TimestampFormat, DEFAULT_TIMESTAMP_FORMAT),
+  wordWrap: clientPreference(Schema.Boolean, true),
 });
 export type ClientSettings = typeof ClientSettingsSchema.Type;
 

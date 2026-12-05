@@ -1,43 +1,16 @@
+import { ForwardCompatibleArray } from "@t3tools/contracts";
 import { useCallback, useMemo } from "react";
 import * as Schema from "effect/Schema";
 
-import { getLocalStorageItem, setLocalStorageItem, useLocalStorage } from "./hooks/useLocalStorage";
+import { storedValue } from "./lib/storedState";
 
 export const PROVIDER_UPDATE_DISMISSALS_STORAGE_KEY = "t3code:provider-update-dismissals:v1";
 
-const ProviderUpdateDismissalsSchema = Schema.Struct({
-  keys: Schema.Array(Schema.String),
-});
-
-type ProviderUpdateDismissals = typeof ProviderUpdateDismissalsSchema.Type;
-
-function readProviderUpdateDismissals(): ProviderUpdateDismissals {
-  try {
-    return (
-      getLocalStorageItem(
-        PROVIDER_UPDATE_DISMISSALS_STORAGE_KEY,
-        ProviderUpdateDismissalsSchema,
-      ) ?? {
-        keys: [],
-      }
-    );
-  } catch (error) {
-    console.error("Could not read provider-update dismissals.", error);
-    return { keys: [] };
-  }
-}
-
-function writeProviderUpdateDismissals(document: ProviderUpdateDismissals): void {
-  try {
-    setLocalStorageItem(
-      PROVIDER_UPDATE_DISMISSALS_STORAGE_KEY,
-      document,
-      ProviderUpdateDismissalsSchema,
-    );
-  } catch (error) {
-    console.error("Could not persist provider-update dismissals.", error);
-  }
-}
+const providerUpdateDismissals = storedValue(
+  PROVIDER_UPDATE_DISMISSALS_STORAGE_KEY,
+  Schema.Struct({ keys: ForwardCompatibleArray(Schema.String) }),
+  { keys: [] },
+);
 
 export function isProviderUpdateNotificationDismissed(
   dismissalKey: string | null | undefined,
@@ -45,7 +18,7 @@ export function isProviderUpdateNotificationDismissed(
   if (!dismissalKey) {
     return false;
   }
-  return readProviderUpdateDismissals().keys.includes(dismissalKey);
+  return providerUpdateDismissals.read().keys.includes(dismissalKey);
 }
 
 export function dismissProviderUpdateNotification(dismissalKey: string | null | undefined): void {
@@ -53,21 +26,17 @@ export function dismissProviderUpdateNotification(dismissalKey: string | null | 
   if (!trimmedKey) {
     return;
   }
-  const document = readProviderUpdateDismissals();
+  const document = providerUpdateDismissals.read();
   if (document.keys.includes(trimmedKey)) {
     return;
   }
-  writeProviderUpdateDismissals({
+  providerUpdateDismissals.write({
     keys: [...document.keys, trimmedKey],
   });
 }
 
 export function useDismissedProviderUpdateNotificationKeys() {
-  const [dismissals, setDismissals] = useLocalStorage(
-    PROVIDER_UPDATE_DISMISSALS_STORAGE_KEY,
-    { keys: [] },
-    ProviderUpdateDismissalsSchema,
-  );
+  const [dismissals, setDismissals] = providerUpdateDismissals.use();
   const dismissedKeys = dismissals.keys;
 
   const dismissedKeySet = useMemo(() => new Set(dismissedKeys), [dismissedKeys]);

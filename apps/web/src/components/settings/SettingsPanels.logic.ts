@@ -1,4 +1,5 @@
 import { writeBrowserStorage } from "../../lib/storage";
+import { storedValue } from "../../lib/storedState";
 import type {
   BackgroundActivityProfile,
   BackgroundActivitySettings,
@@ -18,6 +19,7 @@ import {
 } from "@t3tools/shared/backgroundActivitySettings";
 import * as Duration from "effect/Duration";
 import * as Equal from "effect/Equal";
+import * as Schema from "effect/Schema";
 
 export function isProjectGroupingEnabled(mode: SidebarProjectGroupingMode): boolean {
   return mode !== "separate";
@@ -32,16 +34,13 @@ export function projectGroupingModeFromToggle(
 }
 
 const LAST_ENABLED_PROJECT_GROUPING_MODE_KEY = "t3code:last-enabled-project-grouping-mode";
+const lastEnabledGroupingMode = storedValue.browserText(
+  LAST_ENABLED_PROJECT_GROUPING_MODE_KEY,
+  Schema.Literals(["repository", "repository_path"]),
+  "repository",
+);
 
-export function readLastEnabledProjectGroupingMode(): SidebarProjectGroupingMode {
-  try {
-    return localStorage.getItem(LAST_ENABLED_PROJECT_GROUPING_MODE_KEY) === "repository_path"
-      ? "repository_path"
-      : "repository";
-  } catch {
-    return "repository";
-  }
-}
+export const readLastEnabledProjectGroupingMode = lastEnabledGroupingMode.read;
 
 export function rememberEnabledProjectGroupingMode(mode: SidebarProjectGroupingMode): void {
   if (mode === "separate") return;

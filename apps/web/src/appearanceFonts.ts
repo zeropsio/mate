@@ -16,6 +16,9 @@ import {
   MIN_INTERFACE_FONT_SIZE,
   MIN_PROMPT_FONT_SIZE,
 } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
+
+import { storedValue } from "./lib/storedState";
 
 export const DEFAULT_SANS_FONT_STACK =
   'Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif';
@@ -25,7 +28,11 @@ export const DEFAULT_SANS_FONT_STACK =
 export const DEFAULT_CODE_FONT_STACK =
   '"SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace';
 
-export const TYPOGRAPHY_ADVANCED_STORAGE_KEY = "t3code:typography-advanced";
+export const typographyAdvancedPreference = storedValue(
+  "t3code:typography-advanced",
+  Schema.Boolean,
+  false,
+);
 
 /**
  * Simple typography treats the terminal as another monospace surface. In

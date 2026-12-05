@@ -4,7 +4,9 @@ import {
   onAccountLifetimeOpen,
 } from "./zerops/accountLifetime";
 import { Debouncer } from "@tanstack/react-pacer";
+import * as Schema from "effect/Schema";
 import { create } from "zustand";
+import { storedValue } from "./lib/storedState";
 
 export const PERSISTED_STATE_KEY = "t3code:ui-state:v1";
 const THREAD_CHANGED_FILES_EXPANSION_VERSION = 1;
@@ -20,6 +22,9 @@ const LEGACY_PERSISTED_STATE_KEYS = [
   "codething:renderer-state:v2",
   "codething:renderer-state:v1",
 ] as const;
+const uiStatePreferences = [PERSISTED_STATE_KEY, ...LEGACY_PERSISTED_STATE_KEYS].map((key) =>
+  storedValue(key, Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)), null),
+);
 
 export interface PersistedUiState {
   threadLastVisitedAtById?: Record<string, string>;
@@ -54,7 +59,7 @@ function sanitizeTimestampRecord(value: unknown): Record<string, string> {
   );
 }
 
-export function parsePersistedState(parsed: PersistedUiState): UiState {
+function parsePersistedState(parsed: Partial<Record<keyof PersistedUiState, unknown>>): UiState {
   return {
     threadLastVisitedAtById: sanitizeTimestampRecord(parsed.threadLastVisitedAtById),
     threadChangedFilesExpandedById:
@@ -65,29 +70,15 @@ export function parsePersistedState(parsed: PersistedUiState): UiState {
 }
 
 function readPersistedState(): UiState {
-  if (typeof window === "undefined") {
-    return initialState;
+  for (const preference of uiStatePreferences) {
+    const saved = preference.read();
+    if (saved !== null) return parsePersistedState(saved);
   }
-  try {
-    const raw = accountLocalStorage.getItem(PERSISTED_STATE_KEY);
-    if (!raw) {
-      for (const legacyKey of LEGACY_PERSISTED_STATE_KEYS) {
-        const legacyRaw = accountLocalStorage.getItem(legacyKey);
-        if (!legacyRaw) {
-          continue;
-        }
-        return parsePersistedState(JSON.parse(legacyRaw) as PersistedUiState);
-      }
-      return initialState;
-    }
-    return parsePersistedState(JSON.parse(raw) as PersistedUiState);
-  } catch {
-    return initialState;
-  }
+  return initialState;
 }
 
 function sanitizePersistedThreadChangedFilesExpanded(
-  value: PersistedUiState["threadChangedFilesExpandedById"],
+  value: unknown,
 ): Record<string, Record<string, boolean>> {
   if (!value || typeof value !== "object") {
     return {};

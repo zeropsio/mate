@@ -16,13 +16,20 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { isTabShown, subscribeTabShown } from "../zerops/browserSignals";
+import { storedValue } from "./storedState";
 import { randomUUID } from "./utils";
 
 const CLIENT_ID_STORAGE_KEY = "t3.backgroundActivity.clientId";
+const clientIdPreference = storedValue.browserText(
+  CLIENT_ID_STORAGE_KEY,
+  Schema.NonEmptyString,
+  null,
+);
 /** A later interaction is reported once the last one the server heard of is this old. */
 const INTERACTION_REPORT_SPACING_MS = 15_000;
 const BASELINE_SCOPES: ReadonlyArray<BackgroundScope> = [{ type: "provider-status" }];
@@ -62,9 +69,9 @@ function stableScopeKey(environmentId: EnvironmentId, scope: BackgroundScope): s
 }
 
 function getClientId(): string {
+  const existing = clientIdPreference.read();
+  if (existing !== null) return existing;
   try {
-    const existing = window.localStorage.getItem(CLIENT_ID_STORAGE_KEY);
-    if (existing) return existing;
     const next = randomUUID();
     writeBrowserStorage(window.localStorage, CLIENT_ID_STORAGE_KEY, next);
     return next;

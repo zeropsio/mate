@@ -6,12 +6,7 @@
  *
  * A per-viewer convenience, not product state: it lives in this browser's
  * `localStorage` alone, under the signed-in account's key, is never sent
- * anywhere, and a private window or a blocked storage policy just falls back
- * to the default rather than failing the page. `useLocalStorage` is the repo's
- * own idiom for exactly this shape (`editorPreferences.ts`, `useTheme.ts`,
- * `Sidebar.tsx`'s shelf toggles): the read, the decode, the write and the
- * cross-tab/same-tab live sync are all already try/catch-guarded there, so
- * nothing is reimplemented here.
+ * anywhere. Unavailable storage uses the default.
  *
  * *Custom* is the viewer's own arrangement of their projects: the group ids in
  * the order they put them, kept beside the mode. Choosing it keeps the order
@@ -23,11 +18,12 @@
  * moves projects as their Mates work, so a list under the pointer holds still
  * until the pointer leaves it: nothing jumps out from under a click.
  */
+import { ForwardCompatibleArray } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import type { ZeropsProjectOrder } from "@t3tools/client-runtime/zerops";
 import { useCallback, useMemo } from "react";
 
-import { useLocalStorage } from "../hooks/useLocalStorage";
+import { storedValue } from "../lib/storedState";
 import { onAccountLifetimeClose } from "./accountLifetime";
 
 export const PROJECT_ORDER_STORAGE_KEY = "mate:zerops:project-order";
@@ -35,11 +31,19 @@ export const PROJECT_CUSTOM_ORDER_STORAGE_KEY = "mate:zerops:project-custom-orde
 
 /** Newest first unless the viewer chose otherwise (the owner, 2026-09-24). */
 const DEFAULT_PROJECT_ORDER: ZeropsProjectOrder = "newest";
+const NO_CUSTOM_ORDER: ReadonlyArray<string> = [];
 
 export const ProjectOrderSchema = Schema.Literals(["newest", "name", "activity", "custom"]);
-export const ProjectCustomOrderSchema = Schema.Array(Schema.String);
-
-const NO_CUSTOM_ORDER: ReadonlyArray<string> = [];
+const projectOrderPreference = storedValue(
+  PROJECT_ORDER_STORAGE_KEY,
+  ProjectOrderSchema,
+  DEFAULT_PROJECT_ORDER,
+);
+const projectCustomOrderPreference = storedValue(
+  PROJECT_CUSTOM_ORDER_STORAGE_KEY,
+  ForwardCompatibleArray(Schema.String),
+  NO_CUSTOM_ORDER,
+);
 
 /** The four orders, in the words both surfaces offer them. */
 export const PROJECT_ORDER_CHOICES: ReadonlyArray<{
@@ -54,7 +58,7 @@ export const PROJECT_ORDER_CHOICES: ReadonlyArray<{
 
 /**
  * The one order both surfaces read and the page's sort control writes —
- * `useLocalStorage`'s `storage` and same-tab change events keep every reader
+ * `storedValue`'s `storage` and same-tab change events keep every reader
  * in the same state without any one of them owning it. A stored value that
  * no longer decodes (the removed *Next step first*) reads as the default.
  */
@@ -62,7 +66,7 @@ export function useProjectOrderPreference(): readonly [
   ZeropsProjectOrder,
   (next: ZeropsProjectOrder) => void,
 ] {
-  return useLocalStorage(PROJECT_ORDER_STORAGE_KEY, DEFAULT_PROJECT_ORDER, ProjectOrderSchema);
+  return projectOrderPreference.use();
 }
 
 /** What `buildCanonicalGroupTree` is given: the order, and in *Custom* the arrangement. */
@@ -132,11 +136,7 @@ interface ProjectOrderControl extends ProjectOrderOptions {
 
 export function useProjectOrder(): ProjectOrderControl {
   const [order, setOrder] = useProjectOrderPreference();
-  const [customOrder, setCustomOrder] = useLocalStorage(
-    PROJECT_CUSTOM_ORDER_STORAGE_KEY,
-    NO_CUSTOM_ORDER,
-    ProjectCustomOrderSchema,
-  );
+  const [customOrder, setCustomOrder] = projectCustomOrderPreference.use();
   const choose = useCallback(
     (next: ZeropsProjectOrder, onScreen: ReadonlyArray<string>) => {
       if (next === "custom") setCustomOrder([...onScreen]);

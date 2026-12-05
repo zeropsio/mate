@@ -79,9 +79,23 @@ export type ForwardCompatibleArray<Element extends Schema.Top> = Schema.Codec<
   Element["EncodingServices"]
 >;
 
-/** A string-keyed record that omits an entry when its schema cannot decode it. */
-export const ForwardCompatibleRecord = <Entry extends Schema.Top>(entry: Entry) =>
-  Schema.Record(Schema.String, entry.pipe(Schema.catchDecoding(() => Effect.succeedNone)));
+/** A record that omits an entry when its key or value cannot be decoded. */
+export function ForwardCompatibleRecord<Entry extends Schema.Top>(
+  entry: Entry,
+): Schema.$Record<Schema.String, Schema.middlewareDecoding<Entry, Entry["DecodingServices"]>>;
+export function ForwardCompatibleRecord<Entry extends Schema.Top, Key extends Schema.Record.Key>(
+  entry: Entry,
+  key: Key,
+): Schema.$Record<
+  Schema.middlewareDecoding<Key, Key["DecodingServices"]>,
+  Schema.middlewareDecoding<Entry, Entry["DecodingServices"]>
+>;
+export function ForwardCompatibleRecord(entry: Schema.Top, key?: Schema.Record.Key): Schema.Top {
+  return Schema.Record(
+    key?.pipe(Schema.catchDecoding(() => Effect.succeedNone)) ?? Schema.String,
+    entry.pipe(Schema.catchDecoding(() => Effect.succeedNone)),
+  );
+}
 
 /**
  * A member of a {@link ForwardCompatibleUnion} whose tag this build does not

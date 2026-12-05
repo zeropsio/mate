@@ -60,13 +60,7 @@ export function useResizableWidth(options: UseResizableWidthOptions): {
   // No cross-tab subscription: panel width is per-window state.
   const readWidth = () => {
     if (typeof window === "undefined") return defaultWidth;
-    try {
-      const stored = getLocalStorageItem(storageKey, WidthSchema);
-      return clamp(stored ?? defaultWidth);
-    } catch (error) {
-      console.error("Could not read persisted panel width.", error);
-      return defaultWidth;
-    }
+    return clamp(getLocalStorageItem(storageKey, WidthSchema) ?? defaultWidth);
   };
   const [widthState, setWidthState] = useState(() => ({ storageKey, width: readWidth() }));
   // Panels stay mounted across threads; restore the destination width before paint.

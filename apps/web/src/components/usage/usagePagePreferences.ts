@@ -1,32 +1,27 @@
+import { clientPreference } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
-import { getLocalStorageItem, setLocalStorageItem } from "../../hooks/useLocalStorage";
+import { storedValue } from "../../lib/storedState";
 
 const STORAGE_KEY = "t3code:usage-page-preferences:v1";
-const UsagePagePreferencesSchema = Schema.Struct({
-  metric: Schema.Literals(["cost", "tokens", "limits"]),
-  windowDays: Schema.Literals([1, 7, 30, 90]),
-});
-export type UsagePagePreferences = typeof UsagePagePreferencesSchema.Type;
-
 // Limits is what most people open the page for (how much subscription quota is
 // left, and when it resets), so it is the first-visit default; the last picked
 // tab sticks after that.
-const DEFAULT_PREFERENCES: UsagePagePreferences = { metric: "limits", windowDays: 30 };
+const DEFAULT_PREFERENCES = { metric: "limits", windowDays: 30 } as const;
+const UsagePagePreferencesSchema = Schema.Struct({
+  metric: clientPreference(
+    Schema.Literals(["cost", "tokens", "limits"]),
+    DEFAULT_PREFERENCES.metric,
+  ),
+  windowDays: clientPreference(Schema.Literals([1, 7, 30, 90]), DEFAULT_PREFERENCES.windowDays),
+});
+export type UsagePagePreferences = typeof UsagePagePreferencesSchema.Type;
 
-export function readUsagePagePreferences(): UsagePagePreferences {
-  try {
-    return getLocalStorageItem(STORAGE_KEY, UsagePagePreferencesSchema) ?? DEFAULT_PREFERENCES;
-  } catch (error) {
-    console.error("Could not read Usage page preferences.", error);
-    return DEFAULT_PREFERENCES;
-  }
-}
+const usagePagePreferences = storedValue(
+  STORAGE_KEY,
+  UsagePagePreferencesSchema,
+  DEFAULT_PREFERENCES,
+);
 
-export function saveUsagePagePreferences(preferences: UsagePagePreferences): void {
-  try {
-    setLocalStorageItem(STORAGE_KEY, preferences, UsagePagePreferencesSchema);
-  } catch (error) {
-    console.error("Could not save Usage page preferences.", error);
-  }
-}
+export const readUsagePagePreferences = usagePagePreferences.read;
+export const saveUsagePagePreferences = usagePagePreferences.write;

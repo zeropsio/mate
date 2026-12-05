@@ -368,22 +368,6 @@
     "expires": "never"
   },
   {
-    "path": "apps/web/src/clientPersistenceStorage.ts",
-    "kind": "derive-use",
-    "fingerprint": "call getLocalStorageItem",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/clientPersistenceStorage.ts",
-    "kind": "derive-use",
-    "fingerprint": "import getLocalStorageItem",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
     "path": "apps/web/src/components/AgentsPanel.tsx",
     "kind": "word",
     "fingerprint": "Completed",
@@ -461,22 +445,6 @@
     "fingerprint": "Working",
     "owner": "thread status",
     "reason": "Existing local use of an owner’s word or signal.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/AppSidebarLayout.tsx",
-    "kind": "derive-use",
-    "fingerprint": "call getLocalStorageItem",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/AppSidebarLayout.tsx",
-    "kind": "derive-use",
-    "fingerprint": "import getLocalStorageItem",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
     "expires": "never"
   },
   {
@@ -864,38 +832,6 @@
     "expires": "never"
   },
   {
-    "path": "apps/web/src/components/files/FilePreviewPanel.tsx",
-    "kind": "derive-use",
-    "fingerprint": "call getLocalStorageItem",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/files/FilePreviewPanel.tsx",
-    "kind": "derive-use",
-    "fingerprint": "call useLocalStorage",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/files/FilePreviewPanel.tsx",
-    "kind": "derive-use",
-    "fingerprint": "import getLocalStorageItem",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/files/FilePreviewPanel.tsx",
-    "kind": "derive-use",
-    "fingerprint": "import useLocalStorage",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
     "path": "apps/web/src/components/mcp/McpServers.logic.ts",
     "kind": "word",
     "fingerprint": "Connecting",
@@ -1210,24 +1146,8 @@
   {
     "path": "apps/web/src/components/settings/SettingsPanels.tsx",
     "kind": "derive-use",
-    "fingerprint": "call useLocalStorage",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/settings/SettingsPanels.tsx",
-    "kind": "derive-use",
     "fingerprint": "import formatRelativeTimeLabel",
     "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/settings/SettingsPanels.tsx",
-    "kind": "derive-use",
-    "fingerprint": "import useLocalStorage",
-    "owner": "browser-stored state",
     "reason": "Existing import or call of an owner-only derivation.",
     "expires": "never"
   },
@@ -1560,22 +1480,6 @@
     "expires": "never"
   },
   {
-    "path": "apps/web/src/components/ThreadTerminalDrawer.tsx",
-    "kind": "derive-use",
-    "fingerprint": "call useLocalStorage",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/ThreadTerminalDrawer.tsx",
-    "kind": "derive-use",
-    "fingerprint": "import useLocalStorage",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
     "path": "apps/web/src/components/ui/sidebar.tsx",
     "kind": "derive-use",
     "fingerprint": "call getLocalStorageItem",
@@ -1621,22 +1525,6 @@
     "fingerprint": "import HqTaskLimitsView",
     "owner": "HQ Settings read hosts",
     "reason": "Existing app import of an HQ or Mate wire record.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/usage/usagePagePreferences.ts",
-    "kind": "derive-use",
-    "fingerprint": "call getLocalStorageItem",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/usage/usagePagePreferences.ts",
-    "kind": "derive-use",
-    "fingerprint": "import getLocalStorageItem",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
     "expires": "never"
   },
   {
@@ -4048,38 +3936,6 @@
     "expires": "never"
   },
   {
-    "path": "apps/web/src/editorPreferences.ts",
-    "kind": "derive-use",
-    "fingerprint": "call getLocalStorageItem",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/editorPreferences.ts",
-    "kind": "derive-use",
-    "fingerprint": "call useLocalStorage",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/editorPreferences.ts",
-    "kind": "derive-use",
-    "fingerprint": "import getLocalStorageItem",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/editorPreferences.ts",
-    "kind": "derive-use",
-    "fingerprint": "import useLocalStorage",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
     "path": "apps/web/src/hooks/useLocalStorage.ts",
     "kind": "derive-define",
     "fingerprint": "getLocalStorageItem",
@@ -4090,25 +3946,9 @@
   {
     "path": "apps/web/src/hooks/useLocalStorage.ts",
     "kind": "derive-define",
-    "fingerprint": "storedValue",
-    "owner": "browser-stored state",
-    "reason": "Existing definition outside the owning module.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/hooks/useLocalStorage.ts",
-    "kind": "derive-define",
     "fingerprint": "useLocalStorage",
     "owner": "browser-stored state",
     "reason": "Existing definition outside the owning module.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/hooks/useLocalStorage.ts",
-    "kind": "derive-use",
-    "fingerprint": "call getLocalStorageItem",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
     "expires": "never"
   },
   {
@@ -4304,54 +4144,6 @@
     "expires": "never"
   },
   {
-    "path": "apps/web/src/providerUpdateDismissal.ts",
-    "kind": "derive-use",
-    "fingerprint": "call getLocalStorageItem",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/providerUpdateDismissal.ts",
-    "kind": "derive-use",
-    "fingerprint": "call useLocalStorage",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/providerUpdateDismissal.ts",
-    "kind": "derive-use",
-    "fingerprint": "import getLocalStorageItem",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/providerUpdateDismissal.ts",
-    "kind": "derive-use",
-    "fingerprint": "import useLocalStorage",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/remoteOpen.ts",
-    "kind": "derive-use",
-    "fingerprint": "call useLocalStorage",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/remoteOpen.ts",
-    "kind": "derive-use",
-    "fingerprint": "import useLocalStorage",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
     "path": "apps/web/src/routes/__root.tsx",
     "kind": "derive-use",
     "fingerprint": "call recoveryNotice",
@@ -4429,22 +4221,6 @@
     "fingerprint": "import HqPullRequest",
     "owner": "work state words",
     "reason": "Existing app import of an HQ or Mate wire record.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/zerops/bootFrame.ts",
-    "kind": "derive-use",
-    "fingerprint": "call getLocalStorageItem",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/zerops/bootFrame.ts",
-    "kind": "derive-use",
-    "fingerprint": "import getLocalStorageItem",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
     "expires": "never"
   },
   {
@@ -4549,78 +4325,6 @@
     "fingerprint": "grant.roleCode",
     "owner": "role answers",
     "reason": "Existing read of a wire field outside its projection.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/zerops/mateScope.ts",
-    "kind": "derive-use",
-    "fingerprint": "call useLocalStorage",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/zerops/mateScope.ts",
-    "kind": "derive-use",
-    "fingerprint": "import useLocalStorage",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/zerops/mutedMates.ts",
-    "kind": "derive-use",
-    "fingerprint": "call useLocalStorage",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/zerops/mutedMates.ts",
-    "kind": "derive-use",
-    "fingerprint": "import useLocalStorage",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/zerops/platformProjects.ts",
-    "kind": "derive-use",
-    "fingerprint": "call useLocalStorage",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/zerops/platformProjects.ts",
-    "kind": "derive-use",
-    "fingerprint": "import useLocalStorage",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/zerops/projectOrderPreference.ts",
-    "kind": "derive-use",
-    "fingerprint": "call useLocalStorage",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/zerops/projectOrderPreference.ts",
-    "kind": "derive-use",
-    "fingerprint": "call useLocalStorage",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/zerops/projectOrderPreference.ts",
-    "kind": "derive-use",
-    "fingerprint": "import useLocalStorage",
-    "owner": "browser-stored state",
-    "reason": "Existing import or call of an owner-only derivation.",
     "expires": "never"
   },
   {

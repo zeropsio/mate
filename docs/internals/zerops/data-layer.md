@@ -22,6 +22,8 @@ A remembered value grants no access. Each write is authorized by its owner when 
 - Decode browser-stored values at the storage boundary on every read. A layout can default an
   unreadable field or omit an unreadable entry. A write of saved user text keeps untouched entries
   in their stored form, including entries the current build cannot read.
+- Keep account preferences under the verified account's key. Preferences read before sign-in can
+  keep their browser-wide text format and use the same decoding boundary.
 
 Keep value, authority, source order, coverage, freshness and access separate. A working transport
 does not prove that a scope is current or authorized. Missing, partial, stale and refused evidence

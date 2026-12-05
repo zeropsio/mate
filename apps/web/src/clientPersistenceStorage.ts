@@ -1,25 +1,23 @@
 import { ClientSettingsSchema, type ClientSettings } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 
-import { getLocalStorageItem, setLocalStorageItem } from "./hooks/useLocalStorage";
+import { setLocalStorageItem } from "./hooks/useLocalStorage";
+import { storedValue } from "./lib/storedState";
 import { accountStorageKey } from "./zerops/accountLifetime";
 
 const CLIENT_SETTINGS_STORAGE_KEY = "t3code:client-settings:v1";
+const clientSettingsPreference = storedValue(
+  CLIENT_SETTINGS_STORAGE_KEY,
+  Schema.NullOr(ClientSettingsSchema),
+  null,
+);
 
 function hasWindow(): boolean {
   return typeof window !== "undefined";
 }
 
 export function readBrowserClientSettings(): ClientSettings | null {
-  if (!hasWindow()) {
-    return null;
-  }
-
-  try {
-    return getLocalStorageItem(CLIENT_SETTINGS_STORAGE_KEY, ClientSettingsSchema);
-  } catch (error) {
-    console.error("Could not read persisted client settings.", error);
-    return null;
-  }
+  return clientSettingsPreference.read();
 }
 
 export function writeBrowserClientSettings(settings: ClientSettings): void {

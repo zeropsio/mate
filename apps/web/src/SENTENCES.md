@@ -1,4 +1,4 @@
-next: RP10
+next: RP11
 
 - RP1 — A saved Work tab is discarded and its empty conversation panel stays closed
 - RP2 — An open saved panel selects the first surviving tab when its active tab is unreadable
@@ -9,3 +9,4 @@ next: RP10
 - RP7 — An unreadable terminal layout defaults its thread and keeps other threads' layouts
 - RP8 — An unreadable diff selection or render mode uses its default without losing other selections
 - RP9 — A saved comparison base survives any storage version and an unreadable base in another repository
+- RP10 — A corrupt saved editor is replaced with an available editor when opening a file

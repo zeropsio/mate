@@ -32,7 +32,7 @@ import { useClientSettings } from "~/hooks/useSettings";
 import { useTheme } from "~/hooks/useTheme";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { toastManager } from "~/lib/toasts";
-import { getLocalStorageItem, setLocalStorageItem, useLocalStorage } from "~/hooks/useLocalStorage";
+import { storedValue } from "~/lib/storedState";
 import { cn, isMacPlatform } from "~/lib/utils";
 import { resolvePathLinkTarget } from "~/terminal-links";
 import { PanelBar } from "../ui/panel-bar";
@@ -90,8 +90,8 @@ interface FilePreviewPanelProps {
   onPendingChange: (relativePath: string, pending: boolean) => void;
 }
 
-const FILE_EXPLORER_STORAGE_KEY = "t3code.fileExplorerOpen";
-const RENDER_MARKDOWN_STORAGE_KEY = "t3code.renderMarkdown";
+const fileExplorerPreference = storedValue("t3code.fileExplorerOpen", Schema.Boolean, true);
+const renderMarkdownPreference = storedValue("t3code.renderMarkdown", Schema.Boolean, false);
 
 function WorkspaceImagePreview(props: {
   readonly environmentId: EnvironmentId;
@@ -526,15 +526,6 @@ function RenderedMarkdownSurface({
   );
 }
 
-function initialExplorerOpen(): boolean {
-  try {
-    return getLocalStorageItem(FILE_EXPLORER_STORAGE_KEY, Schema.Boolean) ?? true;
-  } catch (error) {
-    console.error(error);
-    return true;
-  }
-}
-
 /** Why the file could not be shown, with the path it tried and the folder it looked in. */
 export function FileReadFailure({ message }: { readonly message: string }) {
   return (
@@ -640,14 +631,10 @@ function WorkspaceFilePreviewPanel({
       toastManager.add({ type: "error", title: "Could not copy file", description: error.message }),
   });
   const isImage = previewPath !== null && isWorkspaceImagePreviewPath(previewPath);
-  const [explorerOpen, setExplorerOpen] = useState(initialExplorerOpen);
+  const [explorerOpen, setExplorerOpen] = useState(fileExplorerPreference.read);
   // Reading markdown rendered is a preference, not a property of one file. Keeping
   // it on the panel meant a thread switch dropped it and forced source back.
-  const [renderMarkdownPreferred, setRenderMarkdownPreferred] = useLocalStorage(
-    RENDER_MARKDOWN_STORAGE_KEY,
-    false,
-    Schema.Boolean,
-  );
+  const [renderMarkdownPreferred, setRenderMarkdownPreferred] = renderMarkdownPreference.use();
   // Paired with the path on purpose: each file surface counts its reveals from
   // one, so a bare id would let a dismissed reveal on one file swallow the first
   // reveal on the next.
@@ -679,11 +666,7 @@ function WorkspaceFilePreviewPanel({
   const toggleExplorer = () => {
     setExplorerOpen((current) => {
       const next = !current;
-      try {
-        setLocalStorageItem(FILE_EXPLORER_STORAGE_KEY, next, Schema.Boolean);
-      } catch (error) {
-        console.error(error);
-      }
+      fileExplorerPreference.write(next);
       return next;
     });
   };

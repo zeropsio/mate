@@ -98,27 +98,52 @@ export function storedStore<
 
 const VALUE_CHANGE_EVENT = "t3code:local_storage_change";
 
+function valueReader<Value, Fallback>(
+  key: string,
+  codec: Schema.Codec<Value, string>,
+  fallback: Fallback,
+  readText: () => string | null,
+) {
+  const decode = Schema.decodeSync(codec);
+  // React's snapshot must stay identical between reads of the same serialized value.
+  const snapshot = () => storageOr(key, readText, null);
+  const decodeValue = (raw: string | null) =>
+    raw === null ? fallback : storageOr<Value | Fallback>(key, () => decode(raw), fallback);
+  return { snapshot, decodeValue, read: () => decodeValue(snapshot()) };
+}
+
 export function storedValue<Value, Encoded>(
   key: string,
   schema: Schema.Codec<Value, Encoded>,
   fallback: NoInfer<Value>,
 ) {
   const json = Schema.fromJsonString(schema);
-  const decode = Schema.decodeSync(json);
   const encode = Schema.encodeSync(json);
-  // React's snapshot must stay identical between reads of the same serialized value.
-  const snapshot = () => storageOr(key, () => accountLocalStorage.getItem(key), null);
-  const decodeValue = (raw: string | null) =>
-    raw === null ? fallback : storageOr(key, () => decode(raw), fallback);
-  const read = () => decodeValue(snapshot());
+  const { snapshot, decodeValue, read } = valueReader(key, json, fallback, () =>
+    accountLocalStorage.getItem(key),
+  );
+  const notifyWrite = () =>
+    window.dispatchEvent(new window.CustomEvent(VALUE_CHANGE_EVENT, { detail: { key } }));
   const write = (value: Value) => {
     if (storageOr(key, () => accountLocalStorage.setItem(key, encode(value)), false)) {
-      window.dispatchEvent(new window.CustomEvent(VALUE_CHANGE_EVENT, { detail: { key } }));
+      notifyWrite();
     }
   };
-  const update = (value: SetStateAction<Value>) => {
-    write(typeof value === "function" ? (value as (previous: Value) => Value)(read()) : value);
-  };
+  const update = (value: SetStateAction<Value>) =>
+    storageOr(
+      key,
+      () => {
+        const next =
+          typeof value === "function" ? (value as (previous: Value) => Value)(read()) : value;
+        if (next === null) {
+          accountLocalStorage.removeItem(key);
+          if (typeof window !== "undefined") notifyWrite();
+        } else {
+          write(next);
+        }
+      },
+      undefined,
+    );
   const subscribe = (notify: () => void) => {
     const onStorage = (event: StorageEvent) => {
       if (event.key === null || event.key === accountStorageKey(key)) notify();
@@ -136,8 +161,20 @@ export function storedValue<Value, Encoded>(
 
   function useStoredValue(): [Value, (value: SetStateAction<Value>) => void] {
     const raw = useSyncExternalStore(subscribe, snapshot, () => null);
-    return [useMemo(() => decodeValue(raw), [raw]), update];
+    return [useMemo(() => decodeValue(raw), [decodeValue, raw]), update];
   }
 
   return { read, write, use: useStoredValue };
 }
+
+/** Values also read before an account opens keep their browser-wide text format. */
+storedValue.browserText = function <Value, Fallback extends NoInfer<Value> | null>(
+  key: string,
+  schema: Schema.Codec<Value, string>,
+  fallback: Fallback,
+) {
+  const { read } = valueReader(key, schema, fallback, () =>
+    typeof window === "undefined" ? null : window.localStorage.getItem(key),
+  );
+  return { read };
+};

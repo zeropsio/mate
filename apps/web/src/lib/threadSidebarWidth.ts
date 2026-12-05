@@ -1,4 +1,13 @@
+import * as Schema from "effect/Schema";
+
+import { storedValue } from "./storedState";
+
 export const THREAD_SIDEBAR_WIDTH_STORAGE_KEY = "chat_thread_sidebar_width";
+export const threadSidebarWidthPreference = storedValue(
+  THREAD_SIDEBAR_WIDTH_STORAGE_KEY,
+  Schema.NullOr(Schema.Finite),
+  null,
+);
 /** 435 px until the person drags it: the reference width the menu is designed and checked at. */
 const THREAD_SIDEBAR_DEFAULT_WIDTH = 435;
 export const THREAD_SIDEBAR_MIN_WIDTH = 13 * 16;

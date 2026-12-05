@@ -38,7 +38,6 @@ import { createModelSelection } from "@t3tools/shared/model";
 import { resolveThreadEnvModeForCapability } from "@t3tools/shared/threadEnvMode";
 import * as Duration from "effect/Duration";
 import * as Equal from "effect/Equal";
-import * as Schema from "effect/Schema";
 import { APP_COMMIT, APP_VERSION } from "../../branding";
 import {
   canCheckForUpdate,
@@ -51,7 +50,6 @@ import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { TraitsPicker } from "../chat/TraitsPicker";
 import { isElectron } from "../../env";
 import { readAppearanceModePreference, useTheme } from "../../hooks/useTheme";
-import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { usePrimarySettings, useUpdatePrimarySettings } from "../../hooks/useSettings";
 import { expressLabNote } from "../express/expressGate.logic";
 import { useExpressGate } from "../express/useExpressGate";
@@ -98,7 +96,7 @@ import {
   resolveDefaultFamilyLabel,
   resolveTerminalFontPreference,
   resolveTerminalFontSizePreference,
-  TYPOGRAPHY_ADVANCED_STORAGE_KEY,
+  typographyAdvancedPreference,
 } from "../../appearanceFonts";
 import { CodeFontPreview, PromptFontPreview, TerminalFontPreview } from "./SettingsFontPreviews";
 import { DesktopDownloadRow } from "./DesktopDownloadRow";
@@ -1335,11 +1333,7 @@ const ADVANCED_TYPOGRAPHY_TARGET_IDS: ReadonlySet<string> = new Set([
  * target exists to scroll to.
  */
 function TypographySection() {
-  const [advanced, setAdvanced] = useLocalStorage(
-    TYPOGRAPHY_ADVANCED_STORAGE_KEY,
-    false,
-    Schema.Boolean,
-  );
+  const [advanced, setAdvanced] = typographyAdvancedPreference.use();
   const searchTargetId = useSettingsSearchTargetId();
   // Flip Advanced on once per search jump so the hidden target can mount and
   // scroll; tracking the handled id lets the user turn it back off without

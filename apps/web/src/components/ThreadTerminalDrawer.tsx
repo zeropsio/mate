@@ -28,7 +28,6 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabels";
-import * as Schema from "effect/Schema";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -76,7 +75,6 @@ import {
 import { readLocalApi } from "~/localApi";
 import { confirmTerminalClose } from "~/lib/terminalCloseConfirm";
 import { useClientSettings } from "../hooks/useSettings";
-import { useLocalStorage } from "../hooks/useLocalStorage";
 import { attachedTerminalSessionAtom } from "../state/terminalSessions";
 import { serverEnvironment } from "../state/server";
 import { terminalEnvironment } from "../state/terminal";
@@ -86,7 +84,7 @@ import { createTerminalInputQueue } from "../lib/terminalInputQueue";
 import {
   resolveTerminalFontPreference,
   resolveTerminalFontSizePreference,
-  TYPOGRAPHY_ADVANCED_STORAGE_KEY,
+  typographyAdvancedPreference,
 } from "../appearanceFonts";
 import { Separator } from "~/components/ui/separator";
 import { Toolbar } from "~/components/ui/toolbar";
@@ -1321,11 +1319,7 @@ export default function ThreadTerminalDrawer({
   terminalLaunchLocationsById,
 }: ThreadTerminalDrawerProps) {
   const isPanel = mode === "panel";
-  const [advancedTypography] = useLocalStorage(
-    TYPOGRAPHY_ADVANCED_STORAGE_KEY,
-    false,
-    Schema.Boolean,
-  );
+  const [advancedTypography] = typographyAdvancedPreference.use();
   const controlledDrawerHeight = clampDrawerHeight(height);
   const [drawerHeightState, setDrawerHeightState] = useState(() => ({
     threadId,

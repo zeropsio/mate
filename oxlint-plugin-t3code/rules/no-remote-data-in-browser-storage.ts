@@ -64,6 +64,7 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   "apps/web/src/composerDraftStore.ts",
   "apps/web/src/promptStashStore.ts",
   // Preferences: layout, theme, order, filters, dismissed hints, settings.
+  "apps/web/src/appearanceFonts.ts",
   "apps/web/src/clientPersistenceStorage.ts",
   "apps/web/src/components/AppSidebarLayout.tsx",
   "apps/web/src/components/ChatView.tsx",
@@ -78,6 +79,7 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   "apps/web/src/editorPreferences.ts",
   "apps/web/src/hooks/useResizableWidth.ts",
   "apps/web/src/hooks/useTheme.ts",
+  "apps/web/src/lib/threadSidebarWidth.ts",
   "apps/web/src/providerUpdateDismissal.ts",
   "apps/web/src/remoteOpen.ts",
   "apps/web/src/rightPanelStore.ts",

@@ -19,7 +19,7 @@ import * as Schema from "effect/Schema";
 import { useEffect, useMemo, useState } from "react";
 
 import { isLoopbackHostname } from "~/environments/primary/target";
-import { useLocalStorage } from "~/hooks/useLocalStorage";
+import { storedValue } from "~/lib/storedState";
 import { useEnvironmentPresentation } from "~/state/presentation";
 
 interface RemoteOpenHost {
@@ -193,9 +193,9 @@ export async function openRemoteEditorUrl(url: string): Promise<boolean> {
  * until the first remote open fires (we cannot observe SSH success from here,
  * so first click is the dismiss signal).
  */
-const REMOTE_OPEN_HINT_KEY = "t3code:remote-open-hint-seen";
+const remoteOpenHintPreference = storedValue("t3code:remote-open-hint-seen", Schema.Boolean, false);
 
 export function useRemoteOpenHint(): readonly [seen: boolean, markSeen: () => void] {
-  const [seen, setSeen] = useLocalStorage(REMOTE_OPEN_HINT_KEY, false, Schema.Boolean);
+  const [seen, setSeen] = remoteOpenHintPreference.use();
   return [seen, () => setSeen(true)] as const;
 }

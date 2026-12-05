@@ -6,37 +6,24 @@
  * `snapshot()` and `clear()` to whoever is measuring — a console, a driver.
  * Without the flag nothing is exposed and nothing is recorded.
  */
-import { mateDiagnostics, type MateDiagnostics } from "@t3tools/client-runtime/zerops/diagnostics";
+import { mateDiagnostics } from "@t3tools/client-runtime/zerops/diagnostics";
+import * as Schema from "effect/Schema";
 
-const MATE_DIAGNOSTICS_FLAG = "mate:diagnostics";
+import { storedValue } from "../lib/storedState";
 
-function readFlag(storage: Pick<Storage, "getItem">): boolean {
-  try {
-    return storage.getItem(MATE_DIAGNOSTICS_FLAG) === "1";
-  } catch {
-    // Blocked site data reads as the flag being off.
-    return false;
-  }
-}
+const diagnosticsPreference = storedValue.browserText(
+  "mate:diagnostics",
+  Schema.Literal("1"),
+  null,
+);
 
-export function installMateDiagnostics(
-  input: {
-    readonly storage: Pick<Storage, "getItem">;
-    readonly target: object;
-    readonly diagnostics: MateDiagnostics;
-  } = {
-    // Read inside `readFlag`'s guard: touching `localStorage` itself can throw.
-    storage: { getItem: (key) => window.localStorage.getItem(key) },
-    target: globalThis,
-    diagnostics: mateDiagnostics,
-  },
-): void {
-  if (!readFlag(input.storage)) return;
-  input.diagnostics.enable();
-  Object.defineProperty(input.target, "__mateDiagnostics", {
+export function installMateDiagnostics(): void {
+  if (diagnosticsPreference.read() === null) return;
+  mateDiagnostics.enable();
+  Object.defineProperty(globalThis, "__mateDiagnostics", {
     value: Object.freeze({
-      snapshot: input.diagnostics.snapshot,
-      clear: input.diagnostics.clear,
+      snapshot: mateDiagnostics.snapshot,
+      clear: mateDiagnostics.clear,
     }),
     enumerable: false,
     configurable: true,

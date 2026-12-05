@@ -20,6 +20,7 @@ import { useResizeDrag } from "~/hooks/useResizeDrag";
 import { useIsMobile } from "~/hooks/useMediaQuery";
 import { getLocalStorageItem, setLocalStorageItem } from "~/hooks/useLocalStorage";
 import { writeBrowserStorage } from "~/lib/storage";
+import { storedValue } from "~/lib/storedState";
 import {
   resolveSidebarState,
   type ResponsiveSidebarState,
@@ -34,6 +35,11 @@ const SIDEBAR_WIDTH = "16rem";
 const SIDEBAR_WIDTH_MOBILE = "min(calc(100vw - 3rem), 26rem)";
 const SIDEBAR_WIDTH_ICON = "3rem";
 const SIDEBAR_RESIZE_DEFAULT_MIN_WIDTH = 16 * 16;
+const sidebarOpenPreference = storedValue.browserText(
+  SIDEBAR_STATE_STORAGE_KEY,
+  Schema.Literals(["true", "false"]),
+  "true",
+);
 
 type SidebarContextProps = {
   state: ResponsiveSidebarState;
@@ -112,12 +118,7 @@ function useSidebarVisibility() {
  * rail, not open.
  */
 export function readSidebarOpen(): boolean {
-  if (typeof window === "undefined") return true;
-  try {
-    return window.localStorage.getItem(SIDEBAR_STATE_STORAGE_KEY) !== "false";
-  } catch {
-    return true;
-  }
+  return sidebarOpenPreference.read() === "true";
 }
 
 function SidebarProvider({
@@ -613,13 +614,7 @@ function SidebarRail({
     const wrapper = rail.closest<HTMLElement>("[data-slot='sidebar-wrapper']");
     if (!wrapper) return;
 
-    let storedWidth: number | null;
-    try {
-      storedWidth = getLocalStorageItem(resolvedResizable.storageKey, Schema.Finite);
-    } catch (error) {
-      console.error("Could not restore persisted sidebar width.", error);
-      return;
-    }
+    const storedWidth = getLocalStorageItem(resolvedResizable.storageKey, Schema.Finite);
     if (storedWidth === null) return;
     const clampedWidth = clampSidebarWidth(storedWidth, resolvedResizable);
     // Hydrate the CSS variable before the browser paints so a restored sidebar
