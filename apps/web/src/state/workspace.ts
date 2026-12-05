@@ -57,7 +57,7 @@ export function workspaceQuery<K extends WorkspaceRead>(kind: K) {
         );
       },
       (refresh) => {
-        // Views reading again together (each on window focus) share one read of the live demand.
+        // Views reading again together share one read of the live demand.
         if (held !== null) return held.reads.refresh(kind, target);
         manual = true;
         refresh(holder);

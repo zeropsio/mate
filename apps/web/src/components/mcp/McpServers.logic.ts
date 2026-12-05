@@ -945,7 +945,7 @@ export function openSignInPage(tab: Window | null, url: string): string | null {
 /**
  * What the conversation's agent did that may change what it reports of its tools: its session
  * starting, coming ready or stopping, a turn starting, a turn ending. The tab reads again each
- * time this changes, so a turn's first session is read as it comes up, not only on focus.
+ * time this changes, so a turn's first session is read as it comes up.
  */
 export function mcpRunKey(input: {
   readonly phase: string;

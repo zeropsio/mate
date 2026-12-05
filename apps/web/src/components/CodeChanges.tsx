@@ -30,7 +30,12 @@ import { useProject, useThread } from "../state/entities";
 import { resolveThreadRouteRef } from "../threadRoutes";
 import { useClientSettings } from "../hooks/useSettings";
 import { DiffPanelLoadingState } from "./DiffPanelShell";
-import { baseRefPresentation, diffChoices, shownDiff } from "./DiffPanel.logic";
+import {
+  baseRefPresentation,
+  diffChoices,
+  diffRepositoryStatusChanged,
+  shownDiff,
+} from "./DiffPanel.logic";
 import {
   choiceLabel,
   choiceValue,
@@ -123,11 +128,6 @@ export function CodeChanges({ composerDraftTarget, top, commitsFor, className }:
     scopeKey: null,
     fileKeys: NO_FILE_KEYS,
   }));
-  const lastCompletedTurnRefreshRef = useRef<{
-    readonly threadKey: string | null;
-    readonly turnKey: string | null;
-  } | null>(null);
-
   const routeThreadRef = useParams({
     strict: false,
     select: (params) => resolveThreadRouteRef(params),
@@ -201,47 +201,58 @@ export function CodeChanges({ composerDraftTarget, top, commitsFor, className }:
   );
   const refreshVcsStatus = useAtomCommand(vcsEnvironment.refreshStatus, { reportFailure: false });
   const refreshPreview = branchDiffPreview.refresh;
-  // Git's status picks what Diff offers, so reading git again starts there: a commit or a push
-  // shows at once rather than at the status's next cycle.
+  const environmentId = activeThread?.environmentId;
+  const canRefreshGitDiff = environmentId !== undefined && reads !== null && reads.length > 0;
+  // Git status supplies the choices and counts after a turn or an explicit Refresh.
   const refreshBranchDiffPreview = useCallback(() => {
-    if (activeThread)
+    if (environmentId !== undefined)
       for (const { repository } of reads ?? [])
         void refreshVcsStatus({
-          environmentId: activeThread.environmentId,
+          environmentId,
           input: { cwd: repository.cwd },
         });
     refreshPreview();
-  }, [activeThread, reads, refreshPreview, refreshVcsStatus]);
-  const canRefreshGitDiff = activeThread != null && reads !== null && reads.length > 0;
-  const activeThreadRefreshKey = routeThreadRef
-    ? `${routeThreadRef.environmentId}:${routeThreadRef.threadId}`
-    : null;
+  }, [environmentId, reads, refreshPreview, refreshVcsStatus]);
   const latestTurnKey = activeThread?.latestTurn?.completedAt
     ? `${activeThread.latestTurn.turnId}:${activeThread.latestTurn.completedAt}`
     : null;
+  const lastDiffRead = useRef<{
+    readonly threadKey: typeof routeThreadKey;
+    readonly turnKey: typeof latestTurnKey;
+    readonly reads: typeof reads;
+    readonly refresh: typeof refreshPreview;
+  } | null>(null);
 
   useEffect(() => {
-    if (!canRefreshGitDiff) return;
-    const refreshOnFocus = () => refreshBranchDiffPreview();
-    window.addEventListener("focus", refreshOnFocus);
-    return () => window.removeEventListener("focus", refreshOnFocus);
-  }, [canRefreshGitDiff, refreshBranchDiffPreview]);
-
-  // A turn that ends may have changed the code: the shown diff is read again.
-  useEffect(() => {
-    const current = { threadKey: activeThreadRefreshKey, turnKey: latestTurnKey };
-    const previous = lastCompletedTurnRefreshRef.current;
-    if (!canRefreshGitDiff) {
+    const previous = lastDiffRead.current;
+    lastDiffRead.current = {
+      threadKey: routeThreadKey,
+      turnKey: latestTurnKey,
+      reads,
+      refresh: refreshPreview,
+    };
+    if (previous === null || previous.threadKey !== routeThreadKey || !canRefreshGitDiff) return;
+    // A turn can change file contents while leaving the same Git status value.
+    if (latestTurnKey !== null && previous.turnKey !== latestTurnKey) {
+      refreshBranchDiffPreview();
       return;
     }
-    if (previous === null || previous.threadKey !== current.threadKey) {
-      lastCompletedTurnRefreshRef.current = current;
-      return;
-    }
-    if (previous.turnKey === current.turnKey) return;
-    refreshBranchDiffPreview();
-    lastCompletedTurnRefreshRef.current = current;
-  }, [activeThreadRefreshKey, canRefreshGitDiff, latestTurnKey, refreshBranchDiffPreview]);
+    // A newly selected preview already reads on demand.
+    if (
+      shownCwd !== null &&
+      previous.refresh === refreshPreview &&
+      diffRepositoryStatusChanged(previous.reads, reads)
+    )
+      refreshPreview();
+  }, [
+    canRefreshGitDiff,
+    routeThreadKey,
+    latestTurnKey,
+    reads,
+    shownCwd,
+    refreshBranchDiffPreview,
+    refreshPreview,
+  ]);
 
   const preview = branchDiffPreview.data;
   const notCommittedSource = preview?.sources.find((source) => source.kind === "working-tree");

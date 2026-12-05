@@ -1,11 +1,10 @@
 /**
  * The MCP tab's list of servers, read from the Mate and changed through it.
  *
- * Read when the tab opens and whenever the window comes back to focus; each
- * action answers the fresh list itself, so an action is its own refresh. The
- * last answer per Mate and conversation is remembered for the session, so
- * reopening the tab paints what it last knew while the header spins — never a
- * placeholder the answer then replaces.
+ * Read when the tab opens and when the conversation's run key changes. A successful
+ * action that returns the list supplies its new value. The last answer per Mate and
+ * conversation is remembered for the session, so reopening the tab can show it while
+ * the current read runs.
  */
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import type {
@@ -68,7 +67,7 @@ interface UseMcpServers {
  * Reads again whenever `key` changes after the first paint (the conversation's session and turns,
  * `mcpRunKey`): the agent's own events say when its tools may stand differently, so nothing polls.
  */
-export function useReadAgainWhen(key: string, read: () => void): void {
+function useReadAgainWhen(key: string, read: () => void): void {
   const last = useRef(key);
   const latestRead = useRef(read);
   latestRead.current = read;
@@ -190,11 +189,6 @@ export function useMcpServers(input: {
     [environmentId, registry, target],
   );
   useReadAgainWhen(input.runKey ?? "", refresh);
-  useEffect(() => {
-    const onFocus = () => refresh();
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [refresh]);
   return {
     state: {
       list: Option.getOrNull(AsyncResult.value(reading)),

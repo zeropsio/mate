@@ -1,5 +1,6 @@
 import { checkoutLabel, checkoutPathFor, type CheckoutLease } from "@t3tools/client-runtime/zerops";
 import type { Crewmate, VcsListRefsResult, VcsStatusResult } from "@t3tools/contracts";
+import * as Equal from "effect/Equal";
 import { collectionPresentation, type EnvironmentQueryView } from "../state/query";
 import { buildBaseRefChoices } from "../lib/baseRefChoices";
 
@@ -54,6 +55,21 @@ export type DiffRepositoryStatus = VcsStatusResult | "reading" | "failed";
 export interface DiffRepositoryRead {
   readonly repository: DiffRepository;
   readonly status: DiffRepositoryStatus;
+}
+
+/** A new Git status value can invalidate the diff already on screen. */
+export function diffRepositoryStatusChanged(
+  previous: ReadonlyArray<DiffRepositoryRead> | null,
+  current: ReadonlyArray<DiffRepositoryRead>,
+): boolean {
+  if (previous === null || previous === current) return false;
+  const previousStatus = new Map(
+    previous.map(({ repository, status }) => [repository.cwd, status]),
+  );
+  return current.some(
+    ({ repository, status }) =>
+      typeof status === "object" && !Equal.equals(previousStatus.get(repository.cwd), status),
+  );
 }
 
 /**
