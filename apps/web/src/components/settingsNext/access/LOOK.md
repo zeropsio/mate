@@ -1,8 +1,9 @@
 # Project Settings Access
 
-- Open `/design-settings-access.html?state=reader` in light at 390 × 844. Two people appear with
-  their roles and grant summaries. Open Rob Chen to see no Production access and Read access to
-  Juniper. One Production read access request has no edit presses.
+- Open `/design-settings-access.html?state=reader` in light at 390 × 1000. Check that both people's
+  roles and full grant summaries fit inside the card and both chevrons are visible. Open Rob Chen
+  to see no Production access and Read access to Juniper. One Production read access request has
+  no edit presses.
 - Widen to 1786 × 1000. The table has two people and two place columns. Lena Marsh has Full
   access to Production and owns Juniper.
 - `state=changing-grants` offers Add access for Production, a grant change for Rob on Juniper,

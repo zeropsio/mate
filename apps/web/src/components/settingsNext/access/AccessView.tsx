@@ -248,7 +248,7 @@ function AccessGrants({
         <EmptyState size="line">No people have access to this project</EmptyState>
       ) : null}
       {rows.length > 0 ? (
-        <Card className="@lg:hidden" size="rows" variant="flat">
+        <Card className="min-w-0 wrap-anywhere @lg:hidden" size="rows" variant="flat">
           <List render={<ul />}>
             {rows.map((person) => (
               <Collapsible key={person.key} render={<li />}>
@@ -258,6 +258,7 @@ function AccessGrants({
                   line={[personRole(person), rowSummary(person, columns)]
                     .filter(Boolean)
                     .join(" · ")}
+                  lineWraps
                   meta={
                     <ChevronDownIcon
                       aria-hidden="true"
