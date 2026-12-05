@@ -45,23 +45,10 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   /** The conversation runs on the Mate engine, speaking this protocol.
       Absent: the orchestration (V1) wire owns the conversation. */
   mateEngine: Schema.optionalKey(Schema.Struct({ protocol: Schema.Int })),
-  connectionProbe: Schema.optionalKey(Schema.Boolean),
-  contentAddressedImages: Schema.optionalKey(Schema.Boolean),
-  /** Server takes `restarted` and `notRestarted` on a vault ask's answer as on a secret's, so a
-      card in the Mate's own project restarts the value's readers and says which. Absent on
-      older servers, which refuse such an answer: the card restarts nothing there. */
-  vaultAnswerRestarts: Schema.optionalKey(Schema.Boolean),
   /** Server accepts worktree-backed threads. Absent on older servers, which
       allow worktrees, so only an explicit false from a Zerops server hides
       the client option; the server-side policy remains the enforcement. */
   worktreesAllowed: Schema.optionalKey(Schema.Boolean),
-  /** Server streams quota from configured usage-limit sources. Absent on
-      servers from before usage limits shipped, which never emit the events --
-      so a client reconnecting to one must drop reported quota rather than
-      keep showing a set nothing will ever update. */
-  usageLimitSources: Schema.optionalKey(Schema.Boolean),
-  /** Server persists a pull request reference on thread.meta.update. */
-  threadPullRequestLinking: Schema.optionalKey(Schema.Boolean),
   /** Agent-activity publishes (push notifications and Live Activities)
       currently leave this environment: the publish opt-in is enabled and the
       relay link credentials exist. Clients skip seeding a Live Activity when
@@ -83,10 +70,6 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
       send the call and offer the Data surface as unsupported under version
       skew. */
   dataConsole: Schema.optionalKey(Schema.Boolean),
-  /** Server keeps a persona in its settings and gives it to its coding agents.
-      Absent on older servers, which drop the setting, so clients offer an
-      update instead of a persona that would never apply. */
-  matePersona: Schema.optionalKey(Schema.Boolean),
   /** Server understands `zerops.agentLogin.submitCode`, so the sign-in dialog
       takes Claude's code in a field. Absent on older servers, where the code
       is pasted into the login terminal instead. */
@@ -103,21 +86,6 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
       login RPCs. Absent on older servers, so a client offers *Add another
       login* only where it would work. */
   mateLogins: Schema.optionalKey(Schema.Boolean),
-  /** Server reads crew.yaml's `ask`: the crew card a crew was set up from. Absent on older
-      servers, which refuse the field: a setup filled in from a card writes it only where this
-      is true, and the card then says only that the Mate has a crew. */
-  crewCardAsk: Schema.optionalKey(Schema.Boolean),
-  /** Applying a crew from a card can also start its first run with the card's goal. */
-  crewSetupRun: Schema.optionalKey(Schema.Boolean),
-  /** Setup can start the saved goal even when no card supplied it. */
-  crewFirstRun: Schema.optionalKey(Schema.Boolean),
-  /** That first run, started with no card, may name the conversation it reports to
-      (`apply.start.from`). Absent on older servers, which refuse it: a client names none there. */
-  crewSetupFrom: Schema.optionalKey(Schema.Boolean),
-  /** Server keeps a crew run's Board task (`CrewRunFrom.task`) and tells HQ the run's progress
-      on it. Absent on older servers, which drop the field: a client sends the task, and says
-      the run is for it, only where this is true. */
-  crewRunTask: Schema.optionalKey(Schema.Boolean),
 });
 export type ExecutionEnvironmentCapabilities = typeof ExecutionEnvironmentCapabilities.Type;
 

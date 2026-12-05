@@ -399,8 +399,7 @@ export type CrewRunReason = typeof CrewRunReason.Type;
 /**
  * Where a run came from: the engine conversation whose crew card started it, and the Board task
  * whose chapter that card stands in (HQ's id of a task its person took on this Mate), which the
- * run's Mate tells HQ the run's progress on. Absent `task`: a run for no Board task. A client sends
- * it only to a server that keeps it (`crewRunTask`).
+ * run's Mate tells HQ the run's progress on. Absent `task`: a run for no Board task.
  */
 export const CrewRunFrom = Schema.Struct({
   conversationId: TrimmedNonEmptyString,

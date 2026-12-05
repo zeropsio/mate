@@ -88,18 +88,7 @@ const makeServerEnvironmentCapabilities = (
   },
 ): ExecutionEnvironmentDescriptor["capabilities"] => {
   return {
-    connectionProbe: true,
-    contentAddressedImages: true,
-    vaultAnswerRestarts: true,
     worktreesAllowed: policy.worktreesAllowed,
-    usageLimitSources: true,
-    threadPullRequestLinking: true,
-    matePersona: true,
-    crewCardAsk: true,
-    crewSetupRun: true,
-    crewFirstRun: true,
-    crewSetupFrom: true,
-    crewRunTask: true,
     ...(options?.mateUpdate === undefined ? {} : { mateUpdate: options.mateUpdate }),
     ...(options?.mateUpdateCheck === undefined ? {} : { mateUpdateCheck: options.mateUpdateCheck }),
     ...(options?.dataConsole === undefined ? {} : { dataConsole: options.dataConsole }),
