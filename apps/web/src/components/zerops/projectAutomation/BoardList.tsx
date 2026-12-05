@@ -48,6 +48,7 @@ import {
   NO_TASKS_WORDS,
   activeTask,
   boardLanes,
+  changeLead,
   rowLook,
   taskStageWords,
   taskVerbs,
@@ -533,7 +534,7 @@ function TaskItem({
       end={end}
       lead={
         <TaskLeadMark
-          board="seat"
+          board="glyph"
           face={face}
           holderWords={holderWords}
           row={row}
@@ -561,50 +562,46 @@ function TaskItem({
 
 /**
  * A change on the Board in the grammar of every row, one row with the task it became where the
- * Board holds it, titled by the task: who holds its move now (`changeHolder`), its line, at most
- * one word, and in the box the chevron of a row that is the reader's press. Its number and where
+ * Board holds it, titled by the task: its lead (`changeLead`: in the box the Mate whose change it
+ * is, in a lane who holds its move), its line, at most one word, and in the box the chevron of a
+ * row that is the reader's press. Its number and where
  * it stands in words wait on the line's hover. Pressing the row opens its review.
  */
 function ChangeItem({
   item,
+  inBox,
   board,
   changes,
   option,
 }: {
   readonly item: BoardChangeItem;
+  readonly inBox: boolean;
   readonly board: BoardView;
   readonly changes: BoardChangesView;
   readonly option: RowOption;
 }) {
   const { change, task } = item;
-  const { pull, holder } = change;
+  const { pull } = change;
   const mate = changes.mateOf(pull.mateProjectId);
   const face: BoardFace | undefined =
     mate === undefined
       ? undefined
       : { name: mate.name, tint: mate.tint ?? "slate", shape: mate.shape };
-  const { state } = useHolderMood(holder.kind === "mate" ? pull.mateProjectId : null, face);
+  const lead = changeLead(item, inBox);
+  const { state } = useHolderMood(lead.kind === "mate" ? pull.mateProjectId : null, face);
   const open = (from: HTMLElement) => {
     changes.onOpenChange(pull, from);
   };
   const look = rowLook({ item, age: task?.age ?? item.age ?? "" });
-  // Who holds its move, in the words a task's lead says it in: its Mate as whose it is, or a person.
+  // Who leads it, in the words a task's lead says it in: its Mate as whose it is, or a person.
   const named: NamedHolder | null =
-    holder.kind === "mate"
+    lead.kind === "mate"
       ? mate === undefined || mate.automated === true || mate.name === change.who
         ? { kind: "pool", name: mate?.name ?? change.who }
         : { kind: "person", name: change.who === "You" ? "you" : change.who, mate: mate.name }
-      : holder.kind === "person"
-        ? { kind: "person", name: holder.name, mate: null }
+      : lead.kind === "person"
+        ? { kind: "person", name: lead.name, mate: null }
         : null;
-  const lead: RowLead =
-    holder.kind === "mate"
-      ? { kind: "mate", projectId: pull.mateProjectId, state: "idle" }
-      : holder.kind === "person"
-        ? { kind: "person", userId: holder.userId, name: holder.name }
-        : holder.words === undefined
-          ? { kind: "nobody" }
-          : { kind: "nobody", words: holder.words };
   return (
     <BoardItemRow
       // In the box, where it asks the reader, the row is the press: its chevron says so.
@@ -833,6 +830,7 @@ export function BoardLanes({
       <ChangeItem
         board={view}
         changes={changes}
+        inBox={inBox}
         item={item}
         key={item.key}
         option={optionOf(item.key)}

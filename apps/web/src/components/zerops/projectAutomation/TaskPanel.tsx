@@ -170,7 +170,7 @@ export function TaskPanel({
               {row.holder === null ? null : (
                 <span className="flex min-w-0 items-center gap-1.5">
                   <TaskLeadMark
-                    board="seat"
+                    board="glyph"
                     face={face}
                     holderWords={null}
                     row={{

@@ -228,8 +228,8 @@ it("MN146: The Board draws what waits for the reader first, then In progress, Re
   ]);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   if (holder === null || row.lane === "queued" || isEndedLane(row.lane)) return { kind: "nobody" }; →   if (holder === null || row.lane === "queued") return { kind: "nobody" };
-it("MN148: A row leads with who holds the work now: the Mate that has a task, at work, asking or at rest — a pool Mate or the Mate a person took it into, never the person — and an empty lead while nobody holds it: queued, waiting for others, merged, live or ended; breaks: a person's Mate's work wears the person's face, a lane of finished work mixes Mate faces with task marks, or a task back in the queue still shows the Mate that dropped it", () => {
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   if (row.lane === "merged" || row.lane === "live") return { kind: "glyph", glyph: row.lane }; →   if (row.lane === "live") return { kind: "glyph", glyph: row.lane };
+it("MN148: A row leads with who holds the work now: the Mate that has a task, at work, asking or at rest — a pool Mate or the Mate a person took it into, never the person — and, while nobody holds it, its own mark for how it stands: queued, waiting for others, merged, live, done, failed, stopped or closed; breaks: a person's Mate's work wears the person's face, a lane of finished work leads with nothing or with its Mate's face, its failure cannot be told from a merge at a glance, or a task back in the queue still shows the Mate that dropped it", () => {
   const { lanes } = boardOf(
     [
       task({ id: "work", state: "working", mate: sol }),
@@ -267,20 +267,23 @@ it("MN148: A row leads with who holds the work now: the Mate that has a task, at
   );
   const lead = (row: (typeof lanes.done)[number]) => {
     const said = rowLead(row);
-    return [row.id, said.kind === "mate" ? said.state : said.kind];
+    return [
+      row.id,
+      said.kind === "mate" ? said.state : said.kind === "glyph" ? said.glyph : said.kind,
+    ];
   };
   expect(LANES.flatMap((lane) => lanes[lane.id].map(lead))).toEqual([
     ["ask", "needs"],
     ["work", "working"],
     ["took", "working"],
     ["rev", "idle"],
-    ["q", "nobody"],
-    ["h", "nobody"],
-    ["merged", "nobody"],
-    ["done", "nobody"],
-    ["failed", "nobody"],
-    ["stopped", "nobody"],
-    ["closed", "nobody"],
+    ["q", "queued"],
+    ["h", "held"],
+    ["merged", "merged"],
+    ["done", "done"],
+    ["failed", "failed"],
+    ["stopped", "stopped"],
+    ["closed", "closed"],
   ]);
 });
 

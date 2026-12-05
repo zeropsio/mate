@@ -220,9 +220,8 @@ function PersonHolder({
 
 /**
  * Who holds a piece of work now, at its row's lead (`RowLead`): a Mate's face in the mood the
- * reader's menu draws it in (`state`), a person's avatar, nothing while nobody holds it (an empty
- * seat only where a wait for a role is named on hover), or a task's own mark where the Board does not
- * hold it; who, named on hover (`words`).
+ * reader's menu draws it in (`state`), a person's avatar, a seat that waits for a role (named on
+ * hover), or, while nobody holds it, its own mark for how it stands; who, named on hover (`words`).
  */
 export function HolderMark({
   lead,
@@ -242,21 +241,12 @@ export function HolderMark({
       <MateFace shape={face?.shape} size={size} state={state} tint={face?.tint ?? "slate"} />
     ) : lead.kind === "person" ? (
       <PersonHolder name={lead.name} size={size} userId={lead.userId} />
-    ) : lead.kind === "nobody" ? (
-      // Nobody holds it: the lead stays empty, its room kept so titles start on one edge. The seat
-      // is drawn only where it says something on hover (a wait for any merger, an Owner or Admin).
-      words === null && lead.words === undefined ? (
-        <span
-          aria-hidden
-          className={size === 24 ? "block size-6 shrink-0" : "block size-5 shrink-0"}
-        />
-      ) : (
-        <PersonAvatar nobody size={size} />
-      )
+    ) : lead.kind === "seat" ? (
+      <PersonAvatar nobody size={size} />
     ) : (
       <TaskGlyph glyph={lead.glyph} />
     );
-  const named = words ?? (lead.kind === "nobody" ? (lead.words ?? null) : null);
+  const named = words ?? (lead.kind === "seat" ? lead.words : null);
   if (named === null) return drawn;
   return (
     <Tooltip>
@@ -273,7 +263,8 @@ export function HolderMark({
 
 /**
  * What leads a task (`rowLead`): the face of the Mate that has it in its menu's mood, named on
- * hover, else nobody's seat — on a conversation's card, the Board's mark instead (`board`).
+ * hover, else its own mark for how it stands — on a conversation's card, the Board's mark instead
+ * (`board`).
  */
 export function TaskLeadMark({
   row,
@@ -289,9 +280,9 @@ export function TaskLeadMark({
   /** Who has it, as its tooltip says it: "With your Lark". */
   readonly holderWords: string | null;
   readonly size: 20 | 24;
-  readonly board: "seat" | "mark";
+  readonly board: "glyph" | "mark";
 }) {
-  const lead: RowLead = row === null ? { kind: "nobody" } : rowLead(row);
+  const lead: RowLead = row === null ? { kind: "glyph", glyph: "queued" } : rowLead(row);
   if (lead.kind !== "mate" && board === "mark") return <SquareKanbanIcon aria-hidden="true" />;
   return (
     <HolderMark

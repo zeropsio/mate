@@ -937,9 +937,9 @@ export type TaskGlyph =
 /**
  * What leads a row: who holds the work now. The Mate that has it, wearing the task's state — at
  * work, asking, or at rest — a pool Mate or the Mate a person took it into (the work is the
- * Mate's); the person whose move a change waits on (`changeHolder`); or nobody's empty seat while
- * nobody holds it — queued, waiting for other tasks, merged, live or ended. A task named beside
- * another the Board does not hold (a need) leads with its own mark (`refLead`).
+ * Mate's); the person whose move a change waits on (`changeHolder`); a seat that waits for a role
+ * (any merger, an Owner or Admin), named on hover; or, while nobody holds it — queued, waiting for
+ * other tasks, merged, live or ended — its own mark for how it stands (`TaskGlyph`).
  */
 export type RowLead =
   | {
@@ -948,18 +948,66 @@ export type RowLead =
       readonly state: "working" | "needs" | "idle";
     }
   | { readonly kind: "person"; readonly userId: string; readonly name: string }
-  | { readonly kind: "nobody"; readonly words?: string }
+  | { readonly kind: "seat"; readonly words: string }
   | { readonly kind: "glyph"; readonly glyph: TaskGlyph };
 
-/** The lead of a task's row (`RowLead`): its Mate while one has it and it is under way; else nobody. */
+/**
+ * The lead of a task's row (`RowLead`): its Mate while one has it and it is under way; else its
+ * mark — under Merged and Live theirs, under Done how it ended, queued or waiting for others.
+ */
 export function rowLead(row: Pick<BoardRow, "lane" | "status" | "holder" | "atWork">): RowLead {
   const { holder } = row;
-  if (holder === null || row.lane === "queued" || isEndedLane(row.lane)) return { kind: "nobody" };
+  if (row.lane === "merged" || row.lane === "live") return { kind: "glyph", glyph: row.lane };
+  if (row.lane === "done")
+    return {
+      kind: "glyph",
+      glyph:
+        row.status === "failed" || row.status === "stopped" || row.status === "closed"
+          ? row.status
+          : "done",
+    };
+  if (holder === null || row.lane === "queued")
+    return { kind: "glyph", glyph: row.status === "held" ? "held" : "queued" };
   return {
     kind: "mate",
     projectId: holder.projectId,
     state: row.lane === "waiting" ? "needs" : row.atWork ? "working" : "idle",
   };
+}
+
+/**
+ * The lead of a change's row (`RowLead`). In the box, where its heading already says it waits on
+ * the reader, the Mate whose change it is. In a lane, who holds its move (`changeHolder`): the
+ * reader or the person HQ names next, its Mate, a seat waiting for a role; and where nobody holds
+ * it, its mark for where it stands — merged, live, ended — or its Mate while it is still open.
+ */
+export function changeLead(
+  item: Pick<BoardChangeItem, "change" | "work">,
+  inBox: boolean,
+): RowLead {
+  const { holder, pull } = item.change;
+  const mate: RowLead = { kind: "mate", projectId: pull.mateProjectId, state: "idle" };
+  if (inBox) return mate;
+  switch (holder.kind) {
+    case "mate":
+      return mate;
+    case "person":
+      return { kind: "person", userId: holder.userId, name: holder.name };
+    case "nobody":
+      if (holder.words !== undefined) return { kind: "seat", words: holder.words };
+      switch (item.work) {
+        case "merged":
+        case "live":
+          return { kind: "glyph", glyph: item.work };
+        case "ended":
+          return { kind: "glyph", glyph: "closed" };
+        case "notStarted":
+          return { kind: "glyph", glyph: "queued" };
+        case "making":
+        case "checked":
+          return mate;
+      }
+  }
 }
 
 /** What each lane's word means, as the surfaces that head a task draw it beside its dot. */

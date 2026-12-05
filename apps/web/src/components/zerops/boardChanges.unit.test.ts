@@ -12,6 +12,7 @@ import { overviewSections, type BoardChangeRow } from "./projectAutomation/board
 import type { BoardView } from "./projectAutomation/boardView";
 import {
   boardLanes,
+  changeLead,
   boardOf,
   boardStagesOf,
   rowLook,
@@ -498,4 +499,26 @@ it("MN472: Where an application's work ends at Merged, every row of its Board dr
     live: [...new Set([...lastStops(true), taskLast(true)])],
     merged: [...new Set([...lastStops(false), taskLast(false)])],
   }).toEqual({ live: ["Live"], merged: ["Merged"] });
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   if (inBox) return mate; →   if (inBox && holder.kind === "mate") return mate;
+it("MN473: A change in the Board's box leads with the Mate whose change it is; in a lane with who holds its move, a seat named for a role it waits on, or, while nobody holds it, its mark for where it stands, merged or live; breaks: the box repeats the reader's face on every row, or a lane of merged changes leads with nothing", () => {
+  const [asking] = read(literals.author).waiting;
+  if (asking === undefined) throw new Error("Missing the change that asks the reader");
+  const lead = (change: BoardChangeRow, work: BoardChangeRow["state"], inBox = false) =>
+    changeLead({ change, work }, inBox);
+  const nobody = { ...asking, holder: { kind: "nobody" } as const };
+  expect({
+    box: lead(asking, asking.state, true),
+    lane: lead(asking, asking.state).kind,
+    role: lead({ ...asking, holder: { kind: "nobody", words: "Waits for a merger" } }, "checked"),
+    merged: lead(nobody, "merged"),
+    live: lead(nobody, "live"),
+  }).toEqual({
+    box: { kind: "mate", projectId: asking.pull.mateProjectId, state: "idle" },
+    lane: "person",
+    role: { kind: "seat", words: "Waits for a merger" },
+    merged: { kind: "glyph", glyph: "merged" },
+    live: { kind: "glyph", glyph: "live" },
+  });
 });
