@@ -36,7 +36,6 @@ export const make = Effect.gen(function* () {
   const bootstrapMethods: ServerAuthDescriptor["bootstrapMethods"] = isZerops ? ["ticket"] : [];
 
   const descriptor: ServerAuthDescriptor = {
-    accountLifecycleVersion: 1,
     policy,
     bootstrapMethods,
     // Zerops HTTP carries the live connection handle explicitly; it issues no cookie or DPoP token.

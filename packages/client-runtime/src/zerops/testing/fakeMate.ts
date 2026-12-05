@@ -109,7 +109,7 @@ export function makeFakeMate(options: FakeMateOptions): FakeMate {
     label: "zcp",
     platform: { os: "linux", arch: "x64" },
     serverVersion,
-    capabilities: { repositoryIdentity: true },
+    capabilities: {},
     basePath: "/mate",
     zerops: options.oldServer
       ? { projectId: options.projectId }

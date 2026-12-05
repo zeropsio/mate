@@ -15,7 +15,7 @@ const DESCRIPTOR = {
   label: "zcp",
   platform: { os: "linux", arch: "x64" },
   serverVersion: "0.11.83",
-  capabilities: { repositoryIdentity: true },
+  capabilities: {},
   basePath: "/mate",
   zerops: { projectId: "project-1", identity: "ok" },
 };

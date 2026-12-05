@@ -1,4 +1,3 @@
-import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { EnvironmentId, ProjectId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
@@ -43,8 +42,6 @@ export type ServerSelfUpdateMethod = typeof ServerSelfUpdateMethod.Type;
 export const MATE_ENGINE_PROTOCOL = 1;
 
 export const ExecutionEnvironmentCapabilities = Schema.Struct({
-  accountLifecycleVersion: Schema.optionalKey(Schema.Literal(1)),
-  repositoryIdentity: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** The conversation runs on the Mate engine, speaking this protocol.
       Absent: the orchestration (V1) wire owns the conversation. */
   mateEngine: Schema.optionalKey(Schema.Struct({ protocol: Schema.Int })),
@@ -73,10 +70,6 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
       so a client reconnecting to one must drop reported quota rather than
       keep showing a set nothing will ever update. */
   usageLimitSources: Schema.optionalKey(Schema.Boolean),
-  /** Server persists custom model rates and applies them to usage summaries. */
-  usagePriceOverrides: Schema.optionalKey(Schema.Boolean),
-  /** Server persists model mappings and folds mapped usage into the target model. */
-  usageModelAliases: Schema.optionalKey(Schema.Boolean),
   /** Server understands regenerateTitle on thread.meta.update. Absent on
       older servers, so clients hide the action instead of sending it. */
   threadTitleRegeneration: Schema.optionalKey(Schema.Boolean),

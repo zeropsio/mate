@@ -89,8 +89,6 @@ const makeServerEnvironmentCapabilities = (
   },
 ): ExecutionEnvironmentDescriptor["capabilities"] => {
   return {
-    accountLifecycleVersion: 1,
-    repositoryIdentity: true,
     connectionProbe: true,
     attachmentUploads: true,
     contentAddressedImages: true,
@@ -99,8 +97,6 @@ const makeServerEnvironmentCapabilities = (
     fileAttachments: { maxUploadBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES },
     worktreesAllowed: policy.worktreesAllowed,
     usageLimitSources: true,
-    usagePriceOverrides: true,
-    usageModelAliases: true,
     threadTitleRegeneration: true,
     threadPullRequestLinking: true,
     matePersona: true,
