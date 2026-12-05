@@ -1,10 +1,19 @@
 import { Component, type ReactNode } from "react";
 
-export class RenderErrorBoundary extends Component<
-  { readonly children: ReactNode; readonly fallback: ReactNode },
-  { readonly failed: boolean }
-> {
-  override state = { failed: false };
+type Props = {
+  readonly children: ReactNode;
+  readonly fallback: ReactNode;
+  readonly resetKey?: string;
+};
+
+type State = { readonly failed: boolean; readonly resetKey: string | undefined };
+
+export class RenderErrorBoundary extends Component<Props, State> {
+  override state = { failed: false, resetKey: this.props.resetKey };
+
+  static getDerivedStateFromProps({ resetKey }: Props, state: State): State | null {
+    return resetKey === state.resetKey ? null : { failed: false, resetKey };
+  }
 
   static getDerivedStateFromError() {
     return { failed: true };

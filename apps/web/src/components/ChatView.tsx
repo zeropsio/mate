@@ -198,6 +198,7 @@ import {
 } from "../rightPanelStore";
 import { watcherPanel } from "./zerops/watcherPanel.logic";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
+import { RightPanelBoundary } from "./RightPanelBoundary";
 import { RightPanelTabs } from "./RightPanelTabs";
 import { conversationPanelWidth } from "./chat/conversationPanelStandIn.logic";
 import { ServiceBrowserPanels } from "./ServiceBrowserPanel";
@@ -6687,296 +6688,380 @@ function ConversationView(props: ChatViewProps) {
       panelToggleControls={panelToggleControls}
     />
   );
-  // A Chief's overview opens wide enough for two of its cards side by side, as its opening's
-  // panel stood (`conversationPanelWidth`).
-  const rightPanelDefaultWidth = conversationPanelWidth({
-    chief: chiefConversation,
-    surfaces: rightPanelState.surfaces,
-  });
-  const rightPanelAvailability = resolveRightPanelAvailability({
-    projectOpen: activeProject !== null,
-    gitRepo: isGitRepo,
-    serverThread: isServerThread,
-    zeropsPanel: zeropsChrome.panel,
-    crewStatus: crew.status,
-    chief: chiefConversation,
-    matePersona:
-      attachmentEnvironmentConfig === null
-        ? null
-        : attachmentEnvironmentConfig.environment.capabilities.matePersona === true,
-    express: expressOn,
-  });
-  const onAddRightPanelSurface = (kind: Exclude<RightPanelKind, "file" | "terminal">): void => {
-    switch (kind) {
-      case "files":
-        addFilesSurface();
-        return;
-      case "agents":
-        addAgentsSurface();
-        return;
-      case "zerops":
-        addZeropsSurface();
-        return;
-      case "browser":
-        addBrowserSurface();
-        return;
-      case "mac":
-        addMacSurface();
-        return;
-      case "data":
-        addDataSurface();
-        return;
-      case "git":
-        addGitSurface();
-        return;
-      case "crew":
-        addCrewSurface();
-        return;
-      case "mcp":
-        addMcpSurface();
-        return;
-      case "vault":
-        addVaultSurface();
-        return;
-      case "persona":
-        addPersonaSurface();
-        return;
-      case "express":
-        addExpressSurface();
-        return;
-      case "overview":
-        addOverviewSurface();
-        return;
-    }
-    kind satisfies never;
-  };
-  // A site's tab is the site alone, drawn by `ServiceBrowserPanels`: no page and no head over it.
-  const rightPanelPageBody =
-    activeThreadRef &&
-    activeRightPanelSurface &&
-    activeRightPanelSurface.kind !== "draft" &&
-    !isRightPanelSite(activeRightPanelSurface) ? (
-      <Suspense fallback={<Loading label="The panel" shape="room" />}>
-        {(() => {
-          switch (activeRightPanelSurface.kind) {
-            case "terminal":
-              return (
-                <PersistentThreadTerminalPanel
-                  visible={rightPanelOpen}
-                  threadRef={activeThreadRef}
-                  surface={activeRightPanelSurface}
-                  launchContext={activeTerminalLaunchContext ?? null}
-                  focusRequestId={terminalFocusRequestId}
-                  keybindings={keybindings}
-                  onAddTerminalContext={addTerminalContextToDraft}
-                  onSplitTerminal={splitPanelTerminal}
-                  onSplitTerminalVertical={splitPanelTerminalVertical}
-                  onNewTerminal={addTerminalSurface}
-                  onActiveTerminalChange={activatePanelTerminal}
-                  onCloseTerminal={closePanelTerminal}
-                  splitShortcutLabel={splitTerminalShortcutLabel ?? undefined}
-                  splitVerticalShortcutLabel={splitTerminalVerticalShortcutLabel ?? undefined}
-                  newShortcutLabel={newTerminalShortcutLabel ?? undefined}
-                  closeShortcutLabel={closeTerminalShortcutLabel ?? undefined}
-                />
-              );
-            case "agents":
-              return (
-                <AgentsPanel
-                  model={agentPanelModel}
-                  activities={threadActivities}
-                  environmentId={activeThreadRef.environmentId}
-                  threadId={activeThreadRef.threadId}
-                />
-              );
-            case "zerops":
-              return (
-                <ZeropsPanel
-                  visible={rightPanelOpen}
-                  agentAuthCard={zeropsChrome.agentAuthCard}
-                  agentAuthUnknown={zeropsChrome.agentAuthUnknown}
-                  agentAuthSnapshot={zeropsAgentAuth.snapshot}
-                  agentSignInDemanded={admission.attention !== null}
-                  conversationAgentId={conversationAgentId}
-                  runningToolLabel={zeropsThreadModel.running?.kicker}
-                  threadRef={zeropsChrome.threadRef}
-                />
-              );
-            case "browser":
-              return (
-                <ZeropsBrowserSurface addresses={appAddresses} threadRef={zeropsChrome.threadRef} />
-              );
-            case "mac":
-              return <ZeropsMacSurface threadRef={zeropsChrome.threadRef} />;
-            case "data":
-              // Every open Data tab stays mounted, the inactive ones hidden:
-              // a switch between db and db2 keeps each tab's tree, selection,
-              // sort and filters exactly where they were.
-              return rightPanelState.surfaces
-                .filter((surface) => surface.kind === "data")
-                .map((surface) => {
-                  const service = "service" in surface ? surface.service : undefined;
-                  return (
-                    <div
-                      className="contents"
-                      data-zerops-data-surface={surface.id}
-                      hidden={surface.id !== activeRightPanelSurface.id}
-                      key={`${zeropsChrome.threadRef?.environmentId}:${service ?? ""}`}
-                    >
-                      <RightPanelPageEdgeScope hidden={surface.id !== activeRightPanelSurface.id}>
-                        <ZeropsDataPanel
-                          maximized={rightPanelMaximized}
-                          onAddContext={addTerminalContextToDraft}
-                          onOpenService={openDataSurface}
-                          onToggleMaximized={
-                            canMaximizeRightPanel ? toggleRightPanelMaximized : undefined
-                          }
-                          service={service}
-                          threadRef={zeropsChrome.threadRef}
-                        />
-                      </RightPanelPageEdgeScope>
-                    </div>
-                  );
-                });
-            case "git":
-              // Outside a Zerops project, Code is what changed alone.
-              return rightPanelAvailability.zerops === "unavailable" ? (
-                <CodeChanges composerDraftTarget={composerDraftTarget} key={activeThreadKey} />
-              ) : (
-                <ZeropsGitSurface
-                  composerDraftTarget={composerDraftTarget}
-                  key={activeThreadKey}
-                  threadRef={zeropsChrome.threadRef}
-                />
-              );
-            case "crew":
-              // One Mate's crew: another Mate's draws afresh, its sheets and drafts closed. A crew
-              // closed to this viewer offers the conversation's one way out, its one dialog.
-              return (
-                <CrewPanel
-                  arrivalOffer={stageOffer}
-                  key={activeThreadRef.environmentId}
-                  onSignIn={zeropsSignInDialog.openFor}
-                  threadRef={activeThreadRef}
-                />
-              );
-            case "mcp":
-              // Each dot is the conversation's own agent's state; a draft has no session to ask.
-              return (
-                <McpPanel
-                  driver={selectedProvider}
-                  environmentId={activeThreadRef.environmentId}
-                  key={`${activeThreadRef.environmentId}|${activeThreadRef.threadId}`}
-                  proposals={mcpProposals}
-                  run={{
-                    phase,
-                    turnId: activeLatestTurn?.turnId ?? null,
-                    completedAt: activeLatestTurn?.completedAt ?? null,
-                  }}
-                  threadId={isServerThread ? activeThreadRef.threadId : undefined}
-                />
-              );
-            case "vault":
-              // One Mate's vault: another Mate's draws afresh, nothing open or half-typed carried over.
-              return (
-                <VaultPanelContainer
-                  environmentId={activeThreadRef.environmentId}
-                  key={activeThreadRef.environmentId}
-                />
-              );
-            case "express":
-              // What the person saves lands in the composer like a pasted picture.
-              return expressOn ? (
-                <ExpressPanel
-                  environmentId={expressHistory.environmentId}
-                  history={expressHistory.history}
-                  mate={pageMateName}
-                  onAnswer={answerPictureAsk}
-                  onAttach={(files) =>
-                    composerRef.current?.addDroppedFiles(files, { keepOriginal: true })
-                  }
-                  threadId={activeThreadRef.threadId}
-                  onEditingChange={onExpressEditingChange}
-                />
-              ) : null;
-            case "persona":
-              // One Mate's persona: another Mate's draws afresh, no editor or draft carried over.
-              return (
-                <PersonaPanel
-                  environmentId={activeThreadRef.environmentId}
-                  key={activeThreadRef.environmentId}
-                  mate={pageMateName ?? null}
-                />
-              );
-            case "overview":
-              // The organization's cards, the overview page itself, in the Chief's panel.
-              return (
-                <div className="h-full min-h-0 overflow-y-auto">
-                  {/* Its cards' Mates wear their own faces, not the Chief's mark. */}
-                  <MateFaceAsMark.Provider value={false}>
-                    <ZeropsProjectsPage inPanel />
-                  </MateFaceAsMark.Provider>
-                </div>
-              );
-            case "change":
-              return (
-                <ZeropsChangeDetailPage
-                  groupId={activeRightPanelSurface.groupId}
-                  number={activeRightPanelSurface.number}
-                  repository={activeRightPanelSurface.repository}
-                />
-              );
-            case "task":
-              return (
-                <TaskBeside
-                  groupId={activeRightPanelSurface.groupId}
-                  key={activeRightPanelSurface.id}
-                  taskId={activeRightPanelSurface.taskId}
-                  threadRef={activeThreadRef}
-                />
-              );
-            case "files":
-            case "file":
-              if (!activeProject || !gitCwd) return null;
-              return (
-                <Suspense fallback={<Loading label="The files" shape="room" />}>
-                  <FilePreviewPanel
-                    key={`${activeProject.environmentId}:${gitCwd}`}
-                    environmentId={activeProject.environmentId}
-                    cwd={gitCwd}
-                    workspaceRoot={activeProject.workspaceRoot}
-                    projectName={activeProjectDisplayName ?? activeProject.title}
-                    threadRef={activeThreadRef}
-                    composerDraftTarget={composerDraftTarget}
+  function renderRightPanel(threadRef: ScopedThreadRef) {
+    // A Chief's overview opens wide enough for two of its cards side by side, as its opening's
+    // panel stood (`conversationPanelWidth`).
+    const rightPanelDefaultWidth = conversationPanelWidth({
+      chief: chiefConversation,
+      surfaces: rightPanelState.surfaces,
+    });
+    const rightPanelAvailability = resolveRightPanelAvailability({
+      projectOpen: activeProject !== null,
+      gitRepo: isGitRepo,
+      serverThread: isServerThread,
+      zeropsPanel: zeropsChrome.panel,
+      crewStatus: crew.status,
+      chief: chiefConversation,
+      matePersona:
+        attachmentEnvironmentConfig === null
+          ? null
+          : attachmentEnvironmentConfig.environment.capabilities.matePersona === true,
+      express: expressOn,
+    });
+    const onAddRightPanelSurface = (kind: Exclude<RightPanelKind, "file" | "terminal">): void => {
+      switch (kind) {
+        case "files":
+          addFilesSurface();
+          return;
+        case "agents":
+          addAgentsSurface();
+          return;
+        case "zerops":
+          addZeropsSurface();
+          return;
+        case "browser":
+          addBrowserSurface();
+          return;
+        case "mac":
+          addMacSurface();
+          return;
+        case "data":
+          addDataSurface();
+          return;
+        case "git":
+          addGitSurface();
+          return;
+        case "crew":
+          addCrewSurface();
+          return;
+        case "mcp":
+          addMcpSurface();
+          return;
+        case "vault":
+          addVaultSurface();
+          return;
+        case "persona":
+          addPersonaSurface();
+          return;
+        case "express":
+          addExpressSurface();
+          return;
+        case "overview":
+          addOverviewSurface();
+          return;
+      }
+      kind satisfies never;
+    };
+    // A site's tab is the site alone, drawn by `ServiceBrowserPanels`: no page and no head over it.
+    const rightPanelPageBody =
+      activeRightPanelSurface &&
+      activeRightPanelSurface.kind !== "draft" &&
+      !isRightPanelSite(activeRightPanelSurface) ? (
+        <Suspense fallback={<Loading label="The panel" shape="room" />}>
+          {(() => {
+            switch (activeRightPanelSurface.kind) {
+              case "terminal":
+                return (
+                  <PersistentThreadTerminalPanel
+                    visible={rightPanelOpen}
+                    threadRef={threadRef}
+                    surface={activeRightPanelSurface}
+                    launchContext={activeTerminalLaunchContext ?? null}
+                    focusRequestId={terminalFocusRequestId}
                     keybindings={keybindings}
-                    availableEditors={availableEditors}
-                    relativePath={
-                      activeRightPanelSurface.kind === "file"
-                        ? activeRightPanelSurface.relativePath
-                        : null
-                    }
-                    revealLine={activeFileSurface?.revealLine ?? null}
-                    revealRequestId={activeFileSurface?.revealRequestId ?? 0}
-                    onOpenFile={openFileSurface}
-                    onPendingChange={handleFilePendingChange}
+                    onAddTerminalContext={addTerminalContextToDraft}
+                    onSplitTerminal={splitPanelTerminal}
+                    onSplitTerminalVertical={splitPanelTerminalVertical}
+                    onNewTerminal={addTerminalSurface}
+                    onActiveTerminalChange={activatePanelTerminal}
+                    onCloseTerminal={closePanelTerminal}
+                    splitShortcutLabel={splitTerminalShortcutLabel ?? undefined}
+                    splitVerticalShortcutLabel={splitTerminalVerticalShortcutLabel ?? undefined}
+                    newShortcutLabel={newTerminalShortcutLabel ?? undefined}
+                    closeShortcutLabel={closeTerminalShortcutLabel ?? undefined}
                   />
-                </Suspense>
-              );
-          }
-          const exhaustiveSurface: never = activeRightPanelSurface;
-          return exhaustiveSurface;
-        })()}
-      </Suspense>
-    ) : null;
-  // Every page opens the same way, its head painted before the page itself has read anything.
-  const rightPanelContent =
-    rightPanelPageBody === null ||
-    activeRightPanelSurface === null ||
-    activeRightPanelSurface.kind === "draft" ? null : (
-      <RightPanelPage kind={activeRightPanelSurface.kind} mate={pageMateName}>
-        {rightPanelPageBody}
-      </RightPanelPage>
+                );
+              case "agents":
+                return (
+                  <AgentsPanel
+                    model={agentPanelModel}
+                    activities={threadActivities}
+                    environmentId={threadRef.environmentId}
+                    threadId={threadRef.threadId}
+                  />
+                );
+              case "zerops":
+                return (
+                  <ZeropsPanel
+                    visible={rightPanelOpen}
+                    agentAuthCard={zeropsChrome.agentAuthCard}
+                    agentAuthUnknown={zeropsChrome.agentAuthUnknown}
+                    agentAuthSnapshot={zeropsAgentAuth.snapshot}
+                    agentSignInDemanded={admission.attention !== null}
+                    conversationAgentId={conversationAgentId}
+                    runningToolLabel={zeropsThreadModel.running?.kicker}
+                    threadRef={zeropsChrome.threadRef}
+                  />
+                );
+              case "browser":
+                return (
+                  <ZeropsBrowserSurface
+                    addresses={appAddresses}
+                    threadRef={zeropsChrome.threadRef}
+                  />
+                );
+              case "mac":
+                return <ZeropsMacSurface threadRef={zeropsChrome.threadRef} />;
+              case "data":
+                // Every open Data tab stays mounted, the inactive ones hidden:
+                // a switch between db and db2 keeps each tab's tree, selection,
+                // sort and filters exactly where they were.
+                return rightPanelState.surfaces
+                  .filter((surface) => surface.kind === "data")
+                  .map((surface) => {
+                    const service = "service" in surface ? surface.service : undefined;
+                    return (
+                      <div
+                        className="contents"
+                        data-zerops-data-surface={surface.id}
+                        hidden={surface.id !== activeRightPanelSurface.id}
+                        key={`${zeropsChrome.threadRef?.environmentId}:${service ?? ""}`}
+                      >
+                        <RightPanelPageEdgeScope hidden={surface.id !== activeRightPanelSurface.id}>
+                          <ZeropsDataPanel
+                            maximized={rightPanelMaximized}
+                            onAddContext={addTerminalContextToDraft}
+                            onOpenService={openDataSurface}
+                            onToggleMaximized={
+                              canMaximizeRightPanel ? toggleRightPanelMaximized : undefined
+                            }
+                            service={service}
+                            threadRef={zeropsChrome.threadRef}
+                          />
+                        </RightPanelPageEdgeScope>
+                      </div>
+                    );
+                  });
+              case "git":
+                // Outside a Zerops project, Code is what changed alone.
+                return rightPanelAvailability.zerops === "unavailable" ? (
+                  <CodeChanges composerDraftTarget={composerDraftTarget} key={activeThreadKey} />
+                ) : (
+                  <ZeropsGitSurface
+                    composerDraftTarget={composerDraftTarget}
+                    key={activeThreadKey}
+                    threadRef={zeropsChrome.threadRef}
+                  />
+                );
+              case "crew":
+                // One Mate's crew: another Mate's draws afresh, its sheets and drafts closed. A crew
+                // closed to this viewer offers the conversation's one way out, its one dialog.
+                return (
+                  <CrewPanel
+                    arrivalOffer={stageOffer}
+                    key={threadRef.environmentId}
+                    onSignIn={zeropsSignInDialog.openFor}
+                    threadRef={threadRef}
+                  />
+                );
+              case "mcp":
+                // Each dot is the conversation's own agent's state; a draft has no session to ask.
+                return (
+                  <McpPanel
+                    driver={selectedProvider}
+                    environmentId={threadRef.environmentId}
+                    key={`${threadRef.environmentId}|${threadRef.threadId}`}
+                    proposals={mcpProposals}
+                    run={{
+                      phase,
+                      turnId: activeLatestTurn?.turnId ?? null,
+                      completedAt: activeLatestTurn?.completedAt ?? null,
+                    }}
+                    threadId={isServerThread ? threadRef.threadId : undefined}
+                  />
+                );
+              case "vault":
+                // One Mate's vault: another Mate's draws afresh, nothing open or half-typed carried over.
+                return (
+                  <VaultPanelContainer
+                    environmentId={threadRef.environmentId}
+                    key={threadRef.environmentId}
+                  />
+                );
+              case "express":
+                // What the person saves lands in the composer like a pasted picture.
+                return expressOn ? (
+                  <ExpressPanel
+                    environmentId={expressHistory.environmentId}
+                    history={expressHistory.history}
+                    mate={pageMateName}
+                    onAnswer={answerPictureAsk}
+                    onAttach={(files) =>
+                      composerRef.current?.addDroppedFiles(files, { keepOriginal: true })
+                    }
+                    threadId={threadRef.threadId}
+                    onEditingChange={onExpressEditingChange}
+                  />
+                ) : null;
+              case "persona":
+                // One Mate's persona: another Mate's draws afresh, no editor or draft carried over.
+                return (
+                  <PersonaPanel
+                    environmentId={threadRef.environmentId}
+                    key={threadRef.environmentId}
+                    mate={pageMateName ?? null}
+                  />
+                );
+              case "overview":
+                // The organization's cards, the overview page itself, in the Chief's panel.
+                return (
+                  <div className="h-full min-h-0 overflow-y-auto">
+                    {/* Its cards' Mates wear their own faces, not the Chief's mark. */}
+                    <MateFaceAsMark.Provider value={false}>
+                      <ZeropsProjectsPage inPanel />
+                    </MateFaceAsMark.Provider>
+                  </div>
+                );
+              case "change":
+                return (
+                  <ZeropsChangeDetailPage
+                    groupId={activeRightPanelSurface.groupId}
+                    number={activeRightPanelSurface.number}
+                    repository={activeRightPanelSurface.repository}
+                  />
+                );
+              case "task":
+                return (
+                  <TaskBeside
+                    groupId={activeRightPanelSurface.groupId}
+                    key={activeRightPanelSurface.id}
+                    taskId={activeRightPanelSurface.taskId}
+                    threadRef={threadRef}
+                  />
+                );
+              case "files":
+              case "file":
+                if (!activeProject || !gitCwd) return null;
+                return (
+                  <Suspense fallback={<Loading label="The files" shape="room" />}>
+                    <FilePreviewPanel
+                      key={`${activeProject.environmentId}:${gitCwd}`}
+                      environmentId={activeProject.environmentId}
+                      cwd={gitCwd}
+                      workspaceRoot={activeProject.workspaceRoot}
+                      projectName={activeProjectDisplayName ?? activeProject.title}
+                      threadRef={threadRef}
+                      composerDraftTarget={composerDraftTarget}
+                      keybindings={keybindings}
+                      availableEditors={availableEditors}
+                      relativePath={
+                        activeRightPanelSurface.kind === "file"
+                          ? activeRightPanelSurface.relativePath
+                          : null
+                      }
+                      revealLine={activeFileSurface?.revealLine ?? null}
+                      revealRequestId={activeFileSurface?.revealRequestId ?? 0}
+                      onOpenFile={openFileSurface}
+                      onPendingChange={handleFilePendingChange}
+                    />
+                  </Suspense>
+                );
+            }
+            const exhaustiveSurface: never = activeRightPanelSurface;
+            return exhaustiveSurface;
+          })()}
+        </Suspense>
+      ) : null;
+    // Every page opens the same way, its head painted before the page itself has read anything.
+    const rightPanelContent =
+      rightPanelPageBody === null ||
+      activeRightPanelSurface === null ||
+      activeRightPanelSurface.kind === "draft" ? null : (
+        <RightPanelPage kind={activeRightPanelSurface.kind} mate={pageMateName}>
+          {rightPanelPageBody}
+        </RightPanelPage>
+      );
+
+    const tabs = (
+      <RightPanelTabs
+        addresses={appAddresses}
+        mode={shouldUseRightPanelSheet ? "sheet" : "inline"}
+        {...(shouldUseRightPanelSheet
+          ? {}
+          : { widthStorageKey: `t3code:preview-panel-width:${activeThreadKey}` })}
+        {...(shouldUseRightPanelSheet || rightPanelDefaultWidth === undefined
+          ? {}
+          : { defaultWidth: rightPanelDefaultWidth })}
+        // Same effective inset as the closed-state titlebar controls
+        // (pr-3 in the tab bar plus this pixel equals the absolute
+        // right inset plus mr-px), so the cluster does not creep when
+        // the sheet opens.
+        layoutControls={
+          shouldUseRightPanelSheet ? (
+            <div className="mr-px flex items-center">
+              {isMobileViewport ? (
+                // A phone's sheet covers the conversation whole: its way back is a close, where
+                // the toggle that opened it stood.
+                <Button
+                  aria-label="Close panel"
+                  onClick={closePreviewPanel}
+                  size="icon-md"
+                  variant="ghost"
+                >
+                  <XIcon />
+                </Button>
+              ) : (
+                panelToggleControls
+              )}
+            </div>
+          ) : null
+        }
+        maximized={rightPanelMaximized}
+        surfaces={rightPanelState.surfaces}
+        activeSurfaceId={activeRightPanelSurface?.id ?? null}
+        pendingSurfaceIds={pendingFileSurfaceIds}
+        terminalLabelsById={activeTerminalLabelsById}
+        onActivate={activateRightPanelSurface}
+        onCloseSurface={closeRightPanelSurface}
+        onCloseOtherSurfaces={closeOtherRightPanelSurfaces}
+        onCloseSurfacesToRight={closeRightPanelSurfacesToRight}
+        onCloseAllSurfaces={closeAllRightPanelSurfaces}
+        onCopyFilePath={copyRightPanelFilePath}
+        availability={rightPanelAvailability}
+        launcher={drawnRightPanel.launcher}
+        onAdd={onAddRightPanelSurface}
+        onAddAt={addCodeChangesSurface}
+        onAddTerminal={addTerminalSurface}
+        liveAgentCount={agentPanelModel.liveCount}
+        keybindings={keybindings}
+        getShortcutContext={getShortcutContext}
+      >
+        {rightPanelContent}
+        <DraftPanels
+          addresses={appAddresses}
+          surfaces={rightPanelState.surfaces}
+          activeSurfaceId={activeRightPanelSurface?.id ?? null}
+          threadRef={threadRef}
+        />
+        <ServiceBrowserPanels
+          key={activeThreadKey}
+          surfaces={rightPanelState.surfaces}
+          activeSurfaceId={activeRightPanelSurface?.id ?? null}
+          addresses={appAddresses}
+          crewCopies={crewCopies}
+          read={appAddressesRead}
+          viewGroupId={viewGroupId}
+        />
+      </RightPanelTabs>
     );
+    return shouldUseRightPanelSheet ? (
+      <RightPanelSheet open onClose={closePreviewPanel}>
+        {tabs}
+      </RightPanelSheet>
+    ) : (
+      tabs
+    );
+  }
 
   const workspaceFileDropHandlers = makeWorkspaceFileDropHandlers({
     setDragActive: setIsWorkspaceFileDragActive,
@@ -7620,117 +7705,12 @@ function ConversationView(props: ChatViewProps) {
           ))}
       </div>
 
-      {!shouldUseRightPanelSheet && rightPanelOpen && activeThreadRef ? (
-        <RightPanelTabs
-          addresses={appAddresses}
-          mode="inline"
-          widthStorageKey={`t3code:preview-panel-width:${activeThreadKey}`}
-          {...(rightPanelDefaultWidth === undefined
-            ? {}
-            : { defaultWidth: rightPanelDefaultWidth })}
-          maximized={rightPanelMaximized}
-          surfaces={rightPanelState.surfaces}
-          activeSurfaceId={activeRightPanelSurface?.id ?? null}
-          pendingSurfaceIds={pendingFileSurfaceIds}
-          terminalLabelsById={activeTerminalLabelsById}
-          onActivate={activateRightPanelSurface}
-          onCloseSurface={closeRightPanelSurface}
-          onCloseOtherSurfaces={closeOtherRightPanelSurfaces}
-          onCloseSurfacesToRight={closeRightPanelSurfacesToRight}
-          onCloseAllSurfaces={closeAllRightPanelSurfaces}
-          onCopyFilePath={copyRightPanelFilePath}
-          availability={rightPanelAvailability}
-          launcher={drawnRightPanel.launcher}
-          onAdd={onAddRightPanelSurface}
-          onAddAt={addCodeChangesSurface}
-          onAddTerminal={addTerminalSurface}
-          liveAgentCount={agentPanelModel.liveCount}
-          keybindings={keybindings}
-          getShortcutContext={getShortcutContext}
-        >
-          {rightPanelContent}
-          <DraftPanels
-            addresses={appAddresses}
-            surfaces={rightPanelState.surfaces}
-            activeSurfaceId={activeRightPanelSurface?.id ?? null}
-            threadRef={activeThreadRef}
-          />
-          <ServiceBrowserPanels
-            key={activeThreadKey}
-            surfaces={rightPanelState.surfaces}
-            activeSurfaceId={activeRightPanelSurface?.id ?? null}
-            addresses={appAddresses}
-            crewCopies={crewCopies}
-            read={appAddressesRead}
-            viewGroupId={viewGroupId}
-          />
-        </RightPanelTabs>
-      ) : null}
-      {shouldUseRightPanelSheet && rightPanelOpen && activeThreadRef ? (
-        <RightPanelSheet open onClose={closePreviewPanel}>
-          <RightPanelTabs
-            addresses={appAddresses}
-            mode="sheet"
-            // Same effective inset as the closed-state titlebar controls
-            // (pr-3 in the tab bar plus this pixel equals the absolute
-            // right inset plus mr-px), so the cluster does not creep when
-            // the sheet opens.
-            layoutControls={
-              <div className="mr-px flex items-center">
-                {isMobileViewport ? (
-                  // A phone's sheet covers the conversation whole: its way back is a close, where
-                  // the toggle that opened it stood.
-                  <Button
-                    aria-label="Close panel"
-                    onClick={closePreviewPanel}
-                    size="icon-md"
-                    variant="ghost"
-                  >
-                    <XIcon />
-                  </Button>
-                ) : (
-                  panelToggleControls
-                )}
-              </div>
-            }
-            surfaces={rightPanelState.surfaces}
-            activeSurfaceId={activeRightPanelSurface?.id ?? null}
-            pendingSurfaceIds={pendingFileSurfaceIds}
-            terminalLabelsById={activeTerminalLabelsById}
-            onActivate={activateRightPanelSurface}
-            onCloseSurface={closeRightPanelSurface}
-            onCloseOtherSurfaces={closeOtherRightPanelSurfaces}
-            onCloseSurfacesToRight={closeRightPanelSurfacesToRight}
-            onCloseAllSurfaces={closeAllRightPanelSurfaces}
-            onCopyFilePath={copyRightPanelFilePath}
-            availability={rightPanelAvailability}
-            launcher={drawnRightPanel.launcher}
-            onAdd={onAddRightPanelSurface}
-            onAddAt={addCodeChangesSurface}
-            onAddTerminal={addTerminalSurface}
-            liveAgentCount={agentPanelModel.liveCount}
-            keybindings={keybindings}
-            getShortcutContext={getShortcutContext}
-          >
-            {rightPanelContent}
-            <DraftPanels
-              addresses={appAddresses}
-              surfaces={rightPanelState.surfaces}
-              activeSurfaceId={activeRightPanelSurface?.id ?? null}
-              threadRef={activeThreadRef}
-            />
-            <ServiceBrowserPanels
-              key={activeThreadKey}
-              surfaces={rightPanelState.surfaces}
-              activeSurfaceId={activeRightPanelSurface?.id ?? null}
-              addresses={appAddresses}
-              crewCopies={crewCopies}
-              read={appAddressesRead}
-              viewGroupId={viewGroupId}
-            />
-          </RightPanelTabs>
-        </RightPanelSheet>
-      ) : null}
+      <RightPanelBoundary
+        activeSurfaceId={activeRightPanelSurface?.id ?? null}
+        open={rightPanelOpen}
+        render={renderRightPanel}
+        threadRef={activeThreadRef}
+      />
 
       {expandedImage && (
         <ExpandedImageDialog
