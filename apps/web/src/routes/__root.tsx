@@ -66,7 +66,6 @@ import {
   derivePhysicalProjectKeyFromPath,
   selectProjectGroupingSettings,
 } from "../logicalProject";
-import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { useUiStateStore } from "../uiStateStore";
 import { syncBrowserChromeTheme } from "../hooks/useTheme";
 import { configureClientTracing } from "../observability/clientTracing";
@@ -88,16 +87,16 @@ import {
 } from "../components/KeybindingsUpdateToast.logic";
 import { countDoorEnvironments, resolveDoor } from "./-door";
 import { resolveZeropsAccountGate } from "./-accountGate";
-import { draftIdFromPathname, environmentIdFromPathname } from "./-environmentRoute";
 import {
   useEnvironmentReachability,
+  useOpenMateFromRouter,
   useRouteConversation,
   useRouteGateInputs,
 } from "./-environmentTargets";
 import { mateNoticeVoice, settlesQuietly } from "../zerops/mateNoticeVoice";
 import { MateLinkStage } from "../components/zerops/MateLinkStage";
 import { RouteStandIn } from "../components/zerops/RouteStandIn";
-import { resolveThreadRouteRef } from "../threadRoutes";
+import { OpenMateRouteProvider, useOpenMate } from "../threadRoutes";
 import { RouteGateView } from "./-routeGate";
 import { staleChunkRecovery } from "../lib/staleChunk";
 import { installMateDiagnostics } from "~/zerops/diagnostics";
@@ -157,7 +156,16 @@ function RootRouteView() {
   const accountGate = resolveZeropsAccountGate({ pathname, status: zeropsSessionStatus });
   if (accountGate === "pre-account") return <Outlet />;
   if (accountGate === "auth-only") return <ZeropsHostedLanding />;
-  return <SignedInRootRouteView />;
+  return <SignedInOpenMate />;
+}
+
+function SignedInOpenMate() {
+  const openMate = useOpenMateFromRouter();
+  return (
+    <OpenMateRouteProvider value={openMate}>
+      <SignedInRootRouteView />
+    </OpenMateRouteProvider>
+  );
 }
 
 function SignedInRootRouteView() {
@@ -170,43 +178,28 @@ function SignedInRootRouteView() {
   });
   const { organizationStatus } = useZeropsSession();
   const primaryEnvironmentAuthenticated = door.session === "authenticated";
-  const routeEnvironmentId = environmentIdFromPathname(pathname);
+  const openMate = useOpenMate();
+  const routeEnvironmentId = openMate.draftId === null ? openMate.environmentId : null;
+  const draftEnvironmentId = openMate.draftId === null ? null : openMate.environmentId;
   const gateInputs = useRouteGateInputs(
-    door.shell === "bare" || routeEnvironmentId === null
-      ? null
-      : EnvironmentId.make(routeEnvironmentId),
-  );
-  // A draft is its environment's conversation too, and C1b suppresses it with the thread's.
-  const draftId = draftIdFromPathname(pathname);
-  const draftEnvironmentId = useComposerDraftStore((store) =>
-    draftId === null ? null : (store.getDraftSession(DraftId.make(draftId))?.environmentId ?? null),
+    door.shell === "bare" ? null : routeEnvironmentId,
+    openMate,
   );
   // A draft names no environment in its address, so no route lease holds its Mate: the draft holds
   // it instead, or a Mate left for a while is parked under it and never comes back — its sign-in
   // inert, its models never read, after a reload too.
   useMateHeld(door.shell === "bare" ? null : draftEnvironmentId);
-  const conversation = useRouteConversation(
-    door.shell === "bare"
-      ? null
-      : routeEnvironmentId === null
-        ? draftEnvironmentId
-        : EnvironmentId.make(routeEnvironmentId),
-  );
+  // A draft is its environment's conversation too, and C1b suppresses it with the thread's.
+  const conversation = useRouteConversation(door.shell === "bare" ? null : openMate.environmentId);
   const gate = selectRouteGate(gateInputs.target);
   // The link's one voice (`mateVoice`): the banner over a mounted conversation, the stage where
   // none can show yet; the Mate by its own name, never its container's host.
-  const routeEnvironment =
-    routeEnvironmentId === null ? null : EnvironmentId.make(routeEnvironmentId);
-  const routeMate = useZeropsMate(routeEnvironment ?? NO_ENVIRONMENT);
-  // The Mate's own name once the directory names it; until then the voice says "This Mate".
-  const routeMateName = routeMate.kind === "mate" ? routeMate.mate.name : undefined;
+  const speakingMate = useZeropsMate(openMate.environmentId ?? NO_ENVIRONMENT);
+  const speakingMateName = speakingMate.kind === "mate" ? speakingMate.mate.name : undefined;
   // A draft's route names no environment; its voice is its environment's all the same.
-  const draftReachability = useEnvironmentReachability(
-    routeEnvironment === null && draftEnvironmentId !== null ? draftEnvironmentId : null,
-  );
-  const draftMate = useZeropsMate(draftEnvironmentId ?? NO_ENVIRONMENT);
+  const draftReachability = useEnvironmentReachability(draftEnvironmentId);
   const linkReachability =
-    routeEnvironment === null
+    routeEnvironmentId === null
       ? draftReachability
       : gate.kind === "outlet"
         ? (gate.banner ?? READY)
@@ -215,15 +208,13 @@ function SignedInRootRouteView() {
           : null;
   const { recovery } = gateInputs;
   const nowMs = useSecondsNowMs(reachabilityCountsDown(linkReachability));
-  const recoveryPhrase = recoveryNotice(recovery, routeMateName ?? gateInputs.mateName);
+  const recoveryPhrase = recoveryNotice(recovery, speakingMateName ?? gateInputs.mateName);
   const projectUnavailable = mateProjectUnavailable(recovery.standing);
   const gatePhrase =
     recoveryPhrase ?? routeGatePhrase(gate, { nowMs, mateName: gateInputs.mateName });
-  const speakingMate = routeEnvironment === null ? draftMate : routeMate;
-  const speakingName = speakingMate.kind === "mate" ? speakingMate.mate.name : "The Mate";
+  const speakingName = speakingMateName ?? "The Mate";
   const speakingProjectId =
-    gateInputs.projectId ??
-    (speakingMate.kind === "mate" ? speakingMate.mate.projectId : undefined);
+    openMate.environmentId === null ? undefined : (openMate.projectId ?? undefined);
   const lastKnown = useLastKnownMateWords(speakingProjectId, speakingName);
   // Whether the viewer may operate the speaking Mate's project; unread claims nothing.
   const speakingCapabilities = useProjectCapabilities(speakingProjectId);
@@ -234,7 +225,7 @@ function SignedInRootRouteView() {
       ? undefined
       : `${gateInputs.projectId}:${gateInputs.serviceId}`,
   );
-  const speaksFor = routeEnvironment ?? draftEnvironmentId;
+  const speaksFor = openMate.environmentId;
   const hqKey = useAtomValue(serverEnvironment.hqKeyValueAtom(speaksFor));
   const conversationShown = gate.kind === "outlet" && conversation.kind === "shown";
   // One stretch however the lost link alternates between reconnecting and retrying, and only
@@ -279,10 +270,7 @@ function SignedInRootRouteView() {
         })
       : SILENT_VOICE;
   // The conversation the route names, for the stand-in its stage draws.
-  const routeThreadRef = resolveThreadRouteRef({
-    environmentId: routeEnvironmentId ?? undefined,
-    threadId: pathname.split("/").filter((part) => part.length > 0)[1],
-  });
+  const routeThreadRef = openMate.draftId === null ? openMate.threadRef : null;
   const routeDetailHeld = useThreadDetail(routeThreadRef, (detail) => detail !== null);
   const handOverId = useLocation({ select: (location) => location.state.mateHandOver });
   useMateHandOverDestination(routeThreadRef, handOverId);
@@ -337,7 +325,7 @@ function SignedInRootRouteView() {
               <RouteGateView
                 gate={gate}
                 phrase={gatePhrase}
-                environmentId={routeEnvironment}
+                environmentId={routeEnvironmentId}
                 projectId={projectUnavailable ? null : gateInputs.projectId}
                 recoveryPhrase={recoveryPhrase}
                 projectUnavailable={projectUnavailable}
@@ -358,7 +346,7 @@ function SignedInRootRouteView() {
                       composer={
                         routeThreadRef === null ? null : <RouteStandIn threadRef={routeThreadRef} />
                       }
-                      environmentId={routeEnvironment}
+                      environmentId={routeEnvironmentId}
                       projectId={gateInputs.projectId}
                       voice={voice.surface === "none" ? SILENT_STAGE : voice}
                     />

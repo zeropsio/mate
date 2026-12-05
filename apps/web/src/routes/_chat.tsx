@@ -1,4 +1,4 @@
-import { Outlet, createFileRoute, redirect, useLocation } from "@tanstack/react-router";
+import { Outlet, createFileRoute, redirect } from "@tanstack/react-router";
 import { useAtomValue } from "@effect/atom-react";
 import { EnvironmentId } from "@t3tools/contracts";
 import { useEffect, useMemo } from "react";
@@ -21,9 +21,7 @@ import { MateOpeningView } from "~/components/zerops/MateLinkStage";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { PageStandIn } from "~/components/RoutePending";
 import { doorWaitsForEnvironments, resolveDoor } from "./-door";
-import { environmentIdFromPathname } from "./-environmentRoute";
-import { useRouteMateProject } from "./-environmentTargets";
-import { resolveThreadRouteRef } from "../threadRoutes";
+import { useOpenMate } from "../threadRoutes";
 import { loadDoorEnvironmentCount } from "./-doorEnvironments";
 
 function ChatRouteGlobalShortcuts() {
@@ -131,18 +129,11 @@ function ChatRouteLayout() {
 }
 
 function ChatRoutePending() {
-  const pathname = useLocation({ select: (location) => location.pathname });
-  const routed = environmentIdFromPathname(pathname);
-  const threadId = pathname.split("/").filter((part) => part.length > 0)[1];
-  const threadRef =
-    routed === null || threadId === undefined
-      ? null
-      : resolveThreadRouteRef({ environmentId: routed, threadId });
+  const { threadRef, draftId, projectId } = useOpenMate();
   // A conversation's route draws the Mate's own view, its header's place held until the directory
   // names who lives there; the home and an environment known to hold nobody hold their room (`PageStandIn`).
   const whoLivesHere = useZeropsMate(threadRef?.environmentId ?? NO_ENVIRONMENT);
-  const { projectId } = useRouteMateProject(threadRef?.environmentId ?? null);
-  if (threadRef !== null && whoLivesHere.kind !== "nobody") {
+  if (draftId === null && threadRef !== null && whoLivesHere.kind !== "nobody") {
     return <MateOpeningView threadRef={threadRef} projectId={projectId} />;
   }
   return <PageStandIn />;

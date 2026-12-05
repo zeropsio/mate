@@ -41,14 +41,23 @@ import {
 } from "@t3tools/client-runtime/data";
 import type { EnvironmentShellState } from "@t3tools/client-runtime/state/shell";
 import { EnvironmentId } from "@t3tools/contracts";
+import { useRouter, useRouterState } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 
+import { useComposerDraftStore } from "../composerDraftStore";
 import { useEnvironments } from "../state/environments";
 import { reportMateNotOpened } from "../connection/platform";
 import { environmentShell } from "../state/shell";
 import { hqProjectAtom } from "../state/zerops";
+import {
+  matchOpenMateRoute,
+  resolveOpenMateConversation,
+  selectOpenMatePathname,
+  type OpenMateRoute,
+} from "../threadRoutes";
 import { useClientSettings } from "../hooks/useSettings";
 import { useHqOutage, type hqOutage, type HqOutage } from "../zerops/hqNavigation";
 import { useMateRecovery } from "../zerops/useMateRecovery";
@@ -239,29 +248,46 @@ export interface RouteGateInputs {
 }
 
 /**
- * The Zerops project and Mate service of the route's environment: the project the directory names
- * for its Mate, else the one its Mate's key names (`projectId:serviceId`), as a machine, the
- * descriptor index or HQ holds it.
+ * The destination's Mate. Its route can name the project directly. A conversation uses the
+ * directory (including the viewer's Chief), then the target a machine, the descriptor index
+ * or HQ names for its environment.
  */
-export function useRouteMateProject(environmentId: EnvironmentId | null): {
-  readonly projectId: string | null;
-  readonly serviceId: string | undefined;
-} {
+export function useOpenMateFromRouter(): OpenMateRoute {
+  const router = useRouter();
+  const pathname = useRouterState({ select: selectOpenMatePathname });
+  const target = useMemo(
+    () => matchOpenMateRoute(pathname, router.getMatchedRoutes),
+    [pathname, router],
+  );
+  const draft = useComposerDraftStore(
+    useShallow((store) => {
+      const session = target?.kind === "draft" ? store.getDraftSession(target.draftId) : null;
+      return session === null
+        ? null
+        : { environmentId: session.environmentId, promotedTo: session.promotedTo ?? null };
+    }),
+  );
+  const conversation = useMemo(() => resolveOpenMateConversation(target, draft), [target, draft]);
+  const { environmentId } = conversation;
   const machines = useEnvironmentMachines();
   const index = useDescriptorIndex();
   const mate = useZeropsMate(environmentId ?? EnvironmentId.make("route-gate:no-environment"));
   const hqProject = useAtomValue(
     environmentId === null ? NO_PROJECT : hqProjectAtom(environmentId),
   );
-  if (environmentId === null) return { projectId: null, serviceId: undefined };
-  const key = (
-    resolveEnvironment(machines, index, environmentId)?.key ??
-    hqNamedTarget(machines, hqProject)?.key
-  )?.split(":");
-  return {
-    projectId: (mate.kind === "mate" ? mate.mate.projectId : undefined) ?? key?.[0] ?? null,
-    serviceId: key?.[1],
-  };
+  const key =
+    environmentId === null
+      ? undefined
+      : (resolveEnvironment(machines, index, environmentId) ?? hqNamedTarget(machines, hqProject))
+          ?.key;
+  const [targetProjectId, serviceId] = key?.split(":") ?? [];
+  const directoryProjectId = mate.kind === "mate" ? mate.mate.projectId : null;
+  const projectId = conversation.projectId ?? directoryProjectId ?? targetProjectId ?? null;
+  const resolving = environmentId !== null && projectId === null && mate.kind === "unknown";
+  return useMemo(
+    () => ({ ...conversation, projectId, serviceId, resolving }),
+    [conversation, projectId, serviceId, resolving],
+  );
 }
 
 /**
@@ -309,7 +335,10 @@ export function useConversationView(
  * What the route gate reads for the route's environment. The route is the account runtime's
  * demand from here: its target is exchanged first.
  */
-export function useRouteGateInputs(environmentId: EnvironmentId | null): RouteGateInputs {
+export function useRouteGateInputs(
+  environmentId: EnvironmentId | null,
+  openMate: Pick<OpenMateRoute, "projectId" | "serviceId">,
+): RouteGateInputs {
   const account = useAccountEnvironments();
   const machines = useEnvironmentMachines();
   const index = useDescriptorIndex();
@@ -371,7 +400,8 @@ export function useRouteGateInputs(environmentId: EnvironmentId | null): RouteGa
           organization: ORGANIZATION[organizationStatus],
           content,
         });
-  const { projectId, serviceId } = useRouteMateProject(environmentId);
+  const projectId = environmentId === null ? null : openMate.projectId;
+  const serviceId = environmentId === null ? undefined : openMate.serviceId;
   const { recovery, stopped } = useRouteMate(projectId, serviceId);
   // The route's one deadline, the listings' patience: it runs while, but for it, the route would
   // wait without end (`routeDeadlineRuns`) — on HQ to name its environment, on the environment to

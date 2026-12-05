@@ -28,7 +28,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
-import { useLocation, useMatch, useParams, useRouter } from "@tanstack/react-router";
+import { useLocation, useRouter } from "@tanstack/react-router";
 
 import {
   isAtomCommandInterrupted,
@@ -79,11 +79,7 @@ import { environmentServerConfigsAtom, primaryServerKeybindingsAtom } from "../s
 import { threadEnvironment } from "../state/threads";
 import { useThreadSearch } from "../state/queries";
 import { useMateCommand } from "../zerops/accountEnvironments";
-import {
-  buildThreadRouteParams,
-  resolveActiveThreadRouteRef,
-  resolveThreadRouteTarget,
-} from "../threadRoutes";
+import { buildThreadRouteParams, useOpenMate } from "../threadRoutes";
 import { buildThreadActionMenuItems } from "./threadActionMenu.logic";
 import {
   buildBulkTitleRegenerationContextMenuItem,
@@ -92,7 +88,6 @@ import {
   isTrailingDoubleClick,
   orderItemsByPreferredIds,
   openAddProjectFromSidebar,
-  openMenuMate,
   resolveAdjacentThreadId,
   resolveWorkspaceNewThreadAction,
   searchSidebarThreads,
@@ -158,7 +153,6 @@ import {
 import { rollbacksOf } from "./zerops/SidebarProductionChip.logic";
 import { useMatesActivity } from "../zerops/useZeropsAgentActivity";
 import { useSidebarMateMenus } from "./zerops/mateActions/useSidebarMateMenus";
-import { menuPressHeld, type MenuPress } from "./zerops/menuPress.logic";
 import { menuDrawsLoadingRows } from "./zerops/SidebarProjects.logic";
 import { SidebarWaitingCount } from "./zerops/SidebarWaiting";
 import { useViewerWaits, useWaitingNext } from "./zerops/useSidebarWaiting";
@@ -171,7 +165,7 @@ import {
 import { SidebarScopeButton } from "./zerops/SidebarScopeButton";
 import { SidebarJumpButton } from "./zerops/SidebarJumpButton";
 import { openCrewTab } from "../zerops/crew/crewTab";
-import { useOpenMate } from "../zerops/useOpenMate";
+import { useOpenMate as useOpenMateAction } from "../zerops/useOpenMate";
 import { overviewProjectsOf, useMenuProjects, useOverviewKey } from "./zerops/SidebarOverview";
 import { overviewHeadline } from "./zerops/SidebarOverview.logic";
 import { useChiefSetupLine } from "~/zerops/chiefSetup";
@@ -184,11 +178,7 @@ import { SidebarZeropsAccountRow } from "./zerops/SidebarZeropsAccount";
 
 import { useProjectFlows } from "../zerops/projectFlows";
 import { releaseFailureOf, type CanonicalEnvironmentRow } from "@t3tools/client-runtime/zerops";
-import {
-  candidatesNotice,
-  findCandidate,
-  heldCandidates,
-} from "@t3tools/client-runtime/zerops/projections";
+import { candidatesNotice, heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "./ui/tooltip";
 import { composerDraftHasUserContent, DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { SidebarSearchResultRow, SidebarThreadRow } from "./SidebarThreadRows";
@@ -205,25 +195,11 @@ import { useAccountFirstRun } from "../zerops/firstRun";
 
 const EMPTY_PROVIDER_ENTRIES: ReadonlyMap<string, ProviderInstanceEntry> = new Map();
 
-/** How long a press stands for the Mate it opens before its route must have arrived. */
-const MENU_PRESS_BOUND_MS = 6_000;
-
 /** A listed Mate by its list key: a project can hold several containers, each a row of its own. */
 const listedMateKey = (candidate: { readonly key: string }): string => candidate.key;
 
 /** Two readings of plain data say the same (`shareEqual`). */
 const sameAsRead = <T,>(previous: T, next: T): boolean => shareEqual(previous, next) === previous;
-
-/** Runs `run` once the browser has painted the frame now being drawn; at once where none paints. */
-function afterNextPaint(run: () => void): void {
-  if (typeof requestAnimationFrame !== "function") {
-    run();
-    return;
-  }
-  requestAnimationFrame(() => {
-    window.setTimeout(run, 0);
-  });
-}
 
 /** How the menu's Mate tree names the listing it is drawn from. */
 const ZEROPS_SIDEBAR_SURFACE = {
@@ -289,7 +265,7 @@ export default function Sidebar() {
     [zeropsListing, zeropsNowMs, zeropsPatient],
   );
   // A Mate's conversation, from its row — the jump box opens it the same way.
-  const openMate = useOpenMate();
+  const openMate = useOpenMateAction();
   // Each project's flow — what its Mates have waiting, what its environments
   // run — drawn under the project as a timeline. What a release would put live
   // is no part of the menu: it is compared where a release is shown.
@@ -498,20 +474,14 @@ export default function Sidebar() {
   const toggleThreadSelection = useThreadSelectionStore((s) => s.toggleThread);
   const rangeSelectTo = useThreadSelectionStore((s) => s.rangeSelectTo);
   const markThreadUnread = useUiStateStore((s) => s.markThreadUnread);
-  const routeTarget = useParams({
-    strict: false,
-    select: (params) => resolveThreadRouteTarget(params),
-  });
-  const routeDraftThread = useComposerDraftStore((store) =>
-    routeTarget?.kind === "draft" ? store.getDraftSession(routeTarget.draftId) : null,
-  );
-  const routeThreadRef = useMemo(
-    () => resolveActiveThreadRouteRef(routeTarget, routeDraftThread),
-    [routeDraftThread, routeTarget],
-  );
+  const {
+    threadRef: routeThreadRef,
+    draftId: routeDraftIdForRows,
+    projectId: activeZeropsProjectId,
+    conversationKey: activeZeropsConversation,
+    resolving: activeZeropsProjectResolving,
+  } = useOpenMate();
   const routeThreadKey = routeThreadRef ? scopedThreadKey(routeThreadRef) : null;
-  const routeTargetRef = useRef(routeTarget);
-  routeTargetRef.current = routeTarget;
 
   const environmentLabelById = useMemo(
     () =>
@@ -667,7 +637,6 @@ export default function Sidebar() {
   // re-rendering the whole sidebar. Approximates the block's row filter
   // (every non-promoted session with content); it can overcount by one for
   // an open never-left draft, which only softens the empty state.
-  const routeDraftIdForRows = routeTarget?.kind === "draft" ? routeTarget.draftId : null;
   const visibleDraftSessionCount = useComposerDraftStore((store) => {
     let count = 0;
     for (const [draftKey, session] of Object.entries(store.draftThreadsByThreadKey)) {
@@ -807,69 +776,8 @@ export default function Sidebar() {
   const zeropsComing = useMateComingOf(zeropsCandidates);
   // "Ask <your Mate> to fix it" from the production chip's menu (S6).
   const askMateToFix = useAskMateToFix();
-  // A Mate still coming up is open in its own view (`/mate/$projectId`) — a New
-  // project's first Mate, before its project exists, by the creation's id.
-  const comingMateRoute = useMatch({ from: "/_chat/mate/$projectId", shouldThrow: false });
-  const newProjectRoute = useMatch({ from: "/_chat/mate/new/$birthId", shouldThrow: false });
   // The person's Chief, kept out of the listing for a top of its own.
   const zeropsChief = useAtomValue(ownChiefCandidateAtom);
-  // The row for the environment whose conversation is open. A fresh draft
-  // has no thread yet, but it knows its environment — and that is the one
-  // the user is about to talk to.
-  const activeZeropsProject = useMemo(
-    () =>
-      openMenuMate({
-        comingProjectId: comingMateRoute?.params.projectId,
-        birthId: newProjectRoute?.params.birthId,
-        environmentId: routeThreadRef?.environmentId ?? routeDraftThread?.environmentId,
-        chief: zeropsChief,
-        lookup: (environmentId) =>
-          findCandidate(zeropsListing, (candidate) => candidate.environmentId === environmentId),
-      }),
-    [
-      comingMateRoute,
-      newProjectRoute,
-      routeDraftThread?.environmentId,
-      routeThreadRef?.environmentId,
-      zeropsChief,
-      zeropsListing,
-    ],
-  );
-  const activeZeropsProjectId = activeZeropsProject.id;
-  const activeZeropsProjectResolving = activeZeropsProject.resolving;
-  // The open conversation as the route names it, found or not: what the menu's reveal keys on.
-  const activeZeropsConversation =
-    comingMateRoute?.params.projectId ??
-    newProjectRoute?.params.birthId ??
-    routeThreadRef?.environmentId ??
-    routeDraftThread?.environmentId ??
-    null;
-  // The Mate a press in the menu opens, lit from the press while its route is on its way
-  // (`menuLitMate`): the band slides at the click, not once the conversation has loaded.
-  const [zeropsPress, setZeropsPress] = useState<MenuPress | null>(null);
-  const zeropsPressHeld =
-    zeropsPress !== null &&
-    menuPressHeld(zeropsPress, { active: activeZeropsProjectId, overviewOpen: zeropsOverviewOpen });
-  useEffect(() => {
-    if (zeropsPress === null) return;
-    if (!zeropsPressHeld) {
-      setZeropsPress(null);
-      return;
-    }
-    // A press whose route never comes — the Mate gone meanwhile — stops standing for it.
-    const timer = window.setTimeout(() => {
-      setZeropsPress(null);
-    }, MENU_PRESS_BOUND_MS);
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [zeropsPress, zeropsPressHeld]);
-  const litZeropsProjectId =
-    zeropsPressHeld && zeropsPress !== null ? zeropsPress.projectId : activeZeropsProjectId;
-  const litZeropsConversation =
-    zeropsPressHeld && zeropsPress?.conversation !== undefined
-      ? zeropsPress.conversation
-      : activeZeropsConversation;
   // Whose Mates the menu lists (the account menu's Mine / Everyone): the
   // tree and the waiting faces read the same answer.
   const [zeropsMateScope, setZeropsMateScope] = useMateScope();
@@ -887,9 +795,9 @@ export default function Sidebar() {
     (candidate: (typeof zeropsCandidates)[number]) =>
       isPlatformProject(candidate.project, {
         placementKnown: zeropsPlacementKnown,
-        active: candidate.project.id === litZeropsProjectId,
+        active: candidate.project.id === activeZeropsProjectId,
       }),
-    [litZeropsProjectId, zeropsPlacementKnown],
+    [activeZeropsProjectId, zeropsPlacementKnown],
   );
   const zeropsShown = useCallback(
     (candidate: (typeof zeropsCandidates)[number]) =>
@@ -897,9 +805,9 @@ export default function Sidebar() {
       shownInScope(
         zeropsMateScope,
         zeropsPersonFacts[candidate.project.id]?.mine,
-        candidate.project.id === litZeropsProjectId,
+        candidate.project.id === activeZeropsProjectId,
       ),
-    [litZeropsProjectId, zeropsPersonFacts, zeropsMateScope, zeropsPlatformProject],
+    [activeZeropsProjectId, zeropsPersonFacts, zeropsMateScope, zeropsPlatformProject],
   );
   // The tree's verbs, the same functions from render to render: the tree and its rows are
   // memoised, and a streaming Mate re-renders this whole menu on every shell event.
@@ -964,23 +872,9 @@ export default function Sidebar() {
       if (isMobile) {
         setOpenMobile(false);
       }
-      // Drawn in the press's own frame: the two rows whose state changes, with the band's slide.
-      // The route's change, a frame later, then finds the menu as it already stands and draws
-      // none of it again.
-      setZeropsPress({
-        projectId: candidate.project.id,
-        conversation: candidate.environmentId ?? undefined,
-        from: activeZeropsProjectId,
-        fromOverview: zeropsOverviewOpen,
-      });
-      // The route changes once the band's slide — set by the press itself (`slideSelectedBandTo`)
-      // — has painted: the change redraws every page reading the route at once, 40–80 ms in which
-      // no frame paints.
-      afterNextPaint(() => {
-        openMate(candidate);
-      });
+      openMate(candidate);
     },
-    [activeZeropsProjectId, isMobile, openMate, setOpenMobile, zeropsOverviewOpen],
+    [isMobile, openMate, setOpenMobile],
   );
   const onZeropsOpenCrew = useCallback(
     (candidate: (typeof zeropsCandidates)[number], setUp: boolean) => {
@@ -1067,7 +961,7 @@ export default function Sidebar() {
     ownerOf: zeropsMateOwner,
     projectName: zeropsProjectName,
     waiting: zeropsWaiting.items,
-    activeProjectId: zeropsOverviewOpen ? null : litZeropsProjectId,
+    activeProjectId: activeZeropsProjectId,
   });
 
   // Archived threads stay hidden here: archive keeps its "remove from sidebar" meaning.
@@ -1721,7 +1615,7 @@ export default function Sidebar() {
         conversationsRead={
           zeropsChief !== undefined && zeropsConversationsRead(zeropsChief) === true
         }
-        currentMate={zeropsChief !== undefined && litZeropsProjectId === zeropsChief.project.id}
+        currentMate={zeropsChief !== undefined && activeZeropsProjectId === zeropsChief.project.id}
         currentPage={zeropsChiefPageOpen}
         onOpenMate={onZeropsSelect}
         onOpenPage={openChiefPage}
@@ -1770,7 +1664,7 @@ export default function Sidebar() {
           </>
         ) : undefined
       }
-      activeProjectId={zeropsOverviewOpen ? null : litZeropsProjectId}
+      activeProjectId={activeZeropsProjectId}
       chief={zeropsChiefTop(true)}
       headline={zeropsHeadline}
       onFold={zeropsRailTiles.fold}
@@ -1896,9 +1790,9 @@ export default function Sidebar() {
             <SidebarZeropsTree
               hold={zeropsListHeld}
               onShowEveryone={zeropsMateScope === "mine" ? showEveryoneMates : undefined}
-              activeProjectId={litZeropsProjectId}
-              activeProjectResolving={activeZeropsProjectResolving && !zeropsPressHeld}
-              activeConversation={litZeropsConversation}
+              activeProjectId={activeZeropsProjectId}
+              activeProjectResolving={activeZeropsProjectResolving}
+              activeConversation={activeZeropsConversation}
               candidates={zeropsListed}
               complete={zeropsMenuComplete}
               notice={zeropsNotice}

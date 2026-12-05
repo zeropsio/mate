@@ -1,9 +1,6 @@
 /**
- * The environment a `/{environmentId}/{threadId}` pathname targets, or null
- * for every other two-segment route. The root's route gate judges the
- * environment this names, so a non-environment prefix must never be mistaken
- * for one — `/draft/<id>` is a conversation that has no environment yet, not
- * a missing environment called "draft", and `/mate/<projectId>` a Mate's own view.
+ * The environment a `/{environmentId}/{threadId}` address targets before the router mounts.
+ * Reserved prefixes identify other pages, including draft conversations and a Mate's own view.
  */
 const NON_ENVIRONMENT_PREFIXES = new Set([
   "draft",
@@ -30,11 +27,6 @@ export function environmentIdFromAddress(pathname: string, basePath: string): st
   if (basePath === "") return environmentIdFromPathname(pathname);
   if (pathname !== basePath && !pathname.startsWith(`${basePath}/`)) return null;
   return environmentIdFromPathname(pathname.slice(basePath.length) || "/");
-}
-
-/** The draft a `/draft/{draftId}` pathname opens, or null for every other route. */
-export function draftIdFromPathname(pathname: string): string | null {
-  return /^\/draft\/([^/]+)\/?$/.exec(pathname)?.[1] ?? null;
 }
 
 /** The existing project named by a Mate page, available before the route renders. */

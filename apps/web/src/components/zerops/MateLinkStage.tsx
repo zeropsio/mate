@@ -229,7 +229,7 @@ export function MateOpeningView({
   projectId,
 }: {
   readonly threadRef: ScopedThreadRef;
-  /** The route's Mate's project (`useRouteMateProject`), so its Owner may Start it in place. */
+  /** The route's Mate's project, so its Owner may Start it in place. */
   readonly projectId: string | null;
 }) {
   const voice = useMateVoice();

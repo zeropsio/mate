@@ -181,6 +181,9 @@ load it shows no project rows and says so.
   Mate and conversation IDs for the return link. The address projection carries each route's service
   type from the project's service listing. A Mate-origin document stays opaque inside the sandbox.
 
+- The web router's destination location owns which Mate is open, including while its guard
+  runs. The menu, root and conversation routes use the same resolved route identity.
+
 A route's wait for its conversation is such a wait. Its opening (the Mate's wordless "opening the
 conversation") ends by a deadline in the conversation, in a cause the route already says, or in the
 opening's end: why (its Mate not answering, the conversation not found yet, or gone) with Try again where

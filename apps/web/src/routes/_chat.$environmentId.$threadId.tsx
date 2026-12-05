@@ -15,10 +15,10 @@ import { taskCardSearch } from "../components/chat/taskCardReveal";
 import { threadHasStarted } from "../components/ChatView.logic";
 import { finalizePromotedDraftThreadByRef, useComposerDraftStore } from "../composerDraftStore";
 import {
-  resolveThreadRouteRef,
   resolveThreadRouteRenderState,
   resolveThreadRouteStage,
   THREAD_READ_PATIENCE_MS,
+  useOpenMate,
 } from "../threadRoutes";
 import { resolveThreadSyncPhase } from "../threadSync";
 import { EnvironmentId } from "@t3tools/contracts";
@@ -35,17 +35,12 @@ import { useEnvironmentQuery } from "../state/query";
 import { environmentShell } from "../state/shell";
 import { useEnvironmentThread } from "../state/threads";
 import { RouteGateWords } from "./-routeGate";
-import {
-  useEnvironmentReachability,
-  useRouteMate,
-  useRouteMateProject,
-} from "./-environmentTargets";
+import { useEnvironmentReachability, useRouteMate } from "./-environmentTargets";
 
 function ChatThreadRoutePending() {
-  const threadRef = Route.useParams({ select: (params) => resolveThreadRouteRef(params) });
+  const { draftId, threadRef, projectId } = useOpenMate();
   const mate = useZeropsMate(threadRef?.environmentId ?? NO_ENVIRONMENT);
-  const { projectId } = useRouteMateProject(threadRef?.environmentId ?? null);
-  return threadRef === null || mate.kind === "nobody" ? (
+  return threadRef === null || draftId !== null || mate.kind === "nobody" ? (
     <SidebarInset className="h-svh min-h-0 overflow-hidden md:h-dvh">
       <Loading label="The conversation" shape="room" />
     </SidebarInset>
@@ -55,9 +50,10 @@ function ChatThreadRoutePending() {
 }
 
 function ChatThreadRouteView() {
-  const threadRef = Route.useParams({
-    select: (params) => resolveThreadRouteRef(params),
-  });
+  const openMate = useOpenMate();
+  const { projectId, serviceId } = openMate;
+  // The draft route owns its handover even if the previous server route is still mounted.
+  const threadRef = openMate.draftId === null ? openMate.threadRef : null;
   const shell = useEnvironmentQuery(
     threadRef === null ? null : environmentShell.stateAtom(threadRef.environmentId),
   );
@@ -98,9 +94,7 @@ function ChatThreadRouteView() {
   );
   // HQ's answer names the header and adds rows of its own: an arrival waits for it too.
   const directoryAnswered = useAtomValue(shownHqMenuNavigationAtom, hqNavigationAnswered);
-  // The route's Mate by the same project the root's gate reads (`useRouteMateProject`).
-  const mateProject = useRouteMateProject(threadRef?.environmentId ?? null);
-  const { stopped } = useRouteMate(mateProject.projectId, mateProject.serviceId);
+  const { stopped } = useRouteMate(projectId, serviceId);
   // The stage's one wait: for a named thread's messages and HQ's answer, the read's short
   // patience; for a thread nothing names yet, the route's deadline, after which the opening ends.
   // A verdict with words of its own (not answering, restarting, stopped) keeps saying them with
@@ -163,7 +157,7 @@ function ChatThreadRouteView() {
   // arrive): the Mate's own view, its header's place held until the directory names who lives
   // here, until the whole conversation takes over — never a blank pane, never a guessed face.
   if (stage === "opening") {
-    return <MateOpeningView threadRef={threadRef} projectId={mateProject.projectId} />;
+    return <MateOpeningView threadRef={threadRef} projectId={projectId} />;
   }
 
   return (

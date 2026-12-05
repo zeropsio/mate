@@ -2,6 +2,8 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentShellStatus } from "@t3tools/client-runtime/state/shell";
 import type { OpeningEnd } from "@t3tools/client-runtime/zerops/environments";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import type { AnyRouter } from "@tanstack/react-router";
+import { createContext, useContext } from "react";
 import type { DraftId } from "./composerDraftStore";
 
 type ThreadRouteTarget =
@@ -16,7 +18,6 @@ type ThreadRouteTarget =
 
 type DraftThreadRouteState = {
   environmentId: EnvironmentId;
-  threadId: ThreadId;
   promotedTo?: ScopedThreadRef | null;
 };
 
@@ -170,19 +171,73 @@ export function resolveThreadRouteTarget(
   };
 }
 
-/**
- * Resolves the thread represented by either a canonical thread route or a
- * draft route whose promotion to a server thread has been recorded.
- */
-export function resolveActiveThreadRouteRef(
-  target: ThreadRouteTarget | null,
+type OpenMateTarget = ThreadRouteTarget | { kind: "mate"; projectId: string };
+
+/** The destination is known before its guard commits the next set of matches. */
+export function selectOpenMatePathname(state: AnyRouter["state"]): string {
+  return state.location.pathname;
+}
+
+export function matchOpenMateRoute(
+  pathname: string,
+  match: AnyRouter["getMatchedRoutes"],
+): OpenMateTarget | null {
+  const { foundRoute, routeParams } = match(pathname);
+  if (routeParams["**"]) return null;
+  switch (foundRoute?.id) {
+    case "/_chat/$environmentId/$threadId":
+    case "/_chat/draft/$draftId":
+      return resolveThreadRouteTarget(routeParams);
+    case "/_chat/mate/$projectId":
+      return { kind: "mate", projectId: routeParams.projectId! };
+    case "/_chat/mate/new/$birthId":
+      return { kind: "mate", projectId: routeParams.birthId! };
+    default:
+      return null;
+  }
+}
+
+export interface OpenMateRoute {
+  /** The menu reveals once per Mate. Threads and drafts in the same Mate share its key. */
+  readonly conversationKey: string | null;
+  readonly environmentId: EnvironmentId | null;
+  readonly threadRef: ScopedThreadRef | null;
+  readonly draftId: DraftId | null;
+  readonly projectId: string | null;
+  readonly serviceId: string | undefined;
+  readonly resolving: boolean;
+}
+
+export function resolveOpenMateConversation(
+  target: OpenMateTarget | null,
   draftThread: DraftThreadRouteState | null,
-): ScopedThreadRef | null {
-  if (target?.kind === "server") {
-    return target.threadRef;
-  }
-  if (target?.kind !== "draft" || !draftThread?.promotedTo) {
-    return null;
-  }
-  return draftThread.promotedTo;
+) {
+  const draftId = target?.kind === "draft" ? target.draftId : null;
+  const threadRef =
+    target?.kind === "server" ? target.threadRef : (draftThread?.promotedTo ?? null);
+  const environmentId = threadRef?.environmentId ?? draftThread?.environmentId ?? null;
+  const projectId = target?.kind === "mate" ? target.projectId : null;
+  return {
+    conversationKey: projectId ?? environmentId,
+    environmentId,
+    threadRef,
+    draftId,
+    projectId,
+  };
+}
+
+const OpenMateContext = createContext<OpenMateRoute>({
+  conversationKey: null,
+  environmentId: null,
+  threadRef: null,
+  draftId: null,
+  projectId: null,
+  serviceId: undefined,
+  resolving: false,
+});
+export const OpenMateRouteProvider = OpenMateContext.Provider;
+
+/** The signed-in root supplies one conversation for the shell, menu and route views. */
+export function useOpenMate(): OpenMateRoute {
+  return useContext(OpenMateContext);
 }
