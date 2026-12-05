@@ -288,8 +288,8 @@ it("ED119: The wire carries a call's result over the inline budget cut out of it
   expect(fitItem(whole)).toEqual(whole);
 });
 
-// witness: apps/server/src/engine/wire/budget.ts | const SHOWS_BYTES = ENGINE_WIRE_BUDGETS.itemBytes / 2; → const SHOWS_BYTES = ENGINE_WIRE_BUDGETS.itemBytes * 2;
-it("ED120: What a call's row shows stays within the item's budget, its long input left out first", () => {
+// witness: apps/server/src/engine/wire/budget.ts | const SHOWS_SPARED = ["item", "result", "rawOutput", "files", "command", "input"] as const; → const SHOWS_SPARED = ["input", "item", "result", "rawOutput", "files", "command"] as const;
+it("ED120: What a call's row shows stays within the item's budget, its input's long values left out first and the short ones that say what the call is left out last", () => {
   const shows = {
     toolName: "mcp__zerops__zerops_import",
     input: { content: "y".repeat(ENGINE_WIRE_BUDGETS.itemBytes) },
@@ -302,6 +302,26 @@ it("ED120: What a call's row shows stays within the item's budget, its long inpu
     files: [{ path: "/var/www/zerops.yaml" }],
   });
   expect(bytesOf(fitted)).toBeLessThanOrEqual(ENGINE_WIRE_BUDGETS.itemBytes);
+
+  // A Draft opened with a long description and a long answer: the row still says it opened one.
+  const opened = fitItem(
+    itemCall(2, {
+      shows: {
+        toolName: "mcp__zerops__zerops_workflow",
+        input: {
+          action: "open-change",
+          branch: "dark-price-suffix",
+          description: "d".repeat(3_000),
+        },
+        result: { content: "r".repeat(2_000) },
+      },
+    }),
+  );
+  if (opened.kind !== "call") throw new Error(opened.kind);
+  expect(opened.shows).toEqual({
+    toolName: "mcp__zerops__zerops_workflow",
+    input: { action: "open-change", branch: "dark-price-suffix" },
+  });
 });
 
 // witness: apps/server/src/engine/wire/budget.ts | return decoder.decode(bytes.subarray(0, max)).replace(/�+$/u, ""); → return decoder.decode(bytes.subarray(0, max));

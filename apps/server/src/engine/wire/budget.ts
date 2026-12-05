@@ -45,14 +45,43 @@ const short = (text: string, max = SHORT) =>
 
 /** What a call's row shows may take this much of its item's budget. */
 const SHOWS_BYTES = ENGINE_WIRE_BUDGETS.itemBytes / 2;
-/** What a row can do without, first to last: the long input, a driver's own item, the output. */
-const SHOWS_SPARED = ["input", "item", "result", "rawOutput", "files", "command"] as const;
+/**
+ * What a row can do without once its input's long values are gone, first to last: a driver's own
+ * item, the output, and last the input's short values, which say what the call is.
+ */
+const SHOWS_SPARED = ["item", "result", "rawOutput", "files", "command", "input"] as const;
 
-/** What a call's row shows within its share of the budget, its heaviest facts left out first. */
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * What a call's row shows within its share of the budget, its heaviest facts left out first. An
+ * input's long values go before anything else; its short ones (`action`, `service`, `branch`) say
+ * what the call is, and a client reads the call by them, so they go last.
+ */
 const fitShows = (shows: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> => {
   let fitted: Record<string, unknown> = { ...shows };
+  const fits = () => bytesOf(fitted) <= SHOWS_BYTES;
+  const { input } = fitted;
+  if (isRecord(input)) {
+    const long = Object.entries(input)
+      .map(([key, value]) => [key, bytesOf(value)] as const)
+      .filter(([, bytes]) => bytes > SHORT)
+      .sort((a, b) => b[1] - a[1]);
+    let kept = input;
+    for (const [key] of long) {
+      if (fits()) break;
+      const { [key]: _spared, ...rest } = kept;
+      kept = rest;
+      const { input: _input, ...others } = fitted;
+      fitted = Object.keys(kept).length === 0 ? others : { ...others, input: kept };
+    }
+  } else if (input !== undefined && !fits() && bytesOf(input) > SHORT) {
+    const { input: _spared, ...rest } = fitted;
+    fitted = rest;
+  }
   for (const key of SHOWS_SPARED) {
-    if (bytesOf(fitted) <= SHOWS_BYTES) break;
+    if (fits()) break;
     const { [key]: _spared, ...rest } = fitted;
     fitted = rest;
   }

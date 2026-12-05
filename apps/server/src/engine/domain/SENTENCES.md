@@ -111,7 +111,7 @@ next: ED187
 - ED117 — A value zcp asks the person for opens an ask only from a finished `zerops_env` call naming a key a vault takes, whether it is sensitive, and its vault, Shared or a named service's own, with the why it gives trimmed and the label it names; any other call or answer asks nothing
 - ED118 — A zcp call that stored values names the keys a vault takes and the vault they went to, never their values, and an answer that names no vault or stored no such key stores nothing an ask can match
 - ED119 — The wire carries a call's result over the inline budget cut out of its record, naming the part and its whole length and keeping the rest of the call, and a result within the budget whole
-- ED120 — What a call's row shows stays within the item's budget, its long input left out first
+- ED120 — What a call's row shows stays within the item's budget, its input's long values left out first and the short ones that say what the call is left out last
 - ED121 — A message over the inline budget is cut to it, naming the part and its whole length in bytes, never splitting a character, and a message within it goes whole
 - ED122 — Changes over the frame budget go as parts within it that share their start, the cursor moving only with the last part, every record once and in order
 - ED123 — Streamed text goes in live frames within a live frame's budget, the first opening the stream and each append at its offset, together the whole text
