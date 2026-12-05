@@ -25,13 +25,15 @@
 import { Text } from "~/components/ui/text";
 import type { CrewLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import {
-  CREW_COPY_READYING,
+  crewSetupStanding,
+  type CrewCopyStanding,
+} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import {
   CREW_MENU,
   CREW_RUN_TITLE,
   CREW_SET_UP_WORD,
   CREW_SETUP_WORDS,
   crewAskMateWord,
-  crewBrokenCopyWord,
   crewJobLine,
   crewLockWords,
   crewNamingTheMate,
@@ -177,10 +179,8 @@ export function CrewSetup(props: CrewSetupProps) {
   const busy = commands.isPending("filesPut") || commands.isPending("apply") || proposing;
 
   // Every copy made, the crew stands: the view becomes the tab.
-  const ready =
-    props.applied &&
-    props.crewmates.length > 0 &&
-    props.crewmates.every((row) => row.lane === null || row.lane.state === "ready");
+  const standing = props.applied ? crewSetupStanding(props.crewmates, mate.name) : null;
+  const ready = standing?.ready === true;
   const { onClose } = props;
   useEffect(() => {
     if (ready) onClose();
@@ -513,9 +513,8 @@ export function CrewSetup(props: CrewSetupProps) {
               <SetupRow
                 applied={props.applied}
                 choosePlace={toPlace.has(member.handle)}
-                crewmate={props.crewmates.find((row) => row.handle === member.handle)}
+                copy={standing?.copies.get(member.handle)}
                 key={member.handle}
-                mateName={mate.name}
                 member={member}
                 tint={tints.get(member.handle)!}
                 onOpen={() => {
@@ -678,24 +677,19 @@ function TrioFaces({ mateTint }: { readonly mateTint: MateTintId | undefined }) 
  */
 function SetupRow({
   member,
-  crewmate,
+  copy,
   applied,
   choosePlace,
-  mateName,
   onOpen,
   tint,
 }: {
   readonly member: CrewMemberSpec;
-  readonly crewmate: Crewmate | undefined;
+  readonly copy: CrewCopyStanding | undefined;
   readonly applied: boolean;
   readonly choosePlace: boolean;
-  readonly mateName: string;
   readonly onOpen: () => void;
   readonly tint: MateTintId;
 }) {
-  const lane = applied ? (crewmate?.lane ?? null) : null;
-  const readying = lane?.state === "creating" || lane?.state === "setting-up";
-  const broken = lane === null ? null : crewBrokenCopyWord(lane, mateName);
   // The job as its editor's *Its job* holds it, every sentence: one text in both (run 2).
   const sentence = crewJobLine(member.job.split("\n")[0] ?? "", member.displayName);
   const tag = crewRoleTag(member.kind, member.displayName, sentence);
@@ -703,15 +697,15 @@ function SetupRow({
     <Row
       aria-disabled={applied || undefined}
       data-crew-setup-row={member.handle}
-      lead={<MateFace size={24} state={readying ? "working" : "idle"} tint={tint} />}
+      lead={<MateFace size={24} state={copy?.readying != null ? "working" : "idle"} tint={tint} />}
       line={
         <>
           <span className="block">{sentence}</span>
           {choosePlace ? <span className="block">{CREW_SETUP_WORDS.choosePlace}</span> : null}
-          {readying ? <span className="block">{CREW_COPY_READYING}</span> : null}
-          {broken === null ? null : (
+          {copy?.readying == null ? null : <span className="block">{copy.readying}</span>}
+          {copy?.broken == null ? null : (
             <Text className="block" variant="error">
-              {broken}
+              {copy.broken}
             </Text>
           )}
         </>

@@ -34,3 +34,4 @@ next: CA35
 - CA32 — A run at its usage limit asks for a limit decision even while its pieces wait for review
 - CA33 — A late start asks about the named builder and dates that builder's wait
 - CA34 — The card and head count the same pieces, carrying forward work added after the run began
+- CA+1 — Crew setup and its conversation ask agree about a copy running its setup, and setup stays open until the copy is ready

@@ -383,6 +383,7 @@ function crewFace(
 function copyStanding(mate: Pick<Crewmate, "lane">, mateName: string) {
   const { lane } = mate;
   return {
+    ready: lane === null || lane.state === "ready",
     readying:
       lane?.state === "creating"
         ? CREW_COPY_READYING
@@ -391,6 +392,19 @@ function copyStanding(mate: Pick<Crewmate, "lane">, mateName: string) {
           : null,
     broken: lane === null ? null : crewBrokenCopyWord(lane, mateName),
     retry: lane?.state === "failed",
+  };
+}
+
+export type CrewCopyStanding = ReturnType<typeof copyStanding>;
+
+export function crewSetupStanding(
+  crewmates: ReadonlyArray<Pick<Crewmate, "handle" | "lane">>,
+  mateName: string,
+) {
+  const copies = new Map(crewmates.map((mate) => [mate.handle, copyStanding(mate, mateName)]));
+  return {
+    copies,
+    ready: copies.size > 0 && [...copies.values()].every((copy) => copy.ready),
   };
 }
 
