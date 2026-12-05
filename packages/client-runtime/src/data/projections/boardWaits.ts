@@ -9,7 +9,6 @@ import { appWorkRecordId } from "../families/hqAppWork.ts";
 import { hqAppsScope, type HqAppValue } from "../families/hqNavigation.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
-import { legacyNavigationAsks } from "./hqNavigation.ts";
 import { zeropsViewerId } from "./zeropsPeople.ts";
 
 /** One Board task waiting on the reader, with its application's name. */
@@ -45,7 +44,7 @@ export type BoardAsk = BoardAskBase &
         readonly kind: "change";
         readonly change: { readonly repo: string; readonly number: number };
         readonly mateProjectId: string | undefined;
-        readonly ask?: HqWorkAsk;
+        readonly ask: HqWorkAsk;
       }
     | {
         readonly kind: "task";
@@ -133,12 +132,9 @@ export const boardWaits: Projection<string, BoardWaitsRead> = {
           task.title,
         ]),
       );
-      const asks = app.asks ?? legacyNavigationAsks(app);
-      const keys = new Set(Object.keys(asks));
-      if (app.asks === undefined)
-        for (const { taskId } of app.heldBroken ?? []) keys.add(`t:${taskId}`);
-      for (const key of [...keys].sort(
-        (left, right) => Number(right.startsWith("t:")) - Number(left.startsWith("t:")),
+      const asks = app.asks ?? {};
+      for (const [key, ask] of Object.entries(asks).sort(
+        ([left], [right]) => Number(right.startsWith("t:")) - Number(left.startsWith("t:")),
       )) {
         const { change, task } = workReference(key);
         const base = { key, appId: id, appName };
@@ -147,14 +143,13 @@ export const boardWaits: Projection<string, BoardWaitsRead> = {
           fact.kind === "known" && fact.value.kind === "row" ? fact.value.value?.title : undefined;
         if (change !== null) {
           const record = changes.get(key);
-          const ask = asks[key];
           items.push({
             ...base,
             kind: "change",
             change,
             title: title ?? record?.title ?? "Work details unavailable",
             mateProjectId: record?.mateProjectId,
-            ...(ask === undefined ? {} : { ask }),
+            ask,
           });
         } else if (task !== null) {
           const answer = answers.get(task);

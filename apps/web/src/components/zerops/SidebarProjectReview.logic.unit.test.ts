@@ -182,7 +182,14 @@ function selectedWorkLine(changes: ReadonlyArray<HqNavigationChange>) {
   if (change === undefined) return undefined;
   const key = `c:${change.repo}:${change.number}`;
   return currentWorkLine(
-    { work: { key, state: "making", standing: change.standing } },
+    {
+      work: {
+        key,
+        state: "making",
+        standing: change.standing,
+        title: "Refresh the welcome page",
+      },
+    },
     changes,
     change.asks ? { [key]: { kind: "review", since: change.updatedAt } } : {},
   );
@@ -207,8 +214,5 @@ it("MN230: The application menu takes its Mate standings from code changes", () 
   expect(recipeStandings).toEqual([]);
 
   const codeStandings = applicationChangeStandings([change]);
-  expect(selectedWorkLine(codeStandings ?? [])).toMatchObject({
-    title: change.title,
-    asks: true,
-  });
+  expect(codeStandings).toEqual([change]);
 });

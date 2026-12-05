@@ -99,7 +99,6 @@ function fixture(
                   unseen: null,
                   entry: options.watcher ? "watches" : "operates",
                 },
-                signedInNow: signers,
                 everSignedIn: signers,
               },
             },
@@ -112,7 +111,18 @@ function fixture(
               value: {
                 presence: { online: true, since: "2026-11-29T09:00:00Z", overview: "live" },
                 overview: {
-                  identity: { environmentId, serverVersion: "0.16.400", update: null },
+                  identity: {
+                    environmentId,
+                    serverVersion: "0.16.400",
+                    update: null,
+                    ...(state === undefined
+                      ? {}
+                      : {
+                          signIn:
+                            options.signer && state === "authorized" ? "not-needed" : "needed",
+                          runsWithoutSignIn: false,
+                        }),
+                  },
                   main: null,
                   threads: { list: [], omitted: 0 },
                   crew: { status: "off" },

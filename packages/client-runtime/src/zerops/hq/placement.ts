@@ -79,16 +79,7 @@ export function placementsOf(
   readyAgents: ReadonlyMap<string, boolean> = new Map(),
 ): HqPlacements {
   const withLogins = (projectId: string, mate: HqMate): HqMate => {
-    const told =
-      logins.get(projectId) ??
-      (mate.signers === undefined
-        ? undefined
-        : Object.fromEntries(
-            Object.entries(mate.signers).map(([key, by]) => [
-              key,
-              { signedInBy: null, lastSignedInBy: by, present: false, token: false },
-            ]),
-          ));
+    const told = logins.get(projectId);
     const ready = readyAgents.get(projectId);
     return told === undefined && ready === undefined
       ? mate

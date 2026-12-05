@@ -66,7 +66,6 @@ function setup(
           kind: "mate",
           mate: null,
           person: { mine: false, ownerUserId: null, waitsOnViewer: false, unseen: null },
-          signedInNow: {},
           everSignedIn: {},
         },
       } as never,

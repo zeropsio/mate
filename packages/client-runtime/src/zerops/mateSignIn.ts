@@ -1,14 +1,11 @@
 import type { ZeropsLoginState } from "@t3tools/contracts";
 import type { HqMateEntry } from "@t3tools/shared/hqStream";
-import { mateLoginState } from "@t3tools/shared/zeropsAgentAuth";
+import type { OverviewIdentity } from "@t3tools/shared/mateLink";
 
-export interface MateSignInLogin {
-  readonly key: string;
+interface MateSignInLogin {
   readonly state?: ZeropsLoginState | undefined;
-  readonly present: boolean;
   readonly token: boolean;
-  readonly signedInBy?: string | null | undefined;
-  readonly signingIn?: boolean;
+  readonly signedInBy: string | null;
 }
 
 interface SignInStandingBase {
@@ -28,53 +25,47 @@ export type MateSignInStanding =
 
 export const UNKNOWN_MATE_SIGN_IN: MateSignInStanding = { kind: "unknown" };
 
-/** A personal provider credential is usable in Mate only with a recorded signer. */
+/** The Mate reports whether it needs a sign-in. HQ names the person and their entry. */
 export function mateSignInStanding(input: {
   readonly viewer: string | undefined;
   readonly entry: HqMateEntry | undefined;
-  readonly awaitedBy: string | null | undefined;
-  readonly signers: Readonly<Record<string, string>> | undefined;
+  readonly ownerUserId: string | null | undefined;
   readonly everSignedIn: boolean;
   readonly automated: boolean;
-  readonly agentReady: boolean;
-  readonly logins: ReadonlyArray<MateSignInLogin> | undefined;
+  readonly identity: Pick<OverviewIdentity, "signIn" | "runsWithoutSignIn"> | undefined;
+  readonly logins: Readonly<Record<string, MateSignInLogin>> | undefined;
+  readonly signingIn: boolean;
 }): MateSignInStanding {
-  if (input.automated || input.agentReady)
-    return { kind: "without-sign-in", agentReady: !input.automated };
-  if (input.logins === undefined || input.logins.length === 0) return UNKNOWN_MATE_SIGN_IN;
+  if (input.automated) return { kind: "without-sign-in", agentReady: false };
+  const { signIn, runsWithoutSignIn } = input.identity ?? {};
+  if (signIn === undefined) return UNKNOWN_MATE_SIGN_IN;
+  if (runsWithoutSignIn === true) return { kind: "without-sign-in", agentReady: true };
 
-  const logins = input.logins.map((login) => {
-    const signer = login.signedInBy ?? input.signers?.[login.key];
-    const state = login.state ?? (login.present ? "authorized" : "not-authorized");
-    return { ...login, signer, state: mateLoginState(state, login.token, signer) };
-  });
-  const usable = logins.filter(
-    (login) => !login.signingIn && (login.state === "authorized" || login.state === "registering"),
-  );
-  if (usable.length > 0)
+  const logins = Object.values(input.logins ?? {});
+  if (signIn === "not-needed")
     return {
       kind: "signed-in",
-      viewerCanRun: usable.some((login) => login.token || login.signer === input.viewer),
+      viewerCanRun: logins.some(
+        (login) =>
+          login.state === "authorized" && (login.token || login.signedInBy === input.viewer),
+      ),
     };
-  // HQ may still supply a personal login's signer.
-  if (input.viewer === undefined || input.signers === undefined || input.entry === undefined)
-    return UNKNOWN_MATE_SIGN_IN;
 
   const canSignIn = input.entry === "operates";
-  const waitsOnViewer = canSignIn && input.awaitedBy === input.viewer;
+  const waitsOnViewer = input.viewer !== undefined && input.ownerUserId === input.viewer;
   const need =
     input.everSignedIn ||
     logins.some((login) => login.state === "needs-reauth" || login.state === "reconnect")
       ? "sign-in-again"
       : "first-sign-in";
   return {
-    kind: logins.some((login) => login.signingIn) ? "signing-in" : "needs-sign-in",
+    kind: input.signingIn ? "signing-in" : "needs-sign-in",
     canSignIn,
     waitsOnViewer,
     need,
     line: waitsOnViewer
       ? "Waiting for your sign-in"
-      : input.awaitedBy == null
+      : input.ownerUserId == null
         ? "Nobody has signed in yet"
         : "Waiting for sign-in",
   };

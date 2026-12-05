@@ -1,4 +1,4 @@
-next: ZV515
+next: ZV518
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -282,15 +282,11 @@ next: ZV515
 - ZV379 — Every ended work build closes a retained active check, saying stopped only for Stop and otherwise that it did not finish
 - ZV382 — A colleague who cannot stop a Draft's running Preview build sees its build standing in place of the author's name
 - ZV384 — The conversation can replay a superseded release when successful deploy receipts cover every released entry, and names the target of a completed rollback
-- ZV385 — A Mate with no login evidence stays unknown
 - ZV386 — An automated Mate or a Mate with a ready agent that needs no sign-in never asks for a personal sign-in
 - ZV387 — A token or the viewer's own recorded login can run for them, while a colleague's recorded login still counts as signed in
-- ZV388 — HQ's current signer can establish standing for an authorized personal login, but an unread or unrelated signer cannot
 - ZV390 — A first sign-in is offered to an operator and waits on the person the Mate names
 - ZV391 — A recorded login that needs reconnection or reauthorization still asks for sign-in again
-- ZV392 — A login still being registered holds the sign-in even after its signer arrives
 - ZV394 — A Mate's next turn hears which production version was restored by a rollback and the release that restored it
-- ZV395 — A personal credential without a recorded signer counts as signed out and gets the ordinary sign-in offer for the viewer
 - ZV396 — A personal credential without a signer opens the normal provider sign-in, while a recorded credential still requires confirmation to replace
 - ZV397 — A Codex call's tool item arguments are its input, as a Claude call's input is; breaks: a Codex Mate's open past HQ's limit shows no Open limit reached notice
 - ZV398 — A Draft a person dropped reads Dropped, as one its Mate dropped; breaks: the sheet of a Draft the person just dropped reads Change
@@ -370,3 +366,6 @@ next: ZV515
 - ZV512 — A Mate's menu uses the title and proved release tag of HQ's selected Work
 - ZV513 — An automated Mate offers no hand over; breaks: an organization admin is invited to give an automated Mate to a person
 - ZV514 — A change HQ did not merge carries the keep-work and remove-work recoveries HQ offers on its refusal, each naming every change HQ lists, and none where HQ offers none; breaks: the author has no way to recover the dropped work HQ named
+- ZV515 — An unread Mate sign-in verdict stays unknown even when a login row has arrived
+- ZV516 — A Mate whose stand-in probe failed still asks for sign-in
+- ZV517 — An extra subscription still registering without a check leaves the Mate needing sign-in

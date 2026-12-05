@@ -741,8 +741,6 @@ export const HqNavigationProject = Schema.Struct({
   /** What HQ offers this reader on the project (`set_up_mate`); absent for none. */
   offers: Schema.optionalKey(Schema.Array(Schema.String)),
   person: HqPersonFacts,
-  /** Login ID to current person; only credentials present and not API tokens. */
-  signedInNow: Schema.Record(Schema.String, ZeropsUserId),
   /** Login ID to its latest known person, including saved history after sign-out. */
   everSignedIn: Schema.Record(Schema.String, ZeropsUserId),
 });

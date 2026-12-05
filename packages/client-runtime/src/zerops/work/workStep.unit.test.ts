@@ -568,6 +568,7 @@ it("WSA38: C12 keeps a receipt for work dropped on GitHub", () => {
     {
       ...change,
       state: "ended",
+      title: "Refresh app search",
       detail: { ...accepted, ...standingLiterals.droppedOnGitHub, state: "closed" },
       ask: null,
     },

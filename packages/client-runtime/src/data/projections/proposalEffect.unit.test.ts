@@ -30,7 +30,6 @@ const placement = (projectId: string, kind: string, operation: HqOperation): Row
     kind,
     mate: null,
     person: { mine: false, ownerUserId: null, waitsOnViewer: false, unseen: null },
-    signedInNow: {},
     everSignedIn: {},
     operation,
   } as never,

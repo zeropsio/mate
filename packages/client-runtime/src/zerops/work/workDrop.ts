@@ -39,7 +39,7 @@ export function workDropConfirmation({
 export function workAftermath(
   change: HqChange,
   look: ChangeReviewLook,
-  title: string,
+  title: string | undefined,
   reader: Pick<StandingReader, "mateName" | "userId" | "person">,
   mayAsk: boolean,
   when?: string,
@@ -63,6 +63,7 @@ export function workAftermath(
           : `Dropped by ${actor}. Its code is kept on its branch.`,
       ask:
         mayAsk &&
+        title !== undefined &&
         change.closedByMate !== true &&
         (change.closedBy === undefined || change.closedBy === reader.userId)
           ? {
@@ -79,12 +80,13 @@ export function workAftermath(
   )
     return {
       kind: "landed" as const,
-      ask: mayAsk
-        ? {
-            label: `Ask ${mateName} to take it out…`,
-            prompt: `Take “${title}” out of main`,
-          }
-        : undefined,
+      ask:
+        mayAsk && title !== undefined
+          ? {
+              label: `Ask ${mateName} to take it out…`,
+              prompt: `Take “${title}” out of main`,
+            }
+          : undefined,
     };
   return { kind: "other" as const };
 }

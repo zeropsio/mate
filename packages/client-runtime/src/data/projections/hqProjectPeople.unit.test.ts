@@ -41,8 +41,6 @@ it("PJ42: A Mate is the reader's own only where HQ names them its person", () =>
   const placement = (
     projectId: string,
     fields: { ownerUserId: string | null; waitsOnViewer: boolean; mine?: boolean },
-    signedInNow: Record<string, string>,
-    everSignedIn: Record<string, string> = signedInNow,
   ): Row => ({
     family: "placement",
     id: projectId,
@@ -54,8 +52,7 @@ it("PJ42: A Mate is the reader's own only where HQ names them its person", () =>
       kind: "mate",
       mate: null,
       person: { mine: false, unseen: null, ...fields },
-      signedInNow,
-      everSignedIn,
+      everSignedIn: {},
     } as never,
   });
   const stream = (
@@ -71,10 +68,10 @@ it("PJ42: A Mate is the reader's own only where HQ names them its person", () =>
     inputs.reduce((next, input) => reduceAccount(next, input).state, state);
   const generations = SCOPES.map((scope) => ({ scope, generation: 1 }));
   const rows: ReadonlyArray<Row> = [
-    placement("ada", { ownerUserId: "u-jan", waitsOnViewer: true }, { "claude-code": "u-jan" }),
-    placement("bob", { ownerUserId: "u-eva", waitsOnViewer: false }, {}, { codex: "u-eva" }),
-    placement("nobody", { ownerUserId: null, waitsOnViewer: false }, {}),
-    placement("ghost", { ownerUserId: "u-ghost", waitsOnViewer: false }, {}),
+    placement("ada", { ownerUserId: "u-jan", waitsOnViewer: true }),
+    placement("bob", { ownerUserId: "u-eva", waitsOnViewer: false }),
+    placement("nobody", { ownerUserId: null, waitsOnViewer: false }),
+    placement("ghost", { ownerUserId: "u-ghost", waitsOnViewer: false }),
   ];
   const read = apply(emptyAccount, [
     stream(linkKeys.hq(ORG), { kind: "demand", demanded: true }),
@@ -98,7 +95,7 @@ it("PJ42: A Mate is the reader's own only where HQ names them its person", () =>
       reset: false,
       rows: [
         {
-          ...placement("ada", { ownerUserId: "u-jan", waitsOnViewer: false, mine: true }, {}),
+          ...placement("ada", { ownerUserId: "u-jan", waitsOnViewer: false, mine: true }),
           revision: { ...revision, revision: 2 },
         },
       ],

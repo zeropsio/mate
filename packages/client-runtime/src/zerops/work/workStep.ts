@@ -267,7 +267,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
       ? workAftermath(
           detail,
           look,
-          row.title ?? look.title,
+          row.title,
           { ...reader, mateName: mate },
           !watcher && reader.mayAskMate === true,
           row.closedWhen,

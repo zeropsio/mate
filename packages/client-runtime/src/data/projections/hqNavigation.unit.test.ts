@@ -96,7 +96,6 @@ const rows: ReadonlyArray<Row> = [
       kind: "mate",
       mate,
       person,
-      signedInNow: {},
       everSignedIn: {},
     },
   },
@@ -111,7 +110,6 @@ const rows: ReadonlyArray<Row> = [
       kind: "stage",
       mate: null,
       person,
-      signedInNow: {},
       everSignedIn: {},
     },
   },
@@ -126,7 +124,6 @@ const rows: ReadonlyArray<Row> = [
       kind: "mate",
       mate,
       person,
-      signedInNow: {},
       everSignedIn: {},
     },
   },
@@ -283,7 +280,6 @@ it("PJ188: HQ's work report keeps all its lines and their times when the separat
       appId: "shop",
       name: "Ada",
       kind: "mate",
-      signedInNow: {},
       everSignedIn: {},
       mate: { ...mate, ...fields },
     };
@@ -336,7 +332,6 @@ it("PJ200: A Mate's project record whose work inventory alone moved leaves its p
     appId: "shop",
     name: "Ada",
     kind: "mate",
-    signedInNow: {},
     everSignedIn: {},
     mate: {
       face: "Fern",
@@ -454,7 +449,6 @@ it("PJ110: A held project HQ names no name for is named from the person's own Ze
       kind,
       mate: kind === "mate" ? mate : null,
       person,
-      signedInNow: {},
       everSignedIn: {},
     },
   });
@@ -546,7 +540,6 @@ it("PJ138: While HQ offers Set up Mate on a project and no other Mate stands in 
                 kind,
                 mate: kind === "mate" ? mate : null,
                 person,
-                signedInNow: {},
                 everSignedIn: {},
                 ...(offered ? { offers: ["set_up_mate"] } : {}),
               },
@@ -588,7 +581,6 @@ it("PJ142: A project HQ sends with a blank name or none holds no name, its other
     kind: "mate",
     mate,
     person,
-    signedInNow: {},
     everSignedIn: {},
   };
   const decoded = (frame: unknown) => placementFamily.hq!.decode(frame, "lone");
@@ -617,7 +609,6 @@ it("PJ143: A Mate HQ holds no name for takes its identity from the person's own 
             kind: "mate",
             mate,
             person,
-            signedInNow: {},
             everSignedIn: {},
           },
         },

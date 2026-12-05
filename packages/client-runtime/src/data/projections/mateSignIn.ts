@@ -2,7 +2,7 @@ import { classifyZeropsAgentAuth } from "@t3tools/shared/zeropsAgentAuth";
 import { MATE_PROJECT_LINKS } from "../families/mateLink.ts";
 import { placementsScope } from "../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
-import { loginInFlight, zeropsOtherAgentReady } from "../../zerops/agentLogin.ts";
+import { loginInFlight } from "../../zerops/agentLogin.ts";
 import {
   mateSignInStanding,
   UNKNOWN_MATE_SIGN_IN,
@@ -36,7 +36,7 @@ export const mateSignIn: Projection<
       return UNKNOWN_MATE_SIGN_IN;
     const record = read.fact("placement", key.projectId);
     if (record.kind !== "known") return UNKNOWN_MATE_SIGN_IN;
-    const { person, mate, everSignedIn, signedInNow } = record.value;
+    const { person, mate, everSignedIn } = record.value;
     const overview = hqMateOverview.derive(read, key);
     const environmentId = linkedEnvironment(read, key) ?? overview?.identity?.environmentId;
     const auth =
@@ -47,62 +47,28 @@ export const mateSignIn: Projection<
             environmentId,
             input: {},
           });
-    const config =
-      environmentId === undefined
-        ? undefined
-        : mateFeed("mateServerConfig").derive(read, {
-            family: "mateServerConfig",
-            environmentId,
-            input: {},
-          });
-    const local =
-      config?.state === "known" && config.freshness.kind === "live"
-        ? config.value.config
-        : undefined;
     const snapshot =
       auth?.state === "known" && auth.freshness.kind === "live" && auth.value.available
         ? auth.value
         : undefined;
-    const logins =
-      snapshot === undefined || snapshot.agents.length === 0
-        ? overview?.logins === undefined
-          ? undefined
-          : Object.entries(overview.logins).map(([key, login]) => ({ ...login, key }))
-        : [
-            ...snapshot.agents.map((agent) => {
-              const state = classifyZeropsAgentAuth(agent).kind;
-              return {
-                key: agent.agentId,
-                state,
-                present: agent.credPresent,
-                token: agent.flagToken,
-                signedInBy: agent.authorizedBy?.subject,
-                signingIn:
-                  loginInFlight(agent.login?.phase) ||
-                  (state === "registering" && agent.login?.phase === "succeeded"),
-              };
-            }),
-            ...(snapshot.logins ?? [])
-              .filter((login) => !login.default)
-              .map((login) => ({
-                ...login,
-                key: login.id,
-                present: login.state === "authorized" || login.state === "registering",
-                signingIn: loginInFlight(login.login?.phase),
-              })),
-          ];
+    const signingIn =
+      snapshot?.agents.some(
+        (agent) =>
+          loginInFlight(agent.login?.phase) ||
+          (agent.login?.phase === "succeeded" &&
+            classifyZeropsAgentAuth(agent).kind === "registering"),
+      ) === true ||
+      snapshot?.logins?.some((login) => !login.default && loginInFlight(login.login?.phase)) ===
+        true;
     return mateSignInStanding({
       viewer: key.viewer,
       entry: person?.entry,
-      awaitedBy: person?.ownerUserId ?? mate?.madeBy ?? mate?.standupRequestedBy,
-      signers: signedInNow,
+      ownerUserId: person?.ownerUserId,
       everSignedIn: Object.keys(everSignedIn ?? {}).length > 0,
       automated: mate?.automated === true,
-      agentReady:
-        local === undefined
-          ? overview?.identity?.runsWithoutSignIn === true
-          : zeropsOtherAgentReady(local.providers, local.settings.defaultModelSelection),
-      logins,
+      identity: overview?.identity,
+      logins: overview?.logins,
+      signingIn,
     });
   },
 };

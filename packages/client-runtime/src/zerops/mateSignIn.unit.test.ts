@@ -1,119 +1,123 @@
 import { expect, it } from "vite-plus/test";
-import { ZeropsUserId, type ZeropsAgentAuth } from "@t3tools/contracts";
+import {
+  ProviderDriverKind,
+  ProviderInstanceId,
+  ZeropsUserId,
+  type ZeropsAgentAuth,
+} from "@t3tools/contracts";
+import { loginSeat, signInIdentity, standInSeat } from "@t3tools/shared/mateSignInAnswer";
 import { mateAgentAuthSnapshot } from "./agentLogin.ts";
-import { mateSignInAttention, mateSignInStanding, type MateSignInLogin } from "./mateSignIn.ts";
+import { mateSignInStanding } from "./mateSignIn.ts";
 
+const needed = { signIn: "needed", runsWithoutSignIn: false } as const;
+const signedIn = { signIn: "not-needed", runsWithoutSignIn: false } as const;
 const input = {
   viewer: "owner",
   entry: "operates",
-  awaitedBy: "owner",
-  signers: {},
+  ownerUserId: "owner",
   everSignedIn: false,
   automated: false,
-  agentReady: false,
+  identity: needed,
+  signingIn: false,
 } as const;
 
-const signedOut = {
-  key: "claude-code",
-  state: "not-authorized",
-  present: false,
-  token: false,
-  signedInBy: null,
-} as const satisfies MateSignInLogin;
+const signedOut = { state: "not-authorized", token: false, signedInBy: null } as const;
+const authorized = { ...signedOut, state: "authorized" } as const;
 
-const authorized = { ...signedOut, state: "authorized", present: true } as const;
-
-// witness: packages/client-runtime/src/zerops/mateSignIn.ts | if (input.logins === undefined || input.logins.length === 0) return UNKNOWN_MATE_SIGN_IN; → if (input.logins === undefined) return UNKNOWN_MATE_SIGN_IN;
-it("ZV385: A Mate with no login evidence stays unknown", () => {
-  for (const logins of [undefined, []]) {
-    expect(mateSignInStanding({ ...input, logins })).toEqual({ kind: "unknown" });
-  }
+// witness: packages/client-runtime/src/zerops/mateSignIn.ts | if (signIn === undefined) return UNKNOWN_MATE_SIGN_IN; → if (signIn === undefined && input.logins === undefined) return UNKNOWN_MATE_SIGN_IN;
+it("ZV515: An unread Mate sign-in verdict stays unknown even when a login row has arrived", () => {
+  expect(
+    mateSignInStanding({
+      ...input,
+      identity: {},
+      logins: { "claude-code": { ...authorized, signedInBy: "owner" } },
+    }),
+  ).toEqual({ kind: "unknown" });
 });
 
-// witness: packages/client-runtime/src/zerops/mateSignIn.ts | if (input.automated || input.agentReady) → if (input.automated && input.agentReady)
+// witness: packages/client-runtime/src/zerops/mateSignIn.ts | if (input.automated) return { kind: "without-sign-in", agentReady: false }; → if (input.automated && input.identity?.runsWithoutSignIn) return { kind: "without-sign-in", agentReady: false };
 it("ZV386: An automated Mate or a Mate with a ready agent that needs no sign-in never asks for a personal sign-in", () => {
-  const rows = [
+  const cases = [
+    [{ automated: true }, { kind: "without-sign-in", agentReady: false }],
     [
-      { automated: true, agentReady: false },
-      { kind: "without-sign-in", agentReady: false },
-    ],
-    [
-      { automated: false, agentReady: true },
+      { identity: { signIn: "not-needed", runsWithoutSignIn: true } },
       { kind: "without-sign-in", agentReady: true },
     ],
   ] as const;
-  for (const [facts, expected] of rows) {
-    expect(mateSignInStanding({ ...input, ...facts, logins: [signedOut] })).toEqual(expected);
+  for (const [facts, expected] of cases) {
+    expect(
+      mateSignInStanding({ ...input, ...facts, logins: { "claude-code": signedOut } }),
+    ).toEqual(expected);
   }
 });
 
-// witness: packages/client-runtime/src/zerops/mateSignIn.ts | viewerCanRun: usable.some((login) => login.token || login.signer === input.viewer), → viewerCanRun: usable.some((login) => login.signer === input.viewer),
+// witness: packages/client-runtime/src/zerops/mateSignIn.ts | login.state === "authorized" && (login.token || login.signedInBy === input.viewer), → login.state === "authorized" && login.signedInBy === input.viewer,
 it("ZV387: A token or the viewer's own recorded login can run for them, while a colleague's recorded login still counts as signed in", () => {
   const rows = [
     [{ ...authorized, signedInBy: "owner" }, true],
     [{ ...authorized, signedInBy: "colleague" }, false],
     [{ ...authorized, token: true }, true],
+    [{ ...authorized, state: "registering", signedInBy: "owner" }, false],
   ] as const;
   for (const [login, viewerCanRun] of rows) {
-    expect(mateSignInStanding({ ...input, logins: [login] })).toEqual({
+    expect(
+      mateSignInStanding({ ...input, identity: signedIn, logins: { "claude-code": login } }),
+    ).toEqual({
       kind: "signed-in",
       viewerCanRun,
     });
   }
 });
 
-// witness: packages/client-runtime/src/zerops/mateSignIn.ts | const signer = login.signedInBy ?? input.signers?.[login.key]; → const signer = login.signedInBy;
-it("ZV388: HQ's current signer can establish standing for an authorized personal login, but an unread or unrelated signer cannot", () => {
-  const rows = [
-    [undefined, { kind: "unknown" }],
-    [{ "claude-code": "owner" }, { kind: "signed-in", viewerCanRun: true }],
-    [
-      { codex: "owner" },
-      {
-        kind: "needs-sign-in",
-        need: "first-sign-in",
-      },
-    ],
-  ] as const;
-  for (const [signers, expected] of rows)
-    expect(mateSignInStanding({ ...input, signers, logins: [authorized] })).toMatchObject(expected);
+// witness: packages/client-runtime/src/zerops/mateSignIn.ts | if (runsWithoutSignIn === true) → if (runsWithoutSignIn !== undefined)
+it("ZV516: A Mate whose stand-in probe failed still asks for sign-in", () => {
+  const provider = {
+    instanceId: ProviderInstanceId.make("opencode"),
+    driver: ProviderDriverKind.make("opencode"),
+    enabled: true,
+    installed: true,
+    status: "ready",
+    auth: { status: "authenticated" },
+    models: [{ slug: "nebius/some-model" }],
+  } as const;
+  const identity = signInIdentity({
+    logins: [],
+    alternatives: [standInSeat(provider, "failed", null)],
+  });
+  expect(mateSignInStanding({ ...input, identity, logins: {} })).toMatchObject({
+    kind: "needs-sign-in",
+  });
 });
 
-// witness: packages/shared/src/zeropsAgentAuth.ts | return !token && !signer && state !== "reconnect" ? "not-authorized" : state; → return !token && !signer && state !== "reconnect" && state !== "registering" ? "not-authorized" : state;
-it("ZV395: A personal credential without a recorded signer counts as signed out and gets the ordinary sign-in offer for the viewer", () => {
-  const rows = [
-    ["operates", true, true],
-    ["watches", false, false],
-    ["read_only", false, false],
-  ] as const;
-  for (const [entry, canSignIn, waitsOnViewer] of rows) {
-    for (const state of ["authorized", "registering", "needs-reauth"] as const) {
-      const standing = mateSignInStanding({ ...input, entry, logins: [{ ...authorized, state }] });
-      expect(standing).toMatchObject({
-        kind: "needs-sign-in",
-        need: "first-sign-in",
-        canSignIn,
-        waitsOnViewer,
-      });
-      expect(mateSignInAttention(standing, "Wren")?.key ?? null).toBe(
-        waitsOnViewer ? "first-sign-in" : null,
-      );
-    }
-  }
+// witness: packages/client-runtime/src/zerops/mateSignIn.ts | if (signIn === "not-needed") → if (signIn === "not-needed" || logins.some((login) => login.state === "registering"))
+it("ZV517: An extra subscription still registering without a check leaves the Mate needing sign-in", () => {
+  const login = {
+    state: "registering",
+    kind: "subscription",
+    token: false,
+    signedInBy: "owner",
+  } as const;
+  const identity = signInIdentity({ logins: [loginSeat(login)], alternatives: [] });
+  expect(mateSignInStanding({ ...input, identity, logins: { extra: login } })).toMatchObject({
+    kind: "needs-sign-in",
+  });
 });
 
-// witness: packages/client-runtime/src/zerops/mateSignIn.ts | const waitsOnViewer = canSignIn && input.awaitedBy === input.viewer; → const waitsOnViewer = canSignIn;
+// witness: packages/client-runtime/src/zerops/mateSignIn.ts | const canSignIn = input.entry === "operates"; → const canSignIn = input.ownerUserId === input.viewer;
 it("ZV390: A first sign-in is offered to an operator and waits on the person the Mate names", () => {
   const rows = [
-    ["owner", true],
-    ["colleague", false],
-    [undefined, false],
+    ["operates", "owner", true, true],
+    ["operates", "colleague", true, false],
+    ["watches", "owner", false, true],
+    ["read_only", "colleague", false, false],
   ] as const;
-  for (const [awaitedBy, waitsOnViewer] of rows) {
-    expect(mateSignInStanding({ ...input, awaitedBy, logins: [signedOut] })).toMatchObject({
+  for (const [entry, ownerUserId, canSignIn, waitsOnViewer] of rows) {
+    expect(
+      mateSignInStanding({ ...input, entry, ownerUserId, logins: { codex: signedOut } }),
+    ).toMatchObject({
       kind: "needs-sign-in",
       need: "first-sign-in",
-      canSignIn: true,
+      canSignIn,
       waitsOnViewer,
     });
   }
@@ -123,19 +127,12 @@ it("ZV390: A first sign-in is offered to an operator and waits on the person the
 it("ZV391: A recorded login that needs reconnection or reauthorization still asks for sign-in again", () => {
   for (const state of ["needs-reauth", "reconnect"] as const) {
     expect(
-      mateSignInStanding({ ...input, logins: [{ ...authorized, state, signedInBy: "owner" }] }),
+      mateSignInStanding({
+        ...input,
+        logins: { codex: { ...authorized, state, signedInBy: "owner" } },
+      }),
     ).toMatchObject({ kind: "needs-sign-in", need: "sign-in-again" });
   }
-});
-
-// witness: packages/client-runtime/src/zerops/mateSignIn.ts | !login.signingIn && → (login.state === "registering" || !login.signingIn) &&
-it("ZV392: A login still being registered holds the sign-in even after its signer arrives", () => {
-  expect(
-    mateSignInStanding({
-      ...input,
-      logins: [{ ...authorized, state: "registering", signingIn: true, signedInBy: "owner" }],
-    }),
-  ).toMatchObject({ kind: "signing-in", canSignIn: true });
 });
 
 // witness: packages/client-runtime/src/zerops/agentLogin.ts | credPresent: false, → credPresent: agent.credPresent,

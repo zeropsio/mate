@@ -1,4 +1,5 @@
 import { EnvironmentId, ZeropsUserId } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 import { initialContainer, initialEnvironment } from "../../zerops/environments/index.ts";
@@ -8,18 +9,30 @@ import { mateFeedId, mateFeedScope } from "../families/mateFeeds.ts";
 import { makeAccountStore } from "../store.ts";
 import { mateSignIn } from "./mateSignIn.ts";
 
-// witness: packages/client-runtime/src/data/projections/mateSignIn.ts | const environmentId = linkedEnvironment(read, key) ?? overview?.identity?.environmentId; → const environmentId = overview?.identity?.environmentId;
-it("PJ176: A linked Mate's live provider state answers sign-in before HQ has relayed the environment", () => {
+const environmentId = EnvironmentId.make("wren-environment");
+const mate = {
+  presence: { online: true, since: "2026-12-05T09:00:00Z", overview: "live" },
+  identity: {
+    environmentId,
+    serverVersion: "0.16.400",
+    update: null,
+    signIn: "needed",
+    runsWithoutSignIn: false,
+  },
+  logins: {},
+} as const;
+
+// witness: packages/client-runtime/src/data/projections/mateSignIn.ts | signingIn, → signingIn: false,
+it("PJ212: The live login reports progress once the Mate's overview says it needs sign-in", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   const orgId = "org";
   const projectId = "wren";
   const viewer = ZeropsUserId.make("owner");
-  const environmentId = EnvironmentId.make("wren-environment");
   const target = "wren:zcp";
   const authKey = { family: "mateAgentAuth", environmentId, input: {} } as const;
   const read = store.data.project(mateSignIn, { orgId, projectId, viewer });
-  seedHqNavigation(store, orgId, {
+  const placement = {
     structure: {
       apps: [],
       ungrouped: [{ projectId, name: "Wren", mate: { face: "" } }],
@@ -31,7 +44,8 @@ it("PJ176: A linked Mate's live provider state answers sign-in before HQ has rel
       unseen: null,
       waitsOnViewer: false,
     },
-  });
+  } as const;
+  seedHqNavigation(store, orgId, placement);
   expect(registry.get(read)).toEqual({ kind: "unknown" });
   store.dispatch({
     kind: "rows",
@@ -99,6 +113,8 @@ it("PJ176: A linked Mate's live provider state answers sign-in before HQ has rel
                 credPresent: true,
                 flagOAuth: true,
                 flagToken: false,
+                authorizedBy: { subject: viewer },
+                login: { phase: "awaiting-browser", startedAt: DateTime.makeUnsafe(0) },
               },
             ],
           },
@@ -107,10 +123,43 @@ it("PJ176: A linked Mate's live provider state answers sign-in before HQ has rel
     ],
   });
   store.dispatch({ kind: "stream", key: scope, event: { kind: "baseline-committed" }, now: 0 });
+  expect(registry.get(read)).toEqual({ kind: "unknown" });
+  seedHqNavigation(store, orgId, { ...placement, mates: { [projectId]: mate } });
   expect(registry.get(read)).toMatchObject({
-    kind: "needs-sign-in",
+    kind: "signing-in",
     need: "first-sign-in",
     canSignIn: true,
+  });
+  store.close();
+  registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/projections/mateSignIn.ts | ownerUserId: person?.ownerUserId, → ownerUserId: person?.ownerUserId ?? mate?.madeBy,
+it("PJ213: A Mate with no HQ owner waits on nobody even when its maker can sign in", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const orgId = "org";
+  const projectId = "wren";
+  const viewer = ZeropsUserId.make("maker");
+  seedHqNavigation(store, orgId, {
+    structure: {
+      apps: [],
+      ungrouped: [{ projectId, name: "Wren", mate: { face: "", madeBy: viewer } }],
+    },
+    mates: { [projectId]: mate },
+    person: {
+      entry: "operates",
+      ownerUserId: null,
+      mine: false,
+      unseen: null,
+      waitsOnViewer: false,
+    },
+  });
+  const read = store.data.project(mateSignIn, { orgId, projectId, viewer });
+  expect(registry.get(read)).toMatchObject({
+    kind: "needs-sign-in",
+    canSignIn: true,
+    waitsOnViewer: false,
   });
   store.close();
   registry.dispose();

@@ -1,4 +1,3 @@
-import { displayChangeTitle } from "./projectFlow.ts";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { workReference, type HqWorkAsk } from "@t3tools/shared/hqWork";
 import type { HqMate } from "./hq/client.ts";
@@ -29,7 +28,8 @@ export function currentWorkLine(
   } = {},
 ): MateLineStanding | undefined {
   const work = mate?.work;
-  if (work == null) return undefined;
+  if (work?.title === undefined) return undefined;
+  const { title } = work;
   const reader = { mateName, person };
   const ref = workReference(work.key);
   const link = ref.change;
@@ -37,8 +37,6 @@ export function currentWorkLine(
     link === null
       ? undefined
       : changes.find(({ repo, number }) => repo === link.repo && number === link.number);
-  const title = work.title ?? (change === undefined ? undefined : displayChangeTitle(change));
-  if (title === undefined) return undefined;
   const row = {
     ...ref,
     title,

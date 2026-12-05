@@ -249,10 +249,19 @@ it("PJ207: Needs you shows the crew question and the ready task once each", () =
 it("PJ208: Needs you lists a Mate sign-in only for the person the sign-in waits on", () => {
   const { store, read } = account();
   for (const input of membershipInputs("OWNER")) store.dispatch(input);
-  const mates = {
+  const mates: Readonly<Record<string, MateLiveView>> = {
     [projectId]: {
       presence,
-      logins: { codex: { signedInBy: null, present: false, token: false } },
+      identity: {
+        environmentId: EnvironmentId.make("wren-environment"),
+        serverVersion: "0.16.400",
+        update: null,
+        signIn: "needed",
+        runsWithoutSignIn: false,
+      },
+      logins: {
+        codex: { state: "not-authorized", signedInBy: null, present: false, token: false },
+      },
     },
   };
   seedHqNavigation(store, orgId, { mates, person });

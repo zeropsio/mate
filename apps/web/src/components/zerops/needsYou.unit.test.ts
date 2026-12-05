@@ -12,7 +12,7 @@ import {
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { changeWorkKey, type HqWorkAsk } from "@t3tools/shared/hqWork";
 import { AtomRegistry } from "effect/reactivity";
-import { expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 
 import {
   matePlacement,
@@ -119,8 +119,7 @@ it("MN445: A Mate's review wait names Drafts and accepted changes in Needs you, 
   }
 });
 
-// witness: packages/client-runtime/src/zerops/mateLine.ts | const ref = workReference(work.key); → const ref = workReference(Object.keys(asks ?? {})[0] ?? work.key);
-it("MN398: The Mate menu follows HQ's selected Work and Needs you counts its named change and Board task once each", () => {
+describe("Navigation Work asks", () => {
   const projectId = "fen";
   const appId = "shop";
   const change = {
@@ -175,23 +174,36 @@ it("MN398: The Mate menu follows HQ's selected Work and Needs you counts its nam
       registry.dispose();
     }
   };
-  const old = observe({ work: { at: change.updatedAt, lines: [] } }, { asksYou: [question] });
-  expect(old).toEqual({
-    menu: undefined,
-    review: false,
-    count: 1,
-    items: [["t:restore", "board"]],
+  // witness: packages/client-runtime/src/zerops/mateLine.ts | const ref = workReference(work.key); → const ref = workReference(Object.keys(asks ?? {})[0] ?? work.key);
+  it("MN398: The Mate menu follows HQ's selected Work and Needs you counts its named change and Board task once each", () => {
+    const old = observe({ work: { at: change.updatedAt, lines: [] } }, { asksYou: [question] });
+    expect(old).toEqual({
+      menu: undefined,
+      review: false,
+      count: 1,
+      items: [["t:restore", "board"]],
+    });
+    expect(
+      observe({ work }, { asks, asksYou: [{ ...question, askedAt: "2026-01-15T08:00:00.000Z" }] }),
+    ).toEqual({
+      menu: { number: 7, title: change.title, dot: "attention" },
+      review: true,
+      count: 2,
+      items: [
+        ["t:restore", "work"],
+        [key, "work"],
+      ],
+    });
+    expect(observe({ work: null }, { asks: {}, asksYou: [question] })).toEqual(old);
   });
-  expect(
-    observe({ work }, { asks, asksYou: [{ ...question, askedAt: "2026-01-15T08:00:00.000Z" }] }),
-  ).toEqual({
-    menu: { number: 7, title: change.title, dot: "attention" },
-    review: true,
-    count: 2,
-    items: [
-      ["t:restore", "work"],
-      [key, "work"],
-    ],
+
+  // witness: packages/client-runtime/src/data/projections/hqNavigation.ts | ...(app.asks === undefined ? {} : { asks: app.asks }), → asks: app.asks ?? Object.fromEntries((app.changes ?? []).filter((change) => change.asks).map((change) => ["c:" + change.repo + ":" + change.number, { kind: "review", since: change.updatedAt } as const])),
+  it("MN466: Until HQ supplies application Work asks, the menu and Board show no ask from a change flag", () => {
+    expect(observe({ work }, { asksYou: [question] })).toEqual({
+      menu: { number: 7, title: work.title, dot: undefined },
+      review: false,
+      count: 1,
+      items: [["t:restore", "board"]],
+    });
   });
-  expect(observe({ work: null }, { asks: {}, asksYou: [question] })).toEqual(old);
 });

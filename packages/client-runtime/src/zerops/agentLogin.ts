@@ -12,7 +12,6 @@
  * branch and a button from another.
  */
 import type {
-  ModelSelection,
   ZeropsAgentAuth,
   ZeropsAgentAuthSnapshot,
   ZeropsAgentLoginPhase,
@@ -23,10 +22,7 @@ import {
   mateLoginState,
   type ZeropsAgentAuthFields,
 } from "@t3tools/shared/zeropsAgentAuth";
-import {
-  standsInForSignIn,
-  type OpenCodeProviderFields,
-} from "@t3tools/shared/openCodeKeyProviders";
+import type { OpenCodeProviderFields } from "@t3tools/shared/openCodeKeyProviders";
 
 import {
   knownPresentation,
@@ -196,22 +192,7 @@ export function agentLoginLabel(presentation: ZeropsAgentLoginPresentation): str
   }
 }
 
-/** What `zeropsOtherAgentReady` reads of a provider instance (`ServerProvider`). */
 export type OtherAgentFields = OpenCodeProviderFields;
-
-/**
- * Whether the Mate can run an agent Mate never signs anybody in to — OpenCode, on a key the person
- * set or on its free models they chose: an instance that stands in for the sign-in by the one test
- * the server's stand-up uses too (`standsInForSignIn`). The agents people sign in to never count
- * here: the feed speaks for them, whatever their driver's probe says.
- */
-export function zeropsOtherAgentReady(
-  providers: ReadonlyArray<OtherAgentFields> | undefined,
-  /** The Mate's default model (its settings' `defaultModelSelection`). */
-  defaultModel: Pick<ModelSelection, "instanceId"> | null | undefined,
-): boolean {
-  return (providers ?? []).some((provider) => standsInForSignIn(provider, defaultModel));
-}
 
 /** A login that has not ended: its credential is not a sign-in until it does. */
 export const loginInFlight = (phase: ZeropsAgentLoginPhase | undefined): boolean =>

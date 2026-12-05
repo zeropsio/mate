@@ -2,8 +2,7 @@
  * Who each project HQ places is, for the reader, as HQ computed it: its
  * owner — HQ's user id (`ownerUserId`), the only word on whose a Mate is, named and pictured from
  * the client's own member list (`zeropsPeople`); never guessed from who signed its agent in —,
- * whether its Mate waits on the reader, and who is signed in to each agent's own login now and who
- * ever was. Nothing is computed here from roles; an owner the member list does not name is drawn
+ * whether its Mate waits on the reader, and its sign-in history. An owner the member list does not name is drawn
  * as nobody's. A project HQ removed is in none of it.
  * Whether Zerops refused its key — the case a hand-over answers — is HQ's word too (`keyRefused`).
  * What the reader may do with it is no HQ word: the client decides that from live Zerops data
@@ -11,12 +10,15 @@
  *
  * @module data/projections/hqProjectPeople
  */
+import type { ZeropsUserId } from "@t3tools/contracts";
+
 import type { MateProjectKey } from "./mateAttention.ts";
 import type { PlacementValue } from "../families/hqNavigation.ts";
 
 import { placementsScope } from "../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
+import { hqMateLogins } from "./hqMates.ts";
 import { zeropsPeople } from "./zeropsPeople.ts";
 
 /** A Mate's owner: HQ's user id, as the member list names them. */
@@ -43,12 +45,12 @@ export interface HqProjectPeople {
   readonly waitsOnViewer: boolean | undefined;
   /** Zerops refused its key and HQ admitted none since: it cannot connect until handed over. */
   readonly keyRefused?: true | undefined;
-  /** Who is signed in to each login now, by login id: whose the composer is. */
-  readonly signedInNow: PlacementValue["signedInNow"] | undefined;
   /**
    * Who last signed each login in, by login id, signed out since or not: whether anybody has.
    */
   readonly everSignedIn: PlacementValue["everSignedIn"] | undefined;
+  /** Current login signers from the Mate's overview, on the per-project read. */
+  readonly loginSigners?: Readonly<Record<string, ZeropsUserId>> | undefined;
 }
 
 /** A placement's person facts as the reader may read them (`HqProjectPeople`). */
@@ -57,7 +59,7 @@ function peopleOf(
   orgId: string,
   placement: PlacementValue,
 ): HqProjectPeople {
-  const { person, signedInNow, everSignedIn } = placement;
+  const { person, everSignedIn } = placement;
   return {
     ...(person?.chiefProjectId === undefined
       ? {}
@@ -70,7 +72,6 @@ function peopleOf(
     ...(person?.entry === undefined ? {} : { entry: person.entry }),
     waitsOnViewer: person?.waitsOnViewer,
     keyRefused: placement.mate?.keyRefused,
-    signedInNow,
     everSignedIn,
   };
 }
@@ -101,7 +102,7 @@ export const hqProjectPeople: Projection<string, Readonly<Record<string, HqProje
   equals: sameValue,
 };
 
-/** One project's person facts and named owner, with only that person's fact as a dependency. */
+/** One project's person facts, with the current login signers from its Mate's overview. */
 export const hqProjectPerson: Projection<MateProjectKey, HqProjectPeople | undefined> = {
   name: "hqProjectPerson",
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
@@ -109,7 +110,16 @@ export const hqProjectPerson: Projection<MateProjectKey, HqProjectPeople | undef
     if (!read.members(placementsScope(orgId)).ids.includes(projectId)) return undefined;
     const placement = read.fact("placement", projectId);
     if (placement.kind !== "known") return undefined;
-    return peopleOf(read, orgId, placement.value);
+    const logins = hqMateLogins.derive(read, { orgId, projectId });
+    const loginSigners =
+      logins === undefined
+        ? undefined
+        : Object.fromEntries(
+            Object.entries(logins).flatMap(([key, login]) =>
+              login.present && !login.token && login.signedInBy ? [[key, login.signedInBy]] : [],
+            ),
+          );
+    return { ...peopleOf(read, orgId, placement.value), loginSigners };
   },
   equals: sameValue,
 };

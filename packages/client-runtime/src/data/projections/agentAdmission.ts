@@ -82,7 +82,7 @@ export function agentAdmission(input: {
    * says it waits for the organization's API key (`automatedAgentUsable`).
    */
   readonly automated?: boolean | undefined;
-  /** Who HQ records signed in on each login now (its project's `signedInNow`), by login key. */
+  /** Current signers reported in the Mate's overview, by login key. */
   readonly hqSigners?: Readonly<Record<string, ZeropsUserId>> | undefined;
 }) {
   if (input.automated === true) return automatedAdmission(input);

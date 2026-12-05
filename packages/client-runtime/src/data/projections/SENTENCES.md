@@ -1,4 +1,4 @@
-next: PJ212
+next: PJ214
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -68,7 +68,6 @@ next: PJ212
 - PJ70 — A colleague's Mate, as HQ records whose it is, is read along and never written to
 - PJ71 — A message no agent has taken yet can be withdrawn; one the agent took cannot
 - PJ72 — A message whose admission was refused before anything ran goes back to its sender, never into the conversation
-- PJ176 — A linked Mate's live provider state answers sign-in before HQ has relayed the environment
 - PJ73 — An engine conversation shows nothing it held while its Mate withholds access
 - PJ74 — Stop on a card that a continuing run shares ends the run that works
 - PJ75 — Only an admission the provider rejected without allowed overage is evidence of a usage limit
@@ -186,3 +185,5 @@ next: PJ212
 - PJ209 — Needs you lists the Work release offer for the first time an application goes live
 - PJ210 — Checked Work waiting on checks classifies from its own standing before detail arrives
 - PJ211 — Work links directly to the conversation only when HQ names one holder conversation
+- PJ212 — The live login reports progress once the Mate's overview says it needs sign-in
+- PJ213 — A Mate with no HQ owner waits on nobody even when its maker can sign in

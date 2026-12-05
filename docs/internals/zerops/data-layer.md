@@ -234,6 +234,9 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 - The account's Mate activity projection takes its working verdict from the Mate's latest
   attention. Conversation shells, engine rows and HQ's overview supply the conversation's
   words, with their own ordering. Their revisions do not establish the order of attention.
+- The Mate overview supplies its sign-in verdict and current login signers. HQ's person facts
+  supply the reader's entry and name the owner the Mate waits for. The direct agent-auth feed
+  supplies progress on an active sign-in.
 - The Board’s waiting box and doors, the Overview cards and filter, the menu and rail, and the
   Mate review marks take their waiting counts from `needsYou`. Each shows the organization,
   application or Mate slice it can open. Details supply titles and destinations for those keys.
@@ -297,10 +300,10 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   the same task. The organization and Mate counts follow their keyed lists, including when a Mate
   reports more waiting conversations than its attention snapshot can name.
 - Navigation serves a Mate’s inventory in `inventoryWork` and its selected Work in a keyed `work`
-  value with the selected row's title, proved live tag, busy activities and failures. Earlier
-  Navigation Work can omit those four fields. The selected key owns the Mate's Work line.
-  Older navigation serves inventory in `work.lines` and reports review and question flags on
-  change rows and in `asksYou`. An empty `asks` record and a `null` Work selection are answers.
+  value with the selected row's title, proved live tag, busy activities and failures. The selected
+  key and its title own the Mate's Work line. Application Work asks come from HQ's `asks` record.
+  Until that record arrives, its asks are unknown. An empty `asks` record and a `null` Work
+  selection are answers.
 - A release review belongs to HQ’s candidate and the proposed tag and production inputs. The
   same inputs keep their reviewed plan across openings. A changed candidate calls for a new
   review. The approval carries the candidate and the plan hash HQ returned for it.

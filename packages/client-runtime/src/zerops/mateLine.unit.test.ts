@@ -9,6 +9,7 @@ import {
 import { changeStandingLine } from "./mateNextStep.ts";
 
 type Answer = Parameters<typeof navigationStandingLiteral>[2];
+const workTitle = "Refresh the welcome page";
 
 /** HQ's answers as a Mate's changes, oldest first. */
 const titled = (...answers: ReadonlyArray<Answer>) =>
@@ -24,7 +25,7 @@ function selectedWorkLine(
   if (change === undefined) return undefined;
   const key = `c:${change.repo}:${change.number}`;
   return currentWorkLine(
-    { work: { key, state: "making", standing: change.standing } },
+    { work: { key, state: "making", standing: change.standing, title: workTitle } },
     changes.map((item) => ({ ...item, hasHead: true })),
     change.asks ? { [key]: { kind: "review", since: change.updatedAt } } : {},
     person === undefined ? undefined : { person },
@@ -95,7 +96,7 @@ it("ZV366: HQ's merger sees Checked and Review while another reader sees who can
   } as const;
   expect(selectedWorkLine([change])).toMatchObject({
     asks: false,
-    title: "Colours",
+    title: workTitle,
     repo: "web",
     number: 1,
   });
