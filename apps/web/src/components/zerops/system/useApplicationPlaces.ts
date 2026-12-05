@@ -46,7 +46,7 @@ interface ApplicationPlaces {
   readonly workRows: AppWorkRead["rows"];
 }
 
-/** `useApplicationPlaces(groupId)` → `{ groupName, places, next, flow, groupFlow }`; see `ApplicationPlaces`. */
+/** The application's place lines, next release, flow reads and Work rows. */
 export function useApplicationPlaces(groupId: string): ApplicationPlaces {
   const { listing } = useZeropsCandidates();
   const candidates = useMemo(() => heldCandidates(listing).rows, [listing]);

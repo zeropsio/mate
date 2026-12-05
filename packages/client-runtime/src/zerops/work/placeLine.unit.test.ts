@@ -7,7 +7,12 @@ import { mergedStageStanding, workStageStanding } from "../../data/projections/s
 import { applicationLadder } from "../applicationLadder.ts";
 import { canonicalGroupStopsOf } from "../groupDeploys.ts";
 import { operationFailureWords } from "../hq/operationFailure.ts";
-import { placeLine, putLiveAddress, type ProductionStandingInput } from "./placeLine.ts";
+import {
+  failedProductionRelease,
+  placeLine,
+  putLiveAddress,
+  type ProductionStandingInput,
+} from "./placeLine.ts";
 import type { StageLine, StageStanding } from "./stageLine.ts";
 import { workStep } from "./workStep.ts";
 
@@ -40,12 +45,20 @@ function production(
 
 // witness: packages/client-runtime/src/zerops/work/placeLine.ts | : requestedBy.mine → : !requestedBy.mine
 it("WSA83: Production follows the release outcome and attributes an in-flight release to its requester", () => {
+  const refused = failedProductionRelease({
+    kind: "refused",
+    tag,
+    at,
+    error: undefined,
+    services: [],
+  });
   const cases = [
     [{}, "none"],
     [{ outcome: { kind: "offered" }, offer: tag }, "offered"],
     [{ outcome: { kind: "released", at }, tag }, "live"],
     [{ inFlight: tag, chip: { state: "ok", version: "v1.1.0" } }, "releasing"],
     [{ outcome: { kind: "failed" }, tag }, "failed"],
+    [refused, "failed"],
     [{ outcome: { kind: "stalled", at }, tag }, "stalled"],
     [{ outside: true, offer: tag }, "outside"],
   ] as const satisfies ReadonlyArray<readonly [ProductionStandingInput, string]>;
@@ -54,6 +67,8 @@ it("WSA83: Production follows the release outcome and attributes an in-flight re
     expect(model.kind).toBe(kind);
     expect(production(standing, settings)).toEqual(model);
   }
+  expect(refused.outcome?.kind).toBe("refused");
+  expect(production(refused).reason).toBeUndefined();
   const inFlight = { inFlight: tag, progress: "1 of 2" };
   const mine = production({ ...inFlight, requestedBy: { mine: true, name: "Dana" } });
   const another = production({ ...inFlight, requestedBy: { mine: false, name: "Ada" } });

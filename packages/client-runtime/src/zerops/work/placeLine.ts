@@ -31,7 +31,10 @@ interface ProductionChipEvidence {
 
 export interface ProductionStandingInput {
   readonly production?: GroupFlowProduction | undefined;
-  readonly outcome?: ReleaseOutcome | undefined;
+  readonly outcome?:
+    | ReleaseOutcome
+    | (Pick<ReleaseFailure, "at" | "error"> & { readonly kind: "refused" })
+    | undefined;
   /** The tag of the release described by the outcome. */
   readonly tag?: string | undefined;
   readonly inFlight?: string | null | undefined;
@@ -75,9 +78,9 @@ export function failedProductionRelease(failure: ReleaseFailure): ProductionStan
   return {
     tag: failure.tag,
     outcome:
-      failure.kind === "stalled"
-        ? { kind: "stalled", at: failure.at, error: failure.error }
-        : { kind: "failed", error: failure.error, at: failure.at, services: failure.services },
+      failure.kind === "deploy-failed"
+        ? { kind: "failed", error: failure.error, at: failure.at, services: failure.services }
+        : { kind: failure.kind, at: failure.at, error: failure.error },
   };
 }
 
@@ -155,6 +158,17 @@ export function productionStanding(input: ProductionStandingInput): ProductionSt
       tag,
       byline,
       text: progress === undefined ? text : `${text} · ${progress}`,
+    };
+  }
+  if (outcome?.kind === "refused") {
+    const tag = input.tag ?? chip?.next;
+    return {
+      kind: "failed",
+      tone: "failed",
+      label: PRODUCTION_FAILED,
+      tag,
+      text: `${tag === undefined ? "The release" : `Release ${tag}`} was refused by HQ`,
+      details: outcome.error,
     };
   }
   if (

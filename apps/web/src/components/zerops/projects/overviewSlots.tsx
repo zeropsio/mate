@@ -53,10 +53,7 @@ export function useOverviewSlots<T extends PlaceItem>(input: {
   const placesOf = (entry: ProjectsFlowGroup<T>) =>
     applicationPlaceFacts({ entry, read: flows.get(entry.group.groupId), deployments });
 
-  /**
-   * What the stage that follows `main` runs, as HQ's deploys say it, and whether it runs every
-   * change a release would carry — `undefined` while either is unread.
-   */
+  /** Whether the main-following Stage runs every change a release would carry, or `undefined` if unknown. */
   const stageOf = (entry: ProjectsFlowGroup<T>) =>
     stageCoversRelease(flows.get(entry.group.groupId));
 
