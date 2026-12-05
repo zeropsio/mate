@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import { t1CpuBudget } from "./lib/t1-budget.ts";
+import { replayAllowanceFailure } from "./lib/witness-allowance.ts";
 
 // witness: scripts/lib/t1-budget.ts | user + system → user
 it("GA13: T1 budgets the total Vitest worker user and system time across packages", () => {
@@ -18,4 +19,12 @@ it("GA13: T1 budgets the total Vitest worker user and system time across package
     cpuSeconds: 93.5,
     overBudget: true,
   });
+});
+
+// witness: scripts/lib/witness-allowance.ts | if (used.cpuMs <= limitMs) → if (used.wallMs <= limitMs)
+it("GA18: A witness replay exhausts its file allowance only when the file exceeds its CPU budget", () => {
+  const unmutated = { cpuMs: 50, wallMs: 100 };
+  const withinBudget = { cpuMs: 90, wallMs: 90 + 210 }; // A 210 ms wait uses no CPU.
+  expect(replayAllowanceFailure(unmutated, 1, withinBudget)).toBeUndefined();
+  expect(replayAllowanceFailure(unmutated, 1, { cpuMs: 110, wallMs: 110 })).toBeDefined();
 });

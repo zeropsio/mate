@@ -17,6 +17,7 @@ import {
 } from "./gate-changed.ts";
 import { parseWitness } from "./gate-input-scopes.ts";
 import { gateLogDirectory, removeGateLogs } from "./gate-log.ts";
+import { replayAllowanceFailure, type ReplayTiming } from "./lib/witness-allowance.ts";
 
 const usage =
   "Usage: node scripts/witness-replay.ts [--changed <base>] [--overlap] [<test file>…]\n" +
@@ -223,9 +224,8 @@ function restoreOwner(path: string, original: Buffer): void {
   }
 }
 
-interface FileRun {
+interface FileRun extends ReplayTiming {
   readonly report: VitestReport | undefined;
-  readonly durationMs: number;
 }
 
 async function runFiles(
@@ -235,9 +235,15 @@ async function runFiles(
   const runs = new Map<string, FileRun>();
   for (const file of files) {
     const [stage] = testStages([file], options.workspace);
-    const started = performance.now();
+    const wallStarted = performance.now();
+    const cpuStarted = process.cpuUsage();
     const report = stage ? await options.run(stage) : undefined;
-    runs.set(file, { report, durationMs: performance.now() - started });
+    const { user, system } = process.cpuUsage(cpuStarted);
+    runs.set(file, {
+      report,
+      cpuMs: (user + system) / 1000,
+      wallMs: performance.now() - wallStarted,
+    });
   }
   return runs;
 }
@@ -299,17 +305,18 @@ export async function replayWitnesses(
   const allowances = new Map(
     [...witnessesByFile].map(([file, witnesses]) => [
       file,
-      { limitMs: baseline.get(file)!.durationMs * witnesses.length * 2, elapsedMs: 0 },
+      {
+        unmutated: baseline.get(file)!,
+        witnessCount: witnesses.length,
+        used: { cpuMs: 0, wallMs: 0 },
+      },
     ]),
   );
   const failOverAllowance = (replay: Replay, durationMs = 0) => {
-    const { elapsedMs, limitMs } = allowances.get(replay.file)!;
-    if (elapsedMs <= limitMs) return false;
-    fail(
-      replay,
-      `over allowance (${(elapsedMs / 1000).toFixed(2)}s of ${(limitMs / 1000).toFixed(2)}s)`,
-      durationMs,
-    );
+    const { unmutated, witnessCount, used } = allowances.get(replay.file)!;
+    const reason = replayAllowanceFailure(unmutated, witnessCount, used);
+    if (reason === undefined) return false;
+    fail(replay, reason, durationMs);
     return true;
   };
   const replay = async (job: Job) => {
@@ -358,8 +365,12 @@ export async function replayWitnesses(
       options.changed(absolute);
     }
     const durationMs = Date.now() - started;
-    for (const file of replayFiles)
-      allowances.get(file)!.elapsedMs += mutated.get(file)!.durationMs;
+    for (const file of replayFiles) {
+      const { used } = allowances.get(file)!;
+      const { cpuMs, wallMs } = mutated.get(file)!;
+      used.cpuMs += cpuMs;
+      used.wallMs += wallMs;
+    }
     for (const replay of pending) {
       if (failOverAllowance(replay, durationMs)) continue;
       const verdict = judge(
@@ -466,7 +477,8 @@ async function vitestRunner(root: string, logs: string) {
         includeTaskLocation: true,
         ...(stage.args.includes("--fileParallelism") ? { fileParallelism: true } : {}),
       },
-      {},
+      // Include worker CPU in the runner's process sample, including for nested projects.
+      { test: { pool: "threads" } },
       { stdout: log, stderr: log },
     );
     await vitest.init();
