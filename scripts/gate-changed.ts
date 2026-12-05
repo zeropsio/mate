@@ -1133,16 +1133,14 @@ const alwaysRunStages = new Set([
 // already known. A red anywhere else lets the rest run to their end, so one run shows each heavy
 // stage's failure.
 const stopsTheRestWhenRed = new Set(["sentences", "check touched files"]);
-// A stopped stage gets SIGTERM, then SIGKILL after its grace. A signal to the gate gives the shorter
-// one: `land.ts` SIGKILLs the gate's process group 2 s after its SIGTERM, which no longer reaches
-// the stages' own groups, so the gate must have killed them before then (the guard ledgers stage
-// takes longer than 2 s to end on SIGTERM).
+// A stopped stage gets SIGTERM, then SIGKILL after its grace. A signal to the gate gives the
+// shorter one so it can stop the stages' separate process groups within its supervisor's grace.
 const redStopGraceMs = 2_000;
 const signalledStopGraceMs = 1_000;
 
 /**
- * The stages that write state another stage reads. They run alone, one after another in list
- * order, once every other stage has ended:
+ * These stages run alone, one after another in list order, once the concurrent stages pass:
+ * - `t1` uses the gate's admitted share to measure worker CPU without its own builds and typechecks;
  * - `unit witness replay` and `witness replay` rewrite each witness's owner source file in place
  *   while its tests run, and every other stage reads that source;
  * - the `related …` stages run Vitest in the packages `t1` runs it in,
@@ -1153,7 +1151,10 @@ const signalledStopGraceMs = 1_000;
  * when it differs from the committed one, which fails the gate anyway), so they all run at once.
  */
 const exclusiveStage = (name: string) =>
-  name === "unit witness replay" || name === "witness replay" || name.startsWith("related ");
+  name === "t1" ||
+  name === "unit witness replay" ||
+  name === "witness replay" ||
+  name.startsWith("related ");
 
 /** Tool overrides and symlinks into source scopes can move reads outside the checkout. */
 function identifiesCheckout(
@@ -1636,7 +1637,14 @@ const gateStageTable = {
     nodeCheck("generated theme tokens", "scripts/generate-theme-tokens.ts", ["--check"]),
   ],
   "doc-paths": (): GateStage[] => [nodeCheck("doc paths", "scripts/check-doc-paths.ts")],
-  t1: (): GateStage[] => [nodeCheck("t1", "scripts/t1.ts", ["--budget"])],
+  t1: (): GateStage[] => {
+    const stage = nodeCheck("t1", "scripts/t1.ts", ["--budget"]);
+    const cores = process.env.MATE_TEST_JOBS;
+    if (cores === undefined) return [stage];
+    // Leave a core for the Vitest runner and apply the fork limit to every package config.
+    const workers = Math.max(1, Number(cores) - 1);
+    return [{ ...stage, env: { VITEST_MAX_WORKERS: String(workers) } }];
+  },
   "unit-witness-replay": (c: StageContext): GateStage[] =>
     c.ci
       ? [nodeCheck("unit witness replay", "scripts/t1.ts", ["replay", process.env.T1_BASE ?? ""])]

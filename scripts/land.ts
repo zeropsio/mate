@@ -4,7 +4,8 @@
  * Lands the checked-out HEAD on `origin/main`. It verifies first, without the landing lock: fetch, rebase
  * onto `origin/main`, the sentence delta, the mate-hq pin, sentence numbering, the dependency
  * check and one gate (`gate-changed.ts --full`, under `nice`, so it yields to the landing that
- * holds the lock). Every refusal those steps give is given there, without ever taking the lock.
+ * holds the lock). Both gates reserve the builder's share through `zboard check`. Every refusal
+ * from the first gate is given without taking the landing lock.
  * Then it queues and takes the lock; holding it, it fetches again: when `origin/main` is still the
  * commit it rebased onto, it pushes the tree it gated; otherwise it rebases onto the new
  * `origin/main`, repeats the sentence, pin, numbering and dependency steps and gates again with
@@ -78,7 +79,7 @@ const verifyNiceness = "5";
  * while queued), `gate` (the gate is red, before the lock or on the tree rebased under it, or its
  * sentence lists break the branch rule), `branch` (uncommitted changes or merge commits), `empty`
  * (HEAD adds nothing to origin/main), `pin` (the mate-hq pin is unreadable or not on HQ main),
- * `env` (no mate-hq checkout, stale dependencies), `git` (a git command failed), `contention`
+ * `env` (no mate-hq checkout, stale dependencies, gate admission failed), `git` (a git command failed), `contention`
  * (main kept moving while it held the lock), `interrupted` (SIGINT/SIGTERM), `lock` (the landing
  * lock names no holder, so no landing made it), `error` (anything unexpected, an
  * unknown argument included).
@@ -743,6 +744,22 @@ type Verified = {
   readonly tip: string;
 };
 
+/** Uses the same machine admission for the first gate and the gate run under the landing lock. */
+export function landingGateCommand(root: string, base: string, passed: string | undefined) {
+  const admission = ["zboard", "check", "run", "--cores", "4", "--mem", "4", "--"] as const;
+  return [
+    ...admission,
+    ...(passed === undefined ? ["/usr/bin/nice", "-n", verifyNiceness] : []),
+    process.execPath,
+    NodePath.join(root, "scripts/gate-changed.ts"),
+    "--base",
+    base,
+    "--full",
+    "--landing",
+    ...(passed === undefined ? [] : ["--passed", passed]),
+  ] as const;
+}
+
 /**
  * Verifies the checked-out commit on what it saw of origin: rebase, sentence delta, mate-hq pin,
  * numbering, dependencies, gate. Before the lock (`passed` undefined) the gate runs whole under
@@ -762,24 +779,13 @@ async function verify(root: string, seen: Seen, passed: string | undefined): Pro
   // A worker can write this worktree's receipt and the shared stage cache, so a landing's gate
   // reuses neither: `--full`. The tip carries the numbers this landing wrote after
   // `requireSentences` judged the branch by the branch rule: `--landing`.
-  const gate = [
-    NodePath.join(root, "scripts/gate-changed.ts"),
-    "--base",
-    base,
-    "--full",
-    "--landing",
-  ];
-  const result =
-    passed === undefined
-      ? await run("/usr/bin/nice", ["-n", verifyNiceness, process.execPath, ...gate], {
-          cwd: root,
-          stderrTail: true,
-        })
-      : await run(process.execPath, [...gate, "--passed", passed], {
-          cwd: root,
-          stderrTail: true,
-        });
+  const [command, ...args] = landingGateCommand(root, base, passed);
+  const result = await run(command, args, { cwd: root, stderrTail: true }).catch((error: Error) => {
+    throw new Refusal("env", error.message);
+  });
   if (result.status !== 0) {
+    if (result.lastStderrLine.startsWith("zboard check: "))
+      throw new Refusal("env", result.lastStderrLine);
     // A red gate's last stderr line names its red stages and their logs: `gate red: <stage> (<log>)…`.
     const stages = /^gate red: (.+)$/u.exec(result.lastStderrLine)?.[1];
     const red = stages === undefined ? "" : `: ${stages}`;

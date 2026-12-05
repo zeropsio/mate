@@ -5,6 +5,8 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
 (`AGENTS.md`).
 
 - T1 is `node scripts/t1.ts`, which runs every unit's cases at every landing and in CI's `T1` job.
+  The local gate gives T1 its own phase. When machine admission supplies a core count, T1 leaves
+  one core for the Vitest runner and uses the rest for forks, with at least one fork.
   The budget covers user and system CPU time inside Vitest workers. The summary also reports wall
   time for diagnosing runner slowdowns. A red case or an over-budget run blocks. A wrong or flaky
   case is retired forward: one commit, on a card naming

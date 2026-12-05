@@ -6,7 +6,7 @@ import { expect, it } from "vite-plus/test";
 import { numberLocalEntries } from "./check-sentences.ts";
 import { requireHqMain } from "./hq-ref.ts";
 import { lockedFetch } from "./land-fetch.ts";
-import { landingArguments } from "./land.ts";
+import { landingArguments, landingGateCommand } from "./land.ts";
 
 // witness: scripts/check-sentences.ts | return new Map(entries.map((entry, index) => [sentenceKey(entry), `${prefix}${start + index}`])); → return new Map(entries.map((entry, index) => [sentenceKey(entry), `${prefix}${start + index + 1}`]));
 it("GA2: A landing numbers a branch's lane-local sentence from the list's next number without requiring a declared delta", () => {
@@ -101,5 +101,15 @@ it("GA17: A landing refuses a pin that joins HQ main only after the landing's fe
     expect(accepted).toBe(false);
   } finally {
     NodeFS.rmSync(checkout, { force: true, recursive: true });
+  }
+});
+
+// witness: scripts/land.ts | const admission = ["zboard", "check", "run", "--cores", "4", "--mem", "4", "--"] as const; → const admission = ["zboard", "check", "run", "--cores", "8", "--mem", "4", "--"] as const;
+it("GA31: Both landing gates reserve the builder's four-core share through machine admission", () => {
+  const admission = ["zboard", "check", "run", "--cores", "4", "--mem", "4", "--"];
+  for (const passed of [undefined, "verified"]) {
+    expect(landingGateCommand("/checkout", "base", passed).slice(0, admission.length)).toEqual(
+      admission,
+    );
   }
 });

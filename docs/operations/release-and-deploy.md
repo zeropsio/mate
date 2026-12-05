@@ -14,8 +14,9 @@ How mate reaches users. Each step names the file that owns its detail.
   `--passed <the commit its gate passed>`, which runs the always-run stages and only the stages
   that read a file `main`'s new commits changed (every stage when a gate selection input changed),
   then fast-forward pushes, printing `LANDED <sha>`. Nothing carries the first gate's verdict but
-  that commit id inside the landing's own process. It needs `MATE_HQ_CHECKOUT` set to a mate-hq
-  clone and `flock` on the host (Homebrew `flock` or Linux util-linux). Each fetch holds an exclusive
+  that commit id inside the landing's own process. Both gate runs take four cores and 4 GiB through
+  the builder's `zboard check` queue. The landing host needs `zboard`, `MATE_HQ_CHECKOUT` set to a
+  mate-hq clone and `flock` (Homebrew `flock` or Linux util-linux). Each fetch holds an exclusive
   flock on `zboard-fetch.lock` in that repository's common Git directory through the lookup of
   the fetched commit. The directory lookup, lock wait, transfer and commit lookup share a 20 s
   budget, or 2 s when checking the outcome of a push. A refusal
