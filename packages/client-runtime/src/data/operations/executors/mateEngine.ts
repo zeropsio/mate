@@ -25,7 +25,6 @@ import {
   type ChatFileAttachment,
   type ChatImageAttachment,
   type MessageAbout,
-  type TakenTask,
   type ProviderInteractionMode,
   type ProviderOptionSelection,
   type RuntimeMode,
@@ -90,8 +89,6 @@ export interface EngineCallWire {
           readonly forBoard?: true;
           /** What a page wrote it about: its row's `workingOn` while its run is on. */
           readonly about?: MessageAbout;
-          /** A task of the Board taken for this Mate: the message is its brief (`EngineSendInput.taken`). */
-          readonly taken?: TakenTask;
         }
       | {
           readonly kind: "stop";
@@ -191,7 +188,6 @@ export function makeEngineCallWire(registry: EnvironmentRegistry["Service"]): En
               ...(command.fromPanel === true ? { fromPanel: true as const } : {}),
               ...(command.forBoard === true ? { forBoard: true as const } : {}),
               ...(command.about === undefined ? {} : { about: command.about }),
-              ...(command.taken === undefined ? {} : { taken: command.taken }),
             }),
           );
         case "stop":
@@ -515,8 +511,6 @@ export function makeMateEngineOperations(options: {
         readonly forBoard?: true;
         /** What a page wrote it about: its row's `workingOn` while its run is on. */
         readonly about?: MessageAbout;
-        /** A task of the Board taken for this Mate: the message is its brief. */
-        readonly taken?: TakenTask;
       },
     ) =>
       execute(
@@ -540,7 +534,6 @@ export function makeMateEngineOperations(options: {
           ...(target.fromPanel === true ? { fromPanel: true as const } : {}),
           ...(target.forBoard === true ? { forBoard: true as const } : {}),
           ...(target.about === undefined ? {} : { about: target.about }),
-          ...(target.taken === undefined ? {} : { taken: target.taken }),
         }),
         target.commandId,
       ),
