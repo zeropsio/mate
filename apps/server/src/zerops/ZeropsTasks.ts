@@ -538,9 +538,8 @@ export interface TaskLink {
     change?: TaskChange,
   ) => Effect.Effect<void>;
   /**
-   * HQ's `task-stop` frame: its runs stopped, and it says `stopped` with HQ's reason — once per
-   * link; a stop told again, or for a task this Mate never took, changes nothing else. One that
-   * put it back in line (`requeued`) drops it, saying nothing.
+   * HQ's `task-stop` frame releases a person's take and withdraws a queued brief. For an
+   * automated assignment, it stops the task with HQ's reason or drops a requeued assignment.
    */
   readonly stop: (taskId: string, reason: string, requeued?: boolean) => Effect.Effect<void>;
   /** The latest task's report, then each report that moved, for as long as the link runs. */
@@ -592,7 +591,7 @@ export const make = Effect.gen(function* () {
         }).pipe(Effect.as(undefined)),
       ),
     );
-  const deliverTaken = yield* makeTakenTaskDelivery(takenAgent);
+  const taken = yield* makeTakenTaskDelivery(takenAgent);
   // The task taken last in the tasks' one conversation, or seen there newest since the Mate began.
   let current: string | undefined;
   // One frame at a time: two told at once never both pass the one-task check.
@@ -1417,17 +1416,23 @@ export const make = Effect.gen(function* () {
       );
       return {
         receive: (task) => Effect.flatMap(take(task), answer),
-        receiveTaken: deliverTaken,
+        receiveTaken: taken.receive,
         message: (taskId, message, change) => Effect.flatMap(hear(taskId, message, change), answer),
         // Answered only when it moved what this link said: HQ answers a word on a stopped task
         // with a stop, so one answer each would never end.
         stop: (taskId, reason, requeued = false) =>
-          requeued
-            ? dropTask(taskId)
-            : Effect.flatMap(
-                stopTask(taskId, reason),
-                Option.match({ onNone: () => Effect.void, onSome: (report) => tell(report) }),
+          taken
+            .stop(taskId)
+            .pipe(
+              Effect.andThen(
+                requeued
+                  ? dropTask(taskId)
+                  : Effect.flatMap(
+                      stopTask(taskId, reason),
+                      Option.match({ onNone: () => Effect.void, onSome: (report) => tell(report) }),
+                    ),
               ),
+            ),
         // Following the reports first, so a move between the first read and them is heard.
         run: Effect.scoped(
           Effect.gen(function* () {

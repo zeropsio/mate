@@ -1,5 +1,12 @@
 import { assert, expect, it } from "@effect/vitest";
-import { ProviderInstanceId, ZeropsUserId, type ConversationAgent } from "@t3tools/contracts";
+import {
+  CommandId,
+  MATE_ENGINE_PROTOCOLS,
+  ProviderInstanceId,
+  ZeropsUserId,
+  zeropsSubjectOf,
+  type ConversationAgent,
+} from "@t3tools/contracts";
 import { KeyLinkDown } from "@t3tools/shared/mateLink";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -66,7 +73,7 @@ const inMate = Effect.gen(function* () {
   const engine = yield* world.engine;
   const owner = yield* makeOwner;
   yield* owner.named(ZeropsUserId.make("ana"));
-  const receive = yield* makeTakenTaskDelivery(() => Effect.succeed(agent)).pipe(
+  const { receive, stop } = yield* makeTakenTaskDelivery(() => Effect.succeed(agent)).pipe(
     Effect.provide(SecureRandom.layerWebCrypto),
     Effect.provideService(MateEngine, engine),
     Effect.provideService(ZeropsMateOwner, owner),
@@ -78,12 +85,12 @@ const inMate = Effect.gen(function* () {
       ),
     ),
   );
-  return { world, engine, receive, starts: Ref.get(starts) };
+  return { world, engine, receive, stop, starts: Ref.get(starts) };
 });
 
 // witness: apps/server/src/zerops/ZeropsTakenTasks.ts | attachments: claimed.attachments, → attachments: [],
 it.effect(
-  "RH+1: A taken task frame starts one turn in the Mate's main conversation with the brief and its picture, records the task on the conversation row, and tells HQ where it started",
+  "RH12: A taken task frame starts one turn in the Mate's main conversation with the brief and its picture, records the task on the conversation row, and tells HQ where it started",
   () =>
     Effect.gen(function* () {
       const { world, engine, receive, starts } = yield* inMate;
@@ -105,34 +112,106 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (desk.views.some((view) => view.takenTasks?.includes(task.id))) return; → if (desk.views.some((view) => view.takenTasks?.includes(task.source.title))) return;
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (held.started && hq !== undefined) { → if (!held.started && hq !== undefined) {
 it.effect(
-  "RH+2: Repeated delivery of a taken task frame leaves one turn even when both frames arrive together",
+  "RH13: Repeating a held take after its brief reached the agent repeats started for its conversation and leaves one turn",
   () =>
     Effect.gen(function* () {
       const { world, engine, receive, starts } = yield* inMate;
       yield* engine.assignAgent(mate, agent);
-      yield* Effect.all([receive(task), receive(task)], { concurrency: "unbounded" });
+      yield* receive(task);
+      yield* world.settle;
+      yield* receive(task);
       yield* world.settle;
       expect(yield* world.runs).toMatchObject([{ state: "running" }]);
-      expect(yield* starts).toEqual([{ taskId: task.id, conversationId: mate }]);
+      expect(yield* starts).toEqual([
+        { taskId: task.id, conversationId: mate },
+        { taskId: task.id, conversationId: mate },
+      ]);
     }),
 );
 
 // witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (agent === undefined) return; → if (agent === undefined || main?.activeRun != null) return;
 it.effect(
-  "RH+3: A taken task received during another turn queues its own brief and reports started only after that turn ends and the agent receives it",
+  "RH14: A taken task received during another turn queues its own brief and reports started only after that turn ends and the agent receives it",
   () =>
     Effect.gen(function* () {
       const { world, engine, receive, starts } = yield* inMate;
       yield* engine.assignAgent(mate, agent);
       yield* world.tell({ _tag: "Send", text: "Check the layout." });
       yield* receive(task);
+      yield* receive(task);
       yield* world.settle;
       expect(yield* world.runs).toMatchObject([{ state: "running" }, { state: "queued" }]);
       expect(yield* starts).toEqual([]);
       yield* world.agent((provider, thread) => provider.end(thread, { state: "completed" }));
       expect(yield* world.runs).toMatchObject([{ state: "ended" }, { state: "running" }]);
+      expect(yield* starts).toEqual([{ taskId: task.id, conversationId: mate }]);
+    }),
+);
+
+// witness: apps/server/src/engine/domain/decide.send.ts | run.startedAt === null && → run.startedAt === null && run.state !== "queued" &&
+it.effect("RH15: A task-stop withdraws the taken brief still queued behind a person's turn", () =>
+  Effect.gen(function* () {
+    const { world, engine, receive, stop, starts } = yield* inMate;
+    yield* engine.assignAgent(mate, agent);
+    yield* world.tell({ _tag: "Send", text: "Check the layout." });
+    yield* receive(task);
+    yield* stop(task.id);
+    expect(yield* world.runs).toMatchObject([{ state: "running" }, { state: "ended" }]);
+    yield* world.agent((provider, thread) => provider.end(thread, { state: "completed" }));
+    expect(world.provider.sends).toHaveLength(1);
+    expect(yield* starts).toEqual([]);
+  }),
+);
+
+// witness: apps/server/src/engine/store/takenTaskHolds.ts | WHERE engine_task_take.run_id IS NULL AND ${hold.fromHq ? 1 : 0} = 1 → WHERE engine_task_take.run_id IS NOT NULL AND ${hold.fromHq ? 1 : 0} = 1
+it.effect(
+  "RH16: A later taken frame for a released task starts a fresh brief without stopping the delivered turn",
+  () =>
+    Effect.gen(function* () {
+      const { world, engine, receive, stop, starts } = yield* inMate;
+      yield* engine.assignAgent(mate, agent);
+      yield* receive(task);
+      yield* world.settle;
+      yield* stop(task.id);
+      yield* receive(task);
+      yield* world.settle;
+      expect(yield* world.runs).toMatchObject([{ state: "running" }, { state: "queued" }]);
+      yield* world.agent((provider, thread) => provider.end(thread, { state: "completed" }));
+      expect(world.provider.sends).toHaveLength(2);
+      expect(yield* starts).toEqual([
+        { taskId: task.id, conversationId: mate },
+        { taskId: task.id, conversationId: mate },
+      ]);
+    }),
+);
+
+// witness: apps/server/src/engine/store/takenTaskHolds.ts | WHERE engine_task_take.run_id IS NULL AND ${hold.fromHq ? 1 : 0} = 1 → WHERE ${hold.fromHq ? 0 : 1} = 1 OR engine_task_take.run_id IS NULL
+it.effect(
+  "RH17: A legacy browser Send cannot duplicate a brief held by the Mate or revive a released take",
+  () =>
+    Effect.gen(function* () {
+      const { world, engine, receive, stop, starts } = yield* inMate;
+      const browserSend = (id: string) =>
+        engine.wire.send(
+          {
+            conversationId: mate,
+            commandId: CommandId.make(id),
+            protocol: MATE_ENGINE_PROTOCOLS[0]!,
+            text: brief,
+            taken: { taskId: task.id, source: task.source },
+          },
+          { subject: zeropsSubjectOf(ZeropsUserId.make("ana")), environmentId: "env", epoch: 1 },
+        );
+      yield* engine.assignAgent(mate, agent);
+      yield* receive(task);
+      yield* world.settle;
+      const refused = { _tag: "Rejected", rejection: { reason: "task-brief-unavailable" } };
+      expect(yield* browserSend("browser-task-7")).toEqual(refused);
+      yield* stop(task.id);
+      expect(yield* browserSend("browser-task-7-late")).toEqual(refused);
+      expect(yield* world.runs).toMatchObject([{ state: "running" }]);
       expect(yield* starts).toEqual([{ taskId: task.id, conversationId: mate }]);
     }),
 );

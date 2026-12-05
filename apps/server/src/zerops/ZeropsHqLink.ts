@@ -107,6 +107,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
 import type * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Layer from "effect/Layer";
@@ -862,20 +863,25 @@ export const makeZeropsHqLink = (
       const attention = Stream.runForEach(options.attention, (value) =>
         send({ type: "attention", attention: value }),
       );
-      /**
-       * A task's frame (`task`, `task-message`, `task-stop`), held beside the frames that follow,
-       * for as long as the link lives, until HQ's first state; HQ tells it again if that never
-       * comes.
-       */
-      const onceStated = (heard: Effect.Effect<void>) =>
-        Effect.asVoid(
-          Deferred.await(answered).pipe(
-            Effect.timeoutOrElse({ duration: HQ_TASK_HOLD, orElse: () => Effect.void }),
-            Effect.andThen(Deferred.isDone(answered)),
-            Effect.flatMap((stated) => (stated ? heard : Effect.void)),
-            Effect.forkChild,
-          ),
+      const afterState = (heard: Effect.Effect<void>, wait = HQ_TASK_HOLD) =>
+        Deferred.await(answered).pipe(
+          Effect.timeoutOrElse({ duration: wait, orElse: () => Effect.void }),
+          Effect.andThen(Deferred.isDone(answered)),
+          Effect.flatMap((stated) => (stated ? heard : Effect.void)),
         );
+      const onceStated = (heard: Effect.Effect<void>) =>
+        Effect.asVoid(Effect.forkChild(afterState(heard)));
+      const taskFrames = yield* Semaphore.make(1);
+      // Join this lane in socket order, even while waiting for HQ's first state. Pictures or
+      // receipts can wait here while the link keeps handling its state, pings and other frames.
+      const taskFrame = (heard: Effect.Effect<void>) =>
+        Effect.gen(function* () {
+          const expires = (yield* Clock.currentTimeMillis) + Duration.toMillis(HQ_TASK_HOLD);
+          yield* Effect.gen(function* () {
+            const remaining = expires - (yield* Clock.currentTimeMillis);
+            yield* afterState(heard, Duration.millis(Math.max(0, remaining)));
+          }).pipe(taskFrames.withPermit, Effect.forkChild({ startImmediately: true }));
+        });
       const receive = (frame: KeyLinkDown): Effect.Effect<void> => {
         switch (frame.type) {
           case "auto-update-policy": {
@@ -928,17 +934,17 @@ export const makeZeropsHqLink = (
           case "task":
             return tasks === undefined
               ? Effect.void
-              : onceStated(
+              : taskFrame(
                   frame.taken === true ? tasks.receiveTaken(frame.task) : tasks.receive(frame.task),
                 );
           case "task-message":
             return tasks === undefined
               ? Effect.void
-              : onceStated(tasks.message(frame.taskId, frame.message, frame.change));
+              : taskFrame(tasks.message(frame.taskId, frame.message, frame.change));
           case "task-stop":
             return tasks === undefined
               ? Effect.void
-              : onceStated(tasks.stop(frame.taskId, frame.reason, frame.requeued === true));
+              : taskFrame(tasks.stop(frame.taskId, frame.reason, frame.requeued === true));
           case "message":
             return messages === undefined
               ? Effect.void

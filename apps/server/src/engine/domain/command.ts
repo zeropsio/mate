@@ -290,6 +290,8 @@ export type Command =
       readonly taskMessage?: MateTaskMessage;
       /** HQ's id of the task its brief or follow-up is for (the person item's `taskId`). */
       readonly taskId?: string;
+      /** HQ confirmed a take on this Mate, so it can also open a new take after a release. */
+      readonly takenFromHq?: true;
       /**
        * A message another Mate of the same person sent (the person item's `mateMessage`): it opens
        * a run of its own behind whatever is on, never steered into one, and lifts no usage pause:
@@ -302,6 +304,7 @@ export type Command =
        */
       readonly told?: string;
     }
+  | { readonly _tag: "ReleaseTaskTake"; readonly taskId: string; readonly runId: RunId }
   | { readonly _tag: "Stop"; readonly runId?: RunId; readonly settledConflict?: never }
   | {
       readonly _tag: "Stop";

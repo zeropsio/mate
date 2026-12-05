@@ -41,6 +41,9 @@ settle an outcome. Store the context given to the agent without storing vault se
 - The conversation row owns the current state from `rowStateOf`. The HQ overview, attention, and
   V1 shell read that state from one engine snapshot. The shell translates it to V1 fields while
   preserving historical fields such as the latest turn's error.
+- The engine reserves one brief per Board take when it commits the Send. A release withdraws the
+  run if it is still waiting to reach the agent, and only the next take from HQ can open another
+  hold. The row's `takenTasks` keeps the historical links to the conversation.
 
 The inventory sent to HQ takes its live writers from the engine's runs and the crew's copy and task observations.
 

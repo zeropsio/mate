@@ -32,7 +32,7 @@ import { rotateSession, switchModel, setRuntimeMode, chooseAgent } from "./decid
 import { steer } from "./decide.steer.ts";
 import { armWake, wakeFired } from "./decide.wakes.ts";
 import { limitGone, tryPastLimit } from "./decide.usage.ts";
-import { send, stop } from "./decide.send.ts";
+import { releaseTaskTake, send, stop } from "./decide.send.ts";
 import { answer, dismiss } from "./decide.questions.ts";
 import { askLeaseRelease, bindLease, reuseLease } from "./decide.lease.ts";
 import { effectSettled } from "./decide.effects.ts";
@@ -85,6 +85,8 @@ const handle = (b: StepBuilder, command: Command): void => {
   switch (command._tag) {
     case "Send":
       return send(b, command);
+    case "ReleaseTaskTake":
+      return releaseTaskTake(b, command);
     case "Stop": {
       if (command.settledConflict !== undefined) {
         const run = b.state.runs[command.runId];

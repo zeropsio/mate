@@ -138,7 +138,7 @@ const leased = (alias: string, branch: string): Extract<Command, { _tag: "BindLe
 });
 
 /** A brief of the person's Take of `taskId` from the Board. */
-const take = (taskId: string): Command => ({
+const take = (taskId: string): Extract<Command, { _tag: "Send" }> => ({
   _tag: "Send",
   text: "Also the footer.",
   ...TAKEN,
@@ -455,10 +455,12 @@ it("ED153: HQ is told a taken task's start, in its conversation, when its brief 
 
 // witness: apps/server/src/engine/domain/evolve.ts | return { ...state, takenTasks: [...state.takenTasks.filter((id) => id !== taskId), taskId] }; → return { ...state, takenTasks: [...state.takenTasks, taskId] };
 it("ED151: A task taken into a conversation under way joins the tasks taken into it from the Take on, queued or not, and a task taken into it again comes last, listed once; breaks: a Take into the Mate's main conversation is refused, a queued Take is stranded, or a task taken twice stands twice on its conversation's row", () => {
-  const chat = atWork(ConversationId.make("ana-chat"), { _tag: "Send", text: "Cache the menu." }, [
+  const conversationId = ConversationId.make("ana-chat");
+  const chat = atWork(conversationId, { _tag: "Send", text: "Cache the menu." }, [
     take("task-7"),
     take("task-8"),
-    take("task-7"),
+    { _tag: "ReleaseTaskTake", taskId: "task-7", runId: runId(conversationId, 2) },
+    { ...take("task-7"), takenFromHq: true },
   ]);
   expect({ takenTasks: chat.state.takenTasks, refused: chat.refused }).toEqual({
     takenTasks: ["task-8", "task-7"],

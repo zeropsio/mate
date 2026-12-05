@@ -10,6 +10,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type { KnownEngineEvent, RunId } from "@t3tools/contracts";
 
 import type { ConversationState } from "../domain/state.ts";
+import { releaseTaskTake } from "./takenTaskHolds.ts";
 
 const json = (value: unknown): string | null => (value === null ? null : JSON.stringify(value));
 
@@ -73,6 +74,11 @@ const projectWith = (
     case "RunUnresponsive":
     case "RunResponsive":
       return upsertRun(sql, state, event.runId, event.seq);
+    case "TaskTakeReleased":
+      return releaseTaskTake(sql, event);
+    case "TaskTakeHeld":
+      // Reserved before the step was committed, in this same transaction.
+      return Effect.void;
     case "ItemOpened":
       return sql`
         INSERT INTO engine_item (

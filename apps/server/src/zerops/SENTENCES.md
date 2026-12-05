@@ -1,4 +1,4 @@
-next: RH12
+next: RH18
 
 - RH1 — An OOM kill raises the critical memory warning only when the container reaches its own limit
 - RH2 — An own-service restart or stop logs one line naming its process, action, user and system standing
@@ -11,6 +11,9 @@ next: RH12
 - RH9 — A resource with no reading leaves a quiet sample unknown and names what is missing
 - RH10 — Attention counts working, questions and results from engine rows, and a paused row counts as none; breaks: Needs you asks a person to act on a usage pause
 - RH11 — A Mate sets an unreadable ledger aside before keeping changes, starts empty when absent, and retains entries it cannot decode; breaks: a new task overwrites the only copy of a ledger
-- RH+1 — A taken task frame starts one turn in the Mate's main conversation with the brief and its picture, records the task on the conversation row, and tells HQ where it started
-- RH+2 — Repeated delivery of a taken task frame leaves one turn even when both frames arrive together
-- RH+3 — A taken task received during another turn queues its own brief and reports started only after that turn ends and the agent receives it
+- RH12 — A taken task frame starts one turn in the Mate's main conversation with the brief and its picture, records the task on the conversation row, and tells HQ where it started
+- RH13 — Repeating a held take after its brief reached the agent repeats started for its conversation and leaves one turn
+- RH14 — A taken task received during another turn queues its own brief and reports started only after that turn ends and the agent receives it
+- RH15 — A task-stop withdraws the taken brief still queued behind a person's turn
+- RH16 — A later taken frame for a released task starts a fresh brief without stopping the delivered turn
+- RH17 — A legacy browser Send cannot duplicate a brief held by the Mate or revive a released take

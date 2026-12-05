@@ -231,6 +231,14 @@ export interface MateEngineService {
     commandId: CommandId,
     principal: Principal,
   ) => Effect.Effect<CommandResult, DeliveryUnrecorded>;
+  /** The Board task's current take and whether its brief reached the agent. */
+  readonly taskTake: (
+    taskId: string,
+  ) => Effect.Effect<
+    | { readonly conversationId: ConversationId; readonly runId: RunId; readonly started: boolean }
+    | undefined,
+    EngineStoreError
+  >;
   /**
    * A conversation's durable events after a cursor, oldest first, a page at most: what the crew's
    * observer reads instead of the bus. Gapless, so a cursor never misses one.

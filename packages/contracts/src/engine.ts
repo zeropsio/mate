@@ -1308,6 +1308,15 @@ export const RunStarted = event("RunStarted", {
   /** The turn the run lives in: its own handle, or the agent's turn its message joined. */
   turn: Schema.NullOr(TurnHandle),
 });
+export const TaskTakeHeld = event("TaskTakeHeld", {
+  taskId: Schema.String,
+  runId: RunId,
+  fromHq: Schema.Boolean,
+});
+export const TaskTakeReleased = event("TaskTakeReleased", {
+  taskId: Schema.String,
+  runId: RunId,
+});
 export const RunWaiting = event("RunWaiting", { runId: RunId, requestId: RequestId });
 export const RunResumed = event("RunResumed", { runId: RunId });
 export const RunStopAsked = event("RunStopAsked", {
@@ -1671,6 +1680,8 @@ const knownEvents = [
   RunAdmitted,
   RunSending,
   RunStarted,
+  TaskTakeHeld,
+  TaskTakeReleased,
   RunWaiting,
   RunResumed,
   RunStopAsked,
@@ -1780,6 +1791,7 @@ const rejectionReasons = [
   "not-a-conversation",
   /** The agent's background work lives in the session a change would replace. */
   "background-work",
+  "task-brief-unavailable",
   "unknown",
 ] as const;
 const knownRejectionReasons = new Set<string>(rejectionReasons);

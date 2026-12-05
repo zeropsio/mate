@@ -31,7 +31,7 @@ export const takenBrief = (
 
 /**
  * A run carrying a taken task's brief started: the brief reached the agent, and HQ is told the
- * task's start in this conversation. Told once per run; HQ keeps the first start of a task.
+ * task's start in this conversation. The run tells it once and HQ keeps the first start of the take.
  */
 export const tellTaskStarted = (b: StepBuilder, run: RunRecord): void => {
   if (run.trigger.kind !== "person") return;

@@ -10,6 +10,7 @@ import { EngineEvent, KnownEngineEvent } from "@t3tools/contracts";
 
 import type { Domain } from "./owners.ts";
 import { projectConversation } from "./store/conversationProjections.ts";
+import { reserveTaskTake } from "./store/takenTaskHolds.ts";
 import type { Command, EventDraft } from "./domain/command.ts";
 import { decide } from "./domain/decide.ts";
 import { SIGNALS_COMMAND_PREFIX } from "./domain/ids.ts";
@@ -31,6 +32,10 @@ export const conversationDomain: Domain<ConversationState, Command, EngineEvent,
   evolve,
   decode: (row) => decodeEvent(row),
   encode: (event) => encodeEvent(event),
+  reserve: (events) => {
+    const hold = events.find((event) => event._tag === "TaskTakeHeld");
+    return hold === undefined ? Effect.succeed(undefined) : reserveTaskTake(hold);
+  },
   project: (event, state) =>
     event._tag === "Unknown" ? Effect.void : projectConversation(event, state),
   rowAgent: (state) => state.agent,

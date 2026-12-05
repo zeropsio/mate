@@ -211,6 +211,9 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         lastActivityAt: event.at,
       }));
     }
+    case "TaskTakeHeld":
+    case "TaskTakeReleased":
+      return state;
     case "RunWaiting":
       return withRun(state, event.runId, (run) => ({
         ...run,

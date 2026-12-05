@@ -101,6 +101,10 @@ export interface Domain<
   readonly decode: (row: Readonly<Record<string, unknown>>) => Effect.Effect<E, Schema.SchemaError>;
   /** Fails for an event this build could not read back: such a step is refused whole. */
   readonly encode: (event: E) => Effect.Effect<unknown, Schema.SchemaError>;
+  /** Reserves any cross-owner claims in the step's transaction before the events are written. */
+  readonly reserve?: (
+    events: ReadonlyArray<E>,
+  ) => Effect.Effect<Rejection | undefined, SqlError, SqlClient.SqlClient>;
   readonly project: (event: E, state: S) => Effect.Effect<void, SqlError, SqlClient.SqlClient>;
   /** What the owner's row keeps beside its head (a conversation's agent); `null` for none. */
   readonly rowAgent: (state: S) => unknown;

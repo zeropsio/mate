@@ -28,7 +28,6 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as Semaphore from "effect/Semaphore";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -192,14 +191,17 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
   const hq = Option.getOrUndefined(yield* Effect.serviceOption(TakenTasks));
   const pictures = yield* MessagePictures;
   const crypto = yield* SecureRandom.SecureRandom;
-  // A replay waits for the earlier delivery's receipt before reading the conversation record.
-  const delivering = yield* Semaphore.make(1);
-
-  return (task: MateTaskBrief) =>
+  const receive = (task: MateTaskBrief) =>
     Effect.gen(function* () {
+      const held = yield* engine.taskTake(task.id);
+      if (held !== undefined) {
+        if (held.started && hq !== undefined) {
+          yield* hq.started({ taskId: task.id, conversationId: held.conversationId });
+        }
+        return;
+      }
       const desk = yield* engine.conversations;
       if (!desk.complete) return;
-      if (desk.views.some((view) => view.takenTasks?.includes(task.id))) return;
       const person = yield* owner;
       if (person == null) return;
 
@@ -215,8 +217,8 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
       const attempt = yield* crypto.uuidV4();
       const conversationId = main?.conversationId ?? ConversationId.make(attempt);
       const commandId = CommandId.make(`taken-task:${task.id}:${attempt}`);
-      // Once submitted, a Send can commit even if the HQ link closes. Hold the permit and the
-      // attachments until the engine gives its receipt so a replay can read the durable result.
+      // Once submitted, a Send can commit even if the HQ link closes. Keep its attachments
+      // until the engine gives its receipt.
       yield* Effect.gen(function* () {
         if (main?.agent == null && !(yield* engine.assignAgent(conversationId, agent))) return;
         const claimed = yield* claimTaskBrief(conversationId, body, brief, pictures);
@@ -230,6 +232,7 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
               task: task.source,
               taskId: task.id,
               taskAsk: claimed.body,
+              takenFromHq: true,
             },
             commandId,
             { kind: "person", subject: zeropsSubjectOf(person) },
@@ -243,9 +246,33 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
           );
       }).pipe(Effect.uninterruptible);
     }).pipe(
-      delivering.withPermit,
       Effect.catchTags({
-        DeliveryUnrecorded: () => Effect.void,
+        EngineStoreError: () =>
+          Effect.logWarning("Could not read the Board task's take", { taskId: task.id }),
+        DeliveryUnrecorded: () =>
+          Effect.logWarning("Could not record the Board task brief", { taskId: task.id }),
       }),
     );
+
+  const stop = (taskId: string) =>
+    Effect.gen(function* () {
+      const held = yield* engine.taskTake(taskId);
+      if (held === undefined) return;
+      yield* engine.deliver(
+        held.conversationId,
+        { _tag: "ReleaseTaskTake", taskId, runId: held.runId },
+        CommandId.make(`release-task-take:${held.runId}`),
+        { kind: "engine" },
+      );
+    }).pipe(
+      Effect.uninterruptible,
+      Effect.catchTags({
+        EngineStoreError: () =>
+          Effect.logWarning("Could not read the Board task's take", { taskId }),
+        DeliveryUnrecorded: () =>
+          Effect.logWarning("Could not release the Board task's take", { taskId }),
+      }),
+    );
+
+  return { receive, stop };
 });

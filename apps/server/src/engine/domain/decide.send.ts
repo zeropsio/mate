@@ -43,10 +43,9 @@ export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>
   };
   // A Mate's message waits for the turn asleep on the person's answer: it is never that answer; nor
   // is a taken task's brief, which starts a run of its own.
+  const taskId = takenBrief(b, command);
   const sleeping =
-    command.mateMessage === undefined && takenBrief(b, command) === undefined
-      ? sleepingTurn(b)
-      : undefined;
+    command.mateMessage === undefined && taskId === undefined ? sleepingTurn(b) : undefined;
   if (sleeping !== undefined) {
     // Queued behind it, the message would never come: the turn waits for it.
     steerInto(
@@ -71,6 +70,9 @@ export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>
     text: told,
     ...(command.interactionMode === undefined ? {} : { interactionMode: command.interactionMode }),
   });
+  if (taskId !== undefined) {
+    b.emit({ _tag: "TaskTakeHeld", taskId, runId: run, fromHq: command.takenFromHq === true });
+  }
   b.emit({
     _tag: "ItemOpened",
     runId: run,
@@ -119,6 +121,23 @@ export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>
     b.emit({ _tag: "UsagePauseLifted", reason: "the person wrote again" });
   }
   admitNext(b);
+};
+
+export const releaseTaskTake = (
+  b: StepBuilder,
+  command: Extract<Command, { _tag: "ReleaseTaskTake" }>,
+): void => {
+  const { taskId, runId } = command;
+  b.emit({ _tag: "TaskTakeReleased", taskId, runId });
+  const run = b.state.runs[runId];
+  if (
+    run !== undefined &&
+    run.state !== "ended" &&
+    run.startedAt === null &&
+    run.stopAsked === null
+  ) {
+    stop(b, runId);
+  }
 };
 
 /**

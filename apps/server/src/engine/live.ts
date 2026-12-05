@@ -613,6 +613,7 @@ export const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       askedIn,
       runOf,
       deliver,
+      taskTake: store.taskTake,
       eventsAfter,
       owner: (domain) => Option.some(conversations.owner(domain)),
       generation: (conversationId) =>

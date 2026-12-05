@@ -7,8 +7,9 @@
  * outbox rows `ON CONFLICT DO NOTHING`, settle the receipt, and snapshot the state every K events.
  * Every event is encoded by its kind's codec before it is written, and a step one of whose events
  * does not encode is refused (`invalid-signal`): the store never writes what it could not read
- * back. A rejected command is committed too (its receipt only), so a retry of it returns the same
- * answer. `load` is the latest snapshot plus a fold of the events after it; a fold past the cadence
+ * back. The kind can reserve a claim shared by its owners inside the same transaction. A rejected
+ * command writes its receipt so a retry returns the same answer. `load` is the latest snapshot
+ * plus a fold of the events after it; a fold past the cadence
  * (a snapshot of another state version, or none) writes its snapshot as it goes.
  *
  * `load`, `commit` and `events` are the conversation's; `owner(domain)` gives any kind the same.
@@ -33,6 +34,7 @@ import {
 
 import type { Command, EventDraft } from "../domain/command.ts";
 import { conversationDomain } from "../conversationDomain.ts";
+import { readTaskTake } from "./takenTaskHolds.ts";
 import type { ConversationState } from "../domain/state.ts";
 import type { Domain, OwnerDecision, OwnerEnvelope, OwnerEvent } from "../owners.ts";
 import { ServerCommandReadiness } from "../../spi/serverCommandReadiness.ts";
@@ -101,6 +103,9 @@ export interface EngineStoreShape {
     conversation: ConversationId,
   ) => Effect.Effect<ConversationState, EngineStoreError>;
   readonly commit: (input: CommitInput) => Effect.Effect<Committed, EngineStoreError>;
+  readonly taskTake: (
+    taskId: string,
+  ) => Effect.Effect<Effect.Success<ReturnType<typeof readTaskTake>>, EngineStoreError>;
   readonly events: (
     conversation: ConversationId,
     afterSeq: number,
@@ -319,6 +324,18 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
         yield* settleReceipt(envelope, result);
         return unchanged(result, false);
       }
+      if (domain.reserve !== undefined) {
+        const rejection = yield* Effect.provideService(
+          domain.reserve(events),
+          SqlClient.SqlClient,
+          sql,
+        );
+        if (rejection !== undefined) {
+          const result: CommandResult = { _tag: "Rejected", rejection };
+          yield* settleReceipt(envelope, result);
+          return unchanged(result, false);
+        }
+      }
       for (const event of events) {
         yield* sql`
           INSERT INTO engine_event (
@@ -480,6 +497,7 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
   return EngineStore.of({
     load: conversations.load,
     commit: (input) => conversations.commit(input) as Effect.Effect<Committed, EngineStoreError>,
+    taskTake: (taskId) => readTaskTake(sql, taskId).pipe(Effect.mapError(storeError("task take"))),
     events: conversations.events,
     owner: (domain) => ownerStore(domain),
   });
