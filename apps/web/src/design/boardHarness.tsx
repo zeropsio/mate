@@ -776,7 +776,6 @@ function Composer({ board, empty = false }: { readonly board: boolean; readonly 
         away={null}
         compact={false}
         hasSendableContent={!empty}
-        isConnecting={false}
         isPreparingWorktree={false}
         isRunning={false}
         isSendBusy={false}

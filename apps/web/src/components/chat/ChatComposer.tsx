@@ -393,7 +393,6 @@ interface ChatComposerProps {
 
   // Session phase
   phase: SessionPhase;
-  isConnecting: boolean;
   isSendBusy: boolean;
   sendDisabledReason: string | null;
   /** What Send's hover says before it sends: the Mate at work in another chat on the same files. */
@@ -556,7 +555,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     crewmateModel,
     top,
     phase,
-    isConnecting,
     isSendBusy,
     sendDisabledReason: externalSendDisabledReason,
     sendHint = null,
@@ -1420,12 +1418,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     if (phase === "running") {
       return "running";
     }
-    return `idle:${hasSendableContent}:${isSendBusy}:${isConnecting}:${isPreparingWorktree}`;
+    return `idle:${hasSendableContent}:${isSendBusy}:${isPreparingWorktree}`;
   }, [
     activePendingIsResponding,
     activePendingProgress,
     hasSendableContent,
-    isConnecting,
     isPreparingWorktree,
     isSendBusy,
     phase,
@@ -1528,7 +1525,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     sendHeld({
       busy: isSendBusy,
       blocked: isSendDisabled,
-      connecting: isConnecting,
+      connecting: false,
       unavailable: away !== null,
     });
   const showMobilePendingAnswerActions =
@@ -2245,7 +2242,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     if (
       isSendBusy ||
       isSendDisabled ||
-      isConnecting ||
       noProviderAvailable ||
       environmentUnavailable ||
       phase === "running"
@@ -2261,7 +2257,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     activePendingResolvedAnswers,
     hasSendableContent,
     environmentUnavailable,
-    isConnecting,
     isMobileViewport,
     isSendBusy,
     isSendDisabled,
@@ -2391,7 +2386,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       waits: composerWaits,
       running: phase === "running",
       sendBusy: isSendBusy,
-      connecting: isConnecting,
+      connecting: false,
       threadOpen: Boolean(activeThreadId),
       compressing:
         activeThreadId !== null &&
@@ -2413,7 +2408,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     activeThreadId,
     compactDisabled,
     composerWaits,
-    isConnecting,
     isSendBusy,
     noProviderAvailable,
     onCompactContext,
@@ -2825,7 +2819,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     if (
       text.length === 0 ||
       insertionRefused({
-        connecting: isConnecting,
+        connecting: false,
         projectMissing: projectSelectionRequired,
         waits: composerWaits,
       })
@@ -3037,7 +3031,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       composerImagesRef,
       composerTerminalContextsRef,
       composerReviewComments,
-      isConnecting,
       composerWaits,
       isChoiceOnlyPendingQuestion,
       projectSelectionRequired,
@@ -3116,7 +3109,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       isRunning={false}
       isSendBusy={isSendBusy}
       sendDisabledReason={sendDisabledReason}
-      isConnecting={isConnecting}
       away={away}
       unavailableAgentName={unavailableAgentName}
       isPreparingWorktree={false}
@@ -3368,7 +3360,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       onPaste={onComposerPaste}
                       placeholder={promptFieldWords}
                       disabled={composerInputClosed("editor", {
-                        connecting: isConnecting,
+                        connecting: false,
                         projectMissing: projectSelectionRequired,
                         waits: composerWaits,
                       })}
@@ -3556,7 +3548,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     />
                     <ComposerAttachFilesButton
                       disabled={composerInputClosed("paperclip", {
-                        connecting: isConnecting,
+                        connecting: false,
                         projectMissing: projectSelectionRequired,
                         waits: composerWaits,
                       })}
@@ -3590,7 +3582,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       isSendBusy={isSendBusy || heldSend !== null}
                       sendDisabledReason={sendDisabledReason}
                       sendHint={sendHint}
-                      isConnecting={isConnecting}
                       away={away}
                       unavailableAgentName={unavailableAgentName}
                       isPreparingWorktree={isPreparingWorktree}
@@ -3598,9 +3589,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       preserveComposerFocusOnPointerDown={isMobileViewport}
                       onPreviousPendingQuestion={onPreviousActivePendingUserInputQuestion}
                       onInterrupt={handleInterruptPrimaryAction}
-                      compactDisabled={
-                        compactDisabled || noProviderAvailable || isSendBusy || isConnecting
-                      }
+                      compactDisabled={compactDisabled || noProviderAvailable || isSendBusy}
                       compactDisabledReason={resolvedCompactDisabledReason}
                       {...(compactCommandAvailable
                         ? { onCompactContext: compactThreadContext }

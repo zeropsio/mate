@@ -28,7 +28,6 @@ interface ComposerPrimaryActionsProps {
   sendDisabledReason: string | null;
   /** What Send's hover says before it sends: the Mate at work in another chat on the same files. */
   sendHint?: string | null;
-  isConnecting: boolean;
   /** What is away so that Send cannot go (`sendAway`); null when nothing is. */
   away: ReturnType<typeof sendAway>;
   /** The away agent's name, when the conversation asked for one this Mate knows. */
@@ -90,7 +89,6 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   isSendBusy,
   sendDisabledReason,
   sendHint = null,
-  isConnecting,
   away,
   unavailableAgentName,
   isPreparingWorktree,
@@ -113,7 +111,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   const held = sendHeld({
     busy: isSendBusy,
     blocked: isSendDisabled,
-    connecting: isConnecting,
+    connecting: false,
     unavailable: away !== null,
   });
 
@@ -213,7 +211,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
           : sendLabels[
               sendSays({
                 away,
-                connecting: isConnecting,
+                connecting: false,
                 preparing: isPreparingWorktree,
                 busy: isSendBusy,
                 running: isRunning,
@@ -221,7 +219,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
             ](unavailableAgentName).label
       }
     >
-      {isConnecting || isSendBusy ? (
+      {isSendBusy ? (
         <Spinner size="sm" aria-hidden="true" />
       ) : (
         <svg

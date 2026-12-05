@@ -22,7 +22,6 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
   isSendBusy: boolean;
   sendDisabledReason: string | null;
   sendHint: string | null;
-  isConnecting: boolean;
   away: ReturnType<typeof sendAway>;
   unavailableAgentName: string | null;
   hasSendableContent: boolean;
@@ -61,7 +60,6 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
         isSendBusy={props.isSendBusy}
         sendDisabledReason={props.sendDisabledReason}
         sendHint={props.sendHint}
-        isConnecting={props.isConnecting}
         away={props.away}
         unavailableAgentName={props.unavailableAgentName}
         isPreparingWorktree={props.isPreparingWorktree}

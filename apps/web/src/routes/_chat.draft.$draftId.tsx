@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import ChatViewBoundary from "../components/ChatViewBoundary";
 import {
   resolveDraftPromotionNavigationTarget,
@@ -13,17 +14,21 @@ import {
 } from "../composerDraftStore";
 import { SidebarInset } from "../components/ui/sidebar";
 import { waitForDraftHeroTransition } from "../components/chat/draftHeroTransition";
+import { useOptimisticMessages } from "../components/chat/useOptimisticMessages";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { useThread, useThreadRefs } from "../state/entities";
 import { useMateStandUpHandOver } from "../zerops/useMateStandUp";
-import type { ChatMessage } from "../types";
 
 function DraftChatThreadRouteView() {
   const navigate = useNavigate();
   const { draftId: rawDraftId } = Route.useParams();
   const draftId = DraftId.make(rawDraftId);
-  const [optimisticMessages, setOptimisticMessages] = useState<ChatMessage[]>([]);
   const draftSession = useComposerDraftStore((store) => store.getDraftSession(draftId));
+  const [optimisticMessages, setOptimisticMessages] = useOptimisticMessages(
+    draftSession
+      ? scopedThreadKey(scopeThreadRef(draftSession.environmentId, draftSession.threadId))
+      : null,
+  );
   const threadRefs = useThreadRefs();
   const inferredThreadRef = draftSession
     ? (threadRefs.find(

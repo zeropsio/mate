@@ -7,8 +7,7 @@ import {
   useEffect,
 } from "react";
 import { type MessageId } from "@t3tools/contracts";
-import { type ChatMessage } from "../types";
-import { revokeBlobPreviewUrl, revokeUserMessagePreviewUrls } from "./ChatView.logic";
+import { revokeBlobPreviewUrl } from "./ChatView.logic";
 
 /** The picture that draws the Mate's copy of a sent picture releases its local preview once that copy is fully shown. */
 export const LocalPreviewRelease = createContext<(url: string) => void>(() => {});
@@ -17,11 +16,9 @@ export const LocalPreviewRelease = createContext<(url: string) => void>(() => {}
 export function useAttachmentPreviewHandoff({
   setAttachmentPreviewHandoffByMessageId,
   attachmentPreviewHandoffByMessageIdRef,
-  optimisticUserMessagesRef,
 }: {
   setAttachmentPreviewHandoffByMessageId: Dispatch<SetStateAction<Record<string, string[]>>>;
   attachmentPreviewHandoffByMessageIdRef: RefObject<Record<string, string[]>>;
-  optimisticUserMessagesRef: RefObject<ChatMessage[]>;
 }) {
   // The ref is the held set, written with every change so a release in the same commit reads it;
   // the state only renders it.
@@ -37,14 +34,7 @@ export function useAttachmentPreviewHandoff({
     }
     hold({});
   }, [hold]);
-  useEffect(() => {
-    return () => {
-      clearAttachmentPreviewHandoffs();
-      for (const message of optimisticUserMessagesRef.current) {
-        revokeUserMessagePreviewUrls(message);
-      }
-    };
-  }, [clearAttachmentPreviewHandoffs]);
+  useEffect(() => clearAttachmentPreviewHandoffs, [clearAttachmentPreviewHandoffs]);
   const handoffAttachmentPreviews = useCallback(
     (messageId: MessageId, previewUrls: string[]) => {
       if (previewUrls.length === 0) return;

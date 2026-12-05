@@ -10,6 +10,7 @@ import {
 import type { SessionPhase, Thread } from "../types";
 
 export function useLocalDispatchState(input: {
+  threadKey: string;
   activeThread: Thread | undefined;
   activeLatestTurn: Thread["latestTurn"] | null;
   phase: SessionPhase;
@@ -17,7 +18,9 @@ export function useLocalDispatchState(input: {
   activePendingUserInput: ApprovalRequestId | null;
   threadError: string | null | undefined;
 }) {
-  const [localDispatch, setLocalDispatch] = useState<LocalDispatchSnapshot | null>(null);
+  const { threadKey } = input;
+  const [byThread, setByThread] = useState(() => new Map<string, LocalDispatchSnapshot>());
+  const localDispatch = byThread.get(threadKey) ?? null;
   const latestUserMessage = input.activeThread?.messages.findLast(
     (message) => message.role === "user",
   );
@@ -28,8 +31,13 @@ export function useLocalDispatchState(input: {
       : latestTurnStartFailureId(input.activeThread, latestUserMessageId);
 
   const resetLocalDispatch = useCallback(() => {
-    setLocalDispatch(null);
-  }, []);
+    setByThread((current) => {
+      if (!current.has(threadKey)) return current;
+      const next = new Map(current);
+      next.delete(threadKey);
+      return next;
+    });
+  }, [threadKey]);
 
   const serverAcknowledgedLocalDispatch = useMemo(
     () =>
@@ -60,19 +68,24 @@ export function useLocalDispatchState(input: {
   const beginLocalDispatch = useCallback(
     (options?: { preparingWorktree?: boolean; submissionIntent?: ComposerSubmissionIntent }) => {
       const preparingWorktree = Boolean(options?.preparingWorktree);
-      setLocalDispatch((current) => {
-        const active = serverAcknowledgedLocalDispatch ? null : current;
+      setByThread((current) => {
+        const active = serverAcknowledgedLocalDispatch ? null : current.get(threadKey);
+        let next: LocalDispatchSnapshot;
         if (active) {
           const submissionIntent = options?.submissionIntent ?? active.submissionIntent;
-          return active.preparingWorktree === preparingWorktree &&
+          if (
+            active.preparingWorktree === preparingWorktree &&
             active.submissionIntent === submissionIntent
-            ? active
-            : { ...active, preparingWorktree, submissionIntent };
+          )
+            return current;
+          next = { ...active, preparingWorktree, submissionIntent };
+        } else {
+          next = createLocalDispatchSnapshot(input.activeThread, options);
         }
-        return createLocalDispatchSnapshot(input.activeThread, options);
+        return new Map(current).set(threadKey, next);
       });
     },
-    [input.activeThread, serverAcknowledgedLocalDispatch],
+    [input.activeThread, serverAcknowledgedLocalDispatch, threadKey],
   );
 
   return {
