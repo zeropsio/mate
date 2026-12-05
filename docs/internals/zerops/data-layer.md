@@ -220,8 +220,9 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 - The account's Mate activity projection takes its working verdict from the Mate's latest
   attention. Conversation shells, engine rows and HQ's overview supply the conversation's
   words, with their own ordering. Their revisions do not establish the order of attention.
-- The Board’s waiting box, the Overview project cards and the menu’s Needs you list share the
-  account’s Board asks from HQ navigation and the title from each admitted application Work row.
+- The Board’s waiting box and doors, the Overview cards and filter, the menu and rail, and the
+  Mate review marks take their waiting counts from `needsYou`. Each shows the organization,
+  application or Mate slice it can open. Details supply titles and destinations for those keys.
   Older named reads supply their title while Work is unavailable. A failed production release asks the requester named on the release
   standing. Its Board link goes to the Production line. Production and Stage read the existing
   application place facts and Work verdicts above the Board's person filter. Production's release
@@ -273,8 +274,7 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   memberships, with an explicit group for work without a recorded release. The current release
   stays open and earlier releases with known membership start folded. A named change needs a Work
   verdict to appear on the Board.
-- The Board's waiting box and the Chat switch use the same application asks from `boardWaits`.
-  The switch uses the Work projection's Mate assignment to subtract the current Mate's rows.
+- `boardWaits` provides the task question details used by Board answer controls.
   A failed release is an application ask, and its recovery action stays on the Production line.
 - The application Work answer owns the release offer independently of a Mate's visible rows.
 - The organization-wide Needs you projection indexes HQ's Work and Board asks, the Mate's

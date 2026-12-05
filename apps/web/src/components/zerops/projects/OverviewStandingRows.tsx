@@ -1,4 +1,6 @@
 import type { ChangeStandingLine } from "@t3tools/client-runtime/zerops";
+import { changeWorkKey } from "@t3tools/client-runtime/data";
+import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import { Button } from "~/components/ui/button";
 import { useOpenReview } from "~/zerops/review";
 import { ChangeList, ChangeRow } from "../system/ChangeRow";
@@ -8,9 +10,11 @@ import { ChangeGlyph } from "../board/ChangeGlyph";
 export function OverviewStandingRows({
   groupId,
   rows,
+  asks,
 }: {
   readonly groupId: string;
   readonly rows: ReadonlyArray<ChangeStandingLine>;
+  readonly asks: ReadonlyMap<string, HqWorkAsk>;
 }) {
   const openReview = useOpenReview();
   if (rows.length === 0) return null;
@@ -35,7 +39,7 @@ export function OverviewStandingRows({
                   }
                   size="xs"
                   variant={
-                    row.tone !== "asks"
+                    !asks.has(changeWorkKey(row.repository, row.number))
                       ? "ghost"
                       : row.phraseKey === "preview-not-yet"
                         ? "link"

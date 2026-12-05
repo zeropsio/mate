@@ -1,10 +1,11 @@
+import { changeWorkKey } from "@t3tools/client-runtime/data";
 import { releaseWord, type ReleaseStanding } from "~/zerops/useReleaseStanding";
+import { workAskLabel } from "~/zerops/waiting.logic";
 import {
   changeLineTone,
   changeNextWords,
   changeStatus,
   flowStandingLine,
-  changePressWords,
   knownWorkState,
   type ChangePlacement,
   type ChangeStandingLine,
@@ -12,9 +13,9 @@ import {
   type FlowPullRequest,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
-import { readerMove } from "@t3tools/client-runtime/zerops/standingTable";
 
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
+import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 
 export interface BoardChangeRow {
   readonly pull: FlowPullRequest;
@@ -24,7 +25,6 @@ export interface BoardChangeRow {
   readonly status: ChangeStatus;
   /** The next move HQ names, where the status has not already said it. */
   readonly next: string | undefined;
-  /** What the reader does next on it (`readerMove`), after where it stands: "Merge it". */
   readonly move?: string;
   /** The reader's one press, in the box only: outside it the move is someone else's. */
   readonly button: ChangeStandingLine["button"];
@@ -62,6 +62,7 @@ export function overviewSections(input: {
   readonly mateOf?: BoardChangeMateOf;
   readonly reader: Omit<StandingReader, "mateName">;
   readonly ladder?: ChangePlacement["ladder"];
+  readonly workAsks?: ReadonlyMap<string, HqWorkAsk>;
 }) {
   const active = (input.changes ?? []).filter(
     (pull) => !pull.merged && (pull.heldBy === undefined || pull.acceptedVersion !== undefined),
@@ -94,7 +95,8 @@ export function overviewSections(input: {
     } of read) {
       if (change?.kind === "dropped" || change?.kind === "merged") continue;
       const standing = knownWorkState(pull.work?.state);
-      const asks = line.tone === "asks";
+      const ask = input.workAsks?.get(changeWorkKey(pull.repository, pull.number));
+      const asks = ask !== undefined;
       const author = pull.authorUserId ?? undefined;
       const who =
         mate?.automated === true
@@ -102,7 +104,6 @@ export function overviewSections(input: {
           : mate?.mine === true || (author !== undefined && author === reader.userId)
             ? "You"
             : ((author === undefined ? undefined : reader.person(author)) ?? reader.mateName);
-      const move = readerMove(pull, reader.userId);
       const row: BoardChangeRow = {
         pull,
         who,
@@ -117,10 +118,7 @@ export function overviewSections(input: {
             : changeNextWords({ repo: pull.repository, next: pull.next }, reader, who),
         button: asks ? line.button : undefined,
         stuck: changeLineTone(line) === "attention",
-        // Mid-sentence, a Mate not read yet is "its Mate": "Ask its Mate to merge main into it".
-        ...(move === undefined
-          ? {}
-          : { move: changePressWords(move, { mateName: mate?.name ?? "its Mate" }).label }),
+        ...(ask === undefined ? {} : { move: workAskLabel(ask.kind, mate?.name ?? "its Mate") }),
       };
       if (asks) waiting.push(row);
       else if (standing === "checked" || (standing === undefined && line.workKind === "change"))

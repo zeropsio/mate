@@ -40,7 +40,7 @@ import {
 import { ComingMateFace, drawn, matesOf, type FlowMateEntry } from "../projects/flowSteps";
 import {
   cardReady,
-  mateChangeForReview,
+  mateOpenChange,
   placeLabel,
   type PlaceLine as PlaceLineData,
 } from "../projects/projectCard.logic";
@@ -221,7 +221,7 @@ export interface ProjectPageSetup {
   /** Who has access where: opened from People, or by a place's link to its column. */
   readonly access: ReactNode;
   /**
-   * How many of its tasks wait for the reader (`boardWaitingCount`), the header's
+   * Its Board's Needs you count, shown at the header's
    * *Board* says; `undefined` until the Board is read.
    */
   readonly boardWaiting: number | undefined;
@@ -837,7 +837,7 @@ function ProjectMates<T>({
           review:
             entry.changesAwaiting || entry.changesUnknown !== undefined
               ? undefined
-              : mateChangeForReview(entry.flow, mate.mate.projectId),
+              : mateOpenChange(entry.flow, mate.mate.projectId),
           spent: automated?.spentOf(mate.mate.projectId),
         })}
       </Fragment>

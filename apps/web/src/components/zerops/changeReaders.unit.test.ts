@@ -232,7 +232,14 @@ function menuItem(
   change: (typeof navigationStandingLiterals)[number],
   among = navigationStandingLiterals,
 ) {
-  return menuStandingItem({ change, among, groupId, by: undefined, reader });
+  return menuStandingItem({
+    change,
+    among,
+    groupId,
+    by: undefined,
+    reader,
+    asks: change.asks === true,
+  });
 }
 
 // witness: apps/web/src/components/chat/runResult.logic.ts | const { phraseKey, presses, number, title, button, repository, askToMerge } = line; → const { presses, number, title, button, repository, askToMerge } = line; const phraseKey = "mergeable";

@@ -29,7 +29,7 @@ import {
   type RecipeReach,
 } from "@t3tools/client-runtime/zerops";
 import { UNREAD_ENVIRONMENT_LINE } from "@t3tools/client-runtime/zerops/hq";
-import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
+import type { MateAttentionQuestion } from "@t3tools/contracts";
 
 import { environmentTitle } from "../place/place.logic";
 import {
@@ -107,13 +107,19 @@ export function projectWaits(input: {
   return [...asks, ...reviews];
 }
 
-/** A project's release, where the one list says it waits on the viewer (`releaseOffered`). */
+/** A project's release from Needs you. */
 export function projectReleaseWait(
   items: ReadonlyArray<WaitingItem>,
   groupId: string,
+  action?: WaitingRelease["action"],
 ): WaitingRelease | undefined {
   for (const item of items)
-    if (item.kind === "release" && item.release.groupId === groupId) return item.release;
+    if (
+      item.kind === "release" &&
+      item.release.groupId === groupId &&
+      (action === undefined || item.release.action === action)
+    )
+      return item.release;
   return undefined;
 }
 
@@ -671,16 +677,13 @@ export interface CardMateReading {
  */
 export function cardMateReading(input: {
   readonly view: Pick<MateRowView, "state" | "ask" | "reply">;
-  /** The conversation's status kind (`ZeropsAgentActivity.kind`): a plan or a question. */
-  readonly status: ThreadStatusKind | undefined;
-  /** The viewer's own Mate: only then does what it waits on wait on them. */
-  readonly mine: boolean;
+  readonly question: MateAttentionQuestion["kind"] | undefined;
   /** Its conversations are read: none asked is then a fact the line says, as the menu's does. */
   readonly read?: boolean | undefined;
   /** The menu row's line 2 for it (`cardSecondWords`): said wherever nothing lifts it. */
   readonly line?: { readonly text: string | undefined; readonly tone: CardMateReading["tone"] };
 }): CardMateReading {
-  const { view, mine } = input;
+  const { view, question } = input;
   const reply = view.reply;
   const said =
     reply?.kind === "words"
@@ -695,7 +698,6 @@ export function cardMateReading(input: {
       ? NOTHING_ASKED_YET
       : said.text;
   const tone = said.tone === "failed" ? "failed" : said.tone === "ink" ? "ink" : "muted";
-  const waits = mine && (view.state === "needs" || view.state === "failed");
   // What waits is ranked by the menu's one order (`waitingKindOf`); `change` and `sign-in` it
   // never returns here.
   const liftOf = (kind: WaitingKind): MateLift | undefined => {
@@ -711,14 +713,7 @@ export function cardMateReading(input: {
         return undefined;
     }
   };
-  const lift = !waits
-    ? undefined
-    : liftOf(
-        waitingKindOf({
-          activityKind: view.state === "failed" ? "failed" : input.status,
-          reviewWaits: false,
-        }),
-      );
+  const lift = question === undefined ? undefined : liftOf(waitingKindOf(question));
   if (lift === undefined && input.line !== undefined)
     return { text: input.line.text, tone: input.line.tone, lift };
   return {
@@ -791,40 +786,20 @@ export function cardSecondWords(input: {
   }
 }
 
-/**
- * The Mate's changes in Waiting on you, as HQ marked them.
- */
-export function mateChangesForReview(
-  flow: Pick<GroupFlow, "pullRequests">,
-  mateProjectId: string,
-): ReadonlyArray<FlowPullRequest> {
-  return flow.pullRequests
-    .filter(
-      ({ pull }) =>
-        pull.kind === "code" &&
-        pull.mateProjectId === mateProjectId &&
-        standingRow(pull)?.tone === "asks",
-    )
-    .map((entry) => entry.pull);
-}
-
-/** The first of a Mate's changes waiting for review (`mateChangesForReview`): its Review opens it. */
-export function mateChangeForReview(
+/** An open change the Mate's card can show. */
+export function mateOpenChange(
   flow: Pick<GroupFlow, "pullRequests">,
   mateProjectId: string,
 ): FlowPullRequest | undefined {
-  return (
-    mateChangesForReview(flow, mateProjectId)[0] ??
-    flow.pullRequests.find(({ pull }) => {
-      const row = standingRow(pull);
-      return (
-        pull.kind === "code" &&
-        pull.mateProjectId === mateProjectId &&
-        row !== undefined &&
-        row.tone !== "none"
-      );
-    })?.pull
-  );
+  return flow.pullRequests.find(({ pull }) => {
+    const row = standingRow(pull);
+    return (
+      pull.kind === "code" &&
+      pull.mateProjectId === mateProjectId &&
+      row !== undefined &&
+      row.tone !== "none"
+    );
+  })?.pull;
 }
 
 /** A Mate with something to show stays out of the fold: at work, failed, asking, or a change. */
@@ -834,7 +809,7 @@ export function mateIsLoud(mate: GroupFlowMate, flow: Pick<GroupFlow, "pullReque
     mate.failed === true ||
     mate.waiting ||
     mate.coming !== undefined ||
-    mateChangeForReview(flow, mate.projectId) !== undefined
+    mateOpenChange(flow, mate.projectId) !== undefined
   );
 }
 

@@ -124,7 +124,8 @@ import { newMateView, useAddAutomatedMates, useAddMate } from "../zerops/newMate
 import { useNewProjectDoor } from "../zerops/addMateDoor";
 import { useOpenPutLive } from "../zerops/putLive";
 import { applicationOperationsAtom } from "../zerops/useEnvironmentOperation";
-import { releaseOffered } from "~/zerops/waiting.logic";
+import { useNeedsYou } from "~/zerops/useNeedsYou";
+import { useHqAppDetailHold } from "~/zerops/useHqAppDetail";
 import { releaseProgressOf } from "~/zerops/putLive.logic";
 import { useSetUpEnvironment } from "../zerops/setUpEnvironment";
 import { useAskNewProject } from "../zerops/newProjectAsk";
@@ -297,6 +298,16 @@ export default function Sidebar() {
   // Production being made by Put it live is released by it: no row or header asks for a release
   // meanwhile (the onboarding run's "Release 2" beside "Making production").
   const applicationOperations = useAtomValue(applicationOperationsAtom);
+  const { items: needsItems } = useNeedsYou();
+  const releaseApps = useMemo(
+    () =>
+      new Set(
+        needsItems.flatMap((item) =>
+          item.kind === "release" && item.action === "release" ? [item.appId] : [],
+        ),
+      ),
+    [needsItems],
+  );
   const zeropsSidebarFlow = useCallback(
     (groupId: string): SidebarProjectFlow | undefined => {
       const flow = zeropsProjectFlows.get(groupId);
@@ -312,13 +323,7 @@ export default function Sidebar() {
         environments: new Map(flow.environments.map((entry) => [entry.id, entry])),
         ladder: flow.ladder,
         stageEnvironments: flow.stageEnvironments,
-        // The one gate every surface asks (`releaseOffered`): what waits on the viewer reads it too.
-        releaseOffered: releaseOffered({
-          allowed: flow.release.gate.allowed,
-          recheck: flow.release.git?.delivery?.recheck,
-          mayRelease: flow.release.permission?.allowed,
-          putLive,
-        }),
+        releaseOffered: releaseApps.has(groupId),
         // What a release would put in front of people: the count the
         // chips' menus say waits for production.
         releaseContents: flow.release.contents,
@@ -346,7 +351,7 @@ export default function Sidebar() {
         releaseInFlight: flow.release.inFlight,
       };
     },
-    [applicationOperations, zeropsProjectFlows],
+    [applicationOperations, releaseApps, zeropsProjectFlows],
   );
   const router = useRouter();
   const { isMobile, setOpen, setOpenMobile } = useSidebar();
@@ -761,6 +766,10 @@ export default function Sidebar() {
   );
 
   const zeropsMenuProjects = useMenuProjects();
+  useHqAppDetailHold(
+    zeropsMenuProjects.map(({ id }) => id),
+    "hqAppWork",
+  );
   const addAutomatedMates = useAddAutomatedMates();
   const onZeropsNewAutomatedMates = useCallback(
     (groupId: string) => {
@@ -1781,6 +1790,7 @@ export default function Sidebar() {
       verbs={zeropsWaitLabels}
       // Counted on the rail's Overview; the open menu counts it in its headline.
       waiting={zeropsListHeld ? [] : zeropsWaiting.items}
+      waitingCount={zeropsListHeld ? 0 : zeropsWaiting.count}
       waitingCounts={zeropsWaiting.counts}
     />
   );
@@ -1795,9 +1805,10 @@ export default function Sidebar() {
               {!rosterOnly ||
               zeropsFirstRun ||
               zeropsListHeld ||
-              zeropsWaiting.items.length === 0 ? null : (
+              zeropsWaiting.count === 0 ? null : (
                 <SidebarWaitingCount
                   seat="head"
+                  count={zeropsWaiting.count}
                   counts={zeropsWaiting.counts}
                   items={zeropsWaiting.items}
                   verbs={zeropsWaitLabels}

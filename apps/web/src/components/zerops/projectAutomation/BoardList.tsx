@@ -9,6 +9,7 @@
  * j k): Enter opens a task's panel, a change's review, the release's review.
  */
 import { displayChangeTitle, SEND_TAKEN_LABEL, waitingHead } from "@t3tools/client-runtime/zerops";
+import { workReference } from "@t3tools/client-runtime/data";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 
 import { REVIEW_ALL_LABEL } from "~/zerops/reviewQueue.logic";
@@ -775,7 +776,6 @@ export function BoardLanes({
         option={optionOf(item.key)}
       />
     );
-  const waits = box.items.length + (release === undefined ? 0 : 1);
   // The box's changes that wait for the reader's review, for the one press that walks them all.
   const reviewed = box.items.flatMap((item) =>
     item.kind === "change" && item.change.button !== undefined ? [item.change.pull] : [],
@@ -784,17 +784,18 @@ export function BoardLanes({
   const boxHeading = `${ids}-box`;
   // The box's head: how many things wait for the reader, and the one press that reviews its
   // changes (`waitingHead`): a question or the release opens from its own row.
-  const head = waitingHead([
-    ...box.items.map((item) => ({
-      kind: item.kind === "change" ? ("change" as const) : ("other" as const),
+  const head = waitingHead(
+    (board.waits ?? []).map((item) => ({
+      kind:
+        item.kind === "work" && workReference(item.sourceKey).change !== null ? "change" : "other",
       asks: true,
       busy: false,
     })),
-    ...(release === undefined ? [] : [{ kind: "other" as const, asks: true, busy: false }]),
-  ]);
+  );
+  const boxRead = head.asks || box.items.length > 0 || release !== undefined;
   const [onlyChange] = reviewed;
   const boxPress =
-    head.press === "review-all" && onReviewAll !== undefined ? (
+    head.press === "review-all" && reviewed.length > 1 && onReviewAll !== undefined ? (
       <Button
         onClick={(event) => {
           onReviewAll(reviewed, event.currentTarget);
@@ -815,7 +816,7 @@ export function BoardLanes({
         Review
       </Button>
     ) : null;
-  if (waits === 0 && box.placeholders === 0 && lanes.length === 0) {
+  if (!boxRead && box.placeholders === 0 && lanes.length === 0) {
     if (read.state === "known") return <NoTasks />;
     if (read.state !== "failed") return null;
   }
@@ -827,16 +828,16 @@ export function BoardLanes({
           <Failure cause={changes.failure} role="alert" size="line" />
         </div>
       )}
-      {waits === 0 && box.placeholders === 0 ? null : (
+      {!boxRead && box.placeholders === 0 ? null : (
         // What waits on the reader: the Board's one box.
         <Card data-zerops-surface="board-box" size="rows">
           <section aria-labelledby={boxHeading}>
             <div className={BOX_HEADING}>
-              {waits === 0 ? (
+              {!boxRead ? (
                 <Skeleton className="my-1 h-3.5 w-36" surface="card" />
               ) : (
                 <Text id={boxHeading} render={<h3 />} truncate variant="heading">
-                  {head.words}
+                  {head.asks ? head.words : "Up next"}
                 </Text>
               )}
               {boxPress}

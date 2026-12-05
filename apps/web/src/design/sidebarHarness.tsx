@@ -125,7 +125,7 @@ import {
 } from "~/components/zerops/JumpBox.logic";
 import { SidebarJumpButton } from "~/components/zerops/SidebarJumpButton";
 import { SidebarZeropsAccount } from "~/components/zerops/SidebarZeropsAccount";
-import { useWaitingNext, useWaitsOf } from "~/components/zerops/useSidebarWaiting";
+import { useWaitingNext } from "~/components/zerops/useSidebarWaiting";
 import type { MateDecision } from "~/components/zerops/mateDecision.logic";
 import type { SidebarCrewRead } from "~/components/zerops/crew/SidebarCrewMinis.logic";
 import {
@@ -1739,12 +1739,8 @@ function SidebarFrame({
     [open, scope],
   );
   const overviewOpen = open === "";
-  const waiting = useWaitsOf({
-    candidates: FIXTURES.candidates,
-    activityOf: activityOfCandidate,
-    releases: HARNESS_RELEASES,
-  });
-  useWaitingNext({ items: waiting.items, activeProjectId: open, enabled: true });
+  const items = WAIT_ALL ?? HARNESS_WAITS;
+  useWaitingNext({ items, activeProjectId: open, enabled: true });
   return (
     <aside
       className="flex h-screen shrink-0 flex-col border-e border-border bg-sidebar text-sidebar-foreground"
@@ -1762,11 +1758,12 @@ function SidebarFrame({
         brand={
           <>
             <SidebarOverviewLink current={overviewOpen} />
-            {(WAIT_ALL ?? waiting.items).length === 0 ? null : (
+            {items.length === 0 ? null : (
               <SidebarWaitingCount
                 seat="head"
-                counts={WAIT_ALL === null ? waiting.counts : WAIT_ALL_COUNTS}
-                items={WAIT_ALL ?? waiting.items}
+                count={items.length}
+                counts={WAIT_ALL_COUNTS}
+                items={items}
                 verbs={{
                   onOpenMate: (projectId: string) => {
                     menuActions.push(`open ${projectId}`);
@@ -1902,7 +1899,10 @@ const HARNESS_PROJECTS = [
 ];
 const HARNESS_HEADLINE = "Todo needs attention";
 /** Links' stage is ahead of its production: its release waits on the viewer. */
-const HARNESS_RELEASES = [{ groupId: "links", name: "Links", ahead: 3 }];
+const HARNESS_WAITS = harnessWaits({
+  mates: [],
+  releases: [{ groupId: "links", name: "Links", ahead: 3 }],
+});
 
 /** The harness's waits, each Mate's as the one decision lists it, then the releases. */
 function harnessWaits(input: {
@@ -2268,13 +2268,8 @@ function RailFrame({
       shownInScope(scope, FIXTURES.owners.get(item.project.id)?.isViewer, item.project.id === open),
     [open, scope],
   );
-  const waiting = useWaitsOf({
-    candidates: FIXTURES.candidates,
-    activityOf: activityOfCandidate,
-    releases: HARNESS_RELEASES,
-  });
-  useWaitingNext({ items: waiting.items, activeProjectId: open, enabled: true });
-  const items = WAIT_ALL ?? waiting.items;
+  const items = WAIT_ALL ?? HARNESS_WAITS;
+  useWaitingNext({ items, activeProjectId: open, enabled: true });
   const projectName = useCallback(
     (groupId: string) => {
       const projects: ReadonlyArray<{ readonly id: string; readonly name?: string | undefined }> =
@@ -2361,7 +2356,8 @@ function RailFrame({
       tiles={rail.tiles}
       verbs={verbs}
       waiting={items}
-      waitingCounts={WAIT_ALL === null ? waiting.counts : WAIT_ALL_COUNTS}
+      waitingCount={items.length}
+      waitingCounts={WAIT_ALL_COUNTS}
     />
   );
 }

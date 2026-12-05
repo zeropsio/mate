@@ -40,12 +40,7 @@ import { buildPlanImplementationPrompt } from "~/proposedPlan";
 import { findLatestProposedPlan } from "~/session-logic";
 import type { FixProblem } from "~/zerops/fixRequest";
 import { useOpenReview, type OpenReviewOptions } from "~/zerops/review";
-import { useBoardOffers } from "~/zerops/useBoardTasks";
-import {
-  useAppTaskSource,
-  useAppTaskStops,
-  useBoardTaskWrites,
-} from "~/zerops/useTaskSourceSettings";
+import { useOpenPutLive } from "~/zerops/putLive";
 import { useMateWrite } from "~/zerops/useMateWrite";
 import { useCrewValue } from "~/zerops/crew/useCrew";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
@@ -146,6 +141,7 @@ function placementOf(trigger: HTMLElement): Placement {
 /** The list, opened from `trigger` — the menu's row, or the rail's count. */
 export function SidebarWaitingPopover({
   items,
+  count,
   counts,
   verbs,
   trigger,
@@ -153,6 +149,7 @@ export function SidebarWaitingPopover({
   tooltip,
 }: {
   readonly items: ReadonlyArray<WaitingItem>;
+  readonly count: number;
   readonly counts: NeedsYouCounts;
   readonly verbs: WaitLabels;
   /**
@@ -172,7 +169,7 @@ export function SidebarWaitingPopover({
   });
   const anchor = useRef<HTMLElement | null>(null);
   // Nothing waits any more: the list has nothing to hold.
-  const shown = open && items.length > 0;
+  const shown = open && count > 0;
   return (
     <Popover
       onOpenChange={(next, details) => {
@@ -205,6 +202,7 @@ export function SidebarWaitingPopover({
       >
         <div className="text-body">
           <WaitingList
+            count={count}
             counts={counts}
             items={items}
             onClose={() => {
@@ -225,17 +223,19 @@ export function SidebarWaitingPopover({
  */
 export function SidebarWaitingCount({
   items,
+  count,
   counts,
   verbs,
   seat,
 }: {
   readonly items: ReadonlyArray<WaitingItem>;
+  readonly count: number;
   readonly counts: NeedsYouCounts;
   readonly verbs: WaitLabels;
   /** Where it stands: beside the headline's Overview, or on the rail's Overview's corner. */
   readonly seat: "head" | "rail";
 }) {
-  const words = waitingCountWords(items);
+  const words = waitingCountWords(items, count);
   return (
     // An 18 px circle in the theme's own red, the one every other count in the app wears, so it
     // reads from across the screen. Its seat: beside Overview in the open menu; on the rail's
@@ -247,6 +247,7 @@ export function SidebarWaitingCount({
       )}
     >
       <SidebarWaitingPopover
+        count={count}
         counts={counts}
         items={items}
         tooltip={<RailTip line={words.line} name={NEEDS_YOU_TITLE} shortcut="⌥↓" />}
@@ -265,7 +266,7 @@ export function SidebarWaitingCount({
         }
         verbs={verbs}
       >
-        <span data-zerops-surface="sidebar-waiting-count">{items.length}</span>
+        <span data-zerops-surface="sidebar-waiting-count">{count}</span>
       </SidebarWaitingPopover>
     </span>
   );
@@ -277,11 +278,13 @@ export function SidebarWaitingCount({
  */
 export function WaitingList({
   items,
+  count,
   counts,
   verbs,
   onClose,
 }: {
   readonly items: ReadonlyArray<WaitingItem>;
+  readonly count: number;
   readonly counts: NeedsYouCounts;
   readonly verbs: WaitLabels;
   readonly onClose: () => void;
@@ -304,7 +307,7 @@ export function WaitingList({
               next
             </Text>
           }
-          count={listed.length}
+          count={count}
           level={3}
           line={NEEDS_YOU_LINE}
           title={NEEDS_YOU_TITLE}
@@ -412,8 +415,19 @@ function WaitingEntry({
         <CrewEntry item={item} {...props} />
       ) : item.kind === "task" ? (
         <TaskEntry item={item} {...props} />
-      ) : item.kind === "answered" ? (
-        <AnsweredEntry task={item.task} />
+      ) : item.kind === "work" ? (
+        <EntryRow
+          control={
+            <ReviewButton
+              label={waitLabel(item)}
+              onClose={onClose}
+              target={{ kind: "change", ...item.change }}
+            />
+          }
+          lead={<LogoTile>{item.change.title.trim().charAt(0).toLocaleUpperCase()}</LogoTile>}
+          line={item.change.line}
+          title={item.change.title}
+        />
       ) : item.kind === "asked" || item.kind === "held" ? (
         <BoardEntry item={item} {...props} />
       ) : (
@@ -510,18 +524,32 @@ function TellButton({
 }
 
 function ReleaseEntry({ release, onClose }: EntryProps & { readonly release: WaitingRelease }) {
+  const openPutLive = useOpenPutLive();
+  const item = { kind: "release", key: "", release } as const;
   return (
     <EntryRow
       control={
-        <ReviewButton
-          label={WAIT_LABELS.release}
-          onClose={onClose}
-          target={{ kind: "release", groupId: release.groupId }}
-        />
+        release.action === "put-live" ? (
+          <Button
+            size="sm"
+            onClick={() => {
+              onClose();
+              openPutLive(release.groupId);
+            }}
+          >
+            {waitLabel(item)}
+          </Button>
+        ) : (
+          <ReviewButton
+            label={waitLabel(item)}
+            onClose={onClose}
+            target={{ kind: "release", groupId: release.groupId }}
+          />
+        )
       }
       lead={<LogoTile>{release.name.trim().charAt(0).toLocaleUpperCase()}</LogoTile>}
       line={releaseWaitingLine(release)}
-      title={waitingTitle({ kind: "release", key: "", release })}
+      title={waitingTitle(item)}
     />
   );
 }
@@ -789,40 +817,6 @@ function BoardEntry({
       line={item.kind === "asked" ? needsYouTaskLine(board.title) : needsYouHeldLine(board.title)}
       title={waitingTitle(item)}
     />
-  );
-}
-
-function AnsweredEntry({
-  task,
-}: {
-  readonly task: Extract<WaitingItem, { readonly kind: "answered" }>["task"];
-}) {
-  useAppTaskSource("hqAppTasks", task.appId);
-  const mayDone = useBoardOffers(task.appId)?.tasks?.[task.taskId]?.done === true;
-  const writes = useBoardTaskWrites(task.appId);
-  const action = useAppTaskStops(task.appId, [task.taskId]).stops[task.taskId];
-  const pending =
-    (action?.kind === "working" || action?.kind === "done") && action.verb === "task-done";
-  const failure =
-    action?.kind === "failed" || action?.kind === "unresolved" ? action.words : undefined;
-  return (
-    <EntryRow
-      lead={<MateLead face="idle" shape={task.shape} tint={task.tint} />}
-      title={task.title}
-      meta={task.name}
-      line="Answered"
-      control={
-        <Button
-          disabled={!mayDone || writes === null || action?.kind === "working" || pending}
-          onClick={() => void writes?.done(task.taskId)}
-          size="sm"
-        >
-          {pending ? "Marking it done…" : WAIT_LABELS.answered}
-        </Button>
-      }
-    >
-      {failure === undefined ? null : <Failure cause={failure} role="alert" size="line" />}
-    </EntryRow>
   );
 }
 

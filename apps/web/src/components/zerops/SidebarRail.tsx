@@ -644,6 +644,7 @@ export function SidebarRail({
   overviewCurrent,
   headline,
   waiting,
+  waitingCount,
   waitingCounts,
   verbs,
   account,
@@ -668,6 +669,7 @@ export function SidebarRail({
   readonly headline: string;
   readonly waiting: ReadonlyArray<WaitingItem>;
   /** What runs for the viewer and what they got today, under the list (`needsYou`). */
+  readonly waitingCount: number;
   readonly waitingCounts: NeedsYouCounts;
   readonly verbs: WaitLabels;
   /** The viewer's photo, opening the account menu (`SidebarZeropsAccountRow`, collapsed). */
@@ -705,8 +707,14 @@ export function SidebarRail({
             <RailTip line={headline} name="Overview" shortcut="⌥0" />
           </TooltipPopup>
         </Tooltip>
-        {waiting.length === 0 ? null : (
-          <SidebarWaitingCount counts={waitingCounts} seat="rail" items={waiting} verbs={verbs} />
+        {waitingCount === 0 ? null : (
+          <SidebarWaitingCount
+            count={waitingCount}
+            counts={waitingCounts}
+            seat="rail"
+            items={waiting}
+            verbs={verbs}
+          />
         )}
       </div>
       {create}

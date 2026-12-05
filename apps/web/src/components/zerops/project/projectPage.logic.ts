@@ -12,11 +12,9 @@ import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
 import { costWords, listed } from "../projectAutomation/taskBoard.logic";
 import { applicationStage } from "../system/applicationPlaces.logic";
-import type { CardWait } from "../projects/ZeropsProjectsFlow";
 import {
   broughtBy,
   cardChanges,
-  mateChangesForReview,
   type CardChange,
   type PlaceLine,
 } from "../projects/projectCard.logic";
@@ -28,23 +26,6 @@ export const CHANGES_HELD = 40;
 export function firstReleaseWaiting({ main, production }: Pick<GroupFlow, "main" | "production">) {
   if (production.kind !== "absent" || (main.changeCount ?? main.notLive) === 0) return undefined;
   return { count: main.notLive, atLeast: main.notLiveAtLeast, changeCount: main.changeCount };
-}
-
-export type ProjectWaitGroup = CardWait & {
-  /** Each change to review, or one Mate row when the wait names no individual change. */
-  readonly rows: ReadonlyArray<FlowPullRequest | null>;
-};
-
-/** The project page expands each Mate's review into the changes that wait on this reader. */
-export function projectWaitGroups(
-  flow: Pick<GroupFlow, "pullRequests">,
-  waits: ReadonlyArray<CardWait>,
-): ReadonlyArray<ProjectWaitGroup> {
-  return waits.map((card) => {
-    const { wait } = card;
-    const changes = wait.kind === "review" ? mateChangesForReview(flow, wait.mate.projectId) : [];
-    return { ...card, rows: changes.length === 0 ? [null] : changes };
-  });
 }
 
 /**

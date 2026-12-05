@@ -1,4 +1,4 @@
-import { changeWorkKey, shownHqNavigationAtom } from "@t3tools/client-runtime/data";
+import { useNeedsYou } from "~/zerops/useNeedsYou";
 import { ownerAtAdd } from "@t3tools/client-runtime/zerops/projectAccess";
 import { makeOrganizationRef } from "@t3tools/client-runtime/zerops/data";
 import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
@@ -51,7 +51,7 @@ import {
   shownHqProjectPeopleAtom,
 } from "@t3tools/client-runtime/data";
 import { menuTreeAtom } from "~/zerops/menuRows";
-import { useOfferedReleases, useViewerWaits } from "~/components/zerops/useSidebarWaiting";
+import { useViewerWaits } from "~/components/zerops/useSidebarWaiting";
 import { waitingGroupId, waitingProjectId } from "~/zerops/waiting.logic";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
@@ -1422,7 +1422,7 @@ export function ZeropsProjectsContent({
   // Every group's flow — its declared environments and what they run, what
   // is waiting to land, what was released — read while the page is drawn.
   // What a release would put live is compared on the project's own page.
-  const navigationApps = useAtomValue(shownHqNavigationAtom, (read) => read.structure?.apps);
+  const { byMate: waitsByMate } = useNeedsYou();
   const projectFlow = useCompactProjectFlows("every");
   const verbs = useFlowVerbs();
   const deployments = useStopDeploymentsShown();
@@ -1435,22 +1435,14 @@ export function ZeropsProjectsContent({
    * review, as its row in the menu and its conversation's composer say.
    */
   const mateFace = (candidate: ZeropsCandidatePresentation): MateMarkState => {
-    const groupId = readZeropsMembership(candidate.project).groupId;
-    const asks = navigationApps?.find((app) => app.id === groupId)?.asks;
     return listedMateFace({
       candidate,
       hqMates,
       activity: activityOf(candidate),
       reviewWaits:
-        groupId !== undefined &&
-        projectFlow.flows
-          .get(groupId)
-          ?.changeStandings?.some(
-            (change) =>
-              change.mateProjectId === candidate.project.id &&
-              asks !== undefined &&
-              Object.hasOwn(asks, changeWorkKey(change.repo, change.number)),
-          ) === true,
+        waitsByMate[candidate.project.id]?.items.some(
+          (item) => item.kind === "work" && item.sourceKey.startsWith("c:"),
+        ) === true,
       mine: projectPeople[candidate.project.id]?.waitsOnViewer === true,
       // Waking while it comes up and arrives, as its row in the menu.
       pose: matePoseOf(candidate, nowMs),
@@ -1723,7 +1715,6 @@ export function ZeropsProjectsContent({
   // (`useViewerWaits`) — a Mate of theirs that asks, its changes for their review, its sign-in, a
   // release they may make — and theirs is what HQ records as theirs.
   const waiting = useViewerWaits({ text: true });
-  const offeredReleases = useOfferedReleases();
   const personFacts = useAtomValue(shownHqPersonFactsAtom);
   const filterFacts = useMemo(() => {
     const groupOf = new Map(
@@ -1795,6 +1786,7 @@ export function ZeropsProjectsContent({
       const review =
         item.kind === "release" ||
         item.kind === "change" ||
+        item.kind === "work" ||
         (item.kind === "crew" && item.crew.need.kind === "ready");
       (review ? reviews : asks).add(groupId);
     }
@@ -2361,7 +2353,7 @@ export function ZeropsProjectsContent({
           ownsMates={newProjectDoor.kind === "offered"}
           show={search.show}
           // The things that wait on the viewer, the menu's badge's number at the same moment.
-          waiting={waiting.items.length}
+          waiting={waiting.count}
           withCards={painted && keptGroups.length > 0}
         />
       ) : null}
@@ -2563,13 +2555,10 @@ export function ZeropsProjectsContent({
           }))
         }
         renderProductionRun={({ group }) => <ProductionRun groupId={group.groupId} />}
-        // The release is offered where the one gate says it (`releaseOffered`); it waits on the
-        // viewer where the one list holds it, the menu's count with it — else its card says only
-        // that it is ready for production.
         renderReleaseVerb={({ group }) =>
-          offeredReleases.some((release) => release.groupId === group.groupId) ? (
+          projectReleaseWait(waiting.items, group.groupId, "release") !== undefined ? (
             <ZeropsReleaseVerb groupId={group.groupId} label={REVIEW_RELEASE_LABEL} />
-          ) : null
+          ) : undefined
         }
         releaseOnViewer={({ group }) =>
           projectReleaseWait(waiting.items, group.groupId) !== undefined

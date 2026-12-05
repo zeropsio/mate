@@ -38,6 +38,8 @@ import {
   mateRestartOf,
   mateProjectChangeOf,
   mateHandOverOf,
+  changeWorkKey,
+  workReference,
   type MateComing,
 } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
@@ -54,6 +56,7 @@ import { mateFace } from "~/zerops/mateFace.logic";
 import { useOpenReview } from "~/zerops/review";
 import { useAskMate } from "~/zerops/useAskMate";
 import { useMateFaceWatch, useMateRestartSaid } from "~/zerops/useMateMoments";
+import { useMateNeedsYou, workAsksOf } from "~/zerops/useNeedsYou";
 import {
   useMateAwayNow,
   useMateLinkedInHq,
@@ -103,7 +106,7 @@ export function OverviewCardMate({
   shape,
   groupId,
   flow,
-  change,
+  change: selectedChange,
   coming,
   parts,
   conversationsRead,
@@ -153,9 +156,14 @@ export function OverviewCardMate({
   readonly spent?: string | undefined;
 }) {
   const projectId = candidate.project.id;
+  const waits = useMateNeedsYou(projectId);
+  const changeAsks = workAsksOf(waits);
   const previews = useMatePreview(groupId, projectId);
   // What its row in the menu reads (`useProjectMateActivity`): HQ's word, or its socket's.
   const activity: ZeropsAgentActivity | undefined = useProjectMateActivity(projectId);
+  const question =
+    waits.find((wait) => wait.kind === "mate" && wait.sourceKey === activity?.threadId) ??
+    waits.find((wait) => wait.kind === "mate");
   const people = useHqProjectPerson(projectId);
   const mine = people?.waitsOnViewer === true;
   const linkedInHq = useMateLinkedInHq(projectId);
@@ -180,9 +188,19 @@ export function OverviewCardMate({
   const deletion = mateDeletionOfProject(candidate.project);
   const deleting = mateGoing(deletion);
   const pose = matePoseOf(candidate, nowMs, deleting ? "deleting" : "up");
+  const change =
+    selectedChange === undefined
+      ? undefined
+      : (flow?.pullRequests.find((pull) =>
+          changeAsks.has(changeWorkKey(pull.repository, pull.number)),
+        ) ?? selectedChange);
   const row = change === undefined ? undefined : flowStandingLine(change, reader, { previews });
   const says = row?.words;
-  const inReview = standingRows.filter((row) => row.tone === "asks").length;
+  const inReview = [...changeAsks.keys()].filter(
+    (key) => workReference(key).change !== null,
+  ).length;
+  const reviewMine =
+    change !== undefined && changeAsks.has(changeWorkKey(change.repository, change.number));
   const reviewWaits = inReview > 0;
   const restartSaid = useMateRestartSaid(candidate.key);
   const watch = useMateFaceWatch({
@@ -295,8 +313,7 @@ export function OverviewCardMate({
       ? ({ text: undefined, tone: "muted", lift: undefined } satisfies CardMateReading)
       : cardMateReading({
           view,
-          status: activity?.kind,
-          mine,
+          question: question?.kind === "mate" ? question.question : undefined,
           read: answered,
           line: cardSecondWords({
             second,
@@ -330,7 +347,7 @@ export function OverviewCardMate({
           openChange(event.currentTarget);
         }}
         size="xs"
-        variant={review.tone === "asks" ? "secondary" : "ghost"}
+        variant={reviewMine ? "secondary" : "ghost"}
       >
         {review.button}
       </Button>
@@ -352,7 +369,7 @@ export function OverviewCardMate({
           });
         }}
         onOpen={() => onOpen?.()}
-        threadId={activity?.threadId}
+        threadId={question?.sourceKey}
       />
     );
   const faceDrawn = (
@@ -403,7 +420,7 @@ export function OverviewCardMate({
             ? undefined
             : {
                 count: Math.max(1, inReview),
-                mine: review.tone === "asks",
+                mine: reviewMine,
                 ...(says === undefined ? {} : { says }),
               }
         }
@@ -446,7 +463,7 @@ export function OverviewCardMate({
         time={reviewButton ?? stamp}
       />
       {groupId === undefined || quiet || deleting || outsideHq ? null : (
-        <OverviewStandingRows groupId={groupId} rows={standingRows} />
+        <OverviewStandingRows groupId={groupId} rows={standingRows} asks={changeAsks} />
       )}
     </>
   );

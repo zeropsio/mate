@@ -1,3 +1,4 @@
+import { changeWorkKey } from "@t3tools/client-runtime/data";
 import { applicationLadder, BUILD_SUMMARY_WORDS, flowChange } from "@t3tools/client-runtime/zerops";
 import { overviewStandingLiterals as literals } from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { HqChange } from "@t3tools/shared/hqChanges";
@@ -20,6 +21,18 @@ const { mates } = literals;
 const read = (changes: ReadonlyArray<HqChange> | undefined, userId = "dana") =>
   overviewSections({
     changes: changes?.map((change) => flowChange(change, "https://hq.example")),
+    workAsks: new Map(
+      changes?.flatMap((change) =>
+        change.asks === true
+          ? [
+              [
+                changeWorkKey(change.repo, change.number),
+                { kind: "review", since: change.updatedAt },
+              ],
+            ]
+          : [],
+      ),
+    ),
     mateOf: (projectId) => {
       const mate = mates.find((mate) => mate.projectId === projectId);
       return mate === undefined ? undefined : { name: mate.name, mine: mate.owner === userId };

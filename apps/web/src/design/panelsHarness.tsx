@@ -525,7 +525,15 @@ function harnessLine(scenario: Scenario): ProjectLineView | undefined {
       changes,
       next: scenario.project.next,
       mate: { projectId: "p-dana", tint: "rose" },
-      waits: scenario.waits === true,
+      waiting: new Set(
+        scenario.waits === true
+          ? changes.flatMap(({ open, pull }) =>
+              open && pull.mateProjectId === "p-dana"
+                ? [`${pull.repository}#${String(pull.number)}`]
+                : [],
+            )
+          : [],
+      ),
     }),
     work: lineWork(scenario.repositories, "p-dana"),
   });

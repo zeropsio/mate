@@ -4,6 +4,8 @@ import {
 } from "~/components/zerops/SidebarProjectReview.logic";
 import type { HqPreview } from "@t3tools/shared/hqChanges";
 import type { MateFlowChange } from "@t3tools/client-runtime/zerops/projectFlow";
+import { changeWorkKey } from "@t3tools/client-runtime/data";
+import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 
 export {
   acceptingAlreadyBuiltLiteral,
@@ -134,6 +136,7 @@ export function standingFixture(scenario: StandingScenario) {
     "pill",
     undefined,
     scenario.previews,
+    fixtureWorkAsks(scenario.changes),
   );
   return {
     mateName,
@@ -141,4 +144,15 @@ export function standingFixture(scenario: StandingScenario) {
     rows,
     strip: mateStandingStrip(rows, mateName),
   };
+}
+export function fixtureWorkAsks(
+  changes: ReadonlyArray<MateFlowChange>,
+): ReadonlyMap<string, HqWorkAsk> {
+  return new Map(
+    changes.flatMap((change) =>
+      change.asks === true
+        ? [[changeWorkKey(change.repo, change.number), { kind: "review", since: change.updatedAt }]]
+        : [],
+    ),
+  );
 }

@@ -163,7 +163,13 @@ function Harness() {
             <>
               <SidebarOverviewLink current={false} />
               {WAITING ? (
-                <SidebarWaitingCount counts={COUNTS} items={ITEMS} seat="head" verbs={VERBS} />
+                <SidebarWaitingCount
+                  count={ITEMS.length}
+                  counts={COUNTS}
+                  items={ITEMS}
+                  seat="head"
+                  verbs={VERBS}
+                />
               ) : null}
             </>
           }

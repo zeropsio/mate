@@ -17,7 +17,12 @@ const PLACES = { draft: "Draft", preview: "Preview", stage: "Stage", production:
  * Fixtures only. Nothing here ships — `design-project-automation.html` is not `index.html`, and no
  * route imports this module.
  */
-import type { AppIntakeRead, TaskSourceSettingValue } from "@t3tools/client-runtime/data";
+import {
+  changeWorkKey,
+  type AppIntakeRead,
+  type NeedsYouItem,
+  type TaskSourceSettingValue,
+} from "@t3tools/client-runtime/data";
 import { STRANDED_TAKE_WORDS, type ChangeStatus } from "@t3tools/client-runtime/zerops";
 import type { MateTaskSource } from "@t3tools/contracts";
 import {
@@ -51,6 +56,7 @@ import type {
 } from "~/components/zerops/projectAutomation/boardView";
 import type { CardReady } from "~/components/zerops/projects/projectCard.logic";
 import type { NextReleaseInput } from "~/components/zerops/system/NextRelease";
+import { nextReleaseView } from "~/components/zerops/system/NextRelease.logic";
 import type { ReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
 import { BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
 import { TaskBesideView } from "~/components/zerops/projectAutomation/TaskBeside";
@@ -2038,9 +2044,41 @@ function Automation({
   return (
     <div className="grid min-w-0 gap-6">
       <BoardHead board={props.board} pool={pool} />
-      <ProjectAutomationView {...props} />
+      <ProjectAutomationView
+        {...props}
+        board={props.board === undefined ? undefined : withBoardWaits(props.board, props.changes)}
+      />
     </div>
   );
+}
+
+function withBoardWaits(view: BoardView, changes: BoardChangesView | undefined): BoardView {
+  const appId = "plant-shop";
+  const waits: NeedsYouItem[] = [];
+  if (view.read.state === "known") {
+    for (const task of view.read.board.lanes.waiting) {
+      waits.push({
+        kind: "board",
+        appId,
+        projectId: task.holder?.projectId ?? null,
+        sourceKey: `t:${task.id}`,
+        need: task.broken.length > 0 ? "broken-need" : "answer",
+      });
+    }
+  }
+  for (const { pull } of changes?.sections.waiting ?? []) {
+    waits.push({
+      kind: "work",
+      appId,
+      projectId: pull.mateProjectId,
+      sourceKey: changeWorkKey(pull.repository, pull.number),
+      ask: { kind: "review", since: pull.updatedAt ?? "" },
+    });
+  }
+  if (view.release !== undefined && nextReleaseView(view.release).kind === "ready") {
+    waits.push({ kind: "release", appId, sourceKey: "fixture-release", action: "release" });
+  }
+  return { ...view, waits };
 }
 
 /**
@@ -2060,7 +2098,7 @@ function BoardPageAt({
   readonly changes?: BoardChangesView | undefined;
 }) {
   const [selected, setSelected] = useState(open);
-  const board: BoardView = { ...view, selected, onPick: setSelected };
+  const board: BoardView = { ...withBoardWaits(view, changes), selected, onPick: setSelected };
   return (
     <div className="grid min-h-dvh grid-cols-[435px_minmax(0,1fr)] bg-background text-foreground max-md:grid-cols-[minmax(0,1fr)]">
       <div aria-hidden="true" className="bg-sidebar max-md:hidden" />

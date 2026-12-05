@@ -1,6 +1,6 @@
 /**
- * The way to an application's Board, `/group/$groupId/board`, with how many of its tasks wait for
- * the reader (`boardWaitingCount`) once that is read and some do: one door, in the project page's
+ * The way to an application's Board, `/group/$groupId/board`, with its Needs you count:
+ * one door, in the project page's
  * header and in the header of every conversation with a Mate of the application.
  */
 import { Link } from "@tanstack/react-router";

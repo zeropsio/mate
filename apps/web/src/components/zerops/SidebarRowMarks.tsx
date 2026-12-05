@@ -12,7 +12,7 @@ export type ProjectReviewData = Parameters<typeof ProjectReviewTags>[0] & {
 };
 
 /**
- * What waits in a project, for its rows' marks: the release and the reviews seated by each name.
+ * The Needs you release and review marks, seated by application or Mate.
  */
 interface RowMarksValue {
   readonly review: ProjectReviewData | undefined;

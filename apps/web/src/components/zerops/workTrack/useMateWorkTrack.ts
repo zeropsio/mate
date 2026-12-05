@@ -8,6 +8,7 @@ import type { MateTintId } from "@t3tools/shared/brand";
 import { useMemo } from "react";
 
 import { useStopPreviewBuild } from "~/zerops/useStopPreviewBuild";
+import { useMateWaitingChanges } from "~/zerops/useNeedsYou";
 import { mateLineInput } from "../matePanels.logic";
 import { pageChanges } from "../project/projectPage.logic";
 import { nextReleaseView } from "../system/NextRelease.logic";
@@ -24,14 +25,13 @@ export function useMateWorkTrack(
         readonly tint: MateTintId | undefined;
       }
     | undefined,
-  /** Some of its changes wait on the reader: their beads wear the ring. */
-  waits: boolean,
 ): MateWorkTrack {
   const groupId = mate?.groupId;
   const application = useApplicationPlaces(groupId ?? "");
   const { places, next, groupFlow, flow } = application;
   const { addresses } = useApplicationAddresses(groupId ?? "", application);
   const projectId = mate?.projectId;
+  const waiting = useMateWaitingChanges(projectId);
   const tint = mate?.tint;
   const stop = useStopPreviewBuild();
   const onStop = useMemo<MateWorkTrack["onStop"]>(() => {
@@ -48,7 +48,7 @@ export function useMateWorkTrack(
       changes,
       next,
       mate: { projectId, tint },
-      waits,
+      waiting,
     });
     const mainStage = flow.ladder.mainStages.find((stage) => stage.target?.kind === "zerops");
     const deploys = flow.stageEnvironments.find(({ id }) => id === mainStage?.id);
@@ -73,7 +73,7 @@ export function useMateWorkTrack(
         release: next === null ? ({ kind: "none" } as const) : nextReleaseView(next),
       },
     };
-  }, [flow, groupFlow, next, places, projectId, tint, waits]);
+  }, [flow, groupFlow, next, places, projectId, tint, waiting]);
   const onRelease = next?.release.onReview;
   return useMemo(
     () => ({

@@ -1,276 +1,289 @@
-/**
- * What needs the viewer — the one list every surface counts and says (`useViewerWaits`): the
- * menu's badge, its rail and its Needs you list, the overview's tab, a project's card and page —
- * and the way to the next one, ⌥↓ (`useWaitingNext`).
- *
- * The decision is `needsYou` (`waiting.logic.ts`), over what the data layer answers for each Mate:
- * its row's activity (the one resolver's word, R5), HQ's word of whom it waits on, its changes for
- * the viewer's review, its agent's sign-in, its crew's digest, its task and its attention; the
- * Board tasks HQ says wait on the viewer (`boardWaits`), whichever Mate holds them; and
- * every project whose release is offered (`releaseOffered`) and theirs to make
- * (`useReleaseOnViewer`: being allowed to release a colleague's project is not being asked to).
- * It is always the viewer's: Mine / Everyone chooses which Mates the menu lists, never what waits
- * on them. The order is the menu's own (`sidebarReveal.ts`'s `mateOrder`), so "the next one" is
- * the next one down the list the viewer is looking at.
- */
+import { useAtomValue } from "@effect/atom-react";
 import {
-  assignCandidateMateTints,
-  currentWorkLine,
-  hasMate,
-  mateShapeOf,
-  projectNameInApp,
-  readZeropsMembership,
-} from "@t3tools/client-runtime/zerops";
-import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
-import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
-import { useCallback, useEffect, useMemo } from "react";
-
-import { useOrgTaskSource } from "~/zerops/useTaskSourceSettings";
-import { useMenuProjects } from "~/components/zerops/SidebarOverview";
-import {
-  needsYou,
-  mateReviewWait,
-  releaseOffered,
-  waitingProjectId,
-  type NeedsYouCounts,
-  type NeedsYouMate,
-  type WaitingItem,
-  type WaitingRelease,
-} from "~/zerops/waiting.logic";
-
-import {
-  boardWaits,
   matesAttention,
   shownHqAppChangesAtom,
   shownHqNavigationAtom,
-  NO_BOARD_WAITS,
+  workReference,
   type MateAttentionRead,
+  type NeedsYouItem,
 } from "@t3tools/client-runtime/data";
+import {
+  assignCandidateMateTints,
+  displayChangeTitle,
+  hasMate,
+  mateShapeOf,
+  projectNameInApp,
+} from "@t3tools/client-runtime/zerops";
+import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
+import { MATE_SHAPE_OF_TINT } from "@t3tools/shared/brand";
+import type { BoardWait } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
+import { useCallback, useEffect, useMemo } from "react";
+
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import type { ZeropsAgentActivity } from "~/zerops/agentActivity";
-import { crewTaskReviewable } from "~/zerops/crew/crewDigest";
+import { crewFaces } from "~/zerops/crew/crewDigest";
 import { useMateCrews } from "~/zerops/crew/useCrew";
-import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
-import { useProjectFlows } from "~/zerops/projectFlows";
-import { useAtomValue } from "@effect/atom-react";
-import { applicationOperationsAtom } from "~/zerops/useEnvironmentOperation";
 import { nextWaitingMate, useSidebarReveal } from "~/zerops/sidebarReveal";
 import { useMenuRows } from "~/zerops/useMenuRows";
 import { useMateRowActivity } from "~/zerops/useMenuMateReadings";
+import { useNeedsYou } from "~/zerops/useNeedsYou";
+import { useBoardWaits } from "~/zerops/useTaskSourceSettings";
 import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
-import { useReleaseOnViewer } from "~/zerops/useReleaseOnViewer";
-import { useSignInWaits } from "~/zerops/useSignInWaits";
-import { useHqPersonNames, useWaitsOnViewer } from "~/zerops/useZeropsMateOwners";
-import { applicationChangeStandings } from "./SidebarProjectReview.logic";
+import { useWaitsOnViewer } from "~/zerops/useZeropsMateOwners";
+import {
+  waitingKindOf,
+  waitingProjectId,
+  type NeedsYouCounts,
+  type WaitingCrewNeed,
+  type WaitingItem,
+  type WaitingMate,
+} from "~/zerops/waiting.logic";
 
-const NO_ATTENTION_READ: Readonly<Record<string, MateAttentionRead>> = {};
-const NO_ATTENTION = Atom.make(NO_ATTENTION_READ);
-const NOTHING_ON_BOARDS = Atom.make(NO_BOARD_WAITS);
+const NO_ATTENTION = Atom.make<Readonly<Record<string, MateAttentionRead>>>({});
 
-/** The start of the viewer's day, in epoch milliseconds: what "done today" counts from. */
-function startOfToday(): number {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+/** The activity line under the waits reads working conversations and finished turns. */
+export function waitingActivityCounts(input: {
+  readonly dayStart: number;
+  readonly mates: ReadonlyArray<{
+    readonly mine: boolean;
+    readonly attention: MateAttentionRead | undefined;
+    readonly crewWorking: number;
+  }>;
+}): NeedsYouCounts {
+  let running = 0;
+  let doneToday = 0;
+  const finishedToday = (at: string) => Date.parse(at) >= input.dayStart;
+  for (const { mine, attention, crewWorking } of input.mates) {
+    if (!mine) continue;
+    running += crewWorking + (attention?.live ? (attention.attention?.working ?? 0) : 0);
+    doneToday +=
+      attention?.attention?.results.filter((result) => finishedToday(result.completedAt)).length ??
+      0;
+  }
+  return { running, doneToday };
 }
 
-/**
- * What needs the viewer among the candidates given, with every release offered: the one decision
- * (`needsYou`) over what the data layer answers for each Mate. The app reads it through
- * `useViewerWaits`; a design harness hands its own fixtures in.
- */
-export function useWaitsOf<T extends ZeropsCandidate>(input: {
-  readonly candidates: ReadonlyArray<T>;
-  readonly activityOf: (candidate: T) => ZeropsAgentActivity | undefined;
-  /** Every project whose next release is offered (`releaseOffered`). */
-  readonly releases: ReadonlyArray<WaitingRelease>;
-}): { readonly items: ReadonlyArray<WaitingItem>; readonly counts: NeedsYouCounts } {
-  const { activityOf, candidates, releases } = input;
-  const order = useSidebarReveal((state) => state.mateOrder);
-  const tints = useMemo(() => assignCandidateMateTints(candidates), [candidates]);
-  // Its changes waiting for your review, read off the project flow the row reads.
-  const changes = useAtomValue(shownHqAppChangesAtom);
-  const apps = useAtomValue(shownHqNavigationAtom, (read) => read.structure?.apps);
-  const waitsOnViewer = useWaitsOnViewer();
-  const signInOf = useSignInWaits(candidates);
-  const viewerSubject = useZeropsSessionOptional()?.user?.id;
-  const crews = useMateCrews(
-    useMemo(
-      () => candidates.flatMap((candidate) => (hasMate(candidate) ? [candidate.project.id] : [])),
-      [candidates],
-    ),
-  );
-  const orgId = useAccountOrgId();
-  const person = useHqPersonNames(orgId ?? undefined);
-  const attention = useProjection(matesAttention, orgId, NO_ATTENTION);
-  // The Board tasks HQ says wait on the viewer, whether or not their Mate is listed here.
-  const boards = useProjection(boardWaits, orgId, NOTHING_ON_BOARDS);
-  const mates = useMemo(
-    () =>
-      candidates.flatMap((candidate): ReadonlyArray<NeedsYouMate> => {
-        if (!hasMate(candidate)) return [];
-        const projectId = candidate.project.id;
-        const name = projectNameInApp(candidate.project);
-        const tint = tints.get(projectId) ?? "slate";
-        const hqMate = candidate.project.hq?.mate;
-        const groupId = readZeropsMembership(candidate.project).groupId;
-        const groupChanges = groupId === undefined ? undefined : changes[groupId];
-        const mateChanges =
-          applicationChangeStandings(groupChanges)?.filter(
-            (change) => change.mateProjectId === projectId,
-          ) ?? [];
-        const asks = apps?.find(({ id }) => id === groupId)?.asks;
-        const standing = currentWorkLine(hqMate, mateChanges, asks, {
-          mateName: name,
-          person,
-          projectId,
-        });
-        const review =
-          groupId === undefined
-            ? undefined
-            : mateReviewWait({
-                groupId,
-                changes: mateChanges,
-                asks,
-                standing,
-                viewer: viewerSubject,
-              });
-        const crew = crews.get(projectId);
-        const read = attention[projectId];
-        const signIn = signInOf(candidate);
-        const task = hqMate?.task;
-        const taken = hqMate?.taken;
-        return [
-          {
-            projectId,
-            name,
-            tint,
-            shape: mateShapeOf(candidate.project, tint),
-            ...(candidate.environmentId === undefined
-              ? {}
-              : { environmentId: candidate.environmentId }),
-            connected: candidate.group === "connected",
-            mine: waitsOnViewer(projectId),
-            activity: activityOf(candidate),
-            ...(signIn === undefined ? {} : { signIn }),
-            ...(review === undefined ? {} : { change: review.change, reviewCounts: review.counts }),
-            ...(crew?.crew == null
-              ? {}
-              : {
-                  crew: {
-                    digest: crew.crew,
-                    current: crew.current,
-                    reviewable: crewTaskReviewable(crew.crew, crew.logins, viewerSubject),
-                  },
-                }),
-            ...(task == null ? {} : { task }),
-            ...(groupId === undefined || taken === undefined
-              ? {}
-              : { taken: { appId: groupId, tasks: taken } }),
-            ...(read?.attention == null
-              ? {}
-              : {
-                  attention: {
-                    live: read.live,
-                    working: read.attention.working,
-                    results: read.attention.results,
-                  },
-                }),
-          },
-        ];
-      }),
-    [
-      activityOf,
-      apps,
-      attention,
-      candidates,
-      changes,
-      crews,
-      person,
-      signInOf,
-      tints,
-      viewerSubject,
-      waitsOnViewer,
-    ],
-  );
-  // What the person set aside until it changes, theirs on every device (HQ's snoozes).
-  const snoozeRead = useOrgTaskSource("hqSnoozes").read.setting;
-  const snoozes = snoozeRead.state === "known" ? snoozeRead.held : undefined;
-  return useMemo(
-    () =>
-      needsYou({
-        mates,
-        order,
-        releases,
-        dayStart: startOfToday(),
-        viewer: viewerSubject,
-        asked: boards.asksYou,
-        broken: boards.heldBroken,
-        snoozes,
-      }),
-    [boards, mates, order, releases, snoozes, viewerSubject],
-  );
-}
-
-/**
- * Every project of the organization whose next release is offered to the person, by the one gate:
- * what its card says is ready for production, whoever's move the release is.
- */
-export function useOfferedReleases(): ReadonlyArray<WaitingRelease> {
-  const projects = useMenuProjects();
-  const flows = useProjectFlows("every").flows;
-  const applicationOperations = useAtomValue(applicationOperationsAtom);
-  return useMemo(
-    () =>
-      projects.flatMap((project) => {
-        const release = flows.get(project.id)?.release;
-        return release !== undefined &&
-          releaseOffered({
-            allowed: release.gate.allowed,
-            recheck: release.git?.delivery?.recheck,
-            mayRelease: release.permission?.allowed,
-            putLive: applicationOperations.get(project.id),
-          })
-          ? [
-              {
-                groupId: project.id,
-                name: project.name,
-                ahead: release.summary?.total,
-                changeCount: release.summary?.changeCount,
-              },
-            ]
-          : [];
-      }),
-    [flows, projects, applicationOperations],
-  );
-}
-
-/**
- * The offered releases that wait on the person (`useReleaseOnViewer`): in a project that is
- * theirs, or that names them, or that nobody else can release. An Owner is offered every
- * project's release; the others are their people's to make, and count for nothing here.
- */
-function useWaitingReleases(): ReadonlyArray<WaitingRelease> {
-  const offered = useOfferedReleases();
-  const onViewer = useReleaseOnViewer();
-  return useMemo(() => offered.filter((release) => onViewer(release.groupId)), [offered, onViewer]);
-}
-
-/**
- * What waits on the viewer, for every surface that counts or says it: the Mates the menu holds,
- * read as their rows read them, and every release offered. `text`: each Mate's own words too —
- * its question, its error — which the menu's count never reads, so it never redraws on them.
- */
+/** Give each owner item its web row without changing its membership. */
 export function useViewerWaits(options?: { readonly text?: boolean }): {
   readonly items: ReadonlyArray<WaitingItem>;
+  readonly count: number;
   readonly counts: NeedsYouCounts;
 } {
+  const needs = useNeedsYou();
   const { listing } = useZeropsCandidates();
   const held = useMemo(() => heldCandidates(listing).rows, [listing]);
   const { rows } = useMenuRows(held);
+  const mates = useMemo(() => rows.filter(hasMate), [rows]);
+  const mateIds = useMemo(() => mates.map(({ project }) => project.id), [mates]);
   const activityOf = useMateRowActivity(useMatesActivity(options?.text !== true));
-  return useWaitsOf({ candidates: rows, activityOf, releases: useWaitingReleases() });
+  const order = useSidebarReveal((state) => state.mateOrder);
+  const crews = useMateCrews(mateIds);
+  const apps = useAtomValue(shownHqNavigationAtom, (read) => read.structure?.apps);
+  const changes = useAtomValue(shownHqAppChangesAtom);
+  const { items: boardDetails } = useBoardWaits();
+  const orgId = useAccountOrgId();
+  const attention = useProjection(matesAttention, orgId, NO_ATTENTION);
+  const waitsOnViewer = useWaitsOnViewer();
+  const viewMates = useMemo(() => {
+    const tints = assignCandidateMateTints(mates);
+    return new Map(
+      mates.map((candidate) => {
+        const { project, environmentId } = candidate;
+        const tint = tints.get(project.id) ?? "slate";
+        return [
+          project.id,
+          {
+            place: {
+              projectId: project.id,
+              name: projectNameInApp(project),
+              tint,
+              shape: mateShapeOf(project, tint),
+              environmentId,
+            },
+            activity: activityOf(candidate),
+            task: project.hq?.mate?.task,
+          },
+        ] as const;
+      }),
+    );
+  }, [mates, activityOf]);
+  const items = useMemo(() => {
+    const appById = new Map(apps?.map((app) => [app.id, app]));
+    const taskTitles = new Map(
+      boardDetails.map(({ appId, key, title }) => [JSON.stringify([appId, key]), title]),
+    );
+    const rank = new Map(order.map((id, index) => [id, index]));
+    const rankOf = (item: NeedsYouItem) =>
+      ("projectId" in item && item.projectId !== null ? rank.get(item.projectId) : undefined) ??
+      order.length + Number(item.kind === "release");
+    return needs.items
+      .toSorted((left, right) => rankOf(left) - rankOf(right))
+      .map((item): WaitingItem => {
+        const projectId = "projectId" in item ? item.projectId : null;
+        const view = projectId === null ? undefined : viewMates.get(projectId);
+        const app = "appId" in item ? appById.get(item.appId) : undefined;
+        const appName = app?.name ?? "Project";
+        const key =
+          "appId" in item
+            ? JSON.stringify(["app", item.appId, item.sourceKey])
+            : JSON.stringify([
+                item.kind,
+                projectId,
+                item.kind === "crew" ? item.need : null,
+                item.sourceKey,
+              ]);
+        const mate = (kind: WaitingMate["kind"]): WaitingMate => ({
+          ...(view?.place ?? {
+            projectId: projectId ?? "",
+            name: "Mate",
+            tint: "slate",
+            shape: MATE_SHAPE_OF_TINT.slate,
+          }),
+          kind,
+          face: "needs",
+        });
+        if (item.kind === "mate") {
+          const kind = waitingKindOf(item.question);
+          const activity = view?.activity?.threadId === item.sourceKey ? view.activity : undefined;
+          return {
+            key,
+            kind,
+            mate: {
+              ...mate(kind),
+              threadId: item.sourceKey,
+              text:
+                kind === "failed" ? activity?.errorLine : (activity?.question ?? activity?.snippet),
+              ...(activity?.asksFor === "start" ? { startQuestion: true as const } : {}),
+            },
+          };
+        }
+        if (item.kind === "sign-in") {
+          const signIn = mate("sign-in");
+          const name = signIn.name;
+          const text =
+            item.need === "sign-in-again"
+              ? `${name}'s coding agent needs you to sign in again.`
+              : `${name} needs a sign-in to start.`;
+          return { key, kind: "sign-in", mate: { ...signIn, text } };
+        }
+        if (item.kind === "crew") {
+          const crew = crews.get(item.projectId);
+          const face =
+            crew?.crew == null
+              ? undefined
+              : crewFaces(crew.crew, true).find(({ handle }) => handle === item.handle);
+          const tint = face?.tint ?? "slate";
+          const need: WaitingCrewNeed =
+            item.need === "attention"
+              ? { kind: "row", rowId: item.sourceKey, row: item.code }
+              : item.need === "ready"
+                ? { kind: "ready", taskId: item.sourceKey }
+                : { kind: "chat", ...(item.turnId === undefined ? {} : { turnId: item.turnId }) };
+          return {
+            key,
+            kind: "crew",
+            crew: {
+              projectId: item.projectId,
+              mateName: view?.place.name ?? "Mate",
+              environmentId: view?.place.environmentId ?? crew?.environmentId,
+              crewmate: {
+                handle: item.handle,
+                name: face?.displayName ?? item.handle,
+                tint,
+                shape: MATE_SHAPE_OF_TINT[tint],
+                threadId: face?.threadId ?? null,
+              },
+              need,
+            },
+          };
+        }
+        if (item.kind === "release" || (item.kind === "board" && item.need === "release-failed")) {
+          const summary = app?.releaseOffer?.summary;
+          return {
+            key,
+            kind: "release",
+            release: {
+              groupId: item.appId,
+              name: appName,
+              action: item.kind === "release" ? item.action : "failed",
+              ahead: summary?.total,
+              changeCount: summary?.changeCount,
+            },
+          };
+        }
+        const ref = workReference(item.sourceKey);
+        if (item.kind === "work" && ref.change !== null) {
+          const { repo, number } = ref.change;
+          const named = changes[item.appId]?.find(
+            (change) => change.repo === repo && change.number === number,
+          );
+          const title =
+            named === undefined ? `Change #${String(number)}` : displayChangeTitle(named);
+          const change = {
+            groupId: item.appId,
+            repository: repo,
+            number,
+            title,
+            ...(item.ask.kind === "ask-mate" ? { ask: true as const } : {}),
+          };
+          if (item.projectId === null) return { key, kind: "work", change };
+          return {
+            key,
+            kind: "change",
+            mate: {
+              ...mate("change"),
+              change,
+              text: title,
+              threadId: view?.activity?.threadId,
+              ...(named?.standing?.draft != null
+                ? { reviewCounts: { drafts: 1, changes: 0 } }
+                : {}),
+            },
+          };
+        }
+        const taskId = ref.task ?? item.sourceKey;
+        const need = item.kind === "work" ? item.ask.kind : item.need;
+        const task = view?.task?.id === taskId ? view?.task : undefined;
+        const title =
+          task?.title ?? taskTitles.get(JSON.stringify([item.appId, item.sourceKey])) ?? "Task";
+        const at = item.kind === "work" ? item.ask.since : (item.at ?? "");
+        if (need === "answer" && task != null && view !== undefined) {
+          return {
+            key,
+            kind: "task",
+            task: {
+              ...view.place,
+              taskId,
+              title,
+              url: task.url,
+              askedAt: at,
+              ...(task.putBy === undefined ? {} : { put: true as const }),
+            },
+          };
+        }
+        const board: BoardWait = { appId: item.appId, appName, taskId, title, at };
+        return { key, kind: need === "answer" ? "asked" : "held", board };
+      });
+  }, [apps, boardDetails, changes, crews, needs.items, order, viewMates]);
+  const counts = useMemo(() => {
+    const now = new Date();
+    return waitingActivityCounts({
+      dayStart: new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime(),
+      mates: mateIds.map((id) => {
+        const crew = crews.get(id);
+        return {
+          mine: waitsOnViewer(id),
+          attention: attention[id],
+          crewWorking:
+            crew?.current && crew.crew !== null
+              ? crewFaces(crew.crew, true).filter((face) => face.state === "working").length
+              : 0,
+        };
+      }),
+    });
+  }, [attention, crews, mateIds, waitsOnViewer]);
+  return { items, count: needs.count, counts };
 }
 
 /** A key typed into a field is the field's: ⌥↓ moves a caret there. */

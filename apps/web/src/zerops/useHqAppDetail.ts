@@ -38,18 +38,22 @@ const NONE_ATOM = Atom.make(NONE);
  * Holds each application's detail while the caller — a detail surface — is drawn with it: one
  * joining or leaving takes or lets go of its own hold only, never the others'.
  */
-export function useHqAppDetailHold(appIds: ReadonlyArray<string>): void {
+export function useHqAppDetailHold(
+  appIds: ReadonlyArray<string>,
+  family: "hqAppDetail" | "hqAppWork" = "hqAppDetail",
+): void {
   const demandDetail = useAccountDataOptional()?.demandDetail;
   const holds = useRef<{
     readonly demandDetail: typeof demandDetail;
+    readonly family?: typeof family;
     readonly released: Map<string, () => void>;
   }>({ demandDetail: undefined, released: new Map() });
   const key = appIds.join("\n");
   useEffect(() => {
     // Another account's observation: every hold moves to it.
-    if (holds.current.demandDetail !== demandDetail) {
+    if (holds.current.demandDetail !== demandDetail || holds.current.family !== family) {
       for (const release of holds.current.released.values()) release();
-      holds.current = { demandDetail, released: new Map() };
+      holds.current = { demandDetail, family, released: new Map() };
     }
     const { released } = holds.current;
     const drawn = new Set(key === "" ? [] : key.split("\n"));
@@ -60,9 +64,8 @@ export function useHqAppDetailHold(appIds: ReadonlyArray<string>): void {
       }
     if (demandDetail === undefined) return;
     for (const ownerId of drawn)
-      if (!released.has(ownerId))
-        released.set(ownerId, demandDetail({ family: "hqAppDetail", ownerId }));
-  }, [demandDetail, key]);
+      if (!released.has(ownerId)) released.set(ownerId, demandDetail({ family, ownerId }));
+  }, [demandDetail, family, key]);
   useEffect(
     () => () => {
       for (const release of holds.current.released.values()) release();

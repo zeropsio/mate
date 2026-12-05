@@ -53,6 +53,7 @@ import {
 } from "~/zerops/useBoardTasks";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
+import { useBoardNeedsYou } from "~/zerops/useNeedsYou";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { openCrewTab } from "~/zerops/crew/crewTab";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
@@ -89,7 +90,6 @@ import {
 import { AppChannelView, AppIntakeView, AppSchedulesView, AppWebhooksView } from "./sourceForms";
 import {
   boardOf,
-  boardWaitingCount,
   heldOnItsChange,
   poolLine,
   predictedBoard,
@@ -213,16 +213,9 @@ function useTakenCount(groupId: string): number {
   return count;
 }
 
-/**
- * How many of the application's tasks wait for the reader (`boardWaitingCount`), for
- * the page's *Board*; `undefined` until HQ answered the Board's read, which the page's Board
- * section holds open, so counting asks nothing more.
- */
-export function useBoardWaitingCount(groupId: string): number | undefined {
-  const setting = useAppTaskSource("hqAppTasks", groupId).read.setting;
-  const { live } = usePool(groupId);
-  const held = setting.state === "known" ? setting.held : null;
-  return useMemo(() => (held === null ? undefined : boardWaitingCount(held, live)), [held, live]);
+/** The Board's Needs you count, also shown at doors that open it. */
+export function useBoardWaitingCount(groupId: string): number {
+  return useBoardNeedsYou(groupId).length;
 }
 
 /**

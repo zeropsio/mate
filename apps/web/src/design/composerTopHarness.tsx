@@ -52,6 +52,7 @@ import { ZeropsNextStepStrip, ZeropsStartStrip } from "~/components/zerops/Zerop
 import { ZeropsReadOnlyConversationFooter } from "~/components/zerops/ZeropsReadOnlyConversationFooter";
 import { TooltipProvider } from "~/components/ui/tooltip";
 import { CREW_RUN_CARD_STATES, type CrewRunCardStateId } from "./crew-run-card.fixtures";
+import { fixtureWorkAsks } from "./harnessKit";
 import "../index.css";
 
 const params = new URLSearchParams(location.search);
@@ -353,6 +354,8 @@ function Harness() {
             historicalMateWork.twoBranchChanges,
             { mateName, person: () => undefined, clock: (at) => at.slice(11, 16) },
             mateWorkRows(historicalMateWork.twoBranches, historicalMateWork.twoBranchChanges, true),
+            undefined,
+            fixtureWorkAsks(historicalMateWork.twoBranchChanges),
           ),
           mateName,
         )

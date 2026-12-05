@@ -2,7 +2,7 @@
  * The Board as its views draw it — the project page's short Board, the Board's own page and a
  * task's panel — every read already done and handed in, so the harness can draw it with no account.
  */
-import type { BoardTaskOffer } from "@t3tools/client-runtime/data";
+import type { BoardTaskOffer, NeedsYouItem } from "@t3tools/client-runtime/data";
 import type { HqEditTaskRequest } from "@t3tools/shared/hqIntake";
 import type { FlowPullRequest } from "@t3tools/client-runtime/zerops";
 
@@ -58,6 +58,8 @@ export interface BoardVerbs {
  * `none` where the reader may not read it).
  */
 export interface BoardView {
+  /** The application's Needs you items whose actions open on the Board. */
+  readonly waits?: ReadonlyArray<NeedsYouItem>;
   readonly read:
     | {
         readonly state: "reading";

@@ -16,15 +16,9 @@ import {
 import type { MateTintId, ServiceStatusToneId } from "@t3tools/shared/brand";
 
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
-import {
-  cardChanges,
-  mateChangesForReview,
-  type CardChange,
-  type PlaceLine,
-} from "./projects/projectCard.logic";
+import { cardChanges, type CardChange, type PlaceLine } from "./projects/projectCard.logic";
 import {
   applicationStage,
-  lineChangeKey,
   nextReleaseView,
   type LineWork,
   type NextReleaseInput,
@@ -177,7 +171,7 @@ export type MateLine = Omit<Extract<ProjectLineInput, { readonly mine: string }>
 /**
  * The project's line as a Mate's Code page draws it: the project's stations, this Mate's changes
  * as beads and everybody else's as a count. Its changes wait on the viewer where the one list says
- * so (`useViewerWaits`: `waits`).
+ * so (`needsYou`).
  */
 export function mateLineInput(input: {
   readonly flow: Pick<GroupFlow, "mates" | "production" | "stages" | "pullRequests">;
@@ -188,8 +182,8 @@ export function mateLineInput(input: {
   readonly next: NextReleaseInput | null;
   /** The Mate, by its project, and its tint. */
   readonly mate: { readonly projectId: string; readonly tint: MateTintId | undefined };
-  /** Its changes wait on the viewer. */
-  readonly waits: boolean;
+  /** Its Needs you change keys, by `lineChangeKey`. */
+  readonly waiting: ReadonlySet<string>;
 }): MateLine {
   const { flow, mate, next } = input;
   return {
@@ -198,9 +192,7 @@ export function mateLineInput(input: {
     tintOf: (projectId) => (projectId === mate.projectId ? mate.tint : undefined),
     changes: input.changes ?? [],
     changesKnown: input.changes !== undefined,
-    waiting: new Set(
-      input.waits ? mateChangesForReview(flow, mate.projectId).map(lineChangeKey) : [],
-    ),
+    waiting: input.waiting,
     release: {
       view: next === null ? { kind: "none" } : nextReleaseView(next),
       ready: next?.ready,

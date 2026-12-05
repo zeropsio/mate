@@ -1,4 +1,9 @@
-import { shownHqNavigationAtom } from "@t3tools/client-runtime/data";
+import {
+  changeWorkKey,
+  shownHqNavigationAtom,
+  workReference,
+  type NeedsYouItem,
+} from "@t3tools/client-runtime/data";
 import type { CanonicalProjectFlow } from "@t3tools/client-runtime/data";
 import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import { KeptGitQuestions } from "./KeptGitQuestions";
@@ -185,7 +190,7 @@ import type { MateComing, MenuTree } from "@t3tools/client-runtime/data";
 import { mateFace } from "~/zerops/mateFace.logic";
 import { useMateFaceWatch, useMateRestartSaid } from "~/zerops/useMateMoments";
 import { useStopDeploymentsShown } from "~/zerops/projectFlows";
-import { useReleaseOnViewer } from "~/zerops/useReleaseOnViewer";
+import { useNeedsYou } from "~/zerops/useNeedsYou";
 import { useStopDeploymentDemand } from "~/zerops/accountForge";
 import { findInventoryProjectRef, useInventoryRead } from "~/zerops/inventoryContext";
 import { useNowMs } from "~/zerops/useNowMs";
@@ -865,9 +870,18 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   useLayoutEffect(() => () => lendComing({}), [lendComing]);
   const viewer = useZeropsSessionOptional()?.user?.id;
   const person = useHqPersonNames(accountOrgId ?? undefined);
-  // Whether a project's offered release is the person's move (`releaseWaitsOnViewer`).
   const navigationApps = useAtomValue(shownHqNavigationAtom, (read) => read.structure?.apps);
-  const releaseOnViewer = useReleaseOnViewer();
+  const { items: needsItems, byMate: needsByMate } = useNeedsYou();
+  const needsByApp = useMemo(() => {
+    const apps = new Map<string, Array<Extract<NeedsYouItem, { appId: string }>>>();
+    for (const item of needsItems) {
+      if (!("appId" in item)) continue;
+      const current = apps.get(item.appId);
+      if (current === undefined) apps.set(item.appId, [item]);
+      else current.push(item);
+    }
+    return apps;
+  }, [needsItems]);
   // Every application the tree draws, in HQ's order, as the structure says it.
   const { structure } = structureView;
   const menuApps = menu.groups.map((group) => ({
@@ -1750,6 +1764,14 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           ].map((projectId) => <StopDemand key={projectId} projectId={projectId} />);
     const shownMates = new Map(ordered.map(({ item, projectId }) => [projectId, item]));
     const allMateIds = new Set(everyMate.map(({ item }) => item.project.id));
+    const appWaits = needsByApp.get(id) ?? [];
+    const changeWaits = new Map(
+      appWaits.flatMap((item) => {
+        if (item.kind !== "work") return [];
+        const change = workReference(item.sourceKey).change;
+        return change === null ? [] : [[item.sourceKey, { change, projectId: item.projectId }]];
+      }),
+    );
     const standings = applicationChangeStandings(flow?.changeStandings) ?? [];
     const changesByMate = new Map<string, HqNavigationChange[]>();
     for (const standing of standings) {
@@ -1759,15 +1781,18 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       if (mateChanges === undefined) changesByMate.set(projectId, [standing]);
       else mateChanges.push(standing);
     }
-    const changes = standings.filter(
-      (change) =>
-        change.mateProjectId == null ||
-        !allMateIds.has(change.mateProjectId) ||
-        shownMates.has(change.mateProjectId),
-    );
+    const changes = standings.filter((change) => {
+      const wait = changeWaits.get(changeWorkKey(change.repo, change.number));
+      const projectId = wait === undefined ? change.mateProjectId : wait.projectId;
+      return projectId == null || !allMateIds.has(projectId) || shownMates.has(projectId);
+    });
     const changeCounts = new Map<string, number>();
+    for (const { projectId } of changeWaits.values()) {
+      if (projectId !== null) changeCounts.set(projectId, (changeCounts.get(projectId) ?? 0) + 1);
+    }
     const changeItems = changes.flatMap((change) => {
-      const projectId = change.mateProjectId;
+      const wait = changeWaits.get(changeWorkKey(change.repo, change.number));
+      const projectId = wait === undefined ? change.mateProjectId : wait.projectId;
       const mate = projectId == null ? undefined : shownMates.get(projectId);
       const owner = mate === undefined ? undefined : getOwner?.(mate);
       const colleague = owner?.isViewer === false ? owner : undefined;
@@ -1785,6 +1810,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         among: changes,
         groupId: id,
         by,
+        asks: wait !== undefined,
+        mateProjectId: wait?.projectId,
         reader: {
           mateName: by?.name ?? "Mate",
           userId: viewer,
@@ -1792,11 +1819,26 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           clock: (at) => formatShortTimestamp(at, timestampFormat),
         },
       });
-      if (item === undefined) return [];
-      if (projectId != null && item.asks)
-        changeCounts.set(projectId, (changeCounts.get(projectId) ?? 0) + 1);
-      return [item];
+      return item === undefined ? [] : [item];
     });
+    const readChanges = new Set(standings.map(({ repo, number }) => changeWorkKey(repo, number)));
+    for (const [key, { change, projectId }] of changeWaits) {
+      if (
+        readChanges.has(key) ||
+        (projectId !== null && allMateIds.has(projectId) && !shownMates.has(projectId))
+      )
+        continue;
+      const { repo: repository, number } = change;
+      changeItems.push({
+        key: `${repository}#${String(number)}`,
+        target: { kind: "change", groupId: id, repository, number },
+        title: `Change #${String(number)}`,
+        label: `#${String(number)}`,
+        by: undefined,
+        asks: true,
+        mateProjectId: projectId ?? undefined,
+      });
+    }
     const inReview = (item: T) => changeCounts.get(item.project.id) ?? 0;
     const reviewWaits = (item: T) => inReview(item) > 0;
     indexSection({
@@ -1810,7 +1852,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     });
     const reviewItems: ReadonlyArray<ProjectReviewItem> = [
       ...changeItems,
-      ...ordered.flatMap(({ item, projectId, mine: own }) =>
+      ...ordered.flatMap(({ item, projectId }) =>
         (crewRows.get(projectId)?.reviews ?? []).map((review) =>
           crewTaskReviewItem({
             environmentId: review.target.environmentId,
@@ -1822,7 +1864,13 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
               shape: review.crewmate.shape,
               crewOf: projectNameInApp(item.project),
             },
-            asks: own,
+            asks:
+              needsByMate[projectId]?.items.some(
+                (wait) =>
+                  wait.kind === "crew" &&
+                  wait.need === "ready" &&
+                  wait.sourceKey === review.target.taskId,
+              ) ?? false,
             mateProjectId: projectId,
           }),
         ),
@@ -1937,7 +1985,13 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                     atLeast: projectFlow.main.notLiveAtLeast,
                     changeCount: projectFlow.main.changeCount,
                     // Offered, and somebody else's to make: its mark asks the person nothing.
-                    ...(releaseOnViewer(id) ? {} : { quiet: true as const }),
+                    ...(appWaits.some(
+                      (wait) =>
+                        (wait.kind === "release" && wait.action === "release") ||
+                        (wait.kind === "board" && wait.need === "release-failed"),
+                    )
+                      ? {}
+                      : { quiet: true as const }),
                   }
                 : undefined,
           });

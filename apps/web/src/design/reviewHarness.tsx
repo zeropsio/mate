@@ -82,6 +82,7 @@ function itemOf(
     among,
     groupId,
     by,
+    asks: change.asks === true,
     reader: {
       mateName: by.name,
       userId,

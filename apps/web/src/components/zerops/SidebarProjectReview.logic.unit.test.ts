@@ -14,6 +14,7 @@ import {
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { expect, it } from "vite-plus/test";
 import { sidebarReviewMarksFixture } from "~/design/sidebar-review-marks.fixtures";
+import { fixtureWorkAsks } from "~/design/harnessKit";
 
 import {
   applicationChangeStandings,
@@ -36,7 +37,14 @@ it("MN440: The chat pill counts all and only the rows HQ says ask this reader an
     theoStandingLiterals.settled,
   ];
   for (const changes of sets) {
-    const rows = mateStandingRows(changes, reader);
+    const rows = mateStandingRows(
+      changes,
+      reader,
+      "pill",
+      undefined,
+      undefined,
+      fixtureWorkAsks(changes),
+    );
     const pill = mateHeaderReview(rows, reader.mateName);
     const strip = mateStandingStrip(rows, reader.mateName);
     if (strip === undefined || rows.every((row) => row.phraseKey === "working")) {
@@ -69,7 +77,14 @@ it("MN444: Work without a draft opens the chat pill's list and contributes no co
     { changes: [quiet], inventory, expected: { word: "View", quiet: true } },
   ];
   for (const input of cases) {
-    const rows = mateStandingRows(input.changes, reader);
+    const rows = mateStandingRows(
+      input.changes,
+      reader,
+      "pill",
+      undefined,
+      undefined,
+      fixtureWorkAsks(input.changes),
+    );
     const pill = mateHeaderReview(rows, reader.mateName, input.inventory);
     if (input.expected === undefined) {
       expect(pill).toBeUndefined();
@@ -87,7 +102,15 @@ it("MN444: Work without a draft opens the chat pill's list and contributes no co
 // witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | if (change.heldBy !== undefined && change.standing?.draft != null) return []; → if (change.heldBy !== undefined && change.standing?.draft == null) return [];
 it("MN441: A combination counts as one draft in the strip and pill even when HQ lists all four held drafts; breaks: the strip counts five drafts for one review", () => {
   const { combinedChildren, combinedDraft } = baseStandingLiterals;
-  const rows = mateStandingRows([...combinedChildren, combinedDraft], reader);
+  const changes = [...combinedChildren, combinedDraft];
+  const rows = mateStandingRows(
+    changes,
+    reader,
+    "pill",
+    undefined,
+    undefined,
+    fixtureWorkAsks(changes),
+  );
   const pill = mateHeaderReview(rows, reader.mateName);
   const strip = mateStandingStrip(rows, reader.mateName);
   expect(pill).toMatchObject({ word: "Review", count: 1, quiet: false });
@@ -106,6 +129,7 @@ it("MN311: A solo Mate row draws one review mark counting both the application's
       among: changeStandings,
       groupId,
       by: undefined,
+      asks: change.asks === true,
       reader,
     });
     return item === undefined ? [] : [item];
@@ -139,6 +163,7 @@ it("MN310: The menu's Review tag shows one when exactly one change asks the read
       among: changes,
       groupId: "harbor",
       by: undefined,
+      asks: change.asks === true,
       reader: { ...reader, userId: "ada" },
     });
     return item === undefined ? [] : [item];

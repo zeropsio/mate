@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   accountReadsAtom,
+  changeWorkKey,
   shownHqAppChangesAtom,
   shownHqNavigationAtom,
 } from "@t3tools/client-runtime/data";
@@ -13,11 +14,13 @@ import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
 import { useMatePreview } from "~/zerops/projectFlows";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useHqAppDetails } from "~/zerops/useHqAppDetail";
+import { useMateNeedsYou, workAsksOf } from "~/zerops/useNeedsYou";
 import { useHqAppMateWork } from "~/zerops/useZeropsMateNextStep";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 
 import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
 import type { HqMateWork } from "@t3tools/shared/hqStream";
+import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import {
   changeLineTone,
   changeStatus,
@@ -31,11 +34,7 @@ import {
   standingWords,
   type WaitingHead,
 } from "@t3tools/client-runtime/zerops";
-import {
-  readerMove,
-  standingRow,
-  type StandingPhraseKey,
-} from "@t3tools/client-runtime/zerops/standingTable";
+import { standingRow, type StandingPhraseKey } from "@t3tools/client-runtime/zerops/standingTable";
 import type { MateFlowChange } from "@t3tools/client-runtime/zerops/projectFlow";
 /**
  * What waits for a review in a project, as its row's tags say it: *Review 1* (one item, opened at
@@ -56,6 +55,7 @@ import {
 
 import type { ReviewTarget } from "~/zerops/review";
 import { reviewQueueOrder, type QueuedTarget } from "~/zerops/reviewQueue.logic";
+import { workAskLabel } from "~/zerops/waiting.logic";
 import type { OwnerMark } from "./SidebarMateRow.logic";
 
 /** The changes the application menu and Board show for review. */
@@ -106,21 +106,25 @@ export function menuStandingItem(input: {
   readonly groupId: string;
   readonly by: ProjectReviewItem["by"];
   readonly reader: StandingReader;
+  readonly asks?: boolean;
+  readonly mateProjectId?: string | null | undefined;
 }): ProjectReviewItem | undefined {
-  const { change, among, groupId, by, reader } = input;
+  const { change, among, groupId, by, reader, asks = false } = input;
   const line = changeStandingLine(change, reader);
-  if (line === undefined) return undefined;
-  const number = `#${String(line.number)}`;
+  if (line === undefined && !asks) return undefined;
+  const { repo: repository, number } = change;
+  const reference = `#${String(number)}`;
   return {
-    key: changeRowKey(line),
-    target: { kind: "change", groupId, repository: line.repository, number: line.number },
-    title: line.title,
+    key: changeRowKey({ repository, number }),
+    target: { kind: "change", groupId, repository, number },
+    title: line?.title ?? displayChangeTitle(change),
     label: among.some((other) => other.repo !== change.repo)
-      ? `${line.repository} ${number}`
-      : number,
+      ? `${repository} ${reference}`
+      : reference,
     by,
-    asks: line.tone === "asks",
-    mateProjectId: change.mateProjectId,
+    asks,
+    mateProjectId:
+      input.mateProjectId === null ? undefined : (input.mateProjectId ?? change.mateProjectId),
     standingLine: line,
     baseNumber: change.base?.number,
   };
@@ -224,7 +228,7 @@ export function reviewTagLabel(
 /** The button uses the shared change row. Crew reviews keep their own door. */
 export function reviewItemButton(item: ProjectReviewItem): "Review" | "View" | undefined {
   if (item.target.kind === "crew-task") return item.asks ? "Review" : "View";
-  return item.standingLine?.button;
+  return item.asks ? (item.standingLine?.button ?? "Review") : item.standingLine?.button;
 }
 
 /** The changes HQ asks this viewer to review, ordered by what they build on. */
@@ -411,7 +415,7 @@ export interface MateStandingLine {
   readonly askMate?: { readonly expectedVersion: number } & ReturnType<typeof changePressWords>;
   readonly waitingVersion?: number;
   readonly viewBase?: { readonly number: number; readonly label: `View ${string}` };
-  /** What the reader does next on it (`readerMove`), in their words: "Accept". */
+  /** The move HQ asks for, in the reader's words. */
   readonly move?: string;
   readonly words: ReturnType<typeof standingWords>;
 }
@@ -490,6 +494,7 @@ export function mateStandingRows(
   surface: "pill" | "strip" = "pill",
   crewmatesFor?: (change: MateFlowChange) => ReadonlyArray<string | undefined> | undefined,
   previews?: ChangePlacement["previews"],
+  workAsks?: ReadonlyMap<string, HqWorkAsk>,
 ): ReadonlyArray<MateStandingLine> {
   const open = changes.flatMap((change) => {
     if (change.heldBy !== undefined && change.standing?.draft != null) return [];
@@ -504,7 +509,8 @@ export function mateStandingRows(
     const phraseKey = row.phraseKey;
     if (phraseKey === null) return [];
     const { presses } = row;
-    const asks = row.tone === "asks";
+    const ask = workAsks?.get(changeWorkKey(change.repo, change.number));
+    const asks = ask !== undefined;
     const github = change.pullRequest;
     const link = github !== undefined && isBrowsableUrl(github.url) ? github : undefined;
     const status = changeStatus(change, reader, { previews });
@@ -542,7 +548,7 @@ export function mateStandingRows(
       (words.title === title ? undefined : words.title);
     const state = said === undefined ? undefined : said.charAt(0).toUpperCase() + said.slice(1);
     const inked = changeLineTone(row);
-    const move = readerMove(change, reader.userId);
+    const move = ask === undefined ? undefined : workAskLabel(ask.kind, reader.mateName);
     const line: MateStandingLine = {
       repository: change.repo,
       number: change.number,
@@ -564,9 +570,7 @@ export function mateStandingRows(
           }
         : {}),
       ...(waitingVersion === undefined ? {} : { waitingVersion }),
-      ...(move === undefined
-        ? {}
-        : { move: changePressWords(move, { mateName: reader.mateName }).label }),
+      ...(move === undefined ? {} : { move }),
       ...(viewBase === undefined
         ? {}
         : {
@@ -718,6 +722,7 @@ export function mateWorkStandingRows(
   reader: StandingReader,
   work: MateWorkRows,
   previews?: ChangePlacement["previews"],
+  workAsks?: ReadonlyMap<string, HqWorkAsk>,
 ): ReadonlyArray<MateStandingLine> {
   return mateStandingRows(
     changes,
@@ -725,6 +730,7 @@ export function mateWorkStandingRows(
     "strip",
     ({ repo, number }) => work.writersByChange.get(repo)?.get(number)?.crewmates,
     previews,
+    workAsks,
   );
 }
 
@@ -789,6 +795,7 @@ export function useZeropsMateStanding(
       ? mate?.groupId
       : undefined;
   const projectId = mate?.projectId;
+  const waits = useMateNeedsYou(projectId);
   const previews = useMatePreview(groupId, projectId);
   const changesAtom = useMemo(
     () =>
@@ -833,11 +840,12 @@ export function useZeropsMateStanding(
       changes?.filter((change) => change.mateProjectId === projectId) ??
       [];
     const work = mateWorkRows(report?.work, mateDetails ?? mateChanges, report?.linked === true);
+    const asks = workAsksOf(waits);
     return {
       rows:
         surface === "pill"
-          ? mateStandingRows(mateChanges, reader, "pill", undefined, previews)
-          : mateWorkStandingRows(mateChanges, reader, work, previews),
+          ? mateStandingRows(mateChanges, reader, "pill", undefined, previews, asks)
+          : mateWorkStandingRows(mateChanges, reader, work, previews, asks),
       inventory:
         surface === "pill" && work.notDraftYet.length > 0
           ? {
@@ -859,6 +867,7 @@ export function useZeropsMateStanding(
     surface,
     timestampFormat,
     userId,
+    waits,
   ]);
   return {
     groupId,

@@ -17,6 +17,7 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { useProjectFlows } from "~/zerops/projectFlows";
 import { useOpenReview } from "~/zerops/review";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
+import { useBoardNeedsYou } from "~/zerops/useNeedsYou";
 import { cn } from "~/lib/utils";
 
 import { Card } from "../../ui/card";
@@ -59,6 +60,7 @@ export function BoardPage({
   readonly onTask: (task: string | null) => void;
 }) {
   const name = useGroupName(groupId);
+  const waits = useBoardNeedsYou(groupId);
   const trail = usePageTrail({ project: { groupId, name }, here: "Board" });
   const appIds = useMemo(() => [groupId], [groupId]);
   const { flows } = useProjectFlows(appIds);
@@ -70,13 +72,14 @@ export function BoardPage({
   const next = { release, ready: flow === undefined ? undefined : readyOfFlow(flow) };
   const view: BoardView = {
     ...board,
+    waits,
     selected: task,
     onPick: (id) => onTask(id),
     ...(nextReleaseView(next).kind === "none" ? {} : { release: next }),
   };
   const detail = useHqAppDetail(groupId);
   const openReview = useOpenReview();
-  const { sections, stages, mateOf } = useAppChanges(groupId, detail, board.faceOf);
+  const { sections, stages, mateOf } = useAppChanges(groupId, detail, waits, board.faceOf);
   const changes: BoardChangesView = {
     sections,
     stages,

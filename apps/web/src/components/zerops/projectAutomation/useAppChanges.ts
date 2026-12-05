@@ -1,4 +1,4 @@
-import { changeWorkKey } from "@t3tools/client-runtime/data";
+import { changeWorkKey, type NeedsYouItem } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
 import type { HqAppDetailRead } from "@t3tools/client-runtime/data";
 import { flowChange, nameUnderApp } from "@t3tools/client-runtime/zerops";
@@ -11,6 +11,7 @@ import { useChangePlacement, useHqAddress } from "~/zerops/projectFlows";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useAppWork } from "~/zerops/useReleaseStanding";
+import { workAsksOf } from "~/zerops/useNeedsYou";
 
 import { applicationChangeStandings } from "../SidebarProjectReview.logic";
 import { overviewSections } from "./boardChanges.logic";
@@ -24,6 +25,7 @@ import { boardStagesOf } from "./taskBoard.logic";
 export function useAppChanges(
   groupId: string,
   detail: HqAppDetailRead,
+  waits: ReadonlyArray<NeedsYouItem>,
   faceOf?: BoardView["faceOf"],
 ) {
   const address = useHqAddress();
@@ -78,6 +80,7 @@ export function useAppChanges(
     () =>
       overviewSections({
         changes: applicationChangeStandings(changes)?.map((change) => flowChange(change, address)),
+        workAsks: workAsksOf(waits),
         mateOf,
         ladder: placement.ladder,
         reader: {
@@ -86,7 +89,7 @@ export function useAppChanges(
           clock: (at) => formatShortTimestamp(at, timestampFormat),
         },
       }),
-    [address, changes, mateOf, person, placement.ladder, timestampFormat, user?.id],
+    [address, changes, mateOf, person, placement.ladder, timestampFormat, user?.id, waits],
   );
   return { sections, stages, mateOf };
 }

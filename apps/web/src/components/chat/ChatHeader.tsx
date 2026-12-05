@@ -336,7 +336,6 @@ export const ChatHeader = memo(function ChatHeader({
     headerGroupId === undefined || mate?.projectId === undefined
       ? undefined
       : { projectId: mate.projectId, groupId: headerGroupId, tint: mate.tint },
-    headerReview?.quiet === false,
   );
   // On first paint, the previous width keeps the subject in place while the doors arrive.
   const menuFillComes = useLoadFillComes("menu");

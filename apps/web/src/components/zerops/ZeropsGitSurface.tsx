@@ -29,7 +29,7 @@ import { useHqAppDetailHold } from "../../zerops/useHqAppDetail";
 import { useFlowVerbs } from "../../zerops/flowVerbs";
 import { useProjectFlows } from "../../zerops/projectFlows";
 import { useOpenReview } from "../../zerops/review";
-import { useViewerWaits } from "./useSidebarWaiting";
+import { useMateWaitingChanges } from "~/zerops/useNeedsYou";
 import { useZeropsEnvironmentProject } from "../../zerops/useZeropsEnvironmentProject";
 import { useInventoryRead } from "../../zerops/inventoryContext";
 import { useZeropsSessionOptional } from "../../zerops/ZeropsSessionProvider";
@@ -126,9 +126,7 @@ export function ZeropsGitSurface({
   // The project's line for this Mate: its changes as beads, everybody else's as a count. Its
   // changes wait on the viewer where the one list says so.
   const mateProjectId = mateProject?.id;
-  const waits = useViewerWaits().items.some(
-    (item) => item.kind === "change" && item.mate.projectId === mateProjectId,
-  );
+  const waiting = useMateWaitingChanges(mateProjectId);
   const groupFlow = project?.groupFlow;
   const tint = mate?.tint;
   const line = useMemo(
@@ -144,9 +142,9 @@ export function ZeropsGitSurface({
                 : undefined,
             next: project.next,
             mate: { projectId: mateProjectId, tint },
-            waits,
+            waiting,
           }),
-    [groupFlow, mateProjectId, project, projectFlow, tint, waits],
+    [groupFlow, mateProjectId, project, projectFlow, tint, waiting],
   );
   const landedWords = useCallback(
     (change: FlowPullRequest) =>
