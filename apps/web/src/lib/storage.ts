@@ -37,14 +37,14 @@ export function writeBrowserStorage(
   }
 }
 
-export function createMemoryStorage(): StateStorage {
+export function createMemoryStorage() {
   const store = new Map<string, string>();
   return {
-    getItem: (name) => store.get(name) ?? null,
-    setItem: (name, value) => {
+    getItem: (name: string) => store.get(name) ?? null,
+    setItem: (name: string, value: string) => {
       store.set(name, value);
     },
-    removeItem: (name) => {
+    removeItem: (name: string) => {
       store.delete(name);
     },
   };

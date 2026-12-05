@@ -1,5 +1,7 @@
 import type { ZeropsGroupPendingMember } from "@t3tools/client-runtime/zerops";
 import { expect, it } from "vite-plus/test";
+import { createMemoryStorage } from "~/lib/storage";
+import { createProjectFoldsStore } from "~/zerops/collapsedProjects";
 import { comingStopped, mateComingRowView, mateRowView } from "./SidebarMateRow.logic.ts";
 import {
   comingDot,
@@ -41,6 +43,44 @@ const yara: ZeropsGroupPendingMember = {
   failed: true,
 };
 const names: Record<string, string> = { "g-shop": "Shop", "g-blog": "Blog", "g-q4d": "Q4d" };
+
+// witness: apps/web/src/zerops/collapsedProjects.ts | writeProjectFolds(storage, folds) → writeProjectFolds(storage, current)
+it("MN465: With the menu tree absent, the rail opens and folds a project and remembers the choice after a reload", () => {
+  const { useFolds, load, clear } = createProjectFoldsStore(createMemoryStorage());
+  const shop = () => {
+    const [tile] = railTiles({
+      mates: [ada, mate("p-lee", "g-shop")],
+      order: ["p-ada", "p-lee"],
+      folds: useFolds.getState().folds,
+      personFacts: {},
+      comingByGroup: {},
+      birthOf: () => undefined,
+      projectName: (groupId) => names[groupId],
+      active: null,
+    });
+    if (tile?.kind !== "group") throw new Error("Expected Shop's group tile");
+    return tile;
+  };
+  const pressShop = () => {
+    const { fold } = railTilePress(shop());
+    if (fold !== undefined) useFolds.getState().fold(fold.groupId, fold.open);
+  };
+
+  expect(shop().open).toBe(false);
+  pressShop();
+  expect(shop().open).toBe(true);
+
+  clear();
+  expect(shop().open).toBe(false);
+  load();
+  expect(shop().open).toBe(true);
+
+  pressShop();
+  expect(shop().open).toBe(false);
+  clear();
+  load();
+  expect(shop().open).toBe(false);
+});
 
 // witness: apps/web/src/components/zerops/SidebarRail.logic.ts | listed.has(groupId) → listed.size > 0
 it("MN11: The closed menu's rail draws a tile for every Mate the open menu draws in a project, one being created or stopped before its project was made included", () => {

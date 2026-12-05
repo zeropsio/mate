@@ -17,6 +17,8 @@ A remembered value grants no access. Each write is authorized by its owner when 
   The right panel remembers which changes it has opened per conversation. Mine belongs to the
   application so its conversations share the filter. An open look belongs to the current Work
   page and names its target in memory.
+- The menu tree and rail share the browser-local project fold preference in `menuFolds`.
+  The store loads it when the verified account opens and writes it under that account's key.
 
 Keep value, authority, source order, coverage, freshness and access separate. A working transport
 does not prove that a scope is current or authorized. Missing, partial, stale and refused evidence

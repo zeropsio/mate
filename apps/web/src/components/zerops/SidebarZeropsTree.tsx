@@ -150,7 +150,6 @@ import { shareEqual } from "@t3tools/shared/structuralSharing";
 import { useProjectMateActivity } from "~/zerops/useZeropsAgentActivity";
 import {
   memo,
-  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -226,15 +225,7 @@ import { useRowDrag } from "./SidebarRowDrag";
 import { useMateCrew } from "~/zerops/crew/useCrew";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
-import {
-  projectFolded,
-  readCollapsedProjects,
-  readOpenedProjects,
-  withProjectFold,
-  writeCollapsedProjects,
-  writeOpenedProjects,
-  type ProjectFolds,
-} from "~/zerops/collapsedProjects";
+import { projectFolded } from "~/zerops/collapsedProjects";
 import { menuComingMatesAtom, menuPersonFactsAtom } from "./SidebarRail";
 import { useMenuFolds } from "~/zerops/menuFolds";
 import {
@@ -926,60 +917,15 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   const building = useBuildsUnderWay(
     useMemo(() => candidates.map((candidate) => candidate.project.id), [candidates]),
   );
-  // Collapsed projects survive a reload: a person who collapsed one had a
-  // reason, and a menu that expands everything on every boot makes them do it
-  // again (the owner, 2026-09-19). Per account, so it never leaves the device.
-  // Past five projects each starts folded, its one line, until its person opens it
-  // (`projectFolded`, the owner, 2026-10-11): what they opened or folded is kept.
   // The Platform projects' rows moving under their line, as a project's Mates under its row.
   const [platformMotion, setPlatformMotion] = useState<ProjectFoldMotion | undefined>(undefined);
-  const [projectFolds, setProjectFolds] = useState<ProjectFolds>(() => ({
-    closed: readCollapsedProjects(),
-    opened: readOpenedProjects(),
-  }));
-  useEffect(() => {
-    writeCollapsedProjects(projectFolds.closed);
-    writeOpenedProjects(projectFolds.opened);
-  }, [projectFolds]);
-  // The closed menu's rail stands its groups as these do, and folds them through this
-  // (`menuFolds.ts`): before the frame paints, so the rail never shows a fold the menu left.
-  const foldFromRail = useCallback((groupId: string, open: boolean) => {
-    setProjectFolds((current) => withProjectFold(current, groupId, !open));
-  }, []);
-  useLayoutEffect(() => {
-    useMenuFolds.getState().lend(projectFolds, foldFromRail);
-  }, [foldFromRail, projectFolds]);
-  useLayoutEffect(() => () => useMenuFolds.getState().withdraw(), []);
-  // Opening a Mate's conversation opens its project: the row lit as the one
-  // open may not be hidden under a heading. Only when the open conversation
-  // changes — a person may collapse the project again afterwards, and a menu
-  // that forced it open on every render would not let them. Nothing seen yet
-  // at mount: a reload on a Mate's conversation opens its project too, unless
-  // the menu already drew it folded before the Mate was found
-  // (`opensOpenProject`): then its row marks the conversation, and nothing
-  // below it moves.
+  const projectFolds = useMenuFolds((state) => state.folds);
+  const foldProject = useMenuFolds((state) => state.fold);
   const activeGroupId = groupIdOf(candidates, activeProjectId, menu);
   const [seenGroupId, setSeenGroupId] = useState<string | undefined>(undefined);
   // The projects the last paint drew folded, each with the conversation open then.
   const paintedFolded = useRef<ReadonlyMap<string, string | null>>(new Map());
-  const drawingFolded = useRef(new Map<string, string | null>());
-  useLayoutEffect(() => {
-    paintedFolded.current = drawingFolded.current;
-  });
-  if (seenGroupId !== activeGroupId) {
-    setSeenGroupId(activeGroupId);
-    if (
-      activeGroupId !== undefined &&
-      opensOpenProject({
-        groupId: activeGroupId,
-        paintedFolded: paintedFolded.current.get(activeGroupId),
-        conversation: activeConversation ?? null,
-      })
-    ) {
-      setProjectFolds(withProjectFold(projectFolds, activeGroupId, false));
-    }
-  }
-  drawingFolded.current = new Map();
+  const drawingFolded = new Map<string, string | null>();
   // Same preference the projects screen's sort control and the account menu
   // write (`projectOrderPreference.ts`) — read here too so the surfaces stay
   // in step without either one owning the other. In *Custom* the headings
@@ -1058,6 +1004,24 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   const shownActiveRef = useRef<MateReveal | undefined>(undefined);
   useLayoutEffect(() => {
     const conversation = activeConversation ?? null;
+    // Open the new active project before paint, then let its Mate's row take the scroll.
+    // If the menu already drew it folded before the Mate arrived, its heading marks the Mate.
+    if (seenGroupId !== activeGroupId) {
+      setSeenGroupId(activeGroupId);
+      if (
+        activeGroupId !== undefined &&
+        projectFolded(projectFolds, activeGroupId) &&
+        opensOpenProject({
+          groupId: activeGroupId,
+          paintedFolded: paintedFolded.current.get(activeGroupId),
+          conversation,
+        })
+      ) {
+        foldProject(activeGroupId, true);
+        return;
+      }
+    }
+    paintedFolded.current = drawingFolded;
     const next = openMateReveal({
       seen: shownActiveRef.current,
       conversation,
@@ -1069,7 +1033,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     const tree = treeRef.current;
     const row =
       tree?.querySelector<HTMLElement>(`[data-zerops-mate-row="${CSS.escape(next.reveal)}"]`) ??
-      (activeGroupId !== undefined && paintedFolded.current.has(activeGroupId)
+      (activeGroupId !== undefined && drawingFolded.has(activeGroupId)
         ? tree?.querySelector<HTMLElement>(
             `[data-zerops-group="${CSS.escape(activeGroupId)}"] [data-zerops-row]`,
           )
@@ -1196,11 +1160,11 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     const groupId =
       target.kind === "mate" ? groupIdOf(candidates, target.projectId, menu) : target.groupId;
     if (groupId !== undefined) {
-      setProjectFolds((current) => withProjectFold(current, groupId, false));
+      foldProject(groupId, true);
     }
     focusAfterDraw.current = { target, drawn: false };
     setRevealDraw((draws) => draws + 1);
-  }, [menu, candidates, revealing]);
+  }, [menu, candidates, revealing, foldProject]);
   useEffect(() => {
     const { land, next } = landingAfterDraw(focusAfterDraw.current);
     focusAfterDraw.current = next;
@@ -1730,7 +1694,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           );
         }
       }
-      setProjectFolds((folded) => withProjectFold(folded, id, !opening));
+      foldProject(id, opening);
       setFolds((moving) => new Map(moving).set(id, opening ? "opening" : "closing"));
     };
     // The project's own verbs, on its row's ··· — first in a single Mate's, read as it draws. A
@@ -2232,7 +2196,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     // A group: its row, then its Mates under it while it stands open.
     const open = !collapsed.has(id);
     const fold = folds.get(id);
-    if (!open) drawingFolded.current.set(id, activeConversation ?? null);
+    if (!open) drawingFolded.set(id, activeConversation ?? null);
     const readings = ordered.map(({ item }) => {
       const live = getActivity?.(item);
       const asks = live !== undefined && asksPerson(live.kind) && waitsOnViewer(item.project.id);

@@ -137,7 +137,7 @@ import { Sidebar, SidebarContent, SidebarProvider, useSidebar } from "~/componen
 import { SidebarStage } from "~/components/zerops/SidebarStage";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { setLocalStorageItem } from "~/hooks/useLocalStorage";
-import { writeCollapsedProjects } from "~/zerops/collapsedProjects";
+import { useMenuFolds } from "~/zerops/menuFolds";
 import { openAccountLifetime } from "~/zerops/accountLifetime";
 import { shownInScope, useMateScope } from "~/zerops/mateScope";
 import { isMacPlatform } from "~/lib/utils";
@@ -2579,15 +2579,14 @@ const params = new URLSearchParams(location.search);
 // every heading folded into a short list of names, as the owner's menu
 // stands; `?fold=a,b` folds those groups.
 const fold = params.get("fold");
-writeCollapsedProjects(
-  new Set(
-    fold === null
-      ? FIXTURES.collapsed
-      : fold === "all"
-        ? FIXTURES.candidates.flatMap((item) => readZeropsMembership(item.project).groupId ?? [])
-        : fold.split(","),
-  ),
-);
+const foldedProjects =
+  fold === null
+    ? FIXTURES.collapsed
+    : fold === "all"
+      ? FIXTURES.candidates.flatMap((item) => readZeropsMembership(item.project).groupId ?? [])
+      : fold.split(",");
+const { fold: foldProject } = useMenuFolds.getState();
+for (const groupId of foldedProjects) foldProject(groupId, false);
 const order = params.get("order");
 if (order === "custom" || order === "name" || order === "newest" || order === "activity") {
   setLocalStorageItem(PROJECT_ORDER_STORAGE_KEY, order, ProjectOrderSchema);

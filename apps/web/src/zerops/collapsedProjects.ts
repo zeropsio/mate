@@ -1,4 +1,5 @@
-import { accountLocalStorage, accountStorageKey } from "./accountLifetime";
+import { create } from "zustand";
+import { accountLocalStorage } from "./accountLifetime";
 
 /**
  * Where the left menu's collapsed projects are remembered, under the signed-in
@@ -16,6 +17,8 @@ export interface ProjectFolds {
   readonly opened: ReadonlySet<string>;
 }
 
+type FoldStorage = Pick<Storage, "getItem" | "setItem">;
+
 /**
  * A set of project ids the signed-in account left under `key`.
  *
@@ -23,10 +26,9 @@ export interface ProjectFolds {
  * hold anything at all, so a bad read is an empty set rather than a crash on
  * boot. With no account open there is nothing to read.
  */
-function readProjectSet(key: string): ReadonlySet<string> {
+function readProjectSet(storage: FoldStorage, key: string): ReadonlySet<string> {
   try {
-    if (accountStorageKey(key) === null) return new Set();
-    const raw = accountLocalStorage.getItem(key);
+    const raw = storage.getItem(key);
     if (raw === null) return new Set();
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return new Set();
@@ -36,31 +38,25 @@ function readProjectSet(key: string): ReadonlySet<string> {
   }
 }
 
-function writeProjectSet(key: string, projects: ReadonlySet<string>): void {
+function writeProjectSet(storage: FoldStorage, key: string, projects: ReadonlySet<string>): void {
   try {
-    accountLocalStorage.setItem(key, JSON.stringify([...projects]));
+    storage.setItem(key, JSON.stringify([...projects]));
   } catch {
     // A menu that cannot remember what was folded still works; one that
     // throws on a fold does not.
   }
 }
 
-/** The groups the signed-in account collapsed in the left menu last time. */
-export function readCollapsedProjects(): ReadonlySet<string> {
-  return readProjectSet(COLLAPSED_PROJECTS_KEY);
+function readProjectFolds(storage: FoldStorage): ProjectFolds {
+  return {
+    closed: readProjectSet(storage, COLLAPSED_PROJECTS_KEY),
+    opened: readProjectSet(storage, OPENED_PROJECTS_KEY),
+  };
 }
 
-export function writeCollapsedProjects(collapsed: ReadonlySet<string>): void {
-  writeProjectSet(COLLAPSED_PROJECTS_KEY, collapsed);
-}
-
-/** The groups the signed-in account opened while the menu folds them by default. */
-export function readOpenedProjects(): ReadonlySet<string> {
-  return readProjectSet(OPENED_PROJECTS_KEY);
-}
-
-export function writeOpenedProjects(opened: ReadonlySet<string>): void {
-  writeProjectSet(OPENED_PROJECTS_KEY, opened);
+function writeProjectFolds(storage: FoldStorage, folds: ProjectFolds): void {
+  writeProjectSet(storage, COLLAPSED_PROJECTS_KEY, folds.closed);
+  writeProjectSet(storage, OPENED_PROJECTS_KEY, folds.opened);
 }
 
 /**
@@ -73,7 +69,7 @@ export function projectFolded(folds: ProjectFolds, groupId: string): boolean {
 }
 
 /** The person's choice for one project, one choice per project; the same folds where unchanged. */
-export function withProjectFold(folds: ProjectFolds, groupId: string, fold: boolean): ProjectFolds {
+function withProjectFold(folds: ProjectFolds, groupId: string, fold: boolean): ProjectFolds {
   const into = fold ? folds.closed : folds.opened;
   const from = fold ? folds.opened : folds.closed;
   if (into.has(groupId) && !from.has(groupId)) return folds;
@@ -81,4 +77,33 @@ export function withProjectFold(folds: ProjectFolds, groupId: string, fold: bool
   const nextFrom = new Set(from);
   nextFrom.delete(groupId);
   return fold ? { closed: nextInto, opened: nextFrom } : { closed: nextFrom, opened: nextInto };
+}
+
+interface ProjectFoldState {
+  readonly folds: ProjectFolds;
+  readonly fold: (groupId: string, open: boolean) => void;
+}
+
+const NO_FOLDS: ProjectFolds = { closed: new Set(), opened: new Set() };
+
+export function createProjectFoldsStore(storage: FoldStorage) {
+  const useFolds = create<ProjectFoldState>((set, get) => ({
+    folds: readProjectFolds(storage),
+    fold: (groupId, open) => {
+      const current = get().folds;
+      const folds = withProjectFold(current, groupId, !open);
+      if (folds === current) return;
+      writeProjectFolds(storage, folds);
+      set({ folds });
+    },
+  }));
+  return {
+    useFolds,
+    load: () => useFolds.setState({ folds: readProjectFolds(storage) }),
+    clear: () => useFolds.setState({ folds: NO_FOLDS }),
+  };
+}
+
+export function createAccountProjectFoldsStore() {
+  return createProjectFoldsStore(accountLocalStorage);
 }
