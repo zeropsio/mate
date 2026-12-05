@@ -1,3 +1,3 @@
-next: SNP+
+next: SNP2
 
-- SNP+1 — A project Settings address opens its named section and keeps the index when the section is absent or invalid.
+- SNP1 — A project Settings address opens its named section and keeps the index when the section is absent or invalid.

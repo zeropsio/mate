@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ChevronLeftIcon, ChevronRightIcon, FolderIcon } from "lucide-react";
-import type { ComponentType } from "react";
+import { Fragment, type ComponentType } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -42,6 +42,7 @@ interface SettingsNextProps {
 }
 
 export function SettingsNext({ groupId, projectName, organizationName, setup }: SettingsNextProps) {
+  const isIndex = setup === undefined;
   const sectionId = setup ?? defaultSettingsSection;
   const Section = sections[sectionId];
 
@@ -63,7 +64,7 @@ export function SettingsNext({ groupId, projectName, organizationName, setup }: 
       width="wide"
     >
       <div className="@container min-w-0" data-zerops-surface="project-settings-next">
-        <div className={setup === undefined ? "mb-3 @2xl:sr-only" : "sr-only"}>
+        <div className={isIndex ? "mb-3 @2xl:sr-only" : "sr-only"}>
           <PageHeader title="Settings" />
         </div>
         <div className="flex min-w-0 items-start gap-8">
@@ -71,14 +72,15 @@ export function SettingsNext({ groupId, projectName, organizationName, setup }: 
             aria-label="Settings sections"
             className={cn(
               "w-full min-w-0 space-y-4 @2xl:w-58 @2xl:shrink-0",
-              setup !== undefined && "hidden @2xl:block",
+              !isIndex && "hidden @2xl:block",
             )}
           >
             <SettingsSectionList
               groupId={groupId}
               heading={projectName ?? "Project"}
               ids={projectSettingsSections}
-              selected={setup}
+              isIndex={isIndex}
+              sectionId={sectionId}
             />
             <SettingsSectionList
               groupId={groupId}
@@ -88,12 +90,13 @@ export function SettingsNext({ groupId, projectName, organizationName, setup }: 
                   : `Organization · ${organizationName}`
               }
               ids={organizationSettingsSections}
-              selected={setup}
+              isIndex={isIndex}
+              sectionId={sectionId}
             />
           </nav>
           <section
             aria-label={settingsSections[sectionId].title}
-            className={cn("min-w-0 max-w-3xl flex-1", setup === undefined && "hidden @2xl:block")}
+            className={cn("min-w-0 max-w-3xl flex-1", isIndex && "hidden @2xl:block")}
           >
             <div className="mb-4 @2xl:hidden">
               <Button
@@ -117,37 +120,69 @@ function SettingsSectionList({
   groupId,
   heading,
   ids,
-  selected,
+  isIndex,
+  sectionId,
 }: {
   readonly groupId: string;
   readonly heading: string;
   readonly ids: ReadonlyArray<SettingsSectionId>;
-  readonly selected: SettingsSectionId | undefined;
+  readonly isIndex: boolean;
+  readonly sectionId: SettingsSectionId;
 }) {
   return (
     <div className="grid min-w-0 gap-2">
       <SectionHeader size="panel" title={heading} />
       <Card className="@2xl:contents" size="rows" variant="flat">
         {ids.map((id) => {
-          const { title, line } = settingsSections[id];
-          const picked = selected === id;
+          const picked = sectionId === id;
+          const pickedOnlyBesidePane = picked && isIndex;
           return (
-            <Row
-              aria-current={picked ? "page" : undefined}
-              key={id}
-              line={<span className="@2xl:hidden">{line}</span>}
-              meta={<ChevronRightIcon aria-hidden="true" className="size-4 @2xl:hidden" />}
-              picked={picked}
-              pressable
-              render={
-                <Link params={{ groupId }} search={{ setup: id }} to="/group/$groupId/settings" />
-              }
-              size="sm"
-              title={title}
-            />
+            <Fragment key={id}>
+              {pickedOnlyBesidePane && (
+                <SettingsSectionRow
+                  className="@2xl:hidden"
+                  groupId={groupId}
+                  id={id}
+                  picked={false}
+                />
+              )}
+              <SettingsSectionRow
+                className={pickedOnlyBesidePane ? "hidden @2xl:flex" : undefined}
+                groupId={groupId}
+                id={id}
+                picked={picked}
+              />
+            </Fragment>
           );
         })}
       </Card>
     </div>
+  );
+}
+
+function SettingsSectionRow({
+  className,
+  groupId,
+  id,
+  picked,
+}: {
+  readonly className: string | undefined;
+  readonly groupId: string;
+  readonly id: SettingsSectionId;
+  readonly picked: boolean;
+}) {
+  const { title, line } = settingsSections[id];
+  return (
+    <Row
+      aria-current={picked ? "page" : undefined}
+      className={className}
+      line={<span className="@2xl:hidden">{line}</span>}
+      meta={<ChevronRightIcon aria-hidden="true" className="size-4 @2xl:hidden" />}
+      picked={picked}
+      pressable
+      render={<Link params={{ groupId }} search={{ setup: id }} to="/group/$groupId/settings" />}
+      size="sm"
+      title={title}
+    />
   );
 }
