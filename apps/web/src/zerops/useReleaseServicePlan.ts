@@ -12,8 +12,9 @@ import {
   useDetailDemand,
   useProjection,
 } from "./ZeropsAccountData";
+import { useTabShown } from "./browserSignals";
 import type { ZeropsProjectFlow } from "./projectFlows";
-import { useHeldForKey, useTabShown } from "./useHeldFor";
+import { useHeldForKey } from "./useHeldFor";
 
 const PENDING = Atom.make<HqReleaseReview>({ kind: "pending" });
 

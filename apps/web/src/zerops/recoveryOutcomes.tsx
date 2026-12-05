@@ -18,7 +18,7 @@ import { randomUUID } from "~/lib/utils";
 import { intendContainer, readContainerInitAt } from "./zeropsContainers";
 
 type RecoveryOrigin = "recovery" | "restart-confirmation" | "deploy-confirmation";
-interface Invocation {
+export interface RecoveryInvocation {
   readonly requestId: string;
   readonly origin: string;
   readonly slot: string;
@@ -32,7 +32,7 @@ interface Invocation {
 const originKey = (kind: RecoveryOrigin, orgId: string | null, projectId: string) =>
   `${kind}:${orgId}/${projectId}`;
 function makeOwner(data: AccountData["data"] | undefined) {
-  const presentation = makeOutcomePresentation<Invocation>();
+  const presentation = makeOutcomePresentation<RecoveryInvocation>();
   // Who shows them moves with every switch of project: the same items are no news to a reader.
   const placements = Atom.make((get) =>
     data === undefined
@@ -51,7 +51,7 @@ function makeOwner(data: AccountData["data"] | undefined) {
 }
 const owners = new WeakMap<AccountData["data"], ReturnType<typeof makeOwner>>();
 const EMPTY = makeOwner(undefined);
-function ownerOf(data: AccountData["data"] | undefined) {
+export function recoveryOwnerOf(data: AccountData["data"] | undefined) {
   if (data === undefined) return EMPTY;
   let owner = owners.get(data);
   if (owner === undefined) {
@@ -62,7 +62,7 @@ function ownerOf(data: AccountData["data"] | undefined) {
 }
 export function useOwner() {
   const account = useAccountDataOptional();
-  return { account, owner: ownerOf(account?.data), registry: useContext(RegistryContext) };
+  return { account, owner: recoveryOwnerOf(account?.data), registry: useContext(RegistryContext) };
 }
 
 interface RecoveryTarget {
@@ -103,7 +103,7 @@ export function useRecoveryCommand(origin: RecoveryOrigin) {
     }
     const requestId = randomUUID();
     const originId = originKey(origin, orgId, target.projectId);
-    const invocation: Invocation = {
+    const invocation: RecoveryInvocation = {
       requestId,
       origin: originId,
       slot: `${originId}/${action}/${target.serviceId}`,
@@ -178,4 +178,6 @@ export function useRecoveryFeedback(projectId: string | null, origin: RecoveryOr
   return { items };
 }
 
-export type Placement = ReturnType<typeof presentOutcomes<Invocation, RecoveryOutcome>>[number];
+export type Placement = ReturnType<
+  typeof presentOutcomes<RecoveryInvocation, RecoveryOutcome>
+>[number];

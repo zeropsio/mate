@@ -6,6 +6,7 @@
 import { RegistryContext } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useContext, useEffect } from "react";
+import { isTabShown, subscribeTabShown } from "./browserSignals";
 
 export const threadOnScreenAtom = Atom.make<string | null>(null).pipe(
   Atom.keepAlive,
@@ -17,12 +18,11 @@ export function useThreadOnScreen(threadKey: string | null): void {
   const registry = useContext(RegistryContext);
   useEffect(() => {
     if (threadKey === null) return;
-    const show = () =>
-      registry.set(threadOnScreenAtom, document.visibilityState === "hidden" ? null : threadKey);
+    const show = () => registry.set(threadOnScreenAtom, isTabShown() ? threadKey : null);
     show();
-    document.addEventListener("visibilitychange", show);
+    const stop = subscribeTabShown(show);
     return () => {
-      document.removeEventListener("visibilitychange", show);
+      stop();
       if (registry.get(threadOnScreenAtom) === threadKey) registry.set(threadOnScreenAtom, null);
     };
   }, [registry, threadKey]);

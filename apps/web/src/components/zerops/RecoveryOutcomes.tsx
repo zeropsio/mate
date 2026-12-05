@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "~/components/ui/button";
 import { useAccountOperations } from "~/zerops/accountOperations";
+import { isTabShown, subscribeTabShown } from "~/zerops/browserSignals";
 import { useOwner, type Placement } from "~/zerops/recoveryOutcomes";
 import {
   appRecoveryToasts,
@@ -192,7 +193,7 @@ function RecoverySuccessExpiry({
       pause();
       if (
         !visible ||
-        document.visibilityState === "hidden" ||
+        !isTabShown() ||
         document.activeElement?.closest(`[data-recovery-request="${requestId}"]`)
       )
         return;
@@ -202,13 +203,13 @@ function RecoverySuccessExpiry({
         Math.max(0, remaining.current),
       );
     };
-    document.addEventListener("visibilitychange", schedule);
+    const stop = subscribeTabShown(schedule);
     document.addEventListener("focusin", schedule);
     document.addEventListener("focusout", schedule);
     schedule();
     return () => {
       pause();
-      document.removeEventListener("visibilitychange", schedule);
+      stop();
       document.removeEventListener("focusin", schedule);
       document.removeEventListener("focusout", schedule);
     };

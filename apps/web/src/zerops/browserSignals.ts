@@ -9,9 +9,10 @@ import {
   type PageEvent,
   type PlatformSignals,
 } from "@t3tools/client-runtime/zerops/knowledge";
+import { makeTabVisibility } from "./tabVisibility";
 
 export const browserPlatformSignals: PlatformSignals = makePlatformSignals({
-  hidden: () => document.visibilityState === "hidden",
+  hidden: () => typeof document !== "undefined" && document.visibilityState === "hidden",
   online: () => typeof navigator === "undefined" || navigator.onLine !== false,
   now: () => ({ wall: Date.now(), mono: performance.now() }),
   listen: (hear) => {
@@ -48,3 +49,9 @@ export const browserPlatformSignals: PlatformSignals = makePlatformSignals({
     };
   },
 });
+
+const visibility = makeTabVisibility(browserPlatformSignals);
+export const isTabShown = visibility.isShown;
+export const subscribeTabShown = visibility.subscribe;
+export const useTabShown = visibility.useShown;
+export const whenShown = visibility.runWhenShown;

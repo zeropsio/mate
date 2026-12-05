@@ -63,6 +63,7 @@ import { RunningNowFixture } from "~/zerops/activity/useRunningNow";
 import type { ZeropsMateDirectory } from "~/zerops/mateIdentities";
 import { useNewMateDialog } from "~/zerops/newMate";
 import { OpenInMatePanelContext } from "~/zerops/openInMatePanel";
+import { recoveryOwnerOf, type RecoveryInvocation } from "~/zerops/recoveryOutcomes";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
 import { allCandidateListingAtom } from "~/zerops/useZeropsCandidates";
 import { FixedNowContext } from "~/zerops/useNowMs";
@@ -120,6 +121,7 @@ export interface FlowEvidence {
   readonly account?: {
     readonly orgId: string;
     readonly commits: ReadonlyArray<StoreCommit>;
+    readonly recoveryInvocations?: ReadonlyArray<RecoveryInvocation>;
     readonly usageReport?: Omit<UsageReport, "query">;
   };
   readonly atomSeeds?: {
@@ -324,8 +326,10 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
   const operations = accountOperations(store, registry, kitExecutors);
   let account: AccountData | null = null;
   if (evidence.account !== undefined) {
-    const { orgId, commits, usageReport } = evidence.account;
+    const { orgId, commits, recoveryInvocations, usageReport } = evidence.account;
     for (const commit of commits) store.dispatch(commit);
+    if (recoveryInvocations !== undefined)
+      registry.set(recoveryOwnerOf(store.data).invocations, recoveryInvocations);
     account = {
       orgId,
       organization: fixtureOrganization(orgId),

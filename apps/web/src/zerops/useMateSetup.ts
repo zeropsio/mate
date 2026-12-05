@@ -13,7 +13,7 @@ import { Atom } from "effect/reactivity";
 import { useEffect, useMemo } from "react";
 import { useAccountDataOptional, useAccountStoreForAdapters } from "./ZeropsAccountData";
 import { onAccountLifetimeClose } from "./accountLifetime";
-import { whenShown } from "./whenShown";
+import { whenShown } from "./browserSignals";
 
 export { mateSetupSettled } from "@t3tools/client-runtime/data";
 export type MateSetupObserved = SetupProgress;

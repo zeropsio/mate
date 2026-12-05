@@ -19,6 +19,7 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
+import { isTabShown, subscribeTabShown } from "../zerops/browserSignals";
 import { randomUUID } from "./utils";
 
 const CLIENT_ID_STORAGE_KEY = "t3.backgroundActivity.clientId";
@@ -110,14 +111,15 @@ function createActivityReport(
       scopes.push(entry.scope);
     }
   }
+  const visible = isTabShown();
   return {
     environmentId,
     clientId: getClientId(),
     clientKind: resolveClientKind(),
-    visible: document.visibilityState === "visible",
+    visible,
     focused: document.hasFocus(),
     idleMs,
-    appState: document.visibilityState === "visible" ? "active" : "background",
+    appState: visible ? "active" : "background",
     scopes,
     observedAt: DateTime.makeUnsafe(observedAtMs),
   };
@@ -243,7 +245,7 @@ export const backgroundActivityReporterLayer = Layer.effectDiscard(
     yield* Effect.acquireRelease(
       Effect.sync(() => {
         retainedScopeListeners.add(requestReport);
-        document.addEventListener("visibilitychange", requestReport);
+        const stop = subscribeTabShown(requestReport);
         window.addEventListener("focus", requestReport);
         window.addEventListener("blur", requestReport);
         window.addEventListener("online", requestReport);
@@ -251,11 +253,12 @@ export const backgroundActivityReporterLayer = Layer.effectDiscard(
         window.addEventListener("keydown", recordInteraction);
         window.addEventListener("wheel", recordInteraction, passiveListenerOptions);
         window.addEventListener("touchstart", recordInteraction, passiveListenerOptions);
+        return stop;
       }),
-      () =>
+      (stop) =>
         Effect.sync(() => {
           retainedScopeListeners.delete(requestReport);
-          document.removeEventListener("visibilitychange", requestReport);
+          stop();
           window.removeEventListener("focus", requestReport);
           window.removeEventListener("blur", requestReport);
           window.removeEventListener("online", requestReport);

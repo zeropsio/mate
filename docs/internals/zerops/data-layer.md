@@ -74,7 +74,9 @@ and waits for changed input, changed access or an explicit retry. When Zerops co
 process is gone, the account keeps that deletion for the rest of the session. A later listing or
 detail demand for the same ID cannot start another read.
 
-- The browser tab owns one lifecycle signal source across account lifetimes and Mate connections.
+- [browserSignals.ts](../../../apps/web/src/zerops/browserSignals.ts) owns the tab's lifecycle
+  signals across account lifetimes and Mate connections. Visible waits and deferred reads hear
+  every visibility transition, including brief tab switches.
   The HQ and Zerops data wires act on visible wakes from sleep, resume or restored connectivity,
   and on back-forward cache restores. HQ ends its segment as transient and resumes from committed
   cursors. Zerops uses its heartbeat to check the receiver. The stream supervisor owns reopening.

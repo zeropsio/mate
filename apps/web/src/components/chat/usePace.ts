@@ -6,6 +6,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { useTabShown } from "../../zerops/browserSignals";
 import { paceDue, paceHolds, paceOffer, paceStart, type Pace } from "./runPace.logic";
 
 const NOTHING_LANDS: ReadonlySet<string> = new Set();
@@ -23,8 +24,8 @@ export function usePace({
   readonly flush: boolean;
 }): ReadonlySet<string> {
   // A tab out of sight, nobody watches: what arrives is simply there.
-  const hidden = usePageOutOfSight();
-  const flushing = flush || hidden;
+  const shown = useTabShown();
+  const flushing = flush || !shown;
   const [pace, setPace] = useState<Pace>(() => paceStart(keys));
   // What this draw offers, for the pace's own clock between draws. Read in
   // the layout effect as drawn, never through an effect event: in a
@@ -70,23 +71,4 @@ export function usePace({
   // starts from where it stood.
   const holds = paceHolds(pace, keys);
   return landing.size === 0 ? holds : new Set([...holds].filter((key) => !landing.has(key)));
-}
-
-/** Whether the page is out of sight (a tab in the background). */
-function readOutOfSight(): boolean {
-  return typeof document !== "undefined" && document.visibilityState === "hidden";
-}
-
-/** Whether the page is out of sight now: a tab in the background, which nobody watches. */
-export function usePageOutOfSight(): boolean {
-  const [hidden, setHidden] = useState(readOutOfSight);
-  useEffect(() => {
-    if (typeof document === "undefined" || typeof document.addEventListener !== "function") {
-      return;
-    }
-    const heard = () => setHidden(readOutOfSight());
-    document.addEventListener("visibilitychange", heard);
-    return () => document.removeEventListener("visibilitychange", heard);
-  }, []);
-  return hidden;
 }

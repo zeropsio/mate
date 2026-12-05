@@ -15,6 +15,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import { getClientSettings, useClientSettings } from "../hooks/useSettings";
 import { hqMatesAtom } from "../state/zerops";
+import { isTabShown } from "../zerops/browserSignals";
 import { useMutedMates } from "../zerops/mutedMates";
 import { useAccountOrgId, useProjection } from "../zerops/ZeropsAccountData";
 import {
@@ -182,10 +183,10 @@ function MatesNotifications({
           hasNotificationSound(getClientSettings().notificationMode),
         );
       }
+      const foreground = isTabShown() && document.hasFocus();
       if (
         inAppNotificationsEnabled &&
-        document.visibilityState === "visible" &&
-        document.hasFocus() &&
+        foreground &&
         (activeEnvironmentId !== environmentId || activeThreadId !== threadId)
       ) {
         const toastId = toastManager.add({
@@ -221,7 +222,7 @@ function MatesNotifications({
       }
       if (
         !hasDesktopNotifications(mode) ||
-        (document.visibilityState === "visible" && document.hasFocus()) ||
+        foreground ||
         typeof Notification === "undefined" ||
         Notification.permission !== "granted"
       )

@@ -7,6 +7,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { useTabShown } from "../../zerops/browserSignals";
 import {
   slotDue,
   slotOffer,
@@ -15,7 +16,6 @@ import {
   slotStart,
   type LiveSlot,
 } from "./liveSlot.logic";
-import { usePageOutOfSight } from "./usePace";
 
 export function useLiveSlot({
   live,
@@ -52,8 +52,8 @@ export function useLiveSlot({
   const slotRef = useRef(slot);
   // A tab in the background wakes its timers once a second at best, then once a minute: nobody
   // watches it, and what arrives meanwhile is history at once, never a backlog played back.
-  const pageOutOfSight = usePageOutOfSight();
-  const unwatched = syncing || pageOutOfSight;
+  const shown = useTabShown();
+  const unwatched = syncing || !shown;
   // The draw that ends a stretch nobody watched swaps in what arrived in it (a first snapshot as
   // the read ends, a kept conversation shown again): its offer catches up too.
   const unwatchedBeforeRef = useRef(unwatched);

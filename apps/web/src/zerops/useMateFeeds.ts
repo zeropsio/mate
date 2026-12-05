@@ -1,4 +1,3 @@
-import { whenShown } from "./whenShown";
 /** Owns demanded Mate source adapters for this account only. */
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
@@ -19,6 +18,7 @@ import { useContext, useEffect } from "react";
 import { randomUUID } from "~/lib/utils";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { onAccountLifetimeClose } from "./accountLifetime";
+import { whenShown } from "./browserSignals";
 const registryAtom = connectionAtomRuntime.atom(mateFeedServices);
 export function useMateFeeds(store: AccountStore) {
   const atomRegistry = useContext(RegistryContext);

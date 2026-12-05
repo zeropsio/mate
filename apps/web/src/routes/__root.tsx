@@ -23,7 +23,8 @@ import {
   selectRouteGate,
   type MateVoice,
 } from "@t3tools/client-runtime/zerops/environments";
-import { useHeldFor, useTabShown } from "~/zerops/useHeldFor";
+import { useTabShown } from "~/zerops/browserSignals";
+import { useHeldFor } from "~/zerops/useHeldFor";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
