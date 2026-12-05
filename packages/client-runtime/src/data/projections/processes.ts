@@ -76,7 +76,6 @@ function historyRead(stream: StreamState, coverage: Coverage): HistoryRead {
     case "live":
       return "read";
     case "refused":
-    case "unsupported":
       return "failed";
     case "paused":
       return !stream.demanded && stream.fault === null && coverage !== "unknown"

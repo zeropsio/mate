@@ -27,7 +27,6 @@ export type Phase =
   | "reauthenticating"
   | "paused"
   | "refused"
-  | "unsupported"
   | "closed";
 
 export interface StreamFault {
@@ -64,7 +63,6 @@ export type NextAction =
   | { readonly kind: "repair-session" }
   | { readonly kind: "await-access-verification" }
   | { readonly kind: "await-input-change" }
-  | { readonly kind: "upgrade" }
   | { readonly kind: "none" };
 
 export interface StreamState {
@@ -158,8 +156,6 @@ export type StreamEvent =
   | { readonly kind: "attempt" }
   /** A child scope's parent connection went down. */
   | { readonly kind: "parent-lost" }
-  /** The source speaks no protocol this build reads. */
-  | { readonly kind: "unsupported" }
   | { readonly kind: "close" };
 
 export type StreamDirective =
@@ -296,7 +292,7 @@ function fail(
   });
 }
 
-/** A phase that holds or seeks a subscription: not idle, paused, refused, unsupported or closed. */
+/** A phase that holds or seeks a subscription. */
 const isActive = (phase: Phase): boolean =>
   phase === "connecting" ||
   phase === "baselining" ||
@@ -405,14 +401,8 @@ function step(state: StreamState, event: StreamEvent, now: number): StreamTransi
       state: { ...state, phase: "closed", demanded: false, next: { kind: "none" } },
       directives: [{ kind: "disconnect" }],
     };
-  if (event.kind === "unsupported")
-    return {
-      state: { ...state, phase: "unsupported", next: { kind: "upgrade" } },
-      directives: [{ kind: "disconnect" }],
-    };
-  if (state.phase === "refused" || state.phase === "unsupported")
-    return state.phase === "refused" &&
-      state.fault?.final !== true &&
+  if (state.phase === "refused")
+    return state.fault?.final !== true &&
       (event.kind === "manual-retry" || event.kind === "input-changed")
       ? attempt({ ...state, failures: 0, repaired: false, fault: null }, now)
       : settle(state);
@@ -506,9 +496,4 @@ function step(state: StreamState, event: StreamEvent, now: number): StreamTransi
 }
 
 /** Phases in which a link observes nothing more until something outside it changes. */
-export const UNOBSERVED_PHASES: ReadonlySet<string> = new Set([
-  "paused",
-  "refused",
-  "unsupported",
-  "closed",
-]);
+export const UNOBSERVED_PHASES: ReadonlySet<string> = new Set(["paused", "refused", "closed"]);

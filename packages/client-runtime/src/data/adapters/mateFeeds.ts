@@ -131,12 +131,6 @@ export function classifyMateFeedFailure(cause: Cause.Cause<unknown>): StreamFaul
       return { outcome: "authoritative-denial", message: reason.error.message };
     if (Cause.isFailReason(reason) && isAuthorization(reason.error))
       return { outcome: "definitive-refusal", message: reason.error.message };
-    if (Cause.isDieReason(reason) && messageOf(reason.defect).startsWith("Unknown request tag"))
-      return {
-        outcome: "definitive-refusal",
-        code: "unsupported",
-        message: messageOf(reason.defect).replace("Unknown request tag: ", ""),
-      };
   }
   return { outcome: "transient", message: messageOf(Cause.squash(cause)) };
 }

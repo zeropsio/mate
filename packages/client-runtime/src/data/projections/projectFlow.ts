@@ -186,7 +186,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
               checking: null,
               negative: null,
             },
-            { nowMs: 0, updateOffered: false },
+            { nowMs: 0 },
           );
           if (notice.message !== null) withheld.set(projectId, notice.message.text);
         }
@@ -235,7 +235,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
           );
     const link = read.stream(linkKeys.hq(orgId));
     // HQ's own answer only: HQ away keeps what it said, and a write meanwhile is answered at once.
-    const unavailable = link.phase === "refused" || link.phase === "unsupported";
+    const unavailable = link.phase === "refused";
     let acceptedRelease: string | undefined;
     for (const requestId of read.index("accepted-release", appId)) {
       const accepted = acceptedReleaseOf(read.operation(requestId));

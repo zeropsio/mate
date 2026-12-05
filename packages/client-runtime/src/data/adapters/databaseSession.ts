@@ -56,19 +56,10 @@ export function makeDatabaseSessionWire(
             ),
           ),
         )
-        .pipe(Stream.catchCause((cause) => Stream.fail(classifyDatabaseSessionFailure(cause)))),
+        .pipe(
+          Stream.catchCause((cause) => Stream.fail(classifyDatabaseFailure(Cause.squash(cause)))),
+        ),
   };
-}
-function classifyDatabaseSessionFailure(cause: Cause.Cause<unknown>): StreamFault {
-  const squashed = Cause.squash(cause);
-  const text = squashed instanceof Error ? squashed.message : String(squashed);
-  if (text.includes("Unknown request tag"))
-    return {
-      outcome: "definitive-refusal",
-      code: "unsupported",
-      message: "This Mate doesn't include the data console yet.",
-    };
-  return classifyDatabaseFailure(squashed);
 }
 
 /** A status sample has no wire revision; one source stream orders complete values, fenced by its scope generation. */
@@ -176,7 +167,7 @@ export function startDatabaseSession({
           ).pipe(
             Effect.catchCause((cause) =>
               Effect.gen(function* () {
-                const fault = classifyDatabaseSessionFailure(cause);
+                const fault = classifyDatabaseFailure(Cause.squash(cause));
                 if (fault.outcome === "authoritative-denial") onDenied?.();
                 sink.lost(fault, yield* Clock.currentTimeMillis);
                 return yield* Effect.fail(fault);

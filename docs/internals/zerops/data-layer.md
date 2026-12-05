@@ -126,6 +126,8 @@ a fresh token the same way, and no surface continues a birth otherwise.
 - The descriptor's tooling read owns the version-floor answer. An older descriptor, a failed read
   or an unreadable update leaves Restart available to an operator.
   Older servers' reported update status still feeds update displays and operation settlement.
+- The Mate connection gate establishes RPC availability for observations. An unknown RPC is an
+  ordinary failure.
 
 An access change (grants, an application's level, a role, a removal, an invitation, its resend, a
 read-access grant) is an HQ operation too, one per person: the web starts it with the same carried

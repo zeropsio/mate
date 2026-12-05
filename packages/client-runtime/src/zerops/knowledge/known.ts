@@ -31,9 +31,7 @@ export type FailureReason =
   | { readonly kind: "unauthorized" }
   /** The source's own "no", in its own words. */
   | { readonly kind: "refused"; readonly code: string; readonly words: string }
-  | { readonly kind: "malformed"; readonly detail: string }
-  /** An older Mate lacks the capability: never retried automatically. */
-  | { readonly kind: "unsupported"; readonly capability: string };
+  | { readonly kind: "malformed"; readonly detail: string };
 
 export type StaleReason =
   | {

@@ -79,7 +79,7 @@ export function withheldProjectNotice(
     knownPresentation(
       { state: "withheld", reason: authority.reason, cause: authority.cause },
       PROJECT_SURFACE,
-      { nowMs: Date.now(), updateOffered: false },
+      { nowMs: Date.now() },
     ).message?.text ?? null
   );
 }

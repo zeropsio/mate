@@ -34,8 +34,6 @@ export interface PresentationContext {
   readonly nowMs: number;
   /** The kept value's timestamp, formatted at the client edge when the surface shows it. */
   readonly asOfTime?: string;
-  /** The Mate's descriptor offers an update (MU-1). */
-  readonly updateOffered: boolean;
 }
 
 export const KNOWN_AFFORDANCE_LABELS = [
@@ -50,7 +48,6 @@ export type KnownAffordance =
   | { readonly kind: "retry-now"; readonly label: "Try now" }
   /** `access: renew-now` — a grant round at once. */
   | { readonly kind: "renew-access"; readonly label: "Try now" }
-  | { readonly kind: "update"; readonly label: "Update" }
   | { readonly kind: "go-to-projects"; readonly label: "Go to projects" };
 
 export interface KnownMessage {
@@ -85,7 +82,6 @@ export interface KnownPresentation {
 const RETRY: KnownAffordance = { kind: "retry", label: "Try again" };
 const RETRY_NOW: KnownAffordance = { kind: "retry-now", label: "Try now" };
 const RENEW_ACCESS: KnownAffordance = { kind: "renew-access", label: "Try now" };
-const UPDATE: KnownAffordance = { kind: "update", label: "Update" };
 const GO_TO_PROJECTS: KnownAffordance = { kind: "go-to-projects", label: "Go to projects" };
 
 const PLACEHOLDER_DELAY_MS = 400;
@@ -121,8 +117,6 @@ const SOURCE_NAME: Record<KnowledgeSource, { readonly subject: string; readonly 
     zerops: { subject: "Zerops", object: "Zerops" },
     mate: { subject: "This Mate", object: "this Mate" },
   };
-
-const TOO_OLD = "This Mate is too old for this.";
 
 const sentence = (words: string): string => (/[.!?…]$/.test(words) ? words : `${words}.`);
 
@@ -165,8 +159,6 @@ function cause(source: KnowledgeSource, failure: FailureReason, tense: "past" | 
     }
     case "malformed":
       return `${subject} sent an answer that couldn't be read.`;
-    case "unsupported":
-      return source === "mate" ? TOO_OLD : `${subject} doesn't support this.`;
   }
 }
 
@@ -203,7 +195,7 @@ export function knownPresentation<T>(
             message: say("Reconnecting… Changes while disconnected may be missing.", "notice"),
             affordance: RETRY_NOW,
           }
-        : failed(shown.failure, surface, context);
+        : failed(shown.failure, surface);
     case "known":
       return knownValue(shown, surface, context);
     case "gone":
@@ -226,28 +218,17 @@ const checking = <T>(surface: KnownSurface<T>): KnownPresentation => ({
   message: say(surface.checking ?? "Checking…", "quiet", PLACEHOLDER_DELAY_MS),
 });
 
-function failed<T>(
-  failure: FailureReason,
-  surface: KnownSurface<T>,
-  context: PresentationContext,
-): KnownPresentation {
-  const unsupported = failure.kind === "unsupported";
+function failed<T>(failure: FailureReason, surface: KnownSurface<T>): KnownPresentation {
   return {
     ...NOTHING,
     region: "message",
     message: say(
-      unsupported && surface.source === "mate"
-        ? `${TOO_OLD} Updating it adds it.`
-        : `Couldn't read ${surface.subject}. ${cause(surface.source, failure, "past")}`,
+      `Couldn't read ${surface.subject}. ${cause(surface.source, failure, "past")}`,
       "alert",
     ),
-    affordance: unsupported ? updateIfOffered(context) : RETRY,
+    affordance: RETRY,
   };
 }
-
-/** An unsupported capability is never retried automatically; an update, when offered, adds it. */
-const updateIfOffered = (context: PresentationContext): KnownAffordance | null =>
-  context.updateOffered ? UPDATE : null;
 
 function knownValue<T>(
   shown: Extract<Known<T>, { state: "known" }>,
@@ -311,20 +292,18 @@ function staleMarker<T>(
         ),
         affordance: RETRY_NOW,
       };
-    case "revalidation-failed": {
-      const unsupported = reason.failure.kind === "unsupported";
+    case "revalidation-failed":
       return {
         message: say(
           joined(
             "Not up to date.",
             cause(surface.source, reason.failure, "past"),
-            unsupported ? null : countdown(reason.retryAtMs, context.nowMs),
+            countdown(reason.retryAtMs, context.nowMs),
           ),
           "notice",
         ),
-        affordance: unsupported ? updateIfOffered(context) : RETRY_NOW,
+        affordance: RETRY_NOW,
       };
-    }
     case "invalidated":
     case "superseded":
       return { message: say("Not up to date.", "notice"), affordance: RETRY_NOW };

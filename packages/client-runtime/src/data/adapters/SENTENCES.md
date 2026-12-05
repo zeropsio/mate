@@ -1,4 +1,4 @@
-next: AD133
+next: AD134
 
 - AD128 — An inventory reread refreshes projects and services once on their open receiver and keeps demanded details live
 - AD129 — A project's membership pushes list a birth and let its owner's deletion end an unopened arrival, even before its first row is read
@@ -51,7 +51,6 @@ next: AD133
 - AD48 — A reader that gives up leaves the descriptor read to the others, who still get the descriptor
 - AD49 — A descriptor read nobody answers ends blocked at its deadline, and the next reader gets a fresh answer
 - AD50 — When a Mate's socket goes, its attention keeps the value it holds and is no longer live
-- AD51 — A Mate from before the attention value is named unsupported and never retried as an outage
 - AD52 — A Mate's refusal of its attention ends the read as refused, and time alone never asks again
 - AD53 — A save whose answer was lost is never sent again: pressing Save again writes nothing until the file is read again
 - AD54 — A save the Mate accepted is not confirmed by a read-back holding other contents: the person is told to read the file again
@@ -128,3 +127,4 @@ next: AD133
 - AD130 — A 20 s tab switch leaves HQ's silent segment open and a visible sleep wake closes it immediately as transient
 - AD131 — A Zerops receiver pings immediately on a visible wake and fails as transient if that ping has no pong within eight seconds
 - AD132 — Settings views of the same kind share one host and outstanding reads end when the organization changes or the account closes
+- AD133 — An unknown RPC sends the Mate attention link through ordinary recovery

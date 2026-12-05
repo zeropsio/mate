@@ -333,7 +333,6 @@ export function projectsListingNotice(
     return null;
   const presentation = knownPresentation(listing, PROJECTS_SURFACE, {
     nowMs,
-    updateOffered: false,
     ...(listing.state === "known" &&
     listing.freshness.kind === "stale" &&
     listing.freshness.reason.kind === "source-recovering" &&

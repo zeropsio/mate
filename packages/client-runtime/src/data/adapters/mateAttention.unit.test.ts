@@ -140,19 +140,16 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/mateSource.ts | defectText(reason.defect).startsWith(UNKNOWN_REQUEST_TAG) → defectText(reason.defect).endsWith(UNKNOWN_REQUEST_TAG)
-it.effect(
-  "AD51: A Mate from before the attention value is named unsupported and never retried as an outage",
-  () =>
-    Effect.gen(function* () {
-      const mate = yield* openMate;
-      yield* mate.send({ kind: "die", defect: "Unknown request tag subscribeZeropsAttention" });
-      yield* settle;
-      yield* TestClock.adjust("10 minutes");
-      yield* settle;
-      expect(mate.phase(linkKeys.mate(PROJECT))).toBe("unsupported");
-      expect(mate.phase(mateAttentionScope(PROJECT))).toBe("unsupported");
-    }),
+// witness: packages/client-runtime/src/data/adapters/mateSource.ts | return Effect.fail(classifyMateSourceFailure(cause, label)); → return Effect.fail<StreamFault>({ outcome: "definitive-refusal", message: label });
+it.effect("AD133: An unknown RPC sends the Mate attention link through ordinary recovery", () =>
+  Effect.gen(function* () {
+    const mate = yield* openMate;
+    yield* mate.send({ kind: "session" });
+    yield* mate.send({ kind: "die", defect: "Unknown request tag: subscribeZeropsAttention" });
+    yield* settle;
+    expect(mate.phase(linkKeys.mate(PROJECT))).toBe("recovering");
+    expect(mate.phase(mateAttentionScope(PROJECT))).toBe("stale");
+  }),
 );
 
 // witness: packages/client-runtime/src/data/adapters/mateSource.ts | if (Cause.isFailReason(reason) && isAuthorizationError(reason.error)) → if (Cause.isFailReason(reason) && !isAuthorizationError(reason.error))

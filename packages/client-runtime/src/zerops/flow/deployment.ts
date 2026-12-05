@@ -747,7 +747,6 @@ export function stopView(input: {
   if (deploymentReadFailed(deployment)) {
     const presentation = knownPresentation(deployment, DEPLOYMENT_SURFACE, {
       nowMs: input.nowMs,
-      updateOffered: false,
     });
     const text =
       presentation.message?.text ?? presentation.banner?.message.text ?? CHECKING_WHAT_RUNS;
@@ -777,7 +776,6 @@ export function stopView(input: {
   }
   const presentation = knownPresentation(deployment, DEPLOYMENT_SURFACE, {
     nowMs: input.nowMs,
-    updateOffered: false,
   });
   if (presentation.negative !== null)
     return {

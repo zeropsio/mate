@@ -27,15 +27,13 @@ export type MateFeedReading<T> = Known<T> & {
   };
 };
 const failureOf = (fault: StreamFault): FailureReason =>
-  fault.code === "unsupported"
-    ? { kind: "unsupported", capability: fault.message }
-    : fault.code === "malformed"
-      ? { kind: "malformed", detail: fault.message }
-      : fault.outcome === "definitive-refusal" ||
-          fault.outcome === "authoritative-denial" ||
-          fault.outcome === "access-unverified"
-        ? { kind: "refused", code: fault.code ?? fault.outcome, words: fault.message }
-        : { kind: "transport", detail: fault.message };
+  fault.code === "malformed"
+    ? { kind: "malformed", detail: fault.message }
+    : fault.outcome === "definitive-refusal" ||
+        fault.outcome === "authoritative-denial" ||
+        fault.outcome === "access-unverified"
+      ? { kind: "refused", code: fault.code ?? fault.outcome, words: fault.message }
+      : { kind: "transport", detail: fault.message };
 /** Coverage and freshness come from the stream; a missing payload never asserts a negative. */
 const makeMateFeedProjection = <F extends MateFeedFamily>(
   family: F,

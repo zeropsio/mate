@@ -5,14 +5,14 @@ import { sameValue } from "./equal.ts";
 
 /**
  * The Mac tab's view: `undefined` before the Mate answers, `"unavailable"` where it cannot show a
- * Mac (an older Mate, or a viewer not allowed to watch), else the state with the window while live.
+ * Mac for this viewer, else the state with the window while live.
  */
 export const mateMacView: Projection<string, ZeropsMacViewState | "unavailable" | undefined> = {
   name: "mateMacView",
   keyOf: (environmentId) => environmentId,
   derive: (read, environmentId) => {
     const stream = read.stream(mateMacViewScope(environmentId));
-    if (stream.phase === "refused" || stream.phase === "unsupported") return "unavailable";
+    if (stream.phase === "refused") return "unavailable";
     const fact = read.fact("mateMacView", mateMacViewId(environmentId));
     if (fact.kind !== "known") return undefined;
     const { frame: _frame, ...state } = fact.value.state;

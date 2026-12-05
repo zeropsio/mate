@@ -123,10 +123,8 @@ export type ZeropsAgentAuthUnknown = Exclude<ZeropsAgentAuthRead, { readonly sta
  * snapshot without agents; once known, stale or not, each agent's own row through `facts`, and
  * `undefined` for an agent the snapshot does not carry.
  *
- * `undefined` when nothing gates the agents: a Mate outside Zerops (`available: false`), or a
- * failed read, an old Mate's `unsupported` included. Nothing offers a retry for one, so gating
- * on it would hide the models with no way out, and the server's turn refusal stays the
- * authority (T-L17). A Mate feed never proves absence, so `gone` gates nothing either.
+ * A Mate outside Zerops (`available: false`), a failed read or `gone` supplies no admission
+ * evidence. The server's turn refusal stays authoritative (T-L17).
  */
 export function zeropsAgentAuthReads(
   snapshot: Known<ZeropsAgentAuthSnapshot>,

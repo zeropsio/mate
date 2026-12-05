@@ -122,8 +122,6 @@ function classifyMateMacViewFailure(cause: Cause.Cause<unknown>): StreamFault {
   for (const reason of cause.reasons) {
     if (Cause.isFailReason(reason) && isAuthorizationError(reason.error))
       return { outcome: "definitive-refusal", message: reason.error.message };
-    if (Cause.isDieReason(reason) && textOf(reason.defect).startsWith("Unknown request tag"))
-      return { outcome: "definitive-refusal", message: "This Mate does not show a Mac." };
   }
   return { outcome: "transient", message: textOf(Cause.squash(cause)) };
 }

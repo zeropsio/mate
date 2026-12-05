@@ -300,7 +300,7 @@ export function conversationPhrase(view: ConversationView): RouteGatePhrase {
   const presentation = knownPresentation(
     { state: "withheld", reason: view.reason, cause: null },
     CONVERSATION_SURFACE,
-    { nowMs: 0, updateOffered: false },
+    { nowMs: 0 },
   );
   return {
     text: presentation.message?.text ?? null,

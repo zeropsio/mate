@@ -93,7 +93,7 @@ export const mateBrowserStream: Projection<
   keyOf: (environmentId) => environmentId,
   derive: (read, environmentId) => {
     const stream = read.stream(mateBrowserFrameScope(environmentId));
-    if (stream.phase === "refused" || stream.phase === "unsupported") return "unavailable";
+    if (stream.phase === "refused") return "unavailable";
     const fact = read.fact("mateBrowserFrame", mateBrowserStreamId(environmentId));
     if (fact.kind !== "known" || fact.value.kind !== "stream") return undefined;
     const retained = fact.value.state.frame;

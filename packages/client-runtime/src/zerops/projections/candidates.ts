@@ -387,7 +387,7 @@ export function candidatesNotice<Row extends CandidateRow>(
   options: CandidatesNoticeOptions = {},
 ): CandidatesNotice | null {
   if (listing.state === "known" && listing.coverage === "complete") return null;
-  const presentation = knownPresentation(listing, surface, { nowMs, updateOffered: false });
+  const presentation = knownPresentation(listing, surface, { nowMs });
   const message = presentation.message;
   if (message === null) return null;
   // Only the plain read is silent there: a wait with a cause (offline, a background tab, a sign-in)

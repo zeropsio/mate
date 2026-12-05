@@ -21,7 +21,7 @@ export type ChangeDiscussionRead =
   | { readonly kind: "failed"; readonly reason: string };
 
 /** Phases in which a stream says why it does not read, rather than that it is reading. */
-const FAILING: ReadonlySet<string> = new Set(["recovering", "refused", "unsupported"]);
+const FAILING: ReadonlySet<string> = new Set(["recovering", "refused"]);
 
 const NOT_ANSWERING = "HQ is not answering right now.";
 

@@ -90,9 +90,7 @@ function mateFeedFailure(failure: FailureReason | StaleReason): MateFeedReadFail
         ? failure.words
         : failure.kind === "transport" || failure.kind === "malformed"
           ? failure.detail
-          : failure.kind === "unsupported"
-            ? failure.capability
-            : "The Mate could not report this detail.",
+          : "The Mate could not report this detail.",
   });
 }
 /** Reads through the same demanded family. Refusals remain final until explicit retry. */

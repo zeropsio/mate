@@ -17,21 +17,13 @@ type MateSourceEvent<Value> =
   | { readonly kind: "session-lost" }
   | { readonly kind: "value"; readonly value: Value };
 
-/** What an older server answers for a method it does not have (effect `RpcServer`). */
-const UNKNOWN_REQUEST_TAG = "Unknown request tag";
 const isAuthorizationError = Schema.is(EnvironmentAuthorizationError);
 
 const defectText = (defect: unknown): string =>
   typeof defect === "string" ? defect : defect instanceof Error ? defect.message : String(defect);
 
-/** How the wire's failure classifies: a Mate without the method, a refusal, or a transient. */
-function classifyMateSourceFailure(
-  cause: Cause.Cause<unknown>,
-  label: string,
-): StreamFault | "unsupported" {
+function classifyMateSourceFailure(cause: Cause.Cause<unknown>, label: string): StreamFault {
   for (const reason of cause.reasons) {
-    if (Cause.isDieReason(reason) && defectText(reason.defect).startsWith(UNKNOWN_REQUEST_TAG))
-      return "unsupported";
     if (Cause.isFailReason(reason) && isAuthorizationError(reason.error))
       return { outcome: "definitive-refusal", message: reason.error.message };
   }
@@ -116,16 +108,7 @@ export function mateSourceLink<Value, WireError>(options: {
           const fault = Cause.findErrorOption(cause);
           // A fault this attempt classified itself ends it as it is.
           if (fault._tag === "Some" && isStreamFault(fault.value)) return Effect.fail(fault.value);
-          const classified = classifyMateSourceFailure(cause, label);
-          if (classified !== "unsupported") return Effect.fail(classified);
-          return Effect.gen(function* () {
-            yield* signal(scope, { kind: "unsupported" });
-            yield* signal(key, { kind: "unsupported" });
-            return yield* Effect.fail<StreamFault>({
-              outcome: "definitive-refusal",
-              message: `This Mate does not publish its ${label}.`,
-            });
-          });
+          return Effect.fail(classifyMateSourceFailure(cause, label));
         }),
       );
       return yield* Effect.fail(ENDED);

@@ -6,10 +6,6 @@ import { mateSourceLink } from "./mateSource.ts";
  * one a push. Every value goes into the `mateHealth` family with the Mate's own revision, the
  * same family HQ's relay writes, and the reducer keeps the newer.
  *
- * The wire's session ending, or its stream failing, ends the attempt with a classified fault; a
- * Mate without the method (one from before the health value) is `unsupported`, and HQ's relay
- * of its overview stays its word.
- *
  * @module data/adapters/mateHealth
  */
 import {
@@ -74,10 +70,7 @@ const SESSION: MateHealthEvent = { kind: "session" };
 const LOST: MateHealthEvent = { kind: "session-lost" };
 
 /**
- * Today's transport: the Mate's socket in the app's connection registry. Each session asks for the
- * health anew; no session is a lost one. A failure that is not the Mate's refusal is the socket
- * failing under it; a Mate without the method dies with the server's own words, which the link
- * reads as unsupported.
+ * The Mate's socket in the app's connection registry. Each session asks for its health anew.
  */
 export function makeMateHealthWire(options: {
   readonly registry: EnvironmentRegistry["Service"];

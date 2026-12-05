@@ -75,7 +75,7 @@ function unknownStatus(agentName: string, read: ZeropsAgentAuthUnknown): string 
       checking: `Checking whether ${agentName} is signed in…`,
       negative: null,
     },
-    { nowMs: 0, updateOffered: false },
+    { nowMs: 0 },
   );
   return presentation.message?.text ?? "";
 }

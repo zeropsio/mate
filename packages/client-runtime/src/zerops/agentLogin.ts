@@ -261,7 +261,6 @@ export function zeropsAgentAuthView(
   if (read.state === "known") return { snapshot: mateAgentAuthSnapshot(read.value), unknown: null };
   return {
     snapshot: null,
-    unknown: knownPresentation(read, AGENT_AUTH_SURFACE, { nowMs: 0, updateOffered: false })
-      .message,
+    unknown: knownPresentation(read, AGENT_AUTH_SURFACE, { nowMs: 0 }).message,
   };
 }

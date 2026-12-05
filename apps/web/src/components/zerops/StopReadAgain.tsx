@@ -23,7 +23,6 @@ export function StopReadAgain({ projectId }: { readonly projectId: string }) {
   if (deployment === undefined || inventory === null || data === null) return null;
   const presentation = knownPresentation(deployment, DEPLOYMENT_SURFACE, {
     nowMs: 0,
-    updateOffered: false,
   });
   const action = presentation.affordance?.kind ?? presentation.banner?.affordance?.kind;
   const renewAccess =
