@@ -11,7 +11,6 @@ import {
   environmentSlots,
   productionRunsOf,
   releaseContentsSummary,
-  releaseFailureOf,
 } from "@t3tools/client-runtime/zerops";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { useFixMates } from "~/zerops/fixMates";
@@ -293,14 +292,7 @@ function usePlaceFix(
   const fixer = useFixMates({ projectId: groupId, groupId })[0];
   const askToFix = useAskMateToFix();
   if (fixer === undefined) return undefined;
-  const failure =
-    flow === undefined || !flow.releasesKnown
-      ? undefined
-      : releaseFailureOf({
-          releases: flow.releases,
-          environmentInputs: flow.environmentInputs,
-          stalled: flow.release.stalled,
-        });
+  const failure = flow?.releasesKnown ? flow.releaseFailure : undefined;
   return (line) => {
     const projectId = line.projectId ?? "";
     const chip = line.kind === "production" ? places?.chip : places?.stageChips?.get(projectId);

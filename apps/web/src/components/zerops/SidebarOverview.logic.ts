@@ -41,7 +41,7 @@ export function overviewProjectOf(input: {
     readonly tone: GroupRowTone;
     readonly serving: StopServing["kind"];
   }>;
-  /** A release newer than what production runs did not go through (`releaseFailureOf`). */
+  /** The application flow reports a failed Production release. */
   readonly releaseFailed: boolean;
   readonly releasing: boolean;
 }): OverviewProject {

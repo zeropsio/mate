@@ -6,11 +6,7 @@ import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
  * conversation's header, the Chief page's, the rail and ⌥0.
  */
 import { useAtomValue } from "@effect/atom-react";
-import {
-  releaseFailureOf,
-  type ZeropsEnvironmentServices,
-  type ZeropsPublicRoute,
-} from "@t3tools/client-runtime/zerops";
+import type { ZeropsEnvironmentServices, ZeropsPublicRoute } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import { useEffect, useMemo } from "react";
 
@@ -75,14 +71,7 @@ export function overviewProjectsOf(input: {
                 }).kind,
         };
       }),
-      releaseFailed:
-        flow !== undefined &&
-        flow.releasesKnown &&
-        releaseFailureOf({
-          releases: flow.releases,
-          environmentInputs: flow.environmentInputs,
-          stalled: flow.release.stalled,
-        }) !== undefined,
+      releaseFailed: flow?.releasesKnown === true && flow.releaseFailure !== undefined,
       releasing: flow?.release.inFlight !== undefined,
     });
   });

@@ -32,7 +32,6 @@ import {
   carriedMoved,
   changesCountWords,
   holdReleaseFacts,
-  releaseFailureOf,
   movedCommits,
   movedCount,
   releaseFacts,
@@ -383,22 +382,14 @@ function ReleaseData({
     repositories: flow.release.repositories ?? new Map(),
     tags: versionTags,
   });
-  // "See why": opened while the newest release didn't go live and nothing is on its way, the
-  // sheet opens on that release's stop, not on the next offer. Which release that is, is the one
-  // fact the next-release bar's "Didn't go live" is read from (`releaseFailureOf`: the newest that
-  // did not go through among those newer than what production runs, so one a newer live release
-  // followed is not reopened). It is followed as one this tab pressed is, decided once when the
-  // releases are first known; *Review a new release* lets it go for the offer.
+  // When releases first become known, "See why" follows the same failure as the Next Release bar.
+  // "Review a new release" returns to the offer.
   const [reopened, setReopened] = useState<string | null | undefined>(undefined);
   if (reopened === undefined && flow.releasesKnown)
     setReopened(
       flow.release.git !== undefined || releaseAnswer?.inFlight != null || made !== undefined
         ? null
-        : (releaseFailureOf({
-            releases: flow.releases,
-            environmentInputs: flow.environmentInputs,
-            stalled: flow.release.stalled,
-          })?.tag ?? null),
+        : (flow.releaseFailure?.tag ?? null),
     );
   const stoppedBefore = reopened === null ? undefined : reopened;
   const follows = releaseFollows({

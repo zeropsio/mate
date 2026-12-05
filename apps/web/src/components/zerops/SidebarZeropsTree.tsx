@@ -496,11 +496,7 @@ export interface SidebarProjectFlow {
    * Until it does, production's chip says only what the platform says.
    */
   readonly releasesKnown?: boolean | undefined;
-  /**
-   * The newest release that did not go through, newer than the one production
-   * runs (`releaseFailureOf`): the production chip turns amber, and its menu
-   * says what failed, when and in whose words.
-   */
+  /** The application flow's release failure supplies the Production chip's failure details. */
   readonly releaseFailure?: ReleaseFailure | undefined;
   /** HQ's roll backs, by the tag each made: the release it goes back to (`rollbacksOf`). */
   readonly releaseRollbacks?: ReadonlyMap<string, string> | undefined;
