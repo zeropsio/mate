@@ -1,3 +1,4 @@
+import { mateRunningChatsAtom } from "~/zerops/mateActivityAtoms";
 import { useRecoveryFeedback } from "~/zerops/recoveryOutcomes";
 import { RecoveryItems } from "../RecoveryOutcomes";
 import { useAtomValue } from "@effect/atom-react";
@@ -8,42 +9,23 @@ import {
   mateVerbWords,
   type MateComputerVerb,
 } from "../ZeropsMateVerbDialog.logic";
-import { useThreadShells } from "~/state/entities";
-import { hqMatesAtom } from "~/state/zerops";
 
 interface VerbTarget {
   readonly name: string;
   readonly projectId: string;
-  readonly environmentId: Parameters<typeof mateVerbWords>[2];
 }
 
-function useVerbWords(
-  verb: MateComputerVerb,
-  { name, projectId, environmentId }: VerbTarget,
-): string {
-  const threads = useThreadShells();
-  const hq = useAtomValue(hqMatesAtom);
-  const told = hq?.mates?.get(projectId);
-  return mateVerbWords(
-    verb,
-    name,
-    environmentId,
-    threads,
-    told?.presence.online && told.presence.overview === "live" ? told : undefined,
-  );
+function useVerbWords(verb: MateComputerVerb, { name, projectId }: VerbTarget): string {
+  const chats = useAtomValue(mateRunningChatsAtom(projectId));
+  return mateVerbWords(verb, name, chats);
 }
 
 type ConfirmationProps = Omit<Parameters<typeof ZeropsMateVerbDialog>[0], "body" | "verb"> &
   VerbTarget;
 
 /** Subscribe to work only while confirming, so streamed work never rerenders the Mate menus. */
-export function RestartMateConfirmation({
-  name,
-  projectId,
-  environmentId,
-  ...dialog
-}: ConfirmationProps) {
-  const body = useVerbWords("restart", { name, projectId, environmentId });
+export function RestartMateConfirmation({ name, projectId, ...dialog }: ConfirmationProps) {
+  const body = useVerbWords("restart", { name, projectId });
   const { items } = useRecoveryFeedback(projectId, "restart-confirmation");
   const latest = items.at(-1)?.outcome;
   return (
@@ -63,13 +45,8 @@ export function RestartMateConfirmation({
 }
 
 /** Stopping the Mate's whole project, with the work it would end named. */
-export function StopMateConfirmation({
-  name,
-  projectId,
-  environmentId,
-  ...dialog
-}: ConfirmationProps) {
-  const body = useVerbWords("stop", { name, projectId, environmentId });
+export function StopMateConfirmation({ name, projectId, ...dialog }: ConfirmationProps) {
+  const body = useVerbWords("stop", { name, projectId });
   return <ZeropsMateVerbDialog {...dialog} verb="stop" name={name} body={body} />;
 }
 

@@ -1075,7 +1075,6 @@ export function ZeropsProjectsContent({
                   <RestartMateWarning
                     name={projectNameInApp(candidate.project)}
                     projectId={candidate.project.id}
-                    environmentId={candidate.environmentId}
                   />
                 </span>
                 <ZeropsMateVerb disabled={busy} label="Restart" onClick={upgradeRecovery.confirm} />

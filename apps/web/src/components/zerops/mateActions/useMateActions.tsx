@@ -1563,7 +1563,6 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
         <RestartMateConfirmation
           projectId={dialog.candidate.project.id}
           name={projectNameInApp(dialog.candidate.project)}
-          environmentId={dialog.candidate.environmentId ?? linkTarget(dialog.candidate)}
           pending={press.pending}
           error={press.error}
           onCancel={close}
@@ -1576,7 +1575,6 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
         <StopMateConfirmation
           projectId={dialog.candidate.project.id}
           name={projectNameInApp(dialog.candidate.project)}
-          environmentId={dialog.candidate.environmentId ?? linkTarget(dialog.candidate)}
           pending={press.pending}
           error={press.error}
           onCancel={close}

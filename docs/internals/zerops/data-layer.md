@@ -235,7 +235,8 @@ wording belong in the owning layer.
 
 - The project's Mate activity projection reconciles the followed conversation, HQ overview,
   and published attention. Web faces and activity labels use its readings. Tab code supplies
-  the subscription state, visits, and live-step presentation.
+  the subscription state, visits, and live-step presentation. Review and interruption warnings
+  use the same live conversation activity to identify running chats.
 
 Imports run one way: `components/` → `apps/web/src/zerops` → `packages/client-runtime` →
 `packages/shared`, never back. `t3code/no-upward-components-import` holds the web half with no
