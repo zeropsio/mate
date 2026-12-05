@@ -16,14 +16,37 @@ export interface PersistedValue {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+function parseEntry(json: string | null): unknown {
+  if (json === null) return undefined;
+  try {
+    return JSON.parse(json);
+  } catch {
+    return undefined;
+  }
+}
+
+function serializeEntries(name: string, state: Record<string, unknown>): Map<string, string> {
+  const entries = new Map<string, string>();
+  for (const [field, fieldValue] of Object.entries(state)) {
+    if (fieldValue === undefined) continue;
+    if (!isRecord(fieldValue)) {
+      entries.set(`${name}:${field}`, JSON.stringify(fieldValue));
+      continue;
+    }
+    for (const [key, entry] of Object.entries(fieldValue)) {
+      entries.set(`${name}:${field}:${key}`, JSON.stringify(entry));
+    }
+  }
+  return entries;
+}
+
 /**
  * A persisted state kept one key per entry: `name` holds the version, `name:field` a field that is
- * not a record and `name:field:key` one entry of a record field. A tab writes only the keys whose
- * value changed since it last read or wrote them and removes only keys it knew, so tabs editing
- * different entries never overwrite each other; on the same entry the last writer wins.
+ * not a record and `name:field:key` one entry of a record field. Writes compare against what the
+ * store hydrated or this tab last saved, so editing one draft leaves the other keys intact.
  */
 export function createEntryStorage(storage: DraftStorage) {
-  /** Each key's value as this tab last read or wrote it. */
+  /** The stored version marker and the last persisted projection of the store's entries. */
   const known = new Map<string, string>();
   const owns = (name: string, key: string) => key === name || key.startsWith(`${name}:`);
   const forget = (name: string) => {
@@ -31,25 +54,20 @@ export function createEntryStorage(storage: DraftStorage) {
   };
   /** Whether every changed entry landed; one that did not is written again next time. */
   const setItem = (name: string, value: PersistedValue): boolean => {
-    const next = new Map([[name, String(value.version)]]);
-    for (const [field, fieldValue] of Object.entries(value.state)) {
-      if (fieldValue === undefined) continue;
-      if (!isRecord(fieldValue)) {
-        next.set(`${name}:${field}`, JSON.stringify(fieldValue));
-        continue;
-      }
-      for (const [key, entry] of Object.entries(fieldValue)) {
-        next.set(`${name}:${field}:${key}`, JSON.stringify(entry));
-      }
-    }
+    const next = serializeEntries(name, value.state);
+    const version = String(value.version);
     let landed = true;
     for (const [key, json] of next) {
       if (known.get(key) === json) continue;
+      if (known.get(name) !== version) {
+        if (!storage.setItem(name, version)) return false;
+        known.set(name, version);
+      }
       if (storage.setItem(key, json)) known.set(key, json);
       else landed = false;
     }
     for (const key of known.keys()) {
-      if (!owns(name, key) || next.has(key)) continue;
+      if (key === name || !owns(name, key) || next.has(key)) continue;
       storage.removeItem(key);
       known.delete(key);
     }
@@ -61,24 +79,28 @@ export function createEntryStorage(storage: DraftStorage) {
       const version = storage.getItem(name);
       if (version === null) return null;
       known.set(name, version);
-      const state: Record<string, unknown> = {};
+      const state: Record<string, unknown> = Object.create(null);
       for (const key of storage.keys()) {
         if (!key.startsWith(`${name}:`)) continue;
-        const json = storage.getItem(key);
-        if (json === null) continue;
-        known.set(key, json);
+        const value = parseEntry(storage.getItem(key));
+        if (value === undefined) continue;
         const path = key.slice(name.length + 1);
         const colon = path.indexOf(":");
-        const value: unknown = JSON.parse(json);
         if (colon === -1) {
           state[path] = value;
           continue;
         }
         const field = path.slice(0, colon);
-        const record = isRecord(state[field]) ? state[field] : (state[field] = {});
+        const record = isRecord(state[field])
+          ? state[field]
+          : (state[field] = Object.create(null) as Record<string, unknown>);
         record[path.slice(colon + 1)] = value;
       }
       return { state, version: Number(version) };
+    },
+    /** After a read, remember the store's hydrated projection before it can write. */
+    baseline(name: string, state: Record<string, unknown>): void {
+      for (const [key, json] of serializeEntries(name, state)) known.set(key, json);
     },
     setItem,
     /** Writes a value taken from elsewhere whole, over what this tab knew; removes nothing. */
@@ -92,8 +114,7 @@ export function createEntryStorage(storage: DraftStorage) {
     },
     /** One entry of a record field as stored now. */
     readEntry(name: string, field: string, key: string): unknown {
-      const json = storage.getItem(`${name}:${field}:${key}`);
-      return json === null ? null : JSON.parse(json);
+      return parseEntry(storage.getItem(`${name}:${field}:${key}`)) ?? null;
     },
   };
 }

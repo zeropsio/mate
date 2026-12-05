@@ -3966,7 +3966,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             ([threadKey, draftThread]) => [threadKey, toHydratedDraftThreadState(draftThread)],
           ),
         ) as Record<string, DraftThreadState>;
-        return {
+        const hydratedState = {
           ...currentState,
           draftsByThreadKey,
           draftThreadsByThreadKey,
@@ -3975,6 +3975,11 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           stickyModelSelectionByProvider: normalizedPersisted.stickyModelSelectionByProvider ?? {},
           stickyActiveProvider: normalizedPersisted.stickyActiveProvider ?? null,
         };
+        accountEntryStorage.baseline(
+          COMPOSER_DRAFT_STORAGE_KEY,
+          partializeComposerDraftStoreState(hydratedState),
+        );
+        return hydratedState;
       },
     },
   ),
