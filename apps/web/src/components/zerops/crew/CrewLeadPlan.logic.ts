@@ -1,4 +1,3 @@
-import { crewRunPhase } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 /**
  * The lead's plan (PRD §4.6, §5.4): the tasks its `crew_propose` left on the
  * crew as `proposed`, one line per task — whose it is, what it is, and what it
@@ -15,6 +14,7 @@ import { crewRunPhase } from "@t3tools/client-runtime/zerops/crew/crewRunStandin
  * Pure: every word comes from the crew phrases; this module only arranges.
  */
 import type { CrewAccess, CrewLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
+import { crewRunPhase } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { crewAfterWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewmateView, CrewView } from "@t3tools/client-runtime/zerops/projections/crew";
 import {

@@ -1,4 +1,3 @@
-import { crewRunActive } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 /**
  * The Crew tab's host (PRD §4.3, seam S6): for the crew the tab read, its
  * column or one of its views in place of it — setup, the goal, a crewmate's
@@ -25,6 +24,7 @@ import type {
   CrewLock,
   CrewLoginLock,
 } from "@t3tools/client-runtime/zerops/crew/crewAccess";
+import { crewRunActive } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import {
   CREW_DELIVERY_NEEDS_UPDATE,
   crewClearConfirm,

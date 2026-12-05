@@ -1,7 +1,3 @@
-import {
-  crewRunPhase,
-  crewRunResumeLimit,
-} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 /**
  * *Let the crew work on its own* (PRD §4.8): the limits a run works under —
  * how much it may spend and for how long, each an amount or *No limit*, and a
@@ -15,6 +11,10 @@ import {
  * *Keep going*: the same dialog after a stop. The limit that stopped the run
  * is set apart and asks for more money or more time, never a new figure.
  */
+import {
+  crewRunPhase,
+  crewRunResumeLimit,
+} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import {
   CREW_RESUME_TITLE,
   CREW_RUN_LINE,

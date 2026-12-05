@@ -350,7 +350,7 @@ export function crewNeedOwner(
   );
 }
 
-export const crewNeedBroken = (kind: string) => kind === "check-failed" || kind === "copy-missing";
+const crewNeedBroken = (kind: string) => kind === "check-failed" || kind === "copy-missing";
 
 function only<Need extends { readonly kind: string }>(needs: ReadonlyArray<Need>, kind: string) {
   return needs.length > 0 && needs.every((need) => need.kind === kind);

@@ -1,7 +1,3 @@
-import {
-  CREW_RUN_DEFAULT_LIMITS,
-  crewRunResumeLimit,
-} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 /**
  * The run dialog's choices (PRD §4.8, Δ16) — *Let the crew work on its own*:
  * how much it may spend and for how long (each an amount or *No limit*), the
@@ -19,6 +15,10 @@ import {
  * (`resumeRefusal` on the server); the usage stop is raised or turned off.
  * What happens to a finished piece can change there too.
  */
+import {
+  CREW_RUN_DEFAULT_LIMITS,
+  crewRunResumeLimit,
+} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { CREW_RUN_WORDS, crewLandingWords } from "@t3tools/client-runtime/zerops/crew/phrases";
 
 import {
