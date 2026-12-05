@@ -45,6 +45,7 @@ import { Route as ChatDraftDraftIdRouteImport } from './routes/_chat.draft.$draf
 import { Route as ChatEnvironmentIdThreadIdRouteImport } from './routes/_chat.$environmentId.$threadId'
 import { Route as ServiceStackServiceIdDeployAppVersionIdRouteImport } from './routes/service-stack.$serviceId.deploy.$appVersionId'
 import { Route as ChatMateNewBirthIdRouteImport } from './routes/_chat.mate.new.$birthId'
+import { Route as ChatGroupGroupIdSettingsRouteImport } from './routes/_chat.group.$groupId.settings'
 import { Route as ChatGroupGroupIdFlowRouteImport } from './routes/_chat.group.$groupId.flow'
 import { Route as ChatGroupGroupIdBoardRouteImport } from './routes/_chat.group.$groupId.board'
 import { Route as ChatGroupGroupIdProjectIdRouteImport } from './routes/_chat.group.$groupId.$projectId'
@@ -233,6 +234,12 @@ const ChatMateNewBirthIdRoute = ChatMateNewBirthIdRouteImport.update({
   path: '/mate/new/$birthId',
   getParentRoute: () => ChatRoute,
 } as any)
+const ChatGroupGroupIdSettingsRoute =
+  ChatGroupGroupIdSettingsRouteImport.update({
+    id: '/group/$groupId/settings',
+    path: '/group/$groupId/settings',
+    getParentRoute: () => ChatRoute,
+  } as any)
 const ChatGroupGroupIdFlowRoute = ChatGroupGroupIdFlowRouteImport.update({
   id: '/group/$groupId/flow',
   path: '/group/$groupId/flow',
@@ -293,6 +300,7 @@ export interface FileRoutesByFullPath {
   '/group/$groupId/$projectId': typeof ChatGroupGroupIdProjectIdRoute
   '/group/$groupId/board': typeof ChatGroupGroupIdBoardRoute
   '/group/$groupId/flow': typeof ChatGroupGroupIdFlowRoute
+  '/group/$groupId/settings': typeof ChatGroupGroupIdSettingsRoute
   '/mate/new/$birthId': typeof ChatMateNewBirthIdRoute
   '/service-stack/$serviceId/deploy/$appVersionId': typeof ServiceStackServiceIdDeployAppVersionIdRoute
   '/change/$groupId/$repository/$number': typeof ChatChangeGroupIdRepositoryNumberRoute
@@ -334,6 +342,7 @@ export interface FileRoutesByTo {
   '/group/$groupId/$projectId': typeof ChatGroupGroupIdProjectIdRoute
   '/group/$groupId/board': typeof ChatGroupGroupIdBoardRoute
   '/group/$groupId/flow': typeof ChatGroupGroupIdFlowRoute
+  '/group/$groupId/settings': typeof ChatGroupGroupIdSettingsRoute
   '/mate/new/$birthId': typeof ChatMateNewBirthIdRoute
   '/service-stack/$serviceId/deploy/$appVersionId': typeof ServiceStackServiceIdDeployAppVersionIdRoute
   '/change/$groupId/$repository/$number': typeof ChatChangeGroupIdRepositoryNumberRoute
@@ -377,6 +386,7 @@ export interface FileRoutesById {
   '/_chat/group/$groupId/$projectId': typeof ChatGroupGroupIdProjectIdRoute
   '/_chat/group/$groupId/board': typeof ChatGroupGroupIdBoardRoute
   '/_chat/group/$groupId/flow': typeof ChatGroupGroupIdFlowRoute
+  '/_chat/group/$groupId/settings': typeof ChatGroupGroupIdSettingsRoute
   '/_chat/mate/new/$birthId': typeof ChatMateNewBirthIdRoute
   '/service-stack/$serviceId/deploy/$appVersionId': typeof ServiceStackServiceIdDeployAppVersionIdRoute
   '/_chat/change/$groupId/$repository/$number': typeof ChatChangeGroupIdRepositoryNumberRoute
@@ -420,6 +430,7 @@ export interface FileRouteTypes {
     | '/group/$groupId/$projectId'
     | '/group/$groupId/board'
     | '/group/$groupId/flow'
+    | '/group/$groupId/settings'
     | '/mate/new/$birthId'
     | '/service-stack/$serviceId/deploy/$appVersionId'
     | '/change/$groupId/$repository/$number'
@@ -461,6 +472,7 @@ export interface FileRouteTypes {
     | '/group/$groupId/$projectId'
     | '/group/$groupId/board'
     | '/group/$groupId/flow'
+    | '/group/$groupId/settings'
     | '/mate/new/$birthId'
     | '/service-stack/$serviceId/deploy/$appVersionId'
     | '/change/$groupId/$repository/$number'
@@ -503,6 +515,7 @@ export interface FileRouteTypes {
     | '/_chat/group/$groupId/$projectId'
     | '/_chat/group/$groupId/board'
     | '/_chat/group/$groupId/flow'
+    | '/_chat/group/$groupId/settings'
     | '/_chat/mate/new/$birthId'
     | '/service-stack/$serviceId/deploy/$appVersionId'
     | '/_chat/change/$groupId/$repository/$number'
@@ -779,6 +792,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatMateNewBirthIdRouteImport
       parentRoute: typeof ChatRoute
     }
+    '/_chat/group/$groupId/settings': {
+      id: '/_chat/group/$groupId/settings'
+      path: '/group/$groupId/settings'
+      fullPath: '/group/$groupId/settings'
+      preLoaderRoute: typeof ChatGroupGroupIdSettingsRouteImport
+      parentRoute: typeof ChatRoute
+    }
     '/_chat/group/$groupId/flow': {
       id: '/_chat/group/$groupId/flow'
       path: '/group/$groupId/flow'
@@ -819,6 +839,7 @@ interface ChatRouteChildren {
   ChatGroupGroupIdProjectIdRoute: typeof ChatGroupGroupIdProjectIdRoute
   ChatGroupGroupIdBoardRoute: typeof ChatGroupGroupIdBoardRoute
   ChatGroupGroupIdFlowRoute: typeof ChatGroupGroupIdFlowRoute
+  ChatGroupGroupIdSettingsRoute: typeof ChatGroupGroupIdSettingsRoute
   ChatMateNewBirthIdRoute: typeof ChatMateNewBirthIdRoute
   ChatChangeGroupIdRepositoryNumberRoute: typeof ChatChangeGroupIdRepositoryNumberRoute
 }
@@ -832,6 +853,7 @@ const ChatRouteChildren: ChatRouteChildren = {
   ChatGroupGroupIdProjectIdRoute: ChatGroupGroupIdProjectIdRoute,
   ChatGroupGroupIdBoardRoute: ChatGroupGroupIdBoardRoute,
   ChatGroupGroupIdFlowRoute: ChatGroupGroupIdFlowRoute,
+  ChatGroupGroupIdSettingsRoute: ChatGroupGroupIdSettingsRoute,
   ChatMateNewBirthIdRoute: ChatMateNewBirthIdRoute,
   ChatChangeGroupIdRepositoryNumberRoute:
     ChatChangeGroupIdRepositoryNumberRoute,

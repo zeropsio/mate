@@ -9,7 +9,7 @@
  */
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { ZeropsMateVerb } from "../ZeropsMateCard";
-import { GlobeIcon } from "lucide-react";
+import { GlobeIcon, SettingsIcon } from "lucide-react";
 import { Fragment, useRef, useState, type ReactElement, type ReactNode } from "react";
 
 import { Badge } from "~/components/ui/badge";
@@ -270,6 +270,15 @@ export function ProjectPageBody<T>({
         actions={
           // *Add a Mate* is the Mates grid's last card: one door on the page.
           <>
+            <Button
+              aria-label="Settings"
+              render={<Link params={{ groupId: group.groupId }} to="/group/$groupId/settings" />}
+              size="sm"
+              variant="secondary"
+            >
+              <SettingsIcon aria-hidden="true" />
+              <span className="hidden sm:inline">Settings</span>
+            </Button>
             <BoardDoor count={setup.boardWaiting} groupId={group.groupId} place="page" />
             {/* Every address of the project, by where it runs: an address is reached through a
                 Sites door, the project's own here. */}

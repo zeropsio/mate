@@ -1,0 +1,152 @@
+import { Link } from "@tanstack/react-router";
+import { ChevronLeftIcon, ChevronRightIcon, FolderIcon } from "lucide-react";
+import type { ComponentType } from "react";
+
+import { Button } from "~/components/ui/button";
+import { Card } from "~/components/ui/card";
+import { PageHeader } from "~/components/ui/page-header";
+import { Row } from "~/components/ui/row";
+import { SectionHeader } from "~/components/ui/section";
+import { ZeropsHostedFrame } from "~/components/zerops/landing/ZeropsHostedFrame";
+import { BoardDoor } from "~/components/zerops/projectAutomation/BoardDoor";
+import { cn } from "~/lib/utils";
+
+import { AccessSection } from "./access/AccessSection";
+import { AutomationSection } from "./automation/AutomationSection";
+import { MatesSection } from "./mates/MatesSection";
+import { PeopleSection } from "./people/PeopleSection";
+import { PlacesSection } from "./places/PlacesSection";
+import { ValuesSection } from "./values/ValuesSection";
+import {
+  defaultSettingsSection,
+  organizationSettingsSections,
+  projectSettingsSections,
+  settingsSections,
+  type SettingsSectionId,
+} from "./settingsNext.logic";
+
+const sections: Record<SettingsSectionId, ComponentType<{ readonly groupId: string }>> = {
+  places: PlacesSection,
+  values: ValuesSection,
+  mates: MatesSection,
+  access: AccessSection,
+  automation: AutomationSection,
+  people: PeopleSection,
+};
+
+interface SettingsNextProps {
+  readonly groupId: string;
+  readonly projectName: string | undefined;
+  readonly organizationName: string | undefined;
+  readonly setup: SettingsSectionId | undefined;
+}
+
+export function SettingsNext({ groupId, projectName, organizationName, setup }: SettingsNextProps) {
+  const current = setup ?? defaultSettingsSection;
+  const Section = sections[current];
+
+  return (
+    <ZeropsHostedFrame
+      actions={
+        <>
+          <Button
+            render={<Link params={{ groupId }} to="/group/$groupId/flow" />}
+            size="sm"
+            variant="secondary"
+          >
+            <FolderIcon aria-hidden="true" />
+            Project
+          </Button>
+          <BoardDoor count={undefined} groupId={groupId} place="page" />
+        </>
+      }
+      width="wide"
+    >
+      <div className="@container min-w-0" data-zerops-surface="project-settings-next">
+        <div className={setup === undefined ? "mb-3 @2xl:sr-only" : "sr-only"}>
+          <PageHeader title="Settings" />
+        </div>
+        <div className="flex min-w-0 items-start gap-8">
+          <nav
+            aria-label="Settings sections"
+            className={cn(
+              "w-full min-w-0 space-y-4 @2xl:w-58 @2xl:shrink-0",
+              setup !== undefined && "hidden @2xl:block",
+            )}
+          >
+            <SettingsSectionList
+              current={current}
+              groupId={groupId}
+              heading={projectName ?? "Project"}
+              ids={projectSettingsSections}
+            />
+            <SettingsSectionList
+              current={current}
+              groupId={groupId}
+              heading={
+                organizationName === undefined
+                  ? "Organization"
+                  : `Organization · ${organizationName}`
+              }
+              ids={organizationSettingsSections}
+            />
+          </nav>
+          <section
+            aria-label={settingsSections[current].title}
+            className={cn("min-w-0 max-w-3xl flex-1", setup === undefined && "hidden @2xl:block")}
+          >
+            <div className="mb-4 @2xl:hidden">
+              <Button
+                render={<Link params={{ groupId }} search={{}} to="/group/$groupId/settings" />}
+                size="sm"
+                variant="sidebar"
+              >
+                <ChevronLeftIcon aria-hidden="true" />
+                Settings
+              </Button>
+            </div>
+            <Section groupId={groupId} />
+          </section>
+        </div>
+      </div>
+    </ZeropsHostedFrame>
+  );
+}
+
+function SettingsSectionList({
+  current,
+  groupId,
+  heading,
+  ids,
+}: {
+  readonly current: SettingsSectionId;
+  readonly groupId: string;
+  readonly heading: string;
+  readonly ids: ReadonlyArray<SettingsSectionId>;
+}) {
+  return (
+    <div className="grid min-w-0 gap-2">
+      <SectionHeader size="panel" title={heading} />
+      <Card className="@2xl:contents" size="rows" variant="flat">
+        {ids.map((id) => {
+          const { title, line } = settingsSections[id];
+          return (
+            <Row
+              aria-current={current === id ? "page" : undefined}
+              key={id}
+              line={<span className="@2xl:hidden">{line}</span>}
+              meta={<ChevronRightIcon aria-hidden="true" className="size-4 @2xl:hidden" />}
+              picked={current === id}
+              pressable
+              render={
+                <Link params={{ groupId }} search={{ setup: id }} to="/group/$groupId/settings" />
+              }
+              size="sm"
+              title={title}
+            />
+          );
+        })}
+      </Card>
+    </div>
+  );
+}
