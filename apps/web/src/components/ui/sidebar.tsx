@@ -18,7 +18,7 @@ import {
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useResizeDrag } from "~/hooks/useResizeDrag";
 import { useIsMobile } from "~/hooks/useMediaQuery";
-import { getLocalStorageItem, setLocalStorageItem } from "~/hooks/useLocalStorage";
+import { setLocalStorageItem } from "~/hooks/useLocalStorage";
 import { writeBrowserStorage } from "~/lib/storage";
 import { storedValue } from "~/lib/storedState";
 import {
@@ -614,7 +614,11 @@ function SidebarRail({
     const wrapper = rail.closest<HTMLElement>("[data-slot='sidebar-wrapper']");
     if (!wrapper) return;
 
-    const storedWidth = getLocalStorageItem(resolvedResizable.storageKey, Schema.Finite);
+    const storedWidth = storedValue(
+      resolvedResizable.storageKey,
+      Schema.NullOr(Schema.Finite),
+      null,
+    ).read();
     if (storedWidth === null) return;
     const clampedWidth = clampSidebarWidth(storedWidth, resolvedResizable);
     // Hydrate the CSS variable before the browser paints so a restored sidebar

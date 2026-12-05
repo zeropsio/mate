@@ -177,6 +177,7 @@ export const RATCHET_RULES = [
   "no-failure-to-empty",
   "no-frame-per-tick",
   "no-remote-data-in-browser-storage",
+  "stored-state-owner",
   "no-raw-controls",
   "prefer-item-grounds",
   "prefer-marks",
@@ -212,6 +213,7 @@ export const RATCHET_RULES = [
  * deleting an emptied ledger never opens the door again.
  */
 const BORN_WITH_FINDINGS: ReadonlySet<string> = new Set([
+  "stored-state-owner",
   "no-frame-per-tick",
   "no-raw-controls",
   "prefer-item-grounds",

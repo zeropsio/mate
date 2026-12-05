@@ -52,6 +52,7 @@ import knownValueInRuntime from "./rules/known-value-in-runtime.ts";
 import ownerMap from "./rules/owner-map.ts";
 import zeropsRuntimeZones from "./rules/zerops-runtime-zones.ts";
 import routeNesting from "./rules/route-nesting.ts";
+import storedStateOwner from "./rules/stored-state-owner.ts";
 import noUnknownClasses from "./rules/no-unknown-classes.ts";
 import noThemeEscapeHatches from "./rules/no-theme-escape-hatches.ts";
 import runAdmissionDoor from "./rules/run-admission-door.ts";
@@ -118,6 +119,7 @@ export default definePlugin({
     "owner-map": ownerMap,
     "zerops-runtime-zones": zeropsRuntimeZones,
     "route-nesting": routeNesting,
+    "stored-state-owner": storedStateOwner,
     "no-theme-escape-hatches": noThemeEscapeHatches,
     "require-static-classes": requireStaticClasses,
     "no-unscoped-has": noUnscopedHas,

@@ -7,7 +7,8 @@ import {
   useState,
 } from "react";
 
-import { getLocalStorageItem, setLocalStorageItem } from "./useLocalStorage";
+import { storedValue } from "../lib/storedState";
+import { setLocalStorageItem } from "./useLocalStorage";
 import { useResizeDrag } from "./useResizeDrag";
 
 const WidthSchema = Schema.Finite;
@@ -60,7 +61,8 @@ export function useResizableWidth(options: UseResizableWidthOptions): {
   // No cross-tab subscription: panel width is per-window state.
   const readWidth = () => {
     if (typeof window === "undefined") return defaultWidth;
-    return clamp(getLocalStorageItem(storageKey, WidthSchema) ?? defaultWidth);
+    const storedWidth = storedValue(storageKey, Schema.NullOr(WidthSchema), null).read();
+    return clamp(storedWidth ?? defaultWidth);
   };
   const [widthState, setWidthState] = useState(() => ({ storageKey, width: readWidth() }));
   // Panels stay mounted across threads; restore the destination width before paint.

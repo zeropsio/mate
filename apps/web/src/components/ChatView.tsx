@@ -479,7 +479,7 @@ import { LocalPreviewRelease, useAttachmentPreviewHandoff } from "./useAttachmen
 import { useComposerOverlayInsets } from "./useComposerOverlayInsets";
 import type { ThreadSyncPhase } from "../threadSync";
 import { useDelayedStatus } from "../hooks/useDelayedStatus";
-import { useLocalStorage } from "~/hooks/useLocalStorage";
+import { storedValue } from "~/lib/storedState";
 import { useComposerHandleContext } from "../composerHandleContext";
 import { sanitizeThreadErrorMessage } from "~/rpc/transportError";
 import { RightPanelSheet } from "./RightPanelSheet";
@@ -518,6 +518,11 @@ const EMPTY_CONVERSATION_NOTICES: ReadonlyArray<ConversationNotice> = [];
 const STOPPED_NOTICE = { words: STOPPED_WORDS, calm: true, stop: true } as const;
 const SCRIPT_TERMINAL_COLS = 120;
 const SCRIPT_TERMINAL_ROWS = 30;
+const lastInvokedScriptPreference = storedValue(
+  LAST_INVOKED_SCRIPT_BY_PROJECT_KEY,
+  LastInvokedScriptByProjectSchema,
+  {},
+);
 
 function isCompactCommandMessage(message: ChatMessage): boolean {
   // The role first: the Mate's words run long, and are never a command.
@@ -936,11 +941,8 @@ function ConversationView(props: ChatViewProps) {
     pendingServerThreadStartFromOriginByThreadKey,
     setPendingServerThreadStartFromOriginByThreadKey,
   ] = useState<Record<string, boolean>>({});
-  const [lastInvokedScriptByProjectId, setLastInvokedScriptByProjectId] = useLocalStorage(
-    LAST_INVOKED_SCRIPT_BY_PROJECT_KEY,
-    {},
-    LastInvokedScriptByProjectSchema,
-  );
+  const [lastInvokedScriptByProjectId, setLastInvokedScriptByProjectId] =
+    lastInvokedScriptPreference.use();
   const legendListRef = useRef<LegendListRef | null>(null);
   const [composerOverlayElement, setComposerOverlayElement] = useState<HTMLDivElement | null>(null);
   const [composerElementHeight, setComposerElementHeight] = useState(0);
@@ -2233,12 +2235,17 @@ function ConversationView(props: ChatViewProps) {
       selectedProvider,
     ],
   );
+  const resumeCompactionDismissedPreference = useMemo(
+    () =>
+      storedValue(
+        `t3code:resume-compaction-dismissed:${environmentId}:${activeProviderInstanceId ?? "claudeAgent"}`,
+        Schema.Boolean,
+        false,
+      ),
+    [environmentId, activeProviderInstanceId],
+  );
   const [resumeCompactionPermanentlyDismissed, setResumeCompactionPermanentlyDismissed] =
-    useLocalStorage(
-      `t3code:resume-compaction-dismissed:${environmentId}:${activeProviderInstanceId ?? "claudeAgent"}`,
-      false,
-      Schema.Boolean,
-    );
+    resumeCompactionDismissedPreference.use();
   const nativeResumeCompactionDismissed = useMemo(
     () => hasDismissedResumeCompaction(threadActivities),
     [threadActivities],

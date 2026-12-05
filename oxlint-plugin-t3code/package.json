@@ -10,6 +10,7 @@
     "./rules/kit-module-shown": "./rules/kit-module-shown.ts",
     "./rules/no-failure-to-empty": "./rules/no-failure-to-empty.ts",
     "./rules/owner-map": "./rules/owner-map.ts",
+    "./rules/stored-state-owner": "./rules/stored-state-owner.ts",
     "./rules/surface-in-flow": "./rules/surface-in-flow.ts",
     "./zoneSource": "./zoneSource.ts"
   },

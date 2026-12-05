@@ -1,4 +1,4 @@
-next: GA30
+next: GA31
 
 - GA1 — A required CI job cannot run a command outside the landing gate's stage table
 - GA2 — A landing numbers a branch's lane-local sentence from the list's next number without requiring a declared delta
@@ -29,3 +29,4 @@ next: GA30
 - GA27 — A ledgered clone keeps its allowance when one copy moves to another file
 - GA28 — Adding allowances for new duplicate exports or clones is refused
 - GA29 — A map row pointing to a missing owner path or export is refused
+- GA30 — Lint reports browser storage bypasses outside the stored-state owner and the reviewed sites
