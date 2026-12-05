@@ -1,7 +1,11 @@
 import { expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Stream from "effect/Stream";
 import { HqError, makeHqApi } from "../../zerops/hq/client.ts";
 import { hqRefusalWords } from "../../zerops/hq/refusals.ts";
+import { makePlatformSignals, type PageEvent } from "../../zerops/knowledge/signals.ts";
 import {
   CHANGE_LINK,
   CHANGE_PRESSES,
@@ -10,6 +14,7 @@ import {
   VERSION_PIN,
 } from "../__fixtures__/hqProtocol2.ts";
 import { recorded, recordedValue } from "../__fixtures__/recorded.ts";
+import { settle } from "../__fixtures__/zeropsWire.ts";
 import { classifyHqCall, makeHqWire } from "./hqWire.ts";
 
 const hqAnswering = (
@@ -291,6 +296,68 @@ it.effect(
         Effect.scoped(makeHqWire(hqAnswering(401, refusal)).open(Effect.void)),
       );
       expect(failure).toMatchObject({ outcome: "definitive-refusal", code: "session_required" });
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/wireWake.ts | (signal.cause === "sleep" || signal.cause === "resume" || signal.cause === "online")) → (signal.cause === "shown" || signal.cause === "resume" || signal.cause === "online"))
+it.effect(
+  "AD130: A 20 s tab switch leaves HQ's silent segment open and a visible sleep wake closes it immediately as transient",
+  () =>
+    Effect.gen(function* () {
+      let clocks = { wall: 0, mono: 0 };
+      let pageEvent: (event: PageEvent) => void = () => {};
+      const signals = makePlatformSignals({
+        hidden: () => false,
+        online: () => true,
+        now: () => clocks,
+        listen: (hear) => {
+          pageEvent = hear;
+          return () => {
+            pageEvent = () => {};
+          };
+        },
+      });
+      let closed = false;
+      const wire = makeHqWire(
+        {
+          openScopeSocket: async (on) => {
+            on.open();
+            return {
+              send: () => {},
+              close: () => {
+                closed = true;
+              },
+            };
+          },
+        },
+        signals.listen,
+      );
+      const opened = yield* Deferred.make<void>();
+      const segment = yield* Effect.forkChild(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const { messages } = yield* wire.open(Effect.void);
+            yield* Deferred.succeed(opened, undefined);
+            yield* Stream.runDrain(messages);
+          }),
+        ),
+      );
+      yield* Deferred.await(opened);
+      pageEvent({ type: "tick" });
+      pageEvent({ type: "visibility", hidden: true });
+      clocks = { wall: 20_000, mono: 20_000 };
+      pageEvent({ type: "visibility", hidden: false });
+      pageEvent({ type: "focus" });
+      pageEvent({ type: "tick" });
+      yield* settle;
+      expect(closed).toBe(false);
+      expect(segment.pollUnsafe()).toBeUndefined();
+
+      clocks = { wall: 140_000, mono: 20_000 };
+      pageEvent({ type: "tick" });
+      yield* settle;
+      expect(closed).toBe(true);
+      expect(yield* Effect.flip(Fiber.join(segment))).toMatchObject({ outcome: "transient" });
     }),
 );
 

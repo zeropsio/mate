@@ -15,9 +15,11 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import { HqError, type HqApi } from "../../zerops/hq/client.ts";
+import type { PlatformSignals } from "../../zerops/knowledge/signals.ts";
 import type { StreamFault } from "../streamMachine.ts";
 import { accessEnded, SESSION_REFUSED_WORDS } from "../../zerops/hq/accessEnded.ts";
 import { classifyHqClose, type HqWire } from "./hq.ts";
+import { listenForWireWake } from "./wireWake.ts";
 
 const encodeRequest = Schema.encodeSync(Schema.fromJsonString(HqStreamRequest));
 
@@ -43,6 +45,7 @@ export function classifyHqCall(cause: unknown): StreamFault {
 export function makeHqWire(
   api: Pick<HqApi, "openScopeSocket"> &
     Partial<Pick<HqApi, "picture" | "changeMetadata" | "changeCommits" | "reviewRelease">>,
+  wakes?: PlatformSignals["listen"],
 ): HqWire {
   return {
     ...(api.reviewRelease === undefined
@@ -125,6 +128,12 @@ export function makeHqWire(
         );
         yield* socketCreated;
         yield* Deferred.await(opened);
+        yield* listenForWireWake(wakes, () => {
+          Queue.failCauseUnsafe(
+            messages,
+            Cause.fail({ outcome: "transient", message: "HQ's stream ended when the tab woke." }),
+          );
+        });
         return {
           messages: Stream.fromQueue(messages),
           send: (request) => Effect.sync(() => socket.send(encodeRequest(request))),

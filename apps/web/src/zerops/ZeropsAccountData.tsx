@@ -35,6 +35,7 @@ import { MateMacViews } from "./macViewLinks";
 import { useAccountWorkspace } from "./accountWorkspace";
 import { useAccountDatabase } from "./accountDatabase";
 import { useAccountBuildLogs } from "./accountBuildLogs";
+import { browserPlatformSignals } from "./browserSignals";
 import { onZeropsInvalidation } from "./accountInvalidations";
 import { captureAccountLifetime, onAccountLifetimeClose } from "./accountLifetime";
 import {
@@ -84,7 +85,7 @@ export function ZeropsAccountData({ children }: { readonly children: ReactNode }
     () =>
       observeAccount({
         store,
-        wire: makeZeropsWire({ client }),
+        wire: makeZeropsWire({ client, wakes: browserPlatformSignals.listen }),
         repairSession: repairZeropsSession(client),
       }),
     [client, store],
@@ -142,26 +143,13 @@ export function ZeropsAccountData({ children }: { readonly children: ReactNode }
     [observation, registry],
   );
   useEffect(() => () => observation.stop(), [observation]);
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof document === "undefined") return;
-    // Visible is enough: `navigator.onLine` can say offline while requests flow, and resuming
-    // through a real outage only fails the reads it makes.
-    const resume = () => {
-      if (document.visibilityState === "visible") observation.resume();
-    };
-    window.addEventListener("online", resume);
-    window.addEventListener("focus", resume);
-    window.addEventListener("pageshow", resume);
-    document.addEventListener("visibilitychange", resume);
-    document.addEventListener("resume", resume);
-    return () => {
-      window.removeEventListener("online", resume);
-      window.removeEventListener("focus", resume);
-      window.removeEventListener("pageshow", resume);
-      document.removeEventListener("visibilitychange", resume);
-      document.removeEventListener("resume", resume);
-    };
-  }, [observation]);
+  useEffect(
+    () =>
+      browserPlatformSignals.listen((signal) => {
+        if (signal.type === "wake" && signal.visible) observation.resume();
+      }),
+    [observation],
+  );
   const value = useMemo(
     () => ({
       data: store.data,

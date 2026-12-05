@@ -1,4 +1,4 @@
-next: AD130
+next: AD132
 
 - AD128 — An inventory reread refreshes projects and services once on their open receiver and keeps demanded details live
 - AD129 — A project's membership pushes list a birth and let its owner's deletion end an unopened arrival, even before its first row is read
@@ -125,3 +125,5 @@ next: AD130
 - AD125 — An HQ that gains Work history sends the new scope without the latest-only cursor and its earlier releases reach the reader
 - AD126 — After a Zerops service read answers gone, a stale catalogue or another detail hold cannot read that service again in the session
 - AD127 — Navigation refreshes the Board only when HQ advances the application's Board revision
+- AD130 — A 20 s tab switch leaves HQ's silent segment open and a visible sleep wake closes it immediately as transient
+- AD131 — A Zerops receiver pings immediately on a visible wake and fails as transient if that ping has no pong within eight seconds

@@ -64,7 +64,6 @@ export function ZeropsAccountEnvironmentProvider({
       },
       epoch: AccountEpoch.make(currentAccountEpoch()),
     };
-    const signals = browserPlatformSignals(document, window);
     let closed = false;
     let built: AccountRuntime | null = null;
     let finish: () => void = () => undefined;
@@ -91,7 +90,7 @@ export function ZeropsAccountEnvironmentProvider({
     void Effect.runPromise(
       makeAccountRuntime({
         account: scope,
-        signals,
+        signals: browserPlatformSignals,
         atomRegistry: registry,
         environments: webEnvironmentPorts(registry),
         store,
@@ -107,7 +106,7 @@ export function ZeropsAccountEnvironmentProvider({
           bindAccountEnvironments(account.environments),
           bindAccountFlow(account),
           bindAccountInvalidations(account.invalidations),
-          bindAccountLiveBuild(signals, registry),
+          bindAccountLiveBuild(browserPlatformSignals, registry),
         ];
         unbind = () => {
           for (const release of releases) release();

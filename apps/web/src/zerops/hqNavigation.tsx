@@ -26,6 +26,7 @@ import { useEffect, useMemo } from "react";
 
 import { formatDayAwareTimestamp } from "../timestampFormat";
 import { accountHqApi, configuredHq } from "./accountHq";
+import { browserPlatformSignals } from "./browserSignals";
 import { holdHqWrites } from "./hqWrites";
 import { menuTreeStateAtom } from "./menuRows";
 import { useNowMs, useWakeAt } from "./useNowMs";
@@ -122,7 +123,10 @@ export function ZeropsHqNavigation(): null {
     () => (organizationId === undefined ? null : accountHqApi(client, organizationId, hq)),
     [client, hq, organizationId],
   );
-  const wire = useMemo(() => (api === null ? null : makeHqWire(api)), [api]);
+  const wire = useMemo(
+    () => (api === null ? null : makeHqWire(api, browserPlatformSignals.listen)),
+    [api],
+  );
   // The account's operations write to the HQ it observes, and to none once it observes none.
   useEffect(
     () =>

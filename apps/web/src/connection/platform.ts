@@ -15,7 +15,6 @@ import {
   Wakeups,
 } from "@t3tools/client-runtime/connection";
 import { EnvironmentRpcRequestObserver } from "@t3tools/client-runtime/rpc";
-import type { PlatformSignals } from "@t3tools/client-runtime/zerops/knowledge";
 import { AuthZeropsClientScopes, PRIMARY_LOCAL_ENVIRONMENT_ID } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
@@ -65,35 +64,26 @@ const connectivityLayer = Connectivity.layer({
   ),
   changes: Stream.callback((queue) =>
     Effect.acquireRelease(
-      Effect.sync(() => {
-        const online = () => Queue.offerUnsafe(queue, "online");
-        const offline = () => Queue.offerUnsafe(queue, browserNetworkStatus(false));
-        window.addEventListener("online", online);
-        window.addEventListener("offline", offline);
-        return { online, offline };
-      }),
-      ({ online, offline }) =>
-        Effect.sync(() => {
-          window.removeEventListener("online", online);
-          window.removeEventListener("offline", offline);
+      Effect.sync(() =>
+        browserPlatformSignals.listen((signal) => {
+          if (signal.type === "network")
+            Queue.offerUnsafe(queue, browserNetworkStatus(signal.online));
         }),
+      ),
+      (unlisten) => Effect.sync(unlisten),
     ).pipe(Effect.asVoid),
   ),
 });
 
-/** The tab's signals for the connection layer, made when a connection first listens. */
-let tabSignals: PlatformSignals | null = null;
-
 const wakeupsLayer = Wakeups.layer({
   changes: Stream.callback<Wakeups.ConnectionWakeup>((queue) =>
     Effect.acquireRelease(
-      Effect.sync(() => {
-        tabSignals ??= browserPlatformSignals(document, window);
-        return tabSignals.listen((signal) => {
+      Effect.sync(() =>
+        browserPlatformSignals.listen((signal) => {
           const wakeup = Wakeups.connectionWakeupForSignal(signal);
           if (wakeup !== null) Queue.offerUnsafe(queue, wakeup);
-        });
-      }),
+        }),
+      ),
       (unlisten) => Effect.sync(unlisten),
     ).pipe(Effect.asVoid),
   ),
@@ -192,7 +182,7 @@ const capabilitiesLayer = Layer.effectContext(
         // The Mate on screen is the one the address names.
         onScreen: (environmentId) =>
           environmentIdFromAddress(window.location.pathname, appBasePath()) === environmentId,
-        hidden: () => document.visibilityState === "hidden",
+        hidden: browserPlatformSignals.hidden,
       }),
     );
   }),

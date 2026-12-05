@@ -43,6 +43,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { closeAccountLifetime, openAccountLifetime } from "./accountLifetime";
 import { rememberBootFrame } from "./bootFrame";
+import { browserPlatformSignals } from "./browserSignals";
 // Its account hooks hold the account open and end its kept sessions: loaded before any account opens.
 import { endKeptSessionsOf } from "./keptSessions";
 import {
@@ -241,7 +242,7 @@ function makeSession(storage: ZeropsStorageAdapter) {
     random: Math.random,
     // Not `navigator.onLine`: it can say offline while requests flow, and a renewal skipped for it
     // lets the token lapse; through a real outage the renewal only fails and is asked again.
-    awake: () => browser.document.visibilityState === "visible",
+    awake: () => !browserPlatformSignals.hidden(),
     newGeneration: randomUUID,
     reauth: promptSignIn,
   });
@@ -339,25 +340,22 @@ export function ZeropsSessionProvider({
   // this tab through `changes`; storage carries only the owner record, so a sign-in or sign-out
   // in another tab reaches this one in any state, without a reload.
   useEffect(() => {
-    const document = window.document;
     const onStorage = (event: StorageEvent) => {
       if (event.key !== ZEROPS_SESSION_OWNER_STORAGE_KEY) return;
       driver.send({ type: "OWNER_CHANGED", owner: parseZeropsSessionOwner(event.newValue) });
     };
-    // A hidden tab sends nothing: its visible wake checks once it is shown.
-    const onOnline = () => {
-      if (document.visibilityState === "visible") driver.send({ type: "WAKE", trigger: "online" });
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") driver.send({ type: "WAKE", trigger: "visible" });
-    };
     window.addEventListener("storage", onStorage);
-    window.addEventListener("online", onOnline);
-    document.addEventListener("visibilitychange", onVisibility);
+    const stopWakes = browserPlatformSignals.listen((signal) => {
+      if (signal.type === "wake" && signal.visible) {
+        driver.send({ type: "WAKE", trigger: signal.cause === "online" ? "online" : "visible" });
+      } else if (signal.type === "visibility" && !signal.hidden) {
+        // A retry deadline can pass while hidden even on a short tab switch.
+        driver.send({ type: "WAKE", trigger: "tick" });
+      }
+    });
     return () => {
       window.removeEventListener("storage", onStorage);
-      window.removeEventListener("online", onOnline);
-      document.removeEventListener("visibilitychange", onVisibility);
+      stopWakes();
     };
   }, [driver]);
 

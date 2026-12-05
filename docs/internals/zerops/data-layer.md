@@ -66,6 +66,11 @@ and waits for changed input, changed access or an explicit retry. When Zerops co
 process is gone, the account keeps that deletion for the rest of the session. A later listing or
 detail demand for the same ID cannot start another read.
 
+- The browser tab owns one lifecycle signal source across account lifetimes and Mate connections.
+  The HQ and Zerops data wires act on visible wakes from sleep, resume or restored connectivity,
+  and on back-forward cache restores. HQ ends its segment as transient and resumes from committed
+  cursors. Zerops uses its heartbeat to check the receiver. The stream supervisor owns reopening.
+
 The viewer's link to an organization's HQ is one value, derived once (`hqLink`): live, restarting since
 (the stream ended as planned and the next did not open), or unreachable since. The menu's header says
 it, and only past its budget (longer than an HQ deploy); a route waiting on HQ quotes the same line.

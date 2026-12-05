@@ -20,6 +20,8 @@ import type { StreamFault } from "../streamMachine.ts";
 import { ZeropsApiError } from "../../zerops/errors.ts";
 import type { ZeropsApiClient } from "../../zerops/api.ts";
 import type { PlatformWatchSocket } from "../../zerops/data/platformSocket.ts";
+import type { PlatformSignals } from "../../zerops/knowledge/signals.ts";
+import { listenForWireWake } from "./wireWake.ts";
 
 const PUBLIC_WS_PATH = "/api/rest/public/web-socket";
 /** Today's heartbeat (`policy.ts`): a ping this often, and a socket whose pong is this late is gone. */
@@ -120,6 +122,7 @@ const statusOf = (path: string, cause: ZeropsApiError): number | null => {
 export function makeZeropsWire(options: {
   readonly client: ZeropsWireClient;
   readonly makeSocket?: (url: string) => PlatformWatchSocket;
+  readonly wakes?: PlatformSignals["listen"];
 }): ZeropsWire {
   const { client } = options;
   const makeSocket =
@@ -210,17 +213,30 @@ export function makeZeropsWire(options: {
         }),
       );
       yield* Deferred.await(greeted);
-      // A socket that stops answering pings is broken even if it never says so.
+      const wakes = yield* Queue.sliding<void>(1);
+      yield* listenForWireWake(options.wakes, () => Queue.offerUnsafe(wakes, undefined));
+      const waitForWake = Queue.take(wakes);
+      const nextPing = Effect.timeoutOption(waitForWake, HEARTBEAT_EVERY_MS);
+      const pongOrWake = Effect.raceFirst(
+        Queue.take(pongs).pipe(Effect.as("pong" as const)),
+        waitForWake.pipe(Effect.as("wake" as const)),
+      ).pipe(Effect.timeoutOption(PONG_DEADLINE_MS));
+      // One heartbeat owns sends and deadlines. A wake also replaces a ping outstanding from
+      // before sleep, so the receiver gets a fresh deadline to answer.
       yield* Effect.forkScoped(
-        Effect.forever(
-          Effect.gen(function* () {
-            yield* Effect.sleep(HEARTBEAT_EVERY_MS);
+        Effect.gen(function* () {
+          yield* nextPing;
+          while (true) {
             yield* Queue.clear(pongs);
             socket.send(PING);
-            const answered = yield* Effect.timeoutOption(Queue.take(pongs), PONG_DEADLINE_MS);
-            if (answered._tag === "None") broken("The receiver missed its pong deadline.");
-          }),
-        ),
+            const answer = yield* pongOrWake;
+            if (Option.isNone(answer)) {
+              broken("The receiver missed its pong deadline.");
+              return;
+            }
+            if (answer.value === "pong") yield* nextPing;
+          }
+        }),
       );
       return {
         receiverId: id,
