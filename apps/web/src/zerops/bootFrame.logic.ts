@@ -15,18 +15,6 @@ export const BOOT_FRAME_STORAGE_KEY = "mate:boot-frame";
  */
 export const BOOT_FRAME_SHARED = "zerops-hq";
 
-type BootFrameMode = "app" | "mark";
-
-export function bootFrameMode(input: {
-  /** `localStorage[BOOT_FRAME_STORAGE_KEY]`. */
-  readonly remembered: string | null;
-  /** A desktop window (`window.desktopBridge`). */
-  readonly desktop: boolean;
-}): BootFrameMode {
-  if (input.desktop) return "mark";
-  return input.remembered === BOOT_FRAME_SHARED ? "app" : "mark";
-}
-
 /**
  * What the session writes for the next load: signed in remembers the app's frame, signed out
  * forgets it, and a status still on its way changes nothing.

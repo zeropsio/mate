@@ -4,6 +4,3 @@
  * links to HQ with `?app=` in lower case; a null `app` means `PLATFORM`.
  */
 export type ZeropsApp = "PLATFORM" | "MATE" | "BOX";
-
-/** Every account and e-mail link Mate asks Zerops for is Mate's. */
-export const ZEROPS_APP: ZeropsApp = "MATE";

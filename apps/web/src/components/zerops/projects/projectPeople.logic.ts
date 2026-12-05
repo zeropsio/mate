@@ -17,7 +17,7 @@ import {
   type ZeropsOrganizationMember,
   zeropsInitials,
 } from "@t3tools/client-runtime/zerops";
-import { appAccessActions, type AppProjects } from "@t3tools/client-runtime/zerops/appAccess";
+import { appAccessActions } from "@t3tools/client-runtime/zerops/appAccess";
 import {
   mayChangeAccess,
   type ProjectAccessChange,
@@ -252,12 +252,6 @@ function placesOf(projects: ProjectPeopleInput["projects"]): ReadonlyArray<Place
       : { projectId, label: word, inSentence: word.toLocaleLowerCase() };
   });
 }
-
-/** The projects as access to them is granted: where the app runs, and its Mates. */
-export const appProjectsOf = (projects: ProjectPeopleInput["projects"]): AppProjects => ({
-  places: projects.flatMap(({ projectId, kind }) => (kind === "mate" ? [] : [projectId])),
-  mates: projects.flatMap(({ projectId, kind }) => (kind === "mate" ? [projectId] : [])),
-});
 
 /** "a", "a and b", "a, b and c". */
 const listed = (words: ReadonlyArray<string>): string =>

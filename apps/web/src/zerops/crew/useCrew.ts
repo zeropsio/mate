@@ -33,7 +33,7 @@ import { useEffect, useMemo } from "react";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
 
 import { useThreadShells } from "../../state/entities";
-import { sameValue } from "../../lib/sameValue";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { zeropsFeeds } from "../../state/zerops";
 import { useAccountEnvironments } from "../accountEnvironments";
 

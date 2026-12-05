@@ -4,7 +4,7 @@ import { mateCopiesRead } from "@t3tools/client-runtime/zerops/serviceMap";
 import { Atom } from "effect/reactivity";
 import { useEffect } from "react";
 
-import { sameValue } from "../lib/sameValue";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { useAccountEnvironments } from "./accountEnvironments";
 import { zeropsFeeds } from "./feeds";
 import { zeropsMatesAtom } from "./useZeropsMates";

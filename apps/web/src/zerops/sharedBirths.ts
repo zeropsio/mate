@@ -3,7 +3,6 @@ import {
   type SharedBirth,
   type SharedBirthState,
 } from "@t3tools/client-runtime/data";
-import { readMateFace, type ZeropsPlacedBirth } from "@t3tools/client-runtime/zerops";
 import { useAtomValue } from "@effect/atom-react";
 import { useZeropsSession } from "./ZeropsSessionProvider";
 
@@ -26,21 +25,4 @@ export function useOwnChiefBirth(): SharedBirth | undefined {
   return user == null
     ? undefined
     : open.find((birth) => birth.chief === true && birth.madeBy === user.id);
-}
-
-/** Where a shared birth's Mate is drawn: its application, its kind, its name and face. */
-export function birthPlacement(birth: SharedBirth): ZeropsPlacedBirth["placement"] {
-  const face = readMateFace(birth.face);
-  return {
-    groupId: birth.appId,
-    groupName: birth.appName,
-    kind:
-      birth.intent?.placement.role === "stage" || birth.intent?.placement.role === "devstage"
-        ? "devstage"
-        : "mate",
-    displayName: birth.intent?.placement.name ?? "Mate",
-    ...(face?.tint === undefined || face.shape === undefined
-      ? {}
-      : { face: { tint: face.tint, shape: face.shape } }),
-  };
 }

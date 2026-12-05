@@ -24,7 +24,7 @@ import * as Schema from "effect/Schema";
 import { shallow } from "zustand/vanilla/shallow";
 import { isBackgroundTaskActivity } from "@t3tools/client-runtime/state/subagentRuntime";
 import { spilledResultIdIn } from "./zerops/runSteps/spilledOutput";
-import { sameValue } from "./lib/sameValue";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import {
   commandDetailRepeatsCommand,
   extractCommandOutputText,

@@ -9,10 +9,6 @@ import { GitHome, GitHomeQuery } from "@t3tools/shared/hqGitBrowse/home";
 
 export const homeRead = { query: GitHomeQuery, value: GitHome, moving: true } as const;
 
-/** The GitHub page of a mounted repository, from the remote HQ follows. */
-export const githubRepositoryUrl = (remote: { readonly url: string }) =>
-  remote.url.replace(/\.git$/u, "");
-
 /**
  * Storage and compressed archives use binary units, as HQ's whole-GiB cap does: a whole value
  * reads "6 GiB", others up to two decimals; exact source bytes stay in the hint.

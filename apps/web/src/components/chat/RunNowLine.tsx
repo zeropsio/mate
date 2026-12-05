@@ -26,7 +26,8 @@ import { calmClockMs } from "./nowLineCalm.logic";
 import { useCalmLine } from "./useCalmLine";
 import { useRunEffort } from "./runResultFacts";
 import { LimitContinue } from "./ConversationRows";
-import { type RunStatus, type TurnHeaderActivity } from "./MessagesTimeline.logic";
+import type { RunStatus } from "./MessagesTimeline.logic";
+import type { TurnHeaderActivity } from "./liveCalls.logic";
 import {
   formatClock,
   nowLineFace,

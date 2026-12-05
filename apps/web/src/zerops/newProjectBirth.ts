@@ -14,7 +14,6 @@ import {
   appProjectName,
   recipeTierServices,
   type BirthAgent,
-  type BirthPlacement,
   type BirthIntent,
   type RecipeRuntime,
   type ZeropsMateFace,
@@ -178,27 +177,6 @@ export function creationOf(held: CreationAsk, read: CreationRead): NewProjectBir
     appId,
     step: registered ? "create" : "registry",
     failed: registered ? null : registry,
-  };
-}
-
-// ── What its surfaces draw ───────────────────────────────────────────────────────────────────
-
-/**
- * Where the project and its first Mate stand in the account's projects, as the creation knows
- * them: its row in the menu from the press, and its birth's from the moment the platform takes it
- * — in the group HQ named, once it named one.
- */
-export function newProjectPlacement(
-  ask: NewProjectAsk & { readonly appId?: string | null },
-): BirthPlacement {
-  return {
-    groupId: ask.appId ?? ask.birthId,
-    groupName: ask.name,
-    kind: "mate",
-    // The group has no project of its own; its first Mate's project is named in full, the
-    // application's name and the Mate's, and drawn by the Mate's own name under it.
-    displayName: ask.botName,
-    face: ask.face,
   };
 }
 

@@ -38,7 +38,7 @@ import { EnvironmentId } from "@t3tools/contracts";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 import { useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 
-import { sameValue } from "../lib/sameValue";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { useAtomCommand } from "../state/use-atom-command";
 import { hqMatesAtom, hqProjectOf, hqProjectAtom } from "../state/zerops";
 import { invalidateZerops } from "./accountInvalidations";

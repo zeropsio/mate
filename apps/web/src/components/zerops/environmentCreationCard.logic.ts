@@ -1,6 +1,6 @@
 import { hqOperationOf, type Projection } from "@t3tools/client-runtime/data";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
-import { sameValue } from "~/lib/sameValue";
 import type { EnvironmentSetUp } from "~/zerops/setUpEnvironment";
 
 /** The name on this account's original Create request, looked up by the HQ operation's id. */

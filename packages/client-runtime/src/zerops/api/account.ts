@@ -2,7 +2,6 @@
  * and the reads of an organization's members: one resource of `../api.ts`'s client. */
 
 import type { ZeropsUserId } from "@t3tools/contracts";
-import type { ZeropsDoor } from "../api.ts";
 import type { ZeropsApp } from "../app.ts";
 
 export interface ZeropsClientMembership {
@@ -89,26 +88,4 @@ export interface ZeropsOrganizationMember {
 export interface ZeropsOrganizationInvitation {
   readonly id: string;
   readonly name: string;
-}
-
-/**
- * `GET /client/{id}/user/list` — the org's members, so a Mate a person
- * cannot open can still say **whose** it is.
- *
- * Any token of the org may read it, integration tokens included (measured
- * 2026-09-15). What comes back is metadata — names, e-mails, roles — and
- * never a credential.
- */
-export async function listOrganizationMembers(
-  door: ZeropsDoor,
-  clientId: string,
-  signal?: AbortSignal,
-): Promise<ReadonlyArray<ZeropsOrganizationMember>> {
-  // `clientUserList`, not `items` — the member list is its own shape (measured 2026-09-18).
-  const body = await door<{
-    readonly clientUserList?: ReadonlyArray<ZeropsOrganizationMember>;
-    readonly items?: ReadonlyArray<ZeropsOrganizationMember>;
-    readonly list?: ReadonlyArray<ZeropsOrganizationMember>;
-  }>(`/client/${clientId}/user/list?limit=100`, { signal: signal ?? null });
-  return body.clientUserList ?? body.items ?? body.list ?? [];
 }

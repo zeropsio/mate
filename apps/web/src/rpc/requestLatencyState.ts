@@ -58,10 +58,6 @@ function rpcAckThresholdMs(method: string): number {
     : slowRpcAckThresholdMs;
 }
 
-export function getSlowRpcAckRequests(): ReadonlyArray<SlowRpcAckRequest> {
-  return getSlowRpcAckRequestsValue();
-}
-
 /**
  * Starts the slow-request timer for one in-flight unary RPC. `method` is the
  * bare WS method (used to decide whether and how long to wait); `tag` is the

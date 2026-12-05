@@ -218,26 +218,6 @@ export type RowPress =
   | { readonly kind: "working"; readonly words?: string }
   | { readonly kind: "refused"; readonly words: string };
 
-export function sourceRowPress(input: {
-  readonly key: string;
-  /** The row whose Stop asks now; `null`: none. */
-  readonly asking: string | null;
-  /** The row whose Stop was confirmed last; `null`: none. */
-  readonly pressed: string | null;
-  /** Where that row's stop stands at HQ. */
-  readonly action:
-    | { readonly kind: "idle" | "working" | "done" }
-    | { readonly kind: "failed" | "unresolved"; readonly words: string };
-}): RowPress {
-  if (input.asking === input.key) return { kind: "asking" };
-  if (input.pressed !== input.key) return { kind: "idle" };
-  const { action } = input;
-  if (action.kind === "working") return { kind: "working" };
-  if (action.kind === "failed" || action.kind === "unresolved")
-    return { kind: "refused", words: action.words };
-  return { kind: "idle" };
-}
-
 /**
  * How a project's Slack channel is chosen: picked from the channels the bot is in, or its ID typed
  * — as the person asks, where the bot is in none yet (with where to start), or where the list is

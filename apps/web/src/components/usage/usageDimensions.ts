@@ -185,16 +185,3 @@ export function usageDimensions(input: {
     mates,
   };
 }
-
-/** Whether an environment falls inside the scope; an empty scope includes every one. */
-export function usageScopeIncludes(
-  scope: UsageScope,
-  identities: UsageEnvironmentIdentities,
-  environmentId: EnvironmentId,
-): boolean {
-  if (scope.mate !== undefined && scope.mate !== environmentId) return false;
-  const identity = identities.get(environmentId);
-  if (scope.person !== undefined && identity?.owner?.id !== scope.person) return false;
-  if (scope.project !== undefined && identity?.projectId !== scope.project) return false;
-  return true;
-}

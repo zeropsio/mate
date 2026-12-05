@@ -20,7 +20,7 @@ import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { Atom } from "effect/reactivity";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { sameValue } from "~/lib/sameValue";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { captureAccountLifetime } from "~/zerops/accountLifetime";
 import { useAccountOperations } from "~/zerops/accountOperations";
 import { useAddressesSheet } from "~/zerops/addressesSheet";

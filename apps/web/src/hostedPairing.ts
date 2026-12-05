@@ -1,13 +1,5 @@
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 
-import { getPairingTokenFromUrl, setPairingTokenOnUrl } from "./pairingUrl";
-
-interface HostedPairingRequest {
-  readonly host: string;
-  readonly token: string;
-  readonly label: string;
-}
-
 type HostedAppChannel = "latest" | "nightly";
 
 function configuredHostedAppUrl(): string {
@@ -48,40 +40,4 @@ export function isHostedStaticApp(url?: URL): boolean {
 
   const hostedOrigin = originFromUrl(configuredHostedAppUrl());
   return hostedOrigin !== null && (url ?? new URL(window.location.href)).origin === hostedOrigin;
-}
-
-export function readHostedPairingRequest(url: URL = new URL(window.location.href)) {
-  const host = url.searchParams.get("host")?.trim() ?? "";
-  const token = getPairingTokenFromUrl(url)?.trim() ?? "";
-  const label = url.searchParams.get("label")?.trim() ?? "";
-
-  if (!host || !token) {
-    return null;
-  }
-
-  return {
-    host,
-    token,
-    label,
-  } satisfies HostedPairingRequest;
-}
-
-export function hasHostedPairingRequest(url: URL = new URL(window.location.href)): boolean {
-  return readHostedPairingRequest(url) !== null;
-}
-
-export function buildHostedPairingUrl(input: {
-  readonly host: string;
-  readonly token: string;
-  readonly label?: string | null;
-}): string {
-  const url = new URL("/pair", configuredHostedAppUrl());
-  url.searchParams.set("host", input.host);
-
-  const label = input.label?.trim();
-  if (label) {
-    url.searchParams.set("label", label);
-  }
-
-  return setPairingTokenOnUrl(url, input.token).toString();
 }

@@ -83,23 +83,6 @@ export function confirmProjectFileQueryData(
   appAtomRegistry.set(atom, null);
   return true;
 }
-export function resolveProjectFileQueryData(
-  environmentId: EnvironmentId,
-  cwd: string,
-  relativePath: string | null,
-  data: ProjectReadFileResult | null,
-): ProjectReadFileResult | null {
-  return relativePath === null
-    ? data
-    : (getProjectFileDraft(environmentId, cwd, relativePath) ?? data);
-}
-export function clearProjectFileQueryData(
-  environmentId: EnvironmentId,
-  cwd: string,
-  relativePath: string,
-): void {
-  appAtomRegistry.set(fileDraftAtom(environmentId, cwd, relativePath), null);
-}
 
 function failureCause<A>(result: AsyncResult.AsyncResult<A, unknown>): unknown {
   return result._tag === "Failure" ? Cause.squash(result.cause) : null;

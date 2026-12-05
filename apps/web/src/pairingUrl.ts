@@ -1,5 +1,1 @@
-export {
-  getPairingTokenFromUrl,
-  setPairingTokenOnUrl,
-  stripPairingTokenFromUrl,
-} from "@t3tools/shared/remote";
+export { getPairingTokenFromUrl, stripPairingTokenFromUrl } from "@t3tools/shared/remote";

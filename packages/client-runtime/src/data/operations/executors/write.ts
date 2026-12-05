@@ -14,8 +14,7 @@ import {
   ZeropsWriteNotSent,
 } from "../../../zerops/errors.ts";
 import { zeropsFault } from "../../adapters/zeropsWire.ts";
-import type { StreamFault } from "../../streamMachine.ts";
-import type { SubmissionFault, UncertainAcceptance } from "../coordinator.ts";
+import type { SubmissionFault } from "../coordinator.ts";
 
 function faultOf(cause: unknown, targetWrite: boolean): SubmissionFault {
   const message = cause instanceof Error ? cause.message : String(cause);
@@ -50,24 +49,3 @@ function faultOf(cause: unknown, targetWrite: boolean): SubmissionFault {
 /** One Zerops write, its failure classified. */
 export const verb = <A>(call: () => Promise<A>, options?: { readonly targetWrite?: true }) =>
   Effect.tryPromise({ try: call, catch: (cause) => faultOf(cause, options?.targetWrite === true) });
-
-/** The codes Zerops answers a missing permission with (`insufficientPermissions`, measured). */
-const PERMISSION_CODES = new Set(["forbidden", "insufficientPermissions"]);
-
-/**
- * A refusal of the viewer, in the words of who may — only where Zerops said it is a permission. A
- * refusal with another code (a 403 Zerops gives a rule of its own, `noAccessRoleInvalid`) keeps
- * what Zerops said, never claims the viewer lacks a right they hold.
- */
-export function refusedInWords(
-  fault: StreamFault | UncertainAcceptance,
-  permission: string,
-): StreamFault | UncertainAcceptance {
-  if (fault.outcome !== "authoritative-denial") return fault;
-  const code = "code" in fault ? fault.code : undefined;
-  return {
-    ...fault,
-    outcome: "definitive-refusal",
-    message: code === undefined || PERMISSION_CODES.has(code) ? permission : fault.message,
-  };
-}

@@ -117,55 +117,6 @@ function previewWaitWords(reason: BuildWait): string {
   }
 }
 
-/** A build on a line that already identifies the change. The sheet supplies the part detail. */
-export function shortBuildWords(input: Extract<BuildWordsInput, { place: "preview" | "stage" }>) {
-  if (input.place === "stage") {
-    switch (input.state.kind) {
-      case "waiting":
-        return "waits for its turn";
-      case "building":
-        return "deploying";
-      case "failed":
-        return join("did not take it", input.state.reason ?? undefined);
-      case "live":
-        return "deployed";
-    }
-  }
-  const { state } = input;
-  const again = input.origin === "rebuild" ? "again" : undefined;
-  switch (state.kind) {
-    case "waiting":
-      switch (state.reason.kind) {
-        case "queued":
-          return join(again, "waits for its turn");
-        case "offline":
-          return join(again, "waits", `${state.reason.mate} is offline`);
-        case "held":
-          return join(again, `waits for ${state.reason.change ?? "a stage"}`);
-        case "retry":
-          return join(
-            again,
-            "waits",
-            state.reason.at === undefined
-              ? "a stage did not answer"
-              : `tries again at ${state.reason.at}`,
-          );
-      }
-    case "building":
-      return join(
-        again,
-        stepName(state.step) || "building",
-        state.progress === undefined
-          ? undefined
-          : `${state.progress.number} of ${state.progress.total}`,
-      );
-    case "failed":
-      return join("did not pass", failureWords(state.step, state.reason));
-    case "stopped":
-      return previewStopWords(state.stoppedBy, "stopped");
-  }
-}
-
 /** The same status labels read by the release dialog and the other build detail surfaces. */
 export function buildStepWords(
   step:

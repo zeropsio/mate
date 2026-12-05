@@ -1,8 +1,7 @@
 /**
  * The code of a chat account link HQ said (`<Mate web>/chat-link#<code>`), carried across sign-in:
  * the fragment leaves the address for this tab's session storage as the page boots (`main.tsx`),
- * signed in or not: signed out no route runs, and a sign-in returns to a path but never to its
- * fragment (`navigationStorage.ts`).
+ * signed in or not: the sign-in flow returns to the path without the fragment.
  * The page reads it once and removes it, and drops it once HQ took it or may have: the code is a
  * one-time credential, and neither a reload nor the page opened again sends it again.
  */

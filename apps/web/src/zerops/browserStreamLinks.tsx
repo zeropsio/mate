@@ -5,7 +5,6 @@ import {
   makeMateBrowserFrameWire,
   mateBrowserFrame,
   mateBrowserFrames,
-  mateBrowserStream,
   startMateBrowserFrames,
   UNKNOWN_BROWSER_FRAME,
   type AccountStore,
@@ -26,7 +25,6 @@ const registryAtom = connectionAtomRuntime.atom(
 type Hold = (environmentId: EnvironmentId) => () => void;
 const BrowserDemandContext = createContext<Hold | null>(null);
 const UNKNOWN_FRAME = Atom.make(UNKNOWN_BROWSER_FRAME);
-const UNKNOWN_STREAM = Atom.make(undefined);
 const UNKNOWN_FRAMES = Atom.make<ReadonlyArray<MateBrowserFrameRead>>([]);
 /** Multiple views share one demand; ending its account prevents a late mount from reopening it. */
 export function makeBrowserFrameDemand(
@@ -89,10 +87,6 @@ function useBrowserDemand(environmentId: EnvironmentId | null): void {
   useEffect(() => {
     if (hold !== null && environmentId !== null) return hold(environmentId);
   }, [environmentId, hold]);
-}
-export function useMateBrowserStream(environmentId: EnvironmentId | null) {
-  useBrowserDemand(environmentId);
-  return useProjection(mateBrowserStream, environmentId, UNKNOWN_STREAM);
 }
 export function useMateBrowserCallFrame(
   environmentId: EnvironmentId | null,

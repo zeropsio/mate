@@ -417,10 +417,8 @@ export { emptyDatabasePanel, databaseTreeTarget } from "./families/database.ts";
 export {
   mateBrowserFrame,
   mateBrowserFrames,
-  mateBrowserStream,
   UNKNOWN_BROWSER_FRAME,
   type MateBrowserFrameRead,
-  type MateBrowserStreamRead,
 } from "./projections/mateBrowserFrame.ts";
 export { makeMateBrowserFrameWire, startMateBrowserFrames } from "./adapters/mateBrowserFrame.ts";
 export { mateMacView } from "./projections/mateMacView.ts";

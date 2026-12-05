@@ -1,5 +1,3 @@
-import { readHashParams } from "./remote.ts";
-
 const CONNECT_AUTH_STATE_PARAM = "state";
 const CONNECT_AUTH_CHALLENGE_PARAM = "challenge";
 const CONNECT_AUTH_PORT_PARAM = "port";
@@ -21,17 +19,6 @@ export const DEFAULT_HOSTED_APP_URL = "https://mate.zerops.io";
  * token exchange; keep both sides on this single definition.
  */
 export const CONNECT_OAUTH_SCOPES = ["openid", "profile", "email"] as const;
-
-export interface ConnectAuthorizeRequest {
-  readonly state: string;
-  readonly challenge: string;
-  /**
-   * Present when a loopback CLI initiated the request: the hosted /connect
-   * page then asks Clerk to redirect the authorization code straight to
-   * `http://127.0.0.1:<port>/callback` instead of the hosted callback page.
-   */
-  readonly loopbackPort?: number;
-}
 
 /**
  * The URL the CLI prints for the user to open in a browser. `state` and
@@ -60,35 +47,6 @@ export function buildConnectAuthorizeRequestUrl(input: {
       : [[CONNECT_AUTH_PORT_PARAM, String(input.loopbackPort)] as [string, string]]),
   ]).toString();
   return url.toString();
-}
-
-export function readConnectAuthorizeRequest(url: URL): ConnectAuthorizeRequest | null {
-  const params = readHashParams(url);
-  const state = params.get(CONNECT_AUTH_STATE_PARAM)?.trim() ?? "";
-  const challenge = params.get(CONNECT_AUTH_CHALLENGE_PARAM)?.trim() ?? "";
-  if (!state || !challenge) {
-    return null;
-  }
-  const port = params.get(CONNECT_AUTH_PORT_PARAM);
-  if (port === null) {
-    return { state, challenge };
-  }
-  // A present-but-invalid port means the link was corrupted; reject the whole
-  // request rather than silently downgrading a loopback flow to the
-  // out-of-band one, which would strand the waiting CLI.
-  const loopbackPort = parseLoopbackPort(port.trim());
-  if (loopbackPort === null) {
-    return null;
-  }
-  return { state, challenge, loopbackPort };
-}
-
-function parseLoopbackPort(value: string): number | null {
-  if (!/^\d{1,5}$/.test(value)) {
-    return null;
-  }
-  const port = Number(value);
-  return port >= 1 && port <= 65535 ? port : null;
 }
 
 /**

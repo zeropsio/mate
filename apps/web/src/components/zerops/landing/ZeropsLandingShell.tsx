@@ -15,7 +15,6 @@ import { BOOT_WAIT_LINE_MS } from "~/zerops/waitLine.logic";
 import { cn } from "~/lib/utils";
 
 import { Card } from "../../ui/card";
-import { Failure } from "../../ui/failure";
 import { Button, InlineButton } from "../../ui/button";
 import { Spinner } from "../../ui/spinner";
 import { MateMark } from "../../MateMark";
@@ -177,11 +176,6 @@ function useFrameWaitLine(signedIn: boolean, own: string | undefined): string | 
   const text = signedIn && own !== undefined ? own : null;
   const showing = useWaitLine(text, { delayMs: BOOT_WAIT_LINE_MS, from: "load" });
   return showing ? text : null;
-}
-
-export function FormError({ message }: { readonly message: string | null }) {
-  if (!message) return null;
-  return <Failure cause={message} />;
 }
 
 /**

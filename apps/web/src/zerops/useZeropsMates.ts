@@ -20,7 +20,7 @@ import {
   seededIdentities,
   writeMateMemory,
 } from "./mateIdentityMemory";
-import { sameValue } from "../lib/sameValue";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 
 import { zeropsEnvironmentsAtom } from "../state/zerops";
 import {

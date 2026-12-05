@@ -80,7 +80,7 @@ export function bootFrameSlot(): HTMLElement | null {
  */
 export function showAppFrame(): void {
   const root = document.documentElement;
-  // A desktop window keeps the sign-in's mark (`bootFrameMode`).
+  // A desktop window keeps the sign-in's mark.
   if (isElectron || root.dataset.bootFrame === "app") return;
   root.style.setProperty("--boot-menu-width", `${menuWidthNow()}px`);
   root.dataset.bootFrame = "app";

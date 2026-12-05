@@ -8,15 +8,12 @@ import {
   isVaultHidden,
   type VaultImpact,
   type VaultNotLive,
-  type VaultReader,
   type VaultScope,
   type VaultScopeRef,
-  type VaultValue,
   type VaultView,
   type VaultWrite,
 } from "@t3tools/client-runtime/data";
 import { crewPossessive } from "@t3tools/client-runtime/zerops/crew/phrases";
-import { agoWords } from "@t3tools/shared/timeWords";
 
 /** A run of words, some of them a name: a hostname is strong, a key is code. */
 export interface VaultWordPart {
@@ -177,89 +174,7 @@ export function generateVaultValue(
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "");
 }
 
-// ── a scope's rows ──────────────────────────────────────────────────────────
-
-const matches = (value: VaultValue, query: string) => {
-  if (query === "") return true;
-  const needle = query.toLowerCase();
-  return (
-    value.key.toLowerCase().includes(needle) ||
-    (value.value !== null && value.value.toLowerCase().includes(needle))
-  );
-};
-
-/** The number beside a scope's name: its own values, or what a search matches in it. */
-export function scopeCount(scope: VaultScope, query: string): number {
-  if (query === "") return scope.kind === "managed" ? 0 : scope.values.length;
-  return scope.values.filter((value) => matches(value, query)).length;
-}
-
-interface VaultSections {
-  readonly plain: ReadonlyArray<VaultValue>;
-  readonly sensitive: ReadonlyArray<VaultValue>;
-}
-
-/** A scope's values that match a search, plain then sensitive, each by key (a managed one as made). */
-export function scopeSections(scope: VaultScope, query: string): VaultSections {
-  const shown = scope.values.filter((value) => matches(value, query));
-  const ordered =
-    scope.kind === "managed" ? shown : shown.toSorted((a, b) => a.key.localeCompare(b.key));
-  return {
-    plain: ordered.filter((value) => !value.sensitive),
-    sensitive: ordered.filter((value) => value.sensitive),
-  };
-}
-
-/** Whether the view says nothing reads this value yet. */
-function isUnread(view: VaultView, scope: VaultScope, key: string): boolean {
-  return view.notLive.some(
-    (item) => item.kind === "unread" && item.key === key && sameScopeRef(item.scope, scope.ref),
-  );
-}
-
-type VaultValueLine =
-  | { readonly kind: "value"; readonly text: string; readonly tail: string | null }
-  /** A plain value that is the empty string: said so, never a blank line. */
-  | { readonly kind: "empty"; readonly tail: string | null }
-  | { readonly kind: "sensitive"; readonly text: string };
-
 const NOTHING_READS_YET = "nothing reads it yet";
-
-/**
- * A closed row's second line: the plain value (with what is not live yet), or for a sensitive
- * one what it is and when it was set — never dots.
- */
-export function valueLine(
-  view: VaultView,
-  scope: VaultScope,
-  value: VaultValue,
-  nowMs: number,
-): VaultValueLine {
-  const unread = isUnread(view, scope, value.key);
-  if (!value.sensitive) {
-    const tail = unread ? NOTHING_READS_YET : null;
-    return (value.value ?? "") === ""
-      ? { kind: "empty", tail }
-      : { kind: "value", text: value.value ?? "", tail };
-  }
-  if (value.madeByZerops) return { kind: "sensitive", text: "Sensitive · made by Zerops" };
-  const when = agoWords(value.changedAt ?? value.createdAt, nowMs, { style: "sentence" });
-  if (unread)
-    return { kind: "sensitive", text: `Added ${when ?? "lately"} · ${NOTHING_READS_YET}` };
-  return { kind: "sensitive", text: when === undefined ? "Sensitive" : `Sensitive · set ${when}` };
-}
-
-/** How an open row says where one reader stands. */
-export function readerStateWords(state: VaultReader["state"]): string {
-  switch (state) {
-    case "live":
-      return "live";
-    case "restart":
-      return "started before this change — restart";
-    case "unknown":
-      return "start not known";
-  }
-}
 
 /** A managed service's hostname in a reference: Zerops writes it as it is. */
 interface VaultReference {

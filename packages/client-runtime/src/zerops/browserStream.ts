@@ -5,11 +5,7 @@
  *
  * See `../../../../zcp/docs/spec-mate.md` §5 "Browser surface".
  */
-import type {
-  ZeropsBrowserFrame,
-  ZeropsBrowserStreamEvent,
-  ZeropsBrowserStreamStatus,
-} from "@t3tools/contracts";
+import type { ZeropsBrowserFrame } from "@t3tools/contracts";
 
 /**
  * Each frame's address, built once: it is the whole frame as text (up to
@@ -71,53 +67,5 @@ export function mapCanvasPointToDevicePixels(
   return {
     x: (point.x * scaleX) / pageScaleFactor,
     y: (point.y * scaleY) / pageScaleFactor,
-  };
-}
-
-/**
- * `subscribeZeropsBrowserStream` interleaves state transitions, frames and
- * call results on one stream; a viewer needs both at once (the
- * current connection status AND the last frame, so it never renders a stale
- * frame under a "no-browser" caption). This is the accumulated snapshot a
- * adapter folds the raw event stream into. The account stores the live viewport
- * separately from the source-proven call result slots.
- */
-export interface ZeropsBrowserStreamState {
-  readonly status: ZeropsBrowserStreamStatus;
-  /** The page the daemon last reported, once known (its active tab's `url`). */
-  readonly url?: string;
-  /** The active tab's title, once known. */
-  readonly title?: string;
-  /** The most recent frame while `status` is `"live"`; absent otherwise — a stale frame from a prior session never lingers as "current". */
-  readonly frame?: ZeropsBrowserFrame;
-}
-
-export const INITIAL_BROWSER_STREAM_STATE: ZeropsBrowserStreamState = { status: "no-browser" };
-
-/** Pure fold: `(state, next event) → state`. The server's own first emission on subscribe re-seeds `status`, so a reconnect never has to be special-cased here. */
-export function foldBrowserStreamEvent(
-  state: ZeropsBrowserStreamState,
-  event: ZeropsBrowserStreamEvent,
-): ZeropsBrowserStreamState {
-  if (event.type === "call-result") return state;
-  if (event.type === "frame") {
-    return { ...state, frame: event };
-  }
-  return {
-    status: event.status,
-    // Sticky: a reconnect/tab-update event that carries only part of the
-    // page info keeps showing the rest of the last known page rather than
-    // blanking the "what page" line.
-    ...(event.url !== undefined
-      ? { url: event.url }
-      : state.url !== undefined
-        ? { url: state.url }
-        : {}),
-    ...(event.title !== undefined
-      ? { title: event.title }
-      : state.title !== undefined
-        ? { title: state.title }
-        : {}),
-    ...(event.status === "live" ? { frame: state.frame } : {}),
   };
 }

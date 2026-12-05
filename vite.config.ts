@@ -292,7 +292,6 @@ export default defineConfig({
           "apps/web/src/state/sourceControl.ts",
           "apps/web/src/zerops/zeropsContainers.ts",
           "packages/shared/src/qrCode.ts",
-          "packages/shared/src/usageLimits.ts",
         ],
         rules: { "eslint/no-unused-vars": "warn" },
       },

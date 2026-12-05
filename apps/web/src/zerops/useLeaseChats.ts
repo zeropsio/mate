@@ -10,7 +10,7 @@ import type { MatePartLeaseChat } from "@t3tools/client-runtime/zerops/mateParts
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
-import { sameValue } from "../lib/sameValue";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { environmentThreadShells } from "../state/threads";
 
 const leaseChatsAtom = Atom.family((environmentId: EnvironmentId) =>

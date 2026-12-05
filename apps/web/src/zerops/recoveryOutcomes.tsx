@@ -13,7 +13,7 @@ import { useContext, useEffect } from "react";
 import { useAccountDataOptional, type AccountData } from "./accountData";
 import { useAccountOperations } from "./accountOperations";
 import { currentAccountEpoch } from "./accountLifetime";
-import { sameValue } from "~/lib/sameValue";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { randomUUID } from "~/lib/utils";
 import { intendContainer, readContainerInitAt } from "./zeropsContainers";
 

@@ -5,7 +5,7 @@
 import type { WebMateVoice as MateVoice } from "./mateNoticeVoice";
 import { createContext, useContext, useState } from "react";
 
-import { sameValue } from "../lib/sameValue";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 
 const SILENT: MateVoice = { surface: "none" };
 

@@ -5,11 +5,11 @@
  * surface holds its place without a name.
  */
 import type { HqMateIdentity } from "@t3tools/client-runtime/data";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { EnvironmentId, ForwardCompatibleRecord, NonNegativeInt } from "@t3tools/contracts";
 import { MATE_SHAPE_IDS, MATE_TINT_IDS } from "@t3tools/shared/brand";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { sameValue } from "../lib/sameValue";
 import { storedValue } from "../lib/storedState";
 
 /** What a Mate's name and face need, by its environment. */

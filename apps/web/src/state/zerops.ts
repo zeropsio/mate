@@ -38,7 +38,7 @@ import {
   shownHqMenuNavigationAtom,
 } from "@t3tools/client-runtime/data";
 
-import { sameValue } from "../lib/sameValue";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import type { HqStanding } from "../zerops/accountHq";
 import { readMateMemory, type MateMemory } from "../zerops/mateIdentityMemory";
 import {

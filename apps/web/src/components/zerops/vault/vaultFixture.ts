@@ -8,7 +8,6 @@
 import type {
   VaultImpact,
   VaultReader,
-  VaultScope,
   VaultScopeRef,
   VaultValue,
   VaultView,
@@ -258,12 +257,6 @@ export const VAULT_TWO_APPS_FIXTURE: VaultView = {
           ],
         },
   ),
-};
-
-export const vaultFixtureScope = (id: string): VaultScope => {
-  const scope = VAULT_FIXTURE.scopes.find((candidate) => candidate.id === id);
-  if (scope === undefined) throw new Error(`No fixture scope ${id}`);
-  return scope;
 };
 
 const sameRef = (a: VaultScopeRef, b: VaultScopeRef) =>

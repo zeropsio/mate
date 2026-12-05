@@ -6,4 +6,3 @@ export const RASTER_CONTENT_TYPES = [
   "image/webp",
   "image/avif",
 ] as const;
-export type RasterContentType = (typeof RASTER_CONTENT_TYPES)[number];

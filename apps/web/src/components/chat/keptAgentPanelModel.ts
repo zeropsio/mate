@@ -7,7 +7,7 @@
  */
 import type { AgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
 
-import { sameValue } from "../../lib/sameValue";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 
 /** Conversations whose model is kept: a few, the ones open now. */
 const KEPT_CONVERSATIONS = 8;

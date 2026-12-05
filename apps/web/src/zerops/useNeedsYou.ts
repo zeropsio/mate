@@ -9,7 +9,7 @@ import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 
-import { sameValue } from "~/lib/sameValue";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { useAccountDataOptional } from "./accountData";
 
 export const NO_WAITS: ReadonlyArray<NeedsYouItem> = [];

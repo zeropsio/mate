@@ -33,31 +33,6 @@ export function mediaMimeTypeFromExtension(extension: string): string | null {
   );
 }
 
-/** Classifies an authored media path or URL. Filesystem validation uses the literal extension. */
-export function mediaMimeType(path: string): string | null {
-  const trimmed = path.trim();
-  const source = trimmed.startsWith("<") && trimmed.endsWith(">") ? trimmed.slice(1, -1) : trimmed;
-  const dataMimeType = /^data:((?:image|video)\/[\w.+-]+)[;,]/i.exec(source)?.[1];
-  if (dataMimeType) return dataMimeType.toLowerCase();
-
-  let sourcePath = source.split(/[?#]/, 1)[0] ?? "";
-  if (/^(?:https?:|file:|\/\/)/i.test(source)) {
-    try {
-      sourcePath = new URL(source, "https://media.invalid").pathname;
-    } catch {
-      return null;
-    }
-  }
-  try {
-    sourcePath = decodeURIComponent(sourcePath);
-  } catch {
-    // A literal percent character is valid in a filename.
-  }
-  const basename = sourcePath.split(/[\\/]/).at(-1) ?? "";
-  const extensionIndex = basename.lastIndexOf(".");
-  return extensionIndex < 0 ? null : mediaMimeTypeFromExtension(basename.slice(extensionIndex));
-}
-
 function hasPreviewExtension(path: string, extensions: ReadonlyArray<string>): boolean {
   const literalPath = path.toLowerCase();
   return extensions.some((extension) => literalPath.endsWith(extension));

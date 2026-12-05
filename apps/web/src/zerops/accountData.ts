@@ -18,7 +18,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 import { createContext, useContext, useEffect, useMemo } from "react";
-import { sameValue } from "../lib/sameValue";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 
 /**
  * What a screen may reach of the account's data: the store's reads, never its writer, the

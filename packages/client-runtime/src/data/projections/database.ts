@@ -145,10 +145,7 @@ export const databasePanel: Projection<
         value.targets.some((target) => stream(target).phase === "refused"),
     };
   },
-  equals: (left, right) =>
-    left.pendingTreeKeys.size === right.pendingTreeKeys.size &&
-    [...left.pendingTreeKeys].every((key) => right.pendingTreeKeys.has(key)) &&
-    sameValue(left, right),
+  equals: sameValue,
 };
 
 interface DatabaseCatalogRead {

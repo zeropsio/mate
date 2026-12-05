@@ -15,7 +15,7 @@ import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
-import { sameValue } from "~/lib/sameValue";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import type { ProjectsFlowGroup } from "./ZeropsProjectsFlow";
 import { groupNameUnread } from "../ZeropsGroupTree.logic";
 import {

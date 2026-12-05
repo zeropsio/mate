@@ -218,15 +218,6 @@ export function ConversationOpeningYields({ children }: { readonly children: Rea
   );
 }
 
-/**
- * Whether an opening is bringing the conversation in now — the header's name and subject with it.
- * A part of the header with a fade of its own reads it to end that fade's mark: once the opening
- * has brought it in, its own animation must have nothing left to fall back to.
- */
-export function useConversationOpeningArrives(): boolean {
-  return use(OpeningWaitContext) === "arrives";
-}
-
 /** Whether the conversation's surface is seen: no stage holds it unseen. */
 function useConversationOpeningShown(): boolean {
   return use(OpeningWaitContext) !== "held";

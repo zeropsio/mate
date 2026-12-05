@@ -24,10 +24,9 @@ import {
   type AfterWait,
   type EngineStart,
   type LiveCall,
-  type RecordItem,
-  type RunStatus,
   type TurnHeaderActivity,
-} from "./MessagesTimeline.logic";
+} from "./liveCalls.logic";
+import type { RecordItem, RunStatus } from "./MessagesTimeline.logic";
 import type { BackgroundWork } from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 

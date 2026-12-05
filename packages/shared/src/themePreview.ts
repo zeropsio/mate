@@ -1,40 +1,10 @@
-import { ZEROPS_THEME, type ThemeAppearance, type ThemeColors } from "./themePalettes.ts";
+import { type ThemeAppearance } from "./themePalettes.ts";
 
 export type ThemePreviewColors = Readonly<{
   canvas: string;
   accent: string;
   messageAction: string;
 }>;
-
-export type ThemePreviewProjection = Readonly<{
-  sidebar: string;
-  canvas: string;
-  surface: string;
-  accentSurface: string;
-  accent: string;
-  messageSurface: string;
-  messageAction: string;
-}>;
-
-export function projectThemePreviewColors(colors: ThemeColors): ThemePreviewProjection {
-  return {
-    sidebar: colors.sidebar,
-    canvas: colors.canvas,
-    surface: colors.surface,
-    accentSurface: colors.accentSurface,
-    accent: colors.accent,
-    messageSurface: colors.messageSurface,
-    messageAction: colors.messageAction,
-  };
-}
-
-/** The standard artwork follows the Zerops palette used on a fresh install. */
-export const STANDARD_THEME_PREVIEW_COLORS: Readonly<
-  Record<ThemeAppearance, ThemePreviewProjection>
-> = {
-  light: projectThemePreviewColors(ZEROPS_THEME.colors),
-  dark: projectThemePreviewColors(ZEROPS_THEME.variants!.dark!),
-};
 
 export type ThemePreviewRenderSpec = Readonly<{
   baseTarget: string;

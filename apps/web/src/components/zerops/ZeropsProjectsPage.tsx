@@ -2065,8 +2065,7 @@ export function ZeropsProjectsContent({
    * A project's own quiet actions: its name, and the environments a person
    * adds to it — another Mate, and a stage and a production as equals: neither
    * is optional, neither comes before the other, and each is offered where the
-   * role is still there to take (`creatableRoles`) and HQ offers it to this
-   * person (`useEnvironmentOffers`).
+   * tier is available to this person (`applicationEnvironments`).
    */
   const renderGroupMenu = (
     entry: ProjectsFlowGroup<ZeropsCandidatePresentation>,

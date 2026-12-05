@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
-import { sameValue } from "~/lib/sameValue";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { cn } from "~/lib/utils";
 import type { CreateRefusalField, NewProjectAsk } from "~/zerops/newProjectBirth";
 import type { ProjectNames } from "~/zerops/useProjectNames";

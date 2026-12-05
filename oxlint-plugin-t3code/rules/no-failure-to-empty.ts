@@ -376,7 +376,6 @@ const READ_IMPORTS: Readonly<Record<string, ReadonlyArray<string>>> = {
     "useZeropsTopology",
     "useZeropsLifecycle",
     "useZeropsAgentAuth",
-    "useZeropsBrowserStream",
     "useZeropsDataConsole",
   ],
   "apps/web/src/zerops/useZeropsCandidates": [

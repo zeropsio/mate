@@ -2,20 +2,6 @@ import { Loading } from "./ui/loading";
 import { Skeleton } from "./ui/skeleton";
 import { Separator } from "~/components/ui/separator";
 
-export function DiffPanelHeaderSkeleton() {
-  return (
-    <>
-      <div className="min-w-0 flex-1">
-        <Skeleton shape="card" className="h-8 w-32" />
-      </div>
-      <div className="flex shrink-0 gap-1">
-        <Skeleton className="size-7" />
-        <Skeleton className="size-7" />
-      </div>
-    </>
-  );
-}
-
 function DiffFileHeaderSkeleton({ titleWidth }: { titleWidth: "short" | "medium" | "long" }) {
   return (
     <div className="flex h-8 items-center gap-2 px-2 pr-3">

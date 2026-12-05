@@ -986,36 +986,3 @@ export interface McpTabState {
   /** A call is out: the header's spinner. */
   readonly busy: boolean;
 }
-
-export type McpTabEvent =
-  | { readonly kind: "asked"; readonly seq: number }
-  | { readonly kind: "answered"; readonly seq: number; readonly list: McpServersList }
-  | { readonly kind: "failed"; readonly seq: number; readonly message: string }
-  /** A call that changes nothing here: an action that failed, said beside its control. */
-  | { readonly kind: "dropped"; readonly seq: number };
-
-export const MCP_TAB_START: McpTabState = {
-  list: null,
-  error: null,
-  appliedSeq: 0,
-  inFlight: [],
-  busy: false,
-};
-
-/** The tab opened on what this Mate last answered, if anything. */
-export function mcpTabStart(remembered: McpServersList | null): McpTabState {
-  return { ...MCP_TAB_START, list: remembered };
-}
-
-export function mcpTabStep(state: McpTabState, event: McpTabEvent): McpTabState {
-  if (event.kind === "asked") {
-    const inFlight = [...state.inFlight, event.seq];
-    return { ...state, inFlight, busy: true };
-  }
-  const inFlight = state.inFlight.filter((seq) => seq !== event.seq);
-  const settled = { ...state, inFlight, busy: inFlight.length > 0 };
-  if (event.kind === "dropped" || event.seq < state.appliedSeq) return settled;
-  return event.kind === "answered"
-    ? { ...settled, list: event.list, error: null, appliedSeq: event.seq }
-    : { ...settled, error: event.message, appliedSeq: event.seq };
-}

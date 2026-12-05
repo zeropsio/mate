@@ -44,7 +44,7 @@ import type { ReleaseHistory } from "@t3tools/shared/hqRelease";
 import { Atom } from "effect/reactivity";
 import { useEffect, useMemo, useState } from "react";
 
-import { sameValue } from "../lib/sameValue";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { useAccountDataOptional } from "./accountData";
 import { useProductionAddresses } from "./useProductionAddresses";
 import {

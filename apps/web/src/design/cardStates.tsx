@@ -28,11 +28,11 @@ import {
   type OutcomeModel,
   type OutcomeService,
 } from "~/components/chat/conversation.logic";
+import type { TurnHeaderActivity } from "~/components/chat/liveCalls.logic";
 import type {
   MessagesTimelineRow,
   RecordItem,
   RunStatus,
-  TurnHeaderActivity,
 } from "~/components/chat/MessagesTimeline.logic";
 import { setRunFold } from "~/components/chat/runCard.logic";
 import type { ResultFacts } from "~/components/chat/runResult.logic";

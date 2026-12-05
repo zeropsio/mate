@@ -11,7 +11,7 @@ import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates"
 import { Atom } from "effect/reactivity";
 import { useCallback, useMemo } from "react";
 
-import { sameValue } from "~/lib/sameValue";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { useZeropsSessionOptional } from "./sessionContext";
 
 function signInWaitsAtom(

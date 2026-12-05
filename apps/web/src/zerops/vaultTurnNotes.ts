@@ -20,7 +20,7 @@ import { create } from "zustand";
 
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 
-import { sameValue } from "../lib/sameValue";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { useThreadDetail } from "../state/entities";
 import { useDetailDemand } from "./ZeropsAccountData";
 import { useZeropsEnvironmentProject } from "./useZeropsEnvironmentProject";

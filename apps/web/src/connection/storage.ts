@@ -47,19 +47,6 @@ export interface CatalogBackend {
   readonly quarantine?: (raw: string) => Effect.Effect<void, ConnectionTransientError>;
 }
 
-/** Credentials and server snapshots belong to this verified login only. The
- * old IndexedDB and desktop catalogs have no account owner and are never read. */
-export function makeCatalogBackend(): CatalogBackend {
-  let value: string | null = null;
-  return {
-    read: Effect.sync(() => value),
-    write: (raw) =>
-      Effect.sync(() => {
-        value = raw;
-      }),
-  };
-}
-
 interface CatalogStore {
   readonly read: Effect.Effect<ConnectionCatalogDocumentType, ConnectionTransientError>;
   readonly update: (

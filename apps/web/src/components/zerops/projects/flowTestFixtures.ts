@@ -14,9 +14,6 @@ import {
   type ZeropsProject,
 } from "@t3tools/client-runtime/zerops";
 import type { HqPlacement } from "@t3tools/client-runtime/zerops/hq";
-import { act, type ReactElement } from "react";
-import { create, type ReactTestRenderer } from "react-test-renderer";
-import { vi } from "vite-plus/test";
 
 import type { ProjectsFlowGroup } from "./ZeropsProjectsFlow";
 
@@ -64,26 +61,9 @@ function groupOf(items: ReadonlyArray<Item>): CanonicalGroup {
   const [group] = buildCanonicalGroupTree(items, { order: "name" }).groups;
   return group!.group;
 }
-
-export const WREN = item("wren-dev", placed("aaa", "sm-fixture"));
 export const STAGE = item("fixture-stage", placed("aaa", "sm-fixture", "stage"), false);
 export const PROD = item("fixture-prod", placed("aaa", "sm-fixture", "production"), false);
 export const UMA = item("uma-dev", placed("bbb", "hokuspokus"));
-
-export const PRODUCTION_STOP = {
-  id: "fixture-prod",
-  name: "production",
-  tier: "production" as const,
-  row: undefined,
-  deployment: undefined,
-  addresses: [],
-};
-export const STAGE_STOP = {
-  ...PRODUCTION_STOP,
-  id: "fixture-stage",
-  name: "stage",
-  tier: "stage" as const,
-};
 
 export function entry(
   members: ReadonlyArray<Item>,
@@ -145,25 +125,7 @@ function entryOf(
   };
 }
 
-/** The markup of one element that carries `marker`, up to the next group. */
-export function section(html: string, marker: string): string {
-  const start = html.indexOf(marker);
-  const next = html.indexOf("data-zerops-group=", start + marker.length);
-  return html.slice(start, next === -1 ? undefined : next);
-}
-
-export const MERGING = entry([WREN, STAGE], { pullRequests: [pull()], stops: [STAGE_STOP] });
 export const FRESH = entry([UMA]);
-
-/** A tree to press and to walk — the markup alone cannot say what a click does. */
-export function mount(element: ReactElement): ReactTestRenderer {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  let renderer: ReactTestRenderer | undefined;
-  act(() => {
-    renderer = create(element);
-  });
-  return renderer!;
-}
 
 /** Equal addresses model deployed Zerops rows; identity witnesses supply unequal addresses themselves. */
 export function environmentRow(

@@ -39,10 +39,6 @@
       "types": "./src/rpc/index.ts",
       "default": "./src/rpc/index.ts"
     },
-    "./operations": {
-      "types": "./src/operations/index.ts",
-      "default": "./src/operations/index.ts"
-    },
     "./platform": {
       "types": "./src/platform/index.ts",
       "default": "./src/platform/index.ts"
@@ -368,6 +364,10 @@
       "types": "./src/data/projections/mateLimit.ts",
       "default": "./src/data/projections/mateLimit.ts"
     },
+    "./data/projections/equal": {
+      "types": "./src/data/projections/equal.ts",
+      "default": "./src/data/projections/equal.ts"
+    },
     "./data": {
       "types": "./src/data/index.ts",
       "default": "./src/data/index.ts"
@@ -455,10 +455,6 @@
     "./zerops/session": {
       "types": "./src/zerops/session.ts",
       "default": "./src/zerops/session.ts"
-    },
-    "./zerops/testing": {
-      "types": "./src/zerops/testing/accountHarness.ts",
-      "default": "./src/zerops/testing/accountHarness.ts"
     },
     "./zerops/statusPresentation": {
       "types": "./src/zerops/statusPresentation.ts",

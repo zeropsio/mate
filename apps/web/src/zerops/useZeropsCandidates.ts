@@ -36,7 +36,7 @@ import {
   takenBotNamesAtom,
   zeropsEnvironmentsAtom,
 } from "../state/zerops";
-import { sameValue } from "../lib/sameValue";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { invalidateZerops } from "./accountInvalidations";
 import { useAccountDataOptional } from "./ZeropsAccountData";
 import { useInventoryRead } from "./inventoryContext";

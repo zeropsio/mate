@@ -35,10 +35,6 @@
       "types": "./src/hqWork.ts",
       "import": "./src/hqWork.ts"
     },
-    "./hqObservation": {
-      "types": "./src/hqObservation.ts",
-      "import": "./src/hqObservation.ts"
-    },
     "./brand": {
       "types": "./src/brand.ts",
       "import": "./src/brand.ts"
@@ -446,10 +442,6 @@
     "./testing/longTempDir": {
       "types": "./src/testing/longTempDir.ts",
       "import": "./src/testing/longTempDir.ts"
-    },
-    "./httpReadiness": {
-      "types": "./src/httpReadiness.ts",
-      "import": "./src/httpReadiness.ts"
     },
     "./devHome": {
       "types": "./src/devHome.ts",

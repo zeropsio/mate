@@ -14,9 +14,6 @@ export const GitHomeQuery = Schema.Struct({
 });
 export type GitHomeQuery = typeof GitHomeQuery.Type;
 
-/** README bytes a home shows; past them it says the README is cut. */
-export const README_MAX_BYTES = 256 * 1024;
-
 const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
 export const GitHomeAbout = Schema.Struct({

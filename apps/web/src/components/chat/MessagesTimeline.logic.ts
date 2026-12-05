@@ -1,7 +1,6 @@
 import { crewSavedLine } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   type EngineCardPaging,
-  type EngineCardWait,
   type EngineLiveCall,
   type EngineRunCard,
   type MateLimit,
@@ -14,7 +13,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import type { MateTintId } from "@t3tools/shared/brand";
 import { changeRoutePath } from "@t3tools/shared/hqChanges";
-import { sameValue } from "../../lib/sameValue";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import {
   batchesByTiming,
   liveBatch,
@@ -118,6 +117,7 @@ import {
 } from "~/zerops/runSteps/steps";
 import type { LiveJobs } from "~/zerops/runSteps/liveJobs";
 import { engineCardEffort, heldLines, withPagedEffort } from "./engineCardPaging.logic";
+import type { EngineStart, LiveCall, TurnHeaderActivity } from "./liveCalls.logic";
 import { chatItemHasLine, runEndedWell, selectChatItems, slotModelOf } from "./runCard.logic";
 import { type MirrorAskPlace, mirrorAskRowId } from "../zerops/mirror/mirrorAsk.logic";
 import type { StartAskPlace } from "../ask/startAsk.logic";
@@ -390,78 +390,6 @@ export function resolveAssistantMessageCopyState({
 // Rows — the conversation as the list draws it
 // ---------------------------------------------------------------------------
 
-/** What the Mate's hands are on right now, beside its face while it works. */
-export type TurnHeaderActivity =
-  /**
-   * The thought it is thinking, as far as it got — keyed as the record will
-   * key it once it ends, so its bubble stays the same bubble — or none yet
-   * between two steps.
-   */
-  | {
-      readonly kind: "thinking";
-      readonly key: string | null;
-      readonly messages: ReadonlyArray<ChatMessage>;
-    }
-  /**
-   * It writes: its words as they come, the working row's until the run ends
-   * (D4) — keyed as the record will key the note they become.
-   */
-  | {
-      readonly kind: "writing";
-      readonly note?: { readonly key: string; readonly message: ChatMessage };
-    }
-  /**
-   * Its turns are over and the helpers it launched work on: the run waits on them (run 11) — on
-   * what an engine card says it waits on, its helpers or the commands it sent to the background.
-   */
-  | { readonly kind: "after"; readonly on?: AfterWait }
-  /** Its run is not started yet: what its engine does first (`EngineStart`). */
-  | { readonly kind: "starting"; readonly on: EngineStart }
-  /** The Mate is out of reach (a restart, a lost link): what its notice says, never live work. */
-  | { readonly kind: "away"; readonly words: string }
-  /** A usage limit cut the run and it waits for the reset: its last line (`key`) holds its slot. */
-  | { readonly kind: "paused"; readonly key: string | null }
-  /**
-   * It asked the person something — a question, an approval — and waits; a
-   * question it asked in its own words is the record's item `key` too.
-   */
-  | {
-      readonly kind: "waiting";
-      readonly on: "answer" | "approval";
-      readonly key?: string;
-      /** An approval: what it asks to run — the controls are the composer's. */
-      readonly asked?: ReadonlyArray<LiveCall>;
-    }
-  /**
-   * The calls it is making, the newest as the step or the platform operation
-   * it is, and any others of its batch, oldest first.
-   */
-  | {
-      readonly kind: "step";
-      readonly step: WorkStep;
-      readonly others?: ReadonlyArray<LiveCall>;
-    }
-  | {
-      readonly kind: "operation";
-      readonly operation: ZeropsOperation;
-      readonly others?: ReadonlyArray<LiveCall>;
-    };
-
-/** One call the Mate waits on: a step of its own, or a platform operation. */
-export type LiveCall =
-  | { readonly kind: "step"; readonly step: WorkStep }
-  | { readonly kind: "operation"; readonly operation: ZeropsOperation };
-
-/** The calls a running activity carries, oldest first; none for one that is no call. */
-export function liveCallsOf(now: TurnHeaderActivity | null): ReadonlyArray<LiveCall> {
-  if (now === null) return [];
-  if (now.kind === "step") return [...(now.others ?? []), { kind: "step", step: now.step }];
-  if (now.kind === "operation") {
-    return [...(now.others ?? []), { kind: "operation", operation: now.operation }];
-  }
-  return [];
-}
-
 export type ConversationEvent =
   | { readonly type: "change-notice"; readonly event: DrawnChangeNotice }
   /** A production release of the Mate's application ended: live, or not, why, and what runs. */
@@ -511,16 +439,6 @@ export type ConversationEvent =
       readonly title: string | null;
     };
 
-/** A run as its status says it: who, whether it still works, and for how long. */
-/** What a run whose turns are over still waits on, where its engine says: helpers, commands. */
-export type AfterWait = EngineCardWait;
-
-/**
- * What an engine run does before it starts: it saves a snapshot of the workspace (`admitted`, the
- * run's capture), then opens the agent's session and hands it the message (`sending`).
- */
-export type EngineStart = "workspace" | "session";
-
 /** What an engine card's last run does before it started, or null once it has. */
 function engineStartOf(card: EngineRunCard | undefined): EngineStart | null {
   const run = card?.runs.at(-1);
@@ -528,6 +446,7 @@ function engineStartOf(card: EngineRunCard | undefined): EngineStart | null {
   return run.state === "admitted" ? "workspace" : run.state === "sending" ? "session" : null;
 }
 
+/** A run as its status says it: who, whether it still works, and for how long. */
 export interface RunStatus {
   readonly interruption?: import("@t3tools/contracts").MateInterruption;
   readonly live: boolean;

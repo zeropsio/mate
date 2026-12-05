@@ -28,7 +28,7 @@ import {
   type ProjectKey,
 } from "@t3tools/client-runtime/data";
 import { keptWith } from "../../lib/keptWith";
-import { sameValue } from "../../lib/sameValue";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { useAccountOrgId, useProjection } from "../ZeropsAccountData";
 
 import type { Known } from "@t3tools/client-runtime/zerops/knowledge";

@@ -160,12 +160,6 @@ export function isBrowsableUrl(value: string): boolean {
   }
 }
 
-/** A dev server by its own name, by its port where it has none. */
-export const devServerName = (server: Pick<ZeropsDevServer, "name" | "port">): string =>
-  server.name.trim() !== "" || server.port === undefined
-    ? server.name.trim()
-    : `:${String(server.port)}`;
-
 /** What a part's side with no address says in its tooltip, where it has no public route. */
 const NO_ADDRESS = "No web address.";
 

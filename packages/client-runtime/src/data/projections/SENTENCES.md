@@ -42,7 +42,6 @@ next: PJ216
 - PJ42 — A Mate is the reader's own only where HQ names them its person
 - PJ44 — An application record read under another record's key is not known
 - PJ45 — A change's picture bytes are purged when HQ denies them, and kept through an outage
-- PJ46 — An application whose releases HQ withholds for lack of access shows no releases, without claiming it has none
 - PJ47 — An environment whose key HQ found broken is not keyed
 - PJ48 — A release adopted after its answer was lost answers with its tag and its rollout, its deploys unknown
 - PJ49 — An unread usage report never claims zero consumption, and a denied one withholds the consumption it protected

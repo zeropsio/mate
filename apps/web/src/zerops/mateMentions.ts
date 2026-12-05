@@ -13,7 +13,7 @@ import { standsAsWord } from "@t3tools/shared/proseWord";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
 
-import { sameValue } from "../lib/sameValue";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 
 export type MentionableMate = Pick<
   HqMateIdentity,

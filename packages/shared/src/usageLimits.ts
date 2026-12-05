@@ -9,7 +9,6 @@ import {
   type EnvironmentId,
   type UsageLimitsReport,
   type ProviderInstanceId,
-  type ProviderConsumeResetCreditInput,
   type ServerProviderSlashCommand,
   isProviderAvailable,
   type ServerProvider,
@@ -41,10 +40,6 @@ export const CURSOR_USAGE_WINDOWS = [
     description: "Claude, GPT, and Gemini use this pool. Grok and Composer fall back here.",
   },
 ] as const;
-
-export function cursorUsageWindowDetails(id: string) {
-  return CURSOR_USAGE_WINDOWS.find((window) => window.id === id);
-}
 
 /**
  * Providers that belong on the Limits view: enabled, installed, and one whose

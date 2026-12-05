@@ -16,7 +16,7 @@ import {
   inventoryStatus,
   projectsServicesAtom,
 } from "@t3tools/client-runtime/data";
-import { sameValue } from "../lib/sameValue";
+import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { inventoryReadAtom } from "../state/zerops";
 import { useAccountDataOptional } from "./accountData";
 import { Atom } from "effect/reactivity";

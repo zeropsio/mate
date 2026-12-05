@@ -1,9 +1,7 @@
 import type { UsageTokenTotals } from "@t3tools/contracts";
-import { formatPercent, formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
 import {
   isModelCostUnknown,
   type CategoryCost,
-  type MergedUsage,
   type ModelTotals,
   type SpeedCost,
 } from "@t3tools/shared/usageMerge";
@@ -85,67 +83,4 @@ export function speedCostSegments(cost: SpeedCost): readonly ShareBarPart[] {
     { label: "Fast", value: cost.fast, color: ink(66) },
     { label: "Ultrafast", value: cost.ultrafast, color: ink(100) },
   ];
-}
-
-interface UsageTotal {
-  readonly label: string;
-  readonly value: string;
-  /** The line under the value, always present so the row keeps one height. */
-  readonly detail: string;
-}
-
-/**
- * The Totals row: processed tokens, each kind of token with its cost (or its
- * share of the tokens when tokens are chosen), cache savings, and fast mode
- * when some requests ran fast. Cost no rates could split stays only in the
- * processed total.
- */
-export function usageTotals(
-  usage: Pick<
-    MergedUsage,
-    | "costUsd"
-    | "uncachedInputTokens"
-    | "cachedInputTokens"
-    | "cacheCreationTokens"
-    | "outputTokens"
-    | "totalTokens"
-    | "categoryCost"
-    | "speedCost"
-  > & { readonly costQuality: Pick<MergedUsage["costQuality"], "cacheSavingsUsd"> },
-  metric: "cost" | "tokens",
-): readonly UsageTotal[] {
-  const kind = (label: string, tokens: number, costUsd: number): UsageTotal => ({
-    label,
-    value: formatTokens(tokens),
-    detail:
-      metric === "cost"
-        ? formatUsd(costUsd)
-        : `${formatPercent(usage.totalTokens === 0 ? 0 : tokens / usage.totalTokens)} of tokens`,
-  });
-  const input = usage.uncachedInputTokens + usage.cachedInputTokens + usage.cacheCreationTokens;
-  const rows: UsageTotal[] = [
-    {
-      label: "Processed tokens",
-      value: formatTokens(usage.totalTokens),
-      detail: `${formatUsd(usage.costUsd)} in all`,
-    },
-    kind("Uncached input", usage.uncachedInputTokens, usage.categoryCost.input),
-    kind("Cached input", usage.cachedInputTokens, usage.categoryCost.cacheRead),
-    kind("Cache writes", usage.cacheCreationTokens, usage.categoryCost.cacheWrite),
-    kind("Output", usage.outputTokens, usage.categoryCost.output),
-    {
-      label: "Estimated cache savings",
-      value: formatUsd(usage.costQuality.cacheSavingsUsd),
-      detail: `${formatPercent(input === 0 ? 0 : usage.cachedInputTokens / input)} cache hit`,
-    },
-  ];
-  const fastUsd = usage.speedCost.fast + usage.speedCost.ultrafast;
-  if (fastUsd > 0) {
-    rows.push({
-      label: "Fast mode",
-      value: formatUsd(fastUsd),
-      detail: `${formatUsd(usage.speedCost.premium)} over standard`,
-    });
-  }
-  return rows;
 }

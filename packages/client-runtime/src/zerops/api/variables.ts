@@ -1,13 +1,5 @@
 import type { ZeropsDoor } from "../api.ts";
 
-/** One record from `GET /service-stack/{id}/env` (or `GET /project/{id}/env`). */
-export interface ZeropsServiceEnvVar {
-  readonly id: string;
-  readonly key: string;
-  readonly content: string;
-  readonly sensitive?: boolean;
-}
-
 /** One vault write's body: `sensitive` is always said (a write without it turns a value plain). */
 export interface ZeropsVariableWrite {
   readonly key: string;

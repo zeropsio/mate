@@ -1,6 +1,5 @@
-/** Source-owned browser results, keyed by Mate and the record's call item; the live viewport is a separate slot. */
+/** Source-owned browser results, keyed by Mate and the record's call item. */
 import type { ZeropsBrowserFrame } from "@t3tools/contracts";
-import type { ZeropsBrowserStreamState } from "../../zerops/browserStream.ts";
 import { scopeOf, type FamilySpec } from "./spec.ts";
 
 type MateBrowserFrameValue =
@@ -13,13 +12,8 @@ type MateBrowserFrameValue =
     }
   | {
       readonly kind: "stream";
-      readonly state: ZeropsBrowserStreamState;
-      /** A frame received in this source session, rather than retained from an earlier one. */
-      readonly currentFrame: boolean;
       /** Exact call revisions observed in this source session, separately from retained values. */
       readonly observedCalls: ReadonlyMap<string, number>;
-      /** When the retained frame arrived, on this client's clock; absent before the first one. */
-      readonly frameAtMs?: number | undefined;
     };
 
 declare module "../model.ts" {

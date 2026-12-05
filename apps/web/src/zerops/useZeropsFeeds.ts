@@ -18,7 +18,6 @@
  * the last-read error reads it instead of through this thin view-only read.
  */
 import { useDatabaseSession } from "./useDatabaseSession";
-import { useMateBrowserStream } from "./browserStreamLinks.tsx";
 
 import { useAtomValue } from "@effect/atom-react";
 import type {
@@ -45,7 +44,6 @@ import {
 } from "../state/zerops";
 import {
   EMPTY_PROJECT_TOPOLOGY_SNAPSHOT,
-  type MateBrowserStreamRead,
   type ProjectTopologySnapshot,
 } from "@t3tools/client-runtime/data";
 import { useMateOfEnvironment } from "./accountEnvironments";
@@ -118,20 +116,6 @@ export function useZeropsAgentAuth(
   return useAtomValue(
     environmentId === null ? EMPTY_ATOM : zeropsFeeds.agentAuth({ environmentId, input: {} }),
   );
-}
-
-/**
- * `undefined` — no environment, nothing to show. `"unavailable"` — the
- * subscription itself failed (a server without `subscribeZeropsBrowserStream`,
- * 0.2.5 and older): the panel says so, never an error toast. Otherwise the
- * accumulated `{status, url, frame}` snapshot (`foldBrowserStreamEvent`).
- */
-export type ZeropsBrowserStreamRead = MateBrowserStreamRead | "unavailable" | undefined;
-
-export function useZeropsBrowserStream(
-  environmentId: EnvironmentId | null,
-): ZeropsBrowserStreamRead {
-  return useMateBrowserStream(environmentId);
 }
 
 /** The console process's status through its account projection and shared detail demand. */

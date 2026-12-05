@@ -17,17 +17,13 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { EnvironmentRegistry } from "../../connection/registry.ts";
 import { EnvironmentSupervisor } from "../../connection/supervisor.ts";
 import {
-  foldBrowserStreamEvent,
-  INITIAL_BROWSER_STREAM_STATE,
-} from "../../zerops/browserStream.ts";
-import {
   mateBrowserFrameId,
   mateBrowserFrameScope,
   mateBrowserStreamId,
 } from "../families/mateBrowserFrame.ts";
 import type { LinkKey } from "../model.ts";
 import { streamOf, type Row } from "../reducer.ts";
-import { readsOfState, type AccountStore } from "../store.ts";
+import type { AccountStore } from "../store.ts";
 import type { StreamEvent, StreamFault } from "../streamMachine.ts";
 import { superviseLink } from "../supervisor.ts";
 
@@ -40,16 +36,6 @@ export function makeMateBrowserFrameSink({
 }) {
   const scope = mateBrowserFrameScope(environmentId);
   const streamId = mateBrowserStreamId(environmentId);
-  const retained = readsOfState(store.state()).fact("mateBrowserFrame", streamId);
-  let state =
-    retained.kind === "known" && retained.value.kind === "stream"
-      ? retained.value.state
-      : INITIAL_BROWSER_STREAM_STATE;
-  let frameAtMs =
-    retained.kind === "known" && retained.value.kind === "stream"
-      ? retained.value.frameAtMs
-      : undefined;
-  let currentFrame = false;
   let observedCalls: ReadonlyMap<string, number> = new Map();
   let based = false;
   const prior = store.state().facts.get(`mateBrowserFrame:${streamId}`)?.revision;
@@ -60,7 +46,6 @@ export function makeMateBrowserFrameSink({
   return {
     session(now = 0) {
       based = false;
-      currentFrame = false;
       observedCalls = new Map();
       signal({ kind: "demand", demanded: true }, now);
       signal({ kind: "attempt" }, now);
@@ -76,16 +61,6 @@ export function makeMateBrowserFrameSink({
         source.phase === "paused"
       )
         return;
-      const next = foldBrowserStreamEvent(state, event);
-      // Connection state hides a frame at the read; it never erases the source payload.
-      state =
-        next.frame === undefined && state.frame !== undefined
-          ? { ...next, frame: state.frame }
-          : next;
-      if (event.type === "frame") {
-        currentFrame = true;
-        frameAtMs = now;
-      } else if (event.type === "state" && event.status !== "live") currentFrame = false;
       const rows: Row[] = [];
       if (
         event.type !== "state" &&
@@ -123,7 +98,7 @@ export function makeMateBrowserFrameSink({
       rows.unshift({
         family: "mateBrowserFrame",
         id: streamId,
-        value: { kind: "stream", state, currentFrame, observedCalls, frameAtMs },
+        value: { kind: "stream", observedCalls },
         revision: { kind: "mate-link", sequence: ++sequence },
       });
       if (!based) {

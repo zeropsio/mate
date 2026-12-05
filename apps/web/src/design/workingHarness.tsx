@@ -30,11 +30,11 @@ import {
   type OutcomeModel,
 } from "~/components/chat/conversation.logic";
 import type { DockModel } from "~/components/chat/conversationDock.logic";
+import type { TurnHeaderActivity } from "~/components/chat/liveCalls.logic";
 import type {
   MessagesTimelineRow,
   RunStatus,
   RecordItem,
-  TurnHeaderActivity,
 } from "~/components/chat/MessagesTimeline.logic";
 import { BrowserStrip } from "~/components/chat/BrowserStrip";
 import { RunChat } from "~/components/chat/RunChat";

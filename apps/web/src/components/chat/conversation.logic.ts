@@ -1357,22 +1357,6 @@ export function deriveConversationStructure(given: {
   return { turns, looseIndexes, stretchByIndex, unsettledTurnId, waitsAtEnd };
 }
 
-// ---------------------------------------------------------------------------
-// What a stretch says
-// ---------------------------------------------------------------------------
-
-/**
- * Whether the Mate's words read as its answer rather than a note on the way.
- * A note is a sentence or three; an answer breaks into paragraphs, lists,
- * headings or tables early — and words that run this long are one too.
- */
-export function readsAsAnswer(text: string): boolean {
-  const said = text.trim();
-  return (
-    /\n\s*\n/.test(said) || /^\s*(?:[-*+]\s|\d+[.)]\s|#{1,6}\s|\|)/m.test(said) || said.length > 480
-  );
-}
-
 type ActivityAction =
   | "edit"
   | "command"
