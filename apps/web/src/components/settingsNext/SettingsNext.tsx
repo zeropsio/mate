@@ -13,6 +13,7 @@ import { cn } from "~/lib/utils";
 
 import { AccessSection } from "./access/AccessSection";
 import { AutomationSection } from "./automation/AutomationSection";
+import { GeneralSection } from "./automation/GeneralSection";
 import { MatesSection } from "./mates/MatesSection";
 import { PeopleSection } from "./people/PeopleSection";
 import { PlacesSection } from "./places/PlacesSection";
@@ -25,12 +26,16 @@ import {
   type SettingsSectionId,
 } from "./settingsNext.logic";
 
-const sections: Record<SettingsSectionId, ComponentType<{ readonly groupId: string }>> = {
+const sections: Record<
+  SettingsSectionId,
+  ComponentType<{ readonly groupId: string; readonly projectName: string | undefined }>
+> = {
   places: PlacesSection,
   values: ValuesSection,
   mates: MatesSection,
   access: AccessSection,
   automation: AutomationSection,
+  general: GeneralSection,
   people: PeopleSection,
 };
 
@@ -122,7 +127,7 @@ export function SettingsNext({
             {sectionId === "places" ? (
               <PlacesSection domain={domain} groupId={groupId} place={place} />
             ) : (
-              <Section groupId={groupId} />
+              <Section groupId={groupId} key={groupId} projectName={projectName} />
             )}
           </section>
         </div>

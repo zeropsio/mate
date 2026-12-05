@@ -138,7 +138,7 @@ function mergingPeopleView(
 /** The section over the account: the organization's members, and the draft being edited. */
 export function ProjectMerging({
   merging,
-  open = NONE_OPEN,
+  open,
   ladder,
 }: {
   readonly merging: AppMergers;
@@ -146,11 +146,37 @@ export function ProjectMerging({
   /** The project's repositories whose `main` is open on GitHub (`openMains`). */
   readonly open?: ReadonlyArray<OpenMain> | undefined;
 }) {
-  const members = useMergingMembers();
   const nameOf = useHqPersonNames(useZeropsSessionOptional()?.activeOrganization?.id);
+  const { people, modes } = merging;
+  return (
+    <ProjectMergingLimit merging={merging} open={open}>
+      {people === undefined || modes.rows === undefined ? null : (
+        <ProjectDraftModes
+          controls={modes.controls}
+          ladder={ladder}
+          mergers={people}
+          modes={modes.rows}
+          nameOf={nameOf}
+        />
+      )}
+    </ProjectMergingLimit>
+  );
+}
+
+/** The merge and release permission and its editor, shared with project Settings. */
+export function ProjectMergingLimit({
+  merging,
+  open = NONE_OPEN,
+  children,
+}: {
+  readonly merging: AppMergers;
+  readonly open?: ReadonlyArray<OpenMain> | undefined;
+  readonly children?: ReactNode;
+}) {
+  const members = useMergingMembers();
   // `null`: nothing edited, so the choice follows what stands.
   const [edited, setEdited] = useState<MergingDraft | null>(null);
-  const { people, modes } = merging;
+  const { people } = merging;
   const draft = useMemo(() => edited ?? mergingDraft(people ?? null), [edited, people]);
   // Whoever stands named stays in the list while unchecked, until the save.
   const choices = useMemo(
@@ -174,15 +200,7 @@ export function ProjectMerging({
       }}
       press={merging.press}
     >
-      {modes.rows === undefined ? null : (
-        <ProjectDraftModes
-          controls={modes.controls}
-          ladder={ladder}
-          mergers={people}
-          modes={modes.rows}
-          nameOf={nameOf}
-        />
-      )}
+      {children}
     </ProjectMergingView>
   );
 }

@@ -9,6 +9,7 @@ export default {
     { id: "mates", label: "Mates", shows: "mates" },
     { id: "access", label: "Access", shows: "access" },
     { id: "automation", label: "Automation", shows: "automation" },
+    { id: "general", label: "General", shows: "general" },
     { id: "people", label: "People", shows: "people" },
   ],
 } as const;

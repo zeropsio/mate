@@ -4,6 +4,7 @@ export const settingsSections = {
   mates: { title: "Mates", line: "Mates in this project" },
   access: { title: "Access", line: "Who can reach this project" },
   automation: { title: "Automation", line: "Automated Mates and task sources" },
+  general: { title: "General", line: "Project name and who can merge and release" },
   people: { title: "People", line: "Members and invitations" },
 } as const;
 
@@ -15,6 +16,7 @@ export const projectSettingsSections = [
   "mates",
   "access",
   "automation",
+  "general",
 ] as const;
 export const organizationSettingsSections = ["people"] as const;
 export const defaultSettingsSection = "places";

@@ -14,20 +14,29 @@ const project = {
   organizationName: "Studio",
 };
 
+function settingsFixture(props: Props) {
+  return {
+    kind: "evidence",
+    evidence: { viewer: { user: null, activeOrganization: null } },
+    props,
+  } as const;
+}
+
 export default defineFlow<(typeof states.states)[number], Props, "index" | SettingsSectionId>(
   states,
   {
     view: SettingsNext,
     frame: "page",
     states: {
-      index: { ...project, setup: undefined },
-      "reading-project": { ...project, projectName: undefined, setup: undefined },
-      places: { ...project, setup: "places" },
-      values: { ...project, setup: "values" },
-      mates: { ...project, setup: "mates" },
-      access: { ...project, setup: "access" },
-      automation: { ...project, setup: "automation" },
-      people: { ...project, setup: "people" },
+      index: settingsFixture({ ...project, setup: undefined }),
+      "reading-project": settingsFixture({ ...project, projectName: undefined, setup: undefined }),
+      places: settingsFixture({ ...project, setup: "places" }),
+      values: settingsFixture({ ...project, setup: "values" }),
+      mates: settingsFixture({ ...project, setup: "mates" }),
+      access: settingsFixture({ ...project, setup: "access" }),
+      automation: settingsFixture({ ...project, setup: "automation" }),
+      general: settingsFixture({ ...project, setup: "general" }),
+      people: settingsFixture({ ...project, setup: "people" }),
     },
   },
 );

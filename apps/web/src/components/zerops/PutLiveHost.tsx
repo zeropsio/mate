@@ -8,7 +8,6 @@
  * run.
  */
 import { applicationEnvironments } from "@t3tools/client-runtime/zerops";
-import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { useAtomValue } from "@effect/atom-react";
 import { hqOperationOf } from "@t3tools/client-runtime/data";
 import { useNavigate } from "@tanstack/react-router";
@@ -21,7 +20,7 @@ import {
   type AccountOperations,
 } from "~/zerops/accountOperations";
 import { useCompactProjectFlows } from "~/zerops/projectFlows";
-import { useProjectsInventory } from "~/zerops/projectsInventory";
+import { useProjectInventoryEntry } from "~/zerops/projectsInventory";
 import { usePutLive, usePutLiveStanding, type PutLiveAsk } from "~/zerops/putLive";
 import {
   putLiveCorePackage,
@@ -42,7 +41,6 @@ import {
   applicationOperationAtom,
   applicationOperationsAtom,
 } from "~/zerops/useEnvironmentOperation";
-import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { useAppWork } from "~/zerops/useAppWork";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useZeropsGroupRecipe } from "~/zerops/useZeropsGroupRecipe";
@@ -150,19 +148,6 @@ function PutLiveReviews() {
   return null;
 }
 
-const BY_NAME = { order: "name" } as const;
-
-/** The project as the menu's tree draws it (`useProjectsInventory`): its name, and its environments. */
-function useGroupEntry(groupId: string) {
-  const { listing } = useZeropsCandidates();
-  const candidates = useMemo(() => heldCandidates(listing).rows, [listing]);
-  const { groups } = useProjectsInventory(candidates, BY_NAME);
-  return useMemo(
-    () => groups.find((candidate) => candidate.group.groupId === groupId),
-    [groupId, groups],
-  );
-}
-
 const NOTHING_ON_MAIN = "The project has nothing on main to put live yet.";
 
 type PutLiveIntent = Extract<
@@ -187,7 +172,7 @@ function PutLiveSheetContainer({
   /** What runs once the sheet has gone. */
   readonly onLeave: (next: () => void) => void;
 }) {
-  const entry = useGroupEntry(ask.groupId);
+  const entry = useProjectInventoryEntry(ask.groupId);
   const recipe = useZeropsGroupRecipe({ appId: ask.groupId, tier: "production", enabled: true });
   const flow = useCompactProjectFlows(useMemo(() => [ask.groupId], [ask.groupId])).flows.get(
     ask.groupId,

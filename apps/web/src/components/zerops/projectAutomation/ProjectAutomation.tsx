@@ -1,16 +1,13 @@
 /**
- * An application's Board on its page (`BoardAutomation`): its box and every lane, read from HQ and
+ * An application's Board on its page: its box and every lane, read from HQ and
  * read again by the data layer as HQ's navigation says their tasks moved (`hqTaskBoardRefresh`),
  * and at its foot the sources its tasks come from — GitHub issues by label, a Slack or Discord
  * channel, webhooks, schedules — one row each, which opens its form, and *Add* to take tasks from
  * one more. Its head names its pool (`PoolLine`): the automated Mates, which are free, and the
  * organization's spend this month against its budget; the Mates themselves, and adding one, are
- * the project page's, with its other Mates. Configured where the project is: Settings
- * keeps only what is the organization's (its key, its GitHub apps, its Slack and Discord, its
- * limits and budget).
+ * the project page's, with its other Mates. Project Settings shares the task source forms.
  *
- * An Owner or Admin sets it up on the Board's page; anyone else puts tasks and reads the Board
- * and the GitHub source.
+ * An Owner or Admin sets up task sources. Other readers see the GitHub source.
  */
 import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
@@ -152,11 +149,10 @@ export function useAppBoard(groupId: string): {
 }
 
 /**
- * The Board's page's list: its box and every lane, and at its foot where the project takes tasks
- * from — which an Owner or Admin sets up here, each source's form a dialog over the page; anyone
- * else reads the GitHub source.
+ * The project's task sources, with the lanes when drawn on the Board. An Owner or Admin can
+ * open each source's form; other readers see the sources HQ lets them read.
  */
-export function BoardAutomation({
+export function ProjectAutomation({
   groupId,
   name,
   repos,
@@ -168,8 +164,8 @@ export function BoardAutomation({
   readonly name: string | undefined;
   /** Its repositories, where GitHub issues come from once one mirrors there; undefined unread. */
   readonly repos: ReadonlyArray<RepoListEntry> | undefined;
-  readonly board: BoardView;
-  readonly changes: BoardChangesView;
+  readonly board?: BoardView | undefined;
+  readonly changes?: BoardChangesView | undefined;
 }) {
   const { automation } = viewerOffers(useZeropsSession());
   const intake = useAppIntake(groupId);
@@ -226,13 +222,19 @@ export function useBoardWaitingCount(groupId: string): number {
  * listing, read only in part, may still hold one.
  */
 export function useAutomatedMateCount(groupId: string): number | null {
-  const { pool, complete } = usePool(groupId);
-  return pool.length > 0 || complete ? pool.length : null;
+  const { mates, complete } = useAutomatedMatePool(groupId);
+  return mates.length > 0 || complete ? mates.length : null;
 }
 
 /** The project's automated Mates, as its page names them among its Mates: the listing's, no read. */
 export function useAutomatedMates(groupId: string): ReadonlyArray<PoolMate> {
-  return usePool(groupId).pool;
+  return useAutomatedMatePool(groupId).mates;
+}
+
+/** Whether the listing has finished can distinguish a full pool from its first arrivals. */
+export function useAutomatedMatePool(groupId: string) {
+  const { pool, complete } = usePool(groupId);
+  return { mates: pool, complete };
 }
 
 const WITHHELD = { state: "withheld" } as const;
@@ -565,8 +567,8 @@ function AdminAutomation({
   board,
   changes,
 }: {
-  readonly board: BoardView;
-  readonly changes: BoardChangesView;
+  readonly board: BoardView | undefined;
+  readonly changes: BoardChangesView | undefined;
   readonly groupId: string;
   readonly name: string;
   readonly repos: ReadonlyArray<RepoListEntry> | undefined;
@@ -875,7 +877,7 @@ export function ProjectAutomationView({
   const landed = board === undefined || board.read.state !== "reading";
   return (
     <section
-      aria-label="Board"
+      aria-label={board === undefined ? "Task sources" : "Board"}
       // The lanes keep the box rows' inset whether the box stands or not: nothing moves as it comes.
       className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8"
       data-zerops-surface="project-automation"
@@ -883,7 +885,13 @@ export function ProjectAutomationView({
       {board === undefined ? null : <BoardLanes board={board} changes={changes} />}
       {/* Where its tasks come from, set off from its lanes. */}
       {sources === undefined || sources.reading || !landed ? null : (
-        <div className="mt-6 grid min-w-0 grid-cols-[minmax(0,1fr)] empty:hidden">
+        <div
+          className={
+            board === undefined
+              ? "grid min-w-0 grid-cols-[minmax(0,1fr)] empty:hidden"
+              : "mt-6 grid min-w-0 grid-cols-[minmax(0,1fr)] empty:hidden"
+          }
+        >
           <BoardSources admin={admin?.sources} sources={sources} />
         </div>
       )}
