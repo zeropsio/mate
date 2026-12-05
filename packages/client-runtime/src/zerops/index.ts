@@ -162,6 +162,7 @@ export { works } from "./work/works.ts";
 export {
   changeAcceptedWords,
   changeCheckingWords,
+  changeHolder,
   changeWorkStatus,
   stageWorkStatus,
   changeMerger,
@@ -170,6 +171,7 @@ export {
   changeStageDeployment,
   previewBuildTitle,
   previewReplacementNote,
+  type ChangeHolder,
   type ChangePlacement,
   type ChangeStatus,
   type StandingReader,
@@ -500,6 +502,7 @@ export {
   changePressWords,
   changeUsesGithub,
   PREVIEW_BUILD_MAY_FINISH,
+  workGoesLive,
   type ApplicationLadder,
 } from "./applicationLadder.ts";
 export {

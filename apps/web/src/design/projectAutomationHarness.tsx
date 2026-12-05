@@ -23,7 +23,7 @@ import {
   type NeedsYouItem,
   type TaskSourceSettingValue,
 } from "@t3tools/client-runtime/data";
-import type { ChangeStatus } from "@t3tools/client-runtime/zerops";
+import { changeHolder, changeNextWords, type ChangeStatus } from "@t3tools/client-runtime/zerops";
 import type { MateTaskSource } from "@t3tools/contracts";
 import {
   createMemoryHistory,
@@ -426,6 +426,13 @@ function board(
     readonly queued?: ReadonlyArray<string>;
     /** What goes to production next, which the box's last row offers (the Board's page only). */
     readonly release?: NextReleaseInput;
+    /**
+     * The tasks that wait on Mara, as HQ's Work says: the box holds them. By default, as HQ says
+     * it: the questions their Mates ask her, the tasks she put.
+     */
+    readonly waiting?: ReadonlySet<string>;
+    /** Whether the shop's work goes on from Merged to Live: no production Mate delivers to. */
+    readonly goesLive?: boolean;
   } = {},
 ): BoardView {
   return {
@@ -442,6 +449,17 @@ function board(
           live: more.live ?? LIVE,
           released: more.released ?? standingOf(),
           ...(more.held === undefined ? {} : { held: more.held }),
+          waitingTasks:
+            more.waiting ??
+            new Set(
+              tasks.flatMap((each) =>
+                each.state === "waiting" &&
+                each.source?.kind === "conversation" &&
+                each.source.putBy === ME
+                  ? [each.id]
+                  : [],
+              ),
+            ),
           viewerId: ME,
           personName: (userId) => PEOPLE[userId],
           mateName: (projectId) => OWN_MATES[projectId]?.name,
@@ -454,6 +472,7 @@ function board(
       ),
     },
     spend: `${spend} this month`,
+    ...(more.goesLive === undefined ? {} : { goesLive: more.goesLive }),
     onReadAgain: nothing,
     onOpen: nothing,
     onOpenConversation: nothing,
@@ -1506,6 +1525,8 @@ const waitingChange = (
     line: `shop #${String(number)}`,
     updatedAt: ago(40),
   },
+  state: place === "draft" ? "making" : "checked",
+  holder: { kind: "person", userId: ME, name: "you" },
   who,
   numberLabel: `#${String(number)}`,
   status: {
@@ -1516,7 +1537,7 @@ const waitingChange = (
   },
   next: undefined,
   button: "Review",
-  stuck,
+  tone: stuck ? "failed" : "your-turn",
   ...(move === undefined ? {} : { move }),
 });
 /** Three of the shop's changes that ask Mara, the Board's box alone: a merge, a conflict, a Draft. */
@@ -1561,6 +1582,193 @@ const ONE_WAITING_CHANGE: BoardChangesView = {
   ...WAITING_CHANGES,
   sections: { ...WAITING_CHANGES.sections, waiting: WAITING_CHANGES.sections.waiting.slice(0, 1) },
 };
+
+/**
+ * A busy shop's Board in one grammar, every lane at once. The box: Wren's question to Mara and a
+ * Draft that asks her to accept it. Working on: tasks Lark, Sol and Rhea's Moss have, a Draft Quill
+ * is building, and a Draft that waits on Rhea. Checked: the wishlist task and its change as one row,
+ * waiting for any merger, and a change that conflicts with main. Not started: the queue and a task
+ * that waits for another. Merged and Live: work nothing more is asked of. Done: work that ended
+ * without its code reaching main. Who holds each change is the client layer's answer
+ * (`changeHolder`) to what HQ names next.
+ */
+const grammarChange = (input: {
+  readonly number: number;
+  readonly title: string;
+  readonly mate: string;
+  readonly who: string;
+  readonly state: BoardChangeRow["state"];
+  readonly place: NonNullable<ChangeStatus["place"]>;
+  readonly kind: ChangeStatus["kind"];
+  readonly word: string;
+  readonly next?: NonNullable<BoardChangeRow["pull"]["next"]>;
+  readonly asks?: string;
+  readonly stuck?: boolean;
+  readonly minutes: number;
+}): BoardChangeRow => {
+  const merged = input.state === "merged" || input.state === "live";
+  return {
+    pull: {
+      repository: "shop",
+      number: input.number,
+      title: input.title,
+      kind: "code",
+      mateProjectId: input.mate,
+      url: undefined,
+      merged,
+      mergedAt: merged ? ago(input.minutes) : undefined,
+      headSha: undefined,
+      baseBranch: "main",
+      line: `shop #${String(input.number)}`,
+      updatedAt: ago(input.minutes),
+      ...(input.next === undefined ? {} : { next: input.next }),
+    },
+    state: input.state,
+    holder: changeHolder(
+      { next: input.next, state: input.state },
+      { userId: ME, person: (id) => PEOPLE[id] },
+      input.asks !== undefined,
+    ),
+    who: input.who,
+    numberLabel: `#${String(input.number)}`,
+    status: {
+      place: input.place,
+      kind: input.kind,
+      word: input.word,
+      sentence: `${input.title} · ${PLACES[input.place]} · ${input.word}`,
+    },
+    next:
+      input.asks === undefined
+        ? changeNextWords(
+            { repo: "shop", next: input.next },
+            { userId: ME, person: (id) => PEOPLE[id], mateName: faceOf(input.mate)?.name ?? "" },
+            input.who,
+          )
+        : undefined,
+    button: input.asks === undefined ? undefined : "Review",
+    tone:
+      input.stuck === true
+        ? "failed"
+        : input.asks !== undefined
+          ? "your-turn"
+          : input.kind === "building"
+            ? "busy"
+            : "quiet",
+    ...(input.asks === undefined ? {} : { move: input.asks }),
+  };
+};
+const CARE_TIPS = grammarChange({
+  number: 59,
+  title: "Show care tips on each plant",
+  mate: "p-lark",
+  who: "You",
+  state: "making",
+  place: "draft",
+  kind: "asks",
+  word: "ready",
+  asks: "Accept it",
+  minutes: 20,
+});
+const GRAMMAR_CHANGES: BoardChangesView = {
+  sections: {
+    waiting: [CARE_TIPS],
+    inProgress: [
+      grammarChange({
+        number: 61,
+        title: "Tidy the footer links",
+        mate: "p-quill",
+        who: "You",
+        state: "making",
+        place: "draft",
+        kind: "building",
+        word: "building",
+        next: { who: "mate", move: "wait-build" },
+        minutes: 5,
+      }),
+      grammarChange({
+        number: 62,
+        title: "Add care reminders by e-mail",
+        mate: "p-moss",
+        who: "Rhea",
+        state: "making",
+        place: "draft",
+        kind: "open",
+        word: "ready",
+        next: { who: [RHEA], move: "accept" },
+        minutes: 50,
+      }),
+    ],
+    inReview: [
+      grammarChange({
+        number: 47,
+        title: "Wishlist",
+        mate: "p-quill",
+        who: "You",
+        state: "checked",
+        place: "preview",
+        kind: "open",
+        word: "ready to merge",
+        next: { who: "mergers", move: "merge" },
+        minutes: 90,
+      }),
+      grammarChange({
+        number: 56,
+        title: "Fix the search on phones",
+        mate: SOL.projectId,
+        who: "Sol",
+        state: "checked",
+        place: "preview",
+        kind: "stuck",
+        word: "conflicts with main",
+        next: { who: "mate", move: "merge-main" },
+        stuck: true,
+        minutes: 2 * HOUR,
+      }),
+    ],
+    merged: [
+      {
+        ...grammarChange({
+          number: 57,
+          title: "Show the watering schedule on each plant",
+          mate: WREN.projectId,
+          who: "Wren",
+          state: "merged",
+          place: "stage",
+          kind: "arrived",
+          word: "on Stage",
+          minutes: 3 * HOUR,
+        }),
+        release: "waiting",
+      },
+    ],
+  },
+  mateOf: (projectId) => {
+    const face = faceOf(projectId);
+    return face === undefined ? undefined : { name: face.name, tint: face.tint, shape: face.shape };
+  },
+  onOpenChange: nothing,
+  onReviewAll: nothing,
+};
+/** The tasks of the Board in one grammar: one in every lane but the merged ones, which are changes. */
+const GRAMMAR_TASKS: ReadonlyArray<HqAppTask> = [
+  FERTILISER,
+  REPOT,
+  DATES,
+  STALE,
+  WISHLIST,
+  GIFT_WRAP,
+  ...QUEUE.map((each) => ({ ...each, position: (each.position ?? 0) + 1 })),
+  task({
+    id: "46",
+    title: "Send a gift receipt by e-mail",
+    state: "held",
+    needs: [{ taskId: GIFT_WRAP.id, state: "waiting" }],
+  }),
+  IMAGES,
+  PRICE,
+  CATALOGUE,
+  GUIDES,
+];
 
 /**
  * The Board's page, a task's panel open on each kind of task, by the name `?state=` draws it under:
@@ -1608,6 +1816,40 @@ const PAGE_STATES: ReadonlyArray<{
     id: "beside-gone",
     title: "A conversation's Board card whose task the Board no longer holds",
     view: <BesideAt open="gone" task={GIFT_WRAP.id} />,
+  },
+  {
+    id: "page-grammar",
+    title:
+      "The Board's page in one grammar, every lane at once: who holds each piece of work, its line lit at its lane, one word where something is wrong",
+    view: (
+      <BoardPageAt
+        admin={ADMIN}
+        changes={GRAMMAR_CHANGES}
+        open={null}
+        view={board(GRAMMAR_TASKS, "$9.12 of $50", {
+          live: new Map(),
+          waiting: new Set([FERTILISER.id]),
+        })}
+      />
+    ),
+  },
+  {
+    id: "page-grammar-no-production",
+    title:
+      "The Board's page in one grammar where no production Mate delivers to: every line ends at Merged",
+    view: (
+      <BoardPageAt
+        admin={ADMIN}
+        changes={GRAMMAR_CHANGES}
+        open={null}
+        view={board(GRAMMAR_TASKS, "$9.12 of $50", {
+          live: new Map(),
+          waiting: new Set([FERTILISER.id]),
+          released: () => "final",
+          goesLive: false,
+        })}
+      />
+    ),
   },
   {
     id: "page-waits-one",

@@ -1,12 +1,13 @@
 /**
  * The Board's rows, on its page. One box first, of what waits on the reader: its Mates' questions,
  * the changes that ask them, and the next release. Under it the lanes, plain, each led by its
- * heading. Every row is one line: led by the Mate that has it in its menu's mood, else its own
- * mark (`rowLead`), its title, and beside it its line — a task's life drawn (`TaskLine`), a
- * change's words (`changeLine`). In the box the row is the press, ended by a chevron, and the
- * box's head holds the one press that reviews its changes (`waitingHead`). In a lane a row ends
- * with the reader's press (Take, Mark done), else its age. The keyboard walks every row (↑ ↓ or
- * j k): Enter opens a task's panel, a change's review, the release's review.
+ * heading. Every piece of work is one row in one grammar, a task and the Draft it made alike: who
+ * holds it now — a Mate's face, a person's avatar, nothing while nobody does (`rowLead`,
+ * `changeHolder`) — its title, its line of the Board's lanes lit at the lane it stands in, at most
+ * one word, and a press only where the move is the reader's (`rowLook`). In the box the row is
+ * the press, ended by a chevron, and the box's head holds the one press that reviews its changes
+ * (`waitingHead`). The keyboard walks every row (↑ ↓ or j k): Enter opens a task's panel, a
+ * change's review, the release's review.
  */
 import { displayChangeTitle, waitingHead } from "@t3tools/client-runtime/zerops";
 import { workReference } from "@t3tools/client-runtime/data";
@@ -35,9 +36,10 @@ import { Row } from "../../ui/row";
 import { SectionHeader } from "../../ui/section";
 import { Skeleton } from "../../ui/skeleton";
 import { Text } from "../../ui/text";
-import { MateFace } from "../primitives";
+import { Stops } from "../../ui/stops";
 import { TaskGlyph } from "../board/TaskGlyph";
-import { TaskLeadMark, TaskLine, useTaskLife } from "../board/TaskLine";
+import { holderWords, type NamedHolder } from "../board/taskLife.logic";
+import { CrewMeter, HolderMark, TaskLeadMark, useHolderMood, useTaskLife } from "../board/TaskLine";
 import { boardReleaseRow } from "../system/NextRelease.logic";
 import { useRowMotion } from "./useRowMotion";
 import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
@@ -46,7 +48,7 @@ import {
   NO_TASKS_WORDS,
   activeTask,
   boardLanes,
-  changeLine,
+  rowLook,
   taskStageWords,
   taskVerbs,
   type BoardChangeItem,
@@ -56,13 +58,14 @@ import {
   type Lane,
   type LinePart,
   type RowLead,
+  type RowLook,
   type TaskVerb,
   TAKEN_TASK_PRESSES,
 } from "./taskBoard.logic";
 
 const RESTS: RowPress = { kind: "idle" };
 
-/** The Mate that has a task, wearing its state, or the task's own mark, in a lead of `size`. */
+/** Who holds a task, the Mate wearing the state its row says (`RowLead`), in a lead of `size`. */
 export function TaskLead({
   lead,
   face,
@@ -72,9 +75,14 @@ export function TaskLead({
   readonly face: BoardFace | undefined;
   readonly size?: 20 | 24;
 }) {
-  if (lead.kind === "glyph") return <TaskGlyph glyph={lead.glyph} />;
   return (
-    <MateFace shape={face?.shape} size={size} state={lead.state} tint={face?.tint ?? "slate"} />
+    <HolderMark
+      face={face}
+      lead={lead}
+      size={size}
+      state={lead.kind === "mate" ? lead.state : "idle"}
+      words={null}
+    />
   );
 }
 
@@ -92,7 +100,7 @@ export function holderName(row: Pick<BoardRow, "holder">, face: BoardFace | unde
   return row.holder?.kind === "pool" ? (face?.name ?? row.holder.name) : (row.holder?.mate ?? null);
 }
 
-/** A change's line beside its title: its parts one after another, each state in its own ink. */
+/** The release's line beside its title: its parts one after another, each in its own ink. */
 function LineWords({ parts }: { readonly parts: ReadonlyArray<LinePart> }) {
   return (
     <span
@@ -129,9 +137,40 @@ export function crewPress(
   };
 }
 
-/** How long ago, at a row's end while no press is due there. */
-function Age({ age }: { readonly age: string }) {
-  return age === "" ? null : <span className={AGE}>{age}</span>;
+/**
+ * A piece of work's line (`RowLook`): the Board's lanes as its stops, lit at the lane it stands in,
+ * all it could say on hover, a task's crew count after it, and at most one word beside it in its
+ * ink.
+ */
+function WorkLine({ look }: { readonly look: RowLook }) {
+  const { word } = look;
+  return (
+    <span className="flex min-w-0 items-center gap-2.5">
+      {/* Five stops' room whatever its length, so every meter and word starts on one edge. */}
+      <span className="flex w-27 shrink-0">
+        <Stops
+          at={look.at}
+          pulse={look.pulse}
+          said={look.said}
+          stops={look.stops.map((stop) => stop.name)}
+          tone={look.tone}
+        />
+      </span>
+      <CrewMeter life={look} />
+      {word === null ? null : (
+        <span
+          className={cn(
+            META,
+            word.tone === "attention" && "font-medium text-status-attention-text",
+            word.tone === "failed" && "text-status-failed-text",
+          )}
+          role={word.tone === "failed" ? "alert" : undefined}
+        >
+          {word.text}
+        </span>
+      )}
+    </span>
+  );
 }
 
 /**
@@ -371,7 +410,7 @@ interface RowOption {
 /**
  * One row of the Board, one line: a press across it — which opens what the row is, `onOpen` — its
  * lead, its title and beside it its line (`line`), and at its end what `end` holds: the reader's
- * press, or the row's age. On a phone the line stands under the title.
+ * press, or nothing. On a phone the line stands under the title.
  */
 function BoardItemRow({
   rowKey,
@@ -440,8 +479,9 @@ function BoardItemRow({
 const LANE_VERBS: ReadonlySet<TaskVerb> = new Set(["take", "done"]);
 
 /**
- * One task of the Board, in the box (its press always shown) or in its lane: led by the Mate that
- * has it or its own mark, its title, and its life drawn beside it (`TaskLine`).
+ * One task of the Board, in the box (its press always shown) or in its lane, in the grammar of
+ * every row: who holds it (`rowLead`), its title, its line (`WorkLine`) with at most one word, and
+ * the reader's press where the move is theirs.
  */
 function TaskItem({
   row,
@@ -458,7 +498,8 @@ function TaskItem({
 }) {
   const { verbs } = board;
   const face = faceOfRow(row, board);
-  const { life, state, holderWords } = useTaskLife(row, face, null, taskStageWords(row, stages));
+  const stage = taskStageWords(row, stages);
+  const { life, state, holderWords } = useTaskLife(row, face, null, stage, board.goesLive);
   const press = verbs?.pressOf(row.id) ?? RESTS;
   const { primary } = taskVerbs({
     row,
@@ -467,28 +508,32 @@ function TaskItem({
   });
   const picked = row.id === board.selected;
   const verb =
-    verbs === undefined || primary === null ? null : (
+    verbs === undefined || primary === null || !(inBox || LANE_VERBS.has(primary)) ? null : (
       <VerbPress board={board} row={row} variant="secondary" verb={primary} verbs={verbs} />
     );
   const pick = board.onPick;
   // Picked, its panel holds the press: one press for one act, the row's room kept. In the box the
   // row is the press, opening the task's panel, whose head holds its verb.
-  const end =
-    inBox && pick !== undefined ? (
-      CHEVRON
-    ) : (
-      <span aria-hidden={picked ? true : undefined} className={cn(picked && "invisible")}>
-        {(inBox || (primary !== null && LANE_VERBS.has(primary)) ? verb : null) ?? (
-          <Age age={row.age} />
-        )}
-      </span>
-    );
+  const boxed = inBox && pick !== undefined;
+  const end = boxed ? (
+    CHEVRON
+  ) : verb === null ? null : (
+    <span aria-hidden={picked ? true : undefined} className={cn(picked && "invisible")}>
+      {verb}
+    </span>
+  );
+  const look = rowLook({
+    // In the box the row's chevron says nothing: its word says what waits on the reader.
+    item: { kind: "task", life, press, pressed: !boxed && verb !== null },
+    stage,
+    age: row.age,
+  });
   return (
     <BoardItemRow
       end={end}
       lead={
         <TaskLeadMark
-          board="glyph"
+          board="seat"
           face={face}
           holderWords={holderWords}
           row={row}
@@ -496,15 +541,7 @@ function TaskItem({
           state={state}
         />
       }
-      line={
-        press.kind === "refused" ? (
-          <LineWords parts={[{ text: press.words, tone: "failed" }]} />
-        ) : press.kind === "working" ? (
-          <LineWords parts={[{ text: press.words ?? "…" }]} />
-        ) : (
-          <TaskLine life={life} putBy={{ kind: "origin", origin: row.origin }} />
-        )
-      }
+      line={<WorkLine look={look} />}
       onOpen={
         pick === undefined
           ? undefined
@@ -523,10 +560,10 @@ function TaskItem({
 }
 
 /**
- * A change on the Board, one row with the task it became where the Board holds it: titled by the
- * task, led by the Mate that made it, with its number and standing. In the box it ends with the
- * reader's press; where the move is someone else's, its line says whose and it ends with
- * its age. Pressing the row opens the change's review.
+ * A change on the Board in the grammar of every row, one row with the task it became where the
+ * Board holds it, titled by the task: who holds its move now (`changeHolder`), its line, at most
+ * one word, and in the box the chevron of a row that is the reader's press. Its number and where
+ * it stands in words wait on the line's hover. Pressing the row opens its review.
  */
 function ChangeItem({
   item,
@@ -540,17 +577,48 @@ function ChangeItem({
   readonly option: RowOption;
 }) {
   const { change, task } = item;
-  const { pull } = change;
+  const { pull, holder } = change;
   const mate = changes.mateOf(pull.mateProjectId);
+  const face: BoardFace | undefined =
+    mate === undefined
+      ? undefined
+      : { name: mate.name, tint: mate.tint ?? "slate", shape: mate.shape };
+  const { state } = useHolderMood(holder.kind === "mate" ? pull.mateProjectId : null, face);
   const open = (from: HTMLElement) => {
     changes.onOpenChange(pull, from);
   };
+  const look = rowLook({ item, age: task?.age ?? item.age ?? "" });
+  // Who holds its move, in the words a task's lead says it in: its Mate as whose it is, or a person.
+  const named: NamedHolder | null =
+    holder.kind === "mate"
+      ? mate === undefined || mate.automated === true || mate.name === change.who
+        ? { kind: "pool", name: mate?.name ?? change.who }
+        : { kind: "person", name: change.who === "You" ? "you" : change.who, mate: mate.name }
+      : holder.kind === "person"
+        ? { kind: "person", name: holder.name, mate: null }
+        : null;
+  const lead: RowLead =
+    holder.kind === "mate"
+      ? { kind: "mate", projectId: pull.mateProjectId, state: "idle" }
+      : holder.kind === "person"
+        ? { kind: "person", userId: holder.userId, name: holder.name }
+        : holder.words === undefined
+          ? { kind: "nobody" }
+          : { kind: "nobody", words: holder.words };
   return (
     <BoardItemRow
       // In the box, where it asks the reader, the row is the press: its chevron says so.
-      end={change.button === undefined ? <Age age={task?.age ?? item.age ?? ""} /> : CHEVRON}
-      lead={<MateFace shape={mate?.shape} size={24} state="idle" tint={mate?.tint ?? "slate"} />}
-      line={<LineWords parts={changeLine(change, item.stage)} />}
+      end={change.button === undefined ? null : CHEVRON}
+      lead={
+        <HolderMark
+          face={face}
+          lead={lead}
+          size={24}
+          state={state}
+          words={holderWords(named, null)}
+        />
+      }
+      line={<WorkLine look={look} />}
       onOpen={open}
       option={option}
       picked={task !== null && task.id === board.selected}
@@ -683,7 +751,14 @@ export function BoardLanes({
             onPick(taskId, answer);
           },
         };
-  const { box, lanes } = boardLanes(read, changes?.sections, opened, undefined, changes?.stages);
+  const { box, lanes } = boardLanes(
+    read,
+    changes?.sections,
+    opened,
+    undefined,
+    changes?.stages,
+    board.goesLive !== false,
+  );
   const release =
     board.release !== undefined && boardReleaseRow(board.release) !== null
       ? board.release
@@ -951,16 +1026,16 @@ const TITLE =
   "min-w-0 flex-1 truncate text-body leading-5 font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal";
 const META = "truncate text-line leading-4.5 text-muted-foreground tabular-nums";
 /**
- * A task's or a change's row: its title, and its line beside it in a slot as wide on every row,
- * so every line starts on one edge; on a phone, under the title.
+ * A piece of work's row: its title, and its line beside it in a slot as wide on every row — its
+ * longest line, a crew's count and its one word — so every line starts on one edge; on a phone,
+ * under the title.
  */
 const ONE_LINE =
   "col-start-2 row-start-1 flex min-w-0 items-center gap-4 max-sm:flex-col max-sm:items-stretch max-sm:gap-0.5";
-const LINE_SLOT = "flex h-5 w-88 min-w-0 shrink-0 items-center max-sm:w-auto";
+const LINE_SLOT = "flex h-5 w-80 min-w-0 shrink-0 items-center max-sm:w-auto";
 
-/** The row's end, inside its ground: the reader's press, or its age. */
+/** The row's end, inside its ground: the reader's press. */
 const SEAT = "z-1 col-start-3 row-start-1 ms-3 me-3 self-center justify-self-end";
-const AGE = "block min-w-8 text-end text-line leading-4.5 text-muted-foreground tabular-nums";
 
 /**
  * The box and the lanes: each lane a group 32 px under the last, its heading hugging its rows, so

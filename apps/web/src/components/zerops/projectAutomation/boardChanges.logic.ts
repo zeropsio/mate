@@ -4,16 +4,21 @@ import {
   type ReleaseStanding,
 } from "@t3tools/client-runtime/data";
 import { workAskLabel } from "~/zerops/waiting.logic";
+import { workSection } from "../board/taskLife.logic";
+import { workRungTone, type WorkRungTone } from "@t3tools/client-runtime/zerops/work/workLadder";
 import {
+  changeHolder,
   changeNextWords,
   changeWorkStatus,
   flowStandingLine,
-  workChangeTone,
+  flowWorkStep,
+  type ChangeHolder,
   type ChangePlacement,
   type ChangeStandingLine,
   type ChangeStatus,
   type FlowPullRequest,
   type StandingReader,
+  type WorkState,
 } from "@t3tools/client-runtime/zerops";
 
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
@@ -21,6 +26,10 @@ import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 
 export interface BoardChangeRow {
   readonly pull: FlowPullRequest;
+  /** The Work section HQ stands it in, the box aside. */
+  readonly state: WorkState;
+  /** Who holds its move now (`changeHolder`): its row's lead. */
+  readonly holder: ChangeHolder;
   readonly who: string;
   /** Its number as every lane says it: "#8". */
   readonly numberLabel: string;
@@ -31,9 +40,10 @@ export interface BoardChangeRow {
   /** The reader's one press, in the box only: outside it the move is someone else's. */
   readonly button: ChangeStandingLine["button"];
   /**
-   * Work needs attention, for example when it conflicts with main or its checks failed.
+   * Where its Work stands, as every surface of a change inks it (`workRungTone`): failed (it
+   * conflicts with main, its checks or a build failed), the reader's turn, busy, or quiet.
    */
-  readonly stuck: boolean;
+  readonly tone: WorkRungTone;
 }
 
 interface LandedBoardRow extends BoardChangeRow {
@@ -99,6 +109,8 @@ export function overviewSections(input: {
             : ((author === undefined ? undefined : reader.person(author)) ?? reader.mateName);
       const row: BoardChangeRow = {
         pull,
+        state: workSection(step),
+        holder: changeHolder({ next: pull.next, state: step.state }, reader, asks),
         who,
         numberLabel: `#${pull.number}`,
         status: line.status,
@@ -110,7 +122,7 @@ export function overviewSections(input: {
             ? undefined
             : changeNextWords({ repo: pull.repository, next: pull.next }, reader, who),
         button: asks ? line.button : undefined,
-        stuck: workChangeTone(step) === "attention",
+        tone: workRungTone(step),
         ...(ask === undefined ? {} : { move: workAskLabel(ask.kind, mate?.name ?? "its Mate") }),
       };
       if (asks) waiting.push(row);
@@ -125,6 +137,8 @@ export function overviewSections(input: {
     return [
       {
         pull,
+        state: "merged" as const,
+        holder: { kind: "nobody" } as const,
         who: input.mateOf?.(pull.mateProjectId)?.name ?? "Its Mate",
         numberLabel: `#${pull.number}`,
         status: changeWorkStatus(
@@ -141,7 +155,7 @@ export function overviewSections(input: {
         ),
         next: undefined,
         button: undefined,
-        stuck: false,
+        tone: workRungTone(flowWorkStep(pull)),
         release,
       },
     ];

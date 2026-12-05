@@ -1,5 +1,5 @@
 /**
- * A task's own mark, where no face carries its state (`rowLead`): one family of 16 px marks drawn
+ * A task's own mark, where no face or seat leads it (`refLead`, a change's status): one family of 16 px marks drawn
  * in 1.5 px strokes of the ink around them — queued a hollow circle, waiting for others a dashed
  * one, merged a circle with a check (a change's own merged mark, `ChangeGlyph`), live a circle with
  * a filled dot at its heart, done a filled check, failed a circle crossed out, stopped a circle struck through,

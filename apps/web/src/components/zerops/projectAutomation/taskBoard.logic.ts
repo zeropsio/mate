@@ -1,15 +1,13 @@
 import { PHASE_WORDS, WORK_GROUP_WORDS, works } from "@t3tools/client-runtime/zerops";
 import { workCellText, WORK_ENDED_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
-import { boardWorkPlacement } from "@t3tools/client-runtime/zerops/work/boardWorkPlacement";
 import { taskWorkStep } from "@t3tools/client-runtime/zerops/work/taskWork";
 import type { WorkStep } from "@t3tools/client-runtime/zerops/work/workStep";
-import { PLACE } from "../ladderFilm/copy";
 /**
  * An application's Board, in words. One box holds what waits on the reader (`boardBox`): its Mates'
  * questions, the changes that ask them, and the next release. Under it the lanes: In progress,
  * Ready to merge, Queued (by place, then the tasks that wait for others), then what ended — Merged,
- * Live, and Done. A task and the change it became are one row. A task's row draws its
- * life (`taskLife`); a change's says who, its number and where it stands (`changeLine`). The
+ * Live, and Done. A task and the change it became are one row, and every row speaks one grammar
+ * (`rowLook`): who holds it, its title, its line of the lanes lit at its own, at most one word. The
  * Board's head names its automated Mates, which are free, and the organization's spend this month
  * against its budget (`poolLine`).
  */
@@ -60,6 +58,14 @@ import { lineChangeKey } from "../system/projectLine.logic";
 import type { BoardChangeOverview, BoardChangeRow } from "./boardChanges.logic";
 import type { BoardView } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
+import {
+  endsAtMerged,
+  workSection,
+  type TaskLife,
+  type TaskLifeTone,
+  type WorkLineStops,
+} from "../board/taskLife.logic";
+import { workLine, type WorkRungTone } from "@t3tools/client-runtime/zerops/work/workLadder";
 
 /** How many tasks Done shows until the rest are asked for, and Merged and Live at least; HQ answers more. */
 export const RECENT_SHOWN = 5;
@@ -111,7 +117,7 @@ export function laneOf(status: TaskStatus, standing?: WorkState): Lane {
 
 function workLane(step: WorkStep, waits: boolean): Lane {
   if (waits) return "waiting";
-  switch (boardWorkPlacement(step.state, step).lane) {
+  switch (workSection(step)) {
     case "notStarted":
       return "queued";
     case "checked":
@@ -122,7 +128,7 @@ function workLane(step: WorkStep, waits: boolean): Lane {
       return "live";
     case "ended":
       return "done";
-    default:
+    case "making":
       return "progress";
   }
 }
@@ -191,6 +197,8 @@ export interface BoardEvent {
 export interface BoardRow {
   readonly id: string;
   readonly lane: Lane;
+  /** The Work section HQ stands it in, the box aside: where its line is lit (`workLine`). */
+  readonly work: WorkState;
   readonly status: TaskStatus;
   readonly linkedStanding?: WorkState | undefined;
   readonly title: string;
@@ -662,6 +670,7 @@ export function boardOf(
     lanes[lane].push({
       id: task.id,
       lane,
+      work: workSection(step),
       status,
       ...(linkedStanding === undefined ? {} : { linkedStanding }),
       title: task.title,
@@ -747,6 +756,10 @@ export interface BoardChangeItem {
   readonly key: string;
   readonly change: BoardChangeRow;
   readonly task: BoardRow | null;
+  /** The Work section it stands in: where its line is lit (`workLine`). */
+  readonly work: WorkState;
+  /** Its line runs on to Live: it is not merged work whose release nothing reports. */
+  readonly goesLive: boolean;
   readonly age?: string;
   readonly stage?: ChangeStatus | undefined;
 }
@@ -791,6 +804,7 @@ export function boardLanes(
   opened: ReadonlySet<Lane>,
   nowMs = Date.now(),
   stages?: BoardStages,
+  goesLive = true,
 ) {
   const lanes = read.state === "known" ? read.board.lanes : undefined;
   const tasks = lanes === undefined ? [] : Object.values(lanes).flat();
@@ -815,6 +829,8 @@ export function boardLanes(
               key: lineChangeKey(work.change),
               change: work.change.row,
               task: work.task,
+              work: work.change.row.state,
+              goesLive,
             },
           ]
         : [],
@@ -836,6 +852,8 @@ export function boardLanes(
           key,
           change,
           task: work.task,
+          work: status === "live" ? "live" : "merged",
+          goesLive: goesLive && !endsAtMerged(status),
           age: shortAge(change.pull.mergedAt ?? null, nowMs),
           stage: status === "live" ? undefined : stages?.get(key),
         } satisfies BoardChangeItem,
@@ -917,9 +935,11 @@ export type TaskGlyph =
   | "release";
 
 /**
- * What leads a row: the Mate that has it, wearing the task's state — at work, asking, or at rest —
- * a pool Mate or the Mate a person took it into (the work is the Mate's: the person is said in
- * words); and where no Mate has it now (queued, waiting for others, ended), the task's glyph.
+ * What leads a row: who holds the work now. The Mate that has it, wearing the task's state — at
+ * work, asking, or at rest — a pool Mate or the Mate a person took it into (the work is the
+ * Mate's); the person whose move a change waits on (`changeHolder`); or nobody's empty seat while
+ * nobody holds it — queued, waiting for other tasks, merged, live or ended. A task named beside
+ * another the Board does not hold (a need) leads with its own mark (`refLead`).
  */
 export type RowLead =
   | {
@@ -927,29 +947,19 @@ export type RowLead =
       readonly projectId: string;
       readonly state: "working" | "needs" | "idle";
     }
+  | { readonly kind: "person"; readonly userId: string; readonly name: string }
+  | { readonly kind: "nobody"; readonly words?: string }
   | { readonly kind: "glyph"; readonly glyph: TaskGlyph };
 
-/** The lead of a row (`RowLead`). */
+/** The lead of a task's row (`RowLead`): its Mate while one has it and it is under way; else nobody. */
 export function rowLead(row: Pick<BoardRow, "lane" | "status" | "holder" | "atWork">): RowLead {
-  if (isEndedLane(row.lane)) return { kind: "glyph", glyph: endedGlyph(row) };
   const { holder } = row;
-  if (holder !== null && row.lane !== "queued")
-    return {
-      kind: "mate",
-      projectId: holder.projectId,
-      state: row.lane === "waiting" ? "needs" : row.atWork ? "working" : "idle",
-    };
-  if (row.status === "held") return { kind: "glyph", glyph: "held" };
-  return { kind: "glyph", glyph: row.status === "review" ? "done" : "queued" };
-}
-
-/**
- * How an ended task's glyph says it ended: under Merged the merge mark the change marks draw, so
- * Merged never reads as one list with Done; under Live the live mark; under Done how it ended.
- */
-function endedGlyph({ lane, status }: Pick<BoardRow, "lane" | "status">): TaskGlyph {
-  if (lane === "merged" || lane === "live") return lane;
-  return status === "failed" || status === "stopped" || status === "closed" ? status : "done";
+  if (holder === null || row.lane === "queued" || isEndedLane(row.lane)) return { kind: "nobody" };
+  return {
+    kind: "mate",
+    projectId: holder.projectId,
+    state: row.lane === "waiting" ? "needs" : row.atWork ? "working" : "idle",
+  };
 }
 
 /** What each lane's word means, as the surfaces that head a task draw it beside its dot. */
@@ -1013,9 +1023,6 @@ export interface LinePart {
   readonly tone?: "attention" | "failed" | undefined;
 }
 
-const parts = (...said: ReadonlyArray<string | null | undefined>): Array<LinePart> =>
-  said.flatMap((text) => (text === null || text === undefined || text === "" ? [] : [{ text }]));
-
 /** Show a linked Work's Stage result, with failure ahead of progress or arrival. */
 export function taskStageWords(
   row: Pick<BoardRow, "changeKeys" | "onStage">,
@@ -1039,22 +1046,147 @@ export function taskStageWords(
   return null;
 }
 
-/** The line under a change's title: who, its number, its status and any separate next move. */
-export function changeLine(
-  change: BoardChangeRow,
-  status = change.status,
-): ReadonlyArray<LinePart> {
-  const ongoing = status.kind === "building" || status.kind === "waiting";
-  const tone = status.kind === "failed" ? "failed" : change.stuck ? "attention" : undefined;
-  return [
-    ...parts(
-      change.who,
-      change.numberLabel,
-      status.place === undefined ? undefined : PLACE[status.place],
-    ),
-    { text: status.word, ...(tone === undefined ? {} : { tone }) },
-    ...parts(ongoing ? undefined : change.move, ongoing ? undefined : change.next),
-  ];
+/** A row's one word beside its line, in its ink: wrong, waiting on the reader, or a press under way. */
+export interface RowWord {
+  readonly text: string;
+  readonly tone: "attention" | "failed" | "quiet";
+}
+
+/**
+ * A piece of work's look on the Board, its lead aside: its line (`workLine`) lit at the lane it
+ * stands in, in its state's ink, breathing while work runs there; at most one word beside it; and
+ * all it could say besides — where it stands, whose, its number, its standing in words, what comes
+ * next, how long — said on the line's hover (`said`).
+ */
+export interface RowLook {
+  readonly stops: WorkLineStops;
+  readonly at: number;
+  readonly tone: TaskLifeTone;
+  readonly pulse: boolean;
+  readonly word: RowWord | null;
+  readonly said: string;
+  /** A task's crew's count of pieces, where its Mate told HQ one (`TaskLife.crew`); a change has none. */
+  readonly crew: TaskLife["crew"];
+  /** It waits on the reader: a crew count it draws stands out with it. */
+  readonly yours: boolean;
+}
+
+const capitalized = (said: string): string => said.charAt(0).toUpperCase() + said.slice(1);
+
+/**
+ * A change's ink on its lit stop, from where its Work stands (`workRungTone`, the answer every
+ * surface of a change inks by): failed red, the reader's turn amber, busy blue and breathing; else
+ * by its stop — checked, merged and live green, a Draft being made blue, the rest grey.
+ */
+function changeInk(tone: WorkRungTone, work: WorkState): Pick<RowLook, "tone" | "pulse"> {
+  // A failed change wears the attention ink its chip wears (`workChangeTone`), so a Board row and
+  // the chip never disagree.
+  if (tone === "failed") return { tone: "warning", pulse: false };
+  if (tone === "your-turn") return { tone: "warning", pulse: false };
+  if (tone === "busy") return { tone: "info", pulse: true };
+  switch (work) {
+    case "checked":
+    case "merged":
+    case "live":
+      return { tone: "success", pulse: false };
+    case "making":
+      return { tone: "info", pulse: false };
+    case "notStarted":
+    case "ended":
+      return { tone: "neutral", pulse: false };
+  }
+}
+
+/** Parts said one after another on a line's hover, each once, the empty ones left out. */
+const saidOnce = (parts: ReadonlyArray<string | null | undefined>): string =>
+  parts
+    .filter((part): part is string => part != null && part !== "")
+    .filter((part, at, all) => all.indexOf(part) === at)
+    .join(" · ");
+
+/**
+ * A row's look (`RowLook`): a task's from its life (`taskLife`), a change's — a Draft with no task,
+ * or the task it carries — from where the change stands. Its one word only where something is
+ * wrong (a failure, a conflict, a refused press) or waits on a person — the reader where no press of
+ * theirs on the row says it (a change in the box: what it asks), else whom, quietly — and a press
+ * of theirs under way.
+ */
+export function rowLook(input: {
+  readonly item:
+    | {
+        readonly kind: "task";
+        readonly life: TaskLife;
+        readonly press: RowPress;
+        /** The row ends with a press of the reader's: it says what waits on them. */
+        readonly pressed: boolean;
+      }
+    | Pick<BoardChangeItem, "kind" | "change" | "work" | "goesLive" | "stage">;
+  /** Merged, its changes' Stage build in a line's words (`taskStageWords`); none: not said. */
+  readonly stage?: { readonly words: string; readonly failed: boolean } | null | undefined;
+  readonly age: string;
+}): RowLook {
+  const { item } = input;
+  if (item.kind === "change") {
+    const { change } = item;
+    const status = item.stage ?? change.status;
+    const line = workLine(item.work, item.goesLive);
+    const ongoing = status.kind === "building" || status.kind === "waiting";
+    // In the box its row is the press, a chevron that says nothing: its word says what it asks.
+    const asked =
+      change.button === undefined || change.move === undefined
+        ? null
+        : ({ text: change.move, tone: "attention" } as const);
+    return {
+      ...line,
+      ...changeInk(change.tone, item.work),
+      // A change's failure is said in the attention ink its stop and chip wear.
+      word:
+        change.tone === "failed" ? { text: capitalized(status.word), tone: "attention" } : asked,
+      crew: null,
+      yours: change.button !== undefined,
+      said: saidOnce([
+        line.stops[line.at]?.name,
+        change.who,
+        change.numberLabel,
+        status.word,
+        ongoing ? null : change.next,
+        input.age,
+      ]),
+    };
+  }
+  const { life, press } = item;
+  const pressWord: RowWord | null =
+    press.kind === "refused"
+      ? { text: press.words, tone: "failed" }
+      : press.kind === "working"
+        ? { text: press.words ?? "…", tone: "quiet" }
+        : null;
+  // A wait on the reader in the attention's ink, unless a press of theirs on the row says it; a
+  // wait on someone else says whom, quietly.
+  const waitWord: RowWord | null = !life.waiting
+    ? null
+    : life.yours
+      ? item.pressed
+        ? null
+        : { text: life.words, tone: "attention" }
+      : { text: life.words, tone: "quiet" };
+  const word: RowWord | null =
+    pressWord ??
+    (input.stage?.failed === true
+      ? { text: input.stage.words, tone: "failed" }
+      : life.tone === "danger"
+        ? { text: life.words, tone: "failed" }
+        : waitWord);
+  return {
+    stops: life.stops,
+    at: life.at,
+    tone: life.tone,
+    pulse: life.pulse,
+    word,
+    crew: life.crew,
+    yours: life.yours,
+    said: saidOnce([life.stops[life.at]?.name, life.words, life.fact, input.age]),
+  };
 }
 
 /**

@@ -85,7 +85,12 @@ export function TaskPanel({
   const press = words.kind === "editing" ? RESTS : (verbs?.pressOf(row.id) ?? RESTS);
   const offer = verbs?.offerOf(row.id);
   const can = taskVerbs({ row, offer, press });
-  const { life, state: faceState, holder, holderWords } = useTaskLife(row, face, null);
+  const {
+    life,
+    state: faceState,
+    holder,
+    holderWords,
+  } = useTaskLife(row, face, null, undefined, board.goesLive);
   const asker = holder ?? "Its Mate";
   const route = row.route;
   const openCrew = crewPress(row, board);
@@ -165,7 +170,7 @@ export function TaskPanel({
               {row.holder === null ? null : (
                 <span className="flex min-w-0 items-center gap-1.5">
                   <TaskLeadMark
-                    board="glyph"
+                    board="seat"
                     face={face}
                     holderWords={null}
                     row={{

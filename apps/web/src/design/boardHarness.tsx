@@ -30,11 +30,7 @@ import { BarFrame } from "./taskColumnHarness";
 import { MateTaskBarView, TaskChapterView, TaskHeadingEnd } from "~/components/zerops/MateTaskCard";
 import { BoardAskCardView } from "~/components/zerops/board/BoardAskCard";
 import { TaskLeadMark } from "~/components/zerops/board/TaskLine";
-import {
-  taskHolderWords,
-  taskLife,
-  type TaskProposal,
-} from "~/components/zerops/board/taskLife.logic";
+import { holderWords, taskLife, type TaskProposal } from "~/components/zerops/board/taskLife.logic";
 import { Button } from "~/components/ui/button";
 import { BoardPlanCardView } from "~/components/zerops/board/BoardPlanCard";
 import type { BoardAnswerState } from "~/components/zerops/board/BoardTaskRow";
@@ -468,7 +464,7 @@ function Card({ card }: { readonly card: CardState }) {
         <TaskLeadMark
           board="mark"
           face={listed ? face : undefined}
-          holderWords={row === null ? null : taskHolderWords(row, face?.name ?? null)}
+          holderWords={row === null ? null : holderWords(row.holder, face?.name ?? null)}
           row={row}
           size={20}
           state={card.face ?? "idle"}

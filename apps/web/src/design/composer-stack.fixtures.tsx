@@ -130,13 +130,19 @@ function composer(rows: ReadonlyArray<Row>, dialog?: ReactNode) {
 
 /** A proposal's line: not on the Board yet, then on it at its first stop once put. */
 const lifeOf = (put: boolean): TaskLife => ({
-  stops: ["board", "taken", "draft", "merged", "live"],
+  stops: [
+    { id: "not-started", name: "Not started" },
+    { id: "working-on", name: "Working on" },
+    { id: "checked", name: "Checked" },
+    { id: "merged", name: "Merged" },
+    { id: "live", name: "Live" },
+  ],
   at: put ? 0 : -1,
-  ended: false,
   words: put ? "On the Board" : "Not on the Board yet",
   tone: "neutral",
   pulse: false,
   yours: false,
+  waiting: false,
   fact: null,
   crew: null,
 });

@@ -93,6 +93,11 @@ export interface BoardView {
    * Absent: none waits or is on its way, or the view offers none (the project page's short Board).
    */
   readonly release?: NextReleaseInput | undefined;
+  /**
+   * The application's work goes on from Merged to Live (`workGoesLive`): every row's line runs to
+   * Live, else to Merged. Absent: it does.
+   */
+  readonly goesLive?: boolean | undefined;
 }
 
 /** What an Owner or Admin does with the sources, on the Board's page. */

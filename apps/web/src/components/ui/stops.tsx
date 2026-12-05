@@ -41,7 +41,9 @@ function Mark({
  * A thing's way through a fixed run of stops, drawn as one line: the stops it passed filled, the
  * one it stands at lit in its state's tone (breathing while work runs there, still with reduced
  * motion), those still ahead hollow. Each mark names its stop on hover; `labelled` names every
- * stop under its mark instead, where there is room (an opened panel). `lead` stands before the
+ * stop under its mark instead, where there is room (an opened panel); `said` names the whole line
+ * in one tooltip instead, where a row has room for no more (a list row: where it stands, whose,
+ * what comes next). `lead` stands before the
  * first stop, joined to it by a walked track: who or what set it going (who put a task); on a
  * phone it gives way, so the words keep their room. `words`
  * follow the line: where it stands now in a few words, `strong` where they wait on the reader,
@@ -57,6 +59,7 @@ function Stops({
   words,
   fact,
   strong = false,
+  said,
   className,
 }: {
   readonly stops: ReadonlyArray<string>;
@@ -68,6 +71,7 @@ function Stops({
   readonly words?: string | undefined;
   readonly fact?: string | null | undefined;
   readonly strong?: boolean;
+  readonly said?: string | undefined;
   readonly className?: string | undefined;
 }) {
   if (labelled)
@@ -97,7 +101,7 @@ function Stops({
         ))}
       </ol>
     );
-  const said = (
+  const spoken = (
     <span
       className={cn(
         "truncate text-line",
@@ -107,6 +111,26 @@ function Stops({
       {words}
     </span>
   );
+  const marks = stops.map((name, index) => (
+    <Fragment key={name}>
+      {index === 0 ? null : <Track labelled={false} walked={index <= at} />}
+      {said === undefined ? (
+        <Tooltip>
+          <TooltipTrigger
+            aria-label={index === at ? `${name}, where it stands` : name}
+            render={<span className="flex size-3 items-center justify-center" role="img" />}
+          >
+            <Mark at={at} index={index} pulse={pulse} tone={tone} />
+          </TooltipTrigger>
+          <TooltipPopup>{name}</TooltipPopup>
+        </Tooltip>
+      ) : (
+        <span className="flex size-3 items-center justify-center">
+          <Mark at={at} index={index} pulse={pulse} tone={tone} />
+        </span>
+      )}
+    </Fragment>
+  ));
   return (
     <span className={cn("flex min-w-0 items-center gap-2.5", className)} data-slot="stops">
       <span className="flex shrink-0 items-center">
@@ -116,26 +140,25 @@ function Stops({
             <Track labelled={false} walked />
           </span>
         )}
-        {stops.map((name, index) => (
-          <Fragment key={name}>
-            {index === 0 ? null : <Track labelled={false} walked={index <= at} />}
-            <Tooltip>
-              <TooltipTrigger
-                aria-label={index === at ? `${name}, where it stands` : name}
-                render={<span className="flex size-3 items-center justify-center" role="img" />}
-              >
-                <Mark at={at} index={index} pulse={pulse} tone={tone} />
-              </TooltipTrigger>
-              <TooltipPopup>{name}</TooltipPopup>
-            </Tooltip>
-          </Fragment>
-        ))}
+        {said === undefined ? (
+          marks
+        ) : (
+          <Tooltip>
+            <TooltipTrigger
+              aria-label={said}
+              render={<span className="flex items-center" role="img" />}
+            >
+              {marks}
+            </TooltipTrigger>
+            <TooltipPopup>{said}</TooltipPopup>
+          </Tooltip>
+        )}
       </span>
       {words === undefined ? null : fact === null || fact === undefined ? (
-        said
+        spoken
       ) : (
         <Tooltip>
-          <TooltipTrigger render={<span className="flex min-w-0" />}>{said}</TooltipTrigger>
+          <TooltipTrigger render={<span className="flex min-w-0" />}>{spoken}</TooltipTrigger>
           <TooltipPopup>{fact}</TooltipPopup>
         </Tooltip>
       )}

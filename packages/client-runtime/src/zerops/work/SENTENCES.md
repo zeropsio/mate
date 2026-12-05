@@ -1,4 +1,4 @@
-next: WSA96
+next: WSA97
 
 - WSA2 — Every change keeps its own work row and shares its linked task's brief, with a separate row for each task that made no listed change
 - WSA3 — T1 keeps a queued assignment in its Mate’s composer
@@ -92,3 +92,4 @@ next: WSA96
 - WSA92 — Rung records show only their own Work times and acknowledge a Draft try only for its recorded version
 - WSA93 — Work progress follows the current check, Stage and carried release without borrowing steps from another release
 - WSA95 — A Down or Stopped Production line keeps its status and names the in-flight release and its requester beneath it
+- WSA96 — A piece of work's line runs Not started, Working on, Checked, Merged, Live, lit at the Work section HQ stands it in; merged work nothing says goes live ends at Merged, and work that ended without its code reaching main draws the shorter line Not started, Working on, Done, lit at Done; breaks: a finished task reads as stopped halfway, or a merge nobody will release shows Live ahead of it

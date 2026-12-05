@@ -3,7 +3,14 @@ import type { HqNavigationJob } from "@t3tools/shared/hqStream";
 import type { HqWorkRow } from "@t3tools/shared/hqWork";
 
 import { previewBuildParts } from "../partLook.ts";
-import { PHASE_WORDS, WORK_GROUP_WORDS, workStepWords, type WorkCellId } from "../phaseWords.ts";
+import {
+  PHASE_WORDS,
+  WORK_ENDED_WORD,
+  WORK_GROUP_WORDS,
+  workStepWords,
+  type WorkCellId,
+  type WorkState,
+} from "../phaseWords.ts";
 import type { WorkStep } from "./workStep.ts";
 
 const rungNames = {
@@ -214,7 +221,7 @@ export function workProgress(row: WorkStep, evidence: WorkProgressEvidence = {})
 }
 
 type WorkRungState = "passed" | "failed" | "current" | "future";
-type WorkRungTone = WorkStep["tone"] | "your-turn" | "unknown";
+export type WorkRungTone = WorkStep["tone"] | "your-turn" | "unknown";
 
 /** The signal for Work's current position, also used in compact change summaries. */
 export function workRungTone(row: WorkStep): WorkRungTone {
@@ -254,4 +261,38 @@ export function workLadder(row: WorkStep, history: WorkLadderHistory = {}) {
     };
   });
   return { rungs, current, struck, now: { step: row, tone, progress: workProgress(row, history) } };
+}
+
+/** A stop of a piece of work's line: a rung, or Done for work that ended without reaching main. */
+export type WorkLineStop = WorkRungId | "ended";
+
+const lineStop = {
+  notStarted: "not-started",
+  making: "working-on",
+  checked: "checked",
+  merged: "merged",
+  live: "live",
+  ended: "ended",
+} as const satisfies Record<WorkState, WorkLineStop>;
+
+/** Work that ended without its code reaching main: it never stood at Checked, Merged or Live. */
+const endedLine: ReadonlyArray<WorkLineStop> = ["not-started", "working-on", "ended"];
+
+/**
+ * A piece of work's line in a list row: the rungs as its stops, each named as its Work section is
+ * headed, lit at the section HQ stands it in (`state`). Code runs to Live; merged code nothing says
+ * goes live (`goesLive` false) ends at Merged; work that ended without its code reaching main draws
+ * the shorter line to Done, lit at its end.
+ */
+export function workLine(state: WorkState, goesLive: boolean) {
+  const ids: ReadonlyArray<WorkLineStop> =
+    state === "ended"
+      ? endedLine
+      : goesLive || state === "live"
+        ? rungOrder
+        : rungOrder.slice(0, 4);
+  return {
+    stops: ids.map((id) => ({ id, name: id === "ended" ? WORK_ENDED_WORD : rungNames[id] })),
+    at: ids.indexOf(lineStop[state]),
+  };
 }

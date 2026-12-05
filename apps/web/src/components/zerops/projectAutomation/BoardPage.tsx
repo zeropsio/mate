@@ -68,16 +68,22 @@ export function BoardPage({
   // while one waits or is on its way.
   const release = useReleaseOffer(groupId, flow?.productionRelease);
   const next = { release, ready: flow === undefined ? undefined : readyOfFlow(flow) };
+  const detail = useHqAppDetail(groupId);
+  const openReview = useOpenReview();
+  const { sections, stages, mateOf, goesLive } = useAppChanges(
+    groupId,
+    detail,
+    waits,
+    board.faceOf,
+  );
   const view: BoardView = {
     ...board,
     waits,
     selected: task,
     onPick: (id) => onTask(id),
+    goesLive,
     ...(nextReleaseView(next).kind === "none" ? {} : { release: next }),
   };
-  const detail = useHqAppDetail(groupId);
-  const openReview = useOpenReview();
-  const { sections, stages, mateOf } = useAppChanges(groupId, detail, waits, board.faceOf);
   const changes: BoardChangesView = {
     sections,
     stages,

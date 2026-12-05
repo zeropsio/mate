@@ -4,7 +4,7 @@ import { expect, it } from "vite-plus/test";
 
 import { acceptingPreviewBuild } from "../__fixtures__/acceptingPreviewBuild.ts";
 import { WORK_CELLS, workCellText, type WorkCellId } from "../phaseWords.ts";
-import { workLadder, workProgress, type WorkLadderHistory } from "./workLadder.ts";
+import { workLadder, workLine, workProgress, type WorkLadderHistory } from "./workLadder.ts";
 import { workStep, type WorkStep } from "./workStep.ts";
 
 const reader = { mateName: "Wren", person: () => undefined };
@@ -259,4 +259,23 @@ it("WSA93: Work progress follows the current check, Stage and carried release wi
   ]);
   const earlier = workStep(row, { answer, releaseRun: { ...releaseRun, tag: "v1.2.0" } }, reader);
   expect(workLadder(earlier).now.progress).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/workLadder.ts | const endedLine: ReadonlyArray<WorkLineStop> = ["not-started", "working-on", "ended"]; → const endedLine: ReadonlyArray<WorkLineStop> = ["not-started", "working-on", "checked", "ended"];
+it("WSA96: A piece of work's line runs Not started, Working on, Checked, Merged, Live, lit at the Work section HQ stands it in; merged work nothing says goes live ends at Merged, and work that ended without its code reaching main draws the shorter line Not started, Working on, Done, lit at Done; breaks: a finished task reads as stopped halfway, or a merge nobody will release shows Live ahead of it", () => {
+  const drawn = (line: ReturnType<typeof workLine>) => ({
+    names: line.stops.map(({ name }) => name),
+    lit: line.stops[line.at]?.name,
+  });
+  const code = ["Not started", "Working on", "Checked", "Merged", "Live"];
+  expect(drawn(workLine("notStarted", true))).toEqual({ names: code, lit: "Not started" });
+  expect(drawn(workLine("making", true))).toEqual({ names: code, lit: "Working on" });
+  expect(drawn(workLine("checked", true))).toEqual({ names: code, lit: "Checked" });
+  expect(drawn(workLine("merged", true))).toEqual({ names: code, lit: "Merged" });
+  expect(drawn(workLine("live", true))).toEqual({ names: code, lit: "Live" });
+  expect(drawn(workLine("merged", false))).toEqual({ names: code.slice(0, 4), lit: "Merged" });
+  expect(drawn(workLine("ended", true))).toEqual({
+    names: ["Not started", "Working on", "Done"],
+    lit: "Done",
+  });
 });

@@ -1,24 +1,32 @@
 /**
  * A Board task's life, as every surface that draws it says it — its card in a conversation, its
- * row on the Board, its opened panel's head: the stop of its five it stands at (On the Board,
- * Taken, Draft, Merged, Live), where it stands there in two or three words and their ink, whether
+ * row on the Board, its opened panel's head: its line (`workLine`, the Board's own lanes, lit at
+ * the one HQ stands it in), where it stands there in two or three words and their ink, whether
  * work runs there now, whether it waits on the reader, its one fact and its crew's count. One
- * answer: the surfaces only lay it out; what leads it is the Board's row's lead (`rowLead`).
+ * answer: the surfaces only lay it out; who leads it is the Board's row's lead (`rowLead`).
  */
+import type { WorkState } from "@t3tools/client-runtime/zerops";
+import { boardWorkPlacement } from "@t3tools/client-runtime/zerops/work/boardWorkPlacement";
+import { workLine } from "@t3tools/client-runtime/zerops/work/workLadder";
+import type { WorkStep } from "@t3tools/client-runtime/zerops/work/workStep";
+import type { TaskStatus } from "~/zerops/taskStatus";
 import type { BoardRow } from "../projectAutomation/taskBoard.logic";
 
-/** The stops of a task's life, in order. */
-export const TASK_STOPS = ["board", "taken", "draft", "merged", "live"] as const;
-export type TaskStop = (typeof TASK_STOPS)[number];
+/** A stop of a piece of work's line: what it is, and its name, its lane's heading. */
+export type WorkLineStops = ReturnType<typeof workLine>["stops"];
 
-/** What each stop is called, on its mark and under it. */
-export const TASK_STOP_NAMES: Readonly<Record<TaskStop, string>> = {
-  board: "On the Board",
-  taken: "Taken",
-  draft: "Draft",
-  merged: "Merged",
-  live: "Live",
-};
+/**
+ * The Work section a piece of work stands in, as the Board places it, its box aside: where its
+ * line is lit. Work whose state HQ leaves unsaid or unknown stands in Working on.
+ */
+export function workSection(step: Pick<WorkStep, "state" | "cell" | "waits">): WorkState {
+  const { lane } = boardWorkPlacement(step.state, step);
+  return lane === undefined || lane === "unknown" ? "making" : lane;
+}
+
+/** Merged work whose release nothing reports: its line ends at Merged, with no Live ahead of it. */
+export const endsAtMerged = (status: TaskStatus): boolean =>
+  status === "merged" || status === "final";
 
 /** A stop's ink: grey at rest, blue at work or to look at, green landed, amber for the reader, red failed. */
 export type TaskLifeTone = "neutral" | "info" | "success" | "warning" | "danger";
@@ -34,6 +42,7 @@ export type TaskLifeRow = Pick<
   BoardRow,
   | "status"
   | "lane"
+  | "work"
   | "holder"
   | "position"
   | "briefQueued"
@@ -61,31 +70,30 @@ export interface TaskLifeInput {
    * not list it, and nothing is known of it beyond the Board.
    */
   readonly mood: "working" | "needs" | "idle" | null;
+  /** The application's work goes on from Merged to Live (`workGoesLive`); absent: it does. */
+  readonly goesLive?: boolean | undefined;
   /** Merged, where its changes stand on Stage in a line's words (`taskStageWords`); none: not said. */
   readonly stage?: { readonly words: string; readonly failed: boolean } | null | undefined;
 }
 
 export interface TaskLife {
-  /** Its stops: all five, or four where its line ends at Merged (no release says more). */
-  readonly stops: ReadonlyArray<TaskStop>;
-  /** The stop it stands at, an index of `stops`; -1 while not on the Board. */
+  /** Its stops (`workLine`): to Live, to Merged where no release says more, or to Done. */
+  readonly stops: WorkLineStops;
+  /** The stop it stands at, an index of `stops`: its lane's; -1 while not on the Board. */
   readonly at: number;
-  /** It ended there, short of its last stop: stopped, failed, closed, done, put off. */
-  readonly ended: boolean;
   readonly words: string;
   readonly tone: TaskLifeTone;
   /** Its Mate works on it now: the lit stop breathes. */
   readonly pulse: boolean;
   /** It waits on the reader: their answer, their need dropped. Its words stand out. */
   readonly yours: boolean;
+  /** It waits on a person's answer or move, the reader's or someone else's: its words say whose. */
+  readonly waiting: boolean;
   /** The one fact under its words, said on demand; `null`: none. */
   readonly fact: string | null;
   /** Its crew's count of pieces, where its Mate's crew told HQ one. */
   readonly crew: { readonly done: number; readonly total: number } | null;
 }
-
-const LIVE_STOPS = TASK_STOPS;
-const MERGED_STOPS = TASK_STOPS.slice(0, 4);
 
 /** "2nd", "3rd", "11th", "21st". */
 function ordinal(place: number): string {
@@ -102,9 +110,16 @@ function listed(said: ReadonlyArray<string>): string {
   return `${said.slice(0, -1).join(", ")} and ${said.at(-1) ?? ""}`;
 }
 
-/** Who has it, in a line's words: "your Lark", "Rhea’s Moss", "Sol"; `null`: nobody. */
-function whose(row: Pick<TaskLifeRow, "holder">, name: string | null): string | null {
-  const { holder } = row;
+/**
+ * Who holds a piece of work, as words name them: a pool Mate, or a person ("you" for the reader)
+ * and the Mate they hold it in, where known — a task's holder, or whoever holds a change's move.
+ */
+export type NamedHolder =
+  | { readonly kind: "pool"; readonly name: string | null }
+  | { readonly kind: "person"; readonly name: string; readonly mate: string | null };
+
+/** Who has it, in a line's words: "your Lark", "Rhea’s Moss", "Sol", "you"; `null`: nobody. */
+function whose(holder: NamedHolder | null, name: string | null): string | null {
   if (holder === null) return null;
   if (holder.kind === "pool") return name ?? holder.name;
   const mate = name ?? holder.mate;
@@ -113,14 +128,12 @@ function whose(row: Pick<TaskLifeRow, "holder">, name: string | null): string | 
 }
 
 /**
- * Who has it, as the face that leads it names it on hover and its panel says it: "With your Lark",
- * "With Rhea’s Moss", "With Sol"; `null`: nobody. `name` is its Mate's face's name, where known.
+ * Who holds a piece of work, as the lead of its row names it on hover and its panel says it: "With
+ * your Lark", "With Rhea’s Moss", "With Sol", "With you"; `null`: nobody. `name` is its Mate's
+ * face's name, where known.
  */
-export function taskHolderWords(
-  row: Pick<TaskLifeRow, "holder">,
-  name: string | null,
-): string | null {
-  const who = whose(row, name);
+export function holderWords(holder: NamedHolder | null, name: string | null): string | null {
+  const who = whose(holder, name);
   return who === null ? null : `With ${who}`;
 }
 
@@ -131,15 +144,12 @@ const spentSoFar = (cost: string): string | null =>
   cost === "" || cost === "—" ? null : `${cost} spent so far`;
 
 interface Standing {
-  readonly stop: TaskStop;
   readonly words: string;
   readonly tone: TaskLifeTone;
   readonly fact: string | null;
   readonly pulse?: boolean;
   readonly yours?: boolean;
-  readonly ended?: boolean;
-  /** Its line ends at Merged: nothing says whether it went live. */
-  readonly endsMerged?: boolean;
+  readonly waiting?: boolean;
 }
 
 /** Where a task the Board holds stands. */
@@ -158,8 +168,6 @@ function standingOf(
           fact: change === null ? stage.words : `${change} · ${stage.words}`,
           tone: stage.failed ? "danger" : "success",
         };
-  // How far it got: its change, else the Mate that had it, else the Board.
-  const reached: TaskStop = row.change !== null ? "draft" : row.holder !== null ? "taken" : "board";
   const name = holder ?? (row.holder?.kind === "pool" ? row.holder.name : row.holder?.mate) ?? null;
   const mate = name ?? "Its Mate";
   switch (row.status) {
@@ -168,16 +176,15 @@ function standingOf(
         const yours = row.origin.putBy === "you";
         const broke = row.broken.map((need) => quoted(need.title));
         return {
-          stop: "board",
           words: yours ? "Waiting for you" : `Waits on ${row.origin.putBy ?? "a person"}`,
           tone: yours ? "warning" : "neutral",
           yours,
+          waiting: true,
           fact: `${capital(listed(broke))} ended before it`,
         };
       }
       const waiting = row.needs.filter((need) => need.state === "waiting");
       return {
-        stop: "board",
         words: "Waits for other tasks",
         tone: "neutral",
         fact:
@@ -188,7 +195,6 @@ function standingOf(
     }
     case "queued":
       return {
-        stop: "board",
         words:
           row.position === null
             ? "On the Board"
@@ -199,23 +205,27 @@ function standingOf(
         fact: row.origin.full === "" ? null : row.origin.full,
       };
     case "waiting": {
+      // Whom it waits on is HQ's to say (`asks`): never the reader in words where HQ does not.
       const yours = row.asks === "you";
+      const putBy = row.origin.putBy;
       return {
-        stop: reached,
-        words: yours ? "Waiting for you" : `Waits on ${row.origin.putBy ?? "a person"}`,
+        words: yours
+          ? "Waiting for you"
+          : `Waits on ${putBy === null || putBy === "you" ? "a person" : putBy}`,
         tone: yours ? "warning" : "neutral",
         yours,
+        waiting: true,
         fact: row.question === null ? null : `${mate} asks: ${row.question}`,
       };
     }
     case "review":
       return row.linkedStanding === "checked"
-        ? { stop: "draft", words: "Ready to merge", tone: "success", fact: change }
-        : { stop: "draft", words: "Draft ready", tone: "info", fact: change };
+        ? { words: "Ready to merge", tone: "success", fact: change }
+        : { words: "Draft ready", tone: "info", fact: change };
     case "stopping":
-      return { stop: reached, words: "Stopping", tone: "neutral", fact: null };
+      return { words: "Stopping", tone: "neutral", fact: null };
     case "starting":
-      return { stop: reached, words: `${mate} is starting`, tone: "info", pulse: true, fact: null };
+      return { words: `${mate} is starting`, tone: "info", pulse: true, fact: null };
     case "taken":
     case "working": {
       const crew = row.crew;
@@ -223,50 +233,47 @@ function standingOf(
         const taker = row.holder?.kind === "person" ? row.holder.name : null;
         switch (crew.state) {
           case "working":
-            return { stop: reached, words: "Crew at work", tone: "info", pulse: true, fact: null };
+            return { words: "Crew at work", tone: "info", pulse: true, fact: null };
           case "waiting":
             return taker === "you"
               ? {
-                  stop: reached,
                   words: "Waiting for you",
                   tone: "warning",
                   yours: true,
+                  waiting: true,
                   fact: "Its crew waits on your answer",
                 }
               : {
-                  stop: reached,
                   words: `Waits on ${taker ?? "a person"}`,
                   tone: "neutral",
+                  waiting: true,
                   fact: "Its crew waits on an answer",
                 };
           case "paused":
-            return { stop: reached, words: "Crew paused", tone: "neutral", fact: null };
+            return { words: "Crew paused", tone: "neutral", fact: null };
           case "finished":
-            return { stop: reached, words: "Crew finished", tone: "neutral", fact: null };
+            return { words: "Crew finished", tone: "neutral", fact: null };
           case "stopped":
-            return { stop: reached, words: "Crew stopped", tone: "neutral", fact: null };
+            return { words: "Crew stopped", tone: "neutral", fact: null };
         }
       }
       if (row.briefQueued)
         return {
-          stop: reached,
           words: "Next",
           tone: "neutral",
-          fact: `${capital(whose(row, holder) ?? mate)} starts it after what it is on`,
+          fact: `${capital(whose(row.holder, holder) ?? mate)} starts it after what it is on`,
         };
       // A pool Mate's work is the Board's to say; a person's Mate's, its face's in the menu.
       const atWork = row.holder?.kind === "pool" ? row.status === "working" : mood === "working";
       if (atWork)
         return {
-          stop: reached,
           words: `${mate} is at work`,
           tone: "info",
           pulse: true,
           fact: spentSoFar(row.cost),
         };
-      const who = whose(row, holder);
+      const who = whose(row.holder, holder);
       return {
-        stop: reached,
         words: who === null ? "Taken" : `With ${who}`,
         tone: "info",
         fact: null,
@@ -274,7 +281,6 @@ function standingOf(
     }
     case "unreleased":
       return {
-        stop: "merged",
         words: "Merged",
         ...merged(
           change === null
@@ -283,18 +289,18 @@ function standingOf(
         ),
       };
     case "live":
-      return { stop: "live", words: "Live", tone: "success", fact: change };
+      return { words: "Live", tone: "success", fact: change };
     case "merged":
     case "final":
-      return { stop: "merged", words: "Merged", ...merged(change), endsMerged: true };
+      return { words: "Merged", ...merged(change) };
     case "closed":
-      return { stop: reached, words: "Closed", tone: "neutral", ended: true, fact: change };
+      return { words: "Closed", tone: "neutral", fact: change };
     case "done":
-      return { stop: reached, words: "Done", tone: "success", ended: true, fact: null };
+      return { words: "Done", tone: "success", fact: null };
     case "failed":
-      return { stop: reached, words: "Failed", tone: "danger", ended: true, fact: row.why };
+      return { words: "Failed", tone: "danger", fact: row.why };
     case "stopped":
-      return { stop: reached, words: "Stopped", tone: "neutral", ended: true, fact: row.why };
+      return { words: "Stopped", tone: "neutral", fact: row.why };
   }
 }
 
@@ -313,29 +319,27 @@ export function taskLife(input: TaskLifeInput): TaskLife {
   if (proposal !== null || row === null) {
     const words = proposal === null ? "On the Board" : PROPOSAL_WORDS[proposal];
     return {
-      stops: LIVE_STOPS,
+      // Put, not read yet: at its first stop; a proposal stands before it.
+      stops: workLine("notStarted", true).stops,
       at: proposal === null ? 0 : -1,
-      ended: proposal === "declined" || proposal === "closed",
       words,
       tone: "neutral",
       pulse: false,
       yours: false,
+      waiting: false,
       fact: null,
       crew: null,
     };
   }
   const standing = standingOf(row, input.holder, input.mood, input.stage);
-  const stops = standing.endsMerged === true ? MERGED_STOPS : LIVE_STOPS;
-  const ended = standing.ended === true;
   const crew = row.crew;
   return {
-    stops,
-    at: stops.indexOf(standing.stop),
-    ended,
+    ...workLine(row.work, input.goesLive !== false && !endsAtMerged(row.status)),
     words: standing.words,
     tone: standing.tone,
     pulse: standing.pulse === true,
     yours: standing.yours === true,
+    waiting: standing.waiting === true,
     fact: standing.fact,
     crew: crew === null || crew.total === 0 ? null : { done: crew.done, total: crew.total },
   };

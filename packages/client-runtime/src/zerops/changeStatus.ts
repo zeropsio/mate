@@ -224,6 +224,9 @@ export function stageWorkStatus(
 }
 
 /** Resolve only the actor HQ names for this move. */
+/** The roles HQ may name next in place of people, as a line names them. */
+const ROLE_ACTORS = { mergers: "a merger", "structure-writers": "an Owner or Admin" } as const;
+
 export function changeNextActor(
   next: HqChangeNext | null | undefined,
   reader: Pick<StandingReader, "mateName" | "userId" | "person">,
@@ -231,13 +234,53 @@ export function changeNextActor(
   const who = next?.who;
   if (who == null) return undefined;
   if (who === "mate") return { name: reader.mateName, plural: false };
-  if (who === "mergers") return { name: "a merger", plural: false };
-  if (who === "structure-writers") return { name: "an Owner or Admin", plural: false };
+  if (who === "mergers" || who === "structure-writers")
+    return { name: ROLE_ACTORS[who], plural: false };
   if (who.length === 0) return undefined;
   const names = who.map((id) =>
     id === reader.userId ? "you" : (reader.person(id) ?? "a teammate"),
   );
   return { name: PEOPLE.format(names), plural: names.length > 1 || names[0] === "you" };
+}
+
+/**
+ * Who holds a change's move now, as a row's lead draws them: a person (the reader, `name` "you"),
+ * its Mate, or nobody — work that merged, went live or ended, or a move a role holds (`words`).
+ */
+export type ChangeHolder =
+  | { readonly kind: "person"; readonly userId: string; readonly name: string }
+  | { readonly kind: "mate" }
+  | { readonly kind: "nobody"; readonly words?: string };
+
+/**
+ * Who holds a change's move now: the reader where it asks them; else the first person HQ names
+ * next, the reader where it names them among others; else its Mate while HQ names it or its Draft
+ * is still in the making; else nobody — merged, live and ended work, or a move any merger or an
+ * Owner or Admin may make (named in `words`).
+ */
+export function changeHolder(
+  work: { readonly next: HqChangeNext | null | undefined; readonly state: WorkStep["state"] },
+  reader: Pick<StandingReader, "userId" | "person">,
+  asks: boolean,
+): ChangeHolder {
+  const { state, next } = work;
+  if (state === "merged" || state === "live" || state === "ended") return { kind: "nobody" };
+  const { userId } = reader;
+  if (asks && userId !== undefined) return { kind: "person", userId, name: "you" };
+  const who = next?.who;
+  if (Array.isArray(who)) {
+    const id = userId !== undefined && who.includes(userId) ? userId : who[0];
+    if (id !== undefined)
+      return {
+        kind: "person",
+        userId: id,
+        name: id === userId ? "you" : (reader.person(id) ?? "a teammate"),
+      };
+  }
+  if (who === "mergers" || who === "structure-writers")
+    return { kind: "nobody", words: `Waits for ${ROLE_ACTORS[who]}` };
+  if (who === "mate" || state === "making") return { kind: "mate" };
+  return { kind: "nobody" };
 }
 
 /** The change reference HQ resolved from the build holding the Preview stage. */

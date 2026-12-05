@@ -7,7 +7,7 @@ import { recordedValue } from "../data/__fixtures__/recorded.ts";
 import { acceptingPreviewBuild } from "./__fixtures__/acceptingPreviewBuild.ts";
 import { stageNoticeEvidence, stageNoticePlacement } from "./__fixtures__/changeNotices.ts";
 import { applicationLadder } from "./applicationLadder.ts";
-import { changeStageDeployment, changeWorkStatus } from "./changeStatus.ts";
+import { changeHolder, changeStageDeployment, changeWorkStatus } from "./changeStatus.ts";
 import type { HqJob } from "./hq/environments.ts";
 import { rebuildingPreviewLiteral, standingLiterals } from "./standingLiterals.ts";
 
@@ -382,4 +382,46 @@ it("ZV474: Stage jobs that HQ skips or leaves unresolved report their own reason
       changeStageDeployment(change, stageNoticePlacement([{ ...job, state, reason }])),
     ).toMatchObject({ kind: "failed", reason });
   }
+});
+
+// witness: packages/client-runtime/src/zerops/changeStatus.ts |     const id = userId !== undefined && who.includes(userId) ? userId : who[0]; →     const id = who[0];
+it("ZV520: A change's move is held by the reader where it asks them, else by the first person HQ names next — the reader where it names them among others — else by its Mate while HQ names it or its Draft is in the making, and by nobody once merged, live or ended or while any merger or an Owner or Admin may move it; breaks: a row shows a colleague's face where the move is the reader's, or a merged change still shows someone holding it", () => {
+  const reader = {
+    userId: "u-mara",
+    person: (id: string) => ({ "u-rhea": "Rhea", "u-ivo": "Ivo" })[id],
+  };
+  const held = (
+    next: Parameters<typeof changeHolder>[0]["next"],
+    state: Parameters<typeof changeHolder>[0]["state"],
+    asks = false,
+  ) => changeHolder({ next, state }, reader, asks);
+  expect(held({ who: ["u-rhea"], move: "accept" }, "making", true)).toEqual({
+    kind: "person",
+    userId: "u-mara",
+    name: "you",
+  });
+  expect(held({ who: ["u-rhea"], move: "accept" }, "making")).toEqual({
+    kind: "person",
+    userId: "u-rhea",
+    name: "Rhea",
+  });
+  expect(held({ who: ["u-ivo", "u-mara"], move: "merge" }, "checked")).toEqual({
+    kind: "person",
+    userId: "u-mara",
+    name: "you",
+  });
+  expect(held({ who: "mate", move: "merge-main" }, "checked")).toEqual({ kind: "mate" });
+  expect(held(null, "making")).toEqual({ kind: "mate" });
+  expect(held(null, "checked")).toEqual({ kind: "nobody" });
+  expect(held({ who: "mergers", move: "merge" }, "checked")).toEqual({
+    kind: "nobody",
+    words: "Waits for a merger",
+  });
+  expect(held({ who: "structure-writers", move: "merge" }, "checked")).toEqual({
+    kind: "nobody",
+    words: "Waits for an Owner or Admin",
+  });
+  expect(held({ who: ["u-rhea"], move: "merge" }, "merged", true)).toEqual({ kind: "nobody" });
+  expect(held(null, "live")).toEqual({ kind: "nobody" });
+  expect(held(null, "ended")).toEqual({ kind: "nobody" });
 });

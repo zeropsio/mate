@@ -1,7 +1,7 @@
 import { changeWorkKey, type NeedsYouItem } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
 import type { HqAppDetailRead } from "@t3tools/client-runtime/data";
-import { flowChange, nameUnderApp } from "@t3tools/client-runtime/zerops";
+import { flowChange, nameUnderApp, workGoesLive } from "@t3tools/client-runtime/zerops";
 import { useMemo } from "react";
 
 import { useClientSettings } from "~/hooks/useSettings";
@@ -91,5 +91,5 @@ export function useAppChanges(
       }),
     [address, changes, mateOf, person, placement.ladder, timestampFormat, user?.id, waits],
   );
-  return { sections, stages, mateOf };
+  return { sections, stages, mateOf, goesLive: workGoesLive(placement.ladder) };
 }
