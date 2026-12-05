@@ -344,6 +344,10 @@
       "types": "./src/data/accountRuntime/accountRuntime.ts",
       "default": "./src/data/accountRuntime/accountRuntime.ts"
     },
+    "./data/compareReads": {
+      "types": "./src/data/compareReads.ts",
+      "default": "./src/data/compareReads.ts"
+    },
     "./data/fixtures": {
       "types": "./src/data/__fixtures__/index.ts",
       "default": "./src/data/__fixtures__/index.ts"

@@ -1,4 +1,4 @@
-next: ST86
+next: ST87
 
 - ST83 — A run's open call takes its live row ahead of a streaming thought, but a closed call does not
 - ST1 — Input that a superseded attempt delivers late is ignored
@@ -80,3 +80,4 @@ next: ST86
 - ST82 — The person's membership counts from its first answer: a demotion that lands while the project roster is first read is told once that read is whole; breaks: HQ is never asked again, so a person demoted while the page loads keeps every Mate in the menu
 - ST84 — A message the person queued while the run works goes to the Mate at once as the conversation's next run, never steered into the working run; breaks: the queued message lives only in the tab that queued it and is lost when that tab reloads or closes
 - ST85 — Members with identical names have distinct conversation and ownership labels from their member records
+- ST86 — Release views share one HQ comparison across mounts and ask again only when a person retries a failure

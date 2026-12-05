@@ -55,6 +55,10 @@ components never add independent fetch, polling or recovery loops. A value its f
 is read again on our own write, the person's again, or a pushed row that says it changed, never on
 a cadence in case it did.
 
+- HQ release comparisons are keyed by organization, application, repository and commit range.
+  The account keeps their answers and failures across views. Only the person's again reopens a
+  failed comparison.
+
 Projections are pure functions over keyed facts, source coverage, access and operations. Surfaces
 read projections, express demand and submit intents. They do not own a second remote cache, infer
 person facts from credentials or substitute clock order for source order. Retry policy belongs to
