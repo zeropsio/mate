@@ -33,6 +33,7 @@ import { useMateUpgradeRecovery, type UpgradeRecovery } from "~/zerops/useMateUp
  */
 
 import { useAtomValue } from "@effect/atom-react";
+import { Atom } from "effect/reactivity";
 import * as DateTime from "effect/DateTime";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { EnvironmentId } from "@t3tools/contracts";
@@ -54,7 +55,7 @@ import { menuTreeAtom } from "~/zerops/menuRows";
 import { useViewerWaits } from "~/components/zerops/useSidebarWaiting";
 import { waitingGroupId, waitingProjectId } from "~/zerops/waiting.logic";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
-import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
+import { useAddEnvironment, useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 import { hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
 import { useProjectOrderOptions } from "~/zerops/projectOrderPreference";
 import { normalizeOrigin, type ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
@@ -71,21 +72,25 @@ import {
 } from "@t3tools/client-runtime/zerops/knowledge";
 import { heldCandidates, STILL_READING_HOLD_MS } from "@t3tools/client-runtime/zerops/projections";
 import { newMateView, useAddMate } from "~/zerops/newMate";
-import { useSetUpEnvironment } from "~/zerops/setUpEnvironment";
+import {
+  closeEnvironmentSetUpLocation,
+  parseEnvironmentSetUp,
+  type EnvironmentSetUpForm,
+} from "~/zerops/setUpEnvironment";
 import { environmentDoorLabel, PUT_LIVE_AFTER_CREATION, putLiveOf } from "~/zerops/putLive.logic";
 import { useOpenPutLive } from "~/zerops/putLive";
-import { askNewProject } from "~/zerops/newProjectAsk";
 import { useAccountFirstRun } from "~/zerops/firstRun";
 import { FirstRunScreen } from "./projects/FirstRun";
 import { NoMateProjects, useNoMateProjects } from "./NoMateProjects";
 import { noMateLine } from "./NoMateProjects.logic";
 import {
   useEnvironmentCreation,
+  useEnvironmentCreationActivity,
   type EnvironmentCreationChoice,
 } from "~/zerops/useEnvironmentCreation";
 import { useConnectMate, type MateConnectTarget } from "~/zerops/accountEnvironments";
 import { useZeropsContainers } from "~/zerops/zeropsContainers";
-import { useAccountData, useAccountOrgId } from "~/zerops/accountData";
+import { useAccountData, useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { placeVaults, type PlaceVault } from "./vault/placeVault.logic";
 import { usePlaceVaultDrawer } from "./vault/StopVault";
 import { VaultPanelContainer } from "./vault/VaultPanelContainer";
@@ -112,7 +117,7 @@ import {
 } from "~/zerops/agentActivity";
 import { mateAutomation } from "./SidebarMateRow.logic";
 import type { ZeropsRowPresentation } from "./ZeropsProjectRow.logic";
-import { creationStartAgain } from "./environmentCreationCard.logic";
+import { creationStartAgain, environmentCreationNames } from "./environmentCreationCard.logic";
 
 import {
   applicationEnvironments,
@@ -242,25 +247,9 @@ import { useMenuRows } from "~/zerops/useMenuRows";
 import { Badge } from "~/components/ui/badge";
 import { Text } from "~/components/ui/text";
 
-/**
- * A stage or a production this screen asked HQ for: from the press until HQ answers its start,
- * then, by its operation's id, until that operation ends on its application.
- */
-interface EnvironmentCreationView {
-  /** The project it is created in. */
-  readonly groupId: string;
-  readonly name: string;
-  readonly tier: "stage" | "production";
-  /** The `environment` operation HQ took it as; absent until HQ answered its start. */
-  readonly operationId?: string;
-  /** HQ's navigation showed the operation on the application. */
-  readonly seen?: true;
-  /** Its operation ended failed: kept for its card's *Start again*, no longer running. */
-  readonly ended?: true;
-}
-
 /** The operations a setup card shows: an environment added, or its deploy key set up. */
 const ENVIRONMENT_CARD_KINDS: ReadonlySet<string> = new Set(["environment", "deploy_key"]);
+const NO_CREATION_NAMES = Atom.make<Readonly<Record<string, string>>>({});
 
 /** Whom a stopped setup waits for, by the member list's name of them; mounted only for one. */
 function EnvironmentWaitingWords({
@@ -452,32 +441,13 @@ export function projectsGroupLine(input: {
   readonly halfMade: GroupEnvironmentTier | undefined;
   /** Why HQ refused the finish asked here, in its words. */
   readonly refused?: string | undefined;
-  /**
-   * Its environment this page is setting up now: not finished because it is under way, which its
-   * place on the card says (the onboarding run flashed "isn't finished" for 0.7 s at the press).
-   */
-  readonly creating?: GroupEnvironmentTier | undefined;
 }): string | undefined {
   if (input.placeholder) return "Couldn't read this project's name";
   if (input.refused !== undefined) return input.refused;
   if (input.finishing !== undefined) return `Finishing ${input.finishing}…`;
   if (input.unfinished !== undefined) return `Couldn't finish setting up ${input.unfinished}`;
-  if (input.halfMade !== undefined && input.halfMade !== input.creating)
-    return `Setting up ${input.halfMade} isn't finished`;
+  if (input.halfMade !== undefined) return `Setting up ${input.halfMade} isn't finished`;
   return undefined;
-}
-
-/**
- * The environment a creation on this page covers on its project's line: while it runs, and once it
- * went through until the setup read stops calling it half made (`settled`).
- */
-export function creationCovers(
-  creation: Pick<EnvironmentCreationView, "groupId" | "tier"> | null,
-  settled: { readonly groupId: string; readonly tier: GroupEnvironmentTier } | null,
-  groupId: string,
-): GroupEnvironmentTier | undefined {
-  if (settled !== null && settled.groupId === groupId) return settled.tier;
-  return creation === null || creation.groupId !== groupId ? undefined : creation.tier;
 }
 
 function SignedOutNotice({ message }: { readonly message: string }) {
@@ -506,6 +476,7 @@ export function ZeropsProjectsHeader({
   readonly onRetry?: (() => void) | undefined;
 }) {
   const inBar = useInPhoneBar();
+  const navigate = useNavigate();
   const why = newProject.kind === "off" ? newProject.why : undefined;
   const whyId = useId();
   const reason =
@@ -521,7 +492,13 @@ export function ZeropsProjectsHeader({
       <Button
         aria-describedby={why === undefined ? undefined : whyId}
         disabled={why !== undefined}
-        onClick={why === undefined ? askNewProject : undefined}
+        onClick={
+          why === undefined
+            ? () => {
+                void navigate({ to: "/zerops/new" });
+              }
+            : undefined
+        }
         size="sm"
         variant="secondary"
       >
@@ -761,11 +738,13 @@ const NO_ROWS: ReadonlyArray<never> = [];
  */
 export function ZeropsProjectsContent({
   search,
+  setUp,
   onShow,
   project,
   painted = true,
 }: {
   readonly search: ProjectsSearch;
+  readonly setUp?: EnvironmentSetUpForm | undefined;
   readonly onShow?: ((show: OverviewShow | undefined) => void) | undefined;
   readonly project?: ProjectPageSlot | undefined;
   /** The page shows it now, past the overview's one wait (`overviewPaints`). */
@@ -845,15 +824,7 @@ export function ZeropsProjectsContent({
   const restartMate = useRestartMate();
 
   const [toolError, setToolError] = useState<string | null>(null);
-  const [creation, setCreation] = useState<EnvironmentCreationView | null>(null);
-  // A creation that went through, until the setup read catches up: it is not half made meanwhile.
-  const [settled, setSettled] = useState<{
-    readonly groupId: string;
-    readonly tier: GroupEnvironmentTier;
-  } | null>(null);
-  // A stage or a production asked for here, until HQ's operation of it ends: no second add meanwhile.
-  const runningCreation = creation?.ended === true ? null : creation;
-  const creationRunning = runningCreation !== null;
+  const { submitting, blocked: creationsBlocked } = useEnvironmentCreationActivity();
   const projectOrder = useProjectOrderOptions();
   // The menu's one tree (`menuTree`): a Mate HQ is making is drawn in its group from its birth,
   // under the birth's key, before the listing holds its project — the same row the menu draws.
@@ -1358,11 +1329,8 @@ export function ZeropsProjectsContent({
   // Which tiers HQ offers this person to add to the group (`add_stage` / `add_production`).
   const environmentFacts = useApplicationEnvironmentFacts();
 
-  // "Add stage" opens the form; the form's answer is what gets created.
-  const [creationRequest, setCreationRequest] = useState<{
-    readonly groupId: string;
-    readonly role: ZeropsEnvironmentRole;
-  } | null>(null);
+  // Only the standalone Projects route supplies the setup address.
+  const creationRequest = painted ? setUp : undefined;
   const gitSetup = useGitEnvironmentFormInputs(
     activeOrganization?.id,
     creationRequest?.groupId ?? null,
@@ -1385,7 +1353,7 @@ export function ZeropsProjectsContent({
   };
   const requestedGroup = useMemo(
     () =>
-      creationRequest === null
+      creationRequest === undefined
         ? undefined
         : groupTree.groups.find((entry) => entry.group.groupId === creationRequest.groupId),
     [creationRequest, groupTree.groups],
@@ -1395,13 +1363,8 @@ export function ZeropsProjectsContent({
   // build setup and produced environments that could not build.
   const groupRecipe = useZeropsGroupRecipe({
     appId: creationRequest?.groupId,
-    tier:
-      creationRequest?.role === "prod"
-        ? "production"
-        : creationRequest?.role === "stage"
-          ? "stage"
-          : "mate",
-    enabled: creationRequest !== null,
+    tier: creationRequest?.role === "prod" ? "production" : "stage",
+    enabled: creationRequest !== undefined,
   });
 
   // Every group's flow — its declared environments and what they run, what
@@ -1447,11 +1410,12 @@ export function ZeropsProjectsContent({
     return change === undefined
       ? undefined
       : () => {
-          setCreationRequest(null);
+          creationRequest?.close();
           openReview({ kind: "change", groupId, repository: RECIPE_REPO, number: change.number });
         };
   };
   const groupDeploys = projectFlow.flows;
+  const applicationOperations = useAtomValue(applicationOperationsAtom);
   // A production just added is the intent to release (P7): the application whose production came
   // up waits here until HQ holds it and the gate says whether its first release is the person's to
   // review, which then opens by itself (`creationHandoff`). The gate is the release offer's: nothing
@@ -1459,6 +1423,7 @@ export function ZeropsProjectsContent({
   const [handoffTo, rememberReleaseIntent] = useState<{
     readonly orgId: string;
     readonly groupId: string;
+    readonly operationId: string;
   } | null>(null);
   const handoffFlows = useProjectFlows(
     useMemo(() => (handoffTo === null ? [] : [handoffTo.groupId]), [handoffTo]),
@@ -1467,6 +1432,12 @@ export function ZeropsProjectsContent({
     if (handoffTo === null) return;
     if (handoffTo.orgId !== activeOrganization?.id) {
       rememberReleaseIntent(null);
+      return;
+    }
+    const operation = applicationOperations.get(handoffTo.groupId);
+    if (operation?.id === handoffTo.operationId) {
+      const { kind } = hqOperationOf(operation, "environment");
+      if (kind === "failed") rememberReleaseIntent(null);
       return;
     }
     const flow = handoffFlows.get(handoffTo.groupId);
@@ -1479,7 +1450,7 @@ export function ZeropsProjectsContent({
     if (verdict === "wait") return;
     rememberReleaseIntent(null);
     if (verdict === "open") openReview({ kind: "release", groupId: handoffTo.groupId });
-  }, [activeOrganization?.id, handoffFlows, handoffTo, openReview]);
+  }, [activeOrganization?.id, applicationOperations, handoffFlows, handoffTo, openReview]);
 
   /**
    * The environment row of one Zerops project, when HQ records it as one of an
@@ -1510,40 +1481,21 @@ export function ZeropsProjectsContent({
   // A Mate is asked for over whatever is on screen (`ZeropsNewMateHost`), from here as from the
   // left menu, and the person lands on it; a stage or a production is this page's own form.
   const addMate = useAddMate();
+  const addEnvironment = useAddEnvironment();
   // Production is put live in one step, over this page (`PutLiveHost`).
   const openPutLive = useOpenPutLive();
-  const requestEnvironment = useCallback(
-    (groupId: string, role: ZeropsEnvironmentRole) => {
-      if (role === "dev") {
-        addMate(groupId);
-        return;
-      }
-      if (creationRunning) return;
-      setCreationRequest({ groupId, role });
-    },
-    [addMate, creationRunning],
-  );
-  // A stage or a production asked for from the left menu (`setUpEnvironment.ts`): its form opens
-  // here, as this page's own ⋯ opens it — taken once, so a later visit opens nothing.
-  const setUpAsked = useSetUpEnvironment((state) => state.asked);
-  const takeSetUp = useSetUpEnvironment((state) => state.take);
-  useEffect(() => {
-    if (setUpAsked === null) return;
-    const ask = takeSetUp();
-    if (ask !== null) requestEnvironment(ask.groupId, ask.role);
-  }, [requestEnvironment, setUpAsked, takeSetUp]);
-
   // The creation itself is the account's (`useEnvironmentCreation`), shared with the New Mate
   // dialog: a stage or a production is one start at HQ, whose operation this page shows.
   const runCreation = useEnvironmentCreation();
   const createEnvironment = useCallback(
-    async (groupId: string, role: ZeropsEnvironmentRole, choice: EnvironmentCreationChoice) => {
-      if (!activeOrganization || creationRunning) return;
+    async (
+      groupId: string,
+      role: EnvironmentSetUpForm["role"],
+      choice: EnvironmentCreationChoice,
+    ) => {
+      if (activeOrganization === null) return;
       const entry = groupTree.groups.find((candidate) => candidate.group.groupId === groupId);
       if (entry === undefined) return;
-      const tier = role === "prod" ? "production" : role === "stage" ? "stage" : null;
-      // Under way from the click: every add verb is off (`creationRunning`) until HQ answers.
-      if (tier !== null) setCreation({ groupId, name: choice.name, tier });
       setToolError(null);
       const run = await runCreation({
         group: entry.group,
@@ -1554,30 +1506,23 @@ export function ZeropsProjectsContent({
         choice,
       });
       if (run.kind === "refused") {
-        setCreation(null);
         if (run.reason !== null) setToolError(run.reason);
-        return;
-      }
-      if (run.kind === "born") {
+      } else if (run.kind === "born") {
         // HQ took the Mate's Create and runs its birth: the Mate's row follows it on every
         // device, and its connect lands the person in the conversation.
-        if (tier !== null) setSettled({ groupId, tier });
-        setCreation(null);
         setConnectError(null);
-        return;
+      } else if (role === "prod") {
+        rememberReleaseIntent({
+          orgId: activeOrganization.id,
+          groupId,
+          operationId: run.operationId,
+        });
       }
-      // HQ runs the environment's setup: its operation on the application says the rest.
-      setCreation((current) =>
-        current === null || current.groupId !== groupId
-          ? current
-          : { ...current, operationId: run.operationId },
-      );
     },
-    [activeOrganization, creationRunning, groupTree.groups, runCreation, setConnectError],
+    [activeOrganization, groupTree.groups, runCreation, setConnectError],
   );
   // Each application's environment operation, as HQ's navigation shows it to every device: a
   // stage or a production added (`environment`), or its deploy key set up (`deploy_key`).
-  const applicationOperations = useAtomValue(applicationOperationsAtom);
   const environmentOperations = useMemo(
     () =>
       new Map(
@@ -1587,26 +1532,25 @@ export function ZeropsProjectsContent({
       ),
     [applicationOperations],
   );
-  // A creation this page asked for ends with its operation: seen on its application, then gone
-  // from it or ended. A production's first release is the person's next step (P7).
-  useEffect(() => {
-    if (creation?.operationId === undefined || creation.ended === true) return;
-    const operation = environmentOperations.get(creation.groupId);
-    const shown = operation?.id === creation.operationId;
-    if (shown && creation.seen !== true) {
-      setCreation({ ...creation, seen: true });
-      return;
+  const stageSetups = useMemo(() => {
+    const stages = new Map<
+      string,
+      { readonly step: string; readonly startedAtMs: number | null }
+    >();
+    for (const [groupId, tier] of submitting) {
+      if (tier === "stage")
+        stages.set(groupId, { step: environmentSetupStep("accepted"), startedAtMs: null });
     }
-    if (shown && operation?.failure !== undefined) {
-      setCreation({ ...creation, ended: true });
-      return;
+    for (const [groupId, operation] of environmentOperations) {
+      if (operation.tier === "stage" && hqOperationOf(operation, "environment").kind === "going") {
+        stages.set(groupId, {
+          step: environmentSetupStep(operation.phase),
+          startedAtMs: Date.parse(operation.acceptedAt),
+        });
+      }
     }
-    if (shown || creation.seen !== true) return;
-    setSettled({ groupId: creation.groupId, tier: creation.tier });
-    setCreation(null);
-    if (creation.tier === "production" && activeOrganization !== null)
-      rememberReleaseIntent({ orgId: activeOrganization.id, groupId: creation.groupId });
-  }, [activeOrganization, creation, environmentOperations]);
+    return stages;
+  }, [environmentOperations, submitting]);
   // A failed setup's card goes once dismissed here; its next start shows anew.
   const [dismissedOperations, setDismissedOperations] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -1619,7 +1563,12 @@ export function ZeropsProjectsContent({
         const standing = hqOperationOf(operation, operation.kind);
         return standing.kind === "none" ? [] : [{ group, operation, standing }];
       }),
-    [dismissedOperations, environmentOperations, groupTree.groups, user?.id],
+    [dismissedOperations, environmentOperations, groupTree.groups],
+  );
+  const creationNames = useProjection(
+    environmentCreationNames,
+    environmentSetups.map(({ operation }) => operation.id),
+    NO_CREATION_NAMES,
   );
   const creationNowMs = useSecondsNowMs(
     environmentSetups.some(({ standing }) => standing.kind === "going"),
@@ -1630,13 +1579,6 @@ export function ZeropsProjectsContent({
   const { halfMade, finishing } = useEnvironmentSetup(
     useMemo(() => candidates.map(({ project }) => project.id), [candidates]),
   );
-  useEffect(() => {
-    if (
-      settled !== null &&
-      !halfMade.some((entry) => entry.groupId === settled.groupId && entry.tier === settled.tier)
-    )
-      setSettled(null);
-  }, [settled, halfMade]);
 
   // Every group's flow, from the one derivation the thread and the left menu
   // read too (`groupFlow`): what each step holds and the one next step.
@@ -1650,8 +1592,10 @@ export function ZeropsProjectsContent({
             unfinished: finishing.unfinished.get(group.groupId),
             finishing: finishing.finishing.get(group.groupId),
             refused: finishing.refused.get(group.groupId),
-            halfMade: halfMade.find((entry) => entry.groupId === group.groupId)?.tier,
-            creating: creationCovers(runningCreation, settled, group.groupId),
+            halfMade: halfMade.find(
+              (entry) =>
+                entry.groupId === group.groupId && entry.tier !== submitting.get(group.groupId),
+            )?.tier,
           }),
         ]),
       ),
@@ -1661,8 +1605,7 @@ export function ZeropsProjectsContent({
       finishing.finishing,
       finishing.refused,
       halfMade,
-      runningCreation,
-      settled,
+      submitting,
     ],
   );
   // The cards' places as the menu's chips read them, their panels, and the people on each.
@@ -2141,6 +2084,7 @@ export function ZeropsProjectsContent({
     const openVault = placeVault.open;
     const vaults = openVault === undefined ? [] : placeVaults(flow);
     const mateWhy = addMateWhy(group.groupId);
+    const creationBlocked = creationsBlocked.has(group.groupId);
     const canonicalGroup = groupTree.groups.find(
       (entry) => entry.group.groupId === group.groupId,
     )?.group;
@@ -2170,9 +2114,9 @@ export function ZeropsProjectsContent({
             {
               id: "add-mate",
               label: "Add Mate",
-              disabled: creationRunning,
+              disabled: creationBlocked,
               onSelect: () => {
-                requestEnvironment(group.groupId, "dev");
+                addMate(group.groupId);
               },
             },
           ]
@@ -2182,10 +2126,10 @@ export function ZeropsProjectsContent({
             {
               id: "add-mate",
               label: "Add Mate",
-              disabled: creationRunning || mateWhy !== null,
+              disabled: creationBlocked || mateWhy !== null,
               ...(mateWhy === null ? {} : { why: mateWhy }),
               onSelect: () => {
-                requestEnvironment(group.groupId, "dev");
+                addMate(group.groupId);
               },
             },
           ]
@@ -2195,9 +2139,9 @@ export function ZeropsProjectsContent({
             {
               id: "add-stage",
               label: "Add stage",
-              disabled: creationRunning,
+              disabled: creationBlocked,
               onSelect: () => {
-                requestEnvironment(group.groupId, "stage");
+                addEnvironment(group.groupId, "stage");
               },
             },
           ]
@@ -2207,8 +2151,8 @@ export function ZeropsProjectsContent({
             {
               id: "add-production",
               label: environmentDoorLabel("production", "production"),
-              disabled: creationRunning,
-              ...(creationRunning ? { why: PUT_LIVE_AFTER_CREATION } : {}),
+              disabled: creationBlocked,
+              ...(creationBlocked ? { why: PUT_LIVE_AFTER_CREATION } : {}),
               onSelect: () => {
                 openPutLive(group.groupId);
               },
@@ -2222,7 +2166,7 @@ export function ZeropsProjectsContent({
         .map((entry) => ({
           id: `finish-${entry.tier}`,
           label: `Finish setting up ${entry.tier}`,
-          disabled: creationRunning || finishing.finishing.has(group.groupId),
+          disabled: creationBlocked || finishing.finishing.has(group.groupId),
           onSelect: () => {
             finishing.finish(entry);
           },
@@ -2418,7 +2362,7 @@ export function ZeropsProjectsContent({
         setUpProduction={({ group }) =>
           !addableTiers(group).includes("production") || groupIsEmpty(group)
             ? undefined
-            : creationRunning
+            : creationsBlocked.has(group.groupId)
               ? "busy"
               : () => {
                   openPutLive(group.groupId);
@@ -2426,18 +2370,7 @@ export function ZeropsProjectsContent({
         }
         stageDevstage={(entry) => environmentsOf(entry.group)?.devstages[0]?.line}
         // A stage being added says how far it has got on its card's Stage line, where it stands.
-        stageSettingUp={({ group }) => {
-          if (creation?.tier !== "stage" || creation.groupId !== group.groupId) return undefined;
-          const operation = environmentOperations.get(group.groupId);
-          return operation === undefined || operation.id !== creation.operationId
-            ? { step: environmentSetupStep("accepted"), startedAtMs: null }
-            : operation.failure === undefined
-              ? {
-                  step: environmentSetupStep(operation.phase),
-                  startedAtMs: Date.parse(operation.acceptedAt),
-                }
-              : undefined;
-        }}
+        stageSettingUp={({ group }) => stageSetups.get(group.groupId)}
         // HQ's Set up Mate on a project with no Mate's row to wear it; the confirmation is the row's.
         setUpMate={({ group }) => {
           const offered = plainSetUpCandidates(candidates, group.groupId);
@@ -2465,10 +2398,10 @@ export function ZeropsProjectsContent({
           if (door.kind === "none") return undefined;
           return {
             onAdd: () => {
-              requestEnvironment(group.groupId, "dev");
+              addMate(group.groupId);
             },
             why:
-              creationRunning && door.kind !== "off"
+              creationsBlocked.has(group.groupId) && door.kind !== "off"
                 ? PUT_LIVE_AFTER_CREATION
                 : addMateWhy(group.groupId, door),
           };
@@ -2585,7 +2518,7 @@ export function ZeropsProjectsContent({
           }}
         />
       ) : null}
-      {creationRequest === null || requestedGroup === undefined ? null : (
+      {creationRequest === undefined || requestedGroup === undefined ? null : (
         <WithDraftPeople
           groupId={creationRequest.groupId}
           key={`${creationRequest.groupId}:${creationRequest.role}`}
@@ -2612,14 +2545,7 @@ export function ZeropsProjectsContent({
                   ?.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]') ?? null
               }
               git={
-                gitSetup === undefined
-                  ? undefined
-                  : {
-                      ...gitSetup,
-                      onAdded: () => {
-                        setCreationRequest(null);
-                      },
-                    }
+                gitSetup === undefined ? undefined : { ...gitSetup, onAdded: creationRequest.close }
               }
               tier={groupRecipe.tier}
               tierServices={groupRecipe.services}
@@ -2638,16 +2564,14 @@ export function ZeropsProjectsContent({
               defaultWithAgent={defaultAgentForRole(creationRequest.role)}
               groupName={requestedGroup.group.name}
               key={`${creationRequest.groupId}:${creationRequest.role}`}
-              onCancel={() => {
-                setCreationRequest(null);
-              }}
+              onCancel={creationRequest.close}
               onCreate={(choice) => {
                 const { groupId, role } = creationRequest;
-                setCreationRequest(null);
+                creationRequest.close();
                 void createEnvironment(groupId, role, choice);
               }}
               onOpenChange={(open) => {
-                if (!open) setCreationRequest(null);
+                if (!open) creationRequest.close();
               }}
               open
               role={creationRequest.role}
@@ -2656,30 +2580,31 @@ export function ZeropsProjectsContent({
           )}
         </WithDraftPeople>
       )}
-      {/* A stage this page adds says its setup on its card's Stage line; every other stands here. */}
+      {/* A running stage has its progress on the project's Stage line. */}
       {environmentSetups.map(({ group, operation, standing }) =>
+        project === undefined &&
+        drawnGroups.some((entry) => entry.group.groupId === group.groupId) &&
         standing.kind === "going" &&
-        creation?.tier === "stage" &&
-        creation.operationId === operation.id ? null : (
+        operation.kind === "environment" &&
+        operation.tier === "stage" ? null : (
           <ZeropsEnvironmentCreation
             key={operation.id}
             kind={operation.kind}
             name={
-              creation?.operationId === operation.id
-                ? creation.name
-                : operation.kind === "deploy_key"
-                  ? `the deploy key of ${group.name}`
-                  : `an environment of ${group.name}`
+              creationNames[operation.id] ??
+              (operation.kind === "deploy_key"
+                ? `the deploy key of ${group.name}`
+                : `an environment of ${group.name}`)
             }
             nowMs={creationNowMs}
             onDismiss={() => {
               setDismissedOperations((current) => new Set(current).add(operation.id));
             }}
             onStartAgain={(() => {
-              const again = creationStartAgain(creation, operation);
+              const again = creationStartAgain(operation, creationNames[operation.id]);
               return again === undefined
                 ? undefined
-                : () => requestEnvironment(group.groupId, again);
+                : () => addEnvironment(group.groupId, again === "prod" ? "production" : "stage");
             })()}
             {...(standing.kind !== "waiting" || activeOrganization === null
               ? {}
@@ -2762,6 +2687,16 @@ export function ZeropsProjectsPage({ inPanel = false }: { readonly inPanel?: boo
   // The same page is the signed-in door at `/`, so the search is read loosely
   // and through the route's own parser.
   const routeSearch = parseProjectsSearch(useSearch({ strict: false }));
+  const setupSearch = useSearch({
+    from: "/zerops",
+    shouldThrow: false,
+    select: (search) => search.setUp,
+  });
+  const setup = inPanel ? undefined : parseEnvironmentSetUp(setupSearch);
+  const navigate = useNavigate();
+  const closeSetup = useCallback(() => {
+    void navigate(closeEnvironmentSetUpLocation);
+  }, [navigate]);
   // In a conversation's panel the address is the conversation's: the filter is the panel's own
   // (the owner, 2026-10-12: "filtering here redirects me to the standalone page").
   const [panelShow, setPanelShow] = useState<OverviewShow | undefined>(undefined);
@@ -2815,6 +2750,7 @@ export function ZeropsProjectsPage({ inPanel = false }: { readonly inPanel?: boo
           onShow={inPanel ? setPanelShow : undefined}
           painted={paints}
           search={search}
+          setUp={setup === undefined ? undefined : { ...setup, close: closeSetup }}
         />
       </div>
     </ZeropsHostedFrame>

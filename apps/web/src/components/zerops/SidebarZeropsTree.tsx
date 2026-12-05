@@ -234,6 +234,7 @@ import {
   useProjectOrder,
 } from "~/zerops/projectOrderPreference";
 import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
+import { useEnvironmentCreationActivity } from "~/zerops/useEnvironmentCreation";
 import {
   useHqPersonNames,
   useHqProjectPerson,
@@ -979,6 +980,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   };
   // Whether *Add stage* and *Put it live* stand in a project's menu (`applicationEnvironments`).
   const environmentFacts = useApplicationEnvironmentFacts();
+  const { blocked: creationsBlocked } = useEnvironmentCreationActivity();
   const orgOffer = useOrgOffers();
   const codeStandings = useCodeStandings();
   const navigate = useNavigate();
@@ -2504,6 +2506,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       setUp: (["stage", "production"] as const)
         .filter((tier) => environments.addable[tier])
         .map((tier) => ({
+          disabled: creationsBlocked.has(group.groupId),
           label: environmentDoorLabel(tier, tier === "stage" ? "Stage" : "Production"),
           act:
             onSetUp === undefined

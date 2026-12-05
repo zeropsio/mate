@@ -1,4 +1,4 @@
-next: MN467
+next: MN469
 
 - MN363 — A Board task's line stands at the stop it reached: before the Board while proposed, On the Board while queued or waiting for other tasks, Taken while a Mate has it and no Draft is linked yet, Draft once one is, Merged once merged and Live once its change runs in production; breaks: a Mate's linked Draft reads as still only taken, or a merged task as still in review
 - MN364 — A merged task's line ends at Merged where nothing says it goes live — HQ has not answered its release, or its application has no production Mate delivers to — and keeps Live ahead of it while it waits for the next release; breaks: a task whose release nobody reports stands one stop short of Live forever
@@ -45,7 +45,9 @@ next: MN467
 - MN21 — A Mate whose container has Zerops Mate off offers Enable on its line, connected or with activity, to a viewer who may enable it; breaks: its card says it is not enabled and offers no Enable (whole check, 2026-11-22)
 - MN22 — A Mate whose project holds no container says so on its menu row in the words its card says, over anything asked of it before; breaks: its menu row reads Nothing asked yet beside a card that says it has no container (whole check, 2026-11-22)
 - MN24 — A Mate whose deletion stopped on its maker's lapsed sign-in is theirs to continue by HQ's operation id and waits for them to everyone else, and a failed one carries HQ's failure as sent, with who stopped it; breaks: the maker has no way out of a stopped deletion, or a failed one hides who stopped it and why
-- MN25 — A stage or a production this page asked for offers Start again at its own tier once HQ's environment operation of it ended failed, and never while it runs, for a deploy key, or for an operation started elsewhere; breaks: a failed stage's card offers only Dismiss, or a running one offers a second start
+- MN25 — A stage or a production submitted from Projects in this account offers Start again at its own tier when HQ reports it failed, and never while it runs, for a deploy key, or for an operation started elsewhere; breaks: a failed stage's card offers only Dismiss, or a running one offers a second start
+- MN467 — Add stage and production stay disabled when Projects is mounted again while HQ sets up the stage; breaks: opening a Mate and returning offers a second Add while HQ runs the first
+- MN468 — Add stage in the menu beside Chief's Overview opens the named setup form on Projects, and closing it replaces the address; breaks: Chief takes the request before Projects opens
 - MN431 — A project's menu row says Setting up while HQ's frame shows its application adding a stage or a production or setting up a deploy key, open or waiting on its maker, and says nothing of it once it failed, of Put it live, or of none; breaks: a second device's menu shows no stage being added
 - MN27 — A move HQ still runs outranks its Mate's own line, and one that ended is said only at rest; breaks: a colleague's old rename replaces "needs your answer" on the row and card indefinitely
 - MN117 — A failed application rename, whatever its projects' results, still offers a name; breaks: a person cannot rename an application after Zerops refused one project

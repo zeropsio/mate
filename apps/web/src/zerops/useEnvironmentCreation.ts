@@ -32,14 +32,39 @@ import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import type { HqEnvironmentStart } from "@t3tools/client-runtime/zerops/hq";
 import type { MatePersona } from "@t3tools/contracts";
 import type { RoleProjectKind } from "@t3tools/shared/zeropsRoles";
-import { creationStepId } from "@t3tools/client-runtime/data";
-import { useCallback } from "react";
+import { accountReadsAtom, creationStepId, hqOperationOf } from "@t3tools/client-runtime/data";
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
+import { Atom } from "effect/reactivity";
+import { useCallback, useContext } from "react";
 
 import { captureAccountLifetime } from "./accountLifetime";
 import { useReadGroupAgents } from "./groupAgents";
 import { addedMateBirth } from "./mateBirths.logic";
-import { useEnvironmentStarts } from "./useEnvironmentOperation";
+import { applicationOperationsAtom, useEnvironmentStarts } from "./useEnvironmentOperation";
 import { useZeropsSession } from "./ZeropsSessionProvider";
+import { PUT_LIVE_AFTER_CREATION } from "./putLive.logic";
+
+type SubmissionTier = "stage" | "production";
+const noSubmissions: ReadonlyMap<string, SubmissionTier> = new Map();
+const submissionsAtom = Atom.family((_orgId: string) =>
+  Atom.make(noSubmissions).pipe(Atom.keepAlive),
+);
+
+const activityAtom = Atom.make((get) => {
+  const orgId = get(accountReadsAtom)?.orgId;
+  const submitting = orgId == null ? noSubmissions : get(submissionsAtom(orgId));
+  const blocked = new Set(submitting.keys());
+  for (const [appId, operation] of get(applicationOperationsAtom)) {
+    const { kind } = hqOperationOf(operation, "environment");
+    if (kind === "going" || kind === "waiting") blocked.add(appId);
+  }
+  return { submitting, blocked: blocked as ReadonlySet<string> };
+});
+
+/** Local form submissions and HQ's open environment operations, by application. */
+export function useEnvironmentCreationActivity() {
+  return useAtomValue(activityAtom);
+}
 
 export interface EnvironmentCreationChoice {
   /** A Mate's own name, which its project's is built from; a stage's or a production's whole project name. */
@@ -140,10 +165,11 @@ export function useEnvironmentCreation(): EnvironmentCreate {
   const { activeOrganization } = useZeropsSession();
   const operations = useAccountOperations();
   const starts = useEnvironmentStarts();
+  const registry = useContext(RegistryContext);
 
   const readGroupAgents = useReadGroupAgents();
 
-  const create = useCallback(
+  const submit = useCallback(
     async (request: EnvironmentCreationRequest): Promise<EnvironmentCreationRun> => {
       if (activeOrganization === null) return { kind: "refused", reason: null };
       const organization = activeOrganization;
@@ -218,5 +244,31 @@ export function useEnvironmentCreation(): EnvironmentCreate {
     [activeOrganization, readGroupAgents, operations, starts],
   );
   // A production takes no Mate (`addedEnvironmentKind`): it is never born at HQ.
+  const create = useCallback(
+    async (request: EnvironmentCreationRequest): Promise<EnvironmentCreationRun> => {
+      const { group, role } = request;
+      if (activeOrganization === null) return { kind: "refused", reason: null };
+      if (role !== "stage" && role !== "prod") return submit(request);
+      const atom = submissionsAtom(activeOrganization.id);
+      if (registry.get(activityAtom).blocked.has(group.groupId))
+        return { kind: "refused", reason: PUT_LIVE_AFTER_CREATION };
+
+      const isCurrent = captureAccountLifetime();
+      registry.set(
+        atom,
+        new Map(registry.get(atom)).set(group.groupId, role === "stage" ? "stage" : "production"),
+      );
+      try {
+        return await submit(request);
+      } finally {
+        if (isCurrent()) {
+          const remaining = new Map(registry.get(atom));
+          remaining.delete(group.groupId);
+          registry.set(atom, remaining);
+        }
+      }
+    },
+    [activeOrganization, registry, submit],
+  );
   return create as EnvironmentCreate;
 }

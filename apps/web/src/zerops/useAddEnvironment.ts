@@ -1,12 +1,11 @@
 /**
  * What every door to *Add stage* and *Add production* asks: which tiers HQ offers this person to
  * add to an application (`environmentOffersOf`), what the one question after a first merge may
- * offer (`questionFactsOf`), and the way in — the projects page's own creation form, asked for
- * through `useSetUpEnvironment`.
+ * offer (`questionFactsOf`), and the address of the Projects setup form.
  */
 import { useAtomValue } from "@effect/atom-react";
 import { NOT_READ_INVENTORY } from "@t3tools/client-runtime/data";
-import { useNavigate, useRouter } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import {
   applicationEnvironments,
   listedEnvironmentsOf,
@@ -16,7 +15,6 @@ import {
 import { useCallback, useMemo } from "react";
 
 import { hqNavigationAtom } from "../state/zerops";
-import { addsEnvironmentInPlace } from "./addEnvironment.logic";
 import {
   environmentOffersOf,
   questionFactsOf,
@@ -24,7 +22,7 @@ import {
 import { useHeldInventory } from "./inventoryContext";
 import { comingMember, menuTreeAtom } from "./menuRows";
 import type { ZeropsProjectFlow } from "./projectFlows";
-import { useSetUpEnvironment } from "./setUpEnvironment";
+import { environmentSetUpLocation } from "./setUpEnvironment";
 
 /**
  * The stages of each application being set up, as the menu's tree holds them (`menuTree`): its
@@ -143,21 +141,11 @@ export function useEnvironmentQuestionFacts(
 
 /** Opens the creation form for a stage or a production of an application, on the projects page. */
 export function useAddEnvironment(): (groupId: string, tier: HeldEnvironment["tier"]) => void {
-  const ask = useSetUpEnvironment((state) => state.ask);
   const navigate = useNavigate();
-  const router = useRouter();
   return useCallback(
     (groupId, tier) => {
-      if (addsEnvironmentInPlace(router.state.location.pathname, groupId)) {
-        ask(groupId, tier);
-        return;
-      }
-      // Asked once the projects page stands: asked first, the page being left could take the ask
-      // and open the form there, only to lose it as the navigation unmounts that page.
-      void navigate({ to: "/zerops" }).then(() => {
-        ask(groupId, tier);
-      });
+      void navigate(environmentSetUpLocation(groupId, tier));
     },
-    [ask, navigate, router],
+    [navigate],
   );
 }

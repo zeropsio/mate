@@ -105,6 +105,8 @@ export interface ProjectPageFacts {
   /** Its places: what exists, and a slot for each tier that does not (`environmentSlots`). */
   readonly slots: ReadonlyArray<EnvironmentSlotRow>;
   readonly release: ReleaseOffer;
+  /** HQ or this account is setting up an environment of this application. */
+  readonly addingBlocked?: boolean | undefined;
   /** *Add stage* or *Put it live*, pressed on a missing tier. */
   readonly onAdd: (tier: EnvironmentRow["tier"]) => void;
   /** *Finish setup*, pressed on a half-made environment, by its project. */
@@ -470,6 +472,7 @@ function ProjectPlaces<T>({
             trailing={
               slot.add ? (
                 <Button
+                  disabled={facts.addingBlocked}
                   onClick={() => {
                     facts.onAdd(slot.tier);
                   }}
@@ -568,6 +571,7 @@ function ProjectPlaces<T>({
     <>
       {productionSlot?.kind === "slot" ? (
         <GoingLive
+          addingBlocked={facts.addingBlocked}
           name={entry.group.name}
           onAdd={facts.onAdd}
           outside={facts.outside}
@@ -634,6 +638,7 @@ function ProjectPlaces<T>({
  * elsewhere*, then *Change*. Under either, quiet and optional, a stage to try a change on first.
  */
 function GoingLive({
+  addingBlocked,
   name,
   production,
   stage,
@@ -642,6 +647,7 @@ function GoingLive({
   outside,
   productionOutside,
 }: {
+  readonly addingBlocked: ProjectPageFacts["addingBlocked"];
   readonly name: string;
   readonly production: Extract<EnvironmentSlotRow, { kind: "slot" }>;
   readonly stage: Extract<EnvironmentSlotRow, { kind: "slot" }> | undefined;
@@ -694,6 +700,7 @@ function GoingLive({
             {production.add ? (
               <Button
                 className="max-sm:col-start-2 max-sm:justify-self-start"
+                disabled={addingBlocked}
                 onClick={() => {
                   onAdd("production");
                 }}
@@ -726,6 +733,7 @@ function GoingLive({
               </span>
               {stage.add ? (
                 <Button
+                  disabled={addingBlocked}
                   onClick={() => {
                     onAdd("stage");
                   }}

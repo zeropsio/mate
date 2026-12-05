@@ -1,7 +1,6 @@
 /**
  * *New project* — a group, and its first Mate (guide 4.1, 4.2) — as a page in the main column
- * beside the menu (`/zerops/new`, the owner, 2026-11-23): every door asks (`newProjectAsk.ts`), and
- * the host takes the person there. An account's first run draws the same form as its whole window
+ * beside the menu (`/zerops/new`). An account's first run draws the same form as its whole window
  * instead (`FirstRunScreen`), on the same reads and Create (`useNewProjectAnswer`).
  *
  * ## A project is an application in HQ
@@ -74,7 +73,6 @@ import { useSharedBirths } from "~/zerops/sharedBirths";
 import { useCreateBirth } from "~/zerops/useRunNewProject";
 import { useCreditForecastRead } from "~/zerops/useCreditForecast";
 import { usePreloadMateViews } from "~/zerops/usePreloadMateViews";
-import { useNewProjectAsk } from "~/zerops/newProjectAsk";
 import { useOrgOffers } from "~/zerops/useHqOffers";
 import { useProjectNames } from "~/zerops/useProjectNames";
 import { useTakenBotNames, useZeropsCandidates } from "~/zerops/useZeropsCandidates";
@@ -113,20 +111,12 @@ const UNREAD_LOCATIONS = Atom.make<LocationsRead>({
   locations: [],
 });
 
-/** Mounted once, above every view: an ask for New project takes the person to its page. */
-export function ZeropsNewProjectHost() {
-  const asked = useNewProjectAsk((state) => state.asked);
-  const dismiss = useNewProjectAsk((state) => state.dismiss);
-  const navigate = useNavigate();
+/** Clears dismissed creations when HQ's shared births move on. */
+export function ZeropsNewProjectCleanup() {
   const births = useSharedBirths();
   useEffect(() => {
     for (const birth of births) dismissSharedCreation(birth);
   }, [births]);
-  useEffect(() => {
-    if (asked === null) return;
-    dismiss();
-    void navigate({ to: "/zerops/new" });
-  }, [asked, dismiss, navigate]);
   return null;
 }
 

@@ -36,6 +36,7 @@ import { useHqAppDetail, useHqAppFailure } from "~/zerops/useHqAppDetail";
 import { useAddEnvironment, useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 import { useOpenPutLive } from "~/zerops/putLive";
 import { useEnvironmentSetup } from "~/zerops/useEnvironmentSetup";
+import { useEnvironmentCreationActivity } from "~/zerops/useEnvironmentCreation";
 import { useRepoGovernance } from "~/zerops/useRepoGovernance";
 import { useAppMergers } from "~/zerops/useAppMergers";
 import { useAppOutsideProduction } from "~/zerops/useAppOutsideProduction";
@@ -348,6 +349,7 @@ function useProjectPageFacts(
   const firstDeployOf = useStageFirstDeploys(flow);
   const environmentFacts = useApplicationEnvironmentFacts();
   const addEnvironment = useAddEnvironment();
+  const { blocked: creationsBlocked } = useEnvironmentCreationActivity();
   const openPutLive = useOpenPutLive();
   const { listing } = useZeropsCandidates();
   const { halfMade, finishing } = useEnvironmentSetup(
@@ -396,6 +398,7 @@ function useProjectPageFacts(
     hasMatePreview,
     slots,
     release,
+    addingBlocked: creationsBlocked.has(groupId),
     onAdd: (tier) => {
       if (tier === "production") openPutLive(groupId);
       else addEnvironment(groupId, tier);

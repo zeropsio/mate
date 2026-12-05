@@ -1,39 +1,44 @@
-/**
- * "Add stage" and "Add production", asked from a project's menu in the left menu or from the
- * project's own page: they open the form the projects page's own ⋯ opens, on that
- * page, where the creation's checklist runs. They only landed on the page once, leaving the person
- * to find the verb again (the owner, 2026-09-30: a menu item must open what it names).
- *
- * The store holds the one ask in the air; the projects page takes it as it draws, so the form
- * opens once per ask and never again on a later visit.
- */
 import type { GroupEnvironmentTier } from "@t3tools/client-runtime/zerops";
-import { create } from "zustand";
 
-/** A stage or a production asked for in a project. */
-interface SetUpEnvironmentAsk {
+/** The environment setup form named by the Projects address. */
+export interface EnvironmentSetUp {
   readonly groupId: string;
   readonly role: "stage" | "prod";
 }
 
-interface SetUpEnvironmentState {
-  readonly asked: SetUpEnvironmentAsk | null;
-  readonly ask: (groupId: string, tier: GroupEnvironmentTier) => void;
-  /** The ask in the air, handed over once: it is gone after. */
-  readonly take: () => SetUpEnvironmentAsk | null;
+export interface EnvironmentSetUpForm extends EnvironmentSetUp {
+  readonly close: () => void;
 }
 
-export const useSetUpEnvironment = create<SetUpEnvironmentState>((set, get) => ({
-  asked: null,
-  ask: (groupId, tier) => {
-    set({ asked: { groupId, role: tier === "production" ? "prod" : "stage" } });
-  },
-  take: () => {
-    const { asked } = get();
-    if (asked !== null) set({ asked: null });
-    return asked;
-  },
-}));
+export function parseEnvironmentSetUp(value: unknown): EnvironmentSetUp | undefined {
+  if (typeof value !== "string") return undefined;
+  const [groupId, role, extra] = value.split(":");
+  if (!groupId || /\s/u.test(groupId) || extra !== undefined) return undefined;
+  return role === "stage" || role === "prod" ? { groupId, role } : undefined;
+}
+
+export function environmentSetUpSearch(raw: Record<string, unknown>): { readonly setUp?: string } {
+  return typeof raw.setUp === "string" && parseEnvironmentSetUp(raw.setUp) !== undefined
+    ? { setUp: raw.setUp }
+    : {};
+}
+
+export function environmentSetUpLocation(groupId: string, tier: GroupEnvironmentTier) {
+  const role = tier === "production" ? "prod" : "stage";
+  return {
+    to: "/zerops" as const,
+    search: (previous: Record<string, unknown>) => ({
+      ...previous,
+      setUp: `${groupId}:${role}`,
+    }),
+  };
+}
+
+export const closeEnvironmentSetUpLocation = {
+  to: "/zerops",
+  replace: true,
+  search: ({ setUp: _closed, ...remaining }: Record<string, unknown>) => remaining,
+} as const;
 
 /** The setup form submits to the mounted account's one coordinator, never directly to HQ. */
 export interface GitEnvironmentSetup {

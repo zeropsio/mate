@@ -1,24 +1,34 @@
-/**
- * What an environment setup's card on the projects page offers to start again: the stage or the
- * production this page asked for, once HQ's `environment` operation of it ended failed. A failed
- * deploy key, or an operation another device or person started, offers none here.
- */
-import type { ZeropsEnvironmentRole } from "@t3tools/client-runtime/zerops";
+import { hqOperationOf, type Projection } from "@t3tools/client-runtime/data";
+import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
+import { sameValue } from "~/lib/sameValue";
+import type { EnvironmentSetUp } from "~/zerops/setUpEnvironment";
 
-export interface CreationAsked {
-  readonly tier: "stage" | "production";
-  /** The operation HQ took it as; absent until HQ answered its start. */
-  readonly operationId?: string;
-  /** Its operation ended failed. */
-  readonly ended?: true;
-}
+/** The name on this account's original Create request, looked up by the HQ operation's id. */
+export const environmentCreationNames: Projection<
+  ReadonlyArray<string>,
+  Readonly<Record<string, string>>
+> = {
+  name: "environmentCreationNames",
+  keyOf: JSON.stringify,
+  equals: sameValue,
+  derive: (read, ids) =>
+    Object.fromEntries(
+      ids.flatMap((id) => {
+        const intent = read.operation(id)?.intent;
+        const name = intent?.kind === "start-environment" ? intent.start.create?.name : undefined;
+        return name === undefined ? [] : [[id, name]];
+      }),
+    ),
+};
 
+/** The failed Add can reopen its form. HQ's waiting operation keeps its Continue instead. */
 export function creationStartAgain(
-  creation: CreationAsked | null,
-  operation: { readonly id: string; readonly kind: string },
-): Extract<ZeropsEnvironmentRole, "stage" | "prod"> | undefined {
-  if (creation === null || creation.ended !== true || creation.operationId !== operation.id)
+  operation: HqOperation,
+  requestedName: string | undefined,
+): EnvironmentSetUp["role"] | undefined {
+  if (requestedName === undefined || hqOperationOf(operation, "environment").kind !== "failed")
     return undefined;
-  if (operation.kind !== "environment") return undefined;
-  return creation.tier === "stage" ? "stage" : "prod";
+  if (operation.tier === "stage") return "stage";
+  if (operation.tier === "production") return "prod";
+  return undefined;
 }

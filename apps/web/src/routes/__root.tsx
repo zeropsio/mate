@@ -50,7 +50,7 @@ import { ZeropsHostedLanding } from "../components/zerops/landing/ZeropsHostedLa
 import { ZeropsNewMateHost } from "../components/zerops/ZeropsNewMateHost";
 import { ZeropsOrganizationChoicePage } from "../components/zerops/ZeropsOrganizationScope";
 import { PutLiveHost } from "../components/zerops/PutLiveHost";
-import { ZeropsNewProjectHost } from "../components/zerops/ZeropsNewProjectHost";
+import { ZeropsNewProjectCleanup } from "../components/zerops/ZeropsNewProjectHost";
 import { ChiefSetupHost } from "../components/zerops/chief/ChiefSetupHost";
 import { AddressesSheetHost } from "../components/zerops/addresses/AddressesSheetContainer";
 import { Button } from "../components/ui/button";
@@ -373,7 +373,7 @@ function SignedInRootRouteView() {
             new Mate's hand-over to its conversation; every "New project", taken to its page; a place's addresses, wherever a door opens them; a
             project's Delete; Put it live, its sheet and its runs. */}
           <ZeropsNewMateHost />
-          <ZeropsNewProjectHost />
+          <ZeropsNewProjectCleanup />
           <ChiefSetupHost />
           <AddressesSheetHost />
           <PutLiveHost />

@@ -253,6 +253,9 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   Git Stage CI when its repositories and commits match the Stage's pushes. The application Work
   candidate supplies the carried count and any attributed Stage recovery. Navigation names a Stage
   setup by its operation's tier and publishes its place once the environment is placed.
+- The Projects address owns the Stage and Production setup form through `setUp`. The account's
+  in-flight form submission and HQ's open environment operation hold Add for that application
+  across Projects, the sidebar and the project page. Setup cards read progress from HQ navigation.
 - HQ application Work supplies the four phase memberships, the queued keys and the release
   candidate. HQ's task read names each task's current Work key and can link to a dropped Draft in
   its history. The client selects the version 2 Work scope when HQ Core declares

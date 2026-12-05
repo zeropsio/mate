@@ -114,7 +114,6 @@ import {
 } from "./ThreadStatusIndicators";
 import { SidebarJumpBox } from "./zerops/SidebarJumpBox";
 import { useSidebarJump } from "./zerops/sidebarJump";
-import { askNewProject } from "../zerops/newProjectAsk";
 import { useHqMatesRead } from "../zerops/useHqMatesRead";
 import { useZeropsSessionOptional } from "../zerops/ZeropsSessionProvider";
 import { candidateListingAtom } from "../zerops/useZeropsCandidates";
@@ -194,13 +193,12 @@ export function CommandPalette({ children }: { children: ReactNode }) {
     [],
   );
   const navigate = useNavigate();
-  // New project opens its page beside the menu (`ZeropsNewProjectHost`).
   const openAddProject = useCallback(
     (_environmentId?: EnvironmentId) => {
       setOpen(false);
-      askNewProject();
+      void navigate({ to: "/zerops/new" });
     },
-    [setOpen],
+    [navigate, setOpen],
   );
   const openNewThreadIn = useCallback(() => dispatch({ _tag: "OpenNewThreadIn" }), []);
   const clearOpenIntent = useCallback(() => dispatch({ _tag: "ClearOpenIntent" }), []);
@@ -1022,7 +1020,7 @@ export function OpenCommandPaletteDialog(props: {
       icon: <FolderPlusIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         setOpen(false);
-        askNewProject();
+        await navigate({ to: "/zerops/new" });
       },
     });
   }

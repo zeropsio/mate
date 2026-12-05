@@ -127,8 +127,7 @@ import { applicationOperationsAtom } from "../zerops/useEnvironmentOperation";
 import { useNeedsYou } from "~/zerops/useNeedsYou";
 import { useHqAppDetailHold } from "~/zerops/useHqAppDetail";
 import { releaseProgressOf } from "~/zerops/putLive.logic";
-import { useSetUpEnvironment } from "../zerops/setUpEnvironment";
-import { useAskNewProject } from "../zerops/newProjectAsk";
+import { useAddEnvironment } from "../zerops/useAddEnvironment";
 import { useTeamOffers } from "../zerops/usePlatformCapabilities";
 import { useCreations } from "../zerops/creations";
 import { newProjectView } from "../zerops/newProjectBirth";
@@ -714,20 +713,19 @@ export default function Sidebar() {
   );
 
   // The roster's Create button asks for the New project page beside the menu.
-  const askNewProject = useAskNewProject();
   const newProjectDoor = useNewProjectDoor();
-  const askNewProjectFromMenu = useCallback(() => {
+  const openNewProject = useCallback(() => {
     if (isMobile) {
       setOpenMobile(false);
     }
-    askNewProject();
-  }, [askNewProject, isMobile, setOpenMobile]);
+    void router.navigate({ to: "/zerops/new" });
+  }, [isMobile, router, setOpenMobile]);
 
   // A project's menu asks for a Mate in that project: the New Mate
   // dialog opens over whatever is on screen (`ZeropsNewMateHost`).
   const addMate = useAddMate();
   // "Add stage": the projects page's own form, opened there; "Put it live": its sheet, here.
-  const askSetUp = useSetUpEnvironment((state) => state.ask);
+  const addEnvironment = useAddEnvironment();
   const openPutLive = useOpenPutLive();
   // A Mate still coming up opens its own view, where it comes up — a New
   // project's first Mate, before the platform has made its project, by the
@@ -920,10 +918,9 @@ export default function Sidebar() {
         openPutLive(groupId);
         return;
       }
-      askSetUp(groupId, tier);
-      navigateToZeropsProjects();
+      addEnvironment(groupId, tier);
     },
-    [askSetUp, isMobile, navigateToZeropsProjects, openPutLive, setOpenMobile],
+    [addEnvironment, isMobile, openPutLive, setOpenMobile],
   );
   const onZeropsAskToFix = useCallback(
     (...[mateProjectId, problem]: TreeVerbArgs<"onAskToFix">) => {
@@ -1749,7 +1746,7 @@ export default function Sidebar() {
   );
   const zeropsCreate = zeropsSignedIn ? (
     <SidebarCreateButton
-      onNewProject={newProjectDoor.kind === "offered" ? askNewProjectFromMenu : undefined}
+      onNewProject={newProjectDoor.kind === "offered" ? openNewProject : undefined}
       why={newProjectDoor.kind === "off" ? newProjectDoor.why : undefined}
     />
   ) : null;
@@ -1915,7 +1912,7 @@ export default function Sidebar() {
               onOpenComing={openComingMate}
               onBrowseProjects={navigateToZeropsProjects}
               newProjectDoor={newProjectDoor}
-              onNewProject={askNewProjectFromMenu}
+              onNewProject={openNewProject}
               onAskToFix={zeropsRowVerbs.askToFix}
               getFlow={zeropsSidebarFlowWithPages}
               getOwner={zeropsMateOwner}

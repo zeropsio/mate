@@ -122,7 +122,11 @@ export function projectHeadingMenu(input: {
       }
     | undefined;
   /** "Add stage", "Put it live": what the project lacks, each opening its form or its sheet. */
-  readonly setUp: ReadonlyArray<{ readonly label: string; readonly act: () => void }>;
+  readonly setUp: ReadonlyArray<{
+    readonly label: string;
+    readonly act: () => void;
+    readonly disabled?: boolean;
+  }>;
   readonly onBrowseProjects: () => void;
 }): ReadonlyArray<HeadingMenuEntry> {
   const item = (label: string, act: () => void, disabled = false): HeadingMenuEntry => ({
@@ -177,7 +181,7 @@ export function projectHeadingMenu(input: {
           ...(reorder.canMoveDown ? [item("Move down", () => reorder.onMove("down"))] : []),
           separator,
         ]),
-    ...input.setUp.map(({ label, act }) => item(label, act)),
+    ...input.setUp.map(({ label, act, disabled }) => item(label, act, disabled)),
     item("All projects", input.onBrowseProjects),
     ...(onDelete === undefined
       ? []

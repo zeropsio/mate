@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
+import { useNavigate } from "@tanstack/react-router";
 import { useNewProjectDoor } from "~/zerops/addMateDoor";
-import { askNewProject } from "~/zerops/newProjectAsk";
 import { shownHqMateDirectoryAtom, isListedMateEnvironment } from "@t3tools/client-runtime/data";
 import type { ScopedProjectRef } from "@t3tools/contracts";
 import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
@@ -84,8 +84,14 @@ export function DraftHeroHeadline({
   const organization = useZeropsSessionOptional()?.activeOrganization?.name;
   const chiefAsks = mate?.chief === true ? chiefQuestion(mate.name, organization) : undefined;
   const nowMs = useNowMs();
+  const navigate = useNavigate();
   const newProject = useNewProjectDoor();
-  const onNewProject = newProject.kind === "offered" ? askNewProject : undefined;
+  const onNewProject =
+    newProject.kind === "offered"
+      ? () => {
+          void navigate({ to: "/zerops/new" });
+        }
+      : undefined;
   const newProjectWhy = newProject.kind === "off" ? newProject.why : undefined;
   const newProjectWhyId = useId();
   const showsNewProject = onNewProject !== undefined || newProjectWhy !== undefined;

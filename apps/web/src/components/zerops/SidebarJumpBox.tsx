@@ -37,7 +37,6 @@ import { useClientSettings } from "~/hooks/useSettings";
 import { useThreadShells } from "~/state/entities";
 import { useThreadSearch } from "~/state/queries";
 import { spokenUpcomingTimestamp } from "~/timestampFormat";
-import { askNewProject } from "~/zerops/newProjectAsk";
 import { useSidebarJump } from "./sidebarJump";
 import { useMateReadOnly } from "~/zerops/useMateReadOnly";
 import { useMateWrite } from "~/zerops/useMateWrite";
@@ -200,8 +199,9 @@ function useJumpPages(): JumpPages {
           hashScrollIntoView: false,
         });
       },
-      // Its page, beside the menu (`ZeropsNewProjectHost`).
-      newProject: askNewProject,
+      newProject: () => {
+        void router.navigate({ to: "/zerops/new" });
+      },
     }),
     [openMateOf, router],
   );
