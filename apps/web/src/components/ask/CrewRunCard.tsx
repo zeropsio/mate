@@ -137,7 +137,7 @@ export function Press({
   );
 }
 
-/** The quiet ways on, behind one mark beside the title. */
+/** The quiet ways on, behind one mark at the card's end (`ConversationCard`'s `more`). */
 function More({
   menu,
   onMenu,
@@ -590,9 +590,9 @@ export function CrewRunCardView({
             </InlineButton>
           )}
           <Roster faces={rest} />
-          {card.menu.length === 0 ? null : <More menu={card.menu} onMenu={onMenu} />}
         </span>
       }
+      more={card.menu.length === 0 ? undefined : <More menu={card.menu} onMenu={onMenu} />}
       told={false}
     >
       <Notice card={card} />

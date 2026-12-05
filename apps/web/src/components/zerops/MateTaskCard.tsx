@@ -335,6 +335,52 @@ export function TaskHeadingEnd({
   );
 }
 
+/**
+ * A task taken for this Mate whose brief waits behind the turn under way, on a quiet line on the
+ * text edge: "Up next:" and its title, which opens it on its application's Board where the task's
+ * id and the Mate's application are known. Where it was put from is its chapter's to say once its
+ * turn starts.
+ */
+export function TaskUpNext({
+  task,
+  taskId,
+  environmentId,
+}: {
+  readonly task: MateTaskSource;
+  /** HQ's id of the task, as its brief says; `null` where it carries none. */
+  readonly taskId: string | null;
+  readonly environmentId: EnvironmentId;
+}) {
+  const appId = useMateAppId(environmentId);
+  return (
+    <Text
+      className={cn(TEXT_EDGE, "flex min-w-0")}
+      data-waiting-task=""
+      render={<p />}
+      variant="voice"
+    >
+      <span className="shrink-0 whitespace-pre">{"Up next: "}</span>
+      {appId === null || taskId === null ? (
+        <span className="min-w-0 truncate font-medium text-foreground">{task.title}</span>
+      ) : (
+        <InlineButton
+          className="min-w-0"
+          render={
+            <Link
+              params={{ groupId: appId }}
+              search={{ task: taskId }}
+              to="/group/$groupId/board"
+            />
+          }
+          tone="plain"
+        >
+          <span className="min-w-0 truncate">{task.title}</span>
+        </InlineButton>
+      )}
+    </Text>
+  );
+}
+
 /** The heading's one press, its next act (`taskChapterPress`); nothing while there is none. */
 function ChapterPress({
   press,
@@ -697,7 +743,7 @@ export function TaskChapterView({
         }
         mark={<TaskMark />}
         title={task.title}
-        titleEnd={brief === undefined ? undefined : <BriefFold brief={brief} />}
+        more={brief === undefined ? undefined : <BriefFold brief={brief} />}
         told={false}
       >
         {brief?.open === true ? (
@@ -715,7 +761,7 @@ export function TaskChapterView({
   );
 }
 
-/** The press that folds a heading's brief open and shut, right after its title. */
+/** The press that folds a heading's brief open and shut, at its card's end beside its presses. */
 function BriefFold({ brief }: { readonly brief: ChapterBrief }) {
   return (
     <InlineButton

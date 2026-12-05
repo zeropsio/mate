@@ -54,6 +54,7 @@ import {
   isProduction,
 } from "./ask.logic";
 import { Text } from "~/components/ui/text";
+import { cn } from "~/lib/utils";
 import { List } from "~/components/ui/list";
 
 import { GitHubIcon } from "../Icons";
@@ -331,7 +332,7 @@ export function ConversationCard({
   mark,
   title,
   heading = false,
-  titleEnd,
+  more,
   lines,
   end,
   told,
@@ -346,11 +347,14 @@ export function ConversationCard({
   readonly title: ReactNode;
   /** Its title heads a part of the conversation (a task's chapter): a heading, not a paragraph. */
   readonly heading?: boolean;
-  /** Beside the title, on its line: the fold of what it holds. */
-  readonly titleEnd?: ReactNode;
+  /**
+   * ··· for the rest, or the fold of what it holds: at the card's end beside its presses, as an
+   * ask's footer has it, whatever its title's length and whether a press stands there or not.
+   */
+  readonly more?: ReactNode;
   /** Its quiet lines under the title, each a `col-start-2` line. */
   readonly lines?: ReactNode;
-  /** Its presses, or what became of it; `null`: nothing beside the title. */
+  /** Its presses, or what became of it; `null`: none at its end. */
   readonly end: ReactNode;
   /** The end is what became of it: quiet words where its presses stood. */
   readonly told: boolean;
@@ -379,7 +383,12 @@ export function ConversationCard({
       {/* The box's words stand on the conversation's text edge, 16 px inside its 1 px edge: its
           title, its reason, and under them everything its press needs. */}
       <div className="@container grid min-w-0 px-3 py-3.5 sm:px-4">
-        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 @max-md:grid-cols-1">
+        <div
+          className={cn(
+            "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5",
+            more === undefined && "@max-md:grid-cols-1",
+          )}
+        >
           <div className="grid min-w-0 grid-cols-[20px_minmax(0,1fr)] gap-x-2 gap-y-0.5">
             {/* Its kind's mark, on the box's text edge beside its title. */}
             <span
@@ -388,7 +397,7 @@ export function ConversationCard({
             >
               {mark}
             </span>
-            <div className="flex min-w-0 items-start gap-1">
+            <div className="min-w-0">
               {heading ? (
                 <Text className="line-clamp-2" render={<h3 />} variant="headline">
                   {title}
@@ -403,20 +412,34 @@ export function ConversationCard({
                   {title}
                 </Text>
               )}
-              {titleEnd === undefined ? null : (
-                <span className="flex h-6 shrink-0 items-center">{titleEnd}</span>
-              )}
             </div>
             {lines}
           </div>
-          {end === null ? null : told ? (
-            // Told, what became of it stands where its presses stood, quiet: the card keeps its
-            // look and only its presses turn into words.
-            <Text className="flex min-w-0 justify-end" render={<div />} variant="remark">
-              {end}
-            </Text>
-          ) : (
-            <div className="flex min-w-0 justify-end">{end}</div>
+          {end === null && more === undefined ? null : (
+            // The end: its presses, and ··· last, on the card's edge. Too narrow for the title
+            // beside them, the presses go under it and ··· stays on the title's first line.
+            <div className="flex min-w-0 items-center justify-end gap-1.5 @max-md:contents">
+              {end === null ? null : told ? (
+                // Told, what became of it stands where its presses stood, quiet: the card keeps
+                // its look and only its presses turn into words.
+                <Text
+                  className="flex min-w-0 justify-end @max-md:col-span-full @max-md:row-start-2"
+                  render={<div />}
+                  variant="remark"
+                >
+                  {end}
+                </Text>
+              ) : (
+                <div className="flex min-w-0 justify-end @max-md:col-span-full @max-md:row-start-2">
+                  {end}
+                </div>
+              )}
+              {more === undefined ? null : (
+                <span className="flex shrink-0 items-center @max-md:col-start-2 @max-md:row-start-1 @max-md:h-6 @max-md:self-start">
+                  {more}
+                </span>
+              )}
+            </div>
           )}
         </div>
         {/* What it holds stands under the title, on the title's edge: the kind's mark hangs alone

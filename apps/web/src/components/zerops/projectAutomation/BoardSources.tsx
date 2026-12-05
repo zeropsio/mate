@@ -1,6 +1,7 @@
 /**
- * Where the project takes tasks from, at the foot of the Board's page, on its rows' edges: each
- * source its mark, what it is, and under it where or when and how many of its tasks wait. For an
+ * Where the project takes tasks from, at the foot of the Board's page, on its rows' edges — its
+ * mark in the rows' lead, its title on their titles' edge, its chevron on their presses' end edge,
+ * under its heading's ends: each source its mark, what it is, and under it where or when and how many of its tasks wait. For an
  * Owner or Admin a row opens its form — its Stop and its Delete live there — and *Add* offers every
  * kind; with none set yet, the group says so and what a source does, over the kinds to pick from,
  * each with its mark. Drawn once its sources are read (`ProjectAutomationView`): it holds no
@@ -160,7 +161,7 @@ function SourceRowView({
       {admin === undefined || failed || disconnected ? null : (
         <ChevronRightIcon
           aria-hidden="true"
-          className="col-start-3 row-start-1 ms-3 size-4 self-center text-muted-foreground"
+          className="col-start-3 row-start-1 ms-3 size-4 self-center justify-self-end text-muted-foreground"
         />
       )}
     </>

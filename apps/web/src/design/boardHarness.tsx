@@ -258,6 +258,8 @@ interface CardState {
   readonly takeable?: boolean;
   /** Taken into this conversation's Mate: the card heads the task here, its presses the head's. */
   readonly head?: TaskSession;
+  /** Its own task title in place of the harness's one: a title that wraps. */
+  readonly taskTitle?: string;
 }
 
 const CARDS: ReadonlyArray<CardState> = [
@@ -360,6 +362,24 @@ const CARDS: ReadonlyArray<CardState> = [
     record: TAKEN_HERE,
     face: "idle",
     head: { ...HERE_SESSION, answered: true },
+  },
+  {
+    id: "wrap-press",
+    title: "A title that wraps, with a press: its ··· beside the press at the card's end",
+    state: PUT,
+    record: TAKEN_HERE,
+    face: "idle",
+    head: { ...HERE_SESSION, answered: true },
+    taskTitle:
+      "Give the landing pages an error popover template so a failed GitHub sign-up shows its error",
+  },
+  {
+    id: "wrap-quiet",
+    title: "A title that wraps, no press: its ··· alone at the card's end",
+    state: PUT,
+    record: MERGED,
+    taskTitle:
+      "Give the landing pages an error popover template so a failed GitHub sign-up shows its error",
   },
   {
     id: "crew",
@@ -502,7 +522,7 @@ function Card({ card }: { readonly card: CardState }) {
       ready
       requestId={`board-${card.id}`}
       state={card.state}
-      title={TITLE}
+      title={card.taskTitle ?? TITLE}
     />
   );
   if (card.head === undefined) return view(null);
@@ -513,7 +533,7 @@ function Card({ card }: { readonly card: CardState }) {
       parts={view}
       quiet
       session={card.head}
-      task={SOURCE}
+      task={card.taskTitle === undefined ? SOURCE : { ...SOURCE, title: card.taskTitle }}
     />
   );
 }

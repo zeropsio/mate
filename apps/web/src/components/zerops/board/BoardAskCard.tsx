@@ -6,7 +6,7 @@
  * proposal), its five stops, where it stands in a few words, its crew's count. While it is a
  * proposal the first lines of its brief stand under it, with **Put on board** and Edit — which
  * opens its title and brief under it as New task writes them (`BoardTaskFields`) — at its end and
- * Not now beside its title. On the Board, its end holds the reader's one press (Take, Review), and
+ * Not now under ··· beside them. On the Board, its end holds the reader's one press (Take, Review), and
  * taken into this conversation's Mate, the press and ··· of the task's head here (`TaskAskHead`).
  * Under it only what asks something: a Mate's question with the answer field. Once on the Board
  * its title opens the task beside the conversation, and so does the card wherever nothing else is
@@ -82,7 +82,7 @@ export function BoardAskCardView({
   readonly question: BoardCardQuestion | null;
   /** On the Board, the reader's one press at its end (Take, Review, the head's); `null`: none. */
   readonly press: ReactNode | null;
-  /** Taken here, its quiet presses beside its title (the head's ···); absent: its place's. */
+  /** Taken here, the head's ··· beside its press at the card's end; absent: its place's. */
   readonly menu?: ReactNode | undefined;
   /** Where it stands on its application's Board, once there: ··· offers its place there. */
   readonly onBoard?: { readonly groupId: string; readonly taskId: string } | null | undefined;
@@ -162,7 +162,7 @@ export function BoardAskCardView({
             )}
           </>
         }
-        titleEnd={
+        more={
           asking && !watching ? (
             <Menu>
               <MenuTrigger
