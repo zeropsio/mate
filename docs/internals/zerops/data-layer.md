@@ -19,6 +19,8 @@ A remembered value grants no access. Each write is authorized by its owner when 
   page and names its target in memory.
 - The menu tree and rail share the browser-local project fold preference in `menuFolds`.
   The store loads it when the verified account opens and writes it under that account's key.
+- Decode browser-stored values at the storage boundary on every read. A layout can default an
+  unreadable field or omit an unreadable entry.
 
 Keep value, authority, source order, coverage, freshness and access separate. A working transport
 does not prove that a scope is current or authorized. Missing, partial, stale and refused evidence

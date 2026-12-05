@@ -38,6 +38,7 @@ const TEST_FILE_PATTERN =
 const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   // The storage helpers themselves.
   "apps/web/src/hooks/useLocalStorage.ts",
+  "apps/web/src/lib/storedState.ts",
   "apps/web/src/zerops/accountLifetime.ts",
   // Sign-in: sessions, a trip through HQ's request, the sign-in return path, kept tokens, DPoP keys.
   "apps/web/src/zerops/storage.ts",
@@ -130,6 +131,8 @@ const STORAGE_HELPERS: ReadonlySet<string> = new Set([
   "getLocalStorageItem",
   "setLocalStorageItem",
   "removeLocalStorageItem",
+  "storedStore",
+  "storedValue",
   "useLocalStorage",
 ]);
 /** The mobile app's persistent key-value stores. */

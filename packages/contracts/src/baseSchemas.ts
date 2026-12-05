@@ -79,6 +79,10 @@ export type ForwardCompatibleArray<Element extends Schema.Top> = Schema.Codec<
   Element["EncodingServices"]
 >;
 
+/** A string-keyed record that omits an entry when its schema cannot decode it. */
+export const ForwardCompatibleRecord = <Entry extends Schema.Top>(entry: Entry) =>
+  Schema.Record(Schema.String, entry.pipe(Schema.catchDecoding(() => Effect.succeedNone)));
+
 /**
  * A member of a {@link ForwardCompatibleUnion} whose tag this build does not
  * know. A class, so only the codec can make one: no decoded payload, however

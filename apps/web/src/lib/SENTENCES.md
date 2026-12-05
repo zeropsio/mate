@@ -1,4 +1,4 @@
-next: WL18
+next: WL28
 
 - WL1 — A terminal context whose captured text is gone, nothing but line breaks left, is not sent; one that still holds text is sent, in its order
 - WL2 — A message waits while any of its attachments is missing, uploading or failed, and an upload to another environment than the active one is not accepted
@@ -11,3 +11,13 @@ next: WL18
 - WL15 — A question the Mate asked is answered once its request resolves with words, asked again when the same question follows it, waiting while its run goes on, and else left unanswered; breaks: a question its stopped run never got answered still offers Answer, or an answered one reads as waiting
 - WL16 — A tab whose build a newer one replaced says so once per newer build and offers Reload; a tab on the live build, or one whose worker did not answer, says nothing; breaks: a person on an old build is never told, or a current tab is told to reload
 - WL17 — A pending send holds only its own conversation, including across Mates that use the same thread ID; breaks: opening another conversation refuses Send until the first Mate answers
+- WL18 — A saved store field of the wrong type takes its initial value and leaves readable fields intact
+- WL19 — A saved store opens with any envelope version and leaves the stored bytes intact
+- WL20 — A saved list drops unknown kinds and damaged known members and keeps the remaining entries in order
+- WL21 — A store finishes opening on its defaults when the saved text is damaged or browser storage denies the read
+- WL22 — A saved store ignores undeclared keys when it opens and omits them on its next write
+- WL23 — Updating a store writes only the declared fields
+- WL24 — Closing an account resets the store without overwriting its saved state, and opening an account reads that account's state
+- WL25 — A saved preference falls back on unreadable input, round-trips a write, and updates its reader when another tab writes
+- WL26 — A store finishes opening on a field's initial value when its decode transform throws
+- WL27 — A saved field with different wire and memory types comes back in its memory type after a write and reopen
