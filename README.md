@@ -1,73 +1,83 @@
 # Zerops Mate
 
-A control surface for coding agents that live **inside Zerops containers**.
+A control surface for coding agents that work inside a Zerops project's `zcp` container.
 
-A **hard fork** of [T3 Code](https://github.com/pingdotgg/t3code) (MIT), frozen at upstream commit
-`f94a0d646ed78a4788e4af6417f74202a628a5e9` (tag `upstream-base-2026-08-28`) — no further
-`git merge`/`rebase upstream/main`. Upstream's own README is kept unmodified at
+A **hard fork** of [T3 Code](https://github.com/pingdotgg/t3code) (MIT) from upstream commit
+`f94a0d646ed78a4788e4af6417f74202a628a5e9` (tag `upstream-base-2026-08-28`); upstream is never
+merged or rebased onto. Upstream's own README is kept unmodified at
 [`docs/upstream-README.md`](docs/upstream-README.md); their `LICENSE` and copyright notice are
-untouched, as MIT requires. What continues past the freeze, and how: see "Where to read next"
-below.
+untouched, as MIT requires.
 
 ## The idea in one paragraph
 
-Every Zerops project already runs a `zcp` container: Ubuntu, a shell, the project's code, and
-Claude Code + Codex already installed and authorized. So the Zerops Mate server runs **inside that
-container**. The separately hosted web client lets a user sign in with their own Zerops account
-and connect to the container without a pairing code or shared container secret. The agent sits next
-to the code — file operations are local, work survives closing your laptop — and it already has the platform in its hands: the `zerops_*` MCP tools
-(deploy, logs, import, scale, env, subdomain…) that make this different from a generic agent GUI.
+A **Mate** is a coding environment in a Zerops project: its code, its coding agents and their
+durable work. The Mate server runs **inside the project's `zcp` container**, next to the code, and
+drives the agent CLIs installed there (Claude, Codex, Cursor, Grok, OpenCode, Antigravity) with
+zcp's `zerops_*` MCP tools attached: deploy, logs, import, scale, env, subdomain… That toolset is
+what makes this different from a generic agent GUI. File operations are local, and work goes on
+after you close your laptop. People sign in to the hosted web client with their Zerops account.
+**HQ**, one shared service, holds the applications, repositories, changes and releases the Mates
+work on.
 
 ```
-  hosted web client                          zcp container (one per Zerops project)
- ┌──────────────────────────┐                ┌─────────────────────────────────────┐
- │  threads, approvals,      │◄──────────────►│  Mate server, proxied at /mate/     │
- │  diffs, terminal          │                │  spawns `claude` / `codex` and uses │
- │  Zerops sign-in           │                │  zcp MCP tools; /var/www, git, term │
- └──────────────────────────┘                └─────────────────────────────────────┘
+  hosted web client (mate.zerops.io)          zcp container of a Zerops project
+ ┌───────────────────────────┐               ┌─────────────────────────────────────┐
+ │ conversations, approvals, │◄─────────────►│ Mate server, behind nginx at /mate/ │
+ │ diffs, terminal, Board    │   WebSocket   │ runs the agent CLIs with zcp's MCP  │
+ │ Zerops sign-in            │               │ tools; /var/www, git, terminal      │
+ └─────────────┬─────────────┘               └──────────────────┬──────────────────┘
+               │                                                │
+               └─────────────────────► HQ ◄─────────────────────┘
+                  applications, repositories, changes, releases
 ```
 
 ## What runs where
 
-- **Sign-in is a Zerops identity, not a pairing code.** The door checks project membership and
-  mints a session; there is no code to copy and no secret shared out of band. Design:
-  `zeropsio/mate-hq:docs/architecture/identity-and-access.md`.
-- **zcp tracks the latest stable GitHub release**, checks compatibility before installation, and
-  supervises the server as `zerops@mate`. Nginx proxies the server API and WebSocket at `/mate/`; the web client is hosted
-  separately at https://mate.zerops.io. Delivery: `zeropsio/zcp:docs/spec-mate.md` §2.
-- **The agent's leverage is the `zerops_*` MCP toolset** already wired into the container. That
-  toolset lives in `zcp`, not here — Zerops Mate is the client and the harness around it.
+- **Sign-in is a Zerops identity, not a pairing code.** A person signs in with their Zerops
+  account; HQ issues the session and a single-use ticket that admits the browser to a Mate. The
+  Mate server has no door of its own and keeps no member list. Design:
+  `zeropsio/mate-hq:docs/architecture/identity-and-access.md`; the Mate's side:
+  `zeropsio/zcp:docs/spec-mate.md` §3.13.
+- **zcp installs and keeps the server.** Where a project turns Mate on, zcp tracks the latest stable
+  GitHub release, refuses one it cannot drive and supervises the server as `zerops@mate`; nginx
+  proxies its API and WebSocket at `/mate/`. The container serves no web client: the web client is
+  hosted separately at https://mate.zerops.io. Delivery: `zeropsio/zcp:docs/spec-mate.md` §2.
+- **HQ is private** (`zeropsio/mate-hq`). Its wire is `zeropsio/mate-hq:spec/protocol.md`.
+- **The `zerops_*` MCP toolset lives in zcp**, not here: Zerops Mate is the client and the harness
+  around it.
 
 ## Releases
 
-Releases are published on [GitHub](https://github.com/zeropsio/mate/releases). Each carries the
-`zerops-mate` server tarball and its `SHA256SUMS`. Installing the tarball links the executable as
-`mate`.
+Server releases are published on [GitHub](https://github.com/zeropsio/mate/releases). Each carries
+the `zerops-mate` server tarball, its `SHA256SUMS` and `stable.json`, the manifest zcp reads to
+choose the version to run. Installing the tarball links the executable as `mate`. Zerops users do
+not install it themselves: zcp owns the installation. The hosted web client is released by
+`web-v*` tags.
 
-Nothing is published to npm under the `zerops-mate` name. Zerops users do not install the tarball
-themselves because zcp owns the installation. The fork does not currently publish desktop
-or mobile clients; package-manager builds with the upstream T3 Code name are not Zerops Mate releases.
+Nothing is published to npm under the `zerops-mate` name, and no desktop or mobile client is
+released; package-manager builds with the upstream T3 Code name are not Zerops Mate releases.
+Runbook: [`docs/operations/release-and-deploy.md`](docs/operations/release-and-deploy.md).
 
 ## What is Zerops-specific here
 
-Most of this repo is upstream T3 Code, either **imported** byte-identical (the wire-protocol
-packages) or **ported** behind our own interface (the provider drivers). The parts that are ours
-alone: `apps/server/src/zerops/**` and `apps/web/src/zerops/**`. The full zone map — what's
-imported, ported, owned, or deleted, and why — is `docs/internals/zerops/fork.md` §3–§4.
+The code started as T3 Code. Two wire-protocol packages are imported unchanged and the provider
+drivers are ported behind our own interface; all other code is ours, the Zerops product in its own
+zones. The zone map (imported, ported, owned core, owned product) is
+[`docs/internals/zerops/fork.md`](docs/internals/zerops/fork.md) §3.
 
 ## Where to read next
 
-- [`docs/engineering-rules.md`](docs/engineering-rules.md) — the rules every change follows, shared
+- [`docs/engineering-rules.md`](docs/engineering-rules.md): the rules every change follows, shared
   with zcp and HQ.
-- [`AGENTS.md`](AGENTS.md) — the knowledge map: where design, rules, measured facts, and tests
-  each live.
-- [`docs/internals/zerops/fork.md`](docs/internals/zerops/fork.md) — the fork rules: the hard-fork
-  decision, the zones, what was kept and what was deleted, how work gets done, upstream intake.
-- `zeropsio/zcp:docs/spec-mate.md` — the design spec: the envelope on the wire, delivery, the door,
-  client flow, the Zerops-aware client, git.
-- [`docs/internals/zerops/verified.md`](docs/internals/zerops/verified.md) — measured platform
-  assumptions.
-- Private `zeropsio/mate-hq:docs/architecture/README.md` — conceptual architecture. Public
+- [`AGENTS.md`](AGENTS.md): the knowledge map: where design, rules, measured facts and tests each
+  live.
+- [`docs/internals/zerops/fork.md`](docs/internals/zerops/fork.md): the fork rules: the freeze, the
+  zones, product constraints, names and upstream rules.
+- `zeropsio/zcp:docs/spec-mate.md`: the zcp↔Mate seam: the envelope on the wire, delivery, trust and
+  credentials, git and agent sign-in; §2.8 is the contract.
+- [`docs/internals/zerops/verified.md`](docs/internals/zerops/verified.md): platform assumptions
+  and how to re-check them.
+- Private `zeropsio/mate-hq:docs/architecture/README.md`: conceptual architecture. Public
   product contracts in this repository and the zcp spec remain self-contained.
 
 ## Delivering a dev build
