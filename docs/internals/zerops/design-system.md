@@ -8,6 +8,16 @@ Shared principles and words for every client surface. Domain meanings live in [t
 - A list has an explicit order. Background arrivals do not rearrange the order the person chose.
 - Related words share a text edge; related actions share an end edge.
 - Say a state once in a row. Its mark and words belong together.
+- Draw a fact before writing it: who is a face or an avatar, how much a `Meter` with its figures,
+  where work stands its place on its line, what is going on its mark's tone and motion. Words stay
+  for what cannot be drawn: a name, a title, someone's own words, a cause, a press's label, the one
+  word of a state beside its mark.
+- A row does not string facts together with separators. A fact with no mark or seat of its own on
+  the row waits in its tooltip or in the view the row opens.
+- The interface does not explain itself in sentences. A control's label says what it does; anything
+  more is its tooltip. An empty place says what goes there and offers the press that fills it.
+- Drawn means literal and compact: a count is one meter, never a mark per item, and no area is
+  spent on structure one line can say.
 - A problem gives its cause and the action that can fix it. Do not offer an action the source refused.
 - An action's label says what it opens or changes. A different decision needs a separate press.
 - A command's label, tooltip, menu wording and accessible name describe the same action on the
