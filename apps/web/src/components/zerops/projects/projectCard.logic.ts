@@ -222,6 +222,8 @@ export interface PlaceLine {
   /** Its Zerops project, where it has one. */
   readonly projectId: string | undefined;
   readonly kind: "production" | "stage";
+  /** The Stage words and their offered check, from the shared place line. */
+  readonly stageStanding?: ReturnType<typeof placeLine> | undefined;
   /** What its row calls it: a stage by its own name, production "prod", as the menu's road does. */
   readonly name: string;
   readonly dot: PlaceDot;
@@ -309,6 +311,7 @@ function stagePlaceLine(
     ...(stop.git === undefined ? {} : { git: stop.git }),
     dot,
     words,
+    stageStanding: line,
     trouble: dot === "failed" || dot === "down",
     nothingDeployed: stop.state === "empty" && stop.git === undefined ? true : undefined,
   };

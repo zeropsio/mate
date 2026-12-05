@@ -8,7 +8,7 @@ import { List } from "~/components/ui/list";
 import { Loading } from "~/components/ui/loading";
 import { Section } from "~/components/ui/section";
 import { useRuntimeStops } from "~/components/zerops/ZeropsGroupDetail";
-import { environmentTitle } from "~/components/zerops/place/place.logic";
+import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { VaultPanelBodyProps } from "~/components/zerops/vault/VaultPanel";
 import { ProjectVaultPanel } from "~/components/zerops/vault/VaultPanelContainer";
 import { useAccountOrgId } from "~/zerops/accountData";

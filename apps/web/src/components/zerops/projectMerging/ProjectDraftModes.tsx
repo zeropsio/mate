@@ -18,6 +18,7 @@ export function ProjectDraftModes({
   mergers,
   nameOf,
   initialConfirmation,
+  show = "all",
 }: {
   readonly modes: DraftModeRows;
   readonly controls: AppDraftModeControls;
@@ -25,6 +26,7 @@ export function ProjectDraftModes({
   readonly mergers: ReadonlyArray<string> | null;
   readonly nameOf: (id: string) => string | undefined;
   readonly initialConfirmation?: HqDraftModeValue | undefined;
+  readonly show?: "all" | "drafts" | "automatic";
 }) {
   const modeHeading = useId();
   const automaticHeading = useId();
@@ -39,7 +41,7 @@ export function ProjectDraftModes({
   const { blocked, refusal } = controls;
   return (
     <div className="flex flex-col gap-5">
-      {automatic === undefined ? null : (
+      {show === "drafts" || automatic === undefined ? null : (
         <section className="flex flex-col gap-2 border-t border-border pt-4">
           <Text id={automaticHeading} render={<h3 />} variant="heading">
             Automatic steps
@@ -62,111 +64,113 @@ export function ProjectDraftModes({
           ) : null}
         </section>
       )}
-      <section
-        className="flex flex-col gap-2 border-t border-border pt-4 outline-none"
-        id={DRAFT_MODE_HASH}
-        tabIndex={-1}
-      >
-        <Text id={modeHeading} render={<h3 />} variant="heading">
-          How your drafts move
-        </Text>
-        <RadioGroup
-          aria-labelledby={modeHeading}
-          disabled={blocked || confirmation !== undefined}
-          layout="list"
-          onValueChange={(value) => {
-            const choice = modes.rows.find(
-              (row) => row.mode === value && row.offered && !row.chosen,
-            );
-            if (choice === undefined) return;
-            if (choice.lowering) setPending(choice.mode);
-            else controls.choose(choice);
-          }}
-          value={modes.rows.find(({ chosen }) => chosen)?.mode}
+      {show === "automatic" ? null : (
+        <section
+          className="flex flex-col gap-2 border-t border-border pt-4 outline-none"
+          id={DRAFT_MODE_HASH}
+          tabIndex={-1}
         >
-          {modes.rows.map((row) => {
-            const words = changePressWords(row.mode, ladder);
-            const reason = draftModeReason(row.reasonKey, mergers, nameOf, setBy);
-            return (
-              <RadioRow
-                key={row.mode}
-                disabled={!row.offered}
-                line={
-                  <>
-                    {words.sentence}
-                    {reason === undefined ? null : <span className="block">{reason}</span>}
-                  </>
-                }
-                lineWraps
-                title={words.label}
-                value={row.mode}
-              />
-            );
-          })}
-        </RadioGroup>
-        <Text render={<p />} variant="note">
-          A first version is always yours to accept. Production always needs your release.
-        </Text>
-        {confirmation === undefined ? null : (
-          <Alert surface="tint" variant="warning">
-            <AlertDescription>
-              Changes waiting to merge by themselves will wait for a Merge.
-            </AlertDescription>
-            <AlertAction>
-              <Button
-                disabled={blocked}
-                onClick={() => {
-                  controls.choose(confirmation, "confirm");
-                  setPending(undefined);
+          <Text id={modeHeading} render={<h3 />} variant="heading">
+            How your drafts move
+          </Text>
+          <RadioGroup
+            aria-labelledby={modeHeading}
+            disabled={blocked || confirmation !== undefined}
+            layout="list"
+            onValueChange={(value) => {
+              const choice = modes.rows.find(
+                (row) => row.mode === value && row.offered && !row.chosen,
+              );
+              if (choice === undefined) return;
+              if (choice.lowering) setPending(choice.mode);
+              else controls.choose(choice);
+            }}
+            value={modes.rows.find(({ chosen }) => chosen)?.mode}
+          >
+            {modes.rows.map((row) => {
+              const words = changePressWords(row.mode, ladder);
+              const reason = draftModeReason(row.reasonKey, mergers, nameOf, setBy);
+              return (
+                <RadioRow
+                  key={row.mode}
+                  disabled={!row.offered}
+                  line={
+                    <>
+                      {words.sentence}
+                      {reason === undefined ? null : <span className="block">{reason}</span>}
+                    </>
+                  }
+                  lineWraps
+                  title={words.label}
+                  value={row.mode}
+                />
+              );
+            })}
+          </RadioGroup>
+          <Text render={<p />} variant="note">
+            A first version is always yours to accept. Production always needs your release.
+          </Text>
+          {confirmation === undefined ? null : (
+            <Alert surface="tint" variant="warning">
+              <AlertDescription>
+                Changes waiting to merge by themselves will wait for a Merge.
+              </AlertDescription>
+              <AlertAction>
+                <Button
+                  disabled={blocked}
+                  onClick={() => {
+                    controls.choose(confirmation, "confirm");
+                    setPending(undefined);
+                  }}
+                  size="sm"
+                >
+                  Confirm
+                </Button>
+                <Button
+                  onClick={() => {
+                    controls.choose(confirmation, "cancel");
+                    setPending(undefined);
+                  }}
+                  size="sm"
+                  variant="ghost"
+                >
+                  Cancel
+                </Button>
+              </AlertAction>
+            </Alert>
+          )}
+          {refusal?.setting === "mode" ? (
+            <Failure cause={refusal.words} role="alert" size="line" />
+          ) : null}
+          {modes.newWorkStart === undefined ? null : (
+            <div className="mt-2 flex flex-col gap-2">
+              <Text id={startHeading} render={<h4 />} variant="heading">
+                New work while a change waits to be merged
+              </Text>
+              <RadioGroup
+                aria-labelledby={startHeading}
+                disabled={blocked || confirmation !== undefined}
+                layout="list"
+                onValueChange={(value) => {
+                  if (
+                    (value === "ask" || value === "newest" || value === "main") &&
+                    value !== modes.newWorkStart
+                  )
+                    controls.setNewWorkStart(value);
                 }}
-                size="sm"
+                value={modes.newWorkStart}
               >
-                Confirm
-              </Button>
-              <Button
-                onClick={() => {
-                  controls.choose(confirmation, "cancel");
-                  setPending(undefined);
-                }}
-                size="sm"
-                variant="ghost"
-              >
-                Cancel
-              </Button>
-            </AlertAction>
-          </Alert>
-        )}
-        {refusal?.setting === "mode" ? (
-          <Failure cause={refusal.words} role="alert" size="line" />
-        ) : null}
-        {modes.newWorkStart === undefined ? null : (
-          <div className="mt-2 flex flex-col gap-2">
-            <Text id={startHeading} render={<h4 />} variant="heading">
-              New work while a change waits to be merged
-            </Text>
-            <RadioGroup
-              aria-labelledby={startHeading}
-              disabled={blocked || confirmation !== undefined}
-              layout="list"
-              onValueChange={(value) => {
-                if (
-                  (value === "ask" || value === "newest" || value === "main") &&
-                  value !== modes.newWorkStart
-                )
-                  controls.setNewWorkStart(value);
-              }}
-              value={modes.newWorkStart}
-            >
-              <RadioRow title="Ask me" value="ask" />
-              <RadioRow title="Build on the newest" value="newest" />
-              <RadioRow title="Start from main" value="main" />
-            </RadioGroup>
-            {refusal?.setting === "new-work-start" ? (
-              <Failure cause={refusal.words} role="alert" size="line" />
-            ) : null}
-          </div>
-        )}
-      </section>
+                <RadioRow title="Ask me" value="ask" />
+                <RadioRow title="Build on the newest" value="newest" />
+                <RadioRow title="Start from main" value="main" />
+              </RadioGroup>
+              {refusal?.setting === "new-work-start" ? (
+                <Failure cause={refusal.words} role="alert" size="line" />
+              ) : null}
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

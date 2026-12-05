@@ -7,13 +7,15 @@ import { useZeropsSession } from "~/zerops/sessionContext";
 
 function GroupSettingsPage() {
   const { groupId } = Route.useParams();
-  const { setup } = Route.useSearch();
+  const { setup, place, domain } = Route.useSearch();
   const projectName = useGroupName(groupId);
   const { activeOrganization } = useZeropsSession();
   return (
     <SettingsNext
+      domain={domain}
       groupId={groupId}
       organizationName={activeOrganization?.name}
+      place={place}
       projectName={projectName}
       setup={setup}
     />

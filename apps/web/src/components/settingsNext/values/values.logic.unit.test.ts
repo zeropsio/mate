@@ -36,13 +36,13 @@ const editor: VaultPanelBodyProps = {
 };
 
 // witness: apps/web/src/components/settingsNext/values/values.logic.ts | some((scope) => scope.editable) → some((scope) => scope.kind === "shared")
-it("SNV+1: Settings offers vault edits only when the vault projection marks a scope editable.", () => {
+it("SNV1: Settings offers vault edits only when the vault projection marks a scope editable.", () => {
   expect(valuesPanel(reader).kind).toBe("read");
   expect(valuesPanel(editor).kind).toBe("edit");
 });
 
 // witness: apps/web/src/components/settingsNext/values/values.logic.ts | return { kind: "edit", panel } as const; → return { kind: "edit", panel: input } as const;
-it("SNV+2: An available reveal transport alone does not offer a hidden value in Settings.", () => {
+it("SNV2: An available reveal transport alone does not offer a hidden value in Settings.", () => {
   const values = valuesPanel({
     ...editor,
     onReveal: async () => ({ ok: false, code: "notInSudoMode" }),

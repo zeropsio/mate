@@ -39,9 +39,18 @@ interface SettingsNextProps {
   readonly projectName: string | undefined;
   readonly organizationName: string | undefined;
   readonly setup: SettingsSectionId | undefined;
+  readonly place?: string | undefined;
+  readonly domain?: string | undefined;
 }
 
-export function SettingsNext({ groupId, projectName, organizationName, setup }: SettingsNextProps) {
+export function SettingsNext({
+  groupId,
+  projectName,
+  organizationName,
+  setup,
+  place,
+  domain,
+}: SettingsNextProps) {
   const isIndex = setup === undefined;
   const sectionId = setup ?? defaultSettingsSection;
   const Section = sections[sectionId];
@@ -98,17 +107,23 @@ export function SettingsNext({ groupId, projectName, organizationName, setup }: 
             aria-label={settingsSections[sectionId].title}
             className={cn("min-w-0 max-w-3xl flex-1", isIndex && "hidden @2xl:block")}
           >
-            <div className="mb-4 @2xl:hidden">
-              <Button
-                render={<Link params={{ groupId }} search={{}} to="/group/$groupId/settings" />}
-                size="sm"
-                variant="sidebar"
-              >
-                <ChevronLeftIcon aria-hidden="true" />
-                Settings
-              </Button>
-            </div>
-            <Section groupId={groupId} />
+            {place === undefined || sectionId !== "places" ? (
+              <div className="mb-4 @2xl:hidden">
+                <Button
+                  render={<Link params={{ groupId }} search={{}} to="/group/$groupId/settings" />}
+                  size="sm"
+                  variant="sidebar"
+                >
+                  <ChevronLeftIcon aria-hidden="true" />
+                  Settings
+                </Button>
+              </div>
+            ) : null}
+            {sectionId === "places" ? (
+              <PlacesSection domain={domain} groupId={groupId} place={place} />
+            ) : (
+              <Section groupId={groupId} />
+            )}
           </section>
         </div>
       </div>

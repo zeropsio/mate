@@ -21,6 +21,7 @@ import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { cardReady, type PlaceLine } from "../projects/projectCard.logic";
 import { useReleaseOfferFromWork } from "../ZeropsReleaseVerb";
 import { useAppWork } from "~/zerops/useAppWork";
+import type { ProductionChip } from "../SidebarProductionChip.logic";
 import { applicationPlaceFacts } from "./applicationPlaces.logic";
 import type { NextReleaseInput } from "./NextRelease";
 import { nextReleaseView } from "./NextRelease.logic";
@@ -35,6 +36,7 @@ interface ApplicationPlaces {
   readonly places: ReadonlyArray<PlaceLine>;
   /** When Production took the version it serves. */
   readonly productionSince: string | undefined;
+  readonly productionChip: ProductionChip | undefined;
   /** Whether the account has the app's group, including an app with no members to draw. */
   readonly groupRead: "reading" | "known" | "unavailable";
   /** `NextRelease`'s props; `null` while nothing waits for production (or it is unread). */
@@ -85,6 +87,7 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
     groupName: entry?.group.name,
     places,
     productionSince: facts?.productionSince,
+    productionChip: facts?.chip,
     groupRead: groupKnown
       ? entry !== undefined || inventory.undrawn.includes(groupId)
         ? "known"

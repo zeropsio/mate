@@ -21,6 +21,8 @@ export const defaultSettingsSection = "places";
 
 export interface SettingsSearch {
   readonly setup?: SettingsSectionId;
+  readonly place?: string;
+  readonly domain?: string;
 }
 
 /** Without a known section the address opens the index, with Places alongside it when it fits. */
@@ -28,5 +30,10 @@ export function settingsSearch(raw: Record<string, unknown>): SettingsSearch {
   const setup = [...projectSettingsSections, ...organizationSettingsSections].find(
     (id) => id === raw.setup,
   );
-  return setup === undefined ? {} : { setup };
+  if (setup === undefined) return {};
+  const place =
+    setup === "places" && typeof raw.place === "string" && raw.place !== "" ? raw.place : undefined;
+  if (place === undefined) return { setup };
+  const domain = typeof raw.domain === "string" && raw.domain !== "" ? raw.domain : undefined;
+  return domain === undefined ? { setup, place } : { setup, place, domain };
 }

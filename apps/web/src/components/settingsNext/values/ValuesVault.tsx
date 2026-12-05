@@ -28,9 +28,13 @@ import { valuesPanel, type ValuesPanel } from "./values.logic";
 
 export function ValuesDoor({
   name,
+  title = name,
+  line,
   children,
 }: {
   readonly name: string;
+  readonly title?: ReactNode;
+  readonly line?: ReactNode;
   readonly children: ReactNode;
 }) {
   const phone = useIsMobile();
@@ -45,8 +49,10 @@ export function ValuesDoor({
           </SheetTrigger>
         }
         controlStays
+        line={line}
+        lineWraps
         size="sm"
-        title={name}
+        title={title}
       />
       <SheetPopup
         className="max-w-xl max-md:h-[75dvh] max-md:max-w-none"
