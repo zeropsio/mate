@@ -14,7 +14,7 @@
 
 import { byNewest, type FlowPullRequest } from "./projectFlow.ts";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
-import { changeLineTone, flowStandingLine, type ChangeStandingLine } from "./mateNextStep.ts";
+import { flowStandingLine, workChangeTone, type ChangeStandingLine } from "./mateNextStep.ts";
 import { codeStandingLine, type CodeStanding } from "./codeStanding.ts";
 
 export type GitRepositoryFacts = Pick<
@@ -251,7 +251,8 @@ export function gitChangesStatus(open: ReadonlyArray<GitOverviewChange>) {
     .join(", ");
   const tones = ["failed", "attention", "busy", "ok", "off"] as const;
   const tone =
-    tones.find((tone) => open.some(({ standing }) => changeLineTone(standing) === tone)) ?? "off";
+    tones.find((tone) => open.some(({ standing }) => workChangeTone(standing?.step) === tone)) ??
+    "off";
   return { open: open.length, words, tone };
 }
 

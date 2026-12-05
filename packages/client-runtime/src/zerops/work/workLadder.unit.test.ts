@@ -14,14 +14,30 @@ const tag = "v1.3.0";
 
 function step(cell: WorkCellId, waits = false): WorkStep {
   const { tone = "quiet", ...words } = workCellText(cell, { mate: reader.mateName, tag });
-  return { cell, ...words, tone, composer: "none", waits, menu: [] };
+  return { cell, state: "unknown", ...words, tone, composer: "none", waits, menu: [] };
 }
 
 // witness: packages/client-runtime/src/zerops/work/workLadder.ts | D6: "checked", → D6: "working-on",
 it("WSA91: Every Work standing keeps its Now on the right rung, including a failed Stage before a failed release", () => {
   const ids = ["not-started", "working-on", "checked", "merged", "live"];
   const cellsByRung = [
-    ["T1", "T2", "T2b", "T3", "T4", "T5", "T6", "T7", "T8", "T9"],
+    [
+      "T10",
+      "T11",
+      "T12",
+      "T13",
+      "T14",
+      "T1",
+      "T2",
+      "T2b",
+      "T3",
+      "T4",
+      "T5",
+      "T6",
+      "T7",
+      "T8",
+      "T9",
+    ],
     ["D1", "D2", "D3", "D4", "D5", "D7", "D8", "D9", "D10"],
     [
       "D6",

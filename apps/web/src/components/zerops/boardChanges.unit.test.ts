@@ -1,6 +1,9 @@
 import { changeWorkKey } from "@t3tools/client-runtime/data";
-import { applicationLadder, BUILD_SUMMARY_WORDS, flowChange } from "@t3tools/client-runtime/zerops";
-import { overviewStandingLiterals as literals } from "@t3tools/client-runtime/zerops/standingLiterals";
+import { applicationLadder, flowChange } from "@t3tools/client-runtime/zerops";
+import {
+  navigationStandingLiteral,
+  overviewStandingLiterals as literals,
+} from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { expect, it } from "vite-plus/test";
@@ -18,9 +21,15 @@ import {
 import { boardPreviewChanges, boardStageEvidence } from "../../design/project-board.fixtures";
 
 const { mates } = literals;
+const withWork = (change: HqChange): HqChange => ({
+  ...change,
+  ...(change.state === "open"
+    ? { work: navigationStandingLiteral(change.number, change.title, change).work! }
+    : {}),
+});
 const read = (changes: ReadonlyArray<HqChange> | undefined, userId = "dana") =>
   overviewSections({
-    changes: changes?.map((change) => flowChange(change, "https://hq.example")),
+    changes: changes?.map((change) => flowChange(withWork(change), "https://hq.example")),
     workAsks: new Map(
       changes?.flatMap((change) =>
         change.asks === true
@@ -43,14 +52,28 @@ const numbers = (rows: ReadonlyArray<BoardChangeRow>) => rows.map(({ pull }) => 
 
 function stageLines(environments: typeof boardStageEvidence.environments | undefined) {
   const { changes: source, stageTask } = boardStageEvidence;
-  const changes = source.map((change) => ({
-    ...change,
-    work: {
-      key: `c:${change.repo}:${change.number}`,
-      state: "merged" as const,
-      stands: { stage: false, release: "pending" as const, reason: null, liveIn: null },
-    },
-  }));
+  const changes = source.map((change) => {
+    const job = environments
+      ?.flatMap(({ jobs }) => jobs)
+      .find(({ sha }) => sha === change.mergedSha);
+    const busy = job?.state === "queued" || job?.state === "building";
+    const failed = job?.state === "failed";
+    return {
+      ...change,
+      work: {
+        key: `c:${change.repo}:${change.number}`,
+        state: "merged" as const,
+        stands: {
+          stage: job?.state === "live",
+          release: "pending" as const,
+          reason: null,
+          liveIn: null,
+        },
+        busy: busy ? (["stage"] as const) : [],
+        failed: failed ? (["stage"] as const) : [],
+      },
+    };
+  });
   const ladder = applicationLadder({ environments });
   const stages = boardStagesOf(changes, { ladder, environments });
   const sections = overviewSections({
@@ -82,18 +105,19 @@ it("MN320: The Board gives a queued or building Stage deploy to its merged chang
   const { lines: unread } = stageLines(undefined);
   const { lines: read, stages, items } = stageLines(boardStageEvidence.environments);
   expect([...unread.keys()]).toEqual([...read.keys()]);
-  expect(unread.get(32)).not.toContainEqual({ text: BUILD_SUMMARY_WORDS.stage.building });
+  expect(unread.get(32)).not.toContainEqual({ text: "Stage" });
   const queued = stages.get("web#31");
   expect(queued?.kind).toBe("waiting");
   expect(read.get(31)?.slice(-2)).toEqual([{ text: "Stage" }, { text: queued?.word }]);
   expect(items.find((item) => item.key === "web#32")).toMatchObject({
     kind: "change",
     task: { id: boardStageEvidence.stageTask.id },
+    stage: { kind: "building", build: { kind: "building" } },
   });
-  expect(read.get(32)?.at(-1)).toEqual({ text: BUILD_SUMMARY_WORDS.stage.building });
+  expect(read.get(32)?.at(-1)).toEqual({ text: stages.get("web#32")?.word });
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | if (build === undefined) continue; → if (build === undefined || build.kind === "live") continue;
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | if (status === undefined) continue; → if (status === undefined || status.kind === "arrived") continue;
 it("MN321: The Board marks the merged change whose Stage deploy went live while it still waits for Production; breaks: the completed Stage deploy still looks underway", () => {
   const { lines, stages } = stageLines(boardStageEvidence.environments);
   const live = stages.get("web#33");
@@ -148,9 +172,11 @@ it("MN261: The Board offers Review for the author's ready Draft in its box; an o
   const { inProgress, inReview } = overviewSections({
     changes: literals.colleague.map((change) =>
       flowChange(
-        change.standing?.draft === null
-          ? change
-          : { ...change, next: { who: ["sam"], move: "accept" } },
+        withWork(
+          change.standing?.draft === null
+            ? change
+            : { ...change, next: { who: ["sam"], move: "accept" } },
+        ),
         "https://hq.example",
       ),
     ),
@@ -259,6 +285,7 @@ it("MN205: The Board's box holds its Mates' questions, then the changes that ask
     0,
     {
       viewerId: "dana",
+      waitingTasks: new Set(["question"]),
       openChanges: [
         {
           ...literals.readers.author[1],
@@ -364,7 +391,7 @@ it("MN209: HQ's rebuilding standing keeps the accepted change under Ready to mer
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts |     phrase === "base-dropped" || →     phrase === "sending-diverged" ||
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | baseDropped: change?.kind === "base-dropped" → baseDropped: false
 it("MN210: A change with failed GitHub checks or a failed Rebuild, or one whose branch is stuck, says where it stands in the attention ink for a reader it does not ask; breaks: a change that cannot move on reads like any other open change", () => {
   const { waiting, inReview } = read(literals.checksAndRebuild, "lee");
   expect(waiting).toEqual([]);
@@ -388,7 +415,7 @@ it("MN299: The Board hides a Draft held by a combination, and merged chat work j
     change,
     { ...change, number: 30, mergedAt, state: "merged" as const },
     { ...change, number: 31, mergedAt, state: "merged" as const },
-  ].map((row) => flowChange(row, "https://hq.example"));
+  ].map((row) => flowChange(row.state === "open" ? withWork(row) : row, "https://hq.example"));
   const sections = (withPositions: boolean) =>
     overviewSections({
       changes: timeline.map((change) =>

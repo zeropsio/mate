@@ -16,25 +16,21 @@ import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useHqAppDetails } from "~/zerops/useHqAppDetail";
 import { useMateNeedsYou, workAsksOf } from "~/zerops/useNeedsYou";
 import { useHqAppMateWork } from "~/zerops/useZeropsMateNextStep";
+import { useAppWork } from "~/zerops/useReleaseStanding";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 
-import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
 import type { HqMateWork } from "@t3tools/shared/hqStream";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import {
-  changeLineTone,
-  changeStatus,
-  changeStandingWords,
   changePressWords,
-  displayChangeTitle,
-  previewBuildTitle,
   type ChangePlacement,
   type ChangeStatus,
   changeReference,
-  standingWords,
+  displayChangeTitle,
   type WaitingHead,
+  workChangeTone,
 } from "@t3tools/client-runtime/zerops";
-import { standingRow, type StandingPhraseKey } from "@t3tools/client-runtime/zerops/standingTable";
+import type { WorkStep } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { MateFlowChange } from "@t3tools/client-runtime/zerops/projectFlow";
 /**
  * What waits for a review in a project, as its row's tags say it: *Review 1* (one item, opened at
@@ -192,7 +188,7 @@ export function mateHeaderReview(
   inventory?: HeaderInventory,
 ): MateHeaderReview | undefined {
   const [first] = rows;
-  if (inventory === undefined && !rows.some((row) => row.phraseKey !== "working")) return undefined;
+  if (inventory === undefined && !rows.some((row) => row.step.cell !== "D1")) return undefined;
   const head = waitingHead(rows);
   const quiet = !head.asks;
   const word = quiet ? "View" : "Review";
@@ -394,20 +390,20 @@ type StripButton =
   | RowButton
   | "Stop"
   | "Not now"
-  | NonNullable<ReturnType<typeof standingWords>["askToMerge"]>["label"];
+  | NonNullable<ChangeStandingLine["askToMerge"]>["label"];
 export interface MateStandingLine {
   readonly repository: string;
   readonly number: number;
   readonly title: string;
   readonly kind: "draft" | "change";
-  readonly phraseKey: StandingPhraseKey;
+  readonly step: WorkStep;
   readonly status: ChangeStatus;
   /**
    * Where it stands in a few words, as a row says it after the change's number: whom it asks, whose
    * draft it is, else its short state; `undefined` where HQ says nothing more than its title.
    */
   readonly state: string | undefined;
-  /** The ink its state is said in (`changeLineTone`): trouble, on its way, or quiet. */
+  /** The ink of Work standing. */
   readonly tone: "attention" | "busy" | "quiet";
   readonly asks: boolean;
   readonly busy: boolean;
@@ -417,7 +413,7 @@ export interface MateStandingLine {
   readonly viewBase?: { readonly number: number; readonly label: `View ${string}` };
   /** The move HQ asks for, in the reader's words. */
   readonly move?: string;
-  readonly words: ReturnType<typeof standingWords>;
+  readonly words: NonNullable<ChangeStandingLine["review"]>;
 }
 
 export type MateStandingStrip = {
@@ -491,76 +487,45 @@ export function mateStandingStrip(
 export function mateStandingRows(
   changes: ReadonlyArray<MateFlowChange>,
   reader: StandingReader,
-  surface: "pill" | "strip" = "pill",
   crewmatesFor?: (change: MateFlowChange) => ReadonlyArray<string | undefined> | undefined,
   previews?: ChangePlacement["previews"],
   workAsks?: ReadonlyMap<string, HqWorkAsk>,
 ): ReadonlyArray<MateStandingLine> {
-  const open = changes.flatMap((change) => {
+  const lines = changes.flatMap((change) => {
     if (change.heldBy !== undefined && change.standing?.draft != null) return [];
-    const row = standingRow(change);
-    return row?.workKind === undefined || (row.tone === "none" && row.phraseKey !== "working")
-      ? []
-      : [{ change, row, kind: row.workKind }];
-  });
-  const lines = open.flatMap(({ change, row, kind }) => {
-    const working = row.phraseKey === "working";
-    const crewmates = working ? crewmatesFor?.(change) : undefined;
-    const phraseKey = row.phraseKey;
-    if (phraseKey === null) return [];
-    const { presses } = row;
+    const row = changeStandingLine(change, reader, { previews });
+    if (row?.workKind === undefined) return [];
+    const { step, status, title, presses, review } = row;
+    if (step.state === "ended" || step.state === "merged" || step.state === "live") return [];
+    const crewmates = step.cell === "D1" ? crewmatesFor?.(change) : undefined;
     const ask = workAsks?.get(changeWorkKey(change.repo, change.number));
-    const asks = ask !== undefined;
-    const github = change.pullRequest;
-    const link = github !== undefined && isBrowsableUrl(github.url) ? github : undefined;
-    const status = changeStatus(change, reader, { previews });
     const waitingVersion = presses.includes("not-now") ? change.acceptedVersion?.number : undefined;
-    const readerWords = changeStandingWords(change, row, reader);
-    const standing = standingWords(change, { reader, readerWords, github: link, row, status });
     const workingNames = crewmates?.filter((name) => name !== undefined).slice(0, 2) ?? [];
     const others = (crewmates?.length ?? 0) - workingNames.length;
-    const workingTitle =
+    const state =
       workingNames.length > 0
         ? `${workingNames.join(", ")}${others > 0 ? ` +${others}` : ""} building`
         : others > 0
           ? "Crew building"
-          : "Working";
-    const words: ReturnType<typeof standingWords> = working
-      ? { title: workingTitle, detail: displayChangeTitle(change), summary: workingTitle }
-      : surface === "strip" &&
-          (phraseKey === "ready" ||
-            phraseKey === "ready-first-version" ||
-            phraseKey === "ready-built-while-working")
-        ? { ...standing, summary: standing.title }
-        : standing;
-    const title =
-      status.place === "preview" && status.build !== undefined
-        ? previewBuildTitle(change)
-        : displayChangeTitle(change);
+          : row.words;
+    const words = { ...review, title: state ?? title, detail: review?.detail ?? title };
     const titleOf = (number: number) =>
       reader.relatedChange?.(change.repo, number)?.title ??
       changes.find((other) => other.repo === change.repo && other.number === number)?.title;
     const viewBase = row.basePresses?.find((press) => press.kind === "view-base");
-    const said =
-      words.namedAsk ??
-      words.state ??
-      words.summary ??
-      (words.title === title ? undefined : words.title);
-    const state = said === undefined ? undefined : said.charAt(0).toUpperCase() + said.slice(1);
-    const inked = changeLineTone(row);
-    const move = ask === undefined ? undefined : workAskLabel(ask.kind, reader.mateName);
+    const inked = workChangeTone(step);
     const line: MateStandingLine = {
       repository: change.repo,
       number: change.number,
       title,
-      kind,
-      phraseKey,
+      kind: row.workKind,
+      step,
       status,
       state,
       tone: inked === "attention" ? "attention" : inked === "busy" ? "busy" : "quiet",
-      asks,
-      busy: crewmates !== undefined || inked === "busy" || phraseKey.startsWith("sending-"),
-      button: changeStandingLine(change, reader)?.button ?? "View",
+      asks: ask !== undefined,
+      busy: crewmates !== undefined || inked === "busy",
+      button: row.button ?? "View",
       ...(presses.includes("ask-mate") && change.acceptedVersion !== undefined
         ? {
             askMate: {
@@ -570,7 +535,7 @@ export function mateStandingRows(
           }
         : {}),
       ...(waitingVersion === undefined ? {} : { waitingVersion }),
-      ...(move === undefined ? {} : { move }),
+      ...(ask === undefined ? {} : { move: workAskLabel(ask.kind, reader.mateName) }),
       ...(viewBase === undefined
         ? {}
         : {
@@ -727,7 +692,6 @@ export function mateWorkStandingRows(
   return mateStandingRows(
     changes,
     reader,
-    "strip",
     ({ repo, number }) => work.writersByChange.get(repo)?.get(number)?.crewmates,
     previews,
     workAsks,
@@ -797,6 +761,7 @@ export function useZeropsMateStanding(
   const projectId = mate?.projectId;
   const waits = useMateNeedsYou(projectId);
   const previews = useMatePreview(groupId, projectId);
+  const { rows: workRows } = useAppWork(groupId ?? null);
   const changesAtom = useMemo(
     () =>
       Atom.make((get) => {
@@ -835,16 +800,20 @@ export function useZeropsMateStanding(
         changes?.find((change) => change.repo === repo && change.number === number),
     };
     const mateDetails = detail?.filter((change) => change.mateProjectId === projectId);
-    const mateChanges =
+    const mateChanges = (
       mateDetails?.map((change) => ({ ...change, hasHead: change.head !== null })) ??
       changes?.filter((change) => change.mateProjectId === projectId) ??
-      [];
+      []
+    ).map((change) => {
+      const work = workRows.get(changeWorkKey(change.repo, change.number));
+      return work === undefined ? change : { ...change, work };
+    });
     const work = mateWorkRows(report?.work, mateDetails ?? mateChanges, report?.linked === true);
     const asks = workAsksOf(waits);
     return {
       rows:
         surface === "pill"
-          ? mateStandingRows(mateChanges, reader, "pill", undefined, previews, asks)
+          ? mateStandingRows(mateChanges, reader, undefined, previews, asks)
           : mateWorkStandingRows(mateChanges, reader, work, previews, asks),
       inventory:
         surface === "pill" && work.notDraftYet.length > 0
@@ -868,6 +837,7 @@ export function useZeropsMateStanding(
     timestampFormat,
     userId,
     waits,
+    workRows,
   ]);
   return {
     groupId,

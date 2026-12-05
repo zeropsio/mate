@@ -9,13 +9,13 @@
  *
  * Pure: no React, no clock of its own.
  */
-import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 import {
   addressComing,
   type AppAddress,
   type AppPlaceVersion,
-  changeLineTone,
   flowStandingLine,
+  flowWorkStep,
+  workChangeTone,
   mateStartQuestion,
   type ChangeStandingLine,
   ENVIRONMENT_NOT_ADDED,
@@ -792,12 +792,14 @@ export function mateOpenChange(
   mateProjectId: string,
 ): FlowPullRequest | undefined {
   return flow.pullRequests.find(({ pull }) => {
-    const row = standingRow(pull);
+    const step = flowWorkStep(pull);
     return (
       pull.kind === "code" &&
       pull.mateProjectId === mateProjectId &&
-      row !== undefined &&
-      row.tone !== "none"
+      step.cell !== "unknown" &&
+      step.state !== "ended" &&
+      step.state !== "merged" &&
+      step.state !== "live"
     );
   })?.pull;
 }
@@ -841,7 +843,7 @@ export interface CardChange {
    */
   readonly words: string;
   /** Its words' tone: the change state's for an open one; quiet for a merged one. */
-  readonly tone: ReturnType<typeof changeLineTone>;
+  readonly tone: ReturnType<typeof workChangeTone>;
   /** When it last moved: updated while open, merged once landed. */
   readonly at: string | undefined;
   /** Where a merged one went, which its `words` say (`mergedChangeWords`). */
@@ -895,7 +897,7 @@ function holds(
 
 /** A mergeable recipe change has a setup row of its own. */
 function setupChangeWaits(pull: FlowPullRequest): boolean {
-  return pull.kind === "recipe" && standingRow(pull)?.phraseKey === "mergeable";
+  return pull.kind === "recipe" && pull.standing?.change?.kind === "mergeable";
 }
 
 /**
@@ -956,7 +958,7 @@ export function cardChanges(input: {
         pull,
         open: true,
         words: setup ? setupChangeWords(undefined) : (standing?.words ?? "Open"),
-        tone: changeLineTone(standing),
+        tone: workChangeTone(standing?.step),
         at: pull.updatedAt,
         ...(setup ? { setup: true as const } : {}),
         standing,

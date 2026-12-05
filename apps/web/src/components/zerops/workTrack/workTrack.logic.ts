@@ -17,9 +17,7 @@ import type { MateStandingLine } from "../SidebarProjectReview.logic";
  * Pure: no React, no clock.
  */
 import {
-  BUILD_SUMMARY_WORDS,
-  buildWords,
-  changeStageDeployment,
+  stageWorkStatus,
   offered,
   type AppAddress,
   type BuildState,
@@ -27,6 +25,8 @@ import {
   type ChangeStatus,
   type FlowPullRequest,
 } from "@t3tools/client-runtime/zerops";
+import { workLadder } from "@t3tools/client-runtime/zerops/work/workLadder";
+import { workStep } from "@t3tools/client-runtime/zerops/work/workStep";
 
 import type { CardChange, PlaceLine } from "../projects/projectCard.logic";
 import type { NextReleaseView } from "../system/NextRelease.logic";
@@ -41,7 +41,7 @@ export type TrackChangeKey = Pick<FlowPullRequest, "repository" | "number">;
 
 /** What the track reads of one of the project's changes (`pageChanges`). */
 export type TrackChange = Pick<CardChange, "open" | "where"> & {
-  readonly pull: Pick<FlowPullRequest, "kind" | "mateProjectId">;
+  readonly pull: Pick<FlowPullRequest, "kind" | "mateProjectId" | "work">;
 };
 
 export interface WorkTrackInput {
@@ -170,18 +170,11 @@ function stageTrackBuilds(project: WorkTrackInput["project"]): ReadonlyArray<Tra
   } as const;
   return merged.flatMap((change): ReadonlyArray<TrackBuild> => {
     if (change.kind !== "code" || change.mateProjectId !== project.mine) return [];
-    const build = changeStageDeployment({ mergedSha: change.mergeCommitSha ?? null }, placement);
-    if (build === undefined || build.kind === "live") return [];
-    const words = buildWords({ place: "stage", title: change.title, state: build });
-    const status: ChangeStatus = {
-      place: "stage",
-      kind: build.kind,
-      build,
-      word: BUILD_SUMMARY_WORDS.stage[build.kind],
-      sentence: words.line,
-      ...(build.kind === "failed" ? { failureLabel: BUILD_SUMMARY_WORDS.stage.failed } : {}),
-      ...(words.verb === undefined ? {} : { press: words.verb }),
-    };
+    const status = stageWorkStatus(
+      { ...change, repo: change.repository, mergedSha: change.mergeCommitSha ?? null },
+      placement,
+    );
+    if (status === undefined || status.kind === "arrived") return [];
     return [{ change, title: change.title, status }];
   });
 }
@@ -195,11 +188,12 @@ export function workTrack(input: WorkTrackInput): WorkTrack {
   let hasPreviewDraft = false;
   for (const row of rows) {
     const { status } = row;
+    const { current } = workLadder(row.step);
     if (status.place === "preview") {
       hasPreviewDraft ||= row.kind === "draft";
       if (status.build !== undefined) previewBuilds.push({ change: row, title: row.title, status });
       else previews.push(row);
-    } else if (status.place === "draft") {
+    } else if (current === "working-on" && status.place === "draft") {
       drafts.push(row);
     } else {
       unplaced.push(row);
@@ -322,16 +316,27 @@ function furthest(
   if (placed.draft) return { word: "Draft", at: 0, here: true };
   if (notDraftYet) return { word: "Not a draft yet", at: 0, here: false };
   if (rows.length > 0) return { word: "View", at: -1, here: false };
-  const mine = (project?.changes ?? []).filter(
-    (change) => change.pull.mateProjectId === project?.mine && change.pull.kind === "code",
-  );
+  const mine = (project?.changes ?? []).flatMap(({ pull, open }) => {
+    if (
+      open ||
+      pull.mateProjectId !== project?.mine ||
+      pull.kind !== "code" ||
+      pull.work === undefined
+    )
+      return [];
+    const step = workStep(pull.work, {}, { mateName: "Its Mate", person: () => undefined });
+    const { current } = workLadder(step);
+    return [{ current, step, stage: pull.work.stands?.stage === true }];
+  });
   const stageAt = project?.stage === undefined ? undefined : 2;
   const productionAt = 2 + (stageAt === undefined ? 0 : 1);
-  if (mine.some((change) => change.where?.kind === "released" && change.where.live))
-    return { word: "Live", at: productionAt, here: true };
-  if (stageAt !== undefined && mine.some((change) => change.where?.kind === "on-stage"))
-    return { word: "On stage", at: stageAt, here: true };
-  if (mine.some((change) => !change.open && change.where !== undefined))
-    return { word: "Merged", at: stageAt ?? productionAt, here: false };
+  const live = mine.find(({ current, step }) => current === "live" && step.state === "live");
+  if (live !== undefined) return { word: live.step.word, at: productionAt, here: true };
+  const staged = mine.find(({ current, stage }) => current === "merged" && stage);
+  if (stageAt !== undefined && staged !== undefined)
+    return { word: staged.step.word, at: stageAt, here: true };
+  const merged = mine.find(({ step }) => step.state === "merged");
+  if (merged !== undefined)
+    return { word: merged.step.word, at: stageAt ?? productionAt, here: false };
   return undefined;
 }

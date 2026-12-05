@@ -22,12 +22,9 @@
  * left it until its fact is known.
  */
 import {
-  changeHistory,
-  changeLineTone,
   changeLiveRelease,
   changeStandingLine,
-  changeStandingWords,
-  standingWords,
+  workChangeTone,
   type ChangeHistoryInput,
   type ChangeLiveRelease,
   type ChangePlacement,
@@ -35,11 +32,6 @@ import {
   type ReleaseEndedEvent,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
-import {
-  standingEnded,
-  standingRow,
-  type StandingRow,
-} from "@t3tools/client-runtime/zerops/standingTable";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { ChangeLink, HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
@@ -537,7 +529,7 @@ const CHANGE_RESULT_TONES = {
   attention: "failed",
   failed: "failed",
   off: "muted",
-} as const satisfies Record<ReturnType<typeof changeLineTone>, ResultTone>;
+} as const satisfies Record<ReturnType<typeof workChangeTone>, ResultTone>;
 
 /** The change row as HQ reads it for this conversation's reader. */
 export function chatStandingRow(
@@ -548,59 +540,27 @@ export function chatStandingRow(
   groupId: string,
   reader: StandingReader,
   placement?: ChangePlacement,
-): (ResultRow & Pick<StandingRow, "phraseKey" | "presses">) | null {
+): ResultRow | null {
   if (change.repo === RECIPE_REPO) return null;
   const { live, ...facts } = change;
-  const line = changeStandingLine(facts, reader, placement);
+  const line = changeStandingLine({ ...facts, liveTag: live?.tag }, reader, placement);
   if (line === undefined) return null;
-  const { phraseKey, presses, number, title, button, repository, askToMerge } = line;
-  const copy =
-    phraseKey === null
-      ? undefined
-      : standingWords(change, {
-          reader,
-          readerWords: changeStandingWords(change, line, reader),
-          github: undefined,
-          row: line,
-          status: line.status,
-        });
-  const words =
-    phraseKey === "unknown"
-      ? "Change status unknown"
-      : phraseKey === "working"
-        ? "Draft"
-        : (copy?.summary ?? (copy?.title === title ? undefined : copy?.title));
+  const { step, status, number, title, button, repository, askToMerge } = line;
   const history = { change, reader, placement, work: change.work, live };
-  const steps = changeHistory(history);
-  const last = steps.at(-1);
-  const merged = steps.find(({ key }) => key === "merged");
-  let status = line.status;
-  if (merged !== undefined && last !== undefined) {
-    const place = last.key === "live" ? "production" : last.key === "stage" ? "stage" : undefined;
-    status = {
-      ...status,
-      ...(place === undefined ? {} : { place }),
-      kind: last.tone === "failed" ? "failed" : last.tone === "live" ? "live" : "arrived",
-      word: last.words,
-      sentence: last === merged ? last.words : `${last.words} · ${merged.words}`,
-    };
-  }
   const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button);
   const review = status.press === "Review";
   // Ended, a change keeps its box: its line says where it went; nothing is left to press.
-  const ended = standingEnded(line);
+  const ended = step.state === "merged" || step.state === "live" || step.state === "ended";
   return {
-    phraseKey,
-    presses,
     key: `change:${turnChangeKey(line)}`,
-    group: line.tone === "asks" ? "waiting" : "running",
+    group: step.waits ? "waiting" : "running",
     mark: "change",
     tone:
       status.kind === "failed"
         ? "failed"
-        : phraseKey === "preview-not-yet" && line.tone === "asks"
+        : step.waits
           ? "asks"
-          : CHANGE_RESULT_TONES[changeLineTone(line)],
+          : CHANGE_RESULT_TONES[workChangeTone(step)],
     title: `${title} #${number}`,
     change: {
       numberLabel: `#${number}`,
@@ -609,7 +569,7 @@ export function chatStandingRow(
       link: { appId: groupId, repo: repository, number },
       history,
     },
-    words: words ?? null,
+    words: line.words ?? null,
     version: null,
     sub: null,
     url: null,
@@ -645,7 +605,7 @@ function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
             authorUserId:
               detail?.updatedAt === navigation.updatedAt ? detail.authorUserId : undefined,
           }
-        : detail?.task == null && standingEnded(standingRow(detail))
+        : detail?.task == null && (detail?.state === "merged" || detail?.state === "closed")
           ? detail
           : undefined;
     const work = changes.workRows?.get(changeWorkKey(own.repository, own.number)) ?? change?.work;
@@ -710,7 +670,7 @@ function standupStopRow(
       ...base,
       sub: textSub("The project's setup change isn't merged yet."),
       action:
-        line.button === undefined || standingEnded(line)
+        line.button === undefined || line.step.state === "ended"
           ? null
           : {
               kind: "review",

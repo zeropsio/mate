@@ -684,7 +684,7 @@ export function useZeropsNextStepStrip(
     standingRows.map((row) => [
       row.repository,
       row.number,
-      row.phraseKey,
+      row.step.cell,
       row.asks,
       row.button,
       ...(row.askMate === undefined ? [] : [row.askMate.expectedVersion]),

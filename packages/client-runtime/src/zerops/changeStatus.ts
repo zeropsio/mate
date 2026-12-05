@@ -6,8 +6,8 @@ import { buildProgress, previewBuildInProgress, waitingForPreviewStage } from ".
 import { buildWords, type BuildState } from "./buildWords.ts";
 import { stopPreviewBuildPin } from "./changeAct.ts";
 import type { HqDeliveryEnvironment } from "./hq/environments.ts";
-import { workStep } from "./work/workStep.ts";
-import { CHECKING_WORD, workTurnWord } from "./phaseWords.ts";
+import { changeWorkStep, type WorkStep } from "./work/workStep.ts";
+import { CHECKING_WORD } from "./phaseWords.ts";
 import { displayChangeTitle } from "./projectFlow.ts";
 import { changeOnStage } from "./stageMarks.ts";
 import { standingRow, type StandingRow } from "./standingTable.ts";
@@ -58,6 +58,8 @@ export function changeMergedWords(
 type ChangeIdentity = Pick<HqChange, "repo" | "number">;
 type ChangeFacts = ChangeIdentity &
   Pick<HqChange, "title"> & {
+    readonly liveTag?: string | undefined;
+    readonly mergedSha?: HqChange["mergedSha"] | undefined;
     readonly asked?: HqChange["asked"] | undefined;
     readonly authorUserId?: HqChange["authorUserId"] | undefined;
   } & {
@@ -175,6 +177,52 @@ export function changeStageDeployment(
   );
 }
 
+/** Use Work's Stage verdict and attach the matching deploy receipt for its progress or reason. */
+export function stageWorkStatus(
+  change: ChangeFacts,
+  placement: ChangePlacement,
+): ChangeStatus | undefined {
+  const step = changeWorkStep(change, {}, unnamedStandingReader);
+  const failed = step.cell === "M2" || step.cell === "M2+M14";
+  const busy = step.cell === "M1";
+  if (!failed && !busy && change.work?.stands?.stage !== true) return undefined;
+  const observed = changeStageDeployment(
+    { ...change, mergedSha: change.mergedSha ?? null },
+    placement,
+  );
+  const build =
+    failed && observed?.kind === "failed"
+      ? observed
+      : busy && (observed?.kind === "building" || observed?.kind === "waiting")
+        ? observed
+        : !failed && !busy && observed?.kind === "live"
+          ? observed
+          : undefined;
+  const kind = failed
+    ? "failed"
+    : busy
+      ? build?.kind === "waiting"
+        ? "waiting"
+        : "building"
+      : "arrived";
+  const sentence =
+    build === undefined
+      ? (step.explain ?? step.word)
+      : buildWords({ place: "stage", title: change.title, state: build }).line;
+  return {
+    place: "stage",
+    kind,
+    word: build?.kind === "failed" && build.reason ? `${step.word} · ${build.reason}` : step.word,
+    sentence,
+    ...(build === undefined ? {} : { build }),
+    ...(failed
+      ? { failureLabel: step.word, press: "See why" }
+      : busy
+        ? { press: "See progress" }
+        : {}),
+  };
+}
+
 /** Resolve only the actor HQ names for this move. */
 export function changeNextActor(
   next: HqChangeNext | null | undefined,
@@ -279,29 +327,30 @@ export function changeCheckingWords(status: ChangeStatus | undefined) {
   return build?.kind === "building" || build?.kind === "waiting" ? CHECKING_WORD : undefined;
 }
 
-/** What this reader can see and do at the change's current place. */
-export function changeStatus(
+/** Work's standing with the change's observed Preview and pinned Stop, when present. */
+export function changeWorkStatus(
   change: ChangeFacts,
   reader: StandingReader = unnamedStandingReader,
   placement: ChangePlacement = {},
-): ChangeStatus {
+): ChangeStatus & { readonly step: WorkStep } {
   const title = displayChangeTitle(change);
   const row = standingRow(change);
-  const step = workStep(
-    {
-      ...change.work,
-      change: { repo: change.repo, number: change.number },
-      state: change.work?.state ?? (change.state === "closed" ? "ended" : undefined),
-      standing: change.standing,
-      changeEvidence: change,
-    },
-    {},
-    reader,
-  );
-  // A named Change without a Work verdict still has its own HQ review flag.
-  const namedAsk = row?.tone === "asks" && step.tone !== "busy";
-  const asks = change.work === undefined ? namedAsk : step.waits;
-  const word = change.work === undefined ? workTurnWord(step.word, asks) : step.word;
+  const step = changeWorkStep(change, {}, reader);
+  const { word, waits: asks } = step;
+  if (step.state === "merged" || step.state === "live") {
+    const stage = step.state === "merged" ? stageWorkStatus(change, placement) : undefined;
+    const merged = changeMergedWords(change, reader);
+    const sentence = [`"${title}"`, stage?.word ?? word, merged].filter(Boolean).join(" · ");
+    return {
+      step,
+      ...(stage ??
+        (step.state === "live"
+          ? { place: "production" as const, kind: "live" as const }
+          : { kind: "arrived" as const })),
+      word: stage?.word ?? word,
+      sentence,
+    };
+  }
   const preview = previewBuildState(change, row, reader);
   if (preview !== undefined && change.state !== "closed") {
     const { origin, state: build } = preview;
@@ -326,18 +375,14 @@ export function changeStatus(
     const words = buildWords(input);
     const place = build.kind === "stopped" ? "draft" : "preview";
     return {
+      step,
       place,
       kind: build.kind,
       build,
       word,
       sentence: build.kind === "stopped" ? `"${title}" · ${words.line}` : words.line,
       ...(build.kind === "failed" ? { failureLabel: "Did not pass" } : {}),
-      press:
-        stop !== undefined
-          ? "Stop"
-          : build.kind === "failed" || row?.tone === "asks"
-            ? "Review"
-            : "View",
+      press: stop !== undefined ? "Stop" : build.kind === "failed" || asks ? "Review" : "View",
       ...(stop === undefined ? {} : { stop }),
     };
   }
@@ -362,14 +407,9 @@ export function changeStatus(
         : OFF_PREVIEW
       : undefined;
   const kind =
-    change.state === "closed"
-      ? "stopped"
-      : step.tone === "failed"
-        ? "stuck"
-        : asks
-          ? "asks"
-          : "open";
+    step.state === "ended" ? "stopped" : step.tone === "failed" ? "stuck" : asks ? "asks" : "open";
   return {
+    step,
     ...(place === undefined ? {} : { place }),
     kind,
     word,

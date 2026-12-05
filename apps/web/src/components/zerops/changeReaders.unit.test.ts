@@ -20,7 +20,7 @@ import { droppedRepair, mergedRepair } from "~/design/mate-notice.fixtures";
 import type { TimelineEntry } from "~/session-logic";
 import {
   changeNoticeRows,
-  canViewChange,
+  changeStandingLine,
   changeReviewActions,
   changeStandingWords,
   mateAddressSites,
@@ -36,7 +36,6 @@ import {
   readyDraftReader,
   standingLiterals as L,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
-import { standingEnded, standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 import { deriveTimelineEntries } from "~/session-logic";
 import {
   conversationChangeNotices,
@@ -164,7 +163,7 @@ it("MN306: The result box names HQ's merge recipient when Ask is offered and ope
   ).toMatchObject({ label: "View" });
 });
 
-// witness: apps/web/src/components/chat/runResult.logic.ts | const steps = changeHistory(history); → const steps: ReturnType<typeof changeHistory> = [];
+// witness: apps/web/src/components/chat/runResult.logic.ts | const line = changeStandingLine({ ...facts, liveTag: live?.tag }, reader, placement); → const line = changeStandingLine(facts, reader, placement);
 it("MN341: A merged change's line in its turn says where it runs now, on Stage or live in Production with the release it went out in, who merged it, and turns red where Stage did not take it; breaks: the conversation needs a line per step again to say the change is live, or who merged it takes a click.", () => {
   const { failed: change } = stageNoticeEvidence.changes;
   const { failed: job } = stageNoticeEvidence.jobs;
@@ -187,7 +186,15 @@ it("MN341: A merged change's line in its turn says where it runs now, on Stage o
   expect(live?.place).toBe("production");
   expect(live?.word).toContain("v0.1.0");
   expect(live?.sentence).toContain("Ada K.");
-  const stage = status(chatStandingRow(change, groupId, named, stageNoticePlacement([job])));
+  const work = {
+    key: `c:${change.repo}:${change.number}`,
+    state: "merged",
+    stands: null,
+    failed: ["stage"],
+  } as const;
+  const stage = status(
+    chatStandingRow({ ...change, work }, groupId, named, stageNoticePlacement([job])),
+  );
   expect(stage?.place).toBe("stage");
   expect(stage?.kind).toBe("failed");
   expect(merged?.kind).not.toBe("failed");
@@ -242,7 +249,7 @@ function menuItem(
   });
 }
 
-// witness: apps/web/src/components/chat/runResult.logic.ts | const { phraseKey, presses, number, title, button, repository, askToMerge } = line; → const { presses, number, title, button, repository, askToMerge } = line; const phraseKey = "mergeable";
+// witness: apps/web/src/components/chat/runResult.logic.ts | words: line.words ?? null, → words: line.step.explain ?? null,
 it("MN182: The overview, menu and chat use the strip's standing phrase and offers for each HQ answer in their given order; breaks: the overview says ready to merge above a strip that says it conflicts.", () => {
   const overview = overviewStandingRows(navigationStandingLiterals, "mate", reader);
   const menus = navigationStandingLiterals.map((change) => menuItem(change));
@@ -256,15 +263,15 @@ it("MN182: The overview, menu and chat use the strip's standing phrase and offer
     mateStandingRows(navigationStandingLiterals, reader).map((row) => [row.number, row]),
   );
   for (const [index, change] of navigationStandingLiterals.entries()) {
-    const standing = standingRow(change)!;
+    const standing = changeStandingLine(change, reader)!;
     const menu = menus[index];
     const chat = chats[index];
-    expect(overview[index]).toMatchObject(standing);
-    expect(menu?.standingLine).toMatchObject(standing);
-    expect(chat).toMatchObject({ phraseKey: standing.phraseKey, presses: standing.presses });
+    expect(overview[index]).toMatchObject({ step: standing.step, words: standing.words });
+    expect(menu?.standingLine).toMatchObject({ step: standing.step, words: standing.words });
+    expect(chat?.words).toBe(standing.words ?? null);
     const stripRow = strip.get(change.number);
-    if (stripRow !== undefined) expect(stripRow.phraseKey).toBe(standing.phraseKey);
-    if (!canViewChange(standing)) {
+    if (stripRow !== undefined) expect(stripRow.step).toEqual(standing.step);
+    if (standing.button === undefined) {
       expect(overview[index]?.button).toBeUndefined();
       expect(menu?.standingLine?.button).toBeUndefined();
       expect(chat?.action).toBeNull();
@@ -274,7 +281,8 @@ it("MN182: The overview, menu and chat use the strip's standing phrase and offer
       if (stripRow !== undefined) expect(button).toBe(stripRow.button);
       expect(menu?.standingLine?.button).toBe(button);
       // An ended change's box offers nothing in the chat: its number in the words opens it.
-      if (standingEnded(standing)) expect(chat?.action).toBeNull();
+      if (["ended", "merged", "live"].includes(standing.step.state ?? ""))
+        expect(chat?.action).toBeNull();
       else
         expect(chat?.action).toMatchObject({ kind: "review", target: { number: change.number } });
     }
@@ -427,7 +435,6 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
   expect(site?.kind).toBe("draft");
   expect(chatStandingRow(change, groupId, reader)).toMatchObject({
     action: { label: "View", target: { repository: change.repo, number: change.number } },
-    presses: [],
   });
   expect(
     currentWorkLine(

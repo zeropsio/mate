@@ -1,6 +1,6 @@
 import {
   changeKindTag,
-  changeLineTone,
+  workChangeTone,
   displayChangeTitle,
   type GitOverviewChange,
 } from "@t3tools/client-runtime/zerops";
@@ -34,7 +34,7 @@ export function ZeropsGitChangeRow({
           <span>· {standing?.draftLabel ?? changeKindTag(pull)}</span>
           {standing?.words === undefined ? null : (
             <>
-              <Dot tone={STATUS_BADGE_TONE[changeLineTone(standing)]} />
+              <Dot tone={STATUS_BADGE_TONE[workChangeTone(standing?.step)]} />
               {standing.words}
             </>
           )}

@@ -191,6 +191,10 @@
       "types": "./src/zerops/work/workStep.ts",
       "default": "./src/zerops/work/workStep.ts"
     },
+    "./zerops/work/taskWork": {
+      "types": "./src/zerops/work/taskWork.ts",
+      "default": "./src/zerops/work/taskWork.ts"
+    },
     "./zerops/gitBrowse/*": {
       "types": "./src/zerops/gitBrowse/*.ts",
       "default": "./src/zerops/gitBrowse/*.ts"

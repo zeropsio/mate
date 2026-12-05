@@ -162,7 +162,8 @@ export { works } from "./work/works.ts";
 export {
   changeAcceptedWords,
   changeCheckingWords,
-  changeStatus,
+  changeWorkStatus,
+  stageWorkStatus,
   changeMerger,
   changeNextActor,
   changePastActor,
@@ -194,13 +195,15 @@ export {
   type VaultServiceKind,
 } from "./serviceTypeWords.ts";
 export {
-  changeLineTone,
+  workChangeTone,
   changeNextWords,
   changeNoticeWords,
   changeStandingLine,
   changeStandingWords,
+  canOpenNamedChange,
   canViewChange,
   flowStandingLine,
+  flowWorkStep,
   mateStartQuestion,
   mateStartingFrom,
   newerWorkTitle,

@@ -3,13 +3,12 @@ import type { CreateReleaseRequest, ReleaseServicePlan } from "@t3tools/shared/h
 /** Release and environment presses keep their progress in the account data layer. */
 import { RegistryContext } from "@effect/atom-react";
 import { flowAnswer, releaseRequestOf, type FlowWriteIntent } from "@t3tools/client-runtime/data";
-import { canViewChange, flowVerbKey, type FlowVerb } from "@t3tools/client-runtime/zerops";
+import { canOpenNamedChange, flowVerbKey, type FlowVerb } from "@t3tools/client-runtime/zerops";
 import {
   HQ_WRITE_UNCERTAIN,
   hqRefusalWords,
   type AppDeployRollout,
 } from "@t3tools/client-runtime/zerops/hq";
-import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
@@ -29,12 +28,7 @@ export function changeReviewTarget(
   change: ChangeOffer | undefined,
   verb?: ChangeVerb,
 ): Extract<ReviewTarget, { kind: "change" }> | undefined {
-  const row = standingRow(change);
-  if (change === undefined || row === undefined || !canViewChange(row)) return undefined;
-  if (verb === "draft" && !row.draft) return undefined;
-  if (verb !== undefined && verb !== "draft" && !row.presses.includes(verb)) {
-    return undefined;
-  }
+  if (change === undefined || !canOpenNamedChange(change, verb)) return undefined;
   return { kind: "change", groupId, repository: change.repo, number: change.number };
 }
 

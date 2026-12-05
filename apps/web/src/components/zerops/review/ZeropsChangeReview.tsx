@@ -1196,7 +1196,7 @@ export function ChangeReviewView({
   const githubRecovery =
     props.onAskMate === undefined
       ? undefined
-      : reviewGithubRecovery(change, look.row?.phraseKey, props.mirrorPaused === true);
+      : reviewGithubRecovery(change, props.mirrorPaused === true);
   const copy = changeSheetVerdict(change, look, {
     addresses: props.addresses,
     canViewBase: props.onViewBase !== undefined,

@@ -41,7 +41,7 @@ export function OverviewStandingRows({
                   variant={
                     !asks.has(changeWorkKey(row.repository, row.number))
                       ? "ghost"
-                      : row.phraseKey === "preview-not-yet"
+                      : row.step.cell === "C10-unavailable"
                         ? "link"
                         : "secondary"
                   }

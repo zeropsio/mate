@@ -17,7 +17,6 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { useProjectFlows } from "~/zerops/projectFlows";
 import { useOpenReview } from "~/zerops/review";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
-import { useBoardNeedsYou } from "~/zerops/useNeedsYou";
 import { cn } from "~/lib/utils";
 
 import { Card } from "../../ui/card";
@@ -60,12 +59,11 @@ export function BoardPage({
   readonly onTask: (task: string | null) => void;
 }) {
   const name = useGroupName(groupId);
-  const waits = useBoardNeedsYou(groupId);
   const trail = usePageTrail({ project: { groupId, name }, here: "Board" });
   const appIds = useMemo(() => [groupId], [groupId]);
   const { flows } = useProjectFlows(appIds);
   const flow = flows.get(groupId);
-  const { board, pool, poolKnown, onOpenMate } = useAppBoard(groupId);
+  const { board, waits, pool, poolKnown, onOpenMate } = useAppBoard(groupId);
   // The box offers the next release through the one door every page has (`NextRelease`'s words),
   // while one waits or is on its way.
   const release = useReleaseOffer(groupId);

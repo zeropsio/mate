@@ -17,7 +17,7 @@ import {
   addressPlaces,
   buildWords,
   changeOnStage,
-  changeStatus,
+  changeWorkStatus,
   type ChangeStatus,
   comingLine,
   displayChangeTitle,
@@ -409,7 +409,7 @@ function previewProgress(
     change.previewBuild?.id === build.id;
   const change = read?.changes?.find(ownsBuild) ?? read?.history?.find(ownsBuild);
   if (change === undefined) return undefined;
-  const status = changeStatus(change, {
+  const status = changeWorkStatus(change, {
     mateName: mate,
     person: () => undefined,
     clock: (at) => addressTime(at) ?? at,

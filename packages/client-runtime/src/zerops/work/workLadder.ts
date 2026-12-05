@@ -29,6 +29,11 @@ const currentRung = {
   T7: "not-started",
   T8: "not-started",
   T9: "not-started",
+  T10: "not-started",
+  T11: "not-started",
+  T12: "not-started",
+  T13: "not-started",
+  T14: "not-started",
   D1: "working-on",
   D2: "working-on",
   D3: "working-on",
@@ -212,7 +217,8 @@ export function workProgress(row: WorkStep, evidence: WorkProgressEvidence = {})
 type WorkRungState = "passed" | "failed" | "current" | "future";
 type WorkRungTone = WorkStep["tone"] | "your-turn" | "unknown";
 
-function currentTone(row: WorkStep): WorkRungTone {
+/** The signal for Work's current position, also used in compact change summaries. */
+export function workRungTone(row: WorkStep): WorkRungTone {
   if (row.cell === "unknown" || row.cell === "L3" || row.cell === "M10" || row.cell === "M16")
     return "unknown";
   if (row.tone !== "quiet") return row.tone;
@@ -229,7 +235,7 @@ export function workLadder(row: WorkStep, history: WorkLadderHistory = {}) {
   const currentIndex = current === null ? -1 : rungOrder.indexOf(current);
   const stageFailed = row.cell === "M2+M14" || history.failed?.includes("stage") === true;
   const records = rungRecords(history);
-  const tone = currentTone(row);
+  const tone = workRungTone(row);
   const rungs = rungOrder.map((id, index) => {
     const state: WorkRungState =
       id === current

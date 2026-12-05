@@ -10,7 +10,7 @@ import {
 import { pullRequestName, type AutomatedKeyState } from "../../zerops/automatedMate.logic";
 import { mateStatus } from "../../zerops/mateStatus.logic";
 import type { WorkState } from "@t3tools/client-runtime/zerops";
-import { TASK_STATUS_WORDS, taskStatusWords } from "../../zerops/taskStatus";
+import { taskStatusWords, type TaskStatus } from "../../zerops/taskStatus";
 import { mateFailureWords, usageLimitWords } from "../../zerops/noticeWords";
 /**
  * What a Mate's row in the left menu draws, read from what the row knows —
@@ -1072,8 +1072,7 @@ function mateTaskLine(task: {
 }
 
 /** A task's state after its title, in the words every surface says it in (`taskStatus`). */
-const statusWords = (status: keyof typeof TASK_STATUS_WORDS): string =>
-  TASK_STATUS_WORDS[status].toLowerCase();
+const statusWords = (status: TaskStatus): string => taskStatusWords(status).toLowerCase();
 
 const NO_TASKS_YET = "No tasks yet";
 const WAITING_FOR_A_KEY = "Waiting for an API key";

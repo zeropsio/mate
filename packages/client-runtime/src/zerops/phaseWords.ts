@@ -179,6 +179,8 @@ interface CellEvidence {
   readonly first?: boolean | undefined;
   readonly rebuilding?: boolean | undefined;
   readonly taken?: boolean | undefined;
+  readonly checksFailed?: boolean | undefined;
+  readonly baseDropped?: boolean | undefined;
   readonly watcher?: boolean | undefined;
   readonly canMerge?: boolean | undefined;
   readonly canReconnect?: boolean | undefined;
@@ -228,6 +230,11 @@ export const WORK_CELLS = {
       "waits for a free slot",
       `${mate} has ${count} open works in ${repo}. It can open this one when one of them merges or is dropped.`,
     ),
+  T10: () => quiet("done"),
+  T11: () => quiet("closed"),
+  T12: () => quiet("stopped"),
+  T13: () => running("starting", "The Mate is starting the task."),
+  T14: () => running("stopping", "The Mate is stopping the task."),
   D1: ({ mate }) =>
     quiet(
       working,
@@ -302,19 +309,23 @@ export const WORK_CELLS = {
       actor === undefined ? checked : `${actor} asks you to merge`,
       `${actor ?? "The person who accepted it"} asks you to merge.`,
     ),
-  C6: ({ taken }) =>
-    running(
-      taken ? "GitHub checks running" : "waits for GitHub checks",
-      "GitHub runs its checks before this can merge.",
-    ),
+  C6: ({ taken, checksFailed }) =>
+    checksFailed
+      ? failed("GitHub checks failed", "GitHub needs passing checks before this can merge.")
+      : running(
+          taken ? "GitHub checks running" : "waits for GitHub checks",
+          "GitHub runs its checks before this can merge.",
+        ),
   C6b: () => quiet("waits for a GitHub review", "GitHub needs an approving review first."),
-  C6c: ({ title }) =>
-    quiet(
-      title === undefined ? "waits for another work" : `waits for ${title}`,
-      title === undefined
-        ? "It builds on another work that must merge first."
-        : `It builds on “${title}”, which must merge first.`,
-    ),
+  C6c: ({ title, baseDropped }) =>
+    baseDropped
+      ? failed("base was dropped", "It still contains the dropped work.")
+      : quiet(
+          title === undefined ? "waits for another work" : `waits for ${title}`,
+          title === undefined
+            ? "It builds on another work that must merge first."
+            : `It builds on “${title}”, which must merge first.`,
+        ),
   C7: ({ reason }) =>
     reason === "diverged"
       ? failed("sending to GitHub", "GitHub’s branch has commits Mate didn’t make.")

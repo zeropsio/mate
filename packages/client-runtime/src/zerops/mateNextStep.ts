@@ -19,7 +19,7 @@ import { failureWords } from "./buildWords.ts";
 import {
   changeNextActor,
   changePastActor,
-  changeStatus,
+  changeWorkStatus,
   previewBuildTitle,
   unnamedStandingReader,
   previewStageHolder,
@@ -38,10 +38,13 @@ import {
   GITHUB_DISCONNECTED,
   MERGED_AUTOMATICALLY,
   notMergedReasonWords,
+  readerMove,
   standingRow,
   WAIT_FOR_GITHUB_RECONNECT,
   type StandingRow,
 } from "./standingTable.ts";
+import { changeWorkStep, type WorkStep } from "./work/workStep.ts";
+import { workRungTone } from "./work/workLadder.ts";
 
 type GitHubLink = Pick<HqPullRequest, "number" | "url">;
 type StandingDetail = string | { readonly github: GitHubLink; readonly after?: string };
@@ -65,6 +68,8 @@ interface StandingWords extends StandingSheetWords {
 }
 
 type ChangeStandingFacts = Pick<MateFlowChange, "repo" | "number" | "title"> & {
+  readonly liveTag?: string | undefined;
+} & {
   readonly [
     Field in
       | "standing"
@@ -85,6 +90,7 @@ type ChangeStandingFacts = Pick<MateFlowChange, "repo" | "number" | "title"> & {
       | "holds"
       | "task"
       | "mergeRefusal"
+      | "work"
   ]?: MateFlowChange[Field] | undefined;
 };
 
@@ -94,6 +100,9 @@ export interface ChangeStandingLine extends StandingRow {
   readonly numberLabel: string;
   readonly title: string;
   readonly status: ChangeStatus;
+  readonly step: WorkStep;
+  /** Named review instructions and the button's pinned-change context. */
+  readonly review: StandingWords | undefined;
   readonly draftLabel: "Draft" | undefined;
   readonly words?: string | undefined;
   /** Where it stands alone, without how it came to be: a row that is the task itself says this. */
@@ -102,6 +111,7 @@ export interface ChangeStandingLine extends StandingRow {
   readonly detail?: string | undefined;
   readonly button?: RowButton | undefined;
   readonly askToMerge?: StandingWords["askToMerge"];
+  readonly move?: string | undefined;
 }
 
 type NextReader = Pick<StandingReader, "mateName" | "userId" | "person">;
@@ -209,37 +219,26 @@ export function flowStandingLine(
   reader: StandingReader = unnamedStandingReader,
   placement?: ChangePlacement,
 ): ChangeStandingLine | undefined {
-  return changeStandingLine({ ...pull, repo: pull.repository }, reader, placement);
+  return changeStandingLine(
+    { ...pull, repo: pull.repository, mergedSha: pull.mergeCommitSha },
+    reader,
+    placement,
+  );
 }
 
-/**
- * The status colour for a compact change line, from the words it says: every surface that lists a
- * change inks its state by this one answer.
- */
-export function changeLineTone(row: StandingRow | undefined): ServiceStatusToneId {
-  const phrase = row?.phraseKey;
-  if (phrase === undefined || phrase === null) return "off";
-  if (phrase.startsWith("merged-")) return "ok";
-  if (
-    phrase.startsWith("accepting-") ||
-    phrase === "rebuilding" ||
-    phrase.startsWith("merging-") ||
-    phrase === "sending-pending"
-  )
-    return "busy";
-  if (
-    phrase === "failed" ||
-    phrase === "rule-stopped" ||
-    phrase.startsWith("not-merged") ||
-    phrase === "rebuild-failed" ||
-    phrase === "conflict" ||
-    phrase === "github-wait-checks" ||
-    phrase === "sending-diverged" ||
-    phrase === "base-dropped" ||
-    phrase.startsWith("blocked-")
-  )
-    return "attention";
-  return "off";
+/** A flow's compact change record carries the same Work verdict as the named change. */
+export function flowWorkStep(pull: FlowPullRequest) {
+  return changeWorkStep({ ...pull, repo: pull.repository }, {}, unnamedStandingReader);
+}
+
+/** Navigation links use the named change's read and write offers. */
+export function canOpenNamedChange(
+  change: Pick<MateFlowChange, "standing" | "may" | "asks">,
+  verb?: "draft" | "accept" | "merge",
+) {
+  const row = standingRow(change);
+  if (row === undefined || !canViewChange(row)) return false;
+  return verb === "draft" ? row.draft : verb === undefined || row.presses.includes(verb);
 }
 
 function standingButton(row: StandingRow, words: StandingWords | undefined): RowButton {
@@ -257,13 +256,13 @@ export function canViewChange(row: StandingRow): boolean {
 
 /** Wording and the offered Review or View press for a named change. */
 export function changeStandingLine(
-  change: ChangeStandingFacts & Pick<Parameters<typeof changeStatus>[0], "merge">,
+  change: ChangeStandingFacts & Pick<Parameters<typeof changeWorkStatus>[0], "merge" | "mergedSha">,
   reader: StandingReader = unnamedStandingReader,
   placement?: ChangePlacement,
 ): ChangeStandingLine | undefined {
   const row = standingRow(change);
   if (row === undefined) return undefined;
-  const status = changeStatus(change, reader, placement);
+  const { step, ...status } = changeWorkStatus(change, reader, placement);
   const title =
     status.place === "preview" && status.build !== undefined
       ? previewBuildTitle(change)
@@ -280,7 +279,9 @@ export function changeStandingLine(
           row,
           status,
         });
-  const said = standingSummary(status.word, row);
+  const main = step.summary ?? (step.word || undefined);
+  const said = main === undefined ? undefined : [main, row.taskWords].filter(Boolean).join(" · ");
+  const move = step.waits ? readerMove(change, reader.userId) : undefined;
   return {
     ...row,
     repository: change.repo,
@@ -288,6 +289,8 @@ export function changeStandingLine(
     numberLabel: changeNumberLabel(change.number, row),
     title,
     status,
+    step,
+    review: words,
     draftLabel: readerWords.draftLabel,
     words: said,
     state: said,
@@ -295,7 +298,18 @@ export function changeStandingLine(
     namedAsk: words?.namedAsk,
     button: canViewChange(row) ? standingButton(row, words) : undefined,
     askToMerge: words?.askToMerge,
+    move: move === undefined ? undefined : changePressWords(move, reader).label,
   };
+}
+
+/** The ink used for Work standing on compact change rows. */
+export function workChangeTone(step: WorkStep | undefined): ServiceStatusToneId {
+  if (step === undefined) return "off";
+  const tone = workRungTone(step);
+  if (tone === "failed") return "attention";
+  if (tone === "busy") return "busy";
+  if (step.state === "merged" || step.state === "live") return "ok";
+  return "off";
 }
 
 export function mateStartQuestion(

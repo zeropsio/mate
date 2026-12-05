@@ -1,4 +1,3 @@
-import { useBoardWaits } from "~/zerops/useTaskSourceSettings";
 /**
  * An application's Board on its page (`BoardAutomation`): its box and every lane, read from HQ and
  * read again by the data layer as HQ's navigation says their tasks moved (`hqTaskBoardRefresh`),
@@ -21,13 +20,17 @@ import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
 import {
   assignCandidateMateTints,
+  changeStandingLine,
   mateShapeOf,
   projectNameInApp,
   STRANDED_TAKE_WORDS,
 } from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
-import { shownMateVisibilitiesAtom } from "@t3tools/client-runtime/data";
-import { changeNumberLabel, standingRow } from "@t3tools/client-runtime/zerops/standingTable";
+import {
+  shownMateVisibilitiesAtom,
+  workReference,
+  type NeedsYouItem,
+} from "@t3tools/client-runtime/data";
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useState, type ReactNode } from "react";
 
@@ -36,6 +39,7 @@ import {
   useAppTaskSource,
   useAppTaskStops,
   useBoardTaskWrites,
+  useBoardWaits,
   useGithubApp,
   useOrgTaskSource,
 } from "~/zerops/useTaskSourceSettings";
@@ -124,6 +128,7 @@ function poolMateFace(mate: Pick<PoolMate, "automation">, working: boolean): Mat
  */
 export function useAppBoard(groupId: string): {
   readonly board: BoardView;
+  readonly waits: ReadonlyArray<NeedsYouItem>;
   readonly pool: ReadonlyArray<PoolMate>;
   readonly poolKnown: boolean;
   readonly onOpenMate: (projectId: string) => void;
@@ -131,14 +136,17 @@ export function useAppBoard(groupId: string): {
   const { pool, live, tasks, complete } = usePool(groupId);
   const intake = useAppIntake(groupId);
   const openMate = useOpenMate();
+  const waits = useBoardNeedsYou(groupId);
   const board = useTaskBoard(
     groupId,
     live,
     predictedBoard(tasks, intake.read.intake?.waiting ?? 0, useTakenCount(groupId)),
     pool,
+    waits,
   );
   return {
     board,
+    waits,
     pool,
     poolKnown: pool.length > 0 || complete,
     onOpenMate: (projectId) => {
@@ -340,16 +348,28 @@ function useTaskBoard(
   live: ReadonlyMap<string, HqNavigationMateTask>,
   predicted: Predicted,
   pool: ReadonlyArray<PoolMate>,
+  waits: ReadonlyArray<NeedsYouItem>,
 ): BoardView {
   const tasks = useAppTaskSource("hqAppTasks", groupId);
   const { asksYou: answers } = useBoardWaits(groupId);
+  const waitingTasks = useMemo(
+    () =>
+      new Set(
+        waits.flatMap((item) => {
+          if (item.kind !== "work" && item.kind !== "board") return [];
+          const { task } = workReference(item.sourceKey);
+          return task === null ? [] : [task];
+        }),
+      ),
+    [waits],
+  );
   const { changes } = useHqAppDetail(groupId);
   const changeLabels = useMemo(
     () =>
       new Map(
         changes?.map((change) => [
           lineChangeKey({ repository: change.repo, number: change.number }),
-          changeNumberLabel(change.number, standingRow(change)),
+          changeStandingLine(change)?.numberLabel ?? `#${change.number}`,
         ]),
       ),
     [changes],
@@ -417,6 +437,7 @@ function useTaskBoard(
       live,
       openChanges,
       answers,
+      waitingTasks,
       changeLabels,
       released,
       onStage,
@@ -447,6 +468,7 @@ function useTaskBoard(
     live,
     openChanges,
     answers,
+    waitingTasks,
     changeLabels,
     released,
     onStage,

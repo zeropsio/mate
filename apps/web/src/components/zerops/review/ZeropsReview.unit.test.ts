@@ -615,7 +615,7 @@ const mergeWaitsChange = (checks?: "pending"): HqChange => {
   };
 };
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | taken: evidence?.pullRequest?.checks === "pending" → taken: true
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | taken: checks === "pending" → taken: true
 it("RV21: The strip and sheet share whether merge waits on checks still running or checks GitHub has not reported; breaks: the two surfaces contradict each other before the first checks read", () => {
   for (const [checks, expected] of [
     ["pending", "GitHub checks running"],
@@ -629,7 +629,7 @@ it("RV21: The strip and sheet share whether merge waits on checks still running 
       person: () => undefined,
       clock: (iso: string) => iso.slice(11, 16),
     };
-    const [line] = mateStandingRows([{ ...change, hasHead: true }], reader, "strip");
+    const [line] = mateStandingRows([{ ...change, hasHead: true }], reader);
     const verdict = changeSheetVerdict(change, look, {
       canViewBase: false,
       conflictCount: 0,
@@ -657,10 +657,14 @@ it("RV26: Review shows GitHub's aggregate on the accepted version, and sends mai
   expect(reviewGithubCheck(pending, { ...look, draft: true })).toBeUndefined();
   const missing = mergeWaitsChange(undefined);
   expect(reviewGithubCheck(missing, look)?.words).toBe("Waiting for GitHub");
-  const branch = { ...pending, branch: "mate/web-7" };
-  expect(reviewGithubRecovery(branch, "sending-pending", false)).toBeUndefined();
-  expect(reviewGithubRecovery(branch, "sending-pending", true)).toMatchObject({ branch: "main" });
-  expect(reviewGithubRecovery(branch, "sending-diverged", true)).toMatchObject({
+  const sending = (reason: "pending" | "diverged") => ({
+    ...pending,
+    branch: "mate/web-7",
+    standing: { draft: null, change: { kind: "sending" as const, reason } },
+  });
+  expect(reviewGithubRecovery(sending("pending"), false)).toBeUndefined();
+  expect(reviewGithubRecovery(sending("pending"), true)).toMatchObject({ branch: "main" });
+  expect(reviewGithubRecovery(sending("diverged"), true)).toMatchObject({
     branch: "mate/web-7",
     prompt: expect.stringContaining(`change #${pending.number} in ${pending.repo}`),
   });

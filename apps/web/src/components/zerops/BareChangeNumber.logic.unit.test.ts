@@ -43,7 +43,7 @@ it("MN118: A Mate's bare change number links to the one change carrying it in it
   ]);
 });
 
-// witness: apps/web/src/zerops/flowVerbs.ts | verb === "draft" && !row.draft → verb === "draft" && change.standing === undefined
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | return verb === "draft" ? row.draft : verb === undefined || row.presses.includes(verb); → return verb === "draft" ? change.standing !== undefined : verb === undefined || row.presses.includes(verb);
 it("MN184: Chat can open a Draft HQ answers to this reader, while a named write requires its offer; breaks: Open the Draft's site opens a change HQ only answered as accepted.", () => {
   const draft = navigationStandingLiteral(7, "Colours", L.newerWorkAuthor);
   const quietDraft = navigationStandingLiteral(7, "Colours", readyDraftReader);

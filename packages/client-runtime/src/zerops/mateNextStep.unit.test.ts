@@ -5,7 +5,7 @@ import {
   composerStartBase,
   composerStartQuestion,
 } from "./__fixtures__/mateStanding.ts";
-import { changeStatus } from "./changeStatus.ts";
+import { changeWorkStatus } from "./changeStatus.ts";
 import {
   changeNextWords,
   changeStandingLine,
@@ -41,7 +41,7 @@ it("ZV382: A colleague who cannot stop a Draft's running Preview build sees its 
   expect(changeNextWords(change, colleague)).not.toContain("Dana");
 });
 
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | [word, row.taskWords] → [word]
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts | [main, row.taskWords] → [main]
 it("ZV365: A task's note joins a change's standing words and never replaces them; breaks: a change ready to merge reads only where its task came from", () => {
   const { task, pullRequest: _pullRequest, ...change } = taskStandingLiterals.mergeableMerger;
   const { byRule: _byRule, ...personVersion } = change.acceptedVersion;
@@ -191,7 +191,7 @@ it("ZV245: A Draft names the person HQ offers Accept to and the person HQ record
       ...draft,
       previewBuild: { ...build, ...(stoppedBy === undefined ? {} : { stoppedBy }) },
     };
-    expect(changeStatus(change, { ...reader, userId, person }).sentence).toContain(expected);
+    expect(changeWorkStatus(change, { ...reader, userId, person }).sentence).toContain(expected);
   }
 });
 
@@ -227,13 +227,13 @@ it("ZV227: A Draft keeps its title and standing for every reader HQ answers, wit
     });
     for (const userId of ["colleague", "merger"]) {
       const colleague = changeStandingLine(
-        { ...facts, may: [], asks: false },
+        { ...facts, may: [], asks: false, work: { ...facts.work!, ask: null } },
         { ...reader, userId },
       );
       expect(colleague, `${userId}: ${change.title}`).toMatchObject({
         title: change.title,
         phraseKey: author?.phraseKey,
-        words: author?.words?.replace(/ · your turn$/, ""),
+        step: { waits: false },
         tone: author?.tone === "none" ? "none" : "quiet",
         presses: [],
         button: known ? "View" : undefined,

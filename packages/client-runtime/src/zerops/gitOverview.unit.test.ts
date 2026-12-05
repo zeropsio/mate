@@ -148,24 +148,27 @@ it("ZV183: The Git overview lists each project once with its code repositories a
   ]).toEqual([7, 5, 3, 4]);
 });
 
-// witness: packages/client-runtime/src/zerops/gitOverview.ts | open.some(({ standing }) => changeLineTone(standing) === tone) → changeLineTone(open[0]?.standing) === tone
+// witness: packages/client-runtime/src/zerops/gitOverview.ts | open.some(({ standing }) => workChangeTone(standing?.step) === tone) → workChangeTone(open[0]?.standing?.step) === tone
 it("ZV184: A repository's open changes are said as their count, each status with how many hold it, and the tone of the worst of them, and nothing where none is open; breaks: a repository with a conflicting change among ready ones reads as calm as one ready to merge", () => {
   const row = (change: FlowPullRequest) => ({
     pull: change,
     line: "",
-    standing: flowStandingLine(change),
+    standing: flowStandingLine({
+      ...change,
+      work: { key: `change:app:${change.number}`, state: "checked", stands: null },
+    }),
   });
   expect(gitChangesStatus([])).toBeUndefined();
   expect(gitChangesStatus([row(pull("app", 3))])).toEqual({
     open: 1,
-    words: "checked · your turn",
+    words: "ready to merge",
     tone: "off",
   });
   expect(
     gitChangesStatus([row(pull("app", 3)), row(pull("app", 2)), row(pull("app", 1, true))]),
   ).toEqual({
     open: 3,
-    words: "2 checked · your turn, 1 clashes with main · your turn",
+    words: "2 ready to merge, 1 clashes with main",
     tone: "attention",
   });
 });

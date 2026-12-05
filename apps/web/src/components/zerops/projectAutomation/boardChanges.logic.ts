@@ -2,11 +2,10 @@ import { changeWorkKey } from "@t3tools/client-runtime/data";
 import { releaseWord, type ReleaseStanding } from "~/zerops/useReleaseStanding";
 import { workAskLabel } from "~/zerops/waiting.logic";
 import {
-  changeLineTone,
   changeNextWords,
-  changeStatus,
+  changeWorkStatus,
   flowStandingLine,
-  knownWorkState,
+  workChangeTone,
   type ChangePlacement,
   type ChangeStandingLine,
   type ChangeStatus,
@@ -29,8 +28,7 @@ export interface BoardChangeRow {
   /** The reader's one press, in the box only: outside it the move is someone else's. */
   readonly button: ChangeStandingLine["button"];
   /**
-   * Where it stands needs attention, as the words it says do (`changeLineTone`): a conflict, a
-   * failed build or checks, a dropped base; never a quiet state the reader is asked about.
+   * Work needs attention, for example when it conflicts with main or its checks failed.
    */
   readonly stuck: boolean;
 }
@@ -74,9 +72,7 @@ export function overviewSections(input: {
       mateName: mate?.name ?? "Its Mate",
     };
     const line = flowStandingLine(pull, reader, { previews: mate?.previews });
-    return line === undefined || pull.standing === undefined
-      ? []
-      : [{ pull, standing: pull.standing, line, mate, reader }];
+    return line === undefined || pull.standing === undefined ? [] : [{ pull, line, mate, reader }];
   });
   const waiting: BoardChangeRow[] = [];
   const open: BoardChangeRow[] = [];
@@ -86,15 +82,9 @@ export function overviewSections(input: {
       ({ pull: left }, { pull: right }) =>
         (right.updatedAt ?? "").localeCompare(left.updatedAt ?? "") || right.number - left.number,
     );
-    for (const {
-      pull,
-      standing: { change },
-      line,
-      mate,
-      reader,
-    } of read) {
-      if (change?.kind === "dropped" || change?.kind === "merged") continue;
-      const standing = knownWorkState(pull.work?.state);
+    for (const { pull, line, mate, reader } of read) {
+      const { step } = line;
+      if (step.state === "ended" || step.state === "merged" || step.state === "live") continue;
       const ask = input.workAsks?.get(changeWorkKey(pull.repository, pull.number));
       const asks = ask !== undefined;
       const author = pull.authorUserId ?? undefined;
@@ -111,18 +101,17 @@ export function overviewSections(input: {
         status: line.status,
         next:
           asks ||
-          (line.phraseKey === "mergeable" &&
+          (pull.standing?.change?.kind === "mergeable" &&
             (line.status.place === "preview" || line.status.previewNote === undefined) &&
             pull.next?.move === "merge")
             ? undefined
             : changeNextWords({ repo: pull.repository, next: pull.next }, reader, who),
         button: asks ? line.button : undefined,
-        stuck: changeLineTone(line) === "attention",
+        stuck: workChangeTone(step) === "attention",
         ...(ask === undefined ? {} : { move: workAskLabel(ask.kind, mate?.name ?? "its Mate") }),
       };
       if (asks) waiting.push(row);
-      else if (standing === "checked" || (standing === undefined && line.workKind === "change"))
-        open.push(row);
+      else if (step.state === "checked") open.push(row);
       else drafts.push(row);
     }
   }
@@ -135,12 +124,13 @@ export function overviewSections(input: {
         pull,
         who: input.mateOf?.(pull.mateProjectId)?.name ?? "Its Mate",
         numberLabel: `#${pull.number}`,
-        status: changeStatus(
+        status: changeWorkStatus(
           {
             repo: pull.repository,
             number: pull.number,
             title: pull.title,
             state: "merged",
+            standing: pull.standing,
             work: pull.work,
           },
           undefined,

@@ -6,50 +6,16 @@
  * when it ended (`endedWords`).
  */
 import { knownWorkState, type WorkState } from "@t3tools/client-runtime/zerops";
-import { workStep } from "@t3tools/client-runtime/zerops/work/workStep";
+import {
+  taskWorkStep,
+  taskWorkWord,
+  type TaskStatus,
+} from "@t3tools/client-runtime/zerops/work/taskWork";
 import type { ReleaseStanding } from "./useReleaseStanding";
 import type { HqAppTask, HqTaskProgressState } from "@t3tools/shared/hqIntake";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
-export type TaskStatus =
-  | "held"
-  | "queued"
-  | "taken"
-  | "starting"
-  | "working"
-  | "waiting"
-  | "stopping"
-  | "review"
-  | "merged"
-  | "unreleased"
-  | "live"
-  | "final"
-  | "closed"
-  | "done"
-  | "failed"
-  | "stopped";
-
-/**
- * Each status in a word or two, as every surface says it beside its dot: the Board's lane words
- * where a lane holds it, so a task a person took says In progress wherever it is drawn.
- */
-export const TASK_STATUS_WORDS: Readonly<Record<Exclude<TaskStatus, "review">, string>> = {
-  held: "Waits for other tasks",
-  queued: "Queued",
-  taken: "In progress",
-  starting: "Starting",
-  working: "Working",
-  waiting: "Waiting for you",
-  stopping: "Stopping",
-  merged: "Merged",
-  unreleased: "Merged",
-  live: "Live",
-  final: "Merged",
-  closed: "Closed",
-  done: "Done",
-  failed: "Failed",
-  stopped: "Stopped",
-};
+export type { TaskStatus };
 
 export type OpenTaskChange = Pick<HqNavigationChange, "repo" | "number" | "work">;
 
@@ -64,9 +30,12 @@ export function linkedTaskStanding(
   );
 }
 
-export function taskStatusWords(status: TaskStatus, standing?: WorkState): string {
-  if (status !== "review") return TASK_STATUS_WORDS[status];
-  return standing === undefined ? TASK_STATUS_WORDS.taken : boardChangeWord(standing);
+export function taskStatusWords(
+  status: TaskStatus,
+  standing?: Parameters<typeof taskWorkStep>[1],
+  mateName?: string,
+): string {
+  return taskWorkWord(taskWorkStep(status, standing, mateName));
 }
 
 /** What a status's dot means: its Mate at work, a person needed, a change to look at, a failure, or quiet. */
@@ -198,11 +167,4 @@ export function endedWords(endedAt: string | null, nowMs: number): string | null
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${String(hours)}h ago`;
   return `${String(Math.floor(hours / 24))}d ago`;
-}
-
-/** The old Board's two open lanes name the Work state in its own vocabulary. */
-export function boardChangeWord(state: WorkState): string {
-  if (state === "making") return "Draft";
-  if (state === "checked") return "Ready to merge";
-  return workStep({ state }, {}, { mateName: "Its Mate", person: () => undefined }).word;
 }

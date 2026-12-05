@@ -133,7 +133,6 @@ export function standingFixture(scenario: StandingScenario) {
       relatedChange: (repo, number) =>
         scenario.related?.find((change) => change.repo === repo && change.number === number),
     },
-    "pill",
     undefined,
     scenario.previews,
     fixtureWorkAsks(scenario.changes),

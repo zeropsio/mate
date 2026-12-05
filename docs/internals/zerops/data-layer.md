@@ -282,9 +282,9 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   It reads each Mate's selected Work and the ask for that key from the same answer. The Mate menu
   line and the composer's Work row both use `workStep`. The release row uses the current offer
   and its carried keys to show the reader's work with this Mate.
-- The client runtime owns the Work word, waits mark and press order in `workStep`.
-  `boardWorkPlacement` takes the lane from HQ's Work state and the waiting group from the `workStep` cell.
-- `workLadder` uses the Work cell to place the card's five rungs and takes its current box from
+- The Board, overview, menu, composer and chat outcome use the Work words from `workStep`.
+  `boardWorkPlacement` takes its lane from HQ's Work state and its group from the Work cell.
+- The work track uses `workLadder` for the card's rungs. The ladder takes its current box from
   `workStep`. Each history line uses the HQ evidence for that rung's event, including its `work.at`
   when supplied. `workProgress` reads the current version's Preview build, the merge's Stage
   build or CI, and the step Work attributes to its carried release.

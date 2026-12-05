@@ -12,7 +12,7 @@ import {
   type GroupEnvironmentTier,
 } from "@t3tools/client-runtime/zerops";
 
-import { standingRow } from "@t3tools/client-runtime/zerops/standingTable";
+import { flowWorkStep } from "@t3tools/client-runtime/zerops";
 import { NOTHING_DEPLOYED, type StopView } from "@t3tools/client-runtime/zerops/flow";
 
 import type { FixProblem } from "~/zerops/fixRequest";
@@ -147,24 +147,25 @@ export function createsFirstLine(missing: ReadonlyArray<string>): string | undef
 export function changesWaitingForStage(
   open: ReadonlyArray<FlowPullRequest>,
 ): ReadonlyArray<FlowPullRequest> {
-  const rank = (pull: FlowPullRequest) => {
-    const row = standingRow(pull);
-    if (row?.tone === "asks") return 0;
-    return row?.phraseKey === "mergeable" ? 1 : 2;
-  };
   return open
-    .filter((pull) => pull.kind === "code" && standingRow(pull)?.tone !== "none")
+    .filter((pull) => pull.kind === "code")
+    .map((pull) => {
+      const step = flowWorkStep(pull);
+      return { pull, rank: step.waits ? 0 : step.cell === "C3" || step.cell === "C5" ? 1 : 2 };
+    })
     .toSorted(
-      (left, right) => rank(left) - rank(right) || newestFirst(left.updatedAt, right.updatedAt),
-    );
+      (left, right) =>
+        left.rank - right.rank || newestFirst(left.pull.updatedAt, right.pull.updatedAt),
+    )
+    .map(({ pull }) => pull);
 }
 
 export function stageNextTitle(open: ReadonlyArray<FlowPullRequest>, stage: string): string {
-  const rows = open.map((change) => standingRow(change));
+  const rows = open.map(flowWorkStep);
   const said = (count: number) => `${String(count)} ${count === 1 ? "change" : "changes"}`;
-  const asking = rows.filter((row) => row?.tone === "asks").length;
+  const asking = rows.filter((step) => step.waits).length;
   if (asking > 0) return `${said(asking)} waiting on you for ${stage}`;
-  const mergeable = rows.filter((row) => row?.phraseKey === "mergeable").length;
+  const mergeable = rows.filter((step) => step.cell === "C3" || step.cell === "C5").length;
   return mergeable > 0 ? `${said(mergeable)} ready to merge` : `${said(open.length)} open`;
 }
 

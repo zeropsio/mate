@@ -443,7 +443,7 @@ it("WSA28: C5 puts Merge on the reader’s turn when they were asked", () => {
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("C6", → return cell("C6b",
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | "C6", → "C6b",
 it("WSA29: C6 keeps a GitHub check wait separate from a reader ask", () => {
   check(
     { ...change, detail: { ...accepted, ...standingLiterals.mergeWaitsChecks } },

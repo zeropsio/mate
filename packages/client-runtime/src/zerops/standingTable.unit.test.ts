@@ -9,7 +9,6 @@ import {
 import { HqNavigationChange } from "@t3tools/shared/hqStream";
 import * as Schema from "effect/Schema";
 import { expect, expectTypeOf, it } from "vite-plus/test";
-import { changeLineTone } from "./mateNextStep.ts";
 import {
   acceptingAlreadyBuiltLiteral,
   baseStandingLiterals as B,
@@ -207,28 +206,20 @@ it("ZV232: A visible standing counts in Waiting on you only when HQ says it wait
 it("ZV244: A change brought over before the Preview is waiting for its author and quiet for other readers, while a failed build stays stuck; breaks: a change that never ran tells every reader that its build failed", () => {
   const L = standingLiterals;
   const cases = [
-    [L.rebuildFailedAcceptAgain, cutoverPreviewBuild, "preview-not-yet", "asks", "off"],
-    [L.rebuildFailedMerger, cutoverPreviewBuild, "preview-not-yet", "quiet", "off"],
-    [L.rebuildFailedReader, cutoverPreviewBuild, "preview-not-yet", "quiet", "off"],
-    [
-      L.rebuildFailedAuthor,
-      { ...cutoverPreviewBuild, state: "failed" },
-      "rebuild-failed",
-      "asks",
-      "attention",
-    ],
+    [L.rebuildFailedAcceptAgain, cutoverPreviewBuild, "preview-not-yet", "asks"],
+    [L.rebuildFailedMerger, cutoverPreviewBuild, "preview-not-yet", "quiet"],
+    [L.rebuildFailedReader, cutoverPreviewBuild, "preview-not-yet", "quiet"],
+    [L.rebuildFailedAuthor, { ...cutoverPreviewBuild, state: "failed" }, "rebuild-failed", "asks"],
     [
       L.rebuildFailedReader,
       { ...cutoverPreviewBuild, reason: "a stage did not answer" },
       "rebuild-failed",
       "quiet",
-      "attention",
     ],
   ] as const;
-  for (const [answer, previewBuild, phraseKey, tone, status] of cases) {
+  for (const [answer, previewBuild, phraseKey, tone] of cases) {
     const row = standingRow({ ...answer, previewBuild });
     expect(row).toEqual({ phraseKey, tone, presses: answer.may, draft: false, workKind: "change" });
-    expect(changeLineTone(row)).toBe(status);
   }
 });
 

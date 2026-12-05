@@ -5,10 +5,12 @@
  * `projectLine`), and Preview addresses from the shared address projection.
  */
 import type { MateTintId } from "@t3tools/shared/brand";
+import { changeWorkKey } from "@t3tools/client-runtime/data";
 import { useMemo } from "react";
 
 import { useStopPreviewBuild } from "~/zerops/useStopPreviewBuild";
 import { useMateWaitingChanges } from "~/zerops/useNeedsYou";
+import { useAppWork } from "~/zerops/useReleaseStanding";
 import { mateLineInput } from "../matePanels.logic";
 import { pageChanges } from "../project/projectPage.logic";
 import { nextReleaseView } from "../system/NextRelease.logic";
@@ -28,6 +30,7 @@ export function useMateWorkTrack(
 ): MateWorkTrack {
   const groupId = mate?.groupId;
   const application = useApplicationPlaces(groupId ?? "");
+  const { rows: workRows } = useAppWork(groupId ?? null);
   const { places, next, groupFlow, flow } = application;
   const { addresses } = useApplicationAddresses(groupId ?? "", application);
   const projectId = mate?.projectId;
@@ -41,7 +44,11 @@ export function useMateWorkTrack(
   const read = useMemo(() => {
     if (projectId === undefined || groupFlow === undefined || flow?.changesKnown !== true)
       return undefined;
-    const changes = pageChanges({ flow: groupFlow, read: flow });
+    const changes = pageChanges({ flow: groupFlow, read: flow }).map((change) => {
+      const { pull } = change;
+      const work = workRows.get(changeWorkKey(pull.repository, pull.number));
+      return work === undefined ? change : { ...change, pull: { ...pull, work } };
+    });
     const line = mateLineInput({
       flow: groupFlow,
       places,
@@ -63,7 +70,15 @@ export function useMateWorkTrack(
             : {
                 place: places.find((place) => place.projectId === mainStage.id),
                 deploys:
-                  deploys === undefined ? undefined : { merged: flow.merged, environment: deploys },
+                  deploys === undefined
+                    ? undefined
+                    : {
+                        merged: flow.merged.map((pull) => {
+                          const work = workRows.get(changeWorkKey(pull.repository, pull.number));
+                          return work === undefined ? pull : { ...pull, work };
+                        }),
+                        environment: deploys,
+                      },
               },
         production:
           groupFlow.production.kind === "absent"
@@ -73,7 +88,7 @@ export function useMateWorkTrack(
         release: next === null ? ({ kind: "none" } as const) : nextReleaseView(next),
       },
     };
-  }, [flow, groupFlow, next, places, projectId, tint, waiting]);
+  }, [flow, groupFlow, next, places, projectId, tint, waiting, workRows]);
   const onRelease = next?.release.onReview;
   return useMemo(
     () => ({

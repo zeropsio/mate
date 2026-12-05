@@ -1036,7 +1036,7 @@ function ReviewListItem({
       aria-describedby={bylineId}
       aria-label={verb === undefined ? undefined : `${verb} ${item.title}`}
       className="group/change"
-      data-standing={standingLine?.phraseKey}
+      data-standing={standingLine?.step.cell}
       data-zerops-change={item.key}
       data-zerops-surface="sidebar-project-change"
       // In full where it is the viewer's move; paler where it is somebody else's.

@@ -511,10 +511,18 @@ const RELEASE_READY: NextReleaseView = {
   verb: "Review release",
 };
 
-const merged = (where: TrackChange["where"], mateProjectId = MINE): TrackChange => ({
+const merged = (where: NonNullable<TrackChange["where"]>, mateProjectId = MINE): TrackChange => ({
   open: false,
   where,
-  pull: { kind: "code", mateProjectId },
+  pull: {
+    kind: "code",
+    mateProjectId,
+    work: {
+      key: "c:web:1",
+      state: where.kind === "released" && where.live ? "live" : "merged",
+      stands: { stage: where.kind === "on-stage", release: null, reason: null, liveIn: null },
+    },
+  },
 });
 
 /** A change of Wren's on the line, in its tint. */
@@ -708,12 +716,20 @@ const STAGE_DEPLOY = {
 } as const satisfies HqNavigationJob;
 
 function stageBuildTrack(job: HqNavigationJob) {
+  const failed = job.state === "failed" || job.state === "skipped";
+  const work = {
+    key: `c:web:${STAGE_MERGE.number}`,
+    state: "merged",
+    stands: null,
+    busy: failed ? [] : ["stage"],
+    failed: failed ? ["stage"] : [],
+  } as const;
   return {
     review: review([]),
     track: trackOf({
       changes: [merged({ kind: "merged" })],
       stageDeploys: {
-        merged: [STAGE_MERGE],
+        merged: [{ ...STAGE_MERGE, work }],
         environment: { id: STAGE_ID, tier: "stage", jobs: [job] },
       },
       line: lineOf({ stage: true, toProduction: [bead(STAGE_MERGE.number, STAGE_MERGE.title)] }),

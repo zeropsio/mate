@@ -12,7 +12,7 @@ import {
   changeStageDeployment,
   changePressWords,
   changeUsesGithub,
-  changeStatus,
+  changeWorkStatus,
   changeReference,
   changeStandingWords,
   historyAge,
@@ -32,14 +32,12 @@ import {
 import type { AppWorkRow } from "@t3tools/client-runtime/data";
 import type { ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { PreviewBuildPart } from "@t3tools/client-runtime/zerops/partLook";
-import { workCellText } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   ACCEPTANCE_MODE_WORDS,
   changeReconnect,
   GITHUB_DISCONNECTED,
   notMergedReasonWords,
   WAIT_FOR_GITHUB_RECONNECT,
-  type StandingPhraseKey,
 } from "@t3tools/client-runtime/zerops/standingTable";
 import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
 import {
@@ -52,8 +50,9 @@ import type { ProcessStep } from "../primitives";
 /** GitHub's aggregate belongs to the published version served by the metadata read. */
 export function reviewGithubCheck(change: HqChange, look: ChangeReviewLook) {
   if (look.draft) return undefined;
-  const phrase = look.row?.phraseKey;
-  const required = phrase === "github-wait-checks" || phrase === "merge-waits-checks";
+  const side = change.standing?.change;
+  const required =
+    (side?.kind === "github-wait" || side?.kind === "merge-waits") && side.reason === "checks";
   switch (change.pullRequest?.checks) {
     case "pending":
       return { required, words: "Running", tone: "busy" } as const;
@@ -69,19 +68,20 @@ export function reviewGithubCheck(change: HqChange, look: ChangeReviewLook) {
 }
 
 export function reviewGithubRecovery(
-  change: Pick<HqChange, "repo" | "number" | "branch">,
-  phrase: StandingPhraseKey | null | undefined,
+  change: Pick<HqChange, "repo" | "number" | "branch" | "standing">,
   mainPaused: boolean,
 ) {
-  switch (phrase) {
-    case "sending-diverged":
+  const side = change.standing?.change;
+  if (side?.kind !== "sending") return undefined;
+  switch (side.reason) {
+    case "diverged":
       return {
         branch: change.branch,
         label: "bring in the GitHub work",
         prompt: `Bring the work pushed on GitHub into change #${change.number} in ${change.repo}. Keep the work from both sides in this change, then publish the updated branch for review. Leave merging to me.`,
       };
-    case "sending-behind":
-    case "sending-pending":
+    case "behind":
+    case "pending":
       return mainPaused
         ? {
             branch: "main",
@@ -272,8 +272,8 @@ export function changeSheetVerdict(
   const reconnect = changeReconnect(change);
   const ladder = delivery?.ladder;
   const context = { ...ladder, repo, mergeRoute: change.mergeRoute };
-  const standing = workRow?.changeEvidence?.standing ?? change.standing;
-  const revising = workRevisionInProgress(standing, workRow);
+  const standing = workRow === undefined ? change.standing : workRow.standing;
+  const revising = workRevisionInProgress(standing ?? undefined, workRow);
   const { firstAccept, writes } = changeReviewWriteOffers(change, look, {
     ladder,
     mateName,
@@ -297,7 +297,8 @@ export function changeSheetVerdict(
   });
   const { authorSubject, accept, acceptor, acceptedVersion, newerWork } = readerWords;
   const placement = { previews, ladder, environments: delivery?.environments };
-  const status = () => changeStatus(change, reader, placement);
+  const status = () =>
+    changeWorkStatus({ ...change, work: workRow ?? change.work }, reader, placement);
   const wordsOf = (row: NonNullable<ChangeReviewLook["row"]>) =>
     standingWords(change, {
       reader,
@@ -381,10 +382,8 @@ export function changeSheetVerdict(
     });
   }
   if (revising && look.draft) {
-    const text = workCellText(standing?.change?.kind === "newer-work" ? "D10" : "D1", {
-      mate: mateName,
-    });
-    return sheet({ title: text.word, body: text.explain ?? "", whySaid: true });
+    const { step } = status();
+    return sheet({ title: step.word, body: step.explain ?? "", whySaid: true });
   }
   if ((key === "ready" || key === "working") && change.standing?.change?.kind === "newer-work") {
     return sheet({

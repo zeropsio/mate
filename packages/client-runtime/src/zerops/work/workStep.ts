@@ -80,6 +80,7 @@ interface WorkReleaseProgress {
 
 export interface WorkStep extends Omit<ReturnType<typeof workCellText>, "tone"> {
   readonly cell: WorkCellId;
+  readonly state: WorkStepRow["state"];
   readonly tone: NonNullable<WorkStepDecision["tone"]> | "quiet";
   readonly primary?: WorkStepPress | undefined;
   readonly secondary?: WorkStepPress;
@@ -102,6 +103,7 @@ type TaskStanding = {
     | { readonly repo: string; readonly open: ReadonlyArray<WorkStepPress> }
     | undefined;
   readonly stranded?: boolean | undefined;
+  readonly run?: "starting" | "stopping" | "done" | "closed" | "stopped" | undefined;
 };
 
 export type WorkChangeEvidence = {
@@ -175,6 +177,36 @@ export interface WorkStepReader extends Pick<StandingReader, "mateName" | "userI
   readonly canRecover?: boolean | undefined;
   readonly mayAskMate?: boolean | undefined;
   readonly watching?: boolean | undefined;
+}
+
+type NamedChangeWork = Pick<HqChange, "repo" | "number"> &
+  WorkChangeEvidence & {
+    readonly state?: HqChange["state"] | undefined;
+    readonly liveTag?: string | undefined;
+    readonly work?: (HqWorkVerdict & WorkStepRow) | undefined;
+  };
+
+/** Project a named change, using its Work verdict whenever that read is present. */
+export function changeWorkStep(change: NamedChangeWork, app: WorkStepApp, reader: WorkStepReader) {
+  const { work, repo, number } = change;
+  return workStep(
+    {
+      ...work,
+      change: { repo, number },
+      liveTag: change.liveTag ?? work?.liveTag,
+      state:
+        work?.state ??
+        (change.state === "closed" || change.standing?.change?.kind === "dropped"
+          ? "ended"
+          : change.state === "merged" || change.standing?.change?.kind === "merged"
+            ? "merged"
+            : undefined),
+      standing: work?.standing === undefined ? change.standing : work.standing,
+      changeEvidence: change,
+    },
+    app,
+    reader,
+  );
 }
 
 function offered<Action extends WorkStepAction>(
@@ -341,6 +373,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
     decision.cell !== "C12";
   return {
     ...decision,
+    state,
     word: workTurnWord(decision.word, waits),
     tone: decision.tone ?? "quiet",
     composer: here ? (decision.composer ?? "row") : "none",
@@ -517,6 +550,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
       press("put-back", "Put back"),
       press("done", "Mark done"),
     ].filter((value) => value !== undefined);
+    if (task?.run === "stopping") return cell("T14");
     if (state === "notStarted") {
       if (row.mate != null || task?.position !== undefined)
         return cell("T1", { count: task?.position }, { menu });
@@ -536,7 +570,18 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
         { reason: row.reason ?? task?.reason },
         { ...primary(recovery("task")), menu },
       );
-    if (state === "ended") return cell("unknown", {}, { composer: "none" });
+    if (state === "ended") {
+      switch (task?.run) {
+        case "done":
+          return cell("T10");
+        case "closed":
+          return cell("T11");
+        case "stopped":
+          return cell("T12");
+        default:
+          return cell("unknown", {}, { composer: "none" });
+      }
+    }
     if (ask === "answer") return cell("T5", {}, { ...primary(press("answer", "Answer")), menu });
     if (ask === "broken-need" || task?.need !== undefined)
       return cell(
@@ -550,6 +595,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
         { repo: task.slot.repo, count: task.slot.open.length },
         { menu: [...task.slot.open, ...menu] },
       );
+    if (task?.run === "starting") return cell("T13", {}, { menu });
     return cell("T4", {}, { menu });
   }
 
@@ -586,7 +632,10 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
       const base = evidence?.next?.on;
       return cell(
         "C6c",
-        { title: base === undefined ? undefined : row.baseTitle },
+        {
+          title: base === undefined ? undefined : row.baseTitle,
+          baseDropped: change?.kind === "base-dropped",
+        },
         primary(
           base === undefined
             ? undefined
@@ -594,8 +643,14 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
         ),
       );
     }
-    if (waiting === "checks")
-      return cell("C6", { taken: evidence?.pullRequest?.checks === "pending" }, writesWith());
+    if (waiting === "checks") {
+      const checks = evidence?.pullRequest?.checks;
+      return cell(
+        "C6",
+        { taken: checks === "pending", checksFailed: checks === "failing" },
+        writesWith(),
+      );
+    }
     if (change?.kind === "sending")
       return cell("C7", { reason: change.reason }, writesWith(write("ask-mate")));
     if (change?.kind === "not-merged") {

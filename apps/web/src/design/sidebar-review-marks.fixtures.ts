@@ -22,6 +22,12 @@ export const sidebarReviewMarksFixture = {
       hasHead: true,
       standing: { draft: null, change: { kind: "mergeable" } },
       may: ["review", "merge", "drop"],
+      work: {
+        key: "c:web:1",
+        state: "checked",
+        stands: null,
+        ask: { kind: "merge", since: waiting.updatedAt },
+      },
     },
     {
       ...waiting,
@@ -31,6 +37,12 @@ export const sidebarReviewMarksFixture = {
       hasHead: false,
       standing: { draft: { kind: "ready" }, change: null },
       may: ["accept", "drop"],
+      work: {
+        key: "c:web:2",
+        state: "making",
+        stands: null,
+        ask: { kind: "accept", since: waiting.updatedAt },
+      },
     },
   ] satisfies ReadonlyArray<HqNavigationChange>,
   releaseSummary: { total: 6, changeCount: 6, atLeast: false },

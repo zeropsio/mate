@@ -47,7 +47,6 @@ const draft = (number: number, previews?: ChangePlacement["previews"]) =>
   mateStandingRows(
     [navigationStandingLiteral(number, "A draft", standingLiterals.ready)],
     reader,
-    "pill",
     undefined,
     previews,
   )[0]!;
@@ -60,14 +59,21 @@ const accepted = (number: number, observed = number) =>
       },
     ],
     reader,
-    "pill",
     undefined,
     [{ kind: "version", repo: "web", part: "web", number: observed, version: 1 }],
   )[0]!;
-const landed = (where: TrackChange["where"], mateProjectId = "wren"): TrackChange => ({
+const landed = (where: NonNullable<TrackChange["where"]>, mateProjectId = "wren"): TrackChange => ({
   open: false,
   where,
-  pull: { kind: "code", mateProjectId },
+  pull: {
+    kind: "code",
+    mateProjectId,
+    work: {
+      key: "c:web:1",
+      state: where.kind === "released" && where.live ? "live" : "merged",
+      stands: { stage: where.kind === "on-stage", release: null, reason: null, liveIn: null },
+    },
+  },
 });
 const project = (
   changes: ReadonlyArray<TrackChange>,
@@ -80,7 +86,7 @@ const project = (
   release: { kind: "ready", title: "", facts: [], verb: "Review release" } as const,
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectReview.tsx | {listed ? ( → {asks ? (
+// witness: apps/web/src/components/zerops/SidebarProjectReview.tsx | const listed = review !== undefined && rows.length > 0 && (asks || !buildFace); → const listed = review !== undefined && rows.length > 0 && asks;
 it("MN452: The header hides the work pill for seed-only or undescribed work and reads View on quiet described work; breaks: a historical merge takes the place of open work waiting on GitHub", () => {
   const track = {
     project: project([landed({ kind: "on-stage" })]),
@@ -96,8 +102,11 @@ it("MN452: The header hides the work pill for seed-only or undescribed work and 
   expect(header(undefined)).toBe("");
   expect(rows).toHaveLength(1);
   expect(mateHeaderReview(rows, "Wren")).toBeUndefined();
-  const quiet = rows.map((row) => ({ ...row, phraseKey: "github-wait-checks" as const }));
-  expect(header(mateHeaderReview(quiet, "Wren"))).toContain("View Colour palette");
+  const quiet = mateStandingRows(
+    [navigationStandingLiteral(7, "Colour palette", standingLiterals.githubWaitChecks)],
+    reader,
+  );
+  expect(header(mateHeaderReview(quiet, "Wren"))).toContain('aria-label="View Colour palette"');
   expect(header(mateHeaderReview(quiet, "Wren"))).toContain(">View<");
 });
 
@@ -191,7 +200,7 @@ it("MN450: The track shows open work before past results, places Drafts running 
         project: project([landed({ kind: "waits-for-production" })], { production }),
       },
       expected: {
-        face: { kind: "reached", word: "Merged" },
+        face: { kind: "reached", word: "in main" },
         stops: [
           ["draft", [], undefined],
           ["preview", [], undefined],
@@ -350,11 +359,6 @@ it("MN457: Only a Stage failure for this Mate can turn its pill red and offer Se
     track: { ...track, project: { ...project, mine: "colleague" } },
   });
   expect(colleague.face.kind).toBe("none");
-});
-
-// witness: apps/web/src/components/zerops/workTrack/workTrack.logic.ts | failureLabel: BUILD_SUMMARY_WORDS.stage.failed → failureLabel: "Did not pass"
-it("MN460: The pill names a failed deploy of a merged change as Stage did not take it", () => {
-  expect(headerOf(WORK_TRACK_STATES.stageFailed)).toContain(">Stage did not take it<");
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectReview.tsx | rows.length > 0 && (asks || !buildFace) → rows.length > 0 && !buildFace

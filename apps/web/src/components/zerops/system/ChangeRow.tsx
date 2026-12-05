@@ -223,7 +223,7 @@ export function ChangeRow(props: ChangeRowProps) {
         render={<span />}
         size="xs"
         variant={
-          props.reviewAction === "Review" || standing?.tone === "asks" ? "secondary" : "ghost"
+          props.reviewAction === "Review" || standing?.step.waits === true ? "secondary" : "ghost"
         }
       >
         {button}

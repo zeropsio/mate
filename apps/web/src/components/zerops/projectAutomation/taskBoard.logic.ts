@@ -1,4 +1,8 @@
-import { works } from "@t3tools/client-runtime/zerops";
+import { PHASE_WORDS, WORK_GROUP_WORDS, works } from "@t3tools/client-runtime/zerops";
+import { workCellText, WORK_ENDED_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
+import { boardWorkPlacement } from "@t3tools/client-runtime/zerops/work/boardWorkPlacement";
+import { taskWorkStep } from "@t3tools/client-runtime/zerops/work/taskWork";
+import type { WorkStep } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { ReleaseStanding } from "~/zerops/useReleaseStanding";
 import { PLACE } from "../ladderFilm/copy";
 /**
@@ -33,22 +37,17 @@ import type { BoardSource, ConversationSource, MateTaskSource } from "@t3tools/c
 
 import { pullRequestName } from "~/zerops/automatedMate.logic";
 import {
-  BUILD_SUMMARY_WORDS,
-  changeStageDeployment,
-  buildWords,
-  type ChangeStageState,
+  stageWorkStatus,
   type ChangeStatus,
   type WorkState,
   type ChangePlacement,
 } from "@t3tools/client-runtime/zerops";
 import {
   answeredByItsMate,
-  boardChangeWord,
   endedWords,
   linkedTaskStanding,
   recordStatus,
   releasedStatus,
-  TASK_STATUS_WORDS,
   taskInHand,
   taskStatusTone,
   taskStatusWords,
@@ -88,13 +87,13 @@ export type Lane = "queued" | "progress" | "waiting" | "review" | "merged" | "li
  * statuses say.
  */
 export const LANES: ReadonlyArray<{ readonly id: Lane; readonly name: string }> = [
-  { id: "waiting", name: TASK_STATUS_WORDS.waiting },
-  { id: "progress", name: TASK_STATUS_WORDS.taken },
-  { id: "review", name: boardChangeWord("checked") },
-  { id: "queued", name: "Queued" },
-  { id: "merged", name: TASK_STATUS_WORDS.merged },
-  { id: "live", name: TASK_STATUS_WORDS.live },
-  { id: "done", name: "Done" },
+  { id: "waiting", name: WORK_GROUP_WORDS.waits },
+  { id: "progress", name: PHASE_WORDS.draft },
+  { id: "review", name: PHASE_WORDS.preview },
+  { id: "queued", name: WORK_GROUP_WORDS.queued },
+  { id: "merged", name: PHASE_WORDS.stage },
+  { id: "live", name: PHASE_WORDS.production },
+  { id: "done", name: WORK_ENDED_WORD },
 ];
 
 /** A lane of ended tasks, which shows its latest few until the rest are asked for (`Board.shown`). */
@@ -107,30 +106,25 @@ const LANE_NAME = Object.fromEntries(LANES.map((lane) => [lane.id, lane.name])) 
 
 /** The lane a status stands in. */
 export function laneOf(status: TaskStatus, standing?: WorkState): Lane {
-  switch (status) {
-    case "held":
-    case "queued":
+  const step = taskWorkStep(status, standing);
+  return workLane(step, step.waits);
+}
+
+function workLane(step: WorkStep, waits: boolean): Lane {
+  if (waits) return "waiting";
+  switch (boardWorkPlacement(step.state, step).lane) {
+    case "notStarted":
       return "queued";
-    case "taken":
-    case "starting":
-    case "working":
-    case "stopping":
-      return "progress";
-    case "waiting":
-      return "waiting";
-    case "review":
-      return standing === "checked" ? "review" : "progress";
+    case "checked":
+      return "review";
     case "merged":
-    case "unreleased":
-    case "final":
       return "merged";
     case "live":
       return "live";
-    case "closed":
-    case "done":
-    case "failed":
-    case "stopped":
+    case "ended":
       return "done";
+    default:
+      return "progress";
   }
 }
 
@@ -423,6 +417,7 @@ export interface BoardContext {
   readonly inLine?: boolean;
   readonly viewerId?: string | undefined;
   readonly answers?: ReadonlyArray<BoardWait> | undefined;
+  readonly waitingTasks?: ReadonlySet<string> | undefined;
   /** What every surface calls a person, by their Zerops user id. */
   readonly personName?: (userId: string) => string | undefined;
   /** A Mate the reader's list holds, by its project: its name; `undefined` where it holds none. */
@@ -537,7 +532,7 @@ const whoWords = (name: string | null, time: string): string =>
 
 /** "Taken by you", "Taken by Ana": a taken task's state, beside its Mate and how long it is held. */
 const takenWords = (holder: BoardHolder | null): string =>
-  holder?.kind === "person" ? `Taken by ${holder.name}` : TASK_STATUS_WORDS.taken;
+  holder?.kind === "person" ? `Taken by ${holder.name}` : taskStatusWords("taken");
 
 /** What a taken task its Mate has not started says (`nextOnItsMate`), wherever it is drawn. */
 const NEXT_WORDS = "Next";
@@ -548,15 +543,19 @@ const NEXT_WORDS = "Next";
  * whom a person's put asks; how an ended task ended. A working pool task says nothing (its face
  * does), nor a queued, waiting or up-for-review one beyond its lane.
  */
-function stateOf(status: TaskStatus, holder: BoardHolder | null, task: HqAppTask): string | null {
+function stateOf(
+  status: TaskStatus,
+  holder: BoardHolder | null,
+  task: HqAppTask,
+  word: string,
+): string | null {
   switch (status) {
     case "taken":
       return nextOnItsMate(task) ? NEXT_WORDS : takenWords(holder);
     case "starting":
     case "stopping":
-      return TASK_STATUS_WORDS[status];
     case "waiting":
-      return TASK_STATUS_WORDS.waiting;
+      return word;
     case "review":
       return holder?.kind === "person" ? takenWords(holder) : null;
     case "merged":
@@ -567,7 +566,7 @@ function stateOf(status: TaskStatus, holder: BoardHolder | null, task: HqAppTask
     case "done":
     case "failed":
     case "stopped":
-      return TASK_STATUS_WORDS[status];
+      return word;
     case "held":
     case "queued":
     case "working":
@@ -609,7 +608,12 @@ export function boardOf(
     const now = live.get(task.id);
     const status = liveStatus(task, now, context.released);
     const linkedStanding =
-      status === "review" ? linkedTaskStanding(task.change, context.openChanges) : undefined;
+      status === "review"
+        ? (linkedTaskStanding(task.change, context.openChanges) ??
+          (task.work?.state === "checked" || task.work?.state === "making"
+            ? task.work.state
+            : undefined))
+        : undefined;
     const needs = needsOf(task, byId);
     const broken = status === "held" ? needs.filter((need) => need.state === "broken") : [];
     // A held task whose need broke waits on a person: drop that need, or stop the task.
@@ -629,9 +633,13 @@ export function boardOf(
       workingOnIt: atWork,
       crew: task.progress?.state,
     });
-    const awaitsReader =
-      answered && task.taker?.kind === "person" && task.taker.userId === context.viewerId;
-    const lane = broken.length > 0 || awaitsReader ? "waiting" : laneOf(status, linkedStanding);
+    const step = taskWorkStep(
+      status,
+      task.work ?? linkedStanding,
+      (holder?.kind === "person" ? holder.mate : holder?.name) ?? undefined,
+    );
+    const waits = context.waitingTasks?.has(task.id) ?? step.waits;
+    const lane = workLane(step, waits);
     const changeKeys = (
       task.change === null ? (task.changes ?? []) : [task.change, ...(task.changes ?? [])]
     ).map(({ repo, number }) => lineChangeKey({ repository: repo, number }));
@@ -672,8 +680,13 @@ export function boardOf(
             : "Waits on a person"
           : answered
             ? "Answered"
-            : stateOf(status, holder, task),
-      asks: answers.has(task.id) || awaitsReader ? "you" : null,
+            : stateOf(
+                status,
+                holder,
+                task,
+                step.word.replace(/^./u, (first) => first.toUpperCase()),
+              ),
+      asks: waits ? "you" : null,
       who: whoWords(holderName, time),
       time: time === "—" ? "" : time,
       age: age === "—" ? "" : age,
@@ -748,17 +761,10 @@ export function boardStagesOf(
 ): BoardStages {
   const stages = new Map<string, ChangeStatus>();
   for (const change of changes ?? []) {
-    const build = changeStageDeployment(change, placement);
-    if (build === undefined) continue;
-    const words = buildWords({ place: "stage", title: change.title, state: build }).line;
+    const status = stageWorkStatus(change, placement);
+    if (status === undefined) continue;
     const key = lineChangeKey({ repository: change.repo, number: change.number });
-    stages.set(key, {
-      place: "stage",
-      kind: build.kind === "live" ? "arrived" : build.kind,
-      build,
-      word: build.kind === "failed" ? words : BUILD_SUMMARY_WORDS.stage[build.kind],
-      sentence: words,
-    });
+    stages.set(key, status);
   }
   return stages;
 }
@@ -1011,32 +1017,27 @@ export interface LinePart {
 const parts = (...said: ReadonlyArray<string | null | undefined>): Array<LinePart> =>
   said.flatMap((text) => (text === null || text === undefined || text === "" ? [] : [{ text }]));
 
-/** A task can carry several changes. Its row shows trouble or work underway before success. */
-function taskStage(
-  row: Pick<BoardRow, "changeKeys" | "onStage">,
-  stages: BoardStages | undefined,
-): ChangeStageState["kind"] | undefined {
-  const linked = row.changeKeys?.map((key) => stages?.get(key)?.build?.kind) ?? [];
-  if (linked.includes("failed")) return "failed";
-  if (linked.includes("building")) return "building";
-  if (linked.includes("waiting")) return "waiting";
-  if (row.onStage === true || (linked.length > 0 && linked.every((state) => state === "live")))
-    return "live";
-  return undefined;
-}
-
-/**
- * Where a merged task's changes stand on Stage, in a line's words (`BUILD_SUMMARY_WORDS`), and
- * whether its deploy failed there; `null` while nothing says.
- */
+/** Show a linked Work's Stage result, with failure ahead of progress or arrival. */
 export function taskStageWords(
   row: Pick<BoardRow, "changeKeys" | "onStage">,
   stages: BoardStages | undefined,
 ): { readonly words: string; readonly failed: boolean } | null {
-  const stage = taskStage(row, stages);
-  return stage === undefined
-    ? null
-    : { words: BUILD_SUMMARY_WORDS.stage[stage], failed: stage === "failed" };
+  const linked = row.changeKeys?.map((key) => stages?.get(key)) ?? [];
+  const failed = linked.find((status) => status?.kind === "failed");
+  if (failed !== undefined) return { words: failed.word, failed: true };
+  const underway = linked.find(
+    (status) => status?.kind === "building" || status?.kind === "waiting",
+  );
+  if (underway !== undefined) return { words: underway.word, failed: false };
+  if (
+    row.onStage === true ||
+    (linked.length > 0 && linked.every((status) => status?.kind === "arrived"))
+  )
+    return {
+      words: linked[0]?.word ?? workCellText("M3", { mate: "Its Mate" }).word,
+      failed: false,
+    };
+  return null;
 }
 
 /** The line under a change's title: who, its number, its status and any separate next move. */

@@ -20,7 +20,7 @@
  * flow, or from HQ for one the flow does not carry (`useLinkedChange`).
  */
 import {
-  changeLineTone,
+  workChangeTone,
   flowStandingLine,
   type FlowPullRequest,
 } from "@t3tools/client-runtime/zerops";
@@ -123,14 +123,13 @@ export function ZeropsChangeLinkChip({
   // landing reflows nothing in the sentence around it. The words are the
   // tooltip's.
   const row = pull === undefined ? undefined : flowStandingLine(pull, undefined, { previews });
-  const phrase = row?.phraseKey;
-  const kind = phrase?.startsWith("merged-")
-    ? "landed"
-    : phrase?.startsWith("dropped-")
-      ? "closed"
-      : "open";
+  const work = row?.step.state;
+  const kind =
+    work === "merged" || work === "live" ? "landed" : work === "ended" ? "closed" : "open";
   const state =
-    row?.words === undefined ? undefined : { word: row.words, tone: changeLineTone(row), kind };
+    row?.words === undefined
+      ? undefined
+      : { word: row.words, tone: workChangeTone(row.step), kind };
   const landedSince =
     pull?.merged === true &&
     writtenAt !== null &&

@@ -37,17 +37,10 @@ it("MN440: The chat pill counts all and only the rows HQ says ask this reader an
     theoStandingLiterals.settled,
   ];
   for (const changes of sets) {
-    const rows = mateStandingRows(
-      changes,
-      reader,
-      "pill",
-      undefined,
-      undefined,
-      fixtureWorkAsks(changes),
-    );
+    const rows = mateStandingRows(changes, reader, undefined, undefined, fixtureWorkAsks(changes));
     const pill = mateHeaderReview(rows, reader.mateName);
     const strip = mateStandingStrip(rows, reader.mateName);
-    if (strip === undefined || rows.every((row) => row.phraseKey === "working")) {
+    if (strip === undefined || rows.every((row) => row.step.cell === "D1")) {
       expect(pill).toBeUndefined();
       continue;
     }
@@ -65,7 +58,7 @@ it("MN440: The chat pill counts all and only the rows HQ says ask this reader an
   }
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | if (inventory === undefined && !rows.some((row) => row.phraseKey !== "working")) return undefined; → if (first === undefined) return undefined;
+// witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | if (inventory === undefined && !rows.some((row) => row.step.cell !== "D1")) return undefined; → if (first === undefined) return undefined;
 it("MN444: Work without a draft opens the chat pill's list and contributes no count; breaks: the pill disappears when inventory is the only work", () => {
   const [asking, quiet] = historicalMateWork.listChanges;
   const { notDraftYet, lastSeen } = mateWorkRows(historicalMateWork.list, [], true);
@@ -80,7 +73,6 @@ it("MN444: Work without a draft opens the chat pill's list and contributes no co
     const rows = mateStandingRows(
       input.changes,
       reader,
-      "pill",
       undefined,
       undefined,
       fixtureWorkAsks(input.changes),
@@ -103,14 +95,7 @@ it("MN444: Work without a draft opens the chat pill's list and contributes no co
 it("MN441: A combination counts as one draft in the strip and pill even when HQ lists all four held drafts; breaks: the strip counts five drafts for one review", () => {
   const { combinedChildren, combinedDraft } = baseStandingLiterals;
   const changes = [...combinedChildren, combinedDraft];
-  const rows = mateStandingRows(
-    changes,
-    reader,
-    "pill",
-    undefined,
-    undefined,
-    fixtureWorkAsks(changes),
-  );
+  const rows = mateStandingRows(changes, reader, undefined, undefined, fixtureWorkAsks(changes));
   const pill = mateHeaderReview(rows, reader.mateName);
   const strip = mateStandingStrip(rows, reader.mateName);
   expect(pill).toMatchObject({ word: "Review", count: 1, quiet: false });

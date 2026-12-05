@@ -14,6 +14,7 @@ import type {
   HqPreview,
   RepoListEntry,
 } from "@t3tools/shared/hqChanges";
+import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import type { HqMateWork, HqNavigationChange, HqNavigationMate } from "@t3tools/shared/hqStream";
 
 function draft<const T extends HqDraftStanding>(
@@ -285,6 +286,18 @@ export function navigationStandingLiteral(
   title: string,
   answer: Pick<HqNavigationChange, "standing" | "may" | "asks" | "next">,
 ): HqNavigationChange {
+  const since = "2026-01-15T08:15:00.000Z";
+  const move = answer.next?.move;
+  const kind: HqWorkAsk["kind"] =
+    move === "accept" ||
+    move === "accept-merge" ||
+    move === "merge" ||
+    move === "rebuild" ||
+    move === "reconnect" ||
+    move === "ask-mate"
+      ? move
+      : "review";
+  const lifecycle = answer.standing?.change?.kind;
   return {
     repo: "web",
     number,
@@ -292,7 +305,20 @@ export function navigationStandingLiteral(
     mateProjectId: "mate",
     state: "open",
     hasHead: true,
-    updatedAt: "2026-01-15T08:15:00.000Z",
+    updatedAt: since,
+    work: {
+      key: `c:web:${number}`,
+      state:
+        lifecycle === "dropped"
+          ? "ended"
+          : lifecycle === "merged"
+            ? "merged"
+            : answer.standing?.draft != null
+              ? "making"
+              : "checked",
+      stands: null,
+      ask: answer.asks ? { kind, since } : null,
+    },
     ...answer,
   };
 }
