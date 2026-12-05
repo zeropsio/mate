@@ -226,7 +226,7 @@ function CrewAskCard({
       </>
     );
   return (
-    // The proposal keeps its own width; the run's card, its lanes side by side, the answer's.
+    // The proposal keeps its own width; the run's card takes the answer's, as a run card does.
     <div className="max-w-[34rem]">
       <CrewAskCardView
         ask={ask}

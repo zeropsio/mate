@@ -1273,7 +1273,7 @@ function Harness() {
                     opensChanges: true,
                   })!}
                   faces={REPORT_FACES}
-                  onMark={noop}
+                  onPiece={noop}
                   onMenu={noop}
                   onOpen={noop}
                   onOpenChat={noop}

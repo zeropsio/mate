@@ -2127,7 +2127,6 @@ function BesideAt({ task, open }: { readonly task: string; readonly open: string
             That is worth a task of its own: I put it on the Board so whoever is free can take it.
           </p>
           <BoardAskCardView
-            appName="Plant shop"
             brief={GIFT_WRAP.brief ?? ""}
             editable={false}
             life={taskLife({ proposal: null, row, holder: null, mood: null })}

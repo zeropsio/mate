@@ -29,8 +29,10 @@ import { readOncePerFile } from "@t3tools/client-runtime/zerops/composer/fileRea
 import { sendAway, sendHeld } from "@t3tools/client-runtime/zerops/composer/footerActions";
 import {
   compactRefusal,
-  composerTurnAsk,
   composerInputClosed,
+  composerTop,
+  type ComposerTopRow,
+  composerTurnAsk,
   editorHolds,
   insertionRefused,
   sendRefusal,
@@ -190,8 +192,8 @@ import { ComposerAskFace, useComposerAskName } from "./ComposerAsk";
 import { ComposerPendingApprovalPanel } from "./ComposerPendingApprovalPanel";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { ComposerVaultAskContainer, useOpenVaultAskId } from "../zerops/vault/VaultAskContainer";
-import { docksAboveComposer } from "../ask/ask.logic";
-import { useAskCardOnScreen, useDockedAsk } from "../ask/askReveal";
+import { useAskCardsInView, useDockedAsks } from "../ask/askReveal";
+import { ComposerTopStack } from "./ComposerTopStack";
 import {
   ComposerAccessControl,
   ComposerModelChoices,
@@ -1364,33 +1366,43 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const activePendingUserInput = pendingUserInputs[0] ?? null;
   const isChoiceOnlyPendingQuestion = composerWaits.openQuestion === "choice-only";
   const fieldCarriesDraft = promptFieldCarriesDraft(composerWaits);
-  // A value the Mate asked for waits after any approval or question: one ask at a time. Its card
-  // stands in the conversation; it docks here too once the Mate's turn has stopped on it, while
-  // that card is out of view.
-  const openVaultAskId = useOpenVaultAskId(routeKind === "server" ? routeThreadRef : null);
-  const cardOnScreen = useAskCardOnScreen(openVaultAskId);
-  // Any other ask a card offered to dock (an MCP server's setup) stands there by the same rule.
-  const dockedAsk = useDockedAsk(routeKind === "server" ? scopedThreadKey(routeThreadRef) : null);
-  const dockedOnScreen = useAskCardOnScreen(dockedAsk?.askId ?? null);
+  // The ask the Mate's turn stopped on stands first; under it everything else that waits on the
+  // person, each in its place (`composerTop`): a value the Mate asked for and the asks its cards
+  // hold open, the crew's run, the Board proposals, and the changes nearest the editor. Each stands
+  // as long as it waits, whatever the conversation's scroll, lit while its card is in view.
   const turnAsk = composerTurnAsk(composerWaits);
-  const docked = {
-    turnRunning: phase === "running",
-  };
-  const ask =
-    turnAsk ??
-    (openVaultAskId !== null && docksAboveComposer("waiting", { ...docked, cardOnScreen })
-      ? "vault"
-      : dockedAsk !== null &&
-          docksAboveComposer("waiting", { ...docked, cardOnScreen: dockedOnScreen })
-        ? "docked"
-        : null);
-  const vaultAskWaits = ask === "vault";
-  const dockedAskWaits = ask === "docked" && dockedAsk !== null;
-  // What the agent asks stands at the composer's top in the look of the change waiting for review
-  // (the owner's pick, S6 on the "Composer Strips" board, 2026-10-12); a phone's folded composer
-  // keeps it in the drawer over its one line.
-  const composerAsks = ask !== null;
-  const showComposerTopDrawer = isComposerCollapsedMobile && composerAsks;
+  const openVaultAskId = useOpenVaultAskId(routeKind === "server" ? routeThreadRef : null);
+  const dockedAsks = useDockedAsks(routeKind === "server" ? scopedThreadKey(routeThreadRef) : null);
+  const cardsInView = useAskCardsInView(
+    useMemo(
+      () => [
+        ...(openVaultAskId === null ? [] : [openVaultAskId]),
+        ...dockedAsks.flatMap((docked) => docked.cards ?? [docked.askId]),
+      ],
+      [dockedAsks, openVaultAskId],
+    ),
+  );
+  const topRows = composerTop([
+    { key: "turn", place: "turn", waits: turnAsk !== null, cardInView: false },
+    {
+      key: `vault:${openVaultAskId ?? ""}`,
+      place: "ask",
+      waits: openVaultAskId !== null,
+      cardInView: openVaultAskId !== null && cardsInView.has(openVaultAskId),
+    },
+    ...dockedAsks.map((docked) => ({
+      key: docked.askId,
+      place: docked.place,
+      waits: true,
+      cardInView: (docked.cards ?? [docked.askId]).some((card) => cardsInView.has(card)),
+    })),
+    { key: "changes", place: "changes", waits: top != null, cardInView: false },
+  ]);
+  // What asks with a field of its own (the turn's ask, a value, a sign-in) closes the tasks drawer
+  // and the shoulder tabs while it waits; the rows that only lead to their cards do not.
+  const composerAsks = topRows.some(({ place }) => place === "turn" || place === "ask");
+  // A phone's folded composer keeps the turn's ask in the drawer over its one line.
+  const showComposerTopDrawer = isComposerCollapsedMobile && turnAsk !== null;
   const askFace = <ComposerAskFace environmentId={environmentId} />;
   const askName = useComposerAskName(environmentId);
   const showCollapsedMobilePromptRow =
@@ -3076,7 +3088,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       />
     );
   const askPanel =
-    ask === "approval" && activePendingApproval !== null ? (
+    turnAsk === "approval" && activePendingApproval !== null ? (
       <ComposerPendingApprovalPanel
         approval={activePendingApproval}
         pendingCount={pendingApprovals.length}
@@ -3084,7 +3096,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         who={askName}
         actions={approvalActions}
       />
-    ) : ask === "question" ? (
+    ) : turnAsk === "question" ? (
       <ComposerPendingUserInputPanel
         pendingUserInputs={pendingUserInputs}
         respondingRequestIds={respondingRequestIds}
@@ -3096,10 +3108,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         face={askFace}
         who={askName}
       />
-    ) : vaultAskWaits ? (
-      <ComposerVaultAskContainer environmentId={environmentId} threadRef={routeThreadRef} />
-    ) : dockedAskWaits ? (
-      dockedAsk.render()
     ) : null;
   const phonePendingAnswerActions = (
     <ComposerPrimaryActions
@@ -3118,16 +3126,33 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       onInterrupt={handleInterruptPrimaryAction}
     />
   );
-  // What the agent asks, one at a time, where the change waiting for review stands; it takes the
-  // place of that change until it is answered.
-  const askTop = isComposerCollapsedMobile ? null : ask === "question" ? (
-    <>
-      {askPanel}
-      <ComposerQuestionAttachments questionAttachments={props.questionAttachments} />
-    </>
-  ) : (
-    askPanel
-  );
+  // Each row's own form: the turn's ask in the composer's top unless the folded composer's drawer
+  // holds it; the changes as the strip (`top`), its presses the folded composer's own.
+  const rowOf = (row: ComposerTopRow): ReactNode => {
+    switch (row.place) {
+      case "turn":
+        return isComposerCollapsedMobile ? null : turnAsk === "question" ? (
+          <>
+            {askPanel}
+            <ComposerQuestionAttachments questionAttachments={props.questionAttachments} />
+          </>
+        ) : (
+          askPanel
+        );
+      case "changes":
+        return (
+          <div className="contents" data-chat-composer-collapsed-controls="true">
+            {top}
+          </div>
+        );
+      default:
+        return row.key === `vault:${openVaultAskId ?? ""}` ? (
+          <ComposerVaultAskContainer environmentId={environmentId} threadRef={routeThreadRef} />
+        ) : (
+          (dockedAsks.find((docked) => docked.askId === row.key)?.render() ?? null)
+        );
+    }
+  };
 
   // Render
   // ------------------------------------------------------------------
@@ -3170,7 +3195,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           >
             <div data-chat-composer-collapsed-controls="true">
               {askPanel}
-              {ask === "question" ? (
+              {turnAsk === "question" ? (
                 <ComposerFoldedAnswerRow
                   customAnswer={activePendingProgress?.customAnswer}
                   multiSelect={activePendingProgress?.activeQuestion?.multiSelect}
@@ -3238,12 +3263,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             >
               {/* On a phone a press takes focus before its click: the strip's presses are the
                   folded composer's own, or its opening moved them from under the finger. */}
-              {askTop ??
-                (top === null || top === undefined ? null : (
-                  <div className="contents" data-chat-composer-collapsed-controls="true">
-                    {top}
-                  </div>
-                ))}
+              <ComposerTopStack rows={topRows.map((row) => ({ ...row, node: rowOf(row) }))} />
               {showCollapsedMobilePromptRow ? (
                 <ComposerFoldedPromptRow
                   words={collapsedPromptWords}

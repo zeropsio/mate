@@ -443,7 +443,6 @@ function Card({ card }: { readonly card: CardState }) {
   });
   const view = (head: { readonly press: ReactNode; readonly menu: ReactNode } | null) => (
     <BoardAskCardView
-      appName="Plant Shop"
       brief={BRIEF}
       editable={card.editable === true}
       life={life}

@@ -7,10 +7,10 @@
  *
  * - Before a plan: the sentence alone — the proposal's why, the copies on their way, whose copy is
  *   late, why it could not start — and on a proposal the crew it starts and the limits it keeps.
- * - From the lead's planning on: four lanes (planned, being built, the review, the Mate's code),
- *   every piece of this run's plan one mark on the lane it stands in, then one sentence only where
- *   the picture cannot say it (a question's words, a failure's cause, a limit reached, how it
- *   ended), and every piece by name in the fold with what the run used of its limits.
+ * - From the lead's planning on: how far it is (its pieces in the Mate's code of its pieces, and
+ *   how many are being built), what waits on this reader in its own words (a question's words, a
+ *   failure's cause, a limit reached), else one sentence where the count cannot say it, and every
+ *   piece by name in the fold, each with where it stands, with what the run used of its limits.
  * - One press for what waits on this reader, in order: the lead's plan, a review, a question, a
  *   failure, a broken copy; a paused run's Resume, a limit's Go on, a stopped run's Finish, an
  *   ended run's changes. A reader who may not run the crew gets none, and a line saying who may.
@@ -20,7 +20,7 @@
  * card's press starts the crew again; one a later run replaced has only that report.
  *
  * The conversation's header reads the same answer for the crew's current run, whichever card
- * named it (`crewRunNow`): its count, its lanes and what waits on the reader are the card's.
+ * named it (`crewRunNow`): its count, its pieces and what waits on the reader are the card's.
  */
 import type { CrewLockOwnership } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import {
@@ -144,12 +144,12 @@ export type CrewRunPhase =
 export type CrewRunTone = "quiet" | "busy" | "waiting" | "failed" | "ok" | "held";
 
 /**
- * How a piece is drawn on its lane: `next` to come · `builds` being built · `waits` started and
- * waiting · `asks` its builder asks this reader · `broke` failed or not moving · `ready` waits for
- * this reader's review · `theirs` waits on someone else · `checking` being reviewed by the crew ·
+ * Where a piece stands: `next` to come · `builds` being built · `waits` started and waiting ·
+ * `asks` its builder asks this reader · `broke` failed or not moving · `ready` waits for this
+ * reader's review · `theirs` waits on someone else · `checking` being reviewed by the crew ·
  * `added` in the Mate's code.
  */
-export type CrewMarkKind =
+type CrewPieceKind =
   | "next"
   | "builds"
   | "waits"
@@ -160,29 +160,16 @@ export type CrewMarkKind =
   | "checking"
   | "added";
 
-/** One piece of the plan on its lane. */
-export interface CrewRunMark {
-  /** The piece's task id: the mark keeps it as it travels between lanes. */
-  readonly id: string;
-  readonly kind: CrewMarkKind;
-  /** The piece, its builder and what it waits for: its tooltip and its name. */
-  readonly words: string;
-  /** What pressing it opens: the piece's review, the Crew tab, or nothing here. */
-  readonly opens:
-    | { readonly kind: "review"; readonly taskId: string }
-    | { readonly kind: "tab" }
-    | null;
-}
-
-export interface CrewRunLane {
-  readonly id: "plan" | "build" | "review" | "code";
-  readonly title: string;
-  readonly tone: CrewRunTone;
-  readonly marks: ReadonlyArray<CrewRunMark>;
-  /** The crewmate at work on the lane itself, by handle: the lead planning. */
-  readonly face: string | null;
-  /** How long what stands here has waited: "52 m"; `null` for no wait. */
-  readonly waited: string | null;
+/**
+ * How far a run is: its pieces in the Mate's code, of its pieces, and how many are being built —
+ * their builder at them now, as their rows say "Building".
+ */
+export interface CrewRunProgress {
+  readonly inCode: number;
+  readonly total: number;
+  readonly building: number;
+  /** Where the pieces counted in are: "in Juno's code". */
+  readonly place: string;
 }
 
 /** How a crewmate's face stands in the run. */
@@ -221,19 +208,22 @@ export interface CrewRunTerms {
 export interface CrewRunSay {
   readonly tone: CrewRunTone;
   readonly words: string;
+  /** Whose face it wears, by handle: the crewmate it is about; `null` for the run's own. */
+  readonly face: string | null;
 }
 
 /**
  * What of the run waits on this reader first, which the card's one press is about: the lead's
- * plan, finished pieces to review, a builder's question, a failing check, a stuck piece, a broken
- * copy, a pause, a limit reached, a late copy. `count`: everything of the run that waits on them.
- * `face`: whose face it wears, by handle — the crewmate it is about, else the lead; `null` with
- * neither. `waited`: how long it has waited ("52 m"), where the crew says since when.
+ * plan, finished pieces to review, a crewmate's question (a builder's, or the lead's own), a
+ * failing check, a stuck piece, a broken copy, a pause, a limit reached, a late copy. `face`: whose face it wears, by handle — the
+ * crewmate it is about, else the lead; `null` with neither. `waited`: how long it has waited
+ * ("52 m"), where the crew says since when. `words`: what it is in its own words where they say
+ * more than what it is — a question's words, a failure's cause, the limit reached; `null` else.
  */
 export type CrewRunWait = CrewRunWaitAbout & {
-  readonly count: number;
   readonly face: string | null;
   readonly waited: string | null;
+  readonly words: string | null;
 };
 
 type CrewRunWaitAbout =
@@ -285,18 +275,22 @@ export interface CrewRunPiece {
   readonly title: string;
   /** Its builder, by handle. */
   readonly who: string;
-  /** What its group does not say; `null` where the group says it all. */
+  /** Its builder is at it now: the face works. */
+  readonly busy: boolean;
+  /** Where it stands, in a word: "Building", "Review", "Added". */
+  readonly place: string;
+  /** What it waits for, or why it stopped, past its place; `null` where the place says it all. */
   readonly words: string | null;
-  readonly tone: "attention" | "failed" | null;
-}
-
-/** The fold's pieces, by where they stand, each group headed by the mark its pieces wear. */
-export interface CrewRunGroup {
-  readonly id: "yours" | "checking" | "building" | "next" | "added" | "off";
-  readonly label: string;
-  /** `null`: no lane draws them (taken off the plan, closed with nothing to add). */
-  readonly mark: CrewMarkKind | null;
-  readonly pieces: ReadonlyArray<CrewRunPiece>;
+  /**
+   * `attention` waits on this reader · `failed` broke · `busy` being built · `off` off the plan,
+   * taken off it or finished with no code in · `null` at rest.
+   */
+  readonly tone: "attention" | "failed" | "busy" | "off" | null;
+  /** What pressing it opens: the piece's review, the Crew tab, or nothing here. */
+  readonly opens:
+    | { readonly kind: "review"; readonly taskId: string }
+    | { readonly kind: "tab" }
+    | null;
 }
 
 export interface CrewRunCard {
@@ -304,10 +298,11 @@ export interface CrewRunCard {
   /** The crew, the lead first: each face in the mood of what it is at. */
   readonly roster: ReadonlyArray<CrewRunFace>;
   /** From the lead's planning on; `null` before a plan, or for a run only its report tells. */
-  readonly lanes: ReadonlyArray<CrewRunLane> | null;
-  /** The pieces on the plan: what the lanes draw. */
-  readonly total: number;
-  /** What the picture cannot say; `null` where it says it all. */
+  readonly progress: CrewRunProgress | null;
+  /**
+   * What the count cannot say while nothing waits on this reader: a proposal's why, the copies on
+   * their way, how a run ended, a colleague's view of a question; `null` where it says it all.
+   */
   readonly say: CrewRunSay | null;
   /** What waits on this reader first; `null` for nothing, and for a reader who may not act. */
   readonly waits: CrewRunWait | null;
@@ -325,7 +320,8 @@ export interface CrewRunCard {
   readonly terms: CrewRunTerms | null;
   /** What the proposal gives the crew to do, before its first heading; `null` once it is none. */
   readonly goal: string | null;
-  readonly groups: ReadonlyArray<CrewRunGroup>;
+  /** Every piece of the run, what waits on this reader first, then by where it stands. */
+  readonly pieces: ReadonlyArray<CrewRunPiece>;
   /**
    * What the run used of its limits while it runs within them — under way, paused, at a limit;
    * empty once it ended, finished or stopped, and with no run of this card on the crew.
@@ -416,7 +412,7 @@ export function crewRunTasks(
 /**
  * Whether a piece counts, and where: off the plan (taken off it, or answered or reviewed with
  * nothing to add), in the Mate's code (landed: only a piece that put code in), or still to do.
- * The card's lanes and every count of a run read this.
+ * The card's count and every count of a run read this.
  */
 function pieceCount(task: Pick<CrewTask, "state">): "off" | "code" | "open" {
   if (task.state === "discarded" || CREW_NO_CODE_TASK_STATES.has(task.state)) return "off";
@@ -424,7 +420,7 @@ function pieceCount(task: Pick<CrewTask, "state">): "off" | "code" | "open" {
 }
 
 /**
- * How far a run is, as its card's lanes count it: its pieces in the Mate's code of its pieces on
+ * How far a run is, as its card counts it: its pieces in the Mate's code of its pieces on
  * the plan (`crewRunTasks`); with no run, every piece of the crew's plan counted the same way.
  * `null` while there is none.
  */
@@ -459,11 +455,11 @@ export function crewStartRefused(
   return startRow(crew, key)?.text ?? null;
 }
 
-/** Where a piece stands, as its lane and its mark draw it. */
+/** Where a piece stands, and what it waits on this reader for. */
 interface Placed {
   readonly task: CrewTask;
-  readonly lane: CrewRunLane["id"] | "off";
-  readonly kind: CrewMarkKind | null;
+  readonly stage: "plan" | "build" | "review" | "code" | "off";
+  readonly kind: CrewPieceKind | null;
   /** What it waits on this reader for, or why it broke: its rows. */
   readonly row: CrewAttention | undefined;
 }
@@ -473,15 +469,21 @@ export type CrewRunNowInput = Omit<CrewRunCardInput, "key" | "proposal" | "repor
 
 /**
  * The crew's current run as a card would draw it, whichever card named it, for a surface that
- * stands for no card (the conversation's header): its start, its lanes, its sentence, what waits
+ * stands for no card (the conversation's header): its start, its count, its sentence, what waits
  * on the reader and its press; `null` while the crew has no run and none is starting.
  */
 export function crewRunNow(input: CrewRunNowInput): CrewRunCard | null {
   return crewRunCard({ ...input, key: null, proposal: null, report: null, draftClosed: false });
 }
 
-/** Preserve the last card while its read describes the same run. */
-export const crewRunCardSharer = () => createSharer<CrewRunCard | null>();
+/**
+ * A surface's reader of its run's card: each new answer shared with the last, so a card read again
+ * from a crew that says the same — re-read, joined anew to threads that changed elsewhere — is the
+ * card already drawn, and nothing on it is drawn again. The card is plain data for this: every
+ * figure in it moves only as fast as what it says (a wait's length by the minute).
+ */
+export const crewRunCardSharer = (): ((card: CrewRunCard | null) => CrewRunCard | null) =>
+  createSharer<CrewRunCard | null>();
 
 export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
   const { crew, key, report, mateName, viewer } = input;
@@ -506,8 +508,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
     };
   });
   const base = {
-    lanes: null,
-    total: 0,
+    progress: null,
     say: null,
     waits: null,
     press: null,
@@ -516,7 +517,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
     fold: null,
     terms: null,
     goal: null,
-    groups: [],
+    pieces: [],
     usage: [],
     standing: null,
     end: null,
@@ -543,9 +544,11 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
   // The pieces of the card's run and where each stands; none before its run.
   const ours = run !== null && (key === null || run.ask === key) ? run : null;
   const placed = ours === null || crew === null ? [] : placePieces(crew, ours, input);
-  const onPlan = placed.filter((piece) => piece.lane !== "off");
-  const of = (...kinds: ReadonlyArray<CrewMarkKind>) =>
+  const onPlan = placed.filter((piece) => piece.stage !== "off");
+  const of = (...kinds: ReadonlyArray<CrewPieceKind>) =>
     onPlan.filter((piece) => piece.kind !== null && kinds.includes(piece.kind));
+  // The lead's own question for the person: no piece's, so it stands on no piece. Only while the
+  // card's run works: the lead asks within a run.
   const leadAsks =
     ours === null || lead === undefined
       ? undefined
@@ -567,7 +570,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
     crewmates
       .toSorted((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind))
       .map((crewmate) => {
-        const own = (...kinds: ReadonlyArray<CrewMarkKind>) =>
+        const own = (...kinds: ReadonlyArray<CrewPieceKind>) =>
           onPlan.find(
             (piece) => piece.task.owner === crewmate.handle && kinds.includes(piece.kind!),
           );
@@ -619,16 +622,18 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
         ...base,
         phase: "ended",
         roster: roster("ended"),
-        say: { tone: endTone, words: end.verdict },
+        say: { tone: endTone, words: end.verdict, face: null },
         fold: crewReportSaysMore(end) ? "report" : null,
         end,
       };
     const stopped = ours.state === "stopped";
-    // The lanes say a Draft's pieces are in the code, and a stopped run's that it stopped.
+    // The count says a Draft's pieces are in the code, and a stopped run's that it stopped.
     const drawn = end.tone === "added" || (end.tone === "stopped" && stopped);
+    const card = runCard(stopped ? "stopped" : "ended", ours);
     return {
-      ...runCard(stopped ? "stopped" : "ended", ours),
-      say: drawn ? null : { tone: endTone, words: end.verdict },
+      ...card,
+      // What waits on the reader outranks how it ended, which the count's word says.
+      say: drawn || card.waits !== null ? null : { tone: endTone, words: end.verdict, face: null },
       end,
     };
   }
@@ -663,13 +668,13 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
         ...base,
         phase: "late",
         roster: roster("late", { late: late.handle }),
-        say: { tone: runs ? "waiting" : "held", words: late.text },
+        say: runs ? null : { tone: "held", words: late.text, face: late.handle },
         waits: runs
           ? {
               kind: "late",
-              count: 1,
               face: late.handle ?? lead?.handle ?? null,
               waited: since(late.at),
+              words: late.text,
             }
           : null,
         press:
@@ -686,7 +691,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
       ...base,
       phase: "starting",
       roster: roster("starting"),
-      say: { tone: "busy", words: bringing(crew.starting.waiting) },
+      say: { tone: "busy", words: bringing(crew.starting.waiting), face: null },
       menu: stopOf(crew.starting.run),
     };
   }
@@ -698,7 +703,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
         ...base,
         phase: "starting",
         roster: roster("starting"),
-        say: { tone: "busy", words: bringing(coming.length) },
+        say: { tone: "busy", words: bringing(coming.length), face: null },
         menu: stopOf(ours.id),
       };
     return runCard(phaseOf(ours), ours);
@@ -712,14 +717,14 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
       ...base,
       phase: "refused",
       roster: roster("refused", { refused: refused.handle }),
-      say: { tone: "failed", words: refused.text },
+      say: { tone: "failed", words: refused.text, face: refused.handle },
       press: startPress("Start again"),
     };
   const unavailable = (words: string): CrewRunCard => ({
     ...base,
     phase: "unavailable",
     roster: roster("unavailable"),
-    say: { tone: "quiet", words },
+    say: { tone: "quiet", words, face: null },
   });
   if (crew.status === "off") return unavailable(`Crews are turned off for ${mateName}.`);
   if (crew.status === "none") return unavailable(`${mateName} has no crew yet.`);
@@ -731,7 +736,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
       ...base,
       phase: "elsewhere",
       roster: roster("elsewhere"),
-      say: { tone: "quiet", words: "The crew is already at work" },
+      say: { tone: "quiet", words: "The crew is already at work", face: null },
     };
   if (lead === undefined)
     return unavailable(`${crewPossessive(mateName)} crew has no lead to plan it.`);
@@ -752,7 +757,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
 
   function proposalSay(): CrewRunSay | null {
     const why = input.proposal?.why ?? null;
-    return why === null ? null : { tone: "quiet", words: why };
+    return why === null ? null : { tone: "quiet", words: why, face: null };
   }
 
   function terms(last: CrewRun | null): CrewRunTerms {
@@ -797,16 +802,16 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
     }
   }
 
-  /** The card of the run on the crew: its lanes, its sentence, its press, its fold. */
+  /** The card of the run on the crew: its count, its sentence, its press, its fold. */
   function runCard(phase: CrewRunPhase, on: CrewRun): CrewRunCard {
     const standing = phase === "ended" ? "Finished" : phase === "stopped" ? "Stopped" : null;
-    const theirReview = on.options.landing === "person" ? null : on.options.landing;
-    const review = of("ready", "theirs").filter((piece) => piece.lane === "review");
-    const asks = of("asks", "theirs").filter((piece) => piece.lane === "build");
+    const review = of("ready", "theirs").filter((piece) => piece.stage === "review");
+    const asks = of("asks", "theirs").filter((piece) => piece.stage === "build");
     const broke = of("broke");
     const left = onPlan.filter((piece) => piece.kind !== "added").length;
     const planRow = crew!.attention.find((row) => row.kind === "plan");
     const builderAsks = asks.find((piece) => piece.row?.kind === "question");
+    // Who asks this reader, and what: a builder about its piece, else the lead.
     const question =
       builderAsks !== undefined
         ? { who: builderAsks.task.owner, row: builderAsks.row }
@@ -821,87 +826,8 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
           .filter((at) => at !== undefined)
           .toSorted()[0],
       );
-    const yours = (tone: "waiting" | "held") => (runs ? tone : "held");
-    const reviewTitle =
-      theirReview === "lead"
-        ? `${lead?.displayName ?? "The lead"} reviews`
-        : theirReview === "check"
-          ? "Checks"
-          : owner === null
-            ? "Your review"
-            : `${crewPossessive(owner)} review`;
-    const lanes: ReadonlyArray<CrewRunLane> = [
-      {
-        id: "plan",
-        title: phase === "planning" ? "Planning" : "Planned",
-        tone:
-          phase === "planning"
-            ? lead !== undefined && input.working.has(lead.handle)
-              ? "busy"
-              : "quiet"
-            : planRow !== undefined && phase === "running"
-              ? yours("waiting")
-              : "quiet",
-        marks: marks(onPlan.filter((piece) => piece.lane === "plan")),
-        face: phase === "planning" && lead !== undefined ? lead.handle : null,
-        waited: planRow !== undefined && phase === "running" ? since(planRow.at) : null,
-      },
-      {
-        id: "build",
-        title:
-          phase === "paused" || phase === "limit"
-            ? "Paused"
-            : phase === "stopped"
-              ? "Stopped"
-              : "Building",
-        tone:
-          phase === "stopped"
-            ? "held"
-            : phase === "paused" || phase === "limit"
-              ? yours("waiting")
-              : broke.length > 0
-                ? "failed"
-                : asks.length > 0
-                  ? yours("waiting")
-                  : of("builds").length > 0
-                    ? "busy"
-                    : "quiet",
-        marks: marks([
-          ...broke,
-          ...asks,
-          ...onPlan.filter(
-            (piece) =>
-              piece.lane === "build" && (piece.kind === "builds" || piece.kind === "waits"),
-          ),
-        ]),
-        face: null,
-        waited: question === undefined ? null : since(question.row?.at),
-      },
-      {
-        id: "review",
-        title: reviewTitle,
-        tone: review.some((piece) => piece.kind === "ready")
-          ? "waiting"
-          : review.length > 0
-            ? "held"
-            : of("checking").length > 0
-              ? "busy"
-              : "quiet",
-        marks: marks(onPlan.filter((piece) => piece.lane === "review")),
-        face: null,
-        waited: review.length === 0 ? null : waitedFor(review),
-      },
-      {
-        id: "code",
-        title: `In ${crewPossessive(mateName)} code`,
-        tone: of("added").length > 0 ? "ok" : "quiet",
-        marks: marks(of("added")),
-        face: null,
-        waited: null,
-      },
-    ];
 
-    // The one sentence: what the lanes cannot say.
+    // What a question, a failure, a broken copy and a stop say past what they are.
     const failureSay = (piece: Placed): string => {
       const name = crewReportPiece(piece.task.title).name;
       const row = piece.row;
@@ -919,30 +845,20 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
           return `${name}: ${lowered(crewNeedSentence(row, crew!, mateName))}`;
       }
     };
+    const questionSay =
+      question?.row?.text == null
+        ? null
+        : `${nameOf(question.who)} asks: ${question.row.text.trim()}`;
     const copyWord =
       brokenCopy?.lane == null ? null : crewBrokenCopyWord(brokenCopy.lane, mateName);
-    const say: CrewRunSay | null =
+    const copySay =
+      copyWord === null || brokenCopy === undefined
+        ? null
+        : `${brokenCopy.displayName}: ${lowered(copyWord)}`;
+    const stopSay =
       phase === "limit" || (phase === "paused" && on.reason === "refused")
-        ? {
-            tone: phase === "limit" ? yours("waiting") : "failed",
-            words: crewStoppedWords(on, input.plan),
-          }
-        : phase === "finishing"
-          ? { tone: "busy", words: CREW_WRAPPING_UP }
-          : standing !== null && onPlan.length === 0
-            ? { tone: "quiet", words: standing }
-            : phase !== "running" && phase !== "planning"
-              ? null
-              : question?.row?.text != null
-                ? {
-                    tone: yours("waiting"),
-                    words: `${nameOf(question.who)} asks: ${question.row.text.trim()}`,
-                  }
-                : failure !== undefined
-                  ? { tone: "failed", words: failureSay(failure) }
-                  : copyWord !== null && brokenCopy !== undefined
-                    ? { tone: "failed", words: `${brokenCopy.displayName}: ${lowered(copyWord)}` }
-                    : null;
+        ? crewStoppedWords(on, input.plan)
+        : null;
 
     // The one press: what waits on this reader first.
     const ready = review.filter((piece) => piece.kind === "ready");
@@ -969,25 +885,20 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
           }
         : null;
     // What waits on this reader first, in this order, and the press that is about it.
-    const waitingOnYou = Math.max(
-      1,
-      (planRow === undefined ? 0 : 1) +
-        ready.length +
-        of("asks").length +
-        (leadAsks === undefined ? 0 : 1) +
-        broke.length +
-        (brokenCopy === undefined ? 0 : 1),
-    );
     const waiting = (
       about: CrewRunWaitAbout,
       thePress: CrewRunPress | null,
-      on: { readonly face?: string | null | undefined; readonly waited?: string | null } = {},
+      on: {
+        readonly face?: string | null | undefined;
+        readonly waited?: string | null;
+        readonly words?: string | null;
+      } = {},
     ): { readonly waits: CrewRunWait; readonly press: CrewRunPress | null } => ({
       waits: {
         ...about,
-        count: waitingOnYou,
         face: on.face ?? lead?.handle ?? null,
         waited: on.waited ?? null,
+        words: on.words ?? null,
       },
       press: thePress,
     });
@@ -1014,13 +925,21 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
                     "Opens its question in the Crew tab, where you answer it.",
                     { kind: "tab" },
                   ),
-                  { face: question.who, waited: since(question.row?.at) },
+                  {
+                    face: question.who,
+                    waited: since(question.row?.at),
+                    words: questionSay,
+                  },
                 )
               : failure !== undefined && theFix !== undefined
                 ? waiting(
                     { kind: failure.row?.kind === "check-failed" ? "fails" : "stuck" },
                     press(theFix.label, theFix.does, { kind: "command", command: theFix.command }),
-                    { face: failure.task.owner, waited: since(failure.row?.at) },
+                    {
+                      face: failure.task.owner,
+                      waited: since(failure.row?.at),
+                      words: failureSay(failure),
+                    },
                   )
                 : copyAction !== undefined
                   ? waiting(
@@ -1029,7 +948,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
                         kind: "command",
                         command: copyAction,
                       }),
-                      { face: brokenCopy?.handle },
+                      { face: brokenCopy?.handle, words: copySay },
                     )
                   : null
         : phase === "paused"
@@ -1039,6 +958,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
                 kind: "command",
                 command: { _tag: "resume", runId: on.id },
               }),
+              { words: stopSay },
             )
           : phase === "limit"
             ? waiting(
@@ -1046,6 +966,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
                 press("Go on…", "Opens the run's limits to raise them; the crew goes on.", {
                   kind: "goOn",
                 }),
+                { words: stopSay },
               )
             : (phase === "stopped" || phase === "ended") && firstReview !== undefined
               ? waiting({ kind: "review", pieces: ready.length }, reviewPress, reviewWait)
@@ -1063,6 +984,26 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
                 "secondary",
               )
             : null;
+    // A reader who may not run the crew is waited on for nothing: what would wait on them is said.
+    const waits = runs ? (first?.waits ?? null) : null;
+
+    // The one sentence, only while nothing waits on this reader: what the count cannot say.
+    const say: CrewRunSay | null =
+      waits !== null
+        ? null
+        : stopSay !== null
+          ? { tone: phase === "limit" ? "held" : "failed", words: stopSay, face: null }
+          : phase === "finishing"
+            ? { tone: "busy", words: CREW_WRAPPING_UP, face: null }
+            : phase !== "running" && phase !== "planning"
+              ? null
+              : questionSay !== null && question !== undefined
+                ? { tone: "held", words: questionSay, face: question.who }
+                : failure !== undefined
+                  ? { tone: "failed", words: failureSay(failure), face: failure.task.owner }
+                  : copySay !== null && brokenCopy !== undefined
+                    ? { tone: "failed", words: copySay, face: brokenCopy.handle }
+                    : null;
 
     // What the quiet menu offers is what the Crew tab's head offers (`crewModeLine`): Stop alone
     // while a run is under way, no Pause; nothing for a run that stands paused or at a limit,
@@ -1085,15 +1026,18 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
       ...base,
       phase,
       roster: roster(phase),
-      lanes,
-      total: onPlan.length,
+      progress: {
+        inCode: of("added").length,
+        total: onPlan.length,
+        building: of("builds").length,
+        place: `in ${crewPossessive(mateName)} code`,
+      },
       say,
-      // A reader who may not run the crew is waited on for nothing.
-      waits: runs ? (first?.waits ?? null) : null,
+      waits,
       press: thePress,
       menu,
       fold: placed.length === 0 ? "crew" : "pieces",
-      groups: groups(phase === "stopped", theirReview),
+      pieces: pieceRows(phase === "stopped"),
       usage: standing === null ? crewRunLimitParts(on, elapsedMs, input.meter, input.plan) : [],
       standing,
     };
@@ -1122,55 +1066,6 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
     return { label, does: action.line, command: action.command };
   }
 
-  function marks(pieces: ReadonlyArray<Placed>): ReadonlyArray<CrewRunMark> {
-    return pieces.map((piece) => ({
-      id: piece.task.id,
-      kind: piece.kind!,
-      words: [
-        crewReportPiece(piece.task.title).name,
-        nameOf(piece.task.owner),
-        markWaits(piece),
-      ].join(" · "),
-      opens:
-        piece.kind === "ready" && runs
-          ? { kind: "review", taskId: piece.task.id }
-          : input.opensTab
-            ? { kind: "tab" }
-            : null,
-    }));
-  }
-
-  /** What a mark's piece waits for, or what it is at: the end of its tooltip. */
-  function markWaits(piece: Placed): string {
-    const after = dependency(piece.task);
-    switch (piece.kind) {
-      case "next":
-        return after === null ? "To come" : `After ${after}`;
-      case "builds":
-        return "Being built";
-      case "waits":
-        return after === null ? "Waits for its builder's next turn" : `Waits for ${after}`;
-      case "asks":
-        return `Asks: ${piece.row?.text?.trim() ?? piece.task.question ?? ""}`;
-      case "broke":
-        return pieceWords(piece) ?? "Stopped";
-      case "ready":
-        return "Waits for your review";
-      case "theirs":
-        return piece.lane === "build"
-          ? `Asks ${owner ?? "its owner"}`
-          : `Waits for ${crewPossessive(owner ?? "its owner")} review`;
-      case "checking":
-        return run?.options.landing === "check"
-          ? "Its checks decide"
-          : `${lead?.displayName ?? "The lead"} reviews it`;
-      case "added":
-        return `In ${crewPossessive(mateName)} code`;
-      case null:
-        return "";
-    }
-  }
-
   /** The first piece it waits for that is not in the code yet, by name; `null` for none. */
   function dependency(task: CrewTask): string | null {
     const waits = task.dependsOn
@@ -1190,11 +1085,13 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
     switch (piece.kind) {
       case "ready":
       case "theirs":
-        return piece.lane === "build"
+        return piece.stage === "build"
           ? (piece.row?.text?.trim() ?? piece.task.question)
-          : piece.row === undefined
-            ? null
-            : `Waiting ${since(piece.row.at) ?? ""}`;
+          : owner !== null
+            ? `Waits for ${crewPossessive(owner)} review`
+            : piece.row === undefined
+              ? null
+              : `Waiting ${since(piece.row.at) ?? ""}`;
       case "asks":
         return piece.row?.text?.trim() ?? piece.task.question;
       case "broke":
@@ -1209,7 +1106,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
       case "checking":
       case "added":
       case null:
-        return piece.lane === "off"
+        return piece.stage === "off"
           ? piece.task.state === "discarded"
             ? "Taken off the plan"
             : "Nothing to add"
@@ -1217,74 +1114,87 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
     }
   }
 
-  function groups(
-    stopped: boolean,
-    theirReview: "lead" | "check" | null,
-  ): ReadonlyArray<CrewRunGroup> {
-    const row = (piece: Placed): CrewRunPiece => {
-      const { name, title } = crewReportPiece(piece.task.title);
-      return {
-        id: piece.task.id,
-        name,
-        title,
-        who: piece.task.owner,
-        words: pieceWords(piece),
-        tone:
-          piece.kind === "broke"
-            ? "failed"
-            : runs && (piece.kind === "ready" || piece.kind === "asks")
-              ? "attention"
-              : null,
-      };
-    };
-    const at = (lane: Placed["lane"], ...kinds: ReadonlyArray<CrewMarkKind>) =>
-      placed.filter((piece) => piece.lane === lane && kinds.includes(piece.kind!)).map(row);
-    const all: ReadonlyArray<CrewRunGroup> = [
-      {
-        id: "yours",
-        label: owner === null ? "Waiting on you" : `Waiting on ${owner}`,
-        mark: runs ? "ready" : "theirs",
-        pieces: [
-          ...at("review", "ready"),
-          ...(theirReview === null ? at("review", "theirs") : []),
-          ...at("build", "asks", "theirs", "broke"),
-        ],
-      },
-      {
-        id: "checking",
-        label: "Being checked",
-        mark: "checking",
-        pieces: [
-          ...at("review", "checking"),
-          ...(theirReview === null ? [] : at("review", "theirs")),
-        ],
-      },
-      {
-        id: "building",
-        label: "Being built",
-        mark: "builds",
-        pieces: at("build", "builds", "waits"),
-      },
-      {
-        id: "next",
-        label: stopped ? "Not started" : "Up next",
-        mark: "next",
-        pieces: at("plan", "next"),
-      },
-      {
-        id: "added",
-        label: `In ${crewPossessive(mateName)} code`,
-        mark: "added",
-        pieces: at("code", "added"),
-      },
-      {
-        id: "off",
-        label: "Off the plan",
-        mark: null,
-        pieces: placed.filter((piece) => piece.lane === "off").map(row),
-      },
-    ];
-    return all.filter((group) => group.pieces.length > 0);
+  /** Every piece as a row: what waits on this reader first, then by where it stands. */
+  function pieceRows(stopped: boolean): ReadonlyArray<CrewRunPiece> {
+    const order = (piece: Placed): number =>
+      piece.stage === "off"
+        ? 9
+        : piece.kind === "ready" || piece.kind === "asks" || piece.kind === "broke"
+          ? 0
+          : piece.kind === "theirs"
+            ? 1
+            : piece.kind === "checking"
+              ? 2
+              : piece.kind === "builds"
+                ? 3
+                : piece.kind === "waits"
+                  ? 4
+                  : piece.kind === "next"
+                    ? 5
+                    : 6;
+    return placed
+      .toSorted((a, b) => order(a) - order(b))
+      .map((piece) => {
+        const { name, title } = crewReportPiece(piece.task.title);
+        return {
+          id: piece.task.id,
+          name,
+          title,
+          who: piece.task.owner,
+          busy: piece.kind === "builds",
+          place: placeOf(piece, stopped),
+          words: pieceWords(piece),
+          tone:
+            piece.kind === "broke"
+              ? "failed"
+              : runs && (piece.kind === "ready" || piece.kind === "asks")
+                ? "attention"
+                : piece.kind === "builds"
+                  ? "busy"
+                  : piece.stage === "off"
+                    ? "off"
+                    : null,
+          opens:
+            piece.kind === "ready" && runs
+              ? { kind: "review", taskId: piece.task.id }
+              : input.opensTab
+                ? { kind: "tab" }
+                : null,
+        };
+      });
+  }
+
+  /** Where a piece stands, in one word. */
+  function placeOf(piece: Placed, stopped: boolean): string {
+    // A piece that put no code in finished all the same: answered, or reviewed another piece.
+    if (piece.stage === "off")
+      return piece.task.state === "discarded"
+        ? "Dropped"
+        : piece.task.state === "reviewed"
+          ? "Reviewed"
+          : "Answered";
+    switch (piece.kind) {
+      case "next":
+        return stopped ? "Left" : "Next";
+      case "builds":
+        return "Building";
+      case "waits":
+        return "Started";
+      case "asks":
+        return "Asks";
+      case "broke":
+        return piece.row?.kind === "check-failed" ? "Failing" : "Stuck";
+      case "ready":
+        return "Review";
+      case "theirs":
+        return piece.stage === "build" ? "Asks" : "Review";
+      case "checking":
+        return "Checking";
+      case "added":
+        return "Added";
+      case null:
+        return "";
+    }
   }
 }
 
@@ -1302,9 +1212,13 @@ function placePieces(
   return crewRunTasks(crew.board.tasks, run).map((task): Placed => {
     const rows = crew.attention.filter((row) => row.taskId === task.id);
     const broke = rows.find((row) => BROKE.has(row.kind));
-    const at = (lane: Placed["lane"], kind: CrewMarkKind | null, row?: CrewAttention): Placed => ({
+    const at = (
+      stage: Placed["stage"],
+      kind: CrewPieceKind | null,
+      row?: CrewAttention,
+    ): Placed => ({
       task,
-      lane,
+      stage,
       kind,
       row,
     });

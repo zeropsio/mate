@@ -18,7 +18,7 @@ import { messageWords } from "@t3tools/shared/messagePreview";
 import { type ReactNode, use, useState } from "react";
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
-import { AskCard, AskFooter, ConversationCard, askMarks } from "../../ask/AskCard";
+import { AskFooter, ConversationCard, askMarks } from "../../ask/AskCard";
 import type { AskState } from "../../ask/ask.logic";
 import { NOT_NOW } from "../../ask/ask.logic";
 import { useReportAskOnScreen } from "../../ask/askReveal";
@@ -42,7 +42,6 @@ export interface BoardCardQuestion {
 
 export function BoardAskCardView({
   requestId,
-  appName,
   title,
   brief,
   state,
@@ -60,11 +59,8 @@ export function BoardAskCardView({
   onPut,
   onNotNow,
   onOpenTask,
-  dock = null,
 }: {
   readonly requestId: string;
-  /** The application whose Board it goes on; `null` while not known. */
-  readonly appName: string | null;
   readonly title: string;
   readonly brief: string;
   /** Where its asking stands: waiting, its put under way or refused, or told (put, put off, closed). */
@@ -96,22 +92,16 @@ export function BoardAskCardView({
   readonly onNotNow: () => void;
   /** Opens the task it put beside the conversation (`taskBeside`); absent for a proposal. */
   readonly onOpenTask?: (() => void) | undefined;
-  /** Above the composer while it waits: the asking Mate's face and the way to its card. */
-  readonly dock?: {
-    readonly face: ReactNode;
-    readonly onShowInConversation: () => void;
-  } | null;
 }) {
   const watching = use(ConversationWatchContext);
-  // Its title and brief are edited on its card; above the composer, its presses alone.
-  const editable = mayEdit && !watching && dock === null;
+  const editable = mayEdit && !watching;
   // Its fields open at Edit, and stand open where the put failed before HQ took it.
   const [editing, setEditing] = useState(false);
   const fields = editable && (editing || state.kind === "failed");
   const cardRef = useReportAskOnScreen(requestId);
   const shownTitle = title.trim() === "" ? "A task for the Board" : title;
   const asking = state.kind === "waiting" || state.kind === "working";
-  const presses = (density: "full" | "compact") => (
+  const presses = (
     <AskFooter
       also={
         editable && !fields ? (
@@ -120,34 +110,13 @@ export function BoardAskCardView({
           </Button>
         ) : undefined
       }
-      density={density}
+      density="full"
       main={{ label: PUT_ON_BOARD, onPress: onPut, disabled: !ready }}
-      // In the conversation Not now stands beside the title, under ···.
-      onNotNow={density === "compact" ? onNotNow : undefined}
       state={state}
     />
   );
-  if (dock !== null)
-    return (
-      <AskCard
-        askId={requestId}
-        density="compact"
-        face={dock.face}
-        footer={presses("compact")}
-        kind="board"
-        note={
-          appName === null
-            ? "Everyone in the project can read it."
-            : `Everyone in ${appName} can read it.`
-        }
-        onShowInConversation={dock.onShowInConversation}
-        state={state.kind}
-        title={shownTitle}
-        where={{ scope: "project", detail: appName }}
-      />
-    );
   const end = asking ? (
-    presses("full")
+    presses
   ) : state.kind === "failed" ? (
     <Button onClick={onPut} size="sm" variant="secondary">
       Try again

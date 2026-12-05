@@ -208,7 +208,7 @@ function AskCardDock(props: AskCardProps) {
  * the main press and ··· beside them; under them what the press needs while it wants someone, and
  * Details folded. Told (answered, put off, replaced), it stays the same card and what became of it
  * stands where its presses stood, and what it became (the task a Board put made) under its title.
- * It says whether it is in view, so the dock shows only while it is not.
+ * It says whether it is in view, so its row above the composer is lit while it is.
  */
 function ConversationAskCard(props: AskCardProps) {
   const cardRef = useReportAskOnScreen(props.askId);

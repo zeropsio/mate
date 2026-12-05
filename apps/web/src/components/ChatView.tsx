@@ -4270,22 +4270,13 @@ function ConversationView(props: ChatViewProps) {
         : [{ lease, handed: changesLeftIn(zeropsThreadModel.entries, lease.acquiredAt) }],
     );
   }, [admissionOwner?.isViewer, mateLeases, watching, zeropsThreadModel.entries]);
-  const nextStepStrip = useZeropsNextStepStrip(
-    activeThreadRef,
-    {
-      question: activePendingUserInput !== null,
-      approval: activePendingApproval !== null,
-    },
-    mateStanding,
-    {
-      pendingAsk: activeThreadShell?.pendingAsk,
-      ask: activeStart,
-      mayAnswer: startUnavailable === undefined,
-      leases: startLeases,
-      clock: (iso) => formatShortTimestamp(iso, timestampFormat),
-    },
-    watching,
-  );
+  const nextStepStrip = useZeropsNextStepStrip(activeThreadRef, mateStanding, {
+    pendingAsk: activeThreadShell?.pendingAsk,
+    ask: activeStart,
+    mayAnswer: startUnavailable === undefined,
+    leases: startLeases,
+    clock: (iso) => formatShortTimestamp(iso, timestampFormat),
+  });
   const composerTop = threadDetailLoading && !pendingStart ? null : nextStepStrip;
   // Typing here while the Mate works in another of its chats, Send's hover says so
   // (`ConversationStrip.tsx`). A crewmate works on its own copy of the code, so another chat's

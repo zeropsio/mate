@@ -1,5 +1,4 @@
 import {
-  mateStandingRowsOutsideCards,
   mateStandingStrip,
   waitingTone,
   type MateStandingLine,
@@ -61,19 +60,27 @@ import { ChangeStatusLine } from "./system/ChangeStatusLine";
 
 type OpenLine = (line: MateStandingLine, from: HTMLElement) => void;
 type AskMate = (row: MateStandingLine) => Promise<void>;
+/**
+ * A line's trailing words: its number and where it stands, then the reader's move. In a strip
+ * narrower than 32rem (a column beside an open panel) the number and the state drop first, so the
+ * title keeps its room and the move stays.
+ */
 function StandingRowWords({ row }: { readonly row: MateStandingLine }) {
   return (
     <>
-      <span className="tabular-nums">#{row.number}</span>
-      {row.state === undefined ? null : (
-        <>
-          {" · "}
-          <span className={row.tone === "attention" ? "text-status-attention-text" : undefined}>
-            {row.state}
-          </span>
-        </>
-      )}
-      {row.move === undefined ? null : <> · {row.move}</>}
+      <span className="@max-lg:hidden">
+        <span className="tabular-nums">#{row.number}</span>
+        {row.state === undefined ? null : (
+          <>
+            {" · "}
+            <span className={row.tone === "attention" ? "text-status-attention-text" : undefined}>
+              {row.state}
+            </span>
+          </>
+        )}
+        {row.move === undefined ? null : " · "}
+      </span>
+      {row.move}
     </>
   );
 }
@@ -242,6 +249,9 @@ export function ZeropsStartStrip({
  * and listed one pressable line each (`StandingLines`); on a phone the head stands alone and its
  * chevron opens the lines as a sheet, whose head also puts the strip away.
  */
+/** No change's box is in view. */
+const NONE_IN_VIEW = () => false;
+
 export function ZeropsNextStepStrip({
   strip,
   tint,
@@ -252,6 +262,7 @@ export function ZeropsNextStepStrip({
   onAskMate,
   onNotNow,
   onDismiss,
+  inView = NONE_IN_VIEW,
 }: {
   readonly strip: MateStandingStrip;
   readonly tint: MateTintId;
@@ -264,6 +275,8 @@ export function ZeropsNextStepStrip({
     | ((row: MateStandingLine, retryOf: string | undefined) => Promise<string | undefined>)
     | undefined;
   readonly onDismiss?: () => void;
+  /** A change whose box is in view in the conversation: its line, or the one change's strip, lit. */
+  readonly inView?: ((row: MateStandingLine) => boolean) | undefined;
 }) {
   const asking = strip.asking.length > 0;
   const { askMate, button, heading, lead, viewBase } = strip;
@@ -289,7 +302,12 @@ export function ZeropsNextStepStrip({
   );
   if (heading === undefined || strip.lines.length === 0)
     return (
-      <section aria-label={strip.title} className={STRIP} data-composer-top="review">
+      <section
+        aria-label={strip.title}
+        className={STRIP}
+        data-composer-top="review"
+        data-in-view={inView(lead) ? "" : undefined}
+      >
         <MateFace shape={shape} size={24} state={asking ? "needs" : "idle"} tint={tint} />
         <div className="min-w-0">
           {heading === undefined ? null : (
@@ -418,7 +436,7 @@ export function ZeropsNextStepStrip({
         </SheetPopup>
       </Sheet>
       <div className="col-span-full grid grid-cols-subgrid pt-1 max-sm:hidden">
-        <StandingLines onOpen={onOpen} rows={lines} />
+        <StandingLines inView={inView} onOpen={onOpen} rows={lines} />
         {hidden > 0 ? (
           <Text className="col-start-2 col-end-4 pt-0.5" render={<div />} variant="remark">
             <InlineButton onClick={() => setAll(true)} tone="muted">
@@ -470,9 +488,12 @@ const MARK_INK: Readonly<Record<WaitingTone, string>> = {
 function StandingLines({
   rows,
   onOpen,
+  inView,
 }: {
   readonly rows: ReadonlyArray<MateStandingLine>;
   readonly onOpen: OpenLine;
+  /** Its box is in view in the conversation: the line stands on the picked ground. */
+  readonly inView?: ((row: MateStandingLine) => boolean) | undefined;
 }) {
   return (
     <ul className={LINES}>
@@ -484,6 +505,7 @@ function StandingLines({
           <Row
             aria-label={rowName(row)}
             columns
+            picked={inView?.(row) === true}
             data-composer-top-line=""
             onClick={(event: MouseEvent<HTMLElement>) => {
               onOpen(row, event.currentTarget);
@@ -498,7 +520,8 @@ function StandingLines({
               <ChangeGlyph className={MARK_INK[waitingTone(row)]} />
             </span>
             <span className="col-start-2 col-end-4 row-start-1 flex min-w-0 items-center gap-3 max-sm:flex-col max-sm:items-stretch max-sm:gap-0">
-              <Text className="min-w-0 flex-1" truncate variant="heading">
+              {/* Never cut below about twelve characters: the trailing words give way first. */}
+              <Text className="min-w-24 flex-1" truncate variant="heading">
                 {row.title}
               </Text>
               <Text className="shrink-0" variant="meta">
@@ -528,18 +551,24 @@ const SHEET_LINES =
 
 /**
  * The strip on the composer's top: the Mate in a 28 px column, its words, its presses, and the
- * press that puts it away; a heading's rows stand under its words, on their edge.
+ * press that puts it away; a heading's rows stand under its words, on their edge. One change's
+ * strip stands on the picked ground while its box is in view, as a line of several does.
  */
 const STRIP =
-  "grid grid-cols-[28px_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 border-rule border-b pt-3 pe-2.5 pb-2.5 ps-4";
-/** Several changes: the head's line and the changes' lines in one grid, the close's column last. */
+  "grid grid-cols-[28px_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 border-rule border-b pt-3 pe-2.5 pb-2.5 ps-4 transition-colors duration-200 ease-out-strong data-in-view:bg-item-picked motion-reduce:transition-none";
+/**
+ * Several changes: the head's line and the changes' lines in one grid, the close's column last; its
+ * own width decides what a line's trailing words keep (`StandingRowWords`).
+ */
 const STRIP_LINES =
-  "grid grid-cols-[28px_minmax(0,1fr)_auto_24px] items-center gap-x-3 border-rule border-b pt-3 pe-2.5 pb-2 ps-4 max-sm:pb-2.5";
+  "@container grid grid-cols-[28px_minmax(0,1fr)_auto_24px] items-center gap-x-3 border-rule border-b pt-3 pe-2.5 pb-2 ps-4 max-sm:pb-2.5";
 
-/** A question or approval takes the composer's top. The same rows stay available in the header. */
+/**
+ * The changes waiting for review, nearest the editor in the composer's top (`composerTop`): there
+ * under any ask until the person puts it away, each change's line lit while its box is in view.
+ */
 export function useZeropsNextStepStrip(
   threadRef: ScopedThreadRef | null,
-  pending: { readonly question: boolean; readonly approval: boolean },
   standing: ReturnType<typeof useZeropsMateStanding>,
   start: {
     readonly pendingAsk: OrchestrationThreadShell["pendingAsk"];
@@ -551,7 +580,6 @@ export function useZeropsNextStepStrip(
     }>;
     readonly clock: (iso: string) => string;
   },
-  watching: boolean,
 ): ReactNode {
   const mates = useZeropsMateDirectory();
   const at = threadRef === null ? undefined : zeropsMateAt(mates, threadRef.environmentId);
@@ -566,13 +594,9 @@ export function useZeropsNextStepStrip(
       ? []
       : standingRows.map(({ repository, number }) => changeCardId({ groupId, repository, number })),
   );
-  // A change whose card is in view is read there, for its watcher too: its row gives way.
-  const rows =
-    groupId === undefined
-      ? standingRows
-      : mateStandingRowsOutsideCards(standingRows, ({ repository, number }) =>
-          boxesInView.has(changeCardId({ groupId, repository, number })),
-        );
+  const inView = (row: MateStandingLine) =>
+    groupId !== undefined &&
+    boxesInView.has(changeCardId({ groupId, repository: row.repository, number: row.number }));
   if (mate !== undefined) {
     const ask = start.ask;
     const question = mateStartQuestion(
@@ -650,20 +674,14 @@ export function useZeropsNextStepStrip(
     });
     if (starts.length > 0) return <>{starts}</>;
   }
-  if (
-    threadRef === null ||
-    mate === undefined ||
-    groupId === undefined ||
-    (!watching && (pending.question || pending.approval))
-  )
-    return null;
+  if (threadRef === null || mate === undefined || groupId === undefined) return null;
 
-  const strip = mateStandingStrip(standingRows, mate.name, rows);
+  const strip = mateStandingStrip(standingRows, mate.name);
   if (strip === undefined) return null;
   const threadKey = scopedThreadKey(threadRef);
   const key = JSON.stringify([
     groupId,
-    rows.map((row) => [
+    standingRows.map((row) => [
       row.repository,
       row.number,
       row.phraseKey,
@@ -762,6 +780,7 @@ export function useZeropsNextStepStrip(
               }
             }
       }
+      inView={inView}
       shape={mate.shape}
       strip={strip}
       tint={mate.tint}

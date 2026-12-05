@@ -16,6 +16,7 @@ import {
   mateStandingStrip,
   mateWorkRows,
   mateWorkStandingRows,
+  type MateStandingLine,
   type MateStandingStrip,
 } from "~/components/zerops/SidebarProjectReview.logic";
 import { composerStandingStates, historicalMateWork, standingFixture } from "./work-track.fixtures";
@@ -58,6 +59,8 @@ const ONLY = params.get("n");
 const ONLY_ASK = params.get("ask");
 const ONLY_STATE = params.get("state");
 const ONLY_CREW = params.get("crew");
+/** The conversation's column this narrow (`&width=340`: a window with the Work panel open). */
+const WIDTH = params.get("width");
 /** The run's card stands in no conversation here: started from the Crew tab. */
 const NO_CARD = params.get("card") === "none";
 
@@ -211,7 +214,6 @@ function crewDockTop(from: CrewRunCardStateId, card: boolean): ReactNode {
     card: shown,
     crew: placed,
     conversationId: CONVERSATION,
-    cardOnScreen: false,
     watching: false,
     crewChat: false,
   });
@@ -256,7 +258,11 @@ function Composer({
   readonly top: ReactNode;
 }) {
   return (
-    <section className="flex w-full max-w-3xl flex-col gap-2" data-composer-top-harness={state}>
+    <section
+      className="flex w-full max-w-3xl flex-col gap-2"
+      data-composer-top-harness={state}
+      style={WIDTH === null ? undefined : { maxWidth: `${WIDTH}px` }}
+    >
       <span className="text-caption font-medium text-muted-foreground">{name}</span>
       <div
         className="w-full max-w-3xl overflow-hidden rounded-sheet border border-border bg-card"
@@ -350,9 +356,9 @@ function Harness() {
           ),
           mateName,
         )
-      : boxInView
-        ? mateStandingStrip(rows, mateName, rows.slice(0, 1))
-        : strip;
+      : strip;
+    // Its second change's box is in view in the conversation: that line stands lit.
+    const inView = boxInView ? (row: MateStandingLine) => row === rows[1] : undefined;
     return (
       <TooltipProvider>
         <div
@@ -370,7 +376,7 @@ function Harness() {
             name={scenario.label}
             readOnly={readOnly}
             state={ONLY_STATE ?? ""}
-            top={fixtureStrip(shown)}
+            top={fixtureStrip(shown, inView)}
           />
         </div>
       </TooltipProvider>
@@ -407,10 +413,14 @@ function Harness() {
   );
 }
 
-function fixtureStrip(strip: MateStandingStrip | undefined) {
+function fixtureStrip(
+  strip: MateStandingStrip | undefined,
+  inView?: ((row: MateStandingLine) => boolean) | undefined,
+) {
   if (strip === undefined) return null;
   return (
     <ZeropsNextStepStrip
+      inView={inView}
       onAskMate={nothing}
       onOpen={nothing}
       onDismiss={nothing}

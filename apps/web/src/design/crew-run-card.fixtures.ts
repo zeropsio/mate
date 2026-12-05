@@ -266,6 +266,20 @@ export const CREW_RUN_CARD_STATES = {
     }),
   ),
   planning: state("The lead plans", crew({}), { working: new Set(["lead"]) }),
+  leadAsks: state(
+    "The lead asks you, planning",
+    crew({
+      attention: [
+        row(
+          "question",
+          "lead",
+          null,
+          "09:48",
+          "Should the catalogue list items that are out of stock?",
+        ),
+      ],
+    }),
+  ),
   plan: state(
     "The plan waits",
     crew({
@@ -279,6 +293,11 @@ export const CREW_RUN_CARD_STATES = {
       board: tasks(pieces(1, 2, "landed"), pieces(3, 6, "working"), pieces(7, 17, "queued")),
     }),
     { working: BUILDERS },
+  ),
+  eleven: state(
+    "Eleven pieces, ten in the code",
+    crew({ board: tasks(pieces(1, 10, "landed"), piece(11, "working")) }),
+    { working: new Set(["frontend"]), title: "Build the shop's catalogue pages" },
   ),
   blocked: state(
     "A piece waits for another",
@@ -339,6 +358,21 @@ export const CREW_RUN_CARD_STATES = {
       ),
       attention: [
         row("check-failed", "erik", "piece-6", "09:40", "3 tests fail in thumbnails.test.ts"),
+      ],
+    }),
+    { working: new Set(["frontend"]) },
+  ),
+  interrupted: state(
+    "A piece was interrupted",
+    crew({
+      board: tasks(
+        pieces(1, 3, "landed"),
+        piece(4, "working"),
+        piece(6, "working"),
+        pieces(7, 17, "queued"),
+      ),
+      attention: [
+        row("interrupted", "erik", "piece-6", "09:40", "its turn was cut short by a restart"),
       ],
     }),
     { working: new Set(["frontend"]) },
@@ -468,6 +502,24 @@ export const CREW_RUN_CARD_STATES = {
       attention: [row("ready-to-land", "backend", "piece-1", "09:56")],
     }),
     { title: "Fix the basket's rounding" },
+  ),
+  oneEnded: state(
+    "One piece, finished",
+    crew({
+      run: { ...RUN, state: "finished" },
+      board: tasks(piece(1, "landed", { title: "Basket totals: round once, at the end" })),
+    }),
+    {
+      title: "Fix the basket's rounding",
+      report: report(
+        {
+          kind: "draft",
+          drafts: [{ host: "shopdev", branch: "catalogue", head: "c".repeat(40) }],
+          holding: [],
+        },
+        ["Basket totals: round once, at the end"],
+      ),
+    },
   ),
   many: state(
     "39 pieces",
