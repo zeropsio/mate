@@ -25,7 +25,17 @@ function selectedWorkLine(
   if (change === undefined) return undefined;
   const key = `c:${change.repo}:${change.number}`;
   return currentWorkLine(
-    { work: { key, state: "making", standing: change.standing, title: workTitle } },
+    {
+      work: {
+        key,
+        state: "making",
+        standing: change.standing,
+        title: workTitle,
+        liveTag: null,
+        busy: [],
+        failed: [],
+      },
+    },
     changes.map((item) => ({ ...item, hasHead: true })),
     change.asks ? { [key]: { kind: "review", since: change.updatedAt } } : {},
     person === undefined ? undefined : { person },
@@ -44,6 +54,8 @@ it("ZV512: A Mate's menu uses the title and proved release tag of HQ's selected 
     standing: null,
     title: "Refresh the welcome page",
     liveTag: "v2",
+    busy: [],
+    failed: [],
   };
   const line = currentWorkLine({ work }, [change], {});
   expect(line).toBeDefined();

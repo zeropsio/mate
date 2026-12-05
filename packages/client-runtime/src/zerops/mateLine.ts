@@ -28,7 +28,7 @@ export function currentWorkLine(
   } = {},
 ): MateLineStanding | undefined {
   const work = mate?.work;
-  if (work?.title === undefined) return undefined;
+  if (work == null) return undefined;
   const { title } = work;
   const reader = { mateName, person };
   const ref = workReference(work.key);
@@ -56,7 +56,7 @@ export function currentWorkLine(
     word,
     tone,
     asks: row.ask !== null,
-    ...(tone === "failed" && work.failed?.length ? { reportedFailure: true } : {}),
+    ...(tone === "failed" && work.failed.length > 0 ? { reportedFailure: true } : {}),
   };
 }
 

@@ -62,7 +62,7 @@ const rows: ReadonlyArray<Row> = [
     family: "hqOrganization",
     id: ORG,
     revision,
-    value: { build: "b1" },
+    value: { build: "b1", viewer: { firstSignedInAt: null, founder: false } },
   },
   {
     family: "hqStatus",
@@ -267,12 +267,19 @@ it("PJ188: HQ's work report keeps all its lines and their times when the separat
     at,
   };
   const work = { at, lines: [workspace, attached] };
-  const selected = { key: "c:app:7", state: "checked", standing: null };
+  const selected = {
+    key: "c:app:7",
+    state: "checked",
+    standing: null,
+    title: "Update the shop",
+    liveTag: null,
+    busy: [],
+    failed: [],
+  };
   for (const fields of [
-    { work },
+    { inventoryWork: work },
     { work: selected, inventoryWork: work },
     { work: null, inventoryWork: work },
-    { work: { at, lines: [] }, inventoryWork: work },
   ]) {
     // One project record, read by each family its key feeds, as HQ's adapter does.
     const record = {

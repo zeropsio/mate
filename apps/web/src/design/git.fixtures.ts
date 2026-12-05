@@ -198,7 +198,12 @@ function fixture(
       ? []
       : [
           baseline(`hq:${orgId}:hq-organization`, [
-            { family: "hqOrganization", id: orgId, value: { build: "dev" }, revision: hqRevision },
+            {
+              family: "hqOrganization",
+              id: orgId,
+              value: { build: "dev", viewer: { firstSignedInAt: null, founder: false } },
+              revision: hqRevision,
+            },
           ]),
           baseline(
             `hq:${orgId}:hq-apps`,

@@ -140,17 +140,9 @@ export const hqMateOverview: Projection<MateProjectKey, MateLiveView | null> = {
   equals: sameValue,
 };
 
-/**
- * The person HQ names as a Chief's owner: HQ gives their Zerops user id (an older HQ their
- * name), and the organization's member list names them; somebody it does not hold is
- * "another person".
- */
-function chiefOwnerName(read: ProjectionReads, orgId: string, reason: string): string {
-  const people = zeropsPeople(read, orgId);
-  const byId = people.get(reason)?.name;
-  if (byId !== undefined) return byId;
-  for (const { name } of people.values()) if (name === reason) return name;
-  return "another person";
+/** Resolve the Chief owner's Zerops user id against the organization's member list. */
+function chiefOwnerName(read: ProjectionReads, orgId: string, userId: string): string {
+  return zeropsPeople(read, orgId).get(userId)?.name ?? "another person";
 }
 
 /** A targeted HQ refusal names an inaccessible Chief without adding it to personal navigation. */

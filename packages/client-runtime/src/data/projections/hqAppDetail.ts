@@ -41,7 +41,7 @@ export interface HqAppDetailRead extends Omit<ScopeFreshness, "complete"> {
   readonly changes: ReadonlyArray<HqChange> | undefined;
   /** Addresses of visible open records, including work that has no pushed head. */
   readonly openChanges: ReadonlyArray<Pick<HqChange, "repo" | "number">> | undefined;
-  /** What a release would put live now; absent where HQ does not say it (an older HQ). */
+  /** What a release would put live now, when HQ's detail read includes its candidate. */
   readonly releaseChanges?: HqReleaseChanges | undefined;
   /** The commits a release carries outside changes; absent where HQ does not say it. */
   readonly releaseOutside?: HqReleaseOutside | undefined;

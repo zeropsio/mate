@@ -3,9 +3,8 @@
  * own record (`hqOrganization`), how its HQ stands (`hqStatus`, apart: it ticks), its applications (`hqApp`), where HQ places each project and what
  * it computed of the reader for it (`placement`), a Mate's work inventory apart from it
  * (`mateInventory`: it moves while the Mate works, its placement does not), and its open births in
- * no application (`hqBirth`). HQ names people by Zerops user id alone; an older HQ's
- * `person:<id>` and `press:<id>` records are read by no family. One delivery of the scope commits its records of every family
- * together. A record leaves only by HQ's explicit removal, with its reason; nothing is inferred
+ * no application (`hqBirth`). HQ names people by Zerops user id. One delivery commits the scope's
+ * records of every family together. A record leaves only by HQ's explicit removal, with its reason; nothing is inferred
  * from a record missing.
  *
  * @module data/families/hqNavigation
@@ -39,22 +38,16 @@ import type { ScopeKey } from "../model.ts";
 import { navigationRecord } from "./navigationRecord.ts";
 import { scopeOf, type FamilySpec } from "./spec.ts";
 
-/** The organization's own record: the Core its HQ runs. */
-export interface HqOrganizationValue {
-  /** The Core HQ runs. */
-  readonly build: string;
-  /**
-   * The reader at this HQ: when they first signed in to it, and whether they were its first
-   * person — the one who set it up. Absent from an older HQ, or sent unreadably.
-   */
-  readonly viewer?: HqOrganizationViewer;
-}
+const Viewer = Schema.Struct({
+  /** The reader's first sign-in as an ISO timestamp, or `null` if HQ holds none. */
+  firstSignedInAt: Schema.NullOr(Schema.String),
+  founder: Schema.Boolean,
+});
+export type HqOrganizationViewer = typeof Viewer.Type;
 
-export interface HqOrganizationViewer {
-  /** ISO 8601; `null` where HQ holds no sign-in of theirs. */
-  readonly firstSignedInAt: string | null;
-  readonly founder: boolean;
-}
+/** The Core the organization runs and the reader's first sign-in as HQ records it. */
+const Organization = Schema.Struct({ build: Schema.String, viewer: Viewer });
+export type HqOrganizationValue = typeof Organization.Type;
 
 /** How the organization's HQ stands (`HqNavigationStatus`): its parts. */
 export interface HqStatusValue {
@@ -139,26 +132,7 @@ declare module "../model.ts" {
   }
 }
 
-const Organization = Schema.Struct({ build: Schema.String });
-
-const Viewer = Schema.Struct({
-  firstSignedInAt: Schema.NullOr(Schema.String),
-  founder: Schema.Boolean,
-});
-
-const decodeOrganizationRecord = Schema.decodeUnknownOption(Organization);
-const decodeViewer = Schema.decodeUnknownOption(Viewer);
-
-/** The record, its reader's first sign-in apart: one unreadable never loses the other. */
-const decodeOrganization = (raw: unknown): Option.Option<HqOrganizationValue> =>
-  Option.map(decodeOrganizationRecord(raw), ({ build }) => {
-    const organization = { build };
-    const viewer =
-      typeof raw === "object" && raw !== null && "viewer" in raw
-        ? Option.getOrUndefined(decodeViewer(raw.viewer))
-        : undefined;
-    return viewer === undefined ? organization : { ...organization, viewer };
-  });
+const decodeOrganization = Schema.decodeUnknownOption(Organization);
 const decodeStatus = Schema.decodeUnknownOption(HqNavigationStatus);
 const decodeAppRecord = Schema.decodeUnknownOption(App);
 const idOfSent = (row: unknown): unknown =>

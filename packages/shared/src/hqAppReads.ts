@@ -2,7 +2,7 @@
  * HQ-owned application facts needed at load: the same bounded releases, repository heads and
  * recipe declarations — the Mate's, the stage's and the production's tier — as HQ's detail reads. Zerops owns deployments and services;
  * none are mirrored here. The structure snapshot carries these by readable application, then a
- * release-revision message replaces just the moved app. No bootstrap requests or old-HQ fallback.
+ * release-revision message replaces just the moved app.
  */
 import * as Schema from "effect/Schema";
 
@@ -14,7 +14,7 @@ export const AppReadValue = Schema.Struct({
   releases: Schema.Array(Release),
   repos: Schema.Array(RepoListEntry),
   recipes: Schema.Struct({
-    /** Absent from an HQ that predates it, or could not read it: not known, never "no recipe". */
+    /** Absent while the Mate recipe tier is unreadable. */
     mate: Schema.optionalKey(RecipeTierResponse),
     stage: RecipeTierResponse,
     production: RecipeTierResponse,

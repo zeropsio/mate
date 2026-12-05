@@ -1587,9 +1587,8 @@ const readSnoozes = decoded(HqSnoozesView, "what you set aside");
  * fields (`HqAppTask.source`, `taker`, `takenAt`, `changes`, the `taken` state) only to a read that
  * asks for them, the tasks put on the Board directly (source `board`) only to one that also asks
  * for those, its needs (`HqAppTask.needs`, the `held` state), its history (`HqAppTask.history`)
- * and the `review` state only to one that asks for each, so older clients keep decoding; this
- * client always asks for all five, each its own `with`, `board` first (an older HQ reads the first
- * alone).
+ * and the `review` state only to one that asks for each. The Board asks for all five, each in its
+ * own `with` parameter.
  */
 export const HQ_BOARD_READ = "with=board&with=board-source&with=needs&with=history&with=review";
 const readTaskLimits = decoded(HqTaskLimitsView, "the limits per task");

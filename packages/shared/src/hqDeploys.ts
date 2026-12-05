@@ -216,10 +216,9 @@ export type HqDeliveryAnswer = typeof HqDeliveryAnswer.Type;
  * answer carries as `deploys`. `planned: false` when HQ answered before the event's rollout was
  * planned — another rollout of the organisation held planning, or HQ could not plan it now — and
  * the leading HQ plans it later: its jobs come down HQ's navigation by the event (`cause`, `ref`).
- * Absent or `true`, the rollout was planned and `jobs` are all it asked for. An HQ older than the
- * field always planned before answering. `rollout` names the rollout a handed-over answer waits on,
- * by its id in HQ's navigation (`HqNavigationRollout`): once that reads planned and no job of the
- * event shows, HQ's `note` there is the answer. Absent from an older HQ: followed by its jobs only.
+ * Otherwise the rollout was planned and `jobs` are all it asked for. `rollout` names the rollout
+ * a handed-over answer waits on by its ID in `HqNavigationRollout`. Once that rollout reads planned
+ * with no jobs for the event, HQ's `note` there is the answer. Without an ID, follow jobs by event.
  */
 export const HqDeployAnswer = Schema.Struct({
   jobs: Schema.Array(HqDeployOutcome),

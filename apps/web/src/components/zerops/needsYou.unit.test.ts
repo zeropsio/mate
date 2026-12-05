@@ -132,7 +132,15 @@ describe("Navigation Work asks", () => {
     "t:restore": { kind: "answer", since: question.askedAt },
     [key]: { kind: "accept", since: change.updatedAt },
   } satisfies Record<string, HqWorkAsk>;
-  const work = { key, state: "making", standing: change.standing, title: change.title };
+  const work = {
+    key,
+    state: "making",
+    standing: change.standing,
+    title: change.title,
+    liveTag: null,
+    busy: [],
+    failed: [],
+  };
   const placement = matePlacement(appId, projectId, "Fen");
   const observe = (
     mateFields: Partial<typeof placement.mate>,
@@ -176,8 +184,8 @@ describe("Navigation Work asks", () => {
   };
   // witness: packages/client-runtime/src/zerops/mateLine.ts | const ref = workReference(work.key); → const ref = workReference(Object.keys(asks ?? {})[0] ?? work.key);
   it("MN398: The Mate menu follows HQ's selected Work and Needs you counts its named change and Board task once each", () => {
-    const old = observe({ work: { at: change.updatedAt, lines: [] } }, { asksYou: [question] });
-    expect(old).toEqual({
+    const pending = observe({}, { asksYou: [question] });
+    expect(pending).toEqual({
       menu: undefined,
       review: false,
       count: 1,
@@ -194,7 +202,7 @@ describe("Navigation Work asks", () => {
         [key, "work"],
       ],
     });
-    expect(observe({ work: null }, { asks: {}, asksYou: [question] })).toEqual(old);
+    expect(observe({ work: null }, { asks: {}, asksYou: [question] })).toEqual(pending);
   });
 
   // witness: packages/client-runtime/src/data/projections/hqNavigation.ts | ...(app.asks === undefined ? {} : { asks: app.asks }), → asks: app.asks ?? Object.fromEntries((app.changes ?? []).filter((change) => change.asks).map((change) => ["c:" + change.repo + ":" + change.number, { kind: "review", since: change.updatedAt } as const])),

@@ -9,7 +9,7 @@ import { hqMateLinkRefusal, hqMateRefusal } from "./hqMates.ts";
 
 const key = (projectId: string) => ({ orgId: "org", projectId });
 
-// witness: packages/client-runtime/src/data/projections/hqMates.ts | const byId = people.get(reason)?.name; → const byId = undefined;
+// witness: packages/client-runtime/src/data/projections/hqMates.ts | return zeropsPeople(read, orgId).get(userId)?.name ?? "another person"; → return zeropsPeople(read, orgId).get(orgId)?.name ?? "another person";
 it("PJ11: A Chief refusal that gives its owner's Zerops user id names that person from the organization's member list, and somebody the list does not hold as another person", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);

@@ -66,7 +66,7 @@ export const HqRefusal = Schema.Struct({
 });
 export type HqRefusal = typeof HqRefusal.Type;
 
-/** The verdict belongs to one exact group head; absent on older HQs. */
+/** Validation of the recipe at one exact group head. */
 export const HqRecipeValidation = Schema.Struct({
   head: Schema.String,
   state: Schema.Literals(["valid", "invalid", "unavailable"]),

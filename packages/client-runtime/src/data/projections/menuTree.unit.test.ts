@@ -69,7 +69,12 @@ function treeOf(
       scopes: generations,
       reset: true,
       rows: [
-        { family: "hqOrganization", id: ORG, revision, value: { build: "b1" } },
+        {
+          family: "hqOrganization",
+          id: ORG,
+          revision,
+          value: { build: "b1", viewer: { firstSignedInAt: null, founder: false } },
+        },
         { family: "hqStatus", id: ORG, revision, value: { parts: { quarantined: [] } } },
         ...records,
       ],
@@ -340,7 +345,12 @@ it("PJ122: HQ listing nothing for the person is their first run, and it moves on
         scopes: generations,
         reset: true,
         rows: [
-          { family: "hqOrganization", id: ORG, revision: revisionAt, value: { build: "b1" } },
+          {
+            family: "hqOrganization",
+            id: ORG,
+            revision: revisionAt,
+            value: { build: "b1", viewer: { firstSignedInAt: null, founder: false } },
+          },
           {
             family: "hqStatus",
             id: ORG,

@@ -90,7 +90,12 @@ const commits: ReadonlyArray<Commit> = [
     { family: "project", id: shopMate.id, value: shopMate, revision: zeropsRevision },
   ]),
   baseline(`hq:${orgId}:hq-organization`, [
-    { family: "hqOrganization", id: orgId, value: { build: "dev" }, revision: hqRevision },
+    {
+      family: "hqOrganization",
+      id: orgId,
+      value: { build: "dev", viewer: { firstSignedInAt: null, founder: false } },
+      revision: hqRevision,
+    },
   ]),
   baseline(`hq:${orgId}:hq-apps`, [app("kept", "Billing", []), app("shop", "Shop", [shopMate.id])]),
   baseline(`hq:${orgId}:hq-placements`, [

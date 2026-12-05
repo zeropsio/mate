@@ -147,7 +147,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
       family: "hqOrganization",
       id: orgId,
       revision,
-      value: { build: "" },
+      value: { build: "", viewer: { firstSignedInAt: null, founder: false } },
     },
     {
       family: "hqStatus",

@@ -109,15 +109,9 @@ export const hqAppMateWork: Projection<
       listed(read, "placement", placementsScope(orgId)).flatMap(({ id, value }) => {
         if (app.value.projectIds === undefined ? value.appId !== appId : !projects.has(id))
           return [];
-        const legacy = value.mate?.work;
-        const oldInventory = legacy != null && "lines" in legacy ? legacy : undefined;
-        // Its inventory apart from its placement (`mateInventory`); an older HQ's in its work.
         const inventory = read.fact("mateInventory", id);
-        const work =
-          inventory.kind === "known" && inventory.value.work !== null
-            ? inventory.value.work
-            : oldInventory;
-        if (work === undefined) return [];
+        if (inventory.kind !== "known" || inventory.value.work === null) return [];
+        const { work } = inventory.value;
         const linked = hqMateLink.derive(read, { orgId, projectId: id }) === "live";
         return [[id, { work, linked }]];
       }),
@@ -179,7 +173,7 @@ function mateOf(mate: NonNullable<PlacementValue["mate"]>): HqMate {
     ...(mate.preview === undefined ? {} : { preview: mate.preview }),
     ...(mate.task === undefined ? {} : { task: mate.task }),
     ...(mate.taken === undefined ? {} : { taken: mate.taken }),
-    ...(work === null || (work !== undefined && "key" in work) ? { work } : {}),
+    ...(work === undefined ? {} : { work }),
   };
 }
 

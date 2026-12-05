@@ -324,11 +324,11 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   Work release offer. An application Work ask supplies the entry when Work and the Board name
   the same task. The organization and Mate counts follow their keyed lists, including when a Mate
   reports more waiting conversations than its attention snapshot can name.
-- Navigation serves a Mate’s inventory in `inventoryWork` and its selected Work in a keyed `work`
-  value with the selected row's title, proved live tag, busy activities and failures. The selected
-  key and its title own the Mate's Work line. Application Work asks come from HQ's `asks` record.
-  Until that record arrives, its asks are unknown. An empty `asks` record and a `null` Work
-  selection are answers.
+- Navigation serves a Mate’s inventory in `inventoryWork` after its first report. The client
+  reads it independently of the keyed `work` selection. The selection supplies the Work line's
+  key, title, proved live tag, busy activities and failures. Application Work asks come from HQ's
+  `asks` record. Until that record arrives, its asks are unknown. An empty `asks` record and a
+  `null` Work selection are answers.
 - A release review belongs to HQ’s candidate and the proposed tag and production inputs. The
   same inputs keep their reviewed plan across openings. A changed candidate calls for a new
   review. The approval carries the candidate and the plan hash HQ returned for it.

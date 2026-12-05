@@ -109,7 +109,7 @@ export const needsYou: Projection<string, NeedsYouRead> = {
       if (placement.kind !== "known") continue;
       const { appId, mate, person } = placement.value;
       if (mate == null) continue;
-      if (appId != null && mate.work != null && "key" in mate.work)
+      if (appId != null && mate.work != null)
         selectedMates.set(appWorkRecordId(appId, `work:${mate.work.key}`), projectId);
 
       if (person?.waitsOnViewer === true) {

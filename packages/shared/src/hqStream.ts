@@ -418,10 +418,10 @@ export const HqCurrentWork = Schema.Struct({
   key: Schema.String,
   state: Schema.String,
   standing: Schema.NullOr(HqChangeStanding),
-  title: Schema.optionalKey(Schema.String),
-  liveTag: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  busy: Schema.optionalKey(HqWorkRow.fields.busy),
-  failed: Schema.optionalKey(HqWorkRow.fields.failed),
+  title: Schema.String,
+  liveTag: Schema.NullOr(Schema.String),
+  busy: HqWorkRow.fields.busy,
+  failed: HqWorkRow.fields.failed,
 });
 export type HqCurrentWork = typeof HqCurrentWork.Type;
 
@@ -437,8 +437,8 @@ export const HqNavigationMate = Schema.Struct({
   /** An automated Mate (`LinkedMate.automated`); absent: not one. */
   automated: Schema.optionalKey(Schema.Boolean),
   preview: Schema.optionalKey(Schema.Array(HqPreview)),
-  /** Current Work, or the inventory report on HQ versions before Navigation Work. */
-  work: Schema.optionalKey(Schema.NullOr(Schema.Union([HqCurrentWork, HqMateWork]))),
+  /** Current Work is absent until HQ answers and null when it selects none. */
+  work: Schema.optionalKey(Schema.NullOr(HqCurrentWork)),
   inventoryWork: Schema.optionalKey(HqMateWork),
   /**
    * Zerops refused the Mate's key and HQ has admitted none since: it cannot connect until somebody
@@ -608,8 +608,7 @@ export const HqNavigationReleaseOffer = Schema.Struct({
   }),
   /**
    * Present, as "pending", while `summary` is not known: the offer's inputs moved and HQ has not
-   * read the candidate again, or Git could not read it. `summary` then counts nothing. Absent where
-   * `summary` is the read count, and from older servers.
+   * read the candidate again, or Git could not read it. `summary` then counts nothing.
    */
   summaryRead: Schema.optionalKey(Schema.Literal("pending")),
   gate: HqDecision,

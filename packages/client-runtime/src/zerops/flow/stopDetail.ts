@@ -834,8 +834,8 @@ export function releaseNotCreated(input: {
       (job) => job?.state === "live" && job.cause === "release" && job.ref === tag,
     ),
   );
-  // HQ names what the release was to create; an older HQ names nothing, and the page then says
-  // what the setup files declare and Zerops lacks.
+  // Use the attempted creation's recorded services when HQ supplies them. The current missing
+  // services come from the tier's declarations and Zerops' inventory.
   const named = creation?.services ?? [];
   return {
     tag,

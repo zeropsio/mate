@@ -60,7 +60,6 @@
  * @module hqChanges
  */
 import { HqProblem, HqRecipeValidation } from "./hqProblems.ts";
-import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { HqWorkVerdict } from "./hqWorkVerdict.ts";
 import * as SchemaTransformation from "effect/SchemaTransformation";
@@ -971,13 +970,12 @@ export const MATE_OPEN_CHANGES_MAX = 5;
 export const MateChange = Schema.Struct({
   repo: RepoName,
   number: ChangeNumber,
-  /** Added after the rest: an older HQ's change names none. */
-  title: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  title: Schema.String,
   state: ChangeState,
   head: Schema.NullOr(Sha),
   mergedSha: Schema.NullOr(Sha),
   landedHead: Schema.NullOr(Sha),
-  /** The branch its work is on. Added after the rest: an older HQ's change names none. */
+  /** The working branch, when HQ admits the reader to it. */
   branch: Schema.optionalKey(ChangeBranchName),
   /**
    * A change a person handed to this Mate after its own Mate was gone: its work is on `branch`,
@@ -1013,8 +1011,7 @@ export type MateChange = typeof MateChange.Type;
  */
 export const MateChanges = Schema.Struct({
   appId: Schema.NullOr(Schema.String),
-  /** Added after `appId`: an older HQ's state, without it, names none. */
-  appName: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  appName: Schema.NullOr(Schema.String),
   changes: Schema.Array(MateChange),
   /**
    * For a Mate in an application: this HQ keeps a Mate's open change per branch it names beside its
