@@ -6,7 +6,7 @@
  * so the picker reads installations, each naming its app.
  */
 import { appName, installationStanding } from "@t3tools/shared/hqGithub";
-import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
+import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 
 import { postManifest } from "./githubManifestPost";
 import { useZeropsSessionOptional } from "./ZeropsSessionProvider";
@@ -106,7 +106,7 @@ export function useGitMirrorApps(shown = true): {
   readonly installing: GitMirrorInstallAction;
 } {
   const { read, again, install, manifest } = useGithubApp(shown);
-  const admin = roleAtLeast(useZeropsSessionOptional()?.activeOrganization?.roleCode, "ADMIN");
+  const { connectGithub } = viewerOffers(useZeropsSessionOptional());
   const action = read.action;
   const installing: GitMirrorInstallAction =
     action.kind === "working" &&
@@ -133,7 +133,7 @@ export function useGitMirrorApps(shown = true): {
         public: app.public,
         installUrl: app.installUrl,
         appUrl: app.appUrl,
-        installTrip: admin,
+        installTrip: connectGithub,
         unanswered: app.installations.filter((one) => one.state === "unknown").length,
       })),
       installations: setting.held.apps.flatMap((app) =>

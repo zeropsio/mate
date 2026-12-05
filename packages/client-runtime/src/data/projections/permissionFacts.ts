@@ -7,9 +7,10 @@
  * @module data/projections/permissionFacts
  */
 import type { ApplicationFacts } from "@t3tools/shared/zeropsOffers";
-import { operateMatePermission, type PermissionFacts } from "@t3tools/shared/zeropsPermissions";
+import type { PermissionFacts } from "@t3tools/shared/zeropsPermissions";
 
 import { viewerProjectGrant } from "../../zerops/mateAccess.ts";
+import { viewerOffers } from "../../zerops/teamRoles.ts";
 import type { HqAppValue } from "../families/hqNavigation.ts";
 import { projectsScope } from "../families/project.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
@@ -58,8 +59,11 @@ export const projectOperator = {
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
   derive: (read, { orgId, projectId }) =>
     decided(livePermissionFacts(read, orgId), [projectId], (facts) =>
-      operateMatePermission(facts, projectId),
-    )?.allow,
+      viewerOffers({
+        activeOrganization: facts.member ?? null,
+        project: facts.project,
+      }).approveProposal(projectId),
+    ),
   equals: (a, b) => a === b,
 } satisfies Projection<{ readonly orgId: string; readonly projectId: string }, boolean | undefined>;
 

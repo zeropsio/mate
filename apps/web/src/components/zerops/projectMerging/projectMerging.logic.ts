@@ -14,9 +14,10 @@ import {
 import type { DraftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
 import { zeropsRoleWords, type ZeropsOrganizationMember } from "@t3tools/client-runtime/zerops";
 import { isTokenMember } from "@t3tools/client-runtime/zerops/mateAccess";
+import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import type { HqRepoGovernance, RepoListEntry } from "@t3tools/shared/hqChanges";
 import { HQ_MERGERS_MAX } from "@t3tools/shared/hqMergers";
-import { roleAtLeast, ZEROPS_ACTIVE_MEMBER_STATUS } from "@t3tools/shared/zeropsRoles";
+import { activeMember } from "@t3tools/shared/zeropsRoles";
 
 import { githubName } from "../gitMirror.logic";
 
@@ -141,9 +142,6 @@ export interface MergingPerson {
   readonly always: boolean;
 }
 
-const active = (member: ZeropsOrganizationMember) =>
-  (member.status ?? ZEROPS_ACTIVE_MEMBER_STATUS) === ZEROPS_ACTIVE_MEMBER_STATUS;
-
 const userIdOf = (member: ZeropsOrganizationMember) => member.userId ?? member.user?.id;
 
 /** What a picked person the organization no longer lists as active is called. */
@@ -164,9 +162,9 @@ export function mergingPeople(
     return userId === undefined || isTokenMember(member) ? [] : [{ member, userId }];
   });
   const people = listed
-    .filter(({ member }) => active(member))
+    .filter(({ member }) => activeMember(member) !== undefined)
     .map(({ member, userId }): MergingPerson & { readonly rank: number } => {
-      const always = roleAtLeast(member.roleCode, "ADMIN");
+      const { mergeProjects: always } = viewerOffers({ activeOrganization: member });
       return {
         userId,
         name: names.get(userId)?.name ?? "Unnamed member",

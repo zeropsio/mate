@@ -53,6 +53,11 @@ export function mayChangeAccess(input: {
   );
 }
 
+/** A new project's creator sets its grants as an admin. An organization owner edits as owner. */
+export function newProjectEditorRole(roleCode: string | undefined): "OWNER" | "ADMIN" {
+  return asOrgRole(roleCode) === "OWNER" ? "OWNER" : "ADMIN";
+}
+
 /**
  * Who a Mate's project is marked the owner of by (`OWNER`, the marker a hand-over moves): its
  * adder, where the project names no `OWNER` and the adder is an organization owner, the one role

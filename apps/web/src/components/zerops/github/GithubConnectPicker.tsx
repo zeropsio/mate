@@ -22,7 +22,7 @@ import { OperationStopped, type RepoGovernanceRead } from "@t3tools/client-runti
 import { HqError } from "@t3tools/client-runtime/zerops/hq";
 import { repoUrl, type RepoListEntry } from "@t3tools/shared/hqChanges";
 import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
-import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
+import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { useRouter } from "@tanstack/react-router";
 import { CheckIcon, PlusIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -286,7 +286,7 @@ export function GithubConnectPicker({
         },
         ...(onConnected === undefined ? {} : { onConnected }),
       }}
-      admin={roleAtLeast(session?.activeOrganization?.roleCode, "ADMIN")}
+      admin={viewerOffers(session).connectGithub}
       apps={apps}
       authority={mirrorAuthorityLine(writes)}
       density={density}

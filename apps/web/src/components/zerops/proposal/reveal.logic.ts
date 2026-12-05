@@ -9,7 +9,7 @@ import type { ProjectGrantsRead, VaultScopeRef, VaultView } from "@t3tools/clien
 import type { HqRevealRecord } from "@t3tools/client-runtime/zerops/hq";
 import { isTokenMember } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
-import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
+import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 
 import { type AskState, authorityWords, notNowWords } from "../../ask/ask.logic";
 import type { AccessMember } from "./proposal.logic";
@@ -87,16 +87,20 @@ export function revealRule(proposal: RevealProposal, tier: Tier): string {
 export function revealersOf(
   members: ReadonlyArray<AccessMember>,
   grants: Pick<ProjectGrantsRead, "status" | "grants"> | undefined,
+  projectId: string,
   viewer: string | undefined,
 ): ReadonlyArray<string> {
   if (grants?.status !== "ready") return [];
   return members.flatMap((member) => {
     const userId = member.user?.id ?? member.userId;
     if (isTokenMember(member) || userId === viewer) return [];
-    const role =
-      grants.grants?.find((grant) => grant.clientUserId === member.id)?.roleCode ?? member.roleCode;
+    const override = grants.grants?.find((grant) => grant.clientUserId === member.id)?.roleCode;
+    const { approveProposal } = viewerOffers({
+      activeOrganization: { roleCode: member.roleCode },
+      project: (id) => (id === projectId ? { override } : undefined),
+    });
     const name = member.user?.fullName?.trim() || member.user?.email;
-    return roleAtLeast(role, "BASIC_USER") && name !== undefined ? [name] : [];
+    return approveProposal(projectId) && name !== undefined ? [name] : [];
   });
 }
 

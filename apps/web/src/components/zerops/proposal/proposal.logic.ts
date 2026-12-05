@@ -24,7 +24,7 @@ import type {
 import { REVIEW_RELEASE_LABEL } from "@t3tools/client-runtime/zerops";
 import { isTokenMember } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { ProjectAccessChange } from "@t3tools/client-runtime/zerops/projectAccess";
-import { asOrgRole, roleAtLeast } from "@t3tools/shared/zeropsRoles";
+import { asOrgRole, projectReach, type ProjectReach } from "@t3tools/shared/zeropsRoles";
 
 import { type AskState, type AskWhere, answeredWords, notNowWords } from "../../ask/ask.logic";
 import { recordsOf } from "../addresses/addresses.logic";
@@ -478,15 +478,14 @@ export function accessAskLines(proposal: AccessProposal): ReadonlyArray<string> 
   );
 }
 
-/** How much a role reaches on a project: hidden, reads, works, everything. */
-const reach = (role: string | undefined) =>
-  roleAtLeast(role, "ADMIN")
-    ? 3
-    : roleAtLeast(role, "BASIC_USER")
-      ? 2
-      : roleAtLeast(role, "READ_ONLY")
-        ? 1
-        : 0;
+const REACH_RANK: Readonly<Record<ProjectReach, number>> = {
+  none: 0,
+  read: 1,
+  work: 2,
+  administer: 3,
+};
+
+const reach = (role: string | undefined) => REACH_RANK[projectReach(role)];
 
 const LEVEL_REACH: Readonly<Record<Exclude<ZeropsAccessLevel, "remove">, number>> = {
   full: 3,

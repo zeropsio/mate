@@ -130,7 +130,7 @@ export function RevealAsk({
         : {
             kind: "others",
             rule: revealRule(proposal, tier),
-            names: revealersOf(members.members, grants[others.projectId], viewer),
+            names: revealersOf(members.members, grants[others.projectId], others.projectId, viewer),
           },
     [grants, members.members, others, proposal, tier, viewer],
   );

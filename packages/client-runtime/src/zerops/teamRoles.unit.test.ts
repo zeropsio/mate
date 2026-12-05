@@ -11,6 +11,7 @@ import {
   withRole,
   teamActions,
   teamRoleOf,
+  viewerOffers,
 } from "./teamRoles.ts";
 
 const viewer = (roleCode: string) => ({ roleCode, membershipId: "cu-me" });
@@ -21,6 +22,51 @@ const membership = (
   view = false,
   edit = false,
 ) => ({ roleCode, canCreateProjects: create, canViewFinances: view, canEditFinances: edit });
+
+// witness: packages/client-runtime/src/zerops/teamRoles.ts | connectGithub: structure, → connectGithub: appPermission(facts, "push_repo", []).allow,
+it("ZV+1: Owners and admins can manage GitHub connections, schedules, automation, merging and access. A project worker can approve a proposal there and an application reader can read its repository", () => {
+  const roles = ["OWNER", "ADMIN", "BASIC_USER", "READ_ONLY"] as const;
+  const questions = [
+    ["connectGithub", [true, true, false, false]],
+    ["schedule", [true, true, false, false]],
+    ["automation", [true, true, false, false]],
+    ["mergeProjects", [true, true, false, false]],
+    ["editAccess", [true, true, false, false]],
+    ["approveProposal", [true, true, true, false]],
+    ["readRepository", [true, true, true, true]],
+  ] as const;
+  const answers = roles.map((roleCode) => {
+    const offers = viewerOffers({
+      activeOrganization: { roleCode },
+      project: (id) => (id === "mate" ? {} : undefined),
+    });
+    return {
+      ...offers,
+      approveProposal: offers.approveProposal("mate"),
+      readRepository: offers.readRepository(["mate"]),
+    };
+  });
+  for (const [question, expected] of questions) {
+    expect(
+      answers.map((answer) => answer[question]),
+      question,
+    ).toEqual(expected);
+  }
+
+  const restricted = viewerOffers({
+    activeOrganization: { roleCode: "ADMIN" },
+    project: (id) => (id === "mate" ? { override: "READ_ONLY" } : undefined),
+  });
+  expect(restricted.approveProposal("mate")).toBe(false);
+  const invited = viewerOffers({
+    activeOrganization: { roleCode: "NO_ACCESS" },
+    project: (id) => (id === "mate" ? { override: "BASIC_USER" } : undefined),
+  });
+  expect(invited.approveProposal("mate")).toBe(true);
+  expect(invited.readRepository(["mate"])).toBe(true);
+  expect(invited.readRepository(["other"])).toBe(false);
+  expect(viewerOffers(null).connectGithub).toBe(false);
+});
 
 // witness: packages/client-runtime/src/zerops/teamRoles.ts | developer: { roleCode: "NO_ACCESS", canCreateProjects: true }, → developer: { roleCode: "NO_ACCESS", canCreateProjects: false },
 it("ZV69: Each team role is one membership: an owner is the organization's owner, an admin its admin, a developer no organization role who may create projects and a guest no organization role who may create nothing, and each membership reads back as its role", () => {

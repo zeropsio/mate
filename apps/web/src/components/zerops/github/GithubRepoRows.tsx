@@ -2,7 +2,7 @@
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
-import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
+import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { GitBranchIcon } from "lucide-react";
 import { useState } from "react";
 import { GitHubIcon } from "~/components/Icons";
@@ -49,7 +49,7 @@ export function ProjectRepositories({
   return (
     <>
       <RepoRowsView
-        admin={roleAtLeast(session?.activeOrganization?.roleCode, "ADMIN")}
+        admin={viewerOffers(session).connectGithub}
         apps={mirror.apps?.kind === "ready" ? mirror.apps : null}
         authority={mirrorAuthorityLine(writes)}
         now={now}

@@ -24,12 +24,12 @@ import {
   type ProjectAccessRole,
 } from "@t3tools/client-runtime/zerops/projectAccess";
 import { isTokenMember, mateMemberName } from "@t3tools/client-runtime/zerops/mateAccess";
+import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import {
   asOrgRole,
   isMateKind,
   effectiveRole,
   projectReach,
-  roleAtLeast,
   type ProjectReach,
   ZEROPS_ACTIVE_MEMBER_STATUS,
   type RoleProjectKind,
@@ -341,7 +341,7 @@ export function projectPeople(input: ProjectPeopleInput): ProjectPeopleView {
     const owner = input.owners[projectId];
     return isMateKind(kind) && owner != null ? [owner] : [];
   });
-  const viewerAdmin = input.viewer !== undefined && roleAtLeast(input.viewer.roleCode, "ADMIN");
+  const { editAccess } = viewerOffers({ activeOrganization: input.viewer ?? null });
 
   const candidates: Array<AccessCandidate> = [];
   const ranked = members.list.flatMap((member) => {
@@ -466,7 +466,7 @@ export function projectPeople(input: ProjectPeopleInput): ProjectPeopleView {
 
   return {
     kind: "people",
-    invite: viewerAdmin,
+    invite: editAccess,
     candidates: candidates.toSorted((a, b) => a.name.localeCompare(b.name)),
     people: ranked
       .toSorted((a, b) => {
@@ -637,7 +637,7 @@ export function selfLowerWords(viewerRole: string | undefined): {
 } {
   return {
     title: "Give up your own full access here?",
-    description: roleAtLeast(viewerRole, "ADMIN")
+    description: viewerOffers({ activeOrganization: { roleCode: viewerRole } }).editAccess
       ? "Your role lets you turn it back yourself, from this same menu."
       : "You won't be able to turn it back yourself: an owner or admin will have to do it for you.",
   };

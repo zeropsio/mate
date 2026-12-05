@@ -4,7 +4,7 @@ import { HqError } from "@t3tools/client-runtime/zerops/hq";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { GitHomeAbout } from "@t3tools/shared/hqGitBrowse/home";
 import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
-import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
+import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowUpRightIcon,
@@ -113,7 +113,7 @@ export function RepositoryUpkeep({
       now={now}
       apps={mirror.apps?.kind === "ready" ? mirror.apps : null}
       writes={hqOffer(git.can, HQ_REMOTE_WRITE_VERB).kind === "allowed"}
-      admin={roleAtLeast(session?.activeOrganization?.roleCode, "ADMIN")}
+      admin={viewerOffers(session).connectGithub}
       dependencies={flow.environments
         .filter((each) => each.target.kind === "git")
         .map((each) => each.name)}

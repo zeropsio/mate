@@ -9,7 +9,7 @@
  */
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import type { HqScheduleRequest, HqScheduleView } from "@t3tools/shared/hqIntake";
-import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
+import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { useNavigate } from "@tanstack/react-router";
 import { createContext, type ReactNode, use, useMemo, useState } from "react";
 
@@ -88,9 +88,9 @@ function ScheduleAskCard({
   const whoLivesHere = useZeropsMate(threadRef.environmentId);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
   const groupId = mate?.groupId ?? null;
-  const admin = roleAtLeast(useZeropsSessionOptional()?.activeOrganization?.roleCode, "ADMIN");
+  const { schedule } = viewerOffers(useZeropsSessionOptional());
   // Only an Owner or Admin reads an application's schedules; HQ refuses anyone else.
-  const schedules = useAppTaskSource("hqAppSchedules", admin ? groupId : null);
+  const schedules = useAppTaskSource("hqAppSchedules", schedule ? groupId : null);
   const automatedMates = useAutomatedMateCount(groupId ?? "");
   const addOffer = useAddMateOffer();
   const addAutomatedMates = useAddAutomatedMates();
@@ -132,7 +132,7 @@ function ScheduleAskCard({
   return (
     <>
       <ScheduleAskCardView
-        admin={admin}
+        admin={schedule}
         ask={ask}
         automatedMates={automatedMates}
         made={

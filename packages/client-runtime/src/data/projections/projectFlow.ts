@@ -1,7 +1,6 @@
 /** One application's flow from keyed owner facts; reading it holds no app detail. */
 import { ProjectId } from "@t3tools/contracts";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
-import { changePermission } from "@t3tools/shared/zeropsPermissions";
 import {
   canonicalGroupStopsOf,
   codeRepositoriesOf,
@@ -11,6 +10,7 @@ import { flowReleaseOf, appRecipeOf, summarizeEnvironmentServices } from "../../
 import { nameUnderApp } from "../../zerops/groups.ts";
 import { applicationLadder, type ApplicationLadder } from "../../zerops/applicationLadder.ts";
 import { readyGitPreflight } from "../../zerops/release.ts";
+import { viewerOffers } from "../../zerops/teamRoles.ts";
 import { knownPresentation } from "../../zerops/knowledge/presentation.ts";
 import { hqRefusalWords } from "../../zerops/hq/index.ts";
 import type { GroupStopProject } from "../../zerops/groupDeploys.ts";
@@ -67,8 +67,8 @@ export const projectApplications: Projection<
 };
 
 /**
- * A row's current contents, from its own app record, and whether the person may not read its
- * changes, by their own live roles (`read_change`).
+ * A row's current contents, from its own app record, and whether the person's repository read
+ * permission lets them see its changes.
  */
 export const projectSummary: Projection<
   { readonly orgId: string; readonly appId: string },
@@ -82,14 +82,17 @@ export const projectSummary: Projection<
   derive: (read, { orgId, appId }) => {
     const app = read.fact("hqApp", appId);
     const listed = read.members(hqAppsScope(orgId)).ids.includes(appId);
+    if (!listed || app.kind !== "known") return { contents: undefined, changesRefused: false };
+    const projectIds = app.value.projectIds ?? [];
     return {
-      contents: listed && app.kind === "known" ? app.value.contents : undefined,
+      contents: app.value.contents,
       changesRefused:
-        listed &&
-        app.kind === "known" &&
-        decided(livePermissionFacts(read, orgId), app.value.projectIds ?? [], (live) =>
-          changePermission(live, "read_change", app.value.projectIds ?? []),
-        )?.allow === false,
+        decided(livePermissionFacts(read, orgId), projectIds, (live) =>
+          viewerOffers({
+            activeOrganization: live.member ?? null,
+            project: live.project,
+          }).readRepository(projectIds),
+        ) === false,
     };
   },
   equals: sameValue,

@@ -12,11 +12,14 @@
 import type { ProjectGrantsRead } from "@t3tools/client-runtime/data";
 import { type ZeropsOrganizationMember, zeropsInitials } from "@t3tools/client-runtime/zerops";
 import { isTokenMember, mateMemberName } from "@t3tools/client-runtime/zerops/mateAccess";
-import { withProjectGrant, type ProjectGrant } from "@t3tools/client-runtime/zerops/projectAccess";
+import {
+  newProjectEditorRole,
+  withProjectGrant,
+  type ProjectGrant,
+} from "@t3tools/client-runtime/zerops/projectAccess";
 import {
   asOrgRole,
   projectReach,
-  roleAtLeast,
   type RoleProjectKind,
   type ZeropsOrgRole,
 } from "@t3tools/shared/zeropsRoles";
@@ -82,7 +85,7 @@ export function draftPrefill(input: DraftInput): ReadonlyArray<ProjectGrant> | n
       "NO_ACCESS",
     );
     if (projectReach(best) === "none") return [];
-    const roleCode = roleAtLeast(best, "ADMIN") ? "ADMIN" : best;
+    const roleCode = best === "OWNER" ? "ADMIN" : best;
     return roleGives(member.roleCode, roleCode) ? [] : [{ clientUserId: member.id, roleCode }];
   });
 }
@@ -135,7 +138,7 @@ export function draftView(input: DraftInput): ProjectPeopleView {
     // by an organization owner, as on a project that exists: a creator below them, a Developer
     // too, brings people in as an admin does and leaves the owners' and admins' chips as they are.
     viewer: {
-      roleCode: roleAtLeast(creatorMember?.roleCode, "OWNER") ? "OWNER" : "ADMIN",
+      roleCode: newProjectEditorRole(creatorMember?.roleCode),
       membershipId: input.creator?.membershipId ?? "",
     },
   });

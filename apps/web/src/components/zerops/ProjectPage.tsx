@@ -16,7 +16,7 @@ import {
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { useFixMates } from "~/zerops/fixMates";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
-import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
+import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useProjection } from "~/zerops/accountData";
@@ -253,14 +253,14 @@ function useProjectAutomated(
   const shown = pool.length > 0;
   const limits = useOrgTaskSource("hqTaskLimits", shown);
   const spent = useAutomatedSpend(groupId, shown);
-  const admin = roleAtLeast(useZeropsSession().activeOrganization?.roleCode, "ADMIN");
+  const { automation } = viewerOffers(useZeropsSession());
   if (!shown && onAdd === undefined) return undefined;
   return {
     line: (
       <AutomatedMatesLine
         names={pool.map(({ name }) => name)}
         onAdd={onAdd}
-        settings={shown && admin ? <Link to={AUTOMATION_SETTINGS} /> : undefined}
+        settings={shown && automation ? <Link to={AUTOMATION_SETTINGS} /> : undefined}
         spend={
           shown && limits.read.setting.state === "known"
             ? spendLine(limits.read.setting.held)

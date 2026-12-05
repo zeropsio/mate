@@ -16,11 +16,11 @@ import {
   type ProjectAccessRole,
 } from "@t3tools/client-runtime/zerops/projectAccess";
 import { isTokenMember } from "@t3tools/client-runtime/zerops/mateAccess";
+import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import {
   asOrgRole,
   isMateKind,
   projectReach,
-  roleAtLeast,
   type ZeropsOrgRole,
 } from "@t3tools/shared/zeropsRoles";
 
@@ -245,7 +245,7 @@ export function accessTable(input: ProjectPeopleInput): AccessTableView {
     .map(({ column }) => column);
 
   const viewer = input.viewer;
-  const editable = viewer !== undefined && roleAtLeast(viewer.roleCode, "ADMIN");
+  const { editAccess: editable } = viewerOffers({ activeOrganization: viewer ?? null });
   const candidates: Array<AccessCandidate> = [];
   const ranked = people.flatMap((member) => {
     const role = asOrgRole(member.roleCode);
@@ -315,7 +315,7 @@ export function accessTable(input: ProjectPeopleInput): AccessTableView {
       pending,
       cells,
       everywhere,
-      withdraw: pending && editable && !roleAtLeast(role, "ADMIN"),
+      withdraw: pending && editable && base !== "full",
     };
     // Ordered by what they have on the places — or on the Mates, where the app has no place.
     const judged = cells.filter((_, index) => columns[index]?.kind !== "mate");

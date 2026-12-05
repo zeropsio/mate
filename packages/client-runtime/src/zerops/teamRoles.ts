@@ -18,7 +18,39 @@
  *
  * @module zerops/teamRoles
  */
-import { asOrgRole, roleAtLeast } from "@t3tools/shared/zeropsRoles";
+import {
+  appPermission,
+  operateMatePermission,
+  structurePermission,
+  type PermissionFacts,
+} from "@t3tools/shared/zeropsPermissions";
+import { asOrgRole, roleAtLeast, type MembershipFacts } from "@t3tools/shared/zeropsRoles";
+
+interface OfferSession {
+  readonly activeOrganization: MembershipFacts | null;
+  readonly project?: PermissionFacts["project"];
+}
+
+const noProject = () => undefined;
+
+/** Organization offers use the active membership. Project offers use the named projects' grants. */
+export function viewerOffers(session: OfferSession | null | undefined) {
+  const facts: PermissionFacts = {
+    member: session?.activeOrganization ?? undefined,
+    project: session?.project ?? noProject,
+  };
+  const structure = structurePermission(facts).allow;
+  return {
+    connectGithub: structure,
+    schedule: structure,
+    automation: structure,
+    mergeProjects: structure,
+    editAccess: structure,
+    approveProposal: (projectId: string) => operateMatePermission(facts, projectId).allow,
+    readRepository: (projectIds: ReadonlyArray<string>) =>
+      appPermission(facts, "read_app", projectIds).allow,
+  };
+}
 
 export type TeamRole = "owner" | "admin" | "developer" | "guest";
 

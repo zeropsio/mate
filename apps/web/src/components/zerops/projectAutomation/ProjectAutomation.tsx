@@ -17,7 +17,7 @@ import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/bra
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import { appName } from "@t3tools/shared/hqGithub";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
-import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
+import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import {
   assignCandidateMateTints,
   changeStandingLine,
@@ -175,10 +175,9 @@ export function BoardAutomation({
   readonly board: BoardView;
   readonly changes: BoardChangesView;
 }) {
-  const { activeOrganization } = useZeropsSession();
-  const admin = roleAtLeast(activeOrganization?.roleCode, "ADMIN");
+  const { automation } = viewerOffers(useZeropsSession());
   const intake = useAppIntake(groupId);
-  if (!admin) {
+  if (!automation) {
     const { rows, withheld } = sourceRows({
       intake: intake.read.intake,
       slack: WITHHELD,
