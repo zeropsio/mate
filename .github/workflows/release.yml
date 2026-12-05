@@ -352,5 +352,10 @@ jobs:
             gh release upload "$RELEASE_TAG" release-assets/* --clobber
             gh release edit "$RELEASE_TAG" --draft=false --latest
           else
-            gh release create "$RELEASE_TAG" release-assets/* --generate-notes --verify-tag --latest
+            # Notes start at the release before this one. A release commit stands beside main, so
+            # no earlier tag is its ancestor: unstarted, GitHub writes the whole history's notes
+            # inside the create call, 6-8 s that end in a 502 or 504 when GitHub is slow.
+            previous="$(gh release view --json tagName --jq .tagName)"
+            gh release create "$RELEASE_TAG" release-assets/* --generate-notes \
+              --notes-start-tag "$previous" --verify-tag --latest
           fi
