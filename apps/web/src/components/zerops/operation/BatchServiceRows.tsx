@@ -15,11 +15,11 @@
  * mark and words cross-fade in place when they change (`Swap`).
  *
  * Presentational, props only (R2): the states and words are the caller's; a step's name is the one
- * every pipeline list uses (`STEP_NAME`), its duration `formatDuration`'s.
+ * every pipeline list uses (`STEP_NAME`).
  */
 import { useState, type JSX, type ReactNode } from "react";
 
-import { formatDuration } from "@t3tools/client-runtime/zerops/activity/pipelineReadout";
+import { elapsedWords } from "@t3tools/shared/timeWords";
 
 import { cn } from "~/lib/utils";
 import { StepGlyph, type StepGlyphState } from "../primitives";
@@ -83,10 +83,10 @@ function timeOf(service: BatchServiceRow): string | undefined {
   if (service.state === "waiting" || service.calculating === true) return undefined;
   if (service.state === "running") {
     const now = service.steps.find((step) => isInFlight(step.state));
-    return now?.durationMs === undefined ? undefined : formatDuration(now.durationMs);
+    return elapsedWords(now?.durationMs, { style: "compact" });
   }
   const total = service.steps.reduce((sum, step) => sum + (step.durationMs ?? 0), 0);
-  return formatDuration(total);
+  return elapsedWords(total, { style: "compact" });
 }
 
 /**

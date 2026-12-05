@@ -15,17 +15,16 @@
  * out of zerops.yml, one row says so. A batch deploy draws such a list only
  * under a service that failed (`BatchServiceRows`).
  *
- * Presentational, props only (R2): every sentence is `readPipeline`'s, every
- * duration `formatDuration`'s. A running step's mark steps in the busy blue,
- * its only motion (R6).
+ * Presentational, props only (R2): every sentence is `readPipeline`'s.
+ * A running step's mark steps in the busy blue, its only motion (R6).
  */
 import type { JSX, ReactNode } from "react";
 
 import {
   type PipelineReadoutStep,
   type PipelineSpokenState,
-  formatDuration,
 } from "@t3tools/client-runtime/zerops/activity/pipelineReadout";
+import { elapsedWords } from "@t3tools/shared/timeWords";
 
 import { cn } from "~/lib/utils";
 import { StepGlyph, type StepGlyphState } from "../primitives";
@@ -149,9 +148,9 @@ export function PipelineStepList({
           // The step under way counts up against the readout's clock, which moves each second
           // while the pipeline runs: a build that runs for minutes says so where it runs.
           duration={
-            step.durationMs === undefined || step.state === "waiting"
+            step.state === "waiting"
               ? undefined
-              : formatDuration(step.durationMs)
+              : elapsedWords(step.durationMs, { style: "compact" })
           }
           emphasised={isInFlight(step.state) || step.state === "failed"}
           id={step.id}

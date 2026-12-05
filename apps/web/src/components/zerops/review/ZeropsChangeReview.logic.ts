@@ -15,7 +15,6 @@ import {
   changeWorkStatus,
   changeReference,
   changeStandingWords,
-  historyAge,
   newerWorkTitle,
   previewNotYetWords,
   previewReplacementNote,
@@ -40,6 +39,7 @@ import {
   WAIT_FOR_GITHUB_RECONNECT,
 } from "@t3tools/client-runtime/zerops/standingTable";
 import type { HqChange, HqPreview } from "@t3tools/shared/hqChanges";
+import { agoWords } from "@t3tools/shared/timeWords";
 import {
   changeReviewWriteOffers,
   workRevisionInProgress,
@@ -214,12 +214,6 @@ function reviewPreviewProgress(
     return [timelines.length > 1 ? `${name} · ${count}` : count];
   });
   return { steps: timelines.flatMap(({ steps }) => steps), count: counts.join(" · "), since };
-}
-
-function reviewAge(at: string | undefined, now: number): string | undefined {
-  const age = historyAge(at, now);
-  if (age === undefined || age === "now") return age;
-  return age.endsWith("m") ? `${age.slice(0, -1)} min ago` : `${age} ago`;
 }
 
 /** Shape the sheet from HQ's standing and visible related changes. */
@@ -528,14 +522,14 @@ export function changeSheetVerdict(
       const current = status();
       const previewNote = current.place === "preview" ? undefined : current.previewNote;
       const previewNotes = replaced === undefined ? [] : [replaced];
-      const at = reviewAge(acceptedAt, now);
+      const at = agoWords(acceptedAt, now, { style: "sentence" });
       const accepted =
         acceptor === undefined
           ? ""
           : `${acceptor} accepted this version${at === undefined ? "" : ` ${at}`}.`;
       if (!look.row?.presses.includes("merge")) {
         const asked = change.asked === undefined ? undefined : nameOf(change.asked.userId);
-        const ago = reviewAge(change.asked?.at, now);
+        const ago = agoWords(change.asked?.at, now, { style: "sentence" });
         const who = change.next?.move === "merge" && next !== undefined ? `${next}.` : "";
         const offersTry = writes.some(({ press }) => press === "rebuild");
         return sheet({
@@ -668,7 +662,7 @@ export function changeSheetVerdict(
     }
     case "merged-in-mate":
     case "merged-on-github": {
-      const at = reviewAge(change.mergedAt ?? undefined, now);
+      const at = agoWords(change.mergedAt, now, { style: "sentence" });
       const stage = changeStageDeployment(change, placement);
       const place = delivery?.production;
       const production =

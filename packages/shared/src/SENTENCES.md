@@ -43,3 +43,8 @@ next: SH45
 - SH41 — A conversation's kind comes from the engine row, with its pause read as idle; breaks: two readers give the same row different kinds
 - SH42 — A V1 shell's work on helpers outlasts an ended error; breaks: a running Mate's row turns red after its turn ends
 - SH43 — An HQ release offer includes its change count even while the summary is pending
+- SH+1 — A past event stays just now through the last second of its first minute
+- SH+2 — An age before the first full hour counts completed minutes
+- SH+3 — An age before the first full day counts completed hours
+- SH+4 — A sentence age says yesterday for the first full day while the compact age shows one day
+- SH+5 — A sentence age switches from days to weeks at two full weeks

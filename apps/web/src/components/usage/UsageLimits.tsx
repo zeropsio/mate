@@ -14,7 +14,6 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   type collectLimitSources,
   elapsedShare,
-  formatDuration,
   formatResetsIn,
   type LimitAccount,
   limitsNotice,
@@ -27,6 +26,7 @@ import {
   providerLimitsLabel,
   remainingPercent,
 } from "@t3tools/shared/usageLimits";
+import { elapsedWords } from "@t3tools/shared/timeWords";
 import { GaugeIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react";
 import { Fragment, useState } from "react";
 
@@ -420,7 +420,10 @@ export function ResetCredits({
   if (credits.availableCount === 0 && status === null) return null;
 
   const expiresIn = credits.nextExpiresAt
-    ? formatDuration(Date.parse(credits.nextExpiresAt) - now)
+    ? elapsedWords(Date.parse(credits.nextExpiresAt) - now, {
+        style: "compact",
+        precision: "minute",
+      })
     : null;
   const summary =
     credits.availableCount === 0

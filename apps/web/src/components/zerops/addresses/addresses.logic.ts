@@ -581,23 +581,6 @@ export function priceWords(price: number | undefined): string | undefined {
   }).format(price);
 }
 
-const MINUTE = 60_000;
-
-/** When the platform last looked a domain up, as said beside *Check again*; `null` unknown. */
-export function checkedWords(checkedAt: string | undefined, nowMs: number): string | null {
-  if (checkedAt === undefined) return null;
-  const at = Date.parse(checkedAt);
-  if (Number.isNaN(at)) return null;
-  const minutes = Math.floor(Math.max(0, nowMs - at) / MINUTE);
-  if (minutes < 1) return "Checked just now";
-  if (minutes < 2) return "Checked a minute ago";
-  if (minutes < 60) return `Checked ${minutes} minutes ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return hours === 1 ? "Checked an hour ago" : `Checked ${hours} hours ago`;
-  const days = Math.floor(hours / 24);
-  return days === 1 ? "Checked a day ago" : `Checked ${days} days ago`;
-}
-
 /**
  * Removing one domain: its routing keeps the others, sent again as it reads; none, and it goes.
  * A domain whose own removal is under way is never kept: keeping it would put it back.

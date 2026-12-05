@@ -14,6 +14,8 @@ Shared principles and words for every client surface. Domain meanings live in [t
   same object. Icon-only controls retain that meaning. Completed feedback keeps the same target.
 - Wording may differ across platforms when the meaning agrees. Contextual labels are sufficient
   when the target is unambiguous. Clipboard transport and error reporting are separate concerns.
+- Use `@t3tools/shared/timeWords` for relative ages and elapsed durations. The surface supplies
+  its clock and any action text around the time.
 - Condensed text never quotes credentials.
 - Only new arrivals animate. Opening or restoring content places it.
 - A view opens or changes place when the person asks; background work does not choose it.

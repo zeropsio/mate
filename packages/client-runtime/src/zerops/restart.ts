@@ -1,5 +1,5 @@
 /** The single restart interpreter, shared by account projections and rendering consumers. */
-import { formatDuration } from "./activity/pipelineReadout.ts";
+import { elapsedWords } from "@t3tools/shared/timeWords";
 import type { ActivityProcess } from "./activity/dto.ts";
 import type { ReachabilityAction } from "./environments/index.ts";
 import type { ZeropsProcessOutcome } from "./cards/payloads.ts";
@@ -213,9 +213,10 @@ export function restartReadout(reading: RestartReading, name: string, now: numbe
       duration: undefined,
       cardText: undefined,
     };
-  const duration = formatDuration(
+  const duration = elapsedWords(
     (process.finished === undefined ? now : Date.parse(process.finished)) -
       Date.parse(process.started ?? process.created ?? ""),
+    { style: "compact" },
   );
   const elapsed = duration?.replaceAll("m", " min").replaceAll("s", " sec").replaceAll("h", " hr");
   const text =

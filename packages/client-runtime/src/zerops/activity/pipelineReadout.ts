@@ -409,33 +409,3 @@ export function readPipeline(
     steps,
   };
 }
-
-const MINUTE_S = 60;
-const HOUR_S = 60 * MINUTE_S;
-/** From here on a duration drops its seconds. */
-const SECONDS_UNTIL_S = 10 * MINUTE_S;
-
-/**
- * "42s", "1m 12s", "13m", "2h 6m" — whole seconds, no seconds past ten
- * minutes, and nothing at all under a second.
- */
-export function formatDuration(durationMs: number): string | undefined {
-  if (!Number.isFinite(durationMs) || durationMs < 1_000) {
-    return undefined;
-  }
-  const totalSeconds = Math.floor(durationMs / 1_000);
-  if (totalSeconds < MINUTE_S) {
-    return `${totalSeconds}s`;
-  }
-  if (totalSeconds < SECONDS_UNTIL_S) {
-    const seconds = totalSeconds % MINUTE_S;
-    const minutes = Math.floor(totalSeconds / MINUTE_S);
-    return seconds === 0 ? `${minutes}m` : `${minutes}m ${seconds}s`;
-  }
-  if (totalSeconds < HOUR_S) {
-    return `${Math.floor(totalSeconds / MINUTE_S)}m`;
-  }
-  const hours = Math.floor(totalSeconds / HOUR_S);
-  const minutes = Math.floor((totalSeconds % HOUR_S) / MINUTE_S);
-  return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`;
-}

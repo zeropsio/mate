@@ -10,11 +10,9 @@
 import { Failure } from "~/components/ui/failure";
 import { useLocation } from "@tanstack/react-router";
 import type { PipelineValue } from "@t3tools/client-runtime/data";
-import {
-  formatDuration,
-  type PipelineTone,
-} from "@t3tools/client-runtime/zerops/activity/pipelineReadout";
+import type { PipelineTone } from "@t3tools/client-runtime/zerops/activity/pipelineReadout";
 import { zeropsGuiBase } from "@t3tools/client-runtime/zerops/gui";
+import { elapsedWords } from "@t3tools/shared/timeWords";
 import { useEffect, useState, type JSX } from "react";
 
 import { useClientSettings } from "~/hooks/useSettings";
@@ -177,7 +175,7 @@ function PipelineBody({
   const service = view.serviceName ?? "Service";
   const title = view.name === null ? service : `${service} · ${view.name}`;
   const overall = readout?.overall;
-  const took = overall === undefined ? undefined : formatDuration(overall.durationMs);
+  const took = elapsedWords(overall?.durationMs, { style: "compact" });
   const facts = [
     sourceWords(pipeline),
     pipeline.startedBy === null

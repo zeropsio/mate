@@ -11,6 +11,7 @@ import type {
   PlaceAddresses,
   ServicePortChoice,
 } from "@t3tools/client-runtime/data";
+import { agoWords } from "@t3tools/shared/timeWords";
 import {
   ArrowUpRightIcon,
   ChevronRightIcon,
@@ -34,7 +35,6 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Spinner } from "../../ui/spinner";
 import {
   atCloudflare,
-  checkedWords,
   dnsProvider,
   domainFaceWords,
   domainProblem,
@@ -539,7 +539,8 @@ function RecordsStage({
   const count = records.length + certificates.length;
   const found = recordsFound(domains, records);
   const busy = ctx.busy.has(`check:${first.routingId}`);
-  const checked = checkedWords(first.checkedAt, ctx.nowMs);
+  const checkedAgo = agoWords(first.checkedAt, ctx.nowMs, { style: "sentence" });
+  const checked = checkedAgo === undefined ? undefined : `Checked ${checkedAgo}`;
 
   // One look of the platform's per shown setup, where its last is old: the person who added the
   // records and came back sees the answer without pressing. Never for a setup not looked up yet:
@@ -626,7 +627,7 @@ function RecordsStage({
           <p className="text-foreground" data-addresses-checked="">
             {busy
               ? "Looking them up…"
-              : checked === null
+              : checked === undefined
                 ? "Not looked up yet."
                 : found.size === 0
                   ? `${checked}: not found yet.`

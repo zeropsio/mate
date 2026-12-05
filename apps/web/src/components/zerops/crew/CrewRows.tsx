@@ -58,7 +58,8 @@ import { createLiveStepPacer, type ShownLiveSteps, type LiveStepWords } from "~/
 import { environmentActivitiesAtom } from "~/zerops/mateActivityAtoms";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 
-import { formatRelativeTimeLabel, formatWorkingTime } from "../../../timestampFormat";
+import { elapsedWords } from "@t3tools/shared/timeWords";
+import { formatRelativeTimeLabel } from "../../../timestampFormat";
 import { compactSidebarTimeLabel } from "../../Sidebar.logic";
 import { Failure } from "../../ui/failure";
 import { Button, InlineButton } from "../../ui/button";
@@ -292,7 +293,7 @@ function RowTime({ slot }: { readonly slot: CrewRowSlot }) {
     case "clock":
       return (
         <span className={cn(ROW_TIME_CLASS, "text-foreground")}>
-          {formatWorkingTime(nowMs - Date.parse(slot.since))}
+          {elapsedWords(nowMs - Date.parse(slot.since), { style: "clock" })}
         </span>
       );
     case "age": {

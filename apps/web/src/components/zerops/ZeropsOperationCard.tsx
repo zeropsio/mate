@@ -50,7 +50,6 @@ import {
   type PipelineReadout,
   type PipelineStepId,
   type PipelineTone,
-  formatDuration,
   pipelineStepSentence,
 } from "@t3tools/client-runtime/zerops/activity/pipelineReadout";
 import {
@@ -61,6 +60,7 @@ import {
   type ZeropsOperationStep,
 } from "@t3tools/client-runtime/zerops/model";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
+import { elapsedWords } from "@t3tools/shared/timeWords";
 
 import { useRightPanelStore } from "../../rightPanelStore";
 import { usePanelDraws } from "../chat/conversationWatch";
@@ -130,10 +130,8 @@ export function KindGlyph({ kind }: { readonly kind: ZeropsOperationKind }) {
 
 /**
  * The conversation's one duration ("42s", "1m 12s"), to now while it runs and
- * to its result once settled — undefined when neither timestamp resolves.
- * `formatDuration` writes the chat's `formatWorkDuration` format — a
- * render-only root may not reach the chat's module graph, which holds the
- * platform client (R2) — and, like it, never says less than a second.
+ * to its result once settled — undefined when either timestamp is missing.
+ * The header starts counting at one second.
  */
 function headerDurationText(operation: ZeropsOperation, now: number): string | undefined {
   const startedAtMs = Date.parse(operation.anchorAt);
@@ -144,7 +142,7 @@ function headerDurationText(operation: ZeropsOperation, now: number): string | u
         ? Number.NaN
         : Date.parse(operation.settledAt);
   return Number.isFinite(startedAtMs) && Number.isFinite(endedAtMs)
-    ? formatDuration(Math.max(1_000, endedAtMs - startedAtMs))
+    ? elapsedWords(Math.max(1_000, endedAtMs - startedAtMs), { style: "compact" })
     : undefined;
 }
 
@@ -275,7 +273,7 @@ function operationDurationText(operation: ZeropsOperation, now: number): string 
       : operation.settledAt === undefined
         ? Number.NaN
         : Date.parse(operation.settledAt);
-  return formatDuration(endedAtMs - startedAtMs);
+  return elapsedWords(endedAtMs - startedAtMs, { style: "compact" });
 }
 
 /**
@@ -306,7 +304,7 @@ function deployHeader(
     durationText:
       overall === undefined
         ? operationDurationText(operation, now)
-        : formatDuration(overall.durationMs),
+        : elapsedWords(overall.durationMs, { style: "compact" }),
   };
 }
 

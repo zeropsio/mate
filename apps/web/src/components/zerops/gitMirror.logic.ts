@@ -6,6 +6,7 @@
 import { hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
 import type { HqRepoGovernance, RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { HqOfferState } from "@t3tools/shared/hqOffers";
+import { agoWords } from "@t3tools/shared/timeWords";
 
 /** What the person is told of an account installed but waiting. */
 export const waitingWords = (account: string) =>
@@ -66,16 +67,6 @@ export function hostWords(url: string): string {
 /** "Nov 3", in the reader's own calendar. */
 const shortDay = (iso: string) =>
   new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-
-/** "just now", "4 min ago", "3 hours ago", "yesterday", "on Nov 3". */
-function agoWords(iso: string, now: number): string {
-  const minutes = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${String(minutes)} min ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return hours === 1 ? "1 hour ago" : `${String(hours)} hours ago`;
-  return hours < 48 ? "yesterday" : `on ${shortDay(iso)}`;
-}
 
 const TWO_WEEKS = 14 * 24 * 60 * 60 * 1_000;
 
@@ -220,9 +211,10 @@ export function repoState(
       tone: "ok",
       fix: "replace-token",
     };
+  const pushed = agoWords(synced, now, { style: "sentence" });
   return {
     destination,
-    line: synced === undefined ? "In sync" : `In sync · pushed ${agoWords(synced, now)}`,
+    line: pushed === undefined ? "In sync" : `In sync · pushed ${pushed}`,
     tone: "ok",
     fix: null,
   };

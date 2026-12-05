@@ -54,7 +54,7 @@ import { MATE_STAND_UP_MESSAGE } from "~/zerops/mateStandUp";
 import { backgroundWorkWords, nowLineWords } from "../chat/runCard.logic";
 import { STOPPING_WORDS } from "~/zerops/conversationStop.logic";
 
-import { formatWorkingTime } from "~/timestampFormat";
+import { elapsedWords } from "@t3tools/shared/timeWords";
 
 /**
  * The props a Mate's row is handed read anew on each draw of the menu — whose it is, whether it
@@ -861,7 +861,7 @@ const BORN_WORDS = "Coming up";
 export function mateBornLineText(line: MateBornLine, nowMs: number): string {
   return line.since === undefined
     ? line.words
-    : `${line.words} · ${formatWorkingTime(nowMs - line.since)}`;
+    : `${line.words} · ${elapsedWords(nowMs - line.since, { style: "clock" })}`;
 }
 
 /**

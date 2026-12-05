@@ -20,10 +20,9 @@ import {
 } from "@t3tools/contracts";
 
 import * as DateTime from "effect/DateTime";
+import { elapsedWords } from "./timeWords.ts";
 
 const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
 
 export const CURSOR_USAGE_WINDOWS = [
   {
@@ -443,24 +442,13 @@ export function paceOf(window: ServerProviderUsageWindow, now: number): LimitPac
   return "on";
 }
 
-/** `2h 13m`, `3d 4h`, `12m`. */
-export function formatDuration(ms: number): string {
-  const remaining = Math.max(0, ms);
-  const days = Math.floor(remaining / DAY);
-  const hours = Math.floor((remaining % DAY) / HOUR);
-  const minutes = Math.floor((remaining % HOUR) / MINUTE);
-  if (days > 0) return `${days}d ${hours}h`;
-  if (hours > 0) return `${hours}h ${minutes}m`;
-  return `${minutes}m`;
-}
-
 /** `resets in 2h 13m`, or null when the window has no reset. */
 export function formatResetsIn(window: ServerProviderUsageWindow, now: number): string | null {
   const resetsAt = resetMillis(window);
   if (resetsAt === null) return null;
   return resetsAt <= now
     ? "reset confirmation pending"
-    : `resets in ${formatDuration(resetsAt - now)}`;
+    : `resets in ${elapsedWords(resetsAt - now, { style: "compact", precision: "minute" })}`;
 }
 
 /** Limit commands are served by T3 from the same snapshots as Usage → Limits. */

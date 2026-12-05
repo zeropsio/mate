@@ -11,11 +11,11 @@ import {
   type ActivityProcess,
 } from "@t3tools/client-runtime/zerops/activity/dto";
 import {
-  formatDuration,
   type PipelineReadout,
   type PipelineReadoutStep,
   type PipelineSpokenState,
 } from "@t3tools/client-runtime/zerops/activity/pipelineReadout";
+import { elapsedWords } from "@t3tools/shared/timeWords";
 import type { JSX } from "react";
 
 import { cn } from "~/lib/utils";
@@ -94,7 +94,7 @@ function TimelineStep({
   readonly process: ActivityProcess | undefined;
   readonly onServiceLog: (() => void) | undefined;
 }): JSX.Element {
-  const duration = step.durationMs === undefined ? undefined : formatDuration(step.durationMs);
+  const duration = elapsedWords(step.durationMs, { style: "compact" });
   const quiet = step.state === "waiting" || step.state === "cancelled";
   return (
     <li

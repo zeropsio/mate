@@ -1,13 +1,7 @@
 import type { UsageReport } from "@t3tools/contracts";
+import { agoWords } from "@t3tools/shared/timeWords";
 import { formatDayShort } from "@t3tools/shared/usageFormat";
-const relative = new Intl.RelativeTimeFormat("en", { numeric: "always" });
-function ago(at: string, now: number) {
-  const seconds = (Date.parse(at) - now) / 1000;
-  if (Math.abs(seconds) < 60) return "just now";
-  if (Math.abs(seconds) < 3600) return relative.format(Math.round(seconds / 60), "minute");
-  if (Math.abs(seconds) < 86400) return relative.format(Math.round(seconds / 3600), "hour");
-  return relative.format(Math.round(seconds / 86400), "day");
-}
+
 /** Coverage comes from the report, including authorized Mates with no recorded origin. */
 export function usageCoverageView(
   report: UsageReport,
@@ -28,13 +22,14 @@ export function usageCoverageView(
       .sort();
     const unreported = sources.every((source) => source.originId === undefined && !source.deleted);
     if (unreported) waiting++;
+    const recorded = agoWords(dates[0], now, { style: "sentence", future: "relative" });
     const text = [
       first.deleted ? "Deleted Mate; its recorded usage is retained." : null,
       unreported
         ? "No usage from this Mate is recorded in this report."
-        : dates[0] === undefined
+        : recorded === undefined
           ? "Recording start is unknown."
-          : `First recorded ${ago(dates[0], now)}.`,
+          : `First recorded ${recorded}.`,
       sources.some((source) => source.value.gaps.includes("before-first-recorded-turn"))
         ? "Activity before recording began is excluded."
         : null,

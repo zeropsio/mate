@@ -12,7 +12,6 @@ import type {
 } from "@t3tools/contracts";
 import {
   elapsedShare,
-  formatDuration,
   formatResetsIn,
   limitsNotice,
   limitsPage,
@@ -20,6 +19,7 @@ import {
   providerLimitsLabel,
   remainingPercent,
 } from "@t3tools/shared/usageLimits";
+import { elapsedWords } from "@t3tools/shared/timeWords";
 import { type ReactNode, useEffect, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, View } from "react-native";
 
@@ -207,7 +207,10 @@ export function ResetCredits(props: {
   if (credits.availableCount === 0 && status === null) return null;
 
   const expiresIn = credits.nextExpiresAt
-    ? formatDuration(Date.parse(credits.nextExpiresAt) - now)
+    ? elapsedWords(Date.parse(credits.nextExpiresAt) - now, {
+        style: "compact",
+        precision: "minute",
+      })
     : null;
   const summary =
     credits.availableCount === 0

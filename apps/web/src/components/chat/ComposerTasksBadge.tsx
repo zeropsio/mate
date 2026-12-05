@@ -2,7 +2,7 @@ import { COMPOSER_ATTACHED_OUTLINE } from "./composerAttached";
 import { CheckIcon, CircleDotIcon, CircleIcon, ListTodoIcon, XIcon } from "lucide-react";
 import { memo } from "react";
 
-import { formatDuration } from "../../session-logic";
+import { elapsedWords } from "@t3tools/shared/timeWords";
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 
@@ -252,7 +252,7 @@ export const ComposerTasksDrawer = memo(function ComposerTasksDrawer({
               data-composer-task-duration="true"
             >
               {step.durationMs !== undefined
-                ? formatDuration(step.durationMs)
+                ? elapsedWords(step.durationMs, { style: "compact", precision: "millisecond" })
                 : step.status === "inProgress"
                   ? "now"
                   : null}

@@ -27,6 +27,7 @@ import type {
   ScopedThreadRef,
   ThreadId,
 } from "@t3tools/contracts";
+import { elapsedWords } from "@t3tools/shared/timeWords";
 import { Bot, Check, ChevronDown, ChevronRight, Minus, X } from "lucide-react";
 import { createContext, use, useEffect, useMemo, useRef, useState } from "react";
 
@@ -76,26 +77,13 @@ export function StatusDot({ status }: { status: RuntimeSubagent["status"] }) {
   return <Badge aria-label={label} dot tone={tone} />;
 }
 
-function formatElapsedSeconds(totalSeconds: number): string {
-  const seconds = Math.max(0, Math.floor(totalSeconds));
-  const minutes = Math.floor(seconds / 60);
-  if (minutes === 0) {
-    return `${seconds}s`;
-  }
-  const hours = Math.floor(minutes / 60);
-  if (hours === 0) {
-    return `${minutes}m ${String(seconds % 60).padStart(2, "0")}s`;
-  }
-  return `${hours}h ${String(minutes % 60).padStart(2, "0")}m`;
-}
-
 function elapsedBetween(startedAt: string, endIso: string | null): string {
   const start = Date.parse(startedAt);
   const end = endIso ? Date.parse(endIso) : Date.now();
   if (Number.isNaN(start) || Number.isNaN(end)) {
     return "";
   }
-  return formatElapsedSeconds((end - start) / 1000);
+  return elapsedWords(end - start, { style: "clock", notation: "units" });
 }
 
 /** Its state at a glance, where its name starts: no word says it again. */

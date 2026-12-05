@@ -74,8 +74,6 @@ import {
 
 export type { PendingApproval, PendingUserInput } from "@t3tools/client-runtime/pending-requests";
 
-export { formatDuration } from "@t3tools/shared/orchestrationTiming";
-
 export type { WorkLogToolLifecycleStatus } from "@t3tools/client-runtime/work-log/activity-normalization";
 
 /** A question the Mate asked with its question tool, as it asked it. */

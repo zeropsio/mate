@@ -19,7 +19,7 @@ import type {
   TurnId,
   UserInputQuestion,
 } from "@t3tools/contracts";
-import { formatDuration } from "@t3tools/shared/orchestrationTiming";
+import { elapsedWords } from "@t3tools/shared/timeWords";
 import {
   commandDetailRepeatsCommand,
   extractCommandOutputText,
@@ -1489,7 +1489,10 @@ function deriveThreadFeedTurnFolds(
               lastEntryEnd,
             ) ?? lastEntryEnd,
           );
-    const duration = elapsedMs === null ? null : formatDuration(elapsedMs);
+    const duration =
+      elapsedMs === null
+        ? null
+        : elapsedWords(elapsedMs, { style: "compact", precision: "millisecond" });
     const interrupted = latestTurnMatches && latestTurn.state === "interrupted";
     const label = interrupted
       ? duration

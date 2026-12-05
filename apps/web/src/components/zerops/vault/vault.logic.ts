@@ -16,6 +16,7 @@ import {
   type VaultWrite,
 } from "@t3tools/client-runtime/data";
 import { crewPossessive } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { agoWords } from "@t3tools/shared/timeWords";
 
 /** A run of words, some of them a name: a hostname is strong, a key is code. */
 export interface VaultWordPart {
@@ -176,32 +177,6 @@ export function generateVaultValue(
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "");
 }
 
-// ── time ────────────────────────────────────────────────────────────────────
-
-const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
-
-const count = (n: number, one: string, many: string) =>
-  n === 1 ? `${one} ago` : `${String(n)} ${many} ago`;
-
-/** "just now", "5 minutes ago", "yesterday", "3 weeks ago"; null for a time it cannot read. */
-export function agoWords(at: string | null, nowMs: number): string | null {
-  if (at === null) return null;
-  const then = Date.parse(at);
-  if (Number.isNaN(then)) return null;
-  const elapsed = nowMs - then;
-  if (elapsed < MINUTE) return "just now";
-  if (elapsed < HOUR) return count(Math.floor(elapsed / MINUTE), "a minute", "minutes");
-  if (elapsed < DAY) return count(Math.floor(elapsed / HOUR), "an hour", "hours");
-  const days = Math.floor(elapsed / DAY);
-  if (days === 1) return "yesterday";
-  if (days < 14) return `${String(days)} days ago`;
-  if (days < 60) return count(Math.floor(days / 7), "a week", "weeks");
-  if (days < 730) return count(Math.floor(days / 30), "a month", "months");
-  return count(Math.floor(days / 365), "a year", "years");
-}
-
 // ── a scope's rows ──────────────────────────────────────────────────────────
 
 const matches = (value: VaultValue, query: string) => {
@@ -268,10 +243,10 @@ export function valueLine(
       : { kind: "value", text: value.value ?? "", tail };
   }
   if (value.madeByZerops) return { kind: "sensitive", text: "Sensitive · made by Zerops" };
-  const when = agoWords(value.changedAt ?? value.createdAt, nowMs);
+  const when = agoWords(value.changedAt ?? value.createdAt, nowMs, { style: "sentence" });
   if (unread)
     return { kind: "sensitive", text: `Added ${when ?? "lately"} · ${NOTHING_READS_YET}` };
-  return { kind: "sensitive", text: when === null ? "Sensitive" : `Sensitive · set ${when}` };
+  return { kind: "sensitive", text: when === undefined ? "Sensitive" : `Sensitive · set ${when}` };
 }
 
 /** How an open row says where one reader stands. */
