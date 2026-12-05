@@ -25,6 +25,7 @@ export interface SettingsSearch {
   readonly setup?: SettingsSectionId;
   readonly place?: string;
   readonly domain?: string;
+  readonly mate?: string;
   readonly member?: string;
   readonly invite?: true;
 }
@@ -35,6 +36,9 @@ export function settingsSearch(raw: Record<string, unknown>): SettingsSearch {
     (id) => id === raw.setup,
   );
   if (setup === undefined) return {};
+  if (setup === "mates" && typeof raw.mate === "string" && raw.mate !== "") {
+    return { setup, mate: raw.mate };
+  }
   if (setup === "people") {
     if (raw.invite === true) return { setup, invite: true };
     if (typeof raw.member === "string" && raw.member !== "") return { setup, member: raw.member };
