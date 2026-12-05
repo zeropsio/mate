@@ -14,12 +14,11 @@ import {
   servedUrls,
   type ServedPlace,
 } from "@t3tools/client-runtime/zerops";
-import * as Schema from "effect/Schema";
 import { useCallback, useEffect, useMemo } from "react";
 import { create } from "zustand";
 
 import { fnv1a32 } from "../lib/diffPresentation";
-import { accountLocalStorage } from "./accountLifetime";
+import { readToldAddressKeys, rememberToldAddressKeys } from "./addressTurnMemory";
 import { usePlaceAddresses } from "./ownDomain";
 import { useZeropsServedPlaces } from "./useZeropsChangeLandedEvents";
 
@@ -31,23 +30,6 @@ interface Told {
 
 type ConversationTold = Readonly<Record<string, Told>>;
 
-const KEY = "mate:told-addresses";
-/** The conversations remembered, newest last: older ones are told afresh from what they show. */
-const KEPT_CONVERSATIONS = 200;
-const Stored = Schema.fromJsonString(
-  Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Array(Schema.String))),
-);
-const decodeStored = Schema.decodeUnknownSync(Stored);
-const encodeStored = Schema.encodeSync(Stored);
-
-const readStored = () => {
-  try {
-    return decodeStored(accountLocalStorage.getItem(KEY) ?? "{}");
-  } catch {
-    return {};
-  }
-};
-
 const keyOf = (url: string) => fnv1a32(url).toString(36);
 
 const useToldStore = create<Readonly<Record<string, ConversationTold>>>()(() => ({}));
@@ -56,7 +38,7 @@ const useToldStore = create<Readonly<Record<string, ConversationTold>>>()(() => 
 function toldIn(threadKey: string): ConversationTold {
   const held = useToldStore.getState()[threadKey];
   if (held !== undefined) return held;
-  const kept = readStored()[threadKey] ?? {};
+  const kept = readToldAddressKeys(threadKey);
   return Object.fromEntries(
     Object.entries(kept).map(([projectId, keys]) => [projectId, { keys, urls: [] }]),
   );
@@ -69,19 +51,10 @@ function remember(threadKey: string, places: Readonly<Record<string, ReadonlyArr
   for (const [projectId, urls] of Object.entries(places))
     next[projectId] = { keys: urls.map(keyOf), urls };
   useToldStore.setState((state) => ({ ...state, [threadKey]: next }));
-  try {
-    const { [threadKey]: _previous, ...others } = readStored();
-    const kept = Object.entries(others).slice(-(KEPT_CONVERSATIONS - 1));
-    const keys = Object.fromEntries(
-      Object.entries(next).map(([projectId, entry]) => [projectId, [...entry.keys]]),
-    );
-    accountLocalStorage.setItem(
-      KEY,
-      encodeStored({ ...Object.fromEntries(kept), [threadKey]: keys }),
-    );
-  } catch {
-    /* Blocked storage keeps it for this tab only. */
-  }
+  const keys = Object.fromEntries(
+    Object.entries(next).map(([projectId, entry]) => [projectId, entry.keys]),
+  );
+  rememberToldAddressKeys(threadKey, keys);
 }
 
 interface AddressTurnNotes {

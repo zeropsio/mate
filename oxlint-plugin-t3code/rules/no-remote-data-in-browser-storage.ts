@@ -99,7 +99,7 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   "apps/web/src/lib/staleChunk.ts",
   // What each conversation's agent was told its production and stage answer on, as digests: what
   // this browser said, never the addresses a source answered.
-  "apps/web/src/zerops/addressTurnNotes.ts",
+  "apps/web/src/zerops/addressTurnMemory.ts",
   // The names an inviter typed for invitations not joined yet, and whether a welcome was said.
   "apps/web/src/zerops/invitationMemory.ts",
   "apps/web/src/zerops/diagnostics.ts",

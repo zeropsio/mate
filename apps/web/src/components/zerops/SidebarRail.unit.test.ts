@@ -1,7 +1,8 @@
 import type { ZeropsGroupPendingMember } from "@t3tools/client-runtime/zerops";
 import { expect, it } from "vite-plus/test";
 import { createMemoryStorage } from "~/lib/storage";
-import { createProjectFoldsStore } from "~/zerops/collapsedProjects";
+import { closeAccountLifetime, openAccountLifetime } from "~/zerops/accountLifetime";
+import { createAccountProjectFoldsStore } from "~/zerops/collapsedProjects";
 import { comingStopped, mateComingRowView, mateRowView } from "./SidebarMateRow.logic.ts";
 import {
   comingDot,
@@ -44,9 +45,23 @@ const yara: ZeropsGroupPendingMember = {
 };
 const names: Record<string, string> = { "g-shop": "Shop", "g-blog": "Blog", "g-q4d": "Q4d" };
 
-// witness: apps/web/src/zerops/collapsedProjects.ts | writeProjectFolds(storage, folds) → writeProjectFolds(storage, current)
-it("MN465: With the menu tree absent, the rail opens and folds a project and remembers the choice after a reload", () => {
-  const { useFolds, load, clear } = createProjectFoldsStore(createMemoryStorage());
+// witness: apps/web/src/zerops/collapsedProjects.ts | writeProjectFolds(folds) → writeProjectFolds(current)
+it("MN465: With the menu tree absent, the rail opens and folds a project and remembers the choice after a reload", ({
+  onTestFinished,
+}) => {
+  const localStorage = createMemoryStorage();
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: Object.assign(new EventTarget(), { localStorage, CustomEvent }),
+  });
+  onTestFinished(async () => {
+    await closeAccountLifetime();
+    if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
+    else Reflect.deleteProperty(globalThis, "window");
+  });
+  openAccountLifetime("rail-folds");
+  const { useFolds, load, clear } = createAccountProjectFoldsStore();
   const shop = () => {
     const [tile] = railTiles({
       mates: [ada, mate("p-lee", "g-shop")],

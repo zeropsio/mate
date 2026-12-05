@@ -1,15 +1,19 @@
+import { ForwardCompatibleArray } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 import { create } from "zustand";
-import { accountLocalStorage } from "./accountLifetime";
+import { storedValue } from "../lib/storedState";
+
+const ProjectIds = ForwardCompatibleArray(Schema.String);
 
 /**
  * Where the left menu's collapsed projects are remembered, under the signed-in
  * account's key. A new key, not the stops' fold's: that folded something else,
  * and a project a person had folded the stops of is not one they collapsed.
  */
-const COLLAPSED_PROJECTS_KEY = "zerops.sidebar.collapsedProjects";
+const closedProjects = storedValue("zerops.sidebar.collapsedProjects", ProjectIds, []);
 
 /** Where the groups the person opened against the folded default are remembered. */
-const OPENED_PROJECTS_KEY = "zerops.sidebar.openedProjects";
+const openedProjects = storedValue("zerops.sidebar.openedProjects", ProjectIds, []);
 
 /** What the person chose of each project: folded, or opened against the default. */
 export interface ProjectFolds {
@@ -17,46 +21,16 @@ export interface ProjectFolds {
   readonly opened: ReadonlySet<string>;
 }
 
-type FoldStorage = Pick<Storage, "getItem" | "setItem">;
-
-/**
- * A set of project ids the signed-in account left under `key`.
- *
- * Storage can throw outright (a private window, blocked site data) and can
- * hold anything at all, so a bad read is an empty set rather than a crash on
- * boot. With no account open there is nothing to read.
- */
-function readProjectSet(storage: FoldStorage, key: string): ReadonlySet<string> {
-  try {
-    const raw = storage.getItem(key);
-    if (raw === null) return new Set();
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return new Set();
-    return new Set(parsed.filter((entry): entry is string => typeof entry === "string"));
-  } catch {
-    return new Set();
-  }
-}
-
-function writeProjectSet(storage: FoldStorage, key: string, projects: ReadonlySet<string>): void {
-  try {
-    storage.setItem(key, JSON.stringify([...projects]));
-  } catch {
-    // A menu that cannot remember what was folded still works; one that
-    // throws on a fold does not.
-  }
-}
-
-function readProjectFolds(storage: FoldStorage): ProjectFolds {
+function readProjectFolds(): ProjectFolds {
   return {
-    closed: readProjectSet(storage, COLLAPSED_PROJECTS_KEY),
-    opened: readProjectSet(storage, OPENED_PROJECTS_KEY),
+    closed: new Set(closedProjects.read()),
+    opened: new Set(openedProjects.read()),
   };
 }
 
-function writeProjectFolds(storage: FoldStorage, folds: ProjectFolds): void {
-  writeProjectSet(storage, COLLAPSED_PROJECTS_KEY, folds.closed);
-  writeProjectSet(storage, OPENED_PROJECTS_KEY, folds.opened);
+function writeProjectFolds(folds: ProjectFolds): void {
+  closedProjects.write([...folds.closed]);
+  openedProjects.write([...folds.opened]);
 }
 
 /**
@@ -86,24 +60,20 @@ interface ProjectFoldState {
 
 const NO_FOLDS: ProjectFolds = { closed: new Set(), opened: new Set() };
 
-export function createProjectFoldsStore(storage: FoldStorage) {
+export function createAccountProjectFoldsStore() {
   const useFolds = create<ProjectFoldState>((set, get) => ({
-    folds: readProjectFolds(storage),
+    folds: readProjectFolds(),
     fold: (groupId, open) => {
       const current = get().folds;
       const folds = withProjectFold(current, groupId, !open);
       if (folds === current) return;
-      writeProjectFolds(storage, folds);
+      writeProjectFolds(folds);
       set({ folds });
     },
   }));
   return {
     useFolds,
-    load: () => useFolds.setState({ folds: readProjectFolds(storage) }),
+    load: () => useFolds.setState({ folds: readProjectFolds() }),
     clear: () => useFolds.setState({ folds: NO_FOLDS }),
   };
-}
-
-export function createAccountProjectFoldsStore() {
-  return createProjectFoldsStore(accountLocalStorage);
 }

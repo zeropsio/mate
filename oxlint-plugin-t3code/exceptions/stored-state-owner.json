@@ -24,35 +24,11 @@
     "expires": "never"
   },
   {
-    "path": "apps/web/src/zerops/addressTurnNotes.ts",
-    "kind": "CallExpression",
-    "fingerprint": "accountLocalStorage.getItem(KEY)",
-    "owner": "mate-memories",
-    "reason": "This memory owns its decoder until it moves to storedValue.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/zerops/changeSeen.ts",
-    "kind": "CallExpression",
-    "fingerprint": "accountLocalStorage.getItem(KEY)",
-    "owner": "mate-memories",
-    "reason": "This memory owns its decoder until it moves to storedValue.",
-    "expires": "never"
-  },
-  {
     "path": "apps/web/src/zerops/chatLinkCode.ts",
     "kind": "CallExpression",
     "fingerprint": "window.sessionStorage.getItem(KEPT)",
     "owner": "sign-in",
     "reason": "The tab holds a one-shot link code across sign-in.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/zerops/composerReviewDismissal.ts",
-    "kind": "CallExpression",
-    "fingerprint": "accountLocalStorage.getItem(KEY)",
-    "owner": "mate-memories",
-    "reason": "This memory owns its decoder until it moves to storedValue.",
     "expires": "never"
   },
   {
@@ -77,22 +53,6 @@
     "fingerprint": "window.sessionStorage.getItem(key)",
     "owner": "container-intents",
     "reason": "The container intent port reads the tab's one-shot account-scoped input.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/zerops/invitationMemory.ts",
-    "kind": "CallExpression",
-    "fingerprint": "accountLocalStorage.getItem(NAMES_KEY)",
-    "owner": "mate-memories",
-    "reason": "This memory owns its decoder until it moves to storedValue.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/zerops/invitationMemory.ts",
-    "kind": "CallExpression",
-    "fingerprint": "accountLocalStorage.getItem(WELCOMED_KEY)",
-    "owner": "mate-memories",
-    "reason": "This memory owns its decoder until it moves to storedValue.",
     "expires": "never"
   },
   {

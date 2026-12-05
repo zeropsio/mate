@@ -5,53 +5,50 @@
  * surface holds its place without a name.
  */
 import type { HqMateIdentity } from "@t3tools/client-runtime/data";
-import type { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, ForwardCompatibleRecord, NonNegativeInt } from "@t3tools/contracts";
+import { MATE_SHAPE_IDS, MATE_TINT_IDS } from "@t3tools/shared/brand";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { sameValue } from "../lib/sameValue";
-import { accountLocalStorage } from "./accountLifetime";
-
-const KEY = "mate:identities:v1";
-const CHIEF_KEY = "mate:chief:v1";
-const OVERVIEW_CARDS_KEY = "mate:overview-cards:v1";
+import { storedValue } from "../lib/storedState";
 
 /** What a Mate's name and face need, by its environment. */
 export type MateMemory = Readonly<Record<string, HqMateIdentity>>;
 
-const EMPTY: MateMemory = {};
+const Identity = Schema.Struct({
+  projectId: Schema.String,
+  environmentId: Schema.optional(EnvironmentId),
+  name: Schema.String,
+  tint: Schema.Literals(MATE_TINT_IDS),
+  shape: Schema.Literals(MATE_SHAPE_IDS),
+  project: Schema.UndefinedOr(Schema.String).pipe(
+    Schema.withDecodingDefault(Effect.succeed(undefined)),
+  ),
+  groupId: Schema.optional(Schema.String),
+  projectUrl: Schema.String,
+  standUp: Schema.optional(Schema.Struct({ by: Schema.String })),
+  madeBy: Schema.optional(Schema.String),
+  runsWithoutSignIn: Schema.optional(Schema.Boolean),
+  automated: Schema.optional(Schema.Literal(true)),
+});
 
-function isIdentity(value: unknown): value is HqMateIdentity {
-  if (typeof value !== "object" || value === null) return false;
-  const identity = value as Record<string, unknown>;
-  return (
-    typeof identity.projectId === "string" &&
-    typeof identity.name === "string" &&
-    typeof identity.tint === "string" &&
-    typeof identity.shape === "string" &&
-    typeof identity.projectUrl === "string"
-  );
-}
-
-/** The account's own storage: another account's sign-in reads its own, never this one's. */
-const accountStorage = (): Pick<Storage, "getItem" | "setItem"> | undefined =>
-  typeof window === "undefined" ? undefined : accountLocalStorage;
+const identities = storedValue("mate:identities:v1", ForwardCompatibleRecord(Identity), {});
+const chiefs = storedValue(
+  "mate:chief:v1",
+  ForwardCompatibleRecord(Schema.NullOr(Schema.String)),
+  {},
+);
+const overviewCards = storedValue("mate:overview-cards:v1", Schema.NullOr(NonNegativeInt), null);
+const menuRows = storedValue("mate:menu-rows:v2", ForwardCompatibleRecord(NonNegativeInt), {});
+const calledNames = storedValue(
+  "mate:called:v1",
+  ForwardCompatibleRecord(Schema.NonEmptyString),
+  {},
+);
 
 /** What the last visit remembered; nothing when storage is missing, blocked or unreadable. */
-export function readMateMemory(
-  storage: Pick<Storage, "getItem"> | undefined = accountStorage(),
-): MateMemory {
-  try {
-    const raw = storage?.getItem(KEY);
-    if (raw == null) return EMPTY;
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) return EMPTY;
-    return Object.fromEntries(
-      Object.entries(parsed as Record<string, unknown>).filter(
-        (entry): entry is [string, HqMateIdentity] => isIdentity(entry[1]),
-      ),
-    );
-  } catch {
-    return EMPTY;
-  }
-}
+export const readMateMemory: () => MateMemory = identities.read;
+export const writeMateMemory: (memory: MateMemory) => void = identities.write;
 
 /**
  * What the last visit remembered of the Mate of `projectId`: the one in `environmentId` where the
@@ -67,17 +64,6 @@ export function rememberedMateOf(
   if (atEnvironment?.projectId === projectId) return atEnvironment;
   const ofProject = Object.values(memory).filter((identity) => identity.projectId === projectId);
   return ofProject.length === 1 ? ofProject[0] : undefined;
-}
-
-export function writeMateMemory(
-  memory: MateMemory,
-  storage: Pick<Storage, "setItem"> | undefined = accountStorage(),
-): void {
-  try {
-    storage?.setItem(KEY, JSON.stringify(memory));
-  } catch {
-    /* A storage policy can make this visit forget. */
-  }
 }
 
 /**
@@ -137,91 +123,41 @@ export function seededIdentities(
 }
 
 /** Whose Chief the last visit had HQ name in `orgId`: its project, none, or undefined if unknown. */
-export function readChiefMemory(
-  orgId: string,
-  storage: Pick<Storage, "getItem"> | undefined = accountStorage(),
-): string | null | undefined {
-  try {
-    const raw = storage?.getItem(CHIEF_KEY);
-    if (raw == null) return undefined;
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null || !Object.hasOwn(parsed, orgId))
-      return undefined;
-    const chief = (parsed as Record<string, unknown>)[orgId];
-    return chief === null || typeof chief === "string" ? chief : undefined;
-  } catch {
-    return undefined;
-  }
+export function readChiefMemory(orgId: string): string | null | undefined {
+  const held = chiefs.read();
+  return Object.hasOwn(held, orgId) ? held[orgId] : undefined;
 }
 
-export function writeChiefMemory(
-  orgId: string,
-  chief: string | null,
-  storage: Pick<Storage, "getItem" | "setItem"> | undefined = accountStorage(),
-): void {
-  try {
-    const raw = storage?.getItem(CHIEF_KEY);
-    const parsed: unknown = raw == null ? {} : JSON.parse(raw);
-    const held = typeof parsed === "object" && parsed !== null ? parsed : {};
-    storage?.setItem(CHIEF_KEY, JSON.stringify({ ...held, [orgId]: chief }));
-  } catch {
-    /* A storage policy can make this visit forget. */
-  }
+export function writeChiefMemory(orgId: string, chief: string | null): void {
+  chiefs.write({ ...chiefs.read(), [orgId]: chief });
 }
 
 /**
  * How many project cards the last visit's overview drew: what its stand-in draws on the next
  * load's first frame, so it promises no card it takes back. `null` when nothing is remembered.
  */
-export function readOverviewCardsMemory(
-  storage: Pick<Storage, "getItem"> | undefined = accountStorage(),
-): string | null {
-  try {
-    return storage?.getItem(OVERVIEW_CARDS_KEY) ?? null;
-  } catch {
-    return null;
-  }
+export function readOverviewCardsMemory(): string | null {
+  const count = overviewCards.read();
+  return count === null ? null : String(count);
 }
 
-export function writeOverviewCardsMemory(
-  count: number,
-  storage: Pick<Storage, "setItem"> | undefined = accountStorage(),
-): void {
-  try {
-    storage?.setItem(OVERVIEW_CARDS_KEY, String(count));
-  } catch {
-    /* A storage policy can make this visit forget. */
-  }
+export function writeOverviewCardsMemory(count: number): void {
+  overviewCards.write(count);
 }
-
-const MENU_ROWS_KEY = "mate:menu-rows:v2";
-const CALLED_KEY = "mate:called:v1";
 
 /**
  * How many rows the last visit's menu drew in the organization `orgId`: what its loading rows
  * stand in for on the next load's first frame (the boot frame reads the same key, `index.html`).
  * `null` when nothing is remembered of that organization.
  */
-export function readMenuRowsMemory(
-  orgId: string,
-  storage: Pick<Storage, "getItem"> | undefined = accountStorage(),
-): number | null {
-  const count = readRecord(MENU_ROWS_KEY, storage)[orgId];
-  return typeof count === "number" && Number.isInteger(count) && count >= 0 ? count : null;
+export function readMenuRowsMemory(orgId: string): number | null {
+  return menuRows.read()[orgId] ?? null;
 }
 
-export function writeMenuRowsMemory(
-  orgId: string,
-  count: number,
-  storage: Pick<Storage, "getItem" | "setItem"> | undefined = accountStorage(),
-): void {
-  try {
-    const held = readRecord(MENU_ROWS_KEY, storage);
-    if (held[orgId] === count) return;
-    storage?.setItem(MENU_ROWS_KEY, JSON.stringify({ ...held, [orgId]: count }));
-  } catch {
-    /* A storage policy can make this visit forget. */
-  }
+export function writeMenuRowsMemory(orgId: string, count: number): void {
+  const held = menuRows.read();
+  if (held[orgId] === count) return;
+  menuRows.write({ ...held, [orgId]: count });
 }
 
 /**
@@ -245,65 +181,43 @@ export function forgetLoadMemory(storage: Storage | undefined = globalStorage())
   }
 }
 
+function forgetIn<Entry>(
+  orgId: string,
+  memory: {
+    read: () => Readonly<Record<string, Entry>>;
+    write: (kept: Readonly<Record<string, Entry>>) => void;
+  },
+): void {
+  const held = memory.read();
+  if (!Object.hasOwn(held, orgId)) return;
+  const { [orgId]: _forgotten, ...kept } = held;
+  memory.write(kept);
+}
+
 /**
  * Forgets what the open account's loads remembered of the organization `orgId`: when HQ refuses
  * it, what was remembered there names nothing the person may still see.
  */
-export function forgetOrganizationMemory(
-  orgId: string,
-  storage: Pick<Storage, "getItem" | "setItem"> | undefined = accountStorage(),
-): void {
-  try {
-    for (const key of [MENU_ROWS_KEY, CALLED_KEY, CHIEF_KEY]) {
-      const held = readRecord(key, storage);
-      if (!Object.hasOwn(held, orgId)) continue;
-      const { [orgId]: _forgotten, ...kept } = held;
-      storage?.setItem(key, JSON.stringify(kept));
-    }
-  } catch {
-    /* A storage policy can make this visit forget on its own. */
-  }
+export function forgetOrganizationMemory(orgId: string): void {
+  forgetIn(orgId, menuRows);
+  forgetIn(orgId, calledNames);
+  forgetIn(orgId, chiefs);
 }
 
 const globalStorage = (): Storage | undefined =>
   typeof window === "undefined" ? undefined : window.localStorage;
-
-function readRecord(
-  key: string,
-  storage: Pick<Storage, "getItem"> | undefined,
-): Record<string, unknown> {
-  try {
-    const raw = storage?.getItem(key);
-    const parsed: unknown = raw == null ? null : JSON.parse(raw);
-    return typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
-}
 
 /**
  * What the organization's member list called the person looking, as the last visit read it: the
  * menu's foot and the Chief's row say it on a reload's first frame, in the form the list's answer
  * leaves them. `undefined` when nothing is remembered.
  */
-export function readCalledMemory(
-  orgId: string,
-  storage: Pick<Storage, "getItem"> | undefined = accountStorage(),
-): string | undefined {
-  const called = readRecord(CALLED_KEY, storage)[orgId];
-  return typeof called === "string" && called.length > 0 ? called : undefined;
+export function readCalledMemory(orgId: string): string | undefined {
+  return calledNames.read()[orgId];
 }
 
-export function writeCalledMemory(
-  orgId: string,
-  called: string,
-  storage: Pick<Storage, "getItem" | "setItem"> | undefined = accountStorage(),
-): void {
-  try {
-    const held = readRecord(CALLED_KEY, storage);
-    if (held[orgId] === called) return;
-    storage?.setItem(CALLED_KEY, JSON.stringify({ ...held, [orgId]: called }));
-  } catch {
-    /* A storage policy can make this visit forget. */
-  }
+export function writeCalledMemory(orgId: string, called: string): void {
+  const held = calledNames.read();
+  if (held[orgId] === called) return;
+  calledNames.write({ ...held, [orgId]: called });
 }

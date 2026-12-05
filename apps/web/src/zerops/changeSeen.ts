@@ -8,11 +8,13 @@
  * in the account's local storage where that works. Where it does not, a comment's mark shows until
  * the review shows it in this visit.
  */
+import { ForwardCompatibleRecord } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 import { useSyncExternalStore } from "react";
 
-import { accountLocalStorage } from "./accountLifetime";
+import { storedValue } from "../lib/storedState";
 
-const KEY = "mate:change-seen";
+const storedSeen = storedValue("mate:change-seen", ForwardCompatibleRecord(Schema.String), {});
 /** How many changes are remembered: the newest opened win. */
 const KEPT = 200;
 
@@ -20,21 +22,7 @@ let seen: Record<string, string> | undefined;
 const listeners = new Set<() => void>();
 
 function held(): Record<string, string> {
-  if (seen !== undefined) return seen;
-  try {
-    const stored: unknown = JSON.parse(accountLocalStorage.getItem(KEY) ?? "{}");
-    seen =
-      typeof stored === "object" && stored !== null
-        ? Object.fromEntries(
-            Object.entries(stored).filter(
-              (entry): entry is [string, string] => typeof entry[1] === "string",
-            ),
-          )
-        : {};
-  } catch {
-    seen = {};
-  }
-  return seen;
+  return (seen ??= storedSeen.read());
 }
 
 /** A change's key here: its application, repository and number. */
@@ -50,11 +38,7 @@ export function markChangeSeen(key: string, at: string): void {
     .toSorted(([, left], [, right]) => right.localeCompare(left))
     .slice(0, KEPT);
   seen = Object.fromEntries(next);
-  try {
-    accountLocalStorage.setItem(KEY, JSON.stringify(seen));
-  } catch {
-    /* Blocked storage: the visit's memory still holds it. */
-  }
+  storedSeen.write(seen);
   for (const listener of listeners) listener();
 }
 
