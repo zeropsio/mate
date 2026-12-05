@@ -1,98 +1,14 @@
 [
-  {
-    "path": "apps/web/src/composerDraftStore.ts",
-    "kind": "ImportDeclaration",
-    "fingerprint": "import { persist, type PersistStorage, type StorageValue } from \"zustand/middleware\";",
-    "owner": "composer-drafts",
-    "reason": "The composer decodes on every merge and owns its per-entry draft storage.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/zerops/ZeropsSessionProvider.tsx",
-    "kind": "CallExpression",
-    "fingerprint": "browser.localStorage.getItem(ZEROPS_SESSION_OWNER_STORAGE_KEY)",
-    "owner": "account",
-    "reason": "The sign-in provider decodes the retained session owner before opening the account.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/zerops/accountLifetime.ts",
-    "kind": "CallExpression",
-    "fingerprint": "window.localStorage.getItem(scoped)",
-    "owner": "account",
-    "reason": "The account storage adapter supplies raw text to its callers under the verified account key.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/zerops/chatLinkCode.ts",
-    "kind": "CallExpression",
-    "fingerprint": "window.sessionStorage.getItem(KEPT)",
-    "owner": "sign-in",
-    "reason": "The tab holds a one-shot link code across sign-in.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/zerops/draftStorage.ts",
-    "kind": "CallExpression",
-    "fingerprint": "accountLocalStorage.getItem(crewSetupDraftKey(environmentId))",
-    "owner": "composer-drafts",
-    "reason": "The draft owner decodes an individual crew setup draft.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/zerops/draftStorage.ts",
-    "kind": "CallExpression",
-    "fingerprint": "accountLocalStorage.getItem(questionDraftKey(environmentId, threadId))",
-    "owner": "composer-drafts",
-    "reason": "The draft owner decodes the saved reply for a single question.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/zerops/environmentPorts.ts",
-    "kind": "CallExpression",
-    "fingerprint": "window.sessionStorage.getItem(key)",
-    "owner": "container-intents",
-    "reason": "The container intent port reads the tab's one-shot account-scoped input.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/zerops/keptSessions.ts",
-    "kind": "CallExpression",
-    "fingerprint": "window.localStorage.getItem(key)",
-    "owner": "sign-in",
-    "reason": "The kept-session codec reads the account's saved sign-in entries.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/zerops/navigationStorage.ts",
-    "kind": "CallExpression",
-    "fingerprint": "window.sessionStorage.getItem(PENDING)",
-    "owner": "sign-in",
-    "reason": "The sign-in return path is validated before it is used.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/zerops/storage.ts",
-    "kind": "CallExpression",
-    "fingerprint": "(isSession(key) ? window.localStorage : accountLocalStorage).getItem(key)",
-    "owner": "account",
-    "reason": "The browser storage adapter routes sign-in and account state to the runtime decoders.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/zerops/storage.ts",
-    "kind": "CallExpression",
-    "fingerprint": "window.localStorage.getItem(key)",
-    "owner": "account",
-    "reason": "The sign-in flow can recover the session from persistent storage.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/zerops/storage.ts",
-    "kind": "CallExpression",
-    "fingerprint": "window.sessionStorage.getItem(key)",
-    "owner": "account",
-    "reason": "The sign-in flow reads the tab's session first.",
-    "expires": "never"
-  }
+  {"path":"apps/web/src/composerDraftStore.ts","kind":"ImportDeclaration","fingerprint":"import { persist, type PersistStorage, type StorageValue } from \"zustand/middleware\";","owner":"composer-drafts","reason":"The composer decodes on every merge and owns its per-entry draft storage.","expires":"never"},
+  {"path":"apps/web/src/zerops/ZeropsSessionProvider.tsx","kind":"CallExpression","fingerprint":"browser.localStorage.getItem(ZEROPS_SESSION_OWNER_STORAGE_KEY)","owner":"account","reason":"The sign-in provider decodes the retained session owner before opening the account.","expires":"never"},
+  {"path":"apps/web/src/zerops/accountLifetime.ts","kind":"CallExpression","fingerprint":"window.localStorage.getItem(scoped)","owner":"account","reason":"The account storage adapter supplies raw text to its callers under the verified account key.","expires":"never"},
+  {"path":"apps/web/src/zerops/chatLinkCode.ts","kind":"CallExpression","fingerprint":"window.sessionStorage.getItem(KEPT)","owner":"sign-in","reason":"The tab holds a one-shot link code across sign-in.","expires":"never"},
+  {"path":"apps/web/src/zerops/draftStorage.ts","kind":"CallExpression","fingerprint":"accountLocalStorage.getItem(crewSetupDraftKey(environmentId))","owner":"composer-drafts","reason":"The draft owner decodes an individual crew setup draft.","expires":"never"},
+  {"path":"apps/web/src/zerops/draftStorage.ts","kind":"CallExpression","fingerprint":"accountLocalStorage.getItem(questionDraftKey(environmentId, threadId))","owner":"composer-drafts","reason":"The draft owner decodes the saved reply for a single question.","expires":"never"},
+  {"path":"apps/web/src/zerops/environmentPorts.ts","kind":"CallExpression","fingerprint":"window.sessionStorage.getItem(key)","owner":"container-intents","reason":"The container intent port reads the tab's one-shot account-scoped input.","expires":"never"},
+  {"path":"apps/web/src/zerops/keptSessions.ts","kind":"CallExpression","fingerprint":"window.localStorage.getItem(key)","owner":"sign-in","reason":"The kept-session codec reads the account's saved sign-in entries.","expires":"never"},
+  {"path":"apps/web/src/zerops/navigationStorage.ts","kind":"CallExpression","fingerprint":"window.sessionStorage.getItem(PENDING)","owner":"sign-in","reason":"The sign-in return path is validated before it is used.","expires":"never"},
+  {"path":"apps/web/src/zerops/storage.ts","kind":"CallExpression","fingerprint":"(isSession(key) ? window.localStorage : accountLocalStorage).getItem(key)","owner":"account","reason":"The browser storage adapter routes sign-in and account state to the runtime decoders.","expires":"never"},
+  {"path":"apps/web/src/zerops/storage.ts","kind":"CallExpression","fingerprint":"window.localStorage.getItem(key)","owner":"account","reason":"The sign-in flow can recover the session from persistent storage.","expires":"never"},
+  {"path":"apps/web/src/zerops/storage.ts","kind":"CallExpression","fingerprint":"window.sessionStorage.getItem(key)","owner":"account","reason":"The sign-in flow reads the tab's session first.","expires":"never"}
 ]

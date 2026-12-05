@@ -5,3 +5,7 @@
 *.bat text eol=crlf
 # Sentences two branches add to one list both survive a rebase; the landing numbers them.
 SENTENCES.md merge=union
+# Mate exception ledger merge
+oxlint-plugin-t3code/exceptions/*.json merge=mate-exceptions
+oxlint-plugin-t3code/exceptions/phases.json !merge
+# End Mate exception ledger merge

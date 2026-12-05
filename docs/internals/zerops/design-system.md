@@ -394,6 +394,13 @@ A guard exception names one finding, its owner, reason and expiry. Review a chan
 remove a dead or expired exception. A permanent exception needs a reason why the finding is correct.
 The machine ledgers own the entries and fingerprints; do not copy their counts into documentation.
 
+- Keep each exception on one line in its rule's JSON array. Use an empty array when the last
+  exception goes.
+- The landing installs the exception merge driver and its attributes for every worktree in the
+  clone. Before the board's first rebase onto a target that predates the ledger conversion, run
+  `node scripts/merge-exception-ledgers.ts --configure` from the reviewed conversion checkout.
+  After the conversion lands, the same command from main prepares a new clone for rebases.
+
 ## 7. Building with the kit
 
 The kit is the source of truth of the web client's design: the component library

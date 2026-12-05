@@ -109,6 +109,8 @@ export default defineConfig({
       "packages/client-runtime/src/zerops/fixtures/zcp/**",
       // Keep producer recordings byte-for-byte as supplied.
       "packages/client-runtime/src/data/__fixtures__/recordings/**",
+      // Each guard exception occupies a single line.
+      "oxlint-plugin-t3code/exceptions/*.json",
       "apps/mobile/uniwind-types.d.ts",
       "*.icon/**",
     ],

@@ -1,4 +1,4 @@
-next: GA32
+next: GA33
 
 - GA1 — A required CI job cannot run a command outside the landing gate's stage table
 - GA2 — A landing numbers a branch's lane-local sentence from the list's next number without requiring a declared delta
@@ -31,3 +31,4 @@ next: GA32
 - GA29 — A map row pointing to a missing owner path or export is refused
 - GA30 — Lint reports browser storage bypasses outside the stored-state owner and the reviewed sites
 - GA31 — Both landing gates reserve the builder's four-core share through machine admission
+- GA32 — A rebase keeps both branches' edits to different exception rows and retains repeated findings

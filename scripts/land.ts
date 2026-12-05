@@ -63,6 +63,7 @@ import type { numberSentences } from "./check-sentences.ts";
 import { staleDependencies } from "./gate-installed-dependencies.ts";
 import { type HqMain, readHqRef, requireHqMain } from "./hq-ref.ts";
 import { landFetchScript } from "./land-fetch.ts";
+import { configureExceptionLedgerMerge } from "./merge-exception-ledgers.ts";
 import { recordingsDirectory, recordingsOffPin } from "./sync-recordings.ts";
 
 const attempts = 3;
@@ -816,6 +817,11 @@ async function land(args: ReadonlyArray<string>): Promise<string> {
     "git common dir unavailable",
     root,
   );
+  try {
+    configureExceptionLedgerMerge(root);
+  } catch (error) {
+    throw new Refusal("git", `could not configure the exception ledger merge driver: ${error}`);
+  }
   landRoot = root;
   const fetchSeen = async (): Promise<Seen> => ({
     main: await fetchMain(root, "git fetch origin main failed"),

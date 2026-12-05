@@ -1,58 +1,9 @@
 [
-  {
-    "path": "apps/web/src/components/ui/copy-button.tsx",
-    "kind": "kit-module",
-    "fingerprint": "section and playground",
-    "owner": "kit",
-    "reason": "The kit has neither a section nor a playground for this module.",
-    "expires": "surface:copy-button"
-  },
-  {
-    "path": "apps/web/src/components/ui/fieldset.tsx",
-    "kind": "kit-module",
-    "fingerprint": "playground",
-    "owner": "kit",
-    "reason": "The kit has no playground for this module.",
-    "expires": "surface:fieldset"
-  },
-  {
-    "path": "apps/web/src/components/ui/form.tsx",
-    "kind": "kit-module",
-    "fingerprint": "playground",
-    "owner": "kit",
-    "reason": "The kit has no playground for this module.",
-    "expires": "surface:form"
-  },
-  {
-    "path": "apps/web/src/components/ui/loading.tsx",
-    "kind": "kit-module",
-    "fingerprint": "section",
-    "owner": "kit",
-    "reason": "The kit has no section for this module.",
-    "expires": "surface:loading"
-  },
-  {
-    "path": "apps/web/src/components/ui/portal-gate.tsx",
-    "kind": "kit-module",
-    "fingerprint": "section and playground",
-    "owner": "kit",
-    "reason": "The gate manages portal attachment and has no look of its own.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/ui/retainedPopup.tsx",
-    "kind": "kit-module",
-    "fingerprint": "section and playground",
-    "owner": "kit",
-    "reason": "The kit has neither a section nor a playground for this module.",
-    "expires": "surface:retained-popup"
-  },
-  {
-    "path": "apps/web/src/components/ui/toast.tsx",
-    "kind": "kit-module",
-    "fingerprint": "section and playground",
-    "owner": "kit",
-    "reason": "The kit has neither a section nor a playground for this module.",
-    "expires": "surface:toast"
-  }
+  {"path":"apps/web/src/components/ui/copy-button.tsx","kind":"kit-module","fingerprint":"section and playground","owner":"kit","reason":"The kit has neither a section nor a playground for this module.","expires":"surface:copy-button"},
+  {"path":"apps/web/src/components/ui/fieldset.tsx","kind":"kit-module","fingerprint":"playground","owner":"kit","reason":"The kit has no playground for this module.","expires":"surface:fieldset"},
+  {"path":"apps/web/src/components/ui/form.tsx","kind":"kit-module","fingerprint":"playground","owner":"kit","reason":"The kit has no playground for this module.","expires":"surface:form"},
+  {"path":"apps/web/src/components/ui/loading.tsx","kind":"kit-module","fingerprint":"section","owner":"kit","reason":"The kit has no section for this module.","expires":"surface:loading"},
+  {"path":"apps/web/src/components/ui/portal-gate.tsx","kind":"kit-module","fingerprint":"section and playground","owner":"kit","reason":"The gate manages portal attachment and has no look of its own.","expires":"never"},
+  {"path":"apps/web/src/components/ui/retainedPopup.tsx","kind":"kit-module","fingerprint":"section and playground","owner":"kit","reason":"The kit has neither a section nor a playground for this module.","expires":"surface:retained-popup"},
+  {"path":"apps/web/src/components/ui/toast.tsx","kind":"kit-module","fingerprint":"section and playground","owner":"kit","reason":"The kit has neither a section nor a playground for this module.","expires":"surface:toast"}
 ]
