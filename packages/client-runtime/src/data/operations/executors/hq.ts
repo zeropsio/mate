@@ -25,6 +25,7 @@ import type { Operations } from "../coordinator.ts";
  * @module data/operations/executors/hq
  */
 import * as Effect from "effect/Effect";
+import type { HqWriteCommit } from "@t3tools/shared/hqStream";
 
 import { HqError, type HqApi } from "../../../zerops/hq/client.ts";
 import {
@@ -155,13 +156,18 @@ const receipt = (
   handle: string,
   result: OperationResult | undefined,
   outcome: OperationReceipt["outcome"],
+  committed?: HqWriteCommit["committed"],
 ): OperationReceipt => ({
   requestId,
   operationId: handle,
   executor: "hq",
   affected: [],
   handles: [handle],
-  acceptance: { kind: "accepted", ...(result === undefined ? {} : { result }) },
+  acceptance: {
+    kind: "accepted",
+    ...(result === undefined ? {} : { result }),
+    ...(committed === undefined ? {} : { committed }),
+  },
   outcome,
 });
 const PENDING: OperationReceipt["outcome"] = { kind: "pending" };
@@ -191,12 +197,13 @@ function flowWrite(
             ...(intent.git === undefined ? {} : { target: "git", ...intent.git }),
           }),
         ),
-        ({ made, deploys, delivery }) =>
+        ({ made, deploys, delivery, committed }) =>
           receipt(
             requestId,
             made.tag,
             { tag: made.tag, deploys, ...(delivery === undefined ? {} : { delivery }) },
             PENDING,
+            committed,
           ),
       );
     case "roll-back":
@@ -236,12 +243,17 @@ function changePress(
   intent: ChangePressIntent,
 ): Effect.Effect<OperationReceipt, SubmissionFault> {
   const { kind, link } = intent;
-  const press = <Answer extends OperationResult | void>(call: () => Promise<Answer>) =>
+  const press = <Answer>(call: () => Promise<Answer>) =>
     Effect.tryPromise({ try: call, catch: (cause) => faultOf(cause, true) });
-  const result = <Answer extends OperationResult | void>(
+  const handle = changeHandle(link);
+  const result = <Answer extends OperationResult & Partial<HqWriteCommit>>(
     call: () => Promise<Answer>,
   ): Effect.Effect<OperationReceipt, SubmissionFault> =>
-    Effect.map(press(call), (answer) => answered(requestId, changeHandle(link), answer));
+    Effect.map(press(call), ({ committed, ...answer }) =>
+      answered(requestId, handle, answer as OperationResult, committed),
+    );
+  const committedOnly = (call: () => Promise<Partial<HqWriteCommit> | void>) =>
+    Effect.map(press(call), (answer) => answered(requestId, handle, undefined, answer?.committed));
   // Only the reviewed request and the operation's identity cross the HQ boundary.
   switch (kind) {
     case "accept-revision":
@@ -254,11 +266,11 @@ function changePress(
         }),
       );
     case "stop-automatic-merge":
-      return result(() =>
+      return committedOnly(() =>
         api.stopAutomaticMerge(link, { requestId, expectedVersion: intent.expectedVersion }),
       );
     case "resume-draft-rule":
-      return result(() => api.resumeDraftRule(link, { requestId }));
+      return committedOnly(() => api.resumeDraftRule(link, { requestId }));
     case "stop-preview-build":
       return result(() =>
         api.stopPreviewBuild(
@@ -287,10 +299,10 @@ function changePress(
               : { requestId, expectedHead: intent.expectedHead },
           ),
         ),
-        (answer) =>
+        ({ committed, ...answer }) =>
           "merge" in answer
-            ? receipt(requestId, answer.merge.id, answer, PENDING)
-            : answered(requestId, changeHandle(link), answer),
+            ? receipt(requestId, answer.merge.id, answer, PENDING, committed)
+            : answered(requestId, handle, answer, committed),
       );
     case "ask-version-merge":
       return result(() =>
@@ -395,15 +407,15 @@ const answered = (
   requestId: string,
   target: string,
   result?: OperationResult,
-): OperationReceipt => ({
-  requestId,
-  operationId: target,
-  executor: "hq",
-  affected: [],
-  handles: [target],
-  acceptance: { kind: "accepted", ...(result === undefined ? {} : { result }) },
-  outcome: { kind: "succeeded", evidence: "HQ answered the write." },
-});
+  committed?: HqWriteCommit["committed"],
+): OperationReceipt =>
+  receipt(
+    requestId,
+    target,
+    result,
+    { kind: "succeeded", evidence: "HQ answered the write." },
+    committed,
+  );
 
 /** Reject an adapter answer that echoes transient input before it enters an operation receipt. */
 function containsCandidate(value: unknown, token: string): boolean {
@@ -660,7 +672,7 @@ export function makeHqExecutor(ports: {
           answered(requestId, intent.id),
         );
       case "start-mate-deletion":
-        return Effect.as(
+        return Effect.map(
           Effect.tryPromise({
             try: () =>
               api.startMateDeletion(intent.projectId, {
@@ -669,7 +681,7 @@ export function makeHqExecutor(ports: {
               }),
             catch: (cause) => faultOf(cause, true),
           }),
-          answered(requestId, intent.projectId),
+          (answer) => answered(requestId, intent.projectId, undefined, answer?.committed),
         );
       case "start-mate-restart":
         return Effect.as(
@@ -716,7 +728,7 @@ export function makeHqExecutor(ports: {
           answered(requestId, intent.projectId),
         );
       case "start-app-deletion":
-        return Effect.as(
+        return Effect.map(
           Effect.tryPromise({
             try: () =>
               api.startAppDeletion(intent.appId, {
@@ -738,7 +750,7 @@ export function makeHqExecutor(ports: {
               }),
             catch: (cause) => faultOf(cause, true),
           }),
-          answered(requestId, intent.appId),
+          (answer) => answered(requestId, intent.appId, undefined, answer?.committed),
         );
       case "start-environment":
         return Effect.as(

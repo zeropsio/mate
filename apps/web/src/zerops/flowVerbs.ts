@@ -44,6 +44,7 @@ export type FlowVerbOutcome =
    */
   | {
       readonly ok: true;
+      readonly requestId: string;
       readonly tag?: string | undefined;
       readonly deploys?: HqDeployAnswer | undefined;
       /** The rollout its deploys are of: what an answer that handed planning over follows. */
@@ -195,6 +196,7 @@ export function useFlowVerbs(): FlowVerbs {
       const answer = registry.get(data.project(flowAnswer, requestId));
       return {
         ok: true,
+        requestId,
         tag: answer?.tag,
         deploys: answer?.deploys,
         rollout: answer?.rollout,

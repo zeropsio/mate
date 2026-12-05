@@ -177,7 +177,8 @@ function LinkedChangeReview({
   const link = { appId: target.groupId, repo: target.repository, number: target.number };
   const { read, readAgain, openChanges, changes, repos } = useChangeReviewRead(link, version);
   const work = useWorkChange(target.groupId, link);
-  const operation = useChangeReviewPress(read, readAgain, target.groupId);
+  const operation = useChangeReviewPress(read);
+  const reread = operation.reread;
   useReviewHold(read.kind === "reading");
   const select = (action: Extract<ReviewAction, { press: "review" }>) => {
     if (operation.changing) return;
@@ -220,6 +221,14 @@ function LinkedChangeReview({
       key={version ?? "latest"}
       onCursor={setCursor}
       onOpenPage={onOpenPage}
+      onReadAgain={
+        reread === undefined
+          ? undefined
+          : () => {
+              reread();
+              readAgain();
+            }
+      }
       onSelect={select}
       openChanges={openChanges}
       operation={operation}
@@ -241,6 +250,7 @@ function AdmittedChangeReview({
   frame,
   onCursor,
   onOpenPage,
+  onReadAgain,
   onSelect,
   openChanges,
   operation,
@@ -259,6 +269,7 @@ function AdmittedChangeReview({
   readonly onCursor: (cursor: string | undefined) => void;
   readonly onSelect: (action: Extract<ReviewAction, { press: "review" }>) => void;
   readonly onOpenPage: (() => void) | undefined;
+  readonly onReadAgain: (() => void) | undefined;
   readonly operation: ReturnType<typeof useChangeReviewPress>;
   readonly work: AppWorkRow | undefined;
   readonly mirrorPaused: boolean;
@@ -523,7 +534,7 @@ function AdmittedChangeReview({
             }
       }
       onPress={operation.press}
-      onReadAgain={operation.reread}
+      onReadAgain={onReadAgain}
       onRetry={operation.retry}
       onRetryCommits={commits.retry}
       onSelect={onSelect}

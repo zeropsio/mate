@@ -141,7 +141,7 @@ it(
   changeAnswer(acceptRoute, 202, "change.accept", accept),
 );
 
-// witness: packages/client-runtime/src/zerops/hq/client.ts | decoded(StopBuildReceipt, "a Stop receipt") → decoded(StopBuildReceipt.check(Schema.makeFilter(({ buildId }) => /^build-/u.test(buildId))), "a Stop receipt")
+// witness: packages/client-runtime/src/zerops/hq/client.ts | decodeChangeWrite(StopBuildReceipt, "a Stop receipt") → decodeChangeWrite(StopBuildReceipt.check(Schema.makeFilter(({ buildId }) => /^build-/u.test(buildId))), "a Stop receipt")
 it(
   "AD111: The recorded Stop receipt decodes in full with the identity and outcome of the stopped build",
   changeAnswer("POST /api/apps/:appId/changes/:repo/:n/stop", 200, "change.stop", (api) =>

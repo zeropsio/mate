@@ -10,6 +10,7 @@ import { AtomRegistry } from "effect/reactivity";
 import {
   APPLICATION_DETAIL,
   CHANGE_LINK,
+  CHANGE_PRESSES,
   DRAFT_CHANGE,
   INCARNATION,
   LATER_DRAFT_CHANGE,
@@ -25,6 +26,10 @@ import { changeReadOwner } from "../families/hqChangeRead.ts";
 import { hqMateScope } from "../families/hqMate.ts";
 import { hqAppsScope, placementsScope } from "../families/hqNavigation.ts";
 import type { Family } from "../model.ts";
+import { makeHqApi } from "../../zerops/hq/client.ts";
+import { makeOperations } from "../operations/coordinator.ts";
+import { makeHqExecutor } from "../operations/executors/hq.ts";
+import { waitForOperationApplied } from "../operations/applied.ts";
 import { appWork } from "../projections/appWork.ts";
 import { hqChangeMetadata } from "../projections/hqChangeMetadata.ts";
 import { hqNavigation } from "../projections/hqNavigation.ts";
@@ -306,169 +311,181 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/hq.ts | !answering.has(hqScopeKey(nav.wire)) && → true &&
+// witness: packages/client-runtime/src/data/operations/applied.ts | BigInt(held) >= BigInt(cursor) → BigInt(held) > BigInt(cursor)
 it.effect(
-  "AD92: A navigation read asked after a write waits for HQ's new snapshot to be committed, even when an earlier subscription or retry is still answering; breaks: a completed deletion is mistaken for the state before it started",
+  "AD134: An Accept becomes applied after all its HQ deliveries arrive, in either HTTP and stream order, with only the metadata read owned by the change stream",
   () =>
     Effect.gen(function* () {
-      const { store, fixture, link, fiber } = yield* opened("v9");
-      yield* fixture.send(recorded("scope-reset", "mate-hq/navigation.scope-reset"));
-      yield* settle;
-      const before = fixture.sent.length;
-      let answered = false;
-      const read = yield* Effect.forkChild(
-        link.readNavigation().pipe(
-          Effect.tap(() =>
+      const orgId = "org";
+      const intent = {
+        kind: "accept-revision",
+        orgId,
+        link: CHANGE_LINK,
+        ...CHANGE_PRESSES.accept.pin,
+      } as const;
+      const owner = changeReadOwner({ link: CHANGE_LINK });
+      const accepted = { ...DRAFT_CHANGE, ...standingLiterals.acceptingBuilding };
+      const metadata = (change: typeof DRAFT_CHANGE | typeof accepted) =>
+        Schema.decodeUnknownSync(ChangeMetadataResponse)({
+          change,
+          review: {
+            mergeBase: null,
+            files: [],
+            filesTruncated: false,
+            conflictPaths: [],
+            commits: [],
+            commitsTruncated: false,
+          },
+        });
+      const cursor = "9007199254740999";
+      const workScope = { kind: "app-work", appId: APPLICATION_DETAIL.appId } as const;
+      const history = { ...workScope, version: 2 } as const;
+      const committed = [APPLICATION_DETAIL, NAVIGATION, workScope].map((scope) => ({
+        scope,
+        cursor,
+      }));
+      const work = {
+        type: "scope-reset" as const,
+        scope: history,
+        incarnation: INCARNATION,
+        revision: 1,
+        values: [
+          {
+            key: "work",
+            value: {
+              phases: { making: [], checked: [], merged: [], live: [] },
+              notStarted: [],
+              release: {
+                candidate: null,
+                carries: [],
+                gate: "closed",
+                reason: null,
+                tag: null,
+                inFlight: null,
+                outside: 0,
+              },
+              live: null,
+            },
+          },
+        ],
+        removals: [],
+      };
+
+      for (const streamFirst of [true, false]) {
+        let detail = metadata(DRAFT_CHANGE);
+        const metadataReads: ChangeMetadataResponse[] = [];
+        const { store, fixture, link, fiber } = yield* opened(orgId, {
+          metadata: () =>
             Effect.sync(() => {
-              answered = true;
+              metadataReads.push(detail);
+              return detail;
             }),
-          ),
-        ),
-      );
-      yield* settle;
-      expect(answered).toBe(false);
-      expect(fixture.sent).toHaveLength(before);
-
-      yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
-      yield* settle;
-      expect(answered).toBe(false);
-      const requests = fixture.sent.slice(before).map(({ request }) => request);
-      expect(requests).toHaveLength(1);
-      const [subscribe] = requests;
-      assert(subscribe?.type === "subscribe");
-      expect(subscribe.scopes).toHaveLength(1);
-      expect(subscribe.scopes[0]?.scope).toEqual({ kind: "navigation" });
-      expect("cursor" in subscribe.scopes[0]!).toBe(false);
-
-      yield* fixture.send(recorded("scope-reset", "mate-hq/navigation.scope-reset"));
-      yield* settle;
-      expect(answered).toBe(false);
-      yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
-      yield* Fiber.join(read);
-      expect(answered).toBe(true);
-      expect(streamOf(store.state(), hqAppsScope("v9")).phase).toBe("live");
-
-      // A retry can be answering while navigation remains live. Its older ready is not this read.
-      yield* fixture.send(recorded("scope-changed", "mate-hq/navigation.scope-changed"));
-      yield* settle;
-      answered = false;
-      const afterRetry = yield* Effect.forkChild(
-        link.readNavigation().pipe(
-          Effect.tap(() =>
-            Effect.sync(() => {
-              answered = true;
-            }),
-          ),
-        ),
-      );
-      yield* settle;
-      yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
-      yield* settle;
-      expect(answered).toBe(false);
-      yield* fixture.send(recorded("scope-reset", "mate-hq/navigation.scope-reset"));
-      yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
-      yield* Fiber.join(afterRetry);
-      expect(answered).toBe(true);
-
-      link.stop();
-      yield* Fiber.interrupt(fiber);
-    }),
-);
-
-// witness: packages/client-runtime/src/data/adapters/hq.ts | if (open === null) readingNavigation.add(waiting); → if (open === null) queuedNavigation.add(waiting);
-it.effect(
-  "AD94: A navigation read waiting when HQ's stream closes, or asked while it is closed, is answered by the reopened stream's first navigation snapshot and by nothing before it, and keeps waiting while HQ fails the navigation transiently; it ends otherwise only by HQ's refusal, the link's stop or the reader leaving, and a read left asks HQ nothing; breaks: a project deletion HQ accepted shows the dropped stream as its error and never lands",
-  () =>
-    Effect.gen(function* () {
-      const store = makeAccountStore(AtomRegistry.make());
-      const fixture = hqFixtureWire();
-      const link = hqNavigationLink({ orgId: "v9", wire: fixture.wire, store });
-      const supervisor = yield* superviseLink({ ...link, store, repairSession: Effect.void });
-      const fiber = yield* Effect.forkChild(supervisor.run);
-      yield* settle;
-      const reset = recorded("scope-reset", "mate-hq/navigation.scope-reset");
-      const ready = recorded("scope-ready", "mate-hq/navigation.scope-ready");
-      yield* fixture.send(reset);
-      yield* fixture.send(ready);
-      yield* settle;
-      const read = () => Effect.forkChild(link.readNavigation());
-      const drop = Effect.andThen(fixture.drop(classifyHqClose(1006)), settle);
-      // The link's next attempt is due within the backoff's base after a live socket drops.
-      const reopen = Effect.gen(function* () {
-        const opens = fixture.opens();
-        yield* TestClock.adjust(STREAM_POLICY.backoffBaseMs);
+        });
+        const release = link.demandDetail({ family: "hqChangeMetadata", ownerId: owner });
+        const releaseWork = link.demandDetail({ family: "hqAppWork", ownerId: history.appId });
         yield* settle;
-        expect(fixture.opens()).toBe(opens + 1);
-      });
+        const ready = scopeReady(NAVIGATION);
+        yield* fixture.send({ ...ready, core: { ...ready.core, appWork: 1, appWorkHistory: 2 } });
+        yield* fixture.send(draftFrame([DRAFT_CHANGE]));
+        yield* fixture.send(scopeReady(APPLICATION_DETAIL));
+        yield* settle;
+        yield* fixture.send({ ...work, commitCursor: "9007199254740998" });
+        yield* fixture.send({ ...ready, scope: history });
+        yield* settle;
+        const before = fixture.sent.length;
+        const beforeMetadata = metadataReads.length;
 
-      // One read HQ was asked the navigation whole for, one queued behind it: the drop, the
-      // reopening and the reopened stream's reset answer neither; its first snapshot both.
-      const asked = yield* read();
-      yield* settle;
-      const queued = yield* read();
-      yield* settle;
-      yield* drop;
-      yield* reopen;
-      yield* fixture.send(reset);
-      yield* settle;
-      expect([asked.pollUnsafe(), queued.pollUnsafe()]).toEqual([undefined, undefined]);
-      yield* fixture.send(ready);
-      yield* settle;
-      expect([asked.pollUnsafe()?._tag, queued.pollUnsafe()?._tag]).toEqual(["Success", "Success"]);
+        const asked = Promise.withResolvers<void>();
+        const ack = Promise.withResolvers<Response>();
+        const expiresAt = "2026-11-29T10:00:00Z";
+        const api = makeHqApi({
+          orgId,
+          address: "https://hq.example",
+          now: () => Date.parse("2026-11-28T10:00:00Z"),
+          accessToken: async () => ({ token: "person-token", expiresAt }),
+          openSocket: () => {
+            throw new Error("The write uses HTTP");
+          },
+          fetch: async (url, init) => {
+            const path = new URL(url).pathname;
+            if (path === "/api/door") return Response.json({ session: "session", expiresAt });
+            expect([init?.method, path]).toEqual(["POST", "/api/apps/shop/changes/web/7/accept"]);
+            asked.resolve();
+            return ack.promise;
+          },
+        });
+        const operations = makeOperations({
+          store,
+          makeId: () => "accept",
+          executors: { hq: makeHqExecutor({ apiOf: () => api, store }) },
+        });
+        const submitting = yield* Effect.forkChild(operations.submit(intent));
+        const requestStarted = yield* Effect.race(
+          Effect.as(
+            Effect.promise(() => asked.promise),
+            true,
+          ),
+          Effect.as(Fiber.await(submitting), false),
+        );
+        expect(requestStarted).toBe(true);
+        const navigation = fixture.send({
+          type: "scope-values",
+          scope: NAVIGATION,
+          incarnation: INCARNATION,
+          revision: 2,
+          commitCursor: cursor,
+          values: [],
+          removals: [],
+        });
 
-      // A read asked while the stream is closed; one asked on the reopened stream leaves before
-      // its first snapshot, which answers the first and asks HQ nothing for the one that left.
-      yield* drop;
-      const closed = yield* read();
-      yield* settle;
-      yield* reopen;
-      const left = yield* read();
-      yield* settle;
-      yield* Fiber.interrupt(left);
-      expect(closed.pollUnsafe()).toBeUndefined();
-      const sent = fixture.sent.length;
-      yield* fixture.send(ready);
-      yield* settle;
-      expect(closed.pollUnsafe()?._tag).toBe("Success");
-      expect(fixture.sent.slice(sent)).toEqual([]);
+        const changed = fixture.send({ ...draftFrame([accepted], 2), commitCursor: cursor });
+        const workChanged = fixture.send({
+          ...work,
+          revision: 2,
+          commitCursor: "9007199254741000",
+        });
+        if (streamFirst) {
+          detail = metadata(accepted);
+          yield* changed;
+          yield* navigation;
+          yield* workChanged;
+          yield* settle;
+        }
+        ack.resolve(Response.json({ ...CHANGE_PRESSES.accept.body, committed }, { status: 202 }));
 
-      // HQ failing the navigation for a moment answers no read: its retry's snapshot does.
-      const retried = yield* read();
-      yield* settle;
-      yield* fixture.send({
-        type: "scope-error",
-        scope: { kind: "navigation" },
-        code: "unavailable",
-        reason: "v1",
-        disposition: "transient",
-      });
-      yield* settle;
-      expect(retried.pollUnsafe()).toBeUndefined();
-      yield* TestClock.adjust(STREAM_POLICY.backoffBaseMs);
-      yield* settle;
-      yield* fixture.send(reset);
-      yield* fixture.send(ready);
-      yield* settle;
-      expect(retried.pollUnsafe()?._tag).toBe("Success");
-
-      // HQ refusing the stream outright ends a read with HQ's refusal.
-      const refused = yield* read();
-      yield* settle;
-      yield* fixture.drop(classifyHqClose(4403));
-      yield* settle;
-      expect(refused.pollUnsafe()?._tag).toBe("Failure");
-      expect(yield* Effect.flip(Fiber.join(refused))).toEqual(classifyHqClose(4403));
-
-      // The link's stop ends a read waiting for the retried stream's first snapshot.
-      yield* supervisor.signal("manual-retry");
-      yield* settle;
-      const stopping = yield* read();
-      yield* settle;
-      link.stop();
-      yield* settle;
-      expect(stopping.pollUnsafe()?._tag).toBe("Failure");
-
-      yield* Fiber.interrupt(fiber);
+        const requestId = yield* Fiber.join(submitting);
+        const applying = yield* Effect.forkChild(
+          Effect.promise((signal) => waitForOperationApplied(store, requestId, signal)),
+        );
+        yield* settle;
+        try {
+          if (!streamFirst) {
+            expect(applying.pollUnsafe()).toBeUndefined();
+            detail = metadata(accepted);
+            yield* changed;
+            yield* settle;
+            expect(applying.pollUnsafe()).toBeUndefined();
+            yield* navigation;
+            yield* settle;
+            expect(applying.pollUnsafe()).toBeUndefined();
+            yield* workChanged;
+            yield* settle;
+          }
+          expect(applying.pollUnsafe()).toMatchObject({ _tag: "Success", value: "applied" });
+          const review = hqChangeMetadata.derive(readsOfState(store.state()), { orgId, owner });
+          expect(review).toMatchObject({ kind: "read", detail: { change: accepted } });
+          expect(metadataReads.slice(beforeMetadata).map(({ change }) => change.standing)).toEqual([
+            accepted.standing,
+          ]);
+          expect(fixture.sent.slice(before)).toEqual([]);
+        } finally {
+          release();
+          releaseWork();
+          link.stop();
+          yield* Fiber.interrupt(applying);
+        }
+        yield* Fiber.interrupt(fiber);
+      }
     }),
 );
 

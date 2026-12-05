@@ -81,7 +81,7 @@ import { putLiveAddress } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
 import { useFixMates } from "~/zerops/fixMates";
 import { useLacksOwnDomain } from "~/zerops/ownDomain";
-import { useAccountDataOptional, useAccountOrgId } from "~/zerops/ZeropsAccountData";
+import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { useAppWork } from "~/zerops/useAppWork";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import {
@@ -365,9 +365,10 @@ function ReleaseData({
   const askMateToFix = useAskMateToFix();
   const now = useNowMs();
   const [press, setPress] = useState<ReviewPress>({ kind: "idle" });
-  const [receipt, setReceipt] = useState<Extract<ReviewPress, { kind: "done" }>>();
-  const [readFailed, setReadFailed] = useState(false);
-  const [readAttempt, setReadAttempt] = useState(0);
+  const [receipt, setReceipt] = useState<{
+    readonly requestId: string;
+    readonly press: Extract<ReviewPress, { kind: "done" }>;
+  }>();
   // The version this review tags — the suggestion when it was pressed, or the one on its way.
   const [made, setMade] = useState<string | undefined>(undefined);
   // What the release is — its tag, what it replaces, what goes out and where — held from the
@@ -441,25 +442,18 @@ function ReleaseData({
   if (keep !== held) setHeld(keep);
   // Once it is live, production on a domain of its own where it has none: read only from then.
   const orgId = useAccountOrgId();
-  const account = useAccountDataOptional();
-  const readAppWork = account?.readAppWork;
-  const appId = flow.groupId;
+  const operations = useAccountOperationsOptional();
   useEffect(() => {
-    if (orgId === null || receipt === undefined || readAppWork === undefined) return;
-    const reading = new AbortController();
-    const signal = AbortSignal.any([reading.signal, AbortSignal.timeout(30_000)]);
-    void readAppWork(orgId, appId, signal).then(
-      () => {
-        if (reading.signal.aborted) return;
-        setPress(receipt);
-        setReceipt(undefined);
-      },
-      () => {
-        if (!reading.signal.aborted) setReadFailed(true);
-      },
-    );
-    return () => reading.abort();
-  }, [appId, orgId, readAppWork, readAttempt, receipt]);
+    if (receipt === undefined || operations === null) return;
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]);
+    void operations.untilApplied(receipt.requestId, signal).then((application) => {
+      if (controller.signal.aborted) return;
+      setPress(application === "applied" ? receipt.press : { kind: "idle" });
+      setReceipt(undefined);
+    });
+    return () => controller.abort();
+  }, [operations, receipt]);
   const offersDomain = useLacksOwnDomain(
     outcome.kind === "released" ? productionProject : undefined,
   );
@@ -609,7 +603,6 @@ function ReleaseData({
   // What the release reads that production's vault lacks (D9), as HQ's review names it from the
   // vault's keys alone, added from its own step before the press, with the person's own Zerops
   // access: the value never passes through a Mate or HQ, and the deploy starts with it.
-  const operations = useAccountOperationsOptional();
   const valuesAsked =
     reviewing &&
     outcome.kind === "offered" &&
@@ -695,7 +688,10 @@ function ReleaseData({
     setPress({ kind: "running" });
     const answer = await verbs.release(flow, chosen.tag, reviewedPlan, candidate, plan.request);
     if (answer.ok) {
-      setReceipt({ kind: "done", deploys: answer.deploys, rollout: answer.rollout });
+      setReceipt({
+        requestId: answer.requestId,
+        press: { kind: "done", deploys: answer.deploys, rollout: answer.rollout },
+      });
     } else {
       setSubmittedRows(undefined);
       setPress({ kind: "refused", reason: answer.reason, problems: answer.problems });
@@ -790,19 +786,6 @@ function ReleaseData({
 
   return (
     <>
-      {readFailed ? (
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            account?.retryDetail({ family: "hqAppWork", ownerId: appId });
-            setReadFailed(false);
-            setReadAttempt((attempt) => attempt + 1);
-          }}
-        >
-          Read Work again to confirm release
-        </Button>
-      ) : null}
       <ReleaseReviewView
         values={values}
         servicePlan={shownPlan}

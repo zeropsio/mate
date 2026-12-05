@@ -164,8 +164,6 @@ export function ZeropsAccountData({ children }: { readonly children: ReactNode }
       retryDetail: observation.retryDetail,
       retry: observation.retry,
       showHq: observation.showHq,
-      readNavigation: observation.readNavigation,
-      readAppWork: observation.readAppWork,
       moveOffers: observation.moveOffers,
       logs,
       reveal,

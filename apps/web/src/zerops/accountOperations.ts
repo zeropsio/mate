@@ -12,6 +12,7 @@ import {
   operationEnd,
   operationProgress,
   operationResult,
+  waitForOperationApplied,
   type AccountStore,
   type CreationRead,
   type HqGitCandidateIntent,
@@ -55,6 +56,11 @@ export interface AccountOperations {
    * What it cannot tell yet stays uncertain.
    */
   readonly askAgain: (requestId: string) => Promise<void>;
+  /** Waits for the deliveries HQ named in the receipt, within the caller's budget. */
+  readonly untilApplied: (
+    requestId: string,
+    signal: AbortSignal,
+  ) => ReturnType<typeof waitForOperationApplied>;
   /** Resolves once the operation is final for now, or can no longer be followed (`operationEnd`). */
   readonly untilEnd: (requestId: string, orgId: string) => Promise<NonNullable<OperationEnd>>;
   /** Runs one intent to its end: its owner's result, or what stopped it (`runToEnd`). */
@@ -143,6 +149,7 @@ export function accountOperations(
   return {
     sendBaseRepair: hqExecutor.sendBaseRepair,
     readProgress: (requestId) => registry.get(store.data.project(operationProgress, requestId)),
+    untilApplied: (requestId, signal) => waitForOperationApplied(store, requestId, signal),
     untilEnd,
     untilEnvironment,
     readCreation: (orgId, creationId) =>

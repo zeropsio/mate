@@ -53,7 +53,6 @@ import { changeReadId, changeReadRequest } from "../families/hqChangeRead.ts";
 import {
   decodeHqProtocol,
   HQ_PROTOCOL_MISMATCH,
-  hqProtocolOf,
   hqProtocolScope,
   supportsHqCore,
 } from "../families/hqProtocol.ts";
@@ -62,6 +61,7 @@ import { hqMateFamily } from "../families/hqMate.ts";
 import { placementsScope, type PlacementValue } from "../families/hqNavigation.ts";
 import { scopeOf, type AnyFamilySpec, type ScopeOwner } from "../families/spec.ts";
 import { factKey, linkKeys, type LinkKey, type Revision, type ScopeKey } from "../model.ts";
+import { hqDeliveryKey } from "../operations/applied.ts";
 import { sameValue } from "../projections/equal.ts";
 import { streamOf, type DeliveryScope, type RemovalInput, type Row } from "../reducer.ts";
 import { readsOfState, type AccountStore } from "../store.ts";
@@ -147,9 +147,6 @@ const ON_THE_SOCKET: StreamEvent = {
 /** The link's socket exists; its upgrade is waited for. */
 const SOCKET_CREATED: StreamEvent = { kind: "socket-created" };
 
-/** What a navigation read says once the link stopped: no next socket answers it. */
-const STOPPED: StreamFault = { outcome: "transient", message: "HQ's stream stopped." };
-
 const protocolIdentity = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const decodeMessage = Schema.decodeUnknownOption(Schema.fromJsonString(HqStreamMessage));
 
@@ -220,13 +217,6 @@ export function hqNavigationLink(options: {
   readonly store: AccountStore;
 }): Pick<LinkOptions, "key" | "scopes" | "details" | "attempt" | "childMoved"> & {
   readonly retryDetail: (demand: DetailDemand) => void;
-  /**
-   * Reads navigation after this ask, resolving only once HQ's new snapshot is committed: one asked
-   * on the open socket, or, when that socket closes or none is open, the next socket's first. It
-   * fails only on HQ's refusal and on the link's stop; the caller ends it by interrupting it.
-   */
-  readonly readNavigation: () => Effect.Effect<void, StreamFault>;
-  readonly readAppWork: (appId: string) => Effect.Effect<void, StreamFault>;
   /**
    * The person's access moved in the client's own Zerops data (`data/accountRuntime/accessChanges.ts`)
    * on these projects, or on their membership alone: the navigation, every organization-wide scope
@@ -409,24 +399,6 @@ export function hqNavigationLink(options: {
     });
   /** The asks sent on the open socket that HQ has not answered yet, by request id. */
   const pendingOffers = new Map<string, Deferred.Deferred<unknown, StreamFault>>();
-  /** Navigation reads waiting on the open socket for HQ to be asked the navigation whole. */
-  const queuedNavigation = new Set<Deferred.Deferred<void, StreamFault>>();
-  /** Navigation reads the next navigation snapshot answers: one asked after them on any socket. */
-  const readingNavigation = new Set<Deferred.Deferred<void, StreamFault>>();
-  /** Ends every navigation read: HQ refused, or the link stopped, so no snapshot answers them. */
-  const endNavigationReads = (fault: StreamFault) => {
-    for (const waiting of [...queuedNavigation, ...readingNavigation])
-      Deferred.doneUnsafe(waiting, Effect.fail(fault));
-    queuedNavigation.clear();
-    readingNavigation.clear();
-  };
-  type WorkRead = { readonly answer: Deferred.Deferred<void, StreamFault>; sent: boolean };
-  const workReads = new Map<string, Set<WorkRead>>(); // By appId, independent of the wire version.
-  const endWorkReads = (fault: StreamFault) => {
-    for (const reads of workReads.values())
-      for (const { answer } of reads) Deferred.doneUnsafe(answer, Effect.fail(fault));
-    workReads.clear();
-  };
   let requests = 0;
   let wakeAttempt: (() => void) | null = null;
   const refreshDetail = (scope: ScopeKey, now: number, retry: "manual-retry" | "input-changed") => {
@@ -526,11 +498,6 @@ export function hqNavigationLink(options: {
       const changed = new Map<string, HqScope>();
       /** Whether a socket of this attempt said anything yet. */
       let said = false;
-      const workAnswers = new Map<WorkRead, StreamFault | undefined>();
-      let navigationAnswer: {
-        readonly readers: ReadonlyArray<Deferred.Deferred<void, StreamFault>>;
-        readonly fault?: StreamFault;
-      } | null = null;
       /** When the open segment last said anything. */
       let heardAt = 0;
       /** Fails once the open segment said nothing for {@link HQ_SILENCE_MS}. */
@@ -596,12 +563,7 @@ export function hqNavigationLink(options: {
             }
             scopes.push(scope);
           }
-          for (const scope of scopes) {
-            const scopeKey = hqScopeKey(scope);
-            answering.add(scopeKey);
-            if (scope.kind === "app-work")
-              for (const read of workReads.get(scope.appId) ?? []) read.sent = true;
-          }
+          for (const scope of scopes) answering.add(hqScopeKey(scope));
           yield* sendScopes(segment, scopes, (part) => ({ type: "retry" as const, scopes: part }));
         });
 
@@ -724,15 +686,22 @@ export function hqNavigationLink(options: {
           }
           const appId = message.scope.kind === "app-detail" ? message.scope.appId : null;
           const before = appId === null ? undefined : appChanges(appId);
+          const { commitCursor, scope, incarnation, revision: wireRevision } = message;
           store.dispatch({
             kind: "delivery",
             via: "hq-stream",
             scopes: entry.generations,
+            ...(commitCursor !== undefined &&
+            (scope.kind === "navigation" ||
+              scope.kind === "app-work" ||
+              scope.kind === "app-detail")
+              ? { hq: { key: hqDeliveryKey(orgId, scope), cursor: commitCursor } }
+              : {}),
             reset: message.type === "scope-reset",
             rows,
             removals,
           });
-          cursors.set(scopeKey, { incarnation: message.incarnation, revision: message.revision });
+          cursors.set(scopeKey, { incarnation, revision: wireRevision });
           if (appId !== null) {
             const after = appChanges(appId);
             if (before !== after)
@@ -809,7 +778,7 @@ export function hqNavigationLink(options: {
             case "scope-ready": {
               const scopeKey = hqScopeKey(message.scope);
               const entry = subscribed.get(scopeKey);
-              const wasAnswering = answering.delete(scopeKey);
+              answering.delete(scopeKey);
               if (entry === undefined) return;
               const core = decodeHqProtocol(message.core);
               if (workVersion === undefined) {
@@ -817,7 +786,6 @@ export function hqNavigationLink(options: {
                   core.appWork === APP_WORK_PROTOCOL
                     ? (core.appWorkHistory ?? core.appWork)
                     : false;
-                if (!workVersion) endWorkReads(HQ_PROTOCOL_MISMATCH);
                 wakeAttempt?.();
               }
               if (supportsChanges === undefined) {
@@ -829,16 +797,10 @@ export function hqNavigationLink(options: {
                 pendingChanges.clear();
                 wakeAttempt?.();
               }
-              if (message.scope.kind === "navigation")
-                navigationAnswer = { readers: [...readingNavigation] };
               if (message.scope.kind === "app-work") {
                 workBaselining.delete(scopeKey);
-                const incomplete = incompleteWork.has(scopeKey);
-                for (const read of workReads.get(message.scope.appId) ?? [])
-                  if (incomplete || (wasAnswering && read.sent))
-                    workAnswers.set(read, incomplete ? WORK_READ_INCOMPLETE : undefined);
                 wakeAttempt?.();
-                if (incomplete) {
+                if (incompleteWork.has(scopeKey)) {
                   for (const { scope } of entry.generations)
                     yield* signal(scope, { kind: "fault", fault: WORK_READ_INCOMPLETE, jitter: 0 });
                   return;
@@ -906,14 +868,6 @@ export function hqNavigationLink(options: {
                 message: message.reason ?? `HQ could not read this (${message.code}).`,
                 code: message.code,
               };
-              // HQ failing the navigation for a moment answers no read: its retry's snapshot does.
-              if (message.scope.kind === "navigation" && fault.outcome !== "transient")
-                navigationAnswer = { readers: [...readingNavigation, ...queuedNavigation], fault };
-              if (message.scope.kind === "app-work")
-                for (const read of workReads.get(message.scope.appId) ?? []) {
-                  if (fault.outcome !== "transient") workAnswers.set(read, fault);
-                  else read.sent = false;
-                }
               if (message.disposition === "refused") refused.add(scopeKey);
               const jitter = yield* Random.next;
               for (const { scope } of entry.generations)
@@ -957,22 +911,6 @@ export function hqNavigationLink(options: {
           yield* Effect.forEach(messages, onMessage, { discard: true }).pipe(
             Effect.ensuring(Effect.sync(settle)),
           );
-          for (const [read, fault] of workAnswers)
-            Deferred.doneUnsafe(
-              read.answer,
-              fault === undefined ? Effect.void : Effect.fail(fault),
-            );
-          workAnswers.clear();
-          if (navigationAnswer !== null) {
-            const { fault, readers } = navigationAnswer;
-            for (const waiting of readers) {
-              Deferred.doneUnsafe(waiting, fault === undefined ? Effect.void : Effect.fail(fault));
-              readingNavigation.delete(waiting);
-              queuedNavigation.delete(waiting);
-            }
-            navigationAnswer = null;
-            if (fault === undefined) wakeAttempt?.();
-          }
           const segment = open;
           if (stopped || segment === null) return;
           yield* askChanged(segment);
@@ -1039,19 +977,6 @@ export function hqNavigationLink(options: {
           )
             fresh.push(registered);
         }
-        // A snapshot requested after a write must begin after the ask. Finish any registration
-        // or retry already in flight first, then ask HQ for the navigation whole on this socket.
-        if (
-          queuedNavigation.size > 0 &&
-          readingNavigation.size === 0 &&
-          !answering.has(hqScopeKey(nav.wire)) &&
-          streamOf(store.state(), nav.families[0]!.scope).phase === "live"
-        ) {
-          for (const waiting of queuedNavigation) readingNavigation.add(waiting);
-          queuedNavigation.clear();
-          cursors.delete(hqScopeKey(nav.wire));
-          if (!fresh.some(({ wire }) => wire.kind === "navigation")) fresh.push(nav);
-        }
         // Registered in one publication, however many: the ask leaves that much sooner. Gathered
         // here, never in `again`: one asked again inside a turn of HQ's answers belongs to that
         // turn's publication, which a gathering of its own would end.
@@ -1062,18 +987,6 @@ export function hqNavigationLink(options: {
         reread.clear();
         // A scope asked on a new registration is read by that ask.
         for (const scopeKey of asking) changed.delete(scopeKey);
-        // A press queues a read after its receipt. A registration or retry already in flight
-        // cannot answer it. The next retry on the live scope can, including a no-change answer.
-        for (const { wire, families } of held) {
-          if (wire.kind !== "app-work") continue;
-          const reads = workReads.get(wire.appId);
-          if (
-            reads !== undefined &&
-            [...reads].some(({ sent }) => !sent) &&
-            streamOf(store.state(), families[0]!.scope).phase === "live"
-          )
-            changed.set(hqScopeKey(wire), wire);
-        }
         if (open !== null) yield* askChanged(open);
         return wakeAt;
       });
@@ -1162,14 +1075,9 @@ export function hqNavigationLink(options: {
                     ),
                   );
             open = opened;
-            // However the segment ends, its socket answers nothing more: a navigation read it did
-            // not answer is answered by the next socket's first snapshot, asked after the read.
             yield* Effect.addFinalizer(() =>
               Effect.sync(() => {
                 open = null;
-                for (const waiting of queuedNavigation) readingNavigation.add(waiting);
-                queuedNavigation.clear();
-                for (const reads of workReads.values()) for (const read of reads) read.sent = false;
               }),
             );
             if (first) yield* signal(key, ON_THE_SOCKET);
@@ -1220,11 +1128,6 @@ export function hqNavigationLink(options: {
         Effect.tapError((fault) =>
           Effect.sync(() => {
             if (accessEnded(fault) !== null) deny([...scopes, ...demands.scopes().flatMap(fedBy)]);
-            // HQ refused the stream outright: no next socket comes by itself to answer a read.
-            if (fault.outcome !== "transient") {
-              endNavigationReads(fault);
-              endWorkReads(fault);
-            }
           }),
         ),
       );
@@ -1257,58 +1160,6 @@ export function hqNavigationLink(options: {
     details: () => (stopped ? [] : demands.scopes().flatMap(fedBy)),
     attempt,
     childMoved: () => wakeAttempt?.(),
-    readNavigation: () =>
-      Effect.suspend(() => {
-        if (stopped) return Effect.fail(STOPPED);
-        if (streamOf(store.state(), nav.families[0]!.scope).phase === "refused")
-          return Effect.fail<StreamFault>({
-            outcome: "definitive-refusal",
-            message: "HQ refused to read this organization.",
-          });
-        const waiting = Deferred.makeUnsafe<void, StreamFault>();
-        // No socket is open: the next one's first snapshot is asked after this read.
-        if (open === null) readingNavigation.add(waiting);
-        else {
-          queuedNavigation.add(waiting);
-          wakeAttempt?.();
-        }
-        return Deferred.await(waiting).pipe(
-          Effect.ensuring(
-            Effect.sync(() => {
-              queuedNavigation.delete(waiting);
-              readingNavigation.delete(waiting);
-            }),
-          ),
-        );
-      }),
-    readAppWork: (appId) =>
-      Effect.suspend(() => {
-        if (stopped) return Effect.fail(STOPPED);
-        const scope = detailScopeOf(orgId, { family: "hqAppWork", ownerId: appId });
-        const core = hqProtocolOf(readsOfState(store.state()), orgId);
-        if (core !== null && core.appWork !== APP_WORK_PROTOCOL)
-          return Effect.fail(HQ_PROTOCOL_MISMATCH);
-        if (streamOf(store.state(), scope).phase === "refused")
-          return Effect.fail<StreamFault>({
-            outcome: "definitive-refusal",
-            message: "HQ refused to read this application's work.",
-          });
-        const waiting: WorkRead = { answer: Deferred.makeUnsafe(), sent: false };
-        const reads = workReads.get(appId) ?? new Set<WorkRead>();
-        reads.add(waiting);
-        workReads.set(appId, reads);
-        const release = demands.hold(scope);
-        wakeAttempt?.();
-        return Deferred.await(waiting.answer).pipe(
-          Effect.ensuring(
-            Effect.sync(() => {
-              reads.delete(waiting);
-              if (reads.size === 0 && workReads.get(appId) === reads) workReads.delete(appId);
-              release();
-            }),
-          ),
-        );
-      }),
     retryDetail: (demand) => {
       const scope = detailScopeOf(orgId, demand);
       void Effect.runFork(
@@ -1394,8 +1245,6 @@ export function hqNavigationLink(options: {
     stop: () => {
       if (stopped) return;
       stopped = true;
-      endNavigationReads(STOPPED);
-      endWorkReads(STOPPED);
       stopHolding?.();
       stopHolding = null;
       for (const release of mateHolds.values()) release();

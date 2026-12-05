@@ -496,19 +496,19 @@ it.effect(
   () => exercisePress("notNow"),
 );
 
-// witness: packages/client-runtime/src/zerops/hq/client.ts | changePress(link, "try-again", request, () => Promise.resolve()) → changePress(link, "not-now", request, () => Promise.resolve())
+// witness: packages/client-runtime/src/zerops/hq/client.ts | changePress(link, "try-again", request, readWriteCommit) → changePress(link, "not-now", request, readWriteCommit)
 it.effect(
   "OP126: Let it try again resumes the rule with the original request id on retry; breaks: the press stops a merge or resumes the rule twice",
   () => exercisePress("tryAgain"),
 );
 
-// witness: packages/client-runtime/src/zerops/hq/client.ts | changePress(link, "stop", request, decoded → changePress(link, "accept", request, decoded
+// witness: packages/client-runtime/src/zerops/hq/client.ts | changePress(link, "stop", request, decodeChangeWrite → changePress(link, "accept", request, decodeChangeWrite
 it.effect(
   "OP76: Stop pins both the build and the revision or version it was building; breaks: Stop can affect the replacement build",
   () => Effect.andThen(exercisePress("stop"), exercisePress("stopRebuild")),
 );
 
-// witness: packages/client-runtime/src/zerops/hq/client.ts | changePress(link, "rebuild", request, decoded → changePress(link, "accept", request, decoded
+// witness: packages/client-runtime/src/zerops/hq/client.ts | changePress(link, "rebuild", request, readRebuiltVersion) → changePress(link, "accept", request, readRebuiltVersion)
 it.effect(
   "OP77: Rebuild pins the accepted version it was asked for; breaks: it builds a version the person did not see",
   () => exercisePress("rebuild"),

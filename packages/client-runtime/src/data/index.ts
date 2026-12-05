@@ -119,6 +119,7 @@ export {
   type ReleaseStandingOf,
 } from "./projections/appWork.ts";
 export { makeAccountStore, type AccountStore, type Projection } from "./store.ts";
+export { waitForOperationApplied } from "./operations/applied.ts";
 export { makeZeropsWire, repairZeropsSession } from "./adapters/zeropsWire.ts";
 export {
   knownRoster,

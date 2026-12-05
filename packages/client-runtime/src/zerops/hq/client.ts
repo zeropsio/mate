@@ -82,13 +82,14 @@ import {
   type RollbackRequest,
 } from "@t3tools/shared/hqRelease";
 import type { HqOffers } from "@t3tools/shared/hqOffers";
-import type {
-  HqCurrentWork,
-  HqHiddenEnvironment,
-  HqNavigationApp,
-  HqNavigationIntake,
-  HqNavigationMateTask,
-  HqNavigationTakenTask,
+import {
+  HqWriteCommit,
+  type HqCurrentWork,
+  type HqHiddenEnvironment,
+  type HqNavigationApp,
+  type HqNavigationIntake,
+  type HqNavigationMateTask,
+  type HqNavigationTakenTask,
 } from "@t3tools/shared/hqStream";
 import { HqMergersAnswer, type HqMergers, type HqMergersRequest } from "@t3tools/shared/hqMergers";
 import {
@@ -719,12 +720,14 @@ export class HqError extends Error {
   }
 }
 
+type CommittedAnswer<A extends object> = A & Partial<HqWriteCommit>;
+
 /**
  * A write that asked for deploys, and where HQ answered they stand (`@t3tools/shared/hqDeploys`);
  * none where its answer was lost and HQ's records were read back for it — HQ's stream brings the
  * jobs either way.
  */
-export interface Asked<T> {
+export interface Asked<T> extends Partial<HqWriteCommit> {
   readonly made: T;
   readonly deploys: HqDeployAnswer | undefined;
 }
@@ -836,7 +839,7 @@ export interface HqApi {
   readonly startMateDeletion: (
     projectId: string,
     start: { readonly id: string; readonly keptGit?: "keep" },
-  ) => Promise<void>;
+  ) => Promise<Partial<HqWriteCommit> | void>;
   /**
    * Starts a failed Mate's restart with the person's access token (`POST
    * /api/projects/{projectId}/restart`, S13d): HQ stops its container, waits for the stop to end
@@ -882,7 +885,7 @@ export interface HqApi {
       readonly keepRepos?: ReadonlyArray<string>;
       readonly names?: Readonly<Record<string, string>>;
     },
-  ) => Promise<void>;
+  ) => Promise<Partial<HqWriteCommit> | void>;
   /** Starts a stage's or a production's addition to the application (`HqEnvironmentStart`). */
   readonly startEnvironment: (appId: string, start: HqEnvironmentStart) => Promise<void>;
   /**
@@ -1249,40 +1252,43 @@ export interface HqApi {
   readonly acceptRevision: (
     link: ChangeLink,
     request: ChangePressRequest<AcceptChangePin>,
-  ) => Promise<AcceptChangeReceipt>;
+  ) => Promise<CommittedAnswer<AcceptChangeReceipt>>;
   readonly stopAutomaticMerge: (
     link: ChangeLink,
     request: ChangePressRequest<ChangeVersionPin>,
-  ) => Promise<void>;
-  readonly resumeDraftRule: (link: ChangeLink, request: ChangePressRequest) => Promise<void>;
+  ) => Promise<Partial<HqWriteCommit> | void>;
+  readonly resumeDraftRule: (
+    link: ChangeLink,
+    request: ChangePressRequest,
+  ) => Promise<Partial<HqWriteCommit> | void>;
   readonly stopPreviewBuild: (
     link: ChangeLink,
     request: ChangePressRequest<StopBuildPin>,
-  ) => Promise<StopBuildReceipt>;
+  ) => Promise<CommittedAnswer<StopBuildReceipt>>;
   readonly rebuildVersion: (
     link: ChangeLink,
     request: ChangePressRequest<ChangeVersionPin>,
-  ) => Promise<RebuildChangeReceipt>;
+  ) => Promise<CommittedAnswer<RebuildChangeReceipt>>;
   readonly mergeReviewedChange: (
     link: ChangeLink,
     request: ChangePressRequest<MergeChangePin>,
-  ) => Promise<MergeVersionReceipt | Asked<HqChange>>;
+  ) => Promise<CommittedAnswer<MergeVersionReceipt> | Asked<HqChange>>;
   readonly askVersionMerge: (
     link: ChangeLink,
     request: ChangePressRequest<MergeRecipientPin>,
-  ) => Promise<AskMergeReceipt>;
+  ) => Promise<CommittedAnswer<AskMergeReceipt>>;
   readonly takeBackVersionMergeAsk: (
     link: ChangeLink,
     request: ChangePressRequest<ChangeVersionPin>,
-  ) => Promise<TakeBackMergeReceipt>;
+  ) => Promise<CommittedAnswer<TakeBackMergeReceipt>>;
   readonly askMate: (
     link: ChangeLink,
     request: ChangePressRequest<ChangeVersionPin>,
-  ) => Promise<AskMateReceipt>;
+  ) => Promise<CommittedAnswer<AskMateReceipt>>;
   readonly closeReviewedChange: (
     link: ChangeLink,
     request: ChangePressRequest<CloseChangePin>,
-  ) => Promise<CloseChangeReceipt>;
+  ) => Promise<CommittedAnswer<CloseChangeReceipt>>;
   /** A picture of a change or of a task's brief, read as the person (`hqPicturePath`). */
   readonly picture: (link: HqPictureLink, signal?: AbortSignal) => Promise<Blob>;
   /**
@@ -1523,6 +1529,24 @@ const bodyOf = async (response: Response, what: string): Promise<unknown> => {
   }
 };
 
+const commitBeside = Schema.decodeUnknownOption(HqWriteCommit);
+const commitOf = (body: unknown): Partial<HqWriteCommit> =>
+  Option.getOrUndefined(commitBeside(body)) ?? {};
+
+const decodeChangeWrite =
+  <S extends Schema.Decoder<object>>(schema: S, what: string) =>
+  async (response: Response): Promise<CommittedAnswer<S["Type"]>> => {
+    const body = await bodyOf(response, what);
+    const result = Option.getOrThrowWith(
+      Schema.decodeUnknownOption(schema)(body),
+      unreadable(what),
+    );
+    return { ...result, ...commitOf(body) };
+  };
+
+const readWriteCommit = async (response: Response): Promise<Partial<HqWriteCommit>> =>
+  response.status === 204 ? {} : commitOf(await bodyOf(response, "a write receipt"));
+
 /**
  * {@link decoded} for a write that asked for deploys: what it made, and the deploys beside it —
  * none where this version of Mate cannot read them, for HQ's stream brings their jobs.
@@ -1536,6 +1560,7 @@ const decodedAsked =
     return {
       made: Option.getOrThrowWith(Schema.decodeUnknownOption(schema)(body), unreadable(what)),
       deploys: Option.getOrUndefined(readDeploysBeside(body))?.deploys,
+      ...commitOf(body),
     };
   };
 
@@ -1604,6 +1629,7 @@ const readCreatedRemote = decoded(
   HqRepoRemoteCreateViaAppView,
   "a repository HQ created on GitHub",
 );
+const readRebuiltVersion = decodeChangeWrite(RebuildChangeReceipt, "a Rebuild receipt");
 const readMerged = decodedAsked(HqChange, "a merged change");
 
 const readGitCredential = decoded(GitCredential, "a Git password");
@@ -2082,7 +2108,7 @@ export function makeHqApi(input: {
    * reviewed differs from what it holds (`held_changed`), each said in the person's words, HQ's
    * codes kept.
    */
-  const startOperation = async (
+  const sendOperationStart = async (
     path: string,
     start: object,
     words: {
@@ -2096,7 +2122,7 @@ export function makeHqApi(input: {
     carriesAccess = true,
   ) => {
     try {
-      await authorized(
+      return await authorized(
         path,
         {
           method: "POST",
@@ -2127,6 +2153,11 @@ export function makeHqApi(input: {
     }
   };
 
+  const startOperation = async (...args: Parameters<typeof sendOperationStart>): Promise<void> => {
+    await sendOperationStart(...args);
+  };
+  const startWithCommit = (...args: Parameters<typeof sendOperationStart>) =>
+    sendOperationStart(...args).then(readWriteCommit);
   const structureOf = async (signal?: AbortSignal) =>
     Option.getOrThrowWith(
       Option.fromUndefinedOr(
@@ -2228,7 +2259,7 @@ export function makeHqApi(input: {
       );
     },
     startMateDeletion: (projectId, start) =>
-      startOperation(`/api/projects/${encodeURIComponent(projectId)}/deletion`, start, {
+      startWithCommit(`/api/projects/${encodeURIComponent(projectId)}/deletion`, start, {
         signIn: "Sign in with your Zerops account to delete this Mate.",
         inFlight: "This Mate is already being deleted.",
       }),
@@ -2267,7 +2298,7 @@ export function makeHqApi(input: {
         },
       ),
     startAppDeletion: (appId, start) =>
-      startOperation(`/api/apps/${encodeURIComponent(appId)}/deletion`, start, {
+      startWithCommit(`/api/apps/${encodeURIComponent(appId)}/deletion`, start, {
         signIn: "Sign in with your Zerops account to delete this project.",
         inFlight: "This project is already being deleted.",
         heldChanged:
@@ -2488,33 +2519,50 @@ export function makeHqApi(input: {
         ),
       ),
     acceptRevision: (link, request) =>
-      changePress(link, "accept", request, decoded(AcceptChangeReceipt, "an Acceptance receipt")),
-    stopAutomaticMerge: (link, request) =>
-      changePress(link, "not-now", request, () => Promise.resolve()),
-    resumeDraftRule: (link, request) =>
-      changePress(link, "try-again", request, () => Promise.resolve()),
+      changePress(
+        link,
+        "accept",
+        request,
+        decodeChangeWrite(AcceptChangeReceipt, "an Acceptance receipt"),
+      ),
+    stopAutomaticMerge: (link, request) => changePress(link, "not-now", request, readWriteCommit),
+    resumeDraftRule: (link, request) => changePress(link, "try-again", request, readWriteCommit),
     stopPreviewBuild: (link, request) =>
-      changePress(link, "stop", request, decoded(StopBuildReceipt, "a Stop receipt")),
-    rebuildVersion: (link, request) =>
-      changePress(link, "rebuild", request, decoded(RebuildChangeReceipt, "a Rebuild receipt")),
+      changePress(link, "stop", request, decodeChangeWrite(StopBuildReceipt, "a Stop receipt")),
+    rebuildVersion: (link, request) => changePress(link, "rebuild", request, readRebuiltVersion),
     mergeReviewedChange: (link, request) =>
       "expectedVersion" in request
-        ? changePress(link, "merge", request, decoded(MergeVersionReceipt, "a Merge receipt"))
+        ? changePress(
+            link,
+            "merge",
+            request,
+            decodeChangeWrite(MergeVersionReceipt, "a Merge receipt"),
+          )
         : changePress(link, "merge", request, readMerged),
     askVersionMerge: (link, request) =>
-      changePress(link, "merge-ask", request, decoded(AskMergeReceipt, "a merge ask receipt")),
+      changePress(
+        link,
+        "merge-ask",
+        request,
+        decodeChangeWrite(AskMergeReceipt, "a merge ask receipt"),
+      ),
     takeBackVersionMergeAsk: (link, request) =>
       changePress(
         link,
         "merge-ask",
         request,
-        decoded(TakeBackMergeReceipt, "a take-back receipt"),
+        decodeChangeWrite(TakeBackMergeReceipt, "a take-back receipt"),
         "DELETE",
       ),
     askMate: (link, request) =>
-      changePress(link, "ask-mate", request, decoded(AskMateReceipt, "an Ask Mate receipt")),
+      changePress(
+        link,
+        "ask-mate",
+        request,
+        decodeChangeWrite(AskMateReceipt, "an Ask Mate receipt"),
+      ),
     closeReviewedChange: (link, request) =>
-      changePress(link, "close", request, decoded(CloseChangeReceipt, "a Drop receipt")),
+      changePress(link, "close", request, decodeChangeWrite(CloseChangeReceipt, "a Drop receipt")),
     picture: async (link, signal) =>
       (
         await authorized(hqPicturePath(link), {

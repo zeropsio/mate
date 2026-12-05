@@ -336,7 +336,6 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
       data: store.data,
       retry: ignore,
       showHq: ignore,
-      readNavigation: noAccountOperation,
       moveOffers: noAccountOperation,
       logs: null,
       demandDetail: ({ family, ownerId }) => {

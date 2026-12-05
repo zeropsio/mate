@@ -9,6 +9,7 @@
  * @module data/reducer
  */
 // This reducer reads restart intent fields even in clients without the restart executor.
+import type { HqCommitCursor } from "@t3tools/shared/hqStream";
 import type {} from "./operations/mateRestart.ts";
 import { releaseInFlight } from "../zerops/release.ts";
 import {
@@ -32,6 +33,7 @@ import {
   type FactKey,
   type Family,
   type FamilyValues,
+  type HqDeliveryPosition,
   type Membership,
   type MemberState,
   type MembershipDelta,
@@ -133,6 +135,7 @@ export type AccountInput =
       readonly partial?: boolean;
       readonly rows: ReadonlyArray<Row>;
       readonly removals: ReadonlyArray<RemovalInput>;
+      readonly hq?: { readonly key: string; readonly cursor: HqCommitCursor };
     }
   /**
    * Released detail returns to unknown: every fact these scopes observed, their memberships,
@@ -765,6 +768,15 @@ function reduceDelivery(
       { kind: "access", family: removal.family, id: removal.id, access: "denied", removed: true },
       changed,
     );
+  const owner = input.scopes[0]?.scope;
+  if (input.hq !== undefined && owner !== undefined) {
+    const { key, cursor } = input.hq;
+    const earlier = next.hqDeliveries.get(key)?.cursor;
+    if (earlier === undefined || BigInt(earlier) < BigInt(cursor)) {
+      changed.add(`hq-delivery:${key}`);
+      next = { ...next, hqDeliveries: new Map(next.hqDeliveries).set(key, { owner, cursor }) };
+    }
+  }
   return next;
 }
 
@@ -805,11 +817,19 @@ function forget(
     changed.add(`members:${scope}`);
     changed.add(`coverage:${scope}`);
   }
-  if (facts === null && memberships === null) return state;
+  let hqDeliveries: Map<string, HqDeliveryPosition> | null = null;
+  for (const [key, { owner }] of state.hqDeliveries) {
+    if (!forgotten.has(owner)) continue;
+    hqDeliveries ??= new Map(state.hqDeliveries);
+    hqDeliveries.delete(key);
+    changed.add(`hq-delivery:${key}`);
+  }
+  if (facts === null && memberships === null && hqDeliveries === null) return state;
   return {
     ...state,
     facts: facts ?? state.facts,
     memberships: memberships ?? state.memberships,
+    hqDeliveries: hqDeliveries ?? state.hqDeliveries,
   };
 }
 

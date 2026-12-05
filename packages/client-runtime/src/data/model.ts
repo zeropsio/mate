@@ -1,4 +1,5 @@
 import type { HqProblem } from "@t3tools/shared/hqProblems";
+import type { HqCommitCursor, HqWriteCommit } from "@t3tools/shared/hqStream";
 // Include every registered kind's declarations even for consumers that reach only a model leaf.
 import type * as _RegisteredOperationKinds from "./operations/kinds.ts";
 /**
@@ -173,6 +174,8 @@ export interface OperationReceipt {
         readonly kind: "accepted";
         /** What the owner answered with, where its kind declares a result. */
         readonly result?: OperationResult;
+        /** The HQ deliveries that reflect this acceptance. */
+        readonly committed?: HqWriteCommit["committed"];
       }
     | {
         readonly kind: "refused";
@@ -256,6 +259,11 @@ export function operationResult<Kind extends keyof OperationResults & string>(
 export type FactKey = `${Family}:${string}`;
 export const factKey = (family: Family, id: string): FactKey => `${family}:${id}`;
 
+export interface HqDeliveryPosition {
+  readonly owner: ScopeKey;
+  readonly cursor: HqCommitCursor;
+}
+
 export interface AccountState {
   readonly streams: ReadonlyMap<StreamKey, StreamState>;
   readonly facts: ReadonlyMap<FactKey, Fact<unknown>>;
@@ -263,6 +271,8 @@ export interface AccountState {
   /** Every family index, by `name:key`: the ids counted under that key, kept by the reducer. */
   readonly indexes: ReadonlyMap<string, ReadonlySet<string>>;
   readonly operations: ReadonlyMap<string, OperationRecord>;
+  /** Positions of HQ deliveries admitted with their rows, keyed by organization and wire scope. */
+  readonly hqDeliveries: ReadonlyMap<string, HqDeliveryPosition>;
 }
 
 export const emptyAccount: AccountState = {
@@ -271,6 +281,7 @@ export const emptyAccount: AccountState = {
   memberships: new Map(),
   indexes: new Map(),
   operations: new Map(),
+  hqDeliveries: new Map(),
 };
 
 /** What a reader gets for one fact: never a raw record, never a withheld payload. */
@@ -301,4 +312,5 @@ export type ReadKey =
   | `coverage:${ScopeKey}`
   | `index:${string}`
   | `stream:${StreamKey}`
-  | `operation:${string}`;
+  | `operation:${string}`
+  | `hq-delivery:${string}`;

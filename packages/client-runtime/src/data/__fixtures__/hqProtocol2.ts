@@ -86,14 +86,14 @@ export const CHANGE_PRESSES = {
   accept: {
     method: "POST",
     path: "accept",
-    pin: { ...DRAFT_PIN, wish: "change" },
+    pin: { ...DRAFT_PIN, wish: "change" as const },
     status: 202,
     body: acceptance,
   },
   acceptAndMerge: {
     method: "POST",
     path: "accept",
-    pin: { ...DRAFT_PIN, wish: "merge" },
+    pin: { ...DRAFT_PIN, wish: "merge" as const },
     status: 202,
     body: acceptance,
   },

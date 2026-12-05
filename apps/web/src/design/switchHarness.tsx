@@ -1204,7 +1204,6 @@ function standingMenu(state: "M-rows" | "M-app") {
     ...reads,
     retry: () => {},
     showHq: () => {},
-    readNavigation: noOperation,
     moveOffers: noOperation,
     logs: null,
     readDetail: async () => false,

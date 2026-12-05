@@ -345,9 +345,6 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 - A release review belongs to HQ’s candidate and the proposed tag and production inputs. The
   same inputs keep their reviewed plan across openings. A changed candidate calls for a new
   review. The approval carries the candidate and the plan hash HQ returned for it.
-- After HQ acknowledges a Work press, its reader waits for a complete application Work answer
-  from a read started after that receipt. The press stays pending until that answer arrives.
-  An unsuccessful read can be requested again without sending the press again.
 - HQ's application Work row supplies standing, the reader's ask and Mine, and the conversations
   holding its copies in one snapshot. Work by key supplies the reader's ask and Mine for named
   reads. Only a named ask can mark a Work line as the reader's turn.
@@ -391,6 +388,11 @@ Record an operation and its identity before sending. Acceptance, reflection in o
 completion are separate states. An accepted operation retains its observation demand after the
 originating surface closes. A write whose answer names the value as it stands after it commits
 that answer, ordered after every read begun before it, and reads nothing again. Operation predicates stay pure; adapters and executors own remote I/O.
+
+- A write that names HQ commit positions is applied once the account store admits a delivery at
+  or past each position in its organisation and logical scope. The Work scope covers either
+  encoding. The stream's resume cursor only orders frames on the subscription. Callers own the
+  wait budget. Expiry leaves the write accepted with reflection unconfirmed.
 
 - HQ owns the Board's task state. Its `boardRevision` in Navigation signals a committed task
   move and drives the Board re-read (`zeropsio/mate-hq:spec/protocol.md`, The Board's view).

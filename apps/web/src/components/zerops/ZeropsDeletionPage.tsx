@@ -21,7 +21,7 @@ import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { randomUUID } from "~/lib/utils";
 import { applicationOperationAtom } from "~/state/zerops";
 import { useAccountOperations } from "~/zerops/accountOperations";
-import { useAccountData, useProjection } from "~/zerops/accountData";
+import { useProjection } from "~/zerops/accountData";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useHqStructure } from "~/zerops/useHqOffers";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
@@ -412,7 +412,6 @@ export function ZeropsDeletionPageContainer({
   const navigate = useNavigate();
   const canGoBack = useCanGoBack();
   const operations = useAccountOperations();
-  const account = useAccountData();
   const { activeOrganization } = useZeropsSession();
   const orgId = activeOrganization?.id;
   const calledOf = useHqPersonNames(orgId);
@@ -470,12 +469,13 @@ export function ZeropsDeletionPageContainer({
               : (assignCandidateMateTints(candidates).get(mateId) ?? "slate")),
         };
   const failedFormId = state.kind === "form" ? state.failedDeletion?.id : undefined;
+  const formId = failedFormId ?? past;
   const startId = useRef<{
     readonly formId: string | undefined;
     readonly start: NonNullable<ReturnType<typeof deletionStart>>;
   } | null>(null);
   const active = useRef(true);
-  const read = useRef<AbortController | null>(null);
+  const wait = useRef<AbortController | null>(null);
   const landed = useRef(false);
   const [acceptedReview, setAcceptedReview] = useState<
     | {
@@ -487,12 +487,18 @@ export function ZeropsDeletionPageContainer({
   >();
   const [pressing, setPressing] = useState(false);
   const pressingRef = useRef(false);
+  const [acceptedForm, setAcceptedForm] = useState<{
+    readonly orgId: string;
+    readonly formId: string | undefined;
+  }>();
+  const formAccepted =
+    acceptedForm !== undefined && acceptedForm.orgId === orgId && acceptedForm.formId === formId;
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     active.current = true;
     return () => {
       active.current = false;
-      read.current?.abort();
+      wait.current?.abort();
     };
   }, []);
   useEffect(() => {
@@ -515,11 +521,12 @@ export function ZeropsDeletionPageContainer({
     void navigate(landing);
   }, [acceptedReview, appId, deletion.kind, navigate, orgId, structure]);
   const submit = (intent: Parameters<typeof operations.submit>[0]) =>
-    operations.submit(intent).then(({ progress, evidence }) => {
+    operations.submit(intent).then(({ requestId, progress, evidence }) => {
       const trouble = writeTrouble(progress, evidence);
       if (trouble !== null) throw new Error(trouble);
+      return requestId;
     });
-  const settle = (press: Promise<void>) => {
+  const settle = (press: Promise<unknown>) => {
     pressingRef.current = true;
     setPressing(true);
     setError(null);
@@ -537,8 +544,7 @@ export function ZeropsDeletionPageContainer({
     );
   };
   const confirm = (review: ReturnType<typeof deletionReview>) => {
-    if (orgId === undefined || state.kind !== "form" || pressingRef.current) return;
-    const formId = failedFormId ?? past;
+    if (orgId === undefined || state.kind !== "form" || pressingRef.current || formAccepted) return;
     const previous = startId.current?.formId === formId ? (startId.current?.start ?? null) : null;
     let start = deletionStart({
       orgId,
@@ -552,8 +558,19 @@ export function ZeropsDeletionPageContainer({
     startId.current = { formId, start };
     const accepted = start;
     settle(
-      submit(accepted).then(async () => {
+      submit(accepted).then(async (requestId) => {
         if (!active.current) return;
+        setAcceptedForm({ orgId, formId });
+        const controller = new AbortController();
+        wait.current = controller;
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]);
+        const application = await operations.untilApplied(requestId, signal);
+        if (wait.current === controller) wait.current = null;
+        if (!active.current) return;
+        if (application === "unconfirmed") {
+          setError("HQ accepted the deletion. Its progress has not arrived.");
+          return;
+        }
         if (accepted.kind === "start-mate-deletion") {
           tellKept(
             state.project,
@@ -563,17 +580,8 @@ export function ZeropsDeletionPageContainer({
           back();
           return;
         }
-        const controller = new AbortController();
-        read.current = controller;
-        try {
-          await account.readNavigation(orgId, controller.signal);
-        } finally {
-          if (read.current === controller) read.current = null;
-        }
-        if (active.current) {
-          landed.current = false;
-          setAcceptedReview({ orgId, project: state.project, becomes: review.becomes });
-        }
+        landed.current = false;
+        setAcceptedReview({ orgId, project: state.project, becomes: review.becomes });
       }),
     );
   };
@@ -604,7 +612,7 @@ export function ZeropsDeletionPageContainer({
         state={state}
         mate={mate}
         holdings={holdings}
-        pending={pressing}
+        pending={pressing || (state.kind === "form" && formAccepted)}
         error={error}
         waiting={waiting}
         initial={failedFormId === undefined ? againChoice : undefined}

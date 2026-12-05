@@ -60,16 +60,20 @@ export type HqNavigationStatus = typeof HqNavigationStatus.Type;
 
 export const APP_WORK_HISTORY_VERSION = 2;
 
+const NavigationScope = Schema.Struct({ kind: Schema.Literal("navigation") });
+const AppDetailScope = Schema.Struct({ kind: Schema.Literal("app-detail"), appId: Schema.String });
+const AppWorkScope = Schema.Struct({
+  kind: Schema.Literal("app-work"),
+  appId: Schema.String,
+  version: Schema.optionalKey(Schema.Literal(APP_WORK_HISTORY_VERSION)),
+});
+
 /** One renderer opens one socket for its organization and registers only demanded scopes. */
 export const HqScope = Schema.Union([
   AgentUsageScope,
-  Schema.Struct({ kind: Schema.Literal("navigation") }),
-  Schema.Struct({ kind: Schema.Literal("app-detail"), appId: Schema.String }),
-  Schema.Struct({
-    kind: Schema.Literal("app-work"),
-    appId: Schema.String,
-    version: Schema.optionalKey(Schema.Literal(APP_WORK_HISTORY_VERSION)),
-  }),
+  NavigationScope,
+  AppDetailScope,
+  AppWorkScope,
   Schema.Struct({
     kind: Schema.Literal("discussion"),
     appId: Schema.String,
@@ -98,6 +102,19 @@ export const HqCursor = Schema.Struct({
   ),
 });
 export type HqCursor = typeof HqCursor.Type;
+
+/** An organisation's commit position, shared across HQ instances. */
+const HqCommitCursor = Schema.String.check(Schema.isPattern(/^[1-9][0-9]{0,18}$/u));
+export type HqCommitCursor = typeof HqCommitCursor.Type;
+const HqCommitScope = Schema.Union([NavigationScope, AppDetailScope, AppWorkScope]);
+export type HqCommitScope = typeof HqCommitScope.Type;
+
+/** The positions that include an accepted write, as named by HQ's answer. */
+export const HqWriteCommit = Schema.Struct({
+  committed: Schema.Array(Schema.Struct({ scope: HqCommitScope, cursor: HqCommitCursor })),
+});
+export type HqWriteCommit = typeof HqWriteCommit.Type;
+
 export const HqRemoval = Schema.Struct({
   key: Schema.String,
   reason: Schema.Literal("no-access"),
@@ -165,6 +182,7 @@ export const HqScopeDelivery = Schema.Struct({
   type: Schema.Literals(["scope-reset", "scope-values"]),
   scope: HqScope,
   ...HqCursor.fields,
+  commitCursor: Schema.optionalKey(HqCommitCursor),
   values: Schema.Array(HqValue),
   removals: Schema.Array(HqRemoval),
 });

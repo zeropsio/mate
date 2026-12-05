@@ -175,6 +175,8 @@ function valueOf(state: AccountState, key: ReadKey): unknown {
       return state.indexes.get(rest) ?? EMPTY_IDS;
     case "operation":
       return state.operations.get(rest);
+    case "hq-delivery":
+      return state.hqDeliveries.get(rest)?.cursor;
     default:
       return publicRead(state.facts.get(key as FactKey), head as Family);
   }
