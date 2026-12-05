@@ -105,7 +105,7 @@ function report(
 }
 
 // witness: packages/client-runtime/src/data/projections/mateActivity.ts | if (runId == null) return {}; → if (runId == null) return { runSince: activity.at };
-it("PJ+1: Working attention with an old result or a queued run has no clock until the displayed conversation reports its run start", () => {
+it("PJ214: Working attention with an old result or a queued run has no clock until the displayed conversation reports its run start", () => {
   const previous = report(0, { conversations: [idleRow] });
   expect(previous).toMatchObject({ kind: "idle", at: OLD });
 
@@ -125,7 +125,7 @@ it("PJ+1: Working attention with an old result or a queued run has no clock unti
 });
 
 // witness: packages/client-runtime/src/data/projections/mateActivity.ts | return { runSince: previous.runSince, clockRunId: runId }; → return { runSince: activity.at, clockRunId: runId };
-it("PJ+2: Later readings of the same run keep its first reported start and a different run uses its own start", () => {
+it("PJ215: Later readings of the same run keep its first reported start and a different run uses its own start", () => {
   const running = report(1, { conversations: [workingRow] });
   const newer = "2026-11-29T15:41:00.000Z";
   const revised: ConversationRow = {

@@ -263,7 +263,7 @@ function CrewAskCard({
 /** The crew this card started, as the Mate's crew reads it now. */
 export interface CrewAskStarted {
   readonly crewmates: ReadonlyArray<Pick<Crewmate, "handle" | "displayName" | "tint" | "kind">>;
-  /** Each crewmate's row, by handle (`crewCardRow`). */
+  /** Each crewmate's row, by handle (`crewSetupSeat`). */
   readonly rows: ReadonlyMap<string, ReturnType<typeof crewSetupSeat>>;
 }
 

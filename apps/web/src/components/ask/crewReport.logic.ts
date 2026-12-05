@@ -1,4 +1,3 @@
-import { crewTaskName } from "@t3tools/client-runtime/zerops/crew/phrases";
 /**
  * The crew's end report as the Mate's conversation draws it (`CrewReport`): how the run ended,
  * then where each of its pieces is now — added to the Mate's code, landed where a stopped run left
@@ -6,6 +5,7 @@ import { crewTaskName } from "@t3tools/client-runtime/zerops/crew/phrases";
  * words its report tells the Mate), still with a crewmate, or open with nobody on it — read off
  * the run's end receipt.
  */
+import { crewTaskName } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewRunDraft, CrewRunEndReceipt } from "@t3tools/contracts";
 import { crewLandedGroups } from "@t3tools/shared/userAsk";
 

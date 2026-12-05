@@ -1,4 +1,3 @@
-import { crewNeedsByHandle } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 /**
  * The crew's rows in the Crew tab — each the menu's Mate row
  * (`CrewRows.logic.ts` says what each line says): the face wearing its state,
@@ -22,6 +21,7 @@ import { crewNeedsByHandle } from "@t3tools/client-runtime/zerops/crew/crewRunSt
  */
 import { useAtomValue } from "@effect/atom-react";
 import type { CrewAccess, CrewLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
+import { crewNeedsByHandle } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   CREW_NEXT_WORD,

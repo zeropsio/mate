@@ -1,4 +1,3 @@
-import { crewRunOfCard, crewRunPhase } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 /**
  * A crew run as its one card in the conversation, a member of the conversation's own card
  * (`ConversationCard`): the lead's face in the mark's place, the run's title and the rest of the
@@ -12,6 +11,7 @@ import { crewRunOfCard, crewRunPhase } from "@t3tools/client-runtime/zerops/crew
  * the crew's current run, whose rows, usage and press the conversation's header draws with this
  * file's parts.
  */
+import { crewRunOfCard, crewRunPhase } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { CREW_SETUP_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";

@@ -1,4 +1,3 @@
-import { crewRunPhase } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 /**
  * The lead's plan (PRD §4.6, §5.4) — one block, in the lead's row in the
  * Crew tab and above the composer in the lead's chat: the lead's words (in
@@ -12,6 +11,7 @@ import { crewRunPhase } from "@t3tools/client-runtime/zerops/crew/crewRunStandin
  * A viewer who may not run what a press reaches (D6, `crewPlanLocks`) reads
  * the plan without it.
  */
+import { crewRunPhase } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import {
   CREW_PLAN_LINES,
   CREW_PLAN_VERBS,

@@ -1,4 +1,4 @@
-next: PJ214
+next: PJ216
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -187,5 +187,5 @@ next: PJ214
 - PJ211 — Work links directly to the conversation only when HQ names one holder conversation
 - PJ212 — The live login reports progress once the Mate's overview says it needs sign-in
 - PJ213 — A Mate with no HQ owner waits on nobody even when its maker can sign in
-- PJ+1 — Working attention with an old result or a queued run has no clock until the displayed conversation reports its run start
-- PJ+2 — Later readings of the same run keep its first reported start and a different run uses its own start
+- PJ214 — Working attention with an old result or a queued run has no clock until the displayed conversation reports its run start
+- PJ215 — Later readings of the same run keep its first reported start and a different run uses its own start
