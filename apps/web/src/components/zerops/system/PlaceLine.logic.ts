@@ -4,12 +4,12 @@
  * Deploying…), what runs at its address, and the address. A calm place says no
  * state word beside its name: its dot carries it. A place where nothing runs says so, muted.
  *
- * Read from the card's `PlaceLine` (`placeLines`), whose words are the menu chip's.
+ * The owner supplies the words, title and address. This view places them at each density.
  *
  * Pure: no React.
  */
-import { offered, type AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
-import { environmentTitle, placeAddress } from "../place/place.logic";
+import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
+import { environmentTitle, placeLineAddress } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { PlaceLine } from "../projects/projectCard.logic";
 import { PLACE_RUNNING_WORD } from "../SidebarProductionChip.logic";
 
@@ -30,15 +30,6 @@ interface PlaceLineView {
   readonly facts: ReadonlyArray<string>;
   /** The address it stands for, opened beside the page; none where nothing is deployed. */
   readonly address: AppAddress | undefined;
-}
-
-/** Production represents its web service when offered. Each tier keeps its domain preference. */
-export function placeLineAddress(
-  line: Pick<PlaceLine, "kind" | "addresses">,
-): PlaceLineView["address"] {
-  const addresses = line.addresses.filter(offered);
-  const web = line.kind === "production" ? addresses.filter(({ part }) => part === "web") : [];
-  return placeAddress(line.kind, web.length > 0 ? web : addresses);
 }
 
 /** A place's line, split into what each density draws (`PlaceLine` component). */

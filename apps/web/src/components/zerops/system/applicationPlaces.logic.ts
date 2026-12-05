@@ -7,12 +7,7 @@
  *
  * Pure: no React, no clock of its own.
  */
-import {
-  releaseFailureOf,
-  stageMarks,
-  stageStandings,
-  type ZeropsPublicRoute,
-} from "@t3tools/client-runtime/zerops";
+import type { ZeropsPublicRoute } from "@t3tools/client-runtime/zerops";
 import { deployActivatedAt, type Deployment } from "@t3tools/client-runtime/zerops/flow";
 import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
@@ -28,7 +23,7 @@ import {
   type ReleasesAnswer,
   type StopServing,
 } from "../SidebarProductionChip.logic";
-import { productionBuilding, type CardStage } from "../projects/projectCard.logic";
+import { productionBuilding } from "../projects/projectCard.logic";
 import type { ProjectsFlowGroup } from "../projects/ZeropsProjectsFlow";
 
 /** What an application's places need of an environment: how its services stand, where they answer. */
@@ -93,11 +88,7 @@ export function applicationPlaceFacts<T extends PlaceItem>(input: {
     read !== undefined && read.releasesKnown
       ? {
           kind: "answered",
-          failure: releaseFailureOf({
-            releases: read.releases,
-            environmentInputs: read.environmentInputs,
-            stalled: read.release.stalled,
-          }),
+          failure: read.releaseFailure,
           rollbacks: rollbacksOf(read.releases),
         }
       : { kind: "waiting" };
@@ -154,36 +145,5 @@ export function applicationPlaceFacts<T extends PlaceItem>(input: {
     productionSince,
     prodItem,
     prodStop,
-  };
-}
-
-/**
- * What the stage that follows `main` runs, as HQ's deploys say it, and whether it runs every change
- * a release would carry — `undefined` while either is unread.
- */
-export function applicationStage(read: ZeropsProjectFlow | undefined):
-  | {
-      readonly stage: CardStage;
-      readonly runsRelease: boolean | undefined;
-    }
-  | undefined {
-  const environment = read?.ladder.mainStages[0];
-  if (read === undefined || environment === undefined) return undefined;
-  const standings = stageStandings(environment);
-  const mainHeads = new Map(
-    (read.repos ?? []).flatMap(({ name, mainHead }) =>
-      mainHead === null ? [] : [[name, mainHead] as const],
-    ),
-  );
-  const marks = stageMarks({ contents: read.release.contents, stage: standings, mainHeads });
-  return {
-    stage: {
-      runs: [...standings.runs.values()].filter((sha) => sha !== undefined),
-      deploying: [...standings.deploying.values()],
-      failed: [...standings.failed.values()],
-      mainHeads,
-    },
-    runsRelease:
-      marks.size === 0 ? undefined : [...marks.values()].every((mark) => mark === "on-stage"),
   };
 }

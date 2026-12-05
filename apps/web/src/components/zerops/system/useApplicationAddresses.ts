@@ -1,6 +1,6 @@
 import { useAppAddresses } from "~/zerops/useAppAddresses";
 import { addressTime } from "../browserSites.logic";
-import { environmentTitle } from "../place/place.logic";
+import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 
 const addressReaders = {
   stageTitle: (name: string) => environmentTitle("stage", name),

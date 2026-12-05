@@ -344,7 +344,7 @@ function useProjectPageFacts(
         ?.projects.some(({ mate }) => mate?.preview?.some(({ kind }) => kind !== "unknown")) ===
       true,
   );
-  const release = useReleaseOffer(groupId);
+  const release = useReleaseOffer(groupId, flow?.productionRelease);
   const { withheldNotice } = useWithheldStops(environments);
   const firstDeployOf = useStageFirstDeploys(flow);
   const environmentFacts = useApplicationEnvironmentFacts();

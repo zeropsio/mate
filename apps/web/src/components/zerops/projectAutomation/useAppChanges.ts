@@ -10,7 +10,7 @@ import { menuTreeAtom } from "~/zerops/menuRows";
 import { useChangePlacement, useHqAddress } from "~/zerops/projectFlows";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
-import { useAppWork } from "~/zerops/useReleaseStanding";
+import { useAppWork } from "~/zerops/useAppWork";
 import { workAsksOf } from "~/zerops/useNeedsYou";
 
 import { applicationChangeStandings } from "../SidebarProjectReview.logic";

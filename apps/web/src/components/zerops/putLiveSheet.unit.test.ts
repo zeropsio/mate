@@ -8,6 +8,7 @@ import {
   putLiveSheetNow,
   releaseProgressOf,
 } from "../../zerops/putLive.logic.ts";
+import { productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic.ts";
 import { HeaderReviewDoor } from "./SidebarProjectReview.tsx";
@@ -23,10 +24,14 @@ it("MN449: The conversation keeps a production status while HQ makes production,
   };
   const rollbacks = new Map([["v0.1.2", "v0.1.0"]]);
   for (const [operation, inFlight, expected] of [
-    [putLive, undefined, "Making production…"],
-    [{ ...putLive, phase: "release_requested" }, undefined, "Releasing…"],
-    [undefined, "v0.1.1", "Releasing v0.1.1…"],
-    [undefined, "v0.1.2", "Rolling back to v0.1.0…"],
+    [putLive, undefined, productionStanding({ chip: { state: "creating" } }).text],
+    [
+      { ...putLive, phase: "release_requested" },
+      undefined,
+      productionStanding({ outcome: { kind: "releasing" } }).text,
+    ],
+    [undefined, "v0.1.1", productionStanding({ inFlight: "v0.1.1" }).text],
+    [undefined, "v0.1.2", productionStanding({ inFlight: "v0.1.2", rollsBackTo: "v0.1.0" }).text],
   ] as const) {
     const progress = releaseProgressOf({ putLive: operation, inFlight, rollbacks });
     expect(progress).toBe(expected);

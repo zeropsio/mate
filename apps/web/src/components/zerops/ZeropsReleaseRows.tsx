@@ -11,6 +11,10 @@ import {
   type Moved,
 } from "@t3tools/client-runtime/zerops";
 import { RELEASE_DIDNT_GO_LIVE } from "@t3tools/client-runtime/zerops/flow";
+import {
+  PRODUCTION_RELEASING,
+  productionStanding,
+} from "@t3tools/client-runtime/zerops/work/placeLine";
 import { ChevronRightIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
@@ -24,12 +28,7 @@ import { ZeropsEnvironmentRow } from "./ZeropsEnvironmentRow";
 import type { HistoryChange, HistoryNames } from "./ZeropsHistoryView";
 import { releaseRowTone } from "./ZeropsProjectRow.logic";
 import { ZeropsReleaseCarried } from "./ZeropsReleaseCarried";
-import {
-  DIDNT_GO_LIVE_QUIET,
-  releaseFailureIsOver,
-  releaseTitle,
-  reposCarried,
-} from "./ZeropsReleaseRows.logic";
+import { releaseFailureIsOver, releaseTitle, reposCarried } from "@t3tools/client-runtime/zerops";
 import { gitReleaseHistory } from "./GitHistory.logic";
 import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import { Badge } from "~/components/ui/badge";
@@ -246,10 +245,13 @@ function ReleaseRow({
   const pill = live ? (
     <Badge tone="success">{release.word}</Badge>
   ) : releasing === release.tag && tone === "ok" ? (
-    <Badge tone="info">{RELEASING_WORD}</Badge>
+    <Badge tone="info">
+      {productionStanding({ inFlight: release.tag, rollsBackTo: release.rollbackOf }).label ??
+        PRODUCTION_RELEASING}
+    </Badge>
   ) : tone === "ok" ? null : releaseFailureIsOver(release, every) ? (
     <Text className="shrink-0 whitespace-nowrap" variant="meta" data-zerops-surface="release-over">
-      {DIDNT_GO_LIVE_QUIET}
+      {RELEASE_DIDNT_GO_LIVE.toLocaleLowerCase()}
     </Text>
   ) : (
     <Badge tone={STATUS_BADGE_TONE[tone]}>
@@ -405,9 +407,6 @@ const RELEASE_LIST_CLASS =
 /** A release row on the list's columns; its way back stands over its end (`relative`). */
 const RELEASE_ROW_CLASS =
   "relative col-span-full grid min-w-0 grid-cols-subgrid items-center rounded-control px-3.5 py-2";
-
-/** A release on its way to production, as its row says it; the header's pill names the version. */
-const RELEASING_WORD = "Releasing";
 
 /**
  * A release's description with its title as every change row says it: no trailing `(#n)`, before

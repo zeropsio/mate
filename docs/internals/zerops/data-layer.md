@@ -264,13 +264,17 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   press and the menu's quiet release tag read the available offer independently of the asks.
 - The client runtime owns the shared Places answer in `placeLine`. `stageLine` owns Stage wording
   and `productionStanding` owns Production wording from the release outcome, requester and
-  Production chip. `operationFailureWords` owns structured operation failure wording.
+  Production chip. Application flow reads the requester on the matching HQ rollout.
+  Release receipts share the same words across web and the Mate's context.
+  `operationFailureWords` owns structured operation failure wording.
   `putLiveAddress` owns the Production address choice.
 - The Stage standing projection reads the main-following places from `applicationLadder`.
   Navigation's deploy and Git push jobs supply the build or CI result. A release only reads
   Git Stage CI when its repositories and commits match the Stage's pushes. The application Work
   candidate supplies the carried count and any attributed Stage recovery. Navigation names a Stage
   setup by its operation's tier and publishes its place once the environment is placed.
+  A Work row's Production and Stage positions come from HQ's `stands`. For Stage, Work's
+  `busy` and `failed` report activity. A matching job can fill in progress or a failure reason.
 - The Projects address owns the Stage and Production setup form through `setUp`. The account's
   in-flight form submission and HQ's open environment operation hold Add for that application
   across Projects, the sidebar and the project page. Setup cards read progress from HQ navigation.

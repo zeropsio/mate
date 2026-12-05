@@ -86,7 +86,7 @@ import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
 import { useMatesLeases } from "~/zerops/useMatesLeases";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useHqPictureSource, type HqPictureSource } from "~/zerops/useProjectedHqPicture";
-import { useWorkChange } from "~/zerops/useReleaseStanding";
+import { useWorkChange } from "~/zerops/useAppWork";
 import { askMateThread, useAskMate } from "~/zerops/useAskMate";
 import { useZeropsChangeCommits } from "~/zerops/useZeropsChangeCommits";
 import { useZeropsChangeFileDiffs } from "~/zerops/useZeropsChangeFileDiffs";

@@ -2,6 +2,7 @@
  * The release offer reads HQ's release plan, the flow's releases and HQ's decision record.
  * The release review also reads the planned service descriptions here.
  */
+import { productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { releaseEndedWords, type ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
 import { serviceTypeWords } from "@t3tools/client-runtime/zerops";
 
@@ -66,7 +67,7 @@ export function releaseOfferSummary(input: {
     count === undefined
       ? input.live === undefined
         ? undefined
-        : `${input.live} is live now`
+        : productionStanding({ chip: { state: "ok", version: input.live } }).text
       : input.live === undefined
         ? count
         : `${count} since ${input.live}`,
@@ -108,7 +109,8 @@ export interface ReleaseOfferView {
 /** "v0.1.6 is live on shop.example.com", without the scheme; "v0.1.6 is live" where unread. */
 function liveWords(tag: string, address: string | undefined): string {
   const host = address?.replace(/^https?:\/\//u, "").replace(/\/$/u, "");
-  return host === undefined || host === "" ? `${tag} is live` : `${tag} is live on ${host}`;
+  const { text } = productionStanding({ chip: { state: "ok", version: tag } });
+  return host === undefined || host === "" ? text : `${text} · ${host}`;
 }
 
 /**
@@ -175,7 +177,11 @@ export function releaseOfferView(input: {
     // The newest release with no end yet is on its way; an earlier one production moved past.
     return went.tag === input.releases[0]?.tag
       ? view(
-          { kind: "working", words: `Releasing ${went.tag} to production…`, pressed: null },
+          {
+            kind: "working",
+            words: productionStanding({ inFlight: went.tag }).text,
+            pressed: null,
+          },
           { suggestion: went.tag },
         )
       : view(
@@ -188,16 +194,23 @@ export function releaseOfferView(input: {
     !input.releases.some((release) => release.tag === live.inFlight)
   )
     return view(
-      { kind: "working", words: `Releasing ${live.inFlight} to production…`, pressed: null },
+      {
+        kind: "working",
+        words: productionStanding({ inFlight: live.inFlight }).text,
+        pressed: null,
+      },
       { suggestion: live.inFlight },
     );
   const failed = after.at(-1);
   if (failed !== undefined) {
-    const cause = endOf(failed.tag)?.cause;
+    const outcome = endOf(failed.tag);
     return view(
       {
         kind: "failed",
-        words: `${failed.tag} didn't go live${cause === undefined ? "" : `: ${cause}`}`,
+        words:
+          outcome === undefined
+            ? productionStanding({ tag: failed.tag, chip: { state: "failed" } }).text
+            : releaseEndedWords(outcome),
       },
       { again: mayReview && live?.gate?.allowed === true, suggestion: failed.tag },
     );

@@ -1,3 +1,4 @@
+import { PRODUCTION_RELEASING } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { Failure } from "~/components/ui/failure";
 import { keyRenewPress } from "~/zerops/renewDeployKey.logic";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
@@ -107,7 +108,7 @@ import { EmptyState } from "~/components/ui/empty";
 import { Button } from "../ui/button";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
 import { useProjectSitesOfGroup } from "~/components/zerops/projectPartsShown";
-import { placeLineAddress } from "./system/PlaceLine.logic";
+import { placeLineAddress } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { Skeleton } from "../ui/skeleton";
 import { AccessUnread } from "./projects/ProjectAccessTable";
 import { usePlaceAccessPeople } from "./projects/ProjectPeople";
@@ -150,12 +151,8 @@ import { PlaceDoors } from "./place/PlaceDoors";
 import { PlaceNextCard, PlaceNextRelease } from "./place/PlaceNext";
 import { PlaceVaultCard } from "./place/PlaceVaultCard";
 import { usePlaceServiceMap } from "./place/usePlaceServiceMap";
-import {
-  placeServiceTable,
-  placeTitle,
-  environmentTitle,
-  rollBackTarget,
-} from "./place/place.logic";
+import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
+import { placeServiceTable, placeTitle, rollBackTarget } from "./place/place.logic";
 
 import type { CardReady, PlaceLine as PlaceLineData } from "./projects/projectCard.logic";
 import {
@@ -436,7 +433,7 @@ function ZeropsProjectStopDetailPage({
     production && withheld === null ? declared?.services : undefined,
     expandedReleases,
   );
-  const release = useReleaseOffer(groupId);
+  const release = useReleaseOffer(groupId, flow?.productionRelease);
   const openReview = useOpenReview();
   const stopGroupName = useGroupName(groupId);
   const pageTitle =
@@ -1483,7 +1480,11 @@ export function ZeropsStopPane({
           <div className="flex min-w-0 flex-col gap-12">
             {!nextShown ? null : production ? (
               <PlaceSection
-                label={<SectionHeader title={releasingNow ? "Releasing now" : "Next release"} />}
+                label={
+                  <SectionHeader
+                    title={releasingNow ? `${PRODUCTION_RELEASING} now` : "Next release"}
+                  />
+                }
               >
                 <PlaceNextRelease
                   creates={releasingNow ? undefined : createsFirstLine(notInZerops)}

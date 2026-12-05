@@ -5,13 +5,13 @@
  * the task worked (`workedWords`, never the wall time since it came), and for one that ended,
  * when it ended (`endedWords`).
  */
+import type { ReleaseStanding } from "@t3tools/client-runtime/data";
 import { knownWorkState, type WorkState } from "@t3tools/client-runtime/zerops";
 import {
   taskWorkStep,
   taskWorkWord,
   type TaskStatus,
 } from "@t3tools/client-runtime/zerops/work/taskWork";
-import type { ReleaseStanding } from "./useReleaseStanding";
 import type { HqAppTask, HqTaskProgressState } from "@t3tools/shared/hqIntake";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 

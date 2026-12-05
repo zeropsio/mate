@@ -20,7 +20,7 @@ import {
  * Presentational: every word comes from the row. Every row here has its final
  * height from its first frame; only words and fixed-size marks change in place.
  */
-import { type ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
+import { releaseEndedTitle, type ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import {
@@ -363,27 +363,32 @@ function ReleaseEndedLine({
   readonly at: string;
   readonly timestampFormat: TimestampFormat;
 }) {
-  const tag = (name: string) => <Text variant="code">{name}</Text>;
+  const title = releaseEndedTitle(event).map((part) =>
+    typeof part === "string" ? (
+      part
+    ) : (
+      <Text key={part.tag} variant="code">
+        {part.tag}
+      </Text>
+    ),
+  );
   if (event.outcome !== "live")
     return (
       <NoteLine data-conversation-event="release" data-release-outcome={event.outcome}>
-        <WrongWords>Release {tag(event.tag)} didn't go live</WrongWords>
+        <WrongWords>{title}</WrongWords>
         {event.cause === undefined ? null : ` · ${event.cause}`}
-        {event.stillRuns === undefined ? null : <> · {tag(event.stillRuns)} still runs</>}
+        {event.stillRuns === undefined ? null : (
+          <>
+            {" "}
+            · <Text variant="code">{event.stillRuns}</Text> still runs
+          </>
+        )}
       </NoteLine>
     );
   return (
     <EventShell at={at} icon={null} timestampFormat={timestampFormat}>
       <span data-conversation-event="release" data-release-outcome={event.outcome}>
-        {event.rollbackOf !== undefined ? (
-          <>
-            Rolled back to {tag(event.rollbackOf)} as {tag(event.tag)}
-          </>
-        ) : (
-          <>
-            {tag(event.tag)} {event.historical === true ? "went live" : "is live"}
-          </>
-        )}
+        {title}
       </span>
     </EventShell>
   );

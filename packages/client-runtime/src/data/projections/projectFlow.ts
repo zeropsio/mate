@@ -11,6 +11,11 @@ import { flowReleaseOf, appRecipeOf, summarizeEnvironmentServices } from "../../
 import { nameUnderApp } from "../../zerops/groups.ts";
 import { applicationLadder, type ApplicationLadder } from "../../zerops/applicationLadder.ts";
 import { readyGitPreflight } from "../../zerops/release.ts";
+import { releaseFailureOf, type ReleaseFailure } from "../../zerops/releaseFacts.ts";
+import {
+  failedProductionRelease,
+  type ProductionStandingInput,
+} from "../../zerops/work/placeLine.ts";
 import { knownPresentation } from "../../zerops/knowledge/presentation.ts";
 import { hqRefusalWords } from "../../zerops/hq/index.ts";
 import type { GroupStopProject } from "../../zerops/groupDeploys.ts";
@@ -35,6 +40,7 @@ import {
 import { sameValue } from "./equal.ts";
 import { decided, livePermissionFacts } from "./permissionFacts.ts";
 import { scopeFreshness, scopeSlow } from "./freshness.ts";
+import { zeropsPeople, zeropsViewerId } from "./zeropsPeople.ts";
 import type { HqAppContents, HqOperation } from "../../zerops/hq/index.ts";
 import type { HqDeliveryEnvironment } from "../../zerops/hq/environments.ts";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
@@ -109,6 +115,8 @@ interface ProjectFlowKey {
 }
 
 export interface CanonicalProjectFlow extends ZeropsProjectFlow {
+  readonly productionRelease?: ProductionStandingInput;
+  readonly releaseFailure?: ReleaseFailure;
   readonly ladder: ApplicationLadder<ZeropsProjectFlow["environmentInputs"][number]>;
   /** Stage deploys and Git pushes as HQ sent them in navigation. */
   readonly stageEnvironments: ReadonlyArray<HqDeliveryEnvironment>;
@@ -272,8 +280,37 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
     const operation = app.operation;
     const stageSetup =
       operation?.kind === "environment" && operation.tier === "stage" ? operation : undefined;
+    const inFlight = flow.release.inFlight;
+    const rollout = stops?.environments.find(({ tier }) => tier === "production")?.release;
+    const requester = rollout?.tag === inFlight ? rollout?.requestedBy : undefined;
+    const releaseFailure = releaseFailureOf({
+      releases: flow.releases,
+      environmentInputs: stops?.environments ?? [],
+      stalled: flow.release.stalled,
+    });
+    const liveRelease = flow.releases.find(({ standing }) => standing === "live");
+    const productionRelease: ProductionStandingInput | undefined =
+      inFlight !== undefined
+        ? {
+            inFlight,
+            rollsBackTo: flow.releases.find(({ tag }) => tag === inFlight)?.rollbackOf,
+            requestedBy:
+              requester == null
+                ? undefined
+                : {
+                    mine: requester === zeropsViewerId(read, orgId),
+                    name: zeropsPeople(read, orgId).get(requester)?.called,
+                  },
+          }
+        : releaseFailure !== undefined
+          ? failedProductionRelease(releaseFailure)
+          : liveRelease === undefined
+            ? undefined
+            : { tag: liveRelease.tag, outcome: { kind: "released", at: liveRelease.taggedAt } };
     const canonical: CanonicalProjectFlow = {
       ...flow,
+      ...(productionRelease === undefined ? {} : { productionRelease }),
+      ...(releaseFailure === undefined ? {} : { releaseFailure }),
       ladder,
       stageEnvironments: environments?.filter(({ tier }) => tier === "stage") ?? [],
       stageSetup,

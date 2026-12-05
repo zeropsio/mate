@@ -1,3 +1,4 @@
+import { EMPTY_APP_WORK } from "@t3tools/client-runtime/data";
 /**
  * The Code page, given everything it needs from the account.
  *
@@ -86,6 +87,7 @@ export function ZeropsGitSurface({
   const isOwner = capabilities.operate && owner?.isViewer === true;
 
   const project = useMatePanelProject(environmentId);
+  const workRows = project?.workRows ?? EMPTY_APP_WORK.rows;
   const { mate } = useMateOnPanel(environmentId);
   const mateFace =
     mate === undefined ? undefined : (
@@ -138,18 +140,18 @@ export function ZeropsGitSurface({
             places: project.places,
             changes:
               projectFlow?.changesKnown === true
-                ? pageChanges({ flow: groupFlow, read: projectFlow })
+                ? pageChanges({ flow: groupFlow, read: projectFlow, workRows })
                 : undefined,
             next: project.next,
             mate: { projectId: mateProjectId, tint },
             waiting,
           }),
-    [groupFlow, mateProjectId, project, projectFlow, tint, waiting],
+    [groupFlow, mateProjectId, project, projectFlow, tint, waiting, workRows],
   );
   const landedWords = useCallback(
     (change: FlowPullRequest) =>
-      projectFlow === undefined ? undefined : landedChangeWords(projectFlow, change),
-    [projectFlow],
+      projectFlow === undefined ? undefined : landedChangeWords(projectFlow, change, workRows),
+    [projectFlow, workRows],
   );
 
   // Each repository's state on GitHub, in the words its row on the project's page says it.

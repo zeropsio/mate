@@ -1,7 +1,10 @@
+import { productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { useId } from "react";
 
 import { COMPOSER_PLACEHOLDER, OPENING_LABEL, PLACE, PRESS } from "./copy";
 import { filmEmphasis, filmTrack } from "./timeline";
+
+const releasing = productionStanding({ inFlight: "v0.1.0" }).text;
 
 /** The illustrations and their highlights share the same clock as the words. */
 export function FilmDrawing() {
@@ -375,7 +378,7 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
             fontWeight="500"
             textLength="80.3"
           >
-            Releasing v0.1.0…
+            {releasing}
           </text>
         </g>
         <EmphasisRing
@@ -686,7 +689,7 @@ function MateScreen({ clipId }: { readonly clipId: string }) {
                 y="139"
                 fontSize="10.5"
                 fill="var(--lf-ink)"
-              >{`${PLACE.production} · releasing v0.1.0`}</text>
+              >{`${PLACE.production} · ${releasing}`}</text>
             </g>
             <CardEmphasis track="production-live" width={139.025} color="var(--lf-production)" />
             <g style={filmTrack("card-production-live")}>

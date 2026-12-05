@@ -13,6 +13,7 @@ export type MergedChangeWhere =
       readonly live: boolean;
       readonly at?: string | undefined;
     }
+  | { readonly kind: "live" }
   | { readonly kind: "on-stage" }
   | { readonly kind: "deploying-to-stage" }
   /** The stage's deploy of it failed: it is merged, and the stage does not run it. */
@@ -34,6 +35,8 @@ export function mergedChangeWords(where: MergedChangeWhere): string {
       return "Setup files, not part of a release";
     case "released":
       return where.live ? `Live in ${where.tag}` : `In ${where.tag}`;
+    case "live":
+      return "Live";
     case "on-stage":
       return "On stage";
     case "deploying-to-stage":
@@ -46,32 +49,6 @@ export function mergedChangeWords(where: MergedChangeWhere): string {
     case "on-main":
       return "Merged";
   }
-}
-
-/**
- * Whether a change taken by release `tag` is live: what production runs holds it. A roll back is a
- * release of its own, the newest, that runs an older release's content: what is live is the release
- * it goes back to (and that one's, where it was a roll back too). The change is live where that
- * release is the one that took it or newer. Releases are newest first, as the flow lists them;
- * unknown standing is not live.
- */
-export function releaseIsLive(
-  tag: string,
-  releases: ReadonlyArray<{
-    readonly tag: string;
-    readonly standing?: string | undefined;
-    readonly rollbackOf?: string | null | undefined;
-  }>,
-): boolean {
-  const took = releases.findIndex((release) => release.tag === tag);
-  let runs = releases.findIndex((release) => release.standing === "live");
-  // Each roll back hands its content on to the release it goes back to; a loop of them is no answer.
-  for (let hops = 0; runs !== -1 && hops < releases.length; hops += 1) {
-    const back = releases[runs]?.rollbackOf;
-    if (back === undefined || back === null) break;
-    runs = releases.findIndex((release) => release.tag === back);
-  }
-  return runs !== -1 && took !== -1 && runs <= took && releases[runs]?.rollbackOf == null;
 }
 
 /** A change's row line: whose, then its state — "Juno · Ready to merge"; its state alone unnamed. */

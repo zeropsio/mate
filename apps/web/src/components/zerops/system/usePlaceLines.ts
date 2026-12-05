@@ -1,9 +1,8 @@
-import type { AppPlaceAddressRead } from "@t3tools/client-runtime/zerops";
 import { useMemo } from "react";
 
 import { useAppPlaceAddresses } from "~/zerops/useAppAddresses";
 import { addressTime } from "../browserSites.logic";
-import { environmentTitle } from "../place/place.logic";
+import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { placeLines } from "../projects/projectCard.logic";
 
 const readers = {
@@ -14,7 +13,6 @@ const readers = {
 export function usePlaceLines(
   groupFlow: Parameters<typeof placeLines>[0]["flow"] | undefined,
   facts?: Omit<Parameters<typeof placeLines>[0], "flow" | "addresses" | "versions"> & {
-    readonly read?: AppPlaceAddressRead["flow"];
     readonly productionSince?: string | undefined;
   },
 ) {

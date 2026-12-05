@@ -2,6 +2,7 @@
  * What a project's page says, from the reads its overview card already takes: its recent changes,
  * what the live release brought and its code's copies elsewhere. Pure: no React.
  */
+import type { AppWorkRead } from "@t3tools/client-runtime/data";
 import {
   type EnvironmentSlotRow,
   type FlowPullRequest,
@@ -11,7 +12,6 @@ import {
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
 import { costWords, listed } from "../projectAutomation/taskBoard.logic";
-import { applicationStage } from "../system/applicationPlaces.logic";
 import {
   broughtBy,
   cardChanges,
@@ -33,21 +33,15 @@ export function firstReleaseWaiting({ main, production }: Pick<GroupFlow, "main"
  * it went — "Merged · waits for production", "Live in v0.1.3".
  */
 export function pageChanges(input: {
-  readonly flow: Pick<GroupFlow, "pullRequests" | "stages" | "production">;
+  readonly flow: Pick<GroupFlow, "pullRequests">;
+  readonly workRows: AppWorkRead["rows"];
   readonly read: ZeropsProjectFlow | undefined;
 }): ReadonlyArray<CardChange> {
   const { flow, read } = input;
   return cardChanges({
     open: flow.pullRequests.map((change) => change.pull),
     merged: read?.merged ?? [],
-    releases: read?.releasesKnown === true ? read.releases : [],
-    // A stage whose deploys are unread runs nothing this can tell.
-    stage:
-      flow.stages.length === 0
-        ? undefined
-        : (applicationStage(read)?.stage ?? { runs: [], deploying: [], mainHeads: new Map() }),
-    production: flow.production.kind !== "absent" && flow.production.kind !== "outside",
-    productionOutside: flow.production.kind === "outside",
+    workRows: input.workRows,
     limit: CHANGES_HELD,
   });
 }

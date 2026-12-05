@@ -53,7 +53,8 @@ import type {
 import { NextRelease, nextReleaseView, PageTrail, PlaceLine, usePageTrail } from "../system";
 import { nextReleaseTitle } from "../system/NextRelease.logic";
 import { AddMateCard, ComingMateCard, MateCards } from "../system/MateCard";
-import { placeLineAddress } from "../system/PlaceLine.logic";
+import type { AppAddress } from "@t3tools/client-runtime/zerops";
+import { placeLineAddress } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { placeVaultOf } from "../vault/placeVault.logic";
 import { PlaceDoors, ProjectSitesDoor, usePlaceSitesDrawn } from "../place/PlaceDoors";
@@ -667,7 +668,7 @@ function GoingLive({
     | {
         readonly address: string | null;
         readonly line: ReadonlyArray<string>;
-        readonly offeredAddress: ReturnType<typeof placeLineAddress>;
+        readonly offeredAddress: ReturnType<typeof placeLineAddress<AppAddress>>;
       }
     | undefined;
 }) {

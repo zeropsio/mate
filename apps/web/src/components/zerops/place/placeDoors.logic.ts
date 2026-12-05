@@ -7,7 +7,7 @@
  * Pure: no React.
  */
 import type { PlaceLine } from "../projects/projectCard.logic";
-import { placeLineAddress } from "../system/PlaceLine.logic";
+import { placeLineAddress } from "@t3tools/client-runtime/zerops/work/placeLine";
 
 /** A place whose Sites a door opens: which of its project's places, by its Zerops project. */
 export interface PlaceSitesDoor {

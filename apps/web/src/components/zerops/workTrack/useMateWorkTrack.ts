@@ -10,7 +10,6 @@ import { useMemo } from "react";
 
 import { useStopPreviewBuild } from "~/zerops/useStopPreviewBuild";
 import { useMateWaitingChanges } from "~/zerops/useNeedsYou";
-import { useAppWork } from "~/zerops/useReleaseStanding";
 import { mateLineInput } from "../matePanels.logic";
 import { pageChanges } from "../project/projectPage.logic";
 import { nextReleaseView } from "../system/NextRelease.logic";
@@ -30,8 +29,7 @@ export function useMateWorkTrack(
 ): MateWorkTrack {
   const groupId = mate?.groupId;
   const application = useApplicationPlaces(groupId ?? "");
-  const { rows: workRows } = useAppWork(groupId ?? null);
-  const { places, next, groupFlow, flow } = application;
+  const { places, next, groupFlow, flow, workRows } = application;
   const { addresses } = useApplicationAddresses(groupId ?? "", application);
   const projectId = mate?.projectId;
   const waiting = useMateWaitingChanges(projectId);
@@ -44,11 +42,7 @@ export function useMateWorkTrack(
   const read = useMemo(() => {
     if (projectId === undefined || groupFlow === undefined || flow?.changesKnown !== true)
       return undefined;
-    const changes = pageChanges({ flow: groupFlow, read: flow }).map((change) => {
-      const { pull } = change;
-      const work = workRows.get(changeWorkKey(pull.repository, pull.number));
-      return work === undefined ? change : { ...change, pull: { ...pull, work } };
-    });
+    const changes = pageChanges({ flow: groupFlow, read: flow, workRows });
     const line = mateLineInput({
       flow: groupFlow,
       places,

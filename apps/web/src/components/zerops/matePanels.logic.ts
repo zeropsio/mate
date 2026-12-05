@@ -1,3 +1,4 @@
+import type { AppWorkRead } from "@t3tools/client-runtime/data";
 /**
  * What a Mate's Zerops and Git panels say about where its work stands and where it goes, in the
  * words the project's pages use (the pages pass, 2026-11-09: "Nothing is stopping it" and "No code
@@ -18,7 +19,6 @@ import type { MateTintId, ServiceStatusToneId } from "@t3tools/shared/brand";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { cardChanges, type CardChange, type PlaceLine } from "./projects/projectCard.logic";
 import {
-  applicationStage,
   nextReleaseView,
   type LineWork,
   type NextReleaseInput,
@@ -231,14 +231,12 @@ const NOT_A_CHANGE_YET = "Not a change yet";
 export function landedChangeWords(
   flow: ZeropsProjectFlow,
   change: FlowPullRequest,
+  workRows: AppWorkRead["rows"],
 ): string | undefined {
-  const stage = applicationStage(flow)?.stage;
   return cardChanges({
     open: [],
     merged: flow.merged,
-    releases: flow.releasesKnown ? flow.releases : [],
-    stage,
-    production: flow.environments.some((entry) => entry.tier === "production"),
+    workRows,
     limit: flow.merged.length,
   }).find((row) => row.pull.repository === change.repository && row.pull.number === change.number)
     ?.words;

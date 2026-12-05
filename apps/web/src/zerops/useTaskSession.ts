@@ -18,7 +18,7 @@ import { hqPlacementsAtom } from "../state/zerops";
 import { sessionTaskId, taskSession, type TaskSession } from "./taskSession.logic";
 import { useBoardOffers } from "./useBoardTasks";
 import { useAppTaskStops, useBoardTaskWrites, useTaskRecord } from "./useTaskSourceSettings";
-import { useReleaseStanding } from "./useReleaseStanding";
+import { useReleaseStanding } from "./useAppWork";
 import { useOpenTaskChanges } from "./useTaskChangeStanding";
 import { useKnownMate } from "./useZeropsMates";
 

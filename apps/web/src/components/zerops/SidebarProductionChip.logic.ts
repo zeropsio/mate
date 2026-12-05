@@ -1,3 +1,8 @@
+import {
+  PRODUCTION_FAILED,
+  failedProductionRelease,
+  productionStanding,
+} from "@t3tools/client-runtime/zerops/work/placeLine";
 import { activeStopVersion, OUTSIDE_MATE } from "@t3tools/client-runtime/zerops/groupFlow";
 import { stageAddressVersion } from "@t3tools/client-runtime/zerops/mateAddresses";
 import type { GitDelivery } from "@t3tools/client-runtime/zerops";
@@ -36,7 +41,6 @@ import type {
 import {
   cannotTellWhatRuns,
   changesCountWords,
-  serviceNames,
 } from "@t3tools/client-runtime/zerops/projectAttention";
 import { firstDeployLine } from "@t3tools/client-runtime/zerops/stopComing";
 
@@ -177,9 +181,7 @@ export function rollbacksOf(
 /** What is on its way, as the chip says it: a roll back by what it goes back to. */
 function onItsWayWords(chip: ProductionChip): string | undefined {
   if (chip.next === undefined) return undefined;
-  return chip.rollsBackTo === undefined
-    ? `Releasing ${chip.next}`
-    : `Rolling back to ${chip.rollsBackTo}`;
+  return productionStanding({ inFlight: chip.next, rollsBackTo: chip.rollsBackTo }).text;
 }
 
 const lowerFirst = (words: string) => `${words.charAt(0).toLowerCase()}${words.slice(1)}`;
@@ -731,7 +733,7 @@ export function placeStateWord(label: ChipLabel, state: ChipState): string {
     case "releasing":
       return "Deploying…";
     case "failed":
-      return label === "prod" ? "Release failed" : "Deploy failed";
+      return label === "prod" ? PRODUCTION_FAILED : "Deploy failed";
     case "down":
       return "Down";
     case "stopped":
@@ -801,23 +803,14 @@ function stopWord(stop: GroupFlowStop, confirmed: boolean): string {
   }
 }
 
-/**
- * "Release v0.1.57 failed 12 min ago: <HQ's words>.", "Release v0.1.57 didn't go live: <HQ's
- * words>." — or, for a stall HQ could not tell the end of, that its status is unknown.
- */
+/** The shared release failure and details, with the menu's relative time. */
 function failureSentence(failure: ReleaseFailure, nowMs: number): string {
+  const standing = productionStanding(failedProductionRelease(failure));
   const ago = failure.at === undefined ? undefined : deployedAgo(failure.at, nowMs);
   const when = ago === undefined ? "" : ` ${ago}`;
-  if (failure.kind === "stalled" && failure.error === undefined)
-    return `Deploy status unknown for ${failure.tag}${when}: check it in Platform.`;
-  const why = failure.error === undefined ? "" : `: ${failure.error.replace(/\.$/u, "")}`;
-  const verb =
-    failure.kind === "refused"
-      ? "was refused"
-      : failure.kind === "stalled"
-        ? "didn't go live"
-        : "failed";
-  return `Release ${failure.tag} ${verb}${when}${why}.`;
+  const detail = standing.details ?? standing.reason;
+  const why = detail === undefined ? "" : `: ${detail.replace(/\.$/u, "")}`;
+  return `${standing.text}${when}${why}.`;
 }
 
 /**
@@ -1034,16 +1027,6 @@ export function stageMenu(input: {
   return { stops: [...listed, ...coming] };
 }
 
-/** How a release did not go through: "failed deploying app", "was refused", "didn't go live". */
-function failedHow(failure: ReleaseFailure): string {
-  if (failure.kind === "refused") return "was refused";
-  if (failure.kind === "stalled")
-    return failure.error === undefined ? "has an unknown deploy status" : "didn't go live";
-  return failure.services.length === 0
-    ? "failed"
-    : `failed deploying ${serviceNames(failure.services)}`;
-}
-
 /**
  * What "Ask <your Mate> to fix it" writes into the Mate's composer (S6):
  * what failed, when, HQ's words, and the ask — for a release that
@@ -1074,7 +1057,7 @@ export function fixProblemOf(input: {
     const last = production && runs !== undefined ? `${runs} was the last release. ` : "";
     if (failure !== undefined) {
       return {
-        what: `${tier} is down: ${which} failed on the platform, and its release ${failure.tag} ${failedHow(failure)}`,
+        what: `${tier} is down: ${which} failed on the platform. ${productionStanding(failedProductionRelease(failure)).text}`,
         at: failure.at,
         error: failure.error,
         ask: `${last}Find out why, bring it back, and release again.`,
@@ -1090,7 +1073,7 @@ export function fixProblemOf(input: {
   if (chip.state === "stopped") {
     if (failure === undefined) return undefined;
     return {
-      what: `Production's release ${failure.tag} ${failedHow(failure)}`,
+      what: productionStanding(failedProductionRelease(failure)).text,
       at: failure.at,
       error: failure.error,
       ask: "Production is stopped. Find out why, fix it, and release again.",
@@ -1115,7 +1098,7 @@ export function fixProblemOf(input: {
     };
   }
   return {
-    what: `Production's release ${failure.tag} ${failedHow(failure)}`,
+    what: productionStanding(failedProductionRelease(failure)).text,
     at: failure.at,
     error: failure.error,
     ask: `${serving}Find out why, fix it, and release again.`,

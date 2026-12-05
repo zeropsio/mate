@@ -177,7 +177,7 @@ import { SidebarStage } from "./zerops/SidebarStage";
 import { SidebarZeropsAccountRow } from "./zerops/SidebarZeropsAccount";
 
 import { useProjectFlows } from "../zerops/projectFlows";
-import { releaseFailureOf, type CanonicalEnvironmentRow } from "@t3tools/client-runtime/zerops";
+import type { CanonicalEnvironmentRow } from "@t3tools/client-runtime/zerops";
 import { candidatesNotice, heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "./ui/tooltip";
 import { composerDraftHasUserContent, DraftId, useComposerDraftStore } from "../composerDraftStore";
@@ -309,11 +309,7 @@ export default function Sidebar() {
         // Until HQ answers the releases, production's chip says only what the platform says.
         releasesKnown: flow.releasesKnown,
         // The release that did not go through, which turns the chip amber.
-        releaseFailure: releaseFailureOf({
-          releases: flow.releases,
-          environmentInputs: flow.environmentInputs,
-          stalled: flow.release.stalled,
-        }),
+        releaseFailure: flow.releaseFailure,
         // HQ's roll backs: production's chip says one on its way by what it goes back to.
         releaseRollbacks: rollbacks,
         releaseProgress: releaseProgressOf({ putLive, rollbacks, inFlight: flow.release.inFlight }),

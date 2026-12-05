@@ -1,3 +1,4 @@
+import { productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { HqProblem } from "@t3tools/shared/hqProblems";
 import { problemsFix } from "@t3tools/client-runtime/zerops/hq";
 import { HqProblems } from "./HqProblems";
@@ -77,12 +78,12 @@ import { Loading } from "~/components/ui/loading";
 import { Skeleton } from "~/components/ui/skeleton";
 import type { ReleaseServicePlan } from "@t3tools/shared/hqRelease";
 
-import { putLiveAddress } from "~/zerops/putLive.logic";
+import { putLiveAddress } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
 import { useFixMates } from "~/zerops/fixMates";
 import { useLacksOwnDomain } from "~/zerops/ownDomain";
 import { useAccountDataOptional, useAccountOrgId } from "~/zerops/ZeropsAccountData";
-import { useAppWork } from "~/zerops/useReleaseStanding";
+import { useAppWork } from "~/zerops/useAppWork";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import {
   NO_ANSWER_IN_TIME,
@@ -1981,7 +1982,10 @@ function GitReleaseView(
               ...model.primary,
               enabled: model.primary.enabled && checkedVersion?.error === undefined,
               busy: press.kind === "running",
-              label: press.kind === "running" ? `Releasing ${tag}` : model.primary.label,
+              label:
+                press.kind === "running"
+                  ? productionStanding({ inFlight: tag }).text
+                  : model.primary.label,
               text: `${model.primary.label} to production`,
               onPress:
                 model.primary.label === "Replace token" && onReplaceToken !== undefined
@@ -2474,7 +2478,10 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
               ...model.primary,
               icon: "rollback",
               busy: press.kind === "running",
-              label: press.kind === "running" ? `Rolling back to ${tag}` : model.primary.label,
+              label:
+                press.kind === "running"
+                  ? productionStanding({ inFlight: tag, rollsBackTo: tag }).text
+                  : model.primary.label,
               onPress: props.onRollBack,
             }
       }

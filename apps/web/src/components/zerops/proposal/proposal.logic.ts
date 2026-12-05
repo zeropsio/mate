@@ -4,6 +4,7 @@
  * Chief — is sent in, and how far an approved domain is from answering. Nothing here acts; the card's container carries out an approval as the
  * person.
  */
+import { productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
 import {
   isMateOwned,
   isVaultHidden,
@@ -235,7 +236,7 @@ export function proposalOutcomeWords(
       return running ? "Revealing…" : `${proposal.params.key} was revealed.`;
     case "release.offer":
       return running
-        ? `Releasing ${proposal.params.suggestion} to production…`
+        ? productionStanding({ inFlight: proposal.params.suggestion }).text
         : `${proposal.params.suggestion} was released.`;
   }
 }

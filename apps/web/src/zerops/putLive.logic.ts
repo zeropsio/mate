@@ -1,3 +1,4 @@
+import { productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
 /**
  * *Put it live*: the one step from a Mate's first result to an app people can open (the golden
  * path's G6 → G7 → G8). One sheet says what goes live and where — what is merged — one press makes
@@ -22,7 +23,6 @@ import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
 import type { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
 import {
-  isPlatformSubdomain,
   recipeTierRunning,
   recipeTierServiceTypes,
   type ZeropsCorePackage,
@@ -388,10 +388,14 @@ export function releaseProgressOf(input: {
   readonly rollbacks: ReadonlyMap<string, string>;
 }): string | undefined {
   const birth = putLiveOf(input.putLive);
-  if (birth.kind === "going" && !birth.releasing) return "Making production…";
-  if (input.inFlight === undefined) return birth.kind === "going" ? "Releasing…" : undefined;
-  const target = input.rollbacks.get(input.inFlight);
-  return target === undefined ? `Releasing ${input.inFlight}…` : `Rolling back to ${target}…`;
+  if (birth.kind === "going" && !birth.releasing)
+    return productionStanding({ chip: { state: "creating" } }).text;
+  if (input.inFlight === undefined && birth.kind !== "going") return undefined;
+  return productionStanding({
+    outcome: { kind: "releasing" },
+    inFlight: input.inFlight,
+    rollsBackTo: input.inFlight === undefined ? undefined : input.rollbacks.get(input.inFlight),
+  }).text;
 }
 
 /** What production's line says of a *Put it live*: its title, and its step or why it stopped. */
@@ -403,7 +407,9 @@ export function putLiveProgress(
     case "going":
       return {
         title: `Putting ${project} live`,
-        step: standing.releasing ? "Releasing" : "Making production",
+        step: productionStanding(
+          standing.releasing ? { outcome: { kind: "releasing" } } : { chip: { state: "creating" } },
+        ).text,
       };
     case "review":
       return {
@@ -441,18 +447,6 @@ export function putLiveMark(
   return standing.kind === "going"
     ? { kind: "releasing", tip: progress.step }
     : { kind: "failed", tip: `${progress.title}: ${progress.step}` };
-}
-
-/**
- * The address production leads with, without its scheme: its own domain where it has one — what
- * its people open — else its first address, the platform's.
- */
-export function putLiveAddress(
-  addresses: ReadonlyArray<{ readonly url: string }>,
-): { readonly url: string; readonly host: string } | undefined {
-  const first = addresses.find((address) => !isPlatformSubdomain(address.url)) ?? addresses[0];
-  if (first === undefined) return undefined;
-  return { url: first.url, host: first.url.replace(/^[a-z]+:\/\//iu, "").replace(/\/+$/u, "") };
 }
 
 // ---------------------------------------------------------------------------

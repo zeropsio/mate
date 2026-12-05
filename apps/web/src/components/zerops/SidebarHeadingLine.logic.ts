@@ -1,3 +1,4 @@
+import { productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { GitDelivery } from "@t3tools/client-runtime/zerops";
 /**
  * A project heading's second line (D′): under the name and above the Mates, one line that says
@@ -155,7 +156,10 @@ export function headingLine(
   }
   if (landing !== undefined) {
     return {
-      fact: landing.kind === "live" ? `${landing.version} is live` : `${landing.name} is up`,
+      fact:
+        landing.kind === "live"
+          ? productionStanding({ chip: { state: "ok", version: landing.version } }).text
+          : `${landing.name} is up`,
       rest: "just now",
       tone: "ok",
       spinner: false,

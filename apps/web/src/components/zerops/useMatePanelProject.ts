@@ -4,6 +4,7 @@
  * door to the project's page. A place opens its own page, and the release its review, from the
  * shared components themselves.
  */
+import type { AppWorkRead } from "@t3tools/client-runtime/data";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
@@ -18,13 +19,13 @@ const NO_ENVIRONMENT = "" as EnvironmentId;
 
 export function useMatePanelProject(
   environmentId: EnvironmentId | null | undefined,
-): MatePanelProject | undefined {
+): (MatePanelProject & { readonly workRows: AppWorkRead["rows"] }) | undefined {
   const navigate = useNavigate();
   const mate = useKnownMate(environmentId ?? NO_ENVIRONMENT);
   const location = useMateOfEnvironment(environmentId);
   const application = useApplicationOfProject(location?.projectId ?? mate?.projectId);
   const groupId = application?.id;
-  const { groupName, places, next, groupFlow } = useApplicationPlaces(groupId ?? "");
+  const { groupName, places, next, groupFlow, workRows } = useApplicationPlaces(groupId ?? "");
   const name = groupName ?? application?.name;
   return useMemo(
     () =>
@@ -36,10 +37,11 @@ export function useMatePanelProject(
             places,
             next,
             groupFlow,
+            workRows,
             onOpenProject: () => {
               void navigate({ to: "/group/$groupId/flow", params: { groupId } });
             },
           },
-    [groupFlow, groupId, name, navigate, next, places],
+    [groupFlow, groupId, name, navigate, next, places, workRows],
   );
 }

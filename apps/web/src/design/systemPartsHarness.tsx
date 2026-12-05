@@ -5,6 +5,7 @@
  * Served by the dev server at `/design-system-parts.html` (`?theme=dark` for dark). Fixtures
  * only: nothing here ships, and no route imports this module.
  */
+import { productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { StopServiceRow } from "@t3tools/client-runtime/zerops/flow";
 import type { ZeropsServiceRow } from "@t3tools/client-runtime/zerops/serviceMap";
 import type { MateMarkState, MateTintId } from "@t3tools/shared/brand";
@@ -89,7 +90,11 @@ const PLACES: ReadonlyArray<{ readonly label: string; readonly line: PlaceLineDa
   },
   {
     label: "Releasing",
-    line: place({ dot: "releasing", words: ["Releasing v0.1.4"], clock: { since: NOW - 74_000 } }),
+    line: place({
+      dot: "releasing",
+      words: [productionStanding({ inFlight: "v0.1.4" }).text],
+      clock: { since: NOW - 74_000 },
+    }),
   },
   {
     label: "Not released yet",

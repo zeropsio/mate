@@ -4,12 +4,10 @@
  * joined with everything else the platform runs there), who reaches it folded to faces, and the
  * release it rolls back to.
  */
-import { isPlatformSubdomain } from "@t3tools/client-runtime/zerops/publicRoutes";
 import type {
   FlowReleaseRow,
   GroupEnvironmentTier,
   GroupRowTone,
-  ZeropsPublicRoute,
 } from "@t3tools/client-runtime/zerops";
 import {
   NOTHING_DEPLOYED,
@@ -37,18 +35,6 @@ const TIER_NAMES: Record<GroupEnvironmentTier, ReadonlyArray<string>> = {
 const TIER_TAG: Record<GroupEnvironmentTier, string> = { production: "prod", stage: "stage" };
 
 /**
- * A shared environment's title, the same wherever one is named: "Production"; a stage by its own
- * name with its first letter capitalised ("Stage", "Client demo"). A name HQ made from the
- * application's slug and the tier ("demo-app-stage") is the tier's own word.
- */
-export function environmentTitle(tier: "production" | "stage", name: string): string {
-  if (tier === "production") return "Production";
-  const own = name.trim();
-  if (own === "" || /^[a-z0-9]+(?:-[a-z0-9]+)*-stage$/u.test(own)) return "Stage";
-  return own.charAt(0).toLocaleUpperCase() + own.slice(1);
-}
-
-/**
  * A place's title: its tier in title case where its name only says the tier, else its own name as
  * typed, with the tier's chip beside it.
  */
@@ -63,21 +49,6 @@ export function placeTitle(
 
 const plural = (count: number, one: string, many: string) =>
   `${String(count)} ${count === 1 ? one : many}`;
-
-/**
- * The address a place stands for, linked in its head: production's first own domain, else its
- * subdomain; a stage's subdomain, else its first. None where it serves nothing publicly.
- */
-export function placeAddress<Route extends Pick<ZeropsPublicRoute, "host">>(
-  tier: GroupEnvironmentTier,
-  routes: ReadonlyArray<Route>,
-): Route | undefined {
-  const preferred =
-    tier === "production"
-      ? routes.find(({ host }) => !isPlatformSubdomain(host))
-      : routes.find(({ host }) => isPlatformSubdomain(host));
-  return preferred ?? routes[0];
-}
 
 /** The platform types that hold data without a container of their own to measure. */
 const NO_COMPUTE = /^(?:object-storage|shared-storage)\b/u;

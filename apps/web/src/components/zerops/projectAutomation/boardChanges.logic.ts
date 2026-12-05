@@ -1,5 +1,8 @@
-import { changeWorkKey } from "@t3tools/client-runtime/data";
-import { releaseWord, type ReleaseStanding } from "~/zerops/useReleaseStanding";
+import {
+  changeWorkKey,
+  workReleaseStanding,
+  type ReleaseStanding,
+} from "@t3tools/client-runtime/data";
 import { workAskLabel } from "~/zerops/waiting.logic";
 import {
   changeNextWords,
@@ -117,7 +120,7 @@ export function overviewSections(input: {
   }
   const merged: LandedBoardRow[] = (input.changes ?? []).flatMap((pull) => {
     if (!pull.merged) return [];
-    const release = releaseWord(pull.work);
+    const release = workReleaseStanding(pull.work);
     if (release === undefined) return [];
     return [
       {

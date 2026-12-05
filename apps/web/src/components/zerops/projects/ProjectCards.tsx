@@ -8,6 +8,7 @@
  * Structural like the list it replaced: a Mate's row, the project's menu, the release's door and
  * its waits' verbs are the page's slots (`ZeropsProjectsFlowProps`).
  */
+import { PRODUCTION_RELEASING } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { ZeropsMateVerb } from "../ZeropsMateCard";
 import { environmentDoorLabel, PUT_LIVE_AFTER_CREATION } from "~/zerops/putLive.logic";
@@ -296,7 +297,7 @@ const PLACE_DOT: Readonly<
   running: { tone: "success", word: "Running" },
   failed: { tone: "warning", word: "Failed" },
   down: { tone: "danger", word: "Down" },
-  releasing: { tone: "info", word: "Releasing" },
+  releasing: { tone: "info", word: PRODUCTION_RELEASING },
   unknown: { tone: "neutral", word: "Unknown" },
 };
 

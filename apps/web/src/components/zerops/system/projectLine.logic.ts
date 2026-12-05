@@ -166,6 +166,7 @@ const notLive = (change: LandedChange): boolean =>
   change.where.kind !== "setup" &&
   // Where production is deployed outside Mate, what is on `main` waits for nothing here.
   change.where.kind !== "on-main" &&
+  change.where.kind !== "live" &&
   (change.where.kind !== "released" || !change.where.live);
 
 /**

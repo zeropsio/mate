@@ -5,7 +5,7 @@
  * a task before it from the task's own record (`HqAppTask`, the application's task board).
  */
 import type { TaskWriteAction } from "@t3tools/client-runtime/data";
-import type { ReleaseStanding } from "~/zerops/useReleaseStanding";
+import type { ReleaseStanding } from "@t3tools/client-runtime/data";
 import type { WorkState } from "@t3tools/client-runtime/zerops";
 import {
   MATE_TASKS_CONVERSATION_ID,

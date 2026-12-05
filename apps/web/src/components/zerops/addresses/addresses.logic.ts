@@ -17,7 +17,7 @@ import {
 
 import type { ZeropsWrite } from "~/zerops/zeropsWrite";
 
-import { environmentTitle } from "../place/place.logic";
+import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 
 /** A write the sheet asks for, in the open organization. */
 export type AddressWrite = Extract<

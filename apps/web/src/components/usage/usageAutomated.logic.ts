@@ -17,7 +17,7 @@ import {
   type OpenTaskChange,
   type TaskStatus,
 } from "../../zerops/taskStatus";
-import type { ReleaseStandingOf } from "../../zerops/useReleaseStanding";
+import type { ReleaseStandingOf } from "@t3tools/client-runtime/data";
 
 /** Where a task is followed: in this app where HQ links to it, else where HQ says. */
 export type UsageTaskTarget =

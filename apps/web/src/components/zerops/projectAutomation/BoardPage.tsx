@@ -66,7 +66,7 @@ export function BoardPage({
   const { board, waits, pool, poolKnown, onOpenMate } = useAppBoard(groupId);
   // The box offers the next release through the one door every page has (`NextRelease`'s words),
   // while one waits or is on its way.
-  const release = useReleaseOffer(groupId);
+  const release = useReleaseOffer(groupId, flow?.productionRelease);
   const next = { release, ready: flow === undefined ? undefined : readyOfFlow(flow) };
   const view: BoardView = {
     ...board,

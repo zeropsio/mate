@@ -5,7 +5,7 @@
  *
  * Pure: the navigation's applications in, the rows out.
  */
-import { environmentTitle } from "../zerops/place/place.logic";
+import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 
 interface SharedEnvironmentRow {
   readonly appId: string;

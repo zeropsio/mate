@@ -1,4 +1,4 @@
-import type { ReleaseStanding } from "~/zerops/useReleaseStanding";
+import type { ReleaseStanding } from "@t3tools/client-runtime/data";
 const PLACES = { draft: "Draft", preview: "Preview", stage: "Stage", production: "Production" };
 /**
  * A project's Board where the project is: the whole Board (the pool of its automated Mates, every

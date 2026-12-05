@@ -1,5 +1,6 @@
 import type { ZeropsLeaseStart } from "@t3tools/contracts";
 
+import { productionStanding } from "../work/placeLine.ts";
 import type { MateFlowChange } from "../projectFlow.ts";
 import { navigationStandingLiteral, standingLiterals as hq } from "../standingLiterals.ts";
 
@@ -10,6 +11,8 @@ export {
   sitesDraftLiterals,
   sitesStandingLiterals,
 } from "../standingLiterals.ts";
+
+export const sitesReleaseInFlight = productionStanding({ inFlight: "v0.1.61" });
 
 export const composerStartQuestion = {
   pendingAsk: "start",

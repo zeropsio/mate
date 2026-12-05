@@ -1,18 +1,22 @@
 import type { AppWorkRead } from "@t3tools/client-runtime/data";
-import { useAppWork } from "~/zerops/useReleaseStanding";
+import { useAppWork } from "~/zerops/useAppWork";
 import { useCallback } from "react";
 import { flowVerbKey, flowVerbLabel } from "@t3tools/client-runtime/zerops";
+import type { ProductionStandingInput } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { useFlowVerbs } from "~/zerops/flowVerbs";
 import { REVIEW_RELEASE_LABEL, useOpenReview } from "~/zerops/review";
 import { Button } from "../ui/button";
 
 /** The release the flow offers on a group, read the way the menu row reads it. */
-export function useReleaseOffer(groupId: string): ReleaseOffer {
-  const work = useAppWork(groupId);
-  return useReleaseOfferFromWork(groupId, work);
+export function useReleaseOffer(groupId: string, standing?: ProductionStandingInput): ReleaseOffer {
+  return useReleaseOfferFromWork(groupId, useAppWork(groupId), standing);
 }
 
-export function useReleaseOfferFromWork(groupId: string, work: AppWorkRead): ReleaseOffer {
+export function useReleaseOfferFromWork(
+  groupId: string,
+  work: AppWorkRead,
+  standing: ProductionStandingInput | undefined,
+): ReleaseOffer {
   const { pending } = useFlowVerbs();
   const openReview = useOpenReview();
   const onReview = useCallback(
@@ -22,12 +26,14 @@ export function useReleaseOfferFromWork(groupId: string, work: AppWorkRead): Rel
     [groupId, openReview],
   );
   const answer = work.answer?.release;
+  const inFlight = answer?.inFlight ?? standing?.inFlight ?? undefined;
   return {
     offered: work.releaseAction === "release",
     reason: answer === undefined || answer.gate === "open" ? undefined : "Release is unavailable",
-    releasing: answer?.inFlight != null || pending.has(flowVerbKey({ kind: "release", groupId })),
+    releasing: inFlight !== undefined || pending.has(flowVerbKey({ kind: "release", groupId })),
     tag: answer?.tag ?? undefined,
-    inFlight: answer?.inFlight ?? undefined,
+    inFlight,
+    standing,
     onReview,
   };
 }
@@ -68,6 +74,7 @@ export interface ReleaseOffer {
   readonly tag: string | undefined;
   /** The release tag on its way to production (`release.inFlight`); `undefined` while none is. */
   readonly inFlight?: string | undefined;
+  readonly standing?: ProductionStandingInput | undefined;
   /** Why it is not offered, as the flow's gate says; `undefined` while it is. */
   readonly reason: string | undefined;
   /** Opens the release's review from what was pressed: nothing is tagged from a page (R1). */

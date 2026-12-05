@@ -8,7 +8,8 @@ import type { ReactNode } from "react";
 
 import { cn } from "../../lib/utils";
 import type { OpenTaskChange } from "../../zerops/taskStatus";
-import { useReleaseStanding, type ReleaseStandingOf } from "../../zerops/useReleaseStanding";
+import type { ReleaseStandingOf } from "@t3tools/client-runtime/data";
+import { useReleaseStanding } from "../../zerops/useAppWork";
 import { useOpenTaskChanges } from "../../zerops/useTaskChangeStanding";
 import { useAppTaskSource, useOrgTaskSource } from "../../zerops/useTaskSourceSettings";
 import { InlineButton } from "../ui/button";

@@ -7,9 +7,12 @@
  * Read from the release the flow offers (`useReleaseOffer`) and the card's reading of it
  * (`cardReady`). Pure: no React.
  */
-import { changeTitle, flowVerbLabel } from "@t3tools/client-runtime/zerops/projectFlow";
-import { releaseFailureOf } from "@t3tools/client-runtime/zerops/releaseFacts";
+import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import { REVIEW_RELEASE_LABEL } from "@t3tools/client-runtime/zerops/reviewVerdict";
+import {
+  productionStanding,
+  type ProductionStandingInput,
+} from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
 import type { CardReady } from "../projects/projectCard.logic";
@@ -30,9 +33,6 @@ export type NextReleaseView =
       readonly facts: ReadonlyArray<string>;
       readonly verb: string;
     };
-
-/** The words for a release that didn't go through, as design-system.md names it. */
-const DIDNT_GO_LIVE = "Didn't go live";
 
 const plural = (count: number, atLeast: boolean, one: string, many: string) =>
   `${atLeast ? "At least " : ""}${String(count)} ${count === 1 && !atLeast ? one : many}`;
@@ -73,27 +73,38 @@ export function nextReleaseView(input: {
     readonly offered: boolean;
     readonly releasing: boolean;
     readonly inFlight?: string | undefined;
+    readonly standing?: ProductionStandingInput | undefined;
   };
   readonly ready: CardReady | undefined;
   readonly onStage?: boolean | undefined;
 }): NextReleaseView {
   const { release, ready } = input;
-  if (release.releasing)
+  if (release.releasing) {
+    const shared =
+      release.inFlight !== undefined && release.standing?.inFlight === release.inFlight
+        ? release.standing
+        : undefined;
+    const standing = productionStanding({
+      ...shared,
+      outcome: { kind: "releasing" },
+      inFlight: release.inFlight,
+    });
     return {
       kind: "releasing",
-      title:
-        release.inFlight === undefined
-          ? flowVerbLabel("release", true)
-          : `Putting ${release.inFlight} live`,
+      title: [standing.text, standing.byline].filter((word) => word !== undefined).join(" · "),
       verb: "See progress",
     };
+  }
   if (!release.offered) return { kind: "none" };
-  if (ready?.failed === true)
+  const standing = productionStanding(
+    release.standing ?? (ready?.failed === true ? { outcome: { kind: "failed" } } : {}),
+  );
+  if (standing.kind === "failed" || standing.kind === "stalled")
     return {
       kind: "failed",
-      pill: DIDNT_GO_LIVE,
+      pill: standing.text,
       title: nextReleaseTitle(ready),
-      facts: ready.from === undefined ? [] : [`${ready.from} still runs`],
+      facts: ready?.from === undefined ? [] : [`${ready.from} still runs`],
       verb: "See why",
     };
   return {
@@ -120,12 +131,7 @@ export function readyOfFlow(flow: ZeropsProjectFlow): CardReady | undefined {
     atLeast: summary.atLeast,
     stage: flow.ladder.mainStages[0]?.name,
     from: flow.releases.find((release) => release.standing === "live")?.tag,
-    failed:
-      releaseFailureOf({
-        releases: flow.releases,
-        environmentInputs: flow.environmentInputs,
-        stalled: flow.release.stalled,
-      }) !== undefined,
+    failed: flow.releaseFailure !== undefined,
     // HQ names a release's changes by their titles, or (an older answer) by their squash subjects,
     // whose "(#n)" the title drops.
     ...(summary.subjects.length === 0
@@ -152,11 +158,11 @@ export function boardReleaseRow(input: Parameters<typeof nextReleaseView>[0]): {
     case "none":
       return null;
     case "releasing":
-      return { title, line: [{ text: `${view.title}…` }], verb: view.verb };
+      return { title, line: [{ text: view.title }], verb: view.verb };
     case "failed":
       return {
         title,
-        line: [{ text: DIDNT_GO_LIVE, tone: "failed" }, ...view.facts.map((text) => ({ text }))],
+        line: [{ text: view.pill, tone: "failed" }, ...view.facts.map((text) => ({ text }))],
         verb: view.verb,
       };
     case "ready": {

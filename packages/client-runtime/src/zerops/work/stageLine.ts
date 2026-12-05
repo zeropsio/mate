@@ -2,6 +2,7 @@ import type { EnvironmentId, HqEnvironmentId } from "@t3tools/contracts";
 import type { HqDeliveryNavigationJob, HqPushNavigationJob } from "@t3tools/shared/hqStream";
 import type { HqWorkRow } from "@t3tools/shared/hqWork";
 
+import type { GroupFlowStop } from "../groupFlow.ts";
 import { WORK_PLACE_WORDS, WORK_PRESS_WORDS } from "../phaseWords.ts";
 import { sameCommit } from "../versionName.ts";
 
@@ -65,7 +66,13 @@ export type StageStanding =
       readonly work?: StageRecoveryWork | undefined;
       readonly gitProduction: boolean;
     })
-  | (StagePlace & { readonly kind: "other-source"; readonly branches: ReadonlyArray<string> });
+  | (StagePlace & { readonly kind: "other-source"; readonly branches: ReadonlyArray<string> })
+  | {
+      readonly kind: "runtime";
+      readonly stop: GroupFlowStop;
+      readonly serviceState?: "down" | "stopped" | "unverified" | undefined;
+      readonly readLine?: string | undefined;
+    };
 
 export type StageReader =
   | { readonly kind: "board" | "release"; readonly canAdd: boolean }
@@ -318,6 +325,30 @@ export function stageLine(
               ? `follows ${sources}`
               : `Stage follows ${sources}. These changes haven’t run on it.`,
       };
+    }
+    case "runtime": {
+      const { stop } = state;
+      if (!board) return undefined;
+      if (state.serviceState === "down") return { text: "Down", tone: "failed" };
+      if (state.serviceState === "stopped") return { text: "Stopped" };
+      if (stop.git !== undefined) {
+        return {
+          text: stop.git.line,
+          tone: stop.git.blocked ? "failed" : stop.git.standing === "pushing" ? "busy" : undefined,
+        };
+      }
+      if (state.serviceState === "unverified" || stop.state === "checking")
+        return { text: state.readLine ?? stop.readLine ?? "Checking what runs…" };
+      switch (stop.state) {
+        case "failed":
+          return { text: "Deploy failed", tone: "failed" };
+        case "deploying":
+          return { text: "building main", tone: "busy" };
+        case "empty":
+          return { text: "Not deployed yet" };
+        case "deployed":
+          return { text: stop.version === undefined ? "Running" : `runs ${stop.version.label}` };
+      }
     }
   }
 }

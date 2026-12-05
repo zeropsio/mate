@@ -320,7 +320,7 @@ it("WSA86: Places word a structured operation failure through the operation's ow
   expect(line.details).toBe("Internal platform trace");
 });
 
-// witness: packages/client-runtime/src/zerops/work/placeLine.ts | addresses.find(({ url }) => !isPlatformSubdomain(url)) → addresses.find(({ url }) => isPlatformSubdomain(url))
+// witness: packages/client-runtime/src/zerops/work/placeLine.ts | isPlatformSubdomain(url) === (tier === "stage") → isPlatformSubdomain(url) !== (tier === "stage")
 it("WSA87: Production prefers its own domain and Stage prefers its Zerops address when both are offered", () => {
   const fallback = {
     url: "https://app-1234.prg1.zerops.app",

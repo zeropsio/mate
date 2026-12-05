@@ -209,7 +209,7 @@ function EnvironmentSheet(
         <DialogDescription>
           {role === "prod"
             ? "Reserve production and its access. Its services arrive with the first approved release."
-            : "A place to try merged changes before they go live."}
+            : "A place to try merged changes before releasing them to Production."}
         </DialogDescription>
       </DialogHeader>
       <DialogPanel>

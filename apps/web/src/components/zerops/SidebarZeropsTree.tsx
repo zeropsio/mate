@@ -354,7 +354,7 @@ import {
   ownerMark,
   type BadgeSeat,
 } from "./SidebarMateRow.logic";
-import { environmentTitle } from "./place/place.logic";
+import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { useSidebarJump } from "./sidebarJump";
 import { useSidebarReveal, type SidebarRevealTarget } from "~/zerops/sidebarReveal";
 import {

@@ -523,13 +523,23 @@ export interface ReleaseEndedEvent {
   readonly stillRuns: string | undefined;
 }
 
-/** "Release v0.1.5 didn't go live: db could not be created · v0.1.3 still runs", "v0.1.6 is live". */
+/** The words and version spans in a release receipt. */
+export function releaseEndedTitle(
+  event: ReleaseEndedEvent,
+): ReadonlyArray<string | { readonly tag: string }> {
+  const tag = { tag: event.tag };
+  if (event.outcome !== "live") return ["Release ", tag, " didn't go live"];
+  if (event.rollbackOf !== undefined)
+    return ["Rolled back to ", { tag: event.rollbackOf }, " as ", tag];
+  return [tag, event.historical === true ? " went live" : " is live"];
+}
+
 export function releaseEndedWords(event: ReleaseEndedEvent): string {
-  if (event.outcome === "live") {
-    if (event.rollbackOf !== undefined) return `Rolled back to ${event.rollbackOf} as ${event.tag}`;
-    return `${event.tag} ${event.historical === true ? "went live" : "is live"}`;
-  }
-  const failed = `Release ${event.tag} didn't go live${event.cause === undefined ? "" : `: ${event.cause}`}`;
+  const title = releaseEndedTitle(event)
+    .map((part) => (typeof part === "string" ? part : part.tag))
+    .join("");
+  if (event.outcome === "live") return title;
+  const failed = event.cause === undefined ? title : `${title}: ${event.cause}`;
   return event.stillRuns === undefined ? failed : `${failed} · ${event.stillRuns} still runs`;
 }
 

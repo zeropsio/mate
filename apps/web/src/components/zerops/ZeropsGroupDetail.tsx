@@ -69,7 +69,8 @@ import { unreadFlowWords, type UnreadFlowWords } from "~/zerops/hqRead.logic";
 import { Button, InlineButton } from "../ui/button";
 import { Loading } from "../ui/loading";
 import { Badge } from "~/components/ui/badge";
-import { environmentTitle, stopRowSays } from "./place/place.logic";
+import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
+import { stopRowSays } from "./place/place.logic";
 import { Text } from "~/components/ui/text";
 import { Section } from "~/components/ui/section";
 

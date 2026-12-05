@@ -24,7 +24,7 @@ import {
   type ZeropsOrgRole,
 } from "@t3tools/shared/zeropsRoles";
 
-import { environmentTitle } from "../place/place.logic";
+import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import {
   BADGE_WORDS,
   isPending,

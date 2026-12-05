@@ -5,6 +5,7 @@
  *
  * Pure: no React.
  */
+import { productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
 import {
   displayChangeTitle,
   type FlowPullRequest,
@@ -186,7 +187,7 @@ export function placeHeaderLine(input: {
   const tier = input.tier === "production" ? "prod" : "stage";
   const [dot, words]: readonly [PlaceDot, ReadonlyArray<string>] =
     input.tier === "production" && input.releasing !== undefined
-      ? ["releasing", [`Releasing ${input.releasing}`]]
+      ? ["releasing", [productionStanding({ inFlight: input.releasing }).text]]
       : input.failed
         ? ["failed", [placeStateWord(tier, "failed")]]
         : view.tone === "pending"

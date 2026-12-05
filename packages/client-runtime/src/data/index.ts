@@ -108,9 +108,15 @@ export {
   appWorkIsReading,
   changeWorkKey,
   EMPTY_APP_WORK,
+  taskReleaseStanding,
+  taskStageStanding,
+  workReleaseStanding,
+  mergedWorkPlace,
   workReference,
   type AppWorkRead,
   type AppWorkRow,
+  type ReleaseStanding,
+  type ReleaseStandingOf,
 } from "./projections/appWork.ts";
 export { makeAccountStore, type AccountStore, type Projection } from "./store.ts";
 export { makeZeropsWire, repairZeropsSession } from "./adapters/zeropsWire.ts";
@@ -233,7 +239,12 @@ export {
   type WaitingWords,
 } from "../zerops/hq/operationFailure.ts";
 export { hqOperationOf, type HqOperationStanding } from "./projections/hqOperation.ts";
-export { mergedStageStanding, workStageStanding } from "./projections/stageStanding.ts";
+export {
+  mergedStageStanding,
+  stageStandingAt,
+  stageCoversRelease,
+  workStageStanding,
+} from "./projections/stageStanding.ts";
 export {
   mateDeletionOf,
   mateDeletionOfProject,

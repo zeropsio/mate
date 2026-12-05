@@ -20,7 +20,7 @@ import { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
 
 import { AccessOperationRow } from "../../settings/AccessOperationRow";
 import { Button } from "../../ui/button";
-import { environmentTitle } from "../place/place.logic";
+import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 
 import { CELL_WORDS, type AccessTableView } from "./accessTable.logic";
 import { CARD_SECTION } from "./ProjectAccessChips";

@@ -3,7 +3,6 @@ import { workCellText, WORK_ENDED_WORD } from "@t3tools/client-runtime/zerops/ph
 import { boardWorkPlacement } from "@t3tools/client-runtime/zerops/work/boardWorkPlacement";
 import { taskWorkStep } from "@t3tools/client-runtime/zerops/work/taskWork";
 import type { WorkStep } from "@t3tools/client-runtime/zerops/work/workStep";
-import type { ReleaseStanding } from "~/zerops/useReleaseStanding";
 import { PLACE } from "../ladderFilm/copy";
 /**
  * An application's Board, in words. One box holds what waits on the reader (`boardBox`): its Mates'
@@ -28,6 +27,7 @@ import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 import type {
   BoardTaskOffer,
   BoardWait,
+  ReleaseStanding,
   TaskSourceWrite,
   TaskWriteAction,
 } from "@t3tools/client-runtime/data";
@@ -754,7 +754,7 @@ export interface BoardChangeItem {
 
 export type BoardStages = ReadonlyMap<string, ChangeStatus>;
 
-/** Stage jobs are matched once per change, for the task-backed and standalone rows. */
+/** Stage standing by change, shared by task-backed and standalone rows. */
 export function boardStagesOf(
   changes: ReadonlyArray<HqChange> | undefined,
   placement: ChangePlacement,

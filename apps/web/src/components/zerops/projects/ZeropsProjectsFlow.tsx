@@ -10,8 +10,8 @@
  * gets the invitation instead.
  */
 
+import type { placeLines } from "./projectCard.logic";
 import type {
-  AppPlaceAddressRead,
   FlowPullRequest,
   GroupFlow,
   ZeropsEnvironmentRole,
@@ -208,7 +208,7 @@ export interface ZeropsProjectsFlowProps<T> {
         readonly chip?: ProductionChip | undefined;
         readonly stageChips?: ReadonlyMap<string, ProductionChip | undefined> | undefined;
         readonly productionSince?: string | undefined;
-        readonly read?: AppPlaceAddressRead["flow"];
+        readonly read?: Parameters<typeof placeLines>[0]["read"];
         readonly down?: ReadonlyMap<string, ReadonlyArray<string>> | undefined;
         /** Whether each stage has a publication in progress (`placeLines`). */
         readonly addressPending?: ReadonlyMap<string, boolean> | undefined;

@@ -9,6 +9,7 @@ import {
   runVersionLiterals,
   sitesCopyLiterals,
   sitesDraftLiterals,
+  sitesReleaseInFlight,
   sitesStandingLiterals,
 } from "@t3tools/client-runtime/zerops/__fixtures__/mateStanding";
 import {
@@ -828,7 +829,7 @@ export const sitesFixtures = {
             projectId: BUSY_PRODUCTION,
             version: "v0.1.60",
             dot: "spinner",
-            word: "Releasing v0.1.61",
+            word: sitesReleaseInFlight.text,
             routes: [route("shop", "shop.acme.example")],
           }),
         ],

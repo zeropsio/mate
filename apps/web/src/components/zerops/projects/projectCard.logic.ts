@@ -1,11 +1,11 @@
+import { changeWorkKey, mergedWorkPlace, type AppWorkRead } from "@t3tools/client-runtime/data";
 /**
  * What a project's card on the overview says: its Mates, what each was asked over its answer, what
  * waits on the viewer lifted with its buttons; a release ready to go, lifted; and at its foot its
  * places — previews, stages, production — each what runs there, since when, or what went wrong.
  *
  * The card says what the menu says: a Mate's words and time are its menu row's
- * (`mateRowView`), and a place's state is its menu chip's (`productionChip`) where the page has
- * read one; without a chip the flow's own reading (`groupFlow`) stands.
+ * (`mateRowView`). Place wording comes from the client runtime.
  *
  * Pure: no React, no clock of its own.
  */
@@ -18,8 +18,6 @@ import {
   workChangeTone,
   mateStartQuestion,
   type ChangeStandingLine,
-  ENVIRONMENT_NOT_ADDED,
-  PRODUCTION_DEPLOYING,
   type FlowPullRequest,
   type FlowReleaseRow,
   type GroupFlow,
@@ -29,14 +27,16 @@ import {
   type RecipeReach,
 } from "@t3tools/client-runtime/zerops";
 import { UNREAD_ENVIRONMENT_LINE } from "@t3tools/client-runtime/zerops/hq";
+import { stageStandingAt, type CanonicalProjectFlow } from "@t3tools/client-runtime/data";
+import {
+  environmentTitle,
+  placeLine,
+  productionStanding,
+  type ProductionStanding,
+} from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { MateAttentionQuestion } from "@t3tools/contracts";
 
-import { environmentTitle } from "../place/place.logic";
-import {
-  PLACE_RUNNING_WORD,
-  placeStateWord,
-  type ProductionChip,
-} from "../SidebarProductionChip.logic";
+import type { ProductionChip } from "../SidebarProductionChip.logic";
 import {
   type MateRowAskLine,
   type MateRowReply,
@@ -56,12 +56,7 @@ import {
   type WaitingRelease,
   type WaitLabel,
 } from "~/zerops/waiting.logic";
-import {
-  mergedChangeWords,
-  releaseIsLive,
-  type MergedChangeWhere,
-} from "../system/ChangeRow.logic";
-import { releaseOfLanding, type HistoryReleaseInput } from "./projectHistory.logic";
+import { mergedChangeWords, type MergedChangeWhere } from "../system/ChangeRow.logic";
 
 /**
  * One thing in a project that waits on the viewer, beside its release: a Mate of theirs that asks
@@ -252,183 +247,71 @@ const joined = (names: ReadonlyArray<string>): string =>
     ? (names[0] ?? "")
     : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
 
-/** A release on its way, as production's line says it: a roll back by the release it goes back to. */
-function releasingWords(tag: string, rollsBackTo: string | undefined): string {
-  return rollsBackTo === undefined ? `Releasing ${tag}` : `Rolling back to ${rollsBackTo}`;
-}
+const PRODUCTION_DOT: Record<ProductionStanding["kind"], PlaceDot> = {
+  none: "none",
+  offered: "none",
+  live: "running",
+  releasing: "releasing",
+  failed: "failed",
+  stalled: "failed",
+  outside: "none",
+  down: "down",
+  stopped: "none",
+  creating: "unknown",
+  unknown: "unknown",
+};
 
-/** What production's line says from its chip, the menu's reading of it. */
-function chipLine(
-  chip: ProductionChip,
-  facts: {
-    readonly down: ReadonlyArray<string>;
-    readonly rollsBackTo?: string | undefined;
-  },
-): PlaceLineSaid {
-  const word = placeStateWord(chip.label, chip.state);
-  switch (chip.state) {
-    case "ok":
-    case "waiting":
-      return {
-        dot: "running",
-        words: [word],
-        trouble: false,
-      };
-    case "unverified":
-      return { dot: "unknown", words: [chip.readLine ?? word], trouble: false };
-    case "releasing":
-      return {
-        dot: "releasing",
-        words: [chip.next === undefined ? word : releasingWords(chip.next, facts.rollsBackTo)],
-        trouble: false,
-      };
-    case "failed":
-      return {
-        dot: "failed",
-        words: [word],
-        trouble: true,
-      };
-    case "down":
-      return {
-        dot: "down",
-        words: [
-          word,
-          facts.down.length === 0 ? "its services failed" : `${joined(facts.down)} failed`,
-        ],
-        trouble: true,
-      };
-    case "stopped":
-      return { dot: "none", words: [word], trouble: false };
-    case "creating":
-      return { dot: "unknown", words: [word], trouble: false };
-    case "empty":
-      return { dot: "none", words: [word], trouble: false, nothingDeployed: true };
-  }
-}
-
-/** What a place's line says of it, before its name and its doors. */
-type PlaceLineSaid = Pick<PlaceLine, "dot" | "words" | "trouble" | "nothingDeployed">;
-
-/** What production's line says from the flow alone, where no chip was read. */
-function flowLine(
-  production: Exclude<GroupFlowProduction, { readonly kind: "absent" | "unread" | "outside" }>,
-  rollsBackTo: string | undefined,
-): PlaceLineSaid {
-  switch (production.kind) {
-    case "creating":
-      return { dot: "unknown", words: [production.line], trouble: false };
-    case "checking":
-      return {
-        dot: "unknown",
-        words: [production.stop.readLine ?? production.line],
-        trouble: false,
-      };
-    case "empty":
-      return {
-        dot: "none",
-        words: [placeStateWord("prod", "empty")],
-        trouble: false,
-        nothingDeployed: true,
-      };
-    case "pushed":
-      return { dot: "none", words: [production.line], trouble: false };
-    case "deploying":
-      return { dot: "releasing", words: [placeStateWord("prod", "releasing")], trouble: false };
-    case "releasing":
-      return {
-        dot: "releasing",
-        words: [releasingWords(production.tag, rollsBackTo)],
-        trouble: false,
-      };
-    case "deploy-failed":
-      return {
-        dot: "failed",
-        words: [placeStateWord("prod", "failed")],
-        trouble: true,
-      };
-    case "live":
-    case "ready-to-release":
-      // A release offered does not make production run anything: a new one runs nothing until its
-      // first release (the onboarding run read "Running" for a minute there).
-      if (production.stop.state === "empty")
-        return {
-          dot: "none",
-          words: [placeStateWord("prod", "empty")],
-          trouble: false,
-          nothingDeployed: true,
-        };
-      if (production.stop.state === "deploying")
-        return { dot: "releasing", words: [PRODUCTION_DEPLOYING], trouble: false };
-      return {
-        dot: "running",
-        words: [PLACE_RUNNING_WORD],
-        trouble: false,
-      };
-  }
-}
-
-/** A stage's line: its chip's words where the menu read one, else what the flow says it runs. */
-function stageLine(
+/** Project cards place the shared Stage words beside their existing dot and address door. */
+function stagePlaceLine(
   stop: GroupFlowStop,
   addresses: ReadonlyArray<AppAddress>,
   chip: ProductionChip | undefined,
   down: ReadonlyArray<string>,
-  /** Its public-access projection holds a pending publication; `undefined` while unread. */
   pending: boolean | undefined,
+  read: CanonicalProjectFlow | undefined,
 ): PlaceLine {
-  const base = {
-    projectId: stop.id,
-    kind: "stage" as const,
-    name: stop.name,
-    addresses,
-  };
-  if (stop.git !== undefined)
-    return {
-      ...base,
-      git: stop.git,
-      dot: stop.git.standing === "pushing" ? "releasing" : stop.git.blocked ? "failed" : "none",
-      words: [stop.git.line],
-      trouble: stop.git.blocked,
-    };
-  const said = chip === undefined ? flowStageLine(stop) : chipLine(chip, { down });
-  const turningOn = addressComing({
-    addresses: stop.addresses.length,
-    pending,
-  });
-  if (said.dot === "running" && turningOn)
+  const base = { projectId: stop.id, kind: "stage" as const, name: stop.name, addresses };
+  const serviceState =
+    chip?.state === "down" || chip?.state === "stopped" || chip?.state === "unverified"
+      ? chip.state
+      : undefined;
+  const standing = serviceState === undefined ? stageStandingAt(read, stop.id) : undefined;
+  const line = placeLine(
+    {
+      kind: "stage",
+      name: stop.name,
+      addresses,
+      standing: standing ?? { kind: "runtime", stop, serviceState, readLine: chip?.readLine },
+    },
+    { kind: "board", canAdd: false },
+  );
+  const dot: PlaceDot =
+    serviceState === "down"
+      ? "down"
+      : line?.tone === "failed"
+        ? "failed"
+        : line?.tone === "busy"
+          ? "releasing"
+          : serviceState === "unverified" || stop.state === "checking"
+            ? "unknown"
+            : serviceState === "stopped" || stop.git !== undefined || stop.state === "empty"
+              ? "none"
+              : "running";
+  if (dot === "running" && addressComing({ addresses: stop.addresses.length, pending }))
     return { ...base, dot: "unknown", words: ["Turning its address on…"], trouble: false };
-  if (said.dot === "running" && pending === false && stop.addresses.length === 0)
-    return { ...base, ...said, words: ["No public address yet"] };
-  return { ...base, ...said };
-}
 
-/** A stage's line from the flow alone, where no chip was read. */
-function flowStageLine(stop: GroupFlowStop): PlaceLineSaid {
-  switch (stop.state) {
-    case "failed":
-      return { dot: "failed", words: [placeStateWord("stage", "failed")], trouble: true };
-    case "deploying":
-      return { dot: "releasing", words: [placeStateWord("stage", "releasing")], trouble: false };
-    case "empty":
-      return {
-        dot: "none",
-        words: [placeStateWord("stage", "empty")],
-        trouble: false,
-        nothingDeployed: true,
-      };
-    case "checking":
-      return {
-        dot: "unknown",
-        words: [stop.readLine ?? placeStateWord("stage", "unverified")],
-        trouble: false,
-      };
-    case "deployed":
-      return {
-        dot: "running",
-        words: [PLACE_RUNNING_WORD],
-        trouble: false,
-      };
-  }
+  const words = line === undefined ? [] : [line.text];
+  if (dot === "running" && pending === false && stop.addresses.length === 0)
+    words.push("No public address yet");
+  if (dot === "down" && down.length > 0) words.push(`${joined(down)} failed`);
+  return {
+    ...base,
+    ...(stop.git === undefined ? {} : { git: stop.git }),
+    dot,
+    words,
+    trouble: dot === "failed" || dot === "down",
+    nothingDeployed: stop.state === "empty" && stop.git === undefined ? true : undefined,
+  };
 }
 
 /**
@@ -440,6 +323,7 @@ function flowStageLine(stop: GroupFlowStop): PlaceLineSaid {
 export function placeLines(input: {
   readonly flow: Pick<GroupFlow, "production" | "stages"> &
     Partial<Pick<GroupFlow, "unreadStages">>;
+  readonly read?: CanonicalProjectFlow | undefined;
   readonly addresses?: ReadonlyArray<AppAddress> | undefined;
   readonly versions?: ReadonlyArray<AppPlaceVersion> | undefined;
   /** Production's chip as the menu reads it; `undefined` where none was read. */
@@ -469,12 +353,13 @@ export function placeLines(input: {
     (projectId === undefined ? undefined : input.down?.get(projectId)) ?? [];
   const staged: ReadonlyArray<PlaceLine> = [
     ...stages.map((stop) => ({
-      ...stageLine(
+      ...stagePlaceLine(
         stop,
         addressesOf("stage", stop.id),
         input.stageChips?.get(stop.id),
         downOf(stop.id),
         input.addressPending?.get(stop.id),
+        input.read,
       ),
       addressVersion: versionOf("stage", stop.id),
     })),
@@ -488,82 +373,41 @@ export function placeLines(input: {
       trouble: false,
     })),
   ];
-  const prod = { kind: "production" as const, name: "prod" };
-  if (production.kind === "unread")
-    return [
-      ...staged,
-      {
-        ...prod,
-        projectId: undefined,
-        addresses: [],
-        dot: "unknown",
-        words: [production.line],
-        trouble: false,
-      },
-    ];
-  if (production.kind === "absent")
-    return [
-      ...staged,
-      {
-        ...prod,
-        projectId: undefined,
-        addresses: [],
-        dot: "none",
-        words: [ENVIRONMENT_NOT_ADDED],
-        trouble: false,
-        nothingDeployed: true,
-      },
-    ];
-  // Deployed outside Mate: what somebody said of it, and its address where one was given. No
-  // state, version or since-when: nobody here read one.
-  if (production.kind === "outside") {
-    return [
-      ...staged,
-      {
-        ...prod,
-        projectId: undefined,
-        addresses: addressesOf("production", undefined),
-        addressVersion: versionOf("production", undefined),
-        dot: "none",
-        words: [],
-        trouble: false,
-      },
-    ];
-  }
-  const stop = production.kind === "creating" ? undefined : production.stop;
-  if (stop?.git !== undefined)
-    return [
-      ...staged,
-      {
-        ...prod,
-        projectId: stop.id,
-        addresses: [],
-        git: stop.git,
-        dot:
-          stop.git.standing === "pushing"
-            ? "releasing"
-            : stop.git.blocked || stop.git.standing === "partly"
-              ? "failed"
-              : "none",
-        words: [stop.git.line],
-        trouble: stop.git.blocked || stop.git.standing === "partly",
-      },
-    ];
-  const said =
-    input.chip === undefined
-      ? flowLine(production, input.rollsBackTo)
-      : chipLine(input.chip, {
-          down: downOf(stop?.id),
-          rollsBackTo: input.rollsBackTo,
-        });
+  const stop = "stop" in production ? production.stop : undefined;
+  const addresses = addressesOf("production", stop?.id);
+  const productionLine = productionStanding({
+    ...input.read?.productionRelease,
+    production,
+    chip: input.chip,
+    rollsBackTo: input.read?.productionRelease?.rollsBackTo ?? input.rollsBackTo,
+  });
+  const git = stop?.git;
+  const dot: PlaceDot =
+    git === undefined
+      ? PRODUCTION_DOT[productionLine.kind]
+      : git.standing === "pushing"
+        ? "releasing"
+        : git.blocked || git.standing === "partly"
+          ? "failed"
+          : "none";
+  const down = downOf(stop?.id);
+  const words = [productionLine.text];
+  if (productionLine.byline !== undefined) words.push(productionLine.byline);
+  if (dot === "down")
+    words.push(down.length === 0 ? "its services failed" : `${joined(down)} failed`);
   return [
     ...staged,
     {
-      ...prod,
+      kind: "production",
+      name: "prod",
       projectId: stop?.id,
-      addresses: addressesOf("production", stop?.id),
+      ...(git === undefined ? {} : { git }),
+      addresses,
       addressVersion: versionOf("production", stop?.id),
-      ...said,
+      dot,
+      words,
+      trouble: dot === "failed" || dot === "down",
+      nothingDeployed: productionLine.kind === "none" ? true : undefined,
     },
   ];
 }
@@ -859,42 +703,6 @@ export interface CardChange {
 const newestFirst = (left: string | undefined, right: string | undefined) =>
   (right ?? "").localeCompare(left ?? "");
 
-/**
- * What the stage runs, as HQ's deploys say it (`stageStandings`): the commits
- * its services run and the ones being deployed there, whole; and each repository's `main` head.
- */
-export interface CardStage {
-  readonly runs: ReadonlyArray<string>;
-  readonly deploying: ReadonlyArray<string>;
-  /** The commits whose deploy to it failed (`StageStandings.failed`); absent reads as none. */
-  readonly failed?: ReadonlyArray<string> | undefined;
-  readonly mainHeads: ReadonlyMap<string, string>;
-}
-
-const sameSha = (left: string, right: string | undefined) =>
-  right !== undefined && left.toLowerCase() === right.toLowerCase();
-
-/**
- * Whether a stage commit `sha` holds the merged change `pull`: its repository's `main` head, or the
- * squash of a change of it merged at or after it — squashes land on `main` one after the other.
- */
-function holds(
-  sha: string,
-  pull: FlowPullRequest,
-  merged: ReadonlyArray<FlowPullRequest>,
-  mainHeads: ReadonlyMap<string, string>,
-): boolean {
-  if (sameSha(sha, mainHeads.get(pull.repository))) return true;
-  return merged.some(
-    (other) =>
-      other.repository === pull.repository &&
-      sameSha(sha, other.mergeCommitSha) &&
-      other.mergedAt !== undefined &&
-      pull.mergedAt !== undefined &&
-      other.mergedAt >= pull.mergedAt,
-  );
-}
-
 /** A mergeable recipe change has a setup row of its own. */
 function setupChangeWaits(pull: FlowPullRequest): boolean {
   return pull.kind === "recipe" && pull.standing?.change?.kind === "mergeable";
@@ -917,37 +725,12 @@ export function setupChangeWords(reach: RecipeReach | undefined): string {
   return "Changes the project's setup";
 }
 
-/**
- * A card's latest changes (the owner, 2026-10-11: "quick history of latest PRs"): the open ones
- * first, each with what stops it, then the merged ones, each with where it went — in the oldest
- * release made after it landed, else on stage where the stage runs it, deploying to it where it is
- * being deployed there, else not released yet where production runs a release, else merged —
- * newest first, `limit` at most. While production runs no release at all its own line says so,
- * once (the onboarding run said "Not released yet" on production, the release and the change). A
- * Mate's recipe proposal is its setup files, which go to no place and no release (the onboarding
- * run read them "On stage" beside the reviewed change). Merged ones are known only while the
- * project's detail is read.
- */
+/** Recent changes, with merged placement from the Work verdict for each change. */
 export function cardChanges(input: {
   readonly open: ReadonlyArray<FlowPullRequest>;
   readonly merged: ReadonlyArray<FlowPullRequest>;
-  /** Newest first, as the flow lists them. */
-  readonly releases: ReadonlyArray<HistoryReleaseInput>;
-  /** What the stage a merged change goes to first runs; `undefined` where the project has none. */
-  readonly stage: CardStage | undefined;
-  /** The project has a production, where a merged change is released. */
-  readonly production: boolean;
-  /**
-   * Its production is deployed outside Mate: a merged change no release took
-   * waits for none, wherever a stage stands.
-   */
-  readonly productionOutside?: boolean | undefined;
+  readonly workRows: AppWorkRead["rows"];
   readonly limit: number;
-  /**
-   * Only what no release put live yet: on the project's page its History says the released ones,
-   * each in its release (`historyReleases`), so the card does not say them twice.
-   */
-  readonly unreleased?: boolean | undefined;
 }): ReadonlyArray<CardChange> {
   const open = input.open
     .toSorted((left, right) => newestFirst(left.updatedAt, right.updatedAt))
@@ -965,44 +748,14 @@ export function cardChanges(input: {
       };
     });
   const merged = input.merged
-    .filter(
-      (pull) =>
-        pull.mergedAt !== undefined &&
-        (input.unreleased !== true ||
-          pull.kind === "recipe" ||
-          releaseOfLanding(pull.mergedAt, input.releases) === undefined),
-    )
+    .filter((pull) => pull.mergedAt !== undefined)
     .toSorted((left, right) => newestFirst(left.mergedAt, right.mergedAt))
-    .map((pull, _index, landed): CardChange => {
-      const took = releaseOfLanding(pull.mergedAt, input.releases);
-      const stage = input.stage;
-      const on = (shas: ReadonlyArray<string> | undefined) =>
-        stage !== undefined &&
-        (shas ?? []).some((sha) => holds(sha, pull, landed, stage.mainHeads));
-      // Every change to the setup repository, as `broughtBy` leaves them out of a release.
+    .map((pull): CardChange => {
+      const row = input.workRows.get(changeWorkKey(pull.repository, pull.number));
       const where: MergedChangeWhere =
-        pull.kind === "recipe"
-          ? { kind: "setup" }
-          : took !== undefined
-            ? {
-                kind: "released",
-                tag: took.tag,
-                live: releaseIsLive(took.tag, input.releases),
-                at: took.taggedAt,
-              }
-            : input.productionOutside === true
-              ? { kind: "on-main" }
-              : on(stage?.runs)
-                ? { kind: "on-stage" }
-                : on(stage?.deploying)
-                  ? { kind: "deploying-to-stage" }
-                  : on(stage?.failed)
-                    ? { kind: "failed-on-stage" }
-                    : input.production && input.releases.length > 0
-                      ? { kind: "waits-for-production" }
-                      : { kind: "merged" };
+        pull.kind === "recipe" ? { kind: "setup" } : mergedWorkPlace(pull, row);
       return {
-        pull,
+        pull: row === undefined ? pull : { ...pull, work: row },
         open: false,
         words: mergedChangeWords(where),
         // Merged and not where it should run next: the one merged row that is not calm.

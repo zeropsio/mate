@@ -50,24 +50,6 @@ export interface HistoryRelease {
 
 const time = (at: string) => Date.parse(at);
 
-/** Whether a release put changes live: HQ approved it, and it is no roll back to an earlier one. */
-function shipsChanges(release: HistoryReleaseInput): boolean {
-  return release.verdict !== "refused" && release.rollbackOf == null;
-}
-
-/**
- * The release that put live what landed at `landedAt`: the oldest release made after it that put
- * changes live. Releases newest first. One rule for the card's *In v1.0.4* and History's rows.
- */
-export function releaseOfLanding<R extends HistoryReleaseInput>(
-  landedAt: string | undefined,
-  releases: ReadonlyArray<R>,
-): R | undefined {
-  if (landedAt === undefined) return undefined;
-  const landed = time(landedAt);
-  return releases.findLast((release) => shipsChanges(release) && time(release.taggedAt) >= landed);
-}
-
 /** Whether production went back past `release`: a newer roll back to a release older than it. */
 function rolledBack(release: HistoryReleaseInput, releases: ReadonlyArray<HistoryReleaseInput>) {
   const at = time(release.taggedAt);

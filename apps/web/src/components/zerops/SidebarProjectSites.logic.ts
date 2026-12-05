@@ -11,6 +11,11 @@
  *
  * Pure: no clock of its own, no platform globals.
  */
+import {
+  PRODUCTION_FAILED,
+  PRODUCTION_RELEASING,
+  productionStanding,
+} from "@t3tools/client-runtime/zerops/work/placeLine";
 import { hqOperationOf } from "@t3tools/client-runtime/data";
 import {
   addressMatesInOrder,
@@ -204,11 +209,12 @@ function sitesStatus(input: SitesStatusInput): SitesStatus | undefined {
   }
 
   if (prodChip?.git === undefined && prodChip?.state === "failed") {
+    const standing = productionStanding({ chip: prodChip });
     const words =
       prodChip.version === undefined
-        ? "Release failed"
-        : `Release failed · still runs ${prodChip.version}`;
-    return status("amber", "Release failed", words, PRODUCTION);
+        ? standing.text
+        : `${standing.text} · still runs ${prodChip.version}`;
+    return status("amber", PRODUCTION_FAILED, words, PRODUCTION);
   }
   if (git !== undefined)
     return git.blocked || git.standing === "partly" || git.standing === "refused"
@@ -227,12 +233,9 @@ function sitesStatus(input: SitesStatusInput): SitesStatus | undefined {
           )
         : undefined;
   if (prodChip?.state === "releasing") {
+    const standing = productionStanding({ chip: prodChip });
     const word =
-      prodChip.next === undefined
-        ? "Deploying"
-        : prodChip.rollsBackTo === undefined
-          ? "Releasing"
-          : "Rolling back";
+      prodChip.next === undefined ? "Deploying" : (standing.label ?? PRODUCTION_RELEASING);
     return status("busy", word, chipFace(prodChip).words, PRODUCTION);
   }
   if (production?.building === true) {
@@ -255,12 +258,8 @@ function sitesStatus(input: SitesStatusInput): SitesStatus | undefined {
     return status("busy", "Coming up", chipFace(stageChip).words, stageKey("Stage"));
   }
   if (landing?.kind === "live") {
-    return status(
-      "ok",
-      `${landing.version} live`,
-      `${landing.version} is live · just now`,
-      PRODUCTION,
-    );
+    const { text } = productionStanding({ chip: { state: "ok", version: landing.version } });
+    return status("ok", text, `${text} · just now`, PRODUCTION);
   }
   if (landing?.kind === "up") {
     return status(

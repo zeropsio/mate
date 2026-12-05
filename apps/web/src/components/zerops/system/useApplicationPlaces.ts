@@ -1,3 +1,4 @@
+import { stageCoversRelease, type AppWorkRead } from "@t3tools/client-runtime/data";
 /**
  * One application's places and its next release, read through the same data-layer hooks the
  * overview reads every application with, for one: the Mates' listing, the inventory's groups, the
@@ -18,8 +19,9 @@ import { useProjectsInventory } from "~/zerops/projectsInventory";
 import { useProjectsPageRows } from "../projects/projectsPageRows";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { cardReady, type PlaceLine } from "../projects/projectCard.logic";
-import { useReleaseOffer } from "../ZeropsReleaseVerb";
-import { applicationPlaceFacts, applicationStage } from "./applicationPlaces.logic";
+import { useReleaseOfferFromWork } from "../ZeropsReleaseVerb";
+import { useAppWork } from "~/zerops/useAppWork";
+import { applicationPlaceFacts } from "./applicationPlaces.logic";
 import type { NextReleaseInput } from "./NextRelease";
 import { nextReleaseView } from "./NextRelease.logic";
 import { usePlaceLines } from "./usePlaceLines";
@@ -41,6 +43,7 @@ interface ApplicationPlaces {
   readonly flow: ZeropsProjectFlow | undefined;
   /** Its flow as the overview's row holds it (its Mates, changes, places); `undefined` while unread. */
   readonly groupFlow: GroupFlow | undefined;
+  readonly workRows: AppWorkRead["rows"];
 }
 
 /** `useApplicationPlaces(groupId)` → `{ groupName, places, next, flow, groupFlow }`; see `ApplicationPlaces`. */
@@ -57,7 +60,8 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
   const rows = useProjectsPageRows({ groups, flows, deployments, lines: NO_LINES });
   const entry = rows[0];
   const read = flows.flows.get(groupId);
-  const release = useReleaseOffer(groupId);
+  const work = useAppWork(groupId || null);
+  const release = useReleaseOfferFromWork(groupId, work, read?.productionRelease);
   const facts = useMemo(
     () => (entry === undefined ? undefined : applicationPlaceFacts({ entry, read, deployments })),
     [entry, read, deployments],
@@ -71,7 +75,7 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
     [lines],
   );
   const ready = entry === undefined ? undefined : cardReady(entry.flow);
-  const onStage = applicationStage(read)?.runsRelease;
+  const onStage = stageCoversRelease(read);
   const next: NextReleaseInput | null =
     entry === undefined || nextReleaseView({ release, ready, onStage }).kind === "none"
       ? null
@@ -91,5 +95,6 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
     next,
     flow: read,
     groupFlow: entry?.flow,
+    workRows: work.rows,
   };
 }

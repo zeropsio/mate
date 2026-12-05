@@ -301,6 +301,9 @@ export {
 } from "./groupHistory.ts";
 export {
   releaseCarriedToggleLabel,
+  releaseFailureIsOver,
+  releaseTitle,
+  reposCarried,
   releaseDescription,
   rolledBackDescription,
 } from "./releaseCarried.ts";
@@ -484,6 +487,7 @@ export {
   agentNotesFor,
   agentTurnNotes,
   productionTurnNotes,
+  releaseEndedTitle,
   releaseEndedWords,
   productionRelease,
   changeLandedEvents,

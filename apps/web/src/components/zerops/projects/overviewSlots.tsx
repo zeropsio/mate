@@ -1,3 +1,4 @@
+import { stageCoversRelease } from "@t3tools/client-runtime/data";
 /**
  * What the overview's cards are handed from the page's reads: each project's places as the left
  * menu's chips read them (`applicationPlaceFacts`), production's rarer verbs for the card's ···,
@@ -26,11 +27,7 @@ import { SidebarMateAge } from "../SidebarMateAge";
 import type { MateRowSlot } from "../SidebarMateRow.logic";
 import type { FixProblem } from "~/zerops/fixRequest";
 import { fixProblemOf } from "../SidebarProductionChip.logic";
-import {
-  applicationPlaceFacts,
-  applicationStage,
-  type PlaceItem,
-} from "../system/applicationPlaces.logic";
+import { applicationPlaceFacts, type PlaceItem } from "../system/applicationPlaces.logic";
 import type { CardProductionVerbs } from "./CardGroupMenu";
 import { CardMateLiftActions } from "./ProjectCards";
 import { ProjectHistory } from "./ProjectHistory";
@@ -60,7 +57,8 @@ export function useOverviewSlots<T extends PlaceItem>(input: {
    * What the stage that follows `main` runs, as HQ's deploys say it, and whether it runs every
    * change a release would carry — `undefined` while either is unread.
    */
-  const stageOf = (entry: ProjectsFlowGroup<T>) => applicationStage(flows.get(entry.group.groupId));
+  const stageOf = (entry: ProjectsFlowGroup<T>) =>
+    stageCoversRelease(flows.get(entry.group.groupId));
 
   const cardPlaces = (entry: ProjectsFlowGroup<T>) => {
     const { chip, stageChips, down, addressPending, rollsBackTo, productionSince, read } =
@@ -73,7 +71,7 @@ export function useOverviewSlots<T extends PlaceItem>(input: {
       rollsBackTo,
       productionSince,
       read,
-      releaseOnStage: stageOf(entry)?.runsRelease,
+      releaseOnStage: stageOf(entry),
     };
   };
 

@@ -3,10 +3,11 @@ import type { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
 
 import { offered } from "../addressAnswers.ts";
 import type { AppAddress } from "../appAddresses.ts";
-import { OUTSIDE_MATE } from "../groupFlow.ts";
+import { OUTSIDE_MATE, type GroupFlowProduction } from "../groupFlow.ts";
 import { operationFailureWords } from "../hq/operationFailure.ts";
 import { WORK_PLACE_WORDS } from "../phaseWords.ts";
 import { isPlatformSubdomain } from "../publicRoutes.ts";
+import type { ReleaseFailure } from "../releaseFacts.ts";
 import type { ReleaseOutcome } from "../reviewVerdict.ts";
 import { stageLine, type StageReader, type StageStanding } from "./stageLine.ts";
 
@@ -21,18 +22,20 @@ interface ProductionChipEvidence {
     | "creating"
     | "empty"
     | "unverified";
-  readonly version?: string;
-  readonly next?: string;
-  readonly rollsBackTo?: string;
-  readonly readLine?: string;
+  readonly version?: string | undefined;
+  readonly next?: string | undefined;
+  readonly rollsBackTo?: string | undefined;
+  readonly readLine?: string | undefined;
   readonly git?: { readonly line: string };
 }
 
 export interface ProductionStandingInput {
+  readonly production?: GroupFlowProduction | undefined;
   readonly outcome?: ReleaseOutcome | undefined;
   /** The tag of the release described by the outcome. */
   readonly tag?: string | undefined;
   readonly inFlight?: string | null | undefined;
+  readonly rollsBackTo?: string | undefined;
   readonly requestedBy?: { readonly mine: boolean; readonly name?: string | undefined } | undefined;
   readonly chip?: ProductionChipEvidence | undefined;
   readonly lacksOwnDomain?: boolean | undefined;
@@ -43,7 +46,7 @@ export interface ProductionStandingInput {
   readonly failure?: HqOperationFailure | undefined;
 }
 
-interface ProductionStanding {
+export interface ProductionStanding {
   readonly kind:
     | "none"
     | "offered"
@@ -57,6 +60,7 @@ interface ProductionStanding {
     | "creating"
     | "unknown";
   readonly text: string;
+  readonly label?: string;
   readonly tone?: "busy" | "failed";
   readonly tag?: string | undefined;
   readonly offer?: string | undefined;
@@ -67,16 +71,76 @@ interface ProductionStanding {
   readonly domainLine?: string;
 }
 
+export function failedProductionRelease(failure: ReleaseFailure): ProductionStandingInput {
+  return {
+    tag: failure.tag,
+    outcome:
+      failure.kind === "stalled"
+        ? { kind: "stalled", at: failure.at, error: failure.error }
+        : { kind: "failed", error: failure.error, at: failure.at, services: failure.services },
+  };
+}
+
+function productionChipEvidence(
+  production: GroupFlowProduction,
+): ProductionChipEvidence | undefined {
+  switch (production.kind) {
+    case "absent":
+    case "outside":
+      return undefined;
+    case "unread":
+    case "pushed":
+      return { state: "unverified", readLine: production.line };
+    case "creating":
+      return { state: "creating" };
+    case "checking":
+      return { state: "unverified", readLine: production.stop.readLine ?? production.line };
+    case "empty":
+      return { state: "empty" };
+    case "deploying":
+    case "releasing":
+      return { state: "releasing" };
+    case "deploy-failed":
+      return { state: "failed" };
+    case "live":
+    case "ready-to-release":
+      if (production.stop.state === "empty") return { state: "empty" };
+      if (production.stop.state === "deploying") return { state: "releasing" };
+      return {
+        state: "ok",
+        ...(production.stop.version === undefined
+          ? {}
+          : { version: production.stop.version.label }),
+      };
+  }
+}
+
+export const PRODUCTION_RELEASING = "Releasing";
+export const PRODUCTION_FAILED = "Release failed";
+
 /** The current release takes precedence over the version Production was serving before it. */
 export function productionStanding(input: ProductionStandingInput): ProductionStanding {
-  const { outcome, chip, inFlight, requestedBy, failure } = input;
-  if (input.outside) return { kind: "outside", text: OUTSIDE_MATE };
+  const { outcome, production, requestedBy, failure } = input;
+  const chip =
+    input.chip ?? (production === undefined ? undefined : productionChipEvidence(production));
+  const inFlight =
+    input.inFlight ?? (production?.kind === "releasing" ? production.tag : undefined);
+  if (input.outside || production?.kind === "outside")
+    return { kind: "outside", text: OUTSIDE_MATE };
+  if (production !== undefined && "stop" in production && production.stop.git !== undefined)
+    return { kind: "unknown", text: production.stop.git.line };
+  if (production?.kind === "absent") return { kind: "none", text: WORK_PLACE_WORDS.none };
+  if (chip?.state === "down") return { kind: "down", text: "Down" };
+  if (chip?.state === "stopped") return { kind: "stopped", text: "Stopped" };
   if (outcome?.kind === "releasing" || inFlight != null || chip?.state === "releasing") {
-    const tag = inFlight ?? input.tag ?? chip?.next;
+    const tag = inFlight ?? (outcome?.kind === "releasing" ? input.tag : chip?.next);
+    if (outcome?.kind !== "releasing" && tag === undefined)
+      return { kind: "releasing", tone: "busy", text: "Deploying…" };
+    const rollsBackTo = input.rollsBackTo ?? chip?.rollsBackTo;
     const text =
-      chip?.rollsBackTo === undefined
+      rollsBackTo === undefined
         ? `${tag ?? "The release"} goes live`
-        : `Rolling back to ${chip.rollsBackTo}`;
+        : `Rolling back to ${rollsBackTo}`;
     const progress = input.progress ?? (outcome?.kind === "releasing" ? outcome.clock : undefined);
     const byline =
       requestedBy === undefined
@@ -87,6 +151,7 @@ export function productionStanding(input: ProductionStandingInput): ProductionSt
     return {
       kind: "releasing",
       tone: "busy",
+      label: rollsBackTo === undefined ? PRODUCTION_RELEASING : "Rolling back",
       tag,
       byline,
       text: progress === undefined ? text : `${text} · ${progress}`,
@@ -98,11 +163,12 @@ export function productionStanding(input: ProductionStandingInput): ProductionSt
     chip?.state === "failed" ||
     failure !== undefined
   ) {
-    const tag = input.tag ?? chip?.next;
+    const tag = outcome?.kind === "released" ? chip?.next : (input.tag ?? chip?.next);
     const stalled = outcome?.kind === "stalled";
     return {
       kind: stalled ? "stalled" : "failed",
       tone: "failed",
+      label: PRODUCTION_FAILED,
       tag,
       text: `${tag ?? "The release"} ${stalled ? "hasn’t gone live" : "didn’t go live"}`,
       reason:
@@ -119,8 +185,6 @@ export function productionStanding(input: ProductionStandingInput): ProductionSt
             : undefined,
     };
   }
-  if (chip?.state === "down") return { kind: "down", text: "Down" };
-  if (chip?.state === "stopped") return { kind: "stopped", text: "Stopped" };
   if (chip?.state === "creating")
     return { kind: "creating", text: "Setting up Production", tone: "busy" };
   if (chip?.git !== undefined) return { kind: "unknown", text: chip.git.line };
@@ -144,6 +208,7 @@ export function productionStanding(input: ProductionStandingInput): ProductionSt
         : {}),
     };
   }
+  if (chip?.state === "ok" || chip?.state === "waiting") return { kind: "live", text: "Running" };
   if (input.offer !== undefined)
     return { kind: "offered", offer: input.offer, text: `${input.offer} goes live next` };
   return { kind: "none", text: WORK_PLACE_WORDS.first };
@@ -153,7 +218,25 @@ type PlaceAddress = Pick<AppAddress, "url" | "part" | "answers">;
 
 /** Open the project's own domain when offered, otherwise its first address. */
 export function putLiveAddress(addresses: ReadonlyArray<{ readonly url: string }>) {
-  return addressLink(addresses.find(({ url }) => !isPlatformSubdomain(url)) ?? addresses[0]);
+  return addressLink(preferredAddress("production", addresses));
+}
+
+function preferredAddress<Address extends { readonly url: string }>(
+  tier: "production" | "stage",
+  addresses: ReadonlyArray<Address>,
+): Address | undefined {
+  return (
+    addresses.find(({ url }) => isPlatformSubdomain(url) === (tier === "stage")) ?? addresses[0]
+  );
+}
+
+export function placeLineAddress<Address extends PlaceAddress>(line: {
+  readonly kind: "production" | "stage";
+  readonly addresses: ReadonlyArray<Address>;
+}): Address | undefined {
+  const addresses = line.addresses.filter(({ answers }) => offered({ place: line.kind, answers }));
+  const web = line.kind === "production" ? addresses.filter(({ part }) => part === "web") : [];
+  return preferredAddress(line.kind, web.length === 0 ? addresses : web);
 }
 
 function addressLink(first: { readonly url: string } | undefined) {
@@ -174,7 +257,8 @@ type Place = { readonly addresses: ReadonlyArray<PlaceAddress> } & (
     }
 );
 
-function stageTitle(name: string | undefined) {
+export function environmentTitle(tier: "production" | "stage", name?: string) {
+  if (tier === "production") return "Production";
   const own = name?.trim() ?? "";
   if (own === "" || /^[a-z0-9]+(?:-[a-z0-9]+)*-stage$/u.test(own)) return "Stage";
   return own.charAt(0).toLocaleUpperCase() + own.slice(1);
@@ -185,27 +269,21 @@ export function placeLine(
   place: Place,
   reader: StageReader | { readonly kind: "settings"; readonly canAdd: boolean },
 ) {
-  const addresses = place.addresses.filter(({ answers }) =>
-    offered({ place: place.kind, answers }),
-  );
+  const address = addressLink(placeLineAddress(place));
   if (place.kind === "production") {
-    const web = addresses.filter(({ part }) => part === "web");
     return {
       ...productionStanding(place.standing),
       tier: place.kind,
       title: "Production",
       place: place.place,
-      address: putLiveAddress(web.length > 0 ? web : addresses),
+      address,
     };
   }
-  const address = addressLink(
-    addresses.find(({ url }) => isPlatformSubdomain(url)) ?? addresses[0],
-  );
   const line = stageLine(
     place.standing,
     reader.kind === "settings" ? { ...reader, kind: "board" } : reader,
   );
   return line === undefined
     ? undefined
-    : { ...line, tier: place.kind, title: stageTitle(place.name), address };
+    : { ...line, tier: place.kind, title: environmentTitle("stage", place.name), address };
 }

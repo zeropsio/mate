@@ -50,30 +50,29 @@ const read = (changes: ReadonlyArray<HqChange> | undefined, userId = "dana") =>
   });
 const numbers = (rows: ReadonlyArray<BoardChangeRow>) => rows.map(({ pull }) => pull.number);
 
-function stageLines(environments: typeof boardStageEvidence.environments | undefined) {
+function stageLines(
+  environments: typeof boardStageEvidence.environments | undefined,
+  onStage = true,
+) {
   const { changes: source, stageTask } = boardStageEvidence;
-  const changes = source.map((change) => {
-    const job = environments
-      ?.flatMap(({ jobs }) => jobs)
-      .find(({ sha }) => sha === change.mergedSha);
-    const busy = job?.state === "queued" || job?.state === "building";
-    const failed = job?.state === "failed";
-    return {
-      ...change,
-      work: {
-        key: `c:${change.repo}:${change.number}`,
-        state: "merged" as const,
-        stands: {
-          stage: job?.state === "live",
-          release: "pending" as const,
-          reason: null,
-          liveIn: null,
-        },
-        busy: busy ? (["stage"] as const) : [],
-        failed: failed ? (["stage"] as const) : [],
+  const changes = source.map((change) => ({
+    ...change,
+    work: {
+      key: `c:${change.repo}:${change.number}`,
+      state: "merged" as const,
+      stands: {
+        stage: onStage && change.number === 33,
+        release: "pending" as const,
+        reason: null,
+        liveIn: null,
       },
-    };
-  });
+      busy:
+        environments !== undefined && (change.number === 31 || change.number === 32)
+          ? ["stage" as const]
+          : [],
+      failed: environments !== undefined && change.number === 34 ? ["stage" as const] : [],
+    },
+  }));
   const ladder = applicationLadder({ environments });
   const stages = boardStagesOf(changes, { ladder, environments });
   const sections = overviewSections({
@@ -123,6 +122,8 @@ it("MN321: The Board marks the merged change whose Stage deploy went live while 
   const live = stages.get("web#33");
   expect(live?.build?.kind).toBe("live");
   expect(lines.get(33)?.at(-1)).toEqual({ text: live?.word });
+  expect(stageLines(boardStageEvidence.environments, false).stages.has("web#33")).toBe(false);
+  expect(stageLines(undefined).stages.get("web#33")?.kind).toBe("arrived");
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const tone = status.kind === "failed" ? "failed" : change.stuck ? "attention" : undefined; → const tone = change.stuck ? "attention" : undefined;
