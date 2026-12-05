@@ -1,7 +1,4 @@
-import {
-  clampFileAttachmentUploadBytes,
-  fileAttachmentTooLargeMessage,
-} from "@t3tools/client-runtime/state/attachments";
+import { fileAttachmentTooLargeMessage } from "@t3tools/client-runtime/state/attachments";
 import {
   isProviderSendTurnSupportedImageMimeType,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
@@ -58,11 +55,8 @@ export function isFileBackedComposerAttachment(
 const OWNED_PASTED_IMAGE_DIRECTORY = "t3-composer-paste";
 const ATTACHMENT_COPY_CHUNK_BYTES = 64 * 1024;
 
-export async function persistComposerAttachmentFile(
-  uri: string,
-  name: string,
-  maxBytes?: number,
-): Promise<string> {
+export async function persistComposerAttachmentFile(uri: string, name: string): Promise<string> {
+  const maxBytes = PROVIDER_SEND_TURN_MAX_FILE_BYTES;
   const { Directory, File, FileMode, Paths } = await import("expo-file-system");
   const directory = new Directory(Paths.document, COMPOSER_ATTACHMENT_DIRECTORY);
   directory.create({ idempotent: true, intermediates: true });
@@ -73,10 +67,7 @@ export async function persistComposerAttachmentFile(
   const destination = new File(directory, `${uuidv4()}-${safeName}`);
   const source = new File(uri);
   const sourceSize = source.size;
-  if (
-    maxBytes !== undefined &&
-    (sourceSize === null || (sourceSize === 0 && uri.startsWith("content:")))
-  ) {
+  if (sourceSize === null || (sourceSize === 0 && uri.startsWith("content:"))) {
     destination.create();
     try {
       const reader = source.open(FileMode.ReadOnly);
@@ -112,7 +103,7 @@ export async function persistComposerAttachmentFile(
     return destination.uri;
   }
 
-  if (maxBytes !== undefined && sourceSize !== null && sourceSize > maxBytes) {
+  if (sourceSize > maxBytes) {
     throw new Error(fileAttachmentTooLargeMessage(name, maxBytes));
   }
   try {
@@ -133,7 +124,7 @@ export async function persistComposerAttachmentFile(
   // reported before the copy. Validate the persisted copy so an oversized
   // file is never retained under a stale recorded size.
   const copiedSize = destination.size;
-  if (maxBytes !== undefined && copiedSize !== null && copiedSize > maxBytes) {
+  if (copiedSize !== null && copiedSize > maxBytes) {
     try {
       if (destination.exists) {
         destination.delete();
@@ -167,20 +158,20 @@ async function createComposerFileAttachment(input: {
   readonly name: string;
   readonly mimeType: string;
   readonly sizeBytes: number | null;
-  readonly maxBytes: number;
 }): Promise<DraftComposerFileAttachment> {
-  if (input.sizeBytes !== null && input.sizeBytes > input.maxBytes) {
-    throw new Error(fileAttachmentTooLargeMessage(input.name, input.maxBytes));
+  const maxBytes = PROVIDER_SEND_TURN_MAX_FILE_BYTES;
+  if (input.sizeBytes !== null && input.sizeBytes > maxBytes) {
+    throw new Error(fileAttachmentTooLargeMessage(input.name, maxBytes));
   }
   const { File } = await import("expo-file-system");
-  const fileUri = await persistComposerAttachmentFile(input.uri, input.name, input.maxBytes);
+  const fileUri = await persistComposerAttachmentFile(input.uri, input.name);
   try {
     const sizeBytes = new File(fileUri).size ?? input.sizeBytes ?? 0;
     if (sizeBytes <= 0) {
       throw new Error(`'${input.name}' is empty or could not be read.`);
     }
-    if (sizeBytes > input.maxBytes) {
-      throw new Error(fileAttachmentTooLargeMessage(input.name, input.maxBytes));
+    if (sizeBytes > maxBytes) {
+      throw new Error(fileAttachmentTooLargeMessage(input.name, maxBytes));
     }
     return {
       id: uuidv4(),
@@ -196,10 +187,7 @@ async function createComposerFileAttachment(input: {
   }
 }
 
-export async function pickComposerFiles(input: {
-  readonly existingCount: number;
-  readonly maxBytes?: number;
-}): Promise<{
+export async function pickComposerFiles(input: { readonly existingCount: number }): Promise<{
   readonly files: ReadonlyArray<DraftComposerFileAttachment>;
   readonly error: string | null;
 }> {
@@ -230,9 +218,6 @@ export async function pickComposerFiles(input: {
     return { files: [], error: null };
   }
 
-  const maxBytes = clampFileAttachmentUploadBytes(
-    input.maxBytes ?? PROVIDER_SEND_TURN_MAX_FILE_BYTES,
-  );
   const attachments: DraftComposerFileAttachment[] = [];
   let error: string | null = null;
   let exceededAttachmentLimit = false;
@@ -252,7 +237,6 @@ export async function pickComposerFiles(input: {
           name,
           mimeType: file.mimeType || "application/octet-stream",
           sizeBytes: file.size ?? null,
-          maxBytes,
         }),
       );
     } catch (cause) {
@@ -325,18 +309,18 @@ export async function pickComposerImages(input: { readonly existingCount: number
   readonly images: ReadonlyArray<DraftComposerImageAttachment>;
   readonly error: string | null;
 }> {
-  const result = await pickComposerMedia(input);
+  const result = await pickComposerMedia(input, "images");
   return {
     images: result.attachments.filter((attachment) => attachment.type === "image"),
     error: result.error,
   };
 }
 
-/** Videos use file uploads; omit maxVideoBytes for image-only destinations. */
-export async function pickComposerMedia(input: {
-  readonly existingCount: number;
-  readonly maxVideoBytes?: number;
-}): Promise<{
+/** Videos use the same local file intake as picked documents. */
+export async function pickComposerMedia(
+  input: { readonly existingCount: number },
+  media: "images" | "images-and-videos" = "images-and-videos",
+): Promise<{
   readonly attachments: ReadonlyArray<DraftComposerAttachment>;
   readonly error: string | null;
 }> {
@@ -364,7 +348,7 @@ export async function pickComposerMedia(input: {
   let result: Awaited<ReturnType<typeof imagePicker.launchImageLibraryAsync>>;
   try {
     result = await imagePicker.launchImageLibraryAsync({
-      mediaTypes: input.maxVideoBytes === undefined ? ["images"] : ["images", "videos"],
+      mediaTypes: media === "images" ? ["images"] : ["images", "videos"],
       allowsMultipleSelection: true,
       selectionLimit: remainingSlots,
       // Bytes stay in the picker's file until we know how much of them we need. Asking for
@@ -400,7 +384,7 @@ export async function pickComposerMedia(input: {
     }
     const mimeType = asset.mimeType?.toLowerCase();
     if (asset.type === "video" || mimeType?.startsWith("video/")) {
-      if (input.maxVideoBytes === undefined) {
+      if (media === "images") {
         error = "Video attachments are unavailable here.";
         continue;
       }
@@ -413,7 +397,6 @@ export async function pickComposerMedia(input: {
             name: asset.fileName?.trim() || file.name || "video",
             mimeType: mimeType || file.type || "application/octet-stream",
             sizeBytes: asset.fileSize ?? null,
-            maxBytes: clampFileAttachmentUploadBytes(input.maxVideoBytes),
           }),
         );
       } catch (cause) {

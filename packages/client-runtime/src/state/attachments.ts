@@ -1,5 +1,4 @@
 import {
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   WS_METHODS,
   type AttachmentCreateUploadUrlInput,
   type AttachmentCreateUploadUrlResult,
@@ -205,11 +204,6 @@ export async function runAttachmentUploadCycle<E, RE>(input: {
     return { status: "failed", step: "transfer", attachmentId, error };
   }
   return { status: "uploaded", attachmentId };
-}
-
-/** Clamp a picker's requested file limit to what a turn may carry. */
-export function clampFileAttachmentUploadBytes(advertisedMaxUploadBytes: number): number {
-  return Math.min(advertisedMaxUploadBytes, PROVIDER_SEND_TURN_MAX_FILE_BYTES);
 }
 
 /** "3.2 MB" / "48 KB" label for attachment rows. Never shows "0 KB". */

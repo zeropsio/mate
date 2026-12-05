@@ -24,10 +24,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
-} from "@t3tools/contracts";
+import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts";
 
 import { ComposerEditor, type ComposerEditorHandle } from "../../components/ComposerEditor";
 import {
@@ -886,7 +883,6 @@ export function NewTaskDraftScreen(props: {
     }
     const result = await pickComposerMedia({
       existingCount: flow.attachments.length,
-      maxVideoBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES,
     });
     const rejectedCount =
       result.attachments.length > 0 ? flow.appendAttachments(result.attachments) : 0;
@@ -907,7 +903,6 @@ export function NewTaskDraftScreen(props: {
     }
     const result = await pickComposerFiles({
       existingCount: flow.attachments.length,
-      maxBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES,
     });
     const rejectedCount = result.files.length > 0 ? flow.appendAttachments(result.files) : 0;
     // The picker error and the live-cap rejection can both happen in one

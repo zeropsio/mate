@@ -9,7 +9,6 @@
  * attached, each lands at the caret on a line of its own, fitted, opens to crop or mark, and goes
  * with the put, which names it in the brief (`briefOfDraft`). A proposal's Edit carries words only.
  */
-import { EnvironmentId } from "@t3tools/contracts";
 import { BOARD_TITLE_MAX } from "@t3tools/shared/hqIntake";
 import { useLayoutEffect, useRef, useState, type DragEvent, type RefObject } from "react";
 
@@ -28,12 +27,6 @@ const NO_SKILLS: ReadonlyArray<never> = [];
 const NO_UPLOADS = {};
 const nothing = () => {};
 
-/**
- * A brief's pictures belong to no Mate while it is written: HQ keeps them at the put, and the
- * composer's own upload to a Mate's server never runs (`supportsAttachmentUploads: false`).
- */
-const NO_MATE = EnvironmentId.make("board-task");
-
 /** A title is one sentence: a pasted line break is a space. */
 const oneLine = (title: string): string => title.replace(/\s*[\r\n]+\s*/g, " ");
 
@@ -51,8 +44,8 @@ export interface BriefPictures {
 
 /**
  * The pictures of the brief in draft `draft`: the composer's own (`useComposerPictures`), kept in
- * the composer's draft store under `draft`, never uploaded to a Mate. `onError` hears why a file
- * did not go in.
+ * the composer's draft store under `draft`. HQ takes the fitted copies when the task is put.
+ * `onError` hears why a file did not go in.
  */
 export function useBriefPictures(input: {
   readonly draft: DraftId;
@@ -73,9 +66,8 @@ export function useBriefPictures(input: {
   };
   const composer = useComposerPictures({
     draftTarget: input.draft,
-    environmentId: NO_MATE,
+    environmentId: null,
     images,
-    supportsAttachmentUploads: false,
     uploadsByImageId: NO_UPLOADS,
     editorRef,
     promptRef,

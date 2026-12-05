@@ -60,7 +60,7 @@ import {
 import { drawPictureComposite } from "~/lib/pictureDrawing";
 import type { ImageDimensions } from "@t3tools/shared/imageDimensions";
 import { randomUUID } from "~/lib/utils";
-import { useZeropsMate } from "~/zerops/useZeropsMates";
+import { useZeropsMateDirectory } from "~/zerops/useZeropsMates";
 import type { ComposerPromptEditorHandle } from "../ComposerPromptEditor";
 import type { ComposerPictureView as ComposerPictureChip } from "./ComposerPicture";
 import { ComposerPictureView } from "./ComposerPictureView";
@@ -73,9 +73,9 @@ const HELD_PICTURES = 12;
 
 interface ComposerPicturesInput {
   readonly draftTarget: ScopedThreadRef | DraftId;
-  readonly environmentId: EnvironmentId;
+  /** The Mate attachment destination, or null when the fitted pictures go with a brief. */
+  readonly environmentId: EnvironmentId | null;
   readonly images: ReadonlyArray<ComposerImageAttachment>;
-  readonly supportsAttachmentUploads: boolean;
   readonly uploadsByImageId: Readonly<Record<string, AttachmentUploadState>>;
   readonly editorRef: RefObject<ComposerPromptEditorHandle | null>;
   readonly promptRef: RefObject<string>;
@@ -153,8 +153,9 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
   const updateImage = useComposerDraftStore((store) => store.updateImage);
   const syncImages = useComposerDraftStore((store) => store.syncImages);
   const setPrompt = useComposerDraftStore((store) => store.setPrompt);
-  const mate = useZeropsMate(input.environmentId);
-  const mateName = mate.kind === "mate" ? mate.mate.name : "The Mate";
+  const mates = useZeropsMateDirectory();
+  const mate = input.environmentId === null ? null : mates.get(input.environmentId);
+  const mateName = mate?.name ?? "The Mate";
 
   const latest = useRef(input);
   useEffect(() => {
@@ -426,7 +427,7 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
       }
       // The pictures go to the draft they were added to, even when another
       // Mate is on screen by the time they are read.
-      const target = latest.current.draftTarget;
+      const { draftTarget: target, environmentId } = latest.current;
       for (const file of files) {
         const { onError } = latest.current;
         const draft = draftOf(target);
@@ -478,7 +479,7 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
           sourceHeight: size.height,
           crop,
           marks: [],
-          keepOriginal: options?.keepOriginal === true && latest.current.supportsAttachmentUploads,
+          keepOriginal: options?.keepOriginal === true && environmentId !== null,
           width: fitted.width,
           height: fitted.height,
           asPasted: false,
@@ -734,8 +735,9 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
 
   const retry = useCallback(
     (id: string) => {
+      const { environmentId } = latest.current;
       const image = imageOf(id);
-      if (image) retryAttachmentUpload({ environmentId: latest.current.environmentId, image });
+      if (image && environmentId !== null) retryAttachmentUpload({ environmentId, image });
     },
     [imageOf],
   );
@@ -774,7 +776,7 @@ export function useComposerPictures(input: ComposerPicturesInput): ComposerPictu
         image={{ ...openImage, picture: openImage.picture }}
         bitmap={opened.bitmap}
         mateName={mateName}
-        canKeepOriginal={input.supportsAttachmentUploads}
+        canKeepOriginal={input.environmentId !== null}
         onChange={(next) => edit(opened.id, next)}
         onClose={() => close(opened.id)}
       />

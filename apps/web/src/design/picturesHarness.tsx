@@ -363,9 +363,8 @@ function LiveComposer() {
   }, []);
   const pictures = useComposerPictures({
     draftTarget: LIVE_DRAFT,
-    environmentId: LIVE_ENVIRONMENT,
+    environmentId: null,
     images: draft.images,
-    supportsAttachmentUploads: false,
     uploadsByImageId: {},
     editorRef,
     promptRef,

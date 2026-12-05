@@ -7,7 +7,6 @@ import {
   DEFAULT_PROVIDER_INTERACTION_MODE,
   MessageId,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   type EnvironmentId,
   type ModelSelection,
   type ProviderInteractionMode,
@@ -447,7 +446,6 @@ export function useThreadComposerState() {
     const threadKey = scopedThreadKey(selectedThreadShell.environmentId, selectedThreadShell.id);
     const result = await pickComposerMedia({
       existingCount: composerDrafts[threadKey]?.attachments.length ?? 0,
-      maxVideoBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES,
     });
     const rejectedCount = appendComposerDraftAttachments(threadKey, result.attachments);
     const problems = [
@@ -468,7 +466,6 @@ export function useThreadComposerState() {
     const threadKey = scopedThreadKey(selectedThreadShell.environmentId, selectedThreadShell.id);
     const result = await pickComposerFiles({
       existingCount: composerDrafts[threadKey]?.attachments.length ?? 0,
-      maxBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES,
     });
     const rejectedCount = appendComposerDraftAttachments(threadKey, result.files);
     // The picker error and the live-cap rejection can both happen in one

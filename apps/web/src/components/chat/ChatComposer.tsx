@@ -1142,7 +1142,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     draftTarget: composerDraftTarget,
     environmentId,
     images: composerImages,
-    supportsAttachmentUploads: true,
     uploadsByImageId,
     editorRef: composerEditorRef,
     promptRef,
