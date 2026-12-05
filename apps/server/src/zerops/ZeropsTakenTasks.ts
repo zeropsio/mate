@@ -1,5 +1,5 @@
 /**
- * What the Mate reads and tells HQ about tasks under its project key.
+ * The delivery of taken tasks into the Mate's main conversation and its Board task door at HQ.
  * `GET {hqOrigin}/api/mate/tasks/attachments/:id` reads a picture a task's brief names, one of the
  * Mate's own application (`404` for any other, or none); HQ's answer comes within `TELL_WAIT`.
  * `POST {hqOrigin}/api/mate/tasks/:taskId/started {conversationId}`, its brief reached the agent;
@@ -10,21 +10,36 @@
  *
  * @module ZeropsTakenTasks
  */
+import {
+  CommandId,
+  ConversationId,
+  PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
+  zeropsSubjectOf,
+  type ChatImageAttachment,
+  type ConversationAgent,
+  type MateTaskBrief,
+  type ZeropsUserId,
+} from "@t3tools/contracts";
+import type { HqTaskProgressRequest, HqTaskStartedRequest } from "@t3tools/shared/hqIntake";
+import { resolvePrimaryConversation } from "@t3tools/shared/primaryConversation";
+import { briefForAgent, briefPictures, type TaskPictureFetch } from "@t3tools/shared/taskPictures";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import type { HqTaskProgressRequest, HqTaskStartedRequest } from "@t3tools/shared/hqIntake";
 
 import * as ServerConfig from "../config.ts";
-import { PROVIDER_SEND_TURN_MAX_IMAGE_BYTES } from "@t3tools/contracts";
-
-import type { TaskPictureFetch } from "@t3tools/shared/taskPictures";
-
-import type { TakenTaskAnswer } from "../engine/ports.ts";
+import { MateEngine, type ConversationView } from "../engine/MateEngine.ts";
+import { MessagePictures, TakenTasks, type TakenTaskAnswer } from "../engine/ports.ts";
+import { engineShellOf } from "./engineOverview.ts";
+import { taskBriefPictures, type TaskBriefPictures } from "./taskBriefPictures.ts";
 import { ZeropsMateKey } from "./ZeropsMateKey.ts";
+import { ZeropsMateOwner } from "./ZeropsMateOwner.ts";
 
 /** How long one word waits on HQ before it is told again. */
 const TELL_WAIT = Duration.seconds(15);
@@ -125,4 +140,112 @@ export const make = Effect.gen(function* () {
     progress: ({ taskId, ...word }: { readonly taskId: string } & HqTaskProgressRequest) =>
       tell(taskId, "progress", word satisfies HqTaskProgressRequest),
   };
+});
+
+/** Read the pictures named in the brief, in order, through the Mate door. */
+export const readTaskBrief = Effect.fnUntraced(function* (
+  body: string,
+  hq: Pick<TakenTasks["Service"], "picture"> | undefined,
+) {
+  const named = briefPictures(body);
+  const fetched =
+    hq === undefined
+      ? named.map(() => ({ kind: "unreachable" as const }))
+      : yield* Effect.forEach(named, (picture) => hq.picture(picture.id), { concurrency: 4 });
+  return taskBriefPictures(body, fetched);
+});
+
+/** Claim a brief's pictures for its conversation, keeping the brief legible on a store refusal. */
+export const claimTaskBrief = (
+  conversationId: ConversationId,
+  body: string,
+  brief: Extract<TaskBriefPictures, { kind: "brief" }>,
+  pictures: MessagePictures["Service"],
+): Effect.Effect<{
+  readonly body: string;
+  readonly attachments: ReadonlyArray<ChatImageAttachment>;
+}> =>
+  brief.pictures.length === 0
+    ? Effect.succeed({ body: brief.body, attachments: [] })
+    : pictures.claim(conversationId, brief.pictures).pipe(
+        Effect.map((attachments) => ({
+          body: brief.body,
+          attachments: attachments.filter(
+            (each): each is ChatImageAttachment => each.type === "image",
+          ),
+        })),
+        Effect.catchTags({
+          PicturesRefused: () =>
+            Effect.succeed({ body: briefForAgent(body, () => "unread"), attachments: [] }),
+        }),
+      );
+
+/** Delivers a person's taken brief through the conversation's Send command. */
+export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
+  agentFor: (
+    main: ConversationView | undefined,
+    owner: ZeropsUserId,
+  ) => Effect.Effect<ConversationAgent | undefined>,
+) {
+  const engine = yield* MateEngine;
+  const { owner } = yield* ZeropsMateOwner;
+  const hq = Option.getOrUndefined(yield* Effect.serviceOption(TakenTasks));
+  const pictures = yield* MessagePictures;
+  const crypto = yield* SecureRandom.SecureRandom;
+  // A replay waits for the earlier delivery's receipt before reading the conversation record.
+  const delivering = yield* Semaphore.make(1);
+
+  return (task: MateTaskBrief) =>
+    Effect.gen(function* () {
+      const desk = yield* engine.conversations;
+      if (!desk.complete) return;
+      if (desk.views.some((view) => view.takenTasks?.includes(task.id))) return;
+      const person = yield* owner;
+      if (person == null) return;
+
+      const main = resolvePrimaryConversation(
+        desk.views.map((view) => ({ ...engineShellOf(view), view })),
+      ).primary?.view;
+      const agent = main?.agent ?? (yield* agentFor(main, person));
+      if (agent === undefined) return;
+
+      const body = task.body.trim() === "" ? task.source.title : task.body;
+      const brief = yield* readTaskBrief(body, hq);
+      if (brief.kind === "not-now") return;
+      const attempt = yield* crypto.uuidV4();
+      const conversationId = main?.conversationId ?? ConversationId.make(attempt);
+      const commandId = CommandId.make(`taken-task:${task.id}:${attempt}`);
+      // Once submitted, a Send can commit even if the HQ link closes. Hold the permit and the
+      // attachments until the engine gives its receipt so a replay can read the durable result.
+      yield* Effect.gen(function* () {
+        if (main?.agent == null && !(yield* engine.assignAgent(conversationId, agent))) return;
+        const claimed = yield* claimTaskBrief(conversationId, body, brief, pictures);
+        yield* engine
+          .deliver(
+            conversationId,
+            {
+              _tag: "Send",
+              text: claimed.body,
+              attachments: claimed.attachments,
+              task: task.source,
+              taskId: task.id,
+              taskAsk: claimed.body,
+            },
+            commandId,
+            { kind: "person", subject: zeropsSubjectOf(person) },
+          )
+          .pipe(
+            Effect.onExit((exit) =>
+              Exit.isSuccess(exit) && exit.value._tag === "Accepted"
+                ? Effect.void
+                : pictures.release(claimed.attachments),
+            ),
+          );
+      }).pipe(Effect.uninterruptible);
+    }).pipe(
+      delivering.withPermit,
+      Effect.catchTags({
+        DeliveryUnrecorded: () => Effect.void,
+      }),
+    );
 });

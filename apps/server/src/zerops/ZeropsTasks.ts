@@ -79,15 +79,16 @@ import {
   mateTaskSourceLabel,
   mateTaskSourceLink,
   ConversationId,
-  type ChatImageAttachment,
   type ConversationAgent,
   type MateTask,
+  type MateTaskBrief,
   type MateTaskCommitAuthor,
   type MateTaskLimits,
   type MateTaskMessage,
   type MateTaskReport,
   type Principal,
   type RunEnd,
+  type ZeropsUserId,
   isMateTaskConversation,
   MATE_TASK_CONVERSATION_PREFIX,
   MATE_TASKS_CONVERSATION_ID,
@@ -108,8 +109,6 @@ import * as Stream from "effect/Stream";
 import { TASK_QUESTION_MARK, taskQuestionOf } from "@t3tools/shared/taskQuestion";
 import { isAgentWithoutSignInReady } from "@t3tools/shared/zeropsAgentAuth";
 
-import { briefForAgent, briefPictures } from "@t3tools/shared/taskPictures";
-
 import { MessagePictures, TakenTasks } from "../engine/ports.ts";
 import {
   conversationOfThread,
@@ -119,11 +118,16 @@ import {
 } from "../engine/MateEngine.ts";
 import { ProviderInstances } from "../spi/providerInstances.ts";
 import { ProviderRuntimeEventBus } from "../spi/ProviderRuntimeEventBus.ts";
+import { ServerSettingsService } from "../serverSettings.ts";
+import { ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
 import { AUTOMATED_MODEL_SELECTION, ZeropsAutomation } from "./ZeropsAutomation.ts";
+import { mainConversationAgent, pickReadyAgentWithoutSignIn } from "./ZeropsBootstrapModel.ts";
 import { ZeropsCommitAuthor } from "./ZeropsCommitAuthor.ts";
+import { ZeropsProjectSigners } from "./ZeropsProjectSigners.ts";
 import { ZeropsStandUpReceipt } from "./ZeropsStandUpReceipt.ts";
-import { taskBriefPictures } from "./taskBriefPictures.ts";
 import { ZeropsTaskLedger, type TaskEntry } from "./ZeropsTaskLedger.ts";
+import { claimTaskBrief, makeTakenTaskDelivery, readTaskBrief } from "./ZeropsTakenTasks.ts";
+import { standUpAgents } from "./zeropsSetupSteps.ts";
 import {
   type WorkingCopiesHeld,
   type WorkingCopyBase,
@@ -183,9 +187,6 @@ export const taskBrief = (task: MateTask, ask: string): string => {
     "Finish with your answer where the ask was a question, else with two or three sentences: what changed and how you checked it. Your last message is posted where the task came from, for everyone there to read. Never tell anyone which buttons to press and never paste review links: Mate shows your change, opens its pull request where the task's repository is on GitHub, and links it where the task came from.",
   ].join("\n");
 };
-
-/** How many of a brief's pictures are read through the Mate door at once. */
-const PICTURE_READS = 4;
 
 /** Told with a follow-up on a task the agent's session no longer holds, before its brief. */
 const EARLIER_TASK =
@@ -523,8 +524,10 @@ export interface TaskChange {
 
 /** One link's side of the tasks: the frames it hears, and the reports it sends while it lives. */
 export interface TaskLink {
-  /** HQ's `task` frame: taken, refused, or re-reported. */
+  /** HQ's `task` frame for an automated assignment. */
   readonly receive: (task: MateTask) => Effect.Effect<void>;
+  /** HQ's `task` frame for a person's Take. */
+  readonly receiveTaken: (task: MateTaskBrief) => Effect.Effect<void>;
   /**
    * HQ's `task-message` frame: heard once in the task's conversation, then how it stands — with
    * the task's change, where it opened one: the branch a follow-up's working copy starts from.
@@ -563,9 +566,33 @@ export const make = Effect.gen(function* () {
   const bus = yield* ProviderRuntimeEventBus;
   const commitAuthor = yield* ZeropsCommitAuthor;
   const workingCopy = yield* ZeropsWorkingCopy;
+  const agentAuth = yield* ZeropsAgentAuth;
+  const signers = yield* ZeropsProjectSigners;
+  const settings = yield* ServerSettingsService;
   // A task brief's pictures, read through the Mate door and claimed as a message's are.
-  const hq = yield* Effect.serviceOption(TakenTasks);
+  const hq = Option.getOrUndefined(yield* Effect.serviceOption(TakenTasks));
   const pictures = yield* MessagePictures;
+  const takenAgent = (main: ConversationView | undefined, owner: ZeropsUserId) =>
+    Effect.gen(function* () {
+      if (!(yield* standUp.settled)) return undefined;
+      const { defaultModelSelection } = yield* settings.getSettings;
+      const providers = yield* instances.providers;
+      return mainConversationAgent({
+        conversation: main,
+        agents: standUpAgents((yield* agentAuth.latest).agents, yield* signers.signers, owner),
+        ready: pickReadyAgentWithoutSignIn(providers, defaultModelSelection),
+        projectDefault: defaultModelSelection,
+        automatedModel: undefined,
+        providers,
+      });
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.logWarning("zerops tasks: the taken brief is waiting for the Mate's model setting", {
+          reason: error.message,
+        }).pipe(Effect.as(undefined)),
+      ),
+    );
+  const deliverTaken = yield* makeTakenTaskDelivery(takenAgent);
   // The task taken last in the tasks' one conversation, or seen there newest since the Mate began.
   let current: string | undefined;
   // One frame at a time: two told at once never both pass the one-task check.
@@ -1083,17 +1110,7 @@ export const make = Effect.gen(function* () {
       if (busy) return refused(REFUSALS.busy);
       // Its brief's pictures, each read through the Mate door before anything moves: one HQ does
       // not answer for leaves the task for later, never worked without it.
-      const named = briefPictures(task.body);
-      const withPictures = taskBriefPictures(
-        task.body,
-        named.length === 0
-          ? []
-          : Option.isNone(hq)
-            ? named.map(() => ({ kind: "unreachable" as const }))
-            : yield* Effect.forEach(named, (picture) => hq.value.picture(picture.id), {
-                concurrency: PICTURE_READS,
-              }),
-      );
+      const withPictures = yield* readTaskBrief(task.body, hq);
       if (withPictures.kind === "not-now") return refused(REFUSALS.notNow);
 
       // On the organization's model as HQ last handed it: a run under way keeps the one it
@@ -1138,7 +1155,6 @@ export const make = Effect.gen(function* () {
           : undefined;
       const detail = [authorUnset, asItWas].filter((words) => words !== undefined).join(" ");
       const ask = task.body.trim();
-      const brief = taskBrief(task, withPictures.body);
       const take = again === undefined ? task.id : `${task.id}:${again}`;
       // In the tasks' one conversation each task starts on a fresh agent session: no context or
       // cost carried from the task before, and nothing it assumed.
@@ -1153,35 +1169,13 @@ export const make = Effect.gen(function* () {
       }
       // Its pictures stored as a message's are, just before the brief that carries them; a picture
       // the store refuses leaves every picture said unread, the brief still going.
-      const claimed: {
-        readonly attachments: ReadonlyArray<ChatImageAttachment>;
-        readonly body: string;
-      } =
-        withPictures.pictures.length === 0
-          ? { attachments: [], body: brief }
-          : yield* pictures.claim(conversationId, withPictures.pictures).pipe(
-              Effect.map((attachments) => ({
-                attachments: attachments.filter(
-                  (each): each is ChatImageAttachment => each.type === "image",
-                ),
-                body: brief,
-              })),
-              Effect.catchTags({
-                PicturesRefused: () =>
-                  Effect.succeed({
-                    attachments: [],
-                    body: taskBrief(
-                      task,
-                      briefForAgent(task.body, () => "unread"),
-                    ),
-                  }),
-              }),
-            );
+      const claimed = yield* claimTaskBrief(conversationId, task.body, withPictures, pictures);
+      const brief = taskBrief(task, claimed.body);
       const result = yield* engine.deliver(
         conversationId,
         {
           _tag: "Send",
-          text: claimed.body,
+          text: brief,
           task: task.source,
           taskId: task.id,
           ...(ask === "" ? {} : { taskAsk: ask }),
@@ -1197,7 +1191,7 @@ export const make = Effect.gen(function* () {
       }
       if (conversationId === TASKS_CONVERSATION_ID) {
         current = task.id;
-        yield* ledger.update(task.id, (kept) => ({ ...kept, brief: claimed.body }));
+        yield* ledger.update(task.id, (kept) => ({ ...kept, brief }));
       }
       if (again !== undefined)
         yield* ledger.update(task.id, (entry) => ({ ...entry, retaken: again }));
@@ -1423,6 +1417,7 @@ export const make = Effect.gen(function* () {
       );
       return {
         receive: (task) => Effect.flatMap(take(task), answer),
+        receiveTaken: deliverTaken,
         message: (taskId, message, change) => Effect.flatMap(hear(taskId, message, change), answer),
         // Answered only when it moved what this link said: HQ answers a word on a stopped task
         // with a stop, so one answer each would never end.

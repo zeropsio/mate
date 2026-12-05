@@ -11,6 +11,8 @@ import {
   ConversationId,
   DEFAULT_MODEL,
   MATE_ENGINE_PROTOCOLS,
+  MATE_TASKS_CONVERSATION_ID,
+  mateTaskIdOfConversation,
   DEFAULT_PROVIDER_INTERACTION_MODE,
   ProjectId,
   ProviderInstanceId,
@@ -42,7 +44,6 @@ import {
   turnStateOfEnd,
   type ViewRun,
 } from "../engine/MateEngine.ts";
-import { TASKS_CONVERSATION_ID, taskIdOfConversation } from "./ZeropsTasks.ts";
 import type {
   InventoryBinding,
   InventoryCrewCopy,
@@ -206,8 +207,8 @@ const isTaskRun = (run: ViewRun | null): boolean => run?.principal.kind === "tas
  */
 const summaryOf = (view: ConversationView, text: string): string => {
   const ofTask =
-    taskIdOfConversation(view.conversationId) !== undefined ||
-    (view.conversationId === TASKS_CONVERSATION_ID && isTaskRun(latestRunOf(view)));
+    mateTaskIdOfConversation(view.conversationId) !== undefined ||
+    (view.conversationId === MATE_TASKS_CONVERSATION_ID && isTaskRun(latestRunOf(view)));
   if (!ofTask) return text;
   const { question, rest } = taskQuestionOf(text);
   return question === undefined || rest !== "" ? rest : question;
@@ -223,7 +224,7 @@ function shellOf(view: ConversationView, state: ConversationRowState): Orchestra
   // it) or another Mate's message, said as its. The tasks' one conversation is named by the task
   // at work (its brief's first line), and Tasks between.
   const personLine =
-    view.conversationId === TASKS_CONVERSATION_ID
+    view.conversationId === MATE_TASKS_CONVERSATION_ID
       ? view.activeRun !== null || view.queued.length > 0
         ? (titleOf(view.lastAsked?.text) ?? "Tasks")
         : "Tasks"

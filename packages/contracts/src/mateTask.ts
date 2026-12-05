@@ -122,11 +122,10 @@ export type MateTaskSource = typeof MateTaskSource.Type;
  * The Board protocol a Mate advertises in its overview (`identity.board`): 1, it takes a task put
  * on the Board from a conversation (`ConversationSource`); 2, also one a person put on the Board
  * directly (`BoardSource`); 3, it also tells HQ a taken task's start, when its brief reaches the
- * agent (`HqTaskStartedRequest`); 4, it also shows its agent the pictures a brief names. HQ hands
- * an automated Mate only the sources its protocol reads, reads a taken task on a Mate below 3 as
- * started from its take, and hands a brief naming its application's pictures only to one at 4.
+ * agent (`HqTaskStartedRequest`); 4, it also shows its agent the pictures a brief names;
+ * 5, it receives the briefs of tasks a person takes on it directly from HQ.
  */
-export const MATE_BOARD_PROTOCOL = 4;
+export const MATE_BOARD_PROTOCOL = 5;
 
 /**
  * The least Board protocol a Mate reads a task's source at (`MATE_BOARD_PROTOCOL`): 2 for one put
@@ -171,13 +170,19 @@ export const MateTaskCommitAuthor = Schema.Struct({
 });
 export type MateTaskCommitAuthor = typeof MateTaskCommitAuthor.Type;
 
-/** A task as HQ hands it to a Mate. */
-export const MateTask = Schema.Struct({
+/** The brief HQ sends for a Board task. */
+export const MateTaskBrief = Schema.Struct({
   /** HQ's id of the task: the same task handed twice is one task. */
   id: TrimmedNonEmptyString,
   source: MateTaskSource,
   /** The ask's text (the issue's, the message's, the call's, the schedule's), cut to `MATE_TASK_BODY_MAX`. */
   body: Schema.String.check(Schema.isMaxLength(MATE_TASK_BODY_MAX)),
+});
+export type MateTaskBrief = typeof MateTaskBrief.Type;
+
+/** An automated assignment as HQ hands it to a Mate. */
+export const MateTask = Schema.Struct({
+  ...MateTaskBrief.fields,
   /** What it may spend. */
   limits: MateTaskLimits,
   /**

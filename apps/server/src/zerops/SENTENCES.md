@@ -11,3 +11,6 @@ next: RH12
 - RH9 — A resource with no reading leaves a quiet sample unknown and names what is missing
 - RH10 — Attention counts working, questions and results from engine rows, and a paused row counts as none; breaks: Needs you asks a person to act on a usage pause
 - RH11 — A Mate sets an unreadable ledger aside before keeping changes, starts empty when absent, and retains entries it cannot decode; breaks: a new task overwrites the only copy of a ledger
+- RH+1 — A taken task frame starts one turn in the Mate's main conversation with the brief and its picture, records the task on the conversation row, and tells HQ where it started
+- RH+2 — Repeated delivery of a taken task frame leaves one turn even when both frames arrive together
+- RH+3 — A taken task received during another turn queues its own brief and reports started only after that turn ends and the agent receives it

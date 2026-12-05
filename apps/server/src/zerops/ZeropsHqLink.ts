@@ -33,8 +33,10 @@ import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
  *   to `ZeropsAutomation`, never logged; and the tasks HQ hands an automated Mate (`task`), the
  *   follow-ups people say on them (`task-message`) and their stops (`task-stop`), worked by
  *   `ZeropsTasks`, whose reports go up as `task-state` — the latest task's first on every link —
- *   and only on a link whose HQ said in its state that the Mate is automated. A task's frame told
- *   before HQ's first state on a link is held until it comes ({@link HQ_TASK_HOLD}). The
+ *   and only on a link whose HQ said in its state that the Mate is automated. A `task` with
+ *   `taken:true` goes through the person's main conversation, which tells HQ when its brief
+ *   reaches the agent. A task's frame told before HQ's first state on a link is held until it
+ *   comes ({@link HQ_TASK_HOLD}). The
  *   messages the person's other Mates send (`message`), held the same way, are worked by
  *   `ZeropsMateMessages`, which answers `message-taken` once it kept one, and whose ends go up
  *   as `message-ended`, every one HQ has not acknowledged (`message-ack`) told again on each
@@ -924,7 +926,11 @@ export const makeZeropsHqLink = (
           case "provider-keys":
             return options.automation?.keysHeard(frame.keys, frame.model) ?? Effect.void;
           case "task":
-            return tasks === undefined ? Effect.void : onceStated(tasks.receive(frame.task));
+            return tasks === undefined
+              ? Effect.void
+              : onceStated(
+                  frame.taken === true ? tasks.receiveTaken(frame.task) : tasks.receive(frame.task),
+                );
           case "task-message":
             return tasks === undefined
               ? Effect.void

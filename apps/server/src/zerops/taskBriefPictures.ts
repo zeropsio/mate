@@ -1,5 +1,5 @@
 /**
- * What an automated Mate's agent is given of a task brief's pictures (`zeropsio/mate-hq:spec/
+ * What a Mate's agent is given of a task brief's pictures (`zeropsio/mate-hq:spec/
  * protocol.md`, "Task pictures"), from what the Mate door answered for each picture the brief
  * names (`briefPictures`), in order: one read is a picture of the turn, within what a turn takes
  * (`PROVIDER_SEND_TURN_MAX_ATTACHMENTS` of them, each a picture type a provider reads); one HQ no

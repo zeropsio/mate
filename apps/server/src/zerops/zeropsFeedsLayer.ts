@@ -233,13 +233,15 @@ const ZeropsHqLinkLive = Layer.unwrap(
   Layer.provide(ZeropsProjectSignersModule.layer),
   Layer.provide(ZeropsMateUpdateLive),
   Layer.provide(ZeropsMateAttentionLive),
-  // The tasks HQ hands an automated Mate, worked on the very engine the merge runs.
+  // The tasks HQ hands this Mate, worked on the very engine the merge runs.
   Layer.provide(
     ZeropsTasksModule.layer.pipe(
       Layer.provide(providerInstancesLayer),
       Layer.provide(ZeropsTaskLedgerModule.layer),
       Layer.provide(ZeropsCommitAuthorModule.layer),
       Layer.provide(ZeropsWorkingCopyModule.layer),
+      Layer.provide(ZeropsAgentAuthLive),
+      Layer.provide(ZeropsProjectSignersModule.layer),
     ),
   ),
   // The messages the person's other Mates send, worked on the very engine the merge runs and

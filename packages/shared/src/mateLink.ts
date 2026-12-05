@@ -53,6 +53,7 @@ import {
   MateMessageNotAdmittedReason,
   MatePersona,
   MateTask,
+  MateTaskBrief,
   MateTaskMessage,
   MateTaskReport,
   OrchestrationLatestTurn,
@@ -486,7 +487,18 @@ const StateExtras = {
 };
 
 /** A task for an automated Mate to work: told again until the Mate says it took it. */
-const TaskDown = Schema.Struct({ type: Schema.Literal("task"), task: MateTask });
+const TaskDown = Schema.Struct({
+  type: Schema.Literal("task"),
+  task: MateTask,
+  taken: Schema.optionalKey(Schema.Never),
+});
+
+/** The brief of a person's Take: told until the brief reaches the agent or the take ends. */
+const TakenTaskDown = Schema.Struct({
+  type: Schema.Literal("task"),
+  taken: Schema.Literal(true),
+  task: MateTaskBrief,
+});
 
 /** Something said about a task its Mate took (`MateTaskMessage`): heard in its conversation. */
 const TaskMessageDown = Schema.Struct({
@@ -739,6 +751,7 @@ export const KeyLinkDown = Schema.Union([
     type: Schema.Literal("signers"),
     signers: Schema.Record(Schema.String, ZeropsUserId),
   }),
+  TakenTaskDown,
   TaskDown,
   TaskMessageDown,
   TaskStopDown,
