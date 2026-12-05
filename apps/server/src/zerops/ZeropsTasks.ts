@@ -106,6 +106,7 @@ import * as Queue from "effect/Queue";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
+import type { TaskStopAckUp, TaskStopDown } from "@t3tools/shared/mateLink";
 import { TASK_QUESTION_MARK, taskQuestionOf } from "@t3tools/shared/taskQuestion";
 import { isAgentWithoutSignInReady } from "@t3tools/shared/zeropsAgentAuth";
 
@@ -541,7 +542,7 @@ export interface TaskLink {
    * HQ's `task-stop` frame releases a person's take and withdraws a queued brief. For an
    * automated assignment, it stops the task with HQ's reason or drops a requeued assignment.
    */
-  readonly stop: (taskId: string, reason: string, requeued?: boolean) => Effect.Effect<void>;
+  readonly stop: (frame: TaskStopDown) => Effect.Effect<void>;
   /** The latest task's report, then each report that moved, for as long as the link runs. */
   readonly run: Effect.Effect<void>;
 }
@@ -549,9 +550,10 @@ export interface TaskLink {
 export class ZeropsTasks extends Context.Service<
   ZeropsTasks,
   {
-    /** A link's side, reporting through `send`. */
+    /** A link's side, with its senders for automated reports and taken stop acknowledgments. */
     readonly open: (
-      send: (report: MateTaskReport) => Effect.Effect<void>,
+      sendReport: (report: MateTaskReport) => Effect.Effect<void>,
+      sendStopAck: (ack: TaskStopAckUp) => Effect.Effect<void>,
     ) => Effect.Effect<TaskLink>;
   }
 >()("t3/zerops/ZeropsTasks") {}
@@ -1390,7 +1392,7 @@ export const make = Effect.gen(function* () {
     );
   });
 
-  const open: ZeropsTasks["Service"]["open"] = (send) =>
+  const open: ZeropsTasks["Service"]["open"] = (sendReport, sendStopAck) =>
     Effect.sync(() => {
       // What this link last said of each task: a report is sent again only once it moved.
       const said = new Map<string, string>();
@@ -1399,7 +1401,7 @@ export const make = Effect.gen(function* () {
         const key = JSON.stringify(report);
         if (!always && said.get(report.taskId) === key) return Effect.void;
         said.set(report.taskId, key);
-        return send(report);
+        return sendReport(report);
       };
       // A frame told again is answered again: HQ asks because it has not heard.
       const answer = Option.match({
@@ -1418,21 +1420,23 @@ export const make = Effect.gen(function* () {
         receive: (task) => Effect.flatMap(take(task), answer),
         receiveTaken: taken.receive,
         message: (taskId, message, change) => Effect.flatMap(hear(taskId, message, change), answer),
-        // Answered only when it moved what this link said: HQ answers a word on a stopped task
-        // with a stop, so one answer each would never end.
-        stop: (taskId, reason, requeued = false) =>
-          taken
-            .stop(taskId)
-            .pipe(
-              Effect.andThen(
-                requeued
-                  ? dropTask(taskId)
-                  : Effect.flatMap(
-                      stopTask(taskId, reason),
-                      Option.match({ onNone: () => Effect.void, onSome: (report) => tell(report) }),
-                    ),
-              ),
+        stop: (frame) => {
+          const release = taken.stop(frame, sendStopAck);
+          const { taskId, reason, requeued, stopId } = frame;
+          if (stopId !== undefined) return release;
+          // Automated reports go out only on a move: HQ answers each report on a stopped
+          // task with a stop.
+          return release.pipe(
+            Effect.andThen(
+              requeued
+                ? dropTask(taskId)
+                : Effect.flatMap(
+                    stopTask(taskId, reason),
+                    Option.match({ onNone: () => Effect.void, onSome: (report) => tell(report) }),
+                  ),
             ),
+          );
+        },
         // Following the reports first, so a move between the first read and them is heard.
         run: Effect.scoped(
           Effect.gen(function* () {

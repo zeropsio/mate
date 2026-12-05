@@ -123,7 +123,8 @@ export type MateTaskSource = typeof MateTaskSource.Type;
  * on the Board from a conversation (`ConversationSource`); 2, also one a person put on the Board
  * directly (`BoardSource`); 3, it also tells HQ a taken task's start, when its brief reaches the
  * agent (`HqTaskStartedRequest`); 4, it also shows its agent the pictures a brief names;
- * 5, it receives the briefs of tasks a person takes on it directly from HQ.
+ * 5, it receives the briefs of tasks a person takes on it directly from HQ and acknowledges
+ * their stops.
  */
 export const MATE_BOARD_PROTOCOL = 5;
 

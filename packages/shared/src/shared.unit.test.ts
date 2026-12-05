@@ -273,6 +273,23 @@ it("SH1: A link frame from a newer HQ or Mate is read by the keys this build kno
   expect(broken._tag).toBe("Failure");
 });
 
+// witness: packages/shared/src/mateLink.ts | stopId: TaskStopId, → stopId: Schema.optionalKey(TaskStopId),
+it("SH44: A taken task stop preserves its stop ID on the link and its acknowledgment requires that ID", () => {
+  const taskId = "board-7";
+  const stopId = "f027ed8e-1ae9-4be6-accf-e49073987621";
+  const stop = { type: "task-stop", taskId, reason: "Released", requeued: true };
+  expect(decodeDown(JSON.stringify({ ...stop, stopId }))).toMatchObject({
+    _tag: "Success",
+    value: { ...stop, stopId },
+  });
+  expect(decodeDown(JSON.stringify(stop))).toMatchObject({ _tag: "Success", value: stop });
+  const ack = { type: "task-stop-ack", taskId, stopId };
+  expect(readLinkUp(JSON.stringify(ack))).toEqual({ kind: "message", message: ack });
+  expect(readLinkUp(JSON.stringify({ type: "task-stop-ack", taskId }))).toEqual({
+    kind: "invalid",
+  });
+});
+
 // witness: packages/shared/src/zeropsRoles.ts | roleAtLeast(member.roleCode, "ADMIN") || member.canCreateProjects === true → member.canCreateProjects === true
 it("SH2: Projects may be created by Zerops' own flag on the account or by an owner's or admin's role, and by no other role", () => {
   const roles = ["OWNER", "ADMIN", "BASIC_USER", "READ_ONLY", "NO_ACCESS", "SUPERUSER"];

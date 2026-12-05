@@ -1,4 +1,4 @@
-next: RH18
+next: RH19
 
 - RH1 — An OOM kill raises the critical memory warning only when the container reaches its own limit
 - RH2 — An own-service restart or stop logs one line naming its process, action, user and system standing
@@ -17,3 +17,4 @@ next: RH18
 - RH15 — A task-stop withdraws the taken brief still queued behind a person's turn
 - RH16 — A later taken frame for a released task starts a fresh brief without stopping the delivered turn
 - RH17 — A legacy browser Send cannot duplicate a brief held by the Mate or revive a released take
+- RH18 — A taken task stop is acknowledged by its ID after the hold is released, and a replay is acknowledged without another release

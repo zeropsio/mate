@@ -139,11 +139,7 @@ export const OverviewIdentity = Schema.Struct({
    * (`MATE_MESSAGES_PROTOCOL`); absent: HQ sends none.
    */
   messages: Schema.optionalKey(Schema.Struct({ protocol: Schema.Int })),
-  /**
-   * That it takes a task a person put on the Board, by its protocol (`MATE_BOARD_PROTOCOL`): 1, one
-   * put from a conversation; 2, also one put on the Board directly; 3, it also tells a taken task's
-   * start; 4, it also shows its agent the pictures a brief names. Absent: HQ hands it none.
-   */
+  /** The Board protocol this Mate reads (`MATE_BOARD_PROTOCOL`). Absent if it reads none. */
   board: Schema.optionalKey(Schema.Struct({ protocol: Schema.Int })),
 });
 export type OverviewIdentity = typeof OverviewIdentity.Type;
@@ -441,6 +437,16 @@ export const InventoryUp = Schema.Struct({
 });
 export type InventoryUp = typeof InventoryUp.Type;
 
+const TaskStopId = Schema.String.check(Schema.isUUID());
+
+/** The Mate ended its hold for the stop HQ sent, or the hold was already gone. */
+const TaskStopAckUp = Schema.Struct({
+  type: Schema.Literal("task-stop-ack"),
+  taskId: TrimmedNonEmptyString,
+  stopId: TaskStopId,
+});
+export type TaskStopAckUp = typeof TaskStopAckUp.Type;
+
 export const MateLinkUp = Schema.Union([
   Schema.Struct({ type: Schema.Literal("auto-update-policy"), requestId: Schema.String }),
   UsageLinkUp,
@@ -460,6 +466,7 @@ export const MateLinkUp = Schema.Union([
   InventoryUp,
   /** How a task HQ handed it stands (`MateTaskReport`): once taken, then on each move. */
   Schema.Struct({ type: Schema.Literal("task-state"), report: MateTaskReport }),
+  TaskStopAckUp,
 ]);
 export type MateLinkUp = typeof MateLinkUp.Type;
 
@@ -519,18 +526,17 @@ const TaskMessageDown = Schema.Struct({
   ),
 });
 
-/** People stopped a task its Mate took (issue closed, label removed): its run stops, it says so. */
+/** HQ ended a person's take or stopped an automated assignment. */
 const TaskStopDown = Schema.Struct({
   type: Schema.Literal("task-stop"),
   taskId: TrimmedNonEmptyString,
   reason: Schema.String,
-  /**
-   * HQ put the task back in line before it heard the Mate take it (the monthly budget was
-   * reached): its runs stop, and nothing of the stop is kept, so the Mate takes it again when
-   * HQ hands it again. Absent: people stopped it for good. A Mate that predates it stops it so.
-   */
+  /** HQ put the task back in line. Absent if it stopped the task for good. */
   requeued: Schema.optionalKey(Schema.Literal(true)),
+  /** The stop a person's take owes acknowledgment for. Automated stops omit it. */
+  stopId: Schema.optionalKey(TaskStopId),
 });
+export type TaskStopDown = typeof TaskStopDown.Type;
 
 /**
  * A message from another Mate of the same person (`MateMessage`): sent once when it is sent, and

@@ -21,6 +21,7 @@ import {
   type ZeropsUserId,
 } from "@t3tools/contracts";
 import type { HqTaskProgressRequest, HqTaskStartedRequest } from "@t3tools/shared/hqIntake";
+import type { TaskStopAckUp, TaskStopDown } from "@t3tools/shared/mateLink";
 import { resolvePrimaryConversation } from "@t3tools/shared/primaryConversation";
 import { briefForAgent, briefPictures, type TaskPictureFetch } from "@t3tools/shared/taskPictures";
 import * as Duration from "effect/Duration";
@@ -254,16 +255,29 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
       }),
     );
 
-  const stop = (taskId: string) =>
+  const stop = (
+    { taskId, stopId }: TaskStopDown,
+    sendAck: (ack: TaskStopAckUp) => Effect.Effect<void>,
+  ) =>
     Effect.gen(function* () {
       const held = yield* engine.taskTake(taskId);
-      if (held === undefined) return;
-      yield* engine.deliver(
-        held.conversationId,
-        { _tag: "ReleaseTaskTake", taskId, runId: held.runId },
-        CommandId.make(`release-task-take:${held.runId}`),
-        { kind: "engine" },
-      );
+      if (held !== undefined) {
+        const receipt = yield* engine.deliver(
+          held.conversationId,
+          { _tag: "ReleaseTaskTake", taskId, runId: held.runId },
+          CommandId.make(`release-task-take:${held.runId}`),
+          { kind: "engine" },
+        );
+        if (receipt._tag === "Rejected") {
+          yield* Effect.logWarning("The Board task's take release was refused", {
+            taskId,
+            reason: receipt.rejection.reason,
+          });
+          return;
+        }
+      }
+      // HQ can repeat the stop if the link ended before it heard the acknowledgment.
+      if (stopId !== undefined) yield* sendAck({ type: "task-stop-ack", taskId, stopId });
     }).pipe(
       Effect.uninterruptible,
       Effect.catchTags({

@@ -784,7 +784,7 @@ export const makeZeropsHqLink = (
         Effect.flatMap(Ref.get(automatedHere), (automated) =>
           automated ? send({ type: "task-state", report }) : Effect.void,
         );
-      const tasks = options.tasks ? yield* options.tasks.open(reportTask) : undefined;
+      const tasks = options.tasks ? yield* options.tasks.open(reportTask, send) : undefined;
       const messages = options.messages
         ? yield* options.messages.open(send, SubscriptionRef.get(state))
         : undefined;
@@ -942,9 +942,7 @@ export const makeZeropsHqLink = (
               ? Effect.void
               : taskFrame(tasks.message(frame.taskId, frame.message, frame.change));
           case "task-stop":
-            return tasks === undefined
-              ? Effect.void
-              : taskFrame(tasks.stop(frame.taskId, frame.reason, frame.requeued === true));
+            return tasks === undefined ? Effect.void : taskFrame(tasks.stop(frame));
           case "message":
             return messages === undefined
               ? Effect.void

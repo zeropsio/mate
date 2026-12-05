@@ -7,7 +7,7 @@ import {
   zeropsSubjectOf,
   type ConversationAgent,
 } from "@t3tools/contracts";
-import { KeyLinkDown } from "@t3tools/shared/mateLink";
+import { KeyLinkDown, type TaskStopAckUp, type TaskStopDown } from "@t3tools/shared/mateLink";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -38,6 +38,12 @@ const frame = Schema.decodeUnknownSync(KeyLinkDown)({
 });
 assert(frame.type === "task" && frame.taken === true);
 const task = frame.task;
+const stopFrame = {
+  type: "task-stop",
+  taskId: task.id,
+  reason: "Released",
+  requeued: true,
+} satisfies TaskStopDown;
 
 const agent: ConversationAgent = {
   instanceId: ProviderInstanceId.make("codex"),
@@ -157,7 +163,7 @@ it.effect("RH15: A task-stop withdraws the taken brief still queued behind a per
     yield* engine.assignAgent(mate, agent);
     yield* world.tell({ _tag: "Send", text: "Check the layout." });
     yield* receive(task);
-    yield* stop(task.id);
+    yield* stop(stopFrame, () => Effect.void);
     expect(yield* world.runs).toMatchObject([{ state: "running" }, { state: "ended" }]);
     yield* world.agent((provider, thread) => provider.end(thread, { state: "completed" }));
     expect(world.provider.sends).toHaveLength(1);
@@ -174,7 +180,7 @@ it.effect(
       yield* engine.assignAgent(mate, agent);
       yield* receive(task);
       yield* world.settle;
-      yield* stop(task.id);
+      yield* stop(stopFrame, () => Effect.void);
       yield* receive(task);
       yield* world.settle;
       expect(yield* world.runs).toMatchObject([{ state: "running" }, { state: "queued" }]);
@@ -209,9 +215,40 @@ it.effect(
       yield* world.settle;
       const refused = { _tag: "Rejected", rejection: { reason: "task-brief-unavailable" } };
       expect(yield* browserSend("browser-task-7")).toEqual(refused);
-      yield* stop(task.id);
+      yield* stop(stopFrame, () => Effect.void);
       expect(yield* browserSend("browser-task-7-late")).toEqual(refused);
       expect(yield* world.runs).toMatchObject([{ state: "running" }]);
       expect(yield* starts).toEqual([{ taskId: task.id, conversationId: mate }]);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | const held = yield* engine.taskTake(taskId); → const held = yield* Effect.andThen(stopId === undefined ? Effect.void : sendAck({ type: "task-stop-ack", taskId, stopId }), engine.taskTake(taskId));
+it.effect(
+  "RH18: A taken task stop is acknowledged by its ID after the hold is released, and a replay is acknowledged without another release",
+  () =>
+    Effect.gen(function* () {
+      const { engine, receive, stop } = yield* inMate;
+      yield* engine.assignAgent(mate, agent);
+      yield* receive(task);
+      expect(yield* engine.taskTake(task.id)).toMatchObject({ conversationId: mate });
+
+      const stopId = "f027ed8e-1ae9-4be6-accf-e49073987621";
+      const acknowledged: TaskStopAckUp[] = [];
+      const sendAck = (ack: TaskStopAckUp) =>
+        Effect.gen(function* () {
+          const held = yield* engine.taskTake(task.id).pipe(Effect.orDie);
+          expect(held).toBeUndefined();
+          acknowledged.push(ack);
+        });
+      const takenStop = { ...stopFrame, stopId };
+      const ack = { type: "task-stop-ack", taskId: task.id, stopId };
+      yield* stop(takenStop, sendAck);
+      expect(acknowledged).toEqual([ack]);
+      yield* stop(takenStop, sendAck);
+      expect(acknowledged).toEqual([ack, ack]);
+      const events = yield* engine.eventsAfter(mate, 0);
+      expect(events.filter((event) => event._tag === "TaskTakeReleased")).toMatchObject([
+        { taskId: task.id },
+      ]);
     }),
 );
