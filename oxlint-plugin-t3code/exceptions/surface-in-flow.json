@@ -144,30 +144,6 @@
     "expires": "surface:zerops-hq-overlay"
   },
   {
-    "path": "apps/web/src/components/zerops/pipeline/PipelineDialog.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "A route imports this surface and no flow draws it.",
-    "expires": "surface:pipeline-dialog"
-  },
-  {
-    "path": "apps/web/src/components/zerops/pipeline/PipelineTimeline.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:pipeline-timeline"
-  },
-  {
-    "path": "apps/web/src/components/zerops/pipeline/PipelineViewer.tsx",
-    "kind": "surface",
-    "fingerprint": "missing-flow",
-    "owner": "kit",
-    "reason": "No flow reaches this surface through value imports.",
-    "expires": "surface:pipeline-viewer"
-  },
-  {
     "path": "apps/web/src/components/zerops/RouteStandIn.tsx",
     "kind": "surface",
     "fingerprint": "missing-flow",
