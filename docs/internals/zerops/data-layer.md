@@ -273,7 +273,8 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   words, with their own ordering. Their revisions do not establish the order of attention.
 - The Mate overview supplies its sign-in verdict and current login signers. HQ's person facts
   supply the reader's entry and name the owner the Mate waits for. The direct agent-auth feed
-  supplies progress on an active sign-in.
+  supplies progress on an active sign-in. The client runtime projects the Mate's sign-in standing
+  and which agents are personally signed in for the Mates list, menu and Mate page.
 - The client runtime owns the wording for an agent or login's sign-in standing. Coding agents
   and the model picker read it, and the server and composer use it to say why a credential
   prevents a turn.

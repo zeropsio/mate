@@ -141,7 +141,7 @@ it("MN256: A Mate nobody signed in offers its sign-in only to a person HQ lets o
       need: "first-sign-in",
       line: canSignIn ? "Waiting for your sign-in" : "Waiting for sign-in",
     }) as const;
-  const signedIn = { kind: "signed-in", viewerCanRun: true } as const;
+  const signedIn = { kind: "signed-in", viewerCanRun: true, signedInAgents: ["codex"] } as const;
   // phase, verdict, adder → what the stage says.
   const rows = [
     [null, needed(true), "Mira", "sign-in-colleague"],

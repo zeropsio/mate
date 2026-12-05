@@ -35,7 +35,7 @@ it("ZV515: An unread Mate sign-in verdict stays unknown even when a login row ha
   ).toEqual({ kind: "unknown" });
 });
 
-// witness: packages/client-runtime/src/zerops/mateSignIn.ts | if (input.automated) return { kind: "without-sign-in", agentReady: false }; → if (input.automated && input.identity?.runsWithoutSignIn) return { kind: "without-sign-in", agentReady: false };
+// witness: packages/client-runtime/src/zerops/mateSignIn.ts | if (input.automated) → if (input.automated && input.identity?.runsWithoutSignIn)
 it("ZV386: An automated Mate or a Mate with a ready agent that needs no sign-in never asks for a personal sign-in", () => {
   const cases = [
     [{ automated: true }, { kind: "without-sign-in", agentReady: false }],
@@ -47,11 +47,11 @@ it("ZV386: An automated Mate or a Mate with a ready agent that needs no sign-in 
   for (const [facts, expected] of cases) {
     expect(
       mateSignInStanding({ ...input, ...facts, logins: { "claude-code": signedOut } }),
-    ).toEqual(expected);
+    ).toMatchObject(expected);
   }
 });
 
-// witness: packages/client-runtime/src/zerops/mateSignIn.ts | login.state === "authorized" && (login.token || login.signedInBy === input.viewer), → login.state === "authorized" && login.signedInBy === input.viewer,
+// witness: packages/client-runtime/src/zerops/mateSignIn.ts | login.token || login.signedInBy === input.viewer → login.signedInBy === input.viewer
 it("ZV387: A token or the viewer's own recorded login can run for them, while a colleague's recorded login still counts as signed in", () => {
   const rows = [
     [{ ...authorized, signedInBy: "owner" }, true],
@@ -62,14 +62,14 @@ it("ZV387: A token or the viewer's own recorded login can run for them, while a 
   for (const [login, viewerCanRun] of rows) {
     expect(
       mateSignInStanding({ ...input, identity: signedIn, logins: { "claude-code": login } }),
-    ).toEqual({
+    ).toMatchObject({
       kind: "signed-in",
       viewerCanRun,
     });
   }
 });
 
-// witness: packages/client-runtime/src/zerops/mateSignIn.ts | if (runsWithoutSignIn === true) → if (runsWithoutSignIn !== undefined)
+// witness: packages/client-runtime/src/zerops/mateSignIn.ts | if (signIn === "not-needed" || runsWithoutSignIn === true) → if (signIn === "not-needed" || runsWithoutSignIn !== undefined)
 it("ZV516: A Mate whose stand-in probe failed still asks for sign-in", () => {
   const provider = {
     instanceId: ProviderInstanceId.make("opencode"),
@@ -89,7 +89,7 @@ it("ZV516: A Mate whose stand-in probe failed still asks for sign-in", () => {
   });
 });
 
-// witness: packages/client-runtime/src/zerops/mateSignIn.ts | if (signIn === "not-needed") → if (signIn === "not-needed" || logins.some((login) => login.state === "registering"))
+// witness: packages/client-runtime/src/zerops/mateSignIn.ts | if (signIn === "not-needed" || runsWithoutSignIn === true) → if (signIn === "not-needed" || runsWithoutSignIn === true || logins.some(([, login]) => login.state === "registering"))
 it("ZV517: An extra subscription still registering without a check leaves the Mate needing sign-in", () => {
   const login = {
     state: "registering",
@@ -101,6 +101,22 @@ it("ZV517: An extra subscription still registering without a check leaves the Ma
   expect(mateSignInStanding({ ...input, identity, logins: { extra: login } })).toMatchObject({
     kind: "needs-sign-in",
   });
+});
+
+// witness: packages/client-runtime/src/zerops/mateSignIn.ts | !login.token && loginAuthorized(login) → loginAuthorized(login)
+it("ZV522: A Mate's sign-in summary names agents with a current personal signer and omits token and relinking logins", () => {
+  const logins = {
+    codex: { ...authorized, signedInBy: "colleague" },
+    "claude-code": { ...authorized, signedInBy: "owner" },
+    cursor: { ...authorized, token: true, signedInBy: "owner" },
+    antigravity: { ...authorized, state: "reconnect", signedInBy: "owner" },
+    grok: authorized,
+  } as const;
+  for (const runsWithoutSignIn of [false, true]) {
+    expect(
+      mateSignInStanding({ ...input, identity: { ...signedIn, runsWithoutSignIn }, logins }),
+    ).toMatchObject({ signedInAgents: ["codex", "claude-code"] });
+  }
 });
 
 // witness: packages/client-runtime/src/zerops/mateSignIn.ts | const canSignIn = input.entry === "operates"; → const canSignIn = input.ownerUserId === input.viewer;

@@ -1,11 +1,20 @@
-import type { ZeropsLoginState } from "@t3tools/contracts";
+import { isZeropsAgentId, type ZeropsAgentId, type ZeropsLoginState } from "@t3tools/contracts";
 import type { HqMateEntry } from "@t3tools/shared/hqStream";
 import type { OverviewIdentity } from "@t3tools/shared/mateLink";
+import { ZEROPS_AGENT_NAMES } from "./agentSignIn.ts";
 
 interface MateSignInLogin {
   readonly state?: ZeropsLoginState | undefined;
   readonly token: boolean;
   readonly signedInBy: string | null;
+}
+
+function loginAuthorized(login: MateSignInLogin): boolean {
+  return login.state === "authorized";
+}
+
+export function mateLoginSigner(login: MateSignInLogin): string | null {
+  return !login.token && loginAuthorized(login) ? login.signedInBy : null;
 }
 
 interface SignInStandingBase {
@@ -16,8 +25,16 @@ interface SignInStandingBase {
 
 export type MateSignInStanding =
   | { readonly kind: "unknown" }
-  | { readonly kind: "without-sign-in"; readonly agentReady: boolean }
-  | { readonly kind: "signed-in"; readonly viewerCanRun: boolean }
+  | {
+      readonly kind: "without-sign-in";
+      readonly agentReady: boolean;
+      readonly signedInAgents: readonly ZeropsAgentId[];
+    }
+  | {
+      readonly kind: "signed-in";
+      readonly viewerCanRun: boolean;
+      readonly signedInAgents: readonly ZeropsAgentId[];
+    }
   | (SignInStandingBase & {
       readonly kind: "signing-in" | "needs-sign-in";
       readonly need: "first-sign-in" | "sign-in-again";
@@ -36,26 +53,31 @@ export function mateSignInStanding(input: {
   readonly logins: Readonly<Record<string, MateSignInLogin>> | undefined;
   readonly signingIn: boolean;
 }): MateSignInStanding {
-  if (input.automated) return { kind: "without-sign-in", agentReady: false };
+  if (input.automated) return { kind: "without-sign-in", agentReady: false, signedInAgents: [] };
   const { signIn, runsWithoutSignIn } = input.identity ?? {};
   if (signIn === undefined) return UNKNOWN_MATE_SIGN_IN;
-  if (runsWithoutSignIn === true) return { kind: "without-sign-in", agentReady: true };
 
-  const logins = Object.values(input.logins ?? {});
-  if (signIn === "not-needed")
+  const logins = Object.entries(input.logins ?? {});
+  if (signIn === "not-needed" || runsWithoutSignIn === true) {
+    const signedInAgents = logins.flatMap(([id, login]) =>
+      isZeropsAgentId(id) && mateLoginSigner(login) !== null ? [id] : [],
+    );
+    if (runsWithoutSignIn === true)
+      return { kind: "without-sign-in", agentReady: true, signedInAgents };
     return {
       kind: "signed-in",
       viewerCanRun: logins.some(
-        (login) =>
-          login.state === "authorized" && (login.token || login.signedInBy === input.viewer),
+        ([, login]) => loginAuthorized(login) && (login.token || login.signedInBy === input.viewer),
       ),
+      signedInAgents,
     };
+  }
 
   const canSignIn = input.entry === "operates";
   const waitsOnViewer = input.viewer !== undefined && input.ownerUserId === input.viewer;
   const need =
     input.everSignedIn ||
-    logins.some((login) => login.state === "needs-reauth" || login.state === "reconnect")
+    logins.some(([, login]) => login.state === "needs-reauth" || login.state === "reconnect")
       ? "sign-in-again"
       : "first-sign-in";
   return {
@@ -82,6 +104,11 @@ export function mateSignInLine(standing: MateSignInStanding, asked: boolean): st
   return mateSignInNeeded(standing) && (!asked || standing.need !== "first-sign-in")
     ? standing.line
     : undefined;
+}
+
+export function mateSignedInSummary(standing: MateSignInStanding): string | undefined {
+  if (!("signedInAgents" in standing) || standing.signedInAgents.length === 0) return undefined;
+  return standing.signedInAgents.map((id) => ZEROPS_AGENT_NAMES[id]).join(" and ") + " signed in";
 }
 
 /** The reason this Mate asks for a sign-in in places that show what needs the person's attention. */

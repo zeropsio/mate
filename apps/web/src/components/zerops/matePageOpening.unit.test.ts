@@ -18,7 +18,7 @@ const draft = {
   id: DraftId.make("draft-wren"),
   thread: { environmentId, threadId: ThreadId.make("first") },
 } as const;
-const signedIn = { kind: "signed-in", viewerCanRun: true } as const;
+const signedIn = { kind: "signed-in", viewerCanRun: true, signedInAgents: ["codex"] } as const;
 const needsSignIn = {
   kind: "needs-sign-in",
   canSignIn: true,

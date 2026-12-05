@@ -18,6 +18,7 @@ import {
 import { ZEROPS_AGENT_NAMES } from "@t3tools/client-runtime/zerops/agentSignIn";
 import { candidateContainerRuns } from "@t3tools/client-runtime/zerops/candidates";
 import { mateConversationOffers } from "@t3tools/client-runtime/zerops/mateAccess";
+import { mateLoginSigner } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { mateStopStanding } from "@t3tools/client-runtime/zerops/mateState";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { isZeropsAgentId } from "@t3tools/contracts";
@@ -206,13 +207,11 @@ export function MateDetail({
     } else if (logins !== undefined) {
       for (const [id, login] of Object.entries(logins)) {
         if (!isZeropsAgentId(id)) continue;
-        const signer = login.signedInBy === null ? undefined : personName(login.signedInBy);
+        const userId = mateLoginSigner(login);
+        const signer = userId === null ? undefined : personName(userId);
         agentRows.push({
           title: ZEROPS_AGENT_NAMES[id],
-          line:
-            login.state === "authorized" && signer !== undefined
-              ? "Signed in by " + signer
-              : undefined,
+          line: signer === undefined ? undefined : "Signed in by " + signer,
         });
       }
     }

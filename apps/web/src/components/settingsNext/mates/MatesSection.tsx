@@ -1,9 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Link, useMatch } from "@tanstack/react-router";
-import { hqMateOverviewAtom, hqOperationOf, type MenuMate } from "@t3tools/client-runtime/data";
-import { ZEROPS_AGENT_NAMES } from "@t3tools/client-runtime/zerops/agentSignIn";
-import { mateSignInLine, mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
-import { isZeropsAgentId } from "@t3tools/contracts";
+import { hqOperationOf, type MenuMate } from "@t3tools/client-runtime/data";
+import {
+  mateSignedInSummary,
+  mateSignInLine,
+  mateSignInNeeded,
+} from "@t3tools/client-runtime/zerops/mateSignIn";
 import { useMemo } from "react";
 
 import { automatedMateSpent } from "~/components/zerops/project/projectPage.logic";
@@ -33,21 +35,12 @@ function ExistingMateRow({
 }) {
   const { identity, face, person, owner, version } = useMateConfigurationReading(projectId);
   const signIn = useMateSignIn(projectId);
-  const agents = useAtomValue(hqMateOverviewAtom(projectId), (answer) => answer?.logins);
-  const signedIn =
-    agents &&
-    Object.entries(agents).flatMap(([id, login]) =>
-      isZeropsAgentId(id) && login.state === "authorized" && !login.token
-        ? [ZEROPS_AGENT_NAMES[id]]
-        : [],
-    );
   const operation = member.placement?.operation;
   const standing = operation == null ? undefined : hqOperationOf(operation, operation.kind);
   const waiting = standing?.kind === "waiting" && standing.yours;
   const agentLine = identity?.automated
     ? "Organization key"
-    : (mateSignInLine(signIn, false) ??
-      (signedIn?.length ? signedIn.join(" and ") + " signed in" : undefined));
+    : (mateSignInLine(signIn, false) ?? mateSignedInSummary(signIn));
   const line = [
     owner,
     person?.entry === "watches" || member.visibility === "listed" ? "Read access" : undefined,

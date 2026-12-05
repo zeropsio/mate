@@ -29,7 +29,7 @@ const empty = {
   unknown: null,
   addedBy: undefined,
   signInKnown: true,
-  signInStanding: { kind: "signed-in", viewerCanRun: true },
+  signInStanding: { kind: "signed-in", viewerCanRun: true, signedInAgents: ["codex"] },
   signIn: null,
 } as const;
 const base = { mate, name, empty, offer: offers, onRetry: ignore };
