@@ -22,7 +22,8 @@ A remembered value grants no access. Each write is authorized by its owner when 
 - Declare browser-stored preferences through `storedStore` or `storedValue` so their schemas run
   at the storage boundary on every read. A layout can default an unreadable field or omit an
   unreadable entry. A write of saved user text keeps untouched entries in their stored form,
-  including entries the current build cannot read.
+  including entries the current build cannot read. Subscribe to a `storedValue` preference through
+  its `useValue` hook. Its hook name tells the React Compiler to call it on every render.
 - Keep account preferences under the verified account's key. Preferences read before sign-in can
   keep their browser-wide text format and use the same decoding boundary.
 

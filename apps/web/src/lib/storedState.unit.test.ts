@@ -215,7 +215,7 @@ it("WL25: A saved preference falls back on unreadable input, round-trips a write
   const preference = storedValue(key, Schema.NumberFromString, 1);
   const scoped = accountStorageKeyOf(OWNER, key);
   function Preference() {
-    const [value] = preference.use();
+    const [value] = preference.useValue();
     return createElement("output", null, value);
   }
 

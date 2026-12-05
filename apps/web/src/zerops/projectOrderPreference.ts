@@ -66,7 +66,7 @@ export function useProjectOrderPreference(): readonly [
   ZeropsProjectOrder,
   (next: ZeropsProjectOrder) => void,
 ] {
-  return projectOrderPreference.use();
+  return projectOrderPreference.useValue();
 }
 
 /** What `buildCanonicalGroupTree` is given: the order, and in *Custom* the arrangement. */
@@ -136,7 +136,7 @@ interface ProjectOrderControl extends ProjectOrderOptions {
 
 export function useProjectOrder(): ProjectOrderControl {
   const [order, setOrder] = useProjectOrderPreference();
-  const [customOrder, setCustomOrder] = projectCustomOrderPreference.use();
+  const [customOrder, setCustomOrder] = projectCustomOrderPreference.useValue();
   const choose = useCallback(
     (next: ZeropsProjectOrder, onScreen: ReadonlyArray<string>) => {
       if (next === "custom") setCustomOrder([...onScreen]);

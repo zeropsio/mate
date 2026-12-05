@@ -666,11 +666,13 @@ function designHarnessBesidePlugin(): Plugin {
   };
 }
 
-export default defineConfig(({ command }) => {
+export default defineConfig(({ command, mode }) => {
   process.env.VITE_HQ_ORIGIN ||= command === "build" ? PRODUCTION_HQ_ORIGIN : ALFA_HQ_ORIGIN;
   const designHarness = command === "serve" ? "beside" : configuredDesignHarness;
   /** This build writes the harness's page alone: the harness setup, or a `beside` build's second pass. */
   const harnessBuild = command === "build" && (designHarness === "alone" || designHarnessPass);
+  const compiler = reactCompilerPreset();
+  const unitTest = command === "serve" && mode === "test";
   return {
     base,
     assetsInclude: ["**/*.wasm"],
@@ -702,7 +704,10 @@ export default defineConfig(({ command }) => {
         // whereas the previous version of the plugin parsed all files with a .ts extension.
         // This is causing our packages/ directory to fail to parse, as they are not relative to the CWD.
         parserOpts: { plugins: ["typescript", "jsx"] },
-        presets: [reactCompilerPreset()],
+        // The sidebar regression reads the same compiled preference hook in its Node render test.
+        ...(unitTest
+          ? { include: /\/src\/zerops\/mutedMates\.ts$/u, presets: [compiler.preset] }
+          : { presets: [compiler] }),
       }),
       tailwindcss(),
     ],

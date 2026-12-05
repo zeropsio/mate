@@ -36,7 +36,7 @@ export function dismissProviderUpdateNotification(dismissalKey: string | null | 
 }
 
 export function useDismissedProviderUpdateNotificationKeys() {
-  const [dismissals, setDismissals] = providerUpdateDismissals.use();
+  const [dismissals, setDismissals] = providerUpdateDismissals.useValue();
   const dismissedKeys = dismissals.keys;
 
   const dismissedKeySet = useMemo(() => new Set(dismissedKeys), [dismissedKeys]);

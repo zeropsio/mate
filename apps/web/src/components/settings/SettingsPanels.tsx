@@ -1333,7 +1333,7 @@ const ADVANCED_TYPOGRAPHY_TARGET_IDS: ReadonlySet<string> = new Set([
  * target exists to scroll to.
  */
 function TypographySection() {
-  const [advanced, setAdvanced] = typographyAdvancedPreference.use();
+  const [advanced, setAdvanced] = typographyAdvancedPreference.useValue();
   const searchTargetId = useSettingsSearchTargetId();
   // Flip Advanced on once per search jump so the hidden target can mount and
   // scroll; tracking the handled id lets the user turn it back off without

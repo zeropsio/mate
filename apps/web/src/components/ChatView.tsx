@@ -942,7 +942,7 @@ function ConversationView(props: ChatViewProps) {
     setPendingServerThreadStartFromOriginByThreadKey,
   ] = useState<Record<string, boolean>>({});
   const [lastInvokedScriptByProjectId, setLastInvokedScriptByProjectId] =
-    lastInvokedScriptPreference.use();
+    lastInvokedScriptPreference.useValue();
   const legendListRef = useRef<LegendListRef | null>(null);
   const [composerOverlayElement, setComposerOverlayElement] = useState<HTMLDivElement | null>(null);
   const [composerElementHeight, setComposerElementHeight] = useState(0);
@@ -2245,7 +2245,7 @@ function ConversationView(props: ChatViewProps) {
     [environmentId, activeProviderInstanceId],
   );
   const [resumeCompactionPermanentlyDismissed, setResumeCompactionPermanentlyDismissed] =
-    resumeCompactionDismissedPreference.use();
+    resumeCompactionDismissedPreference.useValue();
   const nativeResumeCompactionDismissed = useMemo(
     () => hasDismissedResumeCompaction(threadActivities),
     [threadActivities],

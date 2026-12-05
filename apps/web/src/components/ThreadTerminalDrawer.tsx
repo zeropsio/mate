@@ -1319,7 +1319,7 @@ export default function ThreadTerminalDrawer({
   terminalLaunchLocationsById,
 }: ThreadTerminalDrawerProps) {
   const isPanel = mode === "panel";
-  const [advancedTypography] = typographyAdvancedPreference.use();
+  const [advancedTypography] = typographyAdvancedPreference.useValue();
   const controlledDrawerHeight = clampDrawerHeight(height);
   const [drawerHeightState, setDrawerHeightState] = useState(() => ({
     threadId,

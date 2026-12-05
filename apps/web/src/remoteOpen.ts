@@ -196,6 +196,6 @@ export async function openRemoteEditorUrl(url: string): Promise<boolean> {
 const remoteOpenHintPreference = storedValue("t3code:remote-open-hint-seen", Schema.Boolean, false);
 
 export function useRemoteOpenHint(): readonly [seen: boolean, markSeen: () => void] {
-  const [seen, setSeen] = remoteOpenHintPreference.use();
+  const [seen, setSeen] = remoteOpenHintPreference.useValue();
   return [seen, () => setSeen(true)] as const;
 }

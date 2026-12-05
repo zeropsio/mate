@@ -31,7 +31,7 @@ export function useMutedMates(): {
   readonly muted: ReadonlyArray<string>;
   readonly toggle: (environmentId: string) => void;
 } {
-  const [muted, setMuted] = mutedMatesPreference.use();
+  const [muted, setMuted] = mutedMatesPreference.useValue();
   const toggle = useCallback(
     (environmentId: string) => {
       setMuted((current) => withMuteToggled(current, environmentId));

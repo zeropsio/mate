@@ -39,7 +39,7 @@ class PreferredEditorUnavailableError extends Schema.TaggedError<PreferredEditor
 }
 
 export function usePreferredEditor(availableEditors: ReadonlyArray<EditorId>) {
-  const [lastEditor, setLastEditor] = lastEditorPreference.use();
+  const [lastEditor, setLastEditor] = lastEditorPreference.useValue();
 
   const effectiveEditor = useMemo(() => {
     if (lastEditor && availableEditors.includes(lastEditor)) return lastEditor;

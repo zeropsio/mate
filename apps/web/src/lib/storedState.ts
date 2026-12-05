@@ -164,7 +164,7 @@ export function storedValue<Value, Encoded>(
     return [useMemo(() => decodeValue(raw), [decodeValue, raw]), update];
   }
 
-  return { read, write, use: useStoredValue };
+  return { read, write, useValue: useStoredValue };
 }
 
 /** Values also read before an account opens keep their browser-wide text format. */

@@ -634,7 +634,7 @@ function WorkspaceFilePreviewPanel({
   const [explorerOpen, setExplorerOpen] = useState(fileExplorerPreference.read);
   // Reading markdown rendered is a preference, not a property of one file. Keeping
   // it on the panel meant a thread switch dropped it and forced source back.
-  const [renderMarkdownPreferred, setRenderMarkdownPreferred] = renderMarkdownPreference.use();
+  const [renderMarkdownPreferred, setRenderMarkdownPreferred] = renderMarkdownPreference.useValue();
   // Paired with the path on purpose: each file surface counts its reveals from
   // one, so a bare id would let a dismissed reveal on one file swallow the first
   // reveal on the next.

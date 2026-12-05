@@ -23,7 +23,7 @@ export const MATE_SCOPE_CHOICES: ReadonlyArray<{
 ];
 
 export function useMateScope(): readonly [MateScope, (next: MateScope) => void] {
-  return mateScopePreference.use();
+  return mateScopePreference.useValue();
 }
 
 /**

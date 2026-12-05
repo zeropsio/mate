@@ -26,7 +26,7 @@ export function usePlatformProjects(): readonly [
   PlatformProjects,
   (next: PlatformProjects) => void,
 ] {
-  return platformProjectsPreference.use();
+  return platformProjectsPreference.useValue();
 }
 
 /**

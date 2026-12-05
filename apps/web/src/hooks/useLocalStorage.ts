@@ -22,5 +22,5 @@ export function useLocalStorage<T, E>(
     () => storedValue(key, schema, initialValue),
     [initialValue, key, schema],
   );
-  return preference.use();
+  return preference.useValue();
 }
