@@ -1,0 +1,161 @@
+import type { MateDeletion, SharedBirth } from "@t3tools/client-runtime/data";
+import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
+import { expect, it } from "vite-plus/test";
+
+import { mateMenuOffers } from "./mateMenu.logic";
+
+const mate: ZeropsCandidatePresentation = {
+  key: "mate",
+  project: { id: "p-1", name: "Rook", status: "ACTIVE" },
+  group: "connected",
+  presence: "known",
+};
+const tags = { groupId: "app-1" };
+const noBirths = { open: [], candidates: [] };
+const noDeletion = { kind: "none" } as const;
+const viewer = {
+  orgId: "org-1",
+  state: {
+    menu: "verbs",
+    operates: true,
+    verbs: {
+      start: false,
+      restart: true,
+      stop: true,
+      rename: true,
+      face: "held",
+      assign: false,
+      access: true,
+      move: "offered",
+      leave: "held",
+      delete: true,
+    },
+  },
+} as const;
+const at = "2026-11-23T10:00:00Z";
+const restart = {
+  id: "restart-1",
+  kind: "mate_restart",
+  phase: "restart_requested",
+  at,
+  acceptedAt: at,
+};
+const app = { appId: "app-1", appName: "App", kind: "mate", mate: undefined } as const;
+
+// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | standing.kind === "waiting" && standing.yours && orgId !== undefined → standing.kind === "waiting" && orgId !== undefined
+it("MMO1: While a Mate's deletion waits for its maker, only the maker's Continue and HQ's offered End can appear in its menu", () => {
+  const deletion = {
+    kind: "waiting",
+    id: "delete-1",
+    operationKind: "mate_deletion",
+    continueBy: "maker",
+    endable: true,
+    press: "Continue",
+    why: "sign-in expired",
+    line: "Sign-in expired",
+  } as const;
+  const cases: ReadonlyArray<readonly [MateDeletion, ReadonlyArray<string>]> = [
+    [{ ...deletion, yours: true }, ["continue-operation", "end-deletion"]],
+    [{ ...deletion, yours: false }, ["end-deletion"]],
+  ];
+  for (const [standing, ids] of cases) {
+    const menu = mateMenuOffers(mate, tags, standing, noBirths, null, {
+      ...viewer,
+      state: { ...viewer.state, menu: "none" },
+    });
+    expect(menu.setupOnly).toBe(true);
+    expect(menu.entries.map(({ id }) => id)).toEqual(ids);
+  }
+});
+
+// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | offerOperation(restarting, "mate_restart", "continue-restart", "end-restart"); → offerOperation(restarting, "project_move", "continue-restart", "end-restart");
+it("MMO2: End for a waiting restart in the Mate's menu targets that restart on that Mate", () => {
+  const candidate: ZeropsCandidatePresentation = {
+    ...mate,
+    project: {
+      ...mate.project,
+      hq: {
+        ...app,
+        operation: {
+          ...restart,
+          failure: { step: "restart", code: "token_expired", at, origin: "hq" },
+          continueBy: "maker",
+          offers: ["end"],
+        },
+      },
+    },
+  };
+  const { entries } = mateMenuOffers(candidate, tags, noDeletion, noBirths, null, viewer);
+  expect(entries.find(({ id }) => id === "end-restart")).toMatchObject({
+    variant: "destructive",
+    disabled: false,
+    intent: {
+      kind: "end-operation",
+      id: "restart-1",
+      operationKind: "mate_restart",
+      candidate,
+    },
+  });
+  expect(entries.some(({ id }) => id === "continue-restart")).toBe(false);
+});
+
+// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | birth.offers.includes("delete_project") && candidate !== undefined → birth.offers.includes("delete") && candidate !== undefined
+it("MMO3: A birth's offered project deletion opens the bound project's deletion from the Mate's menu", () => {
+  const birth: SharedBirth = {
+    id: "birth-1",
+    appId: "app-1",
+    appName: "App",
+    face: "",
+    projectId: "p-1",
+    importProcessId: null,
+    intent: undefined,
+    startedAt: 0,
+    progress: {
+      phase: "project-created",
+      next: { kind: "wait", for: "service-observation" },
+      reason: null,
+    },
+    state: "failed",
+    offers: ["delete_project"],
+  };
+  const menu = mateMenuOffers(mate, tags, noDeletion, { open: [birth], candidates: [mate] }, null, {
+    ...viewer,
+    state: { ...viewer.state, menu: "birth" },
+  });
+  expect(menu.setupOnly).toBe(true);
+  expect(menu.entries).toMatchObject([
+    {
+      id: "delete",
+      variant: "destructive",
+      disabled: false,
+      intent: { kind: "delete-birth-project", candidate: mate },
+    },
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | if (verbs.restart) { → if (verbs.restart && !restartRuns) {
+it("MMO4: A Mate keeps Restart and Stop visible but disabled while a restart runs, above the update and the quiet verbs", () => {
+  const candidate = { ...mate, project: { ...mate.project, hq: { ...app, operation: restart } } };
+  const menu = mateMenuOffers(candidate, tags, noDeletion, noBirths, null, viewer, {
+    hasExtraQuick: true,
+    serverVersion: "1.2.3",
+  });
+  expect(menu.setupOnly).toBe(false);
+  expect(
+    menu.entries.map((entry) => ("intent" in entry ? [entry.id, entry.disabled] : [entry.id])),
+  ).toEqual([
+    ["restart", true],
+    ["stop", true],
+    ["extra-quick"],
+    ["quick"],
+    ["rename-agent", false],
+    ["face", true],
+    ["access", false],
+    ["move", false],
+    ["leave", true],
+    ["delete-apart"],
+    ["delete", false],
+    ["version"],
+    ["server-version", true],
+  ]);
+});

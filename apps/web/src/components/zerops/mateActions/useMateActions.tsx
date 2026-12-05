@@ -5,12 +5,9 @@ import {
   hqOperationOf,
   mateDeletionOfProject,
   mateProjectChangeOf,
-  mateRestartOf,
-  mateHandOverOf,
   mateGoing,
   NO_FACE_ACTION,
   operationFailureDetails,
-  projectMoveOf,
   type AppEnvironmentsRead,
 } from "@t3tools/client-runtime/data";
 /**
@@ -80,6 +77,13 @@ import {
 } from "react";
 
 import { moveAttemptFor, type MoveAttempt } from "./moveAttempt";
+import {
+  mateBirthMenuOffers,
+  mateFaceOffered,
+  mateMenuOffers,
+  type MateMenuIntent,
+  type MateMenuOffer,
+} from "./mateMenu.logic";
 import { useMateStates } from "./useMateStates";
 import { RestartMateConfirmation, StopMateConfirmation } from "./MateVerbConfirmation";
 import type { HqMoveTo } from "@t3tools/shared/hqOffers";
@@ -90,7 +94,7 @@ import { toastManager } from "~/lib/toasts";
 import type { ZeropsMenuEntry } from "../ZeropsProjectMenu";
 import { ZeropsAssignMateDialog } from "../ZeropsAssignMateDialog";
 import { ZeropsChangeFaceDialog } from "../ZeropsChangeFaceDialog";
-import { CHANGE_FACE_VERB, mateFaceOf } from "../ZeropsChangeFaceDialog.logic";
+import { mateFaceOf } from "../ZeropsChangeFaceDialog.logic";
 import { ZeropsDeleteMateDialog } from "../ZeropsDeleteMateDialog";
 import { mateDeletionLine } from "../SidebarMateRow.logic";
 import {
@@ -106,7 +110,6 @@ import {
   adoptedBirthDeleteBody,
   openBirthLeft,
   deleteMateServiceCount,
-  deleteMateVerb,
   deleteMateWords,
   landingAfterDelete,
 } from "../ZeropsDeleteMateDialog.logic";
@@ -131,7 +134,7 @@ import {
   shownMateVisibilitiesAtom,
   type MembersRead,
 } from "@t3tools/client-runtime/data";
-import { HAND_OVER_VERB, handOverCandidates } from "~/zerops/mateHandOver.logic";
+import { handOverCandidates } from "~/zerops/mateHandOver.logic";
 import { hqNavigationAtom } from "~/state/zerops";
 import { useProjectDialog } from "~/zerops/inventoryContext";
 import { captureAccountLifetime, currentAccountEpoch } from "~/zerops/accountLifetime";
@@ -151,9 +154,9 @@ import { submitZeropsWrite, writeTrouble } from "~/zerops/zeropsWrite";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { sharedBirthsAtom, type SharedBirth } from "@t3tools/client-runtime/data";
 import { useBirthActions } from "~/zerops/useBirthActions";
-import { sharedBirthPresentation, useSharedBirths } from "~/zerops/sharedBirths";
+import { useSharedBirths } from "~/zerops/sharedBirths";
 import { ZeropsOperationEndDialog } from "../ZeropsOperationEnd";
-import { endProjectOperationIntent, mateOperationEndTargetName } from "../ZeropsOperationEnd.logic";
+import { mateOperationEndTargetName } from "../ZeropsOperationEnd.logic";
 
 /** Which Mate a dialog is about, and which dialog it is. */
 type MateDialog =
@@ -322,20 +325,12 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
   const openMate = useOpenMate();
   const { linkTarget } = useEnvironmentLinks();
   const [press, setPress] = useState<DialogPress>(UNPRESSED);
-  const [deletingBirth, setDeletingBirth] = useState<{
-    readonly birthId: string;
-    readonly orgId: string;
-    /** It adopted an existing project: its body reads what it left from HQ's birth as it stands. */
-    readonly adopted: boolean;
-    readonly name: string;
-  } | null>(null);
-  const [endingBirth, setEndingBirth] = useState<{
-    readonly birthId: string;
-    readonly appId: string;
-    readonly orgId: string;
-    readonly key: string;
-    readonly name: string;
-  } | null>(null);
+  const [deletingBirth, setDeletingBirth] = useState<
+    Extract<MateMenuIntent, { kind: "delete-birth" }>["birth"] | null
+  >(null);
+  const [endingBirth, setEndingBirth] = useState<
+    Extract<MateMenuIntent, { kind: "end-birth" }>["birth"] | null
+  >(null);
   // A dialog holds its Mate's project as it opened: it closes once the grant withholds it.
   const [dialog, setDialog, captureDialogReply] = useProjectDialog(
     (open: MateDialog) => open.candidate.project.id,
@@ -1025,17 +1020,82 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
     [activeOrganization, atomRegistry, operations, captureDialogReply],
   );
 
+  const selectMenuIntent = useCallback(
+    (intent: MateMenuIntent) => {
+      switch (intent.kind) {
+        case "none":
+          return;
+        case "open-in-platform":
+          window.open(zeropsProjectUrl(intent.projectId), "_blank", "noopener,noreferrer");
+          return;
+        case "continue-operation": {
+          const { key, ...operation } = intent;
+          void write(key, async () => {
+            const { progress, evidence } = await operations.submit(operation);
+            const trouble = writeTrouble(progress, evidence);
+            if (trouble !== null) throw new Error(trouble);
+          });
+          return;
+        }
+        case "end-operation":
+          setDialog(intent);
+          return;
+        case "access":
+          setDialog({ kind: "access", candidate: intent.candidate });
+          return;
+        case "end-birth":
+          setEndingBirth(intent.birth);
+          return;
+        case "delete-birth":
+          setPress(UNPRESSED);
+          setDeletingBirth(intent.birth);
+          return;
+        case "delete-birth-project":
+          setPress(UNPRESSED);
+          setDialog({ kind: "delete", candidate: intent.candidate, birth: true });
+          return;
+        case "start":
+          start(intent.candidate);
+          return;
+        case "restart":
+        case "stop":
+        case "rename":
+        case "face":
+        case "assign":
+          setPress(UNPRESSED);
+          setDialog({ kind: intent.kind, candidate: intent.candidate });
+          return;
+        case "move":
+          askMove(intent.candidate);
+          return;
+        case "leave":
+          setPress(UNPRESSED);
+          setDialog({ kind: "move", candidate: intent.candidate, moveTo: {} });
+          return;
+        case "delete":
+          openDelete(intent.candidate);
+      }
+    },
+    [askMove, openDelete, operations, setDialog, start, write],
+  );
+
+  const bindMenuOffer = useCallback(
+    (entry: MateMenuOffer): ZeropsMenuEntry => {
+      if ("separator" in entry) return entry;
+      const { intent, ...action } = entry;
+      return { ...action, onSelect: () => selectMenuIntent(intent) };
+    },
+    [selectMenuIntent],
+  );
+
   const changeFace = useCallback(
     (candidate: ZeropsCandidatePresentation): (() => void) | undefined => {
-      if (busyKey === candidate.key || stateOf(candidate).verbs.face !== "offered") {
+      if (!mateFaceOffered(stateOf(candidate).verbs.face, busyKey === candidate.key)) {
         return undefined;
       }
-      return () => {
-        setPress(UNPRESSED);
-        setDialog({ kind: "face", candidate });
-      };
+      return () => selectMenuIntent({ kind: "face", candidate });
     },
-    [busyKey, stateOf, setDialog],
+    [busyKey, selectMenuIntent, stateOf],
   );
 
   const birthFor = useCallback((id: string) => births.find((birth) => birth.id === id), [births]);
@@ -1044,101 +1104,11 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
       const birth = birthFor(id);
       if (birth === undefined) return [];
       const candidate = candidates.find((entry) => entry.project.id === birth.projectId);
-      const key = candidate?.key ?? `birth:${birth.projectId ?? birth.id}`;
-      const orgId = activeOrganization?.id;
-      return [
-        // HQ's operation waiting for this person, its maker: their current token resumes it there.
-        ...(orgId !== undefined &&
-        sharedBirthPresentation(birth).actions.includes("continue-operation")
-          ? [
-              {
-                id: "continue-operation",
-                label: sharedBirthPresentation(birth).press,
-                disabled: busyKey === key,
-                onSelect: () => {
-                  void write(key, async () => {
-                    const { progress, evidence } = await operations.submit({
-                      kind: "continue-operation",
-                      orgId,
-                      id: birth.deletion?.id ?? birth.id,
-                      ...(birth.deletion !== undefined && birth.projectId !== null
-                        ? { projectId: birth.projectId }
-                        : {}),
-                    });
-                    const trouble = writeTrouble(progress, evidence);
-                    if (trouble !== null) throw new Error(trouble);
-                  });
-                },
-              },
-            ]
-          : []),
-        ...(orgId !== undefined && sharedBirthPresentation(birth).actions.includes("end-operation")
-          ? [
-              {
-                id: "end-operation",
-                label: "End",
-                variant: "destructive" as const,
-                disabled: busyKey === key,
-                onSelect: () => {
-                  if (birth.deletion !== undefined && candidate !== undefined) {
-                    setDialog({
-                      kind: "end-operation",
-                      candidate,
-                      id: birth.deletion.id,
-                      operationKind: "birth_deletion",
-                    });
-                    return;
-                  }
-                  setEndingBirth({
-                    birthId: birth.id,
-                    appId: birth.appId,
-                    orgId,
-                    key,
-                    name: birth.intent?.placement.name ?? "Mate",
-                  });
-                },
-              },
-            ]
-          : []),
-        // Which request Delete sends is HQ's offer: the birth alone, or its project's deletion.
-        ...(birth.deletion === undefined && birth.offers.includes("delete")
-          ? [
-              {
-                id: "delete",
-                label: "Delete",
-                variant: "destructive" as const,
-                disabled: busyKey === key,
-                onSelect: () => {
-                  setPress(UNPRESSED);
-                  setDeletingBirth({
-                    birthId: birth.id,
-                    orgId: activeOrganization?.id ?? "",
-                    adopted: birth.adopted === true,
-                    name: birth.intent?.placement.name ?? "Mate",
-                  });
-                },
-              },
-            ]
-          : []),
-        ...(birth.deletion === undefined &&
-        birth.offers.includes("delete_project") &&
-        candidate !== undefined
-          ? [
-              {
-                id: "delete",
-                label: "Delete",
-                variant: "destructive" as const,
-                disabled: busyKey === key,
-                onSelect: () => {
-                  setPress(UNPRESSED);
-                  setDialog({ kind: "delete", candidate, birth: true });
-                },
-              },
-            ]
-          : []),
-      ];
+      return mateBirthMenuOffers(birth, candidate, busyKey, activeOrganization?.id).map(
+        bindMenuOffer,
+      );
     },
-    [activeOrganization?.id, birthFor, busyKey, candidates, operations, setDialog, write],
+    [activeOrganization?.id, bindMenuOffer, birthFor, busyKey, candidates],
   );
 
   const actionsFor = useCallback(
@@ -1147,305 +1117,23 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
       tags: ZeropsMembership,
       extraQuick: ReadonlyArray<ZeropsMenuEntry> = [],
     ): MateMenuActions => {
-      // HQ's deletion of it waiting for its maker's fresh token: Continue, to its maker alone;
-      // nothing else, as a Mate on its way off Zerops offers nothing.
-      const endOn = (
-        id: string,
-        operationKind: string,
-        standing: Parameters<typeof endProjectOperationIntent>[0],
-      ) => {
-        const intent = endProjectOperationIntent(
-          standing,
-          activeOrganization?.id,
-          candidate.project.id,
-        );
-        return intent === undefined
-          ? []
-          : [
-              {
-                id,
-                label: "End",
-                variant: "destructive" as const,
-                disabled: busyKey === candidate.key,
-                onSelect: () =>
-                  setDialog({ kind: "end-operation", candidate, id: intent.id, operationKind }),
-              },
-            ];
+      const { setupOnly, entries } = mateMenuOffers(
+        candidate,
+        tags,
+        mateDeletionOfProject(candidate.project),
+        { open: births, candidates },
+        busyKey,
+        { orgId: activeOrganization?.id, state: stateOf(candidate) },
+        { hasExtraQuick: extraQuick.length > 0, serverVersion: serverVersions.get(candidate.key) },
+      );
+      return {
+        setupOnly,
+        entries: entries.flatMap<ZeropsMenuEntry>((entry) =>
+          "extraQuick" in entry ? extraQuick : bindMenuOffer(entry),
+        ),
       };
-      const deletion = mateDeletionOfProject(candidate.project);
-      if (deletion.kind === "waiting") {
-        const orgId = activeOrganization?.id;
-        return {
-          setupOnly: true,
-          entries: [
-            ...(deletion.yours && orgId !== undefined
-              ? [
-                  {
-                    id: "continue-operation",
-                    label: deletion.press,
-                    disabled: busyKey === candidate.key,
-                    onSelect: () => {
-                      void write(candidate.key, async () => {
-                        const { progress, evidence } = await operations.submit({
-                          kind: "continue-operation",
-                          orgId,
-                          id: deletion.id,
-                          projectId: candidate.project.id,
-                        });
-                        const trouble = writeTrouble(progress, evidence);
-                        if (trouble !== null) throw new Error(trouble);
-                      });
-                    },
-                  },
-                ]
-              : []),
-            ...endOn("end-deletion", deletion.operationKind, deletion),
-          ],
-        };
-      }
-      const { menu, verbs, operates } = stateOf(candidate);
-      if (menu === "none") return { setupOnly: false, entries: [] };
-      if (menu === "outside") {
-        return {
-          setupOnly: true,
-          entries: [
-            {
-              id: "open-in-platform",
-              label: "Open in Platform",
-              onSelect: () => {
-                window.open(
-                  zeropsProjectUrl(candidate.project.id),
-                  "_blank",
-                  "noopener,noreferrer",
-                );
-              },
-            },
-          ],
-        };
-      }
-      if (menu === "birth") {
-        const birth = births.find((birth) => birth.projectId === candidate.project.id);
-        if (birth === undefined) return { setupOnly: true, entries: [] };
-        return {
-          setupOnly: true,
-          entries: [
-            ...birthActionsFor(birth.id),
-            ...(birth.deleteHeld === true
-              ? [
-                  {
-                    id: "delete-held",
-                    label: "Delete",
-                    variant: "destructive" as const,
-                    disabled: true,
-                    why: "Available once its setup finishes or stops",
-                    onSelect: () => {},
-                  },
-                ]
-              : []),
-          ],
-        };
-      }
-      const busy = busyKey === candidate.key;
-      // HQ's move, restart or hand-over of it, running or waiting for a fresh token: no second one
-      // meanwhile, and the Continue HQ offers the reader gives it theirs.
-      const moving = projectMoveOf(candidate.project);
-      const moveRuns = moving.kind === "going" || moving.kind === "waiting";
-      const restarting = mateRestartOf(candidate.project);
-      const restartRuns = restarting.kind === "going" || restarting.kind === "waiting";
-      const change = mateProjectChangeOf(candidate.project.hq?.operation);
-      const changeRuns = change?.open === true;
-      const canRetry = operates && change?.standing.kind === "failed";
-      const handingOver = mateHandOverOf(candidate.project);
-      const handOverRuns = handingOver.kind === "going" || handingOver.kind === "waiting";
-      const orgId = activeOrganization?.id;
-      const continueOn = (id: string, standing: typeof restarting) =>
-        standing.kind === "waiting" && standing.yours && orgId !== undefined
-          ? {
-              id,
-              label: standing.press,
-              disabled: busy,
-              onSelect: () => {
-                void write(candidate.key, async () => {
-                  const { progress, evidence } = await operations.submit({
-                    kind: "continue-operation",
-                    orgId,
-                    id: standing.id,
-                    projectId: candidate.project.id,
-                  });
-                  const trouble = writeTrouble(progress, evidence);
-                  if (trouble !== null) throw new Error(trouble);
-                });
-              },
-            }
-          : undefined;
-      const continueMove =
-        moving.kind === "renamed-since" ? undefined : continueOn("continue-move", moving);
-      const continueRestart = continueOn("continue-restart", restarting);
-      const continueChange =
-        change === undefined ? undefined : continueOn("continue-mate-change", change.standing);
-      const continueHandOver = continueOn("continue-handover", handingOver);
-      const deleteAction = verbs.delete
-        ? {
-            id: "delete",
-            label: deleteMateVerb(projectNameInApp(candidate.project)),
-            variant: "destructive" as const,
-            disabled: busy,
-            onSelect: () => {
-              openDelete(candidate);
-            },
-          }
-        : undefined;
-      // A Mate still coming up holds Delete alone.
-      if (menu === "setup")
-        return { setupOnly: true, entries: deleteAction === undefined ? [] : [deleteAction] };
-      const openFace = changeFace(candidate);
-      const serverVersion = serverVersions.get(candidate.key);
-      const quick: Array<ZeropsMenuEntry> = [];
-      if (verbs.start || (canRetry && change?.kind === "mate_start")) {
-        quick.push({
-          id: "start",
-          label: "Start",
-          disabled: busy || changeRuns || restartRuns,
-          onSelect: () => start(candidate),
-        });
-      }
-      if (verbs.restart) {
-        quick.push({
-          id: "restart",
-          label: "Restart",
-          disabled: busy || restartRuns || changeRuns,
-          onSelect: () => {
-            setPress(UNPRESSED);
-            setDialog({ kind: "restart", candidate });
-          },
-        });
-      }
-      if (verbs.stop || (canRetry && change?.kind === "mate_stop")) {
-        quick.push({
-          id: "stop",
-          label: "Stop",
-          disabled: busy || restartRuns || changeRuns,
-          onSelect: () => {
-            setPress(UNPRESSED);
-            setDialog({ kind: "stop", candidate });
-          },
-        });
-      }
-      quick.push(...extraQuick);
-      const entries: ZeropsMenuEntry[] = [
-        ...quick,
-        ...(quick.length > 0 ? [{ id: "quick", separator: true } as const] : []),
-        ...(verbs.rename
-          ? [
-              {
-                id: "rename-agent",
-                label: "Rename Mate",
-                disabled: busy || changeRuns,
-                onSelect: () => {
-                  setPress(UNPRESSED);
-                  setDialog({ kind: "rename", candidate });
-                },
-              },
-            ]
-          : []),
-        ...(openFace !== undefined
-          ? [{ id: "face", label: CHANGE_FACE_VERB, disabled: busy, onSelect: openFace }]
-          : verbs.face === "held"
-            ? [{ id: "face", label: CHANGE_FACE_VERB, disabled: true, onSelect: () => {} }]
-            : []),
-        ...(verbs.assign
-          ? [
-              {
-                id: "assign",
-                label: HAND_OVER_VERB,
-                disabled: busy || handOverRuns,
-                onSelect: () => {
-                  setPress(UNPRESSED);
-                  setDialog({ kind: "assign", candidate });
-                },
-              },
-            ]
-          : []),
-        // Who reaches the Mate's project: anyone may look, an owner or admin changes it there.
-        ...(verbs.access
-          ? [
-              {
-                id: "access",
-                label: "Project access…",
-                disabled: busy,
-                onSelect: () => {
-                  setDialog({ kind: "access", candidate });
-                },
-              },
-            ]
-          : []),
-        ...(continueMove === undefined ? [] : [continueMove]),
-        ...endOn("end-move", "project_move", moving),
-        ...(continueRestart === undefined ? [] : [continueRestart]),
-        ...endOn("end-restart", "mate_restart", restarting),
-        ...(continueChange === undefined ? [] : [continueChange]),
-        ...(change === undefined ? [] : endOn("end-mate-change", change.kind, change.standing)),
-        ...(continueHandOver === undefined ? [] : [continueHandOver]),
-        ...endOn("end-handover", "mate_handover", handingOver),
-        ...(verbs.move !== "no"
-          ? [
-              {
-                id: "move",
-                label: tags.groupId === undefined ? "Move to a project" : "Change project or role",
-                disabled: busy || moveRuns || verbs.move === "held",
-                onSelect: () => askMove(candidate),
-              },
-            ]
-          : []),
-        ...(verbs.leave !== "no"
-          ? [
-              {
-                id: "leave",
-                label: "Leave the project",
-                disabled: busy || moveRuns || verbs.leave === "held",
-                onSelect: () => {
-                  setPress(UNPRESSED);
-                  setDialog({ kind: "move", candidate, moveTo: {} });
-                },
-              },
-            ]
-          : []),
-        // What takes the Mate away for good: last of the verbs, a line apart, in red.
-        ...(deleteAction !== undefined
-          ? [{ id: "delete-apart", separator: true } as const, deleteAction]
-          : []),
-        // The server's version, off the card and into the menu: a fact worth
-        // finding, never a line under the Mate's name.
-        ...(serverVersion === undefined
-          ? []
-          : [
-              { id: "version", separator: true } as const,
-              {
-                id: "server-version",
-                label: `Server ${serverVersion}`,
-                disabled: true,
-                onSelect: () => {},
-              },
-            ]),
-      ];
-      return { setupOnly: false, entries };
     },
-    [
-      activeOrganization?.id,
-      askMove,
-      birthActionsFor,
-      births,
-      busyKey,
-      operations,
-      user?.id,
-      write,
-      changeFace,
-      serverVersions,
-      setDialog,
-      start,
-      stateOf,
-      openDelete,
-    ],
+    [activeOrganization?.id, bindMenuOffer, births, busyKey, candidates, serverVersions, stateOf],
   );
 
   const renameInPlace = useCallback(

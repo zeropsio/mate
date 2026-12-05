@@ -1,0 +1,356 @@
+import {
+  birthPresentation,
+  mateHandOverOf,
+  mateProjectChangeOf,
+  mateRestartOf,
+  projectMoveOf,
+  type MateDeletion,
+  type SharedBirth,
+} from "@t3tools/client-runtime/data";
+import { projectNameInApp, type ZeropsMembership } from "@t3tools/client-runtime/zerops";
+import type { MateState, MateVerbs } from "@t3tools/client-runtime/zerops/mateState";
+
+import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
+import { HAND_OVER_VERB } from "~/zerops/mateHandOver.logic";
+import { CHANGE_FACE_VERB } from "../ZeropsChangeFaceDialog.logic";
+import { deleteMateVerb } from "../ZeropsDeleteMateDialog.logic";
+import { endProjectOperationIntent } from "../ZeropsOperationEnd.logic";
+import type { ZeropsMenuAction, ZeropsMenuSeparator } from "../ZeropsProjectMenu";
+
+export type MateMenuIntent =
+  | { readonly kind: "open-in-platform"; readonly projectId: string }
+  | {
+      readonly kind: "continue-operation";
+      readonly key: string;
+      readonly orgId: string;
+      readonly id: string;
+      readonly projectId?: string;
+    }
+  | {
+      readonly kind: "end-operation";
+      readonly candidate: ZeropsCandidatePresentation;
+      readonly id: string;
+      readonly operationKind: string;
+    }
+  | {
+      readonly kind: "end-birth";
+      readonly birth: {
+        readonly birthId: string;
+        readonly appId: string;
+        readonly orgId: string;
+        readonly key: string;
+        readonly name: string;
+      };
+    }
+  | {
+      readonly kind: "delete-birth";
+      readonly birth: {
+        readonly birthId: string;
+        readonly orgId: string;
+        /** An adopted birth describes what it left in the existing project. */
+        readonly adopted: boolean;
+        readonly name: string;
+      };
+    }
+  | {
+      readonly kind:
+        | "start"
+        | "restart"
+        | "stop"
+        | "rename"
+        | "face"
+        | "assign"
+        | "access"
+        | "move"
+        | "leave"
+        | "delete"
+        | "delete-birth-project";
+      readonly candidate: ZeropsCandidatePresentation;
+    }
+  | { readonly kind: "none" };
+
+type MateMenuAction = Omit<ZeropsMenuAction, "onSelect"> & { readonly intent: MateMenuIntent };
+export type MateMenuOffer = MateMenuAction | ZeropsMenuSeparator;
+type MateMenuEntry = MateMenuOffer | { readonly id: "extra-quick"; readonly extraQuick: true };
+
+export function mateFaceOffered(face: MateVerbs["face"], busy: boolean): boolean {
+  return face === "offered" && !busy;
+}
+
+/** The same birth presses appear on its own row and on its project's Mate. */
+export function mateBirthMenuOffers(
+  birth: SharedBirth,
+  candidate: ZeropsCandidatePresentation | undefined,
+  busyKey: string | null,
+  orgId: string | undefined,
+): ReadonlyArray<MateMenuAction> {
+  const key = candidate?.key ?? `birth:${birth.projectId ?? birth.id}`;
+  const disabled = busyKey === key;
+  const name = birth.intent?.placement.name ?? "Mate";
+  const { actions, press } = birthPresentation(birth);
+  const entries: MateMenuAction[] = [];
+
+  if (orgId !== undefined && actions.includes("continue-operation")) {
+    entries.push({
+      id: "continue-operation",
+      label: press,
+      disabled,
+      intent: {
+        kind: "continue-operation",
+        key,
+        orgId,
+        id: birth.deletion?.id ?? birth.id,
+        ...(birth.deletion !== undefined && birth.projectId !== null
+          ? { projectId: birth.projectId }
+          : {}),
+      },
+    });
+  }
+  if (orgId !== undefined && actions.includes("end-operation")) {
+    entries.push({
+      id: "end-operation",
+      label: "End",
+      variant: "destructive",
+      disabled,
+      intent:
+        birth.deletion !== undefined && candidate !== undefined
+          ? {
+              kind: "end-operation",
+              candidate,
+              id: birth.deletion.id,
+              operationKind: "birth_deletion",
+            }
+          : {
+              kind: "end-birth",
+              birth: { birthId: birth.id, appId: birth.appId, orgId, key, name },
+            },
+    });
+  }
+  if (birth.deletion !== undefined) return entries;
+  if (birth.offers.includes("delete")) {
+    entries.push({
+      id: "delete",
+      label: "Delete",
+      variant: "destructive",
+      disabled,
+      intent: {
+        kind: "delete-birth",
+        birth: { birthId: birth.id, orgId: orgId ?? "", adopted: birth.adopted === true, name },
+      },
+    });
+  }
+  if (birth.offers.includes("delete_project") && candidate !== undefined) {
+    entries.push({
+      id: "delete",
+      label: "Delete",
+      variant: "destructive",
+      disabled,
+      intent: { kind: "delete-birth-project", candidate },
+    });
+  }
+  return entries;
+}
+
+/** The Mate's entries in display order, using the verbs and operation standing already read. */
+export function mateMenuOffers(
+  candidate: ZeropsCandidatePresentation,
+  tags: Pick<ZeropsMembership, "groupId">,
+  deletion: MateDeletion,
+  births: {
+    readonly open: ReadonlyArray<SharedBirth>;
+    readonly candidates: ReadonlyArray<ZeropsCandidatePresentation>;
+  },
+  busyKey: string | null,
+  viewer: {
+    readonly orgId: string | undefined;
+    readonly state: Pick<MateState, "menu" | "operates" | "verbs">;
+  },
+  display?: { readonly hasExtraQuick: boolean; readonly serverVersion: string | undefined },
+): { readonly setupOnly: boolean; readonly entries: ReadonlyArray<MateMenuEntry> } {
+  const { orgId, state } = viewer;
+  const { key, project } = candidate;
+  const busy = busyKey === key;
+  const entries: MateMenuEntry[] = [];
+  const offerOperation = (
+    standing: Parameters<typeof endProjectOperationIntent>[0],
+    operationKind: string,
+    continueId: string,
+    endId: string,
+  ) => {
+    if (standing.kind === "waiting" && standing.yours && orgId !== undefined) {
+      entries.push({
+        id: continueId,
+        label: standing.press,
+        disabled: busy,
+        intent: { kind: "continue-operation", key, orgId, id: standing.id, projectId: project.id },
+      });
+    }
+    const end = endProjectOperationIntent(standing, orgId, project.id);
+    if (end !== undefined) {
+      entries.push({
+        id: endId,
+        label: "End",
+        variant: "destructive",
+        disabled: busy,
+        intent: { kind: "end-operation", candidate, id: end.id, operationKind },
+      });
+    }
+  };
+
+  // A deletion awaiting a fresh token takes precedence over every other offer.
+  if (deletion.kind === "waiting") {
+    offerOperation(deletion, deletion.operationKind, "continue-operation", "end-deletion");
+    return { setupOnly: true, entries };
+  }
+  const { menu, verbs, operates } = state;
+  if (menu === "none") return { setupOnly: false, entries };
+  if (menu === "outside") {
+    entries.push({
+      id: "open-in-platform",
+      label: "Open in Platform",
+      intent: { kind: "open-in-platform", projectId: project.id },
+    });
+    return { setupOnly: true, entries };
+  }
+  if (menu === "birth") {
+    const birth = births.open.find((entry) => entry.projectId === project.id);
+    if (birth !== undefined) {
+      const birthCandidate = births.candidates.find(
+        (entry) => entry.project.id === birth.projectId,
+      );
+      entries.push(...mateBirthMenuOffers(birth, birthCandidate, busyKey, orgId));
+      if (birth.deleteHeld === true) {
+        entries.push({
+          id: "delete-held",
+          label: "Delete",
+          variant: "destructive",
+          disabled: true,
+          why: "Available once its setup finishes or stops",
+          intent: { kind: "none" },
+        });
+      }
+    }
+    return { setupOnly: true, entries };
+  }
+  const deleteAction: MateMenuAction | undefined = verbs.delete
+    ? {
+        id: "delete",
+        label: deleteMateVerb(projectNameInApp(project)),
+        variant: "destructive",
+        disabled: busy,
+        intent: { kind: "delete", candidate },
+      }
+    : undefined;
+  // A Mate still coming up holds Delete alone.
+  if (menu === "setup") {
+    return { setupOnly: true, entries: deleteAction === undefined ? [] : [deleteAction] };
+  }
+
+  const moving = projectMoveOf(project);
+  const moveRuns = moving.kind === "going" || moving.kind === "waiting";
+  const restarting = mateRestartOf(project);
+  const restartRuns = restarting.kind === "going" || restarting.kind === "waiting";
+  const change = mateProjectChangeOf(project.hq?.operation);
+  const changeRuns = change?.open === true;
+  const canRetry = operates && change?.standing.kind === "failed";
+  const handingOver = mateHandOverOf(project);
+  const handOverRuns = handingOver.kind === "going" || handingOver.kind === "waiting";
+
+  if (verbs.start || (canRetry && change?.kind === "mate_start")) {
+    entries.push({
+      id: "start",
+      label: "Start",
+      disabled: busy || changeRuns || restartRuns,
+      intent: { kind: "start", candidate },
+    });
+  }
+  if (verbs.restart) {
+    entries.push({
+      id: "restart",
+      label: "Restart",
+      disabled: busy || restartRuns || changeRuns,
+      intent: { kind: "restart", candidate },
+    });
+  }
+  if (verbs.stop || (canRetry && change?.kind === "mate_stop")) {
+    entries.push({
+      id: "stop",
+      label: "Stop",
+      disabled: busy || restartRuns || changeRuns,
+      intent: { kind: "stop", candidate },
+    });
+  }
+  if (display?.hasExtraQuick) entries.push({ id: "extra-quick", extraQuick: true });
+  if (entries.length > 0) entries.push({ id: "quick", separator: true });
+
+  if (verbs.rename) {
+    entries.push({
+      id: "rename-agent",
+      label: "Rename Mate",
+      disabled: busy || changeRuns,
+      intent: { kind: "rename", candidate },
+    });
+  }
+  if (mateFaceOffered(verbs.face, busy)) {
+    entries.push({
+      id: "face",
+      label: CHANGE_FACE_VERB,
+      disabled: busy,
+      intent: { kind: "face", candidate },
+    });
+  } else if (verbs.face === "held") {
+    entries.push({ id: "face", label: CHANGE_FACE_VERB, disabled: true, intent: { kind: "none" } });
+  }
+  if (verbs.assign) {
+    entries.push({
+      id: "assign",
+      label: HAND_OVER_VERB,
+      disabled: busy || handOverRuns,
+      intent: { kind: "assign", candidate },
+    });
+  }
+  if (verbs.access) {
+    entries.push({
+      id: "access",
+      label: "Project access…",
+      disabled: busy,
+      intent: { kind: "access", candidate },
+    });
+  }
+  offerOperation(moving, "project_move", "continue-move", "end-move");
+  offerOperation(restarting, "mate_restart", "continue-restart", "end-restart");
+  if (change !== undefined) {
+    offerOperation(change.standing, change.kind, "continue-mate-change", "end-mate-change");
+  }
+  offerOperation(handingOver, "mate_handover", "continue-handover", "end-handover");
+  if (verbs.move !== "no") {
+    entries.push({
+      id: "move",
+      label: tags.groupId === undefined ? "Move to a project" : "Change project or role",
+      disabled: busy || moveRuns || verbs.move === "held",
+      intent: { kind: "move", candidate },
+    });
+  }
+  if (verbs.leave !== "no") {
+    entries.push({
+      id: "leave",
+      label: "Leave the project",
+      disabled: busy || moveRuns || verbs.leave === "held",
+      intent: { kind: "leave", candidate },
+    });
+  }
+  if (deleteAction !== undefined)
+    entries.push({ id: "delete-apart", separator: true }, deleteAction);
+  if (display?.serverVersion !== undefined) {
+    entries.push(
+      { id: "version", separator: true },
+      {
+        id: "server-version",
+        label: `Server ${display.serverVersion}`,
+        disabled: true,
+        intent: { kind: "none" },
+      },
+    );
+  }
+  return { setupOnly: false, entries };
+}
