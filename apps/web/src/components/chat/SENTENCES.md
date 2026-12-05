@@ -1,0 +1,9 @@
+next: CS8
+
+- CS1 — A standalone usage command opens the usage panel while the conversation is busy; breaks: the composer silently refuses access to usage during a send.
+- CS2 — A standalone MCP command opens the MCP panel even without turn admission; breaks: the person cannot reach MCP while their Mate waits to sign in.
+- CS3 — A Codex feedback command with a session sends its reason as feedback during a run; breaks: private feedback goes to the conversation instead.
+- CS4 — A queued replay leaves an unanswered question untouched; breaks: the replay advances the person's question without their answer.
+- CS5 — A follow-up set to queue enters the Mate's queue while a turn is running; breaks: new work goes into the running turn instead of waiting.
+- CS6 — A message to a working crewmate goes to the crew engine under that crewmate's handle; breaks: the chat bypasses the crew's task and turn admission.
+- CS7 — A follow-up set to steer enters the running turn; breaks: the agent finishes the turn before hearing the correction.

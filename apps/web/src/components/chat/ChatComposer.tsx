@@ -223,7 +223,6 @@ import {
 import { cn, randomUUID } from "~/lib/utils";
 import {
   getComposerPromptLengthValidationMessage,
-  getComposerSubmissionValidationMessage,
   submitComposerDraft,
 } from "./composerSubmission";
 import { ComposerPromptLengthValidation } from "./ComposerPromptLengthValidation";
@@ -324,8 +323,8 @@ export interface ChatComposerHandle {
     selectedModel: string;
     selectedProviderModels: ReadonlyArray<ServerProvider["models"][number]>;
   };
-  /** Validates the fully composed text just before a provider turn starts: why it cannot go, or null. */
-  validateProviderInput: (providerInput: string) => string | null;
+  /** Shows the send decision's validation result for the fully composed text. */
+  reportProviderInputValidation: (validationMessage: string | null) => void;
 }
 
 // --------------------------------------------------------------------------
@@ -3009,15 +3008,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         selectedModel,
         selectedProviderModels,
       }),
-      validateProviderInput: (providerInput: string) => {
-        const validationMessage = getComposerSubmissionValidationMessage({
-          prompt: promptRef.current,
-          providerInput,
-          submissionTarget: "provider-turn",
-        });
+      reportProviderInputValidation: (validationMessage) => {
         providerInputRejectedRef.current = validationMessage !== null;
         setProviderInputSubmissionError(validationMessage);
-        return validationMessage;
       },
     }),
     [
