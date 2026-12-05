@@ -22,7 +22,6 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   CREW_CARRY_ON_MESSAGE,
-  CREW_COPY_READYING,
   CREW_ROW_VERBS,
   crewCopyAssignmentDetail,
   crewOperationDetail,
@@ -623,13 +622,13 @@ export function crewRowModel(input: {
   const needsOnOpen =
     open !== null && standingRow.needs.some(({ need }) => need.taskId === open.id);
   const standsAt = open === null || needsOnOpen ? null : crewOpenPieceWords(open, view, mateName);
-  const readying = standingRow.copy.readying !== null;
+  const readying = standingRow.copy.readying;
   const pendingWords = pending === undefined ? null : crewPendingOperationWord(pending, mateName);
   const line3: CrewRowLine | null =
     broken !== null
       ? { text: broken, tone: "failed" }
-      : readying
-        ? { text: CREW_COPY_READYING, tone: "muted" }
+      : readying !== null
+        ? { text: readying, tone: "muted" }
         : thread.working
           ? thread.liveStep === null
             ? null

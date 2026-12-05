@@ -2,12 +2,7 @@ import type { CrewAttention, CrewRun, CrewTask } from "@t3tools/contracts";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
 import { expect, it } from "vite-plus/test";
 
-import {
-  crewRunStanding,
-  crewSetupSeat,
-  crewSetupStanding,
-  type CrewRunDetail,
-} from "./crewRunStanding.ts";
+import { crewRunStanding, type CrewRunDetail } from "./crewRunStanding.ts";
 import { crewInCodeWord, formatCrewDuration } from "./phrases.ts";
 import { crewSnapshotFixture } from "./testing/fixtures.ts";
 
@@ -70,24 +65,6 @@ const detail = (
 const proposal = { ask: "next", proposes: true };
 const starting = { ask: proposal.ask, draft: { number: 3 }, waiting: 1 };
 const lateCopy = need("draft-refused", { ask: proposal.ask, text: "The builder's copy is late" });
-
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | if (copy.readying !== null) return row(copy.readying, "working"); → if (copy.readying !== null) return row(CREW_COPY_READYING, "working");
-it("CA+1: Crew setup and its conversation ask agree about a copy running its setup, and setup stays open until the copy is ready", () => {
-  const lane = { ...builder.lane!, state: "setting-up" as const, detail: "pnpm install" };
-  const crewmate = { ...builder, lane };
-  const setup = crewSetupStanding([lead, crewmate], "Fen");
-  const ask = crewSetupSeat(crewmate, { mateName: "Fen", working: false, tasks: [] });
-
-  expect(ask).toMatchObject({ tone: "working", readying: true });
-  expect(setup.copies.get(crewmate.handle)?.readying).toBe(ask.words);
-  expect(setup.ready).toBe(false);
-  expect(
-    crewSetupStanding(
-      [lead, { ...crewmate, lane: { ...lane, state: "ready", detail: null } }],
-      "Fen",
-    ).ready,
-  ).toBe(true);
-});
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | let phase: CrewRunPhase | null = card?.proposes === true ? "proposed" : null; → let phase: CrewRunPhase | null = card?.proposes === true ? "unavailable" : null;
 it("CA12: A card can propose its run while the crew read is still arriving", () => {

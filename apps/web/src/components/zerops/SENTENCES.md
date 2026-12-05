@@ -1,4 +1,4 @@
-next: MN470
+next: MN471
 
 - MN469 — Pressing a Mate makes its menu row current while the destination's route guard is pending.
 - MN363 — A Board task's line stands at the stop it reached: before the Board while proposed, On the Board while queued or waiting for other tasks, Taken while a Mate has it and no Draft is linked yet, Draft once one is, Merged once merged and Live once its change runs in production; breaks: a Mate's linked Draft reads as still only taken, or a merged task as still in review
@@ -311,4 +311,5 @@ next: MN470
 - MN398 — The Mate menu follows HQ's selected Work and Needs you counts its named change and Board task once each
 - MN429 — A task a person took whose run in its chapter ended says Answered with Mark done only while its crew is not at it, as the Board files it: a crew working, waiting on someone or paused keeps the chapter from Answered, and a crew finished or stopped does not; breaks: the chapter asks for Mark done while the Board says the task's crew is still at it
 - MN465 — With the menu tree absent, the rail opens and folds a project and remembers the choice after a reload
+- MN470 — Crew setup, the Crew tab and the conversation's Crew ask agree while a builder runs copy setup, and setup stays open until the copy is ready
 - MN466 — Until HQ supplies application Work asks, the menu and Board show no ask from a change flag

@@ -16,6 +16,8 @@ import { crewHeadMode } from "./crew/CrewHead.logic";
 import {
   CREW_RUN_DEFAULT_LIMITS,
   crewRunStanding,
+  crewSetupSeat,
+  crewSetupStanding,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { CREW_ROW_NO_THREAD, crewPrimaryNeed, type CrewRowAction } from "./crew/CrewRows.logic";
 
@@ -80,6 +82,28 @@ const modeOf = (snapshot: CrewSnapshot) =>
       snapshot.run,
     ),
   );
+
+// witness: apps/web/src/components/zerops/crew/CrewRows.logic.ts | ? { text: readying, tone: "muted" } → ? { text: "Getting its copy ready…", tone: "muted" }
+it("MN470: Crew setup, the Crew tab and the conversation's Crew ask agree while a builder runs copy setup, and setup stays open until the copy is ready", () => {
+  const [lead, builder] = crewSnapshotFixture().crewmates;
+  const lane = { ...builder!.lane!, state: "setting-up" as const, detail: "pnpm install" };
+  const crewmate = { ...builder!, lane, openTaskId: null };
+  const snapshot = crewSnapshotFixture({ crewmates: [lead!, crewmate] });
+  const setup = crewSetupStanding(snapshot.crewmates, "Fen");
+  const ask = crewSetupSeat(crewmate, { mateName: "Fen", working: false, tasks: [] });
+  const tab = modelsOf(snapshot).get(crewmate.handle);
+
+  expect(ask).toMatchObject({ tone: "working", readying: true });
+  expect(setup.copies.get(crewmate.handle)?.readying).toBe(ask.words);
+  expect(tab?.line3?.text).toBe(ask.words);
+  expect(setup.ready).toBe(false);
+  expect(
+    crewSetupStanding(
+      [lead!, { ...crewmate, lane: { ...lane, state: "ready", detail: null } }],
+      "Fen",
+    ).ready,
+  ).toBe(true);
+});
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | broken || needs.some((need) => crewNeedBroken(need.kind)) → false
 it("MN345: A crewmate on the conversation's line wears its Crew tab row's face, marked amber while it needs the viewer and red while something of it is broken, red outranking amber; breaks: the line shows a crewmate idle while it asks the viewer, or amber while its checks fail", () => {

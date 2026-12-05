@@ -99,8 +99,9 @@ of the Mate's public address from that browser, since it takes a separate path.
   relayed by HQ carries enough evidence for the menu's crewmate faces and attention summary.
   The conversation card, header and dock and the Crew tab read phase, progress, waits and
   limits from client-runtime's detailed Crew standing. The menu and Needs you read the
-  overview standing from the digest. Both use the same face and attention rules. The Crew setup
-  and conversation's Crew ask share the copy progress and failure words from Crew standing.
+  overview standing from the digest. Both use the same face and attention rules. Crew setup,
+  the Crew tab and the conversation's Crew ask share copy progress and failure words from Crew
+  standing.
 
 - The signed-in web host holds the Mate named by the address before rendering its page. The
   account reads that Mate's project directly. It reads the service HQ names when placement has
