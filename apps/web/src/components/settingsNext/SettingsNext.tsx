@@ -42,8 +42,8 @@ interface SettingsNextProps {
 }
 
 export function SettingsNext({ groupId, projectName, organizationName, setup }: SettingsNextProps) {
-  const current = setup ?? defaultSettingsSection;
-  const Section = sections[current];
+  const sectionId = setup ?? defaultSettingsSection;
+  const Section = sections[sectionId];
 
   return (
     <ZeropsHostedFrame
@@ -75,13 +75,12 @@ export function SettingsNext({ groupId, projectName, organizationName, setup }: 
             )}
           >
             <SettingsSectionList
-              current={current}
               groupId={groupId}
               heading={projectName ?? "Project"}
               ids={projectSettingsSections}
+              selected={setup}
             />
             <SettingsSectionList
-              current={current}
               groupId={groupId}
               heading={
                 organizationName === undefined
@@ -89,10 +88,11 @@ export function SettingsNext({ groupId, projectName, organizationName, setup }: 
                   : `Organization · ${organizationName}`
               }
               ids={organizationSettingsSections}
+              selected={setup}
             />
           </nav>
           <section
-            aria-label={settingsSections[current].title}
+            aria-label={settingsSections[sectionId].title}
             className={cn("min-w-0 max-w-3xl flex-1", setup === undefined && "hidden @2xl:block")}
           >
             <div className="mb-4 @2xl:hidden">
@@ -114,15 +114,15 @@ export function SettingsNext({ groupId, projectName, organizationName, setup }: 
 }
 
 function SettingsSectionList({
-  current,
   groupId,
   heading,
   ids,
+  selected,
 }: {
-  readonly current: SettingsSectionId;
   readonly groupId: string;
   readonly heading: string;
   readonly ids: ReadonlyArray<SettingsSectionId>;
+  readonly selected: SettingsSectionId | undefined;
 }) {
   return (
     <div className="grid min-w-0 gap-2">
@@ -130,13 +130,14 @@ function SettingsSectionList({
       <Card className="@2xl:contents" size="rows" variant="flat">
         {ids.map((id) => {
           const { title, line } = settingsSections[id];
+          const picked = selected === id;
           return (
             <Row
-              aria-current={current === id ? "page" : undefined}
+              aria-current={picked ? "page" : undefined}
               key={id}
               line={<span className="@2xl:hidden">{line}</span>}
               meta={<ChevronRightIcon aria-hidden="true" className="size-4 @2xl:hidden" />}
-              picked={current === id}
+              picked={picked}
               pressable
               render={
                 <Link params={{ groupId }} search={{ setup: id }} to="/group/$groupId/settings" />
