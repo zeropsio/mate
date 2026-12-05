@@ -5,7 +5,6 @@ export {
   derivePhysicalProjectKey,
   derivePhysicalProjectKeyFromPath,
   deriveProjectGroupingOverrideKey,
-  getProjectOrderKey,
   resolveProjectGroupingMode,
   selectProjectGroupingSettings,
   type ProjectGroupingSettings,

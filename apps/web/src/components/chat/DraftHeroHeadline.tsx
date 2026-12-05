@@ -13,6 +13,7 @@ import { selectProjectGroupingSettings } from "~/logicalProject";
 import {
   buildSidebarProjectPickerEntries,
   buildSidebarProjectSnapshots,
+  sortProjectGroupsByActivity,
 } from "~/sidebarProjectGrouping";
 import { useProjects, useThreadShells } from "~/state/entities";
 import { useZeropsEnvironmentNames } from "~/zerops/useZeropsEnvironmentNames";
@@ -22,7 +23,6 @@ import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useZeropsMateDirectory } from "~/zerops/useZeropsMates";
 import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
-import { sortLogicalProjectsForSidebar } from "../Sidebar.logic";
 import {
   Menu,
   MenuItem,
@@ -105,7 +105,7 @@ export function DraftHeroHeadline({
   );
   const projectGroups = useMemo(
     () =>
-      sortLogicalProjectsForSidebar(
+      sortProjectGroupsByActivity(
         buildSidebarProjectSnapshots({
           projects,
           settings: projectGroupingSettings,

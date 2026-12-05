@@ -748,43 +748,30 @@ function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-function SidebarContent({
-  className,
-  fixedHeader,
-  ...props
-}: React.ComponentProps<"div"> & {
-  fixedHeader?: React.ReactNode;
-}) {
+function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
   return (
-    <>
-      {fixedHeader ? <div className="w-full shrink-0">{fixedHeader}</div> : null}
-      {/* Rows take focus on click. Scroll padding would make the browser nudge
-          the list whenever a focused row sits under the fade. */}
-      <ScrollArea
-        hideScrollbars
-        scrollFade
-        scrollFadePadding={false}
-        // Mate rows provide keyboard access to this scroll region. Keeping
-        // Base UI's viewport out of the tab order lets its presentational role
-        // flatten in WebKit instead of becoming a VoiceOver interaction group.
-        viewportTabIndex={-1}
-        className="h-auto min-h-0 flex-1"
-      >
-        <div
-          // Reordered rows must not pull the viewport to their new position.
-          className={cn(
-            // Stacked groups share one inset between them instead of doubling
-            // it, including across the fixed header's boundary.
-            "flex w-full min-w-0 flex-col [overflow-anchor:none] group-data-[collapsible=icon]:overflow-hidden [&>[data-sidebar=group]+[data-sidebar=group]]:pt-0",
-            fixedHeader && "[&>[data-sidebar=group]:first-child]:pt-0",
-            className,
-          )}
-          data-sidebar="content"
-          data-slot="sidebar-content"
-          {...props}
-        />
-      </ScrollArea>
-    </>
+    <ScrollArea
+      hideScrollbars
+      scrollFade
+      scrollFadePadding={false}
+      // Mate rows provide keyboard access to this scroll region. Keeping
+      // Base UI's viewport out of the tab order lets its presentational role
+      // flatten in WebKit instead of becoming a VoiceOver interaction group.
+      viewportTabIndex={-1}
+      className="h-auto min-h-0 flex-1"
+    >
+      <div
+        // Reordered rows must not pull the viewport to their new position.
+        className={cn(
+          // Stacked groups share one inset.
+          "flex w-full min-w-0 flex-col [overflow-anchor:none] group-data-[collapsible=icon]:overflow-hidden [&>[data-sidebar=group]+[data-sidebar=group]]:pt-0",
+          className,
+        )}
+        data-sidebar="content"
+        data-slot="sidebar-content"
+        {...props}
+      />
+    </ScrollArea>
   );
 }
 

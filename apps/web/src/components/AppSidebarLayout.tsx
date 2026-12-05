@@ -20,7 +20,7 @@ import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../termina
 import { resolveThreadRouteRef } from "../threadRoutes";
 import { isMacPlatform } from "../lib/utils";
 import { primaryServerKeybindingsAtom } from "../state/server";
-import ThreadSidebar from "./Sidebar";
+import MateSidebar from "./Sidebar";
 import { SettingsSidebarNav } from "./settings/SettingsSidebarNav";
 import { SidebarChromeHeader, SidebarCornerMark } from "./sidebar/SidebarChrome";
 import { MainAppLocationTracker } from "./sidebar/mainAppLocation";
@@ -337,7 +337,7 @@ export function AppSidebarLayout({
                   <SettingsSidebarNav pathname={pathname} />
                 </>
               ) : (
-                <ThreadSidebar />
+                <MateSidebar />
               )}
               <SidebarRail onDoubleClick={resetSidebarWidth} />
             </Sidebar>

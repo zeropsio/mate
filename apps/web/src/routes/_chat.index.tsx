@@ -7,7 +7,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { RotateCcwIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { sortScopedProjectsForSidebar } from "../components/Sidebar.logic";
+import { sortScopedProjectsByActivity } from "../sidebarProjectGrouping";
 import { Button } from "../components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../components/ui/empty";
 import { SidebarInset } from "../components/ui/sidebar";
@@ -81,7 +81,7 @@ function ConnectLanding({ environmentId }: { readonly environmentId: Environment
     if (primary !== undefined) {
       return { kind: "thread", ref: scopeThreadRef(environmentId, primary.id) };
     }
-    const project = sortScopedProjectsForSidebar(
+    const project = sortScopedProjectsByActivity(
       projects.filter((entry) => entry.environmentId === environmentId),
       environmentThreads,
       "updated_at",

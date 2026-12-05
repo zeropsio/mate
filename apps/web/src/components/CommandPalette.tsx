@@ -95,7 +95,6 @@ import {
   paletteNoMatchMessage,
   paletteListsRead,
 } from "./CommandPalette.logic";
-import { orderItemsByPreferredIds, sortLogicalProjectsForSidebar } from "./Sidebar.logic";
 import { CommandPaletteContent } from "./CommandPaletteContent";
 import { CommandPaletteResults } from "./CommandPaletteResults";
 import { ProjectFavicon } from "./ProjectFavicon";
@@ -126,11 +125,12 @@ import { CommandDialog, CommandDialogPopup } from "./ui/command";
 import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import { ComposerHandleContext, useComposerHandleContext } from "../composerHandleContext";
 import type { ChatComposerHandle } from "./chat/ChatComposer";
-import { getProjectOrderKey, selectProjectGroupingSettings } from "../logicalProject";
-import { legacyProjectCwdPreferenceKey, useUiStateStore } from "../uiStateStore";
+import { selectProjectGroupingSettings } from "../logicalProject";
+import { useUiStateStore } from "../uiStateStore";
 import {
   buildSidebarProjectPickerEntries,
   buildSidebarProjectSnapshots,
+  sortProjectGroupsByActivity,
 } from "../sidebarProjectGrouping";
 import type { Project } from "../types";
 import { Text } from "~/components/ui/text";
@@ -464,7 +464,6 @@ export function OpenCommandPaletteDialog(props: {
       ),
     [allProjects, mateDirectory],
   );
-  const projectOrder = useUiStateStore((store) => store.projectOrder);
   const threadShells = useThreadShells();
   // Unopened Mates' chats come from HQ, independently of this tab's socket shells.
   const bootstrapped = useAllEnvironmentShellsBootstrapped();
@@ -545,39 +544,19 @@ export function OpenCommandPaletteDialog(props: {
       ),
     [environments],
   );
-  const orderedProjects = useMemo(
-    () =>
-      orderItemsByPreferredIds({
-        items: projects,
-        preferredIds: projectOrder,
-        getId: getProjectOrderKey,
-        getPreferenceIds: (project) => [
-          getProjectOrderKey(project),
-          legacyProjectCwdPreferenceKey(project.workspaceRoot),
-        ],
-      }),
-    [projectOrder, projects],
-  );
   const unsortedProjectGroups = useMemo(
     () =>
       buildSidebarProjectSnapshots({
-        projects: clientSettings.sidebarProjectSortOrder === "manual" ? orderedProjects : projects,
+        projects,
         settings: projectGroupingSettings,
         primaryEnvironmentId,
         resolveEnvironmentLabel: (environmentId) => environmentLabelById.get(environmentId) ?? null,
       }),
-    [
-      clientSettings.sidebarProjectSortOrder,
-      environmentLabelById,
-      orderedProjects,
-      primaryEnvironmentId,
-      projectGroupingSettings,
-      projects,
-    ],
+    [environmentLabelById, primaryEnvironmentId, projectGroupingSettings, projects],
   );
   const projectGroups = useMemo(
     () =>
-      sortLogicalProjectsForSidebar(
+      sortProjectGroupsByActivity(
         unsortedProjectGroups,
         threads,
         clientSettings.sidebarProjectSortOrder,
@@ -1118,7 +1097,7 @@ export function OpenCommandPaletteDialog(props: {
   });
 
   // There is no projects listing page; the action targets the contextual
-  // project (active thread/draft, falling back to the first sidebar group).
+  // project (active thread/draft, falling back to the first project group).
   const contextualProjectGroup =
     (contextualProjectRef
       ? projectGroupByTargetKey.get(

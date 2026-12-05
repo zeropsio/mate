@@ -22,11 +22,7 @@ import { appAtomRegistry } from "../rpc/atomRegistry";
 import type { ChatMessage } from "../types";
 import { environmentProjects } from "./projects";
 import { environmentServerConfigsAtom } from "./server";
-import {
-  allEnvironmentProjectSnapshotsReadyAtom,
-  allEnvironmentShellsBootstrappedAtom,
-  environmentsWithSnapshotAtom,
-} from "./shell";
+import { allEnvironmentShellsBootstrappedAtom, environmentsWithSnapshotAtom } from "./shell";
 import { environmentThreadDetails, environmentThreadShells } from "./threads";
 
 const EMPTY_PROJECT_REFS: ReadonlyArray<ScopedProjectRef> = Object.freeze([]);
@@ -109,10 +105,6 @@ export function useAllEnvironmentShellsBootstrapped(): boolean {
 export function useEnvironmentConversationsRead(environmentId: EnvironmentId | null): boolean {
   const read = useAtomValue(environmentsWithSnapshotAtom);
   return environmentId !== null && read.has(environmentId);
-}
-
-export function useAllEnvironmentProjectSnapshotsReady(): boolean {
-  return useAtomValue(allEnvironmentProjectSnapshotsReadyAtom);
 }
 
 export function useThreadShellsForProjectRefs(

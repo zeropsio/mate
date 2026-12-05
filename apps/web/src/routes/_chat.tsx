@@ -8,14 +8,12 @@ import { useClientSettings } from "../hooks/useSettings";
 import { openCommandPalette } from "../commandPaletteBus";
 import { useProjects } from "../state/entities";
 import { usePrimaryEnvironmentId } from "../state/environments";
-import { selectProjectGroupingSettings } from "../logicalProject";
-import { buildSidebarProjectSnapshots } from "../sidebarProjectGrouping";
+import { buildProjectGroups, selectProjectGroupingSettings } from "../logicalProject";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { startNewThreadFromContext } from "../lib/chatThreadActions";
 import { isTerminalFocused } from "../lib/terminalFocus";
 import { resolveShortcutCommand } from "../keybindings";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
-import { useThreadSelectionStore } from "../threadSelectionStore";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { MateOpeningView } from "~/components/zerops/MateLinkStage";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
@@ -25,8 +23,6 @@ import { useOpenMate } from "../threadRoutes";
 import { loadDoorEnvironmentCount } from "./-doorEnvironments";
 
 function ChatRouteGlobalShortcuts() {
-  const clearSelection = useThreadSelectionStore((state) => state.clearSelection);
-  const selectedThreadKeysSize = useThreadSelectionStore((state) => state.selectedThreadKeys.size);
   const { activeDraftThread, activeThread, defaultProjectRef, handleNewThread, routeThreadRef } =
     useHandleNewThread();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
@@ -35,11 +31,10 @@ function ChatRouteGlobalShortcuts() {
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const projectGroupCount = useMemo(
     () =>
-      buildSidebarProjectSnapshots({
+      buildProjectGroups({
         projects,
         settings: projectGroupingSettings,
-        primaryEnvironmentId,
-        resolveEnvironmentLabel: () => null,
+        preferredEnvironmentId: primaryEnvironmentId,
       }).length,
     [primaryEnvironmentId, projectGroupingSettings, projects],
   );
@@ -59,12 +54,6 @@ function ChatRouteGlobalShortcuts() {
       });
 
       if (isCommandPaletteOpen()) {
-        return;
-      }
-
-      if (event.key === "Escape" && selectedThreadKeysSize > 0) {
-        event.preventDefault();
-        clearSelection();
         return;
       }
 
@@ -106,13 +95,11 @@ function ChatRouteGlobalShortcuts() {
   }, [
     activeDraftThread,
     activeThread,
-    clearSelection,
     handleNewThread,
     keybindings,
     defaultProjectRef,
     projectGroupCount,
     routeThreadRef,
-    selectedThreadKeysSize,
     terminalOpen,
   ]);
 

@@ -1600,22 +1600,6 @@
     "expires": "never"
   },
   {
-    "path": "apps/web/src/components/SidebarThreadRows.tsx",
-    "kind": "derive-use",
-    "fingerprint": "call formatRelativeTimeLabel",
-    "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/SidebarThreadRows.tsx",
-    "kind": "derive-use",
-    "fingerprint": "import formatRelativeTimeLabel",
-    "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
     "path": "apps/web/src/components/ThreadNotificationCoordinator.logic.ts",
     "kind": "wire-type",
     "fingerprint": "import MateLiveView",

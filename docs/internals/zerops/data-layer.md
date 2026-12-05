@@ -149,6 +149,9 @@ times; nothing of the tab's own state (a press, its clock) adds, keys or orders 
 paints at HQ's first answer, never waiting on the roster or a timer; with HQ unreachable on a cold
 load it shows no project rows and says so.
 
+- A Mate's row opens its conversation. The Mate's conversation strip and the menu's jump box
+  open individual conversations.
+
 - The Mate's display name and its application's prefix come from the same HQ placement. The
   Zerops roster owns the Platform project's name and fills a Mate's display name where HQ holds none.
 
