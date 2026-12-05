@@ -30,21 +30,17 @@ export function useAssetUrlState(
       (resource._tag === "attachment"
         ? resource.occurrenceId !== undefined || resource.mimeType?.startsWith("image/") === true
         : resource.path.startsWith("mate-asset:") || isWorkspaceImagePreviewPath(resource.path)));
-  const modern =
-    preparedConnection._tag === "Some" &&
-    preparedConnection.value.contentAddressedImages === true &&
-    image;
   const original = useMateImageUri(
-    modern && environmentId !== null && resource !== null
+    image && environmentId !== null && resource !== null
       ? { environmentId, resource, rendition: "original" }
       : null,
   );
   const result = useAtomValue(
-    environmentId === null || resource === null || modern || preparedConnection._tag === "None"
+    environmentId === null || resource === null || image || preparedConnection._tag === "None"
       ? EMPTY_ASSET_URL_ATOM
       : assetEnvironment.createUrl({ environmentId, input: { resource } }),
   );
-  if (modern) {
+  if (image) {
     if (original.read.kind === "failed") return { _tag: "Failure" };
     return original.uri === null ? { _tag: "Loading" } : { _tag: "Success", url: original.uri };
   }

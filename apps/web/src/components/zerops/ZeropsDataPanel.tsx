@@ -63,7 +63,6 @@ import type { TerminalContextSelection } from "../../lib/terminalContext";
 import { useEnvironment } from "../../state/environments";
 import { useDatabasePanel, useDatabaseServices } from "../../zerops/useDatabase";
 import { databaseTreeTarget } from "@t3tools/client-runtime/data";
-import { compareSemverVersions } from "@t3tools/shared/semver";
 import { useZeropsDataConsole } from "../../zerops/useZeropsFeeds";
 import { useProjectTopology } from "../../zerops/useProjectTopology";
 import { Button } from "../ui/button";
@@ -116,9 +115,6 @@ const STATUS_DOT_TONE: Record<
   muted: "off",
 };
 
-/** Layout guess before the first measurement lands, so the panel does not flash the wrong shape. */
-/** The first Mate server that answers a connection summary. */
-const SUMMARY_SINCE = "0.15.13";
 /** A service's kind in words where Zerops has not named its type yet: never the console's family. */
 const FAMILY_WORDS: Readonly<Record<string, string>> = {
   tabular: "Database",
@@ -137,6 +133,7 @@ interface DataServiceRowView {
   readonly vpnGateReason: string | undefined;
 }
 
+/** Layout guess before the first measurement lands, so the panel does not flash the wrong shape. */
 const ASSUMED_WIDTH_MAXIMIZED = 1200;
 const ASSUMED_WIDTH_INLINE = 420;
 
@@ -159,10 +156,7 @@ export function ZeropsDataPanel({
   widthForTest,
 }: ZeropsDataPanelProps) {
   const environmentId = threadRef?.environmentId ?? null;
-  // Absent on a Mate too old to have the data console at all (the
-  // version-skew rule: missing means unsupported) — read before the
-  // session/topology subscriptions so those never fire when this Mate can't
-  // answer `zerops.dataConsole.call` in the first place.
+  // Read the console's availability before opening its subscriptions.
   const environment = useEnvironment(environmentId)?.serverConfig?.environment;
   const dataConsoleSupported =
     environment === undefined || environment.capabilities.dataConsole === true;
@@ -181,12 +175,6 @@ export function ZeropsDataPanel({
   // A console that does not offer the summary yet leaves the identity quiet: nothing to retry.
   const summaryUnoffered = summaryRead?.code === "unsupported";
   const summaryError = summaryUnoffered ? undefined : summaryRead?.error;
-  // A failure with no reason reads as a server older than the request only on a Mate that is.
-  const summaryNeedsUpdate =
-    summaryError !== undefined &&
-    summaryRead?.code === undefined &&
-    environment !== undefined &&
-    compareSemverVersions(environment.serverVersion, SUMMARY_SINCE) < 0;
   const {
     services,
     tree,
@@ -1379,11 +1367,7 @@ export function ZeropsDataPanel({
             )}
           </div>
           {summaryError === undefined || database.summary ? null : (
-            <p data-zerops-data-summary-error>
-              {summaryNeedsUpdate
-                ? "The Mate's server did not take the request. Updating the Mate usually fixes that."
-                : summaryError}
-            </p>
+            <p data-zerops-data-summary-error>{summaryError}</p>
           )}
           {affordances?.canQuery && !database.withheld && !serviceStopped ? (
             <Button

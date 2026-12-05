@@ -42,8 +42,6 @@ export const mateLeads = (mate: MateName) => mate ?? "This Mate";
 
 export interface PersonaPageInput {
   readonly mate: MateName;
-  /** The server's `matePersona` capability; `null` while its config is unread. */
-  readonly capability: boolean | null;
   readonly settingsLoaded: boolean;
   readonly persona: MatePersona | null;
   readonly premade: readonly PremadePersonaTemplate[];
@@ -93,8 +91,6 @@ export interface PersonaSummary {
 
 export type PersonaPageModel =
   | { readonly kind: "loading" }
-  /** Its server takes no persona: the line says so and the page offers the Mate's update. */
-  | { readonly kind: "update"; readonly line: string; readonly action: "update-mate" }
   | {
       readonly kind: "ready";
       readonly persona: PersonaSummary | null;
@@ -103,7 +99,6 @@ export type PersonaPageModel =
 
 export const PERSONA_WORDS = {
   ownWay: (mate: MateName) => `${mateLeads(mate)} works and talks its own way.`,
-  update: (mate: MateName) => `Update ${mateIn(mate)} to give it a persona.`,
   fromZerops: "From Zerops",
   aboutYou: "How it works with you",
   aboutWork: "What it focuses on",
@@ -190,9 +185,6 @@ export function personaTemplateGroups(
 }
 
 export function personaPage(input: PersonaPageInput): PersonaPageModel {
-  if (input.capability === null) return { kind: "loading" };
-  if (!input.capability)
-    return { kind: "update", line: PERSONA_WORDS.update(input.mate), action: "update-mate" };
   if (!input.settingsLoaded) return { kind: "loading" };
 
   const { persona, org } = input;

@@ -49,6 +49,9 @@ How mate reaches users. Each step names the file that owns its detail.
   `nothing to release` when no web build input changed. Configure the production web service's
   Zerops pipeline trigger to **New Tag** with regex `^web-v` and setup `prod`. Keep `main` releasable;
   never break signing in with a Zerops account.
+  Before landing a higher Mate server floor, check installed versions in HQ's operator fleet view.
+  Restart any Mate below the floor and verify the fleet meets it
+  (`zeropsio/mate-hq:docs/operations/mate-command.md`, “Read every Mate's versions”).
 - **Staging web.** `zerops.yml`'s `staging` setup builds a test target's web against that target's
   HQ. Set the web service's `MATE_HQ_URL` (`VITE_HQ_ORIGIN`) to that HQ's URL. Mates born from it
   pin `T3CODE_ZEROPS_HQ_ORIGIN` to that HQ. The web runs at the service's `zeropsSubdomain`. Deploy it

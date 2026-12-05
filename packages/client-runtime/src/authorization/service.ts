@@ -11,7 +11,11 @@ import {
   resolveRemoteWebSocketConnectionUrl,
 } from "./remote.ts";
 import { environmentMismatchError, mapRemoteEnvironmentError } from "../connection/errors.ts";
-import { ConnectionBlockedError, type ConnectionAttemptError } from "../connection/model.ts";
+import {
+  ConnectionBlockedError,
+  type ConnectionAttemptError,
+  engineProtocolEvidence,
+} from "../connection/model.ts";
 import {
   fetchRemoteEnvironmentDescriptor,
   SharedEnvironmentDescriptorsRef,
@@ -46,16 +50,9 @@ interface AuthorizedRemoteEnvironment {
   readonly httpBaseUrl: string;
   readonly socketUrl: string;
   readonly httpAuthorization: PreparedHttpAuthorization;
-  readonly contentAddressedImages?: boolean;
-  /** The engine conversation protocol the Mate serves; absent when its conversation is on V1. */
+  /** The engine conversation protocol reported by the Mate. */
   readonly mateEngine?: number;
 }
-
-/** The descriptor's word on the Mate engine, read at the door before any socket opens. */
-const mateEngineOf = (descriptor: ExecutionEnvironmentDescriptor) =>
-  descriptor.capabilities.mateEngine === undefined
-    ? {}
-    : { mateEngine: descriptor.capabilities.mateEngine.protocol };
 
 export class RemoteEnvironmentAuthorization extends Context.Service<
   RemoteEnvironmentAuthorization,
@@ -179,8 +176,7 @@ const make = Effect.gen(function* () {
           _tag: "Bearer" as const,
           token: input.bearerToken,
         },
-        contentAddressedImages: descriptor.capabilities.contentAddressedImages === true,
-        ...mateEngineOf(descriptor),
+        ...engineProtocolEvidence(descriptor),
       };
     },
   );
@@ -259,8 +255,7 @@ const make = Effect.gen(function* () {
             });
           }
           return {
-            contentAddressedImages: descriptor.capabilities.contentAddressedImages === true,
-            ...mateEngineOf(descriptor),
+            ...engineProtocolEvidence(descriptor),
             environmentId: cached.value.environmentId,
             label: cached.value.label,
             httpBaseUrl: cached.value.endpoint.httpBaseUrl,
@@ -336,8 +331,7 @@ const make = Effect.gen(function* () {
         environmentId: descriptor.environmentId,
         label: descriptor.label,
         httpBaseUrl: bootstrap.endpoint.httpBaseUrl,
-        contentAddressedImages: descriptor.capabilities.contentAddressedImages === true,
-        ...mateEngineOf(descriptor),
+        ...engineProtocolEvidence(descriptor),
         socketUrl,
         httpAuthorization: {
           _tag: "Dpop" as const,

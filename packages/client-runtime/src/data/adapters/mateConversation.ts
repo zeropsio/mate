@@ -223,7 +223,7 @@ export function createAccountConversationAtoms<R, E>(
     }),
   );
   /**
-   * Where each Mate's conversation is read, as its door said (`capabilities.mateEngine`): kept
+   * Where each Mate's conversation is read, from its reported engine protocol: kept
    * across reconnects, so a socket that drops never unmounts the conversation; a Mate that comes
    * back on the other path moves it there.
    */

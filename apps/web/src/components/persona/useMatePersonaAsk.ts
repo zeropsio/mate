@@ -17,7 +17,6 @@ import { useState } from "react";
 
 import { matePersonaAsked } from "~/components/zerops/matePersonaAsk.logic";
 import { useRightPanelStore } from "~/rightPanelStore";
-import { useServerConfigs } from "~/state/entities";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { zeropsMateAt } from "~/zerops/mateIdentities";
@@ -49,8 +48,7 @@ export interface MatePersonaView {
 }
 
 /**
- * The Mate's persona where its sentence may stand; `null` while its server's word or its settings
- * are unread, where its server takes no persona, and where the place cannot hold it (`here`).
+ * The Mate's persona where its sentence may stand. It waits for the Mate's settings.
  */
 export function useMatePersona(input: {
   readonly environmentId: EnvironmentId;
@@ -61,7 +59,6 @@ export function useMatePersona(input: {
   const { environmentId, threadRef } = input;
   const found = zeropsMateAt(useZeropsMateDirectory(), environmentId);
   const mate = found?.kind === "mate" ? found.mate : undefined;
-  const config = useServerConfigs().get(environmentId);
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
     reportFailure: false,
@@ -72,14 +69,7 @@ export function useMatePersona(input: {
     readonly key: string;
     readonly failure: string | null;
   } | null>(null);
-  if (
-    mate === undefined ||
-    threadRef === null ||
-    !input.here ||
-    settings === null ||
-    config?.environment.capabilities.matePersona !== true
-  )
-    return null;
+  if (mate === undefined || threadRef === null || !input.here || settings === null) return null;
   const mateName = mate.name;
   const { persona } = settings;
   const shown =
@@ -150,14 +140,11 @@ export function useMatePersonaAsk(input: {
   const found = zeropsMateAt(useZeropsMateDirectory(), input.environmentId);
   const mate = found?.kind === "mate" ? found.mate : undefined;
   const viewer = useZeropsSessionOptional()?.user?.id;
-  const config = useServerConfigs().get(input.environmentId);
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(input.environmentId));
   const asked =
     view !== null &&
     mate !== undefined &&
     matePersonaAsked({
-      takesPersona:
-        config === undefined ? null : config.environment.capabilities.matePersona === true,
       persona: settings === null ? undefined : settings.persona,
       madeBy: mate.madeBy ?? mate.standUp?.by,
       viewer,

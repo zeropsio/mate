@@ -87,7 +87,6 @@ export const makeMateImageWire = (
               outcome: "transient",
               message: "Mate is unreachable.",
             });
-          const modern = prepared.value.contentAddressedImages === true;
           const metadata = yield* request(WS_METHODS.assetsCreateUrl, {
             resource:
               key.rendition === "original" &&
@@ -95,12 +94,8 @@ export const makeMateImageWire = (
               key.resource.originalOccurrenceId
                 ? { ...key.resource, occurrenceId: key.resource.originalOccurrenceId }
                 : key.resource,
-            ...(modern
-              ? {
-                  imageMode: "reference" as const,
-                  ...(key.rendition === "original" ? {} : { preview: key.rendition }),
-                }
-              : {}),
+            imageMode: "reference",
+            ...(key.rendition === "original" ? {} : { preview: key.rendition }),
           }).pipe(
             Effect.catchCause((cause) => {
               const error = Option.getOrUndefined(Cause.findErrorOption(cause)) as
@@ -159,15 +154,12 @@ export const makeMateImageWire = (
                 : { dimensions: metadata.imageDimensions }),
               ...(metadata.occurrence === undefined ? {} : { occurrence: metadata.occurrence }),
             };
-          const headers =
-            modern || prepared.value.target._tag === "ZeropsMateConnectionTarget"
-              ? yield* buildEnvironmentAuthHeaders(
-                  prepared.value.httpAuthorization,
-                  "GET",
-                  url,
-                  signer,
-                ).pipe(Effect.mapError(() => classifyImageHttp(401)))
-              : {};
+          const headers = yield* buildEnvironmentAuthHeaders(
+            prepared.value.httpAuthorization,
+            "GET",
+            url,
+            signer,
+          ).pipe(Effect.mapError(() => classifyImageHttp(401)));
           const now = yield* Clock.currentTimeMillis;
           return yield* Effect.tryPromise({
             try: async (signal) => {

@@ -53,7 +53,6 @@ import type {
   CrewHost,
   Crewmate,
   EnvironmentId,
-  ExecutionEnvironmentCapabilities,
   ServerProvider,
 } from "@t3tools/contracts";
 import type { MateOpenDraft } from "@t3tools/client-runtime/zerops/projectFlow";
@@ -124,12 +123,6 @@ interface CrewSetupProps {
   /** Where a builder's copy can live, and whether each reaches a database (a builder there shares it). */
   readonly devHosts: ReadonlyArray<CrewDevHost>;
   readonly pools: ReadonlyArray<string> | undefined;
-  readonly capabilities?:
-    | Pick<
-        ExecutionEnvironmentCapabilities,
-        "crewCardAsk" | "crewSetupRun" | "crewFirstRun" | "crewSetupFrom"
-      >
-    | undefined;
   readonly providers?: ReadonlyArray<ServerProvider> | undefined;
   readonly mate: {
     readonly name: string;
@@ -233,18 +226,14 @@ export function CrewSetup(props: CrewSetupProps) {
     if (await saveAll(next)) setAsked(true);
   };
 
-  // A crew the Mate set up in its conversation fills the setup in once it is read, as its proposal
-  // does: the goal and the rows, over a draft here — its card's press asked for it, and the crew
-  // names the card, so the card says it is set up once it starts (`crewAskState`) — on a Mate
-  // whose server reads that name (`crewCardAsk`); an older one refuses it, so it goes unnamed
-  // there and the card says only that the Mate has a crew. It fills in once the Mate's pools are
-  // read, on the dev services as the crew last read them; a builder the card placed nowhere keeps
-  // its row with nowhere for its copy, and Start places it where there is one place.
+  // Fill the setup from the card once the Mate's pools are read. The crew names the card so it
+  // can show when setup finishes (`crewAskState`). Start places any unplaced builder where there
+  // is one place for its copy.
   const filledIn = useRef<string | null>(null);
-  const { capabilities, proposed } = props;
+  const { proposed } = props;
   useEffect(() => {
     if (proposed === undefined || filledIn.current === proposed.key) return;
-    if (props.applied || members === null || busy || capabilities === undefined) return;
+    if (props.applied || members === null || busy) return;
     // The Mate's pools are read first: a card's named pool is never written as a dev service.
     if (props.pools === undefined) return;
     filledIn.current = proposed.key;
@@ -258,7 +247,7 @@ export function CrewSetup(props: CrewSetupProps) {
     const next = withGoal(
       crewFromAsk({
         seats: proposed.seats,
-        ask: capabilities.crewCardAsk === true ? proposed.key : undefined,
+        ask: proposed.key,
         crew: "crew",
         ...hostsOf,
         ...mateTint,
@@ -271,12 +260,7 @@ export function CrewSetup(props: CrewSetupProps) {
   const origin = proposed ?? draft.source;
   const source = origin?.key === definition?.ask ? origin : undefined;
   const hasLead = members?.some((member) => member.kind === "lead") === true;
-  const runOnApply =
-    hasLead &&
-    (source === undefined
-      ? capabilities?.crewFirstRun === true
-      : capabilities?.crewSetupRun === true);
-  const runsIn = crewDraftLine(runOnApply ? source?.draft : undefined, props.openDrafts ?? null);
+  const runsIn = crewDraftLine(hasLead ? source?.draft : undefined, props.openDrafts ?? null);
   const logins = (members ?? []).map((member) => ({ id: member.login ?? "claudeAgent" }));
   const spendBlocker = crewSpendBlocker(
     logins.map((login) => login.id),
@@ -291,7 +275,7 @@ export function CrewSetup(props: CrewSetupProps) {
     spendBlocker,
     meter,
   );
-  const firstRun = runOnApply
+  const firstRun = hasLead
     ? crewStartCommand(runOptions.draft, hasLead, runOptions.noBudget)
     : null;
 
@@ -309,13 +293,9 @@ export function CrewSetup(props: CrewSetupProps) {
   const start = async () => {
     if (definition === null) return;
     let apply: Extract<CrewCommand, { readonly _tag: "apply" }> = { _tag: "apply" };
-    if (runOnApply) {
+    if (hasLead) {
       if (firstRun === null) return;
-      apply = crewSetupApply(
-        source,
-        firstRun,
-        capabilities?.crewSetupFrom === true ? crewRunFromMain(main) : undefined,
-      );
+      apply = crewSetupApply(source, firstRun, crewRunFromMain(main));
     }
     // The card's conversation waits while the crew starts, so the Mate sees the crew as it stands.
     if (origin !== undefined) apply = { ...apply, from: origin.from };
@@ -395,7 +375,7 @@ export function CrewSetup(props: CrewSetupProps) {
   });
   const startReason =
     startPress.reason ??
-    (runOnApply && !startPress.disabled
+    (hasLead && !startPress.disabled
       ? crewStartBlocker(runOptions.draft, spendBlocker !== null, true)
       : null);
   const droppable = !props.applied && (drafted || goal.trim() !== "");
@@ -595,7 +575,7 @@ export function CrewSetup(props: CrewSetupProps) {
         </p>
       ))}
 
-      {runOnApply && !props.applied ? (
+      {hasLead && !props.applied ? (
         <section aria-label={CREW_RUN_TITLE} className="mt-6 flex flex-col gap-2.5">
           <h3 className="font-medium text-body">{CREW_RUN_TITLE}</h3>
           <CrewStartFields
@@ -633,11 +613,11 @@ export function CrewSetup(props: CrewSetupProps) {
         )}
         <span className="flex items-center gap-1.5">
           <CrewPress
-            disabled={startPress.disabled || (runOnApply && firstRun === null)}
+            disabled={startPress.disabled || (hasLead && firstRun === null)}
             label={
               commands.isPending("apply")
                 ? CREW_CARD_WORDS.starting
-                : runOnApply
+                : hasLead
                   ? CREW_SETUP_WORDS.start
                   : CREW_SET_UP_WORD
             }

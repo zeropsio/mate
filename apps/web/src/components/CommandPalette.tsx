@@ -49,7 +49,6 @@ import { useEnvironments, usePrimaryEnvironmentId } from "../state/environments"
 import {
   useAllEnvironmentShellsBootstrapped,
   useProjects,
-  useServerConfigs,
   useThreadShells,
 } from "../state/entities";
 import { useRightPanelStore } from "../rightPanelStore";
@@ -457,7 +456,6 @@ export function OpenCommandPaletteDialog(props: {
   const { activeDraftThread, activeThread, defaultProjectRef, handleNewThread } =
     useHandleNewThread();
   const zeropsMates = useAtomValue(zeropsMatesAtom);
-  const serverConfigs = useServerConfigs();
   const allProjects = useProjects();
   const projects = useMemo(
     () =>
@@ -1078,9 +1076,6 @@ export function OpenCommandPaletteDialog(props: {
   ) {
     const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
     const mateName = personaMate.mate.name;
-    // An update is said only once the Mate's server answered without persona support.
-    const config = serverConfigs.get(activeThread.environmentId);
-    const takesPersona = config?.environment.capabilities.matePersona === true;
     actionItems.push({
       kind: "action",
       value: "action:persona",
@@ -1095,15 +1090,6 @@ export function OpenCommandPaletteDialog(props: {
       ],
       title: `Choose ${mateName}'s persona`,
       icon: <PersonaIcon className={ITEM_ICON_CLASS} />,
-      ...(takesPersona
-        ? {}
-        : {
-            disabled: true,
-            description:
-              config === undefined
-                ? `Waiting for ${mateName} to answer.`
-                : `Update ${mateName} to give it a persona.`,
-          }),
       run: async () => {
         useRightPanelStore.getState().open(threadRef, "persona");
       },

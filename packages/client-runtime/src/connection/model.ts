@@ -1,4 +1,4 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, type ExecutionEnvironmentDescriptor } from "@t3tools/contracts";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -180,8 +180,7 @@ export interface ConnectionGrant {
 }
 
 export interface PreparedConnection {
-  readonly contentAddressedImages?: boolean;
-  /** The engine conversation protocol the Mate serves (`capabilities.mateEngine`); absent on V1. */
+  /** The engine conversation protocol reported by the Mate. */
   readonly mateEngine?: number;
   readonly environmentId: EnvironmentId;
   readonly label: string;
@@ -193,6 +192,14 @@ export interface PreparedConnection {
   readonly grant?: ConnectionGrant;
   readonly httpAuthorization: PreparedHttpAuthorization | null;
   readonly target: ConnectionTarget;
+}
+
+/** The protocol reported at the HTTP door or in the admitted socket's config. */
+export function engineProtocolEvidence(
+  environment: ExecutionEnvironmentDescriptor,
+): Pick<PreparedConnection, "mateEngine"> {
+  const protocol = environment.capabilities.mateEngine?.protocol;
+  return protocol === undefined ? {} : { mateEngine: protocol };
 }
 
 export type SupervisorConnectionPhase =

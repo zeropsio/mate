@@ -24,13 +24,8 @@ export function applyServerConfigProjection(
 ): Option.Option<ServerConfigProjection> {
   switch (event.type) {
     case "snapshot": {
-      // Wire snapshots never contain usage-limit sources. Keep the previous
-      // set until a capable server sends its authoritative update. A legacy
-      // server cannot send a later removal, so a downgrade must clear the set.
-      const carriedSources =
-        event.config.environment.capabilities.usageLimitSources === true && Option.isSome(current)
-          ? current.value.config.usageLimitSources
-          : undefined;
+      // The separate usage-limit event owns this value. A config snapshot carries it forward.
+      const carriedSources = Option.getOrUndefined(current)?.config.usageLimitSources;
       return Option.some({
         config:
           carriedSources === undefined

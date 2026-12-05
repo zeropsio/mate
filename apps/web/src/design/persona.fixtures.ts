@@ -64,7 +64,6 @@ const custom = {
 const ignore = () => {};
 const unchosen = {
   mate: "Nova",
-  capability: true,
   settingsLoaded: true,
   persona: null,
   org,
@@ -106,8 +105,7 @@ export const personaFixtures = {
     ...unchosen,
     org: { ...org, state: "failed", failure: "HQ did not answer in time.", templates: [] },
   },
-  "mate-update": { ...unchosen, capability: false },
-  "mate-loading": { ...unchosen, capability: null, settingsLoaded: false },
+  "mate-loading": { ...unchosen, settingsLoaded: false },
   write: owner,
   fail: {
     ...saving,

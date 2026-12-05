@@ -110,9 +110,6 @@ export class RpcSessionFactory extends Context.Service<
   }
 >()("@t3tools/client-runtime/rpc/session/RpcSessionFactory") {}
 
-type InitialConfigError = Effect.Error<
-  ReturnType<WsRpcProtocolClient[typeof WS_METHODS.serverGetConfig]>
->;
 type ProbeError = Effect.Error<ReturnType<WsRpcProtocolClient[typeof WS_METHODS.serverProbe]>>;
 type ServerConfigSubscriptionError =
   | Rpc.ErrorExit<typeof WsSubscribeServerConfigRpc>
@@ -153,7 +150,7 @@ function serverConfigReplayEvents(
 }
 
 function mapSessionRpcError(
-  error: InitialConfigError | ProbeError | ServerConfigSubscriptionError,
+  error: ProbeError | ServerConfigSubscriptionError,
 ): ConnectionAttemptError {
   switch (error._tag) {
     case "EnvironmentAuthorizationError":
@@ -331,10 +328,7 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
               sourcesEvent:
                 event.type === "usageLimitSourcesUpdated"
                   ? event
-                  : event.type === "snapshot" &&
-                      event.config.environment.capabilities.usageLimitSources !== true
-                    ? undefined
-                    : Option.getOrUndefined(current)?.sourcesEvent,
+                  : Option.getOrUndefined(current)?.sourcesEvent,
             } satisfies ServerConfigReplayState;
             return [
               Option.some({ event, replay: next, revision: next.revision }),
@@ -440,11 +434,8 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
         ? serverConfigEvents
         : protocolClient[WS_METHODS.subscribeServerConfig](input);
     const probe = initialConfig.pipe(
-      Effect.flatMap((config) =>
-        (config.environment.capabilities.connectionProbe === true
-          ? protocolClient[WS_METHODS.serverProbe]({})
-          : protocolClient[WS_METHODS.serverGetConfig]({})
-        ).pipe(Effect.mapError(mapSessionRpcError)),
+      Effect.andThen(
+        protocolClient[WS_METHODS.serverProbe]({}).pipe(Effect.mapError(mapSessionRpcError)),
       ),
       Effect.asVoid,
       Effect.withSpan("clientRuntime.connection.rpcSession.probe"),

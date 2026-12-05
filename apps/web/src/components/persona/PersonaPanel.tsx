@@ -38,12 +38,10 @@ import {
 
 import { cn, randomUUID } from "~/lib/utils";
 import { serverEnvironment } from "~/state/server";
-import { useServerConfigs } from "~/state/entities";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { useOrgPersonaTemplates, usePersonaTemplateWriter } from "~/zerops/usePersonaTemplates";
 import { personaIcon } from "./personaIcon";
 import { RightPanelPageEdge } from "~/components/RightPanelPage";
-import { ZeropsMateUpdateControl } from "~/components/zerops/ZeropsMateUpdateControl";
 
 import { Badge } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
@@ -191,7 +189,6 @@ export function PersonaPanel(props: {
   readonly mate: MateName;
 }) {
   const { environmentId, mate } = props;
-  const config = useServerConfigs().get(environmentId);
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
   const org = useOrgPersonaTemplates();
   const writer = usePersonaTemplateWriter();
@@ -201,8 +198,6 @@ export function PersonaPanel(props: {
     reportDefect: false,
   });
   const persona = settings?.persona ?? null;
-  const capability =
-    config === undefined ? null : config.environment.capabilities.matePersona === true;
   const shown = usePersonaEcho(persona, mate);
   const send: PersonaWrite = async (next) => {
     const result = await updateSettings({ environmentId, input: { patch: { persona: next } } });
@@ -294,7 +289,6 @@ export function PersonaPanel(props: {
                   : { stage: "idle" };
   return (
     <PersonaPanelBody
-      capability={capability}
       mate={mate}
       onManageTemplates={() => void navigate({ to: "/settings/personas" })}
       onReadOrgAgain={org.retry}
@@ -305,11 +299,6 @@ export function PersonaPanel(props: {
       orgSave={orgSave}
       persona={persona}
       settingsLoaded={settings !== null}
-      update={
-        <ZeropsMateUpdateControl environmentId={environmentId} mateName={mate ?? undefined}>
-          {({ line }) => line}
-        </ZeropsMateUpdateControl>
-      }
       write={write}
     />
   );
@@ -340,8 +329,6 @@ type PersonaView =
 
 export function PersonaPanelBody(
   props: Omit<PersonaPageInput, "premade"> & {
-    /** The Mate's update, where its server takes no persona (`ZeropsMateUpdateControl`). */
-    readonly update?: ReactNode;
     readonly write: PersonaWrite;
     readonly orgSave: OrgSaveView;
     readonly onSaveAsOrg: () => void;
@@ -350,18 +337,17 @@ export function PersonaPanelBody(
     readonly onManageTemplates: () => void;
   },
 ) {
-  const { mate, persona, capability, settingsLoaded, org } = props;
+  const { mate, persona, settingsLoaded, org } = props;
   const model = useMemo(
     () =>
       personaPage({
         mate,
-        capability,
         settingsLoaded,
         persona,
         premade: PREMADE_PERSONA_TEMPLATES,
         org,
       }),
-    [mate, capability, settingsLoaded, persona, org],
+    [mate, settingsLoaded, persona, org],
   );
   const [pending, setPending] = useState<PersonaAction | null>(null);
   const [failure, setFailure] = useState<PersonaFailure | null>(null);
@@ -419,22 +405,15 @@ export function PersonaPanelBody(
       <FailureLine message={failure.message} onRetry={failure.retry} />
     ) : null;
 
-  if (model.kind !== "ready") {
+  if (model.kind === "loading") {
     return (
       <ScrollArea className="h-full">
         <div className="flex w-full max-w-3xl flex-col px-4 pt-3 pb-8" data-persona-panel>
           <RightPanelPageEdge>
             <span className="flex size-4 items-center justify-center">
-              {model.kind === "loading" ? <Spinner size="sm" tone="muted" /> : null}
+              <Spinner size="sm" tone="muted" />
             </span>
           </RightPanelPageEdge>
-          {model.kind === "update" ? (
-            <div className="mt-3 flex flex-col gap-2" data-persona-update>
-              <p className="text-line leading-4.5 text-muted-foreground">{model.line}</p>
-              {/* The problem comes with its fix: the Mate's own update, where it may be updated. */}
-              {props.update}
-            </div>
-          ) : null}
         </div>
       </ScrollArea>
     );

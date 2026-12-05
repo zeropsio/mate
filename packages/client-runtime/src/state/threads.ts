@@ -7,6 +7,7 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { Atom, AtomRegistry } from "effect/reactivity";
 
+import { engineProtocolEvidence } from "../connection/model.ts";
 import { EnvironmentRegistry } from "../connection/registry.ts";
 import { EnvironmentCacheStore } from "../platform/persistence.ts";
 import { parseThreadKey, threadKey } from "./entities.ts";
@@ -65,10 +66,7 @@ function threadStateChanges(
           .pipe(Effect.orElseSucceed(() => Option.none()));
         const routeBefore = Option.match(cached, {
           onNone: (): EngineRoute["kind"] => "unknown",
-          onSome: (config) => {
-            const served = config.environment.capabilities.mateEngine;
-            return engineRouteOf(served === undefined ? {} : { mateEngine: served.protocol }).kind;
-          },
+          onSome: (config) => engineRouteOf(engineProtocolEvidence(config.environment)).kind,
         });
         return Stream.concat(
           Stream.make(routeBefore),

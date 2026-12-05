@@ -18,6 +18,7 @@ import {
   type ConnectionAttemptError,
   type ConnectionAttemptStage,
   type PreparedConnection,
+  engineProtocolEvidence,
 } from "./model.ts";
 import * as ConnectionResolver from "./resolver.ts";
 import * as RpcSession from "../rpc/session.ts";
@@ -253,15 +254,12 @@ export const make = Effect.gen(function* () {
     yield* reportProgress({ stage: "synchronizing", prepared });
     yield* session.ready;
     if (target._tag === "ZeropsMateConnectionTarget") {
-      // Tickets skip the descriptor request; the admitted socket carries the same capabilities.
-      const { capabilities } = (yield* session.initialConfig).environment;
+      // Tickets skip the descriptor request. The admitted socket reports the engine protocol.
+      const { environment } = yield* session.initialConfig;
       return {
         prepared: {
           ...prepared,
-          contentAddressedImages: capabilities.contentAddressedImages === true,
-          ...(capabilities.mateEngine === undefined
-            ? {}
-            : { mateEngine: capabilities.mateEngine.protocol }),
+          ...engineProtocolEvidence(environment),
         },
         session,
       } satisfies EnvironmentConnectionLease;

@@ -59,11 +59,7 @@ function ResolvedFilePreview(props: {
     };
   }, [source]);
 
-  const protectedImage =
-    source.kind === "image" &&
-    "resource" in source &&
-    ((connection._tag === "Some" && connection.value.contentAddressedImages === true) ||
-      uri?.startsWith("data:image/") === true);
+  const protectedImage = source.kind === "image" && "resource" in source;
   const shownUri = protectedImage ? (asset._tag === "Success" ? asset.url : null) : uri;
   return shownUri === null ? null : (
     <FilePreview source={{ ...source, uri: shownUri }} onRequestClose={props.onRequestClose} />

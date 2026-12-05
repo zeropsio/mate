@@ -87,18 +87,14 @@ it("AK13: A card names the Draft its run works in by HQ's title now, and once HQ
   ).toBe(true);
 });
 
-// witness: apps/web/src/components/ask/crewRunAsk.logic.ts | if (chapter === null || capabilities.crewRunTask !== true) { → if (chapter === null) {
-it("AK22: A crew run card in a taken Board task's chapter starts its run for that task only on a server that keeps it, and a card in no task's chapter starts a run for none; breaks: an older server drops the task while the card says the run is for it, or a chat's run is pinned to a task nobody took there", () => {
+// witness: apps/web/src/components/ask/crewRunAsk.logic.ts | return chapter === null ? { conversationId } : { conversationId, task: chapter.taskId }; → return { conversationId };
+it("AK22: A crew run card sends the conversation and its chapter's Board task to Start, and a card outside a task's chapter sends the conversation alone; breaks: HQ never gets the run's progress on its task, or a chat's run is pinned to a task nobody took there", () => {
   const chapter = { taskId: "task-7", title: "Fix the sign-in redirect" };
-  expect([
-    crewRunFrom("conversation-1", chapter, { crewRunTask: true }),
-    crewRunFrom("conversation-1", chapter, {}),
-    crewRunFrom("conversation-1", null, { crewRunTask: true }),
-  ]).toEqual([
-    { from: { conversationId: "conversation-1", task: "task-7" }, forTask: chapter },
-    { from: { conversationId: "conversation-1" }, forTask: null },
-    { from: { conversationId: "conversation-1" }, forTask: null },
-  ]);
+  expect(crewRunFrom("conversation-1", chapter)).toEqual({
+    conversationId: "conversation-1",
+    task: "task-7",
+  });
+  expect(crewRunFrom("conversation-1", null)).toEqual({ conversationId: "conversation-1" });
 });
 
 // witness: apps/web/src/components/ask/crewRunAsk.logic.ts | const own = [...left].findLast((key) => → const own = [...left].find((key) =>

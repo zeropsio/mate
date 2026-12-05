@@ -271,10 +271,7 @@ export interface VaultAskAnswerInput {
    * the one it asked for, and a service that did not restart afterwards.
    */
   readonly projectId?: string;
-  /**
-   * The services the card restarted after the save, and one that did not restart — sent only to
-   * a server that takes them (`capabilities.vaultAnswerRestarts`; a secret's `notRestarted` any).
-   */
+  /** The services the card restarted after the save, and one that did not restart. */
   readonly restarted?: ReadonlyArray<string>;
   readonly notRestarted?: { readonly hostname: string; readonly reason: string };
 }

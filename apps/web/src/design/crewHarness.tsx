@@ -1146,7 +1146,6 @@ function Tab() {
         <div className="flex flex-1 flex-col">
           <CrewSetup
             applied={false}
-            capabilities={{ crewCardAsk: true, crewSetupRun: true, crewFirstRun: true }}
             commands={FILES}
             crewmates={[]}
             devHosts={SNAPSHOT.devHosts}

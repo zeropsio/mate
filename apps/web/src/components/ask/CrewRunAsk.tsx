@@ -5,8 +5,7 @@
  * here, in the conversation (`CrewRunDialog`); Start saves the goal as the crew's brief, starts the
  * crew from this conversation, which the run reports to when it ends, and tells its lead to plan
  * the goal (`crewRunTell`). The run names this card, so the card follows it (`crewRunCard`). A card
- * in a taken Board task's chapter says the run is for that task, and Start names it, where the Mate
- * keeps it (`crewRunFrom`).
+ * in a taken Board task's chapter says the run is for that task, and Start names it (`crewRunFrom`).
  */
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import {
@@ -19,7 +18,6 @@ import { type ReactNode, use, useMemo } from "react";
 
 import { type ChapterTask, ChapterTaskContext } from "../chat/chapterTask";
 import { TimelineChangesLeftCtx } from "../chat/timelineContext";
-import { useServerConfigs } from "~/state/entities";
 import { useCrew } from "~/zerops/crew/useCrew";
 import { withBrief } from "~/zerops/crew/crewHome";
 import type { UseCrewCommand } from "~/zerops/crew/useCrewCommand";
@@ -92,10 +90,9 @@ function CrewRunAskCard({
   readonly threadRef: ScopedThreadRef;
 }) {
   const { environmentId } = threadRef;
-  const capabilities = useServerConfigs().get(environmentId)?.environment.capabilities;
   // A client's thread is its engine conversation, which the run reports to.
-  const { from, forTask } = crewRunFrom(threadRef.threadId, chapter, capabilities ?? {});
-  const opens = taskBeside(useMateAppId(environmentId), forTask?.taskId ?? null);
+  const from = crewRunFrom(threadRef.threadId, chapter);
+  const opens = taskBeside(useMateAppId(environmentId), chapter?.taskId ?? null);
   const whoLivesHere = useZeropsMate(environmentId);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
   const openDrafts = useMateOpenDrafts(mate);
@@ -132,7 +129,7 @@ function CrewRunAskCard({
         {...actions}
         card={card}
         line={crewRunCardLine(
-          forTask?.title ?? null,
+          chapter?.title ?? null,
           draft,
           opens === null
             ? undefined

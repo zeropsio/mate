@@ -30,7 +30,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { useServerConfigs, useThreadDetail } from "~/state/entities";
+import { useThreadDetail } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { useAnsweredAt } from "../../ask/answeredAt";
@@ -233,11 +233,6 @@ function VaultAskHome({
   useDetailDemand("process", "history", projectId);
   const view = useAtomValue(projectId === null ? UNREAD : vaultAtom(projectId));
   const { run, write } = useVaultWriter(project, view);
-  // A server that takes what the card restarted on the answer: only then does a card in the
-  // Mate's own project restart (an older Mate's agent restarts them, as zcp tells it there).
-  const takesRestarts =
-    useServerConfigs().get(environmentId)?.environment.capabilities.vaultAnswerRestarts === true;
-  const restarts = elsewhere !== undefined || takesRestarts;
   // The running services that read the value, restarted once it is saved: those zcp named for
   // stage or production and those the vault's references say read it, once each — in the Mate's
   // own project only those whose entries reference it, since a restart stops its dev servers. A
@@ -250,7 +245,7 @@ function VaultAskHome({
   } => {
     const { restart: _named, ...rest } = askedFor;
     const ref = askScopeRef(view, askedFor);
-    if (!restarts || view.status === "unread" || ref === null) return { ask: rest, running: [] };
+    if (view.status === "unread" || ref === null) return { ask: rest, running: [] };
     const plan = vaultRestarts(
       view,
       [{ scope: ref, write: { kind: "add", key: askedFor.key, value: "", sensitive: false } }],
@@ -270,7 +265,7 @@ function VaultAskHome({
         .filter((service) => live(service.serviceId))
         .map((service) => service.hostname),
     };
-  }, [askedFor, elsewhere, restarts, view]);
+  }, [askedFor, elsewhere, view]);
   // The services this card restarted, told with saved.
   const restartedHere = useRef<ReadonlyArray<string>>([]);
   // Stage or production is given only by someone who can change it.
@@ -310,7 +305,7 @@ function VaultAskHome({
             ? {}
             : { projectId: elsewhere.projectId }),
           ...(notRestarted === undefined ? {} : { notRestarted }),
-          ...(outcome === "saved" && takesRestarts
+          ...(outcome === "saved"
             ? { restarted: [...new Set([...restartedHere.current, ...running])] }
             : {}),
         },
@@ -319,16 +314,7 @@ function VaultAskHome({
       const error = squashAtomCommandFailure(result);
       return error instanceof Error ? error.message : `${mateName} did not take the answer.`;
     },
-    [
-      answerVaultAsk,
-      elsewhere,
-      environmentId,
-      mateName,
-      requestId,
-      running,
-      takesRestarts,
-      threadRef.threadId,
-    ],
+    [answerVaultAsk, elsewhere, environmentId, mateName, requestId, running, threadRef.threadId],
   );
   const press = useCallback(
     async (kind: VaultAskPress, run: () => Promise<string | null>): Promise<boolean> => {

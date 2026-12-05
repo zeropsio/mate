@@ -11,7 +11,6 @@ export default {
     { id: "org-empty", label: "No org templates", shows: "ready" },
     { id: "org-loading", label: "Templates loading", shows: "ready" },
     { id: "org-failed", label: "Templates failed", shows: "ready" },
-    { id: "mate-update", label: "Mate needs update", shows: "update" },
     { id: "mate-loading", label: "Mate loading", shows: "loading" },
     { id: "write", label: "Owner or admin", shows: "ready" },
     { id: "fail", label: "Write refused", shows: "ready" },

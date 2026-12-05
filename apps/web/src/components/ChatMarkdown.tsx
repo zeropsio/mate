@@ -2118,9 +2118,6 @@ function useChatMarkdownState({
     remoteOpen.isResolved,
   );
   const serverConfig = useAtomValue(serverEnvironment.configValueAtom(environmentId));
-  const threadServerConfig = useAtomValue(
-    serverEnvironment.configValueAtom(threadRef?.environmentId ?? environmentId),
-  );
   const projects = useProjects();
   const availableEditors = serverConfig?.availableEditors ?? [];
   const [preferredEditor] = usePreferredEditor(availableEditors);
@@ -2201,13 +2198,7 @@ function useChatMarkdownState({
   const openChangeRequestLink = useOpenChangeRequestLink();
   const resolveThreadPullRequest = useCallback(
     (href: string): ThreadLinkedPullRequest | null => {
-      if (
-        threadRef === undefined ||
-        readThreadShell(threadRef) === null ||
-        threadServerConfig?.environment.capabilities.threadPullRequestLinking !== true
-      ) {
-        return null;
-      }
+      if (threadRef === undefined || readThreadShell(threadRef) === null) return null;
       const parsed = parseChangeRequestUrl(href);
       if (parsed === null) return null;
       const project = findProjectForChangeRequest(
@@ -2222,7 +2213,7 @@ function useChatMarkdownState({
         url: href,
       };
     },
-    [projects, threadRef, threadServerConfig],
+    [projects, threadRef],
   );
   const updateThreadPullRequestLink = useCallback(
     async (href: string, linked: boolean) => {
