@@ -1,4 +1,4 @@
-next: ZV518
+next: ZV519
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -369,4 +369,4 @@ next: ZV518
 - ZV515 — An unread Mate sign-in verdict stays unknown even when a login row has arrived
 - ZV516 — A Mate whose stand-in probe failed still asks for sign-in
 - ZV517 — An extra subscription still registering without a check leaves the Mate needing sign-in
-- ZV+1 — Owners and admins can manage GitHub connections, schedules, automation, merging and access. A project worker can approve a proposal there and an application reader can read its repository
+- ZV518 — Owners and admins can manage GitHub connections, schedules, automation, merging and access. A project worker can approve a proposal there

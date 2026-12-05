@@ -23,8 +23,8 @@ const membership = (
   edit = false,
 ) => ({ roleCode, canCreateProjects: create, canViewFinances: view, canEditFinances: edit });
 
-// witness: packages/client-runtime/src/zerops/teamRoles.ts | connectGithub: structure, → connectGithub: appPermission(facts, "push_repo", []).allow,
-it("ZV+1: Owners and admins can manage GitHub connections, schedules, automation, merging and access. A project worker can approve a proposal there and an application reader can read its repository", () => {
+// witness: packages/client-runtime/src/zerops/teamRoles.ts | connectGithub: structure, → connectGithub: roleAtLeast(facts.member?.roleCode, "BASIC_USER"),
+it("ZV518: Owners and admins can manage GitHub connections, schedules, automation, merging and access. A project worker can approve a proposal there", () => {
   const roles = ["OWNER", "ADMIN", "BASIC_USER", "READ_ONLY"] as const;
   const questions = [
     ["connectGithub", [true, true, false, false]],
@@ -33,7 +33,6 @@ it("ZV+1: Owners and admins can manage GitHub connections, schedules, automation
     ["mergeProjects", [true, true, false, false]],
     ["editAccess", [true, true, false, false]],
     ["approveProposal", [true, true, true, false]],
-    ["readRepository", [true, true, true, true]],
   ] as const;
   const answers = roles.map((roleCode) => {
     const offers = viewerOffers({
@@ -43,7 +42,6 @@ it("ZV+1: Owners and admins can manage GitHub connections, schedules, automation
     return {
       ...offers,
       approveProposal: offers.approveProposal("mate"),
-      readRepository: offers.readRepository(["mate"]),
     };
   });
   for (const [question, expected] of questions) {
@@ -63,8 +61,6 @@ it("ZV+1: Owners and admins can manage GitHub connections, schedules, automation
     project: (id) => (id === "mate" ? { override: "BASIC_USER" } : undefined),
   });
   expect(invited.approveProposal("mate")).toBe(true);
-  expect(invited.readRepository(["mate"])).toBe(true);
-  expect(invited.readRepository(["other"])).toBe(false);
   expect(viewerOffers(null).connectGithub).toBe(false);
 });
 

@@ -19,7 +19,6 @@
  * @module zerops/teamRoles
  */
 import {
-  appPermission,
   operateMatePermission,
   structurePermission,
   type PermissionFacts,
@@ -47,8 +46,6 @@ export function viewerOffers(session: OfferSession | null | undefined) {
     mergeProjects: structure,
     editAccess: structure,
     approveProposal: (projectId: string) => operateMatePermission(facts, projectId).allow,
-    readRepository: (projectIds: ReadonlyArray<string>) =>
-      appPermission(facts, "read_app", projectIds).allow,
   };
 }
 
