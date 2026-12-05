@@ -207,12 +207,7 @@ export async function runAttachmentUploadCycle<E, RE>(input: {
   return { status: "uploaded", attachmentId };
 }
 
-/**
- * The effective per-file byte limit for a server that advertises
- * `capabilities.fileAttachments.maxUploadBytes`. The contract caps what a
- * turn may reference, so a larger advertised value must not admit files the
- * send would then refuse.
- */
+/** Clamp a picker's requested file limit to what a turn may carry. */
 export function clampFileAttachmentUploadBytes(advertisedMaxUploadBytes: number): number {
   return Math.min(advertisedMaxUploadBytes, PROVIDER_SEND_TURN_MAX_FILE_BYTES);
 }

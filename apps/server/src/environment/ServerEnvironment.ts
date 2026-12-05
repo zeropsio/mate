@@ -1,7 +1,6 @@
 import {
   EnvironmentId,
   MATE_ENGINE_PROTOCOL,
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   type ExecutionEnvironmentDescriptor,
 } from "@t3tools/contracts";
 import { HostProcessArchitecture, HostProcessPlatform } from "@t3tools/shared/hostProcess";
@@ -90,14 +89,10 @@ const makeServerEnvironmentCapabilities = (
 ): ExecutionEnvironmentDescriptor["capabilities"] => {
   return {
     connectionProbe: true,
-    attachmentUploads: true,
     contentAddressedImages: true,
-    questionAttachments: true,
     vaultAnswerRestarts: true,
-    fileAttachments: { maxUploadBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES },
     worktreesAllowed: policy.worktreesAllowed,
     usageLimitSources: true,
-    threadTitleRegeneration: true,
     threadPullRequestLinking: true,
     matePersona: true,
     crewCardAsk: true,

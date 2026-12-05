@@ -1,19 +1,16 @@
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
 import {
-  clampFileAttachmentUploadBytes,
   fileAttachmentTooLargeMessage,
   isAssetAttachmentNotFoundFailure,
   runAttachmentUploadCycle,
   verifyPersistedAttachmentUpload,
 } from "@t3tools/client-runtime/state/attachments";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type {
-  ChatFileAttachment,
-  ChatImageAttachment,
-  EnvironmentId,
-  UploadChatImageAttachment,
+import type { ChatFileAttachment, ChatImageAttachment, EnvironmentId } from "@t3tools/contracts";
+import {
+  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+  PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES,
 } from "@t3tools/contracts";
-import { PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 
 import { appAtomRegistry } from "../state/atom-registry";
@@ -21,12 +18,7 @@ import { assetEnvironment } from "../state/assets";
 import { attachmentEnvironment } from "../state/attachments";
 import { environmentSession } from "../state/session";
 import { resolveOwnedComposerAttachmentFileUri } from "./composerAttachmentFiles";
-import { retainComposerAttachmentFileForPreview } from "./composerAttachmentPreviewRetention";
-import {
-  isFileBackedComposerAttachment,
-  type DraftComposerAttachment,
-  type DraftComposerImageAttachment,
-} from "./composerImages";
+import type { DraftComposerAttachment } from "./composerImages";
 import { uuidv4 } from "./uuid";
 
 /**
@@ -39,32 +31,18 @@ import { uuidv4 } from "./uuid";
  * owned by `removeThreadOutboxMessage` / the composer draft mutators, which
  * release files through `releaseUnusedComposerAttachmentFiles`.
  */
-export type UploadedMobileAttachment =
-  | UploadChatImageAttachment
-  | ChatImageAttachment
-  | ChatFileAttachment;
+export type UploadedMobileAttachment = ChatImageAttachment | ChatFileAttachment;
 
-export function validateDraftFileAttachments(input: {
-  readonly attachments: ReadonlyArray<DraftComposerAttachment>;
-  readonly serverConfig: {
-    readonly environment: {
-      readonly capabilities: {
-        readonly attachmentUploads?: boolean;
-        readonly fileAttachments?: { readonly maxUploadBytes: number };
-      };
-    };
-  } | null;
-}): string | null {
-  const files = input.attachments.filter((attachment) => attachment.type === "file");
-  if (files.length === 0) return null;
-  if (input.serverConfig === null) return "Server attachment support is still loading.";
-  const capabilities = input.serverConfig.environment.capabilities;
-  if (capabilities.attachmentUploads !== true || capabilities.fileAttachments === undefined) {
-    return "This server does not support file attachments.";
-  }
-  const maxBytes = clampFileAttachmentUploadBytes(capabilities.fileAttachments.maxUploadBytes);
-  const oversized = files.find((attachment) => attachment.sizeBytes > maxBytes);
-  return oversized ? fileAttachmentTooLargeMessage(oversized.name, maxBytes) : null;
+export function validateDraftFileAttachments(
+  attachments: ReadonlyArray<DraftComposerAttachment>,
+): string | null {
+  const oversized = attachments.find(
+    (attachment) =>
+      attachment.type === "file" && attachment.sizeBytes > PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+  );
+  return oversized
+    ? fileAttachmentTooLargeMessage(oversized.name, PROVIDER_SEND_TURN_MAX_FILE_BYTES)
+    : null;
 }
 
 /** Keep uploaded ids alongside the local bytes so a later send can reuse them. */
@@ -77,7 +55,6 @@ export function withUploadedMobileAttachmentReferences(input: {
     const uploaded = input.uploadedAttachments[index];
     if (
       !uploaded ||
-      !("id" in uploaded) ||
       attachment.type !== uploaded.type ||
       (attachment.uploadedAttachmentId === uploaded.id &&
         attachment.uploadEnvironmentId === input.environmentId)
@@ -184,48 +161,6 @@ function attachmentUploadInput(attachment: DraftComposerAttachment) {
   return { ...fields, mimeType };
 }
 
-/**
- * Wire shape for startTurn on servers without attachment uploads: pure inline
- * uploads without client draft id / previewUri. File-backed images read their
- * base64 from disk lazily, only when this legacy path is actually taken.
- */
-async function toUploadChatImageAttachments(
-  attachments: ReadonlyArray<DraftComposerImageAttachment>,
-): Promise<ReadonlyArray<UploadChatImageAttachment>> {
-  return Promise.all(
-    attachments.map(async (attachment) => ({
-      type: attachment.type,
-      name: attachment.name,
-      mimeType: attachment.mimeType,
-      sizeBytes: attachment.sizeBytes,
-      dataUrl: await composerImageAttachmentDataUrl(attachment),
-    })),
-  );
-}
-
-/** Inline bytes for one image: legacy drafts carry them, file-backed ones read them from disk. */
-async function composerImageAttachmentDataUrl(
-  attachment: DraftComposerImageAttachment,
-): Promise<string> {
-  if (attachment.dataUrl !== undefined) {
-    return attachment.dataUrl;
-  }
-  if (!isFileBackedComposerAttachment(attachment)) {
-    throw new Error(`'${attachment.name}' is no longer available. Attach the image again.`);
-  }
-  const release = retainComposerAttachmentFileForPreview(attachment);
-  try {
-    const { File, Paths } = await import("expo-file-system");
-    const uri =
-      resolveOwnedComposerAttachmentFileUri(attachment.fileUri, Paths.document.uri) ??
-      attachment.fileUri;
-    const base64 = await new File(uri).base64();
-    return `data:${attachment.mimeType};base64,${base64}`;
-  } finally {
-    release();
-  }
-}
-
 async function uploadFileBytes(
   attachment: DraftComposerAttachment,
   url: string,
@@ -287,8 +222,6 @@ async function uploadFileBytes(
 export async function prepareTurnAttachments(input: {
   readonly environmentId: EnvironmentId;
   readonly attachments: ReadonlyArray<DraftComposerAttachment>;
-  /** Older environments continue to receive inline images. */
-  readonly supportsImageUploads?: boolean;
   readonly signal?: AbortSignal;
   readonly onUploadProgress?: (attachmentId: string, progress: number) => void;
   readonly persistUploadedReferences?: (
@@ -297,7 +230,6 @@ export async function prepareTurnAttachments(input: {
 }): Promise<PrepareTurnAttachmentsResult> {
   const { environmentId } = input;
   if (input.signal?.aborted) return { status: "abandoned" };
-  const files = input.attachments.filter((attachment) => attachment.type === "file");
   const ready = (
     attachments: ReadonlyArray<UploadedMobileAttachment>,
     pendingAttachmentIds: ReadonlyArray<string>,
@@ -310,18 +242,7 @@ export async function prepareTurnAttachments(input: {
     releaseUploads: () => releasePendingAttachmentUploads(environmentId, pendingAttachmentIds),
   });
 
-  if (input.attachments.length === 0 || (files.length === 0 && !input.supportsImageUploads)) {
-    try {
-      const imageAttachments = await toUploadChatImageAttachments(
-        input.attachments.filter((attachment) => attachment.type === "image"),
-      );
-      if (input.signal?.aborted) return { status: "abandoned" };
-      return ready(imageAttachments, [], input.attachments);
-    } catch (error) {
-      if (input.signal?.aborted) return { status: "abandoned" };
-      throw error;
-    }
-  }
+  if (input.attachments.length === 0) return ready([], [], input.attachments);
 
   const connection = appAtomRegistry.get(
     environmentSession.preparedConnectionValueAtom(environmentId),
@@ -339,10 +260,6 @@ export async function prepareTurnAttachments(input: {
   try {
     for (const attachment of input.attachments) {
       if (controller.signal.aborted) throw new Error("Upload cancelled.");
-      if (attachment.type === "image" && !input.supportsImageUploads) {
-        uploadedAttachments.push(...(await toUploadChatImageAttachments([attachment])));
-        continue;
-      }
 
       // Reuse the bytes from a previous attempt when their pending upload is
       // still alive on this environment.

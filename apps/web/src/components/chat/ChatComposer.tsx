@@ -135,7 +135,6 @@ import {
 import { type ComposerFileAttachment, composerAttachmentRoute } from "../../lib/composerFiles";
 import {
   attachmentUploadKeys,
-  releaseAttachmentUpload,
   startAttachmentUpload,
   startFileUpload,
   useAttachmentUploadStore,
@@ -334,8 +333,6 @@ export interface ChatComposerHandle {
 interface ChatComposerProps {
   composerDraftTarget: ScopedThreadRef | DraftId;
   environmentId: EnvironmentId;
-  attachmentUploadsCapabilityKnown: boolean;
-  supportsAttachmentUploads: boolean;
   routeKind: "server" | "draft";
   routeThreadRef: ScopedThreadRef;
   draftId: DraftId | null;
@@ -533,8 +530,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const {
     composerDraftTarget,
     environmentId,
-    attachmentUploadsCapabilityKnown,
-    supportsAttachmentUploads,
     routeKind,
     routeThreadRef,
     draftId,
@@ -636,7 +631,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const uploadsByImageId = useAttachmentUploadStore((state) => state.uploadsByImageId);
   const attachmentBlockReason = attachmentSendBlock({
     picturesBlock: picturesBlockReason(composerImages),
-    uploadsSupported: supportsAttachmentUploads,
     uploadBlock: attachmentUploadBlockReason({
       imageIds: composerImages.flatMap(attachmentUploadKeys),
       fileIds: composerFiles.map((file) => file.id),
@@ -645,14 +639,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     }),
   });
   // An upload that failed holds the send until the person retries or removes it: a held send ends.
-  const attachmentUploadFailed =
-    supportsAttachmentUploads &&
-    [...composerImages.flatMap(attachmentUploadKeys), ...composerFiles.map((file) => file.id)].some(
-      (id) => {
-        const upload = uploadsByImageId[id];
-        return upload?.status === "failed" && upload.environmentId === environmentId;
-      },
-    );
+  const attachmentUploadFailed = [
+    ...composerImages.flatMap(attachmentUploadKeys),
+    ...composerFiles.map((file) => file.id),
+  ].some((id) => {
+    const upload = uploadsByImageId[id];
+    return upload?.status === "failed" && upload.environmentId === environmentId;
+  });
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
   const addComposerDraftImages = useComposerDraftStore((store) => store.addImages);
   const insertComposerDraftTerminalContext = useComposerDraftStore(
@@ -679,15 +672,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const getComposerDraft = useComposerDraftStore((store) => store.getComposerDraft);
 
   useEffect(() => {
-    if (!attachmentUploadsCapabilityKnown) {
-      return;
-    }
-    if (!supportsAttachmentUploads) {
-      for (const image of composerImages) {
-        releaseAttachmentUpload(image.id);
-      }
-      return;
-    }
     for (const image of composerImages) {
       // A picture's copy uploads once it is made.
       if (image.picture?.preparing) continue;
@@ -695,13 +679,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     }
     // A file uploads as soon as it is added.
     for (const file of composerFiles) startFileUpload({ environmentId, file });
-  }, [
-    attachmentUploadsCapabilityKnown,
-    composerFiles,
-    composerImages,
-    environmentId,
-    supportsAttachmentUploads,
-  ]);
+  }, [composerFiles, composerImages, environmentId]);
 
   // ------------------------------------------------------------------
   // Model state
@@ -1159,17 +1137,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     [isComposerApprovalState, questionsWait, answering, openQuestion],
   );
 
-  const attachmentFacts = {
-    waits: composerWaits,
-    uploads: { known: attachmentUploadsCapabilityKnown, supported: supportsAttachmentUploads },
-  };
-
   // Pictures sit in the text where they were pasted.
   const composerPictures = useComposerPictures({
     draftTarget: composerDraftTarget,
     environmentId,
     images: composerImages,
-    supportsAttachmentUploads,
+    supportsAttachmentUploads: true,
     uploadsByImageId,
     editorRef: composerEditorRef,
     promptRef,
@@ -1181,7 +1154,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       });
     },
     refusal: () =>
-      attachmentRefusal("picture", attachmentFacts) === "question-waits"
+      attachmentRefusal(composerWaits) === "question-waits"
         ? "Attach pictures after answering pending questions."
         : null,
     onError: (message) => setThreadError(activeThreadId, message),
@@ -1202,16 +1175,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         composerEditorRef.current?.focusAt(nextCursor);
       });
     },
-    refusal: () => {
-      switch (attachmentRefusal("file", attachmentFacts)) {
-        case "question-waits":
-          return "Attach files after answering pending questions.";
-        case "no-file-support":
-          return "This Mate cannot take files yet: attach pictures, or paste the text.";
-        case null:
-          return null;
-      }
-    },
+    refusal: () =>
+      attachmentRefusal(composerWaits) === "question-waits"
+        ? "Attach files after answering pending questions."
+        : null,
     onError: (message) => setThreadError(activeThreadId, message),
   });
 

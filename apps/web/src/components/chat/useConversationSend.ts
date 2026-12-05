@@ -4,7 +4,6 @@ import {
   DEFAULT_MODEL,
   OrchestrationDispatchCommandError,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  type ChatAttachment as ContractChatAttachment,
   type EnvironmentId,
   type MessageId,
   type ModelSelection,
@@ -12,7 +11,6 @@ import {
   type RuntimeMode,
   type ScopedThreadRef,
   type ThreadId,
-  type UploadChatAttachment,
 } from "@t3tools/contracts";
 import type { AgentRefusalSource } from "@t3tools/client-runtime/data";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -146,7 +144,6 @@ interface ConversationSendInput {
   activeThreadBranch: string | null;
   checkoutBranch: string | undefined;
   startFromOrigin: boolean;
-  supportsAttachmentUploads: boolean;
   admission: Parameters<typeof composerAdmits>[0];
   readOnlyNotice: string | null;
   pageMateName: string | undefined;
@@ -225,7 +222,6 @@ export function useConversationSend(input: ConversationSendInput) {
     activeThreadBranch,
     checkoutBranch,
     startFromOrigin,
-    supportsAttachmentUploads,
     sendFlights,
     composerRef,
     composerDraftTarget,
@@ -701,10 +697,7 @@ export function useConversationSend(input: ConversationSendInput) {
           });
         }
       };
-      if (
-        supportsAttachmentUploads &&
-        (composerImagesSnapshot.length > 0 || composerFilesSnapshot.length > 0)
-      ) {
+      if (composerImagesSnapshot.length > 0 || composerFilesSnapshot.length > 0) {
         for (const image of composerImagesSnapshot) {
           startAttachmentUpload({ environmentId, image });
         }
@@ -771,10 +764,8 @@ export function useConversationSend(input: ConversationSendInput) {
         });
         if (crewResult._tag === "Success") {
           if (queuedMessage && activeThreadKey) settleQueuedSend(activeThreadKey, null);
-          if (supportsAttachmentUploads) {
-            releaseAttachmentUploads(composerImagesSnapshot);
-            releaseAttachmentUploads(composerFilesSnapshot);
-          }
+          releaseAttachmentUploads(composerImagesSnapshot);
+          releaseAttachmentUploads(composerFilesSnapshot);
         } else {
           const interrupted = isAtomCommandInterrupted(crewResult);
           const crewWhy = interrupted
@@ -836,31 +827,15 @@ export function useConversationSend(input: ConversationSendInput) {
         submissionIntent: resolvedSubmissionIntent,
       });
 
-      // Uploaded, the message carries its files first, then each image with its
-      // kept original right after it; without uploads, its images as data.
-      const turnAttachmentsPromise: Promise<
-        ReadonlyArray<UploadChatAttachment | ContractChatAttachment>
-      > = supportsAttachmentUploads
-        ? Promise.resolve().then(() => {
-            const uploaded = getUploadedAttachments({
-              environmentId,
-              images: composerImagesSnapshot,
-              files: composerFilesSnapshot,
-            });
-            if (uploaded === null) {
-              throw new Error(UPLOAD_UNFINISHED);
-            }
-            return uploaded;
-          })
-        : Promise.all(
-            composerImagesSnapshot.map(async (image) => ({
-              type: "image" as const,
-              name: image.name,
-              mimeType: image.mimeType,
-              sizeBytes: image.sizeBytes,
-              dataUrl: await readComposerFileDataUrl(image.file),
-            })),
-          );
+      const turnAttachmentsPromise = Promise.resolve().then(() => {
+        const uploaded = getUploadedAttachments({
+          environmentId,
+          images: composerImagesSnapshot,
+          files: composerFilesSnapshot,
+        });
+        if (uploaded === null) throw new Error(UPLOAD_UNFINISHED);
+        return uploaded;
+      });
       const optimisticAttachments = [
         ...optimisticFileAttachments(composerFilesSnapshot),
         ...optimisticPictureAttachments(composerImagesSnapshot),
@@ -1135,10 +1110,8 @@ export function useConversationSend(input: ConversationSendInput) {
       // snapshot is stale. Uploads may have outlasted a navigation, so only
       // the sending thread's panel clears.
       clearUsageLimitsFor(routeThreadKey);
-      if (supportsAttachmentUploads) {
-        releaseAttachmentUploads(composerImagesSnapshot);
-        releaseAttachmentUploads(composerFilesSnapshot);
-      }
+      releaseAttachmentUploads(composerImagesSnapshot);
+      releaseAttachmentUploads(composerFilesSnapshot);
       if (backgroundThreadRef) {
         markPromotedDraftThreadByRef(backgroundThreadRef);
         try {

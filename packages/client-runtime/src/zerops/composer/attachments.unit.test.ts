@@ -9,39 +9,18 @@ const noWaits: ComposerWaits = {
   openQuestion: "none",
 };
 
-// witness: packages/client-runtime/src/zerops/composer/attachments.ts | facts.waits.questions → facts.waits.answering
+// witness: packages/client-runtime/src/zerops/composer/attachments.ts | waits.questions ? → waits.answering ?
 it("CP22: While a question waits, a picture is not added to the draft message", () => {
-  expect(
-    attachmentRefusal("picture", {
-      waits: { ...noWaits, questions: true },
-      uploads: { known: true, supported: true },
-    }),
-  ).toBe("question-waits");
+  expect(attachmentRefusal({ ...noWaits, questions: true })).toBe("question-waits");
 });
 
-// witness: packages/client-runtime/src/zerops/composer/attachments.ts | kind === "file" && facts.uploads.known → facts.uploads.known
-it("CP23: A Mate that takes no files still takes a picture", () => {
-  expect(
-    attachmentRefusal("picture", { waits: noWaits, uploads: { known: true, supported: false } }),
-  ).toBeNull();
-});
-
-// witness: packages/client-runtime/src/zerops/composer/attachments.ts | facts.uploads.known && !facts.uploads.supported → !facts.uploads.supported
-it("CP24: A file is refused on a Mate known to take no files, and not before the Mate has said whether it takes them", () => {
-  expect(
-    attachmentRefusal("file", { waits: noWaits, uploads: { known: true, supported: false } }),
-  ).toBe("no-file-support");
-  expect(
-    attachmentRefusal("file", { waits: noWaits, uploads: { known: false, supported: false } }),
-  ).toBeNull();
-});
-
-// witness: packages/client-runtime/src/zerops/composer/attachments.ts | (input.uploadsSupported ? input.uploadBlock : null) → input.uploadBlock
-it("CP25: On a Mate that takes no uploads an upload's state never holds the send, while a picture still preparing does", () => {
-  const upload = { picturesBlock: null, uploadsSupported: false, uploadBlock: "upload" };
-  expect(attachmentSendBlock(upload)).toBeNull();
-  expect(attachmentSendBlock({ ...upload, picturesBlock: "preparing" })).toBe("preparing");
-  expect(attachmentSendBlock({ ...upload, uploadsSupported: true })).toBe("upload");
+// witness: packages/client-runtime/src/zerops/composer/attachments.ts | input.picturesBlock ?? input.uploadBlock → input.uploadBlock ?? input.picturesBlock
+it("CP25: A picture still preparing takes precedence over an unfinished upload when holding a send", () => {
+  expect(attachmentSendBlock({ picturesBlock: "preparing", uploadBlock: "upload" })).toBe(
+    "preparing",
+  );
+  expect(attachmentSendBlock({ picturesBlock: null, uploadBlock: "upload" })).toBe("upload");
+  expect(attachmentSendBlock({ picturesBlock: null, uploadBlock: null })).toBeNull();
 });
 
 // witness: packages/client-runtime/src/zerops/composer/attachments.ts | return "answer"; → return "message";

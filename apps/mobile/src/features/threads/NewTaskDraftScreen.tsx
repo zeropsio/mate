@@ -24,7 +24,10 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts";
+import {
+  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+} from "@t3tools/contracts";
 
 import { ComposerEditor, type ComposerEditorHandle } from "../../components/ComposerEditor";
 import {
@@ -105,9 +108,8 @@ import {
   resolveNewTaskWorkspaceLabel,
 } from "./new-task-context-presentation";
 import { useIncomingShare } from "../sharing/IncomingShareProvider";
-import { selectIncomingShareAttachmentsForServer } from "../sharing/incoming-share-model";
+import { selectIncomingShareAttachments } from "../sharing/incoming-share-model";
 import { appAtomRegistry } from "../../state/atom-registry";
-import { serverEnvironment } from "../../state/server";
 
 function NewTaskWorkspaceIcon(props: {
   readonly workspaceMode: "local" | "worktree";
@@ -200,7 +202,6 @@ export function NewTaskDraftScreen(props: {
         environmentId: selectedProject.environmentId,
         attachments: flow.attachments,
         connected: environmentConnected,
-        serverConfig: selectedEnvironmentServerConfig,
         states: uploadStates,
       })
     : null;
@@ -212,7 +213,6 @@ export function NewTaskDraftScreen(props: {
     composerAttachmentsStillUploading({
       environmentId: selectedProject.environmentId,
       attachments: flow.attachments,
-      serverConfig: selectedEnvironmentServerConfig,
       states: uploadStates,
     });
   const queuesInsteadOfStarting = !environmentConnected || attachmentsUploading;
@@ -671,13 +671,6 @@ export function NewTaskDraftScreen(props: {
       return;
     }
 
-    if (
-      incomingShare.attachments.some((attachment) => attachment.type === "file") &&
-      selectedEnvironmentServerConfig === null
-    ) {
-      return;
-    }
-
     if (alertedUnavailableIncomingShareIdRef.current === shareId) {
       alertedUnavailableIncomingShareIdRef.current = null;
     }
@@ -705,15 +698,7 @@ export function NewTaskDraftScreen(props: {
       ) {
         return;
       }
-      const selectedAttachments = selectIncomingShareAttachmentsForServer({
-        attachments: incomingShare.attachments,
-        serverConfig: appAtomRegistry.get(
-          serverEnvironment.configValueAtom(destinationProject.environmentId),
-        ),
-      });
-      if (selectedAttachments.status === "pending") {
-        throw new Error("Server attachment support is still loading.");
-      }
+      const selectedAttachments = selectIncomingShareAttachments(incomingShare.attachments);
       needsDraftRestore = true;
       const { skippedAttachmentCount } = await mergeComposerDraftContent(draftKey, {
         text: incomingShare.text,
@@ -865,7 +850,6 @@ export function NewTaskDraftScreen(props: {
     props.initialProjectRef?.projectId,
     releaseShareReservation,
     reserveShare,
-    selectedEnvironmentServerConfig,
     selectedProject,
     shareImportAttempt,
   ]);
@@ -900,13 +884,9 @@ export function NewTaskDraftScreen(props: {
     if (isComposerInteractionLocked || voiceInput.isBusy) {
       return;
     }
-    const capabilities = selectedEnvironmentServerConfig?.environment.capabilities;
     const result = await pickComposerMedia({
       existingCount: flow.attachments.length,
-      maxVideoBytes:
-        capabilities?.attachmentUploads === true
-          ? capabilities.fileAttachments?.maxUploadBytes
-          : undefined,
+      maxVideoBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES,
     });
     const rejectedCount =
       result.attachments.length > 0 ? flow.appendAttachments(result.attachments) : 0;
@@ -925,15 +905,9 @@ export function NewTaskDraftScreen(props: {
     if (isComposerInteractionLocked || voiceInput.isBusy) {
       return;
     }
-    const maxBytes =
-      selectedEnvironmentServerConfig?.environment.capabilities.fileAttachments?.maxUploadBytes;
-    if (maxBytes === undefined) {
-      Alert.alert("File attachments are not available on this server.");
-      return;
-    }
     const result = await pickComposerFiles({
       existingCount: flow.attachments.length,
-      maxBytes,
+      maxBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES,
     });
     const rejectedCount = result.files.length > 0 ? flow.appendAttachments(result.files) : 0;
     // The picker error and the live-cap rejection can both happen in one
@@ -1444,9 +1418,6 @@ export function NewTaskDraftScreen(props: {
                 <>
                   <ComposerAttachmentButton
                     disabled={isComposerInteractionLocked}
-                    supportsFiles={Boolean(
-                      selectedEnvironmentServerConfig?.environment.capabilities.fileAttachments,
-                    )}
                     onPickMedia={handlePickMedia}
                     onPickFiles={handlePickFiles}
                   />

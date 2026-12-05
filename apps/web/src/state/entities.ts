@@ -208,16 +208,6 @@ export function readEnvironmentAllowsWorktrees(environmentId: EnvironmentId): bo
   );
 }
 
-/** Whether the environment's server understands thread title regeneration.
-    False for older servers (capability defaults false on decode), so clients under
-    version skew fall back instead of erroring. */
-export function readEnvironmentSupportsTitleRegeneration(environmentId: EnvironmentId): boolean {
-  return (
-    appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId)?.environment.capabilities
-      .threadTitleRegeneration === true
-  );
-}
-
 export function readThreadShells(): ReadonlyArray<EnvironmentThreadShell> {
   return appAtomRegistry.get(environmentThreadShells.threadShellsAtom);
 }

@@ -46,17 +46,7 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
       Absent: the orchestration (V1) wire owns the conversation. */
   mateEngine: Schema.optionalKey(Schema.Struct({ protocol: Schema.Int })),
   connectionProbe: Schema.optionalKey(Schema.Boolean),
-  /** Missing on older servers, which still accept inline image attachments. */
-  attachmentUploads: Schema.optionalKey(Schema.Boolean),
   contentAddressedImages: Schema.optionalKey(Schema.Boolean),
-  /** Uploaded files may accompany question answers. */
-  questionAttachments: Schema.optionalKey(Schema.Boolean),
-  /** Missing on servers that only accept image attachments. */
-  fileAttachments: Schema.optionalKey(
-    Schema.Struct({
-      maxUploadBytes: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
-    }),
-  ),
   /** Server takes `restarted` and `notRestarted` on a vault ask's answer as on a secret's, so a
       card in the Mate's own project restarts the value's readers and says which. Absent on
       older servers, which refuse such an answer: the card restarts nothing there. */
@@ -70,9 +60,6 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
       so a client reconnecting to one must drop reported quota rather than
       keep showing a set nothing will ever update. */
   usageLimitSources: Schema.optionalKey(Schema.Boolean),
-  /** Server understands regenerateTitle on thread.meta.update. Absent on
-      older servers, so clients hide the action instead of sending it. */
-  threadTitleRegeneration: Schema.optionalKey(Schema.Boolean),
   /** Server persists a pull request reference on thread.meta.update. */
   threadPullRequestLinking: Schema.optionalKey(Schema.Boolean),
   /** Agent-activity publishes (push notifications and Live Activities)

@@ -65,16 +65,7 @@ export function useCreateProjectThread() {
         return AsyncResult.failure(Cause.fail(validationError));
       }
 
-      const validateLiveFileAttachments = (
-        attachments: ReadonlyArray<DraftComposerAttachment>,
-      ): string | null =>
-        validateDraftFileAttachments({
-          attachments,
-          serverConfig: appAtomRegistry.get(
-            serverEnvironment.configValueAtom(input.project.environmentId),
-          ),
-        });
-      const initialAttachmentError = validateLiveFileAttachments(input.initialAttachments);
+      const initialAttachmentError = validateDraftFileAttachments(input.initialAttachments);
       if (initialAttachmentError !== null) {
         setPendingConnectionError(initialAttachmentError);
         return AsyncResult.failure(Cause.fail(new Error(initialAttachmentError)));
@@ -87,9 +78,6 @@ export function useCreateProjectThread() {
         prepared = await prepareTurnAttachments({
           environmentId: input.project.environmentId,
           attachments: input.initialAttachments,
-          supportsImageUploads:
-            appAtomRegistry.get(serverEnvironment.configValueAtom(input.project.environmentId))
-              ?.environment.capabilities.attachmentUploads === true,
           persistUploadedReferences: async (draftAttachments) => {
             await input.onAttachmentsUploaded(draftAttachments);
             return "persisted";
@@ -104,12 +92,6 @@ export function useCreateProjectThread() {
         const message = "The attachments are no longer available.";
         setPendingConnectionError(message);
         return AsyncResult.failure(Cause.fail(new Error(message)));
-      }
-
-      const preparedAttachmentError = validateLiveFileAttachments(prepared.draftAttachments);
-      if (preparedAttachmentError !== null) {
-        setPendingConnectionError(preparedAttachmentError);
-        return AsyncResult.failure(Cause.fail(new Error(preparedAttachmentError)));
       }
 
       const serverConfig = appAtomRegistry.get(

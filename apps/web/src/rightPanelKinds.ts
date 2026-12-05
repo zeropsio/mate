@@ -31,8 +31,6 @@ export interface RightPanelAvailabilityInput {
    * own to browse, so its panel offers only what it uses (`CHIEF_PANEL_KINDS`).
    */
   readonly chief?: boolean;
-  /** The Mate's server keeps a persona (`matePersona`); `null` while its config is unread. */
-  readonly matePersona: boolean | null;
   /** The person's Adobe Express Labs switch is on in a build with Adobe's key (`useExpressGate`). */
   readonly express?: boolean;
 }
@@ -240,16 +238,13 @@ export const RIGHT_PANEL_KIND_META = {
       label: "Persona",
       description: "Choose how this Mate works with you.",
       shortcut: "P",
-      unavailableHint: "Update this Mate to give it a persona.",
-      // An offline or restarting Mate has not said: an update is offered only once it has.
-      unknownHint: "Waiting for this Mate to answer.",
+      unavailableHint: "Available from a conversation.",
     },
     page: {
       title: "Persona",
       line: (mate) => `How ${mate} works with you, and what it focuses on.`,
     },
-    availability: (input) =>
-      input.matePersona === null ? "unknown" : input.matePersona ? "available" : "unavailable",
+    availability: () => "available",
   },
   express: {
     launcher: {

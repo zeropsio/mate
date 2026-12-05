@@ -1,8 +1,5 @@
 import { isTransportConnectionErrorMessage } from "@t3tools/client-runtime/errors";
-import {
-  clampFileAttachmentUploadBytes,
-  fileAttachmentTooLargeMessage,
-} from "@t3tools/client-runtime/state/attachments";
+import { fileAttachmentTooLargeMessage } from "@t3tools/client-runtime/state/attachments";
 import type { EnvironmentShellStatus } from "@t3tools/client-runtime/state/shell";
 import {
   CommandId,
@@ -11,6 +8,7 @@ import {
   MessageId,
   ModelSelection,
   ProjectId,
+  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   ProviderInteractionMode,
   RuntimeMode,
   ThreadId,
@@ -190,42 +188,28 @@ export function resolveThreadOutboxDeliveryAction(input: {
 export type ThreadOutboxDispatchStep =
   | { readonly step: "wait" }
   | { readonly step: "remove" }
-  | { readonly step: "retry" }
   | { readonly step: "restore"; readonly reason: string }
   | { readonly step: "send" };
 
 /**
- * Orders the resolved delivery action against the file-capability gate. The
- * gate applies only to a message that will send: a message whose thread
- * already exists (or is gone) must be removed even while the server config is
- * still loading, and a missing config defers with a retry instead of parking
- * the message forever.
+ * Validate file sizes only for a message that will send. A queued creation
+ * whose thread already exists must be removed even if its attachments are invalid.
  */
 export function resolveThreadOutboxDispatchStep(input: {
   readonly deliveryAction: ThreadOutboxDeliveryAction;
   readonly fileAttachments: ReadonlyArray<{ readonly name: string; readonly sizeBytes: number }>;
-  /** Null while the environment's server config has not synced yet. */
-  readonly serverConfig: { readonly maxFileUploadBytes: number | undefined } | null;
 }): ThreadOutboxDispatchStep {
   if (input.deliveryAction !== "send") {
     return { step: input.deliveryAction };
   }
-  if (input.fileAttachments.length === 0) {
-    return { step: "send" };
-  }
-  if (input.serverConfig === null) {
-    return { step: "retry" };
-  }
-  const maxBytes = input.serverConfig.maxFileUploadBytes;
-  if (maxBytes === undefined) {
-    return { step: "restore", reason: "This server does not support file attachments." };
-  }
-  const effectiveMaxBytes = clampFileAttachmentUploadBytes(maxBytes);
   const oversized = input.fileAttachments.find(
-    (attachment) => attachment.sizeBytes > effectiveMaxBytes,
+    (attachment) => attachment.sizeBytes > PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   );
   return oversized
-    ? { step: "restore", reason: fileAttachmentTooLargeMessage(oversized.name, effectiveMaxBytes) }
+    ? {
+        step: "restore",
+        reason: fileAttachmentTooLargeMessage(oversized.name, PROVIDER_SEND_TURN_MAX_FILE_BYTES),
+      }
     : { step: "send" };
 }
 

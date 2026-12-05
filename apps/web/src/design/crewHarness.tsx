@@ -1328,7 +1328,6 @@ function Harness() {
           serverThread: true,
           zeropsPanel: "available",
           crewStatus: status,
-          matePersona: true,
         })}
         defaultWidth={PANEL}
         liveAgentCount={0}

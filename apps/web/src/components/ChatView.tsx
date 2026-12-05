@@ -1563,10 +1563,6 @@ function ConversationView(props: ChatViewProps) {
     threadProvider,
     providers: providerStatuses,
   });
-  const attachmentEnvironmentConfig = environmentById.get(environmentId)?.serverConfig ?? null;
-  const attachmentUploadsCapabilityKnown = attachmentEnvironmentConfig !== null;
-  const supportsAttachmentUploads =
-    attachmentEnvironmentConfig?.environment.capabilities.attachmentUploads === true;
   // The banner names the Mate, never the environment's label: on a Mate that
   // is the container's internal host.
   const zeropsMates = useZeropsMateDirectory();
@@ -1810,11 +1806,6 @@ function ConversationView(props: ChatViewProps) {
       activePendingUserInput?.questions[
         pendingUserInputQuestionIndexByRequestId[activePendingUserInput.requestId] ?? 0
       ]?.id ?? null,
-    supported:
-      attachmentEnvironmentConfig === null
-        ? null
-        : supportsAttachmentUploads &&
-          attachmentEnvironmentConfig.environment.capabilities.questionAttachments === true,
     onError: questionAttachmentError,
   });
   const {
@@ -4912,7 +4903,6 @@ function ConversationView(props: ChatViewProps) {
       activeThreadBranch,
       checkoutBranch: localCheckoutBranchMismatch?.currentBranch,
       startFromOrigin,
-      supportsAttachmentUploads,
       admission,
       readOnlyNotice: colleagueReadOnly?.notice ?? null,
       pageMateName,
@@ -5533,10 +5523,6 @@ function ConversationView(props: ChatViewProps) {
       zeropsPanel: zeropsChrome.panel,
       crewStatus: crew.status,
       chief: chiefConversation,
-      matePersona:
-        attachmentEnvironmentConfig === null
-          ? null
-          : attachmentEnvironmentConfig.environment.capabilities.matePersona === true,
       express: expressOn,
     });
     const onAddRightPanelSurface = (kind: Exclude<RightPanelLauncherKind, "terminal">): void => {
@@ -6298,8 +6284,6 @@ function ConversationView(props: ChatViewProps) {
                               composerRef={composerRef}
                               composerDraftTarget={composerDraftTarget}
                               environmentId={environmentId}
-                              attachmentUploadsCapabilityKnown={attachmentUploadsCapabilityKnown}
-                              supportsAttachmentUploads={supportsAttachmentUploads}
                               routeKind={routeKind}
                               routeThreadRef={routeThreadRef}
                               draftId={draftId}

@@ -16,7 +16,7 @@ import {
 import { stackedThreadToast, toastManager } from "~/lib/toasts";
 import { threadEnvironment } from "../state/threads";
 import { useAtomCommand } from "../state/use-atom-command";
-import { readEnvironmentSupportsTitleRegeneration, readThreadShell } from "../state/entities";
+import { readThreadShell } from "../state/entities";
 import { readLocalApi } from "../localApi";
 import { useUiStateStore } from "../uiStateStore";
 import { useCopyToClipboard } from "./useCopyToClipboard";
@@ -83,9 +83,6 @@ export function useThreadActionMenu(input: {
         // what the user is looking at.
         const thread = readThreadShell(threadRef);
         if (!thread) return;
-        const supports = {
-          titleRegeneration: readEnvironmentSupportsTitleRegeneration(threadRef.environmentId),
-        };
         const isRegeneratingTitle = thread.titleRegeneration != null;
         const items = buildThreadActionMenuItems({
           branch: thread.branch ?? null,
@@ -95,7 +92,6 @@ export function useThreadActionMenu(input: {
           isRegeneratingTitle,
           automatedMate,
           isRunning: sessionRunsTurn(thread.session),
-          supports,
         });
         const clicked = await settlePromise(() => api.contextMenu.show(items, position));
         if (clicked._tag === "Failure" || clicked.value === null) return;

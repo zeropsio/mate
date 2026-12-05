@@ -1,7 +1,4 @@
-import {
-  clampFileAttachmentUploadBytes,
-  fileAttachmentTooLargeMessage,
-} from "@t3tools/client-runtime/state/attachments";
+import { fileAttachmentTooLargeMessage } from "@t3tools/client-runtime/state/attachments";
 import {
   isProviderSendTurnSupportedImageMimeType,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
@@ -107,70 +104,26 @@ export interface IncomingShareFileReader {
   readonly readSize?: (uri: string) => Promise<number | null>;
 }
 
-/** Apply the destination server's file support after the user chooses a project. */
-function selectIncomingShareAttachments(input: {
-  readonly attachments: ReadonlyArray<DraftComposerAttachment>;
-  readonly maxFileAttachmentBytes: number | null;
-}): {
+export function selectIncomingShareAttachments(
+  incomingAttachments: ReadonlyArray<DraftComposerAttachment>,
+): {
   readonly attachments: ReadonlyArray<DraftComposerAttachment>;
   readonly warnings: ReadonlyArray<string>;
 } {
   const attachments: DraftComposerAttachment[] = [];
   const warnings: string[] = [];
 
-  for (const attachment of input.attachments) {
-    if (attachment.type === "image") {
-      attachments.push(attachment);
-      continue;
-    }
-    if (input.maxFileAttachmentBytes === null) {
-      warnings.push(`'${attachment.name}' was skipped because this server does not support files.`);
-      continue;
-    }
-    const maxFileAttachmentBytes = clampFileAttachmentUploadBytes(input.maxFileAttachmentBytes);
-    if (attachment.sizeBytes > maxFileAttachmentBytes) {
-      warnings.push(fileAttachmentTooLargeMessage(attachment.name, maxFileAttachmentBytes));
+  for (const attachment of incomingAttachments) {
+    if (attachment.type === "file" && attachment.sizeBytes > PROVIDER_SEND_TURN_MAX_FILE_BYTES) {
+      warnings.push(
+        fileAttachmentTooLargeMessage(attachment.name, PROVIDER_SEND_TURN_MAX_FILE_BYTES),
+      );
       continue;
     }
     attachments.push(attachment);
   }
 
   return { attachments, warnings };
-}
-
-export function selectIncomingShareAttachmentsForServer(input: {
-  readonly attachments: ReadonlyArray<DraftComposerAttachment>;
-  readonly serverConfig: {
-    readonly environment: {
-      readonly capabilities: {
-        readonly attachmentUploads?: boolean;
-        readonly fileAttachments?: { readonly maxUploadBytes: number };
-      };
-    };
-  } | null;
-}):
-  | { readonly status: "pending" }
-  | {
-      readonly status: "ready";
-      readonly attachments: ReadonlyArray<DraftComposerAttachment>;
-      readonly warnings: ReadonlyArray<string>;
-    } {
-  const hasFiles = input.attachments.some((attachment) => attachment.type === "file");
-  if (hasFiles && input.serverConfig === null) {
-    return { status: "pending" };
-  }
-  const capabilities = input.serverConfig?.environment.capabilities;
-  const maxFileAttachmentBytes =
-    capabilities?.attachmentUploads === true
-      ? (capabilities.fileAttachments?.maxUploadBytes ?? null)
-      : null;
-  return {
-    status: "ready",
-    ...selectIncomingShareAttachments({
-      attachments: input.attachments,
-      maxFileAttachmentBytes,
-    }),
-  };
 }
 
 function sharedText(payloads: ReadonlyArray<SharePayload>): string {

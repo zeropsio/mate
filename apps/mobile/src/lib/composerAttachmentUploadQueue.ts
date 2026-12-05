@@ -1,5 +1,4 @@
-import { EnvironmentId, type ServerConfig } from "@t3tools/contracts";
-import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/attachments";
+import { EnvironmentId, PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts";
 
 import { parseLegacyNewTaskDraftKey } from "../state/new-task-draft-key";
 import type { DraftComposerAttachment } from "./composerImages";
@@ -52,27 +51,8 @@ export function composerDraftEnvironmentId(
   return separator > 0 ? EnvironmentId.make(draftKey.slice(0, separator)) : null;
 }
 
-type UploadServerConfig = {
-  readonly environment: {
-    readonly capabilities: Pick<
-      ServerConfig["environment"]["capabilities"],
-      "attachmentUploads" | "fileAttachments"
-    >;
-  };
-};
-
-export function canUploadComposerAttachment(
-  attachment: DraftComposerAttachment,
-  config: UploadServerConfig | null | undefined,
-): boolean {
-  const capabilities = config?.environment.capabilities;
-  return (
-    capabilities?.attachmentUploads === true &&
-    (attachment.type === "image" ||
-      (capabilities.fileAttachments !== undefined &&
-        attachment.sizeBytes <=
-          clampFileAttachmentUploadBytes(capabilities.fileAttachments.maxUploadBytes)))
-  );
+export function canUploadComposerAttachment(attachment: DraftComposerAttachment): boolean {
+  return attachment.type === "image" || attachment.sizeBytes <= PROVIDER_SEND_TURN_MAX_FILE_BYTES;
 }
 
 /**
@@ -85,12 +65,11 @@ export function composerAttachmentUploadBlockReason(input: {
   readonly environmentId: EnvironmentId;
   readonly attachments: ReadonlyArray<DraftComposerAttachment>;
   readonly connected: boolean;
-  readonly serverConfig: UploadServerConfig | null;
   readonly states: Readonly<Record<string, ComposerAttachmentUploadState>>;
 }): string | null {
   if (!input.connected) return null;
   for (const attachment of input.attachments) {
-    if (!canUploadComposerAttachment(attachment, input.serverConfig)) continue;
+    if (!canUploadComposerAttachment(attachment)) continue;
     const state = input.states[composerAttachmentUploadKey(input.environmentId, attachment.id)];
     if (state?.status === "failed") return "Retry or remove the failed attachment";
   }
@@ -101,11 +80,10 @@ export function composerAttachmentUploadBlockReason(input: {
 export function composerAttachmentsStillUploading(input: {
   readonly environmentId: EnvironmentId;
   readonly attachments: ReadonlyArray<DraftComposerAttachment>;
-  readonly serverConfig: UploadServerConfig | null;
   readonly states: Readonly<Record<string, ComposerAttachmentUploadState>>;
 }): boolean {
   return input.attachments.some((attachment) => {
-    if (!canUploadComposerAttachment(attachment, input.serverConfig)) return false;
+    if (!canUploadComposerAttachment(attachment)) return false;
     const state = input.states[composerAttachmentUploadKey(input.environmentId, attachment.id)];
     return state?.status !== "ready" && state?.status !== "failed";
   });

@@ -8,20 +8,9 @@ import { withThreadDismissal } from "./thread-dismissal";
 import { showTextInputDialog } from "../../components/ConfirmDialogHost";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { refreshArchivedThreadsForEnvironment } from "../archive/useArchivedThreadSnapshots";
-import { appAtomRegistry } from "../../state/atom-registry";
-import { environmentServerConfigsAtom } from "../../state/server";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { resolveThreadTitleRename } from "../threads/thread-title-rename";
-
-function environmentSupportsTitleRegeneration(
-  environmentId: EnvironmentThreadShell["environmentId"],
-) {
-  return (
-    appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId)?.environment.capabilities
-      .threadTitleRegeneration === true
-  );
-}
 
 type ThreadListAction = "archive" | "unarchive";
 
@@ -129,14 +118,6 @@ export function useThreadListActions(): {
       ) {
         return false;
       }
-      if (!environmentSupportsTitleRegeneration(thread.environmentId)) {
-        Alert.alert(
-          "Could not regenerate title",
-          "This environment's server does not support title regeneration yet. Update the server to regenerate thread titles.",
-        );
-        return false;
-      }
-
       titleRegenerationInFlightThreadKeys.current.add(key);
       selectionHaptic();
       try {

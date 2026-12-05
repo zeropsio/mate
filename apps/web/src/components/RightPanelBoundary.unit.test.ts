@@ -25,7 +25,6 @@ const project: RightPanelAvailabilityInput = {
   serverThread: true,
   zeropsPanel: "available",
   crewStatus: null,
-  matePersona: null,
 };
 const unreadableProject: RightPanelAvailabilityInput = {
   ...project,

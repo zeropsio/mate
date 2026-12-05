@@ -1,22 +1,16 @@
 import type { ComposerWaits } from "./facts.ts";
 
 /** What prevents adding this attachment to the draft? */
-export function attachmentRefusal(
-  kind: "picture" | "file",
-  facts: { waits: ComposerWaits; uploads: { known: boolean; supported: boolean } },
-): "question-waits" | "no-file-support" | null {
-  if (facts.waits.questions) return "question-waits";
-  if (kind === "file" && facts.uploads.known && !facts.uploads.supported) return "no-file-support";
-  return null;
+export function attachmentRefusal(waits: ComposerWaits): "question-waits" | null {
+  return waits.questions ? "question-waits" : null;
 }
 
 /** Which attachment holds the send while its picture or upload is preparing? */
 export function attachmentSendBlock<R>(input: {
   picturesBlock: R | null;
-  uploadsSupported: boolean;
   uploadBlock: R | null;
 }): R | null {
-  return input.picturesBlock ?? (input.uploadsSupported ? input.uploadBlock : null);
+  return input.picturesBlock ?? input.uploadBlock;
 }
 
 /** Where does a file picked or pasted into the composer go? */

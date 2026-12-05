@@ -298,7 +298,6 @@ export const ThreadComposer = memo(function ThreadComposer(props: ThreadComposer
     composerAttachmentsStillUploading({
       environmentId: props.environmentId,
       attachments: props.draftAttachments,
-      serverConfig: props.serverConfig,
       states: uploadStates,
     });
   // Every send goes through the outbox; the label says whether it leaves now
@@ -383,7 +382,6 @@ export const ThreadComposer = memo(function ThreadComposer(props: ThreadComposer
     environmentId: props.environmentId,
     attachments: props.draftAttachments,
     connected: props.connectionState === "connected",
-    serverConfig: props.serverConfig,
     states: uploadStates,
   });
   const canSend =
@@ -667,9 +665,6 @@ export const ThreadComposer = memo(function ThreadComposer(props: ThreadComposer
           >
             {!isExpanded ? (
               <ComposerAttachmentButton
-                supportsFiles={Boolean(
-                  props.serverConfig?.environment.capabilities.fileAttachments,
-                )}
                 onPickMedia={props.onPickDraftMedia}
                 onPickFiles={props.onPickDraftFiles}
               />
@@ -822,9 +817,6 @@ export const ThreadComposer = memo(function ThreadComposer(props: ThreadComposer
                 ) : (
                   <View className="min-w-0 flex-1 flex-row items-center justify-between">
                     <ComposerAttachmentButton
-                      supportsFiles={Boolean(
-                        props.serverConfig?.environment.capabilities.fileAttachments,
-                      )}
                       onPickMedia={props.onPickDraftMedia}
                       onPickFiles={props.onPickDraftFiles}
                     />

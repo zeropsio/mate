@@ -7,6 +7,7 @@ import {
   DEFAULT_PROVIDER_INTERACTION_MODE,
   MessageId,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   type EnvironmentId,
   type ModelSelection,
   type ProviderInteractionMode,
@@ -292,7 +293,6 @@ export function useThreadComposerState() {
         environmentId: selectedThreadShell.environmentId,
         attachments,
         connected: selectedEnvironmentRuntime?.connectionState === "connected",
-        serverConfig: selectedEnvironmentRuntime?.serverConfig ?? null,
         states: appAtomRegistry.get(composerAttachmentUploadsAtom),
       }) !== null
     )
@@ -445,13 +445,9 @@ export function useThreadComposerState() {
     }
 
     const threadKey = scopedThreadKey(selectedThreadShell.environmentId, selectedThreadShell.id);
-    const capabilities = selectedEnvironmentRuntime?.serverConfig?.environment.capabilities;
     const result = await pickComposerMedia({
       existingCount: composerDrafts[threadKey]?.attachments.length ?? 0,
-      maxVideoBytes:
-        capabilities?.attachmentUploads === true
-          ? capabilities.fileAttachments?.maxUploadBytes
-          : undefined,
+      maxVideoBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES,
     });
     const rejectedCount = appendComposerDraftAttachments(threadKey, result.attachments);
     const problems = [
@@ -463,25 +459,16 @@ export function useThreadComposerState() {
     if (problems.length > 0) {
       Alert.alert("Could not attach photo or video", problems.join("\n\n"));
     }
-  }, [composerDrafts, selectedEnvironmentRuntime?.serverConfig, selectedThreadShell]);
+  }, [composerDrafts, selectedThreadShell]);
 
   const onPickDraftFiles = useCallback(async () => {
     if (!selectedThreadShell) {
       return;
     }
-    const maxBytes =
-      selectedEnvironmentRuntime?.serverConfig?.environment.capabilities.fileAttachments
-        ?.maxUploadBytes;
-    if (maxBytes === undefined) {
-      Alert.alert("Could not attach file", "This server does not support file attachments.");
-      return;
-    }
-
     const threadKey = scopedThreadKey(selectedThreadShell.environmentId, selectedThreadShell.id);
-    // pickComposerFiles clamps the advertised limit to the contract maximum.
     const result = await pickComposerFiles({
       existingCount: composerDrafts[threadKey]?.attachments.length ?? 0,
-      maxBytes,
+      maxBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES,
     });
     const rejectedCount = appendComposerDraftAttachments(threadKey, result.files);
     // The picker error and the live-cap rejection can both happen in one
@@ -495,7 +482,7 @@ export function useThreadComposerState() {
     if (problems.length > 0) {
       Alert.alert("Could not attach file", problems.join("\n\n"));
     }
-  }, [composerDrafts, selectedEnvironmentRuntime?.serverConfig, selectedThreadShell]);
+  }, [composerDrafts, selectedThreadShell]);
 
   const onPasteIntoDraft = useCallback(async () => {
     if (!selectedThreadShell) {

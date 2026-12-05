@@ -270,7 +270,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   readonly onRegenerateThreadTitle: (thread: EnvironmentThreadShell) => void;
   readonly onArchiveThread: (thread: EnvironmentThreadShell) => void;
   /** False on servers that predate thread title regeneration. */
-  readonly titleRegenerationSupported: boolean;
   readonly onSwipeableWillOpen: (methods: SwipeableMethods) => void;
   readonly onSwipeableClose: (methods: SwipeableMethods) => void;
   readonly projectCwd?: string | null;
@@ -331,11 +330,10 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     () => [
       { id: "rename", title: "Rename", image: "square.and.pencil" },
       ...buildThreadTitleRegenerationMenuItems({
-        supported: props.titleRegenerationSupported,
         isRegenerating: thread.titleRegeneration != null,
       }),
     ],
-    [props.titleRegenerationSupported, thread.titleRegeneration],
+    [thread.titleRegeneration],
   );
   const menuActions = useMemo<MenuAction[]>(
     () => [ROW_MENU_ACTIONS[0]!, ...titleMenuItems],

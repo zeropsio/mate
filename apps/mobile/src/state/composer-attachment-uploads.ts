@@ -14,7 +14,6 @@ import {
   type ComposerAttachmentUploadState,
 } from "../lib/composerAttachmentUploadQueue";
 import { appAtomRegistry } from "./atom-registry";
-import { useServerConfigs } from "./entities";
 import { flattenQueuedThreadMessages, threadOutboxManager } from "./thread-outbox";
 import { useThreadOutboxMessages } from "./use-thread-outbox";
 import {
@@ -55,7 +54,6 @@ export function retryComposerAttachmentUpload(environmentId: EnvironmentId, atta
 export function useComposerAttachmentUploadWorker() {
   const drafts = useAtomValue(composerDraftsAtom);
   const queuedMessages = useThreadOutboxMessages();
-  const serverConfigs = useServerConfigs();
   const { connectedEnvironments } = useRemoteConnectionStatus();
   const queueRef = useRef<ReturnType<typeof createComposerAttachmentUploadQueue> | null>(null);
 
@@ -71,7 +69,6 @@ export function useComposerAttachmentUploadWorker() {
           const result = await prepareTurnAttachments({
             environmentId,
             attachments: [attachment],
-            supportsImageUploads: true,
             signal,
             onUploadProgress: (_, progress) => onProgress(progress),
             persistUploadedReferences: async ([uploaded]) => {
@@ -119,11 +116,9 @@ export function useComposerAttachmentUploadWorker() {
       const environmentId = composerDraftEnvironmentId(key, queued, draft);
       if (environmentId === null || !connected.has(environmentId)) return [];
       return draft.attachments
-        .filter((attachment) =>
-          canUploadComposerAttachment(attachment, serverConfigs.get(environmentId)),
-        )
+        .filter(canUploadComposerAttachment)
         .map((attachment) => ({ environmentId, attachment }));
     });
     queueRef.current?.sync(requests);
-  }, [connectedEnvironments, drafts, queuedMessages, serverConfigs]);
+  }, [connectedEnvironments, drafts, queuedMessages]);
 }

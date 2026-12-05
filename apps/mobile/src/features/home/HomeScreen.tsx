@@ -350,15 +350,6 @@ export function HomeScreen(props: HomeScreenProps) {
     [props.onRenameThread],
   );
   const serverConfigs = useAtomValue(environmentServerConfigsAtom);
-  const titleRegenerationEnvironmentIds = useMemo(() => {
-    const supported = new Set<EnvironmentId>();
-    for (const [environmentId, config] of serverConfigs) {
-      if (config.environment.capabilities.threadTitleRegeneration === true) {
-        supported.add(environmentId);
-      }
-    }
-    return supported;
-  }, [serverConfigs]);
   const threadListV2Layout = useMemo(
     () =>
       buildThreadListV2Items({
@@ -471,7 +462,6 @@ export function HomeScreen(props: HomeScreenProps) {
           onArchiveThread={props.onArchiveThread}
           onRenameThread={handleRenameThread}
           onRegenerateThreadTitle={handleRegenerateThreadTitle}
-          titleRegenerationSupported={titleRegenerationEnvironmentIds.has(thread.environmentId)}
           projectCwd={
             projectCwdByKey.get(scopedProjectKey(thread.environmentId, thread.projectId)) ?? null
           }
@@ -496,7 +486,6 @@ export function HomeScreen(props: HomeScreenProps) {
       props.savedConnectionsById,
       resolveProviderInstance,
       threadSearchMatchByKey,
-      titleRegenerationEnvironmentIds,
       v2ProjectTitleByProjectKey,
       props.searchQuery,
     ],

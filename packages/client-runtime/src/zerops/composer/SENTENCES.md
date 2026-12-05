@@ -10,9 +10,7 @@ next: CP50
 - CP20 — A send while a pasted image is still compressing is refused and says so; a held send is refused without that word
 - CP21 — Compaction is refused while a question or an approval waits or the Mate's turn runs
 - CP22 — While a question waits, a picture is not added to the draft message
-- CP23 — A Mate that takes no files still takes a picture
-- CP24 — A file is refused on a Mate known to take no files, and not before the Mate has said whether it takes them
-- CP25 — On a Mate that takes no uploads an upload's state never holds the send, while a picture still preparing does
+- CP25 — A picture still preparing takes precedence over an unfinished upload when holding a send
 - CP26 — A file attached while a question takes an answer in the person's own words goes with the answer, not into the draft message
 - CP27 — A file attached while a question takes only a listed choice goes nowhere
 - CP28 — Before the provider catalog has arrived the composer waits for it, and says no provider is available only once it is known

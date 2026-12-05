@@ -29,14 +29,11 @@ export interface ThreadActionMenuState {
   readonly automatedMate?: boolean | undefined;
   /** Archive rejects a thread with an active turn, so disable it here rather than let the action fail. */
   readonly isRunning: boolean;
-  readonly supports: {
-    readonly titleRegeneration: boolean;
-  };
 }
 
 /**
  * Single source for the per-thread action menu: the sidebar row's right-click
- * menu and the chat header menu share labels, ordering, and capability gating.
+ * menu and the chat header menu share labels and ordering.
  * Each surface supplies state for the actions it supports.
  */
 export function buildThreadActionMenuItems(
@@ -53,16 +50,12 @@ export function buildThreadActionMenuItems(
         ]
       : []),
     { id: "rename", label: "Rename thread", icon: "pencil", separatorBefore: true },
-    ...(state.supports.titleRegeneration
-      ? [
-          {
-            id: "regenerate-title" as const,
-            label: state.isRegeneratingTitle ? "Regenerating…" : "Regenerate title",
-            icon: "refresh-cw",
-            disabled: state.isRegeneratingTitle,
-          },
-        ]
-      : []),
+    {
+      id: "regenerate-title",
+      label: state.isRegeneratingTitle ? "Regenerating…" : "Regenerate title",
+      icon: "refresh-cw",
+      disabled: state.isRegeneratingTitle,
+    },
     { id: "mark-unread", label: "Mark unread", icon: "mail-open" },
     ...(state.projectFilter
       ? [

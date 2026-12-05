@@ -43,7 +43,6 @@ function Harness() {
           serverThread: true,
           zeropsPanel: "available",
           crewStatus: "applied",
-          matePersona: true,
           express: true,
         })}
         defaultWidth={540}
