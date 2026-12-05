@@ -112,6 +112,13 @@ let mateTicketHq: (orgId: string) => Pick<HqApi, "mateTicket" | "webFailure"> | 
 const mateTickets = mateTicketIssuer((orgId) => mateTicketHq(orgId));
 const webFailures = webFailureReporter((orgId) => mateTicketHq(orgId));
 
+export function reportRenderFailure(
+  orgId: string | null,
+  failure: Parameters<typeof webFailures.renderFailed>[1],
+): void {
+  if (orgId !== null) webFailures.renderFailed(orgId, failure);
+}
+
 export function reportMateNotOpened(
   mate: { readonly orgId: string; readonly projectId: string },
   kind: WebFailureKind,

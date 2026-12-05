@@ -754,6 +754,16 @@ export interface RepoGovernanceEntry {
 
 export type WebFailureKind = "descriptor-unreachable" | "identity-failed" | "opening-deadline";
 
+export interface WebRenderFailure {
+  readonly projectId?: string | undefined;
+  readonly surface: "route" | "right-panel";
+  readonly error: string;
+}
+
+type WebFailureReport =
+  | { readonly kind: WebFailureKind; readonly projectId: string }
+  | (WebRenderFailure & { readonly kind: "render-failed" });
+
 export interface HqApi {
   readonly gitTargetWrite: (
     requestId: string,
@@ -810,10 +820,7 @@ export interface HqApi {
   readonly updateMate: (projectId: string, change: { readonly face: string }) => Promise<void>;
   /** One use of the person's session to open the support console. */
   readonly operatorExchange: () => Promise<{ readonly exchange: string }>;
-  readonly webFailure: (report: {
-    readonly projectId: string;
-    readonly kind: WebFailureKind;
-  }) => Promise<void>;
+  readonly webFailure: (report: WebFailureReport) => Promise<void>;
   /** Answers the removed project’s Git question (`POST /api/apps/{id}/kept-git`). */
   readonly answerKeptGit: (appId: string, answer: KeptGitAnswer["answer"]) => Promise<void>;
   readonly createBirth: (
@@ -2490,6 +2497,9 @@ export function makeHqApi(input: {
             projectId: report.projectId,
             kind: report.kind,
             ...(build === undefined ? {} : { build }),
+            ...(report.kind === "render-failed"
+              ? { surface: report.surface, error: report.error }
+              : {}),
           }),
         },
         true,

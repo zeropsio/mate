@@ -2,7 +2,11 @@ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import type { ReactNode } from "react";
 
+import { reportRenderFailure } from "../connection/platform";
+import { staleChunkRecovery } from "../lib/staleChunk";
 import { useRightPanelStore } from "../rightPanelStore";
+import { useOpenMate } from "../threadRoutes";
+import { useAccountOrgId } from "../zerops/accountData";
 import { RenderErrorBoundary } from "./RenderErrorBoundary";
 import { Button } from "./ui/button";
 import { Failure } from "./ui/failure";
@@ -45,6 +49,8 @@ export function RightPanelBoundary({
   readonly render: RenderPanel;
   readonly threadRef: ScopedThreadRef | null;
 }) {
+  const orgId = useAccountOrgId();
+  const { projectId } = useOpenMate();
   if (!open || threadRef === null) return null;
 
   const close = () => {
@@ -56,6 +62,15 @@ export function RightPanelBoundary({
   return (
     <RenderErrorBoundary
       fallback={<RightPanelFailure onClose={close} />}
+      onError={(error) => {
+        if (!staleChunkRecovery.recover(error)) {
+          reportRenderFailure(orgId, {
+            surface: "right-panel",
+            projectId: projectId ?? undefined,
+            error,
+          });
+        }
+      }}
       // Changing tabs clears a failure while keeping healthy tabs and their contents mounted.
       resetKey={JSON.stringify([scopedThreadKey(threadRef), activeSurfaceId])}
     >

@@ -1,4 +1,4 @@
-next: AD135
+next: AD136
 
 - AD128 — An inventory reread refreshes projects and services once on their open receiver and keeps demanded details live
 - AD129 — A project's membership pushes list a birth and let its owner's deletion end an unopened arrival, even before its first row is read
@@ -90,7 +90,7 @@ next: AD135
 - AD86 — A process Zerops answers processNotFound for is read once for as long as the page stands, through a retry, a re-read of the listing and a new hold; breaks: every retry asks Zerops again for a process that no longer exists
 - AD89 — A Mate that did not open is reported to HQ once per project and kind until that project opens, only for an unreachable descriptor, a failed identity exchange or a spent opening deadline, and never for a refusal the page explains; breaks: one unreachable Mate spends the session's allowance in a minute, or a version refusal is counted as an outage
 - AD90 — A report HQ refuses, cannot take or has no account for changes nothing: no error reaches the caller and nothing is retried; breaks: a rate-limited or unreachable HQ breaks opening a Mate, or reports loop
-- AD91 — The report's request names the project, the kind and this client's build, and nothing else; breaks: a browser's text or address reaches the operator's history
+- AD91 — The web failure request sends its kind, any project and client build, and the surface and error only for a render failure. Other browser data stays out of operator History
 - AD96 — An unknown standing remains readable as unknown with no presses or Waiting on you entry; breaks: a later Core can offer a press the page does not understand
 - AD97 — An old HQ frame arriving after an account switch cannot install the earlier account's draft; breaks: switching accounts reveals another person's private change
 - AD98 — A Core on either side of protocol 2 shows the update requirement and admits no change values; breaks: a page reads a draft from a wire it cannot interpret
@@ -127,3 +127,4 @@ next: AD135
 - AD132 — Settings views of the same kind share one host and outstanding reads end when the organization changes or the account closes
 - AD133 — An unknown RPC sends the Mate attention link through ordinary recovery
 - AD134 — An Accept becomes applied after all its HQ deliveries arrive, in either HTTP and stream order, with only the metadata read owned by the change stream
+- AD135 — A failed render sends one HQ report per page for its surface and first 200 characters of the error's first line. Repeated renders of the same failure would flood operator History

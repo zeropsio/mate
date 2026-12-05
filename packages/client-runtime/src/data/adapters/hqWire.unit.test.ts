@@ -234,7 +234,7 @@ it("AD88: Operator sign-in asks HQ's operator exchange route with the session be
 });
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | ...(build === undefined ? {} : { build }) → build: input[DOOR_BUILD_KEY]
-it("AD91: The report's request names the project, the kind and this client's build, and nothing else; breaks: a browser's text or address reaches the operator's history", async () => {
+it("AD91: The web failure request sends its kind, any project and client build, and the surface and error only for a render failure. Other browser data stays out of operator History", async () => {
   const requests: Array<{ url: string; method: string | undefined; body: unknown }> = [];
   const api = (clientBuild?: string, status = 204, hasSession = true) =>
     makeHqApi({
@@ -262,12 +262,25 @@ it("AD91: The report's request names the project, the kind and this client's bui
           }
         : {}),
     });
-  const report = { projectId: "project-1", kind: "opening-deadline", extra: "private" } as const;
+  const report = {
+    projectId: "project-1",
+    kind: "opening-deadline",
+    surface: "route",
+    error: "private",
+    extra: "private",
+  } as const;
   await api("0.0.21+f1325c7").webFailure(report);
   await api().webFailure(report);
   await api("invalid/build").webFailure(report);
   await expect(api(undefined, 401).webFailure(report)).rejects.toBeInstanceOf(HqError);
   await expect(api(undefined, 204, false).webFailure(report)).rejects.toBeInstanceOf(HqError);
+  const render = {
+    kind: "render-failed",
+    surface: "route",
+    error: "Cannot draw the route",
+  } as const;
+  await api().webFailure(render);
+  await api("0.0.21+f1325c7").webFailure({ ...render, projectId: "project-1" });
   expect(requests).toEqual([
     {
       url: "https://hq.invalid/api/web-failure",
@@ -288,6 +301,12 @@ it("AD91: The report's request names the project, the kind and this client's bui
       url: "https://hq.invalid/api/web-failure",
       method: "POST",
       body: { projectId: "project-1", kind: "opening-deadline" },
+    },
+    { url: "https://hq.invalid/api/web-failure", method: "POST", body: render },
+    {
+      url: "https://hq.invalid/api/web-failure",
+      method: "POST",
+      body: { ...render, projectId: "project-1", build: "0.0.21+f1325c7" },
     },
   ]);
 });
