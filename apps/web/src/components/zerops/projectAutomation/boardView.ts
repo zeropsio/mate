@@ -30,10 +30,6 @@ export interface BoardVerbs {
   readonly mateName: (projectId: string) => string;
   /** Where the task's press stands: its Stop asking, a write under way or refused (`taskRowPress`). */
   readonly pressOf: (taskId: string) => RowPress;
-  /** HQ took it for the reader, but none of their Mate's conversations carries it (`strandedTakes`). */
-  readonly strandedOf: (taskId: string) => boolean;
-  /** Opens a stranded Take's conversation again, under the same task. */
-  readonly onOpenTaken: (taskId: string) => void;
   readonly onAsk: (taskId: string) => void;
   readonly onKeep: () => void;
   readonly onStop: (taskId: string) => void;

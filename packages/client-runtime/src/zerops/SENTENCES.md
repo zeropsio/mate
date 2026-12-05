@@ -159,10 +159,6 @@ next: ZV520
 - ZV211 — Rows read in above where a conversation began when it was shown, its first message and never a day's seam that moves up with its day, are its history; breaks: earlier turns read in open their cards as if they arrived, drawn over the rows the person reads
 - ZV217 — The change a call hands the person is the one zcp's answer to its open-change or describe-change names, by the repository its address names and the number it answers, and none for its close-change, an unfinished or failed call, or another tool's; breaks: a finishing message's Open the Draft's site opens a closed change, or another change than the one its turn handed over
 - ZV219 — A conversation's own changes are each one its runs pushed or a finished zcp handover named, though no message links it, and never one a call is still opening or closes; breaks: the conversation leaves out a change named by a finished handover
-- ZV221 — A task the reader took for their Mate is stranded, offering to send its brief again, only where that Mate's conversations are read whole here from a server that names each one's taken task; breaks: a Mate on an older server, or one whose rows are still arriving, offers a second conversation for every task it took
-- ZV222 — A taken task one of its Mate's conversations carries is not stranded, and one none of them carries is; breaks: a task whose conversation opened still offers to open it again, or a Take whose conversation never opened offers no way to open it
-- ZV223 — A Take sends its brief into the Mate's main conversation where its server takes a brief into a conversation under way, and opens a new conversation for the task on an older server or for a Mate with no conversation yet; breaks: every Take strands on a Mate not yet updated, whose engine refuses a brief into its main conversation
-- ZV225 — A Take sends its task's brief into its Mate's main conversation itself, as a turn of that conversation's own model and modes that carries the task; breaks: a brief taken while the Mate works is steered into the turn under way, or never names its task there, so the task stands stranded on the Board
 - ZV226 — Only a failed open-change or describe-change with an error has a refusal to show; breaks: a completed handover or a different tool call shows a change refusal
 - ZV227 — A Draft keeps its title and standing for every reader HQ answers, with View and no presses for a colleague; breaks: a colleague loses the Draft or can accept it
 - ZV228 — A colleague's Draft keeps quiet standing when HQ asks its author
@@ -271,7 +267,7 @@ next: ZV520
 - ZV368 — An HQ-confirmed Drop keeps its Dropped notice and clears its offered presses
 - ZV369 — An Accepted change with a newer revision stays a numbered Change while its Draft still supplies the review standing
 - ZV370 — A failed Preview check keeps the source diagnostic so distinct failures can be told apart
-- ZV371 — A Take finds its Mate's main conversation only once the Mate's conversations are listed whole and its shell has arrived here, and finds none for a Mate with no conversation; breaks: a Take pressed on a page that never opened the Mate reads it as having no conversation and opens a new one for every task
+- ZV371 — The Mate's main conversation is known only after its whole list and shell arrive. A complete empty list names no conversation; breaks: a Crew run links to a partially read conversation list
 - ZV372 — A write HQ refuses as a page's of an older version (client_outdated) says to reload the page, and an invalid write HQ gives no reason for is named by its code; breaks: a person on an old page presses Try again forever, or any invalid write is told to reload
 - ZV373 — A Draft's chat works only while the conversation that holds that Draft's copy works; breaks: a ready Draft says its Mate is working when another chat is
 - ZV374 — A Draft's words name its Mate as working in its chat, with what Accept takes, exactly while that chat is said to work; breaks: a person accepts a Draft of a resting chat as one still being worked on
@@ -293,7 +289,6 @@ next: ZV520
 - ZV401 — A repository a person connected to GitHub, kept there or followed, is the application's code before any recipe names it, and the recipe's own repository never is; breaks: an application made without a recipe hides the repository its Mate works in, and the project page shows no Code row though GitHub is connected
 - ZV402 — The waiting list counts reader asks, offers Review for one change and Review all for several, and counts all rows when no one asks
 - ZV403 — The reader's move on a change is the press HQ names them for next, else, where the change asks them, the first press they may make that moves it on, never a review, a drop or Not now, and none where it asks someone else; breaks: a row tells a colleague to Accept it, or offers Drop it as the reader's next step
-- ZV404 — A Take sends its brief's pictures that reached the Mate as its turn's pictures in the brief's order, its words naming each where it stood, and one that could not be read as a line saying so, never holding the brief back; breaks: the agent's picture n is another picture, or a picture HQ would not hand over strands the task
 - ZV432 — Application addresses use the phase names in ladder order with the reader's Mates first within each place.
 - ZV420 — An explicit hostname resolves only to the exact known application address.
 - ZV421 — Stage contributes an application address only when it has a public web address.

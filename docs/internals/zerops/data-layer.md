@@ -363,8 +363,7 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   The original Release press is available in the overflow menu.
   `phaseWords.ts` owns the compact Work wording, including named change summaries.
   The composer and its grouped Work step read the same lifecycle cell, with the Board's queued
-  task origin, position and stranded state. The banner
-  reads the next press word from the same HQ pinned change standing as the detail. A row opens its
+  task origin and position. The banner reads the next press word from the same HQ pinned change standing as the detail. A row opens its
   detail, or the release step for works carried by one candidate. A confirmed press can leave
   a receipt when the cell moves the work out of the list. The recovery press in Work detail
   prepares a request in the affected Mate's writable conversation.
@@ -398,8 +397,8 @@ that answer, ordered after every read begun before it, and reads nothing again. 
 
 - HQ owns the Board's task state. Its `boardRevision` in Navigation signals a committed task
   move and drives the Board re-read (`zeropsio/mate-hq:spec/protocol.md`, The Board's view).
-  A Take's receipt updates its task in the account store. The row follows HQ as soon as the
-  receipt arrives or a Board read says the task has left the queue.
+  A Take's receipt updates its task in the account store. HQ delivers the brief to its Mate.
+  The Board reads HQ's `startedAt` for the start the Mate reported.
 
 For locally mirrored verbs, each offer comes from one pure rule. HQ mirrors live in
 `packages/shared/src/zeropsPermissions.ts`. Zerops mirrors live beside their domains in

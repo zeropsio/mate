@@ -43,7 +43,6 @@ import {
   personNoticeArrived,
   resumeCompactionNotice,
   setupFailedNotice,
-  strandedTakeNotice,
 } from "./chat/conversationNotices";
 import { NoticesOverComposer } from "./chat/NoticesOverComposer";
 import type { ConversationNotice } from "./chat/ConversationRows";
@@ -201,7 +200,7 @@ import { useZeropsMate, useZeropsMateDirectory } from "../zerops/useZeropsMates"
 import { mateMentionNotes, useMentionableMates } from "../zerops/mateMentions";
 import { mirrorAskPlaces, mirrorAskPlacesKey } from "./zerops/mirror/mirrorAsk.logic";
 import { boardAskPlaces, boardAskPlacesKey } from "./zerops/board/boardAsk.logic";
-import { useBoardOffers, useStrandedTakesHere } from "../zerops/useBoardTasks";
+import { useBoardOffers } from "../zerops/useBoardTasks";
 import { useApplicationOfProject } from "./zerops/useGitEnvironmentFormInputs";
 import { MirrorAskWatch } from "./zerops/mirror/MirrorAskWatch";
 import { BoardAskWatch } from "./zerops/board/BoardAskWatch";
@@ -4540,15 +4539,11 @@ function ConversationView(props: ChatViewProps) {
           }),
     [isWorking, pageMateName, setupFailure],
   );
-  // A Take of the person's whose conversation did not open, wherever they land for this Mate.
-  const strandedTakes = useStrandedTakesHere(environmentId);
-  const strandedTakeNotices = useMemo(() => strandedTakes.map(strandedTakeNotice), [strandedTakes]);
   const conversationNotices = useMemo<ReadonlyArray<ConversationNotice>>(() => {
     if (threadDetailLoading || watching || colleagueReadOnly !== null)
       return EMPTY_CONVERSATION_NOTICES;
     const notices = [
       setupFailedNoticeItem,
-      ...strandedTakeNotices,
       crewNextNotice,
       ...feedbackNotices,
       usageLimitsAnswer,
@@ -4564,7 +4559,6 @@ function ConversationView(props: ChatViewProps) {
     feedbackNotices,
     resumeCompactionNoticeItem,
     setupFailedNoticeItem,
-    strandedTakeNotices,
     threadDetailLoading,
     usageLimitsAnswer,
   ]);

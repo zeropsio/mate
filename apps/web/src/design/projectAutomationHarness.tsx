@@ -23,7 +23,7 @@ import {
   type NeedsYouItem,
   type TaskSourceSettingValue,
 } from "@t3tools/client-runtime/data";
-import { STRANDED_TAKE_WORDS, type ChangeStatus } from "@t3tools/client-runtime/zerops";
+import type { ChangeStatus } from "@t3tools/client-runtime/zerops";
 import type { MateTaskSource } from "@t3tools/contracts";
 import {
   createMemoryHistory,
@@ -395,8 +395,6 @@ const VERBS: BoardVerbs = {
   offerOf: () => undefined,
   mateName: (projectId) => OWN_MATES[projectId]?.name ?? "Your Mate",
   pressOf: () => ({ kind: "idle" }),
-  strandedOf: () => false,
-  onOpenTaken: nothing,
   onAsk: nothing,
   onKeep: nothing,
   onStop: nothing,
@@ -424,8 +422,6 @@ function board(
     readonly role?: string;
     /** The application's Mates, whose each and what its server reads: where Mara's Take opens. */
     readonly mates?: ReadonlyArray<BoardMate>;
-    /** Tasks Mara took whose conversation did not open. */
-    readonly stranded?: ReadonlyArray<string>;
     /** Tasks Mara took whose brief waits in her Mate's main conversation behind its turn: HQ has heard no start. */
     readonly queued?: ReadonlyArray<string>;
     /** What goes to production next, which the box's last row offers (the Board's page only). */
@@ -468,7 +464,6 @@ function board(
       offerOf: offers(tasks, more.role ?? "OWNER", more.mates),
       pressOf: more.pressOf ?? VERBS.pressOf,
       wordsOf: more.wordsOf ?? VERBS.wordsOf,
-      strandedOf: (taskId) => more.stranded?.includes(taskId) === true,
     },
   };
 }
@@ -1227,7 +1222,7 @@ const STATES: ReadonlyArray<{
   },
   {
     id: "board-presses",
-    title: "Presses: a Take under way, a Take whose conversation did not open, a Stop asking",
+    title: "Presses: a Take under way and a Stop asking",
     view: (
       <Automation
         admin={ADMIN}
@@ -1236,12 +1231,9 @@ const STATES: ReadonlyArray<{
           pressOf: (id) =>
             id === GIFT_WRAP.id
               ? { kind: "working", words: "Taking it…" }
-              : id === REPOT.id
-                ? { kind: "refused", words: STRANDED_TAKE_WORDS }
-                : id === STALE.id
-                  ? { kind: "asking" }
-                  : { kind: "idle" },
-          stranded: [REPOT.id],
+              : id === STALE.id
+                ? { kind: "asking" }
+                : { kind: "idle" },
         })}
         sources={SOURCES(2)}
       />

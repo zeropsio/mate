@@ -127,11 +127,6 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   /** That first run, started with no card, may name the conversation it reports to
       (`apply.start.from`). Absent on older servers, which refuse it: a client names none there. */
   crewSetupFrom: Schema.optionalKey(Schema.Boolean),
-  /** Server names on each conversation's row the Board tasks taken into it
-      (`ConversationRow.takenTasks`), a Take landing in a conversation under way.
-      Absent on older servers, whose rows name none: a client reads no taken
-      task's conversation as missing there. */
-  conversationTakenTasks: Schema.optionalKey(Schema.Boolean),
   /** Server keeps a crew run's Board task (`CrewRunFrom.task`) and tells HQ the run's progress
       on it. Absent on older servers, which drop the field: a client sends the task, and says
       the run is for it, only where this is true. */

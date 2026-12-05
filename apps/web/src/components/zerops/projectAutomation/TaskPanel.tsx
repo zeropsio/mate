@@ -84,7 +84,7 @@ export function TaskPanel({
   // Its words' own fields say where their save stands; the foot says nothing of it meanwhile.
   const press = words.kind === "editing" ? RESTS : (verbs?.pressOf(row.id) ?? RESTS);
   const offer = verbs?.offerOf(row.id);
-  const can = taskVerbs({ row, offer, press, stranded: verbs?.strandedOf(row.id) === true });
+  const can = taskVerbs({ row, offer, press });
   const { life, state: faceState, holder, holderWords } = useTaskLife(row, face, null);
   const asker = holder ?? "Its Mate";
   const route = row.route;
@@ -543,10 +543,9 @@ function Refs({
 
 /**
  * Its presses, at its head under where it stands: the reader's next act in the primary ink where
- * the head holds it (Take, Review, Mark done, Drop the need, a stranded Take's conversation; an
- * answer is the question's own), Edit or Tell beside it, and ··· with the rest the rules let them
- * — Put back, Mark done, Stop, which asks first, in place: Keep or Stop. A refusal is said under
- * them in HQ's words; a write under way, in its own.
+ * the head holds it (Take, Review, Mark done, Drop the need), Edit or Tell beside it, and ··· with
+ * Put back, Mark done and Stop. Stop asks for confirmation in place. The question holds its own
+ * answer press. An active write or HQ refusal appears under the presses.
  */
 function Presses({
   row,

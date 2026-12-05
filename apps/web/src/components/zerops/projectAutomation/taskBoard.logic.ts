@@ -31,7 +31,6 @@ import type {
   TaskSourceWrite,
   TaskWriteAction,
 } from "@t3tools/client-runtime/data";
-import { SENDING_TAKEN_WORDS } from "@t3tools/client-runtime/zerops";
 import { changeNumberLabel } from "@t3tools/client-runtime/zerops/standingTable";
 import type { BoardSource, ConversationSource, MateTaskSource } from "@t3tools/contracts";
 
@@ -1114,12 +1113,12 @@ export const TAKEN_TASK_PRESSES = {
 } as const;
 
 /** A press the reader makes on a task. */
-export type TaskVerb = "open" | "drop" | "take" | "review" | "done" | "answer";
+export type TaskVerb = "drop" | "take" | "review" | "done" | "answer";
 
 /**
  * What the reader may do with a task, as its row and its panel offer it: the one press that is
- * their next act (`primary`, the row's only press) — open a Take whose conversation did not open,
- * drop a need that broke, Take, Review its change, Mark done, Answer its Mate — and beside it in
+ * their next act (`primary`, the row's only press) — Drop a need that broke, Take, Review its
+ * change, Mark done, Answer its Mate — and beside it in
  * the panel, the rest the rules let them: Put back, Mark done, Stop, and opening its conversation. A
  * write under way offers nothing until it lands.
  */
@@ -1128,8 +1127,6 @@ export function taskVerbs(input: {
   /** The task's verbs as the rules offer them (`boardOffers`); `undefined`: none. */
   readonly offer: BoardTaskOffer | undefined;
   readonly press: RowPress;
-  /** HQ took it for the reader, but none of their Mate's conversations carries it. */
-  readonly stranded: boolean;
 }): {
   readonly primary: TaskVerb | null;
   readonly release: boolean;
@@ -1137,7 +1134,7 @@ export function taskVerbs(input: {
   readonly stop: boolean;
   readonly conversation: boolean;
 } {
-  const { row, offer, press, stranded } = input;
+  const { row, offer, press } = input;
   if (offer === undefined || press.kind === "working")
     return {
       primary: null,
@@ -1147,9 +1144,8 @@ export function taskVerbs(input: {
       conversation: row.route !== null,
     };
   const answersOnBoard = row.answer !== undefined && row.question !== null;
-  const primary: TaskVerb | null = stranded
-    ? "open"
-    : offer.dropNeed && row.broken.length > 0
+  const primary: TaskVerb | null =
+    offer.dropNeed && row.broken.length > 0
       ? "drop"
       : offer.takeInto.length > 0
         ? "take"
@@ -1314,8 +1310,7 @@ const UNDER_WAY: Readonly<Partial<Record<TaskSourceWrite["kind"], string>>> = {
 
 /**
  * Where a row's press stands: its Stop asking in the row, this account's write to the task under
- * way (in words) or its Take's conversation opening, refused in HQ's words or the Take stranded in
- * its own; else at rest.
+ * way, or refused in HQ's words. Otherwise it rests.
  */
 export function taskRowPress(input: {
   readonly taskId: string;
@@ -1323,24 +1318,13 @@ export function taskRowPress(input: {
   readonly asking: string | null;
   /** This account's latest write to the task (`appTaskWrites`); absent: none. */
   readonly action: TaskWriteAction | undefined;
-  /**
-   * Where its Take's conversation stands: this tab opening it (`useTakeOpenings`), or stranded,
-   * none of its Mate's conversations carrying it (`strandedTakes`); absent: neither.
-   */
-  readonly opening?:
-    | { readonly kind: "opening" }
-    | { readonly kind: "stranded"; readonly words: string }
-    | undefined;
 }): RowPress {
   if (input.asking === input.taskId) return { kind: "asking" };
-  const { opening } = input;
   // An edit's save stands in its own fields (`taskWordsPress`).
   const action =
     input.action?.kind === "working" && input.action.verb === "task-edit"
       ? undefined
       : input.action;
-  if (opening?.kind === "opening") return { kind: "working", words: SENDING_TAKEN_WORDS };
-  if (opening?.kind === "stranded") return { kind: "refused", words: opening.words };
   if (action?.kind === "working") return { kind: "working", words: UNDER_WAY[action.verb] ?? "…" };
   if (action?.kind === "failed" || action?.kind === "unresolved")
     return { kind: "refused", words: action.words };

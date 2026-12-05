@@ -23,7 +23,6 @@ import {
   changeStandingLine,
   mateShapeOf,
   projectNameInApp,
-  STRANDED_TAKE_WORDS,
 } from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import {
@@ -49,11 +48,8 @@ import {
   useBoardOffers,
   useMateFaces,
   useMatesWorking,
-  strandedTakesAtom,
   useOpenTaskConversation,
   takenConversationsAtom,
-  useTakeOpenings,
-  useTakeTask,
 } from "~/zerops/useBoardTasks";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
@@ -386,9 +382,6 @@ function useTaskBoard(
   const faces = useMateFaces();
   const offers = useBoardOffers(groupId);
   const writes = useBoardTaskWrites(groupId);
-  const take = useTakeTask(groupId);
-  const openings = useTakeOpenings();
-  const strandedTakes = useAtomValue(strandedTakesAtom);
   const openConversation = useOpenTaskConversation();
   const takenConversations = useAtomValue(takenConversationsAtom);
   const [asking, setAsking] = useState<string | null>(null);
@@ -481,20 +474,6 @@ function useTaskBoard(
     pool.length,
   ]);
   const shownIds = useMemo(() => (held === null ? [] : held.map((task) => task.id)), [held]);
-  // The reader's own Takes on this Board whose conversation none of their Mate's carries.
-  const stranded = useMemo(() => {
-    const byId = new Map(held?.map((task) => [task.id, task] as const));
-    return new Set(
-      strandedTakes.flatMap((take) => {
-        const taker = byId.get(take.taskId)?.taker;
-        return taker?.kind === "person" &&
-          taker.userId === viewerId &&
-          taker.mateProjectId === take.mateProjectId
-          ? [take.taskId]
-          : [];
-      }),
-    );
-  }, [held, strandedTakes, viewerId]);
   const stops = useAppTaskStops(groupId, shownIds);
   const poolFaces = useMemo(
     () => new Map(pool.map((mate) => [mate.projectId, mate] as const)),
@@ -532,13 +511,7 @@ function useTaskBoard(
                 taskId,
                 asking,
                 action: stops.stops[taskId],
-                opening: openings.has(taskId)
-                  ? { kind: "opening" }
-                  : stranded.has(taskId)
-                    ? { kind: "stranded", words: STRANDED_TAKE_WORDS }
-                    : undefined,
               }),
-            strandedOf: (taskId) => stranded.has(taskId),
             onAsk: (taskId) => {
               setAsking(taskId);
             },
@@ -550,11 +523,7 @@ function useTaskBoard(
               stops.stop(taskId);
             },
             onTake: (taskId, mateProjectId) => {
-              void take.take(taskId, mateProjectId);
-            },
-            onOpenTaken: (taskId) => {
-              const task = held?.find((each) => each.id === taskId);
-              if (task?.taker?.kind === "person") void take.open(task, task.taker.mateProjectId);
+              void writes?.take(taskId, mateProjectId);
             },
             onRelease: (taskId) => {
               void writes?.release(taskId);

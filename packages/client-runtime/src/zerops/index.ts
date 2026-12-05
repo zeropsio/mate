@@ -221,21 +221,7 @@ export {
   type WaitingThing,
 } from "./waitingHead.ts";
 export { draftChatWorking } from "./mateWork.ts";
-export {
-  SEND_TAKEN_LABEL,
-  SENDING_TAKEN_WORDS,
-  STRANDED_TAKE_WORDS,
-  strandedTakes,
-  takeLandsIn,
-  takeMainOf,
-  takenBriefOf,
-  takenBriefTurn,
-  type TakeConversationsRead,
-  type TakenBrief,
-  type TakenBriefConversation,
-  type TakeLanding,
-  type TakenConversations,
-} from "./takenConversation.ts";
+export { mateMainConversationOf } from "./mateMainConversation.ts";
 export {
   mateArriving,
   mateArrivingUntil,

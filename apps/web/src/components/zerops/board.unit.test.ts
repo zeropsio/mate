@@ -85,7 +85,7 @@ it("MN389: A taken task promotes Mark done in its detail once its Mate answers. 
     const board = boardOf([record], NOW, { viewerId: ivo.userId, working: () => working });
     const row = board.lanes.waiting[0] ?? board.lanes.progress[0];
     if (row === undefined) throw new Error("Missing taken task");
-    const { primary, done } = taskVerbs({ row, offer, press: { kind: "idle" }, stranded: false });
+    const { primary, done } = taskVerbs({ row, offer, press: { kind: "idle" } });
     return { primary, done };
   };
   const progress = { state: "working" as const, done: 2, total: 5, at: NOW_ISO };

@@ -1169,8 +1169,7 @@ export const ConversationRow = Schema.Struct({
   workingOn: Schema.optionalKey(ConversationWorkingOn),
   /**
    * The Board tasks a person took into this conversation (each brief's `taskId`), in the order of
-   * their latest Take, listed from the Take on. Absent: none, and on a server from before it
-   * (`ExecutionEnvironmentCapabilities.conversationTakenTasks`).
+   * their latest Take. Absent when the conversation carries none.
    */
   takenTasks: Schema.optionalKey(Schema.Array(Schema.String)),
   /** How freely its agent works, once a person set it; absent: the workspace's mode. */

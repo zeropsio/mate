@@ -8,7 +8,7 @@
  * with the reader's press (Take, Mark done), else its age. The keyboard walks every row (↑ ↓ or
  * j k): Enter opens a task's panel, a change's review, the release's review.
  */
-import { displayChangeTitle, SEND_TAKEN_LABEL, waitingHead } from "@t3tools/client-runtime/zerops";
+import { displayChangeTitle, waitingHead } from "@t3tools/client-runtime/zerops";
 import { workReference } from "@t3tools/client-runtime/data";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 
@@ -301,18 +301,6 @@ export function VerbPress({
   readonly variant: "primary" | "secondary";
 }) {
   switch (verb) {
-    case "open":
-      return (
-        <Button
-          onClick={() => {
-            verbs.onOpenTaken(row.id);
-          }}
-          size={size}
-          variant={variant}
-        >
-          {SEND_TAKEN_LABEL}
-        </Button>
-      );
     case "drop":
       return <DropNeedPress row={row} size={size} variant={variant} verbs={verbs} />;
     case "take":
@@ -476,7 +464,6 @@ function TaskItem({
     row,
     offer: verbs?.offerOf(row.id),
     press,
-    stranded: verbs?.strandedOf(row.id) === true,
   });
   const picked = row.id === board.selected;
   const verb =
@@ -491,9 +478,9 @@ function TaskItem({
       CHEVRON
     ) : (
       <span aria-hidden={picked ? true : undefined} className={cn(picked && "invisible")}>
-        {(inBox || primary === "open" || (primary !== null && LANE_VERBS.has(primary))
-          ? verb
-          : null) ?? <Age age={row.age} />}
+        {(inBox || (primary !== null && LANE_VERBS.has(primary)) ? verb : null) ?? (
+          <Age age={row.age} />
+        )}
       </span>
     );
   return (

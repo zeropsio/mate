@@ -1113,7 +1113,6 @@ export function useConversationSend(input: ConversationSendInput) {
           ...(attemptIds?.fromPanel === true ? { fromPanel: true as const } : {}),
           ...(forBoard ? { forBoard: true as const } : {}),
           ...(attemptIds?.about === undefined ? {} : { about: attemptIds.about }),
-          ...(attemptIds?.taken === undefined ? {} : { taken: attemptIds.taken }),
           ...(route.kind === "queue" ? { queued: true as const } : {}),
           createdAt: messageCreatedAt,
         },

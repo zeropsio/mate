@@ -28,7 +28,7 @@ import { useThreadDetail } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
-import { useBoardOffers, useMateFaces, useTakeTask } from "~/zerops/useBoardTasks";
+import { useBoardOffers, useMateFaces } from "~/zerops/useBoardTasks";
 import { useNowMs } from "~/zerops/useNowMs";
 import {
   useAppTaskPut,
@@ -148,10 +148,10 @@ function BoardAsk({
   const opens = taskBeside(appId, taskId);
   // Once on the Board, the card's one press takes it into this conversation's Mate, where the
   // Board offers that (its `takeInto`, the one rule its rows read too).
-  const { take } = useTakeTask(appId);
   const offers = useBoardOffers(appId);
   const [taking, setTaking] = useState(false);
   const takeable =
+    writes !== null &&
     taskId !== null &&
     mateProjectId !== undefined &&
     (offers?.tasks?.[taskId]?.takeInto ?? []).includes(mateProjectId);
@@ -232,7 +232,7 @@ function BoardAsk({
             disabled={taking}
             onClick={() => {
               setTaking(true);
-              void take(taskId, mateProjectId).finally(() => setTaking(false));
+              void writes.take(taskId, mateProjectId).finally(() => setTaking(false));
             }}
             size="sm"
             variant="secondary"
