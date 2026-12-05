@@ -1,6 +1,6 @@
 /**
  * A place — production or a stage — said on one line, the same wherever it stands: its dot, its
- * name, a word as a pill only where something is not calm (Release failed, Down, Releasing v0.1.4,
+ * name, a word as a pill only where something is not calm (Release failed, Down, v0.1.4 goes live,
  * Deploying…), what runs at its address, and the address. A calm place says no
  * state word beside its name: its dot carries it. A place where nothing runs says so, muted.
  *

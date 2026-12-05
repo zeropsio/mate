@@ -106,7 +106,7 @@ export interface ReleaseOfferView {
   readonly again: boolean;
 }
 
-/** "v0.1.6 is live on shop.example.com", without the scheme; "v0.1.6 is live" where unread. */
+/** Production's live standing, followed by its public host when known. */
 function liveWords(tag: string, address: string | undefined): string {
   const host = address?.replace(/^https?:\/\//u, "").replace(/\/$/u, "");
   const { text } = productionStanding({ chip: { state: "ok", version: tag } });
