@@ -22,7 +22,6 @@ const currentRung = {
   T1: "not-started",
   T2: "not-started",
   T2b: "not-started",
-  T3: "not-started",
   T4: "not-started",
   T5: "not-started",
   T6: "not-started",

@@ -4,7 +4,6 @@ next: WSA96
 - WSA3 — T1 keeps a queued assignment in its Mate’s composer
 - WSA4 — T2 offers Take to a reader with an eligible Mate
 - WSA5 — T2b offers Add a Mate when its reader can create one
-- WSA6 — T3 offers resending only while the brief is stranded
 - WSA7 — T4 keeps work being made in the holder’s composer
 - WSA8 — T5 keeps an unanswered question in the reader’s composer
 - WSA9 — T6 opens a task this work needs when that task broke
@@ -92,5 +91,4 @@ next: WSA96
 - WSA91 — Every Work standing keeps its Now on the right rung, including a failed Stage before a failed release
 - WSA92 — Rung records show only their own Work times and acknowledge a Draft try only for its recorded version
 - WSA93 — Work progress follows the current check, Stage and carried release without borrowing steps from another release
-- WSA94 — A stranded Work with a null HQ ask offers resending without asking the reader to take a turn
 - WSA95 — A Down or Stopped Production line keeps its status and names the in-flight release and its requester beneath it

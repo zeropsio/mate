@@ -136,22 +136,6 @@ it("WSA5: T2b offers Add a Mate when its reader can create one", () => {
   );
 });
 
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("T3", → return cell("T4",
-it("WSA6: T3 offers resending only while the brief is stranded", () => {
-  check(
-    { ...task, taskStanding: { stranded: true, offers: ["send"] } },
-    { cell: "T3", primary: "send", composer: "row" },
-  );
-});
-
-// witness: packages/client-runtime/src/zerops/work/workStep.ts | ask !== undefined && → (ask !== undefined || decision.cell === "T3") &&
-it("WSA94: A stranded Work with a null HQ ask offers resending without asking the reader to take a turn", () => {
-  check(
-    { ...task, ask: null, taskStanding: { stranded: true, offers: ["send"] } },
-    { cell: "T3", primary: "send", composer: "row", waits: false },
-  );
-});
-
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | return cell("T4", → return cell("D1",
 it("WSA7: T4 keeps work being made in the holder’s composer", () => {
   check(task, { cell: "T4", composer: "row", primary: null, waits: false });

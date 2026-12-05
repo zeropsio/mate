@@ -32,7 +32,6 @@ export type WorkRecovery = {
 export type TaskWorkVerb =
   | "take"
   | "add-mate"
-  | "send"
   | "answer"
   | "open-need"
   | "drop-need"
@@ -102,7 +101,6 @@ type TaskStanding = {
   readonly slot?:
     | { readonly repo: string; readonly open: ReadonlyArray<WorkStepPress> }
     | undefined;
-  readonly stranded?: boolean | undefined;
   readonly run?: "starting" | "stopping" | "done" | "closed" | "stopped" | undefined;
 };
 
@@ -414,7 +412,6 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
       (state === "making" && failed.includes("task")) ||
       state === "notStarted" ||
       state === "ended" ||
-      row.taskStanding?.stranded === true ||
       (row.change == null && (state === "making" || row.taskStanding !== undefined))
     ) {
       const step = task();
@@ -562,8 +559,6 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
         { ...primary(take ?? add), composer: "none", menu },
       );
     }
-    if (task?.stranded === true)
-      return cell("T3", {}, { ...primary(press("send", "Send it again")), menu });
     if (ask === "retry" || failed.includes("task"))
       return cell(
         "T7",

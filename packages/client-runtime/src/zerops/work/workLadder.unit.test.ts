@@ -21,23 +21,7 @@ function step(cell: WorkCellId, waits = false): WorkStep {
 it("WSA91: Every Work standing keeps its Now on the right rung, including a failed Stage before a failed release", () => {
   const ids = ["not-started", "working-on", "checked", "merged", "live"];
   const cellsByRung = [
-    [
-      "T10",
-      "T11",
-      "T12",
-      "T13",
-      "T14",
-      "T1",
-      "T2",
-      "T2b",
-      "T3",
-      "T4",
-      "T5",
-      "T6",
-      "T7",
-      "T8",
-      "T9",
-    ],
+    ["T10", "T11", "T12", "T13", "T14", "T1", "T2", "T2b", "T4", "T5", "T6", "T7", "T8", "T9"],
     ["D1", "D2", "D3", "D4", "D5", "D7", "D8", "D9", "D10"],
     [
       "D6",

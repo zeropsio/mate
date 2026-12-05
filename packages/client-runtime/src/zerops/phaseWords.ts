@@ -209,11 +209,6 @@ export const WORK_CELLS = {
     ),
   T2: () => quiet(queued, "Waits for someone to take it."),
   T2b: () => quiet(queued, "Nobody has taken it yet. Taking a task needs your own Mate."),
-  T3: ({ mate }) =>
-    quiet(
-      `its brief didn’t reach ${mate}`,
-      `${mate} hasn’t received its brief yet. You can send it again.`,
-    ),
   T4: ({ mate }) => quiet(working, `${mate} is working on it. You can keep writing.`),
   T5: ({ mate }) => quiet(`${mate} asks you`, `${mate} needs your answer to go on.`),
   T6: ({ title, reason }) =>

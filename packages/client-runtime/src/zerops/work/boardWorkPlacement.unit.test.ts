@@ -11,7 +11,6 @@ it("WSA88: Board Work retains its HQ lane and shares waiting groups across equiv
     T1: ["notStarted"],
     T2: ["notStarted"],
     T2b: ["notStarted"],
-    T3: ["making", "T3"],
     T4: ["making"],
     T5: ["making", "T5"],
     T6: ["making", "T6"],
