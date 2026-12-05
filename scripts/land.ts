@@ -4,8 +4,9 @@
  * Lands the checked-out HEAD on `origin/main`. It verifies first, without the landing lock: fetch, rebase
  * onto `origin/main`, the sentence delta, the mate-hq pin, sentence numbering, the dependency
  * check and one gate (`gate-changed.ts --full`, under `nice`, so it yields to the landing that
- * holds the lock). Both gates reserve the builder's share through `zboard check`. Every refusal
- * from the first gate is given without taking the landing lock.
+ * holds the lock). On a host with `zboard` (the builder) both gates reserve its share through
+ * `zboard check`; elsewhere they run directly. Every refusal from the first gate is given without
+ * taking the landing lock.
  * Then it queues and takes the lock; holding it, it fetches again: when `origin/main` is still the
  * commit it rebased onto, it pushes the tree it gated; otherwise it rebases onto the new
  * `origin/main`, repeats the sentence, pin, numbering and dependency steps and gates again with
@@ -745,11 +746,19 @@ type Verified = {
   readonly tip: string;
 };
 
-/** Uses the same machine admission for the first gate and the gate run under the landing lock. */
-export function landingGateCommand(root: string, base: string, passed: string | undefined) {
+/**
+ * Uses the same machine admission for the first gate and the gate run under the landing lock, where
+ * the host has one (`admitted`: `zboard` is on the PATH); any other host runs the gate directly.
+ */
+export function landingGateCommand(
+  root: string,
+  base: string,
+  passed: string | undefined,
+  admitted: boolean,
+) {
   const admission = ["zboard", "check", "run", "--cores", "4", "--mem", "4", "--"] as const;
   return [
-    ...admission,
+    ...(admitted ? admission : []),
     ...(passed === undefined ? ["/usr/bin/nice", "-n", verifyNiceness] : []),
     process.execPath,
     NodePath.join(root, "scripts/gate-changed.ts"),
@@ -759,6 +768,19 @@ export function landingGateCommand(root: string, base: string, passed: string | 
     "--landing",
     ...(passed === undefined ? [] : ["--passed", passed]),
   ] as const;
+}
+
+/** Whether an executable of this name is on the PATH. */
+function onPath(name: string): boolean {
+  return (process.env.PATH ?? "").split(NodePath.delimiter).some((directory) => {
+    if (directory === "") return false;
+    try {
+      NodeFS.accessSync(NodePath.join(directory, name), NodeFS.constants.X_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  });
 }
 
 /**
@@ -780,7 +802,7 @@ async function verify(root: string, seen: Seen, passed: string | undefined): Pro
   // A worker can write this worktree's receipt and the shared stage cache, so a landing's gate
   // reuses neither: `--full`. The tip carries the numbers this landing wrote after
   // `requireSentences` judged the branch by the branch rule: `--landing`.
-  const [command, ...args] = landingGateCommand(root, base, passed);
+  const [command, ...args] = landingGateCommand(root, base, passed, onPath("zboard"));
   const result = await run(command, args, { cwd: root, stderrTail: true }).catch((error: Error) => {
     throw new Refusal("env", error.message);
   });

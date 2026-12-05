@@ -104,12 +104,15 @@ it("GA17: A landing refuses a pin that joins HQ main only after the landing's fe
   }
 });
 
-// witness: scripts/land.ts | const admission = ["zboard", "check", "run", "--cores", "4", "--mem", "4", "--"] as const; → const admission = ["zboard", "check", "run", "--cores", "8", "--mem", "4", "--"] as const;
-it("GA31: Both landing gates reserve the builder's four-core share through machine admission", () => {
+// witness: scripts/land.ts |     ...(admitted ? admission : []), →     ...admission,
+it("GA31: Both landing gates reserve the builder's four-core share through machine admission where the host has it, and run directly where it does not", () => {
   const admission = ["zboard", "check", "run", "--cores", "4", "--mem", "4", "--"];
+  const gate = process.execPath;
   for (const passed of [undefined, "verified"]) {
-    expect(landingGateCommand("/checkout", "base", passed).slice(0, admission.length)).toEqual(
-      admission,
-    );
+    expect(
+      landingGateCommand("/checkout", "base", passed, true).slice(0, admission.length),
+    ).toEqual(admission);
+    expect(landingGateCommand("/checkout", "base", passed, false)).not.toContain("zboard");
   }
+  expect(landingGateCommand("/checkout", "base", "verified", false)[0]).toBe(gate);
 });
