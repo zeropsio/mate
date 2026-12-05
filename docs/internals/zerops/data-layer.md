@@ -399,10 +399,6 @@ that answer, ordered after every read begun before it, and reads nothing again. 
   move and drives the Board re-read (`zeropsio/mate-hq:spec/protocol.md`, The Board's view).
   A Take's receipt updates its task in the account store. HQ delivers the brief to its Mate.
   The Board reads HQ's `startedAt` for the start the Mate reported.
-- The supported Mate release handles attachment uploads, question attachments and title
-  regeneration. Clients use the turn contract's file size limit and the connection's readiness
-  for transfers. The descriptor still carries the engine protocol number for wire negotiation and
-  publishes offers that depend on the environment.
 
 For locally mirrored verbs, each offer comes from one pure rule. HQ mirrors live in
 `packages/shared/src/zeropsPermissions.ts`. Zerops mirrors live beside their domains in

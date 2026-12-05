@@ -1,11 +1,10 @@
 /**
  * A conversation opened at a task's head (`headedTask`): `?task=<HQ's id of it>` on the
- * conversation's address, which a Take and the Board's Open its conversation go to, so a reload or
- * a shared link lands there too. Once the list has placed itself and holds the card's row, the row is scrolled into view (the
- * list's own way there, so it stops following its end) and the address drops the task, so nothing
- * scrolls there again. A brief still queued behind another task's turn has no card yet: its pending
- * message stands for it. A card the list does not hold yet (one above what is read) waits for its
- * row; nothing moves meanwhile.
+ * conversation's address, where the Board's Open its conversation goes, so a reload or a shared
+ * link lands there too. Once the list has placed itself and holds the card's row, the row is
+ * scrolled into view (the list's own way there, so it stops following its end) and the address
+ * drops the task, so nothing scrolls there again. A pending message stands for a brief still
+ * queued behind another task's turn. A card above what the list has read waits for its row.
  */
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect } from "react";

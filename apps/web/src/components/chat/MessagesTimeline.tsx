@@ -670,8 +670,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     timelineViewportElement,
   });
   const { notePersonSession } = person;
-  // A Take, or the Board's Open its conversation, lands at the task's card (`?task=`); "Show in
-  // conversation", or a waiting Mate's status, at an ask's card, read back to where it stands.
+  // The Board's Open its conversation lands at the task's card (`?task=`). "Show in conversation"
+  // and a waiting Mate's status reveal an ask's card, reading back to where it stands.
   const revealRow = useCallback(
     (index: number) => {
       onManualNavigation();
