@@ -1,4 +1,4 @@
-next: SH45
+next: SH50
 
 - SH34 — HQ can name an accepted change's running Rebuild without clearing its offered Stop
 - SH36 — A mergeable standing keeps HQ's current notes and does not read the retired rule note as mergeable
@@ -43,8 +43,8 @@ next: SH45
 - SH41 — A conversation's kind comes from the engine row, with its pause read as idle; breaks: two readers give the same row different kinds
 - SH42 — A V1 shell's work on helpers outlasts an ended error; breaks: a running Mate's row turns red after its turn ends
 - SH43 — An HQ release offer includes its change count even while the summary is pending
-- SH+1 — A past event stays just now through the last second of its first minute
-- SH+2 — An age before the first full hour counts completed minutes
-- SH+3 — An age before the first full day counts completed hours
-- SH+4 — A sentence age says yesterday for the first full day while the compact age shows one day
-- SH+5 — A sentence age switches from days to weeks at two full weeks
+- SH45 — A past event stays just now through the last second of its first minute
+- SH46 — An age before the first full hour counts completed minutes
+- SH47 — An age before the first full day counts completed hours
+- SH48 — A sentence age says yesterday for the first full day while the compact age shows one day
+- SH49 — A sentence age switches from days to weeks at two full weeks

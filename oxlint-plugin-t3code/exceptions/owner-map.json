@@ -64,22 +64,6 @@
     "expires": "never"
   },
   {
-    "path": "apps/mobile/src/features/usage/UsageLimitsSection.tsx",
-    "kind": "derive-use",
-    "fingerprint": "call formatDuration",
-    "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/mobile/src/features/usage/UsageLimitsSection.tsx",
-    "kind": "derive-use",
-    "fingerprint": "import formatDuration",
-    "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
     "path": "apps/mobile/src/features/zerops/connect.ts",
     "kind": "word",
     "fingerprint": "Failed",
@@ -141,22 +125,6 @@
     "fingerprint": "Failed",
     "owner": "thread status",
     "reason": "Existing local use of an owner’s word or signal.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/mobile/src/lib/threadActivity.ts",
-    "kind": "derive-use",
-    "fingerprint": "call formatDuration",
-    "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/mobile/src/lib/threadActivity.ts",
-    "kind": "derive-use",
-    "fingerprint": "import formatDuration",
-    "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
     "expires": "never"
   },
   {
@@ -595,22 +563,6 @@
     "path": "apps/web/src/components/chat/ComposerStashMenu.tsx",
     "kind": "derive-use",
     "fingerprint": "import formatRelativeTimeLabel",
-    "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/chat/ComposerTasksBadge.tsx",
-    "kind": "derive-use",
-    "fingerprint": "call formatDuration",
-    "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/chat/ComposerTasksBadge.tsx",
-    "kind": "derive-use",
-    "fingerprint": "import formatDuration",
     "owner": "time words",
     "reason": "Existing import or call of an owner-only derivation.",
     "expires": "never"
@@ -1672,22 +1624,6 @@
     "expires": "never"
   },
   {
-    "path": "apps/web/src/components/usage/UsageLimits.tsx",
-    "kind": "derive-use",
-    "fingerprint": "call formatDuration",
-    "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/usage/UsageLimits.tsx",
-    "kind": "derive-use",
-    "fingerprint": "import formatDuration",
-    "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
     "path": "apps/web/src/components/usage/usagePagePreferences.ts",
     "kind": "derive-use",
     "fingerprint": "call getLocalStorageItem",
@@ -2145,14 +2081,6 @@
   },
   {
     "path": "apps/web/src/components/zerops/gitMirror.logic.ts",
-    "kind": "derive-define",
-    "fingerprint": "agoWords",
-    "owner": "time words",
-    "reason": "Existing definition outside the owning module.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/zerops/gitMirror.logic.ts",
     "kind": "wire-type",
     "fingerprint": "import HqRepoGovernance",
     "owner": "HQ Settings read hosts",
@@ -2280,46 +2208,6 @@
     "expires": "never"
   },
   {
-    "path": "apps/web/src/components/zerops/operation/BatchServiceRows.tsx",
-    "kind": "derive-use",
-    "fingerprint": "call formatDuration",
-    "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/zerops/operation/BatchServiceRows.tsx",
-    "kind": "derive-use",
-    "fingerprint": "call formatDuration",
-    "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/zerops/operation/BatchServiceRows.tsx",
-    "kind": "derive-use",
-    "fingerprint": "import formatDuration",
-    "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/zerops/operation/PipelineStepList.tsx",
-    "kind": "derive-use",
-    "fingerprint": "call formatDuration",
-    "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/zerops/operation/PipelineStepList.tsx",
-    "kind": "derive-use",
-    "fingerprint": "import formatDuration",
-    "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
     "path": "apps/web/src/components/zerops/operation/PipelineStepList.tsx",
     "kind": "word",
     "fingerprint": "Done",
@@ -2381,38 +2269,6 @@
     "fingerprint": "Done",
     "owner": "thread status",
     "reason": "Existing local use of an owner’s word or signal.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/zerops/pipeline/PipelineDialog.tsx",
-    "kind": "derive-use",
-    "fingerprint": "call formatDuration",
-    "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/zerops/pipeline/PipelineDialog.tsx",
-    "kind": "derive-use",
-    "fingerprint": "import formatDuration",
-    "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/zerops/pipeline/PipelineTimeline.tsx",
-    "kind": "derive-use",
-    "fingerprint": "call formatDuration",
-    "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/zerops/pipeline/PipelineTimeline.tsx",
-    "kind": "derive-use",
-    "fingerprint": "import formatDuration",
-    "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
     "expires": "never"
   },
   {
@@ -3880,14 +3736,6 @@
     "expires": "never"
   },
   {
-    "path": "apps/web/src/components/zerops/vault/vault.logic.ts",
-    "kind": "derive-define",
-    "fingerprint": "agoWords",
-    "owner": "time words",
-    "reason": "Existing definition outside the owning module.",
-    "expires": "never"
-  },
-  {
     "path": "apps/web/src/components/zerops/ZeropsAgentAuthCard.tsx",
     "kind": "word",
     "fingerprint": "Done",
@@ -4053,38 +3901,6 @@
     "fingerprint": "activeOrganization.roleCode",
     "owner": "role answers",
     "reason": "Existing read of a wire field outside its projection.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/zerops/ZeropsOperationCard.tsx",
-    "kind": "derive-use",
-    "fingerprint": "call formatDuration",
-    "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/zerops/ZeropsOperationCard.tsx",
-    "kind": "derive-use",
-    "fingerprint": "call formatDuration",
-    "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/zerops/ZeropsOperationCard.tsx",
-    "kind": "derive-use",
-    "fingerprint": "call formatDuration",
-    "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/components/zerops/ZeropsOperationCard.tsx",
-    "kind": "derive-use",
-    "fingerprint": "import formatDuration",
-    "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
     "expires": "never"
   },
   {
@@ -4554,14 +4370,6 @@
   {
     "path": "apps/web/src/timestampFormat.ts",
     "kind": "derive-define",
-    "fingerprint": "formatElapsedDurationLabel",
-    "owner": "time words",
-    "reason": "Existing definition outside the owning module.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/timestampFormat.ts",
-    "kind": "derive-define",
     "fingerprint": "formatRelativeTime",
     "owner": "time words",
     "reason": "Existing definition outside the owning module.",
@@ -4573,14 +4381,6 @@
     "fingerprint": "formatRelativeTimeLabel",
     "owner": "time words",
     "reason": "Existing definition outside the owning module.",
-    "expires": "never"
-  },
-  {
-    "path": "apps/web/src/timestampFormat.ts",
-    "kind": "derive-use",
-    "fingerprint": "call formatRelativeTime",
-    "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
     "expires": "never"
   },
   {
@@ -5341,14 +5141,6 @@
     "fingerprint": "Failed",
     "owner": "thread status",
     "reason": "Existing local use of an owner’s word or signal.",
-    "expires": "never"
-  },
-  {
-    "path": "packages/client-runtime/src/zerops/activity/pipelineReadout.ts",
-    "kind": "derive-define",
-    "fingerprint": "formatDuration",
-    "owner": "time words",
-    "reason": "Existing definition outside the owning module.",
     "expires": "never"
   },
   {
@@ -6121,22 +5913,6 @@
   },
   {
     "path": "packages/client-runtime/src/zerops/restart.ts",
-    "kind": "derive-use",
-    "fingerprint": "call formatDuration",
-    "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "packages/client-runtime/src/zerops/restart.ts",
-    "kind": "derive-use",
-    "fingerprint": "import formatDuration",
-    "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "packages/client-runtime/src/zerops/restart.ts",
     "kind": "word",
     "fingerprint": "Failed",
     "owner": "thread status",
@@ -6181,14 +5957,6 @@
     "fingerprint": "import standingRow",
     "owner": "work state words",
     "reason": "Existing import or call of an owner-only derivation.",
-    "expires": "never"
-  },
-  {
-    "path": "packages/shared/src/orchestrationTiming.ts",
-    "kind": "derive-define",
-    "fingerprint": "formatDuration",
-    "owner": "time words",
-    "reason": "Existing definition outside the owning module.",
     "expires": "never"
   },
   {
@@ -6613,22 +6381,6 @@
     "fingerprint": "Working",
     "owner": "thread status",
     "reason": "Existing local use of an owner’s word or signal.",
-    "expires": "never"
-  },
-  {
-    "path": "packages/shared/src/usageLimits.ts",
-    "kind": "derive-define",
-    "fingerprint": "formatDuration",
-    "owner": "time words",
-    "reason": "Existing definition outside the owning module.",
-    "expires": "never"
-  },
-  {
-    "path": "packages/shared/src/usageLimits.ts",
-    "kind": "derive-use",
-    "fingerprint": "call formatDuration",
-    "owner": "time words",
-    "reason": "Existing import or call of an owner-only derivation.",
     "expires": "never"
   }
 ]
