@@ -1,43 +1,14 @@
 /**
- * A member's take-over, read and written through the account (`makeTakeOver`): the integration
- * tokens they minted that keep Zerops refusing their removal, read while their page shows them.
+ * A member's take-over reads and writes through the account. The member's open page lists the
+ * integration tokens they minted that prevent Zerops from removing them.
  */
-import {
-  makeTakeOver,
-  memberTakeOver,
-  type AccountStore,
-  type MemberTakeOverRead,
-} from "@t3tools/client-runtime/data";
-import type { HqApi } from "@t3tools/client-runtime/zerops/hq";
+import { memberTakeOver, type MemberTakeOverRead } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useEffect, useMemo } from "react";
 
-import { randomUUID } from "../lib/utils";
-import { useOfficialHq } from "./accountHq";
-import { onAccountLifetimeClose } from "./accountLifetime";
+import { useSettingsReadHost } from "./accountSettingsReads";
 import { useAccountOrgId, useAccountStoreForAdapters } from "./ZeropsAccountData";
-
-const hosts = new WeakMap<AccountStore, WeakMap<HqApi, ReturnType<typeof makeTakeOver>>>();
-/** One host per store and HQ API. */
-function hostFor(store: AccountStore, api: HqApi) {
-  let byApi = hosts.get(store);
-  if (byApi === undefined) {
-    byApi = new WeakMap();
-    hosts.set(store, byApi);
-  }
-  let host = byApi.get(api);
-  if (host === undefined) {
-    host = makeTakeOver({
-      store,
-      api,
-      makeId: randomUUID,
-    });
-    byApi.set(api, host);
-    onAccountLifetimeClose(host.close);
-  }
-  return host;
-}
 
 const UNREAD = Atom.make<MemberTakeOverRead>({
   list: { state: "unread" },
@@ -47,10 +18,9 @@ const UNREAD = Atom.make<MemberTakeOverRead>({
 
 /** The member's tokens to take over, read while `userId` is given; replaced one by one from here. */
 export function useMemberTakeOver(userId: string | undefined) {
-  const hq = useOfficialHq();
   const store = useAccountStoreForAdapters();
   const orgId = useAccountOrgId();
-  const host = hq === null || store === null ? null : hostFor(store, hq.api);
+  const host = useSettingsReadHost("takeOver");
   const key = useMemo(
     () => (orgId === null || userId === undefined ? null : { orgId, userId }),
     [orgId, userId],

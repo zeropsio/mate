@@ -17,6 +17,7 @@ export function makeGitCredentials(options: {
   const { store } = options;
   let closed = false;
   const reads = makeGitCredentialReads(store, options.api);
+  const afterWriteSubscriptions = new Set<() => void>();
   const publish = (key: GitCredentialsKey, requestId: string, credential: GitCredential | null) => {
     if (closed) return;
     const id = gitCredentialsId(key);
@@ -130,8 +131,10 @@ export function makeGitCredentials(options: {
       const phase = streamOf(store.state(), scope).phase;
       if (!["live", "refused", "recovering"].includes(phase)) return;
       stop();
+      afterWriteSubscriptions.delete(stop);
       release();
     });
+    afterWriteSubscriptions.add(stop);
   };
   return {
     demand: (key: GitCredentialsKey) => {
@@ -161,6 +164,8 @@ export function makeGitCredentials(options: {
         }
       }
       closed = true;
+      for (const stop of afterWriteSubscriptions) stop();
+      afterWriteSubscriptions.clear();
       revealed.clear();
       views.clear();
       epochs.clear();

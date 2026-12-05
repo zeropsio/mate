@@ -35,6 +35,7 @@ import { MateMacViews } from "./macViewLinks";
 import { useAccountWorkspace } from "./accountWorkspace";
 import { useAccountDatabase } from "./accountDatabase";
 import { useAccountBuildLogs } from "./accountBuildLogs";
+import { SettingsReadHostsContext, useAccountSettingsReads } from "./accountSettingsReads";
 import { browserPlatformSignals } from "./browserSignals";
 import { onZeropsInvalidation } from "./accountInvalidations";
 import { captureAccountLifetime, onAccountLifetimeClose } from "./accountLifetime";
@@ -46,7 +47,6 @@ import {
 import { hqProjectIdOf, hqWritesOf } from "./hqWrites";
 import { useMateResultsSeen, useOpenMatesAttention } from "./mateAttentionLinks";
 import { useZeropsSession, type ZeropsSessionValue } from "./ZeropsSessionProvider";
-import { TaskSourceSettingsContext, useAccountTaskSources } from "./useTaskSourceSettings";
 
 import { AccountDataContext, AccountStoreContext } from "./accountData";
 export * from "./accountData";
@@ -63,7 +63,7 @@ export function ZeropsAccountData({ children }: { readonly children: ReactNode }
     useZeropsSession();
   const registry = useContext(RegistryContext);
   const store = useMemo(() => makeAccountStore(registry), [registry]);
-  const taskSources = useAccountTaskSources(store);
+  const settingsReads = useAccountSettingsReads(store);
   useEffect(() => {
     registry.set(mateConversationStoreAtom, store);
     let closed = false;
@@ -233,9 +233,9 @@ export function ZeropsAccountData({ children }: { readonly children: ReactNode }
           <MateBrowserFrames store={store}>
             <MateMacViews store={store}>
               <AccountOperationsContext value={operations}>
-                <TaskSourceSettingsContext value={taskSources}>
+                <SettingsReadHostsContext value={settingsReads}>
                   {children}
-                </TaskSourceSettingsContext>
+                </SettingsReadHostsContext>
               </AccountOperationsContext>
             </MateMacViews>
           </MateBrowserFrames>

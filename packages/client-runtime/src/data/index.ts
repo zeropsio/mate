@@ -469,11 +469,12 @@ export type {
   MutationValue,
 } from "./operations/mateWorkspace.ts";
 
-export { makeGitCredentials } from "./adapters/hqGitCredentials.ts";
-export { makeAutomationSettings } from "./adapters/hqAutomation.ts";
-export { makeActivity } from "./adapters/hqActivity.ts";
+export {
+  makeAccountSettingsReads,
+  type AccountSettingsReads,
+  type SettingsReadKind,
+} from "./adapters/hqSettingsReadHosts.ts";
 export { activityPage, type ActivityPageRead } from "./projections/hqActivity.ts";
-export { makeTakeOver } from "./adapters/hqTakeOver.ts";
 export { memberTakeOver, type MemberTakeOverRead } from "./projections/hqTakeOver.ts";
 export { sameMergers, shownMergers, type MergersPeople } from "./operations/hqMergers.ts";
 export { draftModeHintWrite, draftModeWrite, saveDraftModeHint } from "./operations/hqModes.ts";
@@ -489,7 +490,6 @@ export {
   type AutomationAction,
   type OrgAiKeysRead,
 } from "./projections/hqAutomation.ts";
-export { makeTaskSourceSettings } from "./adapters/hqTaskSources.ts";
 export type { AppSetting, OrgSetting } from "./families/hqTaskSources.ts";
 export type { TaskSourceWrite } from "./operations/hqTaskSources.ts";
 export {
@@ -741,14 +741,11 @@ export { changeCommitsScope } from "./families/hqChangeCommits.ts";
 export { releaseReviewOwner, releaseReviewRequest } from "./families/hqReleaseReview.ts";
 export { hqReleaseReview, type HqReleaseReview } from "./projections/hqReleaseReview.ts";
 
-export { makeObserveCredential } from "./adapters/hqObserveCredential.ts";
-export { makeRepoGovernance } from "./adapters/hqRepoGovernance.ts";
 export {
   hqRepoGovernance,
   type RepoGovernanceRead,
   type RepoGovernanceProjection,
 } from "./projections/hqRepoGovernance.ts";
-export { makeReadAccessRequests } from "./adapters/hqReadAccess.ts";
 export { orgReadAccessRequests, type ReadAccessRead } from "./projections/readAccess.ts";
 export { observeCredential, type ObserveCredentialRead } from "./projections/observeCredential.ts";
 export {

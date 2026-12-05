@@ -1,24 +1,19 @@
 /**
- * The organization's open read access requests (`makeReadAccessRequests`), read while `shown`. A
+ * The organization's open read access requests, read while `shown`. A
  * person asks for read access to an environment Zerops does not show them; an Admin grants it — one
  * access change HQ runs (`start-access-changes`, `readAccess`), which gives `READ_ONLY` on that one
  * project unless the person reaches it already and then deletes the request — or declines it.
  */
-import {
-  makeReadAccessRequests,
-  orgReadAccessRequests,
-  type AccountStore,
-  type ReadAccessRead,
-} from "@t3tools/client-runtime/data";
-import type { HqApi, ReadAccessRequest } from "@t3tools/client-runtime/zerops/hq";
+import { orgReadAccessRequests, type ReadAccessRead } from "@t3tools/client-runtime/data";
+import type { ReadAccessRequest } from "@t3tools/client-runtime/zerops/hq";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { useOfficialHq } from "./accountHq";
-import { captureAccountLifetime, onAccountLifetimeClose } from "./accountLifetime";
+import { captureAccountLifetime } from "./accountLifetime";
 import { useAccountOperationsOptional, type AccountOperations } from "./accountOperations";
+import { useSettingsReadHost } from "./accountSettingsReads";
 import { useAccountOrgId, useAccountStoreForAdapters } from "./ZeropsAccountData";
 import { randomUUID } from "~/lib/utils";
 import { readAccessGrantChanges } from "./readAccessRequests.logic";
@@ -28,32 +23,12 @@ type Intent = Parameters<AccountOperations["submit"]>[0];
 
 const UNREAD = Atom.make<ReadAccessRead>({ state: "unread" });
 
-const hosts = new WeakMap<
-  AccountStore,
-  WeakMap<HqApi, ReturnType<typeof makeReadAccessRequests>>
->();
-function hostFor(store: AccountStore, api: HqApi) {
-  let byApi = hosts.get(store);
-  if (byApi === undefined) {
-    byApi = new WeakMap();
-    hosts.set(store, byApi);
-  }
-  let host = byApi.get(api);
-  if (host === undefined) {
-    host = makeReadAccessRequests({ store, api });
-    byApi.set(api, host);
-    onAccountLifetimeClose(host.close);
-  }
-  return host;
-}
-
 export function useReadAccessRequests(shown: boolean) {
-  const hq = useOfficialHq();
   const store = useAccountStoreForAdapters();
   const orgId = useAccountOrgId();
   const operations = useAccountOperationsOptional();
   const key = useMemo(() => (orgId === null ? null : { orgId }), [orgId]);
-  const host = hq === null || store === null ? null : hostFor(store, hq.api);
+  const host = useSettingsReadHost("readAccessRequests");
   const read = useAtomValue(
     store === null || key === null ? UNREAD : store.data.project(orgReadAccessRequests, key),
   );

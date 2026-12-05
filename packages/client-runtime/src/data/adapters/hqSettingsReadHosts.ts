@@ -1,0 +1,29 @@
+import type { AccountStore } from "../store.ts";
+import { makeActivity } from "./hqActivity.ts";
+import { makeAutomationSettings } from "./hqAutomation.ts";
+import { makeGitCredentials } from "./hqGitCredentials.ts";
+import { makeObserveCredential } from "./hqObserveCredential.ts";
+import { makeReadAccessRequests } from "./hqReadAccess.ts";
+import { makeRepoGovernance } from "./hqRepoGovernance.ts";
+import { makeSettingsReadHosts, type SettingsReadScope } from "./hqSettingsReads.ts";
+import { makeTakeOver } from "./hqTakeOver.ts";
+import { makeTaskSourceSettings } from "./hqTaskSources.ts";
+
+const factories = {
+  activity: makeActivity,
+  automation: makeAutomationSettings,
+  gitCredentials: makeGitCredentials,
+  observeCredential: makeObserveCredential,
+  readAccessRequests: makeReadAccessRequests,
+  repoGovernance: makeRepoGovernance,
+  takeOver: makeTakeOver,
+  taskSources: makeTaskSourceSettings,
+};
+
+export type SettingsReadKind = keyof typeof factories;
+type SettingsReadHosts = { [Kind in SettingsReadKind]: ReturnType<(typeof factories)[Kind]> };
+export type AccountSettingsReads = SettingsReadScope<SettingsReadHosts>;
+
+export function makeAccountSettingsReads(store: AccountStore, makeId: () => string) {
+  return makeSettingsReadHosts<SettingsReadHosts>(store, makeId, factories);
+}

@@ -60,6 +60,8 @@ a cadence in case it did.
 - HQ release comparisons are keyed by organization, application, repository and commit range.
   The account keeps their answers and failures across views. Only the person's again reopens a
   failed comparison.
+- HQ Settings views share one read host per adapter kind in the account's active organization.
+  The account closes those hosts when it changes organization or ends.
 
 Projections are pure functions over keyed facts, source coverage, access and operations. Surfaces
 read projections, express demand and submit intents. They do not own a second remote cache, infer

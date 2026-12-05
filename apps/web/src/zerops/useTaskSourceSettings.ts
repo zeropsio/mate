@@ -1,9 +1,8 @@
 /**
- * Where automated Mates take tasks from besides GitHub, read and written through the account
- * (`makeTaskSourceSettings`): the organization's Slack app, Discord application and limits per
- * task, and an application's channels, webhooks and schedules. A screen demands what it shows; a
- * webhook's secret lives only while the screen that made it stays open. The organization's GitHub
- * apps are read and made the same way (`useGithubApp`).
+ * Where automated Mates take tasks from besides GitHub. The account reads and writes Slack,
+ * Discord, task limits, channels, webhooks and schedules. A screen demands what it shows, and a
+ * webhook's secret lives while the screen that made it stays open. The same adapter handles the
+ * organization's GitHub apps.
  */
 import {
   appTaskPut,
@@ -12,9 +11,7 @@ import {
   boardWaits,
   NO_BOARD_WAITS,
   type BoardWait,
-  makeTaskSourceSettings,
   taskSourceSetting,
-  type AccountStore,
   type AppSetting,
   type OrgSetting,
   type TaskSourceSettingRead,
@@ -22,7 +19,6 @@ import {
   type TaskSourceWrite,
   type TaskWriteAction,
 } from "@t3tools/client-runtime/data";
-import type { HqApi } from "@t3tools/client-runtime/zerops/hq";
 import type {
   HqGithubApp,
   HqGithubManifestRequest,
@@ -36,42 +32,11 @@ import type {
 } from "@t3tools/shared/hqIntake";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo } from "react";
 
-import { randomUUID } from "../lib/utils";
-import { useOfficialHq } from "./accountHq";
+import { useSettingsReadHost } from "./accountSettingsReads";
 import { useHqDetailTarget } from "./useHqDetailTarget";
-import { onAccountLifetimeClose } from "./accountLifetime";
 import { useAccountOrgId, useAccountStoreForAdapters, useProjection } from "./accountData";
-
-const hosts = new WeakMap<
-  AccountStore,
-  WeakMap<HqApi, ReturnType<typeof makeTaskSourceSettings>>
->();
-export const TaskSourceSettingsContext = createContext<ReturnType<
-  typeof makeTaskSourceSettings
-> | null>(null);
-
-function hostFor(store: AccountStore, api: HqApi) {
-  let byApi = hosts.get(store);
-  if (byApi === undefined) {
-    byApi = new WeakMap();
-    hosts.set(store, byApi);
-  }
-  let host = byApi.get(api);
-  if (host === undefined) {
-    host = makeTaskSourceSettings({ store, api, makeId: randomUUID });
-    byApi.set(api, host);
-    onAccountLifetimeClose(host.close);
-  }
-  return host;
-}
-
-/** The account mount gives reads and presses the same task-source adapter. */
-export function useAccountTaskSources(store: AccountStore) {
-  const hq = useOfficialHq();
-  return hq === null ? null : hostFor(store, hq.api);
-}
 
 const UNREAD = Atom.make<TaskSourceSettingRead<never>>({
   setting: { state: "unread" },
@@ -80,7 +45,7 @@ const UNREAD = Atom.make<TaskSourceSettingRead<never>>({
 });
 
 function useHost() {
-  const host = useContext(TaskSourceSettingsContext);
+  const host = useSettingsReadHost("taskSources");
   const store = useAccountStoreForAdapters();
   const orgId = useAccountOrgId();
   return { host, store, orgId };
@@ -121,7 +86,7 @@ export function useOrgTaskSource<F extends OrgSetting>(
 
 function useAppHost(appId: string | null) {
   const { store, key: target } = useHqDetailTarget("app", appId);
-  const host = useContext(TaskSourceSettingsContext);
+  const host = useSettingsReadHost("taskSources");
   const key = useMemo(
     () => (target === null ? null : { orgId: target.orgId, appId: target.id }),
     [target],

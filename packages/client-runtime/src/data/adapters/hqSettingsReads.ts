@@ -11,6 +11,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Result from "effect/Result";
+import type { HqApi } from "../../zerops/hq/client.ts";
 import type { Family, FamilyValues, LinkKey, ScopeKey } from "../model.ts";
 import { sameValue } from "../projections/equal.ts";
 import { streamOf } from "../reducer.ts";
@@ -18,6 +19,62 @@ import type { AccountStore } from "../store.ts";
 import type { StreamEvent, StreamFault } from "../streamMachine.ts";
 import { superviseLink, type LinkSupervisor } from "../supervisor.ts";
 import { credentialFailure } from "./hqGitCredentialReads.ts";
+
+interface SettingsReadTarget {
+  readonly orgId: string;
+  readonly api: HqApi;
+}
+
+export interface SettingsReadScope<Hosts> {
+  readonly target: SettingsReadTarget;
+  readonly settingsReadHost: <Kind extends keyof Hosts>(
+    api: HqApi,
+    kind: Kind,
+  ) => Hosts[Kind] | null;
+}
+
+interface SettingsReadPorts {
+  readonly store: AccountStore;
+  readonly api: HqApi;
+  readonly makeId: () => string;
+}
+
+/** The settings adapters live with the account's shown organization. */
+export function makeSettingsReadHosts<Hosts extends Record<string, { readonly close: () => void }>>(
+  store: AccountStore,
+  makeId: () => string,
+  factories: { readonly [Kind in keyof Hosts]: (ports: SettingsReadPorts) => Hosts[Kind] },
+) {
+  let shown: { readonly scope: SettingsReadScope<Hosts>; readonly close: () => void } | null = null;
+
+  return {
+    show: (target: SettingsReadTarget | null): SettingsReadScope<Hosts> | null => {
+      const prior = shown?.scope.target;
+      if (target?.orgId === prior?.orgId && target?.api === prior?.api) return shown?.scope ?? null;
+      shown?.close();
+      if (target === null) return null;
+
+      let hosts: Partial<Hosts> = {};
+      const scope: SettingsReadScope<Hosts> = {
+        target,
+        settingsReadHost: (api, kind) => {
+          if (shown?.scope !== scope || api !== target.api) return null;
+          return (hosts[kind] ??= factories[kind]({ store, api, makeId }));
+        },
+      };
+      let stop = () => {};
+      const close = () => {
+        shown = null;
+        stop();
+        for (const host of Object.values(hosts)) host.close();
+        hosts = {};
+      };
+      shown = { scope, close };
+      stop = store.onClose(close);
+      return shown?.scope ?? null;
+    },
+  };
+}
 
 export interface SettingRead<F extends Family> {
   readonly family: F;
@@ -47,6 +104,7 @@ export function makeSettingsReads(store: AccountStore) {
       store.dispatch({ kind: "stream", key, now: at, event }),
     );
   const readings = new Map<string, Reading>();
+  const afterWriteSubscriptions = new Set<() => void>();
   const factOf = (spec: SettingRead<Family>) =>
     store.state().facts.get(`${spec.family}:${spec.id}`);
   const keyOf = (spec: SettingRead<Family>) => `${spec.family}:${spec.id}`;
@@ -229,11 +287,15 @@ export function makeSettingsReads(store: AccountStore) {
         const phase = streamOf(store.state(), spec.scope).phase;
         if (!["live", "refused", "recovering"].includes(phase)) return;
         stop();
+        afterWriteSubscriptions.delete(stop);
         release();
       });
+      afterWriteSubscriptions.add(stop);
     },
     close: () => {
       closed = true;
+      for (const stop of afterWriteSubscriptions) stop();
+      afterWriteSubscriptions.clear();
       for (const entry of readings.values()) {
         if (entry.supervisor) Effect.runSync(entry.supervisor.release);
         if (entry.fiber) Effect.runFork(Fiber.interrupt(entry.fiber));

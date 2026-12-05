@@ -1,41 +1,22 @@
 /** Opening this page demands read-only observation metadata. */
-import {
-  makeObserveCredential,
-  observeCredential,
-  type AccountStore,
-  type ObserveCredentialRead,
-} from "@t3tools/client-runtime/data";
-import type { HqApi } from "@t3tools/client-runtime/zerops/hq";
+import { observeCredential, type ObserveCredentialRead } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useLayoutEffect, useMemo } from "react";
-import { onAccountLifetimeClose } from "./accountLifetime";
+import { useSettingsReadHost } from "./accountSettingsReads";
 import { useHqDetailTarget } from "./useHqDetailTarget";
+
 const UNREAD = Atom.make<ObserveCredentialRead>({
   metadata: { state: "unread" },
 });
-const hosts = new WeakMap<AccountStore, WeakMap<HqApi, ReturnType<typeof makeObserveCredential>>>();
-function hostFor(store: AccountStore, api: HqApi) {
-  let byApi = hosts.get(store);
-  if (byApi === undefined) {
-    byApi = new WeakMap();
-    hosts.set(store, byApi);
-  }
-  let host = byApi.get(api);
-  if (host === undefined) {
-    host = makeObserveCredential({ store, api });
-    byApi.set(api, host);
-    onAccountLifetimeClose(host.close);
-  }
-  return host;
-}
+
 export function useObserveCredential(projectId: string | null) {
-  const { api, store: account, key: target } = useHqDetailTarget("mate", projectId);
+  const { store: account, key: target } = useHqDetailTarget("mate", projectId);
   const key = useMemo(
     () => (target === null ? null : { orgId: target.orgId, projectId: target.id }),
     [target],
   );
-  const host = api === null || account === null ? null : hostFor(account, api);
+  const host = useSettingsReadHost("observeCredential");
   const state = useAtomValue(
     account === null || key === null ? UNREAD : account.data.project(observeCredential, key),
   );

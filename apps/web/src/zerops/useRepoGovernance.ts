@@ -1,42 +1,20 @@
-import {
-  makeRepoGovernance,
-  hqRepoGovernance,
-  type AccountStore,
-  type RepoGovernanceProjection,
-} from "@t3tools/client-runtime/data";
-import type { HqApi } from "@t3tools/client-runtime/zerops/hq";
+import { hqRepoGovernance, type RepoGovernanceProjection } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useCallback, useLayoutEffect, useMemo } from "react";
 
-import { onAccountLifetimeClose } from "./accountLifetime";
+import { useSettingsReadHost } from "./accountSettingsReads";
 import { useHqDetailTarget } from "./useHqDetailTarget";
 
 const EMPTY = Atom.make<RepoGovernanceProjection>({ wanted: false, of: {} });
 
-const hosts = new WeakMap<AccountStore, WeakMap<HqApi, ReturnType<typeof makeRepoGovernance>>>();
-function hostFor(store: AccountStore, api: HqApi) {
-  let byApi = hosts.get(store);
-  if (byApi === undefined) {
-    byApi = new WeakMap();
-    hosts.set(store, byApi);
-  }
-  let host = byApi.get(api);
-  if (host === undefined) {
-    host = makeRepoGovernance({ store, api });
-    byApi.set(api, host);
-    onAccountLifetimeClose(host.close);
-  }
-  return host;
-}
-
 export function useRepoGovernance(appId: string | null) {
-  const { api, store, key: target } = useHqDetailTarget("app", appId);
+  const { store, key: target } = useHqDetailTarget("app", appId);
   const key = useMemo(
     () => (target === null ? null : { orgId: target.orgId, appId: target.id }),
     [target],
   );
-  const host = api === null || store === null ? null : hostFor(store, api);
+  const host = useSettingsReadHost("repoGovernance");
   const { wanted, of } = useAtomValue(
     store === null || key === null ? EMPTY : store.data.project(hqRepoGovernance, key),
   );

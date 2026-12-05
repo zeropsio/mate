@@ -1,46 +1,22 @@
 /**
- * The organization's activity as the Settings page reads it, a page at a time through the account
- * (`makeActivity`): a page is read while the screen that shows it stays open.
+ * Settings reads the organization's activity through the account, one page at a time.
+ * Each page stays demanded while the screen shows it.
  */
-import {
-  activityPage,
-  makeActivity,
-  type AccountStore,
-  type ActivityPageRead,
-} from "@t3tools/client-runtime/data";
-import type { HqApi } from "@t3tools/client-runtime/zerops/hq";
+import { activityPage, type ActivityPageRead } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useEffect, useMemo, useRef } from "react";
 
-import { useOfficialHq } from "./accountHq";
-import { onAccountLifetimeClose } from "./accountLifetime";
+import { useSettingsReadHost } from "./accountSettingsReads";
 import { useAccountOrgId, useAccountStoreForAdapters } from "./ZeropsAccountData";
-
-const hosts = new WeakMap<AccountStore, WeakMap<HqApi, ReturnType<typeof makeActivity>>>();
-function hostFor(store: AccountStore, api: HqApi) {
-  let byApi = hosts.get(store);
-  if (byApi === undefined) {
-    byApi = new WeakMap();
-    hosts.set(store, byApi);
-  }
-  let host = byApi.get(api);
-  if (host === undefined) {
-    host = makeActivity({ store, api });
-    byApi.set(api, host);
-    onAccountLifetimeClose(host.close);
-  }
-  return host;
-}
 
 const UNREAD: ActivityPageRead = { state: "unread" };
 
 /** The pages requested by this view, newest first, read while it draws them. */
 export function useActivityPages(cursors: ReadonlyArray<string | null>) {
-  const hq = useOfficialHq();
   const store = useAccountStoreForAdapters();
   const orgId = useAccountOrgId();
-  const host = hq === null || store === null ? null : hostFor(store, hq.api);
+  const host = useSettingsReadHost("activity");
   const keys = useMemo(
     () => (orgId === null ? [] : cursors.map((before) => ({ orgId, before }))),
     [orgId, cursors],

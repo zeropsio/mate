@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import { AtomRegistry } from "effect/reactivity";
-import { makeHqApi } from "../../zerops/hq/client.ts";
+import { makeHqApi, type HqApi } from "../../zerops/hq/client.ts";
 import { recorded } from "../__fixtures__/recorded.ts";
 import { activityLink } from "../families/hqActivity.ts";
 import { settingId, settingLink, settingScope } from "../families/hqTaskSources.ts";
@@ -8,6 +8,7 @@ import type { LinkKey } from "../model.ts";
 import { streamOf } from "../reducer.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import { makeActivity } from "./hqActivity.ts";
+import { makeAccountSettingsReads } from "./hqSettingsReadHosts.ts";
 import { makeTaskSourceSettings } from "./hqTaskSources.ts";
 import { makeSettingsReads } from "./hqSettingsReads.ts";
 
@@ -129,6 +130,44 @@ it("AD119: Releasing the last HQ detail demand cancels its outstanding read", as
     expect(signal.aborted).toBe(true);
   } finally {
     reads.close();
+    store.close();
+  }
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqSettingsReads.ts | hosts[kind] ??= factories[kind] → hosts[kind] = factories[kind]
+it("AD132: Settings views of the same kind share one host and outstanding reads end when the organization changes or the account closes", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const settings = makeAccountSettingsReads(store, () => "request");
+  const beforeRead = Promise.withResolvers<AbortSignal | undefined>();
+  const afterRead = Promise.withResolvers<AbortSignal | undefined>();
+  const api: HqApi = {
+    ...hqAnswering(200, []),
+    observeCredential: (projectId, signal) => {
+      (projectId === "first" ? beforeRead : afterRead).resolve(signal);
+      return new Promise(() => {});
+    },
+  };
+
+  try {
+    const before = settings.show({ orgId: "before", api })!;
+    const first = before.settingsReadHost(api, "observeCredential")!;
+    expect(before.settingsReadHost(api, "observeCredential")).toBe(first);
+    first.demand({ orgId: "before", projectId: "first" });
+    const oldSignal = await beforeRead.promise;
+    expect(oldSignal?.aborted).toBe(false);
+
+    const after = settings.show({ orgId: "after", api })!;
+    const second = after.settingsReadHost(api, "observeCredential")!;
+    expect(second).not.toBe(first);
+    expect(oldSignal?.aborted).toBe(true);
+    expect(before.settingsReadHost(api, "observeCredential")).toBeNull();
+    second.demand({ orgId: "after", projectId: "second" });
+    const newSignal = await afterRead.promise;
+    expect(newSignal?.aborted).toBe(false);
+
+    store.close();
+    expect(newSignal?.aborted).toBe(true);
+  } finally {
     store.close();
   }
 });
