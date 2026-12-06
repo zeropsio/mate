@@ -37,7 +37,9 @@ export function placeLineView(line: PlaceLine): PlaceLineView {
   const title = environmentTitle(line.kind, line.name);
   const address = placeLineAddress(line);
   const addressLine = (address ?? line.addresses[0])?.line ?? line.addressVersion?.line ?? [];
-  const [first, ...rest] = line.words;
+  // A fact the address's own line already says is not said again as the place's status.
+  const said = new Set(addressLine.slice(1).map((word) => word.toLowerCase()));
+  const [first, ...rest] = line.words.filter((word) => !said.has(word.toLowerCase()));
   const place = { title, address, addressLine };
   switch (line.dot) {
     case "running": {
@@ -47,7 +49,7 @@ export function placeLineView(line: PlaceLine): PlaceLineView {
         tone: "success",
         pill: undefined,
         state: calm ? first : undefined,
-        facts: calm ? rest : line.words,
+        facts: calm ? rest : first === undefined ? [] : [first, ...rest],
       };
     }
     case "failed":
@@ -74,7 +76,7 @@ export function placeLineView(line: PlaceLine): PlaceLineView {
         tone: "neutral",
         pill: undefined,
         state: undefined,
-        facts: line.words,
+        facts: first === undefined ? [] : [first, ...rest],
       };
   }
 }

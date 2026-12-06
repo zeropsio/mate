@@ -4,7 +4,7 @@ import { WORK_CARD_WORDS } from "../phaseWords.ts";
 import { workTitleOf } from "./workTitle.ts";
 
 // witness: packages/client-runtime/src/zerops/work/workTitle.ts |   if (row != null && row.state !== "unknown") return row.title; →   if (row != null && row.state === "unknown") return row.title;
-it("WSA+5: A piece of work is named by HQ's Work row, its Board task's title where HQ links one; before that row is read, by its Draft as HQ titles a change; by its number only with neither read; breaks: Needs you names a Draft by its own title beside its card, the pill and the indicator naming it by its task", () => {
+it("WSA140: A piece of work is named by HQ's Work row, its Board task's title where HQ links one; before that row is read, by its Draft as HQ titles a change; by its number only with neither read; breaks: Needs you names a Draft by its own title beside its card, the pill and the indicator naming it by its task", () => {
   const draft = {
     repo: "guestbook",
     title: "Greet a new reader on an empty shelf",

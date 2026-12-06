@@ -41,7 +41,7 @@ const hours = { id: "t-hours", title: "Show opening hours" };
 const tips = { id: "t-tips", title: "Show care tips" };
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |       current = taskId === undefined ? null : (tasks.get(taskId) ?? null); →       if (taskId !== undefined) current = tasks.get(taskId) ?? null;
-it("CS+1: The bar over a conversation names the task whose chapter the top of the view stands in, and none while that chapter's card is at the top or over a turn no task opened; breaks: a question asked after a task's turn stands under that task's bar, or scrolled into an older chapter the bar names a newer task", () => {
+it("CS10: The bar over a conversation names the task whose chapter the top of the view stands in, and none while that chapter's card is at the top or over a turn no task opened; breaks: a question asked after a task's turn stands under that task's bar, or scrolled into an older chapter the bar names a newer task", () => {
   const rows = deriveMessagesTimelineRows({
     isWorking: false,
     activeTurnStartedAt: null,

@@ -1,5 +1,6 @@
-next: MN479
+next: MN480
 
+- MN479 — A place's line says a fact once: a word its address's line already says is not said again as the place's status; breaks: a production something else deploys reads Production · outside Mate · Outside Mate
 - MN474 — The head of the Board says the month's spend against the budget with the share of it spent, and the figure alone where no budget is set; breaks: the meter fills against a budget of nothing, or a set budget goes unnamed
 - MN469 — Pressing a Mate makes its menu row current while the destination's route guard is pending.
 - MN363 — A Board task's line is the Board's lanes lit at the Work section HQ stands it in, on its row, card and panel alike — Backlog while queued or waiting for other tasks, In progress while a Mate has it or makes its Draft, Merged and Live as its change moves, Done where it ended without its code reaching main — and a proposal stands before its first stop; breaks: a task's line is lit at another lane than the one it stands in, or a finished task reads as stopped halfway

@@ -385,7 +385,8 @@ export function mateBar(input: MateBarInput): MateBar {
             note: work.branch,
             stop: 1,
             waits: false,
-            word: WORK_GROUP_WORDS.notDraftYet,
+            // Its title already says it is no Draft yet.
+            word: null,
             crew: null,
             open: { kind: "code" },
           },

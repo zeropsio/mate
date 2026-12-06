@@ -145,7 +145,7 @@ describe("mateBar", () => {
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts | piece.draft === undefined → true
-  it("ZV+1: A Mate's app bar counts at In progress and In review exactly the rows its popover lists there: a started task with no Draft yet, a builder's own piece and the Mate's work that is no Draft yet each stand as a row, and a Draft that carries a builder's piece stands once, wearing the builder's face; breaks: the pill says In progress 2 while its popover lists no work, or one work stands twice", () => {
+  it("ZV539: A Mate's app bar counts at In progress and In review exactly the rows its popover lists there: a started task with no Draft yet, a builder's own piece and the Mate's work that is no Draft yet each stand as a row, and a Draft that carries a builder's piece stands once, wearing the builder's face; breaks: the pill says In progress 2 while its popover lists no work, or one work stands twice", () => {
     const piece = (id: string, draft?: { repo: string; number: number }) => ({
       crewName: "Parts crew",
       task: { id, state: "review" as const, title: id },
@@ -178,7 +178,7 @@ describe("mateBar", () => {
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts | work.taskId !== undefined && startedIds.has(work.taskId); → false;
-  it("ZV+4: Work in a Mate's copies that its inventory names as a started task's stands in that task's row, Not a Draft yet, and counts once; work no started task claims stands alone, named in words with its branch as a quiet fact; breaks: one task's work is counted and listed twice, or a row is titled with a machine branch", () => {
+  it("ZV542: Work in a Mate's copies that its inventory names as a started task's stands in that task's row, Not a Draft yet, and counts once; work no started task claims stands alone, named in words with its branch as a quiet fact; breaks: one task's work is counted and listed twice, or a row is titled with a machine branch", () => {
     const started = (id: string) =>
       task(id, { state: "working", taker: takenInto(LARK), startedAt: "t" });
     const bar = mateBar(
@@ -193,12 +193,12 @@ describe("mateBar", () => {
     expect(bar.inProgress?.map(({ title, word, note }) => [title, word, note])).toEqual([
       ["wrap", "Not a Draft yet", null],
       ["tips", null, null],
-      ["Work not in a Draft yet", "Not a Draft yet", "fix-cart"],
+      ["Work not in a Draft yet", null, "fix-cart"],
     ]);
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts | const keep = all.find((seat) => seat.asks) ?? all[0]; → const keep = all[0];
-  it("ZV+2: A Mate with crews stands each of their crewmates once on its app bar, the crew at work's first, at rest while nobody works and working where its crew's run or its own piece works, lists its crews the one at work first, and folds its stack to whoever asks first; breaks: a Mate with crews shows nothing of them on its pill, a crewmate who sits in two crews stands twice, or the folded stack hides the one who asks", () => {
+  it("ZV540: A Mate with crews stands each of their crewmates once on its app bar, the crew at work's first, at rest while nobody works and working where its crew's run or its own piece works, lists its crews the one at work first, and folds its stack to whoever asks first; breaks: a Mate with crews shows nothing of them on its pill, a crewmate who sits in two crews stands twice, or the folded stack hides the one who asks", () => {
     const free = mateBar(
       input({
         crews: [
@@ -245,7 +245,7 @@ describe("mateBar", () => {
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts | const whole = tasks !== null && works !== null && crews !== null; → const whole = true;
-  it("ZV+3: A Mate's app bar counts its stops only once its tasks, its works and every crew's feed are read, and its Board only once its tasks are; breaks: the pill says one number and then another while a conversation opens", () => {
+  it("ZV541: A Mate's app bar counts its stops only once its tasks, its works and every crew's feed are read, and its Board only once its tasks are; breaks: the pill says one number and then another while a conversation opens", () => {
     const started = task("wrap", { state: "working", taker: takenInto(LARK), startedAt: "t" });
     expect(mateBar(input({ tasks: [started], crews: null }))).toMatchObject({
       board: 0,

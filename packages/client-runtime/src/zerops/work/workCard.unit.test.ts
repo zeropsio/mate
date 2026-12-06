@@ -543,7 +543,7 @@ it("WSA119: A checked change GitHub's lost connection holds draws that hold on i
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |       if (work.merging === true) →       if (work.merging === false)
-it("WSA+1: A change whose merge is under way, pressed or HQ merging it, stands checked with Merge running and no press, and one HQ already calls merged stands In main before its change says when; breaks: pressing Merge swaps the sheet's steps for its prose until HQ's record catches up", () => {
+it("WSA136: A change whose merge is under way, pressed or HQ merging it, stands checked with Merge running and no press, and one HQ already calls merged stands In main before its change says when; breaks: pressing Merge swaps the sheet's steps for its prose until HQ's record catches up", () => {
   const facts = {
     number: 9,
     accepted: { by: dana, at: "2026-12-06T15:02:00Z" },
@@ -574,7 +574,7 @@ it("WSA+1: A change whose merge is under way, pressed or HQ merging it, stands c
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts | look: index === 0 ? "primary" : "secondary", → look: "primary",
-it("WSA+2: Where HQ offers a Draft's reader both Accept and Accept and merge, the reader's step holds both, HQ's first as its filled press and the other beside it; breaks: the other Accept stands under the step, a second press for one decision in another place", () => {
+it("WSA137: Where HQ offers a Draft's reader both Accept and Accept and merge, the reader's step holds both, HQ's first as its filled press and the other beside it; breaks: the other Accept stands under the step, a second press for one decision in another place", () => {
   const process = changeWorkProcess(
     { mate: lark, owner: dana },
     {
@@ -601,7 +601,7 @@ it("WSA+2: Where HQ offers a Draft's reader both Accept and Accept and merge, th
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |       title: card.title, →       title: card.place === "chat" ? card.title : `Change #${String(card.draft)}`,
-it("WSA+4: A numbered work card is headed by the work's title and its number in a task's chapter as in the chat, and folded to one row it keeps both; breaks: a card or an older chapter's row is named Change #9 beside the pill and Needs you naming it by its title", () => {
+it("WSA139: A numbered work card is headed by the work's title and its number in a task's chapter as in the chat, and folded to one row it keeps both; breaks: a card or an older chapter's row is named Change #9 beside the pill and Needs you naming it by its title", () => {
   const title = "Thank each guest by name once they sign";
   for (const place of ["chat", "chapter"] as const) {
     const card: WorkCardInput = { place, title, draft: 9, process: { ...draft, draft: 9 } };
@@ -612,7 +612,7 @@ it("WSA+4: A numbered work card is headed by the work's title and its number in 
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |       : guessed.id === you.id →       : guessed.id === "nobody"
-it("WSA+7: Only HQ's offer or its naming makes the reader a checked change's merger; a guess that lands on the reader names any merger instead; breaks: the reader is drawn a Merge HQ never offered them, a press that does nothing", () => {
+it("WSA142: Only HQ's offer or its naming makes the reader a checked change's merger; a guess that lands on the reader names any merger instead; breaks: the reader is drawn a Merge HQ never offered them, a press that does nothing", () => {
   const people = (merge: boolean) =>
     changeWorkPeople(
       { authorUserId: "dana" },

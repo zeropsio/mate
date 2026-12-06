@@ -1,4 +1,4 @@
-next: ZV538
+next: ZV544
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -220,7 +220,7 @@ next: ZV538
 - ZV305 — A held draft names the combination it is part of; breaks: the draft appears to depend on the combination as a base
 - ZV306 — A change with no relation evidence has no note; breaks: ordinary work shows a base change
 - ZV307 — Unadmitted held work is excluded from the combination note; breaks: the sheet says blocked work is part of the combination
-- ZV+5 — A change's sheet names under its merge what the change is built on, carries or is part of, and never the accepted changes it leaves out, which its merge does not move; breaks: the Merge step reads "Leaves out 3 accepted changes" with nothing the person can do about it
+- ZV538 — A change's sheet names under its merge what the change is built on, carries or is part of, and never the accepted changes it leaves out, which its merge does not move; breaks: the Merge step reads "Leaves out 3 accepted changes" with nothing the person can do about it
 - ZV308 — A change waiting to merge behind its base offers View of the base to each reader and only the Drop HQ offers; breaks: a merger is sent to the wrong change or offered Merge too soon
 - ZV309 — A draft on a base still waiting to be accepted has no repair or Accept press; breaks: the author is offered a repair while its base draft waits
 - ZV310 — A dropped base offers its Mate's reader both ways to repair the child and follows HQ for Drop; breaks: the reader cannot choose to keep the dropped base's work
@@ -378,9 +378,9 @@ next: ZV538
 - ZV535 — Roll back goes to the newest release older than the one production runs that may be rolled back to, and to none while nothing says which runs; breaks: a newer release, or a refused one, is offered as the way back
 - ZV536 — A change reads as its Work's title: its linked task's title, else Setup files for the recipe's change, else its own; breaks: the Board names a work by its task while the pill, its card and its sheet name it by the change
 - ZV537 — A Roll back may take production to every release older than the one it runs that may be rolled back to, newest first, and to none while nothing says which runs; breaks: the project's page offers Roll back to a release newer than production's, or before anything says which one runs
-- ZV+1 — A Mate's app bar counts at In progress and In review exactly the rows its popover lists there: a started task with no Draft yet, a builder's own piece and the Mate's work that is no Draft yet each stand as a row, and a Draft that carries a builder's piece stands once, wearing the builder's face; breaks: the pill says In progress 2 while its popover lists no work, or one work stands twice
-- ZV+2 — A Mate with crews stands each of their crewmates once on its app bar, the crew at work's first, at rest while nobody works and working where its crew's run or its own piece works, lists its crews the one at work first, and folds its stack to whoever asks first; breaks: a Mate with crews shows nothing of them on its pill, a crewmate who sits in two crews stands twice, or the folded stack hides the one who asks
-- ZV+3 — A Mate's app bar counts its stops only once its tasks, its works and every crew's feed are read, and its Board only once its tasks are; breaks: the pill says one number and then another while a conversation opens
-- ZV+4 — Work in a Mate's copies that its inventory names as a started task's stands in that task's row, Not a Draft yet, and counts once; work no started task claims stands alone, named in words with its branch as a quiet fact; breaks: one task's work is counted and listed twice, or a row is titled with a machine branch
+- ZV539 — A Mate's app bar counts at In progress and In review exactly the rows its popover lists there: a started task with no Draft yet, a builder's own piece and the Mate's work that is no Draft yet each stand as a row, and a Draft that carries a builder's piece stands once, wearing the builder's face; breaks: the pill says In progress 2 while its popover lists no work, or one work stands twice
+- ZV540 — A Mate with crews stands each of their crewmates once on its app bar, the crew at work's first, at rest while nobody works and working where its crew's run or its own piece works, lists its crews the one at work first, and folds its stack to whoever asks first; breaks: a Mate with crews shows nothing of them on its pill, a crewmate who sits in two crews stands twice, or the folded stack hides the one who asks
+- ZV541 — A Mate's app bar counts its stops only once its tasks, its works and every crew's feed are read, and its Board only once its tasks are; breaks: the pill says one number and then another while a conversation opens
+- ZV542 — Work in a Mate's copies that its inventory names as a started task's stands in that task's row, Not a Draft yet, and counts once; work no started task claims stands alone, named in words with its branch as a quiet fact; breaks: one task's work is counted and listed twice, or a row is titled with a machine branch
 - ZV523 — A Mate that can run without a personal sign-in shows its agent readiness when it has no signed-in agents
-- ZV+6 — A change's sheet is titled by the Board task HQ links it to, and by its own or its accepted version's title only without one; breaks: the sheet names the work by its Draft's title beside its card naming the task
+- ZV543 — A change's sheet is titled by the Board task HQ links it to, and by its own or its accepted version's title only without one; breaks: the sheet names the work by its Draft's title beside its card naming the task

@@ -907,7 +907,7 @@ it("RV43: A wide change sheet opens the first two files that change lines of the
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts |   merge: "merge", →   merge: "rebuild",
-it("RV+1: A press of a change's steps runs HQ's pinned offer for its act, Merge its Merge, and a step of the reader's that HQ's Work gave before the sheet's read holds its offer waits while the change is read again; breaks: Merge pressed in the sheet does nothing", () => {
+it("RV44: A press of a change's steps runs HQ's pinned offer for its act, Merge its Merge, and a step of the reader's that HQ's Work gave before the sheet's read holds its offer waits while the change is read again; breaks: Merge pressed in the sheet does nothing", () => {
   const dana = { id: "u-dana", name: "Dana" };
   const checked = changeWorkProcess(
     { mate: { id: "m", name: "Wren", tint: "violet" }, owner: dana },

@@ -48,7 +48,7 @@ it("AK24: A press to show an ask whose card stands in turns the conversation has
 });
 
 // witness: apps/web/src/components/ask/askReveal.logic.ts |   if (input.elsewhere) return { kind: "elsewhere" }; →   if (input.elsewhere && input.earlier === null) return { kind: "elsewhere" };
-it("AK+1: A press to show a work's card that no row the conversation read holds goes to the work's sheet rather than reading earlier turns back, and a card a read row holds is shown in the conversation; breaks: a Needs you row whose card stands in turns not loaded opens the conversation at its end with no card in sight", () => {
+it("AK39: A press to show a work's card that no row the conversation read holds goes to the work's sheet rather than reading earlier turns back, and a card a read row holds is shown in the conversation; breaks: a Needs you row whose card stands in turns not loaded opens the conversation at its end with no card in sight", () => {
   const earlier = { from: "run 60", loading: false };
   expect([
     revealStep({ index: -1, earlier, asked: null, elsewhere: true }),

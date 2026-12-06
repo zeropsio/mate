@@ -39,7 +39,7 @@ const checked: WorkProcess = {
 };
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |   const line = chat || card.draft !== undefined ? at : undefined; →   const line = chat ? at : undefined;
-it("WSA+8: A numbered Draft's card in a task's chapter says where it stands on its line and word, open or folded, and folded beside the press that fixes it says what holds it; breaks: a Draft that no longer builds on main reads at its chapter's foot as its number and a bare Ask Opal to fix it", () => {
+it("WSA143: A numbered Draft's card in a task's chapter says where it stands on its line and word, open or folded, and folded beside the press that fixes it says what holds it; breaks: a Draft that no longer builds on main reads at its chapter's foot as its number and a bare Ask Opal to fix it", () => {
   const card = (process: WorkProcess): WorkCardInput => ({
     place: "chapter",
     title: "Sort the guestbook's entries newest first",
