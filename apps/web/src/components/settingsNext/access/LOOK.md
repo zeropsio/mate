@@ -14,3 +14,5 @@
 - Open the signed-in project's Access tab. Wait for People to be counted, then compare the role
   groups and grant summaries with the project's records. At 390 × 1000, check that all section
   titles fit and the Merging line wraps.
+- As an Owner or Admin, open Change on a project with a merge limit and an open GitHub main.
+  Check that the editor names the repository and gives the fix from its governance read.

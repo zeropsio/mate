@@ -108,7 +108,7 @@ it("SNX7: Project Settings offers to view Git Stage repository access only when 
 });
 
 // witness: apps/web/src/components/settingsNext/access/access.logic.ts | const SHOWN_GRANTS = 8; → const SHOWN_GRANTS = 9;
-it("SNX+1: Access caps the grant list and offers its changes to Owners and Admins only.", () => {
+it("SNX8: Access caps the grant list and offers its changes to Owners and Admins only.", () => {
   const scenarios = [
     { roleCode: "OWNER", manage: true },
     { roleCode: "ADMIN", manage: true },
@@ -157,7 +157,7 @@ it("SNX+1: Access caps the grant list and offers its changes to Owners and Admin
 });
 
 // witness: apps/web/src/components/settingsNext/access/access.logic.ts | if (role === "OWNER" || role === "ADMIN") return role; → if (role === "OWNER" || role === "ADMIN") return "OWNER";
-it("SNX+2: People counts the role groups and the people reached by a grant once each.", () => {
+it("SNX9: People counts the role groups and the people reached by a grant once each.", () => {
   const panel = projectAccessPanel(owner.facts, actions);
   expect(panel.people.kind).toBe("ready");
   if (panel.people.kind !== "ready") return;
