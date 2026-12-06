@@ -61,7 +61,7 @@ it("ZV145: A release row compares full commits, never short ones, names every fa
 });
 
 // witness: packages/client-runtime/src/zerops/release.ts |   return ran.slice(Math.max(0, live)).map((release) => { →   return ran.map((release) => {
-it("ZV+1: The Board's Live lane offers the version production runs and every release before it, newest first, each with the changes it carried and production's marked, leaving out a release newer than production's, one HQ refused and one whose deploy failed; where nothing says which runs, every release that ran is offered; breaks: the reader picks a release that never reached production and reads its changes as live", () => {
+it("ZV534: The Board's Live lane offers the version production runs and every release before it, newest first, each with the changes it carried and production's marked, leaving out a release newer than production's, one HQ refused and one whose deploy failed; where nothing says which runs, every release that ran is offered; breaks: the reader picks a release that never reached production and reads its changes as live", () => {
   const at = "2026-11-01T08:00:00Z";
   const carried = (...numbers: ReadonlyArray<number>) => ({
     ranges: [],
@@ -113,7 +113,7 @@ it("ZV+1: The Board's Live lane offers the version production runs and every rel
 });
 
 // witness: packages/client-runtime/src/zerops/release.ts | return releases.slice(live + 1).flatMap((release) => (release.rollBack ? [release.tag] : [])); → return releases.flatMap((release) => (release.rollBack ? [release.tag] : []));
-it("ZV+2: Roll back goes to the newest release older than the one production runs that may be rolled back to, and to none while nothing says which runs; breaks: a newer release, or a refused one, is offered as the way back", () => {
+it("ZV535: Roll back goes to the newest release older than the one production runs that may be rolled back to, and to none while nothing says which runs; breaks: a newer release, or a refused one, is offered as the way back", () => {
   const row = (tag: string, standing: "live" | "deploy-failed" | undefined, rollBack: boolean) => ({
     tag,
     standing,
@@ -134,7 +134,7 @@ it("ZV+2: Roll back goes to the newest release older than the one production run
 });
 
 // witness: packages/client-runtime/src/zerops/release.ts |   if (live === -1) return []; →   if (live === -1) return releases.map(({ tag }) => tag);
-it("ZV+22: A Roll back may take production to every release older than the one it runs that may be rolled back to, newest first, and to none while nothing says which runs; breaks: the project's page offers Roll back to a release newer than production's, or before anything says which one runs", () => {
+it("ZV537: A Roll back may take production to every release older than the one it runs that may be rolled back to, newest first, and to none while nothing says which runs; breaks: the project's page offers Roll back to a release newer than production's, or before anything says which one runs", () => {
   const row = (tag: string, standing: "live" | "deploy-failed" | undefined, rollBack: boolean) => ({
     tag,
     standing,

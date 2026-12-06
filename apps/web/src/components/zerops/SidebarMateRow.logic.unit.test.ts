@@ -364,7 +364,7 @@ it("MN169: A Mate's row read off the thread its page follows names a task's brie
 });
 
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts |   return input.standing === undefined ? mateDotLabel(input.dot) : mateLineWords(input.standing); →   return mateDotLabel(input.dot);
-it("MN+4: A Mate's dot lit by its Work names that Work's step and title, a provider limit says so, and only a Mate that stopped itself says it stopped on an error; breaks: a Mate at work whose change failed a check is announced as stopped on an error", () => {
+it("MN475: A Mate's dot lit by its Work names that Work's step and title, a provider limit says so, and only a Mate that stopped itself says it stopped on an error; breaks: a Mate at work whose change failed a check is announced as stopped on an error", () => {
   const standing = {
     title: "Follow the system's dark mode",
     word: "Build failed",

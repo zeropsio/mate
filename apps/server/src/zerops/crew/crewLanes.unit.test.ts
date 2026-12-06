@@ -5,7 +5,7 @@ import { laneBranch, laneDirectory, leaseBranch } from "./crewLanes.ts";
 import { showEntryName } from "./crewShowOnDev.ts";
 
 // witness: apps/server/src/zerops/crew/crewLanes.ts | export const laneName = (seat: CrewSeat): string => `${seat.crew}-${seat.handle}`; → export const laneName = (seat: CrewSeat): string => seat.handle;
-it("CM+2: A crewmate seated in two crews of a Mate has a copy per seat: its directory, branch, lease, app and show-on-dev entries differ by crew, and every entry fits zcp's 40 characters", () => {
+it("CM79: A crewmate seated in two crews of a Mate has a copy per seat: its directory, branch, lease, app and show-on-dev entries differ by crew, and every entry fits zcp's 40 characters", () => {
   const names = (crew: string, handle: string) => {
     const seat = { crew, handle };
     return [

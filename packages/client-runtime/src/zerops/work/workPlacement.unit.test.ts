@@ -6,7 +6,7 @@ const turn = (key: string, changedFiles: boolean, left: ReadonlyArray<string> = 
   ({ key, changedFiles, left }) satisfies PlacementTurn;
 
 // witness: packages/client-runtime/src/zerops/work/workPlacement.ts | if (turns[index]?.changedFiles === true) return index; → if (turns[index]?.changedFiles === false) return index;
-it("WSA+9: A work card stands at the earliest turn that changed files after the previous card's turn, up to the turn that left its change, or that span's latest turn where none changed files; work with no Draft yet takes the same rule up to the latest turn; breaks: a card jumps when its Draft opens, or lands under talk before the work began", () => {
+it("WSA123: A work card stands at the earliest turn that changed files after the previous card's turn, up to the turn that left its change, or that span's latest turn where none changed files; work with no Draft yet takes the same rule up to the latest turn; breaks: a card jumps when its Draft opens, or lands under talk before the work began", () => {
   const cases = [
     {
       turns: [turn("ask", false), turn("build", true), turn("open", false, ["web#11"])],

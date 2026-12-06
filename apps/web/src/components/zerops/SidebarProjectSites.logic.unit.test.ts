@@ -90,7 +90,7 @@ it("MN431: A project's menu row says Setting up while HQ's frame shows its appli
 });
 
 // witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts |   return input.releasing === true && status?.tone === "busy" && status.section === PRODUCTION →   return false && status?.tone === "busy" && status.section === PRODUCTION
-it("MN+1: A project's menu row says nothing of Production deploying while HQ's Put it live of the project runs, and says it otherwise; breaks: the row grows a Deploying tag while the release says itself in the pill and on the Board", () => {
+it("MN476: A project's menu row says nothing of Production deploying while HQ's Put it live of the project runs, and says it otherwise; breaks: the row grows a Deploying tag while the release says itself in the pill and on the Board", () => {
   const deploying = {
     prodChip: undefined,
     stageChip: undefined,

@@ -894,7 +894,7 @@ it("MN367: A task's crew is counted on its line only where its Mate told HQ how 
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   if (budget == null || budget <= 0) return { figures: spent, share: undefined }; →   if (budget == null) return { figures: spent, share: undefined };
-it("MN+3: The head of the Board says the month's spend against the budget with the share of it spent, and the figure alone where no budget is set; breaks: the meter fills against a budget of nothing, or a set budget goes unnamed", () => {
+it("MN474: The head of the Board says the month's spend against the budget with the share of it spent, and the figure alone where no budget is set; breaks: the meter fills against a budget of nothing, or a set budget goes unnamed", () => {
   for (const [spentThisMonthUsd, monthlyBudgetUsd, figures, share] of [
     [12.5, 50, "$12.50 / $50", 0.25],
     [75, 50, "$75.00 / $50", 1.5],

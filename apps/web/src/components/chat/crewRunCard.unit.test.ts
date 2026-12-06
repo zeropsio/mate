@@ -62,7 +62,7 @@ const crew = (
 };
 
 // witness: packages/client-runtime/src/zerops/crew/crews.ts |     if (run == null || run.ask !== undefined || run.from?.conversationId !== conversationId) →     if (run == null || run.ask === undefined || run.from?.conversationId !== conversationId)
-it("CS+2: A crew's run given a Board task stands as its own card at the foot of that task's chapter in the conversation it reports to, beside the Mate's own turn on the same task, and holds the anchor its ask is revealed by; breaks: the Mate's own work on the task leaves the crew's run with no card, so its plan ask and Stop are out of reach", () => {
+it("CS9: A crew's run given a Board task stands as its own card at the foot of that task's chapter in the conversation it reports to, beside the Mate's own turn on the same task, and holds the anchor its ask is revealed by; breaks: the Mate's own work on the task leaves the crew's run with no card, so its plan ask and Stop are out of reach", () => {
   const rows = deriveMessagesTimelineRows({
     isWorking: false,
     activeTurnStartedAt: null,

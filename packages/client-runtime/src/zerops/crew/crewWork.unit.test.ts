@@ -62,7 +62,7 @@ const facts = (
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewWork.ts | if (proposed.length > 0) → if (proposed.length > 1)
-it("CA+4: A run whose lead proposed its plan is the person's plan with every proposed piece and its builder; once accepted Plan stands done and Build holds one row per piece; breaks: the plan waits with no Accept, or a proposed piece is missing from it", () => {
+it("CA37: A run whose lead proposed its plan is the person's plan with every proposed piece and its builder; once accepted Plan stands done and Build holds one row per piece; breaks: the plan waits with no Accept, or a proposed piece is missing from it", () => {
   const proposed = crewWorkProcess(
     facts([task("t1", "proposed")], [need("plan", { handle: lead.handle })]),
   );
@@ -82,7 +82,7 @@ it("CA+4: A run whose lead proposed its plan is the person's plan with every pro
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewWork.ts | return { ...base, state: "review", since }; → return { ...base, state: "running" };
-it("CA+5: A piece waits on the person where the run's standing places it: a question with its words, a failed check with its reason, a finished piece nobody reviews to accept; the rest build, wait or are in; breaks: a finished piece reads as building and is never accepted", () => {
+it("CA38: A piece waits on the person where the run's standing places it: a question with its words, a failed check with its reason, a finished piece nobody reviews to accept; the rest build, wait or are in; breaks: a finished piece reads as building and is never accepted", () => {
   const cases = [
     {
       piece: task("t1", "blocked", { question: "Per plant or per order?" }),
@@ -121,7 +121,7 @@ it("CA+5: A piece waits on the person where the run's standing places it: a ques
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewWork.ts | (row) => row.kind === "question" && row.taskId === null && row.handle === leadRow?.handle, → (row) => row.kind === "question" && row.taskId !== null && row.handle === leadRow?.handle,
-it("CA+6: The lead's own question for the person is a need of the step at work, under Plan while it plans and at the top of Build while pieces are built; breaks: the lead waits on the person and the card offers nothing to answer", () => {
+it("CA39: The lead's own question for the person is a need of the step at work, under Plan while it plans and at the top of Build while pieces are built; breaks: the lead waits on the person and the card offers nothing to answer", () => {
   const asks = need("question", { handle: lead.handle, text: "One flat fee or per item?" });
   const expected = {
     needs: [{ kind: "question", asker: { id: lead.handle }, question: { id: asks.id } }],
@@ -134,7 +134,7 @@ it("CA+6: The lead's own question for the person is a need of the step at work, 
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewWork.ts |       return null; →       return { ...work, at: "opening" };
-it("CA+7: A run paused, at its limit, stopped or ended is no moment of the task's card, and one finishing is the Mate opening its Draft; breaks: a paused run's card offers presses the crew cannot act on", () => {
+it("CA40: A run paused, at its limit, stopped or ended is no moment of the task's card, and one finishing is the Mate opening its Draft; breaks: a paused run's card offers presses the crew cannot act on", () => {
   const tasks = [task("t1", "working")];
   for (const crewRun of [
     run("paused", { reason: "person" }),
@@ -147,7 +147,7 @@ it("CA+7: A run paused, at its limit, stopped or ended is no moment of the task'
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewWork.ts |     worked.number !== draft.number → false
-it("CA+8: A Draft the crew's last run worked in is built by that crew, its lead and builders, and any other Draft, or one no run named, by its Mate alone; breaks: a Draft the Mate built alone is credited to the crew, or the crew's own Draft names only the Mate", () => {
+it("CA41: A Draft the crew's last run worked in is built by that crew, its lead and builders, and any other Draft, or one no run named, by its Mate alone; breaks: a Draft the Mate built alone is credited to the crew, or the crew's own Draft names only the Mate", () => {
   const worked = run("finished", { draft: { repo: "app", number: 12, branch: "gift-wrap" } });
   const crewOf = (crewRun: CrewRun, draft: { repo: string; number: number }) =>
     crewOfDraft(facts([], [], crewRun).snapshot, draft)?.builders.map((seat) => seat.id) ?? null;
@@ -160,7 +160,7 @@ it("CA+8: A Draft the crew's last run worked in is built by that crew, its lead 
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewWork.ts |               choices: need?.choices ?? [], →               choices: [],
-it("CA+9: A question offers the person the answers its asker gave to pick from, a crewmate's and the lead's alike, and none where the asker gave none; breaks: the asker's choices never reach the card", () => {
+it("CA42: A question offers the person the answers its asker gave to pick from, a crewmate's and the lead's alike, and none where the asker gave none; breaks: the asker's choices never reach the card", () => {
   const choices = ["Per plant", "Per order"];
   const asked = (row: CrewAttention) => {
     const work = crewWorkProcess(facts([task("t1", "blocked")], [row]));
@@ -186,7 +186,7 @@ it("CA+9: A question offers the person the answers its asker gave to pick from, 
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewWork.ts |         .map((piece) => piece.task.acceptedAt ?? piece.task.createdAt) →         .map((piece) => piece.task.createdAt)
-it("CA+10: The plan stands from when the person accepted it, a piece's last answered question stands on it as it builds on, and a piece in the code took from its attempt's start to its landing; each falls back where its record is missing; breaks: the plan reads the time its lead wrote it after the person accepted it", () => {
+it("CA43: The plan stands from when the person accepted it, a piece's last answered question stands on it as it builds on, and a piece in the code took from its attempt's start to its landing; each falls back where its record is missing; breaks: the plan reads the time its lead wrote it after the person accepted it", () => {
   const answered = { question: "Per plant or per order?", answer: "Per order", at: at("09:05") };
   const work = crewWorkProcess(
     facts([

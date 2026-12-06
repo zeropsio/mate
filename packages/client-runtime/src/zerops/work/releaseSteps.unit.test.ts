@@ -29,7 +29,7 @@ const job = (
 });
 
 // witness: packages/client-runtime/src/zerops/work/releaseSteps.ts | (job) => job.cause === "release" && job.ref === tag && !NOT_RUN.has(job.state), → (job) => job.cause === "release" && job.ref === tag,
-it("WSA+20: A release's steps are a creation per service it creates, a deploy per service in its plan's order, each as that release's newest job of it stands, then production answering; jobs never run and another release's jobs stand nowhere; breaks: a superseded deploy or an older release's job shows as this release's step", () => {
+it("WSA127: A release's steps are a creation per service it creates, a deploy per service in its plan's order, each as that release's newest job of it stands, then production answering; jobs never run and another release's jobs stand nowhere; breaks: a superseded deploy or an older release's job shows as this release's step", () => {
   const jobs = releaseJobsOf(
     [
       job("deploy", "api", "failed", "v0.4.2", { reason: "Health check: no answer after 60 s" }),
@@ -55,7 +55,7 @@ it("WSA+20: A release's steps are a creation per service it creates, a deploy pe
 });
 
 // witness: packages/client-runtime/src/zerops/work/releaseSteps.ts | done: 1 + own.filter((step) => step.state === "done").length, → done: own.filter((step) => step.state === "done").length,
-it("WSA+21: A release on its way is measured by its press and each step before production answers, done of all, and not at all before it has a step of its own; breaks: the pill, the release's line and its sheet count its progress differently", () => {
+it("WSA128: A release on its way is measured by its press and each step before production answers, done of all, and not at all before it has a step of its own; breaks: the pill, the release's line and its sheet count its progress differently", () => {
   const steps = releaseStepFacts({
     jobs: [job("deploy", "api", "building"), job("deploy", "web", "live")],
     live: false,

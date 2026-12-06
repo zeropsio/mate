@@ -89,7 +89,7 @@ it.effect("CM58: A write of some crew files keeps the crew's other files", () =>
 
 // witness: apps/server/src/zerops/crew/CrewHome.ts | current.find((file) => file.path === CREWMATES_FILE)?.content, → undefined,
 it.effect(
-  "CM+1: A crew's write adds its crewmates to the Mate's one crewmates file and keeps those the Mate's other crews seat",
+  "CM78: A crew's write adds its crewmates to the Mate's one crewmates file and keeps those the Mate's other crews seat",
   () =>
     withHome(
       testTempDir("t3-crew-home-"),

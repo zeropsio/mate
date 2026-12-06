@@ -2892,7 +2892,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | const started = was === null ? { startedIn: from.conversationId } : {}; → const started = {};
 it.effect(
-  "CD+14: A crew run's first word of progress for a Board task tells HQ first that the task started in the conversation its card stands in, and its later words tell no start; breaks: a task a crew had up next reads not started on the Board while the crew works it",
+  "CD172: A crew run's first word of progress for a Board task tells HQ first that the task started in the conversation its card stands in, and its later words tell no start; breaks: a task a crew had up next reads not started on the Board while the crew works it",
   () =>
     Effect.gen(function* () {
       const w = new CrewWorld();
@@ -3427,7 +3427,7 @@ const snapshotNow = (w: CrewWorld) =>
 const isoAt = (ms: number) => DateTime.formatIso(DateTime.makeUnsafe(ms));
 
 // witness: apps/server/src/zerops/crew/engine/project.ts |   choices === undefined || choices.length === 0 ? {} : { choices }; →   ({});
-it("CD+1: A crewmate's question, and the lead's own, offers the person the answers its asker named, and a question that named none offers none; breaks: the person types an answer the crewmate already offered as a choice", () => {
+it("CD160: A crewmate's question, and the lead's own, offers the person the answers its asker named, and a question that named none offers none; breaks: the person types an answer the crewmate already offered as a choice", () => {
   const offered = (choices: ReadonlyArray<string> | undefined) => {
     const w = new CrewWorld();
     working(w);
@@ -3464,7 +3464,7 @@ it("CD+1: A crewmate's question, and the lead's own, offers the person the answe
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts |   if (question != null) { →   if (question == null) {
-it("CD+2: A piece keeps the last question the person answered on it, with the answer and when it was given, after its crewmate goes on; breaks: the piece's row forgets the person's decision the moment its crewmate resumes", () => {
+it("CD161: A piece keeps the last question the person answered on it, with the answer and when it was given, after its crewmate goes on; breaks: the piece's row forgets the person's decision the moment its crewmate resumes", () => {
   const w = new CrewWorld();
   working(w);
   asks(w, "backend", "Per plant or per order?");
@@ -3478,7 +3478,7 @@ it("CD+2: A piece keeps the last question the person answered on it, with the an
 });
 
 // witness: apps/server/src/zerops/crew/engine/state.ts |       startedAt: after.updatedAt, →       startedAt: 0,
-it("CD+3: A piece of the lead's plan says when the person accepted it and when its attempt started, so how long it took to build is its landing less its start; breaks: a finished piece reads as built in no time, or the plan as accepted when it was proposed", () => {
+it("CD162: A piece of the lead's plan says when the person accepted it and when its attempt started, so how long it took to build is its landing less its start; breaks: a finished piece reads as built in no time, or the plan as accepted when it was proposed", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend")));
   w.press({ _tag: "start", ...OPTIONS, landing: "check" }, OTHER);
@@ -3519,7 +3519,7 @@ const startUpNext = (w: CrewWorld, goal: string) =>
   );
 
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (otherAtWork !== undefined) return waitUpNext(b, press); → if (otherAtWork === null) return waitUpNext(b, press);
-it("CD+4: A start given while another of the Mate's crews works waits as the crew's one task up next and starts no run; a second start meanwhile is refused", () => {
+it("CD163: A start given while another of the Mate's crews works waits as the crew's one task up next and starts no run; a second start meanwhile is refused", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("builder")));
   const waiting = startUpNext(w, "Remember the last address at checkout");
@@ -3534,7 +3534,7 @@ it("CD+4: A start given while another of the Mate's crews works waits as the cre
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts | startPressed(b, upNext.press, upNext.as); → startPressed(b, upNext.press, b.envelope.principal);
-it("CD+5: A crew's turn coming starts its task up next as the person who gave it, and its lead is told to plan and run that task as the run begins", () => {
+it("CD164: A crew's turn coming starts its task up next as the person who gave it, and its lead is told to plan and run that task as the run begins", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("builder")));
   startUpNext(w, "Remember the last address at checkout");
@@ -3551,7 +3551,7 @@ it("CD+5: A crew's turn coming starts its task up next as the person who gave it
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts | text: `The task up next did not start: ${error.detail ?? error.reason}`, → text: "",
-it("CD+6: A task up next that can no longer start when its crew's turn comes is dropped, and the crew says why", () => {
+it("CD165: A task up next that can no longer start when its crew's turn comes is dropped, and the crew says why", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("builder")));
   startUpNext(w, "Remember the last address at checkout");
@@ -3564,7 +3564,7 @@ it("CD+6: A task up next that can no longer start when its crew's turn comes is 
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | state.upNext?.press.from?.task, → undefined,
-it("CD+13: A crew holds the Board task its start up next is for as waiting, then its run's as worked while it works, and none once the run stopped; breaks: the Mate also works a task a crew was given, in its main conversation", () => {
+it("CD171: A crew holds the Board task its start up next is for as waiting, then its run's as worked while it works, and none once the run stopped; breaks: the Mate also works a task a crew was given, in its main conversation", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("builder")));
   const from = { conversationId: "mate-thread", task: "board-7" };
@@ -3590,7 +3590,7 @@ it("CD+13: A crew holds the Board task its start up next is for as waiting, then
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (b.state.upNext?.press.from?.task !== task) { → if (b.state.upNext === null) {
-it("CD+15: Put back on a crew's task up next drops it, so no run starts for it when the crew's turn comes and the crew no longer holds its Board task; a drop naming another task, or with none waiting, is refused; breaks: a task put back on the Board still starts in the crew once the other crew finishes, or a drop takes away a task the person never saw", () => {
+it("CD174: Put back on a crew's task up next drops it, so no run starts for it when the crew's turn comes and the crew no longer holds its Board task; a drop naming another task, or with none waiting, is refused; breaks: a task put back on the Board still starts in the crew once the other crew finishes, or a drop takes away a task the person never saw", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("builder")));
   const from = { conversationId: "mate-thread", task: "board-7" };
@@ -3643,7 +3643,7 @@ const toMate = (w: CrewWorld) =>
   );
 
 // witness: apps/server/src/zerops/crew/engine/decide.advance.ts | if (open.state === "ready" && handsOver(b.state, open)) { → if (open.state === "ready" && handsOver(b.state, open) && open.landAs !== null) {
-it("CD+7: A piece the person's message opened in a builder's own conversation while no run is on lands without a press once its check passes and nobody reviews it, while a piece the person created on the board waits for their Land; breaks: a builder's own work waits on a Land its card never offers, and never reaches a Draft", () => {
+it("CD166: A piece the person's message opened in a builder's own conversation while no run is on lands without a press once its check passes and nobody reviews it, while a piece the person created on the board waits for their Land; breaks: a builder's own work waits on a Land its card never offers, and never reaches a Draft", () => {
   const w = new CrewWorld();
   w.apply(home(writer("backend"), writer("frontend")));
   toBuilder(w, "backend", "Show the pot size on each plant card.", "mate-main");
@@ -3662,7 +3662,7 @@ it("CD+7: A piece the person's message opened in a builder's own conversation wh
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.land.ts | if (to === undefined || !handsOver(b.state, task) || task.landedCommit === null) return; → if (to === undefined || task.landedCommit === null) return;
-it("CD+8: Once such a piece landed with no run on, the Mate's main conversation is told once, for the person who wrote to the builder, to open a Draft of its own at the landing, naming the builder, its place and the commit; a piece the Mate had no main conversation for tells nothing; breaks: a builder's work sits in the dev service's tree and no Draft opens for it", () => {
+it("CD167: Once such a piece landed with no run on, the Mate's main conversation is told once, for the person who wrote to the builder, to open a Draft of its own at the landing, naming the builder, its place and the commit; a piece the Mate had no main conversation for tells nothing; breaks: a builder's work sits in the dev service's tree and no Draft opens for it", () => {
   const handed = (mate: string | undefined, runFirst: boolean) => {
     const w = new CrewWorld();
     w.apply(home(writer("backend")));
@@ -3689,7 +3689,7 @@ it("CD+8: Once such a piece landed with no run on, the Mate's main conversation 
 });
 
 // witness: apps/server/src/zerops/crew/engine/evolve.ts | const createdAt = state.applied === null ? event.at : state.applied.createdAt; → const createdAt = event.at;
-it("CD+9: A crew says when it was created, its first apply, and a later apply or a crewmate's removal keeps that time; breaks: the crew's set-up says it was created at its last save", () => {
+it("CD168: A crew says when it was created, its first apply, and a later apply or a crewmate's removal keeps that time; breaks: the crew's set-up says it was created at its last save", () => {
   const w = new CrewWorld();
   const createdAt = w.now;
   w.apply(home(lead(), writer("backend"), writer("frontend")));
@@ -3704,7 +3704,7 @@ it("CD+9: A crew says when it was created, its first apply, and a later apply or
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.home.ts | member.lane?.state === "creating" ? (member.lane.startedAt ?? b.now) : b.now; → b.now;
-it("CD+10: Each builder's copy says when its making started and when it stood, a pool copy from when its lease was asked for, so the set-up's time is how long the copies took; breaks: a pool copy counts only from its lease, and the set-up reads as quicker than it was", () => {
+it("CD169: Each builder's copy says when its making started and when it stood, a pool copy from when its lease was asked for, so the set-up's time is how long the copies took; breaks: a pool copy counts only from its lease, and the set-up reads as quicker than it was", () => {
   const w = new CrewWorld();
   const applied = w.now;
   w.press({ _tag: "apply" }, PERSON, home(writer("backend"), comingWriter("frontend")));
@@ -3730,7 +3730,7 @@ it("CD+10: Each builder's copy says when its making started and when it stood, a
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.ts | ...(read.on === undefined ? {} : { on: read.on }), → ...(read.on !== undefined ? {} : { on: read.on }),
-it("CD+11: A landed piece read as gone out names the branch of the copy's origin that holds its landing, so the Draft on that branch is the piece's; breaks: a builder's piece reaches a Draft and no surface can tell which Draft carries it", () => {
+it("CD170: A landed piece read as gone out names the branch of the copy's origin that holds its landing, so the Draft on that branch is the piece's; breaks: a builder's piece reaches a Draft and no surface can tell which Draft carries it", () => {
   const w = new CrewWorld();
   w.apply(home(writer("backend")));
   toBuilder(w, "backend", "Show the pot size on each plant card.", "mate-main");

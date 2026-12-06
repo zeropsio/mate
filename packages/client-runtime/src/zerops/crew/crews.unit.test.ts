@@ -12,7 +12,7 @@ import {
 import { crewSnapshotFixture } from "./testing/fixtures.ts";
 
 // witness: packages/client-runtime/src/zerops/crew/crews.ts | if (!taken.includes(id)) return id; → return id;
-it("CA+12: A new crew is written under the first crew<n> from 2 that no crew of the Mate holds; breaks: a new crew overwrites an existing crew's home", () => {
+it("CA46: A new crew is written under the first crew<n> from 2 that no crew of the Mate holds; breaks: a new crew overwrites an existing crew's home", () => {
   expect([newCrewId(["main"]), newCrewId(["main", "crew2", "crew4"]), newCrewId([])]).toEqual([
     "crew2",
     "crew3",
@@ -21,7 +21,7 @@ it("CA+12: A new crew is written under the first crew<n> from 2 that no crew of 
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crews.ts | return crewmates.filter((crewmate) => !seated.includes(crewmate.handle)); → return crewmates;
-it("CA+13: A crew's + seat offers the Mate's crewmates not seated in this crew yet, in the Mate's order; breaks: a crewmate is offered twice to one crew", () => {
+it("CA47: A crew's + seat offers the Mate's crewmates not seated in this crew yet, in the Mate's order; breaks: a crewmate is offered twice to one crew", () => {
   const crewmates = [
     { handle: "nell" },
     { handle: "theo" },
@@ -43,7 +43,7 @@ const crew = (id: string, fields: Partial<CrewChoice> = {}): CrewChoice => ({
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crews.ts | return (takers.find((crew) => !crew.atWork) ?? takers[0])?.id ?? null; → return takers[0]?.id ?? null;
-it("CA+14: The Mate's card offers the first free crew with a lead for a task, else the first busy one, whose task then waits; a crew with no lead or a task already up next is never offered; breaks: the card offers a busy crew while a free one stands", () => {
+it("CA48: The Mate's card offers the first free crew with a lead for a task, else the first busy one, whose task then waits; a crew with no lead or a task already up next is never offered; breaks: the card offers a busy crew while a free one stands", () => {
   expect([
     crewToUse([crew("feature", { atWork: true }), crew("fix")]),
     crewToUse([crew("feature", { atWork: true }), crew("fix", { hasLead: false })]),
@@ -61,7 +61,7 @@ const free = (id: string, fields: Partial<CrewInTab> = {}): CrewInTab => ({
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crews.ts | crew.id !== viewed && crew.created && crew.ready && !crew.atWork && !crew.upNext; → crew.id !== viewed && crew.created && crew.ready && !crew.upNext;
-it("CA+20: The Crew tab stands in full the crew in view, the newest unless the person opened another, and every crew not yet free (being made, its copies not standing, at work or with a task up next); every other crew folds to one row, each in the order made; breaks: a crew at work or being set up hides in a folded row, or the crew the person opened stays folded", () => {
+it("CA53: The Crew tab stands in full the crew in view, the newest unless the person opened another, and every crew not yet free (being made, its copies not standing, at work or with a task up next); every other crew folds to one row, each in the order made; breaks: a crew at work or being set up hides in a folded row, or the crew the person opened stays folded", () => {
   expect([
     crewTabFold([free("feature"), free("fix"), free("parts")], null),
     crewTabFold([free("feature"), free("fix"), free("parts")], "fix"),
@@ -88,7 +88,7 @@ it("CA+20: The Crew tab stands in full the crew in view, the newest unless the p
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crews.ts | return crewRunActive(run) && run.from?.task === taskId ? { kind: "run", runId: run.id } : null; → return crewRunActive(run) ? { kind: "run", runId: run.id } : null;
-it("CA+22: A crew holds a Board task up next while its start up next is for it, and by its run while that run is on and is for it; a run that ended, or a start or run for another task, holds nothing; breaks: undoing a refused Give stops another task's run, or Put back leaves a crew to start a task no longer on its Mate", () => {
+it("CA55: A crew holds a Board task up next while its start up next is for it, and by its run while that run is on and is for it; a run that ended, or a start or run for another task, holds nothing; breaks: undoing a refused Give stops another task's run, or Put back leaves a crew to start a task no longer on its Mate", () => {
   const fixture = crewSnapshotFixture();
   const working = crewSnapshotFixture({
     run:

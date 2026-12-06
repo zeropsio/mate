@@ -27,7 +27,7 @@ const piece = (id: string, state: CrewTask["state"], direct = true): CrewTask =>
 });
 
 // witness: packages/client-runtime/src/zerops/crew/builderWork.ts | if (carried === undefined && CREW_FINISHED_TASK_STATES.has(task.state)) return []; → if (carried === undefined && task.state === "discarded") return [];
-it("CA+15: The Mate's In progress holds each builder's own piece from the person's message until it lands, with its builder; a piece a run or the board opened, and one that landed or closed, is not there; breaks: a builder's work never shows in the Mate's In progress, or counts twice once its Draft opens", () => {
+it("CA49: The Mate's In progress holds each builder's own piece from the person's message until it lands, with its builder; a piece a run or the board opened, and one that landed or closed, is not there; breaks: a builder's work never shows in the Mate's In progress, or counts twice once its Draft opens", () => {
   const pieces = builderPieces(
     {
       crewmates: [fixture.crewmates[0]!, builder],
@@ -51,7 +51,7 @@ it("CA+15: The Mate's In progress holds each builder's own piece from the person
 });
 
 // witness: packages/client-runtime/src/zerops/crew/builderWork.ts | return part.check === "done" → return part.check !== "waiting"
-it("CA+16: A builder's own piece is built by its builder while it builds, checked on the builder's part while its check runs, and the Mate's to open a Draft for once its check passed; breaks: the card names the Mate as building it, or has the Mate open a Draft before the builder's check passed", () => {
+it("CA50: A builder's own piece is built by its builder while it builds, checked on the builder's part while its check runs, and the Mate's to open a Draft for once its check passed; breaks: the card names the Mate as building it, or has the Mate open a Draft before the builder's check passed", () => {
   const moment = (state: CrewTask["state"]) => {
     const work = builderPieceProcess({
       task: piece("task-1", state),
@@ -70,7 +70,7 @@ it("CA+16: A builder's own piece is built by its builder while it builds, checke
 });
 
 // witness: packages/client-runtime/src/zerops/crew/builderWork.ts | return "review"; → return "building";
-it("CA+18: A piece a builder was handed has its card in the builder's own conversation from the plan's Accept until it closes: built by its builder while it builds, the owner's to accept once built, done once on its way in; one not accepted, closed with nothing to add, or discarded has none; breaks: a finished piece reads as building in its builder's conversation, or a proposed piece grows a card", () => {
+it("CA51: A piece a builder was handed has its card in the builder's own conversation from the plan's Accept until it closes: built by its builder while it builds, the owner's to accept once built, done once on its way in; one not accepted, closed with nothing to add, or discarded has none; breaks: a finished piece reads as building in its builder's conversation, or a proposed piece grows a card", () => {
   const tasks = [
     piece("task-1", "working", false),
     piece("task-2", "ready", false),
@@ -94,7 +94,7 @@ it("CA+18: A piece a builder was handed has its card in the builder's own conver
 });
 
 // witness: packages/client-runtime/src/zerops/crew/builderWork.ts | (draft) => draft.mateProjectId === mateProjectId && draft.branch === on, → (draft) => draft.branch === on,
-it("CA+21: The Draft that carries a builder's own piece is the Mate's one open Draft on the branch its landing went out on; none where it did not go out, only another Mate's Draft is on that branch, or two stand on it; breaks: a piece's card and the Draft's row name a Draft that does not carry the piece", () => {
+it("CA54: The Draft that carries a builder's own piece is the Mate's one open Draft on the branch its landing went out on; none where it did not go out, only another Mate's Draft is on that branch, or two stand on it; breaks: a piece's card and the Draft's row name a Draft that does not carry the piece", () => {
   const draft = (number: number, branch: string, facts: Partial<OpenDraft> = {}): OpenDraft => ({
     repo: "shop",
     number,

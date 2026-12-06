@@ -73,7 +73,7 @@ const input = (over: Partial<ProjectPlacesInput> = {}): ProjectPlacesInput => ({
 });
 
 // witness: packages/client-runtime/src/zerops/work/projectPlaces.ts | work.addresses.length > 0 || → true ||
-it("WSA+1: The project's places list Live, the stage that follows main, any other stage, then the reader's own Drafts that have an address, In review before In progress, each stop's word once, and fold the other Mates' work, by Mate; breaks: a work with no address takes a row, or another Mate's Draft stands among the reader's own", () => {
+it("WSA104: The project's places list Live, the stage that follows main, any other stage, then the reader's own Drafts that have an address, In review before In progress, each stop's word once, and fold the other Mates' work, by Mate; breaks: a work with no address takes a row, or another Mate's Draft stands among the reader's own", () => {
   const places = projectPlaces(
     input({
       stages: [stage({ key: "qa", name: "Qa", main: false, runs: "release/4.13" }), stage()],
@@ -106,7 +106,7 @@ it("WSA+1: The project's places list Live, the stage that follows main, any othe
 });
 
 // witness: packages/client-runtime/src/zerops/work/projectPlaces.ts | if (facts.up === "down") return "down"; → if (facts.up === "down" && facts.release === undefined) return "down";
-it("WSA+2: A place's row says one state, by precedence: down, then a release that failed, then a release going out, then stopped, then nothing deployed, else calm; breaks: a failed release reads Releasing, or a down Production reads calm while a release runs", () => {
+it("WSA105: A place's row says one state, by precedence: down, then a release that failed, then a release going out, then stopped, then nothing deployed, else calm; breaks: a failed release reads Releasing, or a down Production reads calm while a release runs", () => {
   const cases = [
     [{ up: "down", release: "failed" }, "down"],
     [{ up: "down", release: "going" }, "down"],
@@ -122,7 +122,7 @@ it("WSA+2: A place's row says one state, by precedence: down, then a release tha
 });
 
 // witness: packages/client-runtime/src/zerops/work/projectPlaces.ts | const serving = state !== "down" && → const serving = state === "calm" &&
-it("WSA+3: A failed release keeps Live answering with the version it still serves, and a release going out shows the coming version and its steps while the old version opens; breaks: Live goes red or closed though the old version serves", () => {
+it("WSA106: A failed release keeps Live answering with the version it still serves, and a release going out shows the coming version and its steps while the old version opens; breaks: Live goes red or closed though the old version serves", () => {
   const failed = projectPlaces(
     input({ production: production({ release: { kind: "failed", tag: "v0.4.2" } }) }),
   ).rows[0];
@@ -147,7 +147,7 @@ it("WSA+3: A failed release keeps Live answering with the version it still serve
 });
 
 // witness: packages/client-runtime/src/zerops/work/projectPlaces.ts | holds: offer === undefined ? [] : waiting, → holds: waiting,
-it("WSA+4: Merged wears the next release's tag with its count and opens the changes that wait; with nothing waiting it wears what it runs; breaks: the count of another release, or a chevron with nothing under it", () => {
+it("WSA107: Merged wears the next release's tag with its count and opens the changes that wait; with nothing waiting it wears what it runs; breaks: the count of another release, or a chevron with nothing under it", () => {
   const offered = projectPlaces(input({ release: { tag: "v0.4.2", count: 3 } })).rows[1];
   expect(offered).toMatchObject({ chip: { form: "next", text: "v0.4.2", count: 3 } });
   expect(offered?.holds).toEqual([finder]);
@@ -158,7 +158,7 @@ it("WSA+4: Merged wears the next release's tag with its count and opens the chan
 });
 
 // witness: packages/client-runtime/src/zerops/work/projectPlaces.ts | placeRows.every(({ state }) => state === "stopped") → placeRows.some(({ state }) => state === "stopped")
-it("WSA+5: Every stopped place opens nothing and offers its own start, a stopped Draft by its service, and a project whose places are all stopped reads as paused; breaks: a stopped stage offers no start or opens a site that does not run, or one running place leaves the project read as paused", () => {
+it("WSA108: Every stopped place opens nothing and offers its own start, a stopped Draft by its service, and a project whose places are all stopped reads as paused; breaks: a stopped stage offers no start or opens a site that does not run, or one running place leaves the project read as paused", () => {
   const paused = projectPlaces(
     input({
       production: production({ up: "stopped" }),
@@ -182,7 +182,7 @@ it("WSA+5: Every stopped place opens nothing and offers its own start, a stopped
 });
 
 // witness: packages/client-runtime/src/zerops/work/projectPlaces.ts |     main.length === 0 && input.release !== undefined && input.release.count > 0 →     false && input.release !== undefined && input.release.count > 0
-it("WSA+25: With no stage that follows main, Merged still stands under Live as the stop alone, at no address, wearing the next release with its count and opening the changes that wait, and is absent while nothing waits; breaks: an application without Stage hides the merged changes waiting for release from its popover", () => {
+it("WSA132: With no stage that follows main, Merged still stands under Live as the stop alone, at no address, wearing the next release with its count and opening the changes that wait, and is absent while nothing waits; breaks: an application without Stage hides the merged changes waiting for release from its popover", () => {
   const alone = projectPlaces(input({ stages: [], release: { tag: "v0.1.7", count: 1 } })).rows;
   expect(alone.map(({ at }) => at)).toEqual(["live", "merged"]);
   expect(alone[1]).toMatchObject({
@@ -197,7 +197,7 @@ it("WSA+25: With no stage that follows main, Merged still stands under Live as t
 });
 
 // witness: packages/client-runtime/src/zerops/work/projectPlaces.ts |   if (release === undefined || release.inFlight !== null || release.tag === null) return undefined; →   if (release === undefined || release.tag === null) return undefined;
-it("WSA+27: While a release is in flight, nothing waits for the next one: HQ's carries are that release's own; breaks: the popover lists the change going out as merged and waiting for the version after it", () => {
+it("WSA134: While a release is in flight, nothing waits for the next one: HQ's carries are that release's own; breaks: the popover lists the change going out as merged and waiting for the version after it", () => {
   const offer = { carries: ["web#21"], tag: "v0.1.8", inFlight: null };
   expect(waitingRelease(offer)).toEqual({ tag: "v0.1.8", carries: ["web#21"] });
   expect(waitingRelease({ ...offer, tag: "v0.1.9", inFlight: "v0.1.8" })).toBeUndefined();

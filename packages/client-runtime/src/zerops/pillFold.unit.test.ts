@@ -17,7 +17,7 @@ const parts: PillParts = {
 };
 
 // witness: packages/client-runtime/src/zerops/pillFold.ts | if (parts.full - freed - parts.tightens <= width) return { folds, tight: true }; → if (parts.full - freed - parts.tightens <= width) return { folds: folds + 1, tight: false };
-it("ZV+14: A Mate's app bar lets its parts go in one order as its column narrows, drawing them closer before each, and only as far as the width needs; breaks: the project's name goes before the stops' names, or a wide column folds anything", () => {
+it("ZV528: A Mate's app bar lets its parts go in one order as its column narrows, drawing them closer before each, and only as far as the width needs; breaks: the project's name goes before the stops' names, or a wide column folds anything", () => {
   const table: ReadonlyArray<readonly [number, { folds: number; tight: boolean }]> = [
     [1200, { folds: 0, tight: false }],
     [900, { folds: 0, tight: false }],

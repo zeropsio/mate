@@ -1,6 +1,6 @@
-next: MN474
+next: MN479
 
-- MN+3 — The head of the Board says the month's spend against the budget with the share of it spent, and the figure alone where no budget is set; breaks: the meter fills against a budget of nothing, or a set budget goes unnamed
+- MN474 — The head of the Board says the month's spend against the budget with the share of it spent, and the figure alone where no budget is set; breaks: the meter fills against a budget of nothing, or a set budget goes unnamed
 - MN469 — Pressing a Mate makes its menu row current while the destination's route guard is pending.
 - MN363 — A Board task's line is the Board's lanes lit at the Work section HQ stands it in, on its row, card and panel alike — Backlog while queued or waiting for other tasks, In progress while a Mate has it or makes its Draft, Merged and Live as its change moves, Done where it ended without its code reaching main — and a proposal stands before its first stop; breaks: a task's line is lit at another lane than the one it stands in, or a finished task reads as stopped halfway
 - MN364 — A merged task's line ends at Merged where nothing says it goes live — HQ has not answered its release, or its application has no production Mate delivers to — and keeps Live ahead of it while it waits for the next release; breaks: a task whose release nobody reports stands one stop short of Live forever
@@ -181,7 +181,7 @@ next: MN474
 - MN223 — A project page says not live yet once
 - MN224 — A sheet that offers Accept calls its work a draft and a blocked one opens its base
 - MN225 — The full dialog names holders by title and offers Run it again only after a place is free
-- MN+4 — A Mate's dot lit by its Work names that Work's step and title, a provider limit says so, and only a Mate that stopped itself says it stopped on an error; breaks: a Mate at work whose change failed a check is announced as stopped on an error
+- MN475 — A Mate's dot lit by its Work names that Work's step and title, a provider limit says so, and only a Mate that stopped itself says it stopped on an error; breaks: a Mate at work whose change failed a check is announced as stopped on an error
 - MN462 — A Mate's menu line is its main conversation's last message — the Mate's words when it wrote last, the person's when they did — never its Work's standing, a step or a cue to the reader, and only its sign-in or its usage limit takes the line from it; breaks: a working Mate's row reads its step, or a change's title and state, instead of what was last said
 - MN441 — A combination counts as one draft in its Mate's standing even when HQ lists all four held drafts; breaks: the standing counts five drafts for one review
 - MN442 — The Overview card calls a Draft a draft
@@ -276,6 +276,6 @@ next: MN474
 - MN471 — A row says at most one word beside its line, and only where something is wrong or waits on a person — a failure in the failure's ink, a wait on the reader in the attention's ink unless a press of theirs on the row says it, a wait on someone else naming whom, quietly — while what it could say besides stands on its line's hover; breaks: rows read as chains of words, a word repeats what the row's press already says, or a row blocked on a person reads like work under way
 - MN472 — Where an application's work ends at Merged, every row of its Board draws its line to Merged, open changes and tasks under way included, and draws it to Live elsewhere; breaks: open rows show a Live stop the Board has no lane for, and their line loses a stop at merge
 - MN473 — A change on the Board leads with its Mate, in the needs mood where it waits on the reader, a seat named for a role it waits on, or, while nobody holds it, its mark for where it stands, merged or live; breaks: a lane of merged changes leads with nothing, or a change waiting on the reader leads with the reader
-- MN+1 — A project's menu row says nothing of Production deploying while HQ's Put it live of the project runs, and says it otherwise; breaks: the row grows a Deploying tag while the release says itself in the pill and on the Board
-- MN+4 — A crew's set-up says when the crew was created and how long each copy took, from when its making started to when it stood, as its Mate recorded them; a copy still being made, or a crew created before its Mate recorded times, has none; breaks: Crew created and Set up show no time, or a copy still being made reads as done in no time
-- MN+5 — A builder's failed copy says why in its set-up: the engine's words for a copy that could not be made, and for a copy made before and gone since, that it is missing; breaks: Theo's failed copy opens an empty red box with only Ask to fix it
+- MN476 — A project's menu row says nothing of Production deploying while HQ's Put it live of the project runs, and says it otherwise; breaks: the row grows a Deploying tag while the release says itself in the pill and on the Board
+- MN477 — A crew's set-up says when the crew was created and how long each copy took, from when its making started to when it stood, as its Mate recorded them; a copy still being made, or a crew created before its Mate recorded times, has none; breaks: Crew created and Set up show no time, or a copy still being made reads as done in no time
+- MN478 — A builder's failed copy says why in its set-up: the engine's words for a copy that could not be made, and for a copy made before and gone since, that it is missing; breaks: Theo's failed copy opens an empty red box with only Ask to fix it

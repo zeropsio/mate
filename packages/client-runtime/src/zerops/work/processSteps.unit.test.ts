@@ -60,7 +60,7 @@ const buildStep = (steps: ReadonlyArray<ProcessStepView>) => {
 };
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts | { act: "accept-draft", label: accept.label, tip: accept.sentence, look: "primary" }, → { act: "accept-draft", label: accept.label, tip: accept.sentence, look: "secondary" },
-it("WSA+1: A Draft ready to accept is its owner's step right after Built, with Accept as its one filled press; breaks: the person must look elsewhere to accept, or Accept reads as a side press", () => {
+it("WSA97: A Draft ready to accept is its owner's step right after Built, with Accept as its one filled press; breaks: the person must look elsewhere to accept, or Accept reads as a side press", () => {
   const { steps, current } = processSteps(draft, reader(dana));
   expect(steps.map(({ kind }) => kind)).toEqual(["step", "person"]);
   expect(steps[0]).toMatchObject({ kind: "step", mark: "done" });
@@ -75,7 +75,7 @@ it("WSA+1: A Draft ready to accept is its owner's step right after Built, with A
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts | if (owner.id !== reader.person.id) → if (owner.id === reader.person.id)
-it("WSA+2: Someone else's Draft is a waiting step naming who it waits on, with no press; breaks: a colleague is offered Accept on work that is not theirs", () => {
+it("WSA98: Someone else's Draft is a waiting step naming who it waits on, with no press; breaks: a colleague is offered Accept on work that is not theirs", () => {
   const { steps } = processSteps(draft, reader(rhea));
   const last = steps.at(-1);
   expect(last).toMatchObject({ kind: "step", mark: "waiting", presses: [] });
@@ -86,7 +86,7 @@ it("WSA+2: Someone else's Draft is a waiting step naming who it waits on, with n
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts | if (oldest === undefined || at < oldest.since) oldest = { key: row.id, since: at }; → if (oldest === undefined || at > oldest.since) oldest = { key: row.id, since: at };
-it("WSA+3: Of a step's waiting rows only one opens: the piece the person began answering, else the one waiting longest; breaks: a newer ask jumps ahead of an older one, or a half-answered piece folds away", () => {
+it("WSA99: Of a step's waiting rows only one opens: the piece the person began answering, else the one waiting longest; breaks: a newer ask jumps ahead of an older one, or a half-answered piece folds away", () => {
   const cases = [
     {
       pieces: [
@@ -155,7 +155,7 @@ it("WSA+3: Of a step's waiting rows only one opens: the piece the person began a
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts | waits: openKey !== undefined && mine, → waits: openKey === undefined && mine,
-it("WSA+4: A failed check opens under its piece with a press asking its builder to fix it, and its step becomes the reader's; breaks: a failure waits unseen in a closed row", () => {
+it("WSA100: A failed check opens under its piece with a press asking its builder to fix it, and its step becomes the reader's; breaks: a failure waits unseen in a closed row", () => {
   const { steps, current } = processSteps(
     building([
       {
@@ -182,7 +182,7 @@ it("WSA+4: A failed check opens under its piece with a press asking its builder 
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts | release.state === "running" && release.total !== undefined → release.state === "ready" && release.total !== undefined
-it("WSA+5: Merged work ends in a link to the release that will carry it, carrying that release's meter while it runs and its failure once it fails; breaks: merged work looks finished while its release is stuck", () => {
+it("WSA101: Merged work ends in a link to the release that will carry it, carrying that release's meter while it runs and its failure once it fails; breaks: merged work looks finished while its release is stuck", () => {
   const merged = (release: NonNullable<Extract<WorkProcess, { at: "merged" }>["release"]>) =>
     processSteps(
       {
@@ -215,7 +215,7 @@ it("WSA+5: Merged work ends in a link to the release that will carry it, carryin
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts | if (presser !== undefined && presser.id === reader.person.id) → if (presser !== undefined && presser.id !== reader.person.id)
-it("WSA+6: A failed release asks the person who pressed Release to release again, and shows everyone else the failed step without presses; breaks: a release nobody pressed asks a bystander, or the presser has no way to retry", () => {
+it("WSA102: A failed release asks the person who pressed Release to release again, and shows everyone else the failed step without presses; breaks: a release nobody pressed asks a bystander, or the presser has no way to retry", () => {
   const release = {
     process: "release",
     tag: "v0.4.2",
@@ -246,7 +246,7 @@ it("WSA+6: A failed release asks the person who pressed Release to release again
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts | : ready && by !== undefined && setup.crew.lead !== undefined → : ready && by !== undefined
-it("WSA+7: A crew whose copies stand offers its creator Give it a task only once it has a lead, and waits without a press until then; breaks: a crew with nobody to plan is handed a task", () => {
+it("WSA103: A crew whose copies stand offers its creator Give it a task only once it has a lead, and waits without a press until then; breaks: a crew with nobody to plan is handed a task", () => {
   const setup = (lead: ProcessMate | undefined) =>
     ({
       process: "crew-setup",
@@ -267,7 +267,7 @@ it("WSA+7: A crew whose copies stand offers its creator Give it a task only once
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |         ...(ready && failed === undefined →         ...(false && failed === undefined
-it("WSA+28: A crew's set-up shows a row per builder while its copies are made and folds to one row, the copies' time together, once every copy stands; breaks: a finished set-up keeps its builders' rows open, or names no time", () => {
+it("WSA121: A crew's set-up shows a row per builder while its copies are made and folds to one row, the copies' time together, once every copy stands; breaks: a finished set-up keeps its builders' rows open, or names no time", () => {
   const setUp = (builders: CrewSetupProcess["builders"]) =>
     processSteps(
       {
@@ -297,7 +297,7 @@ it("WSA+28: A crew's set-up shows a row per builder while its copies are made an
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |                         builder.gone === true →                         false
-it("WSA+34: A crew's set-up offers its creator, for a builder's copy that was made and is gone since, Rebuild its copy, which has the crew make it again, and for a copy that could not be made, Ask the Mate to fix it; breaks: a gone copy sends the Mate off to remake it by hand where the crew never sees it, and the set-up stays failed", () => {
+it("WSA120: A crew's set-up offers its creator, for a builder's copy that was made and is gone since, Rebuild its copy, which has the crew make it again, and for a copy that could not be made, Ask the Mate to fix it; breaks: a gone copy sends the Mate off to remake it by hand where the crew never sees it, and the set-up stays failed", () => {
   const step = processSteps(
     {
       process: "crew-setup",
@@ -327,7 +327,7 @@ it("WSA+34: A crew's set-up offers its creator, for a builder's copy that was ma
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |         : question.choices.length > 0 →         : question.choices.length < 0
-it("WSA+12: A crewmate's question offers a press per choice where it has choices, else a field for the person's own answer; breaks: a question's choices go missing, or a question without choices cannot be answered", () => {
+it("WSA122: A crewmate's question offers a press per choice where it has choices, else a field for the person's own answer; breaks: a question's choices go missing, or a question without choices cannot be answered", () => {
   const asks = (choices: ReadonlyArray<string>) =>
     building([
       {

@@ -48,7 +48,7 @@ const draft: WorkProcess = {
 };
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts | if (!request.changedCode) return null; → if (request.changedCode) return null;
-it("WSA+7: A chat request is a piece of work only once its Mate changes code: In progress while it builds, left over once it stops short of a Draft, and numbered at its Draft's own moment once it opened one; breaks: talk grows a card, or work the Mate left reads as nothing", () => {
+it("WSA109: A chat request is a piece of work only once its Mate changes code: In progress while it builds, left over once it stops short of a Draft, and numbered at its Draft's own moment once it opened one; breaks: talk grows a card, or work the Mate left reads as nothing", () => {
   const cases = [
     { facts: { changedCode: false, running: true }, at: null, draft: undefined },
     { facts: { changedCode: false, running: false }, at: null, draft: undefined },
@@ -69,7 +69,7 @@ it("WSA+7: A chat request is a piece of work only once its Mate changes code: In
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts | first !== undefined → first === undefined
-it("WSA+8: A folded card ends in the step's word, or where the step is the reader's in that step's one filled press; a merged change ends in the release it goes out in; breaks: an older chapter hides that #9 waits for Merge, or a merged change reads as live", () => {
+it("WSA110: A folded card ends in the step's word, or where the step is the reader's in that step's one filled press; a merged change ends in the release it goes out in; breaks: an older chapter hides that #9 waits for Merge, or a merged change reads as live", () => {
   const checked: WorkProcess = {
     process: "work",
     mate: lark,
@@ -136,7 +136,7 @@ const line = (overrides: Partial<MateWorkLine>): MateWorkLine => ({
 });
 
 // witness: packages/client-runtime/src/zerops/mateWork.ts | line.holder?.conversationId === conversationId, → true,
-it("WSA+10: A chat's work with no Draft yet has one card per unattached lease, worktree or branch its own conversation holds, In progress while the Mate's turn runs and left over once it stops; breaks: another chat's or the crew's work shows here, saved work that HQ carries in a change gets a second card, or work the Mate stopped on reads as still building", () => {
+it("WSA124: A chat's work with no Draft yet has one card per unattached lease, worktree or branch its own conversation holds, In progress while the Mate's turn runs and left over once it stops; breaks: another chat's or the crew's work shows here, saved work that HQ carries in a change gets a second card, or work the Mate stopped on reads as still building", () => {
   const cases = [
     { lines: [line({})], running: true, at: ["building"] },
     { lines: [line({})], running: false, at: ["left"] },
@@ -180,7 +180,7 @@ const brokenOnMain = (ask: "fix" | null) => ({
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts | if (!failed && (asked === undefined || asked.act !== "ask-to-fix")) return undefined; → return undefined;
-it("WSA+11: An accepted change HQ says no longer builds on main stops at its failed check and is its author's step, with HQ's Work ask as the press, on its card, its folded row and its steps alike; breaks: a check reads running forever with Stop while HQ asks the author to have the Mate fix it", () => {
+it("WSA125: An accepted change HQ says no longer builds on main stops at its failed check and is its author's step, with HQ's Work ask as the press, on its card, its folded row and its steps alike; breaks: a check reads running forever with Stop while HQ asks the author to have the Mate fix it", () => {
   const cases = [
     {
       ask: "fix" as const,
@@ -242,7 +242,7 @@ it("WSA+11: An accepted change HQ says no longer builds on main stops at its fai
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts | return change === null ? record : workStanding(change, reader); → return record ?? (change === null ? null : workStanding(change, reader));
-it("WSA+19: A task's chapter stands where the change HQ links to it stands, as that change's card says it, and by the task's own record only while it has none; breaks: the head and its capsule read In progress over a Draft that waits for its Accept", () => {
+it("WSA126: A task's chapter stands where the change HQ links to it stands, as that change's card says it, and by the task's own record only while it has none; breaks: the head and its capsule read In progress over a Draft that waits for its Accept", () => {
   // What the Board lane said of the task live: In progress, its Mate at work.
   const lane: ChapterStanding = {
     stop: 1,
@@ -288,7 +288,7 @@ it("WSA+19: A task's chapter stands where the change HQ links to it stands, as t
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     : { number: pullRequest.number }; →     : undefined;
-it("WSA+23: An accepted change's card carries the pull request its Accept opened on GitHub as a done row named by its number, with no time where HQ gives none, and none once GitHub closed it; breaks: the card goes from Accepted straight to Checked over an open pull request", () => {
+it("WSA130: An accepted change's card carries the pull request its Accept opened on GitHub as a done row named by its number, with no time where HQ gives none, and none once GitHub closed it; breaks: the card goes from Accepted straight to Checked over an open pull request", () => {
   const facts = {
     number: 12,
     work: "checked",
@@ -316,7 +316,7 @@ it("WSA+23: An accepted change's card carries the pull request its Accept opened
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |   return work?.stands?.stage === true ? "done" : undefined; →   return "done";
-it("WSA+24: A merged change's Stage build row stands as HQ's work row says Stage stands with it: running while its build runs, failed where it failed, done where Stage runs it, and no row without Stage evidence; breaks: an application with no Stage shows Stage build done the instant it merges", () => {
+it("WSA131: A merged change's Stage build row stands as HQ's work row says Stage stands with it: running while its build runs, failed where it failed, done where Stage runs it, and no row without Stage evidence; breaks: an application with no Stage shows Stage build done the instant it merges", () => {
   const rowOf = (work: Parameters<typeof workStage>[0]) => {
     const process = changeWorkProcess(
       { mate: lark, owner: dana },
@@ -345,7 +345,7 @@ it("WSA+24: A merged change's Stage build row stands as HQ's work row says Stage
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |       return process.release?.state === "running" →       return process.release?.state === "failed"
-it("WSA+26: A merged change stands at Live, at work, worded Releasing, while the release that carries it goes out, and at Merged before and after; breaks: the chapter's head and capsule still read Merged while its release deploys", () => {
+it("WSA133: A merged change stands at Live, at work, worded Releasing, while the release that carries it goes out, and at Merged before and after; breaks: the chapter's head and capsule still read Merged while its release deploys", () => {
   const merged = (release?: { readonly tag: string; readonly state: "ready" | "running" }) =>
     workStanding(
       {
@@ -372,7 +372,7 @@ it("WSA+26: A merged change stands at Live, at work, worded Releasing, while the
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     ? { at: build.at } →     ? { by: personOf("dana"), at: build.at }
-it("WSA+29: While the check its Accept started runs, the Accepted row names nobody until HQ records who accepted, and then that person; breaks: the Accepted row wears the Mate that runs the check, or whoever HQ names next", () => {
+it("WSA117: While the check its Accept started runs, the Accepted row names nobody until HQ records who accepted, and then that person; breaks: the Accepted row wears the Mate that runs the check, or whoever HQ names next", () => {
   const person = (id: string): ProcessPerson => ({ id, name: id === "dana" ? "Dana" : id });
   const accepting = {
     previewBuild: { origin: "accept", at: "2026-01-15T08:15:00.000Z" },
@@ -391,7 +391,7 @@ it("WSA+29: While the check its Accept started runs, the Accepted row names nobo
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     if (reached.some((step) => step.state === "failed")) { →     if (reached.every((step) => step.state === "failed")) {
-it("WSA+30: A Draft's sheet lists its check by the phases its build reported, in Zerops' order, each in the worst state any part reached it, a failed one with that part's reason, and one queued Build while nothing is reported yet; breaks: a phase one part failed reads passed because another part passed it", () => {
+it("WSA135: A Draft's sheet lists its check by the phases its build reported, in Zerops' order, each in the worst state any part reached it, a failed one with that part's reason, and one queued Build while nothing is reported yet; breaks: a phase one part failed reads passed because another part passed it", () => {
   const build = (
     state: "queued" | "building" | "passed" | "failed",
     steps: ReadonlyArray<{
@@ -452,7 +452,7 @@ it("WSA+30: A Draft's sheet lists its check by the phases its build reported, in
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |         ? { kind: "role", words: changeNextActor(change.next, reader)?.name ?? who } →         ? { kind: "person", person: personOf(changeNextActor(change.next, reader)?.name ?? who) }
-it("WSA+32: A change's card and sheet name as a person only a person HQ names: the Mate HQ names next stands as the Mate, a role HQ names (any merger, an Owner or Admin) by its words, and the Draft's owner stays a person; breaks: \"an Owner or Admin\" or the Mate wears a person's letter avatar on the Merge or hold row", () => {
+it("WSA118: A change's card and sheet name as a person only a person HQ names: the Mate HQ names next stands as the Mate, a role HQ names (any merger, an Owner or Admin) by its words, and the Draft's owner stays a person; breaks: \"an Owner or Admin\" or the Mate wears a person's letter avatar on the Merge or hold row", () => {
   const people = { person: (id: string) => (id === "rhea" ? "Rhea" : undefined) };
   const standingReader = { mateName: "Opal", userId: "dana", ...people };
   const offers = { accept: false, merge: false, waits: false };
@@ -490,7 +490,7 @@ it("WSA+32: A change's card and sheet name as a person only a person HQ names: t
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |   if (step.cell === "C13") { →   if (step.cell === "C10") {
-it("WSA+33: A checked change GitHub's lost connection holds draws that hold on its card: the reader HQ asks to reconnect gets it as their step with Reconnect GitHub, anyone else, a watcher included, a waiting row naming an Owner or Admin with no press, never their turn; breaks: the card shows Checked then a plain waiting Merge while the menu says it is the reader's turn, or a watcher is told to reconnect", () => {
+it("WSA119: A checked change GitHub's lost connection holds draws that hold on its card: the reader HQ asks to reconnect gets it as their step with Reconnect GitHub, anyone else, a watcher included, a waiting row naming an Owner or Admin with no press, never their turn; breaks: the card shows Checked then a plain waiting Merge while the menu says it is the reader's turn, or a watcher is told to reconnect", () => {
   const blocked = standingLiterals.blockedGitHubDisconnected;
   const cases = [
     {

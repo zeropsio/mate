@@ -7,7 +7,7 @@ import { changeRow, type ResultFacts } from "./runResult.logic";
 const reader = { mateName: "Opal", userId: "ada", person: () => "Ada", clock: () => "15:19" };
 
 // witness: apps/web/src/components/chat/runResult.logic.ts |         detail?.state === "merged" || (detail?.task == null && detail?.state === "closed") →         detail?.task == null && (detail?.state === "merged" || detail?.state === "closed")
-it("CS+1: A merged change navigation no longer lists keeps its row in the conversation when HQ links it to a Board task, so its card stands in the task's chapter, and a dropped task change has none; breaks: the work card vanishes from its chapter the moment Merge lands", () => {
+it("CS8: A merged change navigation no longer lists keeps its row in the conversation when HQ links it to a Board task, so its card stands in the task's chapter, and a dropped task change has none; breaks: the work card vanishes from its chapter the moment Merge lands", () => {
   const merged = changeNoticeLiterals.merged;
   const task: NonNullable<HqChange["task"]> = {
     id: "t1",

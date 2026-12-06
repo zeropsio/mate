@@ -15,10 +15,12 @@ import {
   standupWaitsOnSetupReport,
   twoDraftReport,
 } from "./change-rows.fixtures";
-import { defineFlow } from "./mount";
+import { defineFlow, type FlowEvidence } from "./mount";
 import states from "./turn-report.states";
 
-function Report(props: ComponentProps<typeof TurnReport>) {
+type ReportProps = ComponentProps<typeof TurnReport>;
+
+function Report(props: ReportProps) {
   return (
     <ServiceBrowserScope threadRef={null} addresses={[]} resolveDraftAddress={resolveReportAddress}>
       <TurnReport {...props} />
@@ -26,16 +28,21 @@ function Report(props: ComponentProps<typeof TurnReport>) {
   );
 }
 
+/** A reader outside an account: a change's card reads the session, and finds no places to name. */
+const OUTSIDE_ACCOUNT: FlowEvidence = { viewer: { user: null, activeOrganization: null } };
+const outside = (props: ReportProps) =>
+  ({ kind: "evidence", props, evidence: OUTSIDE_ACCOUNT }) as const;
+
 export default defineFlow(states, {
   view: Report,
   frame: "conversation",
   states: {
-    "merged-automatically": mergedAutomaticallyReport,
-    "merged-live": mergedLiveReport,
-    "preview-building": previewBuildingReport,
-    "preview-failed": previewFailedReport,
-    "two-drafts": twoDraftReport,
-    "draft-address": draftAddressReport,
+    "merged-automatically": outside(mergedAutomaticallyReport),
+    "merged-live": outside(mergedLiveReport),
+    "preview-building": outside(previewBuildingReport),
+    "preview-failed": outside(previewFailedReport),
+    "two-drafts": outside(twoDraftReport),
+    "draft-address": outside(draftAddressReport),
     "standup-stopped": standupStoppedReport,
     "standup-setup-change": standupWaitsOnSetupReport,
     broken: brokenReport,

@@ -32,7 +32,7 @@ const view = (
 ) => waitingCards({ conversation, waits, sides, order });
 
 // witness: packages/client-runtime/src/zerops/work/waitingCards.ts | return conversations === null ? conversation.main : conversations.includes(conversation.id); → return conversations === null ? conversation.main : conversations.length > 0;
-it("WSA+14: The indicator counts each waiting card of the open conversation once, with one face per asker: a card is this conversation's where its Work row lists it, or before HQ sent the row where this is its Mate's main conversation; breaks: another conversation's card is counted here, or a wait counts twice", () => {
+it("WSA112: The indicator counts each waiting card of the open conversation once, with one face per asker: a card is this conversation's where its Work row lists it, or before HQ sent the row where this is its Mate's main conversation; breaks: another conversation's card is counted here, or a wait counts twice", () => {
   const cases = [
     { waits: [tips, sort, wrap], conversation: here, keys: ["wrap", "sort", "tips"], faces: 2 },
     { waits: [tips, tips], conversation: here, keys: ["tips"], faces: 1 },
@@ -68,7 +68,7 @@ it("WSA+14: The indicator counts each waiting card of the open conversation once
 });
 
 // witness: packages/client-runtime/src/zerops/work/waitingCards.ts |       if (position.has(key)) return true; →       if (position.has(key)) return false;
-it("WSA+18: A card the open conversation draws is that conversation's wait, whatever its Work row lists; breaks: a Draft waiting in plain view goes uncounted because HQ names no conversation for it", () => {
+it("WSA116: A card the open conversation draws is that conversation's wait, whatever its Work row lists; breaks: a Draft waiting in plain view goes uncounted because HQ names no conversation for it", () => {
   const drawn = wait("drawn", lark, "14:00", []);
   expect(view([drawn], {}, here, ["drawn"])?.cards.map((card) => card.key)).toEqual(["drawn"]);
   expect(view([drawn], {}, { id: "c-other", main: false }, ["drawn"])?.count).toBe(1);
@@ -76,7 +76,7 @@ it("WSA+18: A card the open conversation draws is that conversation's wait, what
 });
 
 // witness: packages/client-runtime/src/zerops/work/waitingCards.ts |         right.at - left.at || right.since - left.since || left.key.localeCompare(right.key), →         left.at - right.at || left.since - right.since || left.key.localeCompare(right.key),
-it("WSA+16: The faces and the list run from the conversation's foot up, newest first: cards bottom to top, pieces inside a card from the last, and a card in turns not read yet after them all, the newest first; breaks: the oldest wait leads the list, the order follows when each began to wait, or a face stands out of its card's place", () => {
+it("WSA114: The faces and the list run from the conversation's foot up, newest first: cards bottom to top, pieces inside a card from the last, and a card in turns not read yet after them all, the newest first; breaks: the oldest wait leads the list, the order follows when each began to wait, or a face stands out of its card's place", () => {
   const theo = { id: "theo" };
   const edda = { id: "edda" };
   const bolt = wait("bolt", theo, "16:30");
@@ -96,7 +96,7 @@ it("WSA+16: The faces and the list run from the conversation's foot up, newest f
 });
 
 // witness: packages/client-runtime/src/zerops/work/waitingCards.ts | way: sideOf(away.key) === "below" ? "down" : "up" → way: sideOf(away.key) === "above" ? "down" : "up"
-it("WSA+15: The indicator points at the list's first waiting card out of view, up or down, and the attention dot stands on every face with a card out of view; breaks: it points at a card on screen, the arrow points away from the card, or a face on screen wears the dot", () => {
+it("WSA113: The indicator points at the list's first waiting card out of view, up or down, and the attention dot stands on every face with a card out of view; breaks: it points at a card on screen, the arrow points away from the card, or a face on screen wears the dot", () => {
   const cases = [
     {
       sides: { tips: "above", sort: "below", wrap: "here" },
@@ -124,13 +124,13 @@ it("WSA+15: The indicator points at the list's first waiting card out of view, u
 });
 
 // witness: packages/client-runtime/src/zerops/work/waitingCards.ts | (sides[key] ?? "above") → (sides[key] ?? "here")
-it("WSA+13: The indicator is quiet while every waiting card is in view, and a card never drawn counts as above the view; breaks: it lights while all is on screen, or stays quiet for a card in earlier turns", () => {
+it("WSA111: The indicator is quiet while every waiting card is in view, and a card never drawn counts as above the view; breaks: it lights while all is on screen, or stays quiet for a card in earlier turns", () => {
   expect(view([tips, wrap], { tips: "here", wrap: "here" })?.next).toBeNull();
   expect(view([tips, wrap], { wrap: "here" })?.next).toEqual({ key: "tips", way: "up" });
 });
 
 // witness: packages/client-runtime/src/zerops/work/waitingCards.ts |     marked: index === 0, →     marked: key === away?.key,
-it("WSA+17: The list marks its first row, the newest wait, as the one the person meets next, wherever its card stands; breaks: an older wait is marked, or no row is marked", () => {
+it("WSA115: The list marks its first row, the newest wait, as the one the person meets next, wherever its card stands; breaks: an older wait is marked, or no row is marked", () => {
   const cases = [
     { sides: { tips: "above", sort: "here", wrap: "here" }, marked: ["wrap"] },
     { sides: { tips: "here", sort: "below", wrap: "above" }, marked: ["wrap"] },
@@ -143,7 +143,7 @@ it("WSA+17: The list marks its first row, the newest wait, as the one the person
 });
 
 // witness: packages/client-runtime/src/zerops/work/waitingCards.ts | const sideOf = (key: string): CardSide => (cardless.has(key) ? "here" : (sides[key] ?? "above")); → const sideOf = (key: string): CardSide => sides[key] ?? "above";
-it("WSA+22: A wait with no card in the conversation, a failed release, counts with its asker's face but never lights the indicator nor becomes the card it goes to; breaks: the failed release lights the dot and points up at a card that is nowhere, or goes uncounted", () => {
+it("WSA129: A wait with no card in the conversation, a failed release, counts with its asker's face but never lights the indicator nor becomes the card it goes to; breaks: the failed release lights the dot and points up at a card that is nowhere, or goes uncounted", () => {
   const failed = { ...wait("release:v0.4.2", lark, "16:38"), cardless: true as const };
   const alone = view([failed], {});
   expect(alone?.count).toBe(1);
