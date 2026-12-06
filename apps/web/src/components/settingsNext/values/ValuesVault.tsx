@@ -30,22 +30,25 @@ export function ValuesDoor({
   name,
   title = name,
   line,
+  verb = "edit",
   children,
 }: {
   readonly name: string;
   readonly title?: ReactNode;
   readonly line?: ReactNode;
+  readonly verb?: ValuesPanel["kind"];
   readonly children: ReactNode;
 }) {
   const phone = useIsMobile();
+  const action = verb === "edit" ? "Open values" : "View values";
   return (
     <Sheet>
       <Row
         control={
           <SheetTrigger
-            render={<Button aria-label={`Open values for ${name}`} size="sm" variant="secondary" />}
+            render={<Button aria-label={`${action} for ${name}`} size="sm" variant="secondary" />}
           >
-            Open values
+            {action}
           </SheetTrigger>
         }
         controlStays
@@ -61,7 +64,9 @@ export function ValuesDoor({
         <SheetHeader className="shrink-0">
           <SheetTitle className="me-8">{name} · values</SheetTitle>
           <SheetDescription>
-            Changes can restart the services that use these values.
+            {verb === "edit"
+              ? "Changes can restart the services that use these values."
+              : "Values used in this place."}
           </SheetDescription>
         </SheetHeader>
         {children}

@@ -1,231 +1,222 @@
 import { Link } from "@tanstack/react-router";
-import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
-import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
-import { useMemo } from "react";
+import {
+  settingsAccess,
+  type PlaceAddresses,
+  type SettingsAccessRead,
+  type VaultView,
+} from "@t3tools/client-runtime/data";
+import { Atom } from "effect/reactivity";
+import { useEffect, useMemo, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
-import { List } from "~/components/ui/list";
 import { Row } from "~/components/ui/row";
-import { Section } from "~/components/ui/section";
-import { accessBreakdown } from "~/components/zerops/place/place.logic";
-import { usePlaceServiceMap } from "~/components/zerops/place/usePlaceServiceMap";
+import { Separator } from "~/components/ui/separator";
+import { Text } from "~/components/ui/text";
 import { usePlaceAccessPeople } from "~/components/zerops/projects/ProjectPeople";
 import { ProjectVaultPanel, useProjectVault } from "~/components/zerops/vault/VaultPanelContainer";
-import { vaultOverview } from "~/components/zerops/vault/vaultOverview.logic";
 import { vaultGroups } from "~/components/zerops/vault/vaultGroups.logic";
-import { useAccountDataOptional } from "~/zerops/accountData";
+import { useAccountDataOptional, useProjection } from "~/zerops/accountData";
+import { useSettingsReadHost } from "~/zerops/accountSettingsReads";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
+import type { FixProblem } from "~/zerops/fixRequest";
 import { usePlaceAddresses } from "~/zerops/ownDomain";
-import { useProjectRoleOffers } from "~/zerops/usePlatformCapabilities";
 
+import { gitPlaceReachLine, placeReachLine } from "../access/access.logic";
+import { valuesPanelKind, type ValuesPanel } from "../values/values.logic";
 import { ValuesDoor, ValuesVault } from "../values/ValuesVault";
 import { PlaceAddressRows } from "./PlaceAddressRows";
-import type { SettingsPlaceRow } from "./places.logic";
+import { placesOffers, type SettingsPlaceRow } from "./places.logic";
 
-export function PlaceInformation({
-  groupId,
-  place,
-  detail = false,
-  domain,
-}: {
+export interface PlaceInformationProps {
   readonly groupId: string;
   readonly place: SettingsPlaceRow;
-  readonly detail?: boolean;
   readonly domain?: string | undefined;
-}) {
-  const account = useAccountDataOptional();
-  const orgId = account?.orgId ?? undefined;
-  const projectId = place.projectId;
-  const read = usePlaceAddresses(projectId);
-  const { manageAddresses } = useProjectRoleOffers(projectId);
+  readonly structure: boolean;
+  readonly fixer?:
+    | { readonly mate: string; readonly ask: (problem: FixProblem) => void }
+    | undefined;
+}
+
+const UNREAD_ACCESS = Atom.make<SettingsAccessRead>({
+  projects: {},
+  stages: {},
+});
+
+export function PlaceInformation(props: PlaceInformationProps) {
+  const orgId = useAccountDataOptional()?.orgId;
+  const { place } = props;
   if (place.hidden) return null;
-  const canAddDomain =
-    orgId !== undefined &&
-    projectId !== undefined &&
-    manageAddresses &&
-    read.state === "ready" &&
-    read.webTargets.length > 0 &&
-    (detail || (read.domains.length === 0 && read.zerops.some(({ on }) => on)));
-  const addresses = (
-    <PlaceAddressRows
-      detail={detail}
-      domain={domain}
-      groupId={groupId}
-      onAdd={
-        canAddDomain
+  if (orgId != null && place.projectId !== undefined)
+    return <ZeropsPlaceInformation {...props} orgId={orgId} projectId={place.projectId} />;
+  if (orgId != null && place.git && place.id !== undefined)
+    return <GitPlaceInformation {...props} orgId={orgId} stageId={place.id} />;
+  return <PlaceInformationRows {...props} />;
+}
+
+function GitPlaceInformation({
+  orgId,
+  stageId,
+  ...props
+}: PlaceInformationProps & { readonly orgId: string; readonly stageId: string }) {
+  const { groupId } = props;
+  const key = useMemo(
+    () => ({ orgId, appId: groupId, projectIds: [], stageIds: [stageId] }),
+    [orgId, groupId, stageId],
+  );
+  const read = useProjection(settingsAccess, key, UNREAD_ACCESS);
+  const host = useSettingsReadHost("access");
+  useEffect(() => host?.demand(key), [host, key]);
+  return <PlaceInformationRows {...props} accessLine={gitPlaceReachLine(read.stages[stageId])} />;
+}
+
+function ZeropsPlaceInformation({
+  orgId,
+  projectId,
+  ...props
+}: PlaceInformationProps & { readonly orgId: string; readonly projectId: string }) {
+  const { groupId, place } = props;
+  const account = useAccountDataOptional();
+  const addresses = usePlaceAddresses(projectId);
+  const vault = useProjectVault(projectId);
+  const { view: access, summary } = usePlaceAccessPeople({
+    projectId,
+    kind: place.kind,
+    name: place.title,
+  });
+  return (
+    <PlaceInformationRows
+      {...props}
+      accessLine={placeReachLine(access, projectId, summary)}
+      addresses={addresses}
+      onAddDomain={
+        addresses.state === "ready" && addresses.webTargets.length > 0
           ? () =>
               useAddressesSheet.getState().open({ orgId, projectId, groupId, intent: "add-domain" })
           : undefined
       }
-      onRetry={account?.retry}
-      place={place}
-      read={projectId === undefined ? undefined : read}
+      onRetryAddresses={account?.retry}
+      vault={{
+        kind: valuesPanelKind(vault),
+        line: vaultCount(vault),
+        panel: (
+          <ProjectVaultPanel
+            actor="environment"
+            body={ValuesVault}
+            project={{ orgId, projectId }}
+            who={{ kind: "environment", name: place.title }}
+          />
+        ),
+      }}
     />
   );
-  const values =
-    orgId === undefined || projectId === undefined ? null : (
-      <PlaceValues name={place.title} orgId={orgId} projectId={projectId} />
-    );
+}
 
-  return detail ? (
-    <div className="grid min-w-0 gap-4">
-      {addresses}
-      {values === null ? null : (
-        <Card size="rows" variant="flat">
-          {values}
-        </Card>
+function vaultCount(view: VaultView) {
+  const groups = vaultGroups(view, { kind: "everything" }, "");
+  const count = groups.reduce((total, { entries }) => total + entries.length, 0);
+  if (count === 0 && !view.complete)
+    return view.status === "failed" ? "Couldn't read values" : "Reading values";
+  return count === 0 ? "No values yet" : `${count} ${count === 1 ? "value" : "values"}`;
+}
+
+export function PlaceInformationRows({
+  place,
+  domain,
+  groupId,
+  structure,
+  fixer,
+  accessLine,
+  addresses,
+  onAddDomain,
+  onRetryAddresses,
+  vault,
+}: PlaceInformationProps & {
+  readonly accessLine?: string | undefined;
+  readonly addresses?: PlaceAddresses | undefined;
+  readonly onAddDomain?: (() => void) | undefined;
+  readonly onRetryAddresses?: (() => void) | undefined;
+  readonly vault?: {
+    readonly kind: ValuesPanel["kind"];
+    readonly line: string;
+    readonly panel?: ReactNode;
+  };
+}) {
+  const offers = placesOffers({
+    structure,
+    place: {
+      state: place.state,
+      domainAvailable: onAddDomain !== undefined,
+      vault: vault?.kind,
+      fix:
+        fixer === undefined || place.problem === undefined
+          ? undefined
+          : { mate: fixer.mate, problem: place.problem },
+      failedDeploy: place.failedDeploy,
+    },
+  });
+  const failure = offers.failedDeploy;
+  const fix = offers.fix;
+  return (
+    <>
+      {fixer === undefined || fix === undefined ? null : (
+        <div className="flex min-w-0 flex-wrap gap-2 pb-3 ps-8 pe-3" data-settings-place-fix="">
+          <Button onClick={() => fixer.ask(fix.problem)} size="sm" variant="secondary">
+            Ask {fix.mate} to fix it
+          </Button>
+          {failure === undefined ? null : failure.kind === "check" ? (
+            <Button
+              render={<a href={failure.url} rel="noreferrer" target="_blank" />}
+              size="sm"
+              variant="ghost"
+            >
+              See the failed deploy
+            </Button>
+          ) : (
+            <Button
+              render={
+                <Link params={{ groupId, projectId: failure.id }} to="/group/$groupId/$projectId" />
+              }
+              size="sm"
+              variant="ghost"
+            >
+              See the failed deploy
+            </Button>
+          )}
+        </div>
       )}
-      {projectId === undefined ? null : (
+      <Separator />
+      <PlaceAddressRows
+        domain={domain}
+        onAdd={offers.addDomain ? onAddDomain : undefined}
+        onRetry={onRetryAddresses}
+        place={place}
+        read={addresses}
+      />
+      {vault === undefined && accessLine === undefined ? null : (
         <>
-          <PlaceServices projectId={projectId} />
-          <PlaceAccess
-            groupId={groupId}
-            kind={place.kind}
-            name={place.title}
-            projectId={projectId}
-          />
+          <Separator />
+          <div className="min-w-0 p-1.5">
+            {vault === undefined || offers.vault === undefined ? null : (
+              <ValuesDoor
+                line={<Text variant="remark">{vault.line}</Text>}
+                name={place.title}
+                title={<Text variant="heading">Vault</Text>}
+                verb={offers.vault}
+              >
+                {vault.panel}
+              </ValuesDoor>
+            )}
+            {accessLine === undefined ? null : (
+              <Row
+                line={<Text variant="remark">{accessLine}</Text>}
+                lineWraps
+                size="sm"
+                title={<Text variant="heading">Who reaches it</Text>}
+              />
+            )}
+          </div>
         </>
       )}
-    </div>
-  ) : (
-    <>
-      {addresses}
-      {values}
     </>
-  );
-}
-
-function PlaceValues({
-  name,
-  orgId,
-  projectId,
-}: {
-  readonly name: string;
-  readonly orgId: string;
-  readonly projectId: string;
-}) {
-  const view = useProjectVault(projectId);
-  const { overview, names } = useMemo(
-    () => ({
-      overview: vaultOverview(view),
-      names: [
-        ...new Set(
-          vaultGroups(view, { kind: "everything" }, "").flatMap(({ entries }) =>
-            entries.map(({ value }) => value.key),
-          ),
-        ),
-      ],
-    }),
-    [view],
-  );
-  const line =
-    overview.state === "reading"
-      ? "Reading values"
-      : overview.state === "unreadable"
-        ? "Couldn't read values"
-        : [
-            names.length === 0 ? "No values" : `${names.length} · ${names.join(", ")}`,
-            ...overview.needs.map(({ text }) => text),
-          ].join(" · ");
-  return (
-    <ValuesDoor line={line} name={name} title="Values">
-      <ProjectVaultPanel
-        actor="environment"
-        body={ValuesVault}
-        project={{ orgId, projectId }}
-        who={{ kind: "environment", name }}
-      />
-    </ValuesDoor>
-  );
-}
-
-function PlaceServices({ projectId }: { readonly projectId: string }) {
-  const { rows } = usePlaceServiceMap(projectId);
-  return (
-    <Section
-      action={
-        <Button
-          render={<a href={zeropsProjectUrl(projectId)} rel="noreferrer" target="_blank" />}
-          size="sm"
-          variant="secondary"
-        >
-          Open in Platform
-          <ArrowUpRightIcon aria-hidden="true" />
-        </Button>
-      }
-      count={rows === undefined ? undefined : `${rows.length} services`}
-      level={3}
-      size="panel"
-      title="What runs"
-    >
-      {rows === undefined || rows.length === 0 ? null : (
-        <Card size="rows" variant="flat">
-          <List>
-            {rows.map((row) => {
-              const containers = row.metrics.find(({ id }) => id === "containers");
-              const line = [
-                row.typeShort ?? row.typeLabel,
-                containers?.value === undefined
-                  ? undefined
-                  : `${containers.value} ${containers.label}`,
-              ]
-                .filter(Boolean)
-                .join(" · ");
-              return (
-                <Row
-                  key={row.service.serviceId}
-                  line={line}
-                  meta={row.statusLabel}
-                  size="sm"
-                  title={row.title}
-                />
-              );
-            })}
-          </List>
-        </Card>
-      )}
-    </Section>
-  );
-}
-
-function PlaceAccess({
-  groupId,
-  projectId,
-  kind,
-  name,
-}: {
-  readonly groupId: string;
-  readonly projectId: string;
-  readonly kind: SettingsPlaceRow["kind"];
-  readonly name: string;
-}) {
-  const { summary } = usePlaceAccessPeople({ projectId, kind, name });
-  const access = summary === null ? undefined : accessBreakdown(summary.people);
-  return (
-    <Card size="rows" variant="flat">
-      <Row
-        control={
-          <Button
-            render={
-              <Link params={{ groupId }} search={{ tab: "access" }} to="/group/$groupId/settings" />
-            }
-            size="sm"
-            variant="secondary"
-          >
-            Access
-            <ChevronRightIcon aria-hidden="true" />
-          </Button>
-        }
-        line={
-          access === undefined
-            ? undefined
-            : [access.count, access.split].filter(Boolean).join(" · ")
-        }
-        lineWraps
-        size="sm"
-        title="Who can access this place"
-      />
-    </Card>
   );
 }

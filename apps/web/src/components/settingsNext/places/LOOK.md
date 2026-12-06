@@ -1,8 +1,7 @@
 # Settings Places
 
-- Look in light at 390 × 844 first, then at 1786 × 1000. Use the existing Settings frame when the signed-in project has this build.
-- `/design-settings-places.html?state=ladder` shows Drafts, main, a Git Stage and a Zerops Production in order. Production shows three addresses, each with a Copy button. The two web addresses come before the API address.
-- `/design-settings-places.html?state=production` shows the same three addresses. Open DNS records for `shop.example` to see the A and AAAA records. The same disclosure starts open at `?state=production-dns`. The back button returns to Places in the project.
-- `?state=reading`, `?state=release-failed`, `?state=outside`, `?state=withheld`, `?state=unfinished` and `?state=unavailable` cover an incoming read, a failed release with its Board link, a declared external deployment, withheld access, unfinished setup and a failed app read.
-- `?state=production-recovering` shows Production Down and the release in progress in the same row.
-- In the signed-in project open Settings beside Board. Open Production from Places, then open its Values sheet and check that its heading names Production.
+- Use light at 1786 × 1000 and 390 × 844. `wizzard` shows one running Production with what it brought, a Zerops address, the Vault count, who reaches it, the Stage slot and a solid Drafts card.
+- `harbor-failing` shows Production Down, the failed hairline and two failure actions above Addresses. Four Production addresses have four Copy buttons. Two Stages and the Stage slot follow, with Drafts last. At 390 px the failure actions sit below the status and the cards fit the viewport.
+- `fresh` shows why Production is empty, the Owner's setup action and the solid Drafts card. `harbor-read-only` shows View values and leaves out structure and failure actions.
+- `harbor-dns` opens Production with the records for `www.harbor.example` visible in Addresses. In a signed-in project, open `?tab=places&place=<id>&domain=<name>` and check that the corresponding card and its DNS records open. The values sheet names the same place.
+- `reading`, `outside`, `withheld`, `unfinished` and `unavailable` show the remaining read and setup states in the same card layout.

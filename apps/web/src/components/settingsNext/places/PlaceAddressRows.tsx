@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import type { AddressDomain, PlaceAddresses, PlaceIps } from "@t3tools/client-runtime/data";
 import { offered, type AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
@@ -6,12 +5,9 @@ import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { CopyButton } from "~/components/ui/copy-button";
-import { EmptyState } from "~/components/ui/empty";
 import { Failure } from "~/components/ui/failure";
-import { List } from "~/components/ui/list";
 import { Loading } from "~/components/ui/loading";
 import { Row } from "~/components/ui/row";
-import { Section } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
 import { DnsRecords } from "~/components/zerops/addresses/DnsRecords";
 import {
@@ -32,27 +28,26 @@ interface AddressRow {
 }
 
 function platformRows(read: PlaceAddresses): ReadonlyArray<AddressRow> {
-  const subdomains: Array<AddressRow> = read.zerops.flatMap(({ serviceName, hosts }) =>
-    hosts.map(({ host, url }) => ({
-      key: url,
-      service: serviceName,
-      host,
-      url,
-      open: true,
-      face: "Zerops address",
-    })),
-  );
   return [
-    ...subdomains,
     ...read.domains.map((domain) => ({
       key: domain.domainName,
       service: [...new Set(domain.targets.map(({ serviceName }) => serviceName))].join(", "),
       host: domain.domainName,
       url: domain.url,
       open: domain.face === "live",
-      face: domainFaceWords(domain.face).word,
+      face: domain.face === "live" ? "Your domain" : domainFaceWords(domain.face).word,
       domain,
     })),
+    ...read.zerops.flatMap(({ serviceName, hosts }) =>
+      hosts.map(({ host, url }) => ({
+        key: url,
+        service: serviceName,
+        host,
+        url,
+        open: true,
+        face: "Zerops address",
+      })),
+    ),
   ];
 }
 
@@ -68,18 +63,14 @@ function heldRows(addresses: ReadonlyArray<AppAddress>): ReadonlyArray<AddressRo
 }
 
 export function PlaceAddressRows({
-  groupId,
   place,
   read,
-  detail = false,
   domain,
   onRetry,
   onAdd,
 }: {
-  readonly groupId: string;
   readonly place: SettingsPlaceRow;
   readonly read?: PlaceAddresses | undefined;
-  readonly detail?: boolean;
   readonly domain?: string | undefined;
   readonly onRetry?: (() => void) | undefined;
   readonly onAdd?: (() => void) | undefined;
@@ -95,118 +86,92 @@ export function PlaceAddressRows({
     }),
     ...extras,
   ].sort((a, b) => Number(b.service === "web") - Number(a.service === "web"));
-  const places =
-    rows.length > 0 ? (
-      <List>
-        {rows.map((entry) => (
-          <PlaceAddress
-            key={`${entry.key}/${domain === entry.host}`}
-            detail={detail}
-            entry={entry}
-            groupId={groupId}
-            ips={read?.ips}
-            open={domain === entry.host}
-            placeId={place.id}
-          />
-        ))}
-      </List>
-    ) : null;
-  const status =
-    read?.state === "failed" ? (
-      <Failure
-        action={
-          onRetry === undefined ? undefined : (
-            <Button onClick={onRetry} size="sm" variant="secondary">
-              Try again
+  const line =
+    known && rows.length === 0
+      ? "No public addresses yet"
+      : read?.state === "ready" && read.domains.length === 0 && read.zerops.some(({ on }) => on)
+        ? "On a Zerops address only"
+        : undefined;
+  return (
+    <div className="min-w-0 p-1.5" data-settings-addresses="">
+      <Row
+        control={
+          onAdd === undefined ? undefined : (
+            <Button onClick={onAdd} size="sm" variant="secondary">
+              Add a domain
             </Button>
           )
         }
-        cause={`Couldn't read ${place.title}'s addresses`}
-        size="line"
+        controlStays
+        line={line === undefined ? undefined : <Text variant="remark">{line}</Text>}
+        lineWraps
+        size="sm"
+        title={
+          <Text variant="heading">
+            Addresses
+            {known && rows.length > 0 ? <Text variant="remark"> · {rows.length}</Text> : null}
+          </Text>
+        }
       />
-    ) : rows.length === 0 && read?.state === "reading" ? (
-      <Loading label="Reading addresses" shape="rows" />
-    ) : rows.length === 0 && detail ? (
-      <EmptyState size="row">No public addresses.</EmptyState>
-    ) : null;
-  const add =
-    onAdd === undefined ? undefined : (
-      <Button onClick={onAdd} size="sm" variant="secondary">
-        Add a domain
-      </Button>
-    );
-
-  return detail ? (
-    <Section
-      action={add}
-      count={known ? rows.length : undefined}
-      level={3}
-      size="panel"
-      title="Addresses"
-    >
-      {places}
-      {status}
-    </Section>
-  ) : (
-    <>
-      {places}
-      {status}
-      {add === undefined ? null : (
-        <Row control={add} lineWraps line="On a Zerops address only" size="sm" title="Domain" />
-      )}
-    </>
+      {rows.length > 0 ? (
+        <div className="min-w-0">
+          {rows.map((entry) => (
+            <PlaceAddress
+              entry={entry}
+              ips={read?.ips}
+              key={`${entry.key}/${domain === entry.host}`}
+              open={domain === entry.host}
+            />
+          ))}
+        </div>
+      ) : null}
+      {read?.state === "failed" ? (
+        <Failure
+          action={
+            onRetry === undefined ? undefined : (
+              <Button onClick={onRetry} size="sm" variant="secondary">
+                Try again
+              </Button>
+            )
+          }
+          cause={`Couldn't read ${place.title}'s addresses`}
+          size="line"
+        />
+      ) : rows.length === 0 && read?.state === "reading" ? (
+        <Loading label="Reading addresses" shape="rows" />
+      ) : null}
+    </div>
   );
 }
 
 function PlaceAddress({
-  groupId,
-  placeId,
   entry,
-  detail,
   open,
   ips,
 }: {
-  readonly groupId: string;
-  readonly placeId: string | undefined;
   readonly entry: AddressRow;
-  readonly detail: boolean;
   readonly open: boolean;
   readonly ips: PlaceIps | undefined;
 }) {
   const { host, url, domain } = entry;
-  const needsDns = domain?.face === "dns" || domain?.face === "elsewhere";
-  const records = detail && needsDns && ips !== undefined ? recordsOf([domain], ips) : undefined;
+  const records = domain !== undefined && ips !== undefined ? recordsOf([domain], ips) : undefined;
   const address = (
     <Row
       control={<CopyButton label={host} value={url} />}
       controlStays
       line={
-        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          {entry.service === undefined ? null : <span>{entry.service}</span>}
-          {records !== undefined ? (
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 break-words">
+          {entry.service === undefined ? null : <Text variant="remark">{entry.service} ·</Text>}
+          {records === undefined ? (
+            <Text variant="remark">{entry.face}</Text>
+          ) : (
             <CollapsibleTrigger
-              render={<InlineButton tone="plain" />}
               aria-label={`DNS records for ${host}`}
+              render={<InlineButton tone="plain" />}
             >
-              {entry.face}
+              <Text variant="remark">{entry.face}</Text>
               <ChevronRightIcon aria-hidden="true" />
             </CollapsibleTrigger>
-          ) : !detail && needsDns && placeId !== undefined ? (
-            <InlineButton
-              render={
-                <Link
-                  params={{ groupId }}
-                  search={{ tab: "places", place: placeId, domain: host }}
-                  to="/group/$groupId/settings"
-                />
-              }
-              tone="plain"
-            >
-              {entry.face}
-              <ChevronRightIcon aria-hidden="true" />
-            </InlineButton>
-          ) : (
-            entry.face
           )}
         </span>
       }
@@ -215,11 +180,15 @@ function PlaceAddress({
       title={
         entry.open ? (
           <InlineButton render={<a href={url} rel="noreferrer" target="_blank" />} tone="plain">
-            <span className="min-w-0 break-all text-start">{host}</span>
+            <Text title={host} truncate variant="heading">
+              {host}
+            </Text>
             <ArrowUpRightIcon aria-hidden="true" />
           </InlineButton>
         ) : (
-          <span className="break-all">{host}</span>
+          <Text title={host} truncate variant="heading">
+            {host}
+          </Text>
         )
       }
     />
@@ -229,7 +198,7 @@ function PlaceAddress({
     <Collapsible defaultOpen={open}>
       {address}
       <CollapsiblePanel>
-        <div className="grid gap-2 px-3 pb-3">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 px-3 pb-3">
           <Text variant="note">
             Add these records at your domain's registrar. Mate checks them by itself.
           </Text>

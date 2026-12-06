@@ -1,8 +1,8 @@
-import { placeLine } from "@t3tools/client-runtime/zerops/work/placeLine";
+import { placeLine, productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { expect, it } from "vite-plus/test";
 
 import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
-import { settingsPlaceRow } from "./places.logic";
+import { placesOffers, settingsPlaceRow, type SettingsPlaceState } from "./places.logic";
 
 const reader = { kind: "settings", canAdd: false } as const;
 
@@ -16,35 +16,111 @@ const production: PlaceLine = {
   addresses: [],
 };
 
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | withheld ?? standing?.text ?? line.words.join(" · ") → withheld ?? line.words.join(" · ")
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | (standing?.text ?? line.words.join(" · ")) → line.words.join(" · ")
 it("SNL1: Settings renders Production and Stage standing in the place owner's words.", () => {
-  const running = placeLine(
-    {
-      kind: "production",
-      addresses: [],
-      standing: { chip: { state: "ok", version: "v1.2.0" }, since: "5 Dec, 16:00" },
-    },
-    reader,
-  );
-  expect(
-    settingsPlaceRow(production, { projectId: "zerops-production", standing: running }).text,
-  ).toBe("runs v1.2.0 · since 5 Dec, 16:00");
-
-  const recovering = placeLine(
-    {
-      kind: "production",
-      addresses: [],
-      standing: { chip: { state: "down" }, inFlight: "v1.3.0", progress: "step 1 of 2" },
-    },
-    reader,
-  );
+  const recovering = productionStanding({
+    chip: { state: "down" },
+    inFlight: "v1.3.0",
+    progress: "step 1 of 2",
+  });
   expect(
     settingsPlaceRow(production, { projectId: "zerops-production", standing: recovering }),
-  ).toMatchObject({ text: "Down", reason: "v1.3.0 goes live · step 1 of 2" });
+  ).toMatchObject({ text: recovering.text, reason: recovering.byline });
 
   const staged = placeLine({ kind: "stage", addresses: [], standing: { kind: "setup" } }, reader);
   const stage = { ...production, kind: "stage", words: ["Not deployed yet"] } as const;
   expect(settingsPlaceRow(stage, { projectId: undefined, standing: staged }).text).toBe(
-    "being set up",
+    staged?.text,
   );
+});
+
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | place?.state === "failing" ? place.fix : undefined → place?.state !== "failing" ? place?.fix : undefined
+it("SNL+1: Places offers each action to the role that can take it in that place's state.", () => {
+  const fix = {
+    mate: "Juno",
+    problem: { what: "Production's last deploy failed", ask: "Fix it and release again." },
+  };
+  const failedDeploy = { kind: "place", id: "production" } as const;
+  type Vault = "edit" | "read" | undefined;
+  type Result = readonly [
+    fix: boolean,
+    addDomain: boolean,
+    addStage: boolean,
+    vault: Vault,
+    change: boolean,
+  ];
+  const cases: ReadonlyArray<{
+    readonly state: SettingsPlaceState;
+    readonly domainAvailable: boolean;
+    readonly owner: Result;
+    readonly developer: Result;
+    readonly reader: Result;
+  }> = [
+    {
+      state: "running",
+      domainAvailable: true,
+      owner: [false, true, true, "edit", true],
+      developer: [false, false, false, "edit", false],
+      reader: [false, false, false, "read", false],
+    },
+    {
+      state: "failing",
+      domainAvailable: true,
+      owner: [true, true, true, "edit", true],
+      developer: [true, false, false, "edit", false],
+      reader: [false, false, false, "read", false],
+    },
+    {
+      state: "not-deployed",
+      domainAvailable: false,
+      owner: [false, false, true, "edit", true],
+      developer: [false, false, false, "edit", false],
+      reader: [false, false, false, "read", false],
+    },
+    {
+      state: "outside",
+      domainAvailable: false,
+      owner: [false, false, true, undefined, true],
+      developer: [false, false, false, undefined, false],
+      reader: [false, false, false, undefined, false],
+    },
+  ];
+  const roles = [
+    { role: "owner", structure: true, vault: "edit", fix },
+    { role: "developer", structure: false, vault: "edit", fix },
+    { role: "reader", structure: false, vault: "read" },
+  ] as const;
+  for (const entry of cases) {
+    for (const role of roles) {
+      const [mayFix, addDomain, addStage, vault, changeDrafts] = entry[role.role];
+      expect(
+        placesOffers({
+          structure: role.structure,
+          stageAvailable: true,
+          drafts: { rows: [], newWorkStart: "ask", switch: undefined },
+          place: {
+            state: entry.state,
+            domainAvailable: entry.domainAvailable,
+            vault: role.vault,
+            fix: "fix" in role ? role.fix : undefined,
+            failedDeploy,
+          },
+        }),
+        `${role.role} with a ${entry.state} place`,
+      ).toEqual({
+        fix: mayFix ? fix : undefined,
+        failedDeploy: mayFix ? failedDeploy : undefined,
+        addDomain,
+        addStage,
+        vault,
+        changeDrafts,
+      });
+    }
+  }
+  expect(
+    placesOffers({
+      structure: false,
+      place: { state: "failing", domainAvailable: true, vault: "edit", failedDeploy },
+    }),
+  ).toMatchObject({ fix: undefined, failedDeploy: undefined });
 });

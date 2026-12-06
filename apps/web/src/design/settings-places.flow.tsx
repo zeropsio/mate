@@ -1,47 +1,62 @@
-import type { PlaceAddresses } from "@t3tools/client-runtime/data";
+import type { AddressDomain, PlaceAddresses } from "@t3tools/client-runtime/data";
 import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 import type { ComponentProps } from "react";
 
-import { PlaceAddressRows } from "~/components/settingsNext/places/PlaceAddressRows";
-import type { SettingsPlaceRow } from "~/components/settingsNext/places/places.logic";
+import {
+  PlaceInformationRows,
+  type PlaceInformationProps,
+} from "~/components/settingsNext/places/PlaceInformation";
+import type {
+  SettingsPlaceRow,
+  SettingsPlaceState,
+} from "~/components/settingsNext/places/places.logic";
+import { PlacesDraftSettings } from "~/components/settingsNext/places/PlacesDraftSettings";
 import { PlacesView } from "~/components/settingsNext/places/PlacesView";
+import { Button } from "~/components/ui/button";
+import { Page } from "~/components/ui/page";
 
 import { defineFlow } from "./mount";
 import states from "./settings-places.states";
 
-const live: SettingsPlaceRow = {
+const production: SettingsPlaceRow = {
   id: "production",
   projectId: "platform-production",
   kind: "production",
   title: "Production",
-  platform: "Zerops",
+  state: "running",
   tone: "success",
-  text: "runs v0.1.10 · since 3 Dec, 08:26",
-  reason: undefined,
-  check: undefined,
+  text: "Running",
+  version: "v0.1.0 · 23:37",
+  brought: "Brought an almanac theme · Build the weather dashboard · Set up the pooled parts",
   addresses: [],
 };
 const failed: SettingsPlaceRow = {
-  ...live,
+  ...production,
+  state: "failing",
   tone: "danger",
-  text: "v0.1.11 didn’t go live",
-  reason: "The web service failed to start.",
-};
-const recovering: SettingsPlaceRow = {
-  ...live,
-  tone: "danger",
-  text: "Down",
-  reason: "v0.1.12 goes live · step 1 of 2",
+  text: "Down since 14:02 · the last deploy failed",
+  version: "v2.4.0 · runs v2.3.9",
+  brought: "Brought delivery estimates · Show stock at checkout",
+  problem: { what: "Production deploy failed", ask: "Find out why and fix it." },
+  failedDeploy: { kind: "place", id: "production" },
 };
 const stage: SettingsPlaceRow = {
-  ...live,
+  ...production,
   id: "stage",
-  projectId: undefined,
+  projectId: "platform-stage",
   title: "Stage",
   kind: "stage",
-  platform: "Git branch p2-stage",
-  text: "CI passed",
-  addresses: [],
+  brought: undefined,
+  version: "main · 9c1e2a4",
+};
+const stageEu: SettingsPlaceRow = {
+  ...stage,
+  id: "stage-eu",
+  projectId: "platform-stage-eu",
+  title: "Stage EU",
+  state: "other",
+  tone: "warning",
+  text: "Deploying",
 };
 const outsideAddress: AppAddress = {
   key: "outside-web",
@@ -55,53 +70,44 @@ const outsideAddress: AppAddress = {
   versionKey: undefined,
 };
 const outside: SettingsPlaceRow = {
-  ...live,
+  ...production,
   id: "outside-production",
   platform: "Outside Mate",
   projectId: undefined,
+  state: "outside",
   tone: "neutral",
   text: "Mate doesn’t release here",
+  version: undefined,
+  brought: undefined,
   addresses: [outsideAddress],
 };
-const withheld: SettingsPlaceRow = {
-  ...live,
+const empty: SettingsPlaceRow = {
+  ...production,
+  id: undefined,
   projectId: undefined,
-  platform: undefined,
-  tone: "warning",
-  text: "You can’t see this place",
+  state: "not-deployed",
+  tone: "neutral",
+  text: "Not live yet",
+  reason: "Production is where people use it. A Mate puts it live once there is code.",
+  version: undefined,
+  brought: undefined,
+  slot: true,
 };
-const unfinished: SettingsPlaceRow = { ...withheld, text: "Setup isn't finished" };
+const withheld: SettingsPlaceRow = {
+  ...empty,
+  id: "production",
+  slot: false,
+  state: "other",
+  tone: "warning",
+  text: "Zerops doesn’t show you this place",
+  reason: undefined,
+  hidden: true,
+};
+const unfinished: SettingsPlaceRow = { ...withheld, hidden: false, text: "Setup isn't finished" };
 const addresses: PlaceAddresses = {
   state: "ready",
-  domains: [
-    {
-      routingId: "domain",
-      domainName: "shop.example",
-      routingDomains: ["shop.example"],
-      targets: [{ serviceId: "web", serviceName: "web", port: 3000, path: "/" }],
-      sslEnabled: true,
-      face: "dns",
-      url: "https://shop.example",
-      resolvedIps: [],
-      nameServers: [],
-    },
-  ],
-  zerops: [
-    {
-      serviceId: "api",
-      serviceName: "api",
-      on: true,
-      port: 3000,
-      hosts: [{ port: 3000, host: "api-shop.zerops.app", url: "https://api-shop.zerops.app" }],
-    },
-    {
-      serviceId: "web",
-      serviceName: "web",
-      on: true,
-      port: 3000,
-      hosts: [{ port: 3000, host: "web-shop.zerops.app", url: "https://web-shop.zerops.app" }],
-    },
-  ],
+  domains: [],
+  zerops: [],
   ips: { sharedV4: "192.0.2.10", v6: "2001:db8::10", zoneHasSharedV4: false },
   portsState: "ready",
   ports: [],
@@ -110,32 +116,234 @@ const addresses: PlaceAddresses = {
   readsProject: false,
   nothingDeployed: false,
 };
+const weather: PlaceAddresses = {
+  ...addresses,
+  zerops: [
+    {
+      serviceId: "weather",
+      serviceName: "weather",
+      on: true,
+      port: 8080,
+      hosts: [
+        {
+          port: 8080,
+          host: "weather-example.prg1.zerops.app",
+          url: "https://weather-example.prg1.zerops.app",
+        },
+      ],
+    },
+  ],
+};
+const ownDomain: AddressDomain = {
+  routingId: "domain",
+  domainName: "harbor.example",
+  routingDomains: ["harbor.example"],
+  targets: [{ serviceId: "web", serviceName: "web", port: 3000, path: "/" }],
+  sslEnabled: true,
+  face: "live",
+  url: "https://harbor.example",
+  resolvedIps: ["192.0.2.10"],
+  nameServers: [],
+};
+const harborAddresses: PlaceAddresses = {
+  ...addresses,
+  domains: [
+    ownDomain,
+    {
+      ...ownDomain,
+      routingId: "www",
+      domainName: "www.harbor.example",
+      routingDomains: ["www.harbor.example"],
+      face: "dns",
+      url: "https://www.harbor.example",
+      resolvedIps: [],
+    },
+  ],
+  zerops: [
+    {
+      serviceId: "web",
+      serviceName: "web",
+      on: true,
+      port: 3000,
+      hosts: [{ port: 3000, host: "web-harbor.zerops.app", url: "https://web-harbor.zerops.app" }],
+    },
+    {
+      serviceId: "api",
+      serviceName: "api",
+      on: true,
+      port: 3000,
+      hosts: [{ port: 3000, host: "api-harbor.zerops.app", url: "https://api-harbor.zerops.app" }],
+    },
+  ],
+};
+const stageAddresses: PlaceAddresses = {
+  ...addresses,
+  zerops: [
+    {
+      serviceId: "web",
+      serviceName: "web",
+      on: true,
+      port: 3000,
+      hosts: [
+        {
+          port: 3000,
+          host: "web-harbor-stage.zerops.app",
+          url: "https://web-harbor-stage.zerops.app",
+        },
+      ],
+    },
+  ],
+};
+const euAddresses: PlaceAddresses = {
+  ...addresses,
+  zerops: [
+    {
+      serviceId: "web",
+      serviceName: "web",
+      on: true,
+      port: 3000,
+      hosts: [
+        { port: 3000, host: "web-harbor-eu.zerops.app", url: "https://web-harbor-eu.zerops.app" },
+      ],
+    },
+  ],
+};
+const never = () => {};
+const draftSettings = {
+  ladder: undefined,
+  nameOf: () => undefined,
+  app: {
+    people: null,
+    modes: {
+      controls: { blocked: false, choose: never, setAutomatic: never, setNewWorkStart: never },
+      rows: {
+        rows: [{ mode: "step-by-step", chosen: true, offered: true, lowering: false }],
+        newWorkStart: "ask",
+        switch: undefined,
+      },
+    },
+  },
+} satisfies Omit<ComponentProps<typeof PlacesDraftSettings>, "change">;
+
+function WeatherInformation(props: PlaceInformationProps) {
+  return (
+    <PlaceInformationRows
+      {...props}
+      accessLine="Owners and Admins change it"
+      addresses={weather}
+      onAddDomain={never}
+      vault={{ kind: "edit", line: "No values yet" }}
+    />
+  );
+}
+
+function HarborInformation(props: PlaceInformationProps) {
+  const { place } = props;
+  const production = place.kind === "production";
+  return (
+    <PlaceInformationRows
+      {...props}
+      accessLine={
+        production ? "Owners and Admins change it · 3 Developers read" : "Everyone working here"
+      }
+      addresses={
+        production ? harborAddresses : place.id === "stage-eu" ? euAddresses : stageAddresses
+      }
+      onAddDomain={never}
+      vault={{
+        kind: props.structure ? "edit" : "read",
+        line: production ? "23 values" : "18 values",
+      }}
+    />
+  );
+}
 
 const example = {
-  groupId: "shop",
-  places: [live, stage],
-  repositories: ["shop"],
+  groupId: "places-example",
   read: "known",
-  information: (props) => (
-    <PlaceAddressRows
-      {...props}
-      read={props.place.projectId === undefined ? undefined : addresses}
+  structure: true,
+  drafts: <PlacesDraftSettings {...draftSettings} change />,
+  information: PlaceInformationRows,
+} satisfies Omit<ComponentProps<typeof PlacesView>, "places">;
+const stageSetup = {
+  line: "A copy of Production to try changes on before they go live",
+  action: (
+    <Button size="sm" variant="secondary">
+      Add a Stage
+    </Button>
+  ),
+};
+const harbor = {
+  ...example,
+  places: [failed, stage, stageEu],
+  information: HarborInformation,
+  fixer: { mate: "Juno", ask: never },
+  stageSetup: { ...stageSetup, line: "Keep another copy to try changes before they go live" },
+  drafts: (
+    <PlacesDraftSettings
+      {...draftSettings}
+      change
+      app={{
+        ...draftSettings.app,
+        modes: {
+          ...draftSettings.app.modes,
+          rows: {
+            ...draftSettings.app.modes.rows,
+            rows: [{ mode: "straight-to-main", chosen: true, offered: true, lowering: false }],
+            newWorkStart: "newest",
+          },
+        },
+      }}
     />
   ),
-} satisfies ComponentProps<typeof PlacesView>;
+};
 
-export default defineFlow(states, {
-  view: PlacesView,
+function PlacesFixture(props: ComponentProps<typeof PlacesView>) {
+  return (
+    <div className="grid min-h-full grid-cols-[minmax(0,1fr)] md:grid-cols-[435px_minmax(0,1fr)]">
+      <div
+        aria-hidden="true"
+        className="hidden border-sidebar-border border-e bg-sidebar md:block"
+      />
+      <Page>
+        <PlacesView {...props} />
+      </Page>
+    </div>
+  );
+}
+
+export default defineFlow<
+  (typeof states.states)[number],
+  ComponentProps<typeof PlacesView>,
+  SettingsPlaceState
+>(states, {
+  view: PlacesFixture,
   frame: "page",
   states: {
-    ladder: example,
-    production: { ...example, place: live.id },
-    "production-dns": { ...example, place: live.id, domain: "shop.example" },
-    reading: { ...example, read: "reading", places: [], repositories: undefined },
-    "release-failed": { ...example, places: [failed, stage] },
-    "production-recovering": { ...example, places: [recovering, stage] },
+    wizzard: { ...example, places: [production], information: WeatherInformation, stageSetup },
+    "harbor-failing": harbor,
+    fresh: {
+      ...example,
+      places: [empty],
+      actions: () => (
+        <div className="px-3 pb-2">
+          <Button size="sm" variant="secondary">
+            Already live elsewhere
+          </Button>
+        </div>
+      ),
+    },
+    "harbor-dns": { ...harbor, place: failed.id, domain: "www.harbor.example" },
+    "harbor-read-only": {
+      ...harbor,
+      structure: false,
+      fixer: undefined,
+      stageSetup: undefined,
+      drafts: <PlacesDraftSettings {...draftSettings} change={false} />,
+    },
+    reading: { ...example, read: "reading", places: [] },
     outside: { ...example, places: [outside] },
-    withheld: { ...example, places: [withheld] },
+    withheld: { ...example, places: [withheld], information: () => null },
     unfinished: { ...example, places: [unfinished] },
     unavailable: { ...example, read: "unavailable", places: [] },
   },

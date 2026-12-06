@@ -3,6 +3,7 @@ import { changePressWords, type ApplicationLadder } from "@t3tools/client-runtim
 import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Row } from "~/components/ui/row";
+import { Text } from "~/components/ui/text";
 import { ProjectDraftModes } from "~/components/zerops/projectMerging/ProjectDraftModes";
 import type { AppMergers } from "~/zerops/useAppMergers";
 
@@ -16,54 +17,46 @@ export function PlacesDraftSettings({
   app,
   ladder,
   nameOf,
-  show,
+  change,
 }: {
-  readonly app: AppMergers;
+  readonly app: Pick<AppMergers, "modes" | "people">;
   readonly ladder: ApplicationLadder | undefined;
   readonly nameOf: (id: string) => string | undefined;
-  readonly show: "drafts" | "automatic";
+  readonly change: boolean;
 }) {
   const { rows, controls } = app.modes;
-  if (rows === undefined) return null;
-  const mode = rows.rows.find(({ chosen }) => chosen);
-  const automatic = rows.switch;
-  const setBy = automatic?.setBy === undefined ? undefined : nameOf(automatic.setBy);
-  const showDrafts = show === "drafts";
-  const title = showDrafts ? "Your drafts" : "Automatic steps";
-  const line = showDrafts
-    ? [
-        mode === undefined ? undefined : changePressWords(mode.mode, ladder).label,
-        rows.newWorkStart === undefined ? undefined : workStartWords[rows.newWorkStart],
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    : automatic?.value === "allowed"
-      ? setBy === undefined
-        ? "Allowed"
-        : `Allowed · set by ${setBy}`
-      : "Off · everyone accepts and merges by hand";
-  const editable = showDrafts
-    ? rows.newWorkStart !== undefined || rows.rows.some(({ offered, chosen }) => offered && !chosen)
-    : automatic?.offered === true;
-  if (!showDrafts && automatic === undefined) return null;
-  if (!editable) return <Row line={line} lineWraps size="sm" title={title} />;
-  return (
-    <Collapsible>
-      <Row
-        control={
+  const mode = rows?.rows.find(({ chosen }) => chosen);
+  const start = rows?.newWorkStart;
+  const line = [
+    mode === undefined ? undefined : changePressWords(mode.mode, ladder).label,
+    start === undefined ? undefined : workStartWords[start],
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const row = (
+    <Row
+      control={
+        change ? (
           <CollapsibleTrigger
             render={
-              <Button aria-label={`Change ${title.toLowerCase()}`} size="sm" variant="secondary" />
+              <Button aria-label="Change how your drafts start" size="sm" variant="secondary" />
             }
           >
             Change
           </CollapsibleTrigger>
-        }
-        line={line}
-        lineWraps
-        size="sm"
-        title={title}
-      />
+        ) : undefined
+      }
+      controlStays
+      line={<Text variant="remark">{line || "Reading draft settings"}</Text>}
+      lineWraps
+      size="sm"
+      title={<Text variant="heading">How your drafts start</Text>}
+    />
+  );
+  if (!change || rows === undefined) return row;
+  return (
+    <Collapsible>
+      {row}
       <CollapsiblePanel>
         <div className="px-3 pb-3">
           <ProjectDraftModes
@@ -72,7 +65,6 @@ export function PlacesDraftSettings({
             mergers={app.people ?? null}
             modes={rows}
             nameOf={nameOf}
-            show={show}
           />
         </div>
       </CollapsiblePanel>
