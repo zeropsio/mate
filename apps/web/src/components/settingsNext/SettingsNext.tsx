@@ -12,7 +12,10 @@ import { BoardDoor } from "~/components/zerops/projectAutomation/BoardDoor";
 import { ProjectOverview } from "~/components/zerops/ProjectPage";
 import { useAccessChanges } from "~/components/zerops/projects/ProjectPeople";
 import { PageTrail } from "~/components/zerops/system";
-import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
+import {
+  useApplicationPlaces,
+  type ApplicationPlaces,
+} from "~/components/zerops/system/useApplicationPlaces";
 import { ZeropsProjectMenu, type ZeropsMenuEntry } from "~/components/zerops/ZeropsProjectMenu";
 import { ZeropsRenameProjectDialog } from "~/components/zerops/ZeropsRenameProjectDialog";
 import { useHqAppDetailHold } from "~/zerops/useHqAppDetail";
@@ -185,7 +188,12 @@ export function SettingsNext({
           />
         ) : null}
         {tab === "code" ? (
-          <SettingsCodeTab groupId={groupId} projectName={groupName} search={search} />
+          <SettingsCodeTab
+            application={application}
+            groupId={groupId}
+            projectName={groupName}
+            search={search}
+          />
         ) : null}
       </div>
       {renaming && application.group !== undefined ? (
@@ -197,10 +205,12 @@ export function SettingsNext({
 
 /** The callback belongs to this project tab. Leaving it discards the return. */
 function SettingsCodeTab({
+  application,
   groupId,
   projectName,
   search,
 }: {
+  readonly application: Pick<ApplicationPlaces, "flow" | "groupRead">;
   readonly groupId: string;
   readonly projectName: string | undefined;
   readonly search: SettingsSearch;
@@ -227,6 +237,7 @@ function SettingsCodeTab({
   }, [github, groupId, mirror, navigate, repo, seen]);
   return (
     <CodeSection
+      application={application}
       connectReturned={returned}
       groupId={groupId}
       key={returned?.key}

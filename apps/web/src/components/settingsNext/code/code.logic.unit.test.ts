@@ -1,11 +1,19 @@
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import { expect, it } from "vite-plus/test";
 
 import { repoState } from "~/components/zerops/gitMirror.logic";
-import { diverged, synced, syncing, tokenRefused, weather } from "~/design/project-code.fixtures";
+import {
+  diverged,
+  gitStageAccess,
+  synced,
+  syncing,
+  tokenRefused,
+  weather,
+} from "~/design/project-code.fixtures";
 import { NOW } from "~/design/time.fixtures";
 
-import { codePress } from "./code.logic";
+import { codePress, codeReaders, codeRepositories } from "./code.logic";
 
 // witness: apps/web/src/components/settingsNext/code/code.logic.ts | if (canConnect && state.fix === "connect") → if (state.fix === "connect")
 it("PCO1: Code offers Connect or Reconnect only to Owners and Admins, with a GitHub link where the repository can be opened there.", () => {
@@ -39,4 +47,44 @@ it("PCO1: Code offers Connect or Reconnect only to Owners and Admins, with a Git
       name,
     ).toEqual(presses);
   }
+});
+
+// witness: apps/web/src/components/settingsNext/code/code.logic.ts | if (groupRead === "unavailable") return { kind: "unavailable" }; → if (groupRead === "unavailable") return { kind: "reading" };
+it("PCO2: Code distinguishes a repository read in progress, an unavailable project, and the repositories HQ has listed.", () => {
+  expect(codeRepositories("reading", undefined)).toEqual({ kind: "reading" });
+  expect(codeRepositories("known", undefined)).toEqual({ kind: "reading" });
+  expect(codeRepositories("unavailable", undefined)).toEqual({ kind: "unavailable" });
+  expect(codeRepositories("known", [])).toEqual({ kind: "rows", entries: [] });
+  expect(codeRepositories("known", [{ ...weather, name: RECIPE_REPO }, weather])).toEqual({
+    kind: "rows",
+    entries: [weather],
+  });
+});
+
+// witness: apps/web/src/components/settingsNext/code/code.logic.ts | ? { kind: "public" } → ? { kind: "unlisted", reason: "internal" }
+it("PCO3: Code pairs each Git Stage repository with HQ's reader list, public visibility, or reason the list is unavailable.", () => {
+  const answers = codeReaders({
+    stage: { state: "known", ...gitStageAccess },
+    extra: {
+      state: "known",
+      repositories: [
+        { repo: synced.name, access: "unavailable", readers: [] },
+        { repo: "internal-repo", access: "internal", readers: [] },
+        { repo: "unsupported-host", access: "unsupported", readers: [] },
+        { repo: "many-readers", access: "too_many", readers: [] },
+        { repo: "without-readers", access: "listed", readers: [] },
+      ],
+    },
+    reading: { state: "reading" },
+    withheld: { state: "withheld" },
+  });
+  expect(Object.fromEntries(answers)).toEqual({
+    [synced.name]: { kind: "listed", readers: ["ada-git", "bo-git"] },
+    [syncing.name]: { kind: "public" },
+    [tokenRefused.name]: { kind: "unlisted", reason: "unavailable" },
+    "internal-repo": { kind: "unlisted", reason: "internal" },
+    "unsupported-host": { kind: "unlisted", reason: "unsupported" },
+    "many-readers": { kind: "unlisted", reason: "too_many" },
+    "without-readers": { kind: "listed", readers: [] },
+  });
 });

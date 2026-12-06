@@ -10,6 +10,8 @@ export default {
     { id: "syncing-and-diverged", label: "Pushing main and paused on diverged mains" },
     { id: "github-return", label: "Returning from GitHub with a repository selected" },
     { id: "reading", label: "Reading the project's repositories" },
+    { id: "unavailable", label: "Repositories unavailable" },
+    { id: "git-stage-readers", label: "Git Stage repository readers" },
     { id: "empty", label: "No repositories" },
   ],
 } as const satisfies FlowStates;

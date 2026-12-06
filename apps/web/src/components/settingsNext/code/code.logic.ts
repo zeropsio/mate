@@ -1,4 +1,72 @@
+import type { CanonicalProjectFlow, SettingsAccessRead } from "@t3tools/client-runtime/data";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+
 import type { RepoState } from "~/components/zerops/gitMirror.logic";
+import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
+
+type CodeRepositories =
+  | { readonly kind: "reading" }
+  | { readonly kind: "unavailable" }
+  | { readonly kind: "rows"; readonly entries: NonNullable<CanonicalProjectFlow["codeRepos"]> };
+
+export function codeRepositories(
+  groupRead: ApplicationPlaces["groupRead"],
+  repos: CanonicalProjectFlow["codeRepos"],
+): CodeRepositories {
+  if (groupRead === "unavailable") return { kind: "unavailable" };
+  if (repos === undefined) return { kind: "reading" };
+  return { kind: "rows", entries: repos.filter(({ name }) => name !== RECIPE_REPO) };
+}
+
+type StageReads = SettingsAccessRead["stages"];
+type KnownStage = Extract<StageReads[string], { readonly state: "known" }>;
+type UnlistedReason = Exclude<KnownStage["repositories"][number]["access"], "listed" | "public">;
+
+type ReaderAnswer =
+  | { readonly kind: "listed"; readonly readers: ReadonlyArray<string> }
+  | { readonly kind: "public" }
+  | { readonly kind: "unlisted"; readonly reason: UnlistedReason };
+
+export function codeReaders(stages: StageReads): ReadonlyMap<string, ReaderAnswer> {
+  const answers = new Map<string, ReaderAnswer>();
+  for (const stage of Object.values(stages)) {
+    if (stage?.state !== "known") continue;
+    for (const { repo, access, readers } of stage.repositories) {
+      // Stages sharing a repository read the same remote. Keep an answer through a failed read.
+      if (access === "unavailable" && answers.has(repo)) continue;
+      const answer: ReaderAnswer =
+        access === "listed"
+          ? { kind: "listed", readers }
+          : access === "public"
+            ? { kind: "public" }
+            : { kind: "unlisted", reason: access };
+      answers.set(repo, answer);
+    }
+  }
+  return answers;
+}
+
+const readerReasons = {
+  internal: "Internal to the Git host's organization",
+  unsupported: "This Git host doesn’t provide a reader list to HQ",
+  unavailable: "HQ couldn’t read this repository’s access",
+  too_many: "The repository has too many readers for HQ to list here",
+} as const satisfies Record<UnlistedReason, string>;
+
+export function codeReaderLine(answer: ReaderAnswer | undefined): string | undefined {
+  switch (answer?.kind) {
+    case "listed":
+      return answer.readers.length === 0
+        ? "No readers listed"
+        : `Read by: ${answer.readers.join(", ")}`;
+    case "public":
+      return "Anyone can read it";
+    case "unlisted":
+      return readerReasons[answer.reason];
+    case undefined:
+      return undefined;
+  }
+}
 
 type CodePress =
   | { readonly kind: "connect" | "reconnect" }

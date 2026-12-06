@@ -1,3 +1,4 @@
+import type { HqGitStageAccess } from "@t3tools/contracts";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 
 import { NOW } from "./time.fixtures";
@@ -45,3 +46,11 @@ export const diverged = {
   ...synced,
   mirror: { syncedAt, divergedSince: syncedAt },
 } satisfies RepoListEntry;
+
+export const gitStageAccess = {
+  repositories: [
+    { repo: synced.name, access: "listed", readers: ["ada-git", "bo-git"] },
+    { repo: syncing.name, access: "public", readers: [] },
+    { repo: tokenRefused.name, access: "unavailable", readers: [] },
+  ],
+} as const satisfies HqGitStageAccess;
