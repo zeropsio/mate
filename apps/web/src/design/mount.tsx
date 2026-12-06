@@ -52,7 +52,7 @@ import { cn } from "~/lib/utils";
 import { deriveTimelineEntries } from "~/session-logic";
 import { environmentThreadStateAtom } from "~/state/threads";
 import type { ChatMessage } from "~/types";
-import { AccountDataContext, type AccountData } from "~/zerops/accountData";
+import { AccountDataContext, AccountStoreContext, type AccountData } from "~/zerops/accountData";
 import { bindAccountFlow } from "~/zerops/accountForge";
 import {
   accountOperations,
@@ -400,15 +400,17 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
     <RegistryContext value={registry}>
       {/* The fixture supplies the viewer's facts. It has no session to change. */}
       <ZeropsSessionContext value={session as ZeropsSessionValue}>
-        <AccountDataContext value={account}>
-          <AccountOperationsContext value={operations}>
-            <OpenInMatePanelContext value={ignore}>
-              <RunningNowFixture value={running === undefined ? null : (id) => running[id] ?? []}>
-                <FixtureStopServices seeds={atomSeeds?.stopServices}>{view}</FixtureStopServices>
-              </RunningNowFixture>
-            </OpenInMatePanelContext>
-          </AccountOperationsContext>
-        </AccountDataContext>
+        <AccountStoreContext value={account === null ? null : store}>
+          <AccountDataContext value={account}>
+            <AccountOperationsContext value={operations}>
+              <OpenInMatePanelContext value={ignore}>
+                <RunningNowFixture value={running === undefined ? null : (id) => running[id] ?? []}>
+                  <FixtureStopServices seeds={atomSeeds?.stopServices}>{view}</FixtureStopServices>
+                </RunningNowFixture>
+              </OpenInMatePanelContext>
+            </AccountOperationsContext>
+          </AccountDataContext>
+        </AccountStoreContext>
       </ZeropsSessionContext>
     </RegistryContext>
   );

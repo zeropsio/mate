@@ -1,3 +1,9 @@
+const taskSourceStates = [
+  { id: "sources-admin", label: "Owner with GitHub issues and a schedule", shows: "read" },
+  { id: "sources-reader", label: "Task sources without edit access", shows: "read" },
+  { id: "sources-none-admin", label: "Owner choosing the first task source", shows: "read" },
+] as const;
+
 export default {
   title: "Project Board",
   area: "Projects",
@@ -18,5 +24,6 @@ export default {
     { id: "tea-reading", label: "HQ is reading changes", shows: "reading" },
     { id: "changes-unread", label: "HQ's changes are still unread", shows: "unread" },
     { id: "changes-refused", label: "HQ refused a changes refresh", shows: "read" },
+    ...taskSourceStates,
   ],
 } as const;

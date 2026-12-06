@@ -6,11 +6,18 @@ import {
   taskStandingLiterals,
 } from "@t3tools/client-runtime/zerops/__fixtures__/overviewStanding";
 import type { HqChange } from "@t3tools/shared/hqChanges";
-import type { HqAppTask } from "@t3tools/shared/hqIntake";
-import type { HqNavigationEnvironment, HqNavigationJob } from "@t3tools/shared/hqStream";
+import type { HqAppTask, HqScheduleView } from "@t3tools/shared/hqIntake";
+import type {
+  HqNavigationEnvironment,
+  HqNavigationIntake,
+  HqNavigationJob,
+} from "@t3tools/shared/hqStream";
 import type { ComponentProps } from "react";
 
 import type { BoardPage } from "~/components/zerops/projectAutomation/BoardPage";
+import type { BoardView } from "~/components/zerops/projectAutomation/boardView";
+import type { SourceRow } from "~/components/zerops/projectAutomation/projectAutomation.logic";
+import type { BoardRow } from "~/components/zerops/projectAutomation/taskBoard.logic";
 import type { EvidenceFixture, FlowEvidence } from "./mount";
 import type states from "./project-board.states";
 import {
@@ -23,6 +30,11 @@ import {
 } from "./project-page.fixtures";
 
 export type ProjectBoardProps = ComponentProps<typeof BoardPage>;
+export type ReaderBoardProps = {
+  readonly projectName: string;
+  readonly board: BoardView;
+  readonly sources: ReadonlyArray<SourceRow>;
+};
 type Commit = NonNullable<FlowEvidence["account"]>["commits"][number];
 
 const appId = "postcards";
@@ -39,10 +51,14 @@ function board(
     automated = false,
     commits = [],
     environments = [],
+    intake,
+    roleCode = "BASIC_USER",
   }: {
     readonly automated?: boolean;
     readonly commits?: ReadonlyArray<Commit>;
     readonly environments?: ReadonlyArray<HqNavigationEnvironment>;
+    readonly intake?: HqNavigationIntake | null;
+    readonly roleCode?: "BASIC_USER" | "OWNER";
   } = {},
 ): EvidenceFixture<ProjectBoardProps> {
   const members = automated ? [...mates, automation] : mates;
@@ -60,11 +76,12 @@ function board(
     route: { path: "/group/$groupId/board", entry: "/group/postcards/board" },
     evidence: projectEvidence({
       viewerId,
-      roleCode: "BASIC_USER",
+      roleCode,
       apps: [
         projectApp(appId, appName, {
           projectIds: projects.map(({ id }) => id),
           environments,
+          ...(intake === undefined ? {} : { intake }),
         }),
       ],
       placements: members.map(({ projectId, name, owner }) => {
@@ -233,6 +250,170 @@ export const boardPreviewChanges: ReadonlyArray<HqChange> = [
   },
 ];
 
+const intake = { repo: "studio/postcards", label: "mate", waiting: 1 } satisfies HqNavigationIntake;
+const schedule = {
+  id: "weekly-summary",
+  name: "Review incoming reports",
+  brief: "Summarize the reports that came in this week.",
+  rule: { every: "week", day: 1, at: "09:00", timeZone: "Europe/Prague" },
+  nextAt: "2026-11-30T08:00:00.000Z",
+} satisfies HqScheduleView;
+
+const queuedTask = {
+  ...stageTask,
+  id: "deliveries",
+  title: "Show delivery estimates",
+  label: "GitHub issue",
+  url: "https://github.com/studio/postcards/issues/42",
+  state: "queued",
+  position: 1,
+  endedAt: null,
+  change: null,
+  source: {
+    kind: "github-issue",
+    repo: intake.repo,
+    number: 42,
+    url: `https://github.com/${intake.repo}/issues/42`,
+    title: "Show delivery estimates",
+    author: null,
+  },
+} satisfies HqAppTask;
+const doneTask = {
+  ...stageTask,
+  id: "weekly-report",
+  title: schedule.name,
+  label: "Schedule",
+  state: "done",
+  change: null,
+  source: { kind: "schedule", name: schedule.name, title: schedule.name },
+} satisfies HqAppTask;
+
+function sourceCommits(configured: boolean): ReadonlyArray<Commit> {
+  const reads = [
+    { suffix: "app-tasks", family: "hqAppTasks", value: configured ? [queuedTask, doneTask] : [] },
+    { suffix: "app-slack", family: "hqAppSlack", value: { channel: null } },
+    { suffix: "app-discord", family: "hqAppDiscord", value: { channel: null } },
+    { suffix: "app-webhooks", family: "hqAppWebhooks", value: [] },
+    { suffix: "app-schedules", family: "hqAppSchedules", value: configured ? [schedule] : [] },
+  ] as const;
+  return reads.map(({ suffix, ...row }) => ({
+    kind: "rows",
+    scope: `hq:${projectFixtureOrg}:${suffix}:${boardScopeId}`,
+    generation: 0,
+    via: "hq-stream",
+    method: "read",
+    rows: [{ ...row, id: boardScopeId, revision: { kind: "mate-link", sequence: 1 } }],
+  }));
+}
+
+const queuedRow = {
+  id: queuedTask.id,
+  title: queuedTask.title,
+  lane: "queued",
+  work: "notStarted",
+  status: "queued",
+  origin: {
+    kind: queuedTask.source.kind,
+    words: queuedTask.label,
+    full: queuedTask.label,
+    url: queuedTask.url,
+    putBy: null,
+    putter: null,
+    chat: null,
+    conversation: null,
+  },
+  holder: null,
+  position: queuedTask.position,
+  state: null,
+  asks: null,
+  who: "5m",
+  time: "5m",
+  age: "5m",
+  worked: null,
+  cost: "",
+  route: null,
+  briefQueued: false,
+  atWork: false,
+  answered: false,
+  change: null,
+  why: null,
+  question: null,
+  needs: [],
+  broken: [],
+  waiters: [],
+  brief: null,
+  result: null,
+  history: [],
+  crew: null,
+} satisfies BoardRow;
+
+const doneRow = {
+  ...queuedRow,
+  id: doneTask.id,
+  title: doneTask.title,
+  lane: "done",
+  work: "ended",
+  status: "done",
+  origin: {
+    ...queuedRow.origin,
+    kind: "schedule",
+    words: doneTask.label,
+    full: doneTask.label,
+    url: null,
+  },
+  position: null,
+  who: "2h ago",
+  time: "2h ago",
+  age: "2h",
+} satisfies BoardRow;
+
+const ignore = () => {};
+
+// HQ restricts schedule reads to admins. Supply the two already-read rows to the same Board
+// view to show how it renders each source without edit controls.
+const readerBoard = {
+  projectName: appName,
+  board: {
+    read: {
+      state: "known",
+      board: {
+        lanes: {
+          queued: [queuedRow],
+          progress: [],
+          waiting: [],
+          review: [],
+          merged: [],
+          live: [],
+          done: [doneRow],
+        },
+        blocked: [],
+        shown: { merged: 0, live: 0, done: 1 },
+      },
+    },
+    spend: null,
+    onReadAgain: ignore,
+    onOpen: ignore,
+  },
+  sources: [
+    {
+      kind: "github",
+      key: "github",
+      title: "GitHub issues labelled",
+      label: intake.label,
+      detail: intake.repo,
+      meta: `${String(intake.waiting)} waiting`,
+    },
+    {
+      kind: "schedule",
+      key: `schedule:${schedule.id}`,
+      id: schedule.id,
+      title: schedule.name,
+      detail: `Every Monday ${schedule.rule.at}`,
+      meta: null,
+    },
+  ],
+} satisfies ReaderBoardProps;
+
 export const projectBoardFixtures = {
   "O-author": board("dana", author),
   "O-colleague": board("lee", [visibleToColleague]),
@@ -253,4 +434,14 @@ export const projectBoardFixtures = {
   "tea-reading": board("ada", undefined, { commits: [detailReading] }),
   "changes-unread": board("lee", undefined),
   "changes-refused": board("lee", [visibleToColleague], { commits: [detailRefused] }),
-} satisfies Record<(typeof states.states)[number]["id"], EvidenceFixture<ProjectBoardProps>>;
+  "sources-admin": board("dana", [], { roleCode: "OWNER", intake, commits: sourceCommits(true) }),
+  "sources-reader": readerBoard,
+  "sources-none-admin": board("dana", [], {
+    roleCode: "OWNER",
+    intake: null,
+    commits: sourceCommits(false),
+  }),
+} satisfies Record<
+  (typeof states.states)[number]["id"],
+  EvidenceFixture<ProjectBoardProps> | ReaderBoardProps
+>;
