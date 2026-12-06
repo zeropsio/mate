@@ -599,3 +599,14 @@ it("WSA+2: Where HQ offers a Draft's reader both Accept and Accept and merge, th
     ["open-draft-site", "Open the Draft's site", "site"],
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |       title: card.title, →       title: card.place === "chat" ? card.title : `Change #${String(card.draft)}`,
+it("WSA+4: A numbered work card is headed by the work's title and its number in a task's chapter as in the chat, and folded to one row it keeps both; breaks: a card or an older chapter's row is named Change #9 beside the pill and Needs you naming it by its title", () => {
+  const title = "Thank each guest by name once they sign";
+  for (const place of ["chat", "chapter"] as const) {
+    const card: WorkCardInput = { place, title, draft: 9, process: { ...draft, draft: 9 } };
+    const head = workCardHead(card, reader(dana));
+    const folded = foldedWork(card, reader(dana));
+    expect([head.title, head.tag, folded.title, folded.tag]).toEqual([title, "#9", title, "#9"]);
+  }
+});

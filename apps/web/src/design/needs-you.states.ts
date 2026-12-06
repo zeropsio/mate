@@ -6,5 +6,6 @@ export default {
     { id: "p62-release-ready", label: "A ready release: never a need" },
     { id: "p98-release-failed", label: "A release the viewer pressed that failed" },
     { id: "every-kind", label: "One of every kind that waits" },
+    { id: "one-mate-newest", label: "One Mate's three Drafts, newest first" },
   ],
 } as const;

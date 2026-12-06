@@ -735,7 +735,11 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         : { loading: earlierLoading, from: loadEarlier.from, onLoadEarlier },
     [earlierLoading, loadEarlier, onLoadEarlier],
   );
-  useAskReveal(rows, revealRow, earlierRead, kept?.shown ?? true);
+  useAskReveal(rows, revealRow, earlierRead, {
+    shown: kept?.shown ?? true,
+    placed: listPlaced,
+    conversation: routeThreadKey,
+  });
   usePublishConversationCards(routeThreadKey, rows, kept?.shown ?? true);
 
   useOpenedIntoView(

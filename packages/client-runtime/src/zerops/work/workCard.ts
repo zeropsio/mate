@@ -102,7 +102,7 @@ export type WorkCardLead =
 export interface WorkCardHead {
   readonly lead: WorkCardLead;
   readonly title: string;
-  /** `#N` beside a chat card's title once a Draft exists. */
+  /** `#N` beside the title once a Draft exists. */
   readonly tag?: string | undefined;
   /** The line and the card's word: a chat card's, which no chapter head stands over. */
   readonly line?: WorkStanding | undefined;
@@ -366,12 +366,8 @@ export function workCardHead(card: WorkCardInput, reader: ProcessReader): WorkCa
   if (card.draft !== undefined)
     return {
       lead: glyphOf(at),
-      title: chat
-        ? card.title
-        : at.stop >= 2
-          ? WORK_CARD_WORDS.change(card.draft)
-          : WORK_CARD_WORDS.draft(card.draft),
-      tag: chat ? WORK_CARD_WORDS.number(card.draft) : undefined,
+      title: card.title,
+      tag: WORK_CARD_WORDS.number(card.draft),
       line,
     };
   const { crew, mate } = card.process;
@@ -446,10 +442,9 @@ export function foldedWork(card: WorkCardInput, reader: ProcessReader): FoldedWo
     stop: at.stop,
     stopName: at.stopName,
     tone: at.waits ? "attention" : "own",
-    // Folded, a numbered work keeps its number; one before a Draft keeps the card's own title.
-    title: card.draft === undefined ? card.title : head.title,
+    title: card.title,
     tag: head.tag,
-    line: head.tag === undefined ? undefined : at,
+    line: head.tag === undefined ? undefined : head.line,
     end,
     waits: at.waits,
   };

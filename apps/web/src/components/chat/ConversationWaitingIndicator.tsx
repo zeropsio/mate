@@ -1,29 +1,30 @@
 /**
  * The open conversation's indicator above the composer (`WaitingIndicator`), fed from what waits on
  * the person with its Mate: each change whose work card asks (Needs you's Work asks, in the
- * conversations their Work row lists), each Board task whose chapter here asks or is held, the
- * work the Mate left with no Draft yet, the Mate's start question, what the conversation's asks
- * hold open (a value, a connection, a server to add, a Board proposal: `useConversationAsks`), and
- * a release the person pressed that failed, which has no card here: going to it opens the
- * release's sheet, as the bar's Release failed does. Where each card stands
+ * conversations their Work row lists, else in its Mate's main one), each Board task whose chapter
+ * here asks or is held, the work the Mate left with no Draft yet, the Mate's start question, what
+ * the conversation's asks hold open (a value, a connection, a server to add, a Board proposal:
+ * `useConversationAsks`), and a release the person pressed that failed, which has no card here:
+ * going to it opens the release's sheet, as the bar's Release failed does. Where each card stands
  * comes from the card itself (`SightedCard`); the order is the conversation's, as its list drew the
  * cards (`useConversationCards`); a row of the list goes to its card the way any ask is shown
- * (`showAskInConversation`).
+ * (`showAskInConversation`), a change's to its sheet while no turn read holds its card.
  *
  * Another source joins through `more`: its waits each name their card's anchor, which the card's
  * row yields in `rowCardAnchors`, and its card reports where it stands under the wait's key
  * (`SightedCard`, or `useReportAskOnScreen`).
  */
+import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { workReference } from "@t3tools/client-runtime/data";
+import { shownHqAppChangesAtom, workReference } from "@t3tools/client-runtime/data";
 import { mateStartQuestion } from "@t3tools/client-runtime/zerops";
 import {
   NEED_WORDS,
   PROCESS_STEP_WORDS,
-  WORK_CARD_WORDS,
   workNeedWord,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { ProcessMate } from "@t3tools/client-runtime/zerops/work/processSteps";
+import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import type { OrchestrationThreadActivity } from "@t3tools/contracts";
 import { useCallback, useMemo } from "react";
@@ -106,6 +107,10 @@ export function ConversationWaitingIndicator({
   const page = mateProjectPage(mate);
   const groupId = page.kind === "page" ? page.groupId : null;
   const boardWaits = useBoardWaits(groupId ?? undefined).items;
+  // The Mate's application's changes, which name a work before its Work row is read.
+  const changes = useAtomValue(shownHqAppChangesAtom, (all) =>
+    groupId === null ? undefined : all[groupId],
+  );
   const failed =
     groupId === null ? undefined : boardWaits.find((item) => item.kind === "release-failed");
   const openReview = useOpenReview();
@@ -122,38 +127,45 @@ export function ConversationWaitingIndicator({
       tint: mate.tint,
       shape: mate.shape,
     };
-    const found: Array<ConversationWait<ProcessMate>> = items.flatMap((item) => {
-      // A task's wait counts once its Work row names it and the conversations its chapter is in.
-      if (item.kind === "board") {
-        if (item.card === undefined) return [];
-        const id = taskCardId(item.sourceKey.slice("t:".length));
+    const found: Array<ConversationWait<ProcessMate>> = items.flatMap(
+      (item): ReadonlyArray<ConversationWait<ProcessMate>> => {
+        // A task's wait counts once its Work row names it and the conversations its chapter is in.
+        if (item.kind === "board") {
+          if (item.card === undefined) return [];
+          const id = taskCardId(item.sourceKey.slice("t:".length));
+          return [
+            {
+              key: id,
+              anchor: id,
+              who,
+              title: item.card.title,
+              need: workNeedWord(item.need),
+              since: item.at ?? "",
+              conversations: item.card.conversations,
+            },
+          ];
+        }
+        const change = item.kind === "work" ? workReference(item.sourceKey).change : null;
+        if (item.kind !== "work" || change === null) return [];
+        const { repo, number } = change;
+        const named =
+          item.appId === groupId
+            ? changes?.find((each) => each.repo === repo && each.number === number)
+            : undefined;
         return [
           {
-            key: id,
-            anchor: id,
+            key: changeCardId({ groupId: item.appId, repository: repo, number }),
+            anchor: changeAnchor(repo, number),
             who,
-            title: item.card.title,
-            need: workNeedWord(item.need),
-            since: item.at ?? "",
-            conversations: item.card.conversations,
+            title: workTitleOf(named ?? number, item.card),
+            need: workNeedWord(item.ask.kind),
+            since: item.ask.since,
+            conversations: item.card?.conversations ?? null,
+            sheet: { kind: "change", groupId: item.appId, repository: repo, number },
           },
         ];
-      }
-      const change = item.kind === "work" ? workReference(item.sourceKey).change : null;
-      if (item.kind !== "work" || change === null) return [];
-      const { repo, number } = change;
-      return [
-        {
-          key: changeCardId({ groupId: item.appId, repository: repo, number }),
-          anchor: changeAnchor(repo, number),
-          who,
-          title: item.card?.title ?? WORK_CARD_WORDS.change(number),
-          need: workNeedWord(item.ask.kind),
-          since: item.ask.since,
-          conversations: item.card?.conversations ?? null,
-        },
-      ];
-    });
+      },
+    );
     // The work the Mate stopped on before a Draft: the person's step is to ask for one.
     if (mine && drawn.left !== null)
       for (const line of lines)
@@ -192,8 +204,10 @@ export function ConversationWaitingIndicator({
     return [...found, ...more];
   }, [
     asks,
+    changes,
     drawn.left,
     failed,
+    groupId,
     items,
     lines,
     mate,
@@ -212,9 +226,14 @@ export function ConversationWaitingIndicator({
         openReview({ kind: "release", groupId });
         return;
       }
-      const anchor = waits.find((wait) => wait.key === key)?.anchor;
-      if (anchor !== undefined)
-        showAskInConversation({ askId: key, holds: (row) => rowCardAnchors(row).includes(anchor) });
+      const wait = waits.find((each) => each.key === key);
+      if (wait === undefined) return;
+      const { anchor, sheet } = wait;
+      showAskInConversation({
+        askId: key,
+        holds: (row) => rowCardAnchors(row).includes(anchor),
+        elsewhere: sheet === undefined ? undefined : () => openReview(sheet),
+      });
     },
     [failed?.key, groupId, openReview, waits],
   );

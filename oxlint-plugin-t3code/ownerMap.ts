@@ -261,8 +261,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     concept: "work title",
-    owner: [`${PROJECTIONS}/appWork.ts`],
-    answer: ["appWork"],
+    owner: [`${PROJECTIONS}/appWork.ts`, `${RUNTIME}/work/workTitle.ts`],
+    answer: ["appWork", "workTitleOf"],
     derive: [],
     restricted: ["changeTitle", "displayChangeTitle"],
     read: "the Work title from HQ in appWork",

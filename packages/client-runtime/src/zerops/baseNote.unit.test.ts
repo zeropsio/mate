@@ -41,7 +41,7 @@ it("ZV307: Unadmitted held work is excluded from the combination note; breaks: t
 });
 
 // witness: packages/client-runtime/src/zerops/baseNote.ts | return notes.filter(({ kind }) => kind !== "without"); → return notes.filter(({ kind }) => kind !== "includes");
-it('ZV+1: A change\'s sheet names under its merge what the change is built on, carries or is part of, and never the accepted changes it leaves out, which its merge does not move; breaks: the Merge step reads "Leaves out 3 accepted changes" with nothing the person can do about it', () => {
+it('ZV+5: A change\'s sheet names under its merge what the change is built on, carries or is part of, and never the accepted changes it leaves out, which its merge does not move; breaks: the Merge step reads "Leaves out 3 accepted changes" with nothing the person can do about it', () => {
   expect(mergeNotes(baseNote(L.without))).toEqual([]);
   expect(mergeNotes(baseNote(L.combinedDraft))).toEqual([
     { kind: "includes", numbers: [21, 22, 23, 24] },

@@ -220,7 +220,7 @@ next: ZV538
 - ZV305 — A held draft names the combination it is part of; breaks: the draft appears to depend on the combination as a base
 - ZV306 — A change with no relation evidence has no note; breaks: ordinary work shows a base change
 - ZV307 — Unadmitted held work is excluded from the combination note; breaks: the sheet says blocked work is part of the combination
-- ZV+1 — A change's sheet names under its merge what the change is built on, carries or is part of, and never the accepted changes it leaves out, which its merge does not move; breaks: the Merge step reads "Leaves out 3 accepted changes" with nothing the person can do about it
+- ZV+5 — A change's sheet names under its merge what the change is built on, carries or is part of, and never the accepted changes it leaves out, which its merge does not move; breaks: the Merge step reads "Leaves out 3 accepted changes" with nothing the person can do about it
 - ZV308 — A change waiting to merge behind its base offers View of the base to each reader and only the Drop HQ offers; breaks: a merger is sent to the wrong change or offered Merge too soon
 - ZV309 — A draft on a base still waiting to be accepted has no repair or Accept press; breaks: the author is offered a repair while its base draft waits
 - ZV310 — A dropped base offers its Mate's reader both ways to repair the child and follows HQ for Drop; breaks: the reader cannot choose to keep the dropped base's work
@@ -383,3 +383,4 @@ next: ZV538
 - ZV+3 — A Mate's app bar counts its stops only once its tasks, its works and every crew's feed are read, and its Board only once its tasks are; breaks: the pill says one number and then another while a conversation opens
 - ZV+4 — Work in a Mate's copies that its inventory names as a started task's stands in that task's row, Not a Draft yet, and counts once; work no started task claims stands alone, named in words with its branch as a quiet fact; breaks: one task's work is counted and listed twice, or a row is titled with a machine branch
 - ZV523 — A Mate that can run without a personal sign-in shows its agent readiness when it has no signed-in agents
+- ZV+6 — A change's sheet is titled by the Board task HQ links it to, and by its own or its accepted version's title only without one; breaks: the sheet names the work by its Draft's title beside its card naming the task

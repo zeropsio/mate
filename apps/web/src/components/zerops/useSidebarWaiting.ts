@@ -7,12 +7,12 @@ import {
 } from "@t3tools/client-runtime/data";
 import {
   assignCandidateMateTints,
-  displayChangeTitle,
   hasMate,
   mateShapeOf,
   projectNameInApp,
 } from "@t3tools/client-runtime/zerops";
 import { crewRunStanding } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { MATE_SHAPE_OF_TINT } from "@t3tools/shared/brand";
 import type { BoardWait } from "@t3tools/client-runtime/data";
@@ -35,7 +35,11 @@ import {
   type WaitingMate,
 } from "~/zerops/waiting.logic";
 
-/** Give each owner item its web row without changing its membership. */
+/**
+ * Give each owner item its web row without changing its membership, newest first within each Mate.
+ * The count is the badge's number: none until every read it sums answered (`NeedsYouRead.whole`), so
+ * it never counts up while the page loads.
+ */
 export function useViewerWaits(options?: { readonly text?: boolean }): {
   readonly items: ReadonlyArray<WaitingItem>;
   readonly count: number;
@@ -191,7 +195,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
         const named = changes[item.appId]?.find(
           (change) => change.repo === repo && change.number === number,
         );
-        const title = named === undefined ? `Change #${String(number)}` : displayChangeTitle(named);
+        const title = workTitleOf(named ?? number, item.card);
         const change = {
           groupId: item.appId,
           repository: repo,
@@ -243,7 +247,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
         return "stand" in item && item.stand !== undefined ? { ...row, stand: item.stand } : row;
       });
   }, [apps, boardDetails, changes, crewViews, needs.items, order, viewMates]);
-  return { items, count: needs.count };
+  return { items, count: needs.whole ? needs.count : 0 };
 }
 
 /** A key typed into a field is the field's: ⌥↓ moves a caret there. */

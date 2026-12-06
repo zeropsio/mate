@@ -31,7 +31,7 @@ const view = (
   order: ReadonlyArray<string> = waits.map((each) => each.key),
 ) => waitingCards({ conversation, waits, sides, order });
 
-// witness: packages/client-runtime/src/zerops/work/waitingCards.ts | return conversations === null ? conversation.main : conversations.includes(conversation.id); → return conversations === null ? conversation.main : conversations.length > 0;
+// witness: packages/client-runtime/src/zerops/work/waitingCards.ts |         : conversations.includes(conversation.id); →         : conversations.length > 0;
 it("WSA112: The indicator counts each waiting card of the open conversation once, with one face per asker: a card is this conversation's where its Work row lists it, or before HQ sent the row where this is its Mate's main conversation; breaks: another conversation's card is counted here, or a wait counts twice", () => {
   const cases = [
     { waits: [tips, sort, wrap], conversation: here, keys: ["wrap", "sort", "tips"], faces: 2 },
@@ -72,7 +72,17 @@ it("WSA116: A card the open conversation draws is that conversation's wait, what
   const drawn = wait("drawn", lark, "14:00", []);
   expect(view([drawn], {}, here, ["drawn"])?.cards.map((card) => card.key)).toEqual(["drawn"]);
   expect(view([drawn], {}, { id: "c-other", main: false }, ["drawn"])?.count).toBe(1);
-  expect(view([drawn], {}, here, [])).toBeNull();
+  expect(view([drawn], {}, { id: "c-other", main: false }, [])).toBeNull();
+});
+
+// witness: packages/client-runtime/src/zerops/work/waitingCards.ts |       return conversations === null || conversations.length === 0 →       return conversations === null
+it("WSA+3: Work whose Work row names no conversation waits in its Mate's main conversation whether or not the turns holding its card are read; breaks: the indicator above the composer counts fewer than Needs you holds for the Mate while its earlier turns are not loaded", () => {
+  const unnamed = wait("unnamed", lark, "12:00", []);
+  expect(view([tips, unnamed], {}, here, ["tips"])?.cards.map((card) => card.key)).toEqual([
+    "tips",
+    "unnamed",
+  ]);
+  expect(view([unnamed], {}, { id: "c-other", main: false }, [])).toBeNull();
 });
 
 // witness: packages/client-runtime/src/zerops/work/waitingCards.ts |         right.at - left.at || right.since - left.since || left.key.localeCompare(right.key), →         left.at - right.at || left.since - right.since || left.key.localeCompare(right.key),

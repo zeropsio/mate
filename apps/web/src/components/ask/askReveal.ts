@@ -1,9 +1,11 @@
 /**
- * The way from the indicator above the composer to an ask's card in the conversation: the
- * indicator names the ask and which conversation row holds its card, the conversation scrolls that
- * row into view, rings the card and puts focus in it. A row in turns the conversation has not read
- * yet is read back to, a page at a time; a card in none of its turns is said to be gone. Each card
- * reports where it stands against the view, so the indicator points the way.
+ * The way from the indicator above the composer, or a Needs you row, to an ask's card in the
+ * conversation: the press names the ask and which conversation row holds its card, the conversation
+ * scrolls that row into view, brings the whole card clear of the composer's band and the way back to
+ * the end, rings it and puts focus in it. A card with a place of its own (a work's sheet) that no row
+ * read holds goes there; any other row in turns the conversation has not read yet is read back to, a
+ * page at a time, and a card in none of its turns is said to be gone. Each card reports where it
+ * stands against the view, so the indicator points the way.
  */
 import type { CardSide } from "@t3tools/client-runtime/zerops/work/waitingCards";
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -19,6 +21,13 @@ interface AskRevealTarget {
   readonly askId: string;
   /** Whether a conversation row holds the ask's card; the last row that does is the one shown. */
   readonly holds: (row: MessagesTimelineRow) => boolean;
+  /**
+   * The conversation that holds the card (`scopedThreadKey`), where the press opens it first: only
+   * its list takes the reveal, once placed. Without one, the list shown takes it.
+   */
+  readonly conversation?: string | undefined;
+  /** Where the card is when no row the conversation read holds it: its work's sheet. */
+  readonly elsewhere?: (() => void) | undefined;
 }
 
 const useReveal = create<{ readonly target: AskRevealTarget | null }>()(() => ({ target: null }));
@@ -49,15 +58,17 @@ interface EarlierTurns {
 /**
  * The conversation's side: the row that holds the asked card, scrolled to by `scrollTo` (the
  * list's own way there, so it stops following its end), then the card rung and focus in its first
- * control. A row the list does not hold yet is read back to through its earlier turns (`revealStep`).
- * Only the list shown takes a reveal; one it holds when it stops showing ends there.
+ * control. A row the list does not hold yet is its sheet, or is read back to through its earlier
+ * turns (`revealStep`). Only the list shown takes a reveal, and one naming a conversation only that
+ * conversation's once it is placed; one it holds when it stops showing ends there.
  */
 export function useAskReveal(
   rows: ReadonlyArray<MessagesTimelineRow>,
   scrollTo: (index: number) => Promise<void> | undefined,
   earlier: EarlierTurns | null,
-  shown: boolean,
+  list: { readonly shown: boolean; readonly placed: boolean; readonly conversation: string },
 ): void {
+  const { shown, placed, conversation } = list;
   const target = useReveal((state) => state.target);
   // The reveal this list holds, and the page of earlier turns it asked for.
   const held = useRef<HeldReveal | null>(null);
@@ -69,6 +80,8 @@ export function useAskReveal(
   const onLoadEarlier = earlier?.onLoadEarlier;
   useEffect(() => {
     if (target === null || !shown) return;
+    if (target.conversation !== undefined && (target.conversation !== conversation || !placed))
+      return;
     const before = held.current;
     const mine: HeldReveal = before?.target === target ? before : { target, asked: null };
     held.current = mine;
@@ -77,6 +90,7 @@ export function useAskReveal(
       index: rows.findLastIndex(target.holds),
       earlier: from === null ? null : { from, loading },
       asked: mine.asked,
+      elsewhere: target.elsewhere !== undefined,
     });
     // A page asked for that has not come by its deadline did not come.
     const overdue = mine.asked !== null && woke >= mine.asked.at + EARLIER_PAGE_DEADLINE_MS;
@@ -105,6 +119,10 @@ export function useAskReveal(
         });
         return;
       }
+      case "elsewhere":
+        settle();
+        target.elsewhere?.();
+        return;
       case "gone":
       case "unread":
         settle();
@@ -117,7 +135,19 @@ export function useAskReveal(
       case "wait":
         return;
     }
-  }, [from, loading, onLoadEarlier, rows, scrollTo, setDeadline, shown, target, woke]);
+  }, [
+    conversation,
+    from,
+    loading,
+    onLoadEarlier,
+    placed,
+    rows,
+    scrollTo,
+    setDeadline,
+    shown,
+    target,
+    woke,
+  ]);
   // A list that stops showing ends the reveal it holds.
   useEffect(() => {
     if (!shown) return;
@@ -151,11 +181,11 @@ function useDeadline(): readonly [number, (ms: number) => void] {
 }
 
 /**
- * An ask brought into view, rung once (`data-zerops-flash`), and focus in what it asks with.
+ * An ask brought whole into view (`bringWhole`), rung once (`data-zerops-flash`), and focus in what
+ * it asks with.
  */
 function ringAsk(ask: HTMLElement): void {
-  const still = prefersReducedMotion();
-  ask.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
+  bringWhole(ask, prefersReducedMotion() ? "auto" : "smooth");
   ask.removeAttribute("data-zerops-flash");
   // Read, so a second press rings again.
   void ask.offsetWidth;
@@ -169,6 +199,39 @@ function ringAsk(ask: HTMLElement): void {
   if (control === null) return;
   control.focus({ preventScroll: true });
   keepFocus(control);
+}
+
+/** The way back to the end's room over the composer's band, where it stands (`ScrollToEndButton`). */
+const WAY_BACK_ROOM = 52;
+/** The room a row scrolled to keeps under the conversation's top (`MessagesTimeline`'s `viewOffset`). */
+const TOP_ROOM = 24;
+
+/** The nearest ancestor that scrolls the node vertically: the conversation's list. */
+function scrollerOf(node: HTMLElement): HTMLElement | null {
+  for (let at = node.parentElement; at !== null; at = at.parentElement) {
+    const { overflowY } = getComputedStyle(at);
+    if ((overflowY === "auto" || overflowY === "scroll") && at.scrollHeight > at.clientHeight)
+      return at;
+  }
+  return null;
+}
+
+/**
+ * A card brought whole into the view: its foot clear of the composer, its band (the indicator) and
+ * the way back to the end, its head under the view's top. A card taller than that room shows from
+ * its head.
+ */
+function bringWhole(ask: HTMLElement, behavior: ScrollBehavior): void {
+  const window = ask.ownerDocument.defaultView;
+  const scroller = scrollerOf(ask);
+  const covered = coveredBelow(ask);
+  const box = scroller?.getBoundingClientRect() ?? { top: 0, bottom: window?.innerHeight ?? 0 };
+  // The composer covers the window's foot; the list may end above it, or run under it.
+  const floor = (window?.innerHeight ?? box.bottom) - covered - (covered > 0 ? WAY_BACK_ROOM : 0);
+  const below = Math.max(0, Math.round(box.bottom - floor));
+  ask.style.scrollMargin = `${String(TOP_ROOM)}px 0 ${String(below)}px`;
+  const tall = ask.getBoundingClientRect().height > floor - box.top - TOP_ROOM;
+  ask.scrollIntoView({ block: tall ? "start" : "nearest", behavior });
 }
 
 /** How long a focus the reveal gave is kept from the list's own reordering. */

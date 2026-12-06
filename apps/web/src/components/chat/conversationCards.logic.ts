@@ -5,6 +5,7 @@
  */
 import type { WaitSource } from "@t3tools/client-runtime/zerops/work/waitingCards";
 
+import type { ReviewTarget } from "../../zerops/review";
 import { vaultAskAnchor, vaultAskOf } from "../zerops/vault/vaultRequest.logic";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 
@@ -76,6 +77,8 @@ export function rowCardAnchors(row: MessagesTimelineRow): ReadonlyArray<string> 
  */
 export interface ConversationWait<Who extends { readonly id: string }> extends WaitSource<Who> {
   readonly anchor: string;
+  /** Its work's sheet: where a row of the list goes while no turn the conversation read holds its card. */
+  readonly sheet?: ReviewTarget | undefined;
 }
 
 /**

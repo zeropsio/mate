@@ -20,6 +20,7 @@ const dayEnd = [
   { id: "p74-asks", label: "A value asked here, a proposal further up" },
   { id: "p75-asks-list", label: "Asks and work, listed" },
   { id: "p98-failed", label: "A release failed, no card here" },
+  { id: "unread-turns", label: "Three wait in turns not loaded, listed" },
 ] as const;
 
 /** The owner's pick, "Faces and the way", in the whole window and in a narrow column. */

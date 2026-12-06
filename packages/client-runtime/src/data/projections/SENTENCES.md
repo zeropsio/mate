@@ -188,3 +188,5 @@ next: PJ216
 - PJ213 — A Mate with no HQ owner waits on nobody even when its maker can sign in
 - PJ214 — Working attention with an old result or a queued run has no clock until the displayed conversation reports its run start
 - PJ215 — Later readings of the same run keep its first reported start and a different run uses its own start
+- PJ+1 — Needs you lists what waits newest first, by when each began to ask; breaks: a Mate's oldest Draft leads its rows while the pill and the indicator above the composer lead with its newest
+- PJ+2 — Needs you is whole only once HQ's placements and applications and each placed Mate's attention have answered; breaks: the menu's badge counts up as each Mate's read arrives

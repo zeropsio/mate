@@ -376,3 +376,18 @@ it("ZV313: A base repair sends its chosen instruction once to the change's Mate 
   expect(opened).toEqual([{ ...link, number: layout.number }]);
   expect(sent).toEqual([]);
 });
+
+// witness: packages/client-runtime/src/zerops/draftLook.ts |       task: change.task, →       task: undefined,
+it("ZV+6: A change's sheet is titled by the Board task HQ links it to, and by its own or its accepted version's title only without one; breaks: the sheet names the work by its Draft's title beside its card naming the task", () => {
+  const task = {
+    id: "greet",
+    title: "Greet each guest by name",
+    source: { kind: "unknown", type: "note" },
+  } as const;
+  const linked = { ...change, task, acceptedVersion: accepted, revision };
+  expect([
+    changeReviewLook(linked, undefined).title,
+    changeReviewLook(linked, 2).title,
+    changeReviewLook({ ...change, acceptedVersion: accepted }, 2).title,
+  ]).toEqual([task.title, task.title, accepted.title]);
+});

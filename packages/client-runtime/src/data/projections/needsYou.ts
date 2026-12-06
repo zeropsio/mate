@@ -6,10 +6,11 @@ import { crewRunStanding } from "../../zerops/crew/crewRunStanding.ts";
 import { mateSignInNeeded, type MateSignInStanding } from "../../zerops/mateSignIn.ts";
 import { appWorkRecordId } from "../families/hqAppWork.ts";
 import { hqAppsScope, placementsScope } from "../families/hqNavigation.ts";
+import type { ScopeKey } from "../model.ts";
 import type { Projection } from "../store.ts";
 import { boardWaitsOf } from "./boardWaits.ts";
 import { sameValue } from "./equal.ts";
-import { hqMateOverview } from "./hqMates.ts";
+import { hqMateAnswered, hqMateOverview } from "./hqMates.ts";
 import { matesAttention } from "./mateAttention.ts";
 import { mateSignIn } from "./mateSignIn.ts";
 import { applicationFacts } from "./permissionFacts.ts";
@@ -86,6 +87,7 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
     }
 );
 
+/** What waits, newest first: a question, a crew's need or a sign-in asks now; work since its ask. */
 interface NeedsYouList {
   readonly items: ReadonlyArray<NeedsYouItem>;
   readonly count: number;
@@ -93,7 +95,24 @@ interface NeedsYouList {
 
 export interface NeedsYouRead extends NeedsYouList {
   readonly byMate: Readonly<Record<string, NeedsYouList>>;
+  /**
+   * Every read the count sums has answered: HQ's placements and applications, and each placed
+   * Mate's attention (`hqMateAnswered`). Before then the count is a part of the whole.
+   */
+  readonly whole: boolean;
 }
+
+/** When a wait began asking; one that asks now (a question, a crew's need, a sign-in) is newest. */
+function askedAt(item: NeedsYouItem): number {
+  const at = item.kind === "work" ? item.ask.since : item.kind === "board" ? item.at : undefined;
+  const time = at === undefined ? Number.NaN : Date.parse(at);
+  return Number.isNaN(time) ? Number.POSITIVE_INFINITY : time;
+}
+
+const newestFirst = (left: NeedsYouItem, right: NeedsYouItem): number => {
+  const [a, b] = [askedAt(left), askedAt(right)];
+  return a === b ? 0 : a < b ? 1 : -1;
+};
 
 function crewWaits(
   projectId: string,
@@ -130,11 +149,15 @@ export const needsYou: Projection<string, NeedsYouRead> = {
     const viewer = zeropsViewerId(read, orgId);
     const attention = matesAttention.derive(read, orgId);
     const selectedMates = new Map<string, string>();
+    const answered = (scope: ScopeKey) =>
+      read.coverage(scope) !== "unknown" || read.stream(scope).phase === "refused";
+    let whole = answered(placementsScope(orgId)) && answered(hqAppsScope(orgId));
     for (const projectId of read.members(placementsScope(orgId)).ids) {
       const placement = read.fact("placement", projectId);
       if (placement.kind !== "known") continue;
       const { appId, mate, person } = placement.value;
       if (mate == null) continue;
+      whole &&= hqMateAnswered.derive(read, { orgId, projectId });
       if (appId != null && mate.work != null)
         selectedMates.set(appWorkRecordId(appId, `work:${mate.work.key}`), projectId);
 
@@ -215,6 +238,7 @@ export const needsYou: Projection<string, NeedsYouRead> = {
           tag: board.failed.tag,
         });
     }
+    items.sort(newestFirst);
     const byMate = new Map<string, Array<NeedsYouItem>>();
     for (const item of items) {
       if (!("projectId" in item) || item.projectId === null) continue;
@@ -228,6 +252,7 @@ export const needsYou: Projection<string, NeedsYouRead> = {
       byMate: Object.fromEntries(
         [...byMate].map(([projectId, waits]) => [projectId, { items: waits, count: waits.length }]),
       ),
+      whole,
     };
   },
   equals: sameValue,

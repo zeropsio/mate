@@ -34,6 +34,8 @@ export interface WaitingIndicatorFixture {
   /** What waits, in the conversation's order: as its cards stand, top to bottom. */
   readonly waits: ReadonlyArray<WaitSource<ProcessMate>>;
   readonly sides: Readonly<Record<string, CardSide>>;
+  /** The waits whose cards the read turns hold, top to bottom; every wait where unsaid. */
+  readonly drawn?: ReadonlyArray<string>;
   /** The list opened. */
   readonly open?: boolean;
   /** The conversation column's width, where it is narrower than the window's. */
@@ -317,6 +319,27 @@ export const waitingIndicatorStates = {
       },
     ],
     sides: {},
+  },
+  "unread-turns": {
+    rows: [crewCard("wrap", stepWork("p36-asks"))],
+    waits: [
+      {
+        ...wait("hours", lark, "Show opening hours in the footer", "Accept", "11:05"),
+        conversations: [],
+      },
+      {
+        ...wait("pots", lark, "Show the pot size in the cart", "Merge", "12:40"),
+        conversations: [],
+      },
+      {
+        ...wait("address", lark, "Remember the last address", "Accept", "13:15"),
+        conversations: [],
+      },
+      PAX,
+    ],
+    sides: { fee: "here" },
+    drawn: ["fee"],
+    open: true,
   },
   "p118-whole": whole,
   "p117-list": { ...whole, open: true },

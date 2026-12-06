@@ -1,5 +1,6 @@
 import { useOpenReview } from "~/zerops/review";
 import { taskWorkKey } from "@t3tools/shared/hqWork";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import { ownChiefCandidateAtom } from "~/zerops/useZeropsCandidates";
 import { useOpenAskedTask } from "../zerops/useBoardTasks";
 import { shownHqListNavigationAtom, shownHqPersonFactsAtom } from "@t3tools/client-runtime/data";
@@ -460,9 +461,11 @@ export default function Sidebar() {
   const openAskedTask = useOpenAskedTask();
   const zeropsWaitLabels = useMemo(
     () => ({
-      onOpenMate: (projectId: string) => {
+      onOpenMate: (projectId: string, then?: (conversation: ScopedThreadRef) => void) => {
         const candidate = zeropsCandidates.find((item) => item.project.id === projectId);
-        if (candidate !== undefined) onZeropsSelect(candidate);
+        if (candidate === undefined) return;
+        if (isMobile) setOpenMobile(false);
+        openMate(candidate, then);
       },
       // A crew's ask is answered on the card its run stands as in the conversation it reports to
       // (`crewRunsIn`): the conversation scrolls there and rings it, beside the Crew tab.
@@ -485,7 +488,7 @@ export default function Sidebar() {
         });
       },
     }),
-    [openAskedTask, isMobile, onZeropsSelect, openMate, router, setOpenMobile, zeropsCandidates],
+    [openAskedTask, isMobile, openMate, router, setOpenMobile, zeropsCandidates],
   );
   // Closed on a desktop, the menu is a rail of tiles: the same projects, in the menu's order.
   const zeropsProjectName = useCallback(

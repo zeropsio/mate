@@ -198,8 +198,8 @@ export const WORK_CONVERSATION_WORDS = {
 } as const;
 
 /**
- * A work's card in its Mate's conversation: the word at its head's line, and the head itself once
- * a Draft numbers it (a chapter's card, whose chapter head already says the title).
+ * A work's card in its Mate's conversation: the word at its head's line, and its number once a Draft
+ * numbers it.
  */
 export const WORK_CARD_WORDS = {
   readyToAccept: "Ready to accept",
@@ -209,7 +209,7 @@ export const WORK_CARD_WORDS = {
   /** A taken task waiting its turn behind the work under way. */
   upNext: "Up next",
   number: (draft: number) => `#${String(draft)}`,
-  draft: (draft: number) => `Draft #${String(draft)}`,
+  /** The name of a change whose title nothing read yet says (`workTitleOf`). */
   change: (draft: number) => `Change #${String(draft)}`,
   /** The card's ··· menu. */
   menu: "More",

@@ -54,6 +54,32 @@ const NEWSLETTER: WaitingItem = {
   },
 };
 
+/** One of Lark's Drafts that waits, named as its work is: its Board task's title. */
+const larkChange = (
+  number: number,
+  title: string,
+  need: "accept" | "merge",
+  state: "making" | "checked",
+): WaitingItem => ({
+  kind: "change",
+  key: `m:lark:${String(number)}`,
+  stand: { state, goesLive: true },
+  mate: {
+    ...lark,
+    face: "needs",
+    kind: "change",
+    text: title,
+    change: { groupId: "plant-shop", repository: "shop", number, title, need },
+  },
+});
+
+/** Lark's three Drafts that wait, newest first, as the indicator and the pill list them. */
+const LARK_NEWEST_FIRST: ReadonlyArray<WaitingItem> = [
+  larkChange(17, "Remember the last address at checkout", "accept", "making"),
+  larkChange(15, "Show the pot size in the cart", "merge", "checked"),
+  larkChange(12, "Offer gift wrapping at checkout", "accept", "making"),
+];
+
 const RELEASE_FAILED: WaitingItem = {
   kind: "release",
   key: "r:plant-shop",
@@ -137,4 +163,5 @@ export const needsYouFixtures = {
   "p62-release-ready": head([NEWSLETTER]),
   "p98-release-failed": head([RELEASE_FAILED]),
   "every-kind": head(EVERY),
+  "one-mate-newest": head(LARK_NEWEST_FIRST),
 };

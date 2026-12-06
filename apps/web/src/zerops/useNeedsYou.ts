@@ -13,7 +13,7 @@ import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { useAccountDataOptional } from "./accountData";
 
 export const NO_WAITS: ReadonlyArray<NeedsYouItem> = [];
-const EMPTY = Atom.make<NeedsYouRead>({ items: NO_WAITS, count: 0, byMate: {} });
+const EMPTY = Atom.make<NeedsYouRead>({ items: NO_WAITS, count: 0, byMate: {}, whole: false });
 
 function useNeedsYouAtom(): Atom.Atom<NeedsYouRead> {
   const account = useAccountDataOptional();

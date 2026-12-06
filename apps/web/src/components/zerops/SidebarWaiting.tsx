@@ -7,6 +7,8 @@
  *
  * The rail's count opens the same list, beside the rail.
  */
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { useState, type ReactElement, type ReactNode } from "react";
 
@@ -32,13 +34,16 @@ import { SectionHeader } from "../ui/section";
 import { Stops } from "../ui/stops";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { changeCardId, showAskInConversation } from "../ask/askReveal";
+import { changeAnchor, rowCardAnchors } from "../chat/conversationCards.logic";
 import { BOARD_ROW } from "./projectAutomation/BoardList";
 import { RailTip } from "./SidebarRailTip";
 import { MateFace } from "./primitives";
 
 /** Where the list's rows go: a Mate's conversation, its crew, a task the viewer put, the Board. */
 export interface WaitLabels {
-  readonly onOpenMate: (projectId: string) => void;
+  /** A Mate's conversation; `then` hears which one opened. */
+  readonly onOpenMate: (projectId: string, then?: (conversation: ScopedThreadRef) => void) => void;
   /**
    * A task the viewer put on the Board asks them: where they answer it — their own card in the chat
    * they put it from, else the Board. Named by the Mate that holds it, or by its application.
@@ -232,6 +237,21 @@ function WaitingList({
       case "held":
         verbs.onOpenBoard(item.board.appId, item.board.taskId);
         return;
+      case "change": {
+        // Its work card in the conversation that opens, rung; where no turn read holds it, its sheet.
+        const change = item.mate.change;
+        if (change === undefined) return verbs.onOpenMate(item.mate.projectId);
+        const { groupId, repository, number } = change;
+        verbs.onOpenMate(item.mate.projectId, (conversation) => {
+          showAskInConversation({
+            askId: changeCardId(change),
+            holds: (row) => rowCardAnchors(row).includes(changeAnchor(repository, number)),
+            conversation: scopedThreadKey(conversation),
+            elsewhere: () => openReview({ kind: "change", groupId, repository, number }),
+          });
+        });
+        return;
+      }
       default:
         verbs.onOpenMate(item.mate.projectId);
     }
@@ -350,7 +370,8 @@ function WaitLine({ line, word }: { readonly line: NeedsYouLine | null; readonly
         {line === null ? null : (
           <Stops
             at={line.at}
-            said={[line.stops[line.at], word].join(" · ")}
+            // Where it stands; the need word beside it says the act, once.
+            said={line.stops[line.at]}
             stops={line.stops}
             tone={line.tone}
           />

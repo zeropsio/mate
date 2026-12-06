@@ -7,6 +7,8 @@
 export type RevealStep =
   /** The row is there: scroll to it, ring its card and focus its first control. */
   | { readonly kind: "show"; readonly index: number }
+  /** No row read holds the card, and it has a place of its own (its work's sheet): go there. */
+  | { readonly kind: "elsewhere" }
   /** Ask the conversation for its next earlier turns. */
   | { readonly kind: "read-earlier" }
   /** Earlier turns are on their way. */
@@ -17,7 +19,8 @@ export type RevealStep =
   | { readonly kind: "unread" };
 
 /**
- * The next step of a reveal: the row once it holds the card; else the conversation's earlier turns,
+ * The next step of a reveal: the row once it holds the card; else, for a card with a place of its
+ * own, that place, never a read back through earlier turns; else the conversation's earlier turns,
  * a page at a time, each asked for once — a page that came back with the turns beginning where they
  * did before was not read; with no earlier turns left, the card is in none of them.
  */
@@ -30,8 +33,11 @@ export function revealStep(input: {
   /** The read this reveal asked for: where the read turns began then, and whether it was seen on
    * its way since; `null` before it asked. */
   readonly asked: { readonly from: string; readonly seenLoading: boolean } | null;
+  /** The card has a place of its own to go to where no row read holds it. */
+  readonly elsewhere: boolean;
 }): RevealStep {
   if (input.index >= 0) return { kind: "show", index: input.index };
+  if (input.elsewhere) return { kind: "elsewhere" };
   if (input.earlier === null) return { kind: "gone" };
   if (input.earlier.loading) return { kind: "wait" };
   if (input.asked === null || input.asked.from !== input.earlier.from)

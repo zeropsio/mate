@@ -23,6 +23,7 @@ import {
   mergePressed,
   type WorkCardInput,
 } from "@t3tools/client-runtime/zerops/work/workCard";
+import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { DROP_WORK } from "@t3tools/client-runtime/zerops/work/workDrop";
 import type { HqChangePress } from "@t3tools/shared/hqChanges";
 import { useNavigate } from "@tanstack/react-router";
@@ -94,6 +95,10 @@ export function ChangeWorkCard({
   const { work, link } = change;
   // A Draft its Mate's crew worked in names the crew on its Built row.
   const crew = useCrewOfDraft(timeline?.threadRef?.environmentId ?? null, link);
+  const title = workTitleOf(
+    { repo: link.repo, title: change.title },
+    useWorkChange(link.appId, link),
+  );
   // It stands in the chapter only as the work HQ links to the chapter's task; any other change its
   // turn left is the chat's, titled and open, whatever heading it follows.
   const chaptered = inChapter && chapter !== null && work.taskId === chapter.taskId;
@@ -114,14 +119,14 @@ export function ChangeWorkCard({
     if (!chaptered)
       return chatWorkCard({
         ...frame,
-        title: change.title,
+        title,
         changedCode: true,
         running: false,
         change: { number: link.number, process },
       });
     if (process === null) return null;
-    return { place: "chapter", title: chapter?.title ?? change.title, draft: link.number, process };
-  }, [chapter, change.title, chaptered, crew, link.number, mateProjectId, piece, speaker, work]);
+    return { place: "chapter", title, draft: link.number, process };
+  }, [chaptered, crew, link.number, mateProjectId, piece, speaker, title, work]);
   const reader = useMemo<ProcessReader>(
     () => ({
       person: work.reader,
@@ -226,7 +231,7 @@ function PressingWorkCard({ card, change, mateProjectId, reader, folded }: CardP
     else window.open(url, "_blank", "noopener,noreferrer");
   };
   const askToChange = () =>
-    askMate(mateProjectId, WORK_CARD_WORDS.askAbout(link.number, change.title), {
+    askMate(mateProjectId, WORK_CARD_WORDS.askAbout(link.number, card.title), {
       send: false,
       threadId: timeline?.threadRef?.threadId,
       about: { kind: "change", repo: link.repo, number: link.number },

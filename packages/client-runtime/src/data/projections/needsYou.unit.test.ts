@@ -37,7 +37,11 @@ function account() {
     registry.dispose();
   });
   const waits = store.data.project(needsYou, orgId);
-  return { store, read: () => registry.get(waits) };
+  const read = () => {
+    const { whole: _whole, ...list } = registry.get(waits);
+    return list;
+  };
+  return { store, read, whole: () => registry.get(waits).whole };
 }
 
 function baseline(store: AccountStore, scope: ScopeKey, rows: ReadonlyArray<Row>) {
@@ -358,4 +362,29 @@ it("PJ209: Needs you never lists a ready release, and lists a failed release for
     byMate: {},
     items: [{ kind: "release-failed", appId: failed, sourceKey: "release:v1.0.0", tag: "v1.0.0" }],
   });
+});
+
+// witness: packages/client-runtime/src/data/projections/needsYou.ts |     items.sort(newestFirst); →     items.sort((left, right) => newestFirst(right, left));
+it("PJ+1: Needs you lists what waits newest first, by when each began to ask; breaks: a Mate's oldest Draft leads its rows while the pill and the indicator above the composer lead with its newest", () => {
+  const { store, read } = account();
+  app(store, {
+    asks: {
+      "c:api:1": { kind: "accept", since: "2026-12-03T08:00:00Z" },
+      "c:api:2": { kind: "merge", since: "2026-12-03T09:00:00Z" },
+    },
+    asksYou: [{ appId, taskId: "label", title: "Label", askedAt: "2026-12-03T08:30:00Z" }],
+  });
+  expect(read().items.map(({ sourceKey }) => sourceKey)).toEqual(["c:api:2", "t:label", "c:api:1"]);
+});
+// witness: packages/client-runtime/src/data/projections/needsYou.ts |       whole &&= hqMateAnswered.derive(read, { orgId, projectId }); →       whole &&= placement.kind === "known";
+it("PJ+2: Needs you is whole only once HQ's placements and applications and each placed Mate's attention have answered; breaks: the menu's badge counts up as each Mate's read arrives", () => {
+  const { store, whole } = account();
+  const structure = {
+    apps: [],
+    ungrouped: [{ projectId, name: projectId, mate: { face: "" } }],
+  };
+  seedHqNavigation(store, orgId, { person, structure, attentionUnanswered: [projectId] });
+  expect(whole()).toBe(false);
+  seedHqNavigation(store, orgId, { person, structure, mates: { [projectId]: { presence } } });
+  expect(whole()).toBe(true);
 });

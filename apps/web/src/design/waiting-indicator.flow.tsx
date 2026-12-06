@@ -13,7 +13,14 @@ const CONVERSATION = { id: "lark-main", main: true } as const;
 const nothing = () => {};
 
 /** A conversation's end at rest: its last rows, and the composer with the indicator over its right end. */
-function WaitingIndicatorView({ rows, waits, sides, open, narrow }: WaitingIndicatorFixture) {
+function WaitingIndicatorView({
+  rows,
+  waits,
+  sides,
+  drawn,
+  open,
+  narrow,
+}: WaitingIndicatorFixture) {
   return (
     <div className={narrow ? NARROW : WIDE}>
       <div className="flex min-h-0 flex-1 flex-col justify-end gap-4 overflow-hidden pb-13">
@@ -27,7 +34,7 @@ function WaitingIndicatorView({ rows, waits, sides, open, narrow }: WaitingIndic
             conversation={CONVERSATION}
             defaultOpen={open}
             onGo={nothing}
-            order={waits.map(({ key }) => key)}
+            order={drawn ?? waits.map(({ key }) => key)}
             sides={sides}
             waits={waits}
           />
