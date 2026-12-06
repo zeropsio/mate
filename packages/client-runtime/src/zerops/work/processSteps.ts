@@ -162,7 +162,16 @@ type WorkMoment =
       readonly tookMs?: number | undefined;
     }
   /** A Draft that waits for the person's Accept. */
-  | { readonly at: "draft"; readonly tookMs?: number | undefined; readonly draft: number }
+  | {
+      readonly at: "draft";
+      readonly tookMs?: number | undefined;
+      readonly draft: number;
+      /**
+       * The Accepts HQ offers the reader, in its order, in their words: the first is the step's
+       * main press, a second (Accept and merge beside Accept) stands beside it. None: one Accept.
+       */
+      readonly accepts?: ReadonlyArray<ProcessAccept> | undefined;
+    }
   /** Accepted: its check runs. */
   | {
       readonly at: "checking";
@@ -190,6 +199,8 @@ type WorkMoment =
       /** What Merge does here, where HQ's delivery says more than the plain words (Stage follows). */
       readonly mergeSays?: string | undefined;
       readonly hold?: ProcessHold | undefined;
+      /** Its merge is under way (pressed, or HQ merging it) before main holds it: Merge runs in place. */
+      readonly merging?: true | undefined;
     }
   /** Merged: GitHub's checks run before it is in main. */
   | {
@@ -200,7 +211,8 @@ type WorkMoment =
   /** In main and built on Stage: it goes out with the next release. */
   | {
       readonly at: "merged";
-      readonly inMainAt: string;
+      /** When main took it, once its change says (HQ may call it merged a moment before). */
+      readonly inMainAt?: string | undefined;
       /** It reached main through GitHub (its pull request merged there): GitHub is the step's actor. */
       readonly onGithub?: boolean | undefined;
       readonly stage?: ProcessStage | undefined;
@@ -215,13 +227,20 @@ type WorkMoment =
     }
   | {
       readonly at: "live";
-      readonly inMainAt: string;
+      readonly inMainAt?: string | undefined;
       /** It reached main through GitHub (its pull request merged there): GitHub is the step's actor. */
       readonly onGithub?: boolean | undefined;
       readonly stage?: ProcessStage | undefined;
       readonly stageBuildMs?: number | undefined;
       readonly live: { readonly tag: string; readonly at?: string | undefined };
     };
+
+/** One Accept HQ offers on a Draft: a plain Accept, or one that merges once its check passes. */
+export interface ProcessAccept {
+  readonly act: "accept-draft" | "accept-merge";
+  readonly label: string;
+  readonly sentence?: string | undefined;
+}
 
 /**
  * A builder's own piece, worked on its part: the builder who builds it, the place its check runs
@@ -364,6 +383,7 @@ export interface ProcessHold {
 
 export type ProcessAct =
   | "accept-draft"
+  | "accept-merge"
   | "open-draft-site"
   | "ask-to-change"
   | "ask-to-open-draft"
@@ -461,12 +481,15 @@ export type ProcessStepView =
       readonly rows?: ReadonlyArray<ProcessRow> | undefined;
     }
   | {
-      /** The reader's own step, titled by the step; "You" on a Draft, whose press says the act. */
+      /**
+       * The reader's own step: "You", its presses naming the act; titled by what went wrong where
+       * it is a failure or a hold to clear.
+       */
       readonly kind: "person";
       readonly key: string;
       readonly title: string;
       readonly person: ProcessPerson;
-      readonly tone: "attention" | "failed" | "offer";
+      readonly tone: "attention" | "failed";
       readonly cause?: string | undefined;
       readonly rows?: ReadonlyArray<ProcessRow> | undefined;
       readonly presses: ReadonlyArray<ProcessPress>;
@@ -828,37 +851,54 @@ const doneCount = (parts: ReadonlyArray<{ readonly state: string }>) =>
   parts.filter(({ state }) => state === "done").length;
 
 /**
- * The person's step: a block with their presses for the reader it waits on, else a row that
- * names who it waits on, with no presses.
+ * What changed ›, on the step that stands for the work's code at each stop until it is live: Built
+ * on a Draft, Accepted, Merge, In main.
  */
+const whatChanged: ProcessPress = {
+  act: "what-changed",
+  ...PROCESS_PRESS.whatChanged,
+  look: "more",
+};
+
+/**
+ * Its Preview check, passed: the tick and its word, and how many parts passed where it checked
+ * more than one (a count wholly done draws its figures, never a bar); how long it took.
+ */
+function checked(parts: number, tookMs: number | undefined): StepOf<"step"> {
+  return step("check", "done", PROCESS_STEP.checked, {
+    actor: place(PLACE_WORDS.preview),
+    meter: parts > 1 ? { done: parts, total: parts } : undefined,
+    time: tookOf(tookMs),
+  });
+}
+
 /** A hold's words as a step's title: HQ says them in lower case, within a line. */
 export function holdTitle(hold: ProcessHold): string {
   return hold.word.charAt(0).toUpperCase() + hold.word.slice(1);
 }
 
+/**
+ * The person's step: for the reader it waits on, the one block of theirs — their face, "You" (or
+ * the `title` that says what is wrong), their presses, the main one naming the act; for anyone
+ * else, a row that names the act and who it waits on, with no presses.
+ */
 function personsStep(
   key: string,
-  title: string,
+  act: string,
   owner: ProcessPerson,
   reader: ProcessReader,
   block: Omit<StepOf<"person">, "kind" | "key" | "title" | "person" | "tone"> & {
     readonly tone?: StepOf<"person">["tone"];
+    readonly title?: string | undefined;
   },
-  waitingAct: string = title,
 ): ProcessStepView {
   if (owner.id !== reader.person.id)
-    return step(key, block.tone === "failed" ? "failed" : "waiting", waitingAct, {
+    return step(key, block.tone === "failed" ? "failed" : "waiting", block.title ?? act, {
       actor: personActor(owner, reader),
       rows: block.rows,
     });
-  return {
-    kind: "person",
-    key,
-    title,
-    person: reader.person,
-    tone: block.tone ?? "attention",
-    ...block,
-  };
+  const { title = PROCESS_STEP.you, tone = "attention", ...rest } = block;
+  return { kind: "person", key, title, person: reader.person, tone, ...rest };
 }
 
 /** A step HQ names someone for: a person's step as `personsStep` draws it, else a waiting row naming the Mate or the role. */
@@ -877,23 +917,25 @@ function whoseStep(
   });
 }
 
-/** The person's Accept on a Draft, its site beside it, and asking `changer` to change it instead. */
+/**
+ * The person's Accept on a Draft (and Accept and merge beside it where HQ offers both), its site
+ * beside them, and asking `changer` to change it instead.
+ */
 function acceptDraft(work: WorkProcess, reader: ProcessReader, changer: string) {
-  const accept = changePressWords("accept");
-  return personsStep(
-    "accept",
-    PROCESS_STEP.you,
-    work.owner,
-    reader,
-    {
-      presses: [
-        { act: "accept-draft", label: accept.label, tip: accept.sentence, look: "primary" },
-        { act: "open-draft-site", ...PROCESS_PRESS.openDraftSite, look: "site" },
-      ],
-      quiet: { act: "ask-to-change", ...PROCESS_PRESS.askToChangeDraft(changer), look: "quiet" },
-    },
-    accept.label,
-  );
+  const plain = changePressWords("accept");
+  const offered: ReadonlyArray<ProcessAccept> = (work.at === "draft"
+    ? work.accepts
+    : undefined) ?? [{ act: "accept-draft", label: plain.label, sentence: plain.sentence }];
+  const accepts = offered.slice(0, 2).map((accept, index): ProcessPress => ({
+    act: accept.act,
+    label: accept.label,
+    tip: accept.sentence,
+    look: index === 0 ? "primary" : "secondary",
+  }));
+  return personsStep("accept", accepts[0]?.label ?? plain.label, work.owner, reader, {
+    presses: [...accepts, { act: "open-draft-site", ...PROCESS_PRESS.openDraftSite, look: "site" }],
+    quiet: { act: "ask-to-change", ...PROCESS_PRESS.askToChangeDraft(changer), look: "quiet" },
+  });
 }
 
 /**
@@ -938,7 +980,7 @@ function partSteps(
       ];
     case "draft":
       return [
-        build(work.tookMs, [{ act: "what-changed", ...PROCESS_PRESS.whatChanged, look: "more" }]),
+        build(work.tookMs, [whatChanged]),
         check,
         step("open-draft", "done", PROCESS_STEP.draftOpened, { actor: mateActor(work.mate) }),
         acceptDraft(work, reader, part.builder.name),
@@ -1059,6 +1101,7 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
           time: tookOf(work.tookMs),
         }),
         personsStep("not-a-draft", PROCESS_STEP.notDraftYet, work.owner, reader, {
+          title: PROCESS_STEP.notDraftYet,
           presses: [
             {
               act: "ask-to-open-draft",
@@ -1075,7 +1118,7 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
         step("build", "done", PROCESS_STEP.built, {
           actor: builder,
           time: tookOf(work.tookMs),
-          presses: [{ act: "what-changed", ...PROCESS_PRESS.whatChanged, look: "more" }],
+          presses: [whatChanged],
         }),
         acceptDraft(work, reader, work.mate.name),
       ];
@@ -1087,6 +1130,7 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
             ? {}
             : { actor: personActor(work.accepted.by, reader) }),
           time: work.accepted.at === undefined ? undefined : reader.clock(work.accepted.at),
+          presses: [whatChanged],
         }),
         ...(work.pullRequest === undefined
           ? []
@@ -1109,12 +1153,9 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
                 actor: place(PLACE_WORDS.preview),
                 rows: checkRows(work.check),
               })
-            : step("check", "done", PROCESS_STEP.checked, {
-                actor: place(PLACE_WORDS.preview),
-                meter: { done: work.checkParts, total: work.checkParts },
-                time: processTook(work.checkTookMs),
-              }),
+            : checked(work.checkParts, work.checkTookMs),
           whoseStep("hold", holdTitle(hold), hold.who, work.mate, reader, {
+            title: holdTitle(hold),
             tone: hold.failed ? "failed" : "attention",
             presses: hold.press === undefined ? [] : [hold.press],
           }),
@@ -1145,13 +1186,17 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
           step("merge", "waiting", merge.label, { actor: personActor(work.owner, reader) }),
         ];
       }
+      if (work.merging === true)
+        return [
+          ...head,
+          checked(work.checkParts, work.checkTookMs),
+          step("merge", "running", merge.label, {
+            actor: whoActor(work.merger, work.mate, reader),
+          }),
+        ];
       return [
         ...head,
-        step("check", "done", PROCESS_STEP.checked, {
-          actor: place(PLACE_WORDS.preview),
-          meter: { done: work.checkParts, total: work.checkParts },
-          time: tookOf(work.checkTookMs),
-        }),
+        checked(work.checkParts, work.checkTookMs),
         whoseStep("merge", merge.label, work.merger, work.mate, reader, {
           presses: [
             {
@@ -1170,6 +1215,7 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
         step("merge", "done", changePressWords("merge").label, {
           actor: personActor(work.merge.by, reader),
           time: reader.clock(work.merge.at),
+          presses: [whatChanged],
         }),
         step("github-checks", "running", PROCESS_STEP.githubChecks, {
           actor: GITHUB,
@@ -1183,7 +1229,8 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
       const head = [
         step("in-main", "done", PROCESS_STEP.inMain, {
           ...(work.onGithub === true ? { actor: GITHUB } : {}),
-          time: reader.clock(work.inMainAt),
+          time: work.inMainAt === undefined ? undefined : reader.clock(work.inMainAt),
+          presses: [whatChanged],
         }),
         ...(work.stage === undefined
           ? []
@@ -1223,28 +1270,22 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
   }
 }
 
+/**
+ * A release's steps, on its sheet, whose head names Production: its steps in production name no
+ * place of their own.
+ */
 function releaseSteps(
   release: ReleaseProcess,
   reader: ProcessReader,
 ): ReadonlyArray<ProcessStepView> {
-  const production = place(PLACE_WORDS.production);
   const figure = release.from === undefined ? undefined : `${release.from} → ${release.tag}`;
+  const words = changePressWords("release", { tag: release.tag });
   const first: ProcessStepView =
     release.released === undefined
       ? release.mayRelease
-        ? (() => {
-            const words = changePressWords("release", { tag: release.tag });
-            return {
-              kind: "person",
-              key: "release",
-              title: PROCESS_STEP.release,
-              person: reader.person,
-              tone: "offer",
-              presses: [
-                { act: "release", label: words.label, tip: words.sentence, look: "primary" },
-              ],
-            } satisfies ProcessStepView;
-          })()
+        ? personsStep("release", PROCESS_STEP.release, reader.person, reader, {
+            presses: [{ act: "release", label: words.label, tip: words.sentence, look: "primary" }],
+          })
         : step("release", "waiting", PROCESS_STEP.release)
       : step("release", "done", PROCESS_STEP.released, {
           actor: personActor(release.released.by, reader),
@@ -1255,11 +1296,10 @@ function releaseSteps(
     if (fact.kind === "live")
       return release.at === "live"
         ? step(fact.id, "done", PROCESS_STEP.liveAt(fact.host), {
-            actor: production,
             time: fact.at === undefined ? undefined : reader.clock(fact.at),
             presses: [{ act: "open-site", ...PROCESS_PRESS.openSite, look: "site" }],
           })
-        : step(fact.id, "waiting", PROCESS_STEP.liveAt(fact.host), { actor: production });
+        : step(fact.id, "waiting", PROCESS_STEP.liveAt(fact.host));
     const act = PROCESS_STEP[fact.kind](fact.service, fact.state);
     // A service it creates goes from nothing: only a deploy moves one version to the next.
     const moves = fact.kind === "deploy" ? figure : undefined;
@@ -1279,17 +1319,13 @@ function releaseSteps(
           quiet: { act: "ask-to-fix", ...fix, look: "quiet" },
           opens: { act: "open-log", ...PROCESS_PRESS.openLog, look: "quiet", target: fact.id },
         };
-      return step(fact.id, "failed", act, {
-        actor: production,
-        figure: moves,
-        word: statusLabel("failed"),
-      });
+      return step(fact.id, "failed", act, { figure: moves, word: statusLabel("failed") });
     }
     return step(
       fact.id,
       fact.state === "done" ? "done" : fact.state === "running" ? "running" : "waiting",
       act,
-      { actor: production, figure: fact.state === "running" ? undefined : moves, time },
+      { figure: fact.state === "running" ? undefined : moves, time },
     );
   });
   return [first, ...rest];

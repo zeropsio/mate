@@ -295,11 +295,18 @@ export function releaseProcessOf(input: {
   };
 }
 
-/** The release sheet's own words: its marks under the title. */
+/** It went out: live, or live and since followed by a newer release. */
+const wentOut = (outcome: ReleaseOutcome) =>
+  outcome.kind === "released" || outcome.kind === "superseded";
+
+/** The release sheet's own words: its marks under the title and its sections' names. */
 export const RELEASE_SHEET_WORDS = {
   /** A release by its version: the sheet's title once it stopped, and its row where it waits. */
   named: (tag: string) => `Release ${tag}`,
-  carries: (count: number) => `${String(count)} ${count === 1 ? "change" : "changes"}`,
+  /** Its changes' list: what goes out, said past once it went out. */
+  whatGoesOut: (outcome: ReleaseOutcome) => (wentOut(outcome) ? "What went out" : "What goes out"),
+  /** Its steps in production, which the head's chip names. */
+  whatHappens: (outcome: ReleaseOutcome) => (wentOut(outcome) ? "What happened" : "What happens"),
   stage: "Stage",
   onStage: (running: number, total: number) =>
     running === total

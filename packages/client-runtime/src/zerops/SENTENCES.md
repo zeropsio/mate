@@ -220,6 +220,7 @@ next: ZV538
 - ZV305 — A held draft names the combination it is part of; breaks: the draft appears to depend on the combination as a base
 - ZV306 — A change with no relation evidence has no note; breaks: ordinary work shows a base change
 - ZV307 — Unadmitted held work is excluded from the combination note; breaks: the sheet says blocked work is part of the combination
+- ZV+1 — A change's sheet names under its merge what the change is built on, carries or is part of, and never the accepted changes it leaves out, which its merge does not move; breaks: the Merge step reads "Leaves out 3 accepted changes" with nothing the person can do about it
 - ZV308 — A change waiting to merge behind its base offers View of the base to each reader and only the Drop HQ offers; breaks: a merger is sent to the wrong change or offered Merge too soon
 - ZV309 — A draft on a base still waiting to be accepted has no repair or Accept press; breaks: the author is offered a repair while its base draft waits
 - ZV310 — A dropped base offers its Mate's reader both ways to repair the child and follows HQ for Drop; breaks: the reader cannot choose to keep the dropped base's work

@@ -38,8 +38,6 @@ export interface ProcessBlockProps {
   readonly reader: ProcessReader;
   /** Who the surface's head already names: their steps drop their actor line. */
   readonly said?: ProcessSaid | undefined;
-  /** The current step alone, as a folded card shows it. */
-  readonly folded?: boolean | undefined;
   /** Runs a press; `press.target` names the row it acts on, `press.choice` an answer. */
   readonly onPress?: ((press: ProcessPress) => void) | undefined;
   /** The indicator above the composer counts this work: what waits is drawn named. */
@@ -100,14 +98,11 @@ const PRESS_LOOK = {
 function Press({
   press,
   onPress,
-  quiet = false,
 }: {
   readonly press: ProcessPress;
   readonly onPress: ProcessBlockProps["onPress"];
-  /** Drawn quiet whatever its look: a folded block's one press. */
-  readonly quiet?: boolean;
 }) {
-  const look = PRESS_LOOK[quiet ? "quiet" : press.look];
+  const look = PRESS_LOOK[press.look];
   const writing = use(Writing);
   const tipId = useId();
   const button = (
@@ -119,10 +114,10 @@ function Press({
       size={look.size}
       variant={look.variant}
     >
-      {press.look === "site" && !quiet ? <GlobeIcon /> : null}
+      {press.look === "site" ? <GlobeIcon /> : null}
       {press.label}
       {press.look === "more" ? <ChevronRightIcon className="size-3.5" /> : null}
-      {press.look === "menu" && !quiet ? <ChevronDownIcon aria-hidden="true" /> : null}
+      {press.look === "menu" ? <ChevronDownIcon aria-hidden="true" /> : null}
     </Button>
   );
   if (press.tip === undefined) return button;
@@ -314,7 +309,6 @@ function blockItem(item: ProcessStepView, onPress: ProcessBlockProps["onPress"])
       };
     case "person": {
       const { opens } = item;
-      const first = item.presses[0];
       return {
         kind: "person",
         id: item.key,
@@ -327,8 +321,6 @@ function blockItem(item: ProcessStepView, onPress: ProcessBlockProps["onPress"])
         quiet:
           item.quiet === undefined ? undefined : <Press onPress={onPress} press={item.quiet} />,
         onOpen: opens === undefined ? undefined : () => onPress?.(opens),
-        foldedPress:
-          first === undefined ? undefined : <Press onPress={onPress} press={first} quiet />,
       };
     }
     case "link": {
@@ -349,7 +341,6 @@ export function ProcessBlock({
   process,
   reader,
   said,
-  folded = false,
   onPress,
   named = false,
   writing = false,
@@ -360,7 +351,6 @@ export function ProcessBlock({
       <ProcessSteps
         current={view.current}
         density="block"
-        folded={folded}
         named={named}
         steps={view.steps.map((item) => blockItem(item, onPress))}
       />

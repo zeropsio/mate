@@ -1,13 +1,11 @@
 /**
- * The review as the work's sheet (D12): 640 wide beside the page, which narrows to give it its
- * room (P4, P9), or wide over the conversation (Expand, P57); nothing behind it dims.
- *
- * Beside, it is one of the page's parts: the page stays in use — its scroll, its presses, the
- * composer's typing — and a press on it leaves the sheet open. Wide, or where the window has no
- * room for it beside the page, it is a dialog over the page, and a press outside it closes it.
+ * The review as the work's sheet (D12): 640 wide at the window's right edge, or wide over the
+ * conversation (Expand, P57). It stands over the page as a dialog: nothing behind it moves,
+ * narrows or dims — the conversation, its side panel and the card it was opened from keep their
+ * size and look — and a press outside it closes it.
  *
  * It opens from the right — a short slide and a fade, its touch of scale grown from the thing
- * that was pressed, 240 ms — and closes in 160 ms (R7). Esc closes it, and so does ×.
+ * that was pressed, 260 ms — and closes in 150 ms (R7). Esc closes it, and so does ×.
  * Focus lands on the review itself, never on its one button, so a stray Enter presses nothing
  * (the owner, 2026-10-05: Enter merged); ⌘↵ presses the button while it is safe. Focus goes back
  * to what opened it. Reduced motion keeps only the fade.
@@ -42,14 +40,12 @@ import {
 } from "react";
 
 import { gatedPortal } from "~/components/ui/portal-gate";
-import { cn } from "~/lib/utils";
 
 import {
   conversationLeft,
   ReviewWideContext,
   WORK_SHEET_CARD,
   WORK_SHEET_PLACE,
-  useWorkSheetBeside,
   type ReviewWide,
 } from "./WorkSheet";
 import { pipelineOfSearch } from "~/zerops/pipelineSearch";
@@ -59,13 +55,14 @@ import { isField, keyStaysInReview, pressesPrimary, reviewOrigin } from "./Zerop
 const ReviewPortal = gatedPortal(DialogPrimitive.Portal);
 
 /**
- * The sheet: the work's (`WORK_SHEET_PLACE`), beside the conversation and clear of its bar, as
+ * The sheet: the work's (`WORK_SHEET_PLACE`), over the page's right edge and clear of its bar, as
  * tall as what it says and scrolling inside past the window's height; wide, over the whole
  * conversation. Nothing behind it dims: the card it was opened from keeps its full look. Held while
- * what it shows is read (`useReviewHold`), it slides in once, whole, from what opened it.
+ * what it shows is read (`useReviewHold`), it slides in once, whole, from what opened it: a few
+ * pixels and a fade, transitions a press can turn back mid-way; reduced motion keeps the fade.
  */
 const SHEET_MOTION =
-  "absolute origin-right transition-[opacity,scale,translate] duration-260 ease-out-strong data-holding:opacity-0 data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-150 motion-safe:data-holding:translate-x-6 motion-safe:data-holding:scale-99 motion-safe:data-starting-style:translate-x-6 motion-safe:data-starting-style:scale-99 motion-safe:data-ending-style:translate-x-4 motion-safe:data-ending-style:scale-99";
+  "absolute origin-right transition-[opacity,scale,translate] duration-260 ease-out-strong data-holding:opacity-0 data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-150 motion-safe:data-holding:translate-x-3 motion-safe:data-holding:scale-99 motion-safe:data-starting-style:translate-x-3 motion-safe:data-starting-style:scale-99 motion-safe:data-ending-style:translate-x-2 motion-safe:data-ending-style:scale-99";
 const SHEET = {
   beside: `${SHEET_MOTION} ${WORK_SHEET_CARD} ${WORK_SHEET_PLACE.beside}`,
   wide: `${SHEET_MOTION} ${WORK_SHEET_CARD} ${WORK_SHEET_PLACE.wide}`,
@@ -125,14 +122,12 @@ export function useReviewHold(reading: boolean): void {
   }, [hold, take]);
 }
 
-/** The sheet's width, the reader's, and whether it stands beside the page at that width. */
+/** The sheet's width, the reader's: at the page's right edge, or wide over the conversation. */
 export interface ReviewSheet {
   readonly wide: ReviewWide;
-  /** Beside the page (`useWorkSheetBeside`): one of its parts, not a dialog over it. */
-  readonly beside: boolean;
 }
 
-/** One review dialog's sheet: each opening starts beside; wide is a look the reader asks for. */
+/** One review dialog's sheet: each opening starts at the right edge; wide is a look the reader asks for. */
 export function useReviewSheet(open: boolean): ReviewSheet {
   const [wide, setWide] = useState(false);
   const [wasOpen, setWasOpen] = useState(open);
@@ -144,8 +139,7 @@ export function useReviewSheet(open: boolean): ReviewSheet {
     () => ({ wide, toggle: () => setWide((current) => !current) }),
     [wide],
   );
-  const beside = useWorkSheetBeside(open, wide);
-  return useMemo(() => ({ wide: toggle, beside }), [beside, toggle]);
+  return useMemo(() => ({ wide: toggle }), [toggle]);
 }
 
 export function ZeropsReviewDialog({
@@ -158,7 +152,7 @@ export function ZeropsReviewDialog({
   children,
 }: {
   readonly open: boolean;
-  /** Its width and place (`useReviewSheet`): the opener's, which gives the page its room. */
+  /** Its width (`useReviewSheet`): the opener's. */
   readonly sheet: ReviewSheet;
   readonly onOpenChange: (open: boolean) => void;
   /** Once it has finished closing: what it showed can go. */
@@ -168,7 +162,7 @@ export function ZeropsReviewDialog({
   readonly labelledBy: string;
   readonly children: ReactNode;
 }) {
-  const { wide, beside } = sheet;
+  const { wide } = sheet;
   const popup = useRef<HTMLDivElement | null>(null);
   const escape = useRef<ReviewEscape | null>(null);
   const pipelineOver = useLocation({
@@ -278,31 +272,25 @@ export function ZeropsReviewDialog({
       onOpenChangeComplete={(next) => {
         if (!next) onClosed();
       }}
-      disablePointerDismissal={beside}
-      modal={!beside}
       open={open}
     >
       <ReviewPortal>
-        {beside ? null : <DialogPrimitive.Backdrop className="fixed inset-0 z-50" />}
-        <DialogPrimitive.Viewport
-          className={cn("fixed inset-0 z-50", beside && "pointer-events-none")}
-        >
+        <DialogPrimitive.Backdrop className="fixed inset-0 z-50" />
+        <DialogPrimitive.Viewport className="fixed inset-0 z-50">
           <DialogPrimitive.Popup
             aria-labelledby={labelledBy}
-            // Over the page it is modal, and says so: the composer behind takes letters typed
-            // outside any field unless a modal dialog is open. Beside, the page's letters are its
-            // own again.
-            aria-modal={beside ? undefined : "true"}
+            // It is modal, and says so: the composer behind takes letters typed outside any field
+            // unless a modal dialog is open.
+            aria-modal="true"
             aria-busy={holding || undefined}
-            className={cn(SHEET[wide.wide ? "wide" : "beside"], beside && "pointer-events-auto")}
+            className={SHEET[wide.wide ? "wide" : "beside"]}
             style={
               wide.wide
                 ? ({ "--work-sheet-left": `${String(conversationLeft())}px` } as CSSProperties)
                 : undefined
             }
-            // Over the page, a dialog to every layer check: the panel launcher's letters stand
-            // aside for it.
-            data-slot={beside ? undefined : "dialog-popup"}
+            // A dialog to every layer check: the panel launcher's letters stand aside for it.
+            data-slot="dialog-popup"
             data-review-sheet=""
             data-holding={holding ? "" : undefined}
             data-zerops-surface="review"

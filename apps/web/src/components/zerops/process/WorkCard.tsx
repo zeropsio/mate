@@ -181,8 +181,6 @@ export interface WorkCardProps {
   readonly menu?: ReadonlyArray<WorkCardMenuItem> | undefined;
   /** It stands in the conversation, whose indicator counts it: what waits is drawn named. */
   readonly named?: boolean | undefined;
-  /** Its sheet is open: the block is its current step alone, the sheet holding the filled press. */
-  readonly sheetOpen?: boolean | undefined;
 }
 
 /** The work's card: its head, and the process block of the stop it stands at under it. */
@@ -193,7 +191,6 @@ export function WorkCard({
   onOpen,
   menu = NO_MENU,
   named = false,
-  sheetOpen = false,
 }: WorkCardProps) {
   const head = useMemo(
     () => (isPieceCard(card) ? pieceCardHead(card) : workCardHead(card, reader)),
@@ -213,7 +210,6 @@ export function WorkCard({
           title={<Title onOpen={onOpen} tag={head.tag} title={head.title} />}
         />
         <ProcessBlock
-          folded={sheetOpen}
           named={named}
           onPress={onPress}
           process={card.process}

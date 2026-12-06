@@ -59,7 +59,7 @@ export function shouldTypeToFocusComposer(event: KeyboardEvent): boolean {
 
   if (eventPathContainsSelector(event, TYPE_TO_FOCUS_EDITABLE_SELECTOR)) return false;
   if (eventPathContainsSelector(event, TYPE_TO_FOCUS_INTERACTIVE_SELECTOR)) return false;
-  // What is typed in a dialog is its own, modal or not: the work's sheet beside the conversation.
+  // What is typed in a dialog is its own, modal or not.
   if (eventPathContainsSelector(event, '[role="dialog"]')) return false;
   if (document.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR)) return false;
 

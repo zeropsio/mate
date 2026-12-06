@@ -24,6 +24,7 @@ import {
   workStanding,
   workHold,
   changeWorkPeople,
+  draftAccepts,
   type WorkCardInput,
 } from "./workCard.ts";
 import { changeWorkStep } from "./workStep.ts";
@@ -539,4 +540,62 @@ it("WSA119: A checked change GitHub's lost connection holds draws that hold on i
       actor: waits ? undefined : { kind: "role", name: "an Owner or Admin" },
     });
   }
+});
+
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |       if (work.merging === true) →       if (work.merging === false)
+it("WSA+1: A change whose merge is under way, pressed or HQ merging it, stands checked with Merge running and no press, and one HQ already calls merged stands In main before its change says when; breaks: pressing Merge swaps the sheet's steps for its prose until HQ's record catches up", () => {
+  const facts = {
+    number: 9,
+    accepted: { by: dana, at: "2026-12-06T15:02:00Z" },
+    check: [{ name: "Preview", state: "done" }],
+    merger: { kind: "person", person: dana },
+  } as const;
+  const stepsOf = (process: WorkProcess | null) =>
+    process === null
+      ? null
+      : processSteps(process, reader(dana)).steps.map((item) => [
+          item.kind,
+          item.key,
+          item.kind === "step" ? item.mark : item.kind,
+          item.kind === "step" ? item.time : undefined,
+        ]);
+  expect(
+    stepsOf(
+      changeWorkProcess({ mate: lark, owner: dana }, { ...facts, work: "checked", merging: true }),
+    ),
+  ).toEqual([
+    ["step", "accepted", "done", "15:02"],
+    ["step", "check", "done", undefined],
+    ["step", "merge", "running", undefined],
+  ]);
+  expect(
+    stepsOf(changeWorkProcess({ mate: lark, owner: dana }, { ...facts, work: "merged" })),
+  ).toEqual([["step", "in-main", "done", undefined]]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | look: index === 0 ? "primary" : "secondary", → look: "primary",
+it("WSA+2: Where HQ offers a Draft's reader both Accept and Accept and merge, the reader's step holds both, HQ's first as its filled press and the other beside it; breaks: the other Accept stands under the step, a second press for one decision in another place", () => {
+  const process = changeWorkProcess(
+    { mate: lark, owner: dana },
+    {
+      number: 13,
+      work: "making",
+      check: [],
+      merger: { kind: "person", person: dana },
+      accepts: draftAccepts([
+        { press: "accept-merge", label: "Accept and merge" },
+        { press: "open-preview", label: "Open Preview" },
+        { press: "accept", label: "Accept only" },
+      ]),
+    },
+  );
+  if (process === null) throw new Error("no moment");
+  const step = processSteps(process, reader(dana)).steps.find((item) => item.kind === "person");
+  expect(
+    step?.kind === "person" ? step.presses.map(({ act, label, look }) => [act, label, look]) : null,
+  ).toEqual([
+    ["accept-merge", "Accept and merge", "primary"],
+    ["accept-draft", "Accept only", "secondary"],
+    ["open-draft-site", "Open the Draft's site", "site"],
+  ]);
 });

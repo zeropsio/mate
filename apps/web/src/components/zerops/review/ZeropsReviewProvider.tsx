@@ -3,8 +3,8 @@
  *
  * Mounted once, above the menu, the conversation, the composer and the pages, so every door
  * reaches the same review: a change, the next release, a roll back, a crew task. Two doors to
- * the same thing open the same review. It holds the sheet's width, and tells the pages whether
- * the sheet stands beside them (`useReviewRoom`), so they give it its room.
+ * the same thing open the same review. It holds the sheet's width. A review belongs to the page
+ * it was opened over: leaving that page (another Mate, another project) closes it.
  */
 import {
   lazy,
@@ -19,17 +19,16 @@ import {
   type ReactNode,
 } from "react";
 
+import { useLocation } from "@tanstack/react-router";
 import { XIcon } from "lucide-react";
 
 import { LeaveForGitContext } from "../gitBrowser/GitBrowserLink";
-import { ReviewRoomContext } from "./WorkSheet";
 import { useReviewSheet, ZeropsReviewDialog } from "./ZeropsReviewDialog";
 import { Button } from "~/components/ui/button";
 import { Loading } from "~/components/ui/loading";
 import {
   ReviewContext,
   ReviewQueueContext,
-  ReviewShownContext,
   reviewTargetKey,
   type OpenReview,
   type OpenReviewOptions,
@@ -172,6 +171,15 @@ export function ZeropsReviewProvider({ children }: { readonly children: ReactNod
     setOpen(false);
   }, []);
 
+  // The page it was opened over is left (another Mate's conversation, another project): it goes
+  // with it. A page's own search (a fold, a picked row) keeps it.
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const [openedOver, setOpenedOver] = useState(pathname);
+  if (pathname !== openedOver) {
+    setOpenedOver(pathname);
+    if (open) setOpen(false);
+  }
+
   const showing = open && shown !== null;
   const sheet = useReviewSheet(showing);
   const titleId = useId();
@@ -179,9 +187,7 @@ export function ZeropsReviewProvider({ children }: { readonly children: ReactNod
   // without its entrance.
   return (
     <ReviewContext.Provider value={openReview}>
-      <ReviewShownContext value={showing ? reviewTargetKey(shown.target) : null}>
-        <ReviewRoomContext value={sheet.beside}>{children}</ReviewRoomContext>
-      </ReviewShownContext>
+      {children}
       <ZeropsReviewDialog
         from={shown?.from ?? null}
         labelledBy={titleId}

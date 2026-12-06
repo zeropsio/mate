@@ -144,12 +144,13 @@ function MessagePicture(props: {
           </PictureFrame>
         </Button>
       ) : (
-        // Its room, held until its address arrives: nothing moves when it does.
+        // Its room, held as a picture loading until its address arrives: nothing moves when it does.
         <PictureFrame
           aria-label={`Picture ${segment.n}`}
           className="max-h-75 max-w-full in-data-gallery:max-h-40"
           role="img"
           style={box}
+          waiting
         />
       )}
       <StepNumber

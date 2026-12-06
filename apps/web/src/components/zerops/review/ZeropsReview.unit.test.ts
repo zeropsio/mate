@@ -747,7 +747,7 @@ it("RV34: Try is offered for the shown version whenever HQ offers it", () => {
   expect(offered({ ...accepted, ...standingLiterals.rebuildFailedReader })).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts | { act: "open-draft-site", ...PROCESS_PRESS.openDraftSite, look: "site" }, → { act: "open-draft-site", ...PROCESS_PRESS.openSite, look: "site" },
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | { act: "open-draft-site", ...PROCESS_PRESS.openDraftSite, look: "site" }], → { act: "open-draft-site", ...PROCESS_PRESS.openSite, look: "site" }],
 it("RV13: A review offers an openable draft through a button inside Mate; breaks: a person opens a lease address or has no way into a draft.", () => {
   const draftPresses = (markup: string) =>
     markup.match(

@@ -271,13 +271,14 @@ type ProcessSubRow = Readonly<{
 
 /**
  * A process block's item. `step` is a step row: its mark joined to the next one's, its title (the
- * act, in the past once done) and who does it, and at its end in one column its meter, a `tag`
- * chip, a monospaced `figure`, `trailing` presses (What changed ›, Stop), its time, an `end` press
- * after the time (Open its site) and a `word` in the failure ink; its rows under it. `person` is the person's step: their avatar
- * and the step's name on the attention ground (`failed` on the failure ground, `offer` on the card's
- * own), what it is about (a `cause`, a plan's bare rows), then its presses: the main one first and
- * filled, a quiet one at the line's end. `link` is a quiet press under a finished process to what
- * comes after it (the release a merge goes out in), with its meter while that runs.
+ * act, in the past once done) and who does it, and at its end in one column its meter (a bar while
+ * part of it is done, its figures alone once all of it is), a `tag` chip, a monospaced `figure`,
+ * `trailing` presses (What changed ›, Stop), its time, an `end` press after the time (Open its
+ * site) and a `word` in the failure ink; its rows under it. `person` is the person's step: their
+ * avatar and its title ("You", or what went wrong) on the attention ground (`failed` on the
+ * failure ground), what it is about (a `cause`, a plan's bare rows), then its presses: the main
+ * one first and filled, a quiet one at the line's end. `link` is a quiet press under a finished
+ * process to what comes after it (the release a merge goes out in), with its meter while that runs.
  */
 type ProcessBlockItem =
   | Readonly<{
@@ -300,15 +301,13 @@ type ProcessBlockItem =
       id: string;
       title: string;
       avatar: ReactNode;
-      tone: "attention" | "failed" | "offer";
+      tone: "attention" | "failed";
       cause?: string | undefined;
       rows?: ReadonlyArray<ProcessSubRow> | undefined;
       presses: ReactNode;
       quiet?: ReactNode;
       /** Its head opens what it is about (a failed deploy's log), with a chevron. */
       onOpen?: (() => void) | undefined;
-      /** Folded, its one quiet press beside the title in place of the press line. */
-      foldedPress?: ReactNode;
     }>
   | Readonly<{
       kind: "link";
@@ -322,8 +321,6 @@ type ProcessBlockItem =
 type ProcessBlockProps = {
   readonly density: "block";
   readonly steps: ReadonlyArray<ProcessBlockItem>;
-  /** Folded, the block is its `current` item alone, without its rows and presses at its end. */
-  readonly folded?: boolean;
   /** The item under way or waiting, from the derivation; the last one when absent. */
   readonly current?: number | undefined;
   /**
@@ -361,21 +358,15 @@ const BLOCK_END_UNDER =
 /** Times end on one x: a right-aligned column wide enough for "6m 20s". */
 const BLOCK_TIME = "inline-block min-w-11 text-end";
 
-/** The block grounds `Alert surface="block"` wears, on a step's own list item and body. */
-const PERSON_GROUND: Record<"attention" | "failed" | "offer", string> = {
+/** The block grounds `Alert surface="block"` wears, on the person's step and an open row's body. */
+const PERSON_GROUND: Record<"attention" | "failed", string> = {
   attention: "bg-block-ask ring-1 ring-inset ring-block-ask-edge",
   failed: "bg-block-failed ring-1 ring-inset ring-block-failed-edge",
-  offer: "bg-card ring-1 ring-inset ring-border",
-};
-const BODY_GROUND: Record<"attention" | "failed", string> = {
-  attention: PERSON_GROUND.attention,
-  failed: PERSON_GROUND.failed,
 };
 /** The same grounds where the indicator names them: the ring a little stronger. */
-const NAMED_GROUND: Record<"attention" | "failed" | "offer", string> = {
+const NAMED_GROUND: Record<"attention" | "failed", string> = {
   attention: "bg-block-ask ring-[1.5px] ring-inset ring-block-ask-named",
   failed: "bg-block-failed ring-[1.5px] ring-inset ring-block-failed-named",
-  offer: PERSON_GROUND.offer,
 };
 /** Whether the indicator names this block's waiting grounds (`ProcessBlockProps.named`). */
 const BlockNamed = createContext(false);
@@ -404,17 +395,20 @@ function BlockMark({ mark, n }: { readonly mark: ProcessBlockMark; readonly n: n
   }
 }
 
+/** A count under way: its bar and figures while part of it is done; whole, the figures alone. */
 function MeterFigures({ done, total }: { readonly done: number; readonly total: number }) {
   return (
     <span className="flex shrink-0 items-center gap-1.5">
-      <span className="flex w-8">
-        <Meter
-          label={`${String(done)} of ${String(total)}`}
-          size="sm"
-          tone="primary"
-          value={total === 0 ? 0 : done / total}
-        />
-      </span>
+      {done >= total ? null : (
+        <span className="flex w-8">
+          <Meter
+            label={`${String(done)} of ${String(total)}`}
+            size="sm"
+            tone="primary"
+            value={total === 0 ? 0 : done / total}
+          />
+        </span>
+      )}
       <span className="tabular-nums">
         {done}/{total}
       </span>
@@ -565,7 +559,7 @@ function SubRows({
                 className={cn(
                   "-mx-2 mt-1 mb-2 rounded-control py-3 pe-3",
                   row.face === undefined ? "ps-7.5" : "ps-13.5",
-                  (blockNamed ? NAMED_GROUND : BODY_GROUND)[row.body.tone],
+                  (blockNamed ? NAMED_GROUND : PERSON_GROUND)[row.body.tone],
                 )}
                 data-process-body={row.body.tone}
               >
@@ -581,11 +575,9 @@ function SubRows({
 
 function PersonStep({
   item,
-  folded,
   current,
 }: {
   readonly item: Extract<ProcessBlockItem, { kind: "person" }>;
-  readonly folded: boolean;
   readonly current: boolean;
 }) {
   const named = use(BlockNamed);
@@ -601,18 +593,12 @@ function PersonStep({
     <li
       aria-current={current ? "step" : undefined}
       className={cn(
-        "relative grid min-w-0 rounded-card",
-        folded ? "px-3.5 py-2.5" : "mx-2.5 my-1.5 gap-3 px-4 py-3.5",
+        "relative mx-2.5 my-1.5 grid min-w-0 gap-3 rounded-card px-4 py-3.5",
         (named ? NAMED_GROUND : PERSON_GROUND)[item.tone],
       )}
       data-process-person={item.tone}
     >
-      {folded ? (
-        <div className="flex min-w-0 items-center gap-2.5">
-          {head}
-          {item.foldedPress}
-        </div>
-      ) : item.onOpen === undefined ? (
+      {item.onOpen === undefined ? (
         <div className="flex min-w-0 items-center gap-2.5">{head}</div>
       ) : (
         <Button className="min-w-0" onClick={item.onOpen} variant="bare">
@@ -622,26 +608,22 @@ function PersonStep({
           </span>
         </Button>
       )}
-      {folded ? null : (
-        <>
-          {item.cause === undefined ? null : (
-            <Text className="m-0 ps-8.5" render={<p />} variant="error">
-              {item.cause}
-            </Text>
-          )}
-          {item.rows === undefined ? null : (
-            <div className="min-w-0 ps-8.5">
-              <SubRows bare rows={item.rows} />
-            </div>
-          )}
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {item.presses}
-            {item.quiet === undefined ? null : (
-              <span className="ms-auto flex shrink-0 items-center">{item.quiet}</span>
-            )}
-          </div>
-        </>
+      {item.cause === undefined ? null : (
+        <Text className="m-0 ps-8.5" render={<p />} variant="error">
+          {item.cause}
+        </Text>
       )}
+      {item.rows === undefined ? null : (
+        <div className="min-w-0 ps-8.5">
+          <SubRows bare rows={item.rows} />
+        </div>
+      )}
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        {item.presses}
+        {item.quiet === undefined ? null : (
+          <span className="ms-auto flex shrink-0 items-center">{item.quiet}</span>
+        )}
+      </div>
     </li>
   );
 }
@@ -699,16 +681,14 @@ function LinkStep({
 function StepRow({
   item,
   n,
-  folded,
   current,
 }: {
   readonly item: Extract<ProcessBlockItem, { kind: "step" }>;
   readonly n: number;
-  readonly folded: boolean;
   readonly current: boolean;
 }) {
-  const showTrailing = !folded && item.trailing !== undefined && item.trailing !== null;
-  const showEnd = !folded && item.end !== undefined && item.end !== null;
+  const showTrailing = item.trailing !== undefined && item.trailing !== null;
+  const showEnd = item.end !== undefined && item.end !== null;
   const hasEnd =
     item.meter !== undefined ||
     item.tag !== undefined ||
@@ -759,7 +739,7 @@ function StepRow({
           )}
         </Text>
       ) : null}
-      {folded || item.rows === undefined || item.rows.length === 0 ? null : (
+      {item.rows === undefined || item.rows.length === 0 ? null : (
         <div
           className={cn(
             "col-span-2 col-start-2 row-start-3 min-w-0 pt-2.5 pb-0.5",
@@ -784,44 +764,32 @@ function ProcessBlock({
   className,
   current,
   density: _density,
-  folded = false,
   named = false,
   steps,
   ...props
 }: Omit<React.ComponentProps<"ol">, "children"> & ProcessBlockProps) {
   const at = current ?? steps.length - 1;
-  const shown = folded ? steps.filter((_, index) => index === at) : steps;
-  const bare = folded && shown[0]?.kind === "person";
-  const list = (
-    <ol
-      {...props}
-      aria-label={ariaLabel}
-      className={cn("@container m-0 grid min-w-0 list-none p-0", className)}
-      data-zerops-primitive="process-block"
-    >
-      {shown.map((item) => {
-        const index = steps.indexOf(item);
-        const isCurrent = index === at;
-        if (item.kind === "person")
-          return <PersonStep current={isCurrent} folded={folded} item={item} key={item.id} />;
-        if (item.kind === "link")
-          return <LinkStep first={index === 0 || folded} item={item} key={item.id} />;
-        return (
-          <StepRow current={isCurrent} folded={folded} item={item} key={item.id} n={index + 1} />
-        );
-      })}
-    </ol>
-  );
-  // Folded to the person's step, the block is that step alone, with no tray around it.
   return (
     <BlockNamed value={named}>
-      {bare ? (
-        list
-      ) : (
-        <Card variant="inset">
-          <div className="py-1.5">{list}</div>
-        </Card>
-      )}
+      <Card variant="inset">
+        <div className="py-1.5">
+          <ol
+            {...props}
+            aria-label={ariaLabel}
+            className={cn("@container m-0 grid min-w-0 list-none p-0", className)}
+            data-zerops-primitive="process-block"
+          >
+            {steps.map((item, index) => {
+              const isCurrent = index === at;
+              if (item.kind === "person")
+                return <PersonStep current={isCurrent} item={item} key={item.id} />;
+              if (item.kind === "link")
+                return <LinkStep first={index === 0} item={item} key={item.id} />;
+              return <StepRow current={isCurrent} item={item} key={item.id} n={index + 1} />;
+            })}
+          </ol>
+        </div>
+      </Card>
     </BlockNamed>
   );
 }

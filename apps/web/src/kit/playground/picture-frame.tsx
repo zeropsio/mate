@@ -19,7 +19,7 @@ export default definePlayground({
       note: "the edge's ink: a retried or a failed check's picture",
     },
     picture: { kind: "boolean", note: "its picture is there" },
-    waiting: { kind: "boolean", note: "its picture is on its way: nothing painted" },
+    waiting: { kind: "boolean", note: "its picture is on its way: a picture loading" },
   },
   initial: { size: "card", tone: "default", picture: true, waiting: false },
   render: ({ size, tone, picture, waiting }) => (

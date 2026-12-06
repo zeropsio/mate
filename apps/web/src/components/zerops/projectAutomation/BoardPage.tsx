@@ -2,7 +2,7 @@
  * An application's Board on its own page, `/group/$groupId/board`: the title and New task, with
  * the pool under them where an automated Mate works it (`PoolLine`), then the whole
  * Board (`ProjectAutomation`). The work picked in `?work=<Work key>` (HQ's: `t:<task>`, or
- * `c:<repo>:<n>` once it made a change in Mate) opens in its one sheet beside the page (`WorkSheet`):
+ * `c:<repo>:<n>` once it made a change in Mate) opens in its one sheet over the page (`WorkSheet`), which never moves for it:
  * the task's own before any change, the change's with the task's folds after, so a link or reload
  * restores it. The page stands in the project page's column, centred at its width, so its trail and
  * title stay where the project page's were. Esc closes the sheet and gives the keyboard back to
@@ -34,12 +34,7 @@ import { useReleaseOffer } from "../ZeropsReleaseVerb";
 import type { BoardChangesView, BoardView } from "./boardView";
 import { NewBoardTask } from "./NewBoardTask";
 import { ProjectAutomation, PoolLine, PoolLineHeld, useAppBoard } from "./ProjectAutomation";
-import {
-  useWorkSheetBeside,
-  useWorkSheetWide,
-  WorkSheetCard,
-  type ReviewWide,
-} from "../review/WorkSheet";
+import { useWorkSheetWide, WorkSheetCard, type ReviewWide } from "../review/WorkSheet";
 import { ZeropsChangeReview } from "../review/ZeropsChangeReview";
 import { boardRows, LiveTaskSheet, TaskSheet, TaskWorkFolds } from "./TaskSheet";
 import { useAppChanges } from "./useAppChanges";
@@ -82,9 +77,8 @@ export function BoardPage({
     board.faceOf,
   );
   const picked = work === null ? null : workReference(work);
-  // The picked work's sheet: each work opens beside, where the page gives it its room.
+  // The picked work's sheet, over the page: each work opens at the right edge.
   const wide = useWorkSheetWide(work);
-  const sheetBeside = useWorkSheetBeside(work !== null, wide.wide);
   const rows = boardRows(board);
   // A change's key names the task that made it, where one did.
   const task =
@@ -117,7 +111,7 @@ export function BoardPage({
       openReview({ kind: "change", groupId, repository, number }, { from }),
   };
   return (
-    <ZeropsHostedFrame bar={false} sheetBeside={sheetBeside} width="full">
+    <ZeropsHostedFrame bar={false} width="full">
       <BoardPageView
         board={view}
         wide={wide}
@@ -170,7 +164,7 @@ export interface BoardChangeRef {
   readonly number: number;
 }
 
-/** The page drawn: its head, the list, and the picked work's sheet beside it. */
+/** The page drawn: its head, the list, and the picked work's sheet over it. */
 export function BoardPageView({
   trail,
   newTask,
@@ -202,7 +196,7 @@ export function BoardPageView({
     | undefined;
   /** A task's own sheet: the product's reads its Now (`LiveTaskSheet`); a harness draws it bare. */
   readonly taskSheet?: ComponentType<Omit<ComponentProps<typeof TaskSheet>, "work">> | undefined;
-  /** The sheet's width, its page's: beside, the page gives it its room. */
+  /** The sheet's width, its page's. */
   readonly wide: ReviewWide;
   readonly onClose: () => void;
 }) {

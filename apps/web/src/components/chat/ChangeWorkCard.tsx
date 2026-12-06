@@ -20,6 +20,7 @@ import type {
 import {
   changeWorkProcess,
   chatWorkCard,
+  mergePressed,
   type WorkCardInput,
 } from "@t3tools/client-runtime/zerops/work/workCard";
 import { DROP_WORK } from "@t3tools/client-runtime/zerops/work/workDrop";
@@ -29,7 +30,7 @@ import { useContext, useMemo, useState } from "react";
 
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { useChangeReviewPress } from "../../zerops/changeActs";
-import { useOpenReview, useReviewShows, type ReviewTarget } from "../../zerops/review";
+import { useOpenReview, type ReviewTarget } from "../../zerops/review";
 import { useAskMate } from "../../zerops/useAskMate";
 import { useCrewOfDraft } from "../../zerops/crew/useCrew";
 import { useWorkChange } from "../../zerops/useAppWork";
@@ -52,6 +53,7 @@ type ChangeTarget = Extract<ReviewTarget, { readonly kind: "change" }>;
 /** What `onPress` runs for each act HQ answers: the first of HQ's presses it offers. */
 const HQ_PRESSES: Partial<Record<ProcessPress["act"], ReadonlyArray<HqChangePress>>> = {
   "accept-draft": ["accept", "accept-merge"],
+  "accept-merge": ["accept-merge"],
   merge: ["merge"],
 };
 
@@ -167,7 +169,6 @@ function targetOf(change: ChangeOfRow): ChangeTarget {
 function SettledWorkCard({ card, change, reader, folded }: CardProps) {
   const openReview = useOpenReview();
   const target = targetOf(change);
-  const sheetOpen = useReviewShows(target);
   const onPress = (press: ProcessPress) => {
     if (press.act === "open-release") openReview({ kind: "release", groupId: target.groupId });
     else if (press.act === "what-changed") openReview(target, { openFold: "what-changed" });
@@ -177,14 +178,7 @@ function SettledWorkCard({ card, change, reader, folded }: CardProps) {
   return folded ? (
     <FoldedWorkRow card={card} onOpen={onOpen} onPress={onPress} reader={reader} />
   ) : (
-    <WorkCard
-      card={card}
-      named
-      onOpen={onOpen}
-      onPress={onPress}
-      reader={reader}
-      sheetOpen={sheetOpen}
-    />
+    <WorkCard card={card} named onOpen={onOpen} onPress={onPress} reader={reader} />
   );
 }
 
@@ -193,7 +187,6 @@ function PressingWorkCard({ card, change, mateProjectId, reader, folded }: CardP
   const { link } = change;
   const target = targetOf(change);
   const openReview = useOpenReview();
-  const sheetOpen = useReviewShows(target);
   const askMate = useAskMate();
   const navigate = useNavigate();
   const stop = useStopPreviewBuild();
@@ -201,6 +194,11 @@ function PressingWorkCard({ card, change, mateProjectId, reader, folded }: CardP
   const review = useChangeReviewRead(link);
   const work = useWorkChange(link.appId, link);
   const operation = useChangeReviewPress(review.read);
+  const pressing = operation.request?.action.press;
+  const shown = useMemo(
+    () => ({ ...card, process: mergePressed(card.process, pressing) }),
+    [card, pressing],
+  );
   const places = useApplicationPlaces(link.appId);
   const { addresses } = useApplicationAddresses(link.appId, places);
   const detail = review.read.kind === "read" ? review.read.detail.change : undefined;
@@ -265,16 +263,8 @@ function PressingWorkCard({ card, change, mateProjectId, reader, folded }: CardP
       ? [{ label: `${DROP_WORK}…`, onSelect: () => openReview(target, { confirmDrop: true }) }]
       : [];
   return folded ? (
-    <FoldedWorkRow card={card} onOpen={onOpen} onPress={onPress} reader={reader} />
+    <FoldedWorkRow card={shown} onOpen={onOpen} onPress={onPress} reader={reader} />
   ) : (
-    <WorkCard
-      card={card}
-      menu={menu}
-      named
-      onOpen={onOpen}
-      onPress={onPress}
-      reader={reader}
-      sheetOpen={sheetOpen}
-    />
+    <WorkCard card={shown} menu={menu} named onOpen={onOpen} onPress={onPress} reader={reader} />
   );
 }

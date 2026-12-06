@@ -50,11 +50,7 @@ import type {
 } from "~/components/zerops/projectAutomation/boardView";
 import type { ReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
 import { BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
-import {
-  useWorkSheetBeside,
-  useWorkSheetWide,
-  WORK_SHEET_ROOM,
-} from "~/components/zerops/review/WorkSheet";
+import { useWorkSheetWide } from "~/components/zerops/review/WorkSheet";
 import { Crumbs } from "~/components/zerops/system";
 import { Page } from "~/components/ui/page";
 import {
@@ -2438,56 +2434,53 @@ function BoardPageAt({
 }) {
   const [selected, setSelected] = useState(open);
   const board: BoardView = { ...view, selected, onPick: setSelected };
-  // Its sheet beside the page takes its room, as the page's frame gives it (`ZeropsHostedFrame`).
+  // Its sheet stands over the page, which keeps its width (`WorkSheetCard`).
   const wide = useWorkSheetWide(selected);
-  const beside = useWorkSheetBeside(selected !== null, wide.wide);
   return (
     <div className="grid min-h-dvh grid-cols-[435px_minmax(0,1fr)] bg-background text-foreground max-md:grid-cols-[minmax(0,1fr)]">
       <div aria-hidden="true" className="bg-sidebar max-md:hidden" />
-      {/* The page beside the menu, as the app's sidebar inset: what a sheet beside it measures. */}
+      {/* The page beside the menu, as the app's sidebar inset: where a wide sheet starts. */}
       <div className="min-w-0" data-slot="sidebar-inset">
-        <div className={beside ? WORK_SHEET_ROOM : undefined}>
-          <Page width="full">
-            <BoardPageView
-              board={board}
-              wide={wide}
-              pool={
-                <PoolLine
-                  board={board}
-                  onOpenMate={nothing}
-                  pool={BUSY_POOL}
-                  workingOf={working(SOL)}
-                />
-              }
-              list={
-                <ProjectAutomationView
-                  admin={admin}
-                  board={board}
-                  changes={changes}
-                  sources={SOURCES(2)}
-                />
-              }
-              newTask={
-                <Button size="sm" variant="secondary">
-                  <PlusIcon aria-hidden="true" />
-                  New task
-                </Button>
-              }
-              onClose={() => {
-                setSelected(null);
-              }}
-              trail={
-                <Crumbs
-                  trail={[
-                    { label: "Overview", onClick: nothing },
-                    { label: "Plant shop", onClick: nothing },
-                    { label: "Board" },
-                  ]}
-                />
-              }
-            />
-          </Page>
-        </div>
+        <Page width="full">
+          <BoardPageView
+            board={board}
+            wide={wide}
+            pool={
+              <PoolLine
+                board={board}
+                onOpenMate={nothing}
+                pool={BUSY_POOL}
+                workingOf={working(SOL)}
+              />
+            }
+            list={
+              <ProjectAutomationView
+                admin={admin}
+                board={board}
+                changes={changes}
+                sources={SOURCES(2)}
+              />
+            }
+            newTask={
+              <Button size="sm" variant="secondary">
+                <PlusIcon aria-hidden="true" />
+                New task
+              </Button>
+            }
+            onClose={() => {
+              setSelected(null);
+            }}
+            trail={
+              <Crumbs
+                trail={[
+                  { label: "Overview", onClick: nothing },
+                  { label: "Plant shop", onClick: nothing },
+                  { label: "Board" },
+                ]}
+              />
+            }
+          />
+        </Page>
       </div>
     </div>
   );

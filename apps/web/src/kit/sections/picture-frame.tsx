@@ -38,10 +38,8 @@ function PictureFrameSpecimens() {
           <Specimen label="(empty)" note="Its ground, until its picture is there">
             <PictureFrame className="h-20 w-32" size="control" />
           </Specimen>
-          <Specimen label="waiting" note="Its room held, nothing painted">
-            <span className="rounded-control outline-1 outline-dashed outline-border/60">
-              <PictureFrame className="h-20 w-32" size="control" waiting />
-            </span>
+          <Specimen label="waiting" note="Its room held as a picture loading">
+            <PictureFrame className="h-20 w-32" size="control" waiting />
           </Specimen>
         </SpecimenGrid>
       </SpecimenBlock>

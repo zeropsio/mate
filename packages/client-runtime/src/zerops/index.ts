@@ -521,6 +521,7 @@ export {
   baseNoteWords,
   blockingHolds,
   changeReference,
+  mergeNotes,
 } from "./baseNote.ts";
 export {
   codeStanding,

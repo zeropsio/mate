@@ -90,9 +90,9 @@ const BLOCKS: Record<Moment, ReadonlyArray<ProcessBlockItem>> = {
     {
       kind: "person",
       id: "release",
-      title: "Release",
+      title: "You",
       avatar: YOU24,
-      tone: "offer",
+      tone: "attention",
       presses: <Button size="sm">Release v0.4.2</Button>,
     },
     {
@@ -115,36 +115,33 @@ export default definePlayground({
   imports: 'import { ProcessSteps } from "~/components/zerops/primitives";',
   controls: {
     moment: { kind: "enum", options: MOMENTS, note: "where the piece of work stands" },
-    folded: { kind: "boolean", note: "the current item alone, as a folded card shows it" },
     named: {
       kind: "boolean",
       note: "the indicator above the composer counts it: what waits wears a stronger ring",
     },
   },
-  initial: { moment: "draft", folded: false, named: false },
-  render: ({ moment, folded, named }) => (
+  initial: { moment: "draft", named: false },
+  render: ({ moment, named }) => (
     <div className="w-xl">
       <ProcessSteps
         current={CURRENT[moment]}
         density="block"
-        folded={folded}
         named={named}
         steps={BLOCKS[moment]}
       />
     </div>
   ),
-  jsx: ({ moment, folded, named }) =>
+  jsx: ({ moment, named }) =>
     jsxElement(
       "ProcessSteps",
       {
         density: "block",
         current: CURRENT[moment],
-        folded,
         named,
         steps: jsxCode("processBlockItems(processSteps(work, reader))"),
       },
       undefined,
-      { folded: false, named: false },
+      { named: false },
     ),
   usage: {
     do: [

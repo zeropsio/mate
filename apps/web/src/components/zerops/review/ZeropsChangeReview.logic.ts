@@ -731,7 +731,10 @@ export function changeSheetVerdict(
   }
 }
 
-/** The standings the work's moment says whole: a Draft ready, its check running, ready to merge, merged. */
+/**
+ * The standings the work's moment says whole: a Draft ready, its check running, ready to merge,
+ * merging (Merge running in place), merged.
+ */
 const MOMENT_SAYS: ReadonlySet<StandingPhraseKey> = new Set<StandingPhraseKey>([
   "ready",
   "ready-after-failure",
@@ -742,6 +745,8 @@ const MOMENT_SAYS: ReadonlySet<StandingPhraseKey> = new Set<StandingPhraseKey>([
   "accepting-building",
   "accepting-already-built",
   "mergeable",
+  "merging-claimed",
+  "merging-unknown",
   "merged-in-mate",
   "merged-on-github",
   "merged-as-part-of",

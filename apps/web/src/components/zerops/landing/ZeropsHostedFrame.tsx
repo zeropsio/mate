@@ -27,7 +27,6 @@ import { Page, pageWidthClass, type PageWidth } from "../../ui/page";
 import { ScrollArea } from "../../ui/scroll-area";
 import { SidebarInset, useOptionalSidebar } from "../../ui/sidebar";
 import { WorkspacePageHeader } from "../../WorkspacePageHeader";
-import { ReviewRoomGiven, useReviewRoom, WORK_SHEET_ROOM } from "../review/WorkSheet";
 import { PhoneBarContext } from "../system/PhoneBar";
 
 export function ZeropsHostedFrame({
@@ -38,7 +37,6 @@ export function ZeropsHostedFrame({
   tall = false,
   footer,
   width = "wide",
-  sheetBeside = false,
   children,
 }: {
   /** Shown in the bar inside the app shell, where the sidebar holds the brand. */
@@ -62,8 +60,6 @@ export function ZeropsHostedFrame({
   /** One quiet line at the foot of a centred page — the byline. */
   readonly footer?: ReactNode;
   readonly width?: PageWidth;
-  /** A sheet of the page's own (the Board's) stands beside it (`useWorkSheetBeside`). */
-  readonly sheetBeside?: boolean | undefined;
   readonly children: ReactNode;
 }) {
   const standalone = useOptionalSidebar() === null;
@@ -72,17 +68,10 @@ export function ZeropsHostedFrame({
   const phone = useIsMobile() && !standalone && !centered;
   // A page without a bar of its own says its first line there (`InPhoneBar`).
   const [phoneBar, setPhoneBar] = useState<HTMLElement | null>(null);
-  // The work's sheet beside the page, the review's or the page's own, takes its room here once.
-  const room = useReviewRoom() || sheetBeside;
 
   return (
     <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none isolate">
-      <div
-        className={cn(
-          "flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground",
-          room && WORK_SHEET_ROOM,
-        )}
-      >
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground">
         {/* The bar's own padding goes; its content sits in the page's column,
             so the lockup lines up with the title and the account with the
             title row's action, at every width. */}
@@ -147,7 +136,7 @@ export function ZeropsHostedFrame({
             <ScrollArea className="min-h-0 flex-1">
               {/* Under a phone's bar the page starts at once. */}
               <Page belowBar={phone} width={width}>
-                <ReviewRoomGiven>{children}</ReviewRoomGiven>
+                {children}
               </Page>
             </ScrollArea>
           </PhoneBarContext>

@@ -170,7 +170,6 @@ import { ServiceBrowserPanels } from "./ServiceBrowserPanel";
 import { DraftPanels } from "./zerops/DraftPanel";
 import { MateTaskBar } from "./zerops/MateTaskCard";
 import { useConversationAddresses } from "./zerops/useConversationAddresses";
-import { ReviewRoomGiven, useReviewRoom, WORK_SHEET_ROOM } from "./zerops/review/WorkSheet";
 import { useCrewValue } from "../zerops/crew/useCrew";
 import { useCrewAccess } from "../zerops/crew/useCrewAccess";
 import { useOpenZeropsChange } from "../zerops/useOpenZeropsChange";
@@ -911,8 +910,6 @@ function ConversationView(props: ChatViewProps) {
     return () => window.removeEventListener("dragend", clearWorkspaceFileDrag);
   }, [isWorkspaceFileDragActive, setIsWorkspaceFileDragActive]);
   const shouldUseRightPanelSheet = useMediaQuery(RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY);
-  // The work's sheet beside the conversation takes its room: the page narrows and re-centres.
-  const reviewRoom = useReviewRoom();
   const isMobileViewport = useMediaQuery("max-sm");
   const [terminalFocusRequestId, setTerminalFocusRequestId] = useState(0);
   const [terminalUiLaunchContext, setTerminalUiLaunchContext] =
@@ -5928,10 +5925,7 @@ function ConversationView(props: ChatViewProps) {
       addresses={appAddresses}
       resolveAppLink={resolveAppLink}
       resolveDraftAddress={resolveDraftAddress}
-      className={cn(
-        "relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background",
-        reviewRoom && WORK_SHEET_ROOM,
-      )}
+      className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background"
     >
       {rightPanelOpen && !shouldUseRightPanelSheet && !appBarHeads ? panelLayoutControls : null}
       <div
@@ -6570,9 +6564,7 @@ function ConversationView(props: ChatViewProps) {
       <PictureAskContext value={pictureAskScope}>
         <CrewAskSignInContext value={zeropsSignInDialog.openFor}>
           <ScheduleAskContext value={scheduleAsksSetAside}>
-            <LocalPreviewRelease value={releaseLocalPreview}>
-              <ReviewRoomGiven>{page}</ReviewRoomGiven>
-            </LocalPreviewRelease>
+            <LocalPreviewRelease value={releaseLocalPreview}>{page}</LocalPreviewRelease>
           </ScheduleAskContext>
         </CrewAskSignInContext>
       </PictureAskContext>

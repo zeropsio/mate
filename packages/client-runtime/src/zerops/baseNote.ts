@@ -34,6 +34,15 @@ export function baseNote({
   return notes;
 }
 
+/**
+ * The relations a change's sheet says under its merge: what it is built on, carries or is part
+ * of. The accepted changes it leaves out stay out of it: merging this one moves none of them, and
+ * each has its own merge; the Preview says them, where they explain what it runs.
+ */
+export function mergeNotes(notes: ReadonlyArray<BaseNote>): ReadonlyArray<BaseNote> {
+  return notes.filter(({ kind }) => kind !== "without");
+}
+
 type TitleOf = (number: number) => string | undefined;
 
 export function changeReference(number: number, titleOf: TitleOf): string {

@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { baseNote } from "./baseNote.ts";
+import { baseNote, mergeNotes } from "./baseNote.ts";
 import { baseStandingLiterals as L } from "./standingLiterals.ts";
 
 // witness: packages/client-runtime/src/zerops/baseNote.ts | if (base !== undefined) notes.push({ kind: "built-on", numbers: [base.number] }); → if (base !== undefined && base.behind === true) notes.push({ kind: "built-on", numbers: [base.number] });
@@ -38,4 +38,12 @@ it("ZV306: A change with no relation evidence has no note; breaks: ordinary work
 // witness: packages/client-runtime/src/zerops/baseNote.ts | admitted === "combined" → admitted !== "base"
 it("ZV307: Unadmitted held work is excluded from the combination note; breaks: the sheet says blocked work is part of the combination", () => {
   expect(baseNote(L.holdsOtherWork)).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/zerops/baseNote.ts | return notes.filter(({ kind }) => kind !== "without"); → return notes.filter(({ kind }) => kind !== "includes");
+it('ZV+1: A change\'s sheet names under its merge what the change is built on, carries or is part of, and never the accepted changes it leaves out, which its merge does not move; breaks: the Merge step reads "Leaves out 3 accepted changes" with nothing the person can do about it', () => {
+  expect(mergeNotes(baseNote(L.without))).toEqual([]);
+  expect(mergeNotes(baseNote(L.combinedDraft))).toEqual([
+    { kind: "includes", numbers: [21, 22, 23, 24] },
+  ]);
 });

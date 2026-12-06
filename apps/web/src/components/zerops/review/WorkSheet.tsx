@@ -14,11 +14,9 @@
 import { ArrowLeftIcon, CircleCheckIcon, EllipsisIcon, Maximize2Icon, XIcon } from "lucide-react";
 import {
   createContext,
-  useCallback,
   useContext,
   useMemo,
   useState,
-  useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
   type Ref,
@@ -33,17 +31,15 @@ import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 
-import { SIBLING_COLUMN_MIN_WIDTH } from "../../RightPanelShell";
-
 import { MateFace } from "../primitives";
 
 import { ReviewQueueSteps, type ReviewQueueLine } from "./ZeropsReviewSurface";
 
 /**
- * Where the sheet stands: beside what opened it, 12 in from the window's right and foot and clear
- * of the bar over the conversation (76 from the top), 640 wide and as tall as it says; wide, over
- * the whole conversation from `--work-sheet-left` (where the conversation starts) to the window's
- * right. On a phone it takes the window's width.
+ * Where the sheet stands, over the page, which never narrows for it: 12 in from the window's right
+ * and foot and clear of the bar over the conversation (76 from the top), 640 wide and as tall as it
+ * says; wide, over the whole conversation from `--work-sheet-left` (where the conversation starts)
+ * to the window's right. On a phone it takes the window's width.
  */
 export const WORK_SHEET_PLACE = {
   beside:
@@ -55,15 +51,7 @@ export const WORK_SHEET_PLACE = {
 export const WORK_SHEET_CARD =
   "flex flex-col overflow-hidden rounded-sheet bg-card text-foreground shadow-(--zerops-shadow-dialog) ring-1 ring-foreground/10 outline-none";
 
-/**
- * The room a sheet standing beside the page takes from it, as the page's right margin: its 640
- * and its 12 from the window's right. The page narrows by it and centres what it holds in what is
- * left, so nothing it holds stands under the sheet (P4, P9).
- */
-export const WORK_SHEET_ROOM = "mr-[652px]";
-const WORK_SHEET_ROOM_PX = 652;
-
-/** The sheet's width, the reader's to change: beside, or wide over the conversation. */
+/** The sheet's width, the reader's to change: at the page's right edge, or wide over the conversation. */
 export interface ReviewWide {
   readonly wide: boolean;
   readonly toggle: () => void;
@@ -77,67 +65,13 @@ export function useReviewWide(): ReviewWide | null {
 }
 
 /**
- * A sheet's width for one piece of work at a time: each work it shows opens beside, unless it
- * opens wide (a link to its wide look).
+ * A sheet's width for one piece of work at a time: each work it shows opens at the right edge,
+ * unless it opens wide (a link to its wide look).
  */
 export function useWorkSheetWide(work: string | null, opensWide = false): ReviewWide {
   const [wideFor, setWideFor] = useState<string | null>(opensWide ? work : null);
   const wide = work !== null && wideFor === work;
   return useMemo(() => ({ wide, toggle: () => setWideFor(wide ? null : work) }), [wide, work]);
-}
-
-/**
- * Whether the review's sheet stands beside the page and still needs its room from it: the
- * provider's answer (`useReviewSheet`), until the page that gives it (`ReviewRoomGiven`).
- */
-export const ReviewRoomContext = createContext(false);
-
-/** Whether this page gives the review's sheet its room (`WORK_SHEET_ROOM`). */
-export function useReviewRoom(): boolean {
-  return useContext(ReviewRoomContext);
-}
-
-/** The page that gave the review's sheet its room: nothing inside it gives it again. */
-export function ReviewRoomGiven({ children }: { readonly children: ReactNode }) {
-  return <ReviewRoomContext value={false}>{children}</ReviewRoomContext>;
-}
-
-/** The pages beside the menu (the conversation, the Board's page) stand in the sidebar's inset. */
-function pageWidth(): number {
-  return (
-    document.querySelector("[data-slot=sidebar-inset]")?.getBoundingClientRect().width ??
-    window.innerWidth
-  );
-}
-
-/**
- * Whether an open sheet stands beside the page rather than over it: beside, not wide, where the
- * page keeps what the right panel keeps its neighbour (`SIBLING_COLUMN_MIN_WIDTH`) beside it. There
- * it is a sheet among the page's parts — nothing dims, the page stays in use — and its host gives
- * it its room (`WORK_SHEET_ROOM`); over the page otherwise, as a phone or a narrow window has it.
- */
-export function useWorkSheetBeside(open: boolean, wide: boolean): boolean {
-  const asked = open && !wide;
-  const subscribe = useCallback(
-    (changed: () => void) => {
-      if (!asked) return () => undefined;
-      const inset = document.querySelector("[data-slot=sidebar-inset]");
-      const observer = inset === null ? null : new ResizeObserver(changed);
-      if (inset !== null) observer?.observe(inset);
-      window.addEventListener("resize", changed);
-      return () => {
-        observer?.disconnect();
-        window.removeEventListener("resize", changed);
-      };
-    },
-    [asked],
-  );
-  const fits = useSyncExternalStore(
-    subscribe,
-    () => asked && pageWidth() - WORK_SHEET_ROOM_PX >= SIBLING_COLUMN_MIN_WIDTH,
-    () => false,
-  );
-  return asked && fits;
 }
 
 /** Where the conversation starts: the wide sheet's left edge. */
@@ -146,10 +80,11 @@ export function conversationLeft(): number {
 }
 
 /**
- * The sheet standing on a page that hosts it itself (the Board's page): fixed at its place, beside
- * or wide as its reader asks (`wide`, the host's: beside, it takes the page's room). It stands
- * among the page's parts, never over them as a dialog does. The review's dialog stands it at the
- * same place (`WORK_SHEET_PLACE`).
+ * The sheet standing on a page that hosts it itself (the Board's page): fixed at its place over
+ * the page, which never moves for it, at the right edge or wide as its reader asks (`wide`, the
+ * host's). The page stays in use around it: another row picked shows that work in it. It arrives
+ * as the review's dialog does, a few pixels from the right and a fade (only the fade under reduced
+ * motion), at the same place (`WORK_SHEET_PLACE`).
  */
 export function WorkSheetCard({
   label,
@@ -164,7 +99,11 @@ export function WorkSheetCard({
   return (
     <div
       aria-label={label}
-      className={cn("fixed z-40", WORK_SHEET_CARD, WORK_SHEET_PLACE[wide.wide ? "wide" : "beside"])}
+      className={cn(
+        "fixed z-40 transition-[opacity,translate] duration-260 ease-out-strong starting:opacity-0 motion-safe:starting:translate-x-3",
+        WORK_SHEET_CARD,
+        WORK_SHEET_PLACE[wide.wide ? "wide" : "beside"],
+      )}
       role="region"
       style={
         wide.wide

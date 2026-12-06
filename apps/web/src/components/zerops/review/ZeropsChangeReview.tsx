@@ -13,6 +13,7 @@ import {
   baseNote,
   baseNoteLines,
   baseNoteSummary,
+  mergeNotes,
   changeLiveRelease,
   changeReadoutOfRecord,
   displayChangeTitle,
@@ -44,6 +45,7 @@ import {
 import {
   carryingRelease,
   changeAccepted,
+  draftAccepts,
   changeWorkPeople,
   openedPullRequest,
   workStage,
@@ -1088,6 +1090,8 @@ export interface ChangeReviewViewProps {
     | {
         readonly blocked: boolean;
         readonly changing?: boolean;
+        /** The press on its way to HQ. */
+        readonly request?: { readonly action: Pick<WriteAction, "press"> } | undefined;
         readonly moved: boolean;
         readonly movedPress?: WriteAction["press"] | undefined;
         readonly reason: string | undefined;
@@ -1208,7 +1212,7 @@ export function ChangeReviewView({
   };
   const look = changeReviewLook(change, props.selectedVersion, props.onAskMate !== undefined);
   const titleOf = (number: number) => props.relatedChange?.(number)?.title;
-  const relations = baseNote(change);
+  const relations = mergeNotes(baseNote(change));
   const notes = baseNoteLines(relations, titleOf, look.title);
   const runVersion = look.version;
   const offered =
@@ -1339,6 +1343,10 @@ export function ChangeReviewView({
         check: previewCheck(change.previewBuild),
         merger: people.merger,
         mergeSays: writes.find((action) => action.press === "merge")?.sentence,
+        merging:
+          props.operation?.request?.action.press === "merge" ||
+          change.standing?.change?.kind === "merging",
+        accepts: draftAccepts(writes),
         mergedAt: change.mergedAt,
         mergedOnGithub: change.merge?.via === "github",
         stage: workStage(change.work),
@@ -1351,8 +1359,11 @@ export function ChangeReviewView({
   const onProcessPress = (press: ProcessPress) => {
     if (writeDisabled) return;
     switch (press.act) {
-      case "accept-draft": {
-        const accept = writes.find((action) => action.press === firstAccept);
+      case "accept-draft":
+      case "accept-merge": {
+        const accept =
+          writeOf(press.act === "accept-merge" ? "accept-merge" : "accept") ??
+          writes.find((action) => action.press === firstAccept);
         if (accept !== undefined) pressWrite(accept);
         return;
       }
@@ -1415,11 +1426,17 @@ export function ChangeReviewView({
   // Where the block draws GitHub's lost connection (C13), its hold carries Reconnect GitHub.
   const footReconnect = process !== undefined && hqStep.cell === "C13" ? undefined : reconnect;
   const speaks = unmapped || (!moved && standingSpeaks(look.row?.phraseKey));
+  // The block's person step holds the Accepts, Merge and Stop; under it stands nothing they do.
   const extraPresses = writes.filter(
     (action) =>
       action.press !== "drop" &&
       (unmapped ||
-        !(action.press === firstAccept || action.press === "merge" || action.press === "stop")),
+        !(
+          action.press === "accept" ||
+          action.press === "accept-merge" ||
+          action.press === "merge" ||
+          action.press === "stop"
+        )),
   );
   const nowFoot = (
     <>

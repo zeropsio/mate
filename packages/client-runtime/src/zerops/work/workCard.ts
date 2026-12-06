@@ -29,6 +29,7 @@ import { changePressWords } from "../applicationLadder.ts";
 import { BUILD_PHASE_WORDS } from "../buildWords.ts";
 import {
   processSteps,
+  type ProcessAccept,
   type ProcessCheckPart,
   type ProcessPullRequest,
   type ProcessStage,
@@ -190,6 +191,8 @@ export function workStanding(process: WorkProcess, reader: ProcessReader): WorkS
       }
       if (process.at === "checking")
         return standing(2, WORK_CARD_WORDS.checking, "busy", { pulse: true });
+      if (process.merging === true)
+        return standing(3, WORK_CARD_WORDS.merging, "busy", { pulse: true });
       return whoIsReader(process.merger, reader)
         ? standing(2, STOP_WORDS[2], "attention", { waits: true })
         : standing(2, STOP_WORDS[2], "busy");
@@ -501,11 +504,17 @@ export interface WorkChangeFacts {
   readonly live?: { readonly tag: string; readonly at?: string | undefined } | undefined;
   /** What stops it short of its merge, as HQ says it (`workHold`). */
   readonly hold?: ProcessHold | undefined;
+  /** Its merge is under way, pressed or HQ's, before main holds it. */
+  readonly merging?: boolean | undefined;
+  /** The Accepts HQ offers the reader on its Draft, where the reader read them (its sheet). */
+  readonly accepts?: ReadonlyArray<ProcessAccept> | undefined;
 }
 
 /**
  * The moment a change stands at: a Draft until accepted, its check while it runs, checked until
- * merged, then merged and live. `null` for a change that ended or never started: it has no steps.
+ * merged (Merge running in place while its merge is under way), then merged and live, In main
+ * taking its time once the change says it. `null` for a change that ended or never started: it
+ * has no steps.
  */
 export function changeWorkProcess(frame: WorkFrame, change: WorkChangeFacts): WorkProcess | null {
   const work = { process: "work", ...frame } as const;
@@ -527,7 +536,13 @@ export function changeWorkProcess(frame: WorkFrame, change: WorkChangeFacts): Wo
             ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
             ...(change.hold === undefined ? {} : { hold: change.hold }),
           }
-        : { ...work, at: "draft", tookMs: change.builtMs, draft: change.number };
+        : {
+            ...work,
+            at: "draft",
+            tookMs: change.builtMs,
+            draft: change.number,
+            ...(change.accepts === undefined ? {} : { accepts: change.accepts }),
+          };
     case "checked":
       return {
         ...work,
@@ -537,31 +552,54 @@ export function changeWorkProcess(frame: WorkFrame, change: WorkChangeFacts): Wo
         checkParts: change.check.length,
         merger: change.merger,
         mergeSays: change.mergeSays,
-        ...(change.hold === undefined ? {} : { hold: change.hold }),
+        // A merge under way is what holds it now; a hold returns if the merge does not go through.
+        ...(change.merging === true
+          ? { merging: true }
+          : change.hold === undefined
+            ? {}
+            : { hold: change.hold }),
       };
     case "merged":
-      return change.mergedAt == null
-        ? null
-        : {
-            ...work,
-            at: "merged",
-            inMainAt: change.mergedAt,
-            ...(change.mergedOnGithub === true ? { onGithub: true } : {}),
-            ...(change.stage === undefined ? {} : { stage: change.stage }),
-            ...(change.release === undefined ? {} : { release: change.release }),
-          };
+      return {
+        ...work,
+        at: "merged",
+        ...(change.mergedAt == null ? {} : { inMainAt: change.mergedAt }),
+        ...(change.mergedOnGithub === true ? { onGithub: true } : {}),
+        ...(change.stage === undefined ? {} : { stage: change.stage }),
+        ...(change.release === undefined ? {} : { release: change.release }),
+      };
     case "live":
-      return change.live === undefined || change.mergedAt == null
+      return change.live === undefined
         ? null
         : {
             ...work,
             at: "live",
-            inMainAt: change.mergedAt,
+            ...(change.mergedAt == null ? {} : { inMainAt: change.mergedAt }),
             ...(change.mergedOnGithub === true ? { onGithub: true } : {}),
             ...(change.stage === undefined ? {} : { stage: change.stage }),
             live: change.live,
           };
   }
+}
+
+/** A checked change whose Merge was just pressed: Merge runs in place until HQ's record moves. */
+export function mergePressed(process: WorkProcess, press: string | undefined): WorkProcess {
+  return press === "merge" && process.at === "checked" ? { ...process, merging: true } : process;
+}
+
+/** The Accepts HQ offers on a Draft among a change's writes, in HQ's order and their words. */
+export function draftAccepts(
+  writes: ReadonlyArray<{
+    readonly press: string;
+    readonly label: string;
+    readonly sentence?: string | undefined;
+  }>,
+): ReadonlyArray<ProcessAccept> {
+  return writes.flatMap(({ press, label, sentence }): ReadonlyArray<ProcessAccept> =>
+    press === "accept" || press === "accept-merge"
+      ? [{ act: press === "accept" ? "accept-draft" : "accept-merge", label, sentence }]
+      : [],
+  );
 }
 
 /**

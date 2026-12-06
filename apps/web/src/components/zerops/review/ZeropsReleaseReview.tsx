@@ -7,7 +7,7 @@ import { GitDeliveryStatus, gitWhereLine } from "../GitDeliveryStatus";
  * A release's review, and a roll back's (R5, R6).
  *
  * What goes out — one row per change, its Mate's face and when it merged — and what happens in
- * production: the steps HQ runs, in its order, a creation per service production lacks, a deploy
+ * production (said once, by the head's Production chip): the steps HQ runs, in its order, a creation per service production lacks, a deploy
  * per service, and production answering (`ZeropsReleasePlan`). One button does all of it and names
  * the version. Pressed, it stays: the same steps tick in place, and it ends live, or stopped on
  * the step that stopped with the way out of that failure (S6). The sheet is as tall as what it
@@ -71,9 +71,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
-import { Badge } from "~/components/ui/badge";
 import { Input } from "~/components/ui/input";
-import { StopGlyph } from "~/components/ui/stops";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import type {
   ProcessPress,
@@ -1204,12 +1202,12 @@ export function ReleaseReadingView({
     >
       {/* The least a release says: one change, one service and production answering. What the
           project's reads bring more of only pushes the buttons down. */}
-      <ReviewSection title="What goes out">
+      <ReviewSection title={RELEASE_SHEET_WORDS.whatGoesOut({ kind: "offered" })}>
         <ReleaseRowsSkeleton count={1} />
       </ReviewSection>
       <ReviewSection
         action={<PlanState id={stateId} state={READING_STARTED} />}
-        title="What happens in production"
+        title={RELEASE_SHEET_WORDS.whatHappens({ kind: "offered" })}
       >
         <ReleasePlanSkeleton steps={2} />
       </ReviewSection>
@@ -1241,7 +1239,7 @@ function ReleaseRowsSkeleton({ count }: { readonly count: number }) {
   );
 }
 
-/** What "What happens in production" says of itself at its label: its wait, or why it is not read. */
+/** What "What happens" says of itself at its label: its wait, or why it is not read. */
 type PlanStateSaid =
   | { readonly kind: "reading"; readonly wait: ReleasePlanWait }
   | { readonly kind: "failed"; readonly words: string; readonly again: string };
@@ -1575,7 +1573,6 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
   });
   const shown = allRows ? rows : rows.slice(0, ROWS_SHOWN);
   const onStage = rows.filter((row) => row.stage === "on-stage").length;
-  const counted = props.changesPending === true ? props.expected : rows.length;
   const deployed = new Set(facts.flatMap((step) => (step.kind === "deploy" ? [step.service] : [])));
   // While it releases, a service it redeploys is deploying — its step says so — and what it ran
   // is no fact to be unable to tell.
@@ -1595,17 +1592,6 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       }
       marks={
         <>
-          {counted === undefined || counted === 0 ? null : (
-            <Tooltip>
-              <TooltipTrigger
-                render={<span className="inline-flex items-center gap-1.5" tabIndex={0} />}
-              >
-                <StopGlyph label={RELEASE_SHEET_WORDS.carries(counted)} stop={3} tone="muted" />
-                <Badge count>{counted}</Badge>
-              </TooltipTrigger>
-              <TooltipPopup>{RELEASE_SHEET_WORDS.carries(counted)}</TooltipPopup>
-            </Tooltip>
-          )}
           {!props.hasStage || rows.length === 0 ? null : (
             <span className="inline-flex items-center gap-1.5">
               <Tooltip>
@@ -1663,7 +1649,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       props.changesPending !== true &&
       untold.length === 0 &&
       props.comparisonFailure === undefined ? null : (
-        <ReviewSection title="What goes out">
+        <ReviewSection title={RELEASE_SHEET_WORDS.whatGoesOut(outcome)}>
           {props.comparisonFailure === undefined ? null : (
             <ZeropsReadFailure action="Compare again" {...props.comparisonFailure} />
           )}
@@ -1705,7 +1691,7 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
               <PlanState id={stateId} onAgain={props.onRetryServicePlan} state={planState} />
             )
           }
-          title="What happens in production"
+          title={RELEASE_SHEET_WORDS.whatHappens(outcome)}
         >
           {lacking.length === 0 && values === undefined ? null : (
             <ReleaseValues

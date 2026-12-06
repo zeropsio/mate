@@ -89,14 +89,6 @@ export function useReviewQueue(): ReviewQueueControl | null {
   return useContext(ReviewQueueContext);
 }
 
-/** The key of what the open review shows (`reviewTargetKey`); none while it is closed. */
-export const ReviewShownContext = createContext<string | null>(null);
-
-/** Whether the open review shows this target: its card in the conversation folds while it does. */
-export function useReviewShows(target: ReviewTarget): boolean {
-  return useContext(ReviewShownContext) === reviewTargetKey(target);
-}
-
 /** One key per thing under review, so two doors to it open one review. */
 export function reviewTargetKey(target: ReviewTarget): string {
   switch (target.kind) {
