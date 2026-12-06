@@ -90,7 +90,19 @@ const live = stopServices(production, {
 const detail = projectDetail(appId, [
   { kind: "repos", value: [{ name: "weather", mainHead: sha, updatedAt: liveAt, remote: null }] },
   { kind: "recipe", tier: "stage", value: { state: "absent" } },
-  { kind: "recipe", tier: "production", value: { state: "absent" } },
+  {
+    kind: "recipe",
+    tier: "production",
+    value: {
+      state: "present",
+      mainHead: sha,
+      importYaml: `services:
+  - hostname: web
+    type: nodejs@22
+    buildFromGit: https://hq.example.test/git/${projectFixtureOrg}/${appId}/weather.git
+`,
+    },
+  },
   { kind: "releases", value: [] },
 ]);
 
