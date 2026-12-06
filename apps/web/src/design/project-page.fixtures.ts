@@ -101,6 +101,7 @@ export function projectEvidence({
   organization,
   commits = [],
   viewerId = "studio-viewer",
+  membershipId = "studio-membership",
   roleCode = "OWNER",
   canCreateProjects = roleCode === "OWNER",
   stopServices,
@@ -114,13 +115,13 @@ export function projectEvidence({
   readonly organization?: Organization;
   readonly commits?: ReadonlyArray<Commit>;
   readonly viewerId?: string;
+  readonly membershipId?: string;
   readonly roleCode?: string;
   readonly canCreateProjects?: boolean;
   readonly stopServices?: NonNullable<FlowEvidence["atomSeeds"]>["stopServices"];
 }): FlowEvidence {
   const orgId = projectFixtureOrg;
   const user = { id: ZeropsUserId.make(viewerId), email: `${viewerId}@example.test` };
-  const membershipId = "studio-membership";
   return {
     viewer: {
       user,

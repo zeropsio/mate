@@ -117,7 +117,9 @@ function wizzard(
     route: { path: "/group/$groupId/settings", entry: `/group/${appId}/settings` },
     evidence: projectEvidence({
       viewerId: reader ? "horejsi-prsi" : "ada",
+      membershipId: reader ? grant.clientUserId : "studio-membership",
       roleCode: reader ? "NO_ACCESS" : "OWNER",
+      organization: { build: "dev", viewer: { firstSignedInAt: null, founder: false } },
       apps: [
         projectApp(appId, name, {
           projectIds: [amos, production],
@@ -149,12 +151,10 @@ function wizzard(
         {
           ...zeropsProject(amos, "Amos", ["mate"]),
           userRoles: [grant],
-          ...(reader ? { viewerRoleCode: "READ_ONLY" } : {}),
         },
         {
           ...zeropsProject(production, "Wizzard Production"),
           userRoles: [grant],
-          ...(reader ? { viewerRoleCode: "READ_ONLY" } : {}),
         },
       ],
       services: [
