@@ -1,4 +1,9 @@
-import type { MateBar, MateBarSeat } from "@t3tools/client-runtime/zerops/mateBar";
+import type {
+  MateBar,
+  MateBarCrew,
+  MateBarRow,
+  MateBarSeat,
+} from "@t3tools/client-runtime/zerops/mateBar";
 import type { AppBarViewProps, BarFace } from "~/components/chat/appBar/AppBar";
 import {
   CrewPopover,
@@ -59,98 +64,168 @@ const seat = (
   name: handle[0]?.toUpperCase() + handle.slice(1),
   tint,
   lead: false,
-  working: true,
+  working: false,
   asks: false,
   ...rest,
 });
 
-const SEATS: ReadonlyArray<MateBarSeat> = [
-  seat("nell", "olive", { lead: true, working: false }),
-  seat("theo", "sky"),
-  seat("pax", "coral", { asks: true, working: false }),
-  seat("edda", "amber"),
-];
-
 const GIFT_WRAP = "Offer gift wrapping at checkout";
-const CREW: NonNullable<MateBar["crew"]> = {
+
+/** Lark's three crews: Feature crew building gift wrapping, Fix crew free, Docs crew waiting. */
+const FEATURE_AT_WORK: MateBarCrew = {
+  id: "crew",
   name: "Feature crew",
-  task: { id: "task-gift", title: GIFT_WRAP },
-  meter: { done: 0, total: 4 },
-  seats: SEATS,
-  keep: "pax",
+  doing: {
+    kind: "at-work",
+    task: { id: "task-gift", title: GIFT_WRAP },
+    meter: { done: 0, total: 4 },
+  },
+  seats: [
+    seat("nell", "olive", { lead: true }),
+    seat("theo", "sky", { working: true }),
+    seat("pax", "coral", { asks: true }),
+    seat("edda", "amber", { working: true }),
+  ],
+};
+const AT_REST = (seats: ReadonlyArray<MateBarSeat>) =>
+  seats.map((each) => ({ ...each, working: false, asks: false }));
+const FEATURE_FREE: MateBarCrew = {
+  ...FEATURE_AT_WORK,
+  doing: { kind: "free" },
+  seats: AT_REST(FEATURE_AT_WORK.seats),
+};
+const FIX_CREW: MateBarCrew = {
+  id: "crew2",
+  name: "Fix crew",
+  doing: { kind: "free" },
+  seats: [seat("ivy", "rose", { lead: true }), seat("theo", "sky")],
+};
+const DOCS_CREW: MateBarCrew = {
+  id: "crew3",
+  name: "Docs crew",
+  doing: { kind: "up-next", title: "Write a care guide for each plant" },
+  seats: [seat("rue", "sand", { lead: true }), seat("edda", "amber")],
+};
+
+/** Crews on the pill as `mateBar` stands them: each crewmate once, the crew at work's first. */
+const crewsOf = (crews: ReadonlyArray<MateBarCrew>, keep: string): MateBar["crew"] => {
+  const seats = new Map<string, MateBarSeat>();
+  for (const each of crews.flatMap((crew) => crew.seats))
+    if (!seats.has(each.handle)) seats.set(each.handle, each);
+  return { crews, seats: [...seats.values()], keep };
+};
+const THREE_CREWS = crewsOf([FEATURE_AT_WORK, FIX_CREW, DOCS_CREW], "pax");
+
+const GIFT_ROW: MateBarRow = {
+  key: "task:task-gift",
+  title: GIFT_WRAP,
+  stop: 1,
+  waits: true,
+  word: "Needs you",
+  crew: { name: "Feature crew", seats: FEATURE_AT_WORK.seats, meter: { done: 0, total: 4 } },
+  open: { kind: "crew-run" },
+};
+const draftRow = (
+  number: number,
+  title: string,
+  stop: 1 | 2,
+  word: string,
+  crew: MateBarRow["crew"] = null,
+): MateBarRow => ({
+  key: `plant-shop#${String(number)}`,
+  title,
+  stop,
+  waits: true,
+  word,
+  crew,
+  open: { kind: "change", repo: "plant-shop", number },
+});
+const SORT_ROW = draftRow(11, "Sort the plant list by price", 1, "Accept");
+const TIPS_ROW = draftRow(9, "Show care tips on each plant", 2, "Merge");
+
+/** P1: nothing at work, nothing to release, no crew. */
+const QUIET_BAR: MateBar = {
+  board: 2,
+  inProgress: [],
+  inReview: [],
+  queued: 0,
+  crew: null,
+  version: "v0.4.1",
+  release: { kind: "none" },
 };
 
 /** The pill in P80: a crew at work, two waiting turns, a release to cut. */
 const BAR: MateBar = {
+  ...QUIET_BAR,
   board: 3,
-  inProgress: { count: 2, waits: true },
-  inReview: { count: 1, waits: true },
+  inProgress: [GIFT_ROW, SORT_ROW],
+  inReview: [TIPS_ROW],
   queued: 2,
-  crew: CREW,
-  version: "v0.4.1",
+  crew: THREE_CREWS,
   release: { kind: "ready", count: 1, tag: "v0.4.2" },
 };
 
 /** P72: the crew's task alone, before any Draft and with nothing to release. */
 const CALM_BAR: MateBar = {
-  ...BAR,
-  board: 2,
-  inProgress: { count: 1, waits: true },
-  inReview: { count: 0, waits: false },
-  queued: 0,
-  release: { kind: "none" },
+  ...QUIET_BAR,
+  inProgress: [GIFT_ROW],
+  crew: crewsOf([FEATURE_AT_WORK], "pax"),
 };
 
 /** P83: the crew's task at work with nothing waiting on the person. */
-const AT_REST_BAR: MateBar = { ...CALM_BAR, inProgress: { count: 1, waits: false } };
+const AT_REST_BAR: MateBar = {
+  ...CALM_BAR,
+  inProgress: [{ ...GIFT_ROW, waits: false, word: null }],
+  crew: crewsOf([{ ...FEATURE_AT_WORK, seats: AT_REST(FEATURE_AT_WORK.seats) }], "nell"),
+};
 
-const crewRow = {
-  key: "task-gift",
-  title: GIFT_WRAP,
-  stop: 1,
-  waits: true,
-  need: "Answer",
-  face: LARK,
-  crew: { name: CREW.name, seats: SEATS, meter: CREW.meter },
-  onSite: null,
-  onOpen: nothing,
-} as const;
+/** P3: three crews, none at work: their faces stand at rest. */
+const CREWS_FREE_BAR: MateBar = {
+  ...QUIET_BAR,
+  crew: crewsOf([FEATURE_FREE, FIX_CREW, { ...DOCS_CREW, doing: { kind: "free" } }], "nell"),
+};
 
-const FULL_GROUPS: ReadonlyArray<MatePopoverGroup> = [
-  {
-    stop: 1,
-    rows: [
-      crewRow,
-      {
-        key: "draft-11",
-        title: "Sort the plant list by price",
-        stop: 1,
-        waits: true,
-        need: "Accept",
-        face: LARK,
-        crew: null,
-        onSite: nothing,
-        onOpen: nothing,
-      },
-    ],
-  },
-  {
-    stop: 2,
-    rows: [
-      {
-        key: "draft-9",
-        title: "Show care tips on each plant",
-        stop: 2,
-        waits: true,
-        need: "Merge",
-        face: LARK,
-        crew: null,
-        onSite: nothing,
-        onOpen: nothing,
-      },
-    ],
-  },
-];
+/** P4: the reads not in yet: the pill stands, its counts wait. */
+const READING_BAR: MateBar = { ...QUIET_BAR, board: null, inProgress: null, inReview: null };
+
+/** P1: a started task before its Draft, and the Mate's own branch with no Draft yet. */
+const LOOSE_BAR: MateBar = {
+  ...QUIET_BAR,
+  inProgress: [
+    {
+      key: "task:task-pots",
+      title: "Add pot sizes to plant cards",
+      stop: 1,
+      waits: false,
+      word: null,
+      crew: null,
+      open: { kind: "task", taskId: "task-pots" },
+    },
+    {
+      key: "loose:fix-cart-total",
+      title: "fix-cart-total",
+      stop: 1,
+      waits: false,
+      word: "Not a Draft yet",
+      crew: null,
+      open: { kind: "code" },
+    },
+  ],
+};
+
+/** The Mate's popover rows, as `mateBar` lists them, each led by Lark's face. */
+const groupsOf = (bar: MateBar): ReadonlyArray<MatePopoverGroup> => {
+  const rowOf = ({ open, ...row }: MateBarRow): MatePopoverGroup["rows"][number] => ({
+    ...row,
+    face: LARK,
+    onSite: open.kind === "change" ? nothing : null,
+    onOpen: nothing,
+  });
+  return [
+    { stop: 1, rows: (bar.inProgress ?? []).map(rowOf) },
+    { stop: 2, rows: (bar.inReview ?? []).map(rowOf) },
+  ];
+};
 
 /** Every page a Mate's conversation can open but the Chief's cards and Adobe Express. */
 const PAGES = surfaceActions({
@@ -179,15 +254,15 @@ const PAGES = surfaceActions({
   onAddTerminal: nothing,
 });
 
-const crewPopover = (
-  <CrewPopover
-    crew={CREW}
-    onOpenSeat={nothing}
-    onOpenTab={nothing}
-    onOpenTask={nothing}
-    you={{ name: "Dana Novak" }}
-  />
-);
+const crewPopoverOf = (bar: MateBar) =>
+  bar.crew === null ? null : (
+    <CrewPopover
+      crews={bar.crew.crews}
+      mateName={LARK.name}
+      onOpenCrew={nothing}
+      onOpenSeat={nothing}
+    />
+  );
 
 const crewmateMenu = (
   <MenuPopup align="start" sideOffset={12}>
@@ -215,16 +290,8 @@ const stage = (
   project: SHOP,
   panelOpen: false,
   panelShortcut: "⌥⌘B",
-  matePopover: (
-    <MatePopover
-      groups={
-        bar === CALM_BAR || bar === AT_REST_BAR ? [{ stop: 1, rows: [crewRow] }] : FULL_GROUPS
-      }
-      mateName={LARK.name}
-      onStartFresh={nothing}
-    />
-  ),
-  crewPopover,
+  matePopover: <MatePopover groups={groupsOf(bar)} mateName={LARK.name} onStartFresh={nothing} />,
+  crewPopover: crewPopoverOf(bar),
   panelMenu: (
     <SurfaceMenuItems
       actions={PAGES}
@@ -245,17 +312,6 @@ const AT_1280 = 845;
 /** At 1280 with the Crew tab open beside the chat. */
 const WITH_TAB = 485;
 const PHONE = 360;
-
-/** P1: nothing at work, nothing to release. */
-const QUIET_BAR: MateBar = {
-  board: 2,
-  inProgress: { count: 0, waits: false },
-  inReview: { count: 0, waits: false },
-  queued: 0,
-  crew: null,
-  version: "v0.4.1",
-  release: { kind: "none" },
-};
 
 /**
  * Another harness's conversation headed as `ChatHeader` heads a Mate's: the app bar at rest, the
@@ -298,73 +354,45 @@ export function harnessAppBar({
 
 /** P50–P53: the builders' own pieces of the Parts crew, nobody leading and no run on. */
 const POT_SIZE = "Pot size on plant cards";
-const PARTS_CREW = "Parts crew";
-const PAX_BUILDS = seat("pax", "coral");
-const THEO_BUILDS = seat("theo", "sky");
-/** Pax's piece waits in Lark's open Draft: its face stands, at rest. */
-const PAX_WAITS = seat("pax", "coral", { working: false });
-/** A free crew whose builders work on their own pieces: their faces stand, with no task of a run. */
-const partsCrew = (seats: ReadonlyArray<MateBarSeat>): NonNullable<MateBar["crew"]> => ({
-  name: PARTS_CREW,
-  task: null,
-  meter: null,
-  seats,
-  keep: seats[0]?.handle ?? "",
+const PAX_BUILDS = seat("pax", "coral", { working: true });
+const THEO_BUILDS = seat("theo", "sky", { working: true });
+const partsCrew = (seats: ReadonlyArray<MateBarSeat>) =>
+  crewsOf([{ id: "crew", name: "Parts crew", doing: { kind: "free" }, seats }], "pax");
+const pieceRow = (id: string, title: string, builder: MateBarSeat): MateBarRow => ({
+  key: `piece:${id}`,
+  title,
+  stop: 1,
+  waits: false,
+  word: null,
+  crew: { name: "Parts crew", seats: [builder], meter: null },
+  open: { kind: "piece", taskId: id },
 });
 /** P51: Pax builds the pot size, asked directly; In progress counts it. */
 const PAX_AT_WORK: MateBar = {
   ...QUIET_BAR,
-  inProgress: { count: 1, waits: false },
-  crew: partsCrew([PAX_BUILDS]),
+  inProgress: [pieceRow("piece-pot", POT_SIZE, PAX_BUILDS)],
+  crew: partsCrew([PAX_BUILDS, seat("theo", "sky")]),
 };
 /** P52: Pax's piece landed and Lark opened #15 for it, ready for Dana to accept. */
-const DRAFT_WAITS: MateBar = { ...QUIET_BAR, inProgress: { count: 1, waits: true } };
+const POT_ROW = draftRow(15, POT_SIZE, 1, "Accept");
+const DRAFT_WAITS: MateBar = { ...QUIET_BAR, inProgress: [POT_ROW] };
 /**
  * P53: #15, the Draft that carries Pax's piece, waits on Dana while Theo builds the admin's sort:
- * Pax's face stands after Lark's while its Draft is open, and #15's row wears it.
+ * #15's row wears Pax's face.
  */
 const TWO_PARTS: MateBar = {
   ...QUIET_BAR,
-  inProgress: { count: 2, waits: true },
-  crew: partsCrew([PAX_WAITS, THEO_BUILDS]),
+  inProgress: [
+    pieceRow("piece-sort", "Sort orders by date in the admin", THEO_BUILDS),
+    { ...POT_ROW, crew: { name: "Parts crew", seats: [seat("pax", "coral")], meter: null } },
+  ],
+  crew: partsCrew([seat("pax", "coral"), THEO_BUILDS]),
 };
-
-const pieceRow = (
-  key: string,
-  title: string,
-  builder: MateBarSeat,
-): MatePopoverGroup["rows"][number] => ({
-  key,
-  title,
-  stop: 1,
-  waits: false,
-  need: null,
-  face: LARK,
-  crew: { name: PARTS_CREW, seats: [builder], meter: null },
-  onSite: null,
-  onOpen: nothing,
-});
-const piecesStage = (bar: MateBar, rows: MatePopoverGroup["rows"]) =>
-  stage(WIDE, bar, {
-    open: "mate",
-    matePopover: (
-      <MatePopover groups={[{ stop: 1, rows }]} mateName={LARK.name} onStartFresh={nothing} />
-    ),
-    crewPopover:
-      bar.crew === null ? null : (
-        <CrewPopover
-          crew={bar.crew}
-          onOpenSeat={nothing}
-          onOpenTab={nothing}
-          onOpenTask={nothing}
-          you={{ name: "Dana Novak" }}
-        />
-      ),
-  });
+const piecesStage = (bar: MateBar) => stage(WIDE, bar, { open: "mate" });
 
 /** The pill in Pax's own conversation, P50 and P52: the Mate's part a path, In progress counted. */
 export const PARTS_PILLS = {
-  asked: { bar: { ...PAX_AT_WORK, crew: null }, project: SHOP },
+  asked: { bar: PAX_AT_WORK, project: SHOP },
   draft: { bar: DRAFT_WAITS, project: SHOP },
 } as const;
 
@@ -402,21 +430,19 @@ export const appBarFixtures = {
     ),
   },
   "p86-path": stage(WIDE, CALM_BAR, { crewmate: PAX, crewmateMenu, open: "crewmate" }),
-  "p51-builder-work": piecesStage(PAX_AT_WORK, [pieceRow("piece-pot", POT_SIZE, PAX_BUILDS)]),
-  "p53-two-parts": piecesStage(TWO_PARTS, [
-    {
-      key: "draft-15",
-      title: POT_SIZE,
-      stop: 1,
-      waits: true,
-      need: "Accept",
-      face: LARK,
-      crew: { name: PARTS_CREW, seats: [PAX_WAITS], meter: null },
-      onSite: nothing,
-      onOpen: nothing,
-    },
-    pieceRow("piece-sort", "Sort orders by date in the admin", THEO_BUILDS),
-  ]),
+  "p51-builder-work": piecesStage(PAX_AT_WORK),
+  "p53-two-parts": piecesStage(TWO_PARTS),
+  "p2-empty": stage(WIDE, QUIET_BAR, { open: "mate" }),
+  "p3-crews-free": stage(WIDE, CREWS_FREE_BAR),
+  "p3-crews": stage(WIDE, BAR, { open: "crew" }),
+  "p3-crews-free-open": stage(WIDE, CREWS_FREE_BAR, { open: "crew" }),
+  "p4-reading": stage(WIDE, READING_BAR),
+  "p1-loose": stage(WIDE, LOOSE_BAR, { open: "mate" }),
+  "p105-390-mate": stage(390, BAR, { open: "mate" }),
+  "p106-360-mate": stage(PHONE, BAR, { open: "mate" }),
+  "p107-320-mate": stage(320, BAR, { open: "mate" }),
+  "p108-360-crews": stage(PHONE, BAR, { open: "crew" }),
+  "p109-320-crews": stage(320, BAR, { open: "crew" }),
   "p100-1280": stage(AT_1280, BAR),
   "p101-tab": stage(WITH_TAB, BAR, { panelOpen: true }),
   "p102-360": stage(PHONE, BAR, { panelOpen: true }),

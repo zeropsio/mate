@@ -5,6 +5,7 @@ import {
   mateBar,
   upNextOnMate,
   workSiteOf,
+  type MateBarCrewInput,
   type MateBarInput,
   type MateBarSeat,
   type MateBarTask,
@@ -14,6 +15,7 @@ const LARK = "lark-project";
 
 const task = (id: string, extra: Partial<MateBarTask>): MateBarTask => ({
   id,
+  title: id,
   state: "queued",
   startedAt: null,
   taker: null,
@@ -34,13 +36,19 @@ const seat = (handle: string, extra: Partial<MateBarSeat> = {}): MateBarSeat => 
   ...extra,
 });
 
+const crewOf = (
+  id: string,
+  doing: MateBarCrewInput["doing"],
+  seats: ReadonlyArray<MateBarSeat>,
+): MateBarCrewInput => ({ id, name: id, doing, seats });
+
 const input = (extra: Partial<MateBarInput>): MateBarInput => ({
   mateProjectId: LARK,
   tasks: [],
   works: [],
-  looseWork: 0,
+  looseWork: [],
   builderWork: [],
-  crew: null,
+  crews: [],
   live: "v0.4.1",
   release: {
     offered: false,
@@ -86,18 +94,31 @@ describe("mateBar", () => {
             change: { repo: "shop", number: 12 },
           }),
         ],
-        works: [{ key: "shop#12", stop: 2, waits: true }],
-        crew: {
-          name: "Feature crew",
-          task: { id: "wrap", title: "Offer gift wrapping at checkout" },
-          meter: { done: 0, total: 4 },
-          seats: [seat("nell", { lead: true }), seat("pax", { asks: true })],
-        },
+        works: [
+          {
+            change: { repo: "shop", number: 12 },
+            title: "tips",
+            stop: 2,
+            waits: true,
+            need: "Merge",
+          },
+        ],
+        crews: [
+          crewOf(
+            "Feature crew",
+            {
+              kind: "at-work",
+              task: { id: "wrap", title: "Offer gift wrapping at checkout" },
+              meter: { done: 0, total: 4 },
+            },
+            [seat("nell", { lead: true }), seat("pax", { asks: true })],
+          ),
+        ],
       }),
     );
     expect(bar.queued).toBe(2);
-    expect(bar.inProgress).toEqual({ count: 1, waits: true });
-    expect(bar.inReview).toEqual({ count: 1, waits: true });
+    expect(bar.inProgress?.map(({ title, waits }) => [title, waits])).toEqual([["wrap", true]]);
+    expect(bar.inReview?.map(({ title, waits }) => [title, waits])).toEqual([["tips", true]]);
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts |     .sort((a, b) => (a.takenAt ?? "").localeCompare(b.takenAt ?? "")); →     .slice();
@@ -123,47 +144,97 @@ describe("mateBar", () => {
     expect(waiting.map(({ id }) => id)).toEqual(["address", "tips"]);
   });
 
-  // witness: packages/client-runtime/src/zerops/mateBar.ts | const atWork = crew !== null && crew.task !== null ? { ...crew, task: crew.task } : null; → const atWork = crew !== null ? { ...crew, task: crew.task } : null;
-  it("ZV526: A free crew puts no faces on a Mate's app bar, and its stack folds to whoever asks first; breaks: an idle crew's faces stand on the pill, or the folded stack hides the crewmate who asks", () => {
-    const seats = [seat("nell", { lead: true }), seat("theo"), seat("pax", { asks: true })];
-    const free = mateBar(input({ crew: { name: "Feature crew", task: null, meter: null, seats } }));
-    expect(free.crew).toBeNull();
-    const busy = mateBar(
-      input({
-        crew: {
-          name: "Feature crew",
-          task: { id: "wrap", title: "Offer gift wrapping at checkout" },
-          meter: null,
-          seats,
-        },
-      }),
-    );
-    expect(busy.crew?.keep).toBe("pax");
-  });
-
-  // witness: packages/client-runtime/src/zerops/mateBar.ts |         ? builderCrew(input.builderWork) →         ? null
-  it("ZV527: Where no crew run is at work, a Mate's app bar stands the faces of its builders at work on their own pieces, each builder once and spinning while any of its pieces builds, and counts each piece in In progress; breaks: a builder asked directly works with no face on the pill, or a builder with two pieces stands twice", () => {
-    const piece = (id: string, handle: string, state: "working" | "review") => ({
+  // witness: packages/client-runtime/src/zerops/mateBar.ts | piece.draft === undefined → true
+  it("ZV+1: A Mate's app bar counts at In progress and In review exactly the rows its popover lists there: a started task with no Draft yet, a builder's own piece and the Mate's work that is no Draft yet each stand as a row, and a Draft that carries a builder's piece stands once, wearing the builder's face; breaks: the pill says In progress 2 while its popover lists no work, or one work stands twice", () => {
+    const piece = (id: string, draft?: { repo: string; number: number }) => ({
       crewName: "Parts crew",
-      task: { id, state },
-      builder: { handle, displayName: handle, tint: "coral" as const },
+      task: { id, state: "review" as const, title: id },
+      builder: { handle: "pax", displayName: "Pax", tint: "coral" as const },
+      ...(draft === undefined ? {} : { draft }),
     });
     const bar = mateBar(
       input({
-        builderWork: [
-          piece("pot", "pax", "review"),
-          piece("sort", "theo", "working"),
-          piece("tags", "pax", "working"),
+        tasks: [task("wrap", { state: "working", taker: takenInto(LARK), startedAt: "t" })],
+        works: [
+          {
+            change: { repo: "shop", number: 15 },
+            title: "pot size",
+            stop: 1,
+            waits: true,
+            need: "Accept",
+          },
         ],
-        crew: { name: "Parts crew", task: null, meter: null, seats: [seat("pax"), seat("theo")] },
+        looseWork: [{ key: "shop/fix-cart", title: "fix-cart" }],
+        builderWork: [piece("sort"), piece("pot", { repo: "shop", number: 15 })],
       }),
     );
-    expect(bar.inProgress.count).toBe(3);
-    expect(bar.crew?.name).toBe("Parts crew");
-    expect(bar.crew?.seats.map(({ handle, working }) => [handle, working])).toEqual([
-      ["pax", true],
+    expect(bar.inProgress?.map(({ title, crew }) => [title, crew?.seats[0]?.handle])).toEqual([
+      ["wrap", undefined],
+      ["sort", "pax"],
+      ["pot size", "pax"],
+      ["fix-cart", undefined],
+    ]);
+    expect(bar.inReview).toEqual([]);
+  });
+
+  // witness: packages/client-runtime/src/zerops/mateBar.ts | const keep = all.find((seat) => seat.asks) ?? all[0]; → const keep = all[0];
+  it("ZV+2: A Mate with crews stands each of their crewmates once on its app bar, the crew at work's first, at rest while nobody works and working where its crew's run or its own piece works, lists its crews the one at work first, and folds its stack to whoever asks first; breaks: a Mate with crews shows nothing of them on its pill, a crewmate who sits in two crews stands twice, or the folded stack hides the one who asks", () => {
+    const free = mateBar(
+      input({
+        crews: [
+          crewOf("Fix crew", { kind: "free" }, [seat("nell", { lead: true }), seat("theo")]),
+          crewOf("Docs crew", { kind: "up-next", title: "Care guide" }, [
+            seat("ivy", { lead: true }),
+            seat("theo"),
+          ]),
+        ],
+      }),
+    );
+    expect(free.crew?.seats.map(({ handle, working }) => [handle, working])).toEqual([
+      ["nell", false],
+      ["theo", false],
+      ["ivy", false],
+    ]);
+    const busy = mateBar(
+      input({
+        builderWork: [
+          {
+            crewName: "Fix crew",
+            task: { id: "sort", state: "working", title: "Sort orders" },
+            builder: { handle: "theo", displayName: "Theo", tint: "sky" },
+          },
+        ],
+        crews: [
+          crewOf("Fix crew", { kind: "free" }, [seat("nell", { lead: true }), seat("theo")]),
+          crewOf(
+            "Feature crew",
+            { kind: "at-work", task: { id: null, title: "Gift wrapping" }, meter: null },
+            [seat("edda", { lead: true, working: true }), seat("pax", { asks: true })],
+          ),
+        ],
+      }),
+    );
+    expect(busy.crew?.crews.map(({ id }) => id)).toEqual(["Feature crew", "Fix crew"]);
+    expect(busy.crew?.seats.map(({ handle, working }) => [handle, working])).toEqual([
+      ["edda", true],
+      ["pax", false],
+      ["nell", false],
       ["theo", true],
     ]);
+    expect(busy.crew?.keep).toBe("pax");
+  });
+
+  // witness: packages/client-runtime/src/zerops/mateBar.ts | const whole = tasks !== null && works !== null && crews !== null; → const whole = true;
+  it("ZV+3: A Mate's app bar counts its stops only once its tasks, its works and every crew's feed are read, and its Board only once its tasks are; breaks: the pill says one number and then another while a conversation opens", () => {
+    const started = task("wrap", { state: "working", taker: takenInto(LARK), startedAt: "t" });
+    expect(mateBar(input({ tasks: [started], crews: null }))).toMatchObject({
+      board: 0,
+      inProgress: null,
+      inReview: null,
+    });
+    expect(mateBar(input({ tasks: null }))).toMatchObject({ board: null, inProgress: null });
+    expect(mateBar(input({ tasks: [started], works: null })).inProgress).toBeNull();
+    expect(mateBar(input({ tasks: [started] })).inProgress?.length).toBe(1);
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts | address.mate?.projectId === mateProjectId && → true &&

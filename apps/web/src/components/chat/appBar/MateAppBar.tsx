@@ -9,10 +9,10 @@ import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops";
 import { builderPieces } from "@t3tools/client-runtime/zerops/crew/builderWork";
 import { workLadder } from "@t3tools/client-runtime/zerops/work/workLadder";
 import {
-  builderPieceSeat,
   mateBar,
   workSiteOf,
-  type MateBarSeat,
+  type MateBarCrewInput,
+  type MateBarRow,
   type MateBarWork,
 } from "@t3tools/client-runtime/zerops/mateBar";
 import { releaseMeterOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
@@ -38,8 +38,8 @@ import {
   SurfaceSheetRows,
   type SurfaceAction,
 } from "~/components/RightPanelTabs";
-import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { buildThreadRouteParams } from "~/threadRoutes";
+import { openCrewView } from "~/zerops/crew/crewTab";
 import { useCrew, useCrewsOfMate } from "~/zerops/crew/useCrew";
 import { useCrewRunTask } from "~/zerops/crew/useCrewRunTask";
 import { mateFace } from "~/zerops/mateFace.logic";
@@ -47,11 +47,12 @@ import { mateProjectPage, type ZeropsMateIdentity } from "~/zerops/mateIdentitie
 import { useAppWork } from "~/zerops/useAppWork";
 import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useAppsEnvironments } from "~/zerops/projectFlows";
-import { useMateMainConversation } from "~/zerops/useBoardTasks";
+import { useMateMainConversation, useOpenAskedTask } from "~/zerops/useBoardTasks";
 import { useMateFaceFacts } from "~/zerops/useMateFace";
 import { useMateHeaderCues } from "~/zerops/useMateMoments";
 import { useOpenReview } from "~/zerops/review";
 import { useOpenAddress } from "~/zerops/openInMatePanel";
+import { useRightPanelStore } from "~/rightPanelStore";
 import { useAppTaskSource, useBoardWaits } from "~/zerops/useTaskSourceSettings";
 
 import { ConversationOpeningAvatar } from "../ConversationOpeningStage";
@@ -80,6 +81,7 @@ const AT_WORK = new Set([
 
 const NO_TASKS: never[] = [];
 const NO_DRAFTS: never[] = [];
+const NO_LOOSE_WORK: never[] = [];
 
 /** The Mate's face, where a conversation's opening hands its own face over. */
 const openingSlot = (face: ReactElement<MateFaceProps>) => (
@@ -90,6 +92,10 @@ const openingSlot = (face: ReactElement<MateFaceProps>) => (
 type WorkRow = MatePopoverRow & {
   readonly change: { readonly repo: string; readonly number: number } | null;
 };
+
+/** The row's change, where it is a Draft's or a change's. */
+const changeOf = ({ open }: MateBarRow) =>
+  open.kind === "change" ? { repo: open.repo, number: open.number } : null;
 
 /**
  * The Mate's popover as it opens: each work's row offers its Draft's site beside the chat where
@@ -163,7 +169,8 @@ export function MateAppBar({
   const projectName = page.kind === "page" ? (page.projectName ?? null) : null;
   const faceFacts = useMateFaceFacts(environmentId, mate);
   const tasksRead = useAppTaskSource("hqAppTasks", groupId).read.setting;
-  const tasks = tasksRead.state === "known" ? tasksRead.held : NO_TASKS;
+  // No application, nothing to read: its stops count nothing.
+  const tasks = groupId === null ? NO_TASKS : tasksRead.state === "known" ? tasksRead.held : null;
   const work = useAppWork(groupId);
   const offer = useReleaseOffer(groupId ?? "");
   const environments = useAppsEnvironments(
@@ -178,31 +185,28 @@ export function MateAppBar({
   const standing = useZeropsMateStanding(mate, "pill");
   const { view, snapshot } = useCrew(environmentId);
   const crews = useCrewsOfMate(environmentId);
-  // The Mate's open Drafts and their branches, as the conversation already holds its application.
-  const openDrafts = useHeldHqAppDetail(groupId).openChanges ?? NO_DRAFTS;
+  // The Mate's open Drafts and their branches, as the conversation already holds its application;
+  // `undefined` until the application is read, when its Drafts and their standing are.
+  const openDrafts = useHeldHqAppDetail(groupId).openChanges;
+  const drafts = groupId === null ? NO_DRAFTS : openDrafts;
   // Each builder's own piece, from the person's message until it lands, then while its Draft is open.
   const pieces = useMemo(
     () =>
       crews.flatMap(({ crew }) =>
         crew.snapshot === null
           ? []
-          : builderPieces(crew.snapshot, mate.projectId ?? "", openDrafts).map((piece) => ({
-              ...piece,
-              crewName: crew.snapshot?.crew?.name ?? "",
-              ...(piece.draft === undefined ? {} : { drafted: true as const }),
-            })),
+          : builderPieces(crew.snapshot, mate.projectId ?? "", drafts ?? NO_DRAFTS).map(
+              (piece) => ({ ...piece, crewName: crew.snapshot?.crew?.name ?? "" }),
+            ),
       ),
-    [crews, mate.projectId, openDrafts],
+    [crews, mate.projectId, drafts],
   );
 
   const threadRef = threadId === null ? null : scopeThreadRef(environmentId, threadId);
-  const run = useCrewRunNow({
-    environmentId,
-    threadRef,
-    opensTab: panelDraws({ kind: "crew" }, watching),
-  });
+  const opensCrewTab = panelDraws({ kind: "crew" }, watching);
+  const run = useCrewRunNow({ environmentId, threadRef, opensTab: opensCrewTab });
   const mainThread = useMateMainConversation(environmentId);
-  const person = useZeropsSessionOptional()?.user;
+  const openTask = useOpenAskedTask();
 
   const lines = useMemo(
     () =>
@@ -214,42 +218,71 @@ export function MateAppBar({
   );
   const card = run.card;
   const crewAtWork = card !== null && AT_WORK.has(card.phase);
-  const seats = useMemo(
-    (): ReadonlyArray<MateBarSeat> =>
-      card === null
-        ? []
-        : card.roster.map((face, index) => ({
-            handle: face.handle,
-            name: face.name,
-            tint: face.tint,
-            lead: index === 0 && snapshot?.crewmates[0]?.kind === "lead",
-            working: face.state === "working" || face.state === "coming",
-            asks: face.state === "asks",
-          })),
-    [card, snapshot],
-  );
   const runTask = useCrewRunTask(environmentId, snapshot?.run ?? null);
-  const crewTask =
-    !crewAtWork || snapshot?.crew == null
-      ? null
-      : runTask === null
-        ? { id: null, title: snapshot.crew.briefTitle }
-        : { id: runTask.taskId, title: runTask.title ?? snapshot.crew.briefTitle };
-  const meter =
-    card?.progress == null ? null : { done: card.progress.inCode, total: card.progress.total };
+  // The Mate's crews as the Crew tab reads them, once every crew's feed has answered; the crew at
+  // work wears its run's moods, the others their crewmates at rest.
+  const crewsInput = useMemo((): ReadonlyArray<MateBarCrewInput> | null => {
+    if (crews.some(({ crew }) => crew.status === null)) return null;
+    return crews.flatMap(({ crewId, crew }): ReadonlyArray<MateBarCrewInput> => {
+      const held = crew.snapshot;
+      if (held?.crew == null) return [];
+      const working = crewAtWork && held.crewId === snapshot?.crewId;
+      const roster = working ? (card?.roster ?? []) : [];
+      return [
+        {
+          id: crewId,
+          name: held.crew.name,
+          doing: working
+            ? {
+                kind: "at-work",
+                task:
+                  runTask === null
+                    ? { id: null, title: held.crew.briefTitle }
+                    : { id: runTask.taskId, title: runTask.title ?? held.crew.briefTitle },
+                meter:
+                  card?.progress == null
+                    ? null
+                    : { done: card.progress.inCode, total: card.progress.total },
+              }
+            : held.upNext !== undefined
+              ? { kind: "up-next", title: held.upNext.task ?? held.crew.briefTitle }
+              : { kind: "free" },
+          seats: held.crewmates.map((crewmate) => {
+            const face = roster.find((row) => row.handle === crewmate.handle)?.state;
+            return {
+              handle: crewmate.handle,
+              name: crewmate.displayName,
+              tint: crewmate.tint,
+              lead: crewmate.kind === "lead",
+              working: face === "working" || face === "coming",
+              asks: face === "asks",
+            };
+          }),
+        },
+      ];
+    });
+  }, [card, crewAtWork, crews, runTask, snapshot?.crewId]);
   const answer = work.answer;
   const bar = mateBar({
     mateProjectId: mate.projectId ?? "",
     tasks,
-    works: lines.map(({ line, stop }): MateBarWork => ({
-      key: `${line.repository}#${String(line.number)}`,
-      stop,
-      waits: line.asks,
-    })),
-    looseWork: standing.inventory?.rows.length ?? 0,
+    works:
+      drafts === undefined
+        ? null
+        : lines.map(({ line, stop }): MateBarWork => ({
+            change: { repo: line.repository, number: line.number },
+            title: line.title,
+            stop,
+            waits: line.asks,
+            need: line.asks ? (line.need ?? NEEDS_YOU_WORD) : null,
+          })),
+    looseWork:
+      standing.inventory?.rows.map((row) => ({
+        key: row.key,
+        title: row.writer?.piece ?? row.branch,
+      })) ?? NO_LOOSE_WORK,
     builderWork: pieces,
-    crew:
-      snapshot?.crew == null ? null : { name: snapshot.crew.name, task: crewTask, meter, seats },
+    crews: crewsInput,
     live: answer?.live?.tag ?? null,
     release: {
       offered: offer.offered,
@@ -295,82 +328,51 @@ export function MateAppBar({
       params: buildThreadRouteParams(scopeThreadRef(environmentId, id)),
     });
   };
+  // A crewmate's conversation, from whichever of the Mate's crews seats it.
+  const openCrewmate = (handle: string) =>
+    openThread(
+      crews
+        .flatMap(({ crew }) => crew.view?.crewmates ?? [])
+        .find((row) => row.crewmate.handle === handle)?.crewmate.currentThreadId,
+    );
 
-  // A Draft that carries a builder's own piece stands with its builder's face beside the Mate's.
-  const pieceOfDraft = (repo: string, number: number) =>
-    pieces.find((piece) => piece.draft?.repo === repo && piece.draft.number === number);
-  const rowOf = ({ line, stop }: (typeof lines)[number]): WorkRow => {
-    const piece = pieceOfDraft(line.repository, line.number);
-    return {
-      change: { repo: line.repository, number: line.number },
-      key: `${line.repository}#${String(line.number)}`,
-      title: line.title,
-      stop,
-      waits: line.asks,
-      need: line.asks ? (line.need ?? NEEDS_YOU_WORD) : null,
-      face: mateBarFace,
-      crew:
-        piece === undefined
-          ? null
-          : { name: piece.crewName, seats: [builderPieceSeat(piece)], meter: null },
-      onSite: null,
-      onOpen: () => {
-        if (groupId === null) return;
-        openReview({
-          kind: "change",
-          groupId,
-          repository: line.repository,
-          number: line.number,
-        });
-      },
-    };
+  // Each row goes where `mateBar` says it opens.
+  const openRow = (row: MateBarRow) => {
+    const open = row.open;
+    switch (open.kind) {
+      case "change":
+        if (groupId !== null)
+          openReview({
+            kind: "change",
+            groupId,
+            repository: open.repo,
+            number: open.number,
+          });
+        return;
+      case "crew-run":
+        run.onOpen?.();
+        return;
+      case "piece":
+        openThread(pieces.find((piece) => piece.task.id === open.taskId)?.builder.currentThreadId);
+        return;
+      case "task":
+        if (groupId !== null) openTask({ taskId: open.taskId, appId: groupId });
+        return;
+      case "code":
+        if (threadRef !== null) useRightPanelStore.getState().open(threadRef, "git");
+        return;
+    }
   };
-  // The crew's run as its row; builders at work on their own pieces stand in their pieces' rows.
-  const crewTaskOfBar = bar.crew?.task ?? null;
-  const crewRow: WorkRow | null =
-    bar.crew === null || crewTaskOfBar === null
-      ? null
-      : {
-          change: null,
-          key: `crew:${crewTaskOfBar.id ?? bar.crew.name}`,
-          title: crewTaskOfBar.title,
-          stop: 1,
-          waits: bar.inProgress.waits && bar.crew.seats.some((seat) => seat.asks),
-          need: bar.crew.seats.some((seat) => seat.asks) ? NEEDS_YOU_WORD : null,
-          face: mateBarFace,
-          crew: { name: bar.crew.name, seats: bar.crew.seats, meter: bar.crew.meter },
-          onSite: null,
-          onOpen: () => run.onOpen?.(),
-        };
-  // The Mate leads each builder's own piece, as all its work; the builder's face stands beside it.
-  const pieceRows = pieces.flatMap((piece): ReadonlyArray<WorkRow> =>
-    piece.draft !== undefined
-      ? []
-      : [
-          {
-            change: null,
-            key: `piece:${piece.task.id}`,
-            title: piece.task.title,
-            stop: 1,
-            waits: false,
-            need: null,
-            face: mateBarFace,
-            crew: { name: piece.crewName, seats: [builderPieceSeat(piece)], meter: null },
-            onSite: null,
-            onOpen: () => openThread(piece.builder.currentThreadId),
-          },
-        ],
-  );
+  const rowOf = (row: MateBarRow): WorkRow => ({
+    ...row,
+    change: changeOf(row),
+    face: mateBarFace,
+    onSite: null,
+    onOpen: () => openRow(row),
+  });
   const groups = [
-    {
-      stop: 1 as const,
-      rows: [
-        ...(crewRow === null ? [] : [crewRow]),
-        ...pieceRows,
-        ...lines.filter((entry) => entry.stop === 1).map(rowOf),
-      ],
-    },
-    { stop: 2 as const, rows: lines.filter((entry) => entry.stop === 2).map(rowOf) },
+    { stop: 1 as const, rows: (bar.inProgress ?? []).map(rowOf) },
+    { stop: 2 as const, rows: (bar.inReview ?? []).map(rowOf) },
   ];
   const mateProjectId = mate.projectId;
   const projectPopover = useMemo(
@@ -415,20 +417,14 @@ export function MateAppBar({
         crewPopover={
           bar.crew === null ? null : (
             <CrewPopover
-              crew={bar.crew}
-              onOpenSeat={(handle) =>
-                openThread(
-                  view?.crewmates.find((row) => row.crewmate.handle === handle)?.crewmate
-                    .currentThreadId,
-                )
+              crews={bar.crew.crews}
+              mateName={mate.name}
+              onOpenCrew={
+                opensCrewTab && threadRef !== null
+                  ? (crew) => openCrewView(threadRef, { kind: "crew", crew })
+                  : undefined
               }
-              onOpenTab={run.onOpen}
-              onOpenTask={() => run.onOpen?.()}
-              you={
-                snapshot?.crewmates.some((row) => row.kind === "reader") === true || person == null
-                  ? null
-                  : { name: person.fullName ?? person.email }
-              }
+              onOpenSeat={openCrewmate}
             />
           )
         }

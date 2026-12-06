@@ -1,6 +1,6 @@
 /**
  * The app bar: one pill over a Mate's conversation. Board with the tasks nobody has taken | the
- * Mate, its crew at work and its two stops | the project with the version production runs, and
+ * Mate, its crews' faces and its two stops | the project with the version production runs, and
  * Release while merged changes wait | the side panel press. Each part is a press that opens what
  * it names. As its column narrows it gives up room in one order (`pillFold`), and what it drops
  * stays in the parts' tooltips.
@@ -94,7 +94,7 @@ export interface AppBarViewProps {
   readonly panelShortcut?: string | null | undefined;
   /** The Mate's popover: its work by stop. */
   readonly matePopover: ReactNode;
-  /** The crew's popover: the crew at work. */
+  /** The crews' popover: each of the Mate's crews and what it does. */
   readonly crewPopover: ReactNode;
   /** The crewmate's menu in its path: its popup (`MenuPopup`). */
   readonly crewmateMenu?: ReactNode;
@@ -247,7 +247,7 @@ function StackFace({ seat, keep }: { readonly seat: MateBarSeat; readonly keep: 
   );
 }
 
-/** The crew at work as one stack, lead first: up to four faces, else one face and a count. */
+/** The crews' faces as one stack, the crew at work's first: up to four, else one face and a count. */
 function CrewStack({ bar }: { readonly bar: MateBar }) {
   const crew = bar.crew;
   if (crew === null) return null;
@@ -278,7 +278,29 @@ function CrewStack({ bar }: { readonly bar: MateBar }) {
   );
 }
 
-/** A stop as the pill draws it: its glyph, its name, its count; empty, it rests muted and bare. */
+/**
+ * Holds a part out of the pill while it has nothing to say, then opens its room in place: the pill
+ * widens smoothly around it rather than jumping.
+ */
+function Reveal({ shown, children }: { readonly shown: boolean; readonly children: ReactNode }) {
+  return (
+    <span
+      aria-hidden={shown ? undefined : true}
+      className={cn(
+        "grid flex-none transition-[grid-template-columns,opacity] duration-200 ease-out-strong motion-reduce:transition-none",
+        shown ? "grid-cols-[1fr] opacity-100" : "grid-cols-[0fr] opacity-0",
+      )}
+      inert={!shown}
+    >
+      <span className="flex min-w-0 overflow-hidden">{children}</span>
+    </span>
+  );
+}
+
+/**
+ * A stop as the pill draws it: its glyph, its name, its count; empty, or before its count is read
+ * (`null`), it rests muted and bare.
+ */
 function Stop({
   stop,
   name,
@@ -288,17 +310,18 @@ function Stop({
 }: {
   readonly stop: 1 | 2;
   readonly name: string;
-  readonly count: number;
+  readonly count: number | null;
   readonly waits: boolean;
   readonly queued?: number;
 }) {
+  const shown = count ?? 0;
   return (
     <span
       className={cn(
         "inline-flex items-center gap-1.5 text-line whitespace-nowrap group-data-tight/pill:gap-1.25",
         waits
           ? "font-medium text-status-attention-text"
-          : count > 0
+          : shown > 0
             ? "font-medium text-foreground"
             : "text-muted-foreground",
       )}
@@ -306,15 +329,15 @@ function Stop({
       <StopGlyph
         label={name}
         stop={stop}
-        tone={waits ? "attention" : count > 0 ? "own" : "muted"}
+        tone={waits ? "attention" : shown > 0 ? "own" : "muted"}
       />
       {/* The glyph says the name, folded or not. */}
       <span aria-hidden="true" className="group-data-fold-stop-names/pill:hidden">
         {name}
       </span>
-      {count > 0 ? (
+      {shown > 0 ? (
         <Badge count tone={waits ? "warning" : "neutral"}>
-          {count}
+          {shown}
         </Badge>
       ) : null}
       {queued > 0 ? (
@@ -398,7 +421,17 @@ export function AppBarView({
   const phone = useMediaQuery("max-sm");
   const [sheetOpen, setSheetOpen] = useState(open === "panel");
   usePillFold(wrap, pill);
-  const crewNames = bar.crew?.seats.map((seat) => seat.name) ?? [];
+  const crewSaid =
+    bar.crew === null
+      ? ""
+      : MATE_BAR_WORDS.crewSaid(
+          bar.crew.crews.map((crew) => crew.name),
+          bar.crew.seats.map((seat) => seat.name),
+        );
+  const inProgress = bar.inProgress;
+  const inReview = bar.inReview;
+  // The stops stand once either has something: a Mate with no work carries no names for nothing.
+  const stopsShown = (inProgress?.length ?? 0) + (inReview?.length ?? 0) + bar.queued > 0;
   const release = bar.release;
   // The chip: the coming version, busy, while a release runs (`barVersion`).
   const version = barVersion(bar);
@@ -406,17 +439,22 @@ export function AppBarView({
   const stopsFace = (
     <span className="ms-1 inline-flex items-center gap-2 group-data-tight/pill:ms-0 group-data-tight/pill:gap-1.5">
       <Stop
-        count={bar.inProgress.count}
+        count={inProgress?.length ?? null}
         name={STOP_WORDS[1]}
         queued={bar.queued}
         stop={1}
-        waits={bar.inProgress.waits}
+        waits={inProgress?.some((row) => row.waits) === true}
       />
       <span
         aria-hidden="true"
         className="h-px w-3.5 flex-none bg-foreground/18 group-data-fold-mate-name/pill:hidden group-data-tight/pill:w-2"
       />
-      <Stop count={bar.inReview.count} name={STOP_WORDS[2]} stop={2} waits={bar.inReview.waits} />
+      <Stop
+        count={inReview?.length ?? null}
+        name={STOP_WORDS[2]}
+        stop={2}
+        waits={inReview?.some((row) => row.waits) === true}
+      />
     </span>
   );
 
@@ -461,11 +499,11 @@ export function AppBarView({
           </Said>
           {bar.crew === null ? null : (
             <Popover defaultOpen={open === "crew"}>
-              <Said said={MATE_BAR_WORDS.crewSaid(bar.crew.name, crewNames)}>
+              <Said said={crewSaid}>
                 <PopoverTrigger
                   render={
                     <Button
-                      aria-label={MATE_BAR_WORDS.crewSaid(bar.crew.name, crewNames)}
+                      aria-label={crewSaid}
                       className="group/part flex flex-none group-data-fold-mate-name/pill:-ms-4 group-data-fold-mate-name/pill:self-end group-data-fold-mate-name/pill:mb-1"
                       shape="round"
                       variant="bare"
@@ -488,16 +526,18 @@ export function AppBarView({
               </PopoverPopup>
             </Popover>
           )}
-          <PopoverTrigger render={<Button className={PRESS} shape="round" variant="bare" />}>
-            <span
-              className={cn(
-                PART,
-                "ps-1 pe-4 group-data-tight/pill:ps-0.5 group-data-tight/pill:pe-2.5 group-data-tight/pill:group-data-fold-version/pill:pe-1.5",
-              )}
-            >
-              {stopsFace}
-            </span>
-          </PopoverTrigger>
+          <Reveal shown={stopsShown}>
+            <PopoverTrigger render={<Button className={PRESS} shape="round" variant="bare" />}>
+              <span
+                className={cn(
+                  PART,
+                  "ps-1 pe-4 group-data-tight/pill:ps-0.5 group-data-tight/pill:pe-2.5 group-data-tight/pill:group-data-fold-version/pill:pe-1.5",
+                )}
+              >
+                {stopsFace}
+              </span>
+            </PopoverTrigger>
+          </Reveal>
         </span>
         <PopoverPopup
           align="center"
@@ -546,7 +586,9 @@ export function AppBarView({
           </MenuTrigger>
           {crewmateMenu}
         </Menu>
-        <span className="ps-1">{stopsFace}</span>
+        <Reveal shown={stopsShown}>
+          <span className="ps-1">{stopsFace}</span>
+        </Reveal>
       </span>
     );
 
@@ -604,7 +646,7 @@ export function AppBarView({
         ref={pill}
         role="toolbar"
       >
-        <Said said={MATE_BAR_WORDS.boardSaid(bar.board)}>
+        <Said said={MATE_BAR_WORDS.boardSaid(bar.board ?? 0)}>
           <Button className={PRESS} onClick={onBoard} shape="round" variant="bare">
             <span
               className={cn(
@@ -614,7 +656,7 @@ export function AppBarView({
             >
               <SquareKanbanIcon aria-hidden="true" className="size-4 text-muted-foreground" />
               <span className="group-data-fold-board-word/pill:hidden">{MATE_BAR_WORDS.board}</span>
-              {bar.board > 0 ? <Badge count>{bar.board}</Badge> : null}
+              {bar.board !== null && bar.board > 0 ? <Badge count>{bar.board}</Badge> : null}
             </span>
           </Button>
         </Said>

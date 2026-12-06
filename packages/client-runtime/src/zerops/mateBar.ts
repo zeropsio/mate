@@ -1,9 +1,11 @@
 /**
  * What a Mate's app bar says, part by part: the Board's tasks nobody has taken, the Mate's work at
- * In progress and In review (chat work included), the taken tasks waiting their turn on it, its
- * crew at work, the version production runs, and the release waiting for production.
+ * In progress and In review as the rows its popover lists (chat work, started tasks and builders'
+ * pieces included), the taken tasks waiting their turn on it, its crews with their crewmates'
+ * faces, the version production runs, and the release waiting for production.
  *
- * Pure: the pill draws this answer and computes none of it.
+ * Pure: the pill and its popovers draw this answer and compute none of it. A stop's count is the
+ * number of its rows, and neither stands before the reads it comes from are whole.
  */
 import type { CrewTask, Crewmate } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
@@ -11,22 +13,35 @@ import { nextOnItsMate, type HqAppTask } from "@t3tools/shared/hqIntake";
 
 import { offered } from "./addressAnswers.ts";
 import type { AppAddress } from "./appAddresses.ts";
+import { NEEDS_YOU_WORD, WORK_GROUP_WORDS } from "./phaseWords.ts";
 
 /** The two stops a Mate's own work stands at on the pill: In progress (1) and In review (2). */
 export type BarStop = 1 | 2;
 
 /** One of the Mate's open works with a Work key (a Draft, a change), as its standing places it. */
 export interface MateBarWork {
-  readonly key: string;
+  readonly change: { readonly repo: string; readonly number: number };
+  readonly title: string;
   readonly stop: BarStop;
   /** It waits on the reader. */
   readonly waits: boolean;
+  /** What it needs of the reader, as one word ("Answer", "Accept", "Merge"); `null`: nothing. */
+  readonly need: string | null;
 }
 
 /** A task of the application as the bar reads it. */
-export type MateBarTask = Pick<HqAppTask, "id" | "state" | "startedAt" | "taker" | "change">;
+export type MateBarTask = Pick<
+  HqAppTask,
+  "id" | "title" | "state" | "startedAt" | "taker" | "change"
+>;
 
-/** A seat of the Mate's crew, the lead first. */
+/** Work in the Mate's own copies that is no Draft yet: its branch, or the piece it writes. */
+export interface MateBarLooseWork {
+  readonly key: string;
+  readonly title: string;
+}
+
+/** A crewmate's face on the pill and in the crews' popover, the lead first. */
 export interface MateBarSeat {
   readonly handle: string;
   readonly name: string;
@@ -39,25 +54,36 @@ export interface MateBarSeat {
   readonly asks: boolean;
 }
 
+/** What one of the Mate's crews does now, in the Crew tab's terms. */
+export type MateBarCrewDoing =
+  /** Its run works a task, with its pieces in the Mate's code, of all; `null` before a plan. */
+  | {
+      readonly kind: "at-work";
+      readonly task: { readonly id: string | null; readonly title: string };
+      readonly meter: { readonly done: number; readonly total: number } | null;
+    }
+  /** A task given to it waits until no other crew works. */
+  | { readonly kind: "up-next"; readonly title: string }
+  | { readonly kind: "free" };
+
+/** One of the Mate's crews: its crewmates the lead first, each in its run's mood while at work. */
 export interface MateBarCrewInput {
+  readonly id: string;
   readonly name: string;
-  /** The task its run works; `null` while the crew is free. */
-  readonly task: { readonly id: string | null; readonly title: string } | null;
-  /** Its pieces in the Mate's code, of all; `null` before a plan. */
-  readonly meter: { readonly done: number; readonly total: number } | null;
+  readonly doing: MateBarCrewDoing;
   readonly seats: ReadonlyArray<MateBarSeat>;
 }
 
 /**
  * A builder's own piece on its way to a Draft, or one an open Draft of the Mate's carries
- * (`builderPieces`, `drafted`), with the crew the builder sits in.
+ * (`builderPieces`), with the crew the builder sits in.
  */
 export interface MateBarBuilderPiece {
   readonly crewName: string;
-  readonly task: Pick<CrewTask, "id" | "state">;
+  readonly task: Pick<CrewTask, "id" | "state" | "title">;
   readonly builder: Pick<Crewmate, "handle" | "displayName" | "tint">;
-  /** Its Draft is open and counts in the Mate's work: the piece adds its builder's face, no count. */
-  readonly drafted?: true | undefined;
+  /** The Mate's open Draft that carries it: that Draft's row wears the builder's face. */
+  readonly draft?: { readonly repo: string; readonly number: number } | undefined;
 }
 
 export interface MateBarReleaseInput {
@@ -75,34 +101,67 @@ export interface MateBarReleaseInput {
 
 export interface MateBarInput {
   readonly mateProjectId: string;
-  readonly tasks: ReadonlyArray<MateBarTask>;
-  readonly works: ReadonlyArray<MateBarWork>;
-  /** The Mate's work in its own copies that is no Draft yet: chat work before a Draft. */
-  readonly looseWork: number;
-  /**
-   * Its builders' own pieces on their way to a Draft and those its open Drafts carry
-   * (`builderPieces`): a builder's work is the Mate's.
-   */
+  /** The application's tasks; `null` until read. */
+  readonly tasks: ReadonlyArray<MateBarTask> | null;
+  /** The Mate's works with a Draft or change, by their standing; `null` until read. */
+  readonly works: ReadonlyArray<MateBarWork> | null;
+  readonly looseWork: ReadonlyArray<MateBarLooseWork>;
+  /** Its builders' own pieces on their way to a Draft and those its open Drafts carry. */
   readonly builderWork: ReadonlyArray<MateBarBuilderPiece>;
-  readonly crew: MateBarCrewInput | null;
+  /** The Mate's crews in the order they were made; `null` until each one's feed is read. */
+  readonly crews: ReadonlyArray<MateBarCrewInput> | null;
   /** The version production runs; `null` where nothing runs there yet. */
   readonly live: string | null;
   readonly release: MateBarReleaseInput;
 }
 
-export interface MateBarStop {
-  readonly count: number;
+/** Where a row of the Mate's popover goes when pressed. */
+export type MateBarOpen =
+  /** A Draft or change: its review. */
+  | { readonly kind: "change"; readonly repo: string; readonly number: number }
+  /** The crew's run: its card, or the Crew tab. */
+  | { readonly kind: "crew-run" }
+  /** A builder's own piece: its builder's conversation. */
+  | { readonly kind: "piece"; readonly taskId: string }
+  /** A started task with no Draft yet: the task on the Board. */
+  | { readonly kind: "task"; readonly taskId: string }
+  /** Work in the Mate's copies that is no Draft yet: the Code tab. */
+  | { readonly kind: "code" };
+
+/** One work of the Mate's, as its popover lists it and its stop counts it. */
+export interface MateBarRow {
+  readonly key: string;
+  readonly title: string;
+  readonly stop: BarStop;
+  /** It waits on the reader: its word and its line's mark in the attention ink. */
   readonly waits: boolean;
+  /** The one word at its end: what it needs of the reader, or what it is while no Draft. */
+  readonly word: string | null;
+  /** The crew or the builder building it, with its pieces in where a run's are counted. */
+  readonly crew: {
+    readonly name: string;
+    readonly seats: ReadonlyArray<MateBarSeat>;
+    readonly meter: { readonly done: number; readonly total: number } | null;
+  } | null;
+  readonly open: MateBarOpen;
 }
 
+/** One of the Mate's crews as the crews' popover lists it. */
 export interface MateBarCrew {
+  readonly id: string;
   readonly name: string;
-  /** The task its run works; `null` where the faces are builders at work on their own pieces. */
-  readonly task: { readonly id: string | null; readonly title: string } | null;
-  readonly meter: { readonly done: number; readonly total: number } | null;
+  readonly doing: MateBarCrewDoing;
   /** Lead first. */
   readonly seats: ReadonlyArray<MateBarSeat>;
-  /** The one face the stack folds to: whoever asks first, else the lead. */
+}
+
+/** The Mate's crews on the pill: their crewmates' faces as one stack, and the crews it opens. */
+export interface MateBarCrews {
+  /** The crew at work first, then the others in the order they were made. */
+  readonly crews: ReadonlyArray<MateBarCrew>;
+  /** Every crewmate of them once, the crew at work's first, the lead first. */
+  readonly seats: ReadonlyArray<MateBarSeat>;
+  /** The one face the stack folds to: whoever asks first, else the first. */
   readonly keep: string;
 }
 
@@ -117,17 +176,15 @@ export type MateBarRelease =
   | { readonly kind: "failed"; readonly tag: string | null };
 
 export interface MateBar {
-  /** Tasks on the Board nobody has taken. */
-  readonly board: number;
-  readonly inProgress: MateBarStop;
-  readonly inReview: MateBarStop;
+  /** Tasks on the Board nobody has taken; `null` until the tasks are read. */
+  readonly board: number | null;
+  /** The works at In progress, the crew's run first; `null` until every read they need is whole. */
+  readonly inProgress: ReadonlyArray<MateBarRow> | null;
+  readonly inReview: ReadonlyArray<MateBarRow> | null;
   /** Taken into this Mate and not started: waiting their turn. */
   readonly queued: number;
-  /**
-   * The crew at work: its run's seats, else its builders at work on their own pieces; `null` while
-   * neither is, or the Mate has no crew.
-   */
-  readonly crew: MateBarCrew | null;
+  /** The Mate's crews; `null` while it has none, or they are not read yet. */
+  readonly crew: MateBarCrews | null;
   readonly version: string | null;
   readonly release: MateBarRelease;
 }
@@ -156,8 +213,8 @@ export function upNextOnMate<
     .sort((a, b) => (a.takenAt ?? "").localeCompare(b.takenAt ?? ""));
 }
 
-/** A builder at its own piece as the pill's stack seats it: its corner spins while it builds or checks. */
-export function builderPieceSeat({ task, builder }: MateBarBuilderPiece): MateBarSeat {
+/** A builder at its own piece as a face: its corner spins while it builds or checks. */
+function builderPieceSeat({ task, builder }: MateBarBuilderPiece): MateBarSeat {
   return {
     handle: builder.handle,
     name: builder.displayName,
@@ -168,55 +225,165 @@ export function builderPieceSeat({ task, builder }: MateBarBuilderPiece): MateBa
   };
 }
 
+const sameChange = (
+  a: { readonly repo: string; readonly number: number } | null | undefined,
+  b: { readonly repo: string; readonly number: number },
+) => a != null && a.repo === b.repo && a.number === b.number;
+
+const keyOf = (change: { readonly repo: string; readonly number: number }) =>
+  `${change.repo}#${String(change.number)}`;
+
 /**
- * The builders at work on their own pieces, or whose pieces wait in the Mate's open Drafts, as one
- * crew on the pill, each builder once, in the order of its oldest piece, working where any of its
- * pieces works; `null` while there are none.
+ * The Mate's crews on the pill: the crew at work first; each crewmate once in the stack, in the
+ * crews' order, working or asking where it does so in any of them or builds a piece of its own.
  */
-function builderCrew(pieces: ReadonlyArray<MateBarBuilderPiece>): MateBarCrew | null {
+function crewsOf(
+  crews: ReadonlyArray<MateBarCrewInput>,
+  pieces: ReadonlyArray<MateBarBuilderPiece>,
+): MateBarCrews | null {
+  const building = new Set(
+    pieces.flatMap((piece) => (builderPieceSeat(piece).working ? [piece.builder.handle] : [])),
+  );
+  const ordered = [
+    ...crews.filter((crew) => crew.doing.kind === "at-work"),
+    ...crews.filter((crew) => crew.doing.kind !== "at-work"),
+  ].map((crew) => ({
+    ...crew,
+    seats: crew.seats.map((seat) =>
+      building.has(seat.handle) ? { ...seat, working: true } : seat,
+    ),
+  }));
   const seats = new Map<string, MateBarSeat>();
-  for (const piece of pieces) {
-    const seat = builderPieceSeat(piece);
+  for (const seat of ordered.flatMap((crew) => crew.seats)) {
     const held = seats.get(seat.handle);
     seats.set(
       seat.handle,
-      held === undefined ? seat : { ...held, working: held.working || seat.working },
+      held === undefined
+        ? seat
+        : { ...held, working: held.working || seat.working, asks: held.asks || seat.asks },
     );
   }
   const all = [...seats.values()];
-  const [first] = all;
-  return first === undefined
-    ? null
-    : { name: pieces[0]?.crewName ?? "", task: null, meter: null, seats: all, keep: first.handle };
+  const keep = all.find((seat) => seat.asks) ?? all[0];
+  return keep === undefined ? null : { crews: ordered, seats: all, keep: keep.handle };
 }
 
-const workKey = (change: { readonly repo: string; readonly number: number }) =>
-  `${change.repo}#${String(change.number)}`;
-
 export function mateBar(input: MateBarInput): MateBar {
-  const { mateProjectId, works, crew } = input;
-  const mine = input.tasks.filter((task) => task.taker?.mateProjectId === mateProjectId);
-  const board = input.tasks.filter(
-    (task) => UNTAKEN.has(task.state) && (task.taker ?? null) === null,
-  ).length;
-  const queued = upNextOnMate(input.tasks, mateProjectId).length;
-  const keys = new Set(works.map((work) => work.key));
-  // A started task with no open work of its own yet is In progress by itself: its crew builds it.
-  const building = mine.filter(
-    (task) =>
-      AT_WORK.has(task.state) &&
-      !nextOnItsMate(task) &&
-      (task.change === null || !keys.has(workKey(task.change))),
-  );
-  const crewAsks =
-    crew?.task != null && crew.seats.some((seat) => seat.asks) ? crew.task.id : undefined;
-  const stopOf = (stop: BarStop, extra: number, extraWaits: boolean): MateBarStop => {
-    const here = works.filter((work) => work.stop === stop);
+  const { mateProjectId, tasks, works, crews } = input;
+  const crew = crews === null ? null : crewsOf(crews, input.builderWork);
+  const run = crew?.crews.find((row) => row.doing.kind === "at-work");
+  const runDoing = run?.doing.kind === "at-work" ? run.doing : null;
+  const runAsks = run?.seats.some((seat) => seat.asks) === true;
+  const runRow = (
+    row: Omit<MateBarRow, "crew" | "waits" | "word">,
+    waits: boolean,
+    word: string | null,
+  ): MateBarRow =>
+    run === undefined || runDoing === null
+      ? { ...row, crew: null, waits, word }
+      : {
+          ...row,
+          crew: { name: run.name, seats: run.seats, meter: runDoing.meter },
+          waits: waits || runAsks,
+          word: word ?? (runAsks ? NEEDS_YOU_WORD : null),
+        };
+  const pieceCrew = (piece: MateBarBuilderPiece): MateBarRow["crew"] => ({
+    name: piece.crewName,
+    seats: [builderPieceSeat(piece)],
+    meter: null,
+  });
+  const mine = (tasks ?? []).filter((task) => task.taker?.mateProjectId === mateProjectId);
+  const runTask = mine.find((task) => runDoing?.task.id != null && task.id === runDoing.task.id);
+  const drafted = (works ?? []).map((work): MateBarRow => {
+    const row = {
+      key: keyOf(work.change),
+      title: work.title,
+      stop: work.stop,
+      open: { kind: "change", ...work.change },
+    } as const;
+    if (sameChange(runTask?.change, work.change)) return runRow(row, work.waits, work.need);
+    const piece = input.builderWork.find((each) => sameChange(each.draft, work.change));
     return {
-      count: here.length + extra,
-      waits: extraWaits || here.some((work) => work.waits),
+      ...row,
+      waits: work.waits,
+      word: work.need,
+      crew: piece === undefined ? null : pieceCrew(piece),
     };
-  };
+  });
+  // A started task with no open work of its own yet is In progress by itself: its crew builds it.
+  const started = mine
+    .filter(
+      (task) =>
+        AT_WORK.has(task.state) &&
+        !nextOnItsMate(task) &&
+        !(works ?? []).some((work) => sameChange(task.change, work.change)),
+    )
+    .map((task): MateBarRow => {
+      const row = { key: `task:${task.id}`, title: task.title, stop: 1 } as const;
+      return task === runTask
+        ? runRow({ ...row, open: { kind: "crew-run" } }, false, null)
+        : { ...row, waits: false, word: null, crew: null, open: { kind: "task", taskId: task.id } };
+    });
+  // The crew's run for no task of the Board's, or one whose task is not read: a row of its own.
+  const runAlone =
+    run === undefined || runDoing === null || runTask !== undefined
+      ? []
+      : [
+          runRow(
+            {
+              key: `crew:${runDoing.task.id ?? run.id}`,
+              title: runDoing.task.title,
+              stop: 1,
+              open: { kind: "crew-run" },
+            },
+            false,
+            null,
+          ),
+        ];
+  const pieces = input.builderWork.flatMap((piece): ReadonlyArray<MateBarRow> =>
+    piece.draft === undefined
+      ? [
+          {
+            key: `piece:${piece.task.id}`,
+            title: piece.task.title,
+            stop: 1,
+            waits: false,
+            word: null,
+            crew: pieceCrew(piece),
+            open: { kind: "piece", taskId: piece.task.id },
+          },
+        ]
+      : [],
+  );
+  const loose = input.looseWork.map((work): MateBarRow => ({
+    key: `loose:${work.key}`,
+    title: work.title,
+    stop: 1,
+    waits: false,
+    word: WORK_GROUP_WORDS.notDraftYet,
+    crew: null,
+    open: { kind: "code" },
+  }));
+  const untaken = (tasks ?? []).filter(
+    (task) => UNTAKEN.has(task.state) && (task.taker ?? null) === null,
+  );
+  const whole = tasks !== null && works !== null && crews !== null;
+  // The row the crew's run works leads In progress.
+  const runKey =
+    runAlone[0]?.key ??
+    (runTask === undefined
+      ? null
+      : runTask.change != null &&
+          (works ?? []).some((work) => sameChange(runTask.change, work.change))
+        ? keyOf(runTask.change)
+        : `task:${runTask.id}`);
+  const atStop1 = [
+    ...started,
+    ...runAlone,
+    ...pieces,
+    ...drafted.filter((row) => row.stop === 1),
+    ...loose,
+  ];
   const release: MateBarRelease = input.release.releasing
     ? { kind: "releasing", tag: input.release.tag, progress: input.release.progress }
     : input.release.failed
@@ -224,30 +391,17 @@ export function mateBar(input: MateBarInput): MateBar {
       : input.release.offered && input.release.carries > 0
         ? { kind: "ready", count: input.release.carries, tag: input.release.tag }
         : { kind: "none" };
-  // A free crew is not at work: no faces, but those of its builders at work on their own pieces.
-  const atWork = crew !== null && crew.task !== null ? { ...crew, task: crew.task } : null;
-  const keep = atWork?.seats.find((seat) => seat.asks) ?? atWork?.seats[0];
   return {
-    board,
-    inProgress: stopOf(
-      1,
-      building.length +
-        input.looseWork +
-        input.builderWork.filter((piece) => piece.drafted !== true).length,
-      building.some((task) => task.id === crewAsks),
-    ),
-    inReview: stopOf(2, 0, false),
-    queued,
-    crew:
-      atWork === null || keep === undefined
-        ? builderCrew(input.builderWork)
-        : {
-            name: atWork.name,
-            task: atWork.task,
-            meter: atWork.meter,
-            seats: atWork.seats,
-            keep: keep.handle,
-          },
+    board: tasks === null ? null : untaken.length,
+    inProgress: whole
+      ? [
+          ...atStop1.filter((row) => row.key === runKey),
+          ...atStop1.filter((row) => row.key !== runKey),
+        ]
+      : null,
+    inReview: whole ? drafted.filter((row) => row.stop === 2) : null,
+    queued: tasks === null ? 0 : upNextOnMate(tasks, mateProjectId).length,
+    crew,
     version: input.live,
     release,
   };
@@ -302,12 +456,10 @@ export const MATE_BAR_WORDS = {
       : `${stop}, ${String(count)}${queued === 0 ? "" : `, and ${String(queued)} up next`}`,
   queuedSaid: (queued: number) =>
     `${plural(queued, "taken task waits its", "taken tasks wait their")} turn`,
-  crewSaid: (crewName: string, names: ReadonlyArray<string>) => `${crewName}: ${names.join(", ")}`,
-  openCrewTab: "Open the Crew tab",
-  /** The crew picture's first group; the others are `CREW_KIND_WORDS`'. */
-  leads: "Leads",
-  /** The person, where a finished piece comes to them for review. */
-  you: "You",
+  /** The crews' stack: its crews by name, then every face in it. */
+  crewSaid: (crewNames: ReadonlyArray<string>, names: ReadonlyArray<string>) =>
+    `${crewNames.join(", ")}: ${names.join(", ")}`,
+  crews: (mateName: string) => `${mateName}'s crews`,
   projectSaid: (
     projectName: string,
     version: { readonly tag: string; readonly coming: boolean } | null,
