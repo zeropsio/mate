@@ -21,14 +21,10 @@ interface SectionHeaderProps extends Omit<
   readonly count?: ReactNode;
   /** The one thing the section lets the person do, or its own state, at the end of the title's line. */
   readonly action?: ReactNode;
-  /**
-   * On a phone the action takes a line of its own under the title, its parts 8 px apart: an
-   * action wider than a phone's title line leaves (a search beside its button).
-   */
+  /** On a phone the action takes a line of its own under the title, with 8 px between its parts. */
   readonly actionWraps?: boolean | undefined;
   /**
-   * What the section is for, under its title: muted body text that wraps, 2 px under it. The
-   * action stays on the title's line.
+   * What the section is for, in muted body text that wraps 2 px below the title and action.
    */
   readonly line?: ReactNode;
   /** Its heading's level: 2 on a page, 3 inside a sheet or a dialog whose title is the 2. */
@@ -47,10 +43,9 @@ interface SectionHeaderProps extends Omit<
 }
 
 /**
- * A section's heading: its title, its count beside it, and its one action at the end of the same
- * line; with `line`, what the section is for under them. It hugs the rows under it (`Section`);
- * sections stand at least twice that apart. Its `id` names its heading, for the section's
- * `aria-labelledby`.
+ * A section's heading holds its title, its count beside it, and its action. The optional `line`
+ * describes the section below them. It hugs the rows under it (`Section`). Sections stand at least
+ * twice that far apart. Its `id` names its heading for the section's `aria-labelledby`.
  */
 function SectionHeader({
   className,
@@ -70,6 +65,9 @@ function SectionHeader({
   const panel = size === "panel";
   const lined = line !== undefined && line !== null;
   const counted = count !== undefined && count !== null;
+  const hasAction = action !== undefined && action !== null;
+  const wrapsLinedAction = lined && actionWraps && hasAction;
+  const titleGap = panel ? "gap-1.5" : "gap-2";
   // Plain words end in an ellipsis; a flex box itself only clips them.
   const words =
     typeof title === "string" ? <span className="min-w-0 truncate">{title}</span> : title;
@@ -117,35 +115,47 @@ function SectionHeader({
       {said}
     </Heading>
   );
-  const titleLine = (
+  const headingAndCount = (
     <>
       {heading}
       {panel || !counted ? null : (
         <span className="shrink-0 text-muted-foreground text-caption tabular-nums">{count}</span>
       )}
-      {action === undefined || action === null ? null : (
+    </>
+  );
+  const titleLine = (
+    <>
+      {wrapsLinedAction ? (
+        <span
+          className={cn(
+            "contents max-sm:flex max-sm:w-full max-sm:min-w-0 max-sm:items-center",
+            titleGap,
+          )}
+        >
+          {headingAndCount}
+        </span>
+      ) : (
+        headingAndCount
+      )}
+      {hasAction ? (
         <span
           className={cn(
             "ms-auto flex shrink-0 items-center",
             panel ? "text-body" : "gap-1",
             actionWraps && "max-sm:basis-full max-sm:gap-2",
+            wrapsLinedAction && "max-sm:justify-end",
           )}
         >
           {action}
         </span>
-      )}
+      ) : null}
     </>
   );
   const defaultProps = {
     className: cn(
-      // On a phone a heading reads whole: an action too wide to share its line goes under it, at
-      // its end.
       lined
         ? "flex min-w-0 flex-col gap-0.5"
-        : cn(
-            "flex min-h-7 min-w-0 items-center max-sm:flex-wrap max-sm:gap-y-1",
-            panel ? "gap-1.5" : "gap-2",
-          ),
+        : cn("flex min-h-7 min-w-0 items-center max-sm:flex-wrap max-sm:gap-y-1", titleGap),
       actionWraps && !lined && "max-sm:gap-y-3",
       className,
     ),
@@ -153,7 +163,13 @@ function SectionHeader({
     "data-size": size,
     children: lined ? (
       <>
-        <span className={cn("flex min-h-7 min-w-0 items-center", panel ? "gap-1.5" : "gap-2")}>
+        <span
+          className={cn(
+            "flex min-h-7 min-w-0 items-center",
+            titleGap,
+            wrapsLinedAction && "max-sm:flex-wrap max-sm:gap-y-3",
+          )}
+        >
           {titleLine}
         </span>
         <p className="m-0 min-w-0 text-pretty text-body text-muted-foreground">{line}</p>
