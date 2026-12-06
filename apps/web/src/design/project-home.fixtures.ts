@@ -69,21 +69,39 @@ const members = roleGroups.flatMap(([roleCode, names]) =>
   }),
 );
 const grant = { clientUserId: "horejsi-prsi", roleCode: "READ_ONLY" };
-const roster: NonNullable<FlowEvidence["account"]>["commits"][number] = {
-  kind: "baseline-commit",
-  scope: `zerops:${projectFixtureOrg}:members:${projectFixtureOrg}`,
-  generation: 0,
-  via: "zerops-read",
-  members: [projectFixtureOrg],
-  rows: [
+const accessCandidate = {
+  id: "cyril",
+  userId: "cyril",
+  status: "ACTIVE",
+  roleCode: "NO_ACCESS",
+  canCreateProjects: true,
+  user: { id: "cyril", fullName: "Cyril Stone" },
+};
+function wizzardRoster(showAccess: boolean) {
+  return projectFixtureBaseline(`zerops:${projectFixtureOrg}:members:${projectFixtureOrg}`, [
     {
       family: "organizationMembers",
       id: projectFixtureOrg,
-      value: members,
+      value: showAccess ? [...members, accessCandidate] : members,
       revision: { kind: "zerops", version: 1 },
     },
-  ],
-};
+  ]);
+}
+const offerId = JSON.stringify([projectFixtureOrg, production]);
+const accessOffers = projectFixtureBaseline(`hq:${projectFixtureOrg}:access-offers:${offerId}`, [
+  {
+    family: "hqAccessOffers",
+    id: offerId,
+    revision: { kind: "hq", incarnation: "fixture", revision: 1 },
+    value: {
+      may: { addMember: true },
+      members: {
+        "horejsi-prsi": { changeGrant: true, addMember: false },
+        [accessCandidate.userId]: { changeGrant: false, addMember: true },
+      },
+    },
+  },
+]);
 const version = {
   name: "v0.1.0",
   label: "v0.1.0",
@@ -723,6 +741,7 @@ function freshOverview() {
 function wizzard(search: SettingsSearch, reader = false): EvidenceFixture<HomeProps> {
   const workKey = "c:weather:3";
   const places = search.tab === "places";
+  const access = search.tab === "access";
   const amosMate = matePlacement(appId, amos, "Amos", {
     mine: !reader,
     entry: reader ? "watches" : "operates",
@@ -777,7 +796,8 @@ function wizzard(search: SettingsSearch, reader = false): EvidenceFixture<HomePr
       routings: [overviewAddress(production, [host])],
       stopServices: { [production]: live },
       commits: [
-        roster,
+        wizzardRoster(access),
+        ...(access ? [accessOffers] : []),
         detail,
         spendEvidence({ [production]: 0.26, [amos]: 2.5 }),
         ...overviewMateActivity(amos, weatherDraft.title, "The preview is ready.", 2),

@@ -1,12 +1,9 @@
 import {
-  appEnvironments,
   settingsAccess,
-  type AppEnvironmentsRead,
   type CanonicalProjectFlow,
   type SettingsAccessKey,
   type SettingsAccessRead,
 } from "@t3tools/client-runtime/data";
-import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { Atom } from "effect/reactivity";
 import { useEffect, useMemo, useState } from "react";
 
@@ -42,7 +39,6 @@ import type { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
 import { addAccessKey } from "./access.logic";
 import { AccessView } from "./AccessView";
 
-const UNREAD_ENVIRONMENTS = Atom.make<AppEnvironmentsRead>({ environments: undefined, unread: [] });
 const UNREAD_ACCESS = Atom.make<SettingsAccessRead>({
   projects: {},
   stages: {},
@@ -67,22 +63,8 @@ export function AccessSection({
   const orgId = useAccountOrgId();
   const structure = useHqStructure();
   const app = structure?.apps.find(({ id }) => id === groupId);
-  const { environments } = useProjection(
-    appEnvironments,
-    orgId === null ? null : { orgId, appId: groupId },
-    UNREAD_ENVIRONMENTS,
-  );
   const places = useMemo(() => [...projects, ...hidden], [hidden, projects]);
   const projectIds = useMemo(() => places.map(({ projectId }) => projectId), [places]);
-  const gitStages = useMemo(
-    () =>
-      environments?.flatMap(({ id, name, tier, target }) =>
-        tier === "stage" && target.kind === "git"
-          ? [{ id, label: environmentTitle(tier, name) }]
-          : [],
-      ) ?? [],
-    [environments],
-  );
   // Hold the same reads when a place is renamed or HQ publishes new job progress.
   const identity =
     orgId === null || app === undefined
@@ -91,13 +73,13 @@ export function AccessSection({
           orgId,
           appId: groupId,
           projectIds,
-          stageIds: gitStages.map(({ id }) => id),
+          stageIds: [],
         } satisfies SettingsAccessKey);
   const accessKey = useMemo(
     () => (identity === null ? null : (JSON.parse(identity) as SettingsAccessKey)),
     [identity],
   );
-  const access = useProjection(settingsAccess, accessKey, UNREAD_ACCESS);
+  const { projects: offers } = useProjection(settingsAccess, accessKey, UNREAD_ACCESS);
   const host = useSettingsReadHost("access");
   useEffect(() => {
     if (accessKey !== null && host !== null) return host.demand(accessKey);
@@ -138,21 +120,20 @@ export function AccessSection({
     <>
       <AccessView
         facts={{
-          access,
           appId: groupId,
           availability:
             structure === null ? "reading" : app === undefined ? "unavailable" : "known",
           changes,
           merging,
+          offers,
           people: { ...base, projects: places },
           requests: requests.read,
         }}
-        gitStages={gitStages}
         organization={organization}
         {...(merging.save === undefined ? {} : { onMerging: () => setChangingMergers(true) })}
         {...(requests.available ? { requestActions: requests } : {})}
         {...(writable
-          ? { onContinue, onDelete, grantActions: { changeGrant, addAccess, saving, troubles } }
+          ? { grantActions: { changeGrant, addAccess, onContinue, onDelete, saving, troubles } }
           : {})}
       />
       {changingMergers ? (

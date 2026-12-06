@@ -4,6 +4,7 @@ import {
   agentUsage,
   makeAccountStore,
   mateFeedReadsAtom,
+  platformMembership,
   shownHqAppChangesAtom,
   type AccountStore,
   type OperationExecutor,
@@ -333,6 +334,7 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
     account = {
       orgId,
       organization: fixtureOrganization(orgId),
+      viewer: registry.get(store.data.project(platformMembership, orgId)).viewer,
       data: store.data,
       retry: ignore,
       showHq: ignore,

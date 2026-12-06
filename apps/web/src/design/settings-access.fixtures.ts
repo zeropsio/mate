@@ -59,9 +59,15 @@ const offers = {
 
 export const owner: Props = {
   organization: "Orchard",
-  gitStages: [],
   onMerging: noWrite,
-  grantActions: { saving: new Set(), troubles: {}, changeGrant: noWrite, addAccess: noWrite },
+  grantActions: {
+    saving: new Set(),
+    troubles: {},
+    changeGrant: noWrite,
+    addAccess: noWrite,
+    onContinue: noWrite,
+    onDelete: noWrite,
+  },
   requestActions: { busy: new Set(), troubles: {}, grant: noWrite, decline: noWrite },
   facts: {
     appId: "wizzard",
@@ -78,12 +84,9 @@ export const owner: Props = {
       viewerUserId: "ada",
       viewer: { membershipId: "ada", roleCode: "OWNER" },
     },
-    access: {
-      projects: {
-        production: { state: "known", ...offers },
-        amos: { state: "known", ...offers },
-      },
-      stages: {},
+    offers: {
+      production: { state: "known", ...offers },
+      amos: { state: "known", ...offers },
     },
     requests: { state: "known", requests: [] },
     changes: [],
@@ -100,12 +103,9 @@ export const developer: Props = {
       viewerUserId: "horejsi-prsi",
       viewer: { membershipId: "horejsi-prsi", roleCode: "NO_ACCESS" },
     },
-    access: {
-      ...owner.facts.access,
-      projects: {
-        production: { state: "known", ...noOffers },
-        amos: { state: "known", ...noOffers },
-      },
+    offers: {
+      production: { state: "known", ...noOffers },
+      amos: { state: "known", ...noOffers },
     },
     merging: { people: null, editable: false },
   },
@@ -201,26 +201,23 @@ export const harbor: Props = {
         },
       },
     },
-    access: {
-      ...owner.facts.access,
-      projects: {
-        production: {
-          state: "known",
-          ...offers,
-          members: {
-            sara: { changeGrant: false, addMember: true },
-            kofi: { changeGrant: true, addMember: false },
-            nina: { changeGrant: true, addMember: false },
-          },
+    offers: {
+      production: {
+        state: "known",
+        ...offers,
+        members: {
+          sara: { changeGrant: false, addMember: true },
+          kofi: { changeGrant: true, addMember: false },
+          nina: { changeGrant: true, addMember: false },
         },
-        stage: {
-          state: "known",
-          ...offers,
-          members: Object.fromEntries([
-            ...harborGrantees.map(([id]) => [id, { changeGrant: true, addMember: false }] as const),
-            ["sara", { changeGrant: false, addMember: true }],
-          ]),
-        },
+      },
+      stage: {
+        state: "known",
+        ...offers,
+        members: Object.fromEntries([
+          ...harborGrantees.map(([id]) => [id, { changeGrant: true, addMember: false }] as const),
+          ["sara", { changeGrant: false, addMember: true }],
+        ]),
       },
     },
     merging: { people: [], editable: true },
@@ -248,24 +245,5 @@ export const otherProject: AccessOperationRow = {
 
 export const recovery: Props = {
   ...harbor,
-  onContinue: noWrite,
-  onDelete: noWrite,
   facts: { ...harbor.facts, changes: [waiting, otherProject] },
-};
-
-export const repositoryAccess: Props = {
-  ...owner,
-  gitStages: [{ id: "git-stage", label: "Git Stage" }],
-  facts: {
-    ...owner.facts,
-    access: {
-      ...owner.facts.access,
-      stages: {
-        "git-stage": {
-          state: "known",
-          repositories: [{ repo: "orchard", access: "listed", readers: ["ada-git", "bo-git"] }],
-        },
-      },
-    },
-  },
 };

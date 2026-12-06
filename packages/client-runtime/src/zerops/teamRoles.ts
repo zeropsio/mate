@@ -40,6 +40,7 @@ export function viewerOffers(session: OfferSession | null | undefined) {
   };
   const structure = structurePermission(facts).allow;
   return {
+    roleKnown: facts.member?.roleCode !== undefined,
     connectGithub: structure,
     schedule: structure,
     automation: structure,

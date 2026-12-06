@@ -5,7 +5,7 @@ import { AccessView } from "~/components/settingsNext/access/AccessView";
 import { Page } from "~/components/ui/page";
 
 import { defineFlow } from "./mount";
-import { developer, harbor, owner, recovery, repositoryAccess } from "./settings-access.fixtures";
+import { developer, harbor, owner, recovery } from "./settings-access.fixtures";
 import states from "./settings-access.states";
 
 type Props = ComponentProps<typeof AccessView>;
@@ -61,7 +61,6 @@ export default defineFlow<(typeof states.states)[number], Props, AccessPanel["pe
         },
       },
       recovery,
-      "repository-access": repositoryAccess,
     },
   },
 );

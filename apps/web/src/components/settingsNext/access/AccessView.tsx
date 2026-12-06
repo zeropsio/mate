@@ -43,7 +43,6 @@ import {
   type AccessFacts,
   type AccessPanel,
 } from "./access.logic";
-import { StageAccess } from "./StageAccess";
 
 type People = Extract<AccessPanel["people"], { readonly kind: "ready" }>;
 type RequestActions = Pick<
@@ -54,6 +53,8 @@ type RequestActions = Pick<
 interface GrantActions {
   readonly changeGrant: (row: AccessRow, projectId: string, choice: CellChoice) => void;
   readonly addAccess: (projectId: string, picks: ReadonlyArray<AccessPick>) => void;
+  readonly onContinue: (id: string) => Promise<void>;
+  readonly onDelete: (id: string) => Promise<void>;
   readonly saving: ReadonlySet<string>;
   readonly troubles: Readonly<Record<string, string>>;
 }
@@ -61,20 +62,14 @@ interface GrantActions {
 export function AccessView({
   facts,
   organization,
-  gitStages,
   grantActions,
   requestActions,
-  onContinue,
-  onDelete,
   onMerging,
 }: {
   readonly facts: AccessFacts;
   readonly organization: string | undefined;
-  readonly gitStages: ReadonlyArray<{ readonly id: string; readonly label: string }>;
   readonly grantActions?: GrantActions;
   readonly requestActions?: RequestActions;
-  readonly onContinue?: (id: string) => Promise<void>;
-  readonly onDelete?: (id: string) => Promise<void>;
   readonly onMerging?: () => void;
 }) {
   const panel = projectAccessPanel(facts, {
@@ -84,33 +79,24 @@ export function AccessView({
   });
   const { people, requests } = panel;
   const now = useNowMs(false);
-  const grantDetails = (
-    <>
-      {gitStages.map(({ id, label }) => (
-        <StageAccess
-          access={facts.access.stages[id]}
-          expandable={panel.canManage}
-          key={id}
-          label={label}
-        />
-      ))}
-      {panel.changes.length === 0 ? null : (
-        <List aria-label="Access changes" render={<ul />}>
-          {panel.changes.map(({ operation, person }) => (
-            <li className="grid gap-1 py-2" key={operation.id}>
-              {person === undefined ? null : <Text variant="heading">{person.name}</Text>}
-              <AccessOperationRow
-                address={person?.email ?? null}
-                operation={operation}
-                {...(panel.canRecover && onContinue !== undefined ? { onContinue } : {})}
-                {...(panel.canRecover && onDelete !== undefined ? { onDelete } : {})}
-              />
-            </li>
-          ))}
-        </List>
-      )}
-    </>
-  );
+  const recovery = panel.canRecover ? grantActions : undefined;
+  const grantDetails =
+    panel.changes.length === 0 ? null : (
+      <List aria-label="Access changes" render={<ul />}>
+        {panel.changes.map(({ operation, person }) => (
+          <li className="grid gap-1 py-2" key={operation.id}>
+            {person === undefined ? null : <Text variant="heading">{person.name}</Text>}
+            <AccessOperationRow
+              address={person?.email ?? null}
+              operation={operation}
+              {...(recovery === undefined
+                ? {}
+                : { onContinue: recovery.onContinue, onDelete: recovery.onDelete })}
+            />
+          </li>
+        ))}
+      </List>
+    );
 
   return (
     <div className={cn(PAGE_TAB_BODY, "@container")} data-part="project-access">
@@ -277,6 +263,9 @@ function Grants({
       key={grant.person.key}
     />
   );
+  const moreFaces = (
+    <PersonAvatarStack people={people.more.map(({ person }) => person)} shown={3} />
+  );
 
   return (
     <Section
@@ -304,9 +293,11 @@ function Grants({
               <Collapsible render={<li />}>
                 <Row
                   control={
-                    <PersonAvatarStack people={people.more.map(({ person }) => person)} shown={3} />
+                    <>
+                      {moreFaces}
+                      <DisclosureMark />
+                    </>
                   }
-                  meta={<DisclosureMark />}
                   pressable
                   render={<CollapsibleTrigger className="group w-full" />}
                   size="md"
@@ -320,9 +311,7 @@ function Grants({
               </Collapsible>
             ) : (
               <Row
-                control={
-                  <PersonAvatarStack people={people.more.map(({ person }) => person)} shown={3} />
-                }
+                control={moreFaces}
                 render={<li />}
                 size="md"
                 title={`${people.more.length} more`}
@@ -355,7 +344,12 @@ function Grants({
 }
 
 function DisclosureMark() {
-  return <ChevronRightIcon aria-hidden="true" className="size-4 group-aria-expanded:rotate-90" />;
+  return (
+    <ChevronRightIcon
+      aria-hidden="true"
+      className="size-4 text-muted-foreground group-aria-expanded:rotate-90"
+    />
+  );
 }
 
 function GrantRow({

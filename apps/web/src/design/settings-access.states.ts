@@ -10,6 +10,5 @@ export default {
     { id: "unreadable", label: "The member list is withheld", shows: "unreadable" },
     { id: "empty", label: "Nobody reaches this project by grant", shows: "ready" },
     { id: "recovery", label: "HQ is waiting on an access change", shows: "ready" },
-    { id: "repository-access", label: "Git Stage repository access", shows: "ready" },
   ],
 } as const;

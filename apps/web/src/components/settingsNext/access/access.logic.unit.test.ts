@@ -25,7 +25,7 @@ it("SNX1: Project Settings exposes the recovery presses HQ offers on access chan
   expect(html.match(/>Delete<\/button>/g)).toHaveLength(1);
 });
 
-// witness: apps/web/src/components/settingsNext/access/access.logic.ts | canGrant: actions.requests && request.may.grant, → canGrant: actions.requests && !request.may.grant,
+// witness: apps/web/src/components/settingsNext/access/access.logic.ts | canGrant: canOfferRequests && request.may.grant, → canGrant: canOfferRequests && !request.may.grant,
 it("SNX2: Project Settings offers to grant a read access request exactly when HQ offers grant on that row.", () => {
   const requests = openRequests().map((request, index) => ({
     ...request,
@@ -40,7 +40,7 @@ it("SNX2: Project Settings offers to grant a read access request exactly when HQ
   ).toEqual(["request-quinn"]);
 });
 
-// witness: apps/web/src/components/settingsNext/access/access.logic.ts | canDecline: actions.requests && request.may.decline, → canDecline: actions.requests && !request.may.decline,
+// witness: apps/web/src/components/settingsNext/access/access.logic.ts | canDecline: canOfferRequests && request.may.decline, → canDecline: canOfferRequests && !request.may.decline,
 it("SNX3: Project Settings offers to decline a read access request exactly when HQ offers decline on that row.", () => {
   const requests = openRequests().map((request, index) => ({
     ...request,
@@ -60,15 +60,12 @@ it("SNX4: Project Settings offers to change a grant only for the person and plac
   const panel = projectAccessPanel(
     {
       ...owner.facts,
-      access: {
-        ...owner.facts.access,
-        projects: {
-          ...owner.facts.access.projects,
-          production: {
-            state: "known",
-            may: { addMember: false },
-            members: { "horejsi-prsi": { changeGrant: false, addMember: false } },
-          },
+      offers: {
+        ...owner.facts.offers,
+        production: {
+          state: "known",
+          may: { addMember: false },
+          members: { "horejsi-prsi": { changeGrant: false, addMember: false } },
         },
       },
     },
@@ -98,13 +95,6 @@ it("SNX5: Project Settings offers to add access to a place exactly when HQ offer
     { projectId: "production", people: ["sara"] },
     { projectId: "stage", people: ["sara"] },
   ]);
-});
-
-// witness: apps/web/src/components/settingsNext/access/StageAccess.tsx | if (access?.state !== "known") return null; → if (access?.state !== "known" || access.repositories.some(({ access }) => access === "listed")) return null;
-it("SNX7: Project Settings offers to view Git Stage repository access only when HQ answers for that Stage.", () => {
-  const stage = /<button\b[^>]+>Repository access · Git Stage/;
-  expect(renderToStaticMarkup(stateElement(access, "repository-access"))).toMatch(stage);
-  expect(renderToStaticMarkup(stateElement(access, "developer"))).not.toMatch(stage);
 });
 
 // witness: apps/web/src/components/settingsNext/access/access.logic.ts | const SHOWN_GRANTS = 8; → const SHOWN_GRANTS = 9;
@@ -156,16 +146,90 @@ it("SNX8: Access caps the grant list and offers its changes to Owners and Admins
   }
 });
 
-// witness: apps/web/src/components/settingsNext/access/access.logic.ts | if (role === "OWNER" || role === "ADMIN") return role; → if (role === "OWNER" || role === "ADMIN") return "OWNER";
+// witness: apps/web/src/components/settingsNext/access/access.logic.ts | return "owners-admins"; → return role === "OWNER" ? "owners-admins" : null;
 it("SNX9: People counts the role groups and the people reached by a grant once each.", () => {
   const panel = projectAccessPanel(owner.facts, actions);
   expect(panel.people.kind).toBe("ready");
   if (panel.people.kind !== "ready") return;
   expect(panel.people.roles.map(({ role, people }) => [role, people.length])).toEqual([
-    ["OWNER", 2],
-    ["ADMIN", 13],
+    ["owners-admins", 15],
     ["BASIC_USER", 1],
   ]);
   expect(panel.people.grants.map(({ person }) => person.key)).toEqual(["horejsi-prsi"]);
   expect(panel.people.count).toBe(17);
+});
+
+// witness: apps/web/src/components/settingsNext/access/access.logic.ts | readOnlyLine: canChange ? undefined : lineWithoutPresses, → readOnlyLine: mayOffer ? undefined : lineWithoutPresses,
+it("SNX10: Access explains why it has no change presses while the decision is unread or the viewer cannot change access.", () => {
+  const { facts } = owner;
+  const pendingMerging = { people: undefined, editable: undefined };
+  const readStates = [
+    { name: "read", facts, actions, give: true, merge: true },
+    {
+      name: "unread",
+      facts: { ...facts, offers: {}, merging: pendingMerging },
+      actions,
+      give: false,
+      merge: false,
+    },
+    {
+      name: "merging read first",
+      facts: { ...facts, offers: {} },
+      actions,
+      give: false,
+      merge: true,
+    },
+    {
+      name: "grants read first",
+      facts: { ...facts, merging: pendingMerging },
+      actions,
+      give: true,
+      merge: false,
+    },
+    {
+      name: "no write handlers",
+      facts,
+      actions: { grants: false, requests: false, merging: false },
+      give: false,
+      merge: false,
+    },
+  ];
+  const roles = [
+    { roleCode: "OWNER", manage: true },
+    { roleCode: "ADMIN", manage: true },
+    { roleCode: "BASIC_USER", manage: false },
+    { roleCode: "READ_ONLY", manage: false },
+    { roleCode: "NO_ACCESS", manage: false },
+    { roleCode: undefined, manage: false },
+  ];
+  for (const { roleCode, manage } of roles) {
+    for (const { name, facts, actions, give, merge } of readStates) {
+      const panel = projectAccessPanel(
+        {
+          ...facts,
+          people: {
+            ...facts.people,
+            viewer: { membershipId: "viewer", ...(roleCode === undefined ? {} : { roleCode }) },
+          },
+        },
+        actions,
+      );
+      const giveAccess = manage && give;
+      const changeMerging = manage && merge;
+      expect(
+        {
+          giveAccess: panel.people.kind === "ready" && panel.people.giveAccessAt !== null,
+          changeMerging: panel.merging.canChange,
+          canChange: panel.canChange,
+          hasLine: panel.readOnlyLine !== undefined,
+        },
+        `${roleCode ?? "unread role"}, ${name}`,
+      ).toEqual({
+        giveAccess,
+        changeMerging,
+        canChange: giveAccess || changeMerging,
+        hasLine: !giveAccess && !changeMerging,
+      });
+    }
+  }
 });
