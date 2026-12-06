@@ -1,7 +1,6 @@
 /**
- * Connecting a code repository to GitHub: the project page's Repositories rows in every state
- * (not on GitHub, pushing, in sync, diverged, app removed, app not on the account, token refused,
- * token running out, disconnecting) and the connect dialog in each of its steps.
+ * Repository upkeep and the steps for connecting a repository to GitHub.
+ * The default view shows a diverged mirror. Use `?upkeep=` to select a different upkeep state.
  *
  * Served by the dev server at `/design-github.html` (`?theme=dark`; `?dialog=` one of `today`,
  * `two-apps`, `back`, `explain`, `explain-two` (as a member), `no-app`, `create` (the account lets
@@ -28,7 +27,6 @@ import {
   GithubConnectPickerView,
   type GithubConnectPickerViewProps,
 } from "~/components/zerops/github/GithubConnectPicker";
-import { RepoRowsView } from "~/components/zerops/github/GithubRepoRows";
 import { RepositoryUpkeepView } from "~/components/zerops/github/RepositoryUpkeep";
 import { GitRepoHeading, GitRepoFacts } from "~/components/zerops/gitBrowser/GitRepoFrame";
 import { GitStorageFigure } from "~/components/zerops/gitBrowser/GitStorageFigure";
@@ -43,11 +41,9 @@ import "../index.css";
 
 const params = new URLSearchParams(location.search);
 const DIALOG = params.get("dialog");
-const ROW = params.get("row");
-const UPKEEP = params.get("upkeep");
+const UPKEEP = params.get("upkeep") ?? "diverged";
 const NOW = Date.now();
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
-const inDays = (days: number) => new Date(NOW + days * 86_400_000).toISOString();
 const nothing = () => {};
 const never = () => new Promise<never>(() => {});
 
@@ -181,88 +177,6 @@ const entry = (
   ...(canDelete ? { canDelete: { allow: true } } : {}),
   ...rest,
 });
-
-const ROWS: ReadonlyArray<RepoListEntry> = [
-  entry("tea-shop"),
-  entry("pushing", {
-    remote: remote("https://github.com/octo-dev/pushing.git", { via: "app", githubAppId: 202 }),
-    mirror: { syncedAt: null, divergedSince: null },
-  }),
-  entry("appdev", {
-    remote: remote("https://github.com/octo-dev/tea-api.git", {
-      via: "app",
-      githubAppId: 202,
-    }),
-    mirror: { syncedAt: ago(4), divergedSince: null },
-  }),
-  entry("docsdev", {
-    remote: remote("https://github.com/studio-x/docs.git", {
-      via: "app",
-      githubAppId: 101,
-      divergedSince: "2026-11-03T10:00:00Z",
-    }),
-    mirror: { syncedAt: ago(60 * 24 * 6), divergedSince: "2026-11-03T10:00:00Z" },
-  }),
-  entry("demodev", {
-    remote: remote("https://github.com/octo-dev/demo-site.git", {
-      via: "app",
-      githubAppId: null,
-      invalidSince: "2026-11-08T10:00:00Z",
-    }),
-  }),
-  entry("webdev", {
-    remote: remote("https://github.com/octo-dev/web.git", {
-      via: "app",
-      githubAppId: 101,
-      invalidSince: "2026-11-08T10:00:00Z",
-    }),
-  }),
-  entry("labdev", {
-    remote: remote("https://gitlab.com/octo-dev/lab.git", {
-      via: "token",
-      invalidSince: "2026-11-03T10:00:00Z",
-    }),
-  }),
-  entry("appsdev", {
-    remote: remote("https://github.com/octo-dev/apps-test.git", {
-      via: "token",
-      expiresAt: inDays(11),
-    }),
-    mirror: { syncedAt: ago(90), divergedSince: null },
-  }),
-  entry("gone", {
-    remote: remote("https://github.com/octo-dev/gone.git", { via: "app", githubAppId: 202 }),
-    mirror: { syncedAt: ago(60), divergedSince: null },
-  }),
-];
-
-function Rows() {
-  return (
-    <section className="grid w-180 gap-1 rounded-card border bg-card p-3" data-harness="rows">
-      <h2 className="px-2 text-body font-medium text-muted-foreground">Repositories</h2>
-      <RepoRowsView
-        admin
-        apps={TWO_APPS.kind === "ready" ? TWO_APPS : null}
-        authority={null}
-        now={NOW}
-        onConnect={nothing}
-        orgId="org-acme"
-        orgName="Acme Org"
-        pressOf={(repo) => (repo === "gone" ? "disconnecting" : null)}
-        project="tea"
-        repos={
-          ROW === "connected"
-            ? [ROWS[2]!]
-            : ROW === "unconnected"
-              ? [ROWS[0]!]
-              : ROW === "fix"
-                ? [ROWS[3]!]
-                : ROWS
-        }
-      />
-    </section>
-  );
-}
 
 /** The same page view, with HQ's offers and repository facts supplied by this flow. */
 function Upkeep({ kind }: { readonly kind: string }) {
@@ -599,7 +513,7 @@ function Harness() {
   const picker = DIALOG === null ? null : pickerFor(DIALOG);
   return (
     <div className="flex min-h-screen flex-wrap content-start gap-8 bg-background p-8 text-foreground">
-      {UPKEEP === null ? <Rows /> : <Upkeep kind={UPKEEP} />}
+      <Upkeep kind={UPKEEP} />
       {picker === null ? null : (
         <Dialog onOpenChange={nothing} open>
           <DialogPopup>

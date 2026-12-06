@@ -503,7 +503,7 @@ export function StateLine({ state }: { readonly state: RepoState }) {
 }
 
 /** Where something stopped or needs the person: its line is said whole, never cut. */
-export const stateSays = (state: RepoState) => state.tone === "warn" || state.tone === "bad";
+const stateSays = (state: RepoState) => state.tone === "warn" || state.tone === "bad";
 
 /** The state's mark and words, in the ink its tone takes; the line around them is the caller's. */
 export function StateWords({ state }: { readonly state: RepoState }) {
@@ -537,29 +537,23 @@ export function StateWords({ state }: { readonly state: RepoState }) {
 }
 
 /** The row's one button: the fix its state offers this person, or nothing. */
-export function FixButton({
+function FixButton({
   state,
   ...input
 }: {
   readonly state: RepoState;
-} & {
   readonly writes: boolean;
   readonly admin: boolean;
   readonly onConnect: () => void;
   readonly onFix: (from: HTMLElement) => void;
   readonly onToken: (from: HTMLElement) => void;
   readonly onSetUpGithub: () => void;
-  readonly otherFix?: React.ReactNode;
-  readonly firstConnect?: boolean;
 }) {
-  const press = (label: string, onClick: (from: HTMLElement) => void) =>
-    input.otherFix !== undefined && (state.fix !== "connect" || !input.firstConnect) ? (
-      input.otherFix
-    ) : (
-      <Button onClick={(event) => onClick(event.currentTarget)} size="sm" variant="secondary">
-        {label}
-      </Button>
-    );
+  const press = (label: string, onClick: (from: HTMLElement) => void) => (
+    <Button onClick={(event) => onClick(event.currentTarget)} size="sm" variant="secondary">
+      {label}
+    </Button>
+  );
   switch (state.fix) {
     case null:
       return null;
