@@ -168,11 +168,22 @@ export function OverviewMateCards({
   children,
   count,
   onAdd,
+  unavailable,
 }: {
   readonly children: ReactNode;
   readonly count: number | undefined;
   readonly onAdd: (() => void) | undefined;
+  readonly unavailable: boolean;
 }) {
+  if (unavailable) {
+    return (
+      <Card size="sm" variant="slot">
+        <Text render={<p />} variant="remark">
+          Mates are unavailable.
+        </Text>
+      </Card>
+    );
+  }
   return (
     <>
       {count === undefined ? (

@@ -101,6 +101,7 @@ function ProjectOverviewRead<T>({
     [groupId, tree.groups, tree.undrawn],
   );
   const mates = useMemo(() => members?.filter((member) => !isAutomatedMate(member)), [members]);
+  const mateCount = mates?.length;
   const access = useOverviewAccess(groupId);
   const merging = useAppMergers(groupId);
   const addMate = useAddMate();
@@ -147,7 +148,7 @@ function ProjectOverviewRead<T>({
       releaseWaiting: release.offered && !release.releasing,
       changeReady: change !== null,
       boardWaiting: waits.length,
-      mateCount: mates?.length,
+      mateCount,
       notLive:
         flow?.declarationsRead === true &&
         groupFlow?.production.kind !== "unread" &&
@@ -276,15 +277,16 @@ function ProjectOverviewRead<T>({
         />
       }
       groupId={groupId}
-      mateCount={mates?.length}
+      mateCount={mateCount}
       mates={
         <OverviewMateCards
-          count={mates?.length}
+          count={mateCount}
           onAdd={
             !readOnly && type !== "add" && addDoor.kind === "offered"
               ? () => addMate(groupId)
               : undefined
           }
+          unavailable={mateCount === undefined && application.groupRead === "unavailable"}
         >
           {entry === undefined ? null : (
             <OverviewMateRows

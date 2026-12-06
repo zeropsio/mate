@@ -11,6 +11,8 @@
 - `state=overview-fresh` shows “Add a Mate to start work here” as the only Add a Mate press.
   `state=overview-reader` adds “You can read this project” and drops the project actions. It has no
   next step or Add a Mate press. Its Access link reads “View”.
+- Open a stale project link. Once the project read settles as unavailable, Overview shows
+  “Places are unavailable.” and “Mates are unavailable.”
 - `places-wizzard`, `mates-wizzard`, `access-wizzard` and `code-wizzard` show the same header.
   Mates lists Amos above Automated Mates. Access lists the project's 17 people above Merging.
 - Open the signed-in project at `/group/<groupId>/settings`, choose Access, and reload. The
