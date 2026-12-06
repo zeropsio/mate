@@ -12,6 +12,7 @@ import type {
 } from "~/components/settingsNext/places/places.logic";
 import { PlacesDraftSettings } from "~/components/settingsNext/places/PlacesDraftSettings";
 import { PlacesView } from "~/components/settingsNext/places/PlacesView";
+import { ValuesVault } from "~/components/settingsNext/values/ValuesVault";
 import { Button } from "~/components/ui/button";
 import { Page } from "~/components/ui/page";
 
@@ -330,6 +331,31 @@ export default defineFlow<
       ...wizzard,
       information: (props) => (
         <WeatherInformation {...props} vault={{ kind: "pending", line: "Reading values" }} />
+      ),
+    },
+    "wizzard-vault-failed": {
+      ...wizzard,
+      information: (props) => (
+        <WeatherInformation
+          {...props}
+          vault={{
+            kind: "read",
+            line: "Couldn't read values",
+            panel: (
+              <ValuesVault
+                actor="environment"
+                who={{ kind: "environment", name: "Production" }}
+                view={{ status: "failed", complete: false, scopes: [], notLive: [] }}
+                pending={new Map()}
+                restarting={new Set()}
+                impactOf={() => ({ restart: [], unread: false, literal: [] })}
+                onWrite={async () => ({ ok: false, code: null, message: null })}
+                onRestart={async () => {}}
+                onRetry={never}
+              />
+            ),
+          }}
+        />
       ),
     },
     "harbor-failing": harbor,

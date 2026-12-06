@@ -5,7 +5,7 @@ export type ValuesPanelKind = "edit" | "read" | "pending";
 
 export function valuesPanelKind(view: VaultView): ValuesPanelKind {
   if (view.scopes.some((scope) => scope.editable)) return "edit";
-  return view.complete ? "read" : "pending";
+  return view.complete || view.status === "failed" ? "read" : "pending";
 }
 
 /** Project Vault gives us editability. Its reveal transport carries no offer for this viewer. */

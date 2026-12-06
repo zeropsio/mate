@@ -5,4 +5,5 @@
 - `fresh` shows why Production is empty, the Owner's setup action and the solid Drafts card. `harbor-read-only` shows View values and leaves out structure and failure actions.
 - `harbor-dns` opens Production with the records for `www.harbor.example` visible in Addresses. The live `harbor.example` address shows “Your domain” as plain text. In a signed-in project, open `?tab=places&place=<id>&domain=<name>` and check that the corresponding card and its pending DNS records open.
 - `wizzard-vault-reading` shows “Reading values” in the Owner's Vault row while the offer is pending. The settled `wizzard` row has “Open values”. The values sheet names the same place.
+- `wizzard-vault-failed` shows “Couldn't read values”. Open “View values” and check that Production's sheet offers “Try again”.
 - `reading`, `outside`, `withheld`, `unfinished` and `unavailable` show the remaining read and setup states in the same card layout.

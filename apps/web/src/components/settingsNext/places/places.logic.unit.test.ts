@@ -35,7 +35,7 @@ it("SNL1: Settings renders Production and Stage standing in the place owner's wo
 });
 
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | place?.state === "failing" ? place.fix : undefined → place?.state !== "failing" ? place?.fix : undefined
-it("SNL+1: Places offers each action to the role that can take it in that place's state.", () => {
+it("SNL2: Places offers each action to the role that can take it in that place's state.", () => {
   const fix = {
     mate: "Juno",
     problem: { what: "Production's last deploy failed", ask: "Fix it and release again." },

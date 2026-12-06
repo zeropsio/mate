@@ -41,10 +41,11 @@ it("SNV1: Settings offers vault edits only when the vault projection marks a sco
   expect(valuesPanel(editor).kind).toBe("edit");
 });
 
-// witness: apps/web/src/components/settingsNext/values/values.logic.ts | return view.complete ? "read" : "pending"; → return "read";
-it("SNV+1: Settings offers View values only after a complete Vault read.", () => {
+// witness: apps/web/src/components/settingsNext/values/values.logic.ts | view.complete || view.status === "failed" → view.complete
+it("SNV3: Settings waits for the Vault read to complete or fail before offering View values.", () => {
   expect(valuesPanelKind(NOT_READ_VAULT)).toBe("pending");
   expect(valuesPanelKind({ ...reader.view, complete: false })).toBe("pending");
+  expect(valuesPanelKind({ ...NOT_READ_VAULT, status: "failed" })).toBe("read");
   expect(valuesPanelKind(reader.view)).toBe("read");
   expect(valuesPanelKind({ ...editor.view, complete: false })).toBe("edit");
 });
