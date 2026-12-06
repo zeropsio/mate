@@ -27,3 +27,4 @@ next: RV44
 - RV37 — A merged change's sheet names the person HQ recorded merging it, as you for that person; breaks: a colleague's merge reads as anonymous once the conversation no longer has a line for it
 - RV42 — A lone Draft's sheet opens What changed and its Files, and while the sheet walks several Drafts both start closed; breaks: walking two Drafts buries each one's Now under its files
 - RV43 — A wide change sheet opens the first two files that change lines of their own on their diff, and beside the conversation only the first file, only when opened from What changed; breaks: wide, the sheet opens a long new file's all-green diff instead of the edits to existing code
+- RV+1 — A press of a change's steps runs HQ's pinned offer for its act, Merge its Merge, and a step of the reader's that HQ's Work gave before the sheet's read holds its offer waits while the change is read again; breaks: Merge pressed in the sheet does nothing

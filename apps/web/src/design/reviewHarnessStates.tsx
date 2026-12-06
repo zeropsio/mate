@@ -762,6 +762,11 @@ export function ChangeKitState({
   const workBuildEnded = workStopped || id === "B-work-unavailable";
   const Stage = workBuildEnded ? ReviewPageStage : ReviewStage;
   const [openedBase, setOpenedBase] = useState<ChangeLink>();
+  // A write pressed here stands on its way, as a real press does until HQ answers; the presses
+  // it took are counted on the state's frame.
+  const [pressed, setPressed] = useState<
+    ReadonlyArray<Parameters<NonNullable<ChangeReviewViewProps["onPress"]>>[0]["press"]>
+  >([]);
   const layout = baseStandingLiterals.layout;
   const showingBase =
     openedBase?.appId === KIT_LINK.appId &&
@@ -1028,7 +1033,13 @@ export function ChangeKitState({
       onReadAgain={noop}
       onSelect={noop}
       openFold={versionsOpen ? "versions" : work?.openFold}
-      operation={{ blocked: false, moved: id === "B-moved", reason: undefined }}
+      onPress={(action) => setPressed((presses) => [...presses, action.press])}
+      operation={{
+        blocked: pressed.length > 0,
+        moved: id === "B-moved",
+        reason: undefined,
+        ...(pressed[0] === undefined ? {} : { request: { action: { press: pressed[0] } } }),
+      }}
       previewVersions={preview.map(({ version }) => version)}
       previews={previews}
       addresses={addresses}

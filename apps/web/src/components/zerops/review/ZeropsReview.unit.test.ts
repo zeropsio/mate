@@ -10,6 +10,8 @@ import { operationFailureWords, type HqOperationStanding } from "@t3tools/client
 import { applicationLadder, changePressWords, reviewSite } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { previewBuildParts } from "@t3tools/client-runtime/zerops/partLook";
+import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
+import { changeWorkProcess } from "@t3tools/client-runtime/zerops/work/workCard";
 import {
   changeNoticeLiterals,
   failedDraftTold,
@@ -23,6 +25,8 @@ import {
   reviewProduction,
   sheetFilesOpen,
   sheetFoldsOpen,
+  stepAheadOfRead,
+  stepPressWrite,
 } from "./ZeropsChangeReview.logic.ts";
 import { crewLandCommand, descriptionPicture, releaseChangeRows } from "./ZeropsReview.logic.ts";
 
@@ -900,4 +904,31 @@ it("RV43: A wide change sheet opens the first two files that change lines of the
     ["web/src/cart/GiftWrap.tsx"],
     [],
   ]);
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts |   merge: "merge", →   merge: "rebuild",
+it("RV+1: A press of a change's steps runs HQ's pinned offer for its act, Merge its Merge, and a step of the reader's that HQ's Work gave before the sheet's read holds its offer waits while the change is read again; breaks: Merge pressed in the sheet does nothing", () => {
+  const dana = { id: "u-dana", name: "Dana" };
+  const checked = changeWorkProcess(
+    { mate: { id: "m", name: "Wren", tint: "violet" }, owner: dana },
+    {
+      number: 7,
+      work: "checked",
+      accepted: { by: dana, at: "2026-11-29T08:15:00Z" },
+      check: [{ name: "Preview", state: "done" }],
+      merger: { kind: "person", person: dana },
+    },
+  );
+  if (checked === null) throw new Error("no moment");
+  const steps = processSteps(checked, { person: dana, now: 0, clock: (iso) => iso }).steps;
+  const merge = { press: "merge", label: "Merge" } as const;
+  const stop = { press: "stop", label: "Stop" } as const;
+  expect(stepPressWrite("merge", [stop, merge], undefined)).toBe(merge);
+  expect(stepPressWrite("open-site", [stop, merge], undefined)).toBeUndefined();
+  // Read before the Accept: no Merge to run yet, so the step waits for the change read again.
+  expect(stepPressWrite("merge", [stop], undefined)).toBeUndefined();
+  expect([
+    stepAheadOfRead(steps, [stop], undefined),
+    stepAheadOfRead(steps, [merge], undefined),
+  ]).toEqual([true, false]);
 });

@@ -225,7 +225,11 @@ export function stageWorkStatus(
 
 /** Resolve only the actor HQ names for this move. */
 /** The roles HQ may name next in place of people, as a line names them. */
-const ROLE_ACTORS = { mergers: "a merger", "structure-writers": "an Owner or Admin" } as const;
+/** The roles HQ names in place of people, as a line names them. */
+export const ROLE_ACTORS = {
+  mergers: "a merger",
+  "structure-writers": "an Owner or Admin",
+} as const;
 
 export function changeNextActor(
   next: HqChangeNext | null | undefined,

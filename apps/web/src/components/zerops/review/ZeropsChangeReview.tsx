@@ -151,6 +151,8 @@ import {
   sheetFilesOpen,
   sheetFoldsOpen,
   standingSpeaks,
+  stepAheadOfRead,
+  stepPressWrite,
   versionTime,
   type ChangeReviewDelivery,
   type RelatedChange,
@@ -245,6 +247,7 @@ function LinkedChangeReview({
               readAgain();
             }
       }
+      onBehind={readAgain}
       onSelect={select}
       openChanges={openChanges}
       operation={operation}
@@ -284,6 +287,7 @@ function AdmittedChangeReview({
   readonly onCursor: (cursor: string | undefined) => void;
   readonly onSelect: (action: Extract<ReviewAction, { press: "review" }>) => void;
   readonly onReadAgain: (() => void) | undefined;
+  readonly onBehind: () => void;
   readonly operation: ReturnType<typeof useChangeReviewPress>;
   readonly work: AppWorkRow | undefined;
   readonly mirrorPaused: boolean;
@@ -1132,6 +1136,8 @@ export interface ChangeReviewViewProps {
   readonly onPress?: ((action: WriteAction) => void) | undefined;
   readonly onSelect?: ((action: Extract<ReviewAction, { press: "review" }>) => void) | undefined;
   readonly onReadAgain?: (() => void) | undefined;
+  /** Reads the change again: its Work gave the reader a step its read cannot press yet. */
+  readonly onBehind?: (() => void) | undefined;
   readonly onRetry?: (() => void) | undefined;
   readonly onRetryCommits?: (() => void) | undefined;
   readonly onClose: () => void;
@@ -1309,9 +1315,15 @@ export function ChangeReviewView({
   const workState = hqStep.state;
   const work = workState === undefined || workState === "unknown" ? "making" : workState;
   // Who it names, as the work's card in the conversation names them (`changeWorkPeople`).
+  // Merge is the reader's where this read offers it, or where HQ's Work, read live, already gives
+  // the checked change's turn to the reader while this read of the change was made before.
   const people = changeWorkPeople(
     change,
-    { accept: firstAccept !== undefined, merge: mergeOffered, waits: hqStep.waits },
+    {
+      accept: firstAccept !== undefined,
+      merge: mergeOffered || (workState === "checked" && hqStep.waits),
+      waits: hqStep.waits,
+    },
     standingReader,
   );
   const reader: ProcessReader = {
@@ -1355,28 +1367,14 @@ export function ChangeReviewView({
         hold,
       },
     ) ?? undefined;
-  const writeOf = (press: WriteAction["press"]) => writes.find((action) => action.press === press);
   const onProcessPress = (press: ProcessPress) => {
     if (writeDisabled) return;
+    const write = stepPressWrite(press.act, writes, firstAccept);
+    if (write !== undefined) {
+      pressWrite(write);
+      return;
+    }
     switch (press.act) {
-      case "accept-draft":
-      case "accept-merge": {
-        const accept =
-          writeOf(press.act === "accept-merge" ? "accept-merge" : "accept") ??
-          writes.find((action) => action.press === firstAccept);
-        if (accept !== undefined) pressWrite(accept);
-        return;
-      }
-      case "merge": {
-        const merge = writeOf("merge");
-        if (merge !== undefined) pressWrite(merge);
-        return;
-      }
-      case "stop-check": {
-        const stop = writeOf("stop");
-        if (stop !== undefined) pressWrite(stop);
-        return;
-      }
       case "drop":
         if (offeredDrop !== undefined) setConfirmation(offeredDrop);
         return;
@@ -1410,9 +1408,11 @@ export function ChangeReviewView({
     }
   };
   const stopAt = workLine(work, true);
-  const waits =
-    process !== undefined &&
-    processSteps(process, reader).steps.some((step) => step.kind === "person");
+  const steps = process === undefined ? [] : processSteps(process, reader).steps;
+  const waits = steps.some((step) => step.kind === "person");
+  // HQ's Work gave the reader a step this read of the change cannot press yet: read it again,
+  // the step's presses waiting until it is here.
+  const behind = !moved && stepAheadOfRead(steps, writes, firstAccept);
   // Its stop as the work's card stands it (`workStanding`): one moment, one line.
   const at = process === undefined ? stopAt.at : workStanding(process, reader).stop;
   const line = {
@@ -1715,12 +1715,15 @@ export function ChangeReviewView({
       menu={menu}
       now={
         process === undefined ? undefined : (
-          <ProcessBlock
-            onPress={onProcessPress}
-            process={process}
-            reader={reader}
-            writing={writeDisabled}
-          />
+          <>
+            <ReadWhenBehind behind={behind} read={props.onBehind} />
+            <ProcessBlock
+              onPress={onProcessPress}
+              process={process}
+              reader={reader}
+              writing={writeDisabled || behind}
+            />
+          </>
         )
       }
       nowFoot={nowFoot}
@@ -1842,6 +1845,20 @@ function ReviewPreviewProgress({
       </Text>
     </div>
   );
+}
+
+/** Reads the change again once each time its Work gets ahead of what the sheet read. */
+function ReadWhenBehind({
+  behind,
+  read,
+}: {
+  readonly behind: boolean;
+  readonly read: (() => void) | undefined;
+}) {
+  useEffect(() => {
+    if (behind) read?.();
+  }, [behind, read]);
+  return null;
 }
 
 /**

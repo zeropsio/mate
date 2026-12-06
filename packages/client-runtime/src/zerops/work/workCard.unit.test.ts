@@ -610,3 +610,17 @@ it("WSA+4: A numbered work card is headed by the work's title and its number in 
     expect([head.title, head.tag, folded.title, folded.tag]).toEqual([title, "#9", title, "#9"]);
   }
 });
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |       : guessed.id === you.id →       : guessed.id === "nobody"
+it("WSA+7: Only HQ's offer or its naming makes the reader a checked change's merger; a guess that lands on the reader names any merger instead; breaks: the reader is drawn a Merge HQ never offered them, a press that does nothing", () => {
+  const people = (merge: boolean) =>
+    changeWorkPeople(
+      { authorUserId: "dana" },
+      { accept: false, merge, waits: false },
+      { mateName: "Lark", userId: "dana", person: (id) => (id === "dana" ? "Dana" : undefined) },
+    ).merger;
+  expect([people(true), people(false)]).toEqual([
+    { kind: "person", person: { id: "dana", name: "Dana" } },
+    { kind: "role", words: "a merger" },
+  ]);
+});

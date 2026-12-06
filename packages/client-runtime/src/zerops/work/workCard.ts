@@ -10,7 +10,7 @@
 import type { HqChange, HqChangeNext } from "@t3tools/shared/hqChanges";
 import type { HqWork, HqWorkAsk, HqWorkState } from "@t3tools/shared/hqWork";
 
-import { changeNextActor } from "../changeStatus.ts";
+import { changeNextActor, ROLE_ACTORS } from "../changeStatus.ts";
 import { chatDraftlessWork, type MateWorkLine } from "../mateWork.ts";
 import type { StandingReader } from "../standingReader.ts";
 import type { WorkStep } from "./workStep.ts";
@@ -191,8 +191,9 @@ export function workStanding(process: WorkProcess, reader: ProcessReader): WorkS
       }
       if (process.at === "checking")
         return standing(2, WORK_CARD_WORDS.checking, "busy", { pulse: true });
+      // Merging, it stays In review until main holds it.
       if (process.merging === true)
-        return standing(3, WORK_CARD_WORDS.merging, "busy", { pulse: true });
+        return standing(2, WORK_CARD_WORDS.merging, "busy", { pulse: true });
       return whoIsReader(process.merger, reader)
         ? standing(2, STOP_WORDS[2], "attention", { waits: true })
         : standing(2, STOP_WORDS[2], "busy");
@@ -336,11 +337,16 @@ export function changeWorkPeople(
     typeof change.authorUserId === "string" ? personOf(change.authorUserId) : undefined;
   const owner = offers.accept ? you : named?.kind === "person" ? named.person : (author ?? you);
   const candidate = change.mergeCandidates?.[0];
+  const guessed = candidate === undefined ? owner : personOf(candidate);
+  // Only HQ's offer or its naming makes the reader the merger: a guess that lands on them would
+  // draw them a Merge HQ never offered, a press that does nothing.
   const merger: ProcessWho = offers.merge
     ? { kind: "person", person: you }
     : change.next?.move === "merge" && named !== undefined
       ? named
-      : { kind: "person", person: candidate === undefined ? owner : personOf(candidate) };
+      : guessed.id === you.id
+        ? { kind: "role", words: ROLE_ACTORS.mergers }
+        : { kind: "person", person: guessed };
   const holder: ProcessWho = offers.waits
     ? { kind: "person", person: you }
     : (named ?? { kind: "person", person: owner });

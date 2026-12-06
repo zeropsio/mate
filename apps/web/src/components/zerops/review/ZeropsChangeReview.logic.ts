@@ -32,6 +32,7 @@ import type { AppWorkRow } from "@t3tools/client-runtime/data";
 import type { ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { PreviewBuildPart } from "@t3tools/client-runtime/zerops/partLook";
 import type { StandingPhraseKey } from "@t3tools/client-runtime/zerops/standingTable";
+import type { ProcessAct, ProcessStepView } from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
   ACCEPTANCE_MODE_WORDS,
   changeReconnect,
@@ -760,6 +761,53 @@ const MOMENT_SAYS: ReadonlySet<StandingPhraseKey> = new Set<StandingPhraseKey>([
  */
 export function standingSpeaks(key: StandingPhraseKey | null | undefined): boolean {
   return key == null || !MOMENT_SAYS.has(key);
+}
+
+/** The acts of the reader's step that write to HQ, and the offer each one runs. */
+const WRITE_ACTS: Partial<Record<ProcessAct, string>> = {
+  "accept-draft": "accept",
+  "accept-merge": "accept-merge",
+  merge: "merge",
+  "stop-check": "stop",
+};
+
+/**
+ * The write a press of the work's steps runs: HQ's offer for its act, pinned to what the sheet
+ * read (a plain Accept falls back to HQ's first Accept). None for an act that writes nothing, and
+ * none where the sheet's read of the change holds no such offer yet.
+ */
+export function stepPressWrite<Write extends { readonly press: string }>(
+  act: ProcessAct,
+  writes: ReadonlyArray<Write>,
+  firstAccept: string | undefined,
+): Write | undefined {
+  const offer = WRITE_ACTS[act];
+  if (offer === undefined) return undefined;
+  const offered = writes.find(({ press }) => press === offer);
+  return (
+    offered ??
+    (act === "accept-draft" ? writes.find(({ press }) => press === firstAccept) : undefined)
+  );
+}
+
+/**
+ * Whether the reader's step draws a press its sheet cannot run yet: HQ's Work already gives the
+ * reader the step (Merge, after an Accept), while the sheet's read of the change was made before
+ * and holds no pinned offer for it. The sheet then reads the change again, its presses waiting.
+ */
+export function stepAheadOfRead<Write extends { readonly press: string }>(
+  steps: ReadonlyArray<ProcessStepView>,
+  writes: ReadonlyArray<Write>,
+  firstAccept: string | undefined,
+): boolean {
+  return steps.some(
+    (step) =>
+      step.kind === "person" &&
+      step.presses.some(
+        ({ act }) =>
+          WRITE_ACTS[act] !== undefined && stepPressWrite(act, writes, firstAccept) === undefined,
+      ),
+  );
 }
 
 /**
