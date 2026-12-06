@@ -112,6 +112,9 @@ const weatherChange: HqChange = {
   mergeability: "already_merged",
   behind: false,
   comments: 0,
+  standing: { draft: null, change: { kind: "merged", reason: "in Mate" } },
+  may: ["review"],
+  asks: false,
 };
 const weatherDraft: HqChange = {
   ...weatherChange,
@@ -354,7 +357,7 @@ function overviewFixture(
                 {
                   family: "project",
                   id: project.id,
-                  value: project,
+                  value: { ...project, lastUpdate: project.lastUpdate ?? liveAt },
                   revision: { kind: "zerops", version: null },
                 },
               ]),
@@ -544,6 +547,21 @@ function wizzard(search: SettingsSearch, reader = false): EvidenceFixture<HomePr
           projectIds: [amos, production],
           environments: [projectFixtureEnvironment(production, "production", "Production")],
           asks: { [workKey]: { kind: "accept", since: liveAt } },
+          changes: [
+            {
+              repo: weatherDraft.repo,
+              number: weatherDraft.number,
+              mateProjectId: amos,
+              title: weatherDraft.title,
+              state: "open",
+              hasHead: true,
+              updatedAt: liveAt,
+              mergeability: "clean",
+              standing: weatherDraft.standing,
+              may: weatherDraft.may,
+              asks: weatherDraft.asks,
+            },
+          ],
         }),
       ],
       placements: [
@@ -573,7 +591,12 @@ function wizzard(search: SettingsSearch, reader = false): EvidenceFixture<HomePr
           userRoles: [grant],
         },
       ],
-      services: [projectFixtureWeb(production)],
+      services: [
+        {
+          ...projectFixtureWeb(production),
+          activeAppVersion: { id: sha, name: `${version.name} ${sha}`, source: "GIT" },
+        },
+      ],
       routings: [overviewAddress(production, [host])],
       stopServices: { [production]: live },
       commits: [roster, detail, spendEvidence({ [production]: 0.26, [amos]: 2.5 })],
