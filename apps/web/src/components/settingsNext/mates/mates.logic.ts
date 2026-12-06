@@ -71,6 +71,7 @@ export type MateChip = {
   readonly tone: "neutral" | "info" | "success" | "warning" | "danger";
   readonly press?: "try" | "sign-in";
   readonly detail?: string;
+  readonly stoppedReason?: string;
 };
 
 export function matePageReach(
@@ -124,6 +125,9 @@ export function mateStateChip({
   readonly needsInput: boolean;
   readonly failed: boolean;
 }): MateChip {
+  if (operation?.kind === "move-stopped") {
+    return { label: "Move stopped", tone: "warning", stoppedReason: operation.text };
+  }
   if (operation !== undefined && "text" in operation) {
     const label = OPERATION_LABELS[operation.kind];
     if (label !== undefined) {

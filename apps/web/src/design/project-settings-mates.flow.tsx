@@ -29,6 +29,11 @@ const ready: MateChip = { label: "Ready to try", tone: "warning", press: "try" }
 const running: MateChip = { label: "Running", tone: "success" };
 const signIn: MateChip = { label: "Sign in", tone: "warning", press: "sign-in" };
 const coming: MateChip = { label: "Setting up", tone: "info" };
+const moveStopped = {
+  label: "Move stopped",
+  tone: "warning",
+  stoppedReason: "Moving stopped: your Zerops sign-in ran out",
+} satisfies MateChip;
 const noop = () => {};
 const press = (label: string, variant: "secondary" | "primary" = "secondary") => (
   <Button size="sm" variant={variant}>
@@ -253,6 +258,18 @@ export default defineFlow<
         />
       ),
     }),
+    "move-stopped": show({
+      kind: "list",
+      count: 1,
+      rows: row({
+        ...amosRow,
+        chip: moveStopped,
+        line: `Yours · ${moveStopped.stoppedReason}`,
+        state: "move-stopped-detail",
+      }),
+      add,
+      automated: emptyAutomated,
+    }),
     reader: show({ kind: "list", count: 1, rows: row({ ...amosRow, state: "read-only" }) }),
     "mate-page": show(detail),
     coming: show({
@@ -337,6 +354,25 @@ export default defineFlow<
         />
       ),
       children: undefined,
+    }),
+    "move-stopped-detail": show({
+      ...detail,
+      back: <MatesBack render={<a href="?state=move-stopped" />} />,
+      chip: moveStopped,
+      line: `${moveStopped.stoppedReason} · Yours`,
+      actions: press("Open conversation"),
+      menu: (
+        <MatePageMenu
+          name="Amos"
+          offers={{
+            rename: undefined,
+            face: undefined,
+            move: undefined,
+            delete: undefined,
+            recovery: [act("continue-move", "Continue")],
+          }}
+        />
+      ),
     }),
   },
 });

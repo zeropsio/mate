@@ -1004,8 +1004,10 @@ type MateRowLine =
   | { readonly kind: "deleting"; readonly text: string; readonly waitsOn?: string }
   /** HQ's deletion of it ended in a failure (`mateDeletionLine`): it stands, Delete again. */
   | { readonly kind: "deletion-failed"; readonly text: string }
-  /** HQ moves its project, or its move waits for its maker (`mateMoveLine`). */
+  /** HQ moves its project (`mateMoveLine`). */
   | { readonly kind: "moving"; readonly text: string }
+  /** Its move stopped and waits for its maker's Continue (`mateMoveLine`). */
+  | { readonly kind: "move-stopped"; readonly text: string }
   /** HQ's move ended placed, and Zerops keeps a name someone gave it since (`mateMoveLine`). */
   | { readonly kind: "moved"; readonly text: string }
   /** HQ's move of its project placed it but did not rename it in Zerops (`mateMoveLine`). */
@@ -1392,7 +1394,7 @@ export function mateMoveLine(
       return { kind: "moving", text: "Moving…" };
     case "waiting":
       return {
-        kind: "moving",
+        kind: "move-stopped",
         text: move.yours
           ? `Moving stopped: ${move.why}`
           : "Moving stopped: waiting for the person who moved it",

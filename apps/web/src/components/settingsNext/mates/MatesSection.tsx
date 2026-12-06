@@ -63,12 +63,15 @@ function ExistingMateRow({
     environmentId,
   );
   const nowMs = useNowMs(at !== undefined);
+  const line = [chip.detail, spent, owner, chip.stoppedReason ?? agents, version]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <SettingsMateRow
       name={name}
       face={face}
       chip={chip}
-      line={[chip.detail, spent, owner, agents, version].filter(Boolean).join(" · ") || undefined}
+      line={line || undefined}
       time={compactAgoParts(at, nowMs)?.value}
       render={render}
     />

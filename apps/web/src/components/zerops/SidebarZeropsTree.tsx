@@ -4457,6 +4457,7 @@ function MateSecondLine({
     case "deletion-failed":
       return <MateDeletingLine failed text={second.text} />;
     case "moving":
+    case "move-stopped":
     case "moved":
     case "restarting":
     case "mate-changing":

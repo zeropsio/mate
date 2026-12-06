@@ -597,6 +597,7 @@ export function cardSecondWords(input: {
     case "handover-failed":
       return { text: second.text, tone: "failed" };
     case "moving":
+    case "move-stopped":
     case "moved":
     case "restarting":
     case "mate-changing":

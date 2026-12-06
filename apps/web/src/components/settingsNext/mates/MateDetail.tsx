@@ -141,7 +141,11 @@ export function MateDetail({
   const [panel, setPanel] = useState<Panel | null>(null);
 
   const lifecycle = offers.restart ?? offers.start;
-  const line = [chip.detail, owner, reach.readOnly ? "You can read" : undefined]
+  const line = [
+    chip.stoppedReason ?? chip.detail,
+    owner,
+    reach.readOnly ? "You can read" : undefined,
+  ]
     .filter(Boolean)
     .join(" · ");
   return (

@@ -4,6 +4,7 @@ export default {
   states: [
     { id: "one", label: "One Mate, no automated Mates", shows: "list" },
     { id: "many-automated", label: "Mates and automated Mates", shows: "list" },
+    { id: "move-stopped", label: "Mate whose move stopped", shows: "list" },
     { id: "reader", label: "Mates with read access", shows: "list" },
     { id: "mate-page", shows: "detail", label: "Mate ready to try" },
     { id: "coming", shows: "detail", label: "Mate being set up" },
@@ -17,5 +18,6 @@ export default {
     { id: "read-only", shows: "detail", label: "Colleague’s Mate" },
     { id: "automated", shows: "detail", label: "Automated Mate" },
     { id: "deletion-stopped", shows: "detail", label: "Deletion stopped" },
+    { id: "move-stopped-detail", shows: "detail", label: "Move waiting for Continue" },
   ],
 } as const;

@@ -1,4 +1,10 @@
-import type { MenuGroup, MenuMate, SharedBirth } from "@t3tools/client-runtime/data";
+import {
+  projectMoveOf,
+  type MenuGroup,
+  type MenuMate,
+  type SharedBirth,
+} from "@t3tools/client-runtime/data";
+import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import { UNKNOWN_MATE_SIGN_IN } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { mateState, type MateViewerFacts } from "@t3tools/client-runtime/zerops/mateState";
 import { projectReach } from "@t3tools/shared/zeropsRoles";
@@ -8,6 +14,7 @@ import {
   mateBirthMenuOffers,
   mateMenuOffers,
 } from "~/components/zerops/mateActions/mateMenu.logic";
+import { mateMoveLine } from "~/components/zerops/SidebarMateRow.logic";
 import { addMateDoor } from "~/zerops/addMateDoor";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 
@@ -256,4 +263,38 @@ it("SNM4: The list and the Mate page share the state chip, and the page offers i
   expect(matePageReach("watches", false, "sign-in").signIn).toBe(false);
   expect(matePageReach("operates", false, "sign-in").signIn).toBe(true);
   expect(matePageReach("operates", true, "try").openConversation).toBe(false);
+});
+
+// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | kind: "move-stopped", → kind: "moving",
+it("SNM5: A project move waiting for Continue shows a stopped state and its reason on the Mate, while an active move shows progress.", () => {
+  const at = "2026-12-01T10:00:00.000Z";
+  const projectMove: HqOperation = {
+    id: "move-1",
+    kind: "project_move",
+    phase: "accepted",
+    at,
+    acceptedAt: at,
+  };
+  const chipFor = (operation: HqOperation) =>
+    mateStateChip({
+      operation: mateMoveLine(projectMoveOf({ hq: { operation } }), "Garden"),
+      stop: undefined,
+      running: true,
+      signIn: UNKNOWN_MATE_SIGN_IN,
+      readyToTry: false,
+      working: false,
+      needsInput: false,
+      failed: false,
+    });
+
+  const active = chipFor(projectMove);
+  const stopped = chipFor({
+    ...projectMove,
+    failure: { step: "rename", code: "token_expired", at, origin: "zerops" },
+    continueBy: "owner",
+    offers: ["continue"],
+  });
+  expect(active.tone).toBe("info");
+  expect(stopped).toMatchObject({ tone: "warning", stoppedReason: expect.any(String) });
+  expect(stopped.label).not.toBe(active.label);
 });
