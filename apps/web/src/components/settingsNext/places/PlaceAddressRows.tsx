@@ -27,7 +27,7 @@ interface AddressRow {
   readonly domain?: AddressDomain;
 }
 
-function platformRows(read: PlaceAddresses): ReadonlyArray<AddressRow> {
+function platformRows(read: PlaceAddresses, zeropsOnly: boolean): ReadonlyArray<AddressRow> {
   return [
     ...read.domains.map((domain) => ({
       key: domain.domainName,
@@ -45,7 +45,7 @@ function platformRows(read: PlaceAddresses): ReadonlyArray<AddressRow> {
         host,
         url,
         open: true,
-        face: "Zerops address",
+        face: zeropsOnly ? undefined : "Zerops address",
       })),
     ),
   ];
@@ -76,8 +76,10 @@ export function PlaceAddressRows({
   readonly onAdd?: (() => void) | undefined;
 }) {
   const known = read?.state === "ready" || read === undefined;
+  const zeropsOnly =
+    read?.state === "ready" && read.domains.length === 0 && read.zerops.some(({ on }) => on);
   const held = heldRows(place.addresses);
-  const platform = read === undefined ? [] : platformRows(read);
+  const platform = read === undefined ? [] : platformRows(read, zeropsOnly);
   const extras = held.filter(({ host }) => !platform.some((row) => row.host === host));
   const rows = [
     ...platform.map((row) => {
@@ -89,7 +91,7 @@ export function PlaceAddressRows({
   const line =
     known && rows.length === 0
       ? "No public addresses yet"
-      : read?.state === "ready" && read.domains.length === 0 && read.zerops.some(({ on }) => on)
+      : zeropsOnly
         ? "On a Zerops address only"
         : undefined;
   return (
@@ -109,7 +111,7 @@ export function PlaceAddressRows({
         title={
           <Text variant="heading">
             Addresses
-            {known && rows.length > 0 ? <Text variant="remark"> · {rows.length}</Text> : null}
+            {known && rows.length > 1 ? <Text variant="remark"> · {rows.length}</Text> : null}
           </Text>
         }
       />
@@ -153,44 +155,64 @@ function PlaceAddress({
   readonly open: boolean;
   readonly ips: PlaceIps | undefined;
 }) {
-  const { host, url, domain } = entry;
+  const { host, url, domain, service, face } = entry;
   const needsDns = domain?.face === "dns" || domain?.face === "elsewhere";
   const records = needsDns && ips !== undefined ? recordsOf([domain], ips) : undefined;
+  const name = (
+    <Text title={host} truncate variant="heading">
+      {host}
+    </Text>
+  );
   const address = (
     <Row
       control={<CopyButton label={host} value={url} />}
       controlStays
       line={
-        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 break-words">
-          {entry.service === undefined ? null : <Text variant="remark">{entry.service} ·</Text>}
-          {records === undefined ? (
-            <Text variant="remark">{entry.face}</Text>
-          ) : (
-            <CollapsibleTrigger
-              aria-label={`DNS records for ${host}`}
-              render={<InlineButton tone="plain" />}
-            >
-              <Text variant="remark">{entry.face}</Text>
-              <ChevronRightIcon aria-hidden="true" />
-            </CollapsibleTrigger>
-          )}
-        </span>
+        face === undefined ? (
+          service === undefined ? undefined : (
+            <Text className="sm:hidden" variant="remark">
+              {service}
+            </Text>
+          )
+        ) : (
+          <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 break-words">
+            {service === undefined ? null : <Text variant="remark">{service} ·</Text>}
+            {records === undefined ? (
+              <Text variant="remark">{face}</Text>
+            ) : (
+              <CollapsibleTrigger
+                aria-label={`DNS records for ${host}`}
+                render={<InlineButton tone="plain" />}
+              >
+                <Text variant="remark">{face}</Text>
+                <ChevronRightIcon aria-hidden="true" />
+              </CollapsibleTrigger>
+            )}
+          </span>
+        )
       }
       lineWraps
       size="sm"
       title={
-        entry.open ? (
-          <InlineButton render={<a href={url} rel="noreferrer" target="_blank" />} tone="plain">
-            <Text title={host} truncate variant="heading">
-              {host}
+        <span className="inline-flex max-w-full items-center gap-1.5">
+          {entry.open ? (
+            <InlineButton
+              className="min-w-0 shrink"
+              render={<a href={url} rel="noreferrer" target="_blank" />}
+              tone="plain"
+            >
+              {name}
+              <ArrowUpRightIcon aria-hidden="true" />
+            </InlineButton>
+          ) : (
+            name
+          )}
+          {face === undefined && service !== undefined ? (
+            <Text className="hidden sm:inline" truncate variant="remark">
+              · {service}
             </Text>
-            <ArrowUpRightIcon aria-hidden="true" />
-          </InlineButton>
-        ) : (
-          <Text title={host} truncate variant="heading">
-            {host}
-          </Text>
-        )
+          ) : null}
+        </span>
       }
     />
   );

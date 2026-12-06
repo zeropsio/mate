@@ -1,4 +1,8 @@
 import { EnvironmentId } from "@t3tools/contracts";
+import {
+  draftModeLiterals,
+  newWorkStartLiteral,
+} from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
 import type { SettingsSearch } from "~/components/settingsNext/settingsNext.logic";
@@ -596,6 +600,7 @@ function wizzard(search: SettingsSearch, reader = false): EvidenceFixture<HomePr
     entry: reader ? "watches" : "operates",
   });
   const workKey = "c:weather:3";
+  const places = search.tab === "places";
   return overviewFixture(
     appId,
     {
@@ -604,6 +609,7 @@ function wizzard(search: SettingsSearch, reader = false): EvidenceFixture<HomePr
       roleCode: reader ? "NO_ACCESS" : "OWNER",
       apps: [
         projectApp(appId, name, {
+          ...(places ? { ...draftModeLiterals.all, newWorkStart: newWorkStartLiteral } : {}),
           projectIds: [amos, production],
           environments: [projectFixtureEnvironment(production, "production", "Production")],
           asks: { [workKey]: { kind: "accept", since: liveAt } },
@@ -659,7 +665,42 @@ function wizzard(search: SettingsSearch, reader = false): EvidenceFixture<HomePr
       ],
       routings: [overviewAddress(production, [host])],
       stopServices: { [production]: live },
-      commits: [roster, detail, spendEvidence({ [production]: 0.26, [amos]: 2.5 })],
+      commits: [
+        roster,
+        detail,
+        spendEvidence({ [production]: 0.26, [amos]: 2.5 }),
+        ...(places
+          ? [
+              projectFixtureBaseline(
+                `zerops:${projectFixtureOrg}:project-variables:${production}`,
+                [
+                  {
+                    family: "projectVariables",
+                    id: production,
+                    revision,
+                    value: {
+                      complete: true,
+                      rows: [
+                        {
+                          id: "weather-units",
+                          key: "WEATHER_UNITS",
+                          type: "USER",
+                          editable: true,
+                          sensitive: false,
+                          value: "metric",
+                          created: liveAt,
+                          lastUpdate: liveAt,
+                        },
+                      ],
+                    },
+                  },
+                ],
+              ),
+              projectFixtureBaseline(`zerops:${projectFixtureOrg}:variables:${production}`, []),
+              projectFixtureBaseline(`zerops:${projectFixtureOrg}:history:${production}`, []),
+            ]
+          : []),
+      ],
     },
     [
       overviewCandidate(amos, "Amos", appId, name),

@@ -179,7 +179,7 @@ export function PlacesView({
       {read === "reading" ? <Loading label="Reading places" shape="rows" /> : null}
       <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
         <SectionHeader
-          line="Each Draft runs at the address on its card."
+          line="How a Mate starts the next draft and where it builds."
           size="page"
           title="Drafts"
         />

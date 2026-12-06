@@ -1,11 +1,18 @@
 import { placeLine, productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
+import { draftModeLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
+import { draftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
 import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
 import { stateElement } from "~/design/mount";
 import places from "~/design/settings-places.flow";
-import { placesOffers, settingsPlaceRow, type SettingsPlaceState } from "./places.logic";
+import {
+  placesDraftRead,
+  placesOffers,
+  settingsPlaceRow,
+  type SettingsPlaceState,
+} from "./places.logic";
 
 const reader = { kind: "settings", canAdd: false } as const;
 
@@ -135,4 +142,17 @@ it("SNL3: A Git Stage names its destination branch and offers its confirmed Git 
   expect(stage).toContain('href="https://github.com/example/weather/tree/weather-stage"');
   expect(stage?.replace(/<[^>]+>/gu, " ")).toContain("weather-stage");
   expect(stage).not.toContain("data-settings-addresses");
+});
+
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | if (settled || rows !== undefined) → if (rows !== undefined)
+it("SNL4: Draft settings wait for their first read, show when settings are unavailable, and name the chosen mode when it is known.", () => {
+  const { draftMode, automaticSteps } = draftModeLiterals.waiting;
+  const rows = draftModeRows(draftMode, automaticSteps);
+
+  expect(placesDraftRead({ rows: undefined, settled: false })).toEqual({ kind: "reading" });
+  expect(placesDraftRead({ rows: undefined, settled: true })).toEqual({ kind: "unavailable" });
+  expect(placesDraftRead({ rows, settled: true })).toMatchObject({
+    kind: "known",
+    mode: "straight-to-main",
+  });
 });

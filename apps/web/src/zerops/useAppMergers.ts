@@ -5,6 +5,7 @@
  * limits it.
  */
 import {
+  hqNavigationAnswered,
   shownMergers,
   type MergersPeople,
   initialStream,
@@ -20,7 +21,7 @@ import { useAccountOrgId, useDetailDemand, useProjection } from "./accountData";
 import { useAccountOperationsOptional } from "./accountOperations";
 import { useZeropsSessionOptional } from "./sessionContext";
 import { useAppDraftModes } from "./useAppDraftModes";
-import { useHqStructure } from "./useHqOffers";
+import { useHqNavigation } from "./useHqOffers";
 
 /** Save, as pressed: under way, or refused in plain words. */
 export type MergingPress =
@@ -37,13 +38,14 @@ export interface AppMergers {
   /** Sets who merges; `onSaved` once HQ answered. Absent outside an account. */
   readonly save: ((people: MergersPeople, onSaved: () => void) => void) | undefined;
   /** The draft controls on the same section. Their write state lasts across closing it. */
-  readonly modes: ReturnType<typeof useAppDraftModes>;
+  readonly modes: ReturnType<typeof useAppDraftModes> & { readonly settled: boolean };
 }
 
 const IDLE: MergingPress = { kind: "idle" };
 
 export function useAppMergers(appId: string): AppMergers {
-  const app = useHqStructure()?.apps.find((candidate) => candidate.id === appId);
+  const navigation = useHqNavigation();
+  const app = navigation?.structure?.apps.find((candidate) => candidate.id === appId);
   const modes = useAppDraftModes(appId, app?.draftMode, app?.automaticSteps, app?.newWorkStart);
   const offer = hqOffer(app?.can, "structure");
   const operations = useAccountOperationsOptional();
@@ -81,7 +83,12 @@ export function useAppMergers(appId: string): AppMergers {
     editable: offer.kind === "unknown" ? undefined : offer.kind === "allowed",
     press,
     save: operations === null || orgId === null ? undefined : save,
-    modes,
+    modes: {
+      ...modes,
+      settled:
+        navigation !== null &&
+        (navigation.unavailableReason !== undefined || hqNavigationAnswered(navigation)),
+    },
   };
 }
 

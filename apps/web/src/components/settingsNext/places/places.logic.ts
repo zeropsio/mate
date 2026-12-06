@@ -169,6 +169,21 @@ export function settingsPlaceRow(
   };
 }
 
+export function placesDraftRead({
+  rows,
+  settled,
+}: {
+  readonly rows: DraftModeRows | undefined;
+  readonly settled: boolean;
+}) {
+  const chosen = rows?.rows.find(({ chosen }) => chosen);
+  if (rows !== undefined && chosen !== undefined) {
+    return { kind: "known", mode: chosen.mode, rows } as const;
+  }
+  if (settled || rows !== undefined) return { kind: "unavailable" } as const;
+  return { kind: "reading" } as const;
+}
+
 /** Which verbs Places shows after the account, place and Vault owners have supplied their offers. */
 export function placesOffers(input: {
   readonly structure: boolean;

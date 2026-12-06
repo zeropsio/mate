@@ -2,10 +2,13 @@ import { changePressWords, type ApplicationLadder } from "@t3tools/client-runtim
 
 import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
+import { Failure } from "~/components/ui/failure";
+import { Loading } from "~/components/ui/loading";
 import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
 import { ProjectDraftModes } from "~/components/zerops/projectMerging/ProjectDraftModes";
 import type { AppMergers } from "~/zerops/useAppMergers";
+import { placesDraftRead } from "./places.logic";
 
 const workStartWords = {
   ask: "Ask before starting the next draft",
@@ -24,19 +27,25 @@ export function PlacesDraftSettings({
   readonly nameOf: (id: string) => string | undefined;
   readonly change: boolean;
 }) {
-  const { rows, controls } = app.modes;
-  const mode = rows?.rows.find(({ chosen }) => chosen);
-  const start = rows?.newWorkStart;
-  const line = [
-    mode === undefined ? undefined : changePressWords(mode.mode, ladder).label,
-    start === undefined ? undefined : workStartWords[start],
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const settings = placesDraftRead(app.modes);
+  const canChange = change && settings.kind === "known";
+  const line =
+    settings.kind === "reading" ? (
+      <Loading label="Reading draft settings" shape="line" />
+    ) : settings.kind === "unavailable" ? (
+      <Failure cause="Draft settings are unavailable." size="line" />
+    ) : (
+      <Text variant="remark">
+        {changePressWords(settings.mode, ladder).label}
+        {settings.rows.newWorkStart === undefined
+          ? null
+          : ` · ${workStartWords[settings.rows.newWorkStart]}`}
+      </Text>
+    );
   const row = (
     <Row
       control={
-        change ? (
+        canChange ? (
           <CollapsibleTrigger
             render={
               <Button aria-label="Change how your drafts start" size="sm" variant="secondary" />
@@ -47,23 +56,23 @@ export function PlacesDraftSettings({
         ) : undefined
       }
       controlStays
-      line={<Text variant="remark">{line || "Reading draft settings"}</Text>}
+      line={line}
       lineWraps
       size="sm"
       title={<Text variant="heading">How your drafts start</Text>}
     />
   );
-  if (!change || rows === undefined) return row;
+  if (!canChange) return row;
   return (
     <Collapsible>
       {row}
       <CollapsiblePanel>
         <div className="px-3 pb-3">
           <ProjectDraftModes
-            controls={controls}
+            controls={app.modes.controls}
             ladder={ladder}
             mergers={app.people ?? null}
-            modes={rows}
+            modes={settings.rows}
             nameOf={nameOf}
           />
         </div>

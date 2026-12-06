@@ -235,6 +235,7 @@ const draftSettings = {
     people: null,
     modes: {
       controls: { blocked: false, choose: never, setAutomatic: never, setNewWorkStart: never },
+      settled: true,
       rows: {
         rows: [{ mode: "step-by-step", chosen: true, offered: true, lowering: false }],
         newWorkStart: "ask",
@@ -244,10 +245,10 @@ const draftSettings = {
   },
 } satisfies Omit<ComponentProps<typeof PlacesDraftSettings>, "change">;
 
-const emptyVault = { kind: "edit", line: "No values yet" } as const;
+const weatherVault = { kind: "edit", line: "1 value" } as const;
 
 function WeatherInformation({
-  vault = emptyVault,
+  vault = weatherVault,
   ...props
 }: PlaceInformationProps & {
   readonly vault?: ComponentProps<typeof PlaceInformationRows>["vault"];
@@ -378,6 +379,19 @@ export default defineFlow<
         />
       ),
     },
+    "drafts-unavailable": {
+      ...wizzard,
+      drafts: (
+        <PlacesDraftSettings
+          {...draftSettings}
+          app={{
+            ...draftSettings.app,
+            modes: { ...draftSettings.app.modes, rows: undefined },
+          }}
+          change={false}
+        />
+      ),
+    },
     "harbor-failing": harbor,
     fresh: {
       ...example,
@@ -408,7 +422,21 @@ export default defineFlow<
           <PlaceInformationRows {...props} accessLine="weather: Anyone can read it" />
         ),
     },
-    reading: { ...example, read: "reading", places: [] },
+    reading: {
+      ...example,
+      read: "reading",
+      places: [],
+      drafts: (
+        <PlacesDraftSettings
+          {...draftSettings}
+          app={{
+            ...draftSettings.app,
+            modes: { ...draftSettings.app.modes, rows: undefined, settled: false },
+          }}
+          change={false}
+        />
+      ),
+    },
     outside: { ...example, places: [outside] },
     withheld: { ...example, places: [withheld], information: () => null },
     unfinished: { ...example, places: [unfinished] },

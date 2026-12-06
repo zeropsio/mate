@@ -12,11 +12,16 @@ import { useCallback } from "react";
 
 import { hqNavigationAtom } from "../state/zerops";
 
-/** The organization in view's structure as HQ last streamed it, whose `can` records the offers are. */
-export function useHqStructure() {
+/** The organization in view's navigation and the standing of that read. */
+export function useHqNavigation() {
   const view = useAtomValue(hqNavigationAtom);
   const organizationId = useAtomValue(accountReadsAtom)?.organization?.organizationId;
-  return view.orgId !== organizationId ? null : view.structure;
+  return view.orgId !== organizationId ? null : view;
+}
+
+/** The organization in view's structure as HQ last streamed it, whose `can` records the offers are. */
+export function useHqStructure() {
+  return useHqNavigation()?.structure ?? null;
 }
 
 /**
