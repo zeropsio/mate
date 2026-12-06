@@ -15,6 +15,7 @@ import {
   mateMenuOffers,
 } from "~/components/zerops/mateActions/mateMenu.logic";
 import { mateMoveLine } from "~/components/zerops/SidebarMateRow.logic";
+import { stoppedWork } from "~/design/project-settings-mates.fixtures";
 import { addMateDoor } from "~/zerops/addMateDoor";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 
@@ -24,6 +25,7 @@ import {
   mateStateChip,
   mateTabOffers,
   projectMates,
+  settingsMateRowLine,
 } from "./mates.logic";
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | group.id === groupId → group.id !== groupId
@@ -235,13 +237,13 @@ it("SNM3: The tab and Mate page show only the actions offered to the viewer at t
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | if (readyToTry) return { label: "Ready to try", tone: "warning", press: "try" }; → if (readyToTry) return { label: "Ready to try", tone: "warning" };
 it("SNM4: The list and the Mate page share the state chip, and the page offers its matching action when reachable.", () => {
   const base = {
+    name: "Amos",
     operation: undefined,
     stop: undefined,
     running: true,
     readyToTry: true,
     working: false,
     needsInput: false,
-    failed: false,
     signIn: UNKNOWN_MATE_SIGN_IN,
   } as const;
   expect(mateStateChip(base).press).toBe("try");
@@ -277,6 +279,7 @@ it("SNM5: A project move waiting for Continue shows a stopped state and its reas
   };
   const chipFor = (operation: HqOperation) =>
     mateStateChip({
+      name: "Amos",
       operation: mateMoveLine(projectMoveOf({ hq: { operation } }), "Garden"),
       stop: undefined,
       running: true,
@@ -284,7 +287,6 @@ it("SNM5: A project move waiting for Continue shows a stopped state and its reas
       readyToTry: false,
       working: false,
       needsInput: false,
-      failed: false,
     });
 
   const active = chipFor(projectMove);
@@ -297,4 +299,32 @@ it("SNM5: A project move waiting for Continue shows a stopped state and its reas
   expect(active.tone).toBe("info");
   expect(stopped).toMatchObject({ tone: "warning", stoppedReason: expect.any(String) });
   expect(stopped.label).not.toBe(active.label);
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | chip.stoppedReason ?? agents → agents
+it("SNM6: A Mate whose work stopped shows the reported failure in its row’s agent slot and on its page.", () => {
+  const { name, errorLine, row } = stoppedWork;
+  const base = {
+    name,
+    operation: undefined,
+    stop: undefined,
+    running: true,
+    signIn: UNKNOWN_MATE_SIGN_IN,
+    readyToTry: false,
+    working: false,
+    needsInput: false,
+  } as const;
+  const running = mateStateChip(base);
+  const stopped = mateStateChip({ ...base, failedRun: { errorLine }, workFailures: ["task"] });
+  const stoppedAtStage = mateStateChip({ ...base, workFailures: ["stage"] });
+  const stoppedWithNoDetail = mateStateChip({ ...base, failedRun: { errorLine: undefined } });
+
+  expect(settingsMateRowLine(running, row)).toBe([row.spent, row.owner, row.agents].join(" · "));
+  expect(settingsMateRowLine(stopped, row)).toBe([row.spent, row.owner, errorLine].join(" · "));
+  expect(stopped).toMatchObject({ tone: "danger", stoppedReason: errorLine });
+  expect(stoppedAtStage).toMatchObject({ tone: "danger", stoppedReason: expect.any(String) });
+  expect(stoppedWithNoDetail).toMatchObject({
+    tone: "danger",
+    stoppedReason: expect.any(String),
+  });
 });

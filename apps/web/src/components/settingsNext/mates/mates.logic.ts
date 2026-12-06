@@ -3,11 +3,12 @@ import { mateConversationOffers } from "@t3tools/client-runtime/zerops/mateAcces
 import type { MateSignInStanding } from "@t3tools/client-runtime/zerops/mateSignIn";
 import type { MateStopStanding } from "@t3tools/client-runtime/zerops/mateState";
 import { statusLabel } from "@t3tools/client-runtime/zerops/statusPresentation";
-import type { HqMateEntry } from "@t3tools/shared/hqStream";
+import type { HqCurrentWork, HqMateEntry } from "@t3tools/shared/hqStream";
 
 import { MATE_STOP_WORDS, type MateRowSecond } from "~/components/zerops/SidebarMateRow.logic";
 import type { ZeropsMenuSeparator } from "~/components/zerops/ZeropsProjectMenu";
 import type { AddMateDoor } from "~/zerops/addMateDoor";
+import { mateFailureWords } from "~/zerops/noticeWords";
 
 /** A section keeps its application's HQ rows in HQ order, including open births. */
 export function projectMates(
@@ -74,6 +75,27 @@ export type MateChip = {
   readonly stoppedReason?: string;
 };
 
+export function settingsMateRowLine(
+  chip: MateChip,
+  {
+    spent,
+    owner,
+    agents,
+    version,
+  }: {
+    readonly spent?: string | undefined;
+    readonly owner?: string | undefined;
+    readonly agents?: string | undefined;
+    readonly version?: string | undefined;
+  },
+): string | undefined {
+  return (
+    [chip.detail, spent, owner, chip.stoppedReason ?? agents, version]
+      .filter(Boolean)
+      .join(" · ") || undefined
+  );
+}
+
 export function matePageReach(
   entry: HqMateEntry | undefined,
   going: boolean,
@@ -106,7 +128,15 @@ const OPERATION_LABELS: Partial<Record<MateRowSecond["kind"], string>> = {
   "handover-failed": "Hand over failed",
 };
 
+const WORK_FAILURE_WORDS: Record<HqCurrentWork["failed"][number], string> = {
+  preview: "Preview check failed",
+  stage: "Stage failed",
+  release: "Release failed",
+  task: "Task stopped on an error",
+};
+
 export function mateStateChip({
+  name,
   operation,
   stop,
   running,
@@ -114,8 +144,10 @@ export function mateStateChip({
   readyToTry,
   working,
   needsInput,
-  failed,
+  failedRun,
+  workFailures,
 }: {
+  readonly name: string;
   readonly operation: MateRowSecond | undefined;
   readonly stop: MateStopStanding | undefined;
   readonly running: boolean;
@@ -123,7 +155,8 @@ export function mateStateChip({
   readonly readyToTry: boolean;
   readonly working: boolean;
   readonly needsInput: boolean;
-  readonly failed: boolean;
+  readonly failedRun?: { readonly errorLine: string | undefined } | undefined;
+  readonly workFailures?: HqCurrentWork["failed"] | undefined;
 }): MateChip {
   if (operation?.kind === "move-stopped") {
     return { label: "Move stopped", tone: "warning", stoppedReason: operation.text };
@@ -145,7 +178,13 @@ export function mateStateChip({
   }
   if (needsInput) return { label: "Needs you", tone: "warning" };
   if (readyToTry) return { label: "Ready to try", tone: "warning", press: "try" };
-  if (failed) return { label: "Work stopped", tone: "danger" };
+  if (failedRun !== undefined || (workFailures?.length ?? 0) > 0) {
+    const stoppedReason = failedRun?.errorLine
+      ? mateFailureWords(failedRun.errorLine, undefined, name)
+      : workFailures?.map((failure) => WORK_FAILURE_WORDS[failure]).join(" · ") ||
+        "No reason reported";
+    return { label: "Work stopped", tone: "danger", stoppedReason };
+  }
   if (working) return { label: statusLabel("working"), tone: "info" };
   return running ? { label: "Running", tone: "success" } : { label: "Reading", tone: "neutral" };
 }

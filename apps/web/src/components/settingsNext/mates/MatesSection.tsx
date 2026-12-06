@@ -37,6 +37,7 @@ import {
   matePageOffers,
   mateTabOffers,
   projectMates,
+  settingsMateRowLine,
   type MateChip,
 } from "./mates.logic";
 import { useMateConfigurationReading } from "./useMateConfigurationReading";
@@ -63,15 +64,12 @@ function ExistingMateRow({
     environmentId,
   );
   const nowMs = useNowMs(at !== undefined);
-  const line = [chip.detail, spent, owner, chip.stoppedReason ?? agents, version]
-    .filter(Boolean)
-    .join(" · ");
   return (
     <SettingsMateRow
       name={name}
       face={face}
       chip={chip}
-      line={line || undefined}
+      line={settingsMateRowLine(chip, { spent, owner, agents, version })}
       time={compactAgoParts(at, nowMs)?.value}
       render={render}
     />

@@ -45,6 +45,9 @@ export function useMateConfigurationReading(
   const activity = mateActivityAtom(projectId);
   const state = useAtomValue(activity, menuFaceOf);
   const activityKind = useAtomValue(activity, (reading) => reading?.kind);
+  const errorLine = useAtomValue(activity, (reading) =>
+    reading?.kind === "failed" ? reading.errorLine : undefined,
+  );
   const at = useAtomValue(activity, (reading) => reading?.at) ?? member.bornAt;
   const person = useHqProjectPerson(projectId);
   const update = useEnvironment(environmentId ?? null)?.serverConfig?.environment.update;
@@ -77,6 +80,7 @@ export function useMateConfigurationReading(
   const readyChange =
     work?.standing?.draft?.kind === "ready" ? workReference(work.key).change : null;
   const chip = mateStateChip({
+    name,
     operation: inFlight,
     stop: candidate === undefined ? undefined : mateStopStanding(candidate),
     running: candidate !== undefined && candidateContainerRuns(candidate),
@@ -84,7 +88,8 @@ export function useMateConfigurationReading(
     readyToTry: readyChange !== null,
     working: work?.standing?.draft?.kind === "working" || activityKind === "working",
     needsInput: activityKind === "input" || activityKind === "approval",
-    failed: (work?.failed.length ?? 0) > 0 || activityKind === "failed",
+    failedRun: activityKind === "failed" ? { errorLine } : undefined,
+    workFailures: work?.failed,
   });
   return {
     orgId,

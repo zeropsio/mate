@@ -22,6 +22,7 @@ import { Button } from "~/components/ui/button";
 import { Page } from "~/components/ui/page";
 
 import { defineFlow } from "./mount";
+import { stoppedWork } from "./project-settings-mates.fixtures";
 import states from "./project-settings-mates.states";
 
 const amos: MateFaceReading = { tint: "rose", state: "idle" };
@@ -270,6 +271,27 @@ export default defineFlow<
       add,
       automated: emptyAutomated,
     }),
+    "work-stopped": show({
+      kind: "list",
+      count: 1,
+      rows: row(amosRow),
+      add,
+      automated: (
+        <AutomatedMates
+          count={1}
+          add={noop}
+          automationLink={automationLink}
+          rows={row({
+            name: stoppedWork.name,
+            face: pax,
+            chip: stoppedWork.chip,
+            line: stoppedWork.rowLine,
+            time: "12m",
+            state: "work-stopped-detail",
+          })}
+        />
+      ),
+    }),
     reader: show({ kind: "list", count: 1, rows: row({ ...amosRow, state: "read-only" }) }),
     "mate-page": show(detail),
     coming: show({
@@ -373,6 +395,17 @@ export default defineFlow<
           }}
         />
       ),
+    }),
+    "work-stopped-detail": show({
+      ...detail,
+      back: <MatesBack render={<a href="?state=work-stopped" />} />,
+      name: stoppedWork.name,
+      face: pax,
+      chip: stoppedWork.chip,
+      line: stoppedWork.detailLine,
+      actions: press("Open conversation"),
+      menu: undefined,
+      children: <Sections name={stoppedWork.name} automated />,
     }),
   },
 });
