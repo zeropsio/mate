@@ -106,7 +106,7 @@ function Sections({
     <>
       <MateSettingsSection title="Agents">
         {automated ? (
-          <MateSettingRow title="Organization key" render={door} />
+          <MateSettingRow title="Shared key" render={door} />
         ) : (
           <>
             <MateSettingRow
@@ -236,7 +236,7 @@ export default defineFlow<
                 name: "Pax",
                 face: pax,
                 chip: running,
-                line: "$12.40 this month · Organization key",
+                line: "$12.40 this month · Shared key",
                 time: "12m",
                 state: "automated",
               })}
@@ -244,7 +244,7 @@ export default defineFlow<
                 name: "Edda",
                 face: { tint: "sand", state: "idle" },
                 chip: running,
-                line: "$3.05 this month · Organization key",
+                line: "$3.05 this month · Shared key",
                 time: "2h",
                 state: "automated",
               })}
@@ -306,7 +306,7 @@ export default defineFlow<
       name: "Pax",
       face: pax,
       chip: running,
-      line: "Organization key",
+      line: "Shared key",
       menu: undefined,
       actions: (
         <>

@@ -1,13 +1,93 @@
+import type { RepoListEntry } from "@t3tools/shared/hqChanges";
+import { applicationOffers, organizationOffers } from "@t3tools/shared/zeropsOffers";
+import type { PermissionFacts } from "@t3tools/shared/zeropsPermissions";
 import { expect, it } from "vite-plus/test";
 
-import { settingsSearch } from "./settingsNext.logic";
+import { projectPageHeader, projectTabMarks, settingsSearch } from "./settingsNext.logic";
 
-// witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | if (place === undefined) return { setup }; → if (place === undefined) return { setup: "places" };
-it("SNP1: A project Settings address opens its named section and keeps the index when the section is absent or invalid.", () => {
-  for (const setup of ["places", "values", "mates", "access", "people", "automation", "general"]) {
-    expect(settingsSearch({ setup })).toEqual({ setup });
+// witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | if (tab === undefined || tab === "overview") return {}; → if (tab === undefined || tab === "overview") return { tab: "places" };
+it("SNP1: The project address opens its named tab, defaults to Overview and keeps detail keys only on their owning tab.", () => {
+  const cases = [
+    [{}, {}],
+    [{ tab: "overview" }, {}],
+    [{ tab: "places" }, { tab: "places" }],
+    [{ tab: "mates" }, { tab: "mates" }],
+    [{ tab: "access" }, { tab: "access" }],
+    [{ tab: "code" }, { tab: "code" }],
+    [{ tab: "unknown" }, {}],
+    [
+      { tab: "places", place: "stage", domain: "x" },
+      { tab: "places", place: "stage", domain: "x" },
+    ],
+    [{ tab: "code", place: "stage", domain: "x" }, { tab: "code" }],
+    [{ tab: "places", domain: "x" }, { tab: "places" }],
+    [
+      { tab: "mates", mate: "theo" },
+      { tab: "mates", mate: "theo" },
+    ],
+    [
+      { tab: "places", place: "stage", mate: "theo" },
+      { tab: "places", place: "stage" },
+    ],
+    [{ tab: "mates", mate: "" }, { tab: "mates" }],
+    [{ ["setup"]: "mates", member: "theo", invite: true }, {}],
+  ] as const;
+  for (const [address, result] of cases) expect(settingsSearch(address)).toEqual(result);
+});
+
+// witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | allSites: places.some(({ dot }) => dot === "running"), → allSites: places.length > 0,
+it("SNP+1: The project header draws the viewer’s actions and live sites, and the tab marks reflect failing places, open access requests and stopped repository sync.", () => {
+  const roles = [
+    ["OWNER", false, ["rename", "delete"]],
+    ["ADMIN", false, ["rename", "delete"]],
+    ["BASIC_USER", false, []],
+    ["READ_ONLY", true, []],
+  ] as const;
+  for (const [roleCode, readOnlyTag, menu] of roles) {
+    const permissions: PermissionFacts = {
+      member: { roleCode, status: "ACTIVE", canCreateProjects: false },
+      project: (id) => (id === "stage" ? {} : undefined),
+    };
+    const viewer = {
+      app: applicationOffers(permissions, {
+        projectIds: ["stage"],
+        placements: [],
+        production: null,
+      }),
+      org: organizationOffers(permissions),
+    };
+    expect(projectPageHeader(viewer, [{ dot: "running" }])).toEqual({
+      allSites: true,
+      menu,
+      readOnlyTag,
+    });
+    expect(projectPageHeader(viewer, [])).toEqual({
+      allSites: false,
+      menu,
+      readOnlyTag,
+    });
+    expect(projectPageHeader(viewer, [{ dot: "none" }]).allSites).toBe(false);
   }
-  expect(settingsSearch({})).toEqual({});
-  expect(settingsSearch({ setup: "unknown" })).toEqual({});
-  expect(settingsSearch({ setup: ["places", "values"] })).toEqual({});
+  expect(projectPageHeader({}, [])).toEqual({ allSites: false, menu: [], readOnlyTag: false });
+
+  const since = "2026-11-25T10:00:00.000Z";
+  const calm = { places: [{ trouble: false }], openAccess: 0, now: Date.parse(since) };
+  expect(projectTabMarks(calm)).toEqual({});
+  expect(projectTabMarks({ ...calm, places: [{ trouble: true }] })).toEqual({ places: "danger" });
+  expect(projectTabMarks({ ...calm, openAccess: 2 })).toEqual({ access: 2 });
+  const remote = {
+    url: "https://github.com/example/site.git",
+    repositoryId: "1",
+    keptAt: since,
+    keptBy: "developer",
+    expiresAt: null,
+    invalidSince: since,
+    via: "token",
+    githubAppId: null,
+  } as const;
+  const repo = { name: "site", mainHead: null, updatedAt: since, remote } satisfies RepoListEntry;
+  expect(projectTabMarks({ ...calm, repos: [repo] })).toEqual({ code: "danger" });
+  expect(
+    projectTabMarks({ ...calm, repos: [{ ...repo, remote: { ...remote, invalidSince: null } }] }),
+  ).toEqual({});
 });

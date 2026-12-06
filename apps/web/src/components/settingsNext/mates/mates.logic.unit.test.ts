@@ -11,7 +11,6 @@ import {
 import { addMateDoor } from "~/zerops/addMateDoor";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 
-import { settingsSearch } from "../settingsNext.logic";
 import {
   matePageOffers,
   matePageReach,
@@ -71,20 +70,6 @@ it("SNM1: Project Settings renders the Mates HQ lists for that project in HQ ord
   ];
 
   expect(projectMates(groups, "orchard")).toEqual([coming, theo]);
-});
-
-// witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | setup === "mates" && typeof raw.mate === "string" → typeof raw.mate === "string"
-it("SNM2: The Mates Settings address selects a Mate inside its named section.", () => {
-  expect(settingsSearch({ setup: "mates", mate: "theo" })).toEqual({
-    setup: "mates",
-    mate: "theo",
-  });
-  expect(settingsSearch({ setup: "places", place: "stage", mate: "theo" })).toEqual({
-    setup: "places",
-    place: "stage",
-  });
-  expect(settingsSearch({ setup: "mates", mate: "" })).toEqual({ setup: "mates" });
-  expect(settingsSearch({ section: "mates", mate: "theo" })).toEqual({});
 });
 
 // witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | if (orgId !== undefined && actions.includes("continue-operation")) { → if (orgId !== undefined && actions.includes("end-operation")) {

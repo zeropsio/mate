@@ -233,6 +233,7 @@ export interface ProjectPageSetup {
 }
 
 interface ProjectPageBodyProps<T> {
+  readonly embedded?: boolean;
   readonly entry: ProjectsFlowGroup<T>;
   readonly props: ZeropsProjectsFlowProps<T>;
   /** Why the project takes no Mate now, known before the press. */
@@ -247,6 +248,7 @@ interface ProjectPageBodyProps<T> {
 }
 
 export function ProjectPageBody<T>({
+  embedded = false,
   entry,
   props,
   addMateWhy,
@@ -267,42 +269,44 @@ export function ProjectPageBody<T>({
   const navigate = useNavigate();
   return (
     <div className={PAGE} data-zerops-surface="project-page">
-      <PageHeader
-        actions={
-          // *Add a Mate* is the Mates grid's last card: one door on the page.
-          <>
-            <Button
-              aria-label="Settings"
-              render={<Link params={{ groupId: group.groupId }} to="/group/$groupId/settings" />}
-              size="sm"
-              variant="secondary"
-            >
-              <SettingsIcon aria-hidden="true" />
-              <span className="hidden sm:inline">Settings</span>
-            </Button>
-            <BoardDoor count={setup.boardWaiting} groupId={group.groupId} place="page" />
-            {/* Every address of the project, by where it runs: an address is reached through a
+      {embedded ? null : (
+        <PageHeader
+          actions={
+            // *Add a Mate* is the Mates grid's last card: one door on the page.
+            <>
+              <Button
+                aria-label="Settings"
+                render={<Link params={{ groupId: group.groupId }} to="/group/$groupId/settings" />}
+                size="sm"
+                variant="secondary"
+              >
+                <SettingsIcon aria-hidden="true" />
+                <span className="hidden sm:inline">Settings</span>
+              </Button>
+              <BoardDoor count={setup.boardWaiting} groupId={group.groupId} place="page" />
+              {/* Every address of the project, by where it runs: an address is reached through a
                 Sites door, the project's own here. */}
-            <ProjectSitesDoor groupId={group.groupId} name={group.name} />
-            {props.renderGroupMenu(entry, { page: true })}
-          </>
-        }
-        placeholder={entry.placeholder}
-        tag={
-          // Its state where it is not calm; a live project's places say theirs.
-          flow.production.kind === "absent" ? (
-            <ProjectState>
-              {firstRelease === undefined
-                ? "Not live yet"
-                : nextReleaseTitle(firstRelease.count, firstRelease.atLeast)}
-            </ProjectState>
-          ) : flow.production.kind === "outside" ? (
-            <ProjectState>{PRODUCTION_OUTSIDE_MATE}</ProjectState>
-          ) : undefined
-        }
-        title={group.name}
-        trail={<PageTrail trail={trail} />}
-      />
+              <ProjectSitesDoor groupId={group.groupId} name={group.name} />
+              {props.renderGroupMenu(entry, { page: true })}
+            </>
+          }
+          placeholder={entry.placeholder}
+          tag={
+            // Its state where it is not calm; a live project's places say theirs.
+            flow.production.kind === "absent" ? (
+              <ProjectState>
+                {firstRelease === undefined
+                  ? "Not live yet"
+                  : nextReleaseTitle(firstRelease.count, firstRelease.atLeast)}
+              </ProjectState>
+            ) : flow.production.kind === "outside" ? (
+              <ProjectState>{PRODUCTION_OUTSIDE_MATE}</ProjectState>
+            ) : undefined
+          }
+          title={group.name}
+          trail={<PageTrail trail={trail} />}
+        />
+      )}
       <div className={PAGE_COLS}>
         <div className={PAGE_MAIN}>
           {facts.readFailures}
@@ -322,7 +326,15 @@ export function ProjectPageBody<T>({
           <SetupCard>
             {setup.rows({
               access: () => {
-                setOpen((now) => ({ ...now, access: true }));
+                if (embedded) {
+                  void navigate({
+                    to: "/group/$groupId/settings",
+                    params: { groupId: group.groupId },
+                    search: { tab: "access" },
+                  });
+                } else {
+                  setOpen((now) => ({ ...now, access: true }));
+                }
               },
               merging: () => {
                 setOpen((now) => ({ ...now, merging: true }));
@@ -331,16 +343,18 @@ export function ProjectPageBody<T>({
           </SetupCard>
         </div>
       </div>
-      <SetupDialog
-        label="Who has access"
-        onClose={() => {
-          setOpen((now) => ({ ...now, access: false }));
-        }}
-        open={open.access}
-        wide
-      >
-        {setup.access}
-      </SetupDialog>
+      {embedded ? null : (
+        <SetupDialog
+          label="Who has access"
+          onClose={() => {
+            setOpen((now) => ({ ...now, access: false }));
+          }}
+          open={open.access}
+          wide
+        >
+          {setup.access}
+        </SetupDialog>
+      )}
       <SetupDialog
         focusAt={modeLinked ? DRAFT_MODE_HASH : undefined}
         label={MERGING_TITLE}

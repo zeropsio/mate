@@ -98,7 +98,9 @@ import { PAGE, PAGE_COLS, PAGE_MAIN, PAGE_SIDE } from "./project/pageLayout";
 export function ZeropsGroupDetailPage({
   groupId,
   connectReturned = null,
+  embedded = false,
 }: {
+  readonly embedded?: boolean;
   readonly groupId: string;
   /**
    * Back from GitHub's install page, which the connect dialog left for: it opens again, for the
@@ -116,6 +118,7 @@ export function ZeropsGroupDetailPage({
       render: ({ entry, props, addMateWhy }) => (
         <ProjectPage
           addMateWhy={addMateWhy}
+          embedded={embedded}
           entry={entry}
           groupId={groupId}
           onAddMate={() => {
@@ -124,13 +127,17 @@ export function ZeropsGroupDetailPage({
           props={props}
         />
       ),
-      unread: (undrawn: boolean) => <UnreadGroupDetail groupId={groupId} undrawn={undrawn} />,
+      unread: (undrawn: boolean) => (
+        <UnreadGroupDetail embedded={embedded} groupId={groupId} undrawn={undrawn} />
+      ),
     }),
-    [addMate, groupId],
+    [addMate, embedded, groupId],
   );
+  const content = <ZeropsProjectsContent project={project} search={NO_SEARCH} />;
+  if (embedded) return content;
   return (
     <ZeropsHostedFrame bar={false} width="page">
-      <ZeropsProjectsContent project={project} search={NO_SEARCH} />
+      {content}
       {mirroring && groupName !== undefined ? (
         <GitMirrorDialog
           appId={groupId}
@@ -155,7 +162,9 @@ function ProjectPage<T>({
   props,
   addMateWhy,
   onAddMate,
+  embedded,
 }: {
+  readonly embedded: boolean;
   readonly groupId: string;
   readonly entry: ProjectsFlowGroup<T>;
   readonly props: ZeropsProjectsFlowProps<T>;
@@ -164,16 +173,17 @@ function ProjectPage<T>({
 }) {
   const recipeFailure = useHqAppFailure(groupId);
   // A person who only reads here is offered no Mate to add (`addMateDoor`).
-  const addMateDoor = useAddMateDoor();
+  const addMateDoor = useAddMateDoor()(groupId);
   // *Add an automated Mate* stands in the Mates' heading line where the menu offers it.
   const addAutomatedMates = useAddAutomatedMates();
   const automatedOffered = projectMateOffers({
-    door: addMateDoor(groupId),
+    door: addMateDoor,
     automatedMates: true,
   }).automatedMates;
   const automated = useProjectAutomated(
     groupId,
     automatedOffered ? () => addAutomatedMates(groupId) : undefined,
+    embedded,
   );
   const { flows } = useProjectFlows(useMemo(() => [groupId], [groupId]));
   const flow = flows.get(groupId);
@@ -216,15 +226,16 @@ function ProjectPage<T>({
         <ProjectSpendRow appId={groupId} parts={spendParts} />
       </>
     ),
-    access: <ProjectPeople groupId={groupId} />,
+    access: embedded ? undefined : <ProjectPeople groupId={groupId} />,
     boardWaiting: useBoardWaitingCount(groupId),
     merging: <ProjectMerging ladder={flow?.ladder} merging={merging} open={openOnGithub} />,
   };
   return (
     <ProjectPageBody
-      addMateHidden={addMateDoor(groupId).kind === "none"}
+      addMateHidden={embedded ? addMateDoor.kind !== "offered" : addMateDoor.kind === "none"}
       addMateWhy={addMateWhy}
       automated={automated}
+      embedded={embedded}
       entry={entry}
       facts={facts}
       onAddMate={onAddMate}
@@ -247,10 +258,11 @@ const AUTOMATION_SETTINGS = "/settings/automation" as const;
 function useProjectAutomated(
   groupId: string,
   onAdd: (() => void) | undefined,
+  embedded: boolean,
 ): ProjectPageAutomated | undefined {
   const pool = useAutomatedMates(groupId);
   const shown = pool.length > 0;
-  const limits = useOrgTaskSource("hqTaskLimits", shown);
+  const limits = useOrgTaskSource("hqTaskLimits", shown && !embedded);
   const spent = useAutomatedSpend(groupId, shown);
   const { automation } = viewerOffers(useZeropsSession());
   if (!shown && onAdd === undefined) return undefined;
@@ -259,9 +271,17 @@ function useProjectAutomated(
       <AutomatedMatesLine
         names={pool.map(({ name }) => name)}
         onAdd={onAdd}
-        settings={shown && automation ? <Link to={AUTOMATION_SETTINGS} /> : undefined}
+        settings={
+          shown && automation ? (
+            embedded ? (
+              <Link params={{ groupId }} search={{ tab: "mates" }} to="/group/$groupId/settings" />
+            ) : (
+              <Link to={AUTOMATION_SETTINGS} />
+            )
+          ) : undefined
+        }
         spend={
-          shown && limits.read.setting.state === "known"
+          shown && !embedded && limits.read.setting.state === "known"
             ? spendLine(limits.read.setting.held)
             : null
         }
@@ -413,9 +433,11 @@ function useProjectPageFacts(
 const NO_ENVIRONMENTS: ProjectPageFacts["environments"] = [];
 
 function UnreadGroupDetail({
+  embedded,
   groupId,
   undrawn,
 }: {
+  readonly embedded: boolean;
   readonly groupId: string;
   /** The tree leaves the project out for good (`ProjectPageSlot.unread`). */
   readonly undrawn: boolean;
@@ -429,7 +451,7 @@ function UnreadGroupDetail({
   // environments already read stand.
   return (
     <div className={PAGE} data-zerops-surface="project-page">
-      <PageHeader title={groupName} trail={<PageTrail trail={trail} />} />
+      {embedded ? null : <PageHeader title={groupName} trail={<PageTrail trail={trail} />} />}
       <div className={PAGE_COLS}>
         <div className={PAGE_MAIN}>
           {undrawn ? (

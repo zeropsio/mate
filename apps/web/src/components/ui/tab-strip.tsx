@@ -34,7 +34,8 @@ interface TabStripProps {
   /** Every tab, in strip order, as the overflow menu names it. */
   readonly items: ReadonlyArray<TabStripItem>;
   readonly activeId: string | null;
-  readonly onSelect: (id: string) => void;
+  /** Opens a tab from the overflow menu. Omit for a strip that scrolls without a menu. */
+  readonly onSelect?: (id: string) => void;
   /** At the strip's end, outside what scrolls: however many tabs are open, it stays in reach. */
   readonly action?: ReactNode;
   /** The tabs themselves (`Tab`), one per item, each carrying its item's `tabId`. */
@@ -67,10 +68,9 @@ function revealTab(list: HTMLElement | null, activeId: string | null) {
 
 /**
  * A row of tabs that scrolls sideways when there are more than its room holds. Once every name no
- * longer fits, the tabs other than the open one fold to their icons, their names in tooltips; the
- * tabs its edges still cut off are listed in a "N more" menu beside it, and its action (open
- * another, add one) stands after the tabs, outside the scroll, so neither ever scrolls out of
- * reach. The open tab is kept in view when it changes and whenever the strip's room changes.
+ * longer fits, the tabs other than the open one fold to their icons, their names in tooltips.
+ * With `onSelect`, remaining hidden tabs are listed in a "N more" menu. The menu and action stand
+ * outside the scroll. The open tab stays in view when it changes or the strip's room changes.
  */
 function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: TabStripProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -78,6 +78,7 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: T
   const actionRef = useRef<HTMLSpanElement | null>(null);
   const [hiddenIds, setHiddenIds] = useState<readonly string[]>([]);
   const [compact, setCompact] = useState(false);
+  const hasOverflowMenu = onSelect !== undefined;
   const revealActive = useEffectEvent(() => revealTab(listRef.current, activeId));
   /** Each tab's width as last measured with its name shown: a folded tab keeps its named width. */
   const namedWidths = useRef(new Map<string, number>());
@@ -127,7 +128,7 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: T
     };
     const resized = () => {
       fold();
-      measure();
+      if (hasOverflowMenu) measure();
       revealActive();
     };
     resized();
@@ -135,12 +136,12 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: T
     observer.observe(viewport);
     if (viewport.firstElementChild) observer.observe(viewport.firstElementChild);
     if (rootRef.current) observer.observe(rootRef.current);
-    viewport.addEventListener("scroll", measure, { passive: true });
+    if (hasOverflowMenu) viewport.addEventListener("scroll", measure, { passive: true });
     return () => {
       observer.disconnect();
       viewport.removeEventListener("scroll", measure);
     };
-  }, []);
+  }, [hasOverflowMenu]);
 
   const hidden = items.filter((item) => hiddenIds.includes(item.id));
   return (
@@ -172,7 +173,7 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: T
               {action}
             </span>
           )}
-          {hidden.length > 0 ? (
+          {onSelect !== undefined && hidden.length > 0 ? (
             <Menu>
               <MenuTrigger
                 render={

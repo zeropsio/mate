@@ -149,11 +149,7 @@ export default defineFlow<(typeof states.states)[number], Props, Props["grants"]
     "changing-grants": {
       ...base,
       access: {
-        organization: {
-          state: "known",
-          ...noOffers,
-          may: { ...noOffers.may, invite: true },
-        },
+        organization: base.access.organization,
         projects: {
           production: {
             state: "known",

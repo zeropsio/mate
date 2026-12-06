@@ -53,7 +53,7 @@ export function AutomatedMates({
 export function AutomationSettingsLink({ render }: { readonly render: ReactElement }) {
   return (
     <Button size="xs" variant="ghost-muted" render={render}>
-      Automation <ChevronRightIcon aria-hidden="true" />
+      Settings › Automation <ChevronRightIcon aria-hidden="true" />
     </Button>
   );
 }

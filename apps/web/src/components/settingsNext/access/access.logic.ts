@@ -57,17 +57,20 @@ export function offeredAdditions(
   });
 }
 
-/** Organization reads carry other projects too. Only named targets belong in this section. */
+/** An open request belongs to the project that holds its target place. */
+export function projectReadRequests(projectIds: ReadonlyArray<string>, read: ReadAccessRead) {
+  return read.state === "known"
+    ? read.requests.filter(({ projectId }) => projectIds.includes(projectId))
+    : [];
+}
+
 export function accessActivity(
   scope: { readonly appId: string; readonly projectIds: ReadonlyArray<string> },
   requests: ReadAccessRead,
   changes: ReadonlyArray<AccessOperationRow>,
 ) {
   return {
-    requests:
-      requests.state === "known"
-        ? requests.requests.filter(({ projectId }) => scope.projectIds.includes(projectId))
-        : [],
+    requests: projectReadRequests(scope.projectIds, requests),
     changes: changes.filter(
       (change) =>
         (change.appId !== undefined || change.projectIds !== undefined) &&

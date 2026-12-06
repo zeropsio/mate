@@ -164,7 +164,7 @@ export function ProjectAutomation({
   readonly name: string | undefined;
   /** Its repositories, where GitHub issues come from once one mirrors there; undefined unread. */
   readonly repos: ReadonlyArray<RepoListEntry> | undefined;
-  readonly board?: BoardView | undefined;
+  readonly board: BoardView;
   readonly changes?: BoardChangesView | undefined;
 }) {
   const { automation } = viewerOffers(useZeropsSession());
@@ -232,7 +232,7 @@ export function useAutomatedMates(groupId: string): ReadonlyArray<PoolMate> {
 }
 
 /** Whether the listing has finished can distinguish a full pool from its first arrivals. */
-export function useAutomatedMatePool(groupId: string) {
+function useAutomatedMatePool(groupId: string) {
   const { pool, complete } = usePool(groupId);
   return { mates: pool, complete };
 }
@@ -567,7 +567,7 @@ function AdminAutomation({
   board,
   changes,
 }: {
-  readonly board: BoardView | undefined;
+  readonly board: BoardView;
   readonly changes: BoardChangesView | undefined;
   readonly groupId: string;
   readonly name: string;
@@ -864,8 +864,7 @@ export function ProjectAutomationView({
   admin,
   sources,
 }: {
-  /** The task board; absent, none is drawn. */
-  readonly board?: BoardView | undefined;
+  readonly board: BoardView;
   readonly changes?: BoardChangesView | undefined;
   readonly admin?: AutomationControls | undefined;
   readonly sources?: {
@@ -874,24 +873,18 @@ export function ProjectAutomationView({
     readonly withheld: boolean;
   };
 }) {
-  const landed = board === undefined || board.read.state !== "reading";
+  const landed = board.read.state !== "reading";
   return (
     <section
-      aria-label={board === undefined ? "Task sources" : "Board"}
+      aria-label="Board"
       // The lanes keep the box rows' inset whether the box stands or not: nothing moves as it comes.
       className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8"
       data-zerops-surface="project-automation"
     >
-      {board === undefined ? null : <BoardLanes board={board} changes={changes} />}
+      <BoardLanes board={board} changes={changes} />
       {/* Where its tasks come from, set off from its lanes. */}
       {sources === undefined || sources.reading || !landed ? null : (
-        <div
-          className={
-            board === undefined
-              ? "grid min-w-0 grid-cols-[minmax(0,1fr)] empty:hidden"
-              : "mt-6 grid min-w-0 grid-cols-[minmax(0,1fr)] empty:hidden"
-          }
-        >
+        <div className="mt-6 grid min-w-0 grid-cols-[minmax(0,1fr)] empty:hidden">
           <BoardSources admin={admin?.sources} sources={sources} />
         </div>
       )}

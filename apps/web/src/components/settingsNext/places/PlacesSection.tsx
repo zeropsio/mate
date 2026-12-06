@@ -16,7 +16,7 @@ import {
   HiddenEnvironmentAsks,
   useHiddenEnvironments,
 } from "~/components/zerops/projects/ReadAccessRequests";
-import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
+import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { useAccountOrgId } from "~/zerops/accountData";
 import { useOpenPutLive } from "~/zerops/putLive";
 import { environmentSetUpLocation } from "~/zerops/setUpEnvironment";
@@ -36,15 +36,16 @@ import { PlacesDraftSettings } from "./PlacesDraftSettings";
 const reader = { kind: "settings", canAdd: false } as const;
 
 export function PlacesSection({
+  application,
   groupId,
   place,
   domain,
 }: {
+  readonly application: ApplicationPlaces;
   readonly groupId: string;
   readonly place?: string | undefined;
   readonly domain?: string | undefined;
 }) {
-  const application = useApplicationPlaces(groupId);
   const { flow, groupFlow, productionChip } = application;
   const openPutLive = useOpenPutLive();
   const orgId = useAccountOrgId();

@@ -54,11 +54,7 @@ export function PlacesView({
         <div>
           <Button
             render={
-              <Link
-                params={{ groupId }}
-                search={{ setup: "places" }}
-                to="/group/$groupId/settings"
-              />
+              <Link params={{ groupId }} search={{ tab: "places" }} to="/group/$groupId/settings" />
             }
             size="sm"
             variant="sidebar"
@@ -233,7 +229,7 @@ function PlaceCard({
               render={
                 <Link
                   params={{ groupId }}
-                  search={{ setup: "places", place: place.id }}
+                  search={{ tab: "places", place: place.id }}
                   to="/group/$groupId/settings"
                 />
               }

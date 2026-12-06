@@ -51,7 +51,7 @@ export function useMateConfigurationReading(
   const version = update?.available === true ? "v" + update.installed : undefined;
   const signIn = useMateSignIn(projectId);
   const automated = isAutomatedMate(member);
-  const agents = automated ? "Organization key" : mateSignedInSummary(signIn);
+  const agents = automated ? "Shared key" : mateSignedInSummary(signIn);
   const name = identity?.name ?? member.placement?.name ?? "Mate";
   const placed = member.placement?.mate;
   const faceTag = placed?.face;

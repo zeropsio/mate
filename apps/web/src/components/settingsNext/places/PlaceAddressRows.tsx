@@ -196,7 +196,7 @@ function PlaceAddress({
               render={
                 <Link
                   params={{ groupId }}
-                  search={{ setup: "places", place: placeId, domain: host }}
+                  search={{ tab: "places", place: placeId, domain: host }}
                   to="/group/$groupId/settings"
                 />
               }

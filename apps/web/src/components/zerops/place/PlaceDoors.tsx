@@ -16,6 +16,7 @@ import { ChevronDownIcon, GlobeIcon, KeyRound } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { useProjectSitesOfGroup } from "~/components/zerops/projectPartsShown";
+import { cn } from "~/lib/utils";
 
 import { Button } from "../../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
@@ -150,9 +151,11 @@ export function usePlaceSitesDrawn(groupId: string): boolean {
 export function ProjectSitesDoor({
   groupId,
   name,
+  compactOnPhone = false,
 }: {
   readonly groupId: string;
   readonly name: string;
+  readonly compactOnPhone?: boolean;
 }) {
   const drawn = useProjectSitesOfGroup(groupId);
   if (drawn === undefined) return null;
@@ -161,8 +164,11 @@ export function ProjectSitesDoor({
       {(button) => (
         <ApplicationSites sites={drawn} surface="project-sites" trigger={button}>
           <GlobeIcon aria-hidden="true" />
-          <span>All sites</span>
-          <ChevronDownIcon aria-hidden="true" className={MARK.page} />
+          <span className={compactOnPhone ? "max-sm:sr-only" : undefined}>All sites</span>
+          <ChevronDownIcon
+            aria-hidden="true"
+            className={cn(MARK.page, compactOnPhone && "max-sm:hidden")}
+          />
         </ApplicationSites>
       )}
     </Door>

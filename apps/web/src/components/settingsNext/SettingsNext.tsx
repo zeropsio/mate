@@ -1,208 +1,193 @@
-import { Link } from "@tanstack/react-router";
-import { ChevronLeftIcon, ChevronRightIcon, FolderIcon } from "lucide-react";
-import { Fragment, type ComponentType } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { CodeIcon, GlobeIcon, HouseIcon, ShieldIcon, UsersIcon } from "lucide-react";
+import { useState } from "react";
 
-import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
+import { Badge } from "~/components/ui/badge";
+import { Dot } from "~/components/ui/dot";
 import { PageHeader } from "~/components/ui/page-header";
-import { Row } from "~/components/ui/row";
-import { SectionHeader } from "~/components/ui/section";
+import { Tab, TabLabel, TabPress, TabStrip, useTabFolded } from "~/components/ui/tab-strip";
 import { ZeropsHostedFrame } from "~/components/zerops/landing/ZeropsHostedFrame";
+import { ProjectSitesDoor } from "~/components/zerops/place/PlaceDoors";
 import { BoardDoor } from "~/components/zerops/projectAutomation/BoardDoor";
-import { cn } from "~/lib/utils";
+import { useBoardWaitingCount } from "~/components/zerops/projectAutomation/ProjectAutomation";
+import { ZeropsGroupDetailPage } from "~/components/zerops/ProjectPage";
+import { useAccessChanges } from "~/components/zerops/projects/ProjectPeople";
+import { PageTrail } from "~/components/zerops/system";
+import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
+import { ZeropsProjectMenu, type ZeropsMenuEntry } from "~/components/zerops/ZeropsProjectMenu";
+import { ZeropsRenameProjectDialog } from "~/components/zerops/ZeropsRenameProjectDialog";
+import { useHqAppDetailHold } from "~/zerops/useHqAppDetail";
+import { useHqStructure } from "~/zerops/useHqOffers";
+import { useNowMs } from "~/zerops/useNowMs";
+import { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
+import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
 
 import { AccessSection } from "./access/AccessSection";
-import { AutomationSection } from "./automation/AutomationSection";
-import { GeneralSection } from "./automation/GeneralSection";
+import { projectReadRequests } from "./access/access.logic";
+import { CodeSection } from "./code/CodeSection";
 import { MatesSection } from "./mates/MatesSection";
-import { PeopleSection } from "./people/PeopleSection";
 import { PlacesSection } from "./places/PlacesSection";
-import { ValuesSection } from "./values/ValuesSection";
 import {
-  defaultSettingsSection,
-  organizationSettingsSections,
-  projectSettingsSections,
-  settingsSections,
-  type SettingsSectionId,
+  projectPageHeader,
+  projectTabMarks,
+  settingsTabs,
+  type SettingsSearch,
+  type SettingsTab,
 } from "./settingsNext.logic";
 
-const sections: Record<
-  SettingsSectionId,
-  ComponentType<{ readonly groupId: string; readonly projectName: string | undefined }>
-> = {
-  places: PlacesSection,
-  values: ValuesSection,
-  mates: MatesSection,
-  access: AccessSection,
-  automation: AutomationSection,
-  general: GeneralSection,
-  people: PeopleSection,
-};
-
-interface SettingsNextProps {
-  readonly groupId: string;
-  readonly projectName: string | undefined;
-  readonly organizationName: string | undefined;
-  readonly setup: SettingsSectionId | undefined;
-  readonly place?: string | undefined;
-  readonly domain?: string | undefined;
-}
+const TABS = {
+  overview: { label: "Overview", Icon: HouseIcon },
+  places: { label: "Places", Icon: GlobeIcon },
+  mates: { label: "Mates", Icon: UsersIcon },
+  access: { label: "Access", Icon: ShieldIcon },
+  code: { label: "Code", Icon: CodeIcon },
+} satisfies Record<SettingsTab, { label: string; Icon: typeof HouseIcon }>;
+const TAB_ITEMS = settingsTabs.map((id) => ({ id, label: TABS[id].label }));
 
 export function SettingsNext({
   groupId,
-  projectName,
-  organizationName,
-  setup,
-  place,
-  domain,
-}: SettingsNextProps) {
-  const isIndex = setup === undefined;
-  const sectionId = setup ?? defaultSettingsSection;
-  const Section = sections[sectionId];
-
+  search,
+}: {
+  readonly groupId: string;
+  readonly search: SettingsSearch;
+}) {
+  const navigate = useNavigate();
+  const [renaming, setRenaming] = useState(false);
+  const tab = search.tab ?? "overview";
+  const application = useApplicationPlaces(groupId);
+  useHqAppDetailHold([groupId]);
+  const structure = useHqStructure();
+  const app = structure?.apps.find(({ id }) => id === groupId);
+  const groupName = application.groupName ?? app?.name;
+  const header = projectPageHeader({ app: app?.can, org: structure?.can }, application.places);
+  const waiting = useBoardWaitingCount(groupId);
+  const accessChanges = useAccessChanges();
+  const requests = useReadAccessRequests(true, accessChanges.changes);
+  const { registry } = useZeropsRegistry();
+  const projectIds = registry.groups.find((group) => group.groupId === groupId)?.projects ?? [];
+  const openAccess = projectReadRequests(
+    [
+      ...projectIds.map(({ projectId }) => projectId),
+      ...(app?.hiddenEnvironments ?? []).map(({ id }) => id),
+    ],
+    requests.read,
+  ).length;
+  const repos = application.flow?.codeRepos ?? application.flow?.repos;
+  const marks = projectTabMarks({
+    places: application.places,
+    openAccess,
+    repos,
+    now: useNowMs(repos?.some(({ remote }) => remote?.expiresAt != null) ?? false),
+  });
+  const actions: Record<(typeof header.menu)[number], ZeropsMenuEntry> = {
+    rename: { id: "rename", label: "Rename", onSelect: () => setRenaming(true) },
+    delete: {
+      id: "delete",
+      label: "Delete",
+      variant: "destructive",
+      onSelect: () =>
+        void navigate({
+          to: "/projects/$projectKey/delete",
+          params: { projectKey: groupId },
+          search: {},
+        }),
+    },
+  };
+  const crumb = {
+    label: "Projects",
+    onClick: () => void navigate({ to: "/zerops", search: {} }),
+  };
   return (
-    <ZeropsHostedFrame
-      actions={
-        <>
-          <Button
-            render={<Link params={{ groupId }} to="/group/$groupId/flow" />}
-            size="sm"
-            variant="secondary"
-          >
-            <FolderIcon aria-hidden="true" />
-            Project
-          </Button>
-          <BoardDoor count={undefined} groupId={groupId} place="page" />
-        </>
-      }
-      width="wide"
-    >
-      <div className="@container min-w-0" data-zerops-surface="project-settings-next">
-        <div className={isIndex ? "mb-3 @2xl:sr-only" : "sr-only"}>
-          <PageHeader title="Settings" />
-        </div>
-        <div className="flex min-w-0 items-start gap-8">
-          <nav
-            aria-label="Settings sections"
-            className={cn(
-              "w-full min-w-0 space-y-4 @2xl:w-58 @2xl:shrink-0",
-              !isIndex && "hidden @2xl:block",
-            )}
-          >
-            <SettingsSectionList
-              groupId={groupId}
-              heading={projectName ?? "Project"}
-              ids={projectSettingsSections}
-              isIndex={isIndex}
-              sectionId={sectionId}
-            />
-            <SettingsSectionList
-              groupId={groupId}
-              heading={
-                organizationName === undefined
-                  ? "Organization"
-                  : `Organization · ${organizationName}`
-              }
-              ids={organizationSettingsSections}
-              isIndex={isIndex}
-              sectionId={sectionId}
-            />
-          </nav>
-          <section
-            aria-label={settingsSections[sectionId].title}
-            className={cn("min-w-0 max-w-3xl flex-1", isIndex && "hidden @2xl:block")}
-          >
-            {place === undefined || sectionId !== "places" ? (
-              <div className="mb-4 @2xl:hidden">
-                <Button
-                  render={<Link params={{ groupId }} search={{}} to="/group/$groupId/settings" />}
-                  size="sm"
-                  variant="sidebar"
-                >
-                  <ChevronLeftIcon aria-hidden="true" />
-                  Settings
-                </Button>
-              </div>
-            ) : null}
-            {sectionId === "places" ? (
-              <PlacesSection domain={domain} groupId={groupId} place={place} />
-            ) : (
-              <Section groupId={groupId} key={groupId} projectName={projectName} />
-            )}
-          </section>
-        </div>
+    <ZeropsHostedFrame bar={false} width="page">
+      <div className="grid min-w-0 gap-4" data-zerops-surface="project-settings-next">
+        <PageHeader
+          actions={
+            <>
+              <BoardDoor compactOnPhone count={waiting} groupId={groupId} place="page" />
+              {header.allSites && groupName !== undefined ? (
+                <ProjectSitesDoor compactOnPhone groupId={groupId} name={groupName} />
+              ) : null}
+              <ZeropsProjectMenu
+                actions={header.menu.map((action) => actions[action])}
+                label="Project actions"
+              />
+            </>
+          }
+          tag={header.readOnlyTag ? <Badge>You can read this project</Badge> : undefined}
+          title={groupName}
+          trail={<PageTrail trail={[crumb]} />}
+        />
+        <nav aria-label="Project tabs" className="min-w-0">
+          <TabStrip activeId={tab} items={TAB_ITEMS}>
+            {TAB_ITEMS.map(({ id, label }) => {
+              const mark =
+                id === "places" || id === "access" || id === "code" ? marks[id] : undefined;
+              return (
+                <Tab active={id === tab} key={id} size="md" tabId={id}>
+                  <TabPress
+                    aria-current={id === tab ? "page" : undefined}
+                    render={
+                      <Link
+                        params={{ groupId }}
+                        search={id === "overview" ? {} : { tab: id }}
+                        to="/group/$groupId/settings"
+                      />
+                    }
+                    title={label}
+                  >
+                    <ProjectTabIcon tab={id} />
+                    <TabLabel>{label}</TabLabel>
+                    {mark === "danger" ? (
+                      <Dot
+                        aria-label={
+                          id === "places" ? "A place needs attention" : "Repository sync stopped"
+                        }
+                        role="img"
+                        size="sm"
+                        tone="danger"
+                      />
+                    ) : typeof mark === "number" ? (
+                      <Badge count tone="warning" aria-label={`${mark} open access requests`}>
+                        {mark}
+                      </Badge>
+                    ) : null}
+                  </TabPress>
+                </Tab>
+              );
+            })}
+          </TabStrip>
+        </nav>
+        {tab === "overview" ? <ZeropsGroupDetailPage embedded groupId={groupId} /> : null}
+        {tab === "places" ? (
+          <PlacesSection
+            application={application}
+            domain={search.domain}
+            groupId={groupId}
+            place={search.place}
+          />
+        ) : null}
+        {tab === "mates" ? <MatesSection groupId={groupId} mateKey={search.mate} /> : null}
+        {tab === "access" ? (
+          <AccessSection
+            accessChanges={accessChanges}
+            groupId={groupId}
+            repos={repos}
+            requests={requests}
+          />
+        ) : null}
+        {tab === "code" ? (
+          <CodeSection groupId={groupId} groupName={groupName ?? "Project"} repos={repos} />
+        ) : null}
       </div>
+      {renaming && application.group !== undefined ? (
+        <ZeropsRenameProjectDialog group={application.group} onClose={() => setRenaming(false)} />
+      ) : null}
     </ZeropsHostedFrame>
   );
 }
 
-function SettingsSectionList({
-  groupId,
-  heading,
-  ids,
-  isIndex,
-  sectionId,
-}: {
-  readonly groupId: string;
-  readonly heading: string;
-  readonly ids: ReadonlyArray<SettingsSectionId>;
-  readonly isIndex: boolean;
-  readonly sectionId: SettingsSectionId;
-}) {
-  return (
-    <div className="grid min-w-0 gap-2">
-      <SectionHeader size="panel" title={heading} />
-      <Card className="@2xl:contents" size="rows" variant="flat">
-        {ids.map((id) => {
-          const picked = sectionId === id;
-          const pickedOnlyBesidePane = picked && isIndex;
-          return (
-            <Fragment key={id}>
-              {pickedOnlyBesidePane && (
-                <SettingsSectionRow
-                  className="@2xl:hidden"
-                  groupId={groupId}
-                  id={id}
-                  picked={false}
-                />
-              )}
-              <SettingsSectionRow
-                className={pickedOnlyBesidePane ? "hidden @2xl:flex" : undefined}
-                groupId={groupId}
-                id={id}
-                picked={picked}
-              />
-            </Fragment>
-          );
-        })}
-      </Card>
-    </div>
-  );
-}
-
-function SettingsSectionRow({
-  className,
-  groupId,
-  id,
-  picked,
-}: {
-  readonly className: string | undefined;
-  readonly groupId: string;
-  readonly id: SettingsSectionId;
-  readonly picked: boolean;
-}) {
-  const { title, line } = settingsSections[id];
-  return (
-    <Row
-      aria-current={picked ? "page" : undefined}
-      className={className}
-      line={<span className="@2xl:hidden">{line}</span>}
-      meta={<ChevronRightIcon aria-hidden="true" className="size-4 @2xl:hidden" />}
-      picked={picked}
-      pressable
-      render={<Link params={{ groupId }} search={{ setup: id }} to="/group/$groupId/settings" />}
-      size="sm"
-      title={title}
-    />
-  );
+function ProjectTabIcon({ tab }: { readonly tab: SettingsTab }) {
+  const folded = useTabFolded();
+  const { Icon } = TABS[tab];
+  return folded ? <Icon aria-hidden="true" size={16} /> : null;
 }

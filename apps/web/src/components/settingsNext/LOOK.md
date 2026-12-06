@@ -1,14 +1,11 @@
-# Project Settings looks
+# Project page looks
 
-- Open `/design-project-settings-next.html?state=index` in light at 390 px and 1480 px. At 390 px
-  the index fills the page with zero rows marked current. At 1480 px the list stands alongside the
-  Places pane and only Places is marked current. `state=reading-project` holds the index while the
-  project name is arriving.
-- Each section has a named look at `state=<section>`. At 390 px a section fills the page and its
-  Settings press returns to the list. At 1480 px the list marks the section named by the address
-  as current beside its open content.
-- In the signed-in app, open a project from Projects. Its Settings press comes before Board and
-  opens `/group/<groupId>/settings`. Open a section and reload to verify that `?setup=<section>`
-  restores it.
-- Section authors receive `groupId` from the frame and can wire the section's reads and presses
-  inside its own folder.
+- Open `/design-project-home.html?state=overview-wizzard` in light at 1786 × 1000 and 390 × 1000.
+  Projects leads back to the list. Wizzard has Board with a count of one, All sites and the project
+  actions. Overview is picked and all five tab names fit on both widths. At narrower widths the
+  inactive tabs fold to icons and the picked tab keeps its name.
+- `state=reader-wizzard` adds “You can read this project” and drops the project actions.
+- `places-wizzard`, `mates-wizzard`, `access-wizzard` and `code-wizzard` show the same header.
+  Mates lists Amos above Automated Mates. Access lists the project's 17 people above Merging.
+- Open the signed-in project at `/group/<groupId>/settings`, choose Access, and reload. The
+  address keeps Access selected. Check the people and Merging at phone width.

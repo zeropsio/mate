@@ -208,11 +208,7 @@ function PlaceAccess({
         control={
           <Button
             render={
-              <Link
-                params={{ groupId }}
-                search={{ setup: "access" }}
-                to="/group/$groupId/settings"
-              />
+              <Link params={{ groupId }} search={{ tab: "access" }} to="/group/$groupId/settings" />
             }
             size="sm"
             variant="secondary"

@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { Link, useMatch } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import type { MenuMate } from "@t3tools/client-runtime/data";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { compactAgoParts } from "@t3tools/shared/timeWords";
@@ -167,9 +167,13 @@ function ComingMate({
   );
 }
 
-export function MatesSection({ groupId }: { readonly groupId: string }) {
-  const mateKey = useMatch({ from: "/_chat/group/$groupId/settings", shouldThrow: false })?.search
-    .mate;
+export function MatesSection({
+  groupId,
+  mateKey,
+}: {
+  readonly groupId: string;
+  readonly mateKey?: string | undefined;
+}) {
   const tree = useAtomValue(menuTreeAtom);
   const members =
     projectMates(tree.groups, groupId) ?? (tree.undrawn.includes(groupId) ? [] : undefined);
@@ -212,10 +216,9 @@ export function MatesSection({ groupId }: { readonly groupId: string }) {
       <MatesBack
         render={
           <Link
-            from="/group/$groupId/settings"
             to="/group/$groupId/settings"
             params={{ groupId }}
-            search={({ mate: _closed, ...current }) => current}
+            search={{ tab: "mates" }}
           />
         }
       />
@@ -251,10 +254,9 @@ export function MatesSection({ groupId }: { readonly groupId: string }) {
   function row(member: MenuMate) {
     const render = (
       <Link
-        from="/group/$groupId/settings"
         to="/group/$groupId/settings"
         params={{ groupId }}
-        search={(current) => ({ ...current, mate: member.key })}
+        search={{ tab: "mates", mate: member.key }}
       />
     );
     if (member.birth !== null && member.placement?.mate == null) {

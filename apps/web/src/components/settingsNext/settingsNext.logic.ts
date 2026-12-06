@@ -1,51 +1,70 @@
-export const settingsSections = {
-  places: { title: "Places", line: "Stage, Production and addresses" },
-  values: { title: "Values", line: "Vault values" },
-  mates: { title: "Mates", line: "Mates in this project" },
-  access: { title: "Access", line: "Who can reach this project" },
-  automation: { title: "Automation", line: "Automated Mates and task sources" },
-  general: { title: "General", line: "Project name and who can merge and release" },
-  people: { title: "People", line: "Members and invitations" },
-} as const;
+import type { CanonicalProjectFlow } from "@t3tools/client-runtime/data";
+import { hqOffer, type HqOffers } from "@t3tools/shared/hqOffers";
+import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 
-export type SettingsSectionId = keyof typeof settingsSections;
+import { repoState } from "../zerops/gitMirror.logic";
+import type { PlaceLine } from "../zerops/projects/projectCard.logic";
 
-export const projectSettingsSections = [
-  "places",
-  "values",
-  "mates",
-  "access",
-  "automation",
-  "general",
-] as const;
-export const organizationSettingsSections = ["people"] as const;
-export const defaultSettingsSection = "places";
+export const settingsTabs = ["overview", "places", "mates", "access", "code"] as const;
+export type SettingsTab = (typeof settingsTabs)[number];
 
 export interface SettingsSearch {
-  readonly setup?: SettingsSectionId;
+  readonly tab?: Exclude<SettingsTab, "overview">;
   readonly place?: string;
   readonly domain?: string;
   readonly mate?: string;
-  readonly member?: string;
-  readonly invite?: true;
 }
 
-/** Without a known section the address opens the index, with Places alongside it when it fits. */
+/** Overview is the project's canonical address. Detail keys belong to their tab. */
 export function settingsSearch(raw: Record<string, unknown>): SettingsSearch {
-  const setup = [...projectSettingsSections, ...organizationSettingsSections].find(
-    (id) => id === raw.setup,
+  const tab = settingsTabs.find((id) => id === raw.tab);
+  if (tab === undefined || tab === "overview") return {};
+  if (tab === "mates" && typeof raw.mate === "string" && raw.mate !== "") {
+    return { tab, mate: raw.mate };
+  }
+  if (tab !== "places" || typeof raw.place !== "string" || raw.place === "") return { tab };
+  return typeof raw.domain === "string" && raw.domain !== ""
+    ? { tab, place: raw.place, domain: raw.domain }
+    : { tab, place: raw.place };
+}
+
+const PROJECT_MENU = [
+  { id: "rename", verb: "rename_app" },
+  { id: "delete", verb: "delete_app" },
+] as const;
+
+export function projectPageHeader(
+  viewer: { readonly app?: HqOffers | undefined; readonly org?: HqOffers | undefined },
+  places: ReadonlyArray<Pick<PlaceLine, "dot">>,
+) {
+  const menu = PROJECT_MENU.filter(({ verb }) => hqOffer(viewer.org, verb).kind === "allowed").map(
+    ({ id }) => id,
   );
-  if (setup === undefined) return {};
-  if (setup === "mates" && typeof raw.mate === "string" && raw.mate !== "") {
-    return { setup, mate: raw.mate };
-  }
-  if (setup === "people") {
-    if (raw.invite === true) return { setup, invite: true };
-    if (typeof raw.member === "string" && raw.member !== "") return { setup, member: raw.member };
-  }
-  const place =
-    setup === "places" && typeof raw.place === "string" && raw.place !== "" ? raw.place : undefined;
-  if (place === undefined) return { setup };
-  const domain = typeof raw.domain === "string" && raw.domain !== "" ? raw.domain : undefined;
-  return domain === undefined ? { setup, place } : { setup, place, domain };
+  return {
+    readOnlyTag:
+      menu.length === 0 &&
+      ["structure", "comment_change", "add_mate", "release"].every(
+        (verb) => hqOffer(viewer.app, verb).kind === "refused",
+      ),
+    allSites: places.some(({ dot }) => dot === "running"),
+    menu,
+  };
+}
+
+export function projectTabMarks(facts: {
+  readonly places: ReadonlyArray<Pick<PlaceLine, "trouble">>;
+  readonly openAccess: number;
+  readonly repos?: CanonicalProjectFlow["codeRepos"];
+  readonly now: number;
+}) {
+  const codeStopped = facts.repos?.some((repo) => {
+    if (repo.name === RECIPE_REPO) return false;
+    const state = repoState(repo, { apps: null, orgName: undefined, now: facts.now });
+    return state.tone === "bad" || state.fix === "reconnect" || state.fix === "how-to-fix";
+  });
+  return {
+    ...(facts.places.some(({ trouble }) => trouble) ? { places: "danger" as const } : {}),
+    ...(facts.openAccess > 0 ? { access: facts.openAccess } : {}),
+    ...(codeStopped ? { code: "danger" as const } : {}),
+  };
 }

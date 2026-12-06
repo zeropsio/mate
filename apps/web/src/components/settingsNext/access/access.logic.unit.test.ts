@@ -56,13 +56,6 @@ it("SNX5: Project Settings offers to add access to a place exactly when HQ offer
   expect(renderToStaticMarkup(stateElement(access, "reader"))).not.toMatch(production);
 });
 
-// witness: apps/web/src/components/settingsNext/access/AccessView.tsx | && access.organization.may.invite → && !access.organization.may.invite
-it("SNX6: Project Settings offers to invite someone exactly when HQ offers an organization invitation.", () => {
-  const invite = /<a\b([^>]*href="[^"]*invite=true"[^>]*)>Invite someone<\/a>/;
-  expectEnabled(renderToStaticMarkup(stateElement(access, "changing-grants")).match(invite));
-  expect(renderToStaticMarkup(stateElement(access, "reader"))).not.toMatch(invite);
-});
-
 // witness: apps/web/src/components/settingsNext/access/StageAccess.tsx | if (access?.state !== "known") return null; → if (access?.state !== "known" || access.repositories.some(({ access }) => access === "listed")) return null;
 it("SNX7: Project Settings offers to view Git Stage repository access only when HQ answers for that Stage.", () => {
   const stage = /<button\b([^>]+)>Repository access · Git Stage/;

@@ -6,7 +6,7 @@ import { stageCoversRelease, type AppWorkRead } from "@t3tools/client-runtime/da
  * said by the overview card's own place line.
  */
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
-import type { GroupFlow } from "@t3tools/client-runtime/zerops";
+import type { CanonicalGroup, GroupFlow } from "@t3tools/client-runtime/zerops";
 import { useMemo } from "react";
 
 import { useProjectOrderOptions } from "~/zerops/projectOrderPreference";
@@ -29,7 +29,8 @@ import { usePlaceLines } from "./usePlaceLines";
 
 const NO_LINES: ReadonlyMap<string, string | undefined> = new Map();
 
-interface ApplicationPlaces {
+export interface ApplicationPlaces {
+  readonly group: Pick<CanonicalGroup, "groupId" | "name" | "nameSource"> | undefined;
   /** The application's name; `undefined` while unread (a crumb waits for it, never its id). */
   readonly groupName: string | undefined;
   /** Production first, then each stage: each a `PlaceLine`'s `line`. Empty while unread. */
@@ -84,6 +85,7 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
       : { release, ready, onStage };
   const groupKnown = flows.knownGroups.has(groupId);
   return {
+    group: entry?.group,
     groupName: entry?.group.name,
     places,
     productionSince: facts?.productionSince,

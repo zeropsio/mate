@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import {
   activeAccessChangeTargets,
   type AccessOperationRow as Operation,
@@ -8,9 +7,9 @@ import {
 import type { ZeropsMateFaceTag } from "@t3tools/shared/mateFaces";
 import { agoWords } from "@t3tools/shared/timeWords";
 import { ChevronDownIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { AccessOperationRow } from "~/components/settings/AccessOperationRow";
-import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { EmptyState } from "~/components/ui/empty";
@@ -69,6 +68,7 @@ export function AccessView({
   grantActions,
   grants,
   groupId,
+  merging,
   onContinue,
   onDelete,
   projectIds,
@@ -82,6 +82,7 @@ export function AccessView({
   readonly grantActions?: GrantActions;
   readonly grants: AccessTableView;
   readonly groupId: string;
+  readonly merging?: ReactNode;
   readonly onContinue?: (id: string) => Promise<void>;
   readonly onDelete?: (id: string) => Promise<void>;
   readonly projectIds: ReadonlyArray<string>;
@@ -148,26 +149,6 @@ export function AccessView({
       ) : null}
       <section aria-label="People with access" className="grid min-w-0 gap-1">
         <SectionHeader level={3} size="panel" title="People with access" />
-        {access.organization.state === "known" && access.organization.may.invite ? (
-          <div>
-            <Button
-              render={
-                <Link
-                  params={{ groupId }}
-                  search={{ setup: "people", invite: true }}
-                  to="/group/$groupId/settings"
-                />
-              }
-              size="sm"
-              variant="secondary"
-            >
-              Invite someone
-            </Button>
-          </div>
-        ) : null}
-        {access.organization.state === "failed" ? (
-          <Failure cause={access.organization.words} size="line" />
-        ) : null}
         {grants.kind === "reading" ? (
           <Loading count={3} label="Who has access" shape="rows" />
         ) : grants.kind === "unreadable" ? (
@@ -185,6 +166,7 @@ export function AccessView({
           <StageAccess access={access.stages[id]} key={id} label={label} />
         ))}
       </section>
+      {merging}
       {activity.changes.length > 0 ? (
         <section aria-label="Access changes" className="grid min-w-0 gap-1">
           <SectionHeader level={3} size="panel" title="Access changes" />

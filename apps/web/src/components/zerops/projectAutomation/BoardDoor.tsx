@@ -13,6 +13,7 @@ export function BoardDoor({
   groupId,
   count,
   place,
+  compactOnPhone = false,
 }: {
   /** The application; `null` while it is not known: the door's room, nothing to press. */
   readonly groupId: string | null;
@@ -22,6 +23,7 @@ export function BoardDoor({
    * borderless like Project and Sites beside it, its word given way in a narrow header.
    */
   readonly place: "page" | "header";
+  readonly compactOnPhone?: boolean;
 }) {
   const waiting = count !== undefined && count > 0;
   return (
@@ -36,7 +38,13 @@ export function BoardDoor({
     >
       <SquareKanbanIcon aria-hidden="true" />
       <span
-        className={place === "page" ? undefined : "hidden text-line @3xl/header-actions:inline"}
+        className={
+          place === "header"
+            ? "hidden text-line @3xl/header-actions:inline"
+            : compactOnPhone
+              ? "max-sm:sr-only"
+              : undefined
+        }
       >
         Board
       </span>

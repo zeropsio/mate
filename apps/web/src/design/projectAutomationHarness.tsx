@@ -1402,17 +1402,33 @@ const STATES: ReadonlyArray<{
   {
     id: "empty",
     title: "Nothing set up yet",
-    view: <Automation admin={ADMIN} sources={NO_SOURCES} />,
+    view: (
+      <Automation admin={ADMIN} board={board([], "$0.00 of $50")} pool={[]} sources={NO_SOURCES} />
+    ),
   },
   {
     id: "disconnected",
     title: "Slack not connected, a source's read failed",
-    view: <Automation admin={ADMIN} sources={DISCONNECTED} />,
+    view: (
+      <Automation
+        admin={ADMIN}
+        board={board([], "$0.00 of $50")}
+        pool={[]}
+        sources={DISCONNECTED}
+      />
+    ),
   },
   {
     id: "sources-reading",
     title: "Its sources still read",
-    view: <Automation admin={ADMIN} sources={{ rows: [], reading: true, withheld: false }} />,
+    view: (
+      <Automation
+        admin={ADMIN}
+        board={board([], "$0.00 of $50")}
+        pool={[]}
+        sources={{ rows: [], reading: true, withheld: false }}
+      />
+    ),
   },
   {
     id: "member",
@@ -2247,7 +2263,7 @@ function BoardHead({
   pool,
   working: at = working(SOL),
 }: {
-  readonly board: BoardView | undefined;
+  readonly board: BoardView;
   readonly pool: ReadonlyArray<PoolMate>;
   readonly working?: (projectId: string) => boolean;
 }) {
@@ -2260,7 +2276,7 @@ function BoardHead({
         </Button>
       }
       line={
-        board === undefined || pool.length === 0 ? undefined : board.read.state === "reading" ? (
+        pool.length === 0 ? undefined : board.read.state === "reading" ? (
           <PoolLineHeld />
         ) : (
           <PoolLine board={board} onOpenMate={nothing} pool={pool} workingOf={at} />
@@ -2279,10 +2295,7 @@ function Automation({
   return (
     <div className="grid min-w-0 gap-6">
       <BoardHead board={props.board} pool={pool} />
-      <ProjectAutomationView
-        {...props}
-        board={props.board === undefined ? undefined : withBoardWaits(props.board, props.changes)}
-      />
+      <ProjectAutomationView {...props} board={withBoardWaits(props.board, props.changes)} />
     </div>
   );
 }

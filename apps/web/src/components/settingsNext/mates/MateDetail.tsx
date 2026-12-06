@@ -227,10 +227,10 @@ export function MateDetail({
       <MateSettingsSection title="Agents">
         {automated ? (
           <MateSettingRow
-            title="Organization key"
+            title="Shared key"
             render={
               automationLink ? (
-                <Link to="/settings/automation" aria-label="Organization key connections" />
+                <Link to="/settings/automation" aria-label="Shared key connections" />
               ) : undefined
             }
           />
@@ -351,7 +351,7 @@ export function MateDetail({
           title="Access"
           render={
             writable && offers.access !== undefined ? (
-              <Button variant="bare" onClick={offers.access.onSelect} />
+              <Link to="/group/$groupId/settings" params={{ groupId }} search={{ tab: "access" }} />
             ) : undefined
           }
         />
