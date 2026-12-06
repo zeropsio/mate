@@ -15,6 +15,7 @@ import {
 import { Atom } from "effect/reactivity";
 import { useMemo, useState } from "react";
 
+import { Card } from "~/components/ui/card";
 import { ChartReadout, ChartReadoutRow } from "~/components/ui/chart";
 import { Skeleton } from "~/components/ui/skeleton";
 import {
@@ -152,9 +153,11 @@ const SEGMENT_GAP = 2;
 export function SpendBars({
   series,
   geometry,
+  monochrome = false,
 }: {
   readonly series: SpendSeries;
   readonly geometry: BarsGeometry;
+  readonly monochrome?: boolean;
 }) {
   const { height } = geometry;
   const scale = height !== null && series.maxUsd > 0 ? (height - SEGMENT_GAP) / series.maxUsd : 0;
@@ -201,10 +204,10 @@ export function SpendBars({
         style={height === null ? undefined : { height }}
       >
         {series.days.map((row, at) => {
-          const computeSize = sizeOf(row.computeUsd);
-          const tokensSize = sizeOf(row.tokensUsd);
-          const computeDrawn = row.computeUsd > 0 && computeSize !== 0;
-          const tokensDrawn = row.tokensUsd > 0 && tokensSize !== 0;
+          const computeSize = sizeOf(monochrome ? row.totalUsd : row.computeUsd);
+          const tokensSize = monochrome ? 0 : sizeOf(row.tokensUsd);
+          const computeDrawn = (monochrome ? row.totalUsd : row.computeUsd) > 0;
+          const tokensDrawn = !monochrome && row.tokensUsd > 0;
           const isToday = at === series.todayIndex;
           return (
             <TooltipTrigger
@@ -292,7 +295,7 @@ export function ProjectSpendRowView({
   if (state.kind === "unknown") return null;
   if (state.kind === "loading")
     return (
-      <SetupRow busy label="Spend" side surface="project-spend">
+      <SetupRow busy label="Spend" surface="project-spend">
         <Skeleton className="h-7 w-40" />
         <Skeleton className="min-h-12 w-full flex-1" />
       </SetupRow>
@@ -302,7 +305,6 @@ export function ProjectSpendRowView({
     <SetupRow
       action={series.totalUsd === 0 ? undefined : <SpendLegend series={series} />}
       label="Spend"
-      side
       surface="project-spend"
     >
       {series.totalUsd === 0 ? (
@@ -316,21 +318,7 @@ export function ProjectSpendRowView({
             <Text variant="meta">{spendDaily(series.averageUsd, series.days.length)}</Text>
           </p>
           <SpendBars geometry={PANEL_BARS} series={series} />
-          {split === undefined ? null : (
-            // Where it went, each place's share under its name.
-            <dl className="m-0 grid grid-cols-3 gap-x-4" data-zerops-surface="project-spend-split">
-              {split.map((part) => (
-                <div className="grid min-w-0 gap-0.5" key={part.label}>
-                  <Text render={<dt />} variant="meta">
-                    {part.label}
-                  </Text>
-                  <dd className="m-0 text-body leading-5 tabular-nums text-foreground">
-                    {formatUsd(part.usd)}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          )}
+          <SpendSplit parts={split} />
         </>
       )}
     </SetupRow>
@@ -362,7 +350,52 @@ export function useAutomatedSpend(
   return useMemo(() => automatedSpendByMate(read), [read]);
 }
 
-export function ProjectSpendRow(input: ProjectSpendInput) {
+function SpendSplit({ parts }: { readonly parts: ReadonlyArray<SpendPart> | undefined }) {
+  if (parts === undefined) return null;
+  return (
+    <dl className="m-0 grid grid-cols-3 gap-x-4" data-zerops-surface="project-spend-split">
+      {parts.map((part) => (
+        <div className="grid min-w-0 gap-0.5" key={part.label}>
+          <Text render={<dt />} variant="meta">
+            {part.label}
+          </Text>
+          <dd className="m-0 text-body leading-5 tabular-nums text-foreground">
+            {formatUsd(part.usd)}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function ProjectOverviewSpend(input: ProjectSpendInput) {
   const { state, split } = useProjectSpend(input);
-  return <ProjectSpendRowView split={split} state={state} />;
+  return (
+    <Card className="min-w-0" size="md" data-zerops-surface="overview-spend">
+      {state.kind === "loaded" ? (
+        state.series.totalUsd === 0 ? (
+          <Text render={<p />} variant="remark">
+            No spend in the last 30 days
+          </Text>
+        ) : (
+          <>
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+              <Money usd={state.series.totalUsd} />
+              <Text variant="meta">
+                {spendDaily(state.series.averageUsd, state.series.days.length)}
+              </Text>
+            </div>
+            <SpendBars geometry={{ ...BARS, height: 48 }} monochrome series={state.series} />
+            <SpendSplit parts={split} />
+          </>
+        )
+      ) : state.kind === "loading" ? (
+        <Skeleton className="h-16 w-full" />
+      ) : (
+        <Text render={<p />} variant="remark">
+          Spend is unavailable.
+        </Text>
+      )}
+    </Card>
+  );
 }

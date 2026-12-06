@@ -451,7 +451,7 @@ function AdmittedChangeReview({
                 hash={DRAFT_MODE_HASH}
                 hashScrollIntoView={false}
                 params={{ groupId: change.appId }}
-                to="/group/$groupId/flow"
+                to="/group/$groupId/settings"
               />
             }
           >

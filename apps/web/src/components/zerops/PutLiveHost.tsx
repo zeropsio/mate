@@ -342,7 +342,7 @@ function PutLiveSheetContainer({
       onPutLive={() => {
         if (sheet.placed === true) {
           close();
-          void navigate({ to: "/group/$groupId/flow", params: { groupId: ask.groupId } });
+          void navigate({ to: "/group/$groupId/settings", params: { groupId: ask.groupId } });
           return;
         }
         void putLive();

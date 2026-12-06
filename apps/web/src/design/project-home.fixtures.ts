@@ -1,15 +1,20 @@
-import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts";
 
 import type { SettingsSearch } from "~/components/settingsNext/settingsNext.logic";
+import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 
-import type { EvidenceFixture, FlowEvidence } from "./mount";
+import { fixtureMateLink, type EvidenceFixture, type FlowEvidence } from "./mount";
 import { showHarnessPlaces } from "./placeSitesFixtures";
 import {
+  knownProjectFixture,
   matePlacement,
   projectApp,
   projectDetail,
   projectEvidence,
+  projectFixtureBaseline,
+  projectFixtureEnvironment,
   projectFixtureOrg,
+  projectFixtureWeb,
   stopServices,
   zeropsProject,
 } from "./project-page.fixtures";
@@ -116,48 +121,381 @@ showHarnessPlaces(appId, name, [
   },
 ]);
 
-function wizzard(
-  search: SettingsSearch,
-  reader = false,
-): EvidenceFixture<{
-  groupId: string;
-  search: SettingsSearch;
-}> {
+type HomeProps = { readonly groupId: string; readonly search: SettingsSearch };
+type ProjectFacts = Parameters<typeof projectEvidence>[0];
+const projectGrant = (name: string) => ({ clientUserId: name, roleCode: "READ_ONLY" });
+const revision = { kind: "zerops", version: 1 } as const;
+
+function peopleEvidence(roles: ReadonlyArray<string>, grants: ReadonlyArray<string>) {
+  return projectFixtureBaseline(`zerops:${projectFixtureOrg}:members:${projectFixtureOrg}`, [
+    {
+      family: "organizationMembers",
+      id: projectFixtureOrg,
+      revision,
+      value: [
+        ...roles.map((name, at) => ({ name, roleCode: at === 0 ? "OWNER" : "ADMIN" })),
+        ...grants.map((name) => ({ name, roleCode: "NO_ACCESS" })),
+      ].map(({ name, roleCode }, at) => ({
+        id: at === 0 ? "studio-membership" : name,
+        userId: name,
+        status: "ACTIVE",
+        roleCode,
+        user: { id: name, fullName: name },
+      })),
+    },
+  ]);
+}
+
+const usageTotals = {
+  tokens: "0",
+  uncachedInput: "0",
+  cachedInput: "0",
+  cacheCreation: "0",
+  output: "0",
+  reasoning: "0",
+  records: "0",
+  unknownComponents: "0",
+};
+const noTokenSpend = {
+  generation: { accounting: "1", access: "0".repeat(64), pricing: "design" },
+  exactSince: liveAt,
+  basis: "recorded-provider-usage-current-owner-and-app",
+  state: "complete",
+  coverage: [],
+  coverageMore: false,
+  totals: usageTotals,
+  nativeCosts: {},
+  pricing: {
+    basis: "automatic-api-equivalent-estimate",
+    revision: "design",
+    costUsdNanos: "0",
+    pricedModelEntries: "0",
+    unpricedModelEntries: "0",
+  },
+  groups: [],
+  groupsMore: false,
+  detail: [],
+  next: null,
+} as const satisfies NonNullable<NonNullable<FlowEvidence["account"]>["usageReport"]>;
+
+function spendEvidence(costs: Readonly<Record<string, number>>) {
+  const relative = [
+    0, 0, 1, 2, 1, 3, 5, 2, 0, 0, 3, 4, 2, 0, 0, 1, 2, 4, 7, 3, 2, 1, 0, 0, 2, 4, 6, 3, 2,
+  ];
+  const sum = relative.reduce((acc, weight) => acc + weight, 0);
+  const lastDay = "2026-12-06";
+  return projectFixtureBaseline(`zerops:${projectFixtureOrg}:project-spend:${projectFixtureOrg}`, [
+    {
+      family: "projectSpend",
+      id: projectFixtureOrg,
+      revision,
+      value: {
+        byProject: Object.fromEntries(
+          Object.entries(costs).map(([id, total]) => [
+            id,
+            Object.fromEntries(
+              relative.map((weight, at) => [
+                new Date(Date.parse(lastDay) - (relative.length - 1 - at) * 86_400_000)
+                  .toISOString()
+                  .slice(0, 10),
+                (total * weight) / sum,
+              ]),
+            ),
+          ]),
+        ),
+        outsideProjects: {},
+        complete: true,
+        firstDay: "2026-11-07",
+        lastDay,
+      },
+    },
+  ]);
+}
+
+function overviewAddress(projectId: string, domains: ReadonlyArray<string>) {
+  return {
+    id: `${projectId}-route`,
+    value: {
+      projectId,
+      sslEnabled: true,
+      isEditable: true,
+      domains: domains.map((domainName) => ({
+        domainName,
+        dnsCheckStatus: "OK",
+        sslStatus: "ACTIVE",
+      })),
+      locations: [{ path: "/", port: 80, serviceStackId: `${projectId}-web` }],
+    },
+  };
+}
+
+function overviewCandidate(
+  projectId: string,
+  name: string,
+  appId: string,
+  appName: string,
+): ZeropsCandidatePresentation {
+  return {
+    key: `${projectId}:zcp`,
+    project: {
+      ...zeropsProject(projectId, name, ["mate"]),
+      hq: { appId, appName, kind: "mate", mate: { face: "Fern" } },
+    },
+    presence: "known",
+    group: "connected",
+    environmentId: EnvironmentId.make(projectId),
+    service: { id: `${projectId}-zcp`, name: "zcp", status: "ACTIVE" },
+  };
+}
+
+function overviewStop(
+  projectId: string,
+  title: string,
+  tier: "production" | "stage",
+  hosts: ReadonlyArray<string>,
+  status: string,
+  appId: string,
+  appName: string,
+): ZeropsCandidatePresentation {
+  const serviceId = `${projectId}-web`;
+  return {
+    key: projectId,
+    project: {
+      ...zeropsProject(projectId, title),
+      hq: { appId, appName, kind: tier, mate: null },
+    },
+    presence: "known",
+    group: "unavailable",
+    missingContainer: true,
+    routes: hosts.map((host) => ({
+      host,
+      service: "web",
+      serviceId,
+      port: 80,
+      url: `https://${host}`,
+    })),
+    services: {
+      hostnames: ["web"],
+      deployedAt: liveAt,
+      deployable: [{ serviceId, hostname: "web" }],
+      statuses: [{ hostname: "web", status, runtime: true }],
+      pools: [],
+    },
+  };
+}
+
+function overviewFixture(
+  groupId: string,
+  facts: ProjectFacts,
+  candidates: ReadonlyArray<ZeropsCandidatePresentation>,
+  search: SettingsSearch = {},
+): EvidenceFixture<HomeProps> {
+  const evidence = projectEvidence({
+    organization: { build: "dev", viewer: { firstSignedInAt: null, founder: false } },
+    ...facts,
+    commits: [
+      ...(facts.commits ?? []),
+      ...candidates
+        .filter((candidate) => candidate.group === "connected")
+        .map((mate) =>
+          fixtureMateLink(
+            projectFixtureOrg,
+            mate.project.id,
+            mate.key,
+            EnvironmentId.make(mate.project.id),
+          ),
+        ),
+    ],
+  });
   return {
     kind: "evidence",
-    props: { groupId: appId, search },
-    route: { path: "/group/$groupId/settings", entry: `/group/${appId}/settings` },
-    evidence: projectEvidence({
+    props: { groupId, search },
+    route: { path: "/group/$groupId/settings", entry: `/group/${groupId}/settings` },
+    evidence: {
+      ...evidence,
+      ...(evidence.account === undefined
+        ? {}
+        : {
+            account: { ...evidence.account, usageReport: noTokenSpend },
+          }),
+      atomSeeds: {
+        ...evidence.atomSeeds,
+        candidates: knownProjectFixture(candidates),
+      },
+    },
+  };
+}
+
+function stoppedOverview() {
+  const id = "harbor";
+  const name = "Harbor shop";
+  const prod = "harbor-production";
+  const stage = "harbor-stage";
+  const eu = "harbor-eu";
+  const roleNames = ["Ada", "Karel", "Jules", "Kai", "Lea", "Sam", "Tess", "Vera"];
+  const granted = Array.from({ length: 24 }, (_, at) => `Developer ${at + 1}`);
+  const mates = ["Juno", "Finch", "Lark", "Wren", "Sage", "Nova", "Kit"].map((mate) =>
+    overviewCandidate(`${id}-${mate.toLowerCase()}`, mate, id, name),
+  );
+  const version = {
+    name: "v2.3.9",
+    label: "v2.3.9",
+    branch: "main",
+    sha: sha,
+    commit: sha.slice(0, 7),
+    taggedBy: undefined,
+  };
+  const running = knownProjectFixture({ kind: "running" as const, activatedAt: liveAt, version });
+  const stops = [
+    overviewStop(
+      prod,
+      "Production",
+      "production",
+      ["harbor.shop", "checkout.harbor.shop", "www.harbor.shop", "api.harbor.shop"],
+      "CONTAINER_FAILED",
+      id,
+      name,
+    ),
+    overviewStop(stage, "Stage", "stage", ["web-harbor-stage.zerops.app"], "ACTIVE", id, name),
+    overviewStop(eu, "Stage EU", "stage", ["web-harbor-eu.zerops.app"], "ACTIVE", id, name),
+  ];
+  return overviewFixture(
+    id,
+    {
+      viewerId: "Ada",
+      apps: [
+        projectApp(id, name, {
+          projectIds: [...mates.map((mate) => mate.project.id), prod, stage, eu],
+          environments: [
+            projectFixtureEnvironment(prod, "production", "Production"),
+            projectFixtureEnvironment(stage, "stage", "Stage", 1),
+            projectFixtureEnvironment(eu, "stage", "Stage EU", 2),
+          ],
+        }),
+      ],
+      placements: mates.map((mate, at) => {
+        const placement = matePlacement(id, mate.project.id, mate.project.name, {
+          mine: at === 0,
+          entry: at === 0 ? "operates" : "watches",
+        });
+        return at < 5 ? placement : { ...placement, mate: { ...placement.mate, automated: true } };
+      }),
+      projects: [
+        ...mates.map((mate) => ({ ...mate.project, userRoles: [] })),
+        { ...zeropsProject(prod, "Harbor Production"), userRoles: granted.map(projectGrant) },
+        { ...zeropsProject(stage, "Harbor Stage"), userRoles: [] },
+        { ...zeropsProject(eu, "Harbor Stage EU"), userRoles: [] },
+      ],
+      services: [
+        projectFixtureWeb(prod, "CONTAINER_FAILED"),
+        projectFixtureWeb(stage),
+        projectFixtureWeb(eu),
+      ],
+      routings: [
+        ...stops.map((stop) =>
+          overviewAddress(stop.project.id, stop.routes?.map((route) => route.host) ?? []),
+        ),
+      ],
+      stopServices: {
+        [prod]: stopServices(prod, running),
+        [stage]: stopServices(stage, running),
+        [eu]: stopServices(eu, running),
+      },
+      commits: [
+        peopleEvidence(roleNames, granted),
+        spendEvidence({ [prod]: 96.1, [stage]: 31.6, "harbor-juno": 56.5 }),
+        projectDetail(id, [
+          { kind: "releases", value: [] },
+          {
+            kind: "repos",
+            value: ["harbor-web", "harbor-api", "harbor-infra"].map((repo, at) => ({
+              name: repo,
+              mainHead: sha,
+              updatedAt: liveAt,
+              remote:
+                at === 2
+                  ? null
+                  : {
+                      url: `https://github.com/harbor/${repo}.git`,
+                      repositoryId: String(at + 1),
+                      keptAt: liveAt,
+                      keptBy: "Ada",
+                      expiresAt: null,
+                      invalidSince: at === 0 ? null : liveAt,
+                      via: "token",
+                      githubAppId: null,
+                    },
+              ...(at === 0 ? { mirror: { syncedAt: liveAt, divergedSince: null } } : {}),
+            })),
+          },
+        ]),
+      ],
+    },
+    [...mates, ...stops],
+  );
+}
+
+function freshOverview() {
+  const id = "recipe-box";
+  return overviewFixture(
+    id,
+    {
+      viewerId: "Ada",
+      apps: [
+        projectApp(id, "Recipe box", {
+          contents: { empty: true, deletingProjectIds: [] },
+          projectIds: [],
+        }),
+      ],
+      projects: [],
+      commits: [
+        peopleEvidence(["Ada", "Karel", "Ellis"], []),
+        spendEvidence({}),
+        projectDetail(id, [
+          { kind: "repos", value: [] },
+          { kind: "releases", value: [] },
+        ]),
+      ],
+    },
+    [],
+  );
+}
+
+function wizzard(search: SettingsSearch, reader = false): EvidenceFixture<HomeProps> {
+  const amosPlacement = matePlacement(appId, amos, "Amos", {
+    mine: !reader,
+    entry: reader ? "watches" : "operates",
+  });
+  const workKey = "c:weather:1";
+  return overviewFixture(
+    appId,
+    {
       viewerId: reader ? "horejsi-prsi" : "ada",
       membershipId: reader ? grant.clientUserId : "studio-membership",
       roleCode: reader ? "NO_ACCESS" : "OWNER",
-      organization: { build: "dev", viewer: { firstSignedInAt: null, founder: false } },
       apps: [
         projectApp(appId, name, {
           projectIds: [amos, production],
-          environments: [
-            {
-              id: HqEnvironmentId.make(production),
-              target: { kind: "zerops", projectId: ProjectId.make(production) },
-              tier: "production",
-              name: "Production",
-              order: 1,
-              sources: ["release"],
-              keyHeld: true,
-              keyInvalid: false,
-              jobs: [],
-              release: null,
-              birth: null,
-            },
-          ],
-          asks: { "c:weather:1": { kind: "accept", since: liveAt } },
+          environments: [projectFixtureEnvironment(production, "production", "Production")],
+          asks: { [workKey]: { kind: "accept", since: liveAt } },
         }),
       ],
       placements: [
-        matePlacement(appId, amos, "Amos", {
-          mine: !reader,
-          entry: reader ? "watches" : "operates",
-        }),
+        {
+          ...amosPlacement,
+          mate: {
+            ...amosPlacement.mate,
+            work: {
+              key: workKey,
+              state: "ready",
+              title: "Test the new weather forecast",
+              standing: null,
+              liveTag: null,
+              busy: [],
+              failed: [],
+            },
+          },
+        },
       ],
       projects: [
         {
@@ -169,23 +507,24 @@ function wizzard(
           userRoles: [grant],
         },
       ],
-      services: [
-        {
-          id: `${production}-web`,
-          projectId: production,
-          name: "web",
-          status: "ACTIVE",
-          base: "nodejs@22",
-        },
-      ],
+      services: [projectFixtureWeb(production)],
+      routings: [overviewAddress(production, [host])],
       stopServices: { [production]: live },
-      commits: [roster, detail],
-    }),
-  };
+      commits: [roster, detail, spendEvidence({ [production]: 2.76 })],
+    },
+    [
+      overviewCandidate(amos, "Amos", appId, name),
+      overviewStop(production, "Production", "production", [host], "ACTIVE", appId, name),
+    ],
+    search,
+  );
 }
 
 export const projectHomeFixtures = {
   "overview-wizzard": wizzard({}),
+  "overview-harbor": stoppedOverview(),
+  "overview-fresh": freshOverview(),
+  "overview-reader": wizzard({}, true),
   "places-wizzard": wizzard({ tab: "places" }),
   "mates-wizzard": wizzard({ tab: "mates" }),
   "access-wizzard": wizzard({ tab: "access" }),

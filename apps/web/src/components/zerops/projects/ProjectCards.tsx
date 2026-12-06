@@ -632,7 +632,7 @@ function MoreLink({
       {linked ? (
         <InlineButton
           aria-label={label}
-          render={<Link params={{ groupId }} to="/group/$groupId/flow" />}
+          render={<Link params={{ groupId }} to="/group/$groupId/settings" />}
           tone="muted"
         >
           + {more} more
@@ -881,7 +881,7 @@ function ProjectCard<T>({
                   className="inline-flex max-w-full rounded-control underline decoration-transparent decoration-1 underline-offset-4 outline-none transition-[text-decoration-color] duration-150 ease-out-strong hover:decoration-current/45 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
                   params={{ groupId: group.groupId }}
                   preload="intent"
-                  to="/group/$groupId/flow"
+                  to="/group/$groupId/settings"
                 >
                   <GroupName entry={entry} />
                 </Link>

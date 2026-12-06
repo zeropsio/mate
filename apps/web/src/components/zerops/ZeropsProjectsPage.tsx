@@ -1982,20 +1982,6 @@ export function ZeropsProjectsContent({
           key={candidate.key}
           name={name}
           onOpen={layout === "page-card" ? mateCardPress(action, select) : select}
-          // Its card's Vault door, on its project's page: the page's one drawer, on its own values,
-          // told to the Mate where it is connected.
-          onVault={
-            layout === "page-card" && placeVault.open !== undefined
-              ? () =>
-                  placeVault.open?.({
-                    projectId: candidate.project.id,
-                    name,
-                    ...(candidate.group === "connected" && candidate.environmentId !== undefined
-                      ? { environmentId: candidate.environmentId }
-                      : {}),
-                  })
-              : undefined
-          }
           outsideHq={input.outsideHq === true}
           quiet={quiet === true}
           shape={shape}
@@ -2294,11 +2280,7 @@ export function ZeropsProjectsContent({
           const line = codeStandingLine(codeStandings(groupId).standing);
           return line?.notice === true ? line.words : undefined;
         }}
-        page={
-          project === undefined
-            ? undefined
-            : { ...project, addMateWhy: addMateWhy(project.groupId) }
-        }
+        page={project}
         undrawn={groupTree.undrawn}
         isMate={(candidate) => hasMate(candidate) || stateOf(candidate).outsideHq}
         hqCard={<ZeropsHqCard />}

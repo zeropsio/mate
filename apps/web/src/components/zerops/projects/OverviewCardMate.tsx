@@ -92,7 +92,6 @@ import {
 import { MateDeletionWaitingWords } from "../SidebarMateDeletingLine";
 import { CardMateSlot, CardMateWrite } from "./overviewSlots";
 import { Button } from "../../ui/button";
-import { PlaceDoors } from "../place/PlaceDoors";
 import { MateCard } from "../system/MateCard";
 import { MateRow, MateRowTime } from "../system/MateRow";
 import { cardMateReading, cardSecondWords, type CardMateReading } from "./projectCard.logic";
@@ -116,7 +115,6 @@ export function OverviewCardMate({
   onOpen,
   quiet = false,
   card = false,
-  onVault,
   spent,
 }: {
   readonly candidate: CandidateRow;
@@ -150,8 +148,6 @@ export function OverviewCardMate({
    * change's end.
    */
   readonly card?: boolean;
-  /** Opens the page's vault drawer on this Mate's own values: its card's Vault door. */
-  readonly onVault?: (() => void) | undefined;
   /** On its project's page, what it spent this month where it is automated: its card says it. */
   readonly spent?: string | undefined;
 }) {
@@ -407,36 +403,18 @@ export function OverviewCardMate({
     </MateRowTime>
   );
   if (card) {
-    // On its project's page (`MateCard`): its previews are behind its Sites door, its vault is
-    // beside it, and a change of its that waits is words of state — the Board has the change and
-    // its Review. What it asks is answered in its conversation and on the Board, so the card
-    // lifts nothing; only a verb its container needs (Start) stands on it.
-    const doorsAvailable = view.coming === undefined && !deleting && !outsideHq;
+    const changeAvailable = view.coming === undefined && !deleting && !outsideHq;
     return (
       <MateCard
         actions={containerActions}
         changes={
-          !doorsAvailable || review === undefined
+          !changeAvailable || review === undefined
             ? undefined
             : {
                 count: Math.max(1, inReview),
                 mine: reviewMine,
                 ...(says === undefined ? {} : { says }),
               }
-        }
-        doors={
-          doorsAvailable ? (
-            <PlaceDoors
-              look="card"
-              name={name}
-              sites={
-                groupId === undefined || parts === undefined || parts.length === 0
-                  ? undefined
-                  : { groupId, mateProjectId: projectId }
-              }
-              vault={onVault === undefined ? undefined : { onOpen: onVault }}
-            />
-          ) : undefined
         }
         face={faceDrawn}
         line={line}

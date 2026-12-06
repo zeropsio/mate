@@ -5,8 +5,8 @@ import { expect, it } from "vite-plus/test";
 
 import { projectPageHeader, projectTabMarks, settingsSearch } from "./settingsNext.logic";
 
-// witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | if (tab === undefined || tab === "overview") return {}; → if (tab === undefined || tab === "overview") return { tab: "places" };
-it("SNP1: The project address opens its named tab, defaults to Overview and keeps detail keys only on their owning tab.", () => {
+// witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | if (groupId !== undefined && raw.mirror !== groupId) return tabSearch; → if (groupId !== undefined && raw.mirror === groupId) return tabSearch;
+it("SNP1: The project address defaults to Overview, keeps detail keys on their tab, and routes a matching GitHub return to Code.", () => {
   const cases = [
     [{}, {}],
     [{ tab: "overview" }, {}],
@@ -33,6 +33,13 @@ it("SNP1: The project address opens its named tab, defaults to Overview and keep
     [{ ["setup"]: "mates", member: "theo", invite: true }, {}],
   ] as const;
   for (const [address, result] of cases) expect(settingsSearch(address)).toEqual(result);
+  const returned = { mirror: "g1", repo: "web", "connect-seen": "10", github: "waiting" };
+  expect(settingsSearch(returned, "g1")).toEqual({ tab: "code", ...returned });
+  expect(settingsSearch(returned, "g2")).toEqual({});
+  expect(settingsSearch({ ...returned, tab: "places", place: "stage" }, "g2")).toEqual({
+    tab: "places",
+    place: "stage",
+  });
 });
 
 // witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | allSites: places.some(({ dot }) => dot === "running"), → allSites: places.length > 0,

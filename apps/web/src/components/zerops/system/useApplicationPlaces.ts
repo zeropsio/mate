@@ -19,7 +19,7 @@ import { useProjectsInventory } from "~/zerops/projectsInventory";
 import { useProjectsPageRows } from "../projects/projectsPageRows";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { cardReady, type PlaceLine } from "../projects/projectCard.logic";
-import { useReleaseOfferFromWork } from "../ZeropsReleaseVerb";
+import { useReleaseOfferFromWork, type ReleaseOffer } from "../ZeropsReleaseVerb";
 import { useAppWork } from "~/zerops/useAppWork";
 import type { ProductionChip } from "../SidebarProductionChip.logic";
 import { applicationPlaceFacts } from "./applicationPlaces.logic";
@@ -38,10 +38,13 @@ export interface ApplicationPlaces {
   /** When Production took the version it serves. */
   readonly productionSince: string | undefined;
   readonly productionChip: ProductionChip | undefined;
+  readonly stageChips: ReadonlyMap<string, ProductionChip | undefined> | undefined;
+  readonly down: ReadonlyMap<string, ReadonlyArray<string>> | undefined;
   /** Whether the account has the app's group, including an app with no members to draw. */
   readonly groupRead: "reading" | "known" | "unavailable";
   /** `NextRelease`'s props; `null` while nothing waits for production (or it is unread). */
   readonly next: NextReleaseInput | null;
+  readonly release: ReleaseOffer;
   /** The application's flow reads, for what else a page says of it; `undefined` while unread. */
   readonly flow: ZeropsProjectFlow | undefined;
   /** Its flow as the overview's row holds it (its Mates, changes, places); `undefined` while unread. */
@@ -90,6 +93,8 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
     places,
     productionSince: facts?.productionSince,
     productionChip: facts?.chip,
+    stageChips: facts?.stageChips,
+    down: facts?.down,
     groupRead: groupKnown
       ? entry !== undefined || inventory.undrawn.includes(groupId)
         ? "known"
@@ -98,6 +103,7 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
         ? "unavailable"
         : "reading",
     next,
+    release,
     flow: read,
     groupFlow: entry?.flow,
     workRows: work.rows,

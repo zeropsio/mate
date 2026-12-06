@@ -172,7 +172,7 @@ function useJumpPages(): JumpPages {
         openMateOf({ projectId: mate.projectId });
       },
       openProject: (groupId) => {
-        void router.navigate({ to: "/group/$groupId/flow", params: { groupId } });
+        void router.navigate({ to: "/group/$groupId/settings", params: { groupId } });
       },
       openStop: (stop) => {
         void router.navigate({

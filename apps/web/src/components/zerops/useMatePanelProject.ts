@@ -39,7 +39,7 @@ export function useMatePanelProject(
             groupFlow,
             workRows,
             onOpenProject: () => {
-              void navigate({ to: "/group/$groupId/flow", params: { groupId } });
+              void navigate({ to: "/group/$groupId/settings", params: { groupId } });
             },
           },
     [groupFlow, groupId, name, navigate, next, places, workRows],

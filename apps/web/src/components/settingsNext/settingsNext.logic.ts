@@ -13,10 +13,29 @@ export interface SettingsSearch {
   readonly place?: string;
   readonly domain?: string;
   readonly mate?: string;
+  readonly mirror?: string;
+  readonly repo?: string;
+  readonly "connect-seen"?: string;
+  readonly github?: "requested" | "waiting";
 }
 
 /** Overview is the project's canonical address. Detail keys belong to their tab. */
-export function settingsSearch(raw: Record<string, unknown>): SettingsSearch {
+export function settingsSearch(raw: Record<string, unknown>, groupId?: string): SettingsSearch {
+  const tabSearch = settingsTabSearch(raw);
+  if (typeof raw.mirror !== "string" || raw.mirror.length === 0) return tabSearch;
+  if (groupId !== undefined && raw.mirror !== groupId) return tabSearch;
+  const seen = raw["connect-seen"];
+  // The route validates the envelope before its component can check the project id.
+  return {
+    ...(groupId === undefined ? tabSearch : { tab: "code" }),
+    mirror: raw.mirror,
+    ...(typeof raw.repo === "string" && raw.repo.length > 0 ? { repo: raw.repo } : {}),
+    ...(typeof seen === "string" ? { "connect-seen": seen } : {}),
+    ...(raw.github === "requested" || raw.github === "waiting" ? { github: raw.github } : {}),
+  };
+}
+
+function settingsTabSearch(raw: Record<string, unknown>): SettingsSearch {
   const tab = settingsTabs.find((id) => id === raw.tab);
   if (tab === undefined || tab === "overview") return {};
   if (tab === "mates" && typeof raw.mate === "string" && raw.mate !== "") {

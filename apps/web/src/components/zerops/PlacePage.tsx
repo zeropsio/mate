@@ -1669,7 +1669,7 @@ export function ZeropsStopPane({
                           <Link
                             hash={`access-${projectId}`}
                             params={{ groupId }}
-                            to="/group/$groupId/flow"
+                            to="/group/$groupId/settings"
                           />
                         }
                         size="sm"

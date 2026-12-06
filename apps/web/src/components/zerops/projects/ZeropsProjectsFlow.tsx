@@ -90,11 +90,7 @@ export interface ProjectPageSlot {
   readonly render: <T>(input: {
     readonly entry: ProjectsFlowGroup<T>;
     readonly props: ZeropsProjectsFlowProps<T>;
-    /** Why the project takes no Mate now, known before the press: *Add a Mate* stands off with it. */
-    readonly addMateWhy: string | null;
   }) => ReactNode;
-  /** Why the project takes no Mate now, known before the press. */
-  readonly addMateWhy?: string | null;
   /**
    * What the page says while the project is not among the drawn ones: `undrawn` where the tree
    * leaves it out for good (`ZeropsProjectsFlowProps.undrawn`), else while it is read.
@@ -319,7 +315,7 @@ export function ZeropsProjectsFlow<T>(props: ZeropsProjectsFlowProps<T>) {
       >
         {entry === undefined
           ? page.unread(undrawn?.includes(page.groupId) === true)
-          : page.render({ entry, props, addMateWhy: page.addMateWhy ?? null })}
+          : page.render({ entry, props })}
       </div>
     );
   }

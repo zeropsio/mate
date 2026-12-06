@@ -278,33 +278,12 @@ export function mirrorAuthorityLine(offer: HqOfferState): string | null {
 /** The project's Code settings with the named repository's GitHub picker open. */
 export function githubConnectLocation(appId: string, repo: string) {
   return {
-    to: "/group/$groupId/flow",
+    to: "/group/$groupId/settings",
     params: { groupId: appId },
-    search: { mirror: appId, repo },
+    search: { tab: "code", mirror: appId, repo },
   } as const;
 }
 
-/**
- * `?mirror=<appId>&repo=<name>` on a project's page opens its connect dialog. An install trip
- * also carries the installations there before the person left (`connect-seen`) and what GitHub said:
- * it asked an owner of the account to approve (`github=requested`), or what was added waits for an
- * Owner or Admin's OK (`github=waiting`).
- */
-export function parseMirrorSearch(raw: Record<string, unknown>): {
-  readonly mirror?: string;
-  readonly repo?: string;
-  readonly "connect-seen"?: string;
-  readonly github?: "requested" | "waiting";
-} {
-  if (typeof raw.mirror !== "string" || raw.mirror.length === 0) return {};
-  const seen = raw["connect-seen"];
-  return {
-    mirror: raw.mirror,
-    ...(typeof raw.repo === "string" && raw.repo.length > 0 ? { repo: raw.repo } : {}),
-    ...(typeof seen === "string" ? { "connect-seen": seen } : {}),
-    ...(raw.github === "requested" || raw.github === "waiting" ? { github: raw.github } : {}),
-  };
-}
 /** Reconciliation brings both histories into one change on Mate. */
 export function reconcileMirrorAsk(repo: string): string {
   return `Bring the two main branches of ${repo} back in step. Open one change in Mate that includes the work from both mains so I can review it. Keep both histories and leave merging to me.`;

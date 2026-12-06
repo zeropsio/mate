@@ -872,7 +872,7 @@ export const ChatHeader = memo(function ChatHeader({
                       data-zerops-surface="header-project-page"
                       onClick={() => {
                         void navigate({
-                          to: "/group/$groupId/flow",
+                          to: "/group/$groupId/settings",
                           params: { groupId: projectPageInMenu.groupId },
                         });
                       }}

@@ -123,7 +123,7 @@ export function ChatHeaderLinks({
         page?.kind === "page" && !projectInMenu ? <HeaderBoardDoor groupId={page.groupId} /> : null
       }
       onOpenProject={(groupId) => {
-        void navigate({ to: "/group/$groupId/flow", params: { groupId } });
+        void navigate({ to: "/group/$groupId/settings", params: { groupId } });
       }}
       page={page}
       projectInMenu={projectInMenu}

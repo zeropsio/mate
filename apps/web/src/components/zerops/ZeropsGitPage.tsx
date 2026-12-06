@@ -426,7 +426,7 @@ function ProjectCode({
               <Button
                 variant="secondary"
                 size="sm"
-                render={<a href={`${appBasePath()}/group/${encodeURIComponent(appId)}/flow`} />}
+                render={<a href={`${appBasePath()}/group/${encodeURIComponent(appId)}/settings`} />}
                 onClick={(event) => {
                   if (
                     onOpenProject === undefined ||
@@ -679,7 +679,7 @@ export function ZeropsGitPage() {
               });
             }}
             onOpenProject={() => {
-              void navigate({ to: "/group/$groupId/flow", params: { groupId: search.appId! } });
+              void navigate({ to: "/group/$groupId/settings", params: { groupId: search.appId! } });
             }}
             onAddMate={() => addMate(search.appId!)}
             onDelete={() => deleteGroup(search.appId!)}

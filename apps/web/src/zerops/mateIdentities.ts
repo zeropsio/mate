@@ -57,7 +57,7 @@ export interface ZeropsMateIdentity {
 }
 
 /**
- * Whether a Mate's project has a page of its own (`/group/$groupId/flow`), from who the Mate is
+ * Whether a Mate's project has a page of its own (`/group/$groupId/settings`), from who the Mate is
  * alone: HQ names its application with it, and the last visit remembered both, so a conversation's
  * header knows on its first frame. `none` for a Mate HQ holds in no project. `unknown` only for a
  * Mate a visit from before the application was remembered left by its project's name: HQ's answer

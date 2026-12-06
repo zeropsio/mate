@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
+import type { CanonicalProjectFlow } from "@t3tools/client-runtime/data";
 import { CodeIcon, GlobeIcon, HouseIcon, ShieldIcon, UsersIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Dot } from "~/components/ui/dot";
@@ -9,8 +10,7 @@ import { Tab, TabLabel, TabPress, TabStrip, useTabFolded } from "~/components/ui
 import { ZeropsHostedFrame } from "~/components/zerops/landing/ZeropsHostedFrame";
 import { ProjectSitesDoor } from "~/components/zerops/place/PlaceDoors";
 import { BoardDoor } from "~/components/zerops/projectAutomation/BoardDoor";
-import { useBoardWaitingCount } from "~/components/zerops/projectAutomation/ProjectAutomation";
-import { ZeropsGroupDetailPage } from "~/components/zerops/ProjectPage";
+import { ProjectOverview } from "~/components/zerops/ProjectPage";
 import { useAccessChanges } from "~/components/zerops/projects/ProjectPeople";
 import { PageTrail } from "~/components/zerops/system";
 import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
@@ -18,12 +18,15 @@ import { ZeropsProjectMenu, type ZeropsMenuEntry } from "~/components/zerops/Zer
 import { ZeropsRenameProjectDialog } from "~/components/zerops/ZeropsRenameProjectDialog";
 import { useHqAppDetailHold } from "~/zerops/useHqAppDetail";
 import { useHqStructure } from "~/zerops/useHqOffers";
+import { useBoardNeedsYou } from "~/zerops/useNeedsYou";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
 import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
 
 import { AccessSection } from "./access/AccessSection";
 import { projectReadRequests } from "./access/access.logic";
+import { rememberSeen } from "~/components/zerops/github/githubConnect.logic";
+
 import { CodeSection } from "./code/CodeSection";
 import { MatesSection } from "./mates/MatesSection";
 import { PlacesSection } from "./places/PlacesSection";
@@ -60,7 +63,7 @@ export function SettingsNext({
   const app = structure?.apps.find(({ id }) => id === groupId);
   const groupName = application.groupName ?? app?.name;
   const header = projectPageHeader({ app: app?.can, org: structure?.can }, application.places);
-  const waiting = useBoardWaitingCount(groupId);
+  const waits = useBoardNeedsYou(groupId);
   const accessChanges = useAccessChanges();
   const requests = useReadAccessRequests(true, accessChanges.changes);
   const { registry } = useZeropsRegistry();
@@ -103,7 +106,7 @@ export function SettingsNext({
         <PageHeader
           actions={
             <>
-              <BoardDoor compactOnPhone count={waiting} groupId={groupId} place="page" />
+              <BoardDoor compactOnPhone count={waits.length} groupId={groupId} place="page" />
               {header.allSites && groupName !== undefined ? (
                 <ProjectSitesDoor compactOnPhone groupId={groupId} name={groupName} />
               ) : null}
@@ -157,7 +160,14 @@ export function SettingsNext({
             })}
           </TabStrip>
         </nav>
-        {tab === "overview" ? <ZeropsGroupDetailPage embedded groupId={groupId} /> : null}
+        {tab === "overview" ? (
+          <ProjectOverview
+            application={application}
+            groupId={groupId}
+            readOnly={header.readOnlyTag}
+            waits={waits}
+          />
+        ) : null}
         {tab === "places" ? (
           <PlacesSection
             application={application}
@@ -176,13 +186,61 @@ export function SettingsNext({
           />
         ) : null}
         {tab === "code" ? (
-          <CodeSection groupId={groupId} groupName={groupName ?? "Project"} repos={repos} />
+          <SettingsCodeTab
+            groupId={groupId}
+            projectName={groupName}
+            repos={repos}
+            search={search}
+          />
         ) : null}
       </div>
       {renaming && application.group !== undefined ? (
         <ZeropsRenameProjectDialog group={application.group} onClose={() => setRenaming(false)} />
       ) : null}
     </ZeropsHostedFrame>
+  );
+}
+
+/** The callback belongs to this project tab. Leaving it discards the return. */
+function SettingsCodeTab({
+  groupId,
+  projectName,
+  repos,
+  search,
+}: {
+  readonly groupId: string;
+  readonly projectName: string | undefined;
+  readonly repos: CanonicalProjectFlow["codeRepos"];
+  readonly search: SettingsSearch;
+}) {
+  const navigate = useNavigate();
+  const [returned, setReturned] = useState<{ key: number; repo: string | undefined } | null>(null);
+  const handled = useRef(false);
+  const { mirror, repo, "connect-seen": seen, github } = search;
+  useEffect(() => {
+    if (mirror === undefined) {
+      handled.current = false;
+      return;
+    }
+    if (handled.current) return;
+    handled.current = true;
+    rememberSeen(seen, github);
+    setReturned((previous) => ({ key: (previous?.key ?? 0) + 1, repo }));
+    void navigate({
+      to: "/group/$groupId/settings",
+      params: { groupId },
+      search: { tab: "code" },
+      replace: true,
+    });
+  }, [github, groupId, mirror, navigate, repo, seen]);
+  return (
+    <CodeSection
+      connectReturned={returned}
+      groupId={groupId}
+      key={returned?.key}
+      projectName={projectName}
+      repos={repos}
+    />
   );
 }
 

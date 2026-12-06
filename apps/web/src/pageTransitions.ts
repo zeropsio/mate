@@ -21,7 +21,7 @@ const MATE_BIRTH = "mate-birth";
 /** Where a New project's Create lands (`newProjectView`). */
 const BIRTH_PATH = /^\/mate\/new\/[^/]+\/?$/;
 
-const PAGE_PATHS = [/^\/zerops\/?$/, /^\/group\/[^/]+\/flow\/?$/, /^\/group\/[^/]+\/[^/]+\/?$/];
+const PAGE_PATHS = [/^\/zerops\/?$/, /^\/group\/[^/]+\/[^/]+\/?$/];
 
 /** Whether a path is the overview's, a project page's or a place page's. */
 function isOverviewPagePath(pathname: string): boolean {

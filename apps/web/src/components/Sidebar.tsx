@@ -225,7 +225,7 @@ export default function Sidebar() {
   );
   const openGroup = useCallback(
     (groupId: string) => {
-      void router.navigate({ to: "/group/$groupId/flow", params: { groupId } });
+      void router.navigate({ to: "/group/$groupId/settings", params: { groupId } });
     },
     [router],
   );

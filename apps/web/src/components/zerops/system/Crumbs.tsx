@@ -46,7 +46,7 @@ export function usePageTrail(input: {
             : () => {
                 void (to.kind === "overview"
                   ? navigate({ to: "/zerops" })
-                  : navigate({ to: "/group/$groupId/flow", params: { groupId: to.groupId } }));
+                  : navigate({ to: "/group/$groupId/settings", params: { groupId: to.groupId } }));
               },
       })),
     [groupId, name, here, navigate],
