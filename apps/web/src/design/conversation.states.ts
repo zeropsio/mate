@@ -10,5 +10,6 @@ export default {
     { id: "asks-settled", label: "The turn's asks answered, each its card under the answer" },
     { id: "asks-open", label: "An ask still open under the answer beside answered ones" },
     { id: "asks-watched", label: "A watcher reading what became of the turn's asks" },
+    { id: "answer-pictures", label: "A Mate's answer with two screenshots, side by side" },
   ],
 } as const;

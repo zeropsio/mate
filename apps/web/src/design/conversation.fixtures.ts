@@ -88,6 +88,62 @@ export const watchedConversation: ComponentProps<typeof ConversationTranscript> 
   },
 };
 
+/**
+ * A screenshot's address in the answer's markdown (`public/design-fixtures`), drawn as a Mate's own
+ * picture is: an address on its asset path holds a picture's room (`DirectMarkdownImage`). The path
+ * stands in the fragment, so the fixture's own file is what loads.
+ */
+const origin = import.meta.url;
+const shot = (name: string) =>
+  `${new URL(`/design-fixtures/${name}.svg`, origin).href}#/api/assets/`;
+
+/** The Mate answers with the page at a desktop's width and at a phone's, one after the other. */
+const pictureEntries: TimelineEntry[] = [
+  {
+    id: "ask-pictures",
+    kind: "message",
+    createdAt: "2026-11-20T09:12:00.000Z",
+    message: {
+      id: MessageId.make("ask-pictures"),
+      role: "user",
+      text: "How does the status page look on a phone?",
+      turnId: null,
+      createdAt: "2026-11-20T09:12:00.000Z",
+      updatedAt: "2026-11-20T09:12:00.000Z",
+      streaming: false,
+    },
+  },
+  {
+    id: "reply-pictures",
+    kind: "message",
+    createdAt: "2026-11-20T09:14:00.000Z",
+    message: {
+      id: MessageId.make("reply-pictures"),
+      role: "assistant",
+      text: [
+        "The cards stack on a phone, and the chart moves under them:",
+        "",
+        `![The status page on a desktop](${shot("status-wide")})`,
+        `![The status page on a phone](${shot("status-phone")})`,
+        "",
+        "Nothing is cut off at 390 px.",
+      ].join("\n"),
+      turnId: null,
+      createdAt: "2026-11-20T09:14:00.000Z",
+      updatedAt: "2026-11-20T09:14:00.000Z",
+      streaming: false,
+    },
+  },
+];
+
+export const pictureAnswerConversation: ComponentProps<typeof ConversationTranscript> = {
+  ...watchedConversation,
+  timeline: {
+    ...watchedConversation.timeline,
+    timeline: { ...watchedConversation.timeline.timeline, timelineEntries: pictureEntries },
+  },
+};
+
 const turnId = TurnId.make("open-inventory-draft");
 const orgId = "design-org";
 const appId = "inventory";

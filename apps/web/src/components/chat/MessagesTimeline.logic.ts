@@ -618,8 +618,8 @@ type MessagesTimelineRowBody =
        */
       taskOutcomes?: ReadonlyArray<CrewTaskOutcome>;
       /**
-       * Its turn opens under its task's heading (`task-ask`): a change it left belongs to the task
-       * that heading names, so its box says the change's number and standing, never the title again.
+       * It stands in a task's chapter (`rowChapters`): a change it left belongs to the task that
+       * chapter's heading names, so its box says the change's number and standing.
        */
       underTask?: true;
       /** The Board task whose chapter its words stand in (`ChapterTaskContext`). */
@@ -1321,6 +1321,57 @@ export function headedTask(
   if (row.kind === "task-ask") return { taskId: row.taskId, source: row.source };
   if (row.kind === "board-request") return row.task ?? null;
   return null;
+}
+
+/** A task a row heads in its conversation (`headedTask`). */
+export type HeadedTask = NonNullable<ReturnType<typeof headedTask>>;
+
+/** The chapter a row stands in: its task, and whether the row is the task's heading. */
+export interface RowChapter {
+  readonly task: HeadedTask;
+  readonly head: boolean;
+}
+
+/**
+ * The HQ id of the task a turn's opening row says it is of: a task's word told to its Mate, or the
+ * person's message naming its task (an automated Mate's); `undefined`: it names none.
+ */
+function openerTaskId(row: MessagesTimelineRow): string | null | undefined {
+  if (row.kind === "task-message") return row.taskId;
+  if (row.kind === "message" && row.message.role === "user") return row.message.taskId;
+  return undefined;
+}
+
+/**
+ * The task chapter each row stands in, by its index; `null`: none. A chapter opens at its task's
+ * heading and holds that turn, and every later turn its opening row says is of the task (a word
+ * on it told to its Mate, a message naming it), wherever it stands. Any other turn (a question,
+ * a command, another Mate's message) is no task's: the rows down to the next turn's opening are in
+ * no chapter. A message sent into a running turn, and a resume of it, stay in that turn.
+ */
+export function rowChapters(rows: ReadonlyArray<MessagesTimelineRow>): Array<RowChapter | null> {
+  const tasks = new Map<string | null, HeadedTask>();
+  let current: HeadedTask | null = null;
+  return rows.map((row) => {
+    const heads = headedTask(row);
+    if (heads !== null) {
+      tasks.set(heads.taskId, heads);
+      current = heads;
+      return { task: heads, head: true };
+    }
+    // A crew's run for a task stands in that task's chapter, whatever turn it stands after.
+    const crewTask =
+      row.kind === "crew-run" && row.run.taskId !== null ? tasks.get(row.run.taskId) : undefined;
+    if (crewTask !== undefined) return { task: crewTask, head: false };
+    const continues =
+      (row.kind === "message" && row.aside) ||
+      (row.kind === "event" && row.event.type === "resumed");
+    if (!continues && (isPersonRow(row) || opensRun(row))) {
+      const taskId = openerTaskId(row);
+      current = taskId === undefined ? null : (tasks.get(taskId) ?? null);
+    }
+    return current === null ? null : { task: current, head: false };
+  });
 }
 
 /**
@@ -4698,34 +4749,19 @@ export function deriveMessagesTimelineRows(input: {
       worded.add(index + 1);
     }
   });
-  // The answers whose turn a task's heading opens: every answer down to the next thing that opens
-  // a run.
+  // The answers in a task's chapter (`rowChapters`), the Board task each stands in where HQ names
+  // it, and those a newer chapter's heading follows.
   const underTask = new Set<number>();
-  let headed = false;
-  rows.forEach((row, index) => {
-    if (headedTask(row) !== null) headed = true;
-    else if (isPersonRow(row) || opensRun(row)) headed = false;
-    else if (headed && isMateProse(row)) underTask.add(index);
-  });
-  // The Board task whose chapter each answer stands in: from its heading down to the next task's.
   const chapters = new Map<number, ChapterTask>();
-  let chapter: ChapterTask | null = null;
-  // The answers in a chapter a newer chapter's heading follows.
   const older = new Set<number>();
-  let lastHeading = -1;
-  rows.forEach((row, index) => {
-    if (headedTask(row) !== null) lastHeading = index;
-  });
-  let heading = -1;
-  rows.forEach((row, index) => {
-    const task = headedTask(row);
-    if (task !== null) {
-      heading = index;
-      chapter = task.taskId === null ? null : { taskId: task.taskId, title: task.source.title };
-    } else if (chapter !== null && isMateProse(row)) {
-      chapters.set(index, chapter);
-      if (heading < lastHeading) older.add(index);
-    }
+  const lastHeading = rows.findLastIndex((row) => headedTask(row) !== null);
+  rowChapters(rows).forEach((chapter, index) => {
+    if (chapter === null || !isMateProse(rows[index]!)) return;
+    underTask.add(index);
+    const { taskId, source } = chapter.task;
+    if (taskId === null) return;
+    chapters.set(index, { taskId, title: source.title });
+    if (index < lastHeading) older.add(index);
   });
   if (cache !== undefined) forgetUnused(cache);
   return rows.map((row, index) => {

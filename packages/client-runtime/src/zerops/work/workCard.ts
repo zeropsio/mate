@@ -104,7 +104,10 @@ export interface WorkCardHead {
   readonly title: string;
   /** `#N` beside the title once a Draft exists. */
   readonly tag?: string | undefined;
-  /** The line and the card's word: a chat card's, which no chapter head stands over. */
+  /**
+   * The line and the card's word: a chat card's, and a chapter's once its Draft is numbered (its
+   * head may stand a screen above it).
+   */
   readonly line?: WorkStanding | undefined;
   /** Whom the head names: their steps drop their actor line (`processSteps`' `said`). */
   readonly said?: ProcessSaid | undefined;
@@ -128,6 +131,11 @@ export interface FoldedWork {
   readonly end: FoldedWorkEnd;
   /** Its step is the reader's: the row stands on the attention ground. */
   readonly waits: boolean;
+  /**
+   * Its line says its word beside the press: what holds the work (no longer builds on main), which
+   * the press that fixes it does not say.
+   */
+  readonly worded: boolean;
 }
 
 /* ------------------------------------------------------------ standing */
@@ -364,11 +372,12 @@ function glyphOf(at: WorkStanding): WorkCardLead {
   };
 }
 
-/** The head of a work's card: who leads it, its title, its number, its line where no chapter says it. */
+/** The head of a work's card: who leads it, its title, its number, its line with its word. */
 export function workCardHead(card: WorkCardInput, reader: ProcessReader): WorkCardHead {
   const at = workStanding(card.process, reader);
   const chat = card.place === "chat";
-  const line = chat ? at : undefined;
+  // A numbered card says where it stands wherever it is: a chapter's head may be a screen above.
+  const line = chat || card.draft !== undefined ? at : undefined;
   if (card.draft !== undefined)
     return {
       lead: glyphOf(at),
@@ -424,6 +433,10 @@ function foldedWord(process: WorkProcess, at: WorkStanding): FoldedWorkEnd {
   }
 }
 
+/** Something holds the work short of its merge (`workHold`). */
+const holds = (process: WorkProcess): boolean =>
+  (process.at === "checking" || process.at === "checked") && process.hold !== undefined;
+
 /**
  * A work's card folded to one row, as an older chapter keeps it: its stop glyph, what the card is
  * called, and the step's word; where the step is the reader's, the person's step small with its one
@@ -453,6 +466,7 @@ export function foldedWork(card: WorkCardInput, reader: ProcessReader): FoldedWo
     line: head.tag === undefined ? undefined : head.line,
     end,
     waits: at.waits,
+    worded: end.kind === "press" && holds(card.process),
   };
 }
 
@@ -465,6 +479,7 @@ export function upNextWork(title: string): FoldedWork {
     title,
     end: { kind: "word", text: WORK_CARD_WORDS.upNext },
     waits: false,
+    worded: false,
   };
 }
 

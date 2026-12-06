@@ -68,6 +68,7 @@ import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import { bareUrlLabel } from "../markdown-bare-urls";
 import { remarkGithubAlerts } from "../markdown-github-alerts";
+import { isPictureRow, remarkPictureRows } from "../markdown-picture-rows";
 import { remarkProseAutolinks } from "../markdown-prose-autolinks";
 import { createMarkdownRenderer } from "./chat/markdownRenderer";
 import { renderSkillInlineMarkdownChildren } from "./chat/SkillInlineText";
@@ -364,6 +365,7 @@ const CHAT_MARKDOWN_REMARK_PLUGINS = [
   remarkNormalizeListItemIndentation,
   remarkPreserveCodeMeta,
   remarkNormalizeLinksAndTagInlineCode,
+  remarkPictureRows,
 ] satisfies NonNullable<ReactMarkdownOptions["remarkPlugins"]>;
 
 const CHAT_MARKDOWN_REMARK_PLUGINS_WITH_BREAKS = [
@@ -374,6 +376,7 @@ const CHAT_MARKDOWN_REMARK_PLUGINS_WITH_BREAKS = [
   remarkBreaks,
   remarkPreserveCodeMeta,
   remarkNormalizeLinksAndTagInlineCode,
+  remarkPictureRows,
 ] satisfies NonNullable<ReactMarkdownOptions["remarkPlugins"]>;
 
 const CHAT_MARKDOWN_REHYPE_PLUGINS = [
@@ -1288,6 +1291,15 @@ const MarkdownLinkFavicon = memo(function MarkdownLinkFavicon({
   );
 });
 
+/** The picture stands in a row of pictures (`isPictureRow`): at the row's height, at its shape. */
+const MarkdownPictureRowContext = React.createContext(false);
+
+/**
+ * A row's height: a picture's room, 16:9 at its widest (30rem). Each picture of a row stands this
+ * tall, as wide as its shape makes it.
+ */
+const PICTURE_ROW_HEIGHT = "16.875rem";
+
 const CHAT_MARKDOWN_IMAGE_SIZE_CLASS_NAME =
   "h-auto w-auto max-h-[30rem] max-w-[min(100%,30rem)] object-contain";
 
@@ -1328,6 +1340,7 @@ function useImageRoom(
   /** Its size as its Mate read it from the file's header: its box before its bytes. */
   given?: { readonly width: number; readonly height: number },
 ) {
+  const row = use(MarkdownPictureRowContext);
   const givenSize = given !== undefined && given.width > 0 && given.height > 0 ? given : undefined;
   const fresh = () => {
     const known = knownImageSizes.get(key);
@@ -1354,13 +1367,16 @@ function useImageRoom(
       size === undefined
         ? undefined
         : {
-            width: current.roomed
-              ? // Within the room it stood in before its size was known, at its own shape: bytes
-                // read for a dense screen came twice the room's size, and a picture drawn at
-                // their size stood 480 px wide and 300 px tall in a 270 px room: its row grew
-                // by 31 px as it loaded.
-                `min(100%, 30rem, ${size.width}px, calc(min(100%, 30rem) * ${(9 / 16) * (size.width / size.height)}))`
-              : `min(${size.width}px, 30rem, calc(30rem * ${size.width / size.height}))`,
+            width: row
+              ? // In a row, at the row's height and its own shape, never past its own size.
+                `min(${size.width}px, 30rem, calc(${PICTURE_ROW_HEIGHT} * ${size.width / size.height}))`
+              : current.roomed
+                ? // Within the room it stood in before its size was known, at its own shape: bytes
+                  // read for a dense screen came twice the room's size, and a picture drawn at
+                  // their size stood 480 px wide and 300 px tall in a 270 px room: its row grew
+                  // by 31 px as it loaded.
+                  `min(100%, 30rem, ${size.width}px, calc(min(100%, 30rem) * ${(9 / 16) * (size.width / size.height)}))`
+                : `min(${size.width}px, 30rem, calc(30rem * ${size.width / size.height}))`,
             // Its box is its size's, to the pixel, whatever its bytes say of their own shape: a
             // picture fitted to its room came 432 px wide and 270.75 px tall, and its row grew
             // by 0.75 px as it loaded.
@@ -1373,7 +1389,8 @@ function useImageRoom(
     // The room's own width stays its opener's while the picture stands in it: the picture's width
     // is a share of it, and a button that shrinks to its content gives a share nothing to be of
     // (a picture came 390 px wide where 432 fitted, its row 26 px shorter).
-    openerRoomed: placeholder || current.roomed,
+    // In a row, a picture whose shape is known stands at it: the row's others take the room left.
+    openerRoomed: placeholder || (current.roomed && !row),
     onLoad: (event: React.SyntheticEvent<HTMLImageElement>) => {
       const { naturalWidth: width, naturalHeight: height } = event.currentTarget;
       const natural = width > 0 && height > 0 ? { width, height } : undefined;
@@ -1501,6 +1518,7 @@ function OpenableMarkdownImage({
 }) {
   const intent = useImageIntent();
   const open = use(MarkdownImageOpenerContext);
+  const row = use(MarkdownPictureRowContext);
   if (open === null) return children;
   return (
     <Button
@@ -1509,7 +1527,8 @@ function OpenableMarkdownImage({
         // A picture narrower than its room stands on the words' edge, not centred in it.
         "max-w-full cursor-zoom-in text-start align-top",
         block ? "block" : "inline-block",
-        roomed && "w-full max-w-[30rem]",
+        // In a row the room is its own width, never the row's: the row's others stand beside it.
+        roomed && (row ? "w-120" : "w-full max-w-[30rem]"),
       )}
       data-markdown-image-opener
       data-markdown-image-block={block || undefined}
@@ -1538,6 +1557,7 @@ const ChatMarkdownWorkspaceImage = memo(function ChatMarkdownWorkspaceImage(prop
     true,
     assetUrl._tag === "Success" ? assetUrl.imageDimensions : undefined,
   );
+  const row = use(MarkdownPictureRowContext);
   // A room drawn while its picture was read stays when the read fails, the words that say so in
   // it. Taken down to the words' line after the conversation had shown, two rooms took 236 px
   // off their row, and the list, sizing its rows anew for it, stood the rows under a page
@@ -1556,7 +1576,8 @@ const ChatMarkdownWorkspaceImage = memo(function ChatMarkdownWorkspaceImage(prop
           : {})}
         className={cn(
           "my-1 block max-w-full rounded-control",
-          room.width === undefined && "aspect-video w-full max-w-[30rem]",
+          room.width === undefined &&
+            (row ? "aspect-video w-120" : "aspect-video w-full max-w-[30rem]"),
         )}
         style={
           room.width === undefined || room.height === undefined
@@ -2445,9 +2466,18 @@ const CHAT_MARKDOWN_COMPONENTS = {
   h4: markdownHeadingRenderer(4),
   h5: markdownHeadingRenderer(5),
   h6: markdownHeadingRenderer(6),
-  p: function MarkdownParagraph({ node: _node, children, ...props }) {
+  p: function MarkdownParagraph({ node, children, ...props }) {
     const { skills } = use(ChatMarkdownRendererContext);
     const linkChangeNumbers = use(ChatMarkdownChangeNumbersContext);
+    // Pictures written one after another stand side by side, wrapping where they do not fit.
+    if (isPictureRow(node))
+      return (
+        <MarkdownPictureRowContext value>
+          <p {...props} className={cn(props.className, "flex flex-wrap items-start gap-2")}>
+            {children}
+          </p>
+        </MarkdownPictureRowContext>
+      );
     return (
       <p {...props}>
         {renderSkillInlineMarkdownChildren(

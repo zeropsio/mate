@@ -987,6 +987,12 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   @variant sm {
     --topbar-scroll-fade-height: 3rem;
   }
+
+  /* While a task's capsule stands under the top bar (`MateTaskBarView`, beside the list), the
+     band reaches below it: no line of the conversation shows on both sides of it. */
+  :has(> [data-task-bar]) & {
+    --topbar-scroll-fade-height: 6rem;
+  }
 }
 
 /* Virtualizers own their native scroll element, so they cannot use ScrollArea's

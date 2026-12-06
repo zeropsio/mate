@@ -2,6 +2,7 @@ import { ConversationTranscript } from "~/components/chat/ConversationTranscript
 import {
   limitedChangeConversation,
   openAskConversation,
+  pictureAnswerConversation,
   settledAsksConversation,
   watchedAsksConversation,
   refusedChangeConversation,
@@ -15,6 +16,11 @@ export default defineFlow(states, {
   view: ConversationTranscript,
   frame: "page",
   states: {
+    "answer-pictures": {
+      kind: "route",
+      props: pictureAnswerConversation,
+      route: { path: "/conversation", entry: "/conversation" },
+    },
     "asks-open": openAskConversation,
     "asks-settled": settledAsksConversation,
     "asks-watched": watchedAsksConversation,

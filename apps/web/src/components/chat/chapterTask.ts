@@ -1,6 +1,6 @@
 /**
- * The Board task whose chapter the Mate's words stand in (`MessagesTimelineRow.chapterTask`): from
- * its heading in the conversation down to the next task's. What the words hold reads it here — a
+ * The Board task whose chapter the Mate's words stand in (`MessagesTimelineRow.chapterTask`): its
+ * heading's turn and every later turn of the task (`rowChapters`). What the words hold reads it here — a
  * crew-run card there starts a run for that task (`crewRunFrom`).
  */
 import { createContext } from "react";

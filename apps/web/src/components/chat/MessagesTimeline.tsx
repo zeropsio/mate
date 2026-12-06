@@ -71,10 +71,10 @@ import {
   deriveMessagesTimelineRows,
   livePauseId,
   livePauseStageId,
-  headedTask,
   helperFinishesOf,
   resolveTimelineMinimapHasPersistentGutter,
   resolveTimelineMinimapHitStripWidth,
+  rowChapters,
   type MessagesTimelineRow,
   type TimelineLatestTurn,
   type MateAway,
@@ -106,7 +106,12 @@ import { useOpensInPlace } from "./useOpensInPlace";
 import { useTaskCardReveal } from "./taskCardReveal";
 import { useAskReveal } from "../ask/askReveal";
 import { usePublishConversationCards } from "./conversationCards";
-import { setTaskBarCard, taskBarScope, taskCardKey } from "../zerops/taskCardSight";
+import {
+  setTaskBarCard,
+  taskBarScope,
+  taskCardKey,
+  type TaskBarRow,
+} from "../zerops/taskCardSight";
 import { useRememberPosition } from "./useRememberPosition";
 import { useAskRoom } from "./useAskRoom";
 import { useStableRows } from "./useStableRows";
@@ -320,6 +325,9 @@ interface MessagesTimelineProps {
 
 const ENTRY_NOT_ARRIVED: ArrivalOffer = { write: undefined, ownerName: undefined };
 const NO_CHANGES_LEFT: ReadonlySet<string> = new Set();
+
+/** A row in no task's chapter, as the bar over the column reads it. */
+const NO_CHAPTER: TaskBarRow = { chapter: null, head: false };
 
 export const MessagesTimeline = memo(function MessagesTimeline({
   isWorking,
@@ -744,17 +752,19 @@ export const MessagesTimeline = memo(function MessagesTimeline({
 
   useOpensInPlace(timelineViewportElement, listRef, outerFoldsRef, onManualNavigation);
 
-  // The conversation's task cards, by row, for the bar over its column (`taskBarCard`).
+  // The chapter each row stands in, by its task card, for the bar over its column (`taskBarCard`).
   const taskBar = useMemo(() => {
     if (timelineThread === null) return null;
     const { environmentId, threadId } = timelineThread;
-    const cards = rows.flatMap((row, index) => {
-      const task = headedTask(row);
-      return task === null
-        ? []
-        : [{ index, key: taskCardKey({ environmentId, conversationId: threadId, ...task }) }];
-    });
-    return { scope: taskBarScope(environmentId, threadId), cards };
+    const chapters = rowChapters(rows).map((chapter) =>
+      chapter === null
+        ? NO_CHAPTER
+        : {
+            chapter: taskCardKey({ environmentId, conversationId: threadId, ...chapter.task }),
+            head: chapter.head,
+          },
+    );
+    return { scope: taskBarScope(environmentId, threadId), rows: chapters };
   }, [rows, timelineThread]);
   const taskBarScopeKey = taskBar?.scope;
   useEffect(

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800">
+<rect width="1280" height="800" fill="#f4f4f5"/>
+<rect width="1280" height="72" fill="#18181b"/>
+<text x="48" y="46" font-family="system-ui, sans-serif" font-size="24" font-weight="600" fill="#fafafa">Plant shop admin · Status</text>
+<text x="48" y="134" font-family="system-ui, sans-serif" font-size="30" font-weight="600" fill="#18181b">Everything is running</text>
+<g transform="translate(48 170)"><rect width="352" height="180" rx="16" fill="#ffffff" stroke="#e4e4e7"/><text x="28" y="52" font-family="system-ui, sans-serif" font-size="22" fill="#71717a">Uptime</text><text x="28" y="118" font-family="system-ui, sans-serif" font-size="48" font-weight="600" fill="#16a34a">14 d 6 h</text></g>
+<g transform="translate(464 170)"><rect width="352" height="180" rx="16" fill="#ffffff" stroke="#e4e4e7"/><text x="28" y="52" font-family="system-ui, sans-serif" font-size="22" fill="#71717a">Version</text><text x="28" y="118" font-family="system-ui, sans-serif" font-size="48" font-weight="600" fill="#18181b">v0.4.2</text></g>
+<g transform="translate(880 170)"><rect width="352" height="180" rx="16" fill="#ffffff" stroke="#e4e4e7"/><text x="28" y="52" font-family="system-ui, sans-serif" font-size="22" fill="#71717a">Last deploy</text><text x="28" y="118" font-family="system-ui, sans-serif" font-size="48" font-weight="600" fill="#18181b">4 min ago</text></g>
+<rect x="48" y="390" width="1184" height="360" rx="16" fill="#ffffff" stroke="#e4e4e7"/>
+<polyline points="88,690 248,640 408,660 568,560 728,590 888,500 1048,520 1192,450" fill="none" stroke="#2563eb" stroke-width="6" stroke-linejoin="round"/>
+<text x="88" y="440" font-family="system-ui, sans-serif" font-size="22" fill="#71717a">Orders, the last hour</text>
+</svg>

@@ -174,7 +174,7 @@ interface TaskCardOrigin {
   readonly words: string;
   /** Who put it on the Board: their disc stands for the words, which are its tooltip. */
   readonly putBy?: string | undefined;
-  /** The reader put it from this very conversation: its chapter says nothing of where it came from. */
+  /** The reader put it: its chapter says nothing of where it came from, nor who put it. */
   readonly here?: boolean;
   /** Opens the chat it was put from. */
   readonly onOpen?: () => void;
@@ -407,15 +407,11 @@ export function useChapterBrief(foldable: boolean): ChapterBrief | undefined {
 }
 
 /**
- * The heading as the bar pins it: where the task came from as a mark, its title on one line (cut
- * only at its end), where it stands and its next press (`TaskHeadingEnd`).
- */
-/**
- * A conversation's task over the top of its column, while no task's heading is in view: the
- * chapter being read, the task whose heading stands nearest above what is read (`taskBarCard`, as
- * the timeline says it), while that task is live (any not Done) — pinned under the app bar as a
- * capsule (`MateTaskBarView`). It overlays the timeline and moves nothing in it; it fades and rises
- * in, and is gone again once a heading is in view. A refusal of
+ * A conversation's task over the top of its column: the task of the chapter the top of the view
+ * stands in, while that chapter's heading is out of view (`taskBarCard`, as the timeline says it)
+ * and the task is live (any not Done) — pinned under the app bar as a capsule (`MateTaskBarView`).
+ * Over a turn of no task there is none. It overlays the timeline and moves nothing in it; it fades
+ * and rises in, and is gone again once its heading is in view. A refusal of
  * a task's stop is said here, once: the bar's watch stands for every task of the conversation,
  * its heading mounted or not.
  */
@@ -495,7 +491,11 @@ export function MateTaskBarView({
   const line = standing?.stop == null ? null : { ...standing, stop: standing.stop };
   const attention = crewAsks || standing?.tone === "attention";
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-2 z-20 flex justify-center px-3 sm:px-5">
+    // `data-task-bar`: the list beside it fades below it while it stands (`conversation-scroll-fade`).
+    <div
+      className="pointer-events-none absolute inset-x-0 top-2 z-20 flex justify-center px-3 sm:px-5"
+      data-task-bar=""
+    >
       <div
         className="pointer-events-auto inline-flex h-8 max-w-full min-w-0 items-center gap-2.5 rounded-full bg-card ps-3 pe-3.5 shadow-composer inset-ring-1 inset-ring-foreground/12 motion-safe:animate-task-bar-in"
         data-zerops-surface="mate-task-bar"
@@ -578,7 +578,7 @@ export interface TaskHeadOf {
 function useTaskHead({ task, taskId, environmentId, conversationId }: TaskHeadOf) {
   const { session, acts } = useTaskActs({ source: task, taskId }, environmentId, conversationId);
   const { standing } = useChapterStanding(session, environmentId);
-  const origin = usePutOrigin(task, conversationId);
+  const origin = usePutOrigin(task);
   return { session, standing, acts, origin };
 }
 
@@ -631,7 +631,7 @@ export function TaskAskHead({
  * its Mate; a New task put on the Board itself has none. `undefined` for every other source, which
  * names itself.
  */
-function usePutOrigin(task: MateTaskSource, conversationId: string): TaskCardOrigin | undefined {
+function usePutOrigin(task: MateTaskSource): TaskCardOrigin | undefined {
   const session = useZeropsSessionOptional();
   const personName = useHqPersonNames(session?.activeOrganization?.id);
   const named = usePersonNames(session?.activeOrganization?.id);
@@ -651,10 +651,7 @@ function usePutOrigin(task: MateTaskSource, conversationId: string): TaskCardOri
   return {
     words: origin.full,
     putBy: named(task.putBy) ?? origin.putBy ?? undefined,
-    here:
-      task.kind === "conversation" &&
-      task.conversationId === conversationId &&
-      task.putBy === session?.user?.id,
+    here: task.putBy === session?.user?.id,
     ...(conversation === null ? {} : { onOpen: () => openConversation(conversation) }),
   };
 }
@@ -694,35 +691,43 @@ export function TaskChapterView({
     session.spentUsd === null ? null : spentWords(session.spentUsd),
   ].filter((fact): fact is string => fact !== null);
   const brief = useChapterBrief(said !== "" || facts.length > 0);
-  // Put by the reader from this very conversation, where it came from goes without saying.
+  // Put by the reader, where it came from goes without saying; put by someone else, who put it
+  // stands among the heading's facts, where it came from its tooltip; any other source says itself
+  // on the quiet line under the title.
   const words = origin?.here === true ? null : (origin?.words ?? mateTaskCardSource(task));
+  const putter =
+    words === null || origin?.putBy === undefined ? null : { name: origin.putBy, words };
   return (
     <article className="grid min-w-0" data-zerops-surface="mate-task-chapter">
       <ConversationCard
         end={
-          <TaskHeadingEnd
-            acts={acts}
-            origin={origin}
-            session={session}
-            standing={standing}
-            task={task}
-          />
+          <>
+            {putter === null ? null : (
+              <Tooltip>
+                <TooltipTrigger
+                  aria-label={putter.words}
+                  render={<span className="me-2 flex" role="img" />}
+                >
+                  <PersonAvatar name={putter.name} size={20} />
+                </TooltipTrigger>
+                <TooltipPopup>{putter.words}</TooltipPopup>
+              </Tooltip>
+            )}
+            <TaskHeadingEnd
+              acts={acts}
+              origin={origin}
+              session={session}
+              standing={standing}
+              task={task}
+            />
+          </>
         }
         heading
         lines={
-          words === null ? null : origin?.putBy === undefined ? (
+          words === null || putter !== null ? null : (
             <Text className="col-start-2 truncate" render={<p />} variant="remark">
               {words}
             </Text>
-          ) : (
-            <span className="col-start-2 flex">
-              <Tooltip>
-                <TooltipTrigger aria-label={words} render={<span className="flex" role="img" />}>
-                  <PersonAvatar name={origin.putBy} size={16} />
-                </TooltipTrigger>
-                <TooltipPopup>{words}</TooltipPopup>
-              </Tooltip>
-            </span>
           )
         }
         mark={<TaskMark />}

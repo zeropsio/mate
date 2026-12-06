@@ -1,10 +1,10 @@
 /**
  * A piece of work's card in its Mate's conversation, and the same card folded to one row. Its head
  * is `workCardHead`'s (who or what leads it, its title, `#N` once a Draft exists, the line and its
- * word where no chapter head says them, ··· for Drop) and its body the process block
- * (`ProcessBlock`); folded, it is one row (`foldedWork`): the stop glyph, what it is called and the
- * step's word, or, where the step is the reader's, that step small with its filled press. What a
- * press does is the caller's (`onPress`).
+ * word, ··· for Drop) and its body the process block (`ProcessBlock`); folded, it is one row
+ * (`foldedWork`): the stop glyph, what it is called and the step's word, or, where the step is the
+ * reader's, that step small with its filled press, beside what holds the work where something does.
+ * What a press does is the caller's (`onPress`).
  */
 import type { ProcessPress, ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
@@ -67,7 +67,7 @@ function Lead({ lead }: { readonly lead: WorkCardLead }) {
   }
 }
 
-/** The line and the card's word, as a head with no chapter over it says where the work stands. */
+/** The line and the card's word: where the work stands. */
 function Standing({ at }: { readonly at: WorkStanding }) {
   return (
     <span className="me-1.5 flex shrink-0 items-center gap-3.5">
@@ -305,7 +305,9 @@ function FoldedRow({
           tall
           end={
             <>
-              {folded.line === undefined ? null : (
+              {folded.line === undefined ? null : folded.worded ? (
+                <Standing at={folded.line} />
+              ) : (
                 <Stops
                   at={folded.line.stop}
                   pulse={folded.line.pulse}

@@ -29,7 +29,12 @@ import {
 import { type TimelineMinimapItem } from "./timelineMinimapItems";
 import { type useTimelineMotion } from "./useTimelineMotion";
 import { type useTimelinePersonInput } from "./useTimelinePersonInput";
-import { setTaskBarCard, taskBarCard } from "../zerops/taskCardSight";
+import {
+  setTaskBarCard,
+  TASK_BAR_READ_LINE,
+  taskBarCard,
+  type TaskBarRow,
+} from "../zerops/taskCardSight";
 
 /** Each scroll of the list, read: whose it was, whether it left the end, where the person reads, the minimap's marks. */
 export function useTimelineScrollReading({
@@ -62,10 +67,10 @@ export function useTimelineScrollReading({
   minimapItems: TimelineMinimapItem[];
   minimapStripMap: Map<string, HTMLSpanElement>;
   setMinimapCurrentIndex: Dispatch<SetStateAction<number | null>>;
-  /** The conversation's task cards by row, and its bar's scope (`taskBarCard`); none off a Mate. */
+  /** The chapter each row stands in, and its bar's scope (`taskBarCard`); none off a Mate. */
   taskBar: {
     readonly scope: string;
-    readonly cards: ReadonlyArray<{ readonly index: number; readonly key: string }>;
+    readonly rows: ReadonlyArray<TaskBarRow>;
   } | null;
 }) {
   const { placeFolds, followingEndRef, listPlacedRef, followEnd } = motion;
@@ -121,7 +126,7 @@ export function useTimelineScrollReading({
       notePersonSession({ type: "scrolled", at: performance.now(), byPerson: scroll.byPerson });
       const state = listRef.current?.getState?.();
       if (restoringReadingPosition || state?.data !== rows) return own;
-      // Where the task cards stand against the view: which one the bar over the column names.
+      // The chapter the top of the view stands in: the task the bar over the column names.
       if (taskBar !== null && state !== undefined && node) {
         // On the scroller's own scroll: the rows' positions start below its top
         // (`resolveTimelineStartOffset`), so a heading still drawn under the
@@ -129,21 +134,16 @@ export function useTimelineScrollReading({
         const start = resolveTimelineStartOffset(node, state, (rowId) =>
           rows.findIndex((row) => row.id === rowId),
         );
-        const places = taskBar.cards.flatMap(({ index, key }) => {
-          const top = resolveTimelineRowTop(state, index);
-          return top === null
-            ? []
-            : [
-                {
-                  key,
-                  top: start + top,
-                  bottom: start + top + Math.max(1, resolveTimelineRowHeight(state, index) ?? 1),
-                },
-              ];
-        });
         setTaskBarCard(
           taskBar.scope,
-          taskBarCard(places, { top: node.scrollTop, bottom: node.scrollTop + node.clientHeight }),
+          taskBarCard(
+            taskBar.rows,
+            (index) => {
+              const top = resolveTimelineRowTop(state, index);
+              return top === null ? null : start + top;
+            },
+            node.scrollTop + TASK_BAR_READ_LINE,
+          ),
         );
       }
       const isAtEnd = rememberPosition();

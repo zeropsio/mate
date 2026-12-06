@@ -9,9 +9,9 @@
  */
 import { emptyAgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
 import { EnvironmentId, MessageId, TurnId, type MateTaskSource } from "@t3tools/contracts";
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { assembleRecordCard, rowGap } from "~/components/chat/MessagesTimeline.logic";
+import { assembleRecordCard, rowChapters, rowGap } from "~/components/chat/MessagesTimeline.logic";
 import type { MessagesTimelineRow, RecordItem } from "~/components/chat/MessagesTimeline.logic";
 import { TimelineRowContent } from "~/components/chat/TimelineRowFrame";
 import {
@@ -20,7 +20,7 @@ import {
   type TimelineRowSharedState,
 } from "~/components/chat/timelineContext";
 import { MateTaskBarView, TaskChapterView, type TaskActs } from "~/components/zerops/MateTaskCard";
-import { taskBarCard } from "~/components/zerops/taskCardSight";
+import { TASK_BAR_READ_LINE, taskBarCard } from "~/components/zerops/taskCardSight";
 import type { TaskSession } from "~/zerops/taskSession.logic";
 import { BoardPlanCardView } from "~/components/zerops/board/BoardPlanCard";
 import { RegistryContext } from "@effect/atom-react";
@@ -294,7 +294,7 @@ export function TaskColumn() {
                 (no inset): its card needs its Mate, which the harness has not, so it is the view. */}
             <div data-col-row="task-ask">
               <TaskChapterView
-                origin={{ words: "Put on board by you" }}
+                origin={{ words: "Put on board by you", here: true }}
                 session={{
                   status: "waiting",
                   taskId: "task-31",
@@ -387,21 +387,66 @@ const QUEUED_BRIEF: MessagesTimelineRow = {
 /** Where the harness opens the column: at its top, between two task cards, or at its end. */
 type BarAt = "top" | "middle" | "bottom";
 
+/** A task's card, as the row heading its chapter. */
+const headRow = (id: string, taskId: string, source: MateTaskSource): MessagesTimelineRow => ({
+  kind: "task-ask",
+  id,
+  createdAt: ago(60),
+  source,
+  text: source.title,
+  taskId,
+  images: [],
+  gap: "none",
+});
+
+/** The person's own question, naming no task: a turn of no chapter. */
+const question = (key: string, text: string): MessagesTimelineRow => ({
+  kind: "message",
+  id: `message:${key}`,
+  createdAt: ago(3),
+  message: {
+    id: MessageId.make(`message-${key}`),
+    role: "user",
+    text,
+    turnId: null,
+    streaming: false,
+    createdAt: ago(3),
+    updatedAt: ago(3),
+  },
+  receipt: null,
+  aside: false,
+  imageOnly: false,
+  showAssistantMeta: false,
+});
+
+/** A question asked the next day, its run and its answer: no task's turn. */
+const PLAIN_ROWS: ReadonlyArray<MessagesTimelineRow> = [
+  question("plain", "Which browsers does the guestbook support?"),
+  ...runCard("plain"),
+  answer(
+    "plain",
+    "The last two versions of Chrome, Firefox and Safari: the build targets them in its browserslist.",
+    TurnId.make("turn-plain"),
+  ),
+];
+
 /**
  * A task's conversation as the app lays it out: the column scrolls under the header, a task's card
- * at the start of its turn, the bar over the column's top naming the task the real rule picks
- * (`taskBarCard`) from where the cards stand against the view, measured here as the timeline reads
- * them on each scroll. `?unit=bar&task=taken` (a task a person took, with a Draft),
+ * at the start of its turn, the bar over the column's top naming the task the real rules pick
+ * (`rowChapters`, `taskBarCard`) from where the rows stand against the view, measured here as the
+ * timeline reads them on each scroll, the column faded below it as the conversation's is
+ * (`conversation-scroll-fade`). `?unit=bar&task=taken` (a task a person took, with a Draft),
  * `&task=automated` (an automated Mate's, asking), `&task=two` (a second task taken later in the
- * same conversation) or `&task=queued` (a second task taken while the Mate is on the first: its
- * brief the pending message, no card yet); `&at=top|middle|bottom` (`&scrolled`: bottom) opens it
- * at its start, between the two cards, or at its end.
+ * same conversation), `&task=queued` (a second task taken while the Mate is on the first: its
+ * brief the pending message, no card yet) or `&task=plain` (questions of no task after the task's
+ * turn); `&at=top|middle|bottom` (`&scrolled`: bottom) opens it at its start, a little past the
+ * first card, or at its end.
  */
 export function TaskBarColumn({
   kind,
   at,
 }: {
-  readonly kind: "taken" | "automated" | "two" | "queued";
+  readonly kind: "taken" | "automated" | "two" | "queued" | "plain";
   readonly at: BarAt;
 }) {
   const taken = kind !== "automated";
@@ -412,44 +457,39 @@ export function TaskBarColumn({
     : { board: ON_BOARD("task-31"), onStop: nothing };
   const laterActs: TaskActs = { board: ON_BOARD("task-51"), onDone: nothing, onRelease: nothing };
   const scroller = useRef<HTMLDivElement>(null);
-  const first = useRef<HTMLDivElement>(null);
-  const second = useRef<HTMLDivElement>(null);
-  const [named, setNamed] = useState<"first" | "second" | null>(null);
+  const firstId = taken ? "task-50" : "task-31";
+  const rows = useMemo(() => barRows(kind, task), [kind, task]);
+  const chapters = useMemo(
+    () =>
+      rowChapters(rows).map((chapter) =>
+        chapter === null
+          ? { chapter: null, head: false }
+          : { chapter: chapter.task.taskId, head: chapter.head },
+      ),
+    [rows],
+  );
+  const [named, setNamed] = useState<string | null>(null);
   const read = useCallback(() => {
     const view = scroller.current;
     if (view === null) return;
-    const places = [
-      { key: "first", card: first.current },
-      { key: "second", card: second.current },
-    ].flatMap(({ key, card }) =>
-      card === null
-        ? []
-        : [{ key, top: card.offsetTop, bottom: card.offsetTop + card.offsetHeight }],
+    const placed = [...view.querySelectorAll<HTMLElement>("[data-bar-row]")];
+    setNamed(
+      taskBarCard(
+        chapters,
+        (index) => placed[index]?.offsetTop ?? null,
+        view.scrollTop + TASK_BAR_READ_LINE,
+      ),
     );
-    const picked = taskBarCard(places, {
-      top: view.scrollTop,
-      bottom: view.scrollTop + view.clientHeight,
-    });
-    setNamed(picked === "first" || picked === "second" ? picked : null);
-  }, []);
+  }, [chapters]);
   useLayoutEffect(() => {
     const view = scroller.current;
     if (view === null) return;
     if (at === "bottom") view.scrollTop = view.scrollHeight;
-    // Between the cards: the first one just above the view, the second below it.
-    if (at === "middle" && first.current !== null)
-      view.scrollTop = first.current.offsetTop + first.current.offsetHeight + 40;
+    // A little past the first card: its chapter is read.
+    const head = view.querySelector<HTMLElement>("[data-bar-row]");
+    if (at === "middle" && head !== null) view.scrollTop = head.offsetTop + head.offsetHeight + 40;
     read();
   }, [at, read]);
-  const rows = taken
-    ? [
-        ...NORMAL_ROWS,
-        ...again(NORMAL_ROWS, "2"),
-        ...again(NORMAL_ROWS, "3"),
-        // Two tasks' cards stand more than a view apart.
-        ...(kind === "two" ? again(NORMAL_ROWS, "3b") : []),
-      ]
-    : [...ROWS, ...again(ROWS, "2")];
   return (
     <Standins>
       <div className="flex h-screen bg-background text-foreground">
@@ -458,55 +498,48 @@ export function TaskBarColumn({
           <div className="h-13 shrink-0 border-b border-border bg-toolbar" />
           <div className="relative flex min-h-0 flex-1 flex-col">
             <div
-              className="scrollbar-gutter-both relative min-h-0 flex-1 overflow-y-auto px-3 pt-6 pb-24 sm:px-5"
+              className="conversation-scroll-fade scrollbar-gutter-both relative min-h-0 flex-1 overflow-y-auto px-3 pt-6 pb-24 sm:px-5"
               data-harness={`bar-${kind}`}
               onScroll={read}
               ref={scroller}
             >
               <div className="mx-auto w-full max-w-3xl">
-                <div ref={first}>
-                  <TaskChapterView
-                    acts={acts}
-                    origin={{ words: taken ? "Put on board by Rhea" : "Put on board by you" }}
-                    session={kind === "queued" ? { ...session, status: "working" } : session}
-                    task={task}
-                    text={task.title}
-                  />
-                </div>
-                {spaced(rows, TASK_ASK).map((row) => (
-                  <TimelineRowContent key={row.id} row={row} />
-                ))}
-                {kind === "queued" ? (
-                  <TimelineRowContent row={{ ...QUEUED_BRIEF, gap: "part" }} />
-                ) : null}
-                {kind === "two" ? (
-                  <>
-                    <div className="pt-16" ref={second}>
+                {rows.map((row) => (
+                  <div
+                    className={row.id === "task-ask:second" ? "pt-16" : undefined}
+                    data-bar-row=""
+                    key={row.id}
+                  >
+                    {row.kind !== "task-ask" ? (
+                      <TimelineRowContent row={row} />
+                    ) : row.id === "task-ask:second" ? (
                       <TaskChapterView
                         acts={laterActs}
-                        origin={{ words: "Put on board by you" }}
+                        origin={{ words: "Put on board by you", here: true }}
                         session={LATER_SESSION}
                         task={LATER_TASK}
                         text={LATER_TASK.title}
                       />
-                    </div>
-                    {spaced(
-                      [
-                        ...again(NORMAL_ROWS, "4"),
-                        ...again(NORMAL_ROWS, "5"),
-                        ...again(NORMAL_ROWS, "6"),
-                      ],
-                      TASK_ASK,
-                    ).map((row) => (
-                      <TimelineRowContent key={row.id} row={row} />
-                    ))}
-                  </>
-                ) : null}
+                    ) : (
+                      <TaskChapterView
+                        acts={acts}
+                        origin={
+                          taken
+                            ? { words: "Put on board by Rhea", putBy: "Rhea Lind" }
+                            : { words: "Put on board by you", here: true }
+                        }
+                        session={kind === "queued" ? { ...session, status: "working" } : session}
+                        task={task}
+                        text={task.title}
+                      />
+                    )}
+                  </div>
+                ))}
               </div>
             </div>
-            {named === "second" ? (
+            {named === "task-51" ? (
               <MateTaskBarView session={LATER_SESSION} task={LATER_TASK} />
-            ) : named === "first" ? (
+            ) : named === firstId ? (
               <MateTaskBarView
                 session={kind === "queued" ? { ...session, status: "working" } : session}
                 task={task}
@@ -517,4 +550,38 @@ export function TaskBarColumn({
       </div>
     </Standins>
   );
+}
+
+/** The column's rows for `kind`: the first task's card and turns, and what follows them. */
+function barRows(
+  kind: "taken" | "automated" | "two" | "queued" | "plain",
+  task: MateTaskSource,
+): ReadonlyArray<MessagesTimelineRow> {
+  const body =
+    kind === "automated"
+      ? [...ROWS, ...again(ROWS, "2")]
+      : [
+          ...NORMAL_ROWS,
+          ...again(NORMAL_ROWS, "2"),
+          ...again(NORMAL_ROWS, "3"),
+          // Two tasks' cards stand more than a view apart.
+          ...(kind === "two" ? again(NORMAL_ROWS, "3b") : []),
+        ];
+  return [
+    headRow("task-ask:first", kind === "automated" ? "task-31" : "task-50", task),
+    ...spaced(body, TASK_ASK),
+    ...(kind === "queued" ? [{ ...QUEUED_BRIEF, gap: "part" as const }] : []),
+    ...(kind === "two"
+      ? [
+          headRow("task-ask:second", "task-51", LATER_TASK),
+          ...spaced(
+            [...again(NORMAL_ROWS, "4"), ...again(NORMAL_ROWS, "5"), ...again(NORMAL_ROWS, "6")],
+            TASK_ASK,
+          ),
+        ]
+      : []),
+    ...(kind === "plain"
+      ? spaced([...PLAIN_ROWS, ...again(PLAIN_ROWS, "2"), ...again(PLAIN_ROWS, "3")], body.at(-1))
+      : []),
+  ];
 }

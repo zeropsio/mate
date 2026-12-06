@@ -845,7 +845,7 @@ const STATES: ReadonlyArray<{
       <div className="grid gap-3">
         <TaskChapterView
           acts={TAKEN_ACTS}
-          origin={{ words: "Put on board by you" }}
+          origin={{ words: "Put on board by you", here: true }}
           session={TAKEN_IN_REVIEW}
           task={{ ...SOURCE }}
           text={`${TITLE}\n\n${BRIEF}`}

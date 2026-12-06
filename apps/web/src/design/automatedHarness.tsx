@@ -9,7 +9,7 @@
  * `?settle=landed` draw the sources besides GitHub while read and once read, as an unconnected
  * organization's: their sections stand at the same tops in both. `?unit=column` draws a task
  * conversation's column, its rows in the timeline's own frame (`taskColumnHarness`); `?unit=bar`
- * (`&task=taken|automated|two|queued`, `&at=top|middle|bottom`) a task's conversation with its cards
+ * (`&task=taken|automated|two|queued|plain`, `&at=top|middle|bottom`) a task's conversation with its cards
  * and its bar.
  *
  * Fixtures only. Nothing here ships — `design-automated.html` is not `index.html`, and no route
@@ -545,7 +545,9 @@ function Page() {
               ? "two"
               : params.get("task") === "queued"
                 ? "queued"
-                : "taken"
+                : params.get("task") === "plain"
+                  ? "plain"
+                  : "taken"
         }
       />
     );
