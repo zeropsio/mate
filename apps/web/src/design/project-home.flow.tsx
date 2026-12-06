@@ -10,7 +10,8 @@ type ProjectHomeProps = ComponentProps<typeof SettingsNext>;
 
 function ProjectHome(props: ProjectHomeProps) {
   return (
-    <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[435px_minmax(0,1fr)] max-md:grid-cols-1">
+    // Let the document scroll so a full-page look includes each section at the chosen width.
+    <div className="grid min-h-dvh min-w-0 flex-none grid-cols-[435px_minmax(0,1fr)] max-md:grid-cols-1 [&_[data-slot=sidebar-inset]]:h-auto [&_[data-slot=scroll-area-viewport]]:h-auto">
       <div aria-hidden="true" className="bg-sidebar max-md:hidden" />
       <SettingsNext {...props} />
     </div>

@@ -22,12 +22,14 @@ import { placeLineView } from "../system/PlaceLine.logic";
 import { BROUGHT_SHOWN } from "./projectPage.logic";
 
 export function OverviewPlaces({
+  addressCounts,
   groupId,
   lines,
   brought,
   released,
   read,
 }: {
+  readonly addressCounts: ReadonlyMap<string, number>;
   readonly groupId: string;
   readonly lines: ReadonlyArray<PlaceLine>;
   readonly brought: ReadonlyArray<FlowPullRequest>;
@@ -62,6 +64,9 @@ export function OverviewPlaces({
     >
       {lines.map((line) => (
         <OverviewPlaceRow
+          addressCount={
+            line.projectId === undefined ? undefined : addressCounts.get(line.projectId)
+          }
           key={line.projectId ?? line.kind + line.name}
           groupId={groupId}
           line={line}
@@ -74,11 +79,13 @@ export function OverviewPlaces({
 }
 
 function OverviewPlaceRow({
+  addressCount,
   groupId,
   line,
   brought,
   released,
 }: {
+  readonly addressCount: number | undefined;
   readonly groupId: string;
   readonly line: PlaceLine;
   readonly brought: ReadonlyArray<FlowPullRequest>;
@@ -96,7 +103,7 @@ function OverviewPlaceRow({
     );
   const summary = [...new Set(words)].join(" · ");
   const address = view.address ?? line.addresses[0];
-  const more = line.addresses.length - 1;
+  const more = Math.max(line.addresses.length, addressCount ?? 0) - 1;
   return (
     <div className="min-w-0 border-border [&+&]:border-t">
       <Row
@@ -119,11 +126,11 @@ function OverviewPlaceRow({
         title={view.title}
       />
       {address === undefined && brought.length === 0 ? null : (
-        <div className="-mt-0.5 grid min-w-0 gap-1 px-3 pb-3 ps-8">
+        <div className="-mt-0.5 grid min-w-0 gap-1 px-3 pb-2.5 ps-11">
           {address === undefined ? null : (
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
               <InlineButton
-                className="min-w-0 max-w-full"
+                className="min-w-0 max-w-full text-caption"
                 render={<a href={address.url} rel="noreferrer" target="_blank" />}
                 tone="muted"
               >

@@ -26,6 +26,7 @@ import {
 } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 import { useAccountOrgId, useDetailDemand, useProjection } from "~/zerops/accountData";
+import { useNowMs } from "~/zerops/useNowMs";
 
 import { SetupRow } from "../project/SetupCard";
 import { spendDaily } from "../project/projectSetup.logic";
@@ -69,7 +70,8 @@ function useProjectSpend({ appId, parts }: ProjectSpendInput): {
   const orgId = useAccountOrgId();
   const timeZone = useMemo(() => new Intl.DateTimeFormat().resolvedOptions().timeZone, []);
   // The day the screen opened on: a new day's window comes with the next screen.
-  const [today] = useState(() => dayIn(Date.now(), timeZone));
+  const now = useNowMs(false);
+  const [today] = useState(() => dayIn(now, timeZone));
   const owner = useMemo(
     () => agentUsageOwner(tokenSpendQuery(appId, today, timeZone)),
     [appId, today, timeZone],

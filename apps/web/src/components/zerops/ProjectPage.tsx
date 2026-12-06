@@ -308,6 +308,7 @@ function ProjectOverviewRead<T>({
       }
       places={
         <OverviewPlaces
+          addressCounts={application.addressCounts}
           brought={liveBrought(flow)}
           groupId={groupId}
           lines={places}

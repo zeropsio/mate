@@ -18,6 +18,7 @@ import {
   stopServices,
   zeropsProject,
 } from "./project-page.fixtures";
+import { NOW } from "./time.fixtures";
 
 const appId = "wizzard";
 const name = "Wizzard";
@@ -183,7 +184,7 @@ function spendEvidence(costs: Readonly<Record<string, number>>) {
     0, 0, 1, 2, 1, 3, 5, 2, 0, 0, 3, 4, 2, 0, 0, 1, 2, 4, 7, 3, 2, 1, 0, 0, 2, 4, 6, 3, 2,
   ];
   const sum = relative.reduce((acc, weight) => acc + weight, 0);
-  const lastDay = "2026-12-06";
+  const lastDay = new Date(NOW).toISOString().slice(0, 10);
   return projectFixtureBaseline(`zerops:${projectFixtureOrg}:project-spend:${projectFixtureOrg}`, [
     {
       family: "projectSpend",
@@ -205,7 +206,7 @@ function spendEvidence(costs: Readonly<Record<string, number>>) {
         ),
         outsideProjects: {},
         complete: true,
-        firstDay: "2026-11-07",
+        firstDay: new Date(NOW - 29 * 86_400_000).toISOString().slice(0, 10),
         lastDay,
       },
     },
@@ -383,8 +384,8 @@ function stoppedOverview() {
       projects: [
         ...mates.map((mate) => ({ ...mate.project, userRoles: [] })),
         { ...zeropsProject(prod, "Harbor Production"), userRoles: granted.map(projectGrant) },
-        { ...zeropsProject(stage, "Harbor Stage"), userRoles: [] },
-        { ...zeropsProject(eu, "Harbor Stage EU"), userRoles: [] },
+        { ...zeropsProject(stage, "Stage"), userRoles: [] },
+        { ...zeropsProject(eu, "Stage EU"), userRoles: [] },
       ],
       services: [
         projectFixtureWeb(prod, "CONTAINER_FAILED"),

@@ -35,6 +35,8 @@ export interface ApplicationPlaces {
   readonly groupName: string | undefined;
   /** Production first, then each stage: each a `PlaceLine`'s `line`. Empty while unread. */
   readonly places: ReadonlyArray<PlaceLine>;
+  /** Public hosts by place, including additional domains on the same service. */
+  readonly addressCounts: ReadonlyMap<string, number>;
   /** When Production took the version it serves. */
   readonly productionSince: string | undefined;
   readonly productionChip: ProductionChip | undefined;
@@ -80,6 +82,16 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
     ],
     [lines],
   );
+  const addressCounts = useMemo(
+    () =>
+      new Map(
+        Array.from(entry?.stops ?? [], ([id, stop]) => [
+          id,
+          new Set(stop.item?.routes?.map(({ host }) => host)).size,
+        ]),
+      ),
+    [entry],
+  );
   const ready = entry === undefined ? undefined : cardReady(entry.flow);
   const onStage = stageCoversRelease(read);
   const next: NextReleaseInput | null =
@@ -91,6 +103,7 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
     group: entry?.group,
     groupName: entry?.group.name,
     places,
+    addressCounts,
     productionSince: facts?.productionSince,
     productionChip: facts?.chip,
     stageChips: facts?.stageChips,

@@ -158,7 +158,7 @@ function NextStep({ step }: { readonly step: OverviewStep }) {
   return (
     <section aria-label="Next step" className="min-w-0" id="overview-next">
       <Card
-        className={HERO}
+        className={cn("flex-row", HERO)}
         size="none"
         tone={Icon === null ? "failed" : undefined}
         variant={Icon === null ? "default" : "wash"}
