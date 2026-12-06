@@ -1,0 +1,126 @@
+import { zeropsProjectOf } from "@t3tools/client-runtime/zerops";
+import { activeStopVersion } from "@t3tools/client-runtime/zerops/groupFlow";
+import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
+import { placeLine } from "@t3tools/client-runtime/zerops/work/placeLine";
+import { useMemo } from "react";
+
+import { addressTime } from "~/components/zerops/browserSites.logic";
+import { BROUGHT_SHOWN, liveBrought } from "~/components/zerops/project/projectPage.logic";
+import { useHiddenEnvironments } from "~/components/zerops/projects/ReadAccessRequests";
+import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
+import { useWithheldStops } from "~/components/zerops/ZeropsGroupDetail";
+import { useEnvironmentSetup } from "~/zerops/useEnvironmentSetup";
+import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
+
+import { placePlaceholder, settingsPlaceRow } from "./places.logic";
+
+const reader = { kind: "settings", canAdd: false } as const;
+
+export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: string) {
+  const { flow, groupFlow, productionChip, stageChips, down } = application;
+  const { withheldNotice } = useWithheldStops(undefined);
+  const hidden = useHiddenEnvironments(groupId) ?? [];
+  const hiddenById = new Map(hidden.map((entry) => [entry.id, entry]));
+  const { listing } = useZeropsCandidates();
+  const { halfMade, finishing } = useEnvironmentSetup(
+    useMemo(() => heldCandidates(listing).rows.map(({ project }) => project.id), [listing]),
+  );
+  const unfinished = halfMade.filter((entry) => entry.groupId === groupId);
+  const repairs = new Map(unfinished.map((entry) => [entry.projectId, entry]));
+  const withheldTiers = new Set(hidden.map(({ tier }) => tier));
+  const repairingTiers = new Set(unfinished.map(({ tier }) => tier));
+  const production = groupFlow?.production;
+  const brought = liveBrought(flow);
+  const titles = brought.slice(0, BROUGHT_SHOWN).map(({ title }) => title);
+  if (brought.length > BROUGHT_SHOWN) titles.push(`+${brought.length - BROUGHT_SHOWN} more`);
+  const productionBrought = titles.length === 0 ? undefined : `Brought ${titles.join(" · ")}`;
+  const rows = application.places.flatMap((line) => {
+    // The line is keyed by HQ environment id. Only its target can name the Platform project.
+    const environment = flow?.environments.find(({ id }) => id === line.projectId);
+    const target = environment?.target;
+    const projectId = zeropsProjectOf(environment);
+    if (
+      (projectId !== undefined && hiddenById.has(projectId)) ||
+      (line.projectId !== undefined && hiddenById.has(line.projectId)) ||
+      (line.projectId === undefined &&
+        (withheldTiers.has(line.kind) || repairingTiers.has(line.kind)))
+    )
+      return [];
+    const withheld = projectId === undefined ? null : withheldNotice(projectId);
+    const isProduction = line.kind === "production";
+    const outside = isProduction && production?.kind === "outside";
+    const slot = isProduction && production?.kind === "absent";
+    const stage = isProduction
+      ? undefined
+      : groupFlow?.stages.find(({ id }) => id === line.projectId);
+    const chip = isProduction
+      ? productionChip
+      : line.projectId === undefined
+        ? undefined
+        : stageChips?.get(line.projectId);
+    const failure = isProduction && line.trouble ? flow?.releaseFailure : undefined;
+    const standing =
+      withheld !== null
+        ? undefined
+        : isProduction
+          ? placeLine(
+              {
+                kind: "production",
+                addresses: line.addresses,
+                standing: {
+                  ...flow?.productionRelease,
+                  production,
+                  chip: productionChip,
+                },
+              },
+              reader,
+            )
+          : line.stageStanding?.tier === "stage"
+            ? line.stageStanding
+            : undefined;
+    const row = settingsPlaceRow(line, {
+      projectId: withheld === null ? projectId : undefined,
+      gitBranch: target?.kind === "git" ? target.branch : undefined,
+      stage,
+      outside,
+      slot,
+      standing,
+      withheld,
+      version: isProduction
+        ? (failure?.tag ?? flow?.productionRelease?.tag ?? chip?.version)
+        : undefined,
+      since: isProduction ? addressTime(failure?.at ?? application.productionSince) : undefined,
+      brought: isProduction && !outside && !slot ? productionBrought : undefined,
+      fix:
+        chip === undefined
+          ? undefined
+          : {
+              chip,
+              failure,
+              down: line.projectId === undefined ? [] : (down?.get(line.projectId) ?? []),
+              serving: stage === undefined ? undefined : activeStopVersion(stage)?.label,
+            },
+    });
+    return projectId !== undefined && repairs.has(projectId)
+      ? [
+          {
+            ...row,
+            state: "other" as const,
+            text: "Setup isn't finished",
+            tone: "warning" as const,
+          },
+        ]
+      : [row];
+  });
+  rows.push(
+    ...hidden.map((entry) =>
+      placePlaceholder(entry.id, entry.tier, "Zerops doesn’t show you this place", "warning", true),
+    ),
+    ...unfinished.flatMap(({ projectId, tier }) =>
+      rows.some((row) => row.projectId === projectId) || hiddenById.has(projectId)
+        ? []
+        : [placePlaceholder(projectId, tier, "Setup isn't finished", "warning")],
+    ),
+  );
+  return { rows, hiddenById, repairs, finishing };
+}

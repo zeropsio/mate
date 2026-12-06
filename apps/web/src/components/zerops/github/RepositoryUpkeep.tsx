@@ -506,7 +506,7 @@ export function StateLine({ state }: { readonly state: RepoState }) {
 const stateSays = (state: RepoState) => state.tone === "warn" || state.tone === "bad";
 
 /** The state's mark and words, in the ink its tone takes; the line around them is the caller's. */
-export function StateWords({ state }: { readonly state: RepoState }) {
+function StateWords({ state }: { readonly state: RepoState }) {
   return (
     <span
       className={

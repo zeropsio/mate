@@ -1,8 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import { displayChangeTitle, type FlowPullRequest } from "@t3tools/client-runtime/zerops";
 import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 
+import { overviewPlaceLine } from "~/components/settingsNext/overview/overview.logic";
+import type { SettingsPlaceRow } from "~/components/settingsNext/places/places.logic";
 import { Dot } from "~/components/ui/dot";
 import { InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -10,7 +11,7 @@ import { RealName } from "~/components/ui/real-name";
 import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
 import { ComingMateFace, matesOf, type FlowMateEntry } from "../projects/flowSteps";
-import { type PlaceLine } from "../projects/projectCard.logic";
+import { mateOpenChange } from "../projects/projectCard.logic";
 import { comingMateLine } from "../projects/projectsView.logic";
 import type {
   ComingBirthRow,
@@ -18,25 +19,19 @@ import type {
   ZeropsProjectsFlowProps,
 } from "../projects/ZeropsProjectsFlow";
 import { AddMateCard, ComingMateCard, MateCards } from "../system/MateCard";
-import { placeLineView } from "../system/PlaceLine.logic";
-import { BROUGHT_SHOWN } from "./projectPage.logic";
 
 export function OverviewPlaces({
   addressCounts,
   groupId,
-  lines,
-  brought,
-  released,
+  places,
   read,
 }: {
   readonly addressCounts: ReadonlyMap<string, number>;
   readonly groupId: string;
-  readonly lines: ReadonlyArray<PlaceLine>;
-  readonly brought: ReadonlyArray<FlowPullRequest>;
-  readonly released: string | undefined;
+  readonly places: ReadonlyArray<SettingsPlaceRow>;
   readonly read: "reading" | "known" | "unavailable";
 }) {
-  if (lines.length === 0) {
+  if (read === "unavailable" || places.length === 0) {
     return (
       <Card data-zerops-surface="overview-places" size="sm" variant="slot">
         {read === "known" ? (
@@ -60,18 +55,14 @@ export function OverviewPlaces({
     <Card
       data-zerops-surface="overview-places"
       size="rows"
-      tone={lines.some((line) => line.trouble) ? "failed" : undefined}
+      tone={places.some((place) => place.state === "failing") ? "failed" : undefined}
     >
-      {lines.map((line) => (
+      {places.map((place) => (
         <OverviewPlaceRow
-          addressCount={
-            line.projectId === undefined ? undefined : addressCounts.get(line.projectId)
-          }
-          key={line.projectId ?? line.kind + line.name}
+          addressCount={place.id === undefined ? undefined : addressCounts.get(place.id)}
+          key={place.id ?? place.kind}
           groupId={groupId}
-          line={line}
-          brought={line.kind === "production" ? brought : []}
-          released={line.kind === "production" ? released : undefined}
+          place={place}
         />
       ))}
     </Card>
@@ -81,40 +72,18 @@ export function OverviewPlaces({
 function OverviewPlaceRow({
   addressCount,
   groupId,
-  line,
-  brought,
-  released,
+  place,
 }: {
   readonly addressCount: number | undefined;
   readonly groupId: string;
-  readonly line: PlaceLine;
-  readonly brought: ReadonlyArray<FlowPullRequest>;
-  readonly released: string | undefined;
+  readonly place: SettingsPlaceRow;
 }) {
-  const view = placeLineView(line);
-  const running = line.addressVersion?.release;
-  const release = released ?? running;
-  const active = release === undefined ? undefined : `runs ${release}`;
-  const addressWords = view.addressLine.slice(1);
-  const versionWords =
-    release !== undefined && running !== undefined && running !== release
-      ? [release, `runs ${running}`, ...addressWords.filter((word) => word !== running)]
-      : addressWords;
-  const words = [view.state, view.pill?.word, ...view.facts, ...versionWords]
-    .filter((word) => word !== undefined)
-    .map((word) =>
-      active !== undefined && (word === active || word.startsWith(`${active} · `))
-        ? `Running${word.slice(active.length)}`
-        : word,
-    );
-  const summary = [...new Set(words)].join(" · ");
-  const address = view.address ?? line.addresses[0];
-  const more = Math.max(line.addresses.length, addressCount ?? 0) - 1;
+  const { address, more, text, tone } = overviewPlaceLine(place, addressCount);
   return (
     <div className="min-w-0 border-border [&+&]:border-t">
       <Row
-        lead={<Dot tone={view.tone} />}
-        line={summary || undefined}
+        lead={<Dot tone={tone} />}
+        line={text}
         lineWraps
         meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
         pressable
@@ -123,53 +92,39 @@ function OverviewPlaceRow({
             params={{ groupId }}
             search={{
               tab: "places",
-              ...(line.projectId === undefined ? {} : { place: line.projectId }),
+              ...(place.id === undefined ? {} : { place: place.id }),
             }}
             to="/group/$groupId/settings"
           />
         }
         size="sm"
-        title={view.title}
+        title={place.title}
       />
-      {address === undefined && brought.length === 0 ? null : (
-        <div className="-mt-0.5 grid min-w-0 gap-1 px-3 pb-2.5 ps-11">
-          {address === undefined ? null : (
-            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-              <InlineButton
-                className="min-w-0 max-w-full text-caption"
-                render={<a href={address.url} rel="noreferrer" target="_blank" />}
-                tone="muted"
-              >
-                <RealName className="break-all">{address.host}</RealName>
-                <ArrowUpRightIcon aria-hidden="true" />
-              </InlineButton>
-              {more > 0 ? <Text variant="meta">+{more} more</Text> : null}
-            </div>
-          )}
-          <Brought changes={brought} />
+      {address === undefined ? null : (
+        <div className="-mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2 px-3 pb-2.5 ps-11">
+          <InlineButton
+            className="min-w-0 max-w-full text-caption"
+            render={<a href={address.url} rel="noreferrer" target="_blank" />}
+            tone="muted"
+          >
+            <RealName className="break-all">{address.host}</RealName>
+            <ArrowUpRightIcon aria-hidden="true" />
+          </InlineButton>
+          {more > 0 ? <Text variant="meta">+{more} more</Text> : null}
         </div>
       )}
     </div>
   );
 }
 
-function Brought({ changes }: { readonly changes: ReadonlyArray<FlowPullRequest> }) {
-  if (changes.length === 0) return null;
-  const more = changes.length - BROUGHT_SHOWN;
-  return (
-    <Text render={<p />} variant="remark">
-      Brought {changes.slice(0, BROUGHT_SHOWN).map(displayChangeTitle).join(" · ")}
-      {more > 0 ? ` · +${more} more` : null}
-    </Text>
-  );
-}
-
 export function OverviewMateCards({
+  addStep,
   children,
   count,
   onAdd,
   unavailable,
 }: {
+  readonly addStep: boolean;
   readonly children: ReactNode;
   readonly count: number | undefined;
   readonly onAdd: (() => void) | undefined;
@@ -197,9 +152,11 @@ export function OverviewMateCards({
             <Text render={<p />} variant="label">
               No Mates yet
             </Text>
-            <Text render={<p />} variant="remark">
-              A Mate writes this project’s code in its own workspace.
-            </Text>
+            {addStep ? null : (
+              <Text render={<p />} variant="remark">
+                A Mate writes this project’s code in its own workspace.
+              </Text>
+            )}
           </div>
         </Card>
       ) : null}
@@ -235,7 +192,12 @@ export function OverviewMateRows<T>({
       <ComingMate birth={props.renderComingBirth?.(mate.mate.projectId)} key={key} mate={mate} />
     ) : (
       <Fragment key={key}>
-        {props.renderMate(mate.item, { layout: "page-card", parts: [], quiet: true })}
+        {props.renderMate(mate.item, {
+          layout: "page-card",
+          parts: [],
+          quiet: true,
+          review: mateOpenChange(entry.flow, mate.mate.projectId),
+        })}
       </Fragment>
     );
   });

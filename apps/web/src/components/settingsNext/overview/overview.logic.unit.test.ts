@@ -1,6 +1,17 @@
+import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
+import type { RepoListEntry } from "@t3tools/shared/hqChanges";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
-import { overviewNextStep } from "./overview.logic";
+import { OverviewRepoRows } from "~/components/zerops/github/GithubRepoRows";
+import { repoState } from "~/components/zerops/gitMirror.logic";
+import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
+import { synced, tokenRefused, weather } from "~/design/project-code.fixtures";
+import { NOW } from "~/design/time.fixtures";
+import { codeRepoLine } from "../code/code.logic";
+import { settingsPlaceRow } from "../places/places.logic";
+import { overviewNextStep, overviewPlaceLine } from "./overview.logic";
 
 // witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | if (facts.failing) return viewer.canAskFixer ? "failing" : "none"; → if (facts.failing && !facts.releaseWaiting) return viewer.canAskFixer ? "failing" : "none";
 it("SNPA1: Project Overview offers the first next step in priority order only when the viewer can act on it.", () => {
@@ -36,4 +47,125 @@ it("SNPA1: Project Overview offers the first next step in priority order only wh
   for (const [facts, viewer, step] of cases) {
     expect(overviewNextStep(facts, viewer)).toBe(step);
   }
+});
+
+const address: AppAddress = {
+  key: "web",
+  host: "shop.example.test",
+  url: "https://shop.example.test",
+  place: "production",
+  kind: "production",
+  answers: "serves",
+  tab: "web",
+  line: [],
+  versionKey: undefined,
+};
+const running: PlaceLine = {
+  kind: "production",
+  name: "Production",
+  projectId: "example-production",
+  dot: "running",
+  words: ["Running"],
+  trouble: false,
+  addresses: [],
+};
+const failure = {
+  kind: "deploy-failed",
+  tag: "v2.4.0",
+  at: "2026-11-25T13:02:00Z",
+  error: undefined,
+  services: ["web"],
+} as const;
+
+// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | address: place.addresses[0] → address: place.state === "failing" ? undefined : place.addresses[0]
+it("SNPA+1: Overview shows a down place in the words and tone of its Places card head and keeps its first address.", () => {
+  const place = settingsPlaceRow(
+    { ...running, dot: "down", trouble: true, addresses: [address] },
+    {
+      projectId: "platform-project",
+      fix: { chip: { label: "prod", state: "down" }, failure, down: ["web"] },
+    },
+  );
+  expect(overviewPlaceLine(place, 4)).toEqual({
+    text: place.text,
+    tone: "danger",
+    address,
+    more: 3,
+  });
+});
+
+// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | text: place.text → text: place.reason ?? place.text
+it("SNPA+2: Overview shows a failed deploy in the words and tone of its Places card head.", () => {
+  const place = settingsPlaceRow(
+    { ...running, dot: "failed", trouble: true },
+    {
+      projectId: "platform-project",
+      fix: {
+        chip: { label: "prod", state: "failed" },
+        failure: { ...failure, error: "The payments service stopped during startup." },
+        down: [],
+      },
+    },
+  );
+  expect(overviewPlaceLine(place, undefined)).toMatchObject({ text: place.text, tone: "danger" });
+});
+
+// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | tone: place.tone → tone: place.tone === "warning" ? "info" : place.tone
+it("SNPA+3: Overview shows a deploying place in the words and tone of its Places card head.", () => {
+  const place = settingsPlaceRow(
+    { ...running, kind: "stage", name: "Stage EU", dot: "releasing", words: ["building main"] },
+    {
+      projectId: "platform-project",
+      standing: { text: "building main", tone: "busy" },
+      stage: {
+        id: "stage",
+        name: "Stage EU",
+        state: "deploying",
+        source: "main",
+        version: {
+          name: undefined,
+          branch: "main",
+          sha: "9c1e2a41f6a4c5229dc0d8bdad8ce94419f6b541",
+          commit: "9c1e2a4",
+          label: "9c1e2a4",
+          taggedBy: undefined,
+        },
+        addresses: [],
+      },
+    },
+  );
+  expect(overviewPlaceLine(place, undefined)).toMatchObject({ text: place.text, tone: "warning" });
+});
+
+// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | text: place.text → text: place.state === "running" ? (place.version ?? place.text) : place.text
+it("SNPA+4: Overview shows a running place in the words and tone of its Places card head.", () => {
+  const place = settingsPlaceRow(running, { projectId: "platform-project", version: "v2.3.9" });
+  expect(overviewPlaceLine(place, undefined)).toMatchObject({ text: place.text, tone: "success" });
+});
+
+const repoContext = { apps: null, orgName: undefined, now: NOW };
+
+function repoOnOverview(entry: RepoListEntry) {
+  const html = renderToStaticMarkup(
+    createElement(OverviewRepoRows, { ...repoContext, repos: [entry], read: "known" }),
+  );
+  const answer = codeRepoLine(repoState(entry, repoContext));
+  expect(html).toContain(answer.text);
+  expect(html).not.toContain("<a ");
+  return html;
+}
+
+// witness: apps/web/src/components/settingsNext/code/code.logic.ts | quiet: "neutral" → quiet: "warning"
+it("SNPA+5: Overview shows a repository kept in Mate with the Code row's words and dot.", () => {
+  expect(repoOnOverview(weather)).toContain('data-tone="neutral"');
+});
+
+// witness: apps/web/src/components/settingsNext/code/code.logic.ts | ok: "success" → ok: "neutral"
+it("SNPA+6: Overview shows an in-sync repository with the Code row's words and dot.", () => {
+  expect(repoOnOverview(synced)).toContain('data-tone="success"');
+});
+
+// witness: apps/web/src/components/settingsNext/code/code.logic.ts | bad: "danger" → bad: "warning"
+it("SNPA+7: Overview shows a refused repository with the Code row's words and dot.", () => {
+  expect(repoOnOverview(tokenRefused)).toContain('data-tone="danger"');
 });

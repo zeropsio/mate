@@ -12,6 +12,7 @@ import {
   type OverviewStep,
 } from "~/components/settingsNext/overview/Overview";
 import { overviewNextStep } from "~/components/settingsNext/overview/overview.logic";
+import { useSettingsPlaceRows } from "~/components/settingsNext/places/useSettingsPlaceRows";
 import { useAddMateDoor } from "~/zerops/addMateDoor";
 import { useFixMates } from "~/zerops/fixMates";
 import { useAskMateToFix } from "~/zerops/fixRequest";
@@ -27,7 +28,6 @@ import { useNowMs } from "~/zerops/useNowMs";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { OverviewRepoRows } from "./github/GithubRepoRows";
 import { OverviewMateCards, OverviewMateRows, OverviewPlaces } from "./project/ProjectPageBody";
-import { liveBrought } from "./project/projectPage.logic";
 import { mergingLine } from "./projectMerging/projectMerging.logic";
 import { OverviewAccessView, useOverviewAccess } from "./projects/ProjectPeople";
 import { ProjectOverviewSpend } from "./projects/ProjectSpend";
@@ -94,6 +94,7 @@ function ProjectOverviewRead<T>({
   readonly waits: ReadonlyArray<NeedsYouItem>;
 }) {
   const { flow, groupFlow, places, release } = application;
+  const { rows: placeRows } = useSettingsPlaceRows(application, groupId);
   const tree = useAtomValue(menuTreeAtom);
   const members = useMemo(
     () =>
@@ -245,13 +246,12 @@ function ProjectOverviewRead<T>({
       };
       break;
   }
-  const released = flow?.productionRelease?.tag;
   const parts = useMemo(
     () => (groupFlow === undefined ? EMPTY_SPEND_PARTS : spendPartsOf(groupFlow)),
     [groupFlow],
   );
   const repos = flow?.codeRepos ?? flow?.repos;
-  const now = useNowMs(repos?.some(({ remote }) => remote?.expiresAt != null) ?? false);
+  const now = useNowMs(repos?.some(({ remote }) => remote != null) ?? false);
   const mirror = useGitMirrorApps(
     repos?.some(({ remote }) => remote?.via === "app" && remote.invalidSince !== null) ?? false,
   );
@@ -270,9 +270,9 @@ function ProjectOverviewRead<T>({
       code={
         <OverviewRepoRows
           apps={mirror.apps?.kind === "ready" ? mirror.apps : null}
-          groupId={groupId}
           now={now}
           orgName={orgName}
+          read={application.groupRead}
           repos={repos}
         />
       }
@@ -280,6 +280,7 @@ function ProjectOverviewRead<T>({
       mateCount={mateCount}
       mates={
         <OverviewMateCards
+          addStep={type === "add"}
           count={mateCount}
           onAdd={
             !readOnly && type !== "add" && addDoor.kind === "offered"
@@ -300,11 +301,9 @@ function ProjectOverviewRead<T>({
       places={
         <OverviewPlaces
           addressCounts={application.addressCounts}
-          brought={liveBrought(flow)}
           groupId={groupId}
-          lines={places}
+          places={placeRows}
           read={application.groupRead}
-          released={released}
         />
       }
       spend={<ProjectOverviewSpend appId={groupId} parts={parts} />}

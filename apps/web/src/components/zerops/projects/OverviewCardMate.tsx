@@ -138,8 +138,7 @@ export function OverviewCardMate({
   readonly containerActions: ReactNode;
   readonly onOpen: (() => void) | undefined;
   /**
-   * Its card's Waiting on you says what it waits on the viewer for: the row is never lifted and
-   * carries no verb of its own, only its words and its time.
+   * Its card keeps its activity, time and change mark while the Overview's step offers the action.
    */
   readonly quiet?: boolean;
   /**
@@ -333,10 +332,9 @@ export function OverviewCardMate({
   // "incredibly poor indication of a new merge request"): a white button, the same whoever's Mate
   // made it (2026-10-12). Its line says the Mate's last message, so a change never goes without
   // its button.
-  const review =
-    quiet || row === undefined || groupId === undefined || deleting || outsideHq ? undefined : row;
+  const review = groupId === undefined || deleting || outsideHq ? undefined : row;
   const reviewButton =
-    review?.button === undefined ? null : (
+    quiet || review?.button === undefined ? null : (
       <Button
         data-zerops-surface="card-mate-review"
         onClick={(event) => {
@@ -403,12 +401,11 @@ export function OverviewCardMate({
     </MateRowTime>
   );
   if (card) {
-    const changeAvailable = view.coming === undefined && !deleting && !outsideHq;
     return (
       <MateCard
-        actions={containerActions}
+        actions={quiet ? null : containerActions}
         changes={
-          !changeAvailable || review === undefined
+          view.coming !== undefined || review === undefined
             ? undefined
             : {
                 count: Math.max(1, inReview),

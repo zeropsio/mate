@@ -1,8 +1,8 @@
-import { EnvironmentId } from "@t3tools/contracts";
 import {
   draftModeLiterals,
   newWorkStartLiteral,
 } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
+import { EnvironmentId, ThreadId, TurnId, type MateAttention } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
 import type { SettingsSearch } from "~/components/settingsNext/settingsNext.logic";
@@ -305,6 +305,84 @@ function overviewCandidate(
   };
 }
 
+function overviewMateActivity(projectId: string, title: string, reply: string, minutes: number) {
+  const at = minutesAgo(minutes);
+  const threadId = ThreadId.make(`${projectId}-main`);
+  const turnId = TurnId.make(`${projectId}-turn`);
+  const attention: MateAttention = {
+    source: {
+      environmentId: EnvironmentId.make(projectId),
+      epoch: 1,
+      incarnation: "fixture",
+      revision: 1,
+    },
+    mainThreadId: threadId,
+    lastThreadId: threadId,
+    working: 0,
+    waiting: 0,
+    results: [{ threadId, turnId, completedAt: at }],
+    questions: [],
+    truncated: false,
+  };
+  return [
+    projectFixtureBaseline(`hq:${projectFixtureOrg}:hq-mates:${projectId}`, [
+      {
+        family: "hqMate",
+        id: projectId,
+        revision: { kind: "hq", incarnation: "fixture", revision: 1 },
+        value: {
+          presence: { online: true, since: liveAt, overview: "live" },
+          overview: {
+            identity: {
+              environmentId: attention.source.environmentId,
+              serverVersion: "0.16.400",
+              update: null,
+            },
+            threads: { list: [], omitted: 0 },
+            crew: { status: "off" },
+            logins: {},
+            main: {
+              id: threadId,
+              title,
+              hasPendingApprovals: false,
+              hasPendingUserInput: false,
+              hasActionableProposedPlan: false,
+              interactionMode: "default",
+              backgroundLiveness: null,
+              session: null,
+              latestTurn: {
+                turnId,
+                state: "completed",
+                requestedAt: at,
+                startedAt: at,
+                completedAt: at,
+              },
+              latestUserMessageAt: at,
+              updatedAt: at,
+              latestUserMessagePreview: { text: title },
+              latestMessagePreview: { role: "assistant", text: reply },
+              planProgress: null,
+              pendingQuestion: null,
+              usagePause: null,
+              liveStep: null,
+            },
+          },
+          attention,
+          attentionState: "live",
+        },
+      },
+    ]),
+    projectFixtureBaseline(`hq:${projectFixtureOrg}:mate-attention:${projectId}`, [
+      {
+        family: "mateAttention",
+        id: projectId,
+        revision: { kind: "mate-attention", ...attention.source, live: true },
+        value: attention,
+      },
+    ]),
+  ];
+}
+
 function overviewStop(
   projectId: string,
   title: string,
@@ -406,9 +484,34 @@ function stoppedOverview() {
   const eu = "harbor-eu";
   const roleNames = ["Ada", "Karel", "Jules", "Kai", "Lea", "Sam", "Tess", "Vera"];
   const granted = Array.from({ length: 24 }, (_, at) => `Developer ${at + 1}`);
-  const mates = ["Juno", "Finch", "Lark", "Wren", "Sage", "Nova", "Kit"].map((mate) =>
-    overviewCandidate(`${id}-${mate.toLowerCase()}`, mate, id, name),
-  );
+  const mateWork = [
+    ["Juno", "Improve checkout", "Checkout is faster.", 4],
+    ["Finch", "Show stock levels", "Stock counts are live.", 7],
+    ["Lark", "Add delivery estimates", "Delivery dates added.", 12],
+    ["Wren", "Check refunds", "Refunds are covered.", 16],
+    ["Sage", "Add order receipts", "Receipts are ready.", 23],
+  ] as const;
+  const workingMates = mateWork.map(([mate, title, reply, at]) => ({
+    mate: overviewCandidate(`${id}-${mate.toLowerCase()}`, mate, id, name),
+    title,
+    reply,
+    at,
+  }));
+  const mates = [
+    ...workingMates.map(({ mate }) => mate),
+    overviewCandidate(`${id}-nova`, "Nova", id, name),
+    overviewCandidate(`${id}-kit`, "Kit", id, name),
+  ];
+  const changes = workingMates.map(({ mate, title, at }, index): HqChange => ({
+    ...weatherDraft,
+    appId: id,
+    repo: "harbor-web",
+    number: index + 1,
+    mateProjectId: mate.project.id,
+    title,
+    updatedAt: minutesAgo(at),
+    asks: false,
+  }));
   const version = {
     name: "v2.3.9",
     label: "v2.3.9",
@@ -513,7 +616,11 @@ function stoppedOverview() {
       commits: [
         peopleEvidence(roleNames, granted),
         spendEvidence({ [prod]: 96.1, [stage]: 31.6, "harbor-juno": 56.5 }),
+        ...workingMates.flatMap(({ mate, title, reply, at }) =>
+          overviewMateActivity(mate.project.id, title, reply, at),
+        ),
         projectDetail(id, [
+          { kind: "changes", value: changes },
           {
             kind: "releases",
             value: [
@@ -668,6 +775,7 @@ function wizzard(search: SettingsSearch, reader = false): EvidenceFixture<HomePr
         roster,
         detail,
         spendEvidence({ [production]: 0.26, [amos]: 2.5 }),
+        ...overviewMateActivity(amos, weatherDraft.title, "The preview is ready.", 2),
         ...(places
           ? [
               projectFixtureBaseline(
@@ -714,6 +822,7 @@ export const projectHomeFixtures = {
   "overview-harbor": stoppedOverview(),
   "overview-fresh": freshOverview(),
   "overview-reader": wizzard({}, true),
+  "overview-unavailable": overviewFixture("unavailable-project", { apps: [], projects: [] }, []),
   "places-wizzard": wizzard({ tab: "places" }),
   "mates-wizzard": wizzard({ tab: "mates" }),
   "access-wizzard": wizzard({ tab: "access" }),

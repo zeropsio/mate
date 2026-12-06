@@ -1,6 +1,7 @@
 import type { CanonicalProjectFlow, SettingsAccessRead } from "@t3tools/client-runtime/data";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 
+import type { DotTone } from "~/components/ui/dot";
 import type { RepoState } from "~/components/zerops/gitMirror.logic";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 
@@ -66,6 +67,25 @@ export function codeReaderLine(answer: ReaderAnswer | undefined): string | undef
     case undefined:
       return undefined;
   }
+}
+
+const dotTone = {
+  quiet: "neutral",
+  busy: "info",
+  ok: "success",
+  warn: "warning",
+  bad: "danger",
+} as const satisfies Record<RepoState["tone"], DotTone>;
+
+export function codeRepoLine(state: RepoState) {
+  return {
+    tone: dotTone[state.tone],
+    destination: state.destination?.label,
+    text:
+      state.tone === "quiet" && state.destination === null
+        ? "Kept in Mate · not on GitHub"
+        : state.line,
+  };
 }
 
 type CodePress =

@@ -4,15 +4,17 @@
   Projects leads back to the list. Wizzard has Board with a count of one, All sites and the project
   actions. Overview is picked and all five tab names fit on both widths. At narrower widths the
   inactive tabs fold to icons and the picked tab keeps its name.
-- `state=overview-harbor` shows one “Production is down” card with a failed hairline and “Ask Juno
-  to fix it”. The Places card has three rows and Production has four addresses. Mates shows
-  four cards and the personal Mate count. Access and Spend sit beside each other at desktop width
-  and Access comes first at 390 px. The Code rows open Code.
-- `state=overview-fresh` shows “Add a Mate to start work here” as the only Add a Mate press.
+- `state=overview-harbor` shows “Production is down” and “Ask Juno to fix it”. Compare the three
+  Places rows with the Places tab. Production's red dot stands beside its outage and failed deploy,
+  with one address and “+3 more”. Stage EU has an amber dot, the branch once and the deploying
+  commit. Each of the four Mate cards shows a change chip, activity and time. The three Code rows
+  show the same state dots and wording as Code. Open goes to the Code tab. Check both widths.
+- `state=overview-fresh` shows “Add a Mate to start work here” as the only Add a Mate press, and
+  “No Mates yet” alone under Mates.
   `state=overview-reader` adds “You can read this project” and drops the project actions. It has no
   next step or Add a Mate press. Its Access link reads “View”.
-- Open a stale project link. Once the project read settles as unavailable, Overview shows
-  “Places are unavailable.” and “Mates are unavailable.”
+- `state=overview-unavailable` shows “Places are unavailable.”, “Mates are unavailable.” and
+  “Repositories are unavailable.” after the project read settles.
 - `places-wizzard`, `mates-wizzard`, `access-wizzard` and `code-wizzard` show the same header.
   Mates lists Amos above Automated Mates. Access lists the project's 17 people above Merging.
 - Open the signed-in project at `/group/<groupId>/settings`, choose Access, and reload. The

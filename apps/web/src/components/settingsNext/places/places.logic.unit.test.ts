@@ -26,7 +26,7 @@ const production: PlaceLine = {
   addresses: [],
 };
 
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | (standing?.text ?? line.words.join(" · ")) → line.words.join(" · ")
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | standing?.text ?? line.words.join(" · ") → line.words.join(" · ")
 it("SNL1: Settings renders Production and Stage standing in the place owner's words.", () => {
   const recovering = productionStanding({
     chip: { state: "down" },

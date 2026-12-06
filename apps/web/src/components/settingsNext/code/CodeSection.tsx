@@ -12,7 +12,6 @@ import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
-import { Dot, type DotTone } from "~/components/ui/dot";
 import { EmptyState } from "~/components/ui/empty";
 import { List } from "~/components/ui/list";
 import { Loading } from "~/components/ui/loading";
@@ -21,7 +20,7 @@ import { Row } from "~/components/ui/row";
 import { Section } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
 import { GitMirrorDialog } from "~/components/zerops/GitMirrorDialog";
-import { repoState, type RepoState } from "~/components/zerops/gitMirror.logic";
+import { repoState } from "~/components/zerops/gitMirror.logic";
 import { useRepoPress } from "~/components/zerops/github/repoPress";
 import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
@@ -33,14 +32,7 @@ import { useNowMs } from "~/zerops/useNowMs";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
 import { codePress, codeReaderLine, codeReaders, codeRepositories } from "./code.logic";
-
-const dotTone = {
-  quiet: "neutral",
-  busy: "info",
-  ok: "success",
-  warn: "warning",
-  bad: "danger",
-} as const satisfies Record<RepoState["tone"], DotTone>;
+import { CodeRepoStatus } from "./CodeRepoStatus";
 
 const UNREAD_ACCESS = Atom.make<SettingsAccessRead>({ projects: {}, stages: {} });
 
@@ -185,11 +177,7 @@ function CodeRow({
       }
       line={
         <>
-          <Dot className="me-1.5 align-middle" tone={dotTone[state.tone]} />
-          {state.destination === null ? null : `${state.destination.label} · `}
-          {state.tone === "quiet" && state.destination === null
-            ? "Kept in Mate · not on GitHub"
-            : state.line}
+          <CodeRepoStatus state={state} />
           {readersLine === undefined ? null : ` · ${readersLine}`}
         </>
       }

@@ -1,5 +1,16 @@
 import type { AddMateDoor } from "~/zerops/addMateDoor";
 
+import type { SettingsPlaceRow } from "../places/places.logic";
+
+export function overviewPlaceLine(place: SettingsPlaceRow, addressCount: number | undefined) {
+  return {
+    text: place.text,
+    tone: place.tone,
+    address: place.addresses[0],
+    more: Math.max(place.addresses.length - 1, (addressCount ?? 0) - 1, 0),
+  };
+}
+
 interface OverviewFacts {
   /** The place owner found a problem that can be asked about. */
   readonly failing: boolean;

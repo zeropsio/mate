@@ -1,5 +1,6 @@
 import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 import type { DraftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
+import type { GroupFlowStop } from "@t3tools/client-runtime/zerops/groupFlow";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { StageLine } from "@t3tools/client-runtime/zerops/work/stageLine";
 import { gitTokenGuide } from "@t3tools/shared/gitTokenGuide";
@@ -75,24 +76,14 @@ export function settingsPlaceRow(
     readonly slot?: boolean | undefined;
     readonly withheld?: string | null | undefined;
     readonly gitBranch?: string | undefined;
-    readonly source?: string | undefined;
+    readonly stage?: GroupFlowStop | undefined;
     readonly version?: string | undefined;
     readonly since?: string | undefined;
     readonly brought?: string | undefined;
     readonly fix?: Omit<Parameters<typeof fixProblemOf>[0], "name"> | undefined;
   },
 ): SettingsPlaceRow {
-  const {
-    projectId,
-    standing,
-    gitBranch,
-    source,
-    outside = false,
-    withheld,
-    fix,
-    version,
-    since,
-  } = input;
+  const { projectId, standing, gitBranch, stage, outside = false, withheld, fix, since } = input;
   const view = placeLineView(line);
   const state: SettingsPlaceState =
     withheld != null
@@ -111,7 +102,19 @@ export function settingsPlaceRow(
     gitBranch === undefined
       ? undefined
       : { branch: gitBranch, links: gitBranchLinks(gitBranch, line.git) };
-  const stageBranch = line.kind === "stage" && git === undefined ? source : undefined;
+  const stageBranch = git === undefined && stage?.source !== "—" ? stage?.source : undefined;
+  const deploying = stage?.state === "deploying" && line.dot === "releasing";
+  const deployingText = deploying
+    ? [
+        ["Deploying", stage.version?.branch ?? stageBranch].filter(Boolean).join(" "),
+        stage.version?.commit,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : undefined;
+  const downWithFailedDeploy = fix?.chip.state === "down" && fix.failure?.kind === "deploy-failed";
+  const standingText = standing?.text ?? line.words.join(" · ");
+  const version = stage?.version?.label ?? input.version;
   const run =
     serving === undefined || version === undefined || serving === version
       ? undefined
@@ -141,9 +144,11 @@ export function settingsPlaceRow(
         ? "warning"
         : state === "failing"
           ? "danger"
-          : standing?.tone === "busy"
-            ? "info"
-            : view.tone,
+          : deploying
+            ? "warning"
+            : standing?.tone === "busy"
+              ? "info"
+              : view.tone,
     text:
       withheld ??
       (input.slot
@@ -152,14 +157,20 @@ export function settingsPlaceRow(
           ? placeStateWord(fix.chip.label, fix.chip.state)
           : fix?.failure !== undefined && fix.chip.state === "failed"
             ? placeStateWord(fix.chip.label, fix.chip.state)
-            : (standing?.text ?? line.words.join(" · "))),
+            : downWithFailedDeploy
+              ? "Down · the last deploy failed"
+              : (deployingText ?? standingText)),
     reason: input.slot
       ? "Production is where people use it. A Mate puts it live once there is code."
       : [standing?.byline, standing?.details ?? fix?.failure?.error ?? standing?.reason]
           .filter(Boolean)
           .join(" · ") || undefined,
     version:
-      withheld != null ? undefined : [stageBranch, version, since, run].filter(Boolean).join(" · "),
+      withheld != null
+        ? undefined
+        : [deploying ? undefined : stageBranch, deploying ? undefined : version, since, run]
+            .filter(Boolean)
+            .join(" · "),
     brought: withheld != null ? undefined : input.brought,
     problem,
     failedDeploy,
