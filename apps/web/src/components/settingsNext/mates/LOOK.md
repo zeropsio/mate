@@ -1,15 +1,6 @@
 # Project Settings Mates
 
-- Open `/group/<groupId>/settings?setup=mates` in light at 390 px and 1480 px. Theo’s
-  HQ row carries its name, face and configuration facts. Add a Mate follows the Mate rows.
-  Open Theo to read Agents, Name and face, Persona, Tools, Values, Workspace and Access.
-  Mates returns to the list. Open values shows the Mate’s Vault sheet. Who reaches this
-  Mate opens the project’s Access section when offered.
-- Open `/design-project-settings-mates.html?state=list` for the kit list and
-  `?state=running` for a Mate’s configuration. On the phone, action groups wrap inside
-  their rows. At the wider look, the configuration forms one column.
-- Compare `reading`, `empty` and `hq-unavailable` for the three list outcomes. Compare
-  `coming`, `update-offered`, `restarting`, `restart-failed`, `stopped`,
-  `sign-in-needed`, `read-only`, `automated` and `deletion-stopped` for the Mate states.
-- The list holds HQ’s membership and order. The face uses the shared Mate activity reading.
-  Lifecycle, settings, access and sign-in controls open the corresponding existing actions.
+- Open a project’s Mates tab at desktop and 390 px in light. Each leased Mate’s row has a 32 px face, its state, its available owner and agent facts, a time and the link to its page. Only a Mate behind an available update shows its installed version. Check that the Automated Mates section uses this month’s spend and that its organization link reaches Settings › Automation.
+- Open `/design-project-settings-mates.html` in states `one`, `many-automated` and `reader`. Compare the automated empty slot, the two monthly spend figures and the reader’s list with the canvas. Check 1440 px and 390 px and let the narrow rows wrap.
+- Open `mate-page` from the row. The 64 px face and state match the Mate. Try it, Open conversation, Restart and the overflow follow the head. Open overflow to check Change name and face, Move to another project, and Delete last. Agents, How it works with Vault, Workspace and Who reaches Amos follow in that order. Open values opens the Mate’s Vault sheet. Mates returns to the list.
+- Compare `reading`, `empty` and `hq-unavailable` for the list. Compare `coming`, `restarting`, `restart-failed`, `stopped`, `sign-in-needed`, `read-only`, `automated` and `deletion-stopped` for the page.

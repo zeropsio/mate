@@ -1,36 +1,84 @@
+import type { ComponentProps } from "react";
+
 import {
-  MateDoor,
-  MatePlatformButton,
+  AutomatedMates,
+  AutomationSettingsLink,
+} from "~/components/settingsNext/mates/AutomatedMates";
+import type { MateChip } from "~/components/settingsNext/mates/mates.logic";
+import {
+  AddMateButton,
+  MatePageMenu,
+  MatePlatformLink,
+  MateSettingRow,
+  MateSettingsSection,
   MatesBack,
   MatesView,
   SettingsMateRow,
-  type ConfigurationSection,
+  type MateFaceReading,
   type MatesViewProps,
 } from "~/components/settingsNext/mates/MatesView";
 import { ValuesDoor, ValuesVault } from "~/components/settingsNext/values/ValuesVault";
 import { Button } from "~/components/ui/button";
+import { Page } from "~/components/ui/page";
 
 import { defineFlow } from "./mount";
 import states from "./project-settings-mates.states";
 
-const theo = { tint: "sky", state: "idle" } as const;
-const press = (label: string, disabled = false) => (
-  <Button size="sm" variant="secondary" disabled={disabled}>
+const amos: MateFaceReading = { tint: "rose", state: "idle" };
+const ready: MateChip = { label: "Ready to try", tone: "warning", press: "try" };
+const running: MateChip = { label: "Running", tone: "success" };
+const signIn: MateChip = { label: "Sign in", tone: "warning", press: "sign-in" };
+const coming: MateChip = { label: "Setting up", tone: "info" };
+const noop = () => {};
+const press = (label: string, variant: "secondary" | "primary" = "secondary") => (
+  <Button size="sm" variant={variant}>
     {label}
   </Button>
 );
-const nav = <Button variant="bare" render={<a href="?state=running" />} />;
-const access = (
-  <Button variant="bare" render={<a href="/design-settings-access.html?state=reader" />} />
+const restart = press("Restart");
+const add = <AddMateButton onSelect={noop} />;
+const automationLink = <AutomationSettingsLink render={<a href="/settings/automation" />} />;
+const nav = <Button variant="bare" />;
+const back = <MatesBack render={<a href="?state=one" />} />;
+const act = (id: string, label: string) => ({ id, label, onSelect: noop });
+const menu = (
+  <MatePageMenu
+    name="Amos"
+    offers={{
+      rename: act("rename-agent", "Rename Mate"),
+      face: act("face", "Change face"),
+      move: act("move", "Move"),
+      delete: act("delete", "Delete"),
+      recovery: [],
+    }}
+  />
 );
-const back = <MatesBack render={<a href="?state=list" />} />;
-const valuesRow = (name: string) => ({
-  title: "Values",
-  element: (
-    <ValuesDoor name={name} title="Values">
+
+function row({
+  state = "mate-page",
+  ...props
+}: Omit<ComponentProps<typeof SettingsMateRow>, "render"> & { readonly state?: string }) {
+  return <SettingsMateRow {...props} render={<a href={`?state=${state}`} />} />;
+}
+
+const amosRow = {
+  name: "Amos",
+  face: amos,
+  chip: ready,
+  line: "Jonah’s · Codex signed in",
+  time: "2d",
+};
+const pax = { tint: "coral", state: "idle" } as const;
+const emptyAutomated = (
+  <AutomatedMates count={0} add={noop} rows={null} automationLink={automationLink} />
+);
+
+function vault(name: string, tint: MateFaceReading["tint"]) {
+  return (
+    <ValuesDoor name={name} title="Vault" line="4 values">
       <ValuesVault
         actor="mate"
-        who={{ kind: "mate", name, tint: theo.tint }}
+        who={{ kind: "mate", name, tint }}
         view={{ status: "unread", complete: false, scopes: [], notLive: [] }}
         pending={new Map()}
         restarting={new Set()}
@@ -39,79 +87,83 @@ const valuesRow = (name: string) => ({
         onRestart={async () => {}}
       />
     </ValuesDoor>
-  ),
-});
-const mainSections: ReadonlyArray<ConfigurationSection> = [
-  {
-    id: "agents",
-    title: "Agents",
-    rows: [
-      { title: "Claude Code", line: "Signed in by Karel" },
-      { title: "Codex", line: "Signed in by Karel" },
-      { title: "Models and usage", link: nav },
-    ],
-  },
-  {
-    id: "mate",
-    title: "Theo",
-    rows: [
-      {
-        title: "Name and face",
-        control: (
-          <div className="flex flex-wrap gap-2">
-            {press("Rename Mate")}
-            {press("Change face")}
-          </div>
-        ),
-      },
-      { title: "Persona", link: nav },
-      { title: "Tools", link: nav },
-      valuesRow("Theo"),
-    ],
-  },
-  {
-    id: "workspace",
-    title: "Workspace",
-    rows: [
-      { title: "Addresses", line: "2 open to the web", link: nav },
-      {
-        title: "Open in Platform",
-        line: "2 services",
-        control: <MatePlatformButton href="?state=running" />,
-      },
-    ],
-  },
-  {
-    id: "access",
-    title: "Access",
-    rows: [
-      { title: "Who reaches Theo", line: "You can write", link: access },
-      { title: "Hand over this Mate", link: nav },
-      { title: "Change project or role", link: nav },
-      { title: "Delete Theo…", link: nav, destructive: true },
-    ],
-  },
-];
+  );
+}
+
+function Sections({
+  name = "Amos",
+  automated = false,
+  reader = false,
+  needsSignIn = false,
+}: {
+  readonly name?: string;
+  readonly automated?: boolean;
+  readonly reader?: boolean;
+  readonly needsSignIn?: boolean;
+}) {
+  const door = reader ? undefined : nav;
+  return (
+    <>
+      <MateSettingsSection title="Agents">
+        {automated ? (
+          <MateSettingRow title="Organization key" render={door} />
+        ) : (
+          <>
+            <MateSettingRow
+              title="Codex"
+              line={needsSignIn ? "Not signed in" : "Signed in by Jonah"}
+            />
+            <MateSettingRow
+              title="Claude Code"
+              line="Not signed in"
+              control={!reader && press("Sign in")}
+            />
+            <MateSettingRow title="Models and usage" render={door} />
+          </>
+        )}
+      </MateSettingsSection>
+      <MateSettingsSection title="How it works">
+        <MateSettingRow title="Persona" line="Default" render={door} />
+        <MateSettingRow title="Tools" line="3 MCP servers" render={door} />
+        {reader ? <MateSettingRow title="Vault" /> : vault(name, automated ? pax.tint : amos.tint)}
+      </MateSettingsSection>
+      <MateSettingsSection title="Workspace">
+        <MateSettingRow title="Addresses" line="2 open to the web" render={door} />
+        <MateSettingRow
+          title="Zerops"
+          line="2 services"
+          control={!reader && <MatePlatformLink href="?state=mate-page" />}
+        />
+      </MateSettingsSection>
+      <MateSettingsSection title={`Who reaches ${name}`}>
+        <MateSettingRow
+          title="Access"
+          line={reader ? undefined : "16 people · Jonah can write"}
+          render={door}
+        />
+        {!reader && !automated && <MateSettingRow title="Hand over" render={door} />}
+      </MateSettingsSection>
+    </>
+  );
+}
+
 const detail = {
   kind: "detail",
-  name: "Theo",
+  name: "Amos",
   back,
-  face: theo,
-  line: "Running · Yours · Server v0.1.364",
-  lifecycle: (
+  face: amos,
+  line: "Jonah’s",
+  chip: ready,
+  actions: (
     <>
-      {press("Restart")}
-      {press("Stop")}
+      {press("Try it", "primary")}
+      {press("Open conversation")}
+      {restart}
     </>
   ),
-  sections: mainSections,
+  menu,
+  children: <Sections />,
 } as const satisfies MatesViewProps;
-const add = (
-  <>
-    <MateDoor label="Add automated Mates" onSelect={() => {}} />
-    <MateDoor label="Add a Mate" onSelect={() => {}} />
-  </>
-);
 
 const show = (reading: MatesViewProps) => ({ reading });
 
@@ -120,137 +172,171 @@ export default defineFlow<
   ReturnType<typeof show>,
   MatesViewProps["kind"]
 >(states, {
-  view: ({ reading }) => <MatesView {...reading} />,
+  view: ({ reading }) => (
+    <Page>
+      <MatesView {...reading} />
+    </Page>
+  ),
   frame: "page",
   states: {
-    list: show({
+    one: show({ kind: "list", count: 1, rows: row(amosRow), add, automated: emptyAutomated }),
+    "many-automated": show({
       kind: "list",
+      count: 5,
       rows: (
         <>
-          <SettingsMateRow
-            name="Theo"
-            face={theo}
-            line="Yours · Claude Code and Codex signed in · v0.1.364"
-            render={nav}
-          />
-          <SettingsMateRow
-            name="Fern"
-            face={{ tint: "olive", state: "idle" }}
-            line="Automated · Organization key"
-            render={<a href="?state=automated" />}
-          />
-          <SettingsMateRow
-            name="Fen"
-            face={{ tint: "violet", state: "idle" }}
-            line="Pepa’s · Read access"
-            render={<a href="?state=read-only" />}
-          />
+          {row({
+            name: "Juno",
+            face: { tint: "sky", state: "idle" },
+            chip: { label: "Needs you", tone: "warning" },
+            line: "Yours · Claude Code signed in",
+            time: "now",
+          })}
+          {row({
+            name: "Finch",
+            face: { tint: "amber", state: "idle" },
+            chip: { label: "Working", tone: "info" },
+            line: "Alex’s · Claude Code signed in",
+            time: "4m",
+          })}
+          {row({
+            name: "Lark",
+            face: { tint: "violet", state: "idle" },
+            chip: ready,
+            line: "Jan’s · Codex signed in · v0.16.477",
+            time: "1h",
+          })}
+          {row({
+            name: "Wren",
+            face: { tint: "olive", state: "idle" },
+            chip: signIn,
+            line: "Pat’s · v0.16.470",
+            time: "3d",
+            state: "sign-in-needed",
+          })}
+          {row({
+            name: "Orin",
+            face: { tint: "slate", state: "waking" },
+            chip: coming,
+            line: "Creating its workspace",
+            time: "now",
+            state: "coming",
+          })}
         </>
       ),
-      doorway: add,
-    }),
-    coming: show({
-      kind: "list",
-      rows: (
-        <SettingsMateRow
-          name="Theo"
-          face={{ tint: "sky", state: "waking" }}
-          line="Setting up Mate"
-          render={nav}
+      add,
+      automated: (
+        <AutomatedMates
+          count={2}
+          add={noop}
+          automationLink={automationLink}
+          rows={
+            <>
+              {row({
+                name: "Pax",
+                face: pax,
+                chip: running,
+                line: "$12.40 this month · Organization key",
+                time: "12m",
+                state: "automated",
+              })}
+              {row({
+                name: "Edda",
+                face: { tint: "sand", state: "idle" },
+                chip: running,
+                line: "$3.05 this month · Organization key",
+                time: "2h",
+                state: "automated",
+              })}
+            </>
+          }
         />
       ),
-      doorway: add,
     }),
-    empty: show({
-      kind: "list",
-      message: "No Mates in this project yet.",
-      rows: null,
-      doorway: add,
+    reader: show({ kind: "list", count: 1, rows: row({ ...amosRow, state: "read-only" }) }),
+    "mate-page": show(detail),
+    coming: show({
+      kind: "detail",
+      name: "Orin",
+      back,
+      face: { tint: "slate", state: "waking" },
+      chip: coming,
+      line: "Creating its workspace",
+      actions: press("View setup"),
     }),
+    empty: show({ kind: "list", count: 0, rows: null, add, automated: emptyAutomated }),
     reading: show({ kind: "loading" }),
     "hq-unavailable": show({ kind: "failure", cause: "HQ couldn’t read the Mates list." }),
-    running: show(detail),
-    "update-offered": show({
+    restarting: show({
       ...detail,
-      lifecycle: (
-        <>
-          {detail.lifecycle}
-          {press("Update to 0.1.365")}
-        </>
-      ),
+      chip: { label: "Restarting…", tone: "info" },
+      actions: press("Open conversation"),
     }),
-    restarting: show({ ...detail, line: "Restarting… · Yours", lifecycle: press("Restart", true) }),
     "restart-failed": show({
       ...detail,
-      line: "Restart failed · Yours",
-      trouble: "Zerops couldn’t restart Theo’s container.",
+      chip: { label: "Restart failed", tone: "danger" },
+      actions: restart,
+      trouble: "Zerops couldn’t restart Amos’s container.",
     }),
     stopped: show({
       ...detail,
-      line: "Stopped · Yours · Server v0.1.364",
-      lifecycle: press("Start"),
+      chip: { label: "Stopped", tone: "neutral" },
+      actions: press("Start"),
     }),
     "sign-in-needed": show({
       ...detail,
-      sections: [
-        {
-          id: "agents",
-          title: "Agents",
-          rows: [
-            { title: "Claude Code", line: "Not signed in", control: press("Sign in") },
-            { title: "Models and usage", link: nav },
-          ],
-        },
-        ...mainSections.slice(1),
-      ],
+      chip: signIn,
+      actions: press("Sign in", "primary"),
+      children: <Sections needsSignIn />,
     }),
     "read-only": show({
       ...detail,
-      name: "Fen",
-      face: { tint: "violet", state: "idle" },
-      line: "Running · Pepa’s",
-      lifecycle: undefined,
-      sections: [
-        ...mainSections.slice(0, -1).map((section) => ({
-          ...section,
-          title: section.id === "mate" ? "Fen" : section.title,
-          rows: section.rows.map(({ title, line }) => ({ title, line })),
-        })),
-        {
-          id: "access",
-          title: "Access",
-          rows: [{ title: "Who reaches Fen", line: "You can read" }],
-        },
-      ],
+      line: "Jonah’s · You can read",
+      menu: undefined,
+      actions: (
+        <>
+          {press("Try it", "primary")}
+          {press("Open conversation")}
+        </>
+      ),
+      children: <Sections reader />,
     }),
     automated: show({
       ...detail,
-      name: "Fern",
-      face: { tint: "olive", state: "idle" },
-      line: "Running · Automated · Server v0.1.364",
-      sections: [
-        { id: "agents", title: "Agents", rows: [{ title: "Organization key", link: nav }] },
-        ...mainSections.slice(1).map((section) => ({
-          ...section,
-          title: section.id === "mate" ? "Fern" : section.title,
-          rows: section.rows.map((row) =>
-            row.title === "Values"
-              ? valuesRow("Fern")
-              : { ...row, title: row.title.replace("Theo", "Fern") },
-          ),
-        })),
-      ],
+      name: "Pax",
+      face: pax,
+      chip: running,
+      line: "Organization key",
+      menu: undefined,
+      actions: (
+        <>
+          {press("Open conversation")}
+          {restart}
+        </>
+      ),
+      children: <Sections name="Pax" automated />,
     }),
     "deletion-stopped": show({
       ...detail,
-      line: "Deleting stopped · Sign in again to continue",
-      lifecycle: (
-        <div className="flex flex-wrap gap-2">
-          {press("Continue deletion")}
-          {press("End deletion")}
-        </div>
+      chip: { label: "Deleting stopped", tone: "danger" },
+      line: "Sign in again to continue",
+      actions: undefined,
+      menu: (
+        <MatePageMenu
+          name="Amos"
+          offers={{
+            rename: undefined,
+            face: undefined,
+            move: undefined,
+            delete: undefined,
+            recovery: [
+              act("continue-operation", "Continue deletion"),
+              act("end-deletion", "End deletion"),
+            ],
+          }}
+        />
       ),
-      sections: [],
+      children: undefined,
     }),
   },
 });

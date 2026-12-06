@@ -1,92 +1,168 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Link, useMatch } from "@tanstack/react-router";
-import { hqOperationOf, type MenuMate } from "@t3tools/client-runtime/data";
-import {
-  mateSignedInSummary,
-  mateSignInLine,
-  mateSignInNeeded,
-} from "@t3tools/client-runtime/zerops/mateSignIn";
-import { useMemo } from "react";
+import type { MenuMate } from "@t3tools/client-runtime/data";
+import type { EnvironmentId } from "@t3tools/contracts";
+import { compactAgoParts } from "@t3tools/shared/timeWords";
+import type { ReactElement, ReactNode } from "react";
 
+import { Button } from "~/components/ui/button";
+import { useMateActions } from "~/components/zerops/mateActions/useMateActions";
 import { automatedMateSpent } from "~/components/zerops/project/projectPage.logic";
 import { useAutomatedSpend } from "~/components/zerops/projects/ProjectSpend";
-import { projectMateOffers } from "~/components/zerops/SidebarProjectRow.logic";
+import { useEnvironmentLinks } from "~/routes/-environmentTargets";
 import { useAddMateDoor } from "~/zerops/addMateDoor";
 import { comingMember, menuTreeAtom } from "~/zerops/menuRows";
 import { useAddAutomatedMates, useAddMate } from "~/zerops/newMate";
 import { sharedBirthPresentation, useSharedBirths } from "~/zerops/sharedBirths";
-import { useMateSignIn } from "~/zerops/useMateSignIn";
+import { useNowMs } from "~/zerops/useNowMs";
+import { usePlatformCapabilities } from "~/zerops/usePlatformCapabilities";
+import {
+  useHeldZeropsDetailCandidates,
+  type ZeropsCandidatePresentation,
+} from "~/zerops/useZeropsCandidates";
+import { useZeropsContainers } from "~/zerops/zeropsContainers";
 
+import { AutomatedMates, AutomationSettingsLink } from "./AutomatedMates";
 import { MateDetail } from "./MateDetail";
-import { MateDoor, MatesBack, MatesView, SettingsMateRow } from "./MatesView";
-import { projectMates } from "./mates.logic";
+import {
+  AddMateButton,
+  MatePageMenu,
+  MatesBack,
+  MatesView,
+  SettingsMateRow,
+  type MateFaceReading,
+} from "./MatesView";
+import {
+  isAutomatedMate,
+  matePageOffers,
+  mateTabOffers,
+  projectMates,
+  type MateChip,
+} from "./mates.logic";
 import { useMateConfigurationReading } from "./useMateConfigurationReading";
 
 function ExistingMateRow({
   member,
-  groupId,
   projectId,
-  automatedSpend,
+  candidate,
+  environmentId,
+  spent,
+  render,
 }: {
   readonly member: MenuMate;
-  readonly groupId: string;
   readonly projectId: string;
-  readonly automatedSpend?: string | undefined;
+  readonly candidate: ZeropsCandidatePresentation | undefined;
+  readonly environmentId: EnvironmentId | undefined;
+  readonly spent: string | undefined;
+  readonly render: ReactElement;
 }) {
-  const { identity, face, person, owner, version } = useMateConfigurationReading(projectId);
-  const signIn = useMateSignIn(projectId);
-  const operation = member.placement?.operation;
-  const standing = operation == null ? undefined : hqOperationOf(operation, operation.kind);
-  const waiting = standing?.kind === "waiting" && standing.yours;
-  const agentLine = identity?.automated
-    ? "Organization key"
-    : (mateSignInLine(signIn, false) ?? mateSignedInSummary(signIn));
-  const line = [
-    owner,
-    person?.entry === "watches" || member.visibility === "listed" ? "Read access" : undefined,
-    waiting ? standing.why : agentLine,
-    identity?.automated ? automatedSpend : version ? "v" + version : undefined,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const { name, face, owner, agents, version, chip, at } = useMateConfigurationReading(
+    member,
+    projectId,
+    candidate,
+    environmentId,
+  );
+  const nowMs = useNowMs(at !== undefined);
   return (
     <SettingsMateRow
-      name={identity?.name ?? member.placement?.name ?? "Mate"}
+      name={name}
       face={face}
-      line={line || undefined}
-      attention={waiting || (mateSignInNeeded(signIn) && signIn.waitsOnViewer)}
-      render={
-        <Link
-          to="/group/$groupId/settings"
-          params={{ groupId }}
-          search={{ setup: "mates", mate: member.key }}
-        />
-      }
+      chip={chip}
+      line={[chip.detail, spent, owner, agents, version].filter(Boolean).join(" · ") || undefined}
+      time={compactAgoParts(at, nowMs)?.value}
+      render={render}
     />
   );
 }
 
-function ComingMateRow({
+function ComingMatePage({
+  name,
+  face,
+  chip,
+  line,
+  back,
+  birthId,
+}: {
+  readonly name: string;
+  readonly face: MateFaceReading;
+  readonly chip: MateChip;
+  readonly line: string | undefined;
+  readonly back: ReactNode;
+  readonly birthId: string | undefined;
+}) {
+  const actions = useMateActions(useZeropsContainers());
+  const entries = birthId === undefined ? [] : actions.birthActionsFor(birthId);
+  const offers = matePageOffers(entries);
+  return (
+    <MatesView
+      kind="detail"
+      name={name}
+      face={face}
+      chip={chip}
+      line={line}
+      back={back}
+      menu={<MatePageMenu name={name} offers={offers} />}
+      actions={
+        birthId !== undefined && (
+          <Button
+            size="sm"
+            variant="secondary"
+            render={<Link to="/mate/new/$birthId" params={{ birthId }} />}
+          >
+            View setup
+          </Button>
+        )
+      }
+      trouble={actions.trouble}
+      dialogs={actions.dialogs}
+    />
+  );
+}
+
+function ComingMate({
   member,
   groupName,
+  door,
 }: {
   readonly member: MenuMate;
   readonly groupName: string | undefined;
+  readonly door:
+    | { readonly kind: "row"; readonly render: ReactElement }
+    | { readonly kind: "page"; readonly back: ReactNode };
 }) {
   const birth = useSharedBirths().find((reading) => reading.id === member.key);
   const reading = birth === undefined ? undefined : sharedBirthPresentation(birth);
   const shown = comingMember(member, groupName);
+  const face = {
+    tint: shown.face?.tint ?? "slate",
+    shape: shown.face?.shape,
+    state: reading?.stopped ? "closed" : "waking",
+  } as const;
+  const chip: MateChip = reading?.stopped
+    ? { label: "Setup stopped", tone: "warning" }
+    : { label: "Setting up", tone: "info" };
+  const line = reading?.row;
+  const nowMs = useNowMs(door.kind === "row" && member.bornAt !== undefined);
+  if (door.kind === "page") {
+    return (
+      <ComingMatePage
+        back={door.back}
+        name={shown.name}
+        face={face}
+        chip={chip}
+        line={line}
+        birthId={birth?.id}
+      />
+    );
+  }
   return (
     <SettingsMateRow
       name={shown.name}
-      line={reading?.row ?? "Setting up Mate"}
-      face={{
-        tint: shown.face?.tint ?? "slate",
-        shape: shown.face?.shape,
-        state: reading?.stopped ? "closed" : "waking",
-      }}
-      attention={reading?.attention}
-      render={<Link to="/mate/new/$birthId" params={{ birthId: member.key }} />}
+      face={face}
+      chip={chip}
+      line={line}
+      time={compactAgoParts(member.bornAt, nowMs)?.value}
+      render={door.render}
     />
   );
 }
@@ -95,19 +171,18 @@ export function MatesSection({ groupId }: { readonly groupId: string }) {
   const mateKey = useMatch({ from: "/_chat/group/$groupId/settings", shouldThrow: false })?.search
     .mate;
   const tree = useAtomValue(menuTreeAtom);
-  const members = useMemo(
-    () => projectMates(tree.groups, groupId) ?? (tree.undrawn.includes(groupId) ? [] : undefined),
-    [tree.groups, tree.undrawn, groupId],
-  );
+  const members =
+    projectMates(tree.groups, groupId) ?? (tree.undrawn.includes(groupId) ? [] : undefined);
   const groupName = tree.groups.find((group) => group.id === groupId)?.name;
   const door = useAddMateDoor()(groupId);
+  const { manageOrganization } = usePlatformCapabilities(null);
   const addMate = useAddMate();
   const addAutomatedMates = useAddAutomatedMates();
-  const offers = projectMateOffers({ door, automatedMates: true });
-  const spent = useAutomatedSpend(
-    groupId,
-    mateKey === undefined && members?.some((member) => member.placement?.mate?.automated) === true,
-  );
+  const candidates = useHeldZeropsDetailCandidates();
+  const { linkTarget } = useEnvironmentLinks();
+  const automated = members?.filter(isAutomatedMate) ?? [];
+  const offers = mateTabOffers(door.kind, manageOrganization, automated.length > 0);
+  const spent = useAutomatedSpend(groupId, mateKey === undefined && automated.length > 0);
 
   if (tree.state === "refused" || tree.state === "unreachable") {
     return (
@@ -121,18 +196,40 @@ export function MatesSection({ groupId }: { readonly groupId: string }) {
       />
     );
   }
-  if (members === undefined) {
-    return <MatesView kind="loading" />;
+  if (members === undefined) return <MatesView kind="loading" />;
+
+  function target(projectId: string) {
+    const candidate = candidates.find((row) => row.project.id === projectId);
+    const environmentId = linkTarget({
+      key: candidate?.key ?? projectId,
+      project: { id: projectId },
+    });
+    return { candidate, environmentId };
   }
   if (mateKey !== undefined) {
     const member = members.find((row) => row.key === mateKey);
     const back = (
       <MatesBack
         render={
-          <Link to="/group/$groupId/settings" params={{ groupId }} search={{ setup: "mates" }} />
+          <Link
+            from="/group/$groupId/settings"
+            to="/group/$groupId/settings"
+            params={{ groupId }}
+            search={({ mate: _closed, ...current }) => current}
+          />
         }
       />
     );
+    if (member?.birth != null && member.placement?.mate == null) {
+      return (
+        <ComingMate
+          key={mateKey}
+          member={member}
+          groupName={groupName}
+          door={{ kind: "page", back }}
+        />
+      );
+    }
     if (member === undefined || member.projectId === null || member.placement?.mate == null) {
       return (
         <MatesView kind="failure" cause="This Mate’s configuration is unavailable." back={back} />
@@ -145,41 +242,67 @@ export function MatesSection({ groupId }: { readonly groupId: string }) {
         projectId={member.projectId}
         groupId={groupId}
         back={back}
+        {...target(member.projectId)}
+        automationLink={offers.automationLink}
       />
     );
   }
+
+  function row(member: MenuMate) {
+    const render = (
+      <Link
+        from="/group/$groupId/settings"
+        to="/group/$groupId/settings"
+        params={{ groupId }}
+        search={(current) => ({ ...current, mate: member.key })}
+      />
+    );
+    if (member.birth !== null && member.placement?.mate == null) {
+      return (
+        <ComingMate
+          key={member.key}
+          member={member}
+          groupName={groupName}
+          door={{ kind: "row", render }}
+        />
+      );
+    }
+    if (member.projectId === null) return null;
+    return (
+      <ExistingMateRow
+        key={member.key}
+        member={member}
+        projectId={member.projectId}
+        {...target(member.projectId)}
+        spent={
+          spent !== undefined && isAutomatedMate(member)
+            ? automatedMateSpent(spent.get(member.projectId) ?? 0)
+            : undefined
+        }
+        render={render}
+      />
+    );
+  }
+  const personal = members.filter((member) => !isAutomatedMate(member));
   return (
     <MatesView
       kind="list"
-      message={members.length === 0 ? "No Mates in this project yet." : undefined}
-      rows={members.map((member) =>
-        member.birth !== null && member.placement?.mate == null ? (
-          <ComingMateRow key={member.key} member={member} groupName={groupName} />
-        ) : member.projectId !== null ? (
-          <ExistingMateRow
-            key={member.key}
-            member={member}
-            groupId={groupId}
-            projectId={member.projectId}
-            automatedSpend={
-              spent === undefined ? undefined : automatedMateSpent(spent.get(member.projectId) ?? 0)
+      count={personal.length}
+      rows={personal.map(row)}
+      add={offers.addMate && <AddMateButton onSelect={() => addMate(groupId)} />}
+      automated={
+        offers.showAutomated && (
+          <AutomatedMates
+            count={automated.length}
+            rows={automated.map(row)}
+            add={offers.addAutomatedMate ? () => addAutomatedMates(groupId) : undefined}
+            automationLink={
+              offers.automationLink && (
+                <AutomationSettingsLink render={<Link to="/settings/automation" />} />
+              )
             }
           />
-        ) : null,
-      )}
-      doorway={
-        <>
-          {offers.automatedMates && (
-            <MateDoor label="Add automated Mates" onSelect={() => addAutomatedMates(groupId)} />
-          )}
-          {offers.newMate && (
-            <MateDoor
-              label="Add a Mate"
-              onSelect={() => addMate(groupId)}
-              why={door.kind === "off" ? door.why : undefined}
-            />
-          )}
-        </>
+        )
       }
     />
   );

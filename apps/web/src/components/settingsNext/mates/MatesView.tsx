@@ -1,65 +1,129 @@
-import { ChevronLeftIcon, ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
-import { Fragment, type ComponentProps, type ReactElement, type ReactNode } from "react";
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  EllipsisIcon,
+  ExternalLinkIcon,
+  PlusIcon,
+} from "lucide-react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 
+import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Failure } from "~/components/ui/failure";
 import { List } from "~/components/ui/list";
+import {
+  Menu,
+  MenuItem,
+  MenuPopup,
+  MenuSeparator,
+  MenuSub,
+  MenuSubPopup,
+  MenuSubTrigger,
+  MenuTrigger,
+} from "~/components/ui/menu";
 import { Loading } from "~/components/ui/loading";
 import { Row } from "~/components/ui/row";
 import { Section, SectionHeader } from "~/components/ui/section";
+import { Text } from "~/components/ui/text";
+import type { ZeropsMenuAction } from "~/components/zerops/ZeropsProjectMenu";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
+
+import type { MateChip, matePageOffers } from "./mates.logic";
 
 export type MateFaceReading = Pick<ComponentProps<typeof MateFace>, "tint" | "shape" | "state">;
 
 export function SettingsMateRow({
   name,
   face,
+  chip,
   line,
-  attention,
+  time,
   render,
 }: {
   readonly name: string;
   readonly face: MateFaceReading;
+  readonly chip: MateChip;
   readonly line?: string | undefined;
-  readonly attention?: boolean | undefined;
+  readonly time?: string | undefined;
   readonly render: ReactElement;
 }) {
   return (
     <Row
-      size="md"
+      size="lg"
       render={render}
       pressable
       lead={<MateFace {...face} size={32} />}
-      title={attention ? <span className="text-status-attention-text">{name}</span> : name}
+      title={
+        <Text className="break-words" variant="heading">
+          {name}
+        </Text>
+      }
+      badges={<Badge tone={chip.tone}>{chip.label}</Badge>}
       line={line}
       lineWraps
-      meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
+      meta={
+        <span className="flex items-center gap-2 sm:gap-4">
+          {time && <Text variant="meta">{time}</Text>}
+          <ChevronRightIcon aria-hidden="true" className="size-4" />
+        </span>
+      }
     />
   );
 }
 
-export type ConfigurationRow = {
+export function MateSettingRow({
+  title,
+  line,
+  render,
+  control,
+}: {
   readonly title: string;
-  readonly line?: string | undefined;
-  readonly destructive?: boolean | undefined;
+  readonly line?: ReactNode;
+  readonly render?: ReactElement | undefined;
   readonly control?: ReactNode;
-  readonly link?: ReactElement | undefined;
-  readonly element?: ReactElement | undefined;
-};
+}) {
+  return (
+    <Row
+      size="sm"
+      title={<Text variant="heading">{title}</Text>}
+      line={line}
+      lineWraps
+      control={control}
+      {...(render && {
+        render,
+        pressable: true,
+        meta: <ChevronRightIcon aria-hidden="true" className="size-4" />,
+      })}
+    />
+  );
+}
 
-export type ConfigurationSection = {
-  readonly id: string;
+export function MateSettingsSection({
+  title,
+  action,
+  children,
+}: {
   readonly title: string;
-  readonly rows: ReadonlyArray<ConfigurationRow>;
-};
+  readonly action?: ReactNode;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Section title={title} action={action} actionWraps>
+      <Card size="rows">
+        <List>{children}</List>
+      </Card>
+    </Section>
+  );
+}
 
 export type MatesViewProps =
   | {
       readonly kind: "list";
+      readonly count: number;
       readonly rows: ReactNode;
-      readonly doorway: ReactNode;
-      readonly message?: string | undefined;
+      readonly add?: ReactNode;
+      readonly automated?: ReactNode;
     }
   | { readonly kind: "loading" }
   | { readonly kind: "failure"; readonly cause: string; readonly back?: ReactNode }
@@ -68,10 +132,12 @@ export type MatesViewProps =
       readonly back: ReactNode;
       readonly name: string;
       readonly face: MateFaceReading;
+      readonly chip: MateChip;
       readonly line?: string | undefined;
-      readonly lifecycle?: ReactNode;
+      readonly actions?: ReactNode;
+      readonly menu?: ReactNode;
       readonly trouble?: string | null | undefined;
-      readonly sections: ReadonlyArray<ConfigurationSection>;
+      readonly children?: ReactNode;
       readonly dialogs?: ReactNode;
     };
 
@@ -93,66 +159,46 @@ export function MatesView(props: MatesViewProps) {
   }
   if (props.kind === "list") {
     return (
-      <Section title="Mates">
-        <Card variant="flat" size="rows">
-          <List>
-            {props.message && <Row title={props.message} />}
-            {props.rows}
-            {props.doorway}
-          </List>
-        </Card>
-      </Section>
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-10">
+        <Section title="Mates" count={props.count} action={props.add} actionWraps>
+          {props.count === 0 ? (
+            <Card variant="slot" size="rows">
+              <MateSettingRow title="No Mates in this project yet." />
+            </Card>
+          ) : (
+            <Card size="rows">
+              <List>{props.rows}</List>
+            </Card>
+          )}
+        </Section>
+        {props.automated}
+      </div>
     );
   }
   return (
-    <div className="flex min-w-0 flex-col gap-5">
-      <div className="flex min-w-0 flex-col items-start gap-3">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-10">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
         {props.back}
-        <div className="flex min-w-0 items-center gap-3">
-          <MateFace {...props.face} size={64} />
-          <SectionHeader title={props.name} line={props.line} />
-        </div>
-        {props.lifecycle != null && (
-          <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
-            {props.lifecycle}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <MateFace {...props.face} size={64} />
+            <SectionHeader
+              className="min-w-0"
+              title={<span className="min-w-0 break-words text-emphasis">{props.name}</span>}
+              count={<Badge tone={props.chip.tone}>{props.chip.label}</Badge>}
+              line={props.line}
+            />
           </div>
-        )}
+          {props.menu && <div className="order-1">{props.menu}</div>}
+          {props.actions && (
+            <div className="flex flex-wrap items-center gap-2 max-sm:order-2 max-sm:w-full">
+              {props.actions}
+            </div>
+          )}
+        </div>
         {props.trouble && <Failure size="line" cause={props.trouble} />}
       </div>
-      {props.sections.map((section) => (
-        <Section key={section.id} title={section.title} level={3}>
-          <Card variant="flat" size="rows">
-            <List>
-              {section.rows.map((row) =>
-                row.element === undefined ? (
-                  <Row
-                    key={row.title}
-                    title={
-                      row.destructive ? (
-                        <span className="text-destructive-foreground">{row.title}</span>
-                      ) : (
-                        row.title
-                      )
-                    }
-                    line={row.line}
-                    lineWraps
-                    control={row.control}
-                    {...(row.link === undefined
-                      ? {}
-                      : {
-                          render: row.link,
-                          pressable: true,
-                          meta: <ChevronRightIcon aria-hidden="true" className="size-4" />,
-                        })}
-                  />
-                ) : (
-                  <Fragment key={row.title}>{row.element}</Fragment>
-                ),
-              )}
-            </List>
-          </Card>
-        </Section>
-      ))}
+      {props.children}
       {props.dialogs}
     </div>
   );
@@ -160,49 +206,78 @@ export function MatesView(props: MatesViewProps) {
 
 export function MatesBack({ render }: { readonly render: ReactElement }) {
   return (
-    <Button variant="ghost" size="sm" render={render}>
+    <Button className="justify-self-start" variant="ghost-muted" size="xs" render={render}>
       <ChevronLeftIcon aria-hidden="true" /> Mates
     </Button>
   );
 }
 
-export function MatePlatformButton({ href }: { readonly href: string }) {
+export function MatePlatformLink({ href }: { readonly href: string }) {
   return (
     <Button
-      size="sm"
-      variant="secondary"
-      render={<a href={href} target="_blank" rel="noreferrer" />}
+      size="xs"
+      variant="ghost-muted"
+      render={<a href={href} target="_blank" rel="noreferrer" aria-label="Open in Platform" />}
     >
       Open <ExternalLinkIcon aria-hidden="true" />
     </Button>
   );
 }
 
-export function MateDoor({
-  label,
-  onSelect,
-  why,
+type MateMenuOffers = Pick<
+  ReturnType<typeof matePageOffers<ZeropsMenuAction>>,
+  "rename" | "face" | "recovery" | "move" | "delete"
+>;
+
+export function MatePageMenu({
+  name,
+  offers,
 }: {
-  readonly label: string;
-  readonly onSelect: () => void;
-  readonly why?: string | undefined;
+  readonly name: string;
+  readonly offers: MateMenuOffers;
 }) {
+  const { rename, face, recovery, move, delete: remove } = offers;
+  if (!rename && !face && !move && !remove && recovery.length === 0) return null;
   return (
-    <Row
-      title={label}
-      line={why}
-      lineWraps
-      control={
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={why !== undefined}
-          onClick={onSelect}
-          aria-label={label}
-        >
-          Add
-        </Button>
-      }
-    />
+    <Menu>
+      <MenuTrigger
+        render={<Button size="icon-sm" variant="secondary" aria-label={`Actions for ${name}`} />}
+      >
+        <EllipsisIcon aria-hidden="true" />
+      </MenuTrigger>
+      <MenuPopup align="end">
+        {(rename || face) && (
+          <MenuSub>
+            <MenuSubTrigger>Change name and face</MenuSubTrigger>
+            <MenuSubPopup>
+              {rename && <MenuItem onClick={rename.onSelect}>{rename.label}</MenuItem>}
+              {face && <MenuItem onClick={face.onSelect}>{face.label}</MenuItem>}
+            </MenuSubPopup>
+          </MenuSub>
+        )}
+        {move && <MenuItem onClick={move.onSelect}>Move to another project</MenuItem>}
+        {recovery.map((action) => (
+          <MenuItem key={action.id} variant={action.variant ?? "default"} onClick={action.onSelect}>
+            {action.label}
+          </MenuItem>
+        ))}
+        {remove && (
+          <>
+            {(rename || face || move || recovery.length > 0) && <MenuSeparator />}
+            <MenuItem variant="destructive" onClick={remove.onSelect}>
+              Delete…
+            </MenuItem>
+          </>
+        )}
+      </MenuPopup>
+    </Menu>
+  );
+}
+
+export function AddMateButton({ onSelect }: { readonly onSelect: () => void }) {
+  return (
+    <Button size="sm" variant="secondary" onClick={onSelect}>
+      <PlusIcon aria-hidden="true" /> Add a Mate
+    </Button>
   );
 }

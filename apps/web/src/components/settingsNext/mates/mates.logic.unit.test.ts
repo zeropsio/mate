@@ -1,8 +1,21 @@
 import type { MenuGroup, MenuMate } from "@t3tools/client-runtime/data";
+import { UNKNOWN_MATE_SIGN_IN } from "@t3tools/client-runtime/zerops/mateSignIn";
+import { mateState, type MateViewerFacts } from "@t3tools/client-runtime/zerops/mateState";
+import { projectReach } from "@t3tools/shared/zeropsRoles";
 import { expect, it } from "vite-plus/test";
 
+import { mateMenuOffers } from "~/components/zerops/mateActions/mateMenu.logic";
+import { addMateDoor } from "~/zerops/addMateDoor";
+import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
+
 import { settingsSearch } from "../settingsNext.logic";
-import { projectMates } from "./mates.logic";
+import {
+  matePageOffers,
+  matePageReach,
+  mateStateChip,
+  mateTabOffers,
+  projectMates,
+} from "./mates.logic";
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | group.id === groupId → group.id !== groupId
 it("SNM1: Project Settings renders the Mates HQ lists for that project in HQ order, including a Mate still being created.", () => {
@@ -69,4 +82,153 @@ it("SNM2: The Mates Settings address selects a Mate inside its named section.", 
   });
   expect(settingsSearch({ setup: "mates", mate: "" })).toEqual({ setup: "mates" });
   expect(settingsSearch({ section: "mates", mate: "theo" })).toEqual({});
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | const addMate = addDoor === "offered"; → const addMate = addDoor === "off";
+it("SNM+1: The tab and Mate page show only the actions offered to the viewer at that stage of the Mate's life.", () => {
+  const allowed = { kind: "allowed" } as const;
+  const refused = { kind: "refused", reason: "The viewer cannot do this" } as const;
+  const offering = { held: true, edit: allowed, detach: allowed, setUp: allowed } as const;
+  const withholding = { held: true, edit: refused, detach: refused, setUp: refused } as const;
+  const roles = [
+    { role: "OWNER", visibility: "open", offers: offering, handsOver: true, orgAdmin: true },
+    { role: "ADMIN", visibility: "open", offers: offering, handsOver: true, orgAdmin: true },
+    // HQ offers its record to the Mate's owner, who doesn't administer the organization.
+    { role: "ADMIN", visibility: "open", offers: offering, handsOver: false, orgAdmin: false },
+    {
+      role: "BASIC_USER",
+      visibility: "open",
+      offers: withholding,
+      handsOver: false,
+      orgAdmin: false,
+    },
+    {
+      role: "READ_ONLY",
+      visibility: "listed",
+      offers: withholding,
+      handsOver: false,
+      orgAdmin: false,
+    },
+  ] as const satisfies ReadonlyArray<MateViewerFacts & { readonly orgAdmin: boolean }>;
+  const lives = ["running", "stopped", "coming"] as const;
+  // Add, Add automated, Automation, Restart, Hand over, Move, Delete.
+  const expected = [
+    [
+      [true, true, true, true, true, true, true],
+      [true, true, true, false, true, true, true],
+      [true, true, true, false, false, false, true],
+    ],
+    [
+      [true, true, true, true, true, true, true],
+      [true, true, true, false, true, true, true],
+      [true, true, true, false, false, false, true],
+    ],
+    [
+      [true, false, false, true, false, true, true],
+      [true, false, false, false, false, true, true],
+      [true, false, false, false, false, false, true],
+    ],
+    [
+      [false, false, false, true, false, false, false],
+      [false, false, false, false, false, false, false],
+      [false, false, false, false, false, false, false],
+    ],
+    [
+      [false, false, false, false, false, false, false],
+      [false, false, false, false, false, false, false],
+      [false, false, false, false, false, false, false],
+    ],
+  ] as const;
+
+  roles.forEach((viewer, roleIndex) => {
+    const canAdd = viewer.offers.edit.kind === "allowed";
+    const add = addMateDoor({
+      reach: projectReach(viewer.role),
+      offer: canAdd ? allowed : refused,
+      setUpOffered: false,
+    });
+    const tab = mateTabOffers(add.kind, viewer.orgAdmin);
+    lives.forEach((life, lifeIndex) => {
+      const stopped = life === "stopped";
+      const candidate: ZeropsCandidatePresentation = {
+        key: "amos",
+        group: stopped ? "unavailable" : life === "coming" ? "provisioning" : "connected",
+        presence: "known",
+        project: {
+          id: "amos",
+          name: "Amos",
+          status: stopped ? "STOPPED" : "ACTIVE",
+          hq: { appId: "orchard", appName: "Orchard", kind: "mate", mate: null },
+        },
+        service: { id: "service", name: "zcp", status: stopped ? "STOPPED" : "ACTIVE" },
+      };
+      const state = mateState({
+        candidate,
+        level: undefined,
+        arrival: life === "coming" ? "coming" : "none",
+        deletionGoing: false,
+        placementKnown: true,
+        viewer,
+      });
+      const { entries } = mateMenuOffers(
+        candidate,
+        { groupId: "orchard" },
+        { kind: "none" },
+        { open: [], candidates: [] },
+        null,
+        { orgId: "growers", state },
+      );
+      const page = matePageOffers(entries.filter((entry) => "intent" in entry));
+      expect([
+        tab.addMate,
+        tab.addAutomatedMate,
+        tab.automationLink,
+        !!page.restart,
+        !!page.handOver,
+        !!page.move,
+        !!page.delete,
+      ]).toEqual(expected[roleIndex]![lifeIndex]);
+    });
+  });
+  expect(mateTabOffers("off", true)).toMatchObject({
+    addMate: false,
+    addAutomatedMate: false,
+    automationLink: true,
+  });
+  expect(mateTabOffers("none", false, true).showAutomated).toBe(true);
+  expect(mateTabOffers("none", false).showAutomated).toBe(false);
+  expect(matePageOffers([{ id: "restart", disabled: true }]).restart).toBeUndefined();
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | if (readyToTry) return { label: "Ready to try", tone: "warning", press: "try" }; → if (readyToTry) return { label: "Ready to try", tone: "warning" };
+it("SNM+2: The list and the Mate page share the state chip, and the page offers its matching action when reachable.", () => {
+  const base = {
+    operation: undefined,
+    stop: undefined,
+    running: true,
+    readyToTry: true,
+    working: false,
+    needsInput: false,
+    failed: false,
+    signIn: UNKNOWN_MATE_SIGN_IN,
+  } as const;
+  expect(mateStateChip(base).press).toBe("try");
+  expect(mateStateChip({ ...base, stop: "stopped" }).press).toBeUndefined();
+  const signIn = {
+    kind: "needs-sign-in",
+    canSignIn: true,
+    waitsOnViewer: true,
+    need: "first-sign-in",
+    line: "Waiting for your sign-in",
+  } as const;
+  expect(mateStateChip({ ...base, signIn }).press).toBe("sign-in");
+  expect(mateStateChip({ ...base, signIn: { ...signIn, canSignIn: false } }).press).toBeUndefined();
+  expect(matePageReach("watches", false, "try")).toMatchObject({
+    openConversation: true,
+    tryWork: true,
+    writable: false,
+  });
+  expect(matePageReach("watches", false, "sign-in").signIn).toBe(false);
+  expect(matePageReach("operates", false, "sign-in").signIn).toBe(true);
+  expect(matePageReach("operates", true, "try").openConversation).toBe(false);
 });
