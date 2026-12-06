@@ -57,20 +57,23 @@ export interface CrewWork {
 export function useCrewWork({
   threadRef,
   ask,
+  crewId = "",
   title,
   place,
 }: {
   readonly threadRef: ScopedThreadRef;
-  /** The card whose run it is. */
-  readonly ask: string;
+  /** The card whose run it is; `null` for the crew's current run, which no card started. */
+  readonly ask: string | null;
+  /** The crew whose run it is, as its feed is read; by default the Mate's crew at work. */
+  readonly crewId?: string;
   /** The request's words, or the task's title in its chapter. */
   readonly title: string;
   readonly place: WorkCardPlace;
 }): CrewWork {
   const { environmentId } = threadRef;
-  const { snapshot, view, current } = useCrew(environmentId);
+  const { snapshot, view, current } = useCrew(environmentId, crewId);
   const access = useCrewAccess(environmentId, snapshot);
-  const commands = useCrewCommand(environmentId);
+  const commands = useCrewCommand(environmentId, undefined, crewId);
   const openReview = useOpenReview();
   const navigate = useNavigate();
   const whoLivesHere = useZeropsMate(environmentId);

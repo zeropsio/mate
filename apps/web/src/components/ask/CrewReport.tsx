@@ -57,11 +57,12 @@ export interface CrewReportFace {
 export function useCrewReportFaces(
   environmentId: EnvironmentId,
   threadRef: ScopedThreadRef | null,
+  crewId = "",
 ): {
   readonly faces: ReadonlyArray<CrewReportFace>;
   readonly onOpenChat: ((chat: ThreadId) => void) | undefined;
 } {
-  const { view } = useCrew(environmentId);
+  const { view } = useCrew(environmentId, crewId);
   const opensCrew = usePanelDraws({ kind: "crew" });
   const navigate = useNavigate();
   const faces = useMemo(

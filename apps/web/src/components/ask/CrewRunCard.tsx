@@ -642,6 +642,7 @@ interface CrewRunSurface {
  */
 function useCrewRunSurface({
   environmentId,
+  crewId = "",
   threadRef,
   ask,
   start,
@@ -649,6 +650,8 @@ function useCrewRunSurface({
   derive,
 }: {
   readonly environmentId: EnvironmentId;
+  /** The crew, as its feed is read; by default the Mate's crew at work. */
+  readonly crewId?: string;
   readonly threadRef: ScopedThreadRef | null;
   readonly ask: string | null;
   readonly start: CrewRunSurfaceStart | null;
@@ -658,9 +661,9 @@ function useCrewRunSurface({
   const whoLivesHere = useZeropsMate(environmentId);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
   const mateName = mate?.name ?? "this Mate";
-  const { snapshot, view, current } = useCrew(environmentId);
+  const { snapshot, view, current } = useCrew(environmentId, crewId);
   const access = useCrewAccess(environmentId, snapshot);
-  const commands = useCrewCommand(environmentId);
+  const commands = useCrewCommand(environmentId, undefined, crewId);
   const cost = useCrewMeter(environmentId, snapshot);
   const openReview = useOpenReview();
   const appId = useMateAppId(environmentId);
@@ -844,16 +847,20 @@ export function useCrewRunCard({
  */
 export function useCrewRunNow({
   environmentId,
+  crewId,
   threadRef,
   opensTab,
 }: {
   readonly environmentId: EnvironmentId;
+  /** The crew, as its feed is read; by default the Mate's crew at work. */
+  readonly crewId?: string;
   /** The conversation on screen, whose Crew tab a press opens; `null` for one being started. */
   readonly threadRef: ScopedThreadRef | null;
   readonly opensTab: boolean;
 }): CrewRunSurface {
   return useCrewRunSurface({
     environmentId,
+    ...(crewId === undefined ? {} : { crewId }),
     threadRef,
     ask: null,
     start: null,

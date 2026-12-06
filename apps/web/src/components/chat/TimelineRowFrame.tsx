@@ -40,6 +40,7 @@ import {
 } from "./TimelineMessageRows";
 import { WorkingTimelineRow, OutcomeTimelineRow } from "./TimelineWorkingRows";
 import { BuilderPieceRow } from "./BuilderPieceRow";
+import { CrewRunRow } from "./CrewRunRow";
 import { DraftlessWorkRow } from "./DraftlessWorkRow";
 import { WorkGroupSection } from "./TimelineWorkEntries";
 import type { MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
@@ -455,6 +456,7 @@ function TimelineRowBody({ row }: { row: TimelineRow }) {
       {row.kind === "outcome" ? <OutcomeTimelineRow row={row} /> : null}
       {row.kind === "draftless-work" ? <DraftlessWorkRow row={row} /> : null}
       {row.kind === "builder-piece" ? <BuilderPieceRow row={row} /> : null}
+      {row.kind === "crew-run" ? <CrewRunRow row={row} /> : null}
       {row.kind === "page" ? <PageTimelineRow row={row} /> : null}
       {row.kind === "vault-request" ||
       row.kind === "origin-request" ||

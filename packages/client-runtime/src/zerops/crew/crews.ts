@@ -1,10 +1,11 @@
 /**
  * Choices among a Mate's several crews: the id a new crew is written under, the crewmates a seat
  * may take from the Mate's other crews, the crew the Mate's card offers for a task, and which crews
- * the Crew tab stands in full.
+ * the Crew tab stands in full, and the crews' runs a conversation draws as cards of their own.
  *
  * Pure: every fact arrives from the crews' snapshots and the Mate's crewmates.
  */
+import type { CrewSnapshot } from "@t3tools/contracts";
 
 /** A crew as a choice among the Mate's crews reads it. */
 export interface CrewChoice {
@@ -82,4 +83,47 @@ export function crewTabFold(crews: ReadonlyArray<CrewInTab>, inView: string | nu
     full: crews.filter((crew) => !folds(crew)).map((crew) => crew.id),
     folded: crews.filter(folds).map((crew) => crew.id),
   };
+}
+
+/** A crew's run as the conversation it reports to draws it: a card of its own. */
+export interface CrewRunHere {
+  /** The run's id: its card's. */
+  readonly runId: string;
+  /** The crew it is of, as its feed is read (`""` for a Mate's one crew). */
+  readonly crewId: string;
+  /** The Board task it works, whose chapter holds its card; `null` for a run for no task. */
+  readonly taskId: string | null;
+  /** What it works: the crew's brief's title. */
+  readonly title: string;
+  /** When it started: where its card stands in a conversation with no chapter for its task. */
+  readonly startedAt: string;
+}
+
+/**
+ * The crews' runs that stand as cards of their own in a conversation: each run that reports to it
+ * (`from`) that no crew-run card started, as Give it a task starts one in the Mate's main
+ * conversation. A run a card started stands in that card. The Mate's own turns, on the same task
+ * or not, never stand for it: the crew's run is not the Mate's turn.
+ */
+export function crewRunsIn(
+  crews: ReadonlyArray<{
+    readonly crewId: string;
+    readonly snapshot: Pick<CrewSnapshot, "run" | "crew"> | null;
+  }>,
+  conversationId: string,
+): ReadonlyArray<CrewRunHere> {
+  return crews.flatMap(({ crewId, snapshot }): ReadonlyArray<CrewRunHere> => {
+    const run = snapshot?.run;
+    if (run == null || run.ask !== undefined || run.from?.conversationId !== conversationId)
+      return [];
+    return [
+      {
+        runId: run.id,
+        crewId,
+        taskId: run.from.task ?? null,
+        title: snapshot?.crew?.briefTitle ?? "",
+        startedAt: run.startedAt,
+      },
+    ];
+  });
 }

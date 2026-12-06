@@ -40,6 +40,7 @@ import { shareEqual } from "@t3tools/shared/structuralSharing";
 import { useThreadShells } from "../../state/entities";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { crewOfDraft } from "@t3tools/client-runtime/zerops/crew/crewWork";
+import { crewRunsIn, type CrewRunHere } from "@t3tools/client-runtime/zerops/crew/crews";
 import type { ProcessCrew } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { zeropsFeeds } from "../../state/zerops";
 import { useAccountEnvironments } from "../accountEnvironments";
@@ -157,6 +158,40 @@ export function useCrewOfDraft(
     environmentId === null
       ? NO_CREW_OF_DRAFT_ATOM
       : crewOfDraftAtom(environmentId)(`${draft.repo}#${String(draft.number)}`),
+  );
+}
+
+/**
+ * The runs of the Mate's crews that a conversation draws as cards of their own (`crewRunsIn`), the
+ * same list while they say the same: every crew's feed, as the Crew tab reads them.
+ */
+const crewRunsInAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.family((conversationId: string) =>
+    Atom.make((get): ReadonlyArray<CrewRunHere> => {
+      const shown = get(crewValueAtom(environmentId)(""));
+      const ids = shown.snapshot?.crews ?? [];
+      const crews =
+        ids.length === 0
+          ? [{ crewId: "", snapshot: shown.snapshot }]
+          : ids.map((crewId) => ({
+              crewId,
+              snapshot: get(crewValueAtom(environmentId)(crewId)).snapshot,
+            }));
+      return crewRunsIn(crews, conversationId);
+    }).pipe(Atom.withEquality(sameValue), Atom.withLabel("zerops:crew-runs-in")),
+  ),
+);
+const NO_CREW_RUNS = Atom.make((): ReadonlyArray<CrewRunHere> => []);
+
+/** The crews' runs a conversation draws as cards of their own; none for no conversation. */
+export function useCrewRunsIn(
+  environmentId: EnvironmentId | null,
+  conversationId: string | null,
+): ReadonlyArray<CrewRunHere> {
+  return useAtomValue(
+    environmentId === null || conversationId === null
+      ? NO_CREW_RUNS
+      : crewRunsInAtom(environmentId)(conversationId),
   );
 }
 

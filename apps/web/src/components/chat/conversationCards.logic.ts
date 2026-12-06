@@ -18,6 +18,11 @@ export function taskCardId(taskId: string): string {
   return `task:${taskId}`;
 }
 
+/** A crew's run's own card in the conversation it reports to (`crewRunsIn`). */
+export function crewRunCardId(runId: string): string {
+  return `crew-run:${runId}`;
+}
+
 /** A card of the conversation's work with no Draft yet: one per work line HQ reports. */
 export function draftlessCardId(line: {
   readonly repo: string;
@@ -54,6 +59,8 @@ export function rowCardAnchors(row: MessagesTimelineRow): ReadonlyArray<string> 
       return [row.ask.requestId];
     case "task-ask":
       return row.taskId === null ? [] : [taskCardId(row.taskId)];
+    case "crew-run":
+      return [crewRunCardId(row.run.runId)];
     case "board-request":
       return row.task === undefined
         ? [row.requestId]

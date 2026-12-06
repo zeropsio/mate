@@ -4,6 +4,7 @@ import { chapterTaskKey, type ConversationTask } from "../../zerops/automatedMat
 import { NO_MATE_LIMIT, type MateLimit } from "@t3tools/client-runtime/data";
 import { useChatDraftlessWork } from "./runResultFacts";
 import { useMateUpNext } from "./useMateUpNext";
+import { useCrewRunsIn } from "~/zerops/crew/useCrew";
 import { deriveTimelineMinimapItems } from "./timelineMinimapItems";
 import { selectedTimelineRowSpan, useSelectedTimelineRowIds } from "./useSelectedTimelineRows";
 import {
@@ -464,6 +465,11 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   );
   // A crewmate's conversation is its own: the tasks waiting on its Mate fold in the Mate's.
   const upNext = useMateUpNext(inCrewmate ? undefined : mateProjectId);
+  // The crews' runs that report here stand as cards of their own; a crewmate's conversation has none.
+  const crewRuns = useCrewRunsIn(
+    inCrewmate ? null : (timelineThread?.environmentId ?? null),
+    timelineThread?.threadId ?? null,
+  );
   const rawRows = useMemo(
     () =>
       deriveMessagesTimelineRows({
@@ -483,6 +489,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         activeTurnStartedAt,
         queuedMessages,
         upNext,
+        crewRuns,
         notices: noticeIds,
         afterTurnWork,
         endNotice,
@@ -528,6 +535,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       activeTurnStartedAt,
       queuedMessages,
       upNext,
+      crewRuns,
       noticeIds,
       afterTurnWork,
       endNotice,

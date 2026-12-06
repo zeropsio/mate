@@ -134,6 +134,7 @@ import type { OriginAskPlace } from "../zerops/origin/originAsk.logic";
 import { vaultAskOf } from "../zerops/vault/vaultRequest.logic";
 import type { ThreadEndNotice } from "./threadErrorNotice.logic";
 import type { ChapterTask } from "./chapterTask";
+import type { CrewRunHere } from "@t3tools/client-runtime/zerops/crew/crews";
 
 export type TimelineLatestTurn = Pick<
   OrchestrationLatestTurn,
@@ -914,6 +915,11 @@ type MessagesTimelineRowBody =
   | { kind: "proposed-plan"; id: string; createdAt: string; proposedPlan: ProposedPlan }
   /** A task taken into the Mate that waits its turn (`UpNextTask`), after the work under way. */
   | { kind: "up-next"; id: string; createdAt: string; task: UpNextTask }
+  /**
+   * A crew's run that reports here as a card of its own (`crewRunsIn`): at its task's chapter's
+   * foot, `inChapter`, else where it started.
+   */
+  | { kind: "crew-run"; id: string; createdAt: string; run: CrewRunHere; inChapter: boolean }
   | {
       kind: "queued-message";
       id: string;
@@ -1428,6 +1434,12 @@ export function rowGap(
     return row.kind === "record" || row.kind === "work-line" ? "run" : "turn";
   // A task waiting its turn hangs under the work before it, as the next to start.
   if (row.kind === "up-next") return "folded";
+  // A crew's run is a card of its own, a turn's air from the work over it; right under its task's
+  // heading it hugs the heading, as the Mate's own card does.
+  if (row.kind === "crew-run")
+    return previous.kind === "task-ask" || previous.kind === "board-request"
+      ? "chapter-run"
+      : turnAfter(previous);
   // What runs alongside hangs from the record; the record starts its card,
   // as a run's line with no chat does.
   if (row.kind === "working") return "tight";
@@ -3041,6 +3053,48 @@ function foldFailureRows(rows: MessagesTimelineRow[]): ReadonlySet<number> {
   return drops;
 }
 
+/**
+ * The crews' runs that report to the conversation, each its own card among its history: at the
+ * foot of its task's chapter (before the next task's heading, and the date over it), whatever else
+ * the chapter holds (the Mate's own turns on the task, their Drafts); a run whose task has no
+ * chapter here, or that is for none, where it started, before the first thing that opened after.
+ * Never inside another card: a card's rows (`cardRanges`) move down under it.
+ */
+function placeCrewRuns(
+  rows: MessagesTimelineRow[],
+  cardRanges: Array<readonly [start: number, end: number]>,
+  runs: ReadonlyArray<CrewRunHere>,
+): void {
+  for (const run of runs) {
+    const head =
+      run.taskId === null
+        ? -1
+        : rows.findLastIndex((row) => headedTask(row)?.taskId === run.taskId);
+    const startedMs = Date.parse(run.startedAt);
+    const next =
+      head >= 0
+        ? rows.findIndex((row, index) => index > head && headedTask(row) !== null)
+        : rows.findIndex(
+            (row) =>
+              (headedTask(row) !== null || isPersonRow(row) || opensRun(row)) &&
+              Date.parse(row.createdAt) > startedMs,
+          );
+    let at = next < 0 ? rows.length : next;
+    while (at > head + 1 && rows[at - 1]?.kind === "seam") at -= 1;
+    for (const [start, end] of cardRanges) if (start < at && at < end) at = end;
+    rows.splice(at, 0, {
+      kind: "crew-run",
+      id: `crew-run:${run.runId}`,
+      createdAt: run.startedAt,
+      run,
+      inChapter: head >= 0,
+    });
+    cardRanges.forEach(([start, end], index) => {
+      if (start >= at) cardRanges[index] = [start + 1, end + 1];
+    });
+  }
+}
+
 export function deriveMessagesTimelineRows(input: {
   readonly mate?: Pick<ZeropsMateIdentity, "name" | "projectId"> | undefined;
   /**
@@ -3061,6 +3115,8 @@ export function deriveMessagesTimelineRows(input: {
   queuedMessages?: ReadonlyArray<QueuedComposerMessage>;
   /** The tasks taken into this Mate that wait their turn, in the order they start (`upNextOnMate`). */
   upNext?: ReadonlyArray<UpNextTask>;
+  /** The crews' runs that report here as cards of their own (`crewRunsIn`). */
+  crewRuns?: ReadonlyArray<CrewRunHere>;
   /** What happened that still holds, by id: the conversation's last rows, in this order. */
   notices?: ReadonlyArray<string>;
   /** When the person last saw this conversation, if something came since. */
@@ -4498,6 +4554,7 @@ export function deriveMessagesTimelineRows(input: {
     emitted.add(turn.key);
     emitTurn(turn);
   }
+  placeCrewRuns(rows, cardRanges, input.crewRuns ?? []);
 
   // Work that outlived its run is that run's card's to say, waiting on it; only work no run waits
   // on stands at the bottom on its own. An engine Mate's cards are done once their runs are: what
