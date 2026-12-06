@@ -17,7 +17,9 @@
   “Repositories are unavailable.” after the project read settles.
 - `places-wizzard`, `mates-wizzard`, `access-wizzard` and `code-wizzard` show the same header.
   Mates lists Amos above Automated Mates. Access lists the project's 17 people above Merging.
-- Open the signed-in project at `/group/<groupId>/settings`, choose Access, and reload. The
+- For a signed-in local look, set `VITE_HQ_ORIGIN` to the project's Mate HQ before starting
+  `vp run dev`. Open `/group/<groupId>/settings` and compare the Overview Places and Code rows
+  with their tabs. Check the Mate cards' chips, activity and times. Choose Access and reload. The
   address keeps Access selected. Check the people and Merging at phone width.
 - Open a matching GitHub return at `/group/<groupId>/settings?mirror=<groupId>&repo=<name>`.
   Code opens its repository picker and the address becomes `?tab=code`. Reload keeps Code open.

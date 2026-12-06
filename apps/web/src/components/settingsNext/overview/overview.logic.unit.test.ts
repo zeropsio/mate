@@ -78,7 +78,7 @@ const failure = {
 } as const;
 
 // witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | address: place.addresses[0] → address: place.state === "failing" ? undefined : place.addresses[0]
-it("SNPA+1: Overview shows a down place in the words and tone of its Places card head and keeps its first address.", () => {
+it("SNPA2: Overview shows a down place in the words and tone of its Places card head and keeps its first address.", () => {
   const place = settingsPlaceRow(
     { ...running, dot: "down", trouble: true, addresses: [address] },
     {
@@ -95,7 +95,7 @@ it("SNPA+1: Overview shows a down place in the words and tone of its Places card
 });
 
 // witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | text: place.text → text: place.reason ?? place.text
-it("SNPA+2: Overview shows a failed deploy in the words and tone of its Places card head.", () => {
+it("SNPA3: Overview shows a failed deploy in the words and tone of its Places card head.", () => {
   const place = settingsPlaceRow(
     { ...running, dot: "failed", trouble: true },
     {
@@ -111,7 +111,7 @@ it("SNPA+2: Overview shows a failed deploy in the words and tone of its Places c
 });
 
 // witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | tone: place.tone → tone: place.tone === "warning" ? "info" : place.tone
-it("SNPA+3: Overview shows a deploying place in the words and tone of its Places card head.", () => {
+it("SNPA4: Overview shows a deploying place in the words and tone of its Places card head.", () => {
   const place = settingsPlaceRow(
     { ...running, kind: "stage", name: "Stage EU", dot: "releasing", words: ["building main"] },
     {
@@ -138,7 +138,7 @@ it("SNPA+3: Overview shows a deploying place in the words and tone of its Places
 });
 
 // witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | text: place.text → text: place.state === "running" ? (place.version ?? place.text) : place.text
-it("SNPA+4: Overview shows a running place in the words and tone of its Places card head.", () => {
+it("SNPA5: Overview shows a running place in the words and tone of its Places card head.", () => {
   const place = settingsPlaceRow(running, { projectId: "platform-project", version: "v2.3.9" });
   expect(overviewPlaceLine(place, undefined)).toMatchObject({ text: place.text, tone: "success" });
 });
@@ -156,16 +156,16 @@ function repoOnOverview(entry: RepoListEntry) {
 }
 
 // witness: apps/web/src/components/settingsNext/code/code.logic.ts | quiet: "neutral" → quiet: "warning"
-it("SNPA+5: Overview shows a repository kept in Mate with the Code row's words and dot.", () => {
+it("SNPA6: Overview shows a repository kept in Mate with the Code row's words and dot.", () => {
   expect(repoOnOverview(weather)).toContain('data-tone="neutral"');
 });
 
 // witness: apps/web/src/components/settingsNext/code/code.logic.ts | ok: "success" → ok: "neutral"
-it("SNPA+6: Overview shows an in-sync repository with the Code row's words and dot.", () => {
+it("SNPA7: Overview shows an in-sync repository with the Code row's words and dot.", () => {
   expect(repoOnOverview(synced)).toContain('data-tone="success"');
 });
 
 // witness: apps/web/src/components/settingsNext/code/code.logic.ts | bad: "danger" → bad: "warning"
-it("SNPA+7: Overview shows a refused repository with the Code row's words and dot.", () => {
+it("SNPA8: Overview shows a refused repository with the Code row's words and dot.", () => {
   expect(repoOnOverview(tokenRefused)).toContain('data-tone="danger"');
 });
