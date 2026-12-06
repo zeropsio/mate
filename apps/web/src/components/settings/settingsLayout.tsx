@@ -116,7 +116,7 @@ export function SettingsSection({
   /** How many it holds, beside its title. */
   count?: ReactNode;
   headerAction?: ReactNode;
-  /** On a phone the header's action takes a line of its own (`SectionHeader actionWraps`). */
+  /** Allow wrapping within the header's title and action on a phone. */
   headerActionWraps?: boolean;
   children: ReactNode;
 }) {

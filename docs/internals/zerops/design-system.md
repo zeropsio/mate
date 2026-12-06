@@ -209,6 +209,9 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
   a section's heading is `SectionHeader`, in the foreground on a page's ground and quiet
   (`size="panel"`) over a group inside a card, a panel or the menu; a panel's or a pane's top strip
   is `PanelBar`.
+- A section links to another page with `SectionLink` and shows a numeric count only when it is
+  nonzero. On a phone, `actionWraps` keeps the action at the end of the title row and puts the
+  description below it.
 - A label is a `Badge` pill in one of five tones (`neutral`, `info`, `success`, `warning`,
   `danger`), so it never reads as a press; `danger` also names Production. A status before its
   words is its `dot` form; a number is its `count` form, beside a title or on a control's corner.

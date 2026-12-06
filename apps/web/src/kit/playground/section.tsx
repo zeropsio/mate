@@ -24,7 +24,10 @@ export default definePlayground({
     title: { kind: "text", note: "names the rows under it" },
     count: { kind: "text", note: "how many, beside the title" },
     action: { kind: "text", note: "its one action at the line's end; empty: none" },
-    actionWraps: { kind: "boolean", note: "on a phone, the action on a line of its own" },
+    actionWraps: {
+      kind: "boolean",
+      note: "on a phone, the title and action can wrap side by side",
+    },
     line: { kind: "text", note: "what the section is for, under its title; empty: none" },
     level: { kind: "enum", options: LEVELS, note: "3 inside a sheet or a panel" },
     size: { kind: "enum", options: SIZES, note: "panel: a quiet label inside a surface" },

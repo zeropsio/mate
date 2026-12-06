@@ -1,8 +1,10 @@
+import { ChevronRightIcon } from "lucide-react";
+
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
 import { Row } from "~/components/ui/row";
-import { Section, SectionHeader } from "~/components/ui/section";
+import { Section, SectionHeader, SectionLink } from "~/components/ui/section";
 import { PersonAvatar } from "~/components/zerops/primitives";
 import { SectionAction } from "~/components/zerops/system";
 
@@ -53,6 +55,18 @@ export default defineKitSection({
           <Specimen label="<SectionHeader level={3}>" note="Inside a sheet or a panel">
             <div className="w-full max-w-[36rem]">
               <SectionHeader level={3} title="What Fen's crew changed" />
+            </div>
+          </Specimen>
+          <Specimen label="<SectionLink>" note="A quiet link to another page">
+            <div className="w-full max-w-[36rem]">
+              <SectionHeader
+                action={
+                  <SectionLink render={<a href="/design-settings-places.html?state=wizzard" />}>
+                    Open <ChevronRightIcon aria-hidden="true" />
+                  </SectionLink>
+                }
+                title="Places"
+              />
             </div>
           </Specimen>
         </SpecimenGrid>

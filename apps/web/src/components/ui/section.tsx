@@ -3,10 +3,11 @@
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { ChevronRightIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 
+import { Button } from "./button";
 import { CollapsibleTrigger } from "./collapsible";
 
 interface SectionHeaderProps extends Omit<
@@ -15,13 +16,12 @@ interface SectionHeaderProps extends Omit<
 > {
   readonly title: ReactNode;
   /**
-   * How many rows the section holds, or a short fact about them ("v0.1.3, released 7d ago"), said
-   * right after its title, never at the far edge.
+   * A nonzero row count or a short fact about the rows ("v0.1.3, released 7d ago"), beside the title.
    */
   readonly count?: ReactNode;
   /** The one thing the section lets the person do, or its own state, at the end of the title's line. */
   readonly action?: ReactNode;
-  /** On a phone the action takes a line of its own under the title, with 8 px between its parts. */
+  /** On a phone the title and action can wrap within their sides of the same row. */
   readonly actionWraps?: boolean | undefined;
   /**
    * What the section is for, in muted body text that wraps 2 px below the title and action.
@@ -64,13 +64,21 @@ function SectionHeader({
   const Heading = level === 2 ? "h2" : "h3";
   const panel = size === "panel";
   const lined = line !== undefined && line !== null;
-  const counted = count !== undefined && count !== null;
+  const counted = count !== undefined && count !== null && count !== 0;
   const hasAction = action !== undefined && action !== null;
-  const wrapsLinedAction = lined && actionWraps && hasAction;
-  const titleGap = panel ? "gap-1.5" : "gap-2";
+  const wrapTitle = actionWraps && "max-sm:whitespace-normal max-sm:break-words";
+  const titleRow = cn(
+    "flex min-h-7 min-w-0 items-center",
+    panel ? "gap-1.5" : "gap-2",
+    !lined && !actionWraps && "max-sm:flex-wrap max-sm:gap-y-1",
+  );
   // Plain words end in an ellipsis; a flex box itself only clips them.
   const words =
-    typeof title === "string" ? <span className="min-w-0 truncate">{title}</span> : title;
+    typeof title === "string" ? (
+      <span className={cn("min-w-0 truncate", wrapTitle)}>{title}</span>
+    ) : (
+      title
+    );
   // The quiet label says its count in its own line of words, after " · ".
   const said = panel ? (
     <>
@@ -100,50 +108,35 @@ function SectionHeader({
           aria-hidden="true"
           className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out-strong group-aria-expanded/fold:rotate-90 motion-reduce:transition-none"
         />
-        <span className="min-w-0 truncate">{said}</span>
+        <span className={cn("min-w-0 truncate", wrapTitle)}>{said}</span>
       </CollapsibleTrigger>
     </Heading>
   ) : (
     <Heading
-      className={
+      className={cn(
         panel
           ? "m-0 min-w-0 truncate text-body font-medium text-muted-foreground"
-          : "m-0 flex min-w-0 items-center gap-2 truncate font-semibold text-[15px] text-foreground leading-5"
-      }
+          : "m-0 flex min-w-0 items-center gap-2 truncate font-semibold text-[15px] text-foreground leading-5",
+        wrapTitle,
+      )}
       id={id}
     >
       {said}
     </Heading>
   );
-  const headingAndCount = (
+  const titleLine = (
     <>
       {heading}
       {panel || !counted ? null : (
         <span className="shrink-0 text-muted-foreground text-caption tabular-nums">{count}</span>
-      )}
-    </>
-  );
-  const titleLine = (
-    <>
-      {wrapsLinedAction ? (
-        <span
-          className={cn(
-            "contents max-sm:flex max-sm:w-full max-sm:min-w-0 max-sm:items-center",
-            titleGap,
-          )}
-        >
-          {headingAndCount}
-        </span>
-      ) : (
-        headingAndCount
       )}
       {hasAction ? (
         <span
           className={cn(
             "ms-auto flex shrink-0 items-center",
             panel ? "text-body" : "gap-1",
-            actionWraps && "max-sm:basis-full max-sm:gap-2",
-            wrapsLinedAction && "max-sm:justify-end",
+            actionWraps &&
+              "max-sm:min-w-0 max-sm:shrink max-sm:flex-wrap max-sm:justify-end max-sm:gap-2",
           )}
         >
           {action}
@@ -152,26 +145,12 @@ function SectionHeader({
     </>
   );
   const defaultProps = {
-    className: cn(
-      lined
-        ? "flex min-w-0 flex-col gap-0.5"
-        : cn("flex min-h-7 min-w-0 items-center max-sm:flex-wrap max-sm:gap-y-1", titleGap),
-      actionWraps && !lined && "max-sm:gap-y-3",
-      className,
-    ),
+    className: cn(lined ? "flex min-w-0 flex-col gap-0.5" : titleRow, className),
     "data-slot": "section-header",
     "data-size": size,
     children: lined ? (
       <>
-        <span
-          className={cn(
-            "flex min-h-7 min-w-0 items-center",
-            titleGap,
-            wrapsLinedAction && "max-sm:flex-wrap max-sm:gap-y-3",
-          )}
-        >
-          {titleLine}
-        </span>
+        <div className={titleRow}>{titleLine}</div>
         <p className="m-0 min-w-0 text-pretty text-body text-muted-foreground">{line}</p>
       </>
     ) : (
@@ -234,4 +213,19 @@ function Section({
   });
 }
 
-export { Section, SectionHeader };
+/** A quiet link from a section to a related page. */
+function SectionLink({
+  children,
+  render,
+}: {
+  readonly children: ReactNode;
+  readonly render: ReactElement;
+}) {
+  return (
+    <Button render={render} size="xs" variant="ghost-muted">
+      {children}
+    </Button>
+  );
+}
+
+export { Section, SectionHeader, SectionLink };
