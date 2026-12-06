@@ -30,7 +30,7 @@ import type { ZeropsMenuAction } from "~/components/zerops/ZeropsProjectMenu";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
 
-import type { MateChip, matePageOffers } from "./mates.logic";
+import { settingsMateRowChip, type MateChip, type matePageOffers } from "./mates.logic";
 
 export type MateFaceReading = Pick<ComponentProps<typeof MateFace>, "tint" | "shape" | "state">;
 
@@ -38,6 +38,7 @@ export function SettingsMateRow({
   name,
   face,
   chip,
+  automated = false,
   line,
   time,
   render,
@@ -45,10 +46,12 @@ export function SettingsMateRow({
   readonly name: string;
   readonly face: MateFaceReading;
   readonly chip: MateChip;
+  readonly automated?: boolean;
   readonly line?: string | undefined;
   readonly time?: string | undefined;
   readonly render: ReactElement;
 }) {
+  const visibleChip = settingsMateRowChip(chip, automated);
   return (
     <Row
       size="lg"
@@ -60,7 +63,7 @@ export function SettingsMateRow({
           {name}
         </Text>
       }
-      badges={<Badge tone={chip.tone}>{chip.label}</Badge>}
+      badges={visibleChip && <Badge tone={visibleChip.tone}>{visibleChip.label}</Badge>}
       line={line}
       lineWraps
       meta={

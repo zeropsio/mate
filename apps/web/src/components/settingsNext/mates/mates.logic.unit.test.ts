@@ -7,6 +7,7 @@ import {
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import { UNKNOWN_MATE_SIGN_IN } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { mateState, type MateViewerFacts } from "@t3tools/client-runtime/zerops/mateState";
+import { EnvironmentId } from "@t3tools/contracts";
 import { projectReach } from "@t3tools/shared/zeropsRoles";
 import { expect, it } from "vite-plus/test";
 
@@ -22,9 +23,11 @@ import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 import {
   matePageOffers,
   matePageReach,
+  matePageRows,
   mateStateChip,
   mateTabOffers,
   projectMates,
+  settingsMateRowChip,
   settingsMateRowLine,
 } from "./mates.logic";
 
@@ -235,7 +238,7 @@ it("SNM3: The tab and Mate page show only the actions offered to the viewer at t
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | if (readyToTry) return { label: "Ready to try", tone: "warning", press: "try" }; → if (readyToTry) return { label: "Ready to try", tone: "warning" };
-it("SNM4: The list and the Mate page share the state chip, and the page offers its matching action when reachable.", () => {
+it("SNM4: A personal Mate's list and page share the state chip, and the page offers its matching action when reachable.", () => {
   const base = {
     name: "Amos",
     operation: undefined,
@@ -301,8 +304,8 @@ it("SNM5: A project move waiting for Continue shows a stopped state and its reas
   expect(stopped.label).not.toBe(active.label);
 });
 
-// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | chip.stoppedReason ?? agents → agents
-it("SNM6: A Mate whose work stopped shows the reported failure in its row’s agent slot and on its page.", () => {
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | automatedFailureLine(chip.reportedError, chip.stoppedReason) → chip.stoppedReason
+it("SNM6: A Mate whose work stopped shows a reason in its row, and an automated Mate keeps the reported model error on its page.", () => {
   const { name, errorLine, row } = stoppedWork;
   const base = {
     name,
@@ -317,14 +320,99 @@ it("SNM6: A Mate whose work stopped shows the reported failure in its row’s ag
   const running = mateStateChip(base);
   const stopped = mateStateChip({ ...base, failedRun: { errorLine }, workFailures: ["task"] });
   const stoppedAtStage = mateStateChip({ ...base, workFailures: ["stage"] });
+  const unexpectedError = mateStateChip({
+    ...base,
+    failedRun: { errorLine: "The requested model is unavailable for this account." },
+  });
   const stoppedWithNoDetail = mateStateChip({ ...base, failedRun: { errorLine: undefined } });
 
-  expect(settingsMateRowLine(running, row)).toBe([row.spent, row.owner, row.agents].join(" · "));
-  expect(settingsMateRowLine(stopped, row)).toBe([row.spent, row.owner, errorLine].join(" · "));
-  expect(stopped).toMatchObject({ tone: "danger", stoppedReason: errorLine });
+  const runningLine = settingsMateRowLine(running, row);
+  expect(runningLine).toContain(row.spent);
+  expect(runningLine).toContain(row.automatedKey.agent);
+  expect(runningLine).toContain(row.automatedKey.organization);
+  expect(runningLine).not.toContain(row.owner);
+  const failedLine = settingsMateRowLine(stopped, row);
+  expect(failedLine).toContain(row.spent);
+  expect(failedLine).toContain(row.owner);
+  expect(failedLine).not.toContain(errorLine);
+  expect(failedLine).not.toBe(settingsMateRowLine(unexpectedError, row));
+  expect(settingsMateRowLine(stopped, { agents: "Codex" })).toContain(errorLine);
+  expect(stopped).toMatchObject({ tone: "danger", reportedError: errorLine });
   expect(stoppedAtStage).toMatchObject({ tone: "danger", stoppedReason: expect.any(String) });
   expect(stoppedWithNoDetail).toMatchObject({
     tone: "danger",
     stoppedReason: expect.any(String),
   });
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | !automated || chip.needsAttention === true → !automated || chip.needsAttention !== true
+it("SNM7: Automated Mate rows show a state chip only when work waits or has stopped or failed.", () => {
+  const running = {
+    name: "Pax",
+    operation: undefined,
+    stop: undefined,
+    running: true,
+    signIn: UNKNOWN_MATE_SIGN_IN,
+    readyToTry: false,
+    working: false,
+    needsInput: false,
+  } as const;
+  const states = [
+    { state: {}, shown: false },
+    { state: { running: false }, shown: false },
+    { state: { working: true }, shown: false },
+    { state: { readyToTry: true }, shown: false },
+    { state: { paused: true }, shown: true },
+    { state: { needsInput: true }, shown: true },
+    { state: { stop: "stopped" }, shown: true },
+    { state: { stop: "starting" }, shown: false },
+    { state: { failedRun: { errorLine: undefined } }, shown: true },
+    { state: { workFailures: ["task"] }, shown: true },
+  ] as const;
+  for (const { state, shown } of states) {
+    const chip = mateStateChip({ ...running, ...state });
+    expect(settingsMateRowChip(chip, true)).toEqual(shown ? chip : undefined);
+    expect(settingsMateRowChip(chip, false)).toEqual(chip);
+  }
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | reach.writable ? environmentId : undefined → environmentId
+it("SNM8: A Mate's settings offer write controls to its operator and show known Access facts to a reader, with one read-only line across both headers.", () => {
+  const environmentId = EnvironmentId.make("amos");
+  const orgId = "studio";
+  const reading = {
+    environmentId,
+    orgId,
+    accessOffered: true,
+    people: 16,
+    owner: "Jonah",
+  } as const;
+  const states = [
+    { entry: "operates", projectReadOnly: false, writable: true, readOnlyLine: false },
+    { entry: "watches", projectReadOnly: false, writable: false, readOnlyLine: true },
+    { entry: "watches", projectReadOnly: true, writable: false, readOnlyLine: false },
+    { entry: "read_only", projectReadOnly: true, writable: false, readOnlyLine: false },
+  ] as const;
+  for (const { entry, projectReadOnly, writable, readOnlyLine } of states) {
+    const rows = matePageRows(matePageReach(entry, false, undefined), {
+      ...reading,
+      projectReadOnly,
+    });
+    expect(rows).toMatchObject({
+      controlsEnvironment: writable ? environmentId : undefined,
+      vaultOrganization: writable ? orgId : null,
+      showAccess: true,
+      openAccess: writable,
+      readOnlyLine,
+    });
+    expect(rows.accessLine).toContain(String(reading.people));
+    expect(rows.accessLine).toContain(reading.owner);
+  }
+  const withoutFacts = { ...reading, projectReadOnly: false, people: undefined, owner: undefined };
+  expect(matePageRows(matePageReach("watches", false, undefined), withoutFacts).showAccess).toBe(
+    false,
+  );
+  expect(matePageRows(matePageReach("operates", false, undefined), withoutFacts).showAccess).toBe(
+    true,
+  );
 });

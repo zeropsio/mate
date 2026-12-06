@@ -22,7 +22,7 @@ import { Button } from "~/components/ui/button";
 import { Page } from "~/components/ui/page";
 
 import { defineFlow } from "./mount";
-import { stoppedWork } from "./project-settings-mates.fixtures";
+import { automatedKey, stoppedWork } from "./project-settings-mates.fixtures";
 import states from "./project-settings-mates.states";
 
 const amos: MateFaceReading = { tint: "rose", state: "idle" };
@@ -44,6 +44,7 @@ const press = (label: string, variant: "secondary" | "primary" = "secondary") =>
 const restart = press("Restart");
 const add = <AddMateButton onSelect={noop} />;
 const automationLink = <AutomationSettingsLink render={<a href="/settings/automation" />} />;
+const keyLine = "Claude Code on Acme’s key";
 const nav = <Button variant="bare" />;
 const back = <MatesBack render={<a href="?state=one" />} />;
 const act = (id: string, label: string) => ({ id, label, onSelect: noop });
@@ -76,7 +77,13 @@ const amosRow = {
 };
 const pax = { tint: "coral", state: "idle" } as const;
 const emptyAutomated = (
-  <AutomatedMates count={0} add={noop} rows={null} automationLink={automationLink} />
+  <AutomatedMates
+    count={0}
+    add={noop}
+    rows={null}
+    organization={automatedKey.organization}
+    automationLink={automationLink}
+  />
 );
 
 function vault(name: string, tint: MateFaceReading["tint"]) {
@@ -112,7 +119,7 @@ function Sections({
     <>
       <MateSettingsSection title="Agents">
         {automated ? (
-          <MateSettingRow title="Shared key" render={door} />
+          <MateSettingRow title="Organization key" line={keyLine} render={door} />
         ) : (
           <>
             <MateSettingRow
@@ -124,15 +131,17 @@ function Sections({
               line="Not signed in"
               control={!reader && press("Sign in")}
             />
-            <MateSettingRow title="Models and usage" render={door} />
+            {!reader && <MateSettingRow title="Models and usage" render={door} />}
           </>
         )}
       </MateSettingsSection>
-      <MateSettingsSection title="How it works">
-        <MateSettingRow title="Persona" line="Default" render={door} />
-        <MateSettingRow title="Tools" line="3 MCP servers" render={door} />
-        {reader ? <MateSettingRow title="Vault" /> : vault(name, automated ? pax.tint : amos.tint)}
-      </MateSettingsSection>
+      {!reader && (
+        <MateSettingsSection title="How it works">
+          <MateSettingRow title="Persona" line="Default" render={door} />
+          <MateSettingRow title="Tools" line="3 MCP servers" render={door} />
+          {vault(name, automated ? pax.tint : amos.tint)}
+        </MateSettingsSection>
+      )}
       <MateSettingsSection title="Workspace">
         <MateSettingRow title="Addresses" line="2 open to the web" render={door} />
         <MateSettingRow
@@ -142,11 +151,7 @@ function Sections({
         />
       </MateSettingsSection>
       <MateSettingsSection title={`Who reaches ${name}`}>
-        <MateSettingRow
-          title="Access"
-          line={reader ? undefined : "16 people · Jonah can write"}
-          render={door}
-        />
+        <MateSettingRow title="Access" line="16 people · Jonah can write" render={door} />
         {!reader && !automated && <MateSettingRow title="Hand over" render={door} />}
       </MateSettingsSection>
     </>
@@ -235,6 +240,7 @@ export default defineFlow<
         <AutomatedMates
           count={2}
           add={noop}
+          organization={automatedKey.organization}
           automationLink={automationLink}
           rows={
             <>
@@ -242,7 +248,8 @@ export default defineFlow<
                 name: "Pax",
                 face: pax,
                 chip: running,
-                line: "$12.40 this month · Shared key",
+                automated: true,
+                line: `$12.40 this month · ${keyLine}`,
                 time: "12m",
                 state: "automated",
               })}
@@ -250,7 +257,8 @@ export default defineFlow<
                 name: "Edda",
                 face: { tint: "sand", state: "idle" },
                 chip: running,
-                line: "$3.05 this month · Shared key",
+                automated: true,
+                line: `$12.40 this month · ${keyLine}`,
                 time: "2h",
                 state: "automated",
               })}
@@ -280,11 +288,13 @@ export default defineFlow<
         <AutomatedMates
           count={1}
           add={noop}
+          organization={automatedKey.organization}
           automationLink={automationLink}
           rows={row({
             name: stoppedWork.name,
             face: pax,
             chip: stoppedWork.chip,
+            automated: true,
             line: stoppedWork.rowLine,
             time: "12m",
             state: "work-stopped-detail",
@@ -345,7 +355,7 @@ export default defineFlow<
       name: "Pax",
       face: pax,
       chip: running,
-      line: "Shared key",
+      line: undefined,
       menu: undefined,
       actions: (
         <>

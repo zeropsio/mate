@@ -3,6 +3,7 @@ import { mateConversationOffers } from "@t3tools/client-runtime/zerops/mateAcces
 import type { MateSignInStanding } from "@t3tools/client-runtime/zerops/mateSignIn";
 import type { MateStopStanding } from "@t3tools/client-runtime/zerops/mateState";
 import { statusLabel } from "@t3tools/client-runtime/zerops/statusPresentation";
+import type { EnvironmentId } from "@t3tools/contracts";
 import type { HqCurrentWork, HqMateEntry } from "@t3tools/shared/hqStream";
 
 import { MATE_STOP_WORDS, type MateRowSecond } from "~/components/zerops/SidebarMateRow.logic";
@@ -72,8 +73,23 @@ export type MateChip = {
   readonly tone: "neutral" | "info" | "success" | "warning" | "danger";
   readonly press?: "try" | "sign-in";
   readonly detail?: string;
+  readonly needsAttention?: true;
   readonly stoppedReason?: string;
+  readonly reportedError?: string;
 };
+
+export function settingsMateRowChip(chip: MateChip, automated: boolean): MateChip | undefined {
+  return !automated || chip.needsAttention === true ? chip : undefined;
+}
+
+interface AutomatedMateKey {
+  readonly agent: string;
+  readonly organization: string | undefined;
+}
+
+export function automatedMateKeyLine({ agent, organization }: AutomatedMateKey): string {
+  return `${agent} on ${organization ?? "the organization"}’s key`;
+}
 
 export function settingsMateRowLine(
   chip: MateChip,
@@ -82,18 +98,39 @@ export function settingsMateRowLine(
     owner,
     agents,
     version,
+    automatedKey,
   }: {
     readonly spent?: string | undefined;
     readonly owner?: string | undefined;
     readonly agents?: string | undefined;
     readonly version?: string | undefined;
+    readonly automatedKey?: AutomatedMateKey | undefined;
   },
 ): string | undefined {
+  const reason =
+    automatedKey !== undefined && chip.reportedError !== undefined
+      ? automatedFailureLine(chip.reportedError, chip.stoppedReason)
+      : chip.stoppedReason;
   return (
-    [chip.detail, spent, owner, chip.stoppedReason ?? agents, version]
+    [
+      chip.detail,
+      spent,
+      automatedKey === undefined || reason !== undefined ? owner : undefined,
+      reason ?? (automatedKey === undefined ? agents : automatedMateKeyLine(automatedKey)),
+      version,
+    ]
       .filter(Boolean)
       .join(" · ") || undefined
   );
+}
+
+function automatedFailureLine(error: string, reason: string | undefined): string {
+  if (/^Payment Required: You have exhausted your budget\b/i.test(error)) {
+    return "Stopped: the model account is out of credit";
+  }
+  return reason !== undefined && reason !== error
+    ? reason
+    : "Open the Mate’s page for the reported error";
 }
 
 export function matePageReach(
@@ -111,6 +148,42 @@ export function matePageReach(
     live: reach.live && !going,
     tryWork: openConversation && press === "try",
     signIn: writable && press === "sign-in",
+  };
+}
+
+export function matePageRows(
+  reach: ReturnType<typeof matePageReach>,
+  {
+    environmentId,
+    orgId,
+    projectReadOnly,
+    accessOffered,
+    people,
+    owner,
+  }: {
+    readonly environmentId: EnvironmentId | undefined;
+    readonly orgId: string | null;
+    readonly projectReadOnly: boolean;
+    readonly accessOffered: boolean;
+    readonly people: number | undefined;
+    readonly owner: string | undefined;
+  },
+) {
+  const accessLine =
+    [
+      people === undefined ? undefined : `${people} ${people === 1 ? "person" : "people"}`,
+      owner === undefined ? undefined : `${owner} can write`,
+    ]
+      .filter(Boolean)
+      .join(" · ") || undefined;
+  const openAccess = reach.writable && accessOffered;
+  return {
+    controlsEnvironment: reach.writable ? environmentId : undefined,
+    vaultOrganization: reach.writable ? orgId : null,
+    showAccess: openAccess || accessLine !== undefined,
+    openAccess,
+    accessLine,
+    readOnlyLine: reach.readOnly && !projectReadOnly,
   };
 }
 
@@ -144,6 +217,7 @@ export function mateStateChip({
   readyToTry,
   working,
   needsInput,
+  paused,
   failedRun,
   workFailures,
 }: {
@@ -155,35 +229,57 @@ export function mateStateChip({
   readonly readyToTry: boolean;
   readonly working: boolean;
   readonly needsInput: boolean;
+  readonly paused?: boolean | undefined;
   readonly failedRun?: { readonly errorLine: string | undefined } | undefined;
   readonly workFailures?: HqCurrentWork["failed"] | undefined;
 }): MateChip {
   if (operation?.kind === "move-stopped") {
-    return { label: "Move stopped", tone: "warning", stoppedReason: operation.text };
+    return {
+      label: "Move stopped",
+      tone: "warning",
+      needsAttention: true,
+      stoppedReason: operation.text,
+    };
   }
   if (operation !== undefined && "text" in operation) {
     const label = OPERATION_LABELS[operation.kind];
     if (label !== undefined) {
+      const failed = operation.kind.endsWith("-failed");
       return {
         label,
-        tone: operation.kind.endsWith("-failed") ? "danger" : "info",
+        tone: failed ? "danger" : "info",
+        ...(failed && { needsAttention: true }),
         ...(operation.text !== label && { detail: operation.text }),
       };
     }
   }
-  if (stop !== undefined) return { label: MATE_STOP_WORDS[stop], tone: "neutral" };
+  if (stop !== undefined) {
+    return {
+      label: MATE_STOP_WORDS[stop],
+      tone: "neutral",
+      ...(stop === "stopped" && { needsAttention: true }),
+    };
+  }
   if (signIn.kind === "signing-in") return { label: "Signing in", tone: "info" };
   if (signIn.kind === "needs-sign-in") {
     return { label: "Sign in", tone: "warning", ...(signIn.canSignIn && { press: "sign-in" }) };
   }
-  if (needsInput) return { label: "Needs you", tone: "warning" };
+  if (needsInput) return { label: "Needs you", tone: "warning", needsAttention: true };
+  if (paused) return { label: "Paused", tone: "warning", needsAttention: true };
   if (readyToTry) return { label: "Ready to try", tone: "warning", press: "try" };
   if (failedRun !== undefined || (workFailures?.length ?? 0) > 0) {
-    const stoppedReason = failedRun?.errorLine
-      ? mateFailureWords(failedRun.errorLine, undefined, name)
+    const reportedError = failedRun?.errorLine;
+    const stoppedReason = reportedError
+      ? mateFailureWords(reportedError, undefined, name)
       : workFailures?.map((failure) => WORK_FAILURE_WORDS[failure]).join(" · ") ||
         "No reason reported";
-    return { label: "Work stopped", tone: "danger", stoppedReason };
+    return {
+      label: "Work stopped",
+      tone: "danger",
+      needsAttention: true,
+      stoppedReason,
+      ...(reportedError && { reportedError }),
+    };
   }
   if (working) return { label: statusLabel("working"), tone: "info" };
   return running ? { label: "Running", tone: "success" } : { label: "Reading", tone: "neutral" };

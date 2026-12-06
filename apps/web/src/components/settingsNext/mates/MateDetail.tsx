@@ -17,6 +17,7 @@ import { Button } from "~/components/ui/button";
 import { Loading } from "~/components/ui/loading";
 import { Sheet, SheetHeader, SheetPanel, SheetPopup, SheetTitle } from "~/components/ui/sheet";
 import { useMateActions } from "~/components/zerops/mateActions/useMateActions";
+import { usePlaceAccessPeople } from "~/components/zerops/projects/ProjectPeople";
 import { useApplicationAddresses } from "~/components/zerops/system/useApplicationAddresses";
 import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { useZeropsAgentSignInDialog } from "~/components/zerops/useZeropsAgentSignInDialog";
@@ -43,7 +44,7 @@ import {
   MateSettingsSection,
   MatesView,
 } from "./MatesView";
-import { matePageOffers, matePageReach } from "./mates.logic";
+import { automatedMateKeyLine, matePageOffers, matePageReach, matePageRows } from "./mates.logic";
 import { useMateConfigurationReading } from "./useMateConfigurationReading";
 
 const PANEL_TITLES = { persona: "Persona", tools: "Tools" } as const;
@@ -93,6 +94,8 @@ export function MateDetail({
   back,
   candidate,
   environmentId,
+  organization,
+  projectReadOnly,
   automationLink,
 }: {
   readonly member: MenuMate;
@@ -101,10 +104,12 @@ export function MateDetail({
   readonly back: ReactNode;
   readonly candidate: ZeropsCandidatePresentation | undefined;
   readonly environmentId: EnvironmentId | undefined;
+  readonly organization: string | undefined;
+  readonly projectReadOnly: boolean;
   readonly automationLink: boolean;
 }) {
-  const { identity, name, face, person, owner, orgId, chip, automated, deletion, readyChange } =
-    useMateConfigurationReading(member, projectId, candidate, environmentId);
+  const { identity, name, face, person, owner, orgId, chip, automatedKey, deletion, readyChange } =
+    useMateConfigurationReading(member, projectId, candidate, environmentId, organization);
   const personName = usePersonNames(orgId ?? undefined);
   const { serverVersions, levels } = useZeropsContainers();
   const actions = useMateActions({ serverVersions, levels });
@@ -115,12 +120,24 @@ export function MateDetail({
   const offers = matePageOffers(entries);
   const reach = matePageReach(person?.entry, mateGoing(deletion), chip.press);
   const { writable } = reach;
+  const access = usePlaceAccessPeople({ projectId, kind: "mate", name });
+  const people =
+    access.view.kind === "table" && access.view.columns[0]?.unread === false
+      ? access.summary?.people.filter(({ pending }) => !pending).length
+      : undefined;
+  const rows = matePageRows(reach, {
+    environmentId,
+    orgId,
+    projectReadOnly,
+    accessOffered: offers.access !== undefined,
+    people,
+    owner: person?.owner?.called,
+  });
+  const { controlsEnvironment, vaultOrganization } = rows;
   useMateScreenLease(reach.live ? projectId : null);
   const openMate = useOpenMate();
-  const signIn = useZeropsAgentSignInDialog(writable ? (environmentId ?? null) : null);
-  const snapshot = zeropsAgentAuthView(
-    useZeropsAgentAuth(writable ? (environmentId ?? null) : null),
-  ).snapshot;
+  const signIn = useZeropsAgentSignInDialog(controlsEnvironment ?? null);
+  const snapshot = zeropsAgentAuthView(useZeropsAgentAuth(controlsEnvironment ?? null)).snapshot;
   const agents = snapshot?.agents.map((agent) => ({
     agent,
     standing: agentSignInStanding(agent, agent.login),
@@ -129,11 +146,10 @@ export function MateDetail({
     ? agents?.find(({ standing }) => standing.action === "sign-in")?.agent.agentId
     : undefined;
   const logins = useAtomValue(hqMateOverviewAtom(projectId), (answer) => answer?.logins);
-  const publicAccess = usePublicAccess(writable ? projectId : undefined);
+  const publicAccess = usePublicAccess(projectId);
   const { services } = useProjectServices(projectId);
   const openAddresses = useAddressesSheet((state) => state.open);
-  const readsVault = writable && orgId !== null;
-  const vault = useProjectVault(readsVault ? projectId : null);
+  const vault = useProjectVault(vaultOrganization !== null ? projectId : null);
   const values = vault.complete
     ? vault.scopes.reduce((count, scope) => count + scope.values.length, 0)
     : undefined;
@@ -141,13 +157,75 @@ export function MateDetail({
   const [panel, setPanel] = useState<Panel | null>(null);
 
   const lifecycle = offers.restart ?? offers.start;
+  const reason = automatedKey === undefined ? undefined : chip.reportedError;
   const line = [
-    chip.stoppedReason ?? chip.detail,
+    reason ?? chip.stoppedReason ?? chip.detail,
     owner,
-    reach.readOnly ? "You can read" : undefined,
+    rows.readOnlyLine ? "You can read" : undefined,
   ]
     .filter(Boolean)
     .join(" · ");
+  const agentRows =
+    automatedKey !== undefined
+      ? [
+          <MateSettingRow
+            key="organization-key"
+            title="Organization key"
+            line={automatedMateKeyLine(automatedKey)}
+            render={automationLink ? <Link to="/settings/automation" /> : undefined}
+          />,
+        ]
+      : agents !== undefined
+        ? agents.map(({ agent, standing }) => {
+            const signer =
+              standing.tone === "ok" && agent.authorizedBy !== undefined
+                ? personName(agent.authorizedBy.subject)
+                : undefined;
+            return (
+              <MateSettingRow
+                key={agent.agentId}
+                title={ZEROPS_AGENT_NAMES[agent.agentId]}
+                line={signer === undefined ? standing.label : "Signed in by " + signer}
+                control={
+                  writable &&
+                  standing.action === "sign-in" &&
+                  agent.agentId !== firstSignIn && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => signIn.openFor(agent.agentId)}
+                    >
+                      Sign in
+                    </Button>
+                  )
+                }
+              />
+            );
+          })
+        : logins !== undefined &&
+          Object.entries(logins).flatMap(([id, login]) => {
+            if (!isZeropsAgentId(id)) return [];
+            const userId = mateLoginSigner(login);
+            if (userId === null) return [];
+            const signer = personName(userId);
+            return [
+              <MateSettingRow
+                key={id}
+                title={ZEROPS_AGENT_NAMES[id]}
+                line={signer === undefined ? "Signed in" : "Signed in by " + signer}
+              />,
+            ];
+          });
+  const addressLine =
+    publicAccess.state === "ready" ? `${publicAccess.routes.length} open to the web` : undefined;
+  const addressDoor =
+    writable && orgId !== null ? (
+      <Button variant="bare" onClick={() => openAddresses({ orgId, groupId, projectId })} />
+    ) : undefined;
+  const platformDoor =
+    writable && identity?.projectUrl !== undefined ? (
+      <MatePlatformLink href={identity.projectUrl} />
+    ) : undefined;
   return (
     <MatesView
       kind="detail"
@@ -192,13 +270,13 @@ export function MateDetail({
           {actions.dialogs}
           {signIn.dialog}
           <Sheet
-            open={panel !== null && writable && environmentId !== undefined}
+            open={panel !== null && controlsEnvironment !== undefined}
             onOpenChange={(open) => {
               if (!open) setPanel(null);
             }}
           >
             <SheetPopup side={phone ? "bottom" : "right"}>
-              {panel !== null && environmentId !== undefined && (
+              {panel !== null && controlsEnvironment !== undefined && (
                 <>
                   <SheetHeader>
                     <SheetTitle>
@@ -210,11 +288,11 @@ export function MateDetail({
                       fallback={<Loading shape="lines" label={"Reading " + PANEL_TITLES[panel]} />}
                     >
                       {panel === "persona" && (
-                        <PersonaPanel environmentId={environmentId} mate={name} />
+                        <PersonaPanel environmentId={controlsEnvironment} mate={name} />
                       )}
                       {panel === "tools" && (
                         <McpPanel
-                          environmentId={environmentId}
+                          environmentId={controlsEnvironment}
                           threadId={undefined}
                           driver={null}
                         />
@@ -228,144 +306,92 @@ export function MateDetail({
         </>
       }
     >
-      <MateSettingsSection title="Agents">
-        {automated ? (
-          <MateSettingRow
-            title="Shared key"
-            render={
-              automationLink ? (
-                <Link to="/settings/automation" aria-label="Shared key connections" />
-              ) : undefined
-            }
-          />
-        ) : (
-          <>
-            {agents !== undefined
-              ? agents.map(({ agent, standing }) => {
-                  const signer =
-                    standing.tone === "ok" && agent.authorizedBy !== undefined
-                      ? personName(agent.authorizedBy.subject)
-                      : undefined;
-                  return (
-                    <MateSettingRow
-                      key={agent.agentId}
-                      title={ZEROPS_AGENT_NAMES[agent.agentId]}
-                      line={signer === undefined ? standing.label : "Signed in by " + signer}
-                      control={
-                        writable &&
-                        standing.action === "sign-in" &&
-                        agent.agentId !== firstSignIn && (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => signIn.openFor(agent.agentId)}
-                          >
-                            Sign in
-                          </Button>
-                        )
-                      }
-                    />
-                  );
-                })
-              : logins !== undefined &&
-                Object.entries(logins).map(([id, login]) => {
-                  if (!isZeropsAgentId(id)) return null;
-                  const userId = mateLoginSigner(login);
-                  const signer = userId === null ? undefined : personName(userId);
-                  return (
-                    <MateSettingRow
-                      key={id}
-                      title={ZEROPS_AGENT_NAMES[id]}
-                      line={signer === undefined ? undefined : "Signed in by " + signer}
-                    />
-                  );
-                })}
+      {((agentRows && agentRows.length > 0) ||
+        (automatedKey === undefined && controlsEnvironment !== undefined)) && (
+        <MateSettingsSection title="Agents">
+          {agentRows}
+          {automatedKey === undefined && controlsEnvironment !== undefined && (
             <MateSettingRow
               title="Models and usage"
               render={
-                writable && environmentId !== undefined ? (
-                  <Link to="/settings/providers" search={{ environmentId }} />
+                <Link to="/settings/providers" search={{ environmentId: controlsEnvironment }} />
+              }
+            />
+          )}
+        </MateSettingsSection>
+      )}
+      {(controlsEnvironment !== undefined || vaultOrganization !== null) && (
+        <MateSettingsSection title="How it works">
+          {controlsEnvironment !== undefined &&
+            (["persona", "tools"] as const).map((id) => (
+              <MateSettingRow
+                key={id}
+                title={PANEL_TITLES[id]}
+                render={<Button variant="bare" onClick={() => setPanel(id)} />}
+              />
+            ))}
+          {vaultOrganization !== null && (
+            <ValuesDoor
+              name={name}
+              title="Vault"
+              line={
+                values === undefined ? undefined : `${values} ${values === 1 ? "value" : "values"}`
+              }
+            >
+              <ProjectVaultPanel
+                actor="mate"
+                body={ValuesVault}
+                project={{ orgId: vaultOrganization, projectId }}
+                who={{ kind: "mate", name, tint: face.tint, shape: face.shape }}
+                onWritten={(change) => recordVaultWrite(projectId, change)}
+              />
+            </ValuesDoor>
+          )}
+        </MateSettingsSection>
+      )}
+      {(addressLine !== undefined || addressDoor || services !== undefined || platformDoor) && (
+        <MateSettingsSection title="Workspace">
+          {(addressLine !== undefined || addressDoor) && (
+            <MateSettingRow title="Addresses" line={addressLine} render={addressDoor} />
+          )}
+          {(services !== undefined || platformDoor) && (
+            <MateSettingRow
+              title="Zerops"
+              line={
+                services === undefined
+                  ? undefined
+                  : `${services.length} ${services.length === 1 ? "service" : "services"}`
+              }
+              control={platformDoor}
+            />
+          )}
+        </MateSettingsSection>
+      )}
+      {(rows.showAccess || offers.handOver) && (
+        <MateSettingsSection title={"Who reaches " + name}>
+          {rows.showAccess && (
+            <MateSettingRow
+              title="Access"
+              line={rows.accessLine}
+              render={
+                rows.openAccess ? (
+                  <Link
+                    to="/group/$groupId/settings"
+                    params={{ groupId }}
+                    search={{ tab: "access" }}
+                  />
                 ) : undefined
               }
             />
-          </>
-        )}
-      </MateSettingsSection>
-      <MateSettingsSection title="How it works">
-        {(["persona", "tools"] as const).map((id) => (
-          <MateSettingRow
-            key={id}
-            title={PANEL_TITLES[id]}
-            render={
-              writable && environmentId !== undefined ? (
-                <Button variant="bare" onClick={() => setPanel(id)} />
-              ) : undefined
-            }
-          />
-        ))}
-        {readsVault ? (
-          <ValuesDoor
-            name={name}
-            title="Vault"
-            line={
-              values === undefined ? undefined : `${values} ${values === 1 ? "value" : "values"}`
-            }
-          >
-            <ProjectVaultPanel
-              actor="mate"
-              body={ValuesVault}
-              project={{ orgId, projectId }}
-              who={{ kind: "mate", name, tint: face.tint, shape: face.shape }}
-              onWritten={(change) => recordVaultWrite(projectId, change)}
+          )}
+          {offers.handOver && (
+            <MateSettingRow
+              title="Hand over"
+              render={<Button variant="bare" onClick={offers.handOver.onSelect} />}
             />
-          </ValuesDoor>
-        ) : (
-          <MateSettingRow title="Vault" />
-        )}
-      </MateSettingsSection>
-      <MateSettingsSection title="Workspace">
-        <MateSettingRow
-          title="Addresses"
-          line={
-            publicAccess.state === "ready"
-              ? publicAccess.routes.length + " open to the web"
-              : undefined
-          }
-          render={
-            writable && orgId !== null ? (
-              <Button variant="bare" onClick={() => openAddresses({ orgId, groupId, projectId })} />
-            ) : undefined
-          }
-        />
-        <MateSettingRow
-          title="Zerops"
-          line={
-            services === undefined
-              ? undefined
-              : `${services.length} ${services.length === 1 ? "service" : "services"}`
-          }
-          control={
-            writable &&
-            identity?.projectUrl !== undefined && <MatePlatformLink href={identity.projectUrl} />
-          }
-        />
-      </MateSettingsSection>
-      <MateSettingsSection title={"Who reaches " + name}>
-        <MateSettingRow
-          title="Access"
-          render={
-            writable && offers.access !== undefined ? (
-              <Link to="/group/$groupId/settings" params={{ groupId }} search={{ tab: "access" }} />
-            ) : undefined
-          }
-        />
-        {offers.handOver && (
-          <MateSettingRow
-            title="Hand over"
-            render={<Button variant="bare" onClick={offers.handOver.onSelect} />}
-          />
-        )}
-      </MateSettingsSection>
+          )}
+        </MateSettingsSection>
+      )}
     </MatesView>
   );
 }

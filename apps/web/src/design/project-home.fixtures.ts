@@ -595,12 +595,27 @@ function freshOverview() {
 }
 
 function wizzard(search: SettingsSearch, reader = false): EvidenceFixture<HomeProps> {
-  const amosPlacement = matePlacement(appId, amos, "Amos", {
+  const workKey = "c:weather:3";
+  const places = search.tab === "places";
+  const amosMate = matePlacement(appId, amos, "Amos", {
     mine: !reader,
     entry: reader ? "watches" : "operates",
   });
-  const workKey = "c:weather:3";
-  const places = search.tab === "places";
+  const amosPlacement = {
+    ...amosMate,
+    mate: {
+      ...amosMate.mate,
+      work: {
+        key: workKey,
+        state: "ready",
+        title: weatherDraft.title,
+        standing: { draft: { kind: "ready" }, change: null },
+        liveTag: null,
+        busy: [],
+        failed: [],
+      },
+    },
+  } as const;
   return overviewFixture(
     appId,
     {
@@ -630,23 +645,7 @@ function wizzard(search: SettingsSearch, reader = false): EvidenceFixture<HomePr
           ],
         }),
       ],
-      placements: [
-        {
-          ...amosPlacement,
-          mate: {
-            ...amosPlacement.mate,
-            work: {
-              key: workKey,
-              state: "ready",
-              title: weatherDraft.title,
-              standing: null,
-              liveTag: null,
-              busy: [],
-              failed: [],
-            },
-          },
-        },
-      ],
+      placements: [amosPlacement],
       projects: [
         {
           ...zeropsProject(amos, "Amos", ["mate"]),

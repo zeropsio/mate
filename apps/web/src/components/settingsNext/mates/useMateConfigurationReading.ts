@@ -18,6 +18,7 @@ import { mateAgentSummary } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { mateStopStanding } from "@t3tools/client-runtime/zerops/mateState";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { readMateFace } from "@t3tools/shared/mateFaces";
+import { agentNameOf } from "@t3tools/shared/threadStatus";
 
 import {
   mateDeletionLine,
@@ -39,12 +40,17 @@ export function useMateConfigurationReading(
   projectId: string,
   candidate: ZeropsCandidate | undefined,
   environmentId: EnvironmentId | undefined,
+  organization: string | undefined,
 ) {
   const orgId = useAccountOrgId();
   const identity = useAtomValue(shownHqMateIdentitiesAtom, (identities) => identities[projectId]);
   const activity = mateActivityAtom(projectId);
   const state = useAtomValue(activity, menuFaceOf);
   const activityKind = useAtomValue(activity, (reading) => reading?.kind);
+  const usagePaused = useAtomValue(
+    activity,
+    (reading) => reading?.usageLimited === true || reading?.pausedUntil !== undefined,
+  );
   const errorLine = useAtomValue(activity, (reading) =>
     reading?.kind === "failed" ? reading.errorLine : undefined,
   );
@@ -53,8 +59,10 @@ export function useMateConfigurationReading(
   const update = useEnvironment(environmentId ?? null)?.serverConfig?.environment.update;
   const version = update?.available === true ? "v" + update.installed : undefined;
   const signIn = useMateSignIn(projectId);
-  const automated = isAutomatedMate(member);
-  const agents = automated ? "Shared key" : mateAgentSummary(signIn);
+  const automatedKey = isAutomatedMate(member)
+    ? { agent: agentNameOf("opencode") ?? "opencode", organization }
+    : undefined;
+  const agents = mateAgentSummary(signIn);
   const name = identity?.name ?? member.placement?.name ?? "Mate";
   const placed = member.placement?.mate;
   const faceTag = placed?.face;
@@ -88,6 +96,7 @@ export function useMateConfigurationReading(
     readyToTry: readyChange !== null,
     working: work?.standing?.draft?.kind === "working" || activityKind === "working",
     needsInput: activityKind === "input" || activityKind === "approval",
+    paused: state === "sleep" && usagePaused,
     failedRun: activityKind === "failed" ? { errorLine } : undefined,
     workFailures: work?.failed,
   });
@@ -100,7 +109,7 @@ export function useMateConfigurationReading(
     owner,
     version,
     agents,
-    automated,
+    automatedKey,
     at,
     chip,
     deletion,

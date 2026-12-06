@@ -13,6 +13,7 @@ import { useEnvironmentLinks } from "~/routes/-environmentTargets";
 import { useAddMateDoor } from "~/zerops/addMateDoor";
 import { comingMember, menuTreeAtom } from "~/zerops/menuRows";
 import { useAddAutomatedMates, useAddMate } from "~/zerops/newMate";
+import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { sharedBirthPresentation, useSharedBirths } from "~/zerops/sharedBirths";
 import { useNowMs } from "~/zerops/useNowMs";
 import { usePlatformCapabilities } from "~/zerops/usePlatformCapabilities";
@@ -47,6 +48,7 @@ function ExistingMateRow({
   projectId,
   candidate,
   environmentId,
+  organization,
   spent,
   render,
 }: {
@@ -54,22 +56,20 @@ function ExistingMateRow({
   readonly projectId: string;
   readonly candidate: ZeropsCandidatePresentation | undefined;
   readonly environmentId: EnvironmentId | undefined;
+  readonly organization: string | undefined;
   readonly spent: string | undefined;
   readonly render: ReactElement;
 }) {
-  const { name, face, owner, agents, version, chip, at } = useMateConfigurationReading(
-    member,
-    projectId,
-    candidate,
-    environmentId,
-  );
+  const { name, face, owner, agents, version, automatedKey, chip, at } =
+    useMateConfigurationReading(member, projectId, candidate, environmentId, organization);
   const nowMs = useNowMs(at !== undefined);
   return (
     <SettingsMateRow
       name={name}
       face={face}
       chip={chip}
-      line={settingsMateRowLine(chip, { spent, owner, agents, version })}
+      automated={automatedKey !== undefined}
+      line={settingsMateRowLine(chip, { spent, owner, agents, version, automatedKey })}
       time={compactAgoParts(at, nowMs)?.value}
       render={render}
     />
@@ -140,7 +140,7 @@ function ComingMate({
     state: reading?.stopped ? "closed" : "waking",
   } as const;
   const chip: MateChip = reading?.stopped
-    ? { label: "Setup stopped", tone: "warning" }
+    ? { label: "Setup stopped", tone: "warning", needsAttention: true }
     : { label: "Setting up", tone: "info" };
   const line = reading?.row;
   const nowMs = useNowMs(door.kind === "row" && member.bornAt !== undefined);
@@ -161,6 +161,7 @@ function ComingMate({
       name={shown.name}
       face={face}
       chip={chip}
+      automated={isAutomatedMate(member)}
       line={line}
       time={compactAgoParts(member.bornAt, nowMs)?.value}
       render={door.render}
@@ -171,9 +172,11 @@ function ComingMate({
 export function MatesSection({
   groupId,
   mateKey,
+  projectReadOnly,
 }: {
   readonly groupId: string;
   readonly mateKey?: string | undefined;
+  readonly projectReadOnly: boolean;
 }) {
   const tree = useAtomValue(menuTreeAtom);
   const members =
@@ -181,6 +184,7 @@ export function MatesSection({
   const groupName = tree.groups.find((group) => group.id === groupId)?.name;
   const door = useAddMateDoor()(groupId);
   const { manageOrganization } = usePlatformCapabilities(null);
+  const organization = useZeropsSessionOptional()?.activeOrganization?.name;
   const addMate = useAddMate();
   const addAutomatedMates = useAddAutomatedMates();
   const candidates = useHeldZeropsDetailCandidates();
@@ -242,6 +246,8 @@ export function MatesSection({
         projectId={member.projectId}
         groupId={groupId}
         back={back}
+        organization={organization}
+        projectReadOnly={projectReadOnly}
         {...target(member.projectId)}
         automationLink={offers.automationLink}
       />
@@ -273,6 +279,7 @@ export function MatesSection({
         member={member}
         projectId={member.projectId}
         {...target(member.projectId)}
+        organization={organization}
         spent={
           spent !== undefined && isAutomatedMate(member)
             ? automatedMateSpent(spent.get(member.projectId) ?? 0)
@@ -295,10 +302,11 @@ export function MatesSection({
             count={automated.length}
             rows={automated.map(row)}
             add={offers.addAutomatedMate ? () => addAutomatedMates(groupId) : undefined}
+            organization={organization}
             automationLink={
-              offers.automationLink && (
+              offers.automationLink ? (
                 <AutomationSettingsLink render={<Link to="/settings/automation" />} />
-              )
+              ) : undefined
             }
           />
         )

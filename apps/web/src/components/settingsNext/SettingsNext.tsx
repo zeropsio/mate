@@ -178,7 +178,13 @@ export function SettingsNext({
             place={search.place}
           />
         ) : null}
-        {tab === "mates" ? <MatesSection groupId={groupId} mateKey={search.mate} /> : null}
+        {tab === "mates" ? (
+          <MatesSection
+            groupId={groupId}
+            mateKey={search.mate}
+            projectReadOnly={header.readOnlyTag}
+          />
+        ) : null}
         {tab === "access" ? (
           <AccessSection
             accessChanges={accessChanges}
