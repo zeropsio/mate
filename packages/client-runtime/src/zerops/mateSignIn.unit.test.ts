@@ -7,7 +7,7 @@ import {
 } from "@t3tools/contracts";
 import { loginSeat, signInIdentity, standInSeat } from "@t3tools/shared/mateSignInAnswer";
 import { mateAgentAuthSnapshot } from "./agentLogin.ts";
-import { mateSignInStanding } from "./mateSignIn.ts";
+import { mateAgentSummary, mateSignInStanding } from "./mateSignIn.ts";
 
 const needed = { signIn: "needed", runsWithoutSignIn: false } as const;
 const signedIn = { signIn: "not-needed", runsWithoutSignIn: false } as const;
@@ -117,6 +117,14 @@ it("ZV522: A Mate's sign-in summary names agents with a current personal signer 
       mateSignInStanding({ ...input, identity: { ...signedIn, runsWithoutSignIn }, logins }),
     ).toMatchObject({ signedInAgents: ["codex", "claude-code"] });
   }
+});
+
+// witness: packages/client-runtime/src/zerops/mateSignIn.ts | standing.kind === "without-sign-in" && standing.agentReady → standing.kind === "without-sign-in" && !standing.agentReady
+it("ZV523: A Mate that can run without a personal sign-in shows its agent readiness when it has no signed-in agents", () => {
+  const ready = { kind: "without-sign-in", agentReady: true, signedInAgents: [] } as const;
+  expect(mateAgentSummary(ready)).toBeDefined();
+  expect(mateAgentSummary({ ...ready, agentReady: false })).toBeUndefined();
+  expect(mateAgentSummary({ kind: "unknown" })).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/zerops/mateSignIn.ts | const canSignIn = input.entry === "operates"; → const canSignIn = input.ownerUserId === input.viewer;

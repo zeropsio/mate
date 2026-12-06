@@ -106,9 +106,13 @@ export function mateSignInLine(standing: MateSignInStanding, asked: boolean): st
     : undefined;
 }
 
-export function mateSignedInSummary(standing: MateSignInStanding): string | undefined {
-  if (!("signedInAgents" in standing) || standing.signedInAgents.length === 0) return undefined;
-  return standing.signedInAgents.map((id) => ZEROPS_AGENT_NAMES[id]).join(" and ") + " signed in";
+export function mateAgentSummary(standing: MateSignInStanding): string | undefined {
+  if ("signedInAgents" in standing && standing.signedInAgents.length > 0) {
+    return standing.signedInAgents.map((id) => ZEROPS_AGENT_NAMES[id]).join(" and ") + " signed in";
+  }
+  if (standing.kind === "without-sign-in" && standing.agentReady)
+    return "Agent ready without sign-in";
+  return undefined;
 }
 
 /** The reason this Mate asks for a sign-in in places that show what needs the person's attention. */

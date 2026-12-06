@@ -14,7 +14,7 @@ import {
   candidateContainerRuns,
   type ZeropsCandidate,
 } from "@t3tools/client-runtime/zerops/candidates";
-import { mateSignedInSummary } from "@t3tools/client-runtime/zerops/mateSignIn";
+import { mateAgentSummary } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { mateStopStanding } from "@t3tools/client-runtime/zerops/mateState";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { readMateFace } from "@t3tools/shared/mateFaces";
@@ -51,7 +51,7 @@ export function useMateConfigurationReading(
   const version = update?.available === true ? "v" + update.installed : undefined;
   const signIn = useMateSignIn(projectId);
   const automated = isAutomatedMate(member);
-  const agents = automated ? "Shared key" : mateSignedInSummary(signIn);
+  const agents = automated ? "Shared key" : mateAgentSummary(signIn);
   const name = identity?.name ?? member.placement?.name ?? "Mate";
   const placed = member.placement?.mate;
   const faceTag = placed?.face;

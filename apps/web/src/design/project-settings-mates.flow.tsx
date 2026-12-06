@@ -196,7 +196,7 @@ export default defineFlow<
             name: "Finch",
             face: { tint: "amber", state: "idle" },
             chip: { label: "Working", tone: "info" },
-            line: "Alex’s · Claude Code signed in",
+            line: "Alex’s · Agent ready without sign-in",
             time: "4m",
           })}
           {row({

@@ -1,4 +1,4 @@
-next: ZV523
+next: ZV524
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -369,3 +369,4 @@ next: ZV523
 - ZV520 — A change's move is held by the reader where it asks them, else by the first person HQ names next — the reader where it names them among others — else by its Mate while HQ names it or its Draft is in the making, and by nobody once merged, live or ended or while any merger or an Owner or Admin may move it; breaks: a row shows a colleague's face where the move is the reader's, or a merged change still shows someone holding it
 - ZV521 — An application's work goes on from Merged to Live while Mate delivers its production or HQ has not yet said, and ends at Merged where its production is deployed outside Mate or there is none; breaks: every open row draws a Live stop the Board has no lane for, or a line drops a stop at merge
 - ZV522 — A Mate's sign-in summary names agents with a current personal signer and omits token and relinking logins
+- ZV523 — A Mate that can run without a personal sign-in shows its agent readiness when it has no signed-in agents
