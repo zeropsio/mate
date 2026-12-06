@@ -74,6 +74,7 @@ import {
 import { SidebarScopeButton } from "./zerops/SidebarScopeButton";
 import { SidebarJumpButton } from "./zerops/SidebarJumpButton";
 import { openCrewTab } from "../zerops/crew/crewTab";
+import { showAskInConversation } from "./ask/askReveal";
 import { useOpenMate as useOpenMateAction } from "../zerops/useOpenMate";
 import { overviewProjectsOf, useMenuProjects, useOverviewKey } from "./zerops/SidebarOverview";
 import { overviewHeadline } from "./zerops/SidebarOverview.logic";
@@ -454,7 +455,8 @@ export default function Sidebar() {
     notice: zeropsNotice,
   });
   const zeropsListHeld = useZeropsListHeld({ zeropsListLoading });
-  // Where a Needs you row goes: a Mate's conversation, its crew, an asked task, the Board.
+  // Where a Needs you row goes: a Mate's conversation, its crew's card there, an asked task, the
+  // Board.
   const openAskedTask = useOpenAskedTask();
   const zeropsWaitLabels = useMemo(
     () => ({
@@ -462,9 +464,16 @@ export default function Sidebar() {
         const candidate = zeropsCandidates.find((item) => item.project.id === projectId);
         if (candidate !== undefined) onZeropsSelect(candidate);
       },
+      // A crew's ask is answered on the card its run stands as in the conversation it reports to
+      // (`crewRunsIn`): the conversation scrolls there and rings it, beside the Crew tab.
       onOpenCrew: (projectId: string) => {
         const candidate = zeropsCandidates.find((item) => item.project.id === projectId);
-        if (candidate !== undefined) onZeropsOpenCrew(candidate);
+        if (candidate === undefined) return;
+        if (isMobile) setOpenMobile(false);
+        openMate(candidate, (conversation) => {
+          openCrewTab(conversation);
+          showAskInConversation({ askId: "crew-run", holds: (row) => row.kind === "crew-run" });
+        });
       },
       onOpenAskedTask: openAskedTask,
       onOpenBoard: (appId: string, taskId: string) => {
@@ -476,15 +485,7 @@ export default function Sidebar() {
         });
       },
     }),
-    [
-      openAskedTask,
-      isMobile,
-      onZeropsOpenCrew,
-      onZeropsSelect,
-      router,
-      setOpenMobile,
-      zeropsCandidates,
-    ],
+    [openAskedTask, isMobile, onZeropsSelect, openMate, router, setOpenMobile, zeropsCandidates],
   );
   // Closed on a desktop, the menu is a rail of tiles: the same projects, in the menu's order.
   const zeropsProjectName = useCallback(
