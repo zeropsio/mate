@@ -80,11 +80,13 @@ const candidates = [
   {
     ...face("ondrej", "Ondřej Procházka-Dvořák", "Ondřej P.", "OP", "Guest"),
     clientUserId: "cu-ondrej",
+    organizationRole: "NO_ACCESS",
     pending: false,
   },
   {
     ...face("petra", "Petra Králová", "Petra K.", "PK", "Guest"),
     clientUserId: "cu-petra",
+    organizationRole: "NO_ACCESS",
     pending: false,
   },
 ] as const;

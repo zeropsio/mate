@@ -6,3 +6,5 @@ next: SNX8
 - SNX4 — Project Settings offers to change a grant only for the person and place HQ names.
 - SNX5 — Project Settings offers to add access to a place exactly when HQ offers to add a member there.
 - SNX7 — Project Settings offers to view Git Stage repository access only when HQ answers for that Stage.
+- SNX+1 — Access caps the grant list and offers its changes to Owners and Admins only.
+- SNX+2 — People counts the role groups and the people reached by a grant once each.

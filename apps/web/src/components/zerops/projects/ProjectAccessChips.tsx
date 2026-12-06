@@ -552,7 +552,7 @@ export function AddAccess({
 }
 
 /** The search, the people with Read and Full to tick, and *Add people*. */
-function AddAccessPicker({
+export function AddAccessPicker({
   candidates,
   onAdd,
   empty = "Everyone here has access.",

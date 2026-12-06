@@ -90,6 +90,8 @@ export interface AccessRow extends PersonFace {
   readonly withdraw: boolean;
 }
 
+type AccessTableCandidate = AccessCandidate & Pick<AccessRow, "organizationRole">;
+
 export type AccessTableView =
   | { readonly kind: "reading" }
   | { readonly kind: "unreadable"; readonly line: string }
@@ -102,7 +104,7 @@ export type AccessTableView =
       /** The viewer may add people: an organization owner or admin. */
       readonly invite: boolean;
       /** Members who reach none of it, by name. */
-      readonly candidates: ReadonlyArray<AccessCandidate>;
+      readonly candidates: ReadonlyArray<AccessTableCandidate>;
     };
 
 /**
@@ -246,7 +248,7 @@ export function accessTable(input: ProjectPeopleInput): AccessTableView {
 
   const viewer = input.viewer;
   const editable = viewer !== undefined && viewerOffers({ activeOrganization: viewer }).editAccess;
-  const candidates: Array<AccessCandidate> = [];
+  const candidates: Array<AccessTableCandidate> = [];
   const ranked = people.flatMap((member) => {
     const role = asOrgRole(member.roleCode);
     const face = memberFace(member, input.pictures);
@@ -294,7 +296,7 @@ export function accessTable(input: ProjectPeopleInput): AccessTableView {
       };
     });
     if (cells.every(({ level }) => level === "none" || level === "unknown")) {
-      candidates.push({ ...face, clientUserId: member.id, pending });
+      candidates.push({ ...face, clientUserId: member.id, organizationRole: role, pending });
       return [];
     }
     const own = cells.some((cell) => cell.choices.length > 0 && !cell.byDefault);

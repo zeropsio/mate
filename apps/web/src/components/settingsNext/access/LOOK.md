@@ -1,18 +1,16 @@
 # Project Settings Access
 
-- Open `/design-settings-access.html?state=reader` in light at 390 × 1000. Check that both people's
-  roles and full grant summaries fit inside the card and both chevrons are visible. Open Rob Chen
-  to see no Production access and Read access to Juniper. One Production read access request has
-  no edit presses.
-- Widen to 1786 × 1000. The table has two people and two place columns. Lena Marsh has Full
-  access to Production and owns Juniper.
-- `state=changing-grants` offers Add access for Production, a grant change for Rob on Juniper,
-  and two Git logins under Repository access for the Stage repository.
-- `state=reviewing-requests` offers Grant read access for Rob's row and Decline for Lena's row.
-- `state=recovery` shows one saving change and one waiting change. The waiting change offers
-  Continue and Delete. The change in another project contributes zero rows or presses.
-- `state=reading`, `state=partial`, `state=unreadable` and `state=empty` cover the waiting read,
-  withheld Production grants, a refused member list and a project with an empty roster.
-- In the signed-in project, open `/group/<groupId>/settings?tab=access`. Compare the roster and
-  place columns with the project's grant records after they arrive. Merging follows the people.
-  Change opens Who merges and releases for an Owner or Admin.
+- Open `/design-settings-access.html?state=harbor-requests` in light at 1786 × 1000 and at
+  390 × 1000. Check the two requests, each with Decline and Let them read. People counts 32,
+  with one Owner and seven Admins. The Team link follows the role rows. By a grant shows eight
+  rows and 16 more. Quinn reaches Stage and asks to read Production. Change is on the Merging row.
+- `state=owner` counts 17 people: two Owners, 13 Admins, one person who works on every project,
+  and one with a grant. `state=developer` at 390 × 1000 shows the same counts, the viewer's grant
+  and the line naming who changes access. Give access and Change are absent.
+- `state=empty` puts Give access in the No grants slot. `state=partial` says which facts are
+  unknown. `state=reading` and `state=unreadable` show the pending and refused member reads.
+- `state=repository-access` has the Git Stage disclosure with two readers. `state=recovery`
+  offers Continue and Delete for the waiting change in this project.
+- Open the signed-in project's Access tab. Wait for People to be counted, then compare the role
+  groups and grant summaries with the project's records. At 390 × 1000, check that all section
+  titles fit and the Merging line wraps.

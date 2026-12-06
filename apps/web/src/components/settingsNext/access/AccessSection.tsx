@@ -7,11 +7,9 @@ import {
   type SettingsAccessRead,
 } from "@t3tools/client-runtime/data";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
-import { readMateFace } from "@t3tools/shared/mateFaces";
 import { Atom } from "effect/reactivity";
 import { useEffect, useMemo, useState } from "react";
 
-import { Button } from "~/components/ui/button";
 import {
   Dialog,
   DialogHeader,
@@ -19,17 +17,9 @@ import {
   DialogPopup,
   DialogTitle,
 } from "~/components/ui/dialog";
-import { Section } from "~/components/ui/section";
-import { Skeleton } from "~/components/ui/skeleton";
-import { Text } from "~/components/ui/text";
 import { ProjectMergingLimit } from "~/components/zerops/projectMerging/ProjectMerging";
+import { MERGING_TITLE, openMains } from "~/components/zerops/projectMerging/projectMerging.logic";
 import {
-  MERGING_TITLE,
-  mergingLine,
-  openMains,
-} from "~/components/zerops/projectMerging/projectMerging.logic";
-import {
-  accessTable,
   cellChange,
   type AccessRow,
   type CellChoice,
@@ -43,6 +33,7 @@ import {
 } from "~/components/zerops/projects/ProjectPeople";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useSettingsReadHost } from "~/zerops/accountSettingsReads";
+import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useHqStructure } from "~/zerops/useHqOffers";
 import { useAppMergers, type AppMergers } from "~/zerops/useAppMergers";
 import { useRepoGovernance } from "~/zerops/useRepoGovernance";
@@ -68,6 +59,9 @@ export function AccessSection({
   readonly requests: ReturnType<typeof useReadAccessRequests>;
   readonly repos: CanonicalProjectFlow["codeRepos"];
 }) {
+  const organization = useZeropsSessionOptional()?.activeOrganization?.name;
+  const merging = useAppMergers(groupId);
+  const [changingMergers, setChangingMergers] = useState(false);
   const { base, projects, hidden } = useProjectAccessFacts(groupId);
   const { changes, onContinue, onDelete, saving, start, troubles, writable } = accessChanges;
   const orgId = useAccountOrgId();
@@ -109,21 +103,6 @@ export function AccessSection({
     if (accessKey !== null && host !== null) return host.demand(accessKey);
   }, [accessKey, host]);
 
-  const grants = useMemo(() => {
-    if (structure === null) return { kind: "reading" } as const;
-    if (app === undefined)
-      return { kind: "unreadable", line: "This project is unavailable." } as const;
-    return accessTable({ ...base, projects: places, viewer: undefined });
-  }, [app, base, places, structure]);
-  const faces = useMemo(
-    () =>
-      Object.fromEntries(
-        app?.projects.flatMap(({ projectId, mate }) =>
-          mate?.face === undefined ? [] : [[projectId, readMateFace(mate.face)]],
-        ) ?? [],
-      ),
-    [app?.projects],
-  );
   const changeGrant = (row: AccessRow, projectId: string, choice: CellChoice) =>
     start(
       cellKey(row, projectId),
@@ -156,62 +135,35 @@ export function AccessSection({
     );
 
   return (
-    <AccessView
-      access={access}
-      changes={changes}
-      faces={faces}
-      gitStages={gitStages}
-      grants={grants}
-      groupId={groupId}
-      merging={<Merging groupId={groupId} repos={repos} />}
-      projectIds={projectIds}
-      requests={requests.read}
-      {...(requests.available ? { requestActions: requests } : {})}
-      {...(writable
-        ? { onContinue, onDelete, grantActions: { changeGrant, addAccess, saving, troubles } }
-        : {})}
-    />
-  );
-}
-
-function Merging({
-  groupId,
-  repos,
-}: {
-  readonly groupId: string;
-  readonly repos: CanonicalProjectFlow["codeRepos"];
-}) {
-  const merging = useAppMergers(groupId);
-  const [dialog, setDialog] = useState(false);
-  return (
-    <Section
-      action={
-        merging.editable ? (
-          <Button onClick={() => setDialog(true)} size="sm" variant="secondary">
-            Change
-          </Button>
-        ) : undefined
-      }
-      level={3}
-      line="Who merges and releases"
-      title="Merging"
-    >
-      {merging.people === undefined ? (
-        <Skeleton aria-label="Reading merge permissions" className="h-4 w-32" />
-      ) : (
-        <Text render={<p />} variant="remark">
-          {mergingLine(merging.people)}
-        </Text>
-      )}
-      {dialog ? (
+    <>
+      <AccessView
+        facts={{
+          access,
+          appId: groupId,
+          availability:
+            structure === null ? "reading" : app === undefined ? "unavailable" : "known",
+          changes,
+          merging,
+          people: { ...base, projects: places },
+          requests: requests.read,
+        }}
+        gitStages={gitStages}
+        organization={organization}
+        {...(merging.save === undefined ? {} : { onMerging: () => setChangingMergers(true) })}
+        {...(requests.available ? { requestActions: requests } : {})}
+        {...(writable
+          ? { onContinue, onDelete, grantActions: { changeGrant, addAccess, saving, troubles } }
+          : {})}
+      />
+      {changingMergers ? (
         <MergeLimitDialog
           groupId={groupId}
           merging={merging}
-          onClose={() => setDialog(false)}
+          onClose={() => setChangingMergers(false)}
           repos={repos}
         />
       ) : null}
-    </Section>
+    </>
   );
 }
 
