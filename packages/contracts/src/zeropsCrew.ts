@@ -461,11 +461,13 @@ export type CrewRunStarting = typeof CrewRunStarting.Type;
 
 /**
  * A task given to a crew while another crew of its Mate works (a Mate's crews work one at a time):
- * its run begins once no other crew works. When it was given, and the Board task it is for.
+ * its run begins once no other crew works. When it was given, its title, and where its start came
+ * from: the conversation, and the Board task it is for (`from.task`), as its run's will be.
  */
 export const CrewUpNext = Schema.Struct({
   at: IsoDateTime,
   task: Schema.optionalKey(TrimmedNonEmptyString),
+  from: Schema.optionalKey(CrewRunFrom),
 });
 export type CrewUpNext = typeof CrewUpNext.Type;
 
@@ -875,6 +877,11 @@ export const CrewCommand = Schema.TaggedUnion(
       landing: Schema.optional(CrewLandingMode),
     },
     stop: runRef,
+    /**
+     * *Put back* on the crew's task up next: it waits no more. It names the Board task the person
+     * saw up next (`from.task`); refused while none waits, or the one waiting is for another task.
+     */
+    dropUpNext: { task: TrimmedNonEmptyString },
     finish: runRef,
     /** A crewmate chat's send (PRD §5.2a): steers the open task, or opens an implicit one. */
     message: {
@@ -994,9 +1001,9 @@ export type CrewCommand = typeof CrewCommand.Type;
  * - `tell` — the lead's, with a lead; else each crewmate mentioned;
  * - `crew` — every crewmate's: a run's start, resume or finish, the goal;
  * - `home` — every crewmate's, and every login the crew home names: Apply;
- * - `stops` — none: any member may stop or pause a running crew, since a
- *   colleague must be able to stop what they may not start (D6) — a runaway
- *   crew on somebody's account never waits for them;
+ * - `stops` — none: any member may stop or pause a running crew, or drop its
+ *   task up next, since a colleague must be able to stop what they may not
+ *   start (D6) — a runaway crew on somebody's account never waits for them;
  * - `reads` — none: a draft's facts, lost work found, ports proposed.
  */
 export type CrewCommandReach =
@@ -1018,6 +1025,7 @@ export function crewCommandReach(command: CrewCommand): CrewCommandReach {
       return { kind: "reads" };
     case "pause":
     case "stop":
+    case "dropUpNext":
       return { kind: "stops" };
     case "start":
     case "resume":

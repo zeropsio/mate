@@ -553,6 +553,7 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
           upNext: {
             at: iso(state.upNext.at),
             ...(state.upNext.press.goal === undefined ? {} : { task: state.upNext.press.goal }),
+            ...(state.upNext.press.from === undefined ? {} : { from: state.upNext.press.from }),
           },
         };
   if (applied === null) {

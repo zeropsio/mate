@@ -3589,6 +3589,33 @@ it("CD+13: A crew holds the Board task its start up next is for as waiting, then
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (b.state.upNext?.press.from?.task !== task) { → if (b.state.upNext === null) {
+it("CD+15: Put back on a crew's task up next drops it, so no run starts for it when the crew's turn comes and the crew no longer holds its Board task; a drop naming another task, or with none waiting, is refused; breaks: a task put back on the Board still starts in the crew once the other crew finishes, or a drop takes away a task the person never saw", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("builder")));
+  const from = { conversationId: "mate-thread", task: "board-7" };
+  w.tell(
+    {
+      _tag: "Press",
+      press: { _tag: "start", ...OPTIONS, goal: "Hide flagged entries", from },
+      door: { refusal: null },
+      otherAtWork: true,
+    },
+    OTHER,
+  );
+  const another = w.press({ _tag: "dropUpNext", task: "board-9" });
+  const dropped = w.press({ _tag: "dropUpNext", task: "board-7" });
+  const again = w.press({ _tag: "dropUpNext", task: "board-7" });
+  w.tell({ _tag: "YourTurn" }, { kind: "engine" });
+  expect([another._tag, dropped._tag, again._tag, w.state.run, heldBoardTasks(w.state)]).toEqual([
+    "Reject",
+    "Accept",
+    "Reject",
+    null,
+    [],
+  ]);
+});
+
 /** The person writes to a builder in its own conversation, the Mate's main one read as `mate`. */
 const toBuilder = (w: CrewWorld, handle: string, text: string, mate?: string) =>
   w.tell({

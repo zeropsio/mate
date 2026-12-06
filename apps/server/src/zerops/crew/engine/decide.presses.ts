@@ -145,6 +145,18 @@ export const upNextGoes = (b: Builder): void => {
   }
 };
 
+/**
+ * *Put back* on the crew's task up next: it waits no more, so no run starts for it when the crew's
+ * turn comes, and the crew no longer holds its Board task. Only the task the person saw up next
+ * goes: none waiting, or one for another task, is refused.
+ */
+const dropUpNext = (b: Builder, task: string): void => {
+  if (b.state.upNext?.press.from?.task !== task) {
+    throw wrongState("the crew has no such task up next");
+  }
+  b.emit({ _tag: "UpNextUpdated", upNext: null });
+};
+
 export const pressed = (
   b: Builder,
   press: CrewCommand,
@@ -226,6 +238,8 @@ export const pressed = (
       return resumeRun(b, press);
     case "stop":
       return stopRun(b, press.runId);
+    case "dropUpNext":
+      return dropUpNext(b, press.task);
     case "finish":
       finishRun(b, requireRun(b, press.runId));
       return;
