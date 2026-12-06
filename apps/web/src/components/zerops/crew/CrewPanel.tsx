@@ -223,7 +223,8 @@ export function CrewPanelBody({
   const drafted = draft !== null && !ids.includes(draft) ? draft : null;
   const several = crews.length + (drafted === null ? 0 : 1) > 1;
   // A crewmate shown in place of the crews is of the crew it names, else the Mate's first.
-  const viewed = asked === null ? null : (asked.crew ?? first.crewId);
+  const crewmateAsked = asked?.kind === "crewmate" ? asked : null;
+  const viewed = crewmateAsked === null ? null : (crewmateAsked.crew ?? first.crewId);
   // Who sits in each crew: a crew's removal dims only those seated nowhere else.
   const seatedIn = new Map(
     crews.map((row) => [row.crewId, (row.crew.snapshot?.crewmates ?? []).map((c) => c.handle)]),
@@ -256,7 +257,7 @@ export function CrewPanelBody({
         setView={setView}
         several={several}
         snapshot={crew.snapshot}
-        tabView={viewed === crewId ? asked : null}
+        tabView={viewed === crewId ? crewmateAsked : null}
         view={crew.status === "applied" ? crew.view : null}
       />
     );
@@ -291,7 +292,7 @@ export function CrewPanelBody({
         ? []
         : [{ id: drafted, created: false, ready: false, atWork: false, upNext: false }]),
     ],
-    inView,
+    asked?.kind === "crew" ? asked.crew : inView,
   );
   return (
     <CrewPanelFrame status={first.crew.status}>
@@ -311,7 +312,10 @@ export function CrewPanelBody({
                   crewmates={snapshot.crewmates}
                   key={crewId}
                   name={snapshot.crew.name}
-                  onOpen={() => setInView(crewId)}
+                  onOpen={() => {
+                    setView(null);
+                    setInView(crewId);
+                  }}
                 />
               );
             })}
