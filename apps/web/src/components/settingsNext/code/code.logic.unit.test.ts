@@ -8,7 +8,7 @@ import { NOW } from "~/design/time.fixtures";
 import { codePress } from "./code.logic";
 
 // witness: apps/web/src/components/settingsNext/code/code.logic.ts | if (canConnect && state.fix === "connect") → if (state.fix === "connect")
-it("PCO+1: Code offers Connect or Reconnect only to Owners and Admins, with a GitHub link where the repository can be opened there.", () => {
+it("PCO1: Code offers Connect or Reconnect only to Owners and Admins, with a GitHub link where the repository can be opened there.", () => {
   const states = [weather, syncing, synced, diverged, tokenRefused].map((repo) =>
     repoState(repo, { apps: null, orgName: undefined, now: NOW }),
   );
