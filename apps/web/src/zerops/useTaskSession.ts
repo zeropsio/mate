@@ -6,7 +6,8 @@
  * read again as navigation says its tasks moved) for the task's own record, or, for a task that
  * ended before the board's latest, that record asked of HQ by its id (`hqAppNamedTasks`) — and the person's
  * stop of it, offered by the Board's one Stop rule (`boardOffers`), the same write and the same
- * record the Board's Stop has (`appTaskWrites`).
+ * record the Board's Stop has (`appTaskWrites`). Its Put back is the Mate's one
+ * (`useTaskPutBack`): a crew of the Mate that has the task up next drops it once it is back.
  */
 import type { EnvironmentId, MateTaskSource } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
@@ -19,6 +20,7 @@ import { sessionTaskId, taskSession, type TaskSession } from "./taskSession.logi
 import { useBoardOffers } from "./useBoardTasks";
 import { useAppTaskStops, useBoardTaskWrites, useTaskRecord } from "./useTaskSourceSettings";
 import { useReleaseStanding } from "./useAppWork";
+import { useTaskPutBack } from "./crew/useTaskPutBack";
 import { useOpenTaskChanges } from "./useTaskChangeStanding";
 import { useKnownMate } from "./useZeropsMates";
 
@@ -100,6 +102,7 @@ export function useTaskSession(
   }, [announce, stop]);
   const offer = taskId === null ? undefined : offers?.tasks?.[taskId];
   const writes = useBoardTaskWrites(appId);
+  const putBack = useTaskPutBack(environmentId, appId);
   // A taken task's chat offers Done and Release; its Stop stays on the Board.
   const taken = offer?.done === true || offer?.release === true;
   return {
@@ -110,9 +113,13 @@ export function useTaskSession(
       offer?.done === true && taskId !== null && writes !== null
         ? () => void writes.done(taskId)
         : null,
+    // HQ's refusal is the task's own write record, said above; a crew that kept it is said here.
     release:
-      offer?.release === true && taskId !== null && writes !== null
-        ? () => void writes.release(taskId)
+      offer?.release === true && taskId !== null && putBack !== null
+        ? () =>
+            void putBack(taskId).then((failed) => {
+              if (failed?.at === "crew") toastManager.add({ type: "error", title: failed.words });
+            })
         : null,
   };
 }
