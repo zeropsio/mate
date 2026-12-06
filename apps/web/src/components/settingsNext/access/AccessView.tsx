@@ -30,9 +30,11 @@ import {
 import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
 import { PersonAvatar, PersonAvatarStack } from "~/components/zerops/primitives/PersonAvatar";
+import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
 import { AddAccessPicker, type AccessPick } from "~/components/zerops/projects/ProjectAccessChips";
 import { cellKey, ProjectGrantCell } from "~/components/zerops/projects/ProjectAccessTable";
 import type { AccessRow, CellChoice } from "~/components/zerops/projects/accessTable.logic";
+import { cn } from "~/lib/utils";
 import { useNowMs } from "~/zerops/useNowMs";
 
 import {
@@ -111,10 +113,7 @@ export function AccessView({
   );
 
   return (
-    <div
-      className="@container grid min-w-0 grid-cols-[minmax(0,1fr)] gap-12"
-      data-part="project-access"
-    >
+    <div className={cn(PAGE_TAB_BODY, "@container")} data-part="project-access">
       {panel.requestFailure === undefined ? null : (
         <Failure cause={panel.requestFailure} size="line" />
       )}

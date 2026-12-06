@@ -17,6 +17,7 @@ import { Text } from "~/components/ui/text";
 import { GitMirrorDialog } from "~/components/zerops/GitMirrorDialog";
 import { repoState, type RepoState } from "~/components/zerops/gitMirror.logic";
 import { useRepoPress } from "~/components/zerops/github/repoPress";
+import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
 import { useCompactProjectFlows, type ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { useGitMirrorApps } from "~/zerops/useGitMirrorApps";
 import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
@@ -60,49 +61,51 @@ export function CodeSection({
   };
 
   return (
-    <Section
-      aria-label="Repositories"
-      count={repos !== undefined && repos.length > 1 ? repos.length : undefined}
-      data-zerops-surface="project-code"
-      line={
-        mayManageGithub
-          ? "Where this project's code is kept, and whether GitHub holds a copy."
-          : "Only an Owner or Admin of the organization connects code to GitHub"
-      }
-      size="page"
-      title="Repositories"
-    >
-      <Card size="rows">
-        {repos === undefined ? (
-          <Loading count={3} label="Repositories" shape="rows" />
-        ) : repos.length === 0 ? (
-          <EmptyState size="row">No code repository yet.</EmptyState>
-        ) : (
-          <List className="grid min-w-0" render={<ul />}>
-            {repos.map((entry) => (
-              <CodeRow
-                canConnect={canConnect}
-                context={context}
-                entry={entry}
-                groupId={groupId}
-                key={entry.name}
-                onConnect={(repo) => setConnecting({ repo })}
-                orgId={git.orgId}
-              />
-            ))}
-          </List>
+    <div className={PAGE_TAB_BODY}>
+      <Section
+        aria-label="Repositories"
+        count={repos !== undefined && repos.length > 1 ? repos.length : undefined}
+        data-zerops-surface="project-code"
+        line={
+          mayManageGithub
+            ? "Where this project's code is kept, and whether GitHub holds a copy."
+            : "Only an Owner or Admin of the organization connects code to GitHub"
+        }
+        size="page"
+        title="Repositories"
+      >
+        <Card size="rows">
+          {repos === undefined ? (
+            <Loading count={3} label="Repositories" shape="rows" />
+          ) : repos.length === 0 ? (
+            <EmptyState size="row">No code repository yet.</EmptyState>
+          ) : (
+            <List className="grid min-w-0" render={<ul />}>
+              {repos.map((entry) => (
+                <CodeRow
+                  canConnect={canConnect}
+                  context={context}
+                  entry={entry}
+                  groupId={groupId}
+                  key={entry.name}
+                  onConnect={(repo) => setConnecting({ repo })}
+                  orgId={git.orgId}
+                />
+              ))}
+            </List>
+          )}
+        </Card>
+        {connecting === null ? null : (
+          <GitMirrorDialog
+            appId={groupId}
+            appName={projectName ?? "this project's code"}
+            key={connecting.repo}
+            onClose={() => setConnecting(null)}
+            repo={connecting.repo}
+          />
         )}
-      </Card>
-      {connecting === null ? null : (
-        <GitMirrorDialog
-          appId={groupId}
-          appName={projectName ?? "this project's code"}
-          key={connecting.repo}
-          onClose={() => setConnecting(null)}
-          repo={connecting.repo}
-        />
-      )}
-    </Section>
+      </Section>
+    </div>
   );
 }
 

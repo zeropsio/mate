@@ -8,6 +8,9 @@ export const PAGE_COLS = "grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap
 export const PAGE_MAIN = "grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-12";
 export const PAGE_SIDE = "grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-12";
 
+/** Sections within one tab of the project page. */
+export const PAGE_TAB_BODY = "grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8";
+
 /** One section: its label hugging its card. */
 export const PAGE_GROUP = "grid min-w-0 gap-2";
 

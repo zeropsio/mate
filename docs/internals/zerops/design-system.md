@@ -208,7 +208,7 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
   frame's gutter and top, its blocks 48 px apart. `PageHeader` heads it, its trail above the title;
   a section's heading is `SectionHeader`, in the foreground on a page's ground and quiet
   (`size="panel"`) over a group inside a card, a panel or the menu; a panel's or a pane's top strip
-  is `PanelBar`.
+  is `PanelBar`. Project tabs keep 32 px between sections.
 - A section links to another page with `SectionLink` and shows a numeric count only when it is
   nonzero. On a phone, `actionWraps` keeps the action at the end of the title row and puts the
   description below it.

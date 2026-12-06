@@ -9,10 +9,10 @@ import {
 } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 
-import { Button, InlineButton } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Dot } from "~/components/ui/dot";
-import { SectionHeader } from "~/components/ui/section";
+import { SectionHeader, SectionLink } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
 import {
   HERO,
@@ -20,6 +20,7 @@ import {
   HERO_TEXT,
   HERO_TITLE,
   HERO_WHY,
+  PAGE_TAB_BODY,
 } from "~/components/zerops/project/pageLayout";
 import { cn } from "~/lib/utils";
 
@@ -53,13 +54,12 @@ function OverviewLink({
   readonly view?: boolean;
 }) {
   return (
-    <InlineButton
+    <SectionLink
       render={<Link params={{ groupId }} search={{ tab }} to="/group/$groupId/settings" />}
-      tone="muted"
     >
       {view ? "View" : "Open"}
       <ChevronRightIcon aria-hidden="true" />
-    </InlineButton>
+    </SectionLink>
   );
 }
 
@@ -99,7 +99,10 @@ export function Overview({
   readonly code: ReactNode;
 }) {
   return (
-    <div className="@container/overview grid min-w-0 gap-10" data-zerops-surface="project-overview">
+    <div
+      className={cn(PAGE_TAB_BODY, "@container/overview")}
+      data-zerops-surface="project-overview"
+    >
       {step === undefined ? null : <NextStep step={step} />}
       <section aria-labelledby="overview-places" className="grid min-w-0 gap-2">
         <SectionHeader
@@ -118,7 +121,9 @@ export function Overview({
         />
         {mates}
       </section>
-      <div className="grid min-w-0 items-start gap-10 @2xl/overview:grid-cols-2 @2xl/overview:gap-4">
+      <div
+        className={cn(PAGE_TAB_BODY, "items-start @2xl/overview:grid-cols-2 @2xl/overview:gap-4")}
+      >
         <section aria-labelledby="overview-access" className="grid min-w-0 gap-2">
           <SectionHeader
             action={<OverviewLink groupId={groupId} tab="access" view={!accessEditable} />}
@@ -130,10 +135,10 @@ export function Overview({
         <section aria-labelledby="overview-spend" className="grid min-w-0 gap-2">
           <SectionHeader
             action={
-              <InlineButton render={<Link to="/usage" />} tone="muted">
+              <SectionLink render={<Link to="/usage" />}>
                 Usage
                 <ChevronRightIcon aria-hidden="true" />
-              </InlineButton>
+              </SectionLink>
             }
             id="overview-spend"
             title="Spend"

@@ -8,8 +8,9 @@ import { Dot } from "~/components/ui/dot";
 import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
 import { Row } from "~/components/ui/row";
-import { SectionHeader } from "~/components/ui/section";
+import { SectionHeader, SectionLink } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
+import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
 
 import type { PlaceInformationProps } from "./PlaceInformation";
 import type { SettingsPlaceRow } from "./places.logic";
@@ -55,7 +56,7 @@ export function PlacesView({
     ? { title: "Another Stage", line: "Keep another copy to try changes before they go live" }
     : { title: "No Stage", line: "A copy of Production to try changes on before they go live" };
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-10" data-settings-places="">
+    <div className={PAGE_TAB_BODY} data-settings-places="">
       {places.map((row) => {
         const selected = row.id !== undefined && row.id === place;
         const action = actions?.(row);
@@ -70,15 +71,13 @@ export function PlacesView({
             <SectionHeader
               action={
                 row.projectId === undefined ? undefined : (
-                  <Button
+                  <SectionLink
                     render={
                       <a href={zeropsProjectUrl(row.projectId)} rel="noreferrer" target="_blank" />
                     }
-                    size="xs"
-                    variant="ghost-muted"
                   >
                     Zerops <ArrowUpRightIcon aria-hidden="true" />
-                  </Button>
+                  </SectionLink>
                 )
               }
               count={row.platform}

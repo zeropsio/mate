@@ -28,6 +28,7 @@ import { Section, SectionHeader } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
 import type { ZeropsMenuAction } from "~/components/zerops/ZeropsProjectMenu";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
+import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
 
 import type { MateChip, matePageOffers } from "./mates.logic";
 
@@ -159,7 +160,7 @@ export function MatesView(props: MatesViewProps) {
   }
   if (props.kind === "list") {
     return (
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-10">
+      <div className={PAGE_TAB_BODY}>
         <Section title="Mates" count={props.count} action={props.add} actionWraps>
           {props.count === 0 ? (
             <Card variant="slot" size="rows">
@@ -176,7 +177,7 @@ export function MatesView(props: MatesViewProps) {
     );
   }
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-10">
+    <div className={PAGE_TAB_BODY}>
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
         {props.back}
         <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3">

@@ -4,7 +4,7 @@ import type { ReactElement, ReactNode } from "react";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { List } from "~/components/ui/list";
-import { Section } from "~/components/ui/section";
+import { Section, SectionLink } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
 
 import { MateSettingRow } from "./MatesView";
@@ -52,8 +52,8 @@ export function AutomatedMates({
 
 export function AutomationSettingsLink({ render }: { readonly render: ReactElement }) {
   return (
-    <Button size="xs" variant="ghost-muted" render={render}>
+    <SectionLink render={render}>
       Settings › Automation <ChevronRightIcon aria-hidden="true" />
-    </Button>
+    </SectionLink>
   );
 }
