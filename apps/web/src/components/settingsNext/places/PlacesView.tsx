@@ -47,6 +47,7 @@ export function PlacesView({
   if (read === "unavailable") {
     return <Failure cause="Couldn't read this project's places" size="line" />;
   }
+  const hasStage = places.some(({ kind }) => kind === "stage");
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-10" data-settings-places="">
       {places.map((row) => {
@@ -92,7 +93,6 @@ export function PlacesView({
               <Card
                 data-settings-place-row={row.kind}
                 tone={row.state === "failing" ? "failed" : "default"}
-                variant="flat"
               >
                 <div className="flex min-w-0 gap-2 px-4 py-3.5" data-settings-place-standing="">
                   <Dot className="mt-1.5" tone={row.tone} />
@@ -130,18 +130,14 @@ export function PlacesView({
       })}
       {stageSetup === undefined ? null : (
         <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
-          <SectionHeader size="page" title="Stage" />
+          {hasStage ? null : <SectionHeader size="page" title="Stage" />}
           <Card data-settings-stage-slot="" size="rows" variant="slot">
             <Row
               control={stageSetup.action}
               line={<Text variant="remark">{stageSetup.line}</Text>}
               lineWraps
               size="sm"
-              title={
-                <Text variant="heading">
-                  {places.some(({ kind }) => kind === "stage") ? "Another Stage" : "No Stage"}
-                </Text>
-              }
+              title={<Text variant="heading">{hasStage ? "Another Stage" : "No Stage"}</Text>}
             />
           </Card>
         </section>
@@ -153,7 +149,7 @@ export function PlacesView({
           size="page"
           title="Drafts"
         />
-        <Card data-settings-drafts="" size="rows" variant="flat">
+        <Card data-settings-drafts="" size="rows">
           {drafts}
         </Card>
       </section>
