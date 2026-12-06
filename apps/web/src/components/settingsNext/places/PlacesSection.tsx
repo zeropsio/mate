@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { applicationEnvironments } from "@t3tools/client-runtime/zerops";
+import { applicationEnvironments, zeropsProjectOf } from "@t3tools/client-runtime/zerops";
 import { mergedStageStanding } from "@t3tools/client-runtime/data";
 import { activeStopVersion } from "@t3tools/client-runtime/zerops/groupFlow";
 import { placeLine } from "@t3tools/client-runtime/zerops/work/placeLine";
@@ -124,7 +124,7 @@ export function PlacesSection({
     // The line is keyed by HQ environment id. Only its target can name the Platform project.
     const environment = flow?.environments.find(({ id }) => id === line.projectId);
     const target = environment?.target;
-    const projectId = target?.kind === "zerops" ? target.projectId : undefined;
+    const projectId = zeropsProjectOf(environment);
     if (
       (projectId !== undefined && hiddenById.has(projectId)) ||
       (line.projectId !== undefined && hiddenById.has(line.projectId)) ||
@@ -166,8 +166,8 @@ export function PlacesSection({
             : undefined;
     const row = settingsPlaceRow(line, {
       projectId: withheld === null ? projectId : undefined,
-      branch:
-        target?.kind === "git" ? target.branch : stage?.source === "—" ? undefined : stage?.source,
+      gitBranch: target?.kind === "git" ? target.branch : undefined,
+      source: stage?.source === "—" ? undefined : stage?.source,
       outside,
       slot,
       standing,

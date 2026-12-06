@@ -184,14 +184,18 @@ export function PlaceInformationRows({
           )}
         </div>
       )}
-      <Separator />
-      <PlaceAddressRows
-        domain={domain}
-        onAdd={offers.addDomain ? onAddDomain : undefined}
-        onRetry={onRetryAddresses}
-        place={place}
-        read={addresses}
-      />
+      {place.git === undefined ? (
+        <>
+          <Separator />
+          <PlaceAddressRows
+            domain={domain}
+            onAdd={offers.addDomain ? onAddDomain : undefined}
+            onRetry={onRetryAddresses}
+            place={place}
+            read={addresses}
+          />
+        </>
+      ) : null}
       {vault === undefined && accessLine === undefined ? null : (
         <>
           <Separator />

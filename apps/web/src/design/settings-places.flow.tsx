@@ -59,6 +59,24 @@ const stageEu: SettingsPlaceRow = {
   tone: "warning",
   text: "Deploying",
 };
+const gitStage: SettingsPlaceRow = {
+  ...stage,
+  projectId: undefined,
+  state: "other",
+  tone: "neutral",
+  text: "CI passed.",
+  version: undefined,
+  git: {
+    branch: "weather-stage",
+    links: [
+      {
+        repo: "weather",
+        host: "GitHub",
+        href: "https://github.com/example/weather/tree/weather-stage",
+      },
+    ],
+  },
+};
 const outsideAddress: AppAddress = {
   key: "outside-web",
   place: "production",
@@ -226,8 +244,10 @@ const draftSettings = {
   },
 } satisfies Omit<ComponentProps<typeof PlacesDraftSettings>, "change">;
 
+const emptyVault = { kind: "edit", line: "No values yet" } as const;
+
 function WeatherInformation({
-  vault = { kind: "edit", line: "No values yet" },
+  vault = emptyVault,
   ...props
 }: PlaceInformationProps & {
   readonly vault?: ComponentProps<typeof PlaceInformationRows>["vault"];
@@ -377,6 +397,16 @@ export default defineFlow<
       fixer: undefined,
       stageSetup: undefined,
       drafts: <PlacesDraftSettings {...draftSettings} change={false} />,
+    },
+    "git-stage": {
+      ...example,
+      places: [production, gitStage],
+      information: (props) =>
+        props.place.git === undefined ? (
+          <WeatherInformation {...props} />
+        ) : (
+          <PlaceInformationRows {...props} accessLine="weather: Anyone can read it" />
+        ),
     },
     reading: { ...example, read: "reading", places: [] },
     outside: { ...example, places: [outside] },

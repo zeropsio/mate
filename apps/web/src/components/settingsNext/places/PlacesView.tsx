@@ -59,6 +59,7 @@ export function PlacesView({
       {places.map((row) => {
         const selected = row.id !== undefined && row.id === place;
         const action = actions?.(row);
+        const git = row.git;
         return (
           <section
             className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2"
@@ -108,6 +109,34 @@ export function PlacesView({
                         {row.text}
                       </Text>
                       {row.version ? <Text variant="remark">{row.version}</Text> : null}
+                      {git === undefined ? null : (
+                        <Text className="wrap-anywhere" variant="remark">
+                          Git branch {git.branch}
+                        </Text>
+                      )}
+                      {git?.links.map(({ repo, host, href }) => (
+                        <Button
+                          className="max-w-full"
+                          key={repo}
+                          render={
+                            <a
+                              aria-label={
+                                git.links.length === 1 ? undefined : `Open ${repo} on ${host}`
+                              }
+                              href={href}
+                              rel="noreferrer"
+                              target="_blank"
+                            />
+                          }
+                          size="xs"
+                          variant="ghost-muted"
+                        >
+                          <span className="truncate">
+                            {git.links.length === 1 ? `Open on ${host}` : repo}
+                          </span>
+                          <ArrowUpRightIcon aria-hidden="true" />
+                        </Button>
+                      ))}
                     </span>
                     {row.reason ? (
                       <Text className="break-words" variant="remark">

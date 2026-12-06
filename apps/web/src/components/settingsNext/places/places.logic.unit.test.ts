@@ -1,7 +1,10 @@
 import { placeLine, productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
 import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
+import { stateElement } from "~/design/mount";
+import places from "~/design/settings-places.flow";
 import { placesOffers, settingsPlaceRow, type SettingsPlaceState } from "./places.logic";
 
 const reader = { kind: "settings", canAdd: false } as const;
@@ -123,4 +126,13 @@ it("SNL2: Places offers each action to the role that can take it in that place's
       place: { state: "failing", domainAvailable: true, vault: "edit", failedDeploy },
     }),
   ).toMatchObject({ fix: undefined, failedDeploy: undefined });
+});
+
+// witness: apps/web/src/components/settingsNext/places/PlaceInformation.tsx | place.git === undefined ? ( → place.git === undefined || place.kind === "stage" ? (
+it("SNL3: A Git Stage names its destination branch and offers its confirmed Git link in place of its Addresses group.", () => {
+  const html = renderToStaticMarkup(stateElement(places, "git-stage"));
+  const [, stage] = html.split('data-settings-place-row="stage"');
+  expect(stage).toContain('href="https://github.com/example/weather/tree/weather-stage"');
+  expect(stage?.replace(/<[^>]+>/gu, " ")).toContain("weather-stage");
+  expect(stage).not.toContain("data-settings-addresses");
 });

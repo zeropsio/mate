@@ -2,6 +2,7 @@ import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 import type { DraftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { StageLine } from "@t3tools/client-runtime/zerops/work/stageLine";
+import { gitTokenGuide } from "@t3tools/shared/gitTokenGuide";
 import type { BadgeTone } from "~/components/ui/badge";
 import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
 import { fixProblemOf, placeStateWord } from "~/components/zerops/SidebarProductionChip.logic";
@@ -22,6 +23,12 @@ export type FailedDeploy =
   | { readonly kind: "check"; readonly url: string }
   | { readonly kind: "place"; readonly id: string };
 
+interface GitBranchLink {
+  readonly repo: string;
+  readonly host: "GitHub" | "GitLab";
+  readonly href: string;
+}
+
 export interface SettingsPlaceRow {
   readonly id: string | undefined;
   readonly projectId: string | undefined;
@@ -37,9 +44,25 @@ export interface SettingsPlaceRow {
   readonly problem?: FixProblem | undefined;
   readonly failedDeploy?: FailedDeploy | undefined;
   readonly addresses: ReadonlyArray<AppAddress>;
-  readonly git?: boolean;
+  readonly git?: {
+    readonly branch: string;
+    readonly links: ReadonlyArray<GitBranchLink>;
+  };
   readonly hidden?: boolean;
   readonly slot?: boolean;
+}
+
+function gitBranchLinks(branch: string, delivery: PlaceLine["git"]): ReadonlyArray<GitBranchLink> {
+  const ref = branch.split("/").map(encodeURIComponent).join("/");
+  return (delivery?.repositories ?? []).flatMap(({ repo, confirmed }) => {
+    if (confirmed === undefined) return [];
+    const remote = confirmed.remote.url;
+    const guide = gitTokenGuide(remote, "");
+    if (guide.kind !== "guide" || guide.host === "unknown") return [];
+    const host = guide.host === "github" ? "GitHub" : "GitLab";
+    const tree = guide.host === "github" ? "tree" : "-/tree";
+    return [{ repo, host, href: `${new URL(remote).origin}/${guide.repository}/${tree}/${ref}` }];
+  });
 }
 
 /** Present the owner's standing and use the shared inventory line where it answers alone. */
@@ -51,14 +74,25 @@ export function settingsPlaceRow(
     readonly outside?: boolean | undefined;
     readonly slot?: boolean | undefined;
     readonly withheld?: string | null | undefined;
-    readonly branch?: string | undefined;
+    readonly gitBranch?: string | undefined;
+    readonly source?: string | undefined;
     readonly version?: string | undefined;
     readonly since?: string | undefined;
     readonly brought?: string | undefined;
     readonly fix?: Omit<Parameters<typeof fixProblemOf>[0], "name"> | undefined;
   },
 ): SettingsPlaceRow {
-  const { projectId, standing, branch, outside = false, withheld, fix, version, since } = input;
+  const {
+    projectId,
+    standing,
+    gitBranch,
+    source,
+    outside = false,
+    withheld,
+    fix,
+    version,
+    since,
+  } = input;
   const view = placeLineView(line);
   const state: SettingsPlaceState =
     withheld != null
@@ -73,7 +107,11 @@ export function settingsPlaceRow(
               ? "running"
               : "other";
   const serving = line.kind === "production" ? fix?.chip.version : fix?.serving;
-  const stageBranch = line.kind === "stage" && line.git === undefined ? branch : undefined;
+  const git =
+    gitBranch === undefined
+      ? undefined
+      : { branch: gitBranch, links: gitBranchLinks(gitBranch, line.git) };
+  const stageBranch = line.kind === "stage" && git === undefined ? source : undefined;
   const run =
     serving === undefined || version === undefined || serving === version
       ? undefined
@@ -96,14 +134,7 @@ export function settingsPlaceRow(
     projectId,
     title: view.title,
     kind: line.kind,
-    platform:
-      line.git !== undefined
-        ? branch === undefined
-          ? "Git branch"
-          : `Git branch ${branch}`
-        : outside
-          ? "Outside Mate"
-          : undefined,
+    platform: outside ? "Outside Mate" : undefined,
     state,
     tone:
       withheld != null
@@ -133,7 +164,7 @@ export function settingsPlaceRow(
     problem,
     failedDeploy,
     addresses: withheld == null ? line.addresses : [],
-    ...(line.git === undefined ? {} : { git: true }),
+    ...(git === undefined ? {} : { git }),
     ...(input.slot ? { slot: true } : {}),
   };
 }
