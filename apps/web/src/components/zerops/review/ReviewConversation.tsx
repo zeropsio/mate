@@ -1,4 +1,3 @@
-import { Button } from "~/components/ui/button";
 import type { ChangeDiscussion } from "~/zerops/useChangeDiscussion";
 import {
   conversationRows,
@@ -6,21 +5,17 @@ import {
   type ConversationReader,
   type ConversationRow,
 } from "@t3tools/client-runtime/zerops";
-import { useState } from "react";
 
 import { PersonAvatar } from "../primitives";
-import { remarkFold, type ReviewFrame } from "./ZeropsReview.logic";
 import { ReviewFailed, ReviewSection, type ReviewFoldState } from "./ZeropsReviewSurface";
 
 export function ReviewConversation({
   comments,
-  frame,
   fold,
   now,
   reader,
 }: {
   readonly comments: ChangeDiscussion;
-  readonly frame: ReviewFrame;
   readonly fold: ReviewFoldState;
   readonly now: number;
   readonly reader: ConversationReader;
@@ -40,32 +35,21 @@ export function ReviewConversation({
   if (rows.length === 0) return null;
   return (
     <ReviewSection count={String(rows.length)} fold={fold} title="Conversation">
-      <Remarks frame={frame} now={now} rows={rows} />
+      <Remarks now={now} rows={rows} />
     </ReviewSection>
   );
 }
 
 function Remarks({
-  frame,
   now,
   rows,
 }: {
-  readonly frame: ReviewFrame;
   readonly now: number;
   readonly rows: ReadonlyArray<ConversationRow>;
 }) {
-  const [all, setAll] = useState(false);
-  const { hidden } = remarkFold({ frame, total: rows.length, all });
   return (
     <ol className="mb-3.5 grid gap-3.5">
-      {hidden === 0 ? null : (
-        <li className="flex ps-5.5">
-          <Button onClick={() => setAll(true)} size="xs" variant="link">
-            Show {hidden} earlier
-          </Button>
-        </li>
-      )}
-      {rows.slice(hidden).map(({ comment, by, told }) => (
+      {rows.map(({ comment, by, told }) => (
         <li
           className="grid grid-cols-[20px_minmax(0,1fr)] items-start gap-x-2.5 gap-y-0.5 *:first:row-span-2"
           data-zerops-surface="zerops-change-remark"

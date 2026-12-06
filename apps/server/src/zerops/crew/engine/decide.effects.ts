@@ -28,7 +28,7 @@ import {
   laneEnvironmentOf,
 } from "./decide.step.ts";
 import { sendTurn, tellLanded } from "./decide.turns.ts";
-import { seam, mergeIn, checkPassed, closeWithNothing } from "./decide.land.ts";
+import { seam, mergeIn, checkPassed, closeWithNothing, handToMate } from "./decide.land.ts";
 import { claimRead, claimReadFailed } from "./decide.claims.ts";
 import { type Ending, turnEnded } from "./decide.observed.ts";
 import { frozenWords, timingOf, recovering, recover, thaw } from "./decide.host.ts";
@@ -104,7 +104,7 @@ export const settled = (
         set: {
           lane:
             created._tag === "ready"
-              ? { ...member.lane, state: "ready", detail: null }
+              ? { ...member.lane, state: "ready", detail: null, stoodAt: b.now }
               : { ...member.lane, state: "failed", detail: created.detail },
         },
       });
@@ -502,7 +502,7 @@ const sweptCopy = (
   }
 };
 
-/** An effect that failed for good: a row on Waiting on you, and the work it held let go. */
+/** An effect that failed for good: a row on Needs you, and the work it held let go. */
 /** A first run that began tells its lead the goal now. */
 const tellGoal = (b: Builder, begun: StartingRun | undefined): void => {
   if (begun?.goal != null && b.state.members[begun.goal.handle] !== undefined) {
@@ -603,6 +603,7 @@ const landSettled = (
           commit: outcome.commit,
         });
         handLanding(b, member, outcome.commit);
+        handToMate(b, done, member);
         // Pieces under way on the same dev service take this code in at their report.
         if (member.pool === null) {
           tellLanded(b, [done], (other) => other.pool === null && other.host === member.host);

@@ -13,6 +13,7 @@
  * link, never read with the person's session. A file it names opens in the Git browser at the
  * change's code, on the line it names: the review has no checkout to open it in.
  */
+import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { useNearViewport } from "../../../hooks/useNearViewport";
 import { ImageIcon } from "lucide-react";
 import { useCallback, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -50,6 +51,8 @@ import { ReviewSection, ReviewSkeleton, type ReviewFoldState } from "./ZeropsRev
 
 /** The section's label, unless the description heads a part of its own with it. */
 const WHAT_IT_DOES = "What it does";
+/** The work sheet's first fold: the Mate's description of its Draft, as its card's press names it. */
+const WHAT_CHANGED = PROCESS_PRESS_WORDS.whatChanged.label;
 
 /** One picture opened large, among the description's pictures that were read. */
 interface PictureView {
@@ -109,7 +112,7 @@ export function ReviewDescription({
           setLeaving(false);
         }}
       >
-        <ReviewSection fold={fold} title={fold === undefined ? WHAT_IT_DOES : "Description"}>
+        <ReviewSection fold={fold} title={fold === undefined ? WHAT_IT_DOES : WHAT_CHANGED}>
           <ReviewSkeleton lines={2} />
         </ReviewSection>
       </div>
@@ -118,7 +121,7 @@ export function ReviewDescription({
   return (
     <ReviewSection
       fold={fold}
-      title={fold === undefined ? WHAT_IT_DOES : "Description"}
+      title={fold === undefined ? WHAT_IT_DOES : WHAT_CHANGED}
       // Its own heading says it: the label does not say it twice.
       titleShown={
         fold !== undefined || shown.kind !== "body" || !descriptionHeads(shown.text, WHAT_IT_DOES)
@@ -188,7 +191,7 @@ function DescriptionBody({
           <ChatMarkdown
             cwd={code === undefined ? undefined : checkoutPathFor(code.repo)}
             text={written}
-            variant="answer"
+            variant="remark"
           />
         </MarkdownFileContext>
       </MarkdownPictureContext>

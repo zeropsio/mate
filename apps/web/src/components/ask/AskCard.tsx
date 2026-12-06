@@ -1,7 +1,6 @@
 /**
- * One box for everything a Mate asks of a person, in two densities: `full` in the conversation
- * where it was asked, `compact` above the composer while the Mate is stopped on it. In the
- * conversation it is one card: the title, the Mate's why on one grey line, and its one main press
+ * One box for everything a Mate asks of a person, in the conversation where it was asked, and
+ * answered there (the indicator above the composer counts it while it waits). It is one card: the title, the Mate's why on one grey line, and its one main press
  * with ··· for the rest (`AskFooter`); under them only what the press needs (a value's field, a
  * picker opened by its press: `AskSecretField`, `AskSteps`), and behind Details what explains it
  * (`AskFacts`). It keeps that card for its whole life (`askStanding`): answered, put off or
@@ -43,7 +42,7 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Fact, Facts } from "../ui/facts";
 import { Spinner } from "../ui/spinner";
 import { StepNumber, type StepNumberState } from "../ui/step-number";
-import { useAskRevealStanding, useReportAskOnScreen } from "./askReveal";
+import { useReportAskOnScreen } from "./askReveal";
 import {
   type AskState,
   type AskStateKind,
@@ -59,35 +58,25 @@ import { List } from "~/components/ui/list";
 
 import { GitHubIcon } from "../Icons";
 
-export type AskDensity = "full" | "compact";
-
 interface AskCardProps {
-  /** The ask's identity: what "Show in conversation" lands on. */
+  /** The ask's identity: what the indicator's row lands on. */
   readonly askId: string;
-  /** Which kind of ask it is ("vault"), for what reads the card and the composer's top. */
+  /** Which kind of ask it is ("vault"), for what reads the card. */
   readonly kind: string;
-  readonly density: AskDensity;
   /** Where it acts; `null` for an ask that acts nowhere (a message, a question). */
   readonly where: AskWhere | null;
   /** A verb and its subject: what the main press does. */
   readonly title: string;
   /** The Mate's own words for why it asks. */
   readonly why?: { readonly who: string; readonly words: string } | null | undefined;
-  /** In the conversation: one line right under the title, saying where its work goes. */
+  /** One line right under the title, saying where its work goes. */
   readonly line?: ReactNode;
   readonly state: AskStateKind;
-  /** Compact: the asking Mate's face, waiting on the person. */
-  readonly face?: ReactNode;
-  /** Compact: goes to the card in the conversation. */
-  readonly onShowInConversation?: (() => void) | undefined;
-  /**
-   * One quiet line under the title ("Goes to the vault, not the chat"): compact, in place of the
-   * why; in the conversation, under what the press needs while it waits.
-   */
+  /** One quiet line ("Goes to the vault, not the chat"), under what the press needs while it waits. */
   readonly note?: ReactNode;
-  /** In the conversation: its kind's words where the kind's own do not fit ("Crew run"). */
+  /** Its kind's words where the kind's own do not fit ("Crew run"). */
   readonly label?: string | undefined;
-  /** In the conversation: what explains it, folded behind Details while it waits. */
+  /** What explains it, folded behind Details while it waits. */
   readonly details?: ReactNode | undefined;
   /**
    * What the press needs, under the card's title while it wants someone; once told, what it became,
@@ -96,7 +85,7 @@ interface AskCardProps {
   readonly children?: ReactNode;
   readonly footer: ReactNode;
   /**
-   * In the conversation: what it became opens beside it (a put task, in the side panel). Its title
+   * What it became opens beside it (a put task, in the side panel). Its title
    * is that press, named `name` ("Open task …"), and so is the card wherever nothing else is.
    */
   readonly open?: { readonly name: string; readonly onOpen: () => void } | undefined;
@@ -129,24 +118,17 @@ function WhereChip({ where }: { readonly where: AskWhere | null }) {
   return <Badge tone={isProduction(where) ? "danger" : "neutral"}>{askWhereWords(where)}</Badge>;
 }
 
-export function AskCard(props: AskCardProps) {
-  return props.density === "compact" ? (
-    <AskCardDock {...props} />
-  ) : (
-    <ConversationAskCard {...props} />
-  );
-}
-
-/** What reads the card (the dock's "Show in conversation", the composer's top) finds it by these. */
-export function askMarks(
-  props: Pick<AskCardProps, "title" | "askId" | "kind" | "density" | "state">,
-) {
+/**
+ * What reads the card (the indicator's way to it) finds it by these; `data-ask-density` tells a
+ * conversation's card from the turn's ask in the composer (`AskDock`).
+ */
+export function askMarks(props: Pick<AskCardProps, "title" | "askId" | "kind" | "state">) {
   return {
     "aria-label": props.title,
     role: "group",
     "data-ask-id": props.askId,
     "data-ask-kind": props.kind,
-    "data-ask-density": props.density,
+    "data-ask-density": "full",
     "data-ask-state": props.state,
   } as const;
 }
@@ -156,62 +138,14 @@ function bodyOf(children: ReactNode): ReactNode | undefined {
   return Children.toArray(children).length === 0 ? undefined : children;
 }
 
-/** What "Show in conversation" says once it could not reach the card (`AskRevealStanding`). */
-const UNREACHED_WORDS = {
-  gone: "No longer in the conversation",
-  unread: "Couldn't load back to it",
-} as const;
-
-function AskCardDock(props: AskCardProps) {
-  const { title } = props;
-  // While the conversation is read back to the card, the press finds it; where it could not, it
-  // says so in its place.
-  const reveal = useAskRevealStanding(props.askId);
-  return (
-    <AskDock
-      actions={
-        <>
-          {props.footer}
-          {props.onShowInConversation === undefined ? null : reveal === "gone" ||
-            reveal === "unread" ? (
-            <Text render={<span />} variant="remark">
-              {UNREACHED_WORDS[reveal]}
-            </Text>
-          ) : (
-            <Button
-              aria-busy={reveal === "finding"}
-              onClick={props.onShowInConversation}
-              size="sm"
-              variant="ghost"
-            >
-              {reveal === "finding" ? <Spinner size="xs" /> : null}
-              Show in conversation
-            </Button>
-          )}
-        </>
-      }
-      askId={props.askId}
-      detail={props.note}
-      face={props.face}
-      kind={props.kind}
-      label={title}
-      state={props.state}
-      title={title}
-      where={props.where}
-    >
-      {bodyOf(props.children)}
-    </AskDock>
-  );
-}
-
 /**
  * The card in the conversation: its kind and where it acts, the title, the why on one quiet line,
  * the main press and ··· beside them; under them what the press needs while it wants someone, and
  * Details folded. Told (answered, put off, replaced), it stays the same card and what became of it
  * stands where its presses stood, and what it became (the task a Board put made) under its title.
- * It says whether it is in view, so its row above the composer is lit while it is.
+ * It says where it stands against the view, so the indicator points the way to it.
  */
-function ConversationAskCard(props: AskCardProps) {
+export function AskCard(props: AskCardProps) {
   const cardRef = useReportAskOnScreen(props.askId);
   const { title, why, where } = props;
   const body = bodyOf(props.children);
@@ -451,7 +385,7 @@ export function ConversationCard({
 }
 
 /**
- * The compact density: an ask above the composer, where the Mate waits on the person, in the one
+ * The ask the Mate's turn stopped on (an approval, a question), in the composer's top, in the one
  * look every ask there has (the owner's pick, "Composer Strips" S6): the asking Mate's face, where
  * it acts and what it asks in one line, a quiet line under it, the presses at the end — under
  * everything once the composer is too narrow for both — and what it asks with under the line.
@@ -521,7 +455,6 @@ export function AskDock(props: {
 
 export interface AskFooterProps {
   readonly state: AskState;
-  readonly density: AskDensity;
   /** The main press, named for its result: "Save to vault", "Set on production". */
   readonly main?:
     | { readonly label: string; readonly onPress: () => void; readonly disabled?: boolean }
@@ -544,7 +477,6 @@ export interface AskFooterProps {
  */
 export function AskFooter(props: AskFooterProps) {
   const watching = use(ConversationWatchContext);
-  const { density } = props;
   const state: AskState = !watching
     ? props.state
     : props.state.kind === "waiting"
@@ -553,7 +485,6 @@ export function AskFooter(props: AskFooterProps) {
         ? { ...props.state, pressed: null }
         : props.state;
   const action = watching ? undefined : props.action;
-  const size = density === "compact" ? "sm" : "md";
   const pressing = state.kind === "waiting" || (state.kind === "working" && state.pressed !== null);
   const face = pressing ? "presses" : state.kind;
   const [first] = useState(face);
@@ -562,12 +493,8 @@ export function AskFooter(props: AskFooterProps) {
   const told = askStanding(state.kind) === "told";
 
   const body = pressing ? (
-    density === "compact" ? (
-      <Presses {...props} size={size} />
-    ) : (
-      <ConversationPresses {...props} />
-    )
-  ) : density === "full" && told ? (
+    <ConversationPresses {...props} />
+  ) : told ? (
     // What became of it, where its presses stood, and its one way on.
     <div className="flex min-w-0 items-center gap-x-3">
       <span className="min-w-0 truncate">{state.words}</span>
@@ -589,12 +516,10 @@ export function AskFooter(props: AskFooterProps) {
   return (
     <div
       className={
-        density === "compact"
-          ? "flex min-h-7 items-center text-body"
-          : told
-            ? // Where the presses stood (`ConversationAskCard`): their height, so nothing moves.
-              "flex min-h-8 min-w-0 items-center"
-            : "flex min-h-8 min-w-0 items-center text-body"
+        told
+          ? // Where the presses stood (`AskCard`): their height, so nothing moves.
+            "flex min-h-8 min-w-0 items-center"
+          : "flex min-h-8 min-w-0 items-center text-body"
       }
       data-ask-footer={state.kind}
     >
@@ -649,40 +574,6 @@ function ConversationPresses(props: AskFooterProps) {
             </MenuItem>
           </MenuPopup>
         </Menu>
-      )}
-    </div>
-  );
-}
-
-function Presses(props: AskFooterProps & { readonly size: "sm" | "md" }) {
-  const { state, main, size } = props;
-  const working = state.kind === "working" ? state : null;
-  return (
-    <div className="flex min-w-0 flex-wrap items-center gap-2">
-      {main === null || main === undefined ? null : (
-        <Button
-          disabled={working !== null || main.disabled === true}
-          onClick={main.onPress}
-          size={size}
-          data-ask-main=""
-          variant={props.destructive === true ? "destructive" : "primary"}
-        >
-          {working?.pressed === "main" ? <Spinner size="xs" /> : null}
-          {working?.pressed === "main" ? working.words : main.label}
-        </Button>
-      )}
-      {working === null ? props.also : null}
-      {props.onNotNow === undefined ? null : (
-        <Button
-          data-ask-not-now=""
-          disabled={working !== null}
-          onClick={props.onNotNow}
-          size={size}
-          variant="ghost"
-        >
-          {working?.pressed === "notNow" ? <Spinner size="xs" /> : null}
-          {NOT_NOW}
-        </Button>
       )}
     </div>
   );

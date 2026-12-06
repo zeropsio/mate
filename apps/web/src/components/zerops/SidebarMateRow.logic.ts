@@ -1,4 +1,5 @@
 import type { HqChange } from "@t3tools/shared/hqChanges";
+import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { personMark } from "./primitives/person.logic";
 import { messagePreviewText } from "@t3tools/shared/messagePreview";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
@@ -19,6 +20,7 @@ import { mateFailureWords, usageLimitWords } from "../../zerops/noticeWords";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   mateDot,
+  mateLineWords,
   matePose,
   type MateLineStanding,
   type MateLife,
@@ -187,11 +189,9 @@ export function mateNotYours(input: {
   }
 }
 
-/** The crew's door in a Mate's own menu, and whether it sets a crew up. */
+/** The crew's door in a Mate's own menu. */
 interface MateCrewItem {
   readonly label: string;
-  /** *Set up a crew*: the Crew tab opens with its setup sheet. */
-  readonly setUp: boolean;
 }
 
 /**
@@ -214,9 +214,9 @@ export function mateCrewItem(input: {
   if (input.owner?.isViewer !== true) return null;
   switch (input.status) {
     case "none":
-      return input.mayChange === false ? null : { label: CREW_SET_UP_WORD, setUp: true };
+      return input.mayChange === false ? null : { label: CREW_SET_UP_WORD };
     case "applied":
-      return { label: "Crew", setUp: false };
+      return { label: "Crew" };
     case "off":
     case null:
       return null;
@@ -229,11 +229,22 @@ export function mateCrewItem(input: {
  * word; a screen reader and the closed menu's card say it.
  */
 export const mateDotLabel = (tone: "attention" | "unread" | "failed"): string =>
-  tone === "unread"
-    ? "Unseen reply"
-    : tone === "failed"
-      ? "Stopped on an error"
-      : "Waiting for you";
+  tone === "unread" ? "Unseen reply" : tone === "failed" ? "Stopped on an error" : NEEDS_YOU_WORD;
+
+/**
+ * What the row's dot says to a screen reader and the closed menu's card: a provider limit as such;
+ * where the Mate's Work lights it (a check that failed, a question), that Work's step and title,
+ * since the Mate itself has neither stopped nor asked; else the dot's own word.
+ */
+export function mateRowDotLabel(input: {
+  readonly dot: "attention" | "unread" | "failed" | undefined;
+  readonly standing: MateLineStanding | undefined;
+  readonly limit: boolean;
+}): string | undefined {
+  if (input.dot === undefined) return undefined;
+  if (input.limit) return "Provider limit";
+  return input.standing === undefined ? mateDotLabel(input.dot) : mateLineWords(input.standing);
+}
 
 /** A coming Mate HQ holds for its maker's Continue, which it does not offer the person reading. */
 export const comingWaitsOnMaker = (coming: MateComing | undefined): boolean =>

@@ -8,6 +8,7 @@ import {
 
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { Dot } from "~/components/ui/dot";
 import { Row } from "~/components/ui/row";
 import { MateFace, PersonAvatar } from "~/components/zerops/primitives";
 
@@ -67,6 +68,22 @@ function RowSpecimens() {
                 render={<button type="button" />}
                 size="sm"
                 title="storefront.zerops.app"
+              />
+            </div>
+          </Specimen>
+        </SpecimenGrid>
+      </SpecimenBlock>
+      <SpecimenBlock note="A phone sheet's menu row, 52 px with its line." title="Touch">
+        <SpecimenGrid size="lg">
+          <Specimen label='size="touch" pressable lead line' note="The side panel sheet">
+            <div className="w-full max-w-96">
+              <Row
+                lead={<FolderIcon />}
+                line="Browse and read workspace files."
+                pressable
+                render={<button type="button" />}
+                size="touch"
+                title="Files"
               />
             </div>
           </Specimen>
@@ -232,6 +249,15 @@ function RowSpecimens() {
               ))}
             </ul>
           </Specimen>
+          <Specimen label='columns ground="failed"' note="A place that does not answer">
+            <div className="grid w-full max-w-md grid-cols-[auto_minmax(0,1fr)_auto] [--row-pad-x:--spacing(2)] [--row-pad-y:--spacing(2)]">
+              <Row className="items-center" columns ground="failed">
+                <Dot className="me-2.5" tone="danger" />
+                <span className="text-body font-semibold">Live</span>
+                <span className="ms-4 text-body font-medium text-status-failed-text">Down</span>
+              </Row>
+            </div>
+          </Specimen>
           <Specimen
             label='columns ground="menu" pressable="band"'
             note="A band on the menu's ground"
@@ -256,7 +282,7 @@ function RowSpecimens() {
 
 const COLUMN_ROWS = [
   { title: "Add the status page", state: "Ready to merge", age: "9m" },
-  { title: "Fix the cache key on deploys", state: "Waiting for you", age: "2d" },
+  { title: "Fix the cache key on deploys", state: "Needs you", age: "2d" },
 ];
 
 export default defineKitSection({

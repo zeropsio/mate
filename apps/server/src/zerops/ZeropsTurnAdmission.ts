@@ -1,8 +1,7 @@
 /**
- * ZeropsTurnAdmission — decides whose login a run, a crew press or a
- * generation may spend (D6), through {@link ZeropsTurnAdmission.admitRun},
- * {@link ZeropsTurnAdmission.admitOperator} and
- * {@link ZeropsTurnAdmission.admitGeneration}.
+ * ZeropsTurnAdmission — decides whose login a run or a crew press may spend
+ * (D6), through {@link ZeropsTurnAdmission.admitRun} and
+ * {@link ZeropsTurnAdmission.admitOperator}.
  *
  * A turn starts only on an agent that is signed in on this project, and only
  * for the person who signed it in. A login beyond the defaults
@@ -187,17 +186,6 @@ export class ZeropsTurnAdmission extends Context.Service<
       readonly instanceIds: ReadonlyArray<string>;
       readonly principal: TurnPrincipal;
     }) => Effect.Effect<void, TurnRefused>;
-    /**
-     * Fails with the refusal a run on `instanceId` would meet when the person
-     * `subject` asks its agent for one piece of text outside every
-     * conversation (a crew proposed from the goal): it spends the login as a
-     * run does, so it is judged as one — signed in, and by this person — yet
-     * it starts no run, so the engine's door (`admitRun`) stays the runs' own.
-     */
-    readonly admitGeneration: (input: {
-      readonly instanceId: string;
-      readonly subject: SessionSubject;
-    }) => Effect.Effect<void, TurnRefused>;
   }
 >()("t3/zerops/ZeropsTurnAdmission") {}
 
@@ -335,22 +323,6 @@ export const make = Effect.gen(function* () {
     if (verdict._tag !== "Admit") return yield* refusedOf(verdict);
   });
 
-  const admitGeneration: ZeropsTurnAdmission["Service"]["admitGeneration"] = Effect.fnUntraced(
-    function* ({ instanceId, subject }) {
-      if (!isZeropsEnvironment(config)) return;
-      const principal: TurnPrincipal = { kind: "session", subject };
-      const target = yield* targetOf(instanceId, principal);
-      const organizationKeyOnly = yield* automation.automated;
-      const verdict = admissionVerdict({
-        principal,
-        target,
-        standing: undefined,
-        organizationKeyOnly,
-      });
-      if (verdict._tag !== "Admit") return yield* refusedOf(verdict);
-    },
-  );
-
   /**
    * Whose login `instanceId` is, judged as if it were signed in — a login
    * that holds a credential goes on to its token and its signer, exactly as a
@@ -403,7 +375,7 @@ export const make = Effect.gen(function* () {
     },
   );
 
-  return ZeropsTurnAdmission.of({ admitRun, admitOperator, admitGeneration });
+  return ZeropsTurnAdmission.of({ admitRun, admitOperator });
 });
 
 export const layer = Layer.effect(ZeropsTurnAdmission, make);

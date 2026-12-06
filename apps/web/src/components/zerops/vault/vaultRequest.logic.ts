@@ -20,6 +20,9 @@ import type { OrchestrationThreadActivity } from "@t3tools/contracts";
 import { type SecretRecipe, readSecretRecipe, secretRecipeWords } from "./secretGenerate";
 import { mateOnlyWords, mateVaultName } from "./vault.logic";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
+import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+
+import type { ConversationAsk } from "../../chat/conversationCards.logic";
 
 import {
   type AskState,
@@ -285,44 +288,37 @@ export function vaultAskRestartWords(restart: ReadonlyArray<VaultAskRestart>): s
   return `restart ${namesWords(restart.map((service) => service.hostname))} to use it`;
 }
 
-/** The ask the composer's drawer holds: the oldest the engine keeps open, read as its words need. */
-export function openVaultAsk(
+/**
+ * Where the conversation draws an ask's card, as its rows name it (`rowCardAnchors`): the call
+ * that asked for that key in that vault.
+ */
+export function vaultAskAnchor(ask: Pick<VaultAsk, "key" | "scope" | "environment">): string {
+  const vault = ask.scope.kind === "shared" ? "" : ask.scope.hostname;
+  return `vault:${ask.environment?.projectId ?? ""}:${vault}:${ask.key}`;
+}
+
+/** The asks the engine keeps open in the conversation, in the order asked: each waits on its card. */
+export function vaultAsksOpen(
   activities: ReadonlyArray<OrchestrationThreadActivity> | undefined,
-): { readonly requestId: string; readonly ask: VaultAsk } | null {
-  let oldest: {
-    readonly at: number;
-    readonly payload: VaultAskActivityPayload;
-    readonly createdAt: string;
-  } | null = null;
-  for (const activity of activities ?? []) {
-    if (activity.kind !== VAULT_ASK_ACTIVITY_KIND) continue;
+): ReadonlyArray<ConversationAsk> {
+  return (activities ?? []).flatMap((activity) => {
+    if (activity.kind !== VAULT_ASK_ACTIVITY_KIND) return [];
     const payload = activity.payload as VaultAskActivityPayload;
-    if (payload.state !== "open") continue;
-    const at = Date.parse(activity.createdAt);
-    if (oldest === null || at < oldest.at) oldest = { at, payload, createdAt: activity.createdAt };
-  }
-  if (oldest === null) return null;
-  const { payload } = oldest;
-  return {
-    requestId: payload.requestId,
-    ask: {
-      key: payload.key,
-      label: payload.label ?? null,
-      scope: payload.scope,
-      sensitive: payload.sensitive,
-      reason: payload.reason,
-      askedAt: oldest.createdAt,
-      ...(payload.environment === undefined ? {} : { environment: payload.environment }),
-      ...(payload.restart === undefined || payload.restart.length === 0
-        ? {}
-        : { restart: payload.restart }),
-      ...(payload.generate === undefined ? {} : { generate: payload.generate }),
-    },
-  };
+    if (payload.state !== "open") return [];
+    return [
+      {
+        key: payload.requestId,
+        anchor: vaultAskAnchor(payload),
+        title: vaultAskLabel({ key: payload.key, label: payload.label ?? null }),
+        need: NEED_WORDS.add,
+        since: activity.createdAt,
+      },
+    ];
+  });
 }
 
 // ---------------------------------------------------------------------------
-// The card, in both its homes: the conversation, and above the composer
+// The card in the conversation
 // ---------------------------------------------------------------------------
 
 /**
@@ -634,25 +630,4 @@ function environmentAskView(
     };
   }
   return { ...open, state: { kind: "waiting" } };
-}
-
-/**
- * Which conversation row holds the card of an ask the engine recorded at `askedAt`: the latest
- * call that asked for that key and vault before then (`useAskReveal` takes the last row it holds).
- */
-export function vaultAskRowHolds(
-  ask: Pick<VaultAsk, "key" | "scope" | "askedAt" | "environment">,
-): (row: { readonly kind: string; readonly operation?: unknown }) => boolean {
-  const until = Date.parse(ask.askedAt);
-  return (row) => {
-    if (row.kind !== "vault-request" && row.kind !== "operation") return false;
-    const asked = vaultAskOf(row.operation as ZeropsOperation);
-    return (
-      asked !== null &&
-      asked.key === ask.key &&
-      sameScope(asked.scope, ask.scope) &&
-      asked.environment?.projectId === ask.environment?.projectId &&
-      Date.parse(asked.askedAt) <= until
-    );
-  };
 }

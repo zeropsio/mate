@@ -17,6 +17,7 @@ import {
   zeropsSubjectOf,
   type ChatImageAttachment,
   type ConversationAgent,
+  type CrewTaskHold,
   type MateTaskBrief,
   type ZeropsUserId,
 } from "@t3tools/contracts";
@@ -180,7 +181,12 @@ export const claimTaskBrief = (
         }),
       );
 
-/** Delivers a person's taken brief through the conversation's Send command. */
+/**
+ * Delivers a person's taken brief through the conversation's Send command. A task one of the
+ * Mate's crews holds (the crews' records as they stand when the frame is heard) is not delivered.
+ * One a crew works is told started in the main conversation, where the crew's card stands; one
+ * a crew has up next stays taken but not started until that crew's run begins and says so.
+ */
 export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
   agentFor: (
     main: ConversationView | undefined,
@@ -192,7 +198,10 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
   const hq = Option.getOrUndefined(yield* Effect.serviceOption(TakenTasks));
   const pictures = yield* MessagePictures;
   const crypto = yield* SecureRandom.SecureRandom;
-  const receive = (task: MateTaskBrief) =>
+  const receive = (
+    task: MateTaskBrief,
+    crewsHold: Effect.Effect<ReadonlyMap<string, CrewTaskHold>>,
+  ) =>
     Effect.gen(function* () {
       const held = yield* engine.taskTake(task.id);
       if (held !== undefined) {
@@ -209,6 +218,13 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
       const main = resolvePrimaryConversation(
         desk.views.map((view) => ({ ...engineShellOf(view), view })),
       ).primary?.view;
+      const crewHold = (yield* crewsHold).get(task.id);
+      if (crewHold !== undefined) {
+        if (crewHold === "works" && main !== undefined && hq !== undefined) {
+          yield* hq.started({ taskId: task.id, conversationId: main.conversationId });
+        }
+        return;
+      }
       const agent = main?.agent ?? (yield* agentFor(main, person));
       if (agent === undefined) return;
 

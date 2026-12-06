@@ -68,6 +68,22 @@ export default defineKitSection({
           render={(variant, side) => <Opener side={side} variant={variant} />}
         />
       </SpecimenBlock>
+      <SpecimenBlock
+        note="A phone's bottom sheet: rounded top, the card's ground over a dark scrim, and a grab bar that closes it, dragged down or pressed."
+        title="grab"
+      >
+        <Sheet>
+          <SheetTrigger render={<Button variant="secondary" />}>Open a phone sheet</SheetTrigger>
+          <SheetPopup grab showCloseButton={false} side="bottom">
+            <SheetPanel>
+              <div className="flex flex-col gap-2 text-body">
+                <span>shop.example.com</span>
+                <span>storefront-1a2b.prg1.zerops.app</span>
+              </div>
+            </SheetPanel>
+          </SheetPopup>
+        </Sheet>
+      </SpecimenBlock>
     </Specimens>
   ),
 });

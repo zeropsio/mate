@@ -71,7 +71,6 @@ import * as ZeropsTasksModule from "./ZeropsTasks.ts";
 import * as ZeropsMateMessagesModule from "./ZeropsMateMessages.ts";
 import * as ZeropsMateMessageLedgerModule from "./ZeropsMateMessageLedger.ts";
 import * as ZeropsTurnAdmissionModule from "./ZeropsTurnAdmission.ts";
-import * as ZeropsCrewProposalsModule from "./ZeropsCrewProposals.ts";
 
 /**
  * The Mate's own project feed, with the project key it reads Zerops with: read by the Mate in a
@@ -372,8 +371,6 @@ const liveLayer = Layer.mergeAll(
   ),
   ZeropsTurnAdmissionLive,
   ZeropsCrewLive,
-  // A crew proposed from the goal, on the Mate's agent, admitted through the same gate.
-  ZeropsCrewProposalsModule.layer.pipe(Layer.provide(ZeropsTurnAdmissionLive)),
   MateEngineLive,
   // A new Mate's setup, reported at `/setup.json`, and its stand-up started
   // here once its asker has an agent to run — admitted through the same gate.

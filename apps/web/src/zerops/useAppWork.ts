@@ -2,20 +2,31 @@ import {
   appWork,
   changeWorkKey,
   EMPTY_APP_WORK,
+  releaseOffers,
   taskReleaseStanding,
   taskStageStanding,
   type ReleaseStandingOf,
 } from "@t3tools/client-runtime/data";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useDetailDemand, useProjection } from "./accountData";
 
 const EMPTY = Atom.make(EMPTY_APP_WORK);
+const NO_OFFERS = Atom.make<ReadonlyArray<readonly [string, number]>>([]);
 
 export function useAppWork(appId: string | null) {
   const orgId = useAccountOrgId();
   useDetailDemand("hqAppWork", undefined, appId);
   return useProjection(appWork, orgId === null || appId === null ? null : { orgId, appId }, EMPTY);
+}
+
+/**
+ * The applications whose next release the viewer may make now, each with how many changes it
+ * carries (`releaseOffers`).
+ */
+export function useReleaseOffers(): ReadonlyMap<string, number> {
+  const offers = useProjection(releaseOffers, useAccountOrgId(), NO_OFFERS);
+  return useMemo(() => new Map(offers), [offers]);
 }
 
 export function useWorkChange(

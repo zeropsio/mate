@@ -3,15 +3,8 @@ export default {
   area: "Conversation",
   states: [
     { id: "two-drafts", label: "One turn made two drafts" },
-    { id: "ask-to-merge", label: "The result offers to ask the recorded merger" },
-    { id: "accepted-by-setting", label: "The result shows your own setting" },
     { id: "merged-automatically", label: "The result shows how a change merged" },
     { id: "merged-live", label: "The result shows a merged change live in Production" },
-    { id: "merged-stage", label: "A colleague's merge on Stage names who merged it" },
-    {
-      id: "merged-live-history",
-      label: "A live change names its release, its history unfolded",
-    },
     { id: "preview-building", label: "The result shows a Preview being built again" },
     { id: "preview-failed", label: "The result shows why a Preview did not pass" },
     { id: "draft-address", label: "A Draft has a development address" },

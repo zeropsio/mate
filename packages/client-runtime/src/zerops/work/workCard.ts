@@ -1,0 +1,770 @@
+/**
+ * A piece of work's card in its Mate's conversation, and the same card folded to one row: what
+ * leads it, what it is called, its Draft's number, and where no chapter head says them the line
+ * and the card's word. One derivation for every card and folded row; the process block under the
+ * head is `processSteps`', whose person's step a folded row carries small with its one press.
+ *
+ * A chat request becomes a work only once its Mate changes code (`chatWorkCard`): talk makes no
+ * card. A change HQ reports stands at the moment its facts say (`changeWorkProcess`).
+ */
+import type { HqChange, HqChangeNext } from "@t3tools/shared/hqChanges";
+import type { HqWork, HqWorkAsk, HqWorkState } from "@t3tools/shared/hqWork";
+
+import { changeNextActor } from "../changeStatus.ts";
+import { chatDraftlessWork, type MateWorkLine } from "../mateWork.ts";
+import type { StandingReader } from "../standingReader.ts";
+import type { WorkStep } from "./workStep.ts";
+
+import {
+  NEEDS_YOU_WORD,
+  PLACE_WORDS,
+  PROCESS_STEP_WORDS,
+  PLACE_STATE_WORDS,
+  STOP_WORDS,
+  WORK_CARD_WORDS,
+  WORK_PRESS_WORDS,
+  workWordWithoutTurn,
+} from "../phaseWords.ts";
+import { changePressWords } from "../applicationLadder.ts";
+import { BUILD_PHASE_WORDS } from "../buildWords.ts";
+import {
+  processSteps,
+  type ProcessCheckPart,
+  type ProcessPullRequest,
+  type ProcessStage,
+  holdTitle,
+  type ProcessCrew,
+  type ProcessMate,
+  type ProcessPerson,
+  type ProcessHold,
+  type ProcessWho,
+  whoIsReader,
+  type ProcessPress,
+  type ProcessReader,
+  type ProcessSaid,
+  type PieceProcess,
+  type WorkProcess,
+} from "./processSteps.ts";
+
+/** Backlog, In progress, In review, Merged, Live: an index into `STOP_WORDS`. */
+export type WorkStop = 0 | 1 | 2 | 3 | 4;
+
+/** Where the card stands: under a chat request, or in a taken task's chapter, whose head names it. */
+export type WorkCardPlace = "chat" | "chapter";
+
+export interface WorkCardInput {
+  readonly place: WorkCardPlace;
+  /** The request's words (a chat card) or the task's title (a chapter's card). */
+  readonly title: string;
+  /** The Draft's number, once its Mate opened one. */
+  readonly draft?: number | undefined;
+  readonly process: WorkProcess;
+}
+
+/**
+ * A crew piece's card in its builder's own conversation: the piece by its title, its builder's
+ * Build and the owner's Review (`PieceProcess`). It is one piece of a task, so it has no line.
+ */
+export interface PieceCardInput {
+  readonly title: string;
+  readonly process: PieceProcess;
+}
+
+/** Where the work stands, as its line and word say it. */
+export interface WorkStanding {
+  readonly stop: WorkStop;
+  readonly stopName: string;
+  readonly word: string;
+  readonly tone: "busy" | "attention" | "ok";
+  /** Work runs at its stop: the stop breathes. */
+  readonly pulse: boolean;
+  /** Its step is the reader's. */
+  readonly waits: boolean;
+}
+
+/** A stop glyph's ink: its stop's own, or the attention ink where the step is the reader's. */
+export type WorkGlyphTone = "own" | "attention";
+
+export type WorkCardLead =
+  /** Before a Draft, the Mate that builds it leads its card, working while it builds. */
+  | { readonly kind: "mate"; readonly mate: ProcessMate; readonly state: "working" | "idle" }
+  /** A crew's card is headed by the crew: its lead's face and its name. */
+  | { readonly kind: "crew"; readonly crew: ProcessCrew }
+  /** Once a Draft exists, the work's stop glyph. */
+  | {
+      readonly kind: "glyph";
+      readonly stop: WorkStop;
+      readonly label: string;
+      readonly tone: WorkGlyphTone;
+    };
+
+export interface WorkCardHead {
+  readonly lead: WorkCardLead;
+  readonly title: string;
+  /** `#N` beside a chat card's title once a Draft exists. */
+  readonly tag?: string | undefined;
+  /** The line and the card's word: a chat card's, which no chapter head stands over. */
+  readonly line?: WorkStanding | undefined;
+  /** Whom the head names: their steps drop their actor line (`processSteps`' `said`). */
+  readonly said?: ProcessSaid | undefined;
+}
+
+/** What a folded row ends in: the step's word, the need of a row that waits, or the reader's press. */
+export type FoldedWorkEnd =
+  | { readonly kind: "word"; readonly text: string }
+  /** The release a merged change goes out in, by its tag. */
+  | { readonly kind: "release"; readonly tag: string }
+  | { readonly kind: "need"; readonly text: string }
+  | { readonly kind: "press"; readonly press: ProcessPress };
+
+export interface FoldedWork {
+  readonly stop: WorkStop;
+  readonly stopName: string;
+  readonly tone: WorkGlyphTone;
+  readonly title: string;
+  readonly tag?: string | undefined;
+  readonly line?: WorkStanding | undefined;
+  readonly end: FoldedWorkEnd;
+  /** Its step is the reader's: the row stands on the attention ground. */
+  readonly waits: boolean;
+}
+
+/* ------------------------------------------------------------ standing */
+
+function standing(
+  stop: WorkStop,
+  word: string,
+  tone: WorkStanding["tone"],
+  extra: { readonly pulse?: boolean; readonly waits?: boolean } = {},
+): WorkStanding {
+  return {
+    stop,
+    stopName: STOP_WORDS[stop],
+    word,
+    tone,
+    pulse: extra.pulse ?? false,
+    waits: extra.waits ?? false,
+  };
+}
+
+const owns = (person: ProcessPerson, reader: ProcessReader) => person.id === reader.person.id;
+
+/** Where the work stands for this reader: its stop, the card's word and whether its step is theirs. */
+export function workStanding(process: WorkProcess, reader: ProcessReader): WorkStanding {
+  const mine = owns(process.owner, reader);
+  const yours = (word: string) =>
+    mine
+      ? standing(1, word, "attention", { waits: true })
+      : standing(1, STOP_WORDS[1], "busy", { pulse: true });
+  switch (process.at) {
+    case "planning":
+      return (process.needs ?? []).length > 0
+        ? yours(NEEDS_YOU_WORD)
+        : standing(1, STOP_WORDS[1], "busy", { pulse: true });
+    case "plan":
+      return yours(WORK_CARD_WORDS.planToAccept);
+    case "building": {
+      const asks =
+        (process.needs ?? []).length > 0 ||
+        (process.pieces ?? []).some((piece) => ["asks", "review", "failed"].includes(piece.state));
+      return asks ? yours(NEEDS_YOU_WORD) : standing(1, STOP_WORDS[1], "busy", { pulse: true });
+    }
+    case "opening":
+      return standing(1, STOP_WORDS[1], "busy", { pulse: true });
+    case "left":
+      return yours(NEEDS_YOU_WORD);
+    case "draft":
+      return mine
+        ? standing(1, WORK_CARD_WORDS.readyToAccept, "attention", { waits: true })
+        : standing(1, WORK_CARD_WORDS.readyToAccept, "busy");
+    case "checking":
+    case "checked":
+      if (process.hold !== undefined) {
+        const waits = whoIsReader(process.hold.who, reader);
+        return standing(
+          2,
+          holdTitle(process.hold),
+          waits || process.hold.failed ? "attention" : "busy",
+          { waits },
+        );
+      }
+      if (process.at === "checking")
+        return standing(2, WORK_CARD_WORDS.checking, "busy", { pulse: true });
+      return whoIsReader(process.merger, reader)
+        ? standing(2, STOP_WORDS[2], "attention", { waits: true })
+        : standing(2, STOP_WORDS[2], "busy");
+    case "merging":
+      return standing(3, WORK_CARD_WORDS.merging, "busy", { pulse: true });
+    case "merged":
+      // While the release that carries it goes out, it stands at Live, at work.
+      return process.release?.state === "running"
+        ? standing(4, PLACE_STATE_WORDS.releasing, "busy", { pulse: true })
+        : standing(3, STOP_WORDS[3], "ok");
+    case "live":
+      return standing(4, STOP_WORDS[4], "ok");
+  }
+}
+
+/**
+ * Where a task's chapter stands, as its head and the capsule pinning it say it: its stop (none
+ * where it ended any other way), its word, its ink, whether work runs there and whether the step
+ * is the reader's. A task with no change of its own says it in its record's quiet ink while its
+ * brief waits behind another turn.
+ */
+export interface ChapterStanding {
+  readonly stop: WorkStop | null;
+  readonly word: string;
+  readonly tone: WorkStanding["tone"] | "quiet";
+  readonly pulse: boolean;
+  readonly waits: boolean;
+}
+
+/**
+ * Where a task's chapter stands: the moment of the change HQ links to the task, as that change's
+ * card says it (`workStanding`), once the change is read; until then, what the task's own record
+ * says. So the head and its capsule read Ready to accept over a card that waits for Accept, never
+ * the Board lane's In progress.
+ */
+export function chapterStanding(
+  change: WorkProcess | null,
+  record: ChapterStanding | null,
+  reader: ProcessReader,
+): ChapterStanding | null {
+  return change === null ? record : workStanding(change, reader);
+}
+
+/** How the card runs what HQ asks of the reader, and its words as Needs you says them. */
+const ASK_PRESSES: Partial<
+  Record<
+    HqWorkAsk["kind"],
+    { readonly act: ProcessPress["act"]; readonly label: (mate: string) => string }
+  >
+> = {
+  fix: { act: "ask-to-fix", label: WORK_PRESS_WORDS.fix },
+  retry: { act: "ask-to-fix", label: WORK_PRESS_WORDS.retry },
+  accept: { act: "accept-draft", label: () => changePressWords("accept").label },
+  "accept-merge": { act: "accept-draft", label: () => changePressWords("accept-merge").label },
+  merge: { act: "merge", label: () => changePressWords("merge").label },
+};
+
+/**
+ * What stops an accepted change short of its merge, from HQ's record: its standing line's step
+ * (`changeWorkStep`, the step the strip and Needs you read) where that is a failure, a merge
+ * GitHub's lost connection holds (C13), or a turn of the reader's with a press its moment does not
+ * have, and HQ's Work ask as that turn's press. On C13 the press is the step's own Reconnect
+ * GitHub, offered only to a reader HQ asks to reconnect. `who` is whose step it is: the reader
+ * where HQ gives them the turn (`changeWorkPeople`). None where the moment says it all (a check
+ * that runs, a merge to press).
+ */
+export function workHold(
+  step: Pick<WorkStep, "cell" | "word" | "tone" | "waits" | "primary">,
+  ask: HqWorkAsk | null | undefined,
+  { mateName, who }: { readonly mateName: string; readonly who: ProcessWho },
+): ProcessHold | undefined {
+  const word = workWordWithoutTurn(step.word);
+  if (step.cell === "C13") {
+    const reconnect = step.primary?.id === "reconnect" ? step.primary : undefined;
+    return {
+      word,
+      failed: false,
+      who,
+      ...(reconnect === undefined
+        ? {}
+        : { press: { act: "reconnect-github", label: reconnect.label, look: "primary" } }),
+    };
+  }
+  const asked = ask == null || !step.waits ? undefined : ASK_PRESSES[ask.kind];
+  const failed = step.tone === "failed";
+  if (!failed && (asked === undefined || asked.act !== "ask-to-fix")) return undefined;
+  return {
+    word,
+    failed,
+    who,
+    ...(asked === undefined
+      ? {}
+      : { press: { act: asked.act, label: asked.label(mateName), look: "primary" } }),
+  };
+}
+
+/** Who a change's card and its sheet name, read once from HQ's facts (`changeWorkPeople`). */
+export interface ChangeWorkPeople {
+  readonly reader: ProcessPerson;
+  /** Who accepts its Draft: always a person. */
+  readonly owner: ProcessPerson;
+  /** Who merges it once checked. */
+  readonly merger: ProcessWho;
+  /** Whose step a hold is (`workHold`'s `who`). */
+  readonly holder: ProcessWho;
+}
+
+/**
+ * Who a change's card and its sheet name, from HQ's facts and what HQ offers the reader. The
+ * reader where HQ offers them the step (Accept, Merge) or gives them the turn; else whom HQ names
+ * next: a person by their user id, the change's Mate as the Mate, a role (any merger, an Owner or
+ * Admin) by its words, never as a person. The Draft's owner is a person HQ names, else its author,
+ * else the reader; its merger is whom HQ names for Merge, else the first merge candidate, else the
+ * owner; a hold is whom HQ names next, else the owner.
+ */
+export function changeWorkPeople(
+  change: {
+    readonly next?: HqChangeNext | null | undefined;
+    readonly authorUserId?: string | null | undefined;
+    readonly mergeCandidates?: ReadonlyArray<string> | undefined;
+  },
+  offers: { readonly accept: boolean; readonly merge: boolean; readonly waits: boolean },
+  reader: Pick<StandingReader, "mateName" | "userId" | "person">,
+): ChangeWorkPeople {
+  const personOf = (id: string): ProcessPerson => ({ id, name: reader.person(id) ?? id });
+  const you: ProcessPerson =
+    reader.userId === undefined
+      ? { id: "", name: PROCESS_STEP_WORDS.you }
+      : { id: reader.userId, name: reader.person(reader.userId) ?? PROCESS_STEP_WORDS.you };
+  const who = change.next?.who;
+  const named: ProcessWho | undefined = Array.isArray(who)
+    ? who[0] === undefined
+      ? undefined
+      : { kind: "person", person: personOf(who[0]) }
+    : who === "mate"
+      ? { kind: "mate" }
+      : who === "mergers" || who === "structure-writers"
+        ? { kind: "role", words: changeNextActor(change.next, reader)?.name ?? who }
+        : undefined;
+  const author =
+    typeof change.authorUserId === "string" ? personOf(change.authorUserId) : undefined;
+  const owner = offers.accept ? you : named?.kind === "person" ? named.person : (author ?? you);
+  const candidate = change.mergeCandidates?.[0];
+  const merger: ProcessWho = offers.merge
+    ? { kind: "person", person: you }
+    : change.next?.move === "merge" && named !== undefined
+      ? named
+      : { kind: "person", person: candidate === undefined ? owner : personOf(candidate) };
+  const holder: ProcessWho = offers.waits
+    ? { kind: "person", person: you }
+    : (named ?? { kind: "person", person: owner });
+  return { reader: you, owner, merger, holder };
+}
+
+/* ------------------------------------------------------------ the head */
+
+function glyphOf(at: WorkStanding): WorkCardLead {
+  return {
+    kind: "glyph",
+    stop: at.stop,
+    label: at.stopName,
+    tone: at.waits ? "attention" : "own",
+  };
+}
+
+/** The head of a work's card: who leads it, its title, its number, its line where no chapter says it. */
+export function workCardHead(card: WorkCardInput, reader: ProcessReader): WorkCardHead {
+  const at = workStanding(card.process, reader);
+  const chat = card.place === "chat";
+  const line = chat ? at : undefined;
+  if (card.draft !== undefined)
+    return {
+      lead: glyphOf(at),
+      title: chat
+        ? card.title
+        : at.stop >= 2
+          ? WORK_CARD_WORDS.change(card.draft)
+          : WORK_CARD_WORDS.draft(card.draft),
+      tag: chat ? WORK_CARD_WORDS.number(card.draft) : undefined,
+      line,
+    };
+  const { crew, mate } = card.process;
+  if (crew !== undefined)
+    return {
+      lead: { kind: "crew", crew },
+      title: chat ? card.title : crew.name,
+      line,
+      said: { kind: "crew" },
+    };
+  const building =
+    card.process.at === "planning" ||
+    card.process.at === "building" ||
+    card.process.at === "opening";
+  // A builder's own piece is led by its builder, whose face its conversation already wears.
+  const leader = card.process.part?.builder ?? mate;
+  return {
+    lead: { kind: "mate", mate: leader, state: building ? "working" : "idle" },
+    title: chat ? card.title : leader.name,
+    line,
+    said: { kind: "mate", id: leader.id },
+  };
+}
+
+/** The head of a piece's card: its builder, working while it builds, and the piece's title. */
+export function pieceCardHead(card: PieceCardInput): WorkCardHead {
+  const { builder, at } = card.process;
+  return {
+    lead: { kind: "mate", mate: builder, state: at === "building" ? "working" : "idle" },
+    title: card.title,
+    said: { kind: "mate", id: builder.id },
+  };
+}
+
+/* ------------------------------------------------------------ folded */
+
+/** The step's word on a folded row whose step is nobody's to press here. */
+function foldedWord(process: WorkProcess, at: WorkStanding): FoldedWorkEnd {
+  switch (process.at) {
+    case "merged":
+      return process.release === undefined
+        ? { kind: "word", text: at.word }
+        : { kind: "release", tag: process.release.tag };
+    case "live":
+      return { kind: "word", text: PROCESS_STEP_WORDS.liveIn(process.live.tag) };
+    default:
+      return { kind: "word", text: at.word };
+  }
+}
+
+/**
+ * A work's card folded to one row, as an older chapter keeps it: its stop glyph, what the card is
+ * called, and the step's word; where the step is the reader's, the person's step small with its one
+ * filled press, or the need of the row that waits on them.
+ */
+export function foldedWork(card: WorkCardInput, reader: ProcessReader): FoldedWork {
+  const at = workStanding(card.process, reader);
+  const head = workCardHead(card, reader);
+  const view = processSteps(card.process, reader);
+  const person = view.steps.find((item) => item.kind === "person");
+  const first = person?.kind === "person" ? person.presses[0] : undefined;
+  const waitingRow = view.steps
+    .flatMap((item) => (item.kind === "link" ? [] : (item.rows ?? [])))
+    .find((row) => row.open && row.need !== undefined);
+  const end: FoldedWorkEnd =
+    first !== undefined
+      ? { kind: "press", press: first }
+      : waitingRow?.need !== undefined && at.waits
+        ? { kind: "need", text: waitingRow.need }
+        : foldedWord(card.process, at);
+  return {
+    stop: at.stop,
+    stopName: at.stopName,
+    tone: at.waits ? "attention" : "own",
+    // Folded, a numbered work keeps its number; one before a Draft keeps the card's own title.
+    title: card.draft === undefined ? card.title : head.title,
+    tag: head.tag,
+    line: head.tag === undefined ? undefined : at,
+    end,
+    waits: at.waits,
+  };
+}
+
+/** A task taken into the Mate that waits its turn behind the work under way: a folded Up next row. */
+export function upNextWork(title: string): FoldedWork {
+  return {
+    stop: 0,
+    stopName: STOP_WORDS[0],
+    tone: "own",
+    title,
+    end: { kind: "word", text: WORK_CARD_WORDS.upNext },
+    waits: false,
+  };
+}
+
+/* ------------------------------------------------------------ from the facts */
+
+/** Whose work it is and who builds it: every moment's frame. */
+export interface WorkFrame {
+  readonly mate: ProcessMate;
+  /** Who accepts its Draft. */
+  readonly owner: ProcessPerson;
+  readonly crew?: ProcessCrew | undefined;
+}
+
+/** A change as HQ reports it, in the facts its card draws. */
+export interface WorkChangeFacts {
+  readonly number: number;
+  /** Where HQ stands its work. */
+  readonly work: HqWorkState;
+  /** How long its Mate built it, where the conversation knows. */
+  readonly builtMs?: number | undefined;
+  /** Accepted: when, and by whom where a person did (HQ's accepted version). */
+  readonly accepted?: { readonly by?: ProcessPerson | undefined; readonly at: string } | undefined;
+  /** The pull request it is mirrored to on GitHub, once its Accept opened one. */
+  readonly pullRequest?: ProcessPullRequest | undefined;
+  /** Its Preview check, part by part. */
+  readonly check: ReadonlyArray<ProcessCheckPart>;
+  /** Who merges it once checked. */
+  readonly merger: ProcessWho;
+  /** What HQ's Merge does here, where its delivery says more than the plain words (Stage follows). */
+  readonly mergeSays?: string | undefined;
+  readonly mergedAt?: string | null | undefined;
+  /** It merged through GitHub, as HQ's merge record says (`via`). */
+  readonly mergedOnGithub?: boolean | undefined;
+  /** Where Stage stands with it once merged (`workStage`). */
+  readonly stage?: ProcessStage | undefined;
+  /** The release that carries it next, once merged. */
+  readonly release?: Extract<WorkProcess, { at: "merged" }>["release"] | undefined;
+  readonly live?: { readonly tag: string; readonly at?: string | undefined } | undefined;
+  /** What stops it short of its merge, as HQ says it (`workHold`). */
+  readonly hold?: ProcessHold | undefined;
+}
+
+/**
+ * The moment a change stands at: a Draft until accepted, its check while it runs, checked until
+ * merged, then merged and live. `null` for a change that ended or never started: it has no steps.
+ */
+export function changeWorkProcess(frame: WorkFrame, change: WorkChangeFacts): WorkProcess | null {
+  const work = { process: "work", ...frame } as const;
+  // Checked with no accept HQ recorded: done, by nobody named, at no time.
+  const accepted = change.accepted ?? {};
+  const checking = change.check.some((part) => part.state !== "done");
+  switch (change.work) {
+    case "notStarted":
+    case "ended":
+      return null;
+    case "making":
+      // Accepted, it stands at its check: running, or stopped where HQ holds it.
+      return change.accepted !== undefined && (checking || change.hold !== undefined)
+        ? {
+            ...work,
+            at: "checking",
+            accepted: change.accepted,
+            check: change.check,
+            ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
+            ...(change.hold === undefined ? {} : { hold: change.hold }),
+          }
+        : { ...work, at: "draft", tookMs: change.builtMs, draft: change.number };
+    case "checked":
+      return {
+        ...work,
+        at: "checked",
+        accepted,
+        ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
+        checkParts: change.check.length,
+        merger: change.merger,
+        mergeSays: change.mergeSays,
+        ...(change.hold === undefined ? {} : { hold: change.hold }),
+      };
+    case "merged":
+      return change.mergedAt == null
+        ? null
+        : {
+            ...work,
+            at: "merged",
+            inMainAt: change.mergedAt,
+            ...(change.mergedOnGithub === true ? { onGithub: true } : {}),
+            ...(change.stage === undefined ? {} : { stage: change.stage }),
+            ...(change.release === undefined ? {} : { release: change.release }),
+          };
+    case "live":
+      return change.live === undefined || change.mergedAt == null
+        ? null
+        : {
+            ...work,
+            at: "live",
+            inMainAt: change.mergedAt,
+            ...(change.mergedOnGithub === true ? { onGithub: true } : {}),
+            ...(change.stage === undefined ? {} : { stage: change.stage }),
+            live: change.live,
+          };
+  }
+}
+
+/**
+ * Where Stage stands with a merged change, from HQ's work row: building while its build runs, failed
+ * where it failed, done where Stage runs it; none without that evidence (an application with no Stage).
+ */
+export function workStage(
+  work:
+    | {
+        readonly busy?: ReadonlyArray<string> | undefined;
+        readonly failed?: ReadonlyArray<string> | undefined;
+        readonly stands?: { readonly stage: boolean } | null | undefined;
+      }
+    | null
+    | undefined,
+): ProcessStage | undefined {
+  if (work?.busy?.includes("stage") === true) return "running";
+  if (work?.failed?.includes("stage") === true) return "failed";
+  return work?.stands?.stage === true ? "done" : undefined;
+}
+
+/**
+ * The release a merged change goes out in: the application's next release, where HQ says it carries
+ * the change — running once it is in flight, failed where the change's release failed.
+ */
+export function carryingRelease(
+  work:
+    | {
+        readonly stands?: { readonly release: string | null } | null | undefined;
+        readonly failed?: ReadonlyArray<string> | undefined;
+      }
+    | null
+    | undefined,
+  release: Pick<HqWork["release"], "tag" | "inFlight"> | undefined,
+  meter: { readonly done: number; readonly total: number } | null | undefined,
+): WorkChangeFacts["release"] {
+  const tag = release?.inFlight ?? release?.tag;
+  if (tag == null || work?.stands?.release !== "carried") return undefined;
+  if (work.failed?.includes("release") === true) return { tag, state: "failed" };
+  if (release?.inFlight == null) return { tag, state: "ready" };
+  return meter == null ? { tag, state: "running" } : { tag, state: "running", ...meter };
+}
+
+/**
+ * Who accepted a change and when: its accepted version's (no one drawn for a rule's accept or one
+ * HQ names nobody for), or, while its Accept's check runs and HQ holds no accepted version yet, the
+ * start of that check's build, by nobody named: HQ does not say who pressed Accept until then.
+ */
+export function changeAccepted(
+  change: {
+    readonly acceptedVersion?:
+      | {
+          readonly acceptedBy?: string | undefined;
+          readonly byRule?: boolean | undefined;
+          readonly acceptedAt: string;
+        }
+      | undefined;
+    readonly previewBuild?:
+      | Pick<NonNullable<HqChange["previewBuild"]>, "origin" | "at">
+      | undefined;
+    readonly standing: { readonly draft: { readonly kind: string } | null };
+  },
+  personOf: (userId: string) => ProcessPerson,
+): { readonly by?: ProcessPerson | undefined; readonly at: string } | undefined {
+  const version = change.acceptedVersion;
+  if (version !== undefined)
+    return version.acceptedBy === undefined || version.byRule === true
+      ? { at: version.acceptedAt }
+      : { by: personOf(version.acceptedBy), at: version.acceptedAt };
+  const build = change.previewBuild;
+  return change.standing.draft?.kind === "accepting" && build?.origin === "accept"
+    ? { at: build.at }
+    : undefined;
+}
+
+/** The pull request a change's Accept opened on GitHub, as its row draws it; none once GitHub closed it. */
+export function openedPullRequest(
+  pullRequest: Pick<NonNullable<HqChange["pullRequest"]>, "number" | "state"> | undefined,
+): ProcessPullRequest | undefined {
+  return pullRequest === undefined || pullRequest.state === "closed"
+    ? undefined
+    : { number: pullRequest.number };
+}
+
+/** Its Preview check part by part: each part's last step, done once its health check passed. */
+export function previewCheck(build: HqChange["previewBuild"]): ReadonlyArray<ProcessCheckPart> {
+  if (build === undefined) return [{ name: PLACE_WORDS.preview, state: "queued" }];
+  const parts = new Map<string, ProcessCheckPart["state"]>();
+  for (const step of build.steps ?? []) {
+    if (parts.get(step.part) === "failed") continue;
+    parts.set(
+      step.part,
+      step.state === "failed"
+        ? "failed"
+        : step.state === "passed" && (step.phase === "health" || build.state === "passed")
+          ? "done"
+          : "running",
+    );
+  }
+  if (parts.size > 0) return [...parts].map(([name, state]) => ({ name, state }));
+  const state =
+    build.state === "passed"
+      ? "done"
+      : build.state === "queued"
+        ? "queued"
+        : build.state === "building"
+          ? "running"
+          : "failed";
+  return [{ name: PLACE_WORDS.preview, state }];
+}
+
+/** One phase of a Draft's check, a failed one with why. */
+type CheckStep = ProcessCheckPart & { readonly reason?: string | undefined };
+
+/** A build's phases in the order Zerops runs them. */
+const CHECK_PHASES = ["build", "deploy", "health"] as const;
+
+/**
+ * A Draft's check step by step, as its sheet's Checks fold lists it: each phase the build reported,
+ * in the order Zerops runs them, in the worst state any part reached it (failed, then running, then
+ * done), a failed one carrying the part's reason; a build that waits with nothing reported yet is
+ * one queued Build. HQ reports no phase's time, so none carries one.
+ */
+export function previewCheckSteps(build: HqChange["previewBuild"]): ReadonlyArray<CheckStep> {
+  if (build === undefined) return [];
+  const steps = build.steps ?? [];
+  if (steps.length === 0)
+    return build.state === "queued" || build.state === "building"
+      ? [{ name: BUILD_PHASE_WORDS.build, state: "queued" }]
+      : [];
+  return CHECK_PHASES.flatMap((phase): ReadonlyArray<CheckStep> => {
+    const reached = steps.filter((step) => step.phase === phase);
+    if (reached.length === 0) return [];
+    const name = BUILD_PHASE_WORDS[phase];
+    if (reached.some((step) => step.state === "failed")) {
+      const reason = build.parts?.find(
+        (part) => part.outcome === "failed" && part.phase === phase,
+      )?.reason;
+      return [{ name, state: "failed", ...(reason === undefined ? {} : { reason }) }];
+    }
+    return [{ name, state: reached.some((step) => step.state === "started") ? "running" : "done" }];
+  });
+}
+
+/** A request in the chat, as its turns stand. */
+export interface ChatRequestFacts extends WorkFrame {
+  /** What the person asked: the card's title. */
+  readonly title: string;
+  /** Its Mate changed code answering it. */
+  readonly changedCode: boolean;
+  /** Its Mate still works on it. */
+  readonly running: boolean;
+  /** How long its Mate has worked on it. */
+  readonly workedMs?: number | undefined;
+  /** The Draft it opened, as HQ stands it (`changeWorkProcess`). */
+  readonly change?: { readonly number: number; readonly process: WorkProcess | null } | undefined;
+}
+
+/**
+ * Whether a chat request is a piece of work, and where it stands: none until its Mate changes code
+ * (talk makes no card); then In progress while the Mate builds, left over once it stops short of a
+ * Draft, and the Draft's own moment, numbered, once it opened one.
+ */
+export function chatWorkCard(request: ChatRequestFacts): WorkCardInput | null {
+  const { title, change } = request;
+  const frame: WorkFrame = { mate: request.mate, owner: request.owner, crew: request.crew };
+  if (change !== undefined)
+    return change.process === null
+      ? null
+      : { place: "chat", title, draft: change.number, process: change.process };
+  if (!request.changedCode) return null;
+  const work = { process: "work", ...frame } as const;
+  return {
+    place: "chat",
+    title,
+    process: request.running
+      ? { ...work, at: "building", tookMs: request.workedMs }
+      : { ...work, at: "left", tookMs: request.workedMs },
+  };
+}
+
+/** A conversation's work with no Draft yet, as its turns stand. */
+export interface DraftlessFacts extends WorkFrame {
+  /** HQ's lines of the Mate's work (`HqMateWork["lines"]`). */
+  readonly lines: ReadonlyArray<MateWorkLine> | undefined;
+  readonly conversationId: string;
+  /** The request heading the turn the card stands at: its title. */
+  readonly title: string;
+  /** The Mate's turn runs. */
+  readonly running: boolean;
+  readonly workedMs?: number | undefined;
+}
+
+/**
+ * The cards of a conversation's work with no Draft yet: one per unattached lease, worktree or
+ * branch its chat holds (`chatDraftlessWork`), In progress while the Mate's turn runs and left
+ * over, Not a Draft yet, once it stops.
+ */
+export function draftlessWorkCards(
+  facts: DraftlessFacts,
+): ReadonlyArray<{ readonly line: MateWorkLine; readonly card: WorkCardInput }> {
+  return chatDraftlessWork(facts.lines, facts.conversationId).flatMap((line) => {
+    const card = chatWorkCard({ ...facts, changedCode: true });
+    return card === null ? [] : [{ line, card }];
+  });
+}

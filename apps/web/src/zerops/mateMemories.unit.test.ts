@@ -4,7 +4,6 @@ import { accountStorageKeyOf, closeAccountLifetime, openAccountLifetime } from "
 import { readToldAddressKeys, rememberToldAddressKeys } from "./addressTurnMemory";
 import { changeSeenKey, markChangeSeen } from "./changeSeen";
 import { createAccountProjectFoldsStore, projectFolded } from "./collapsedProjects";
-import { dismissComposerReview, dismissedComposerReview } from "./composerReviewDismissal";
 import { invitedNames, markWelcomed, rememberInvitedName, wasWelcomed } from "./invitationMemory";
 import { readMateMemory, rememberedMateOf, writeMateMemory } from "./mateIdentityMemory";
 
@@ -31,17 +30,6 @@ const save = (key: string, value: unknown) =>
   storage.setItem(accountStorageKeyOf(ACCOUNT, key), JSON.stringify(value));
 const saved = (key: string): unknown =>
   JSON.parse(storage.getItem(accountStorageKeyOf(ACCOUNT, key)) ?? "null");
-
-// witness: apps/web/src/zerops/composerReviewDismissal.ts | ForwardCompatibleRecord(Schema.String) → Schema.Record(Schema.String, Schema.String)
-it("CDS6: An unreadable review dismissal leaves dismissals in other conversations in effect", () => {
-  save("mate:composer-review-dismissals", { "mate:first": "change-1", "mate:broken": 42 });
-
-  expect(dismissedComposerReview("mate:first")).toBe("change-1");
-  expect(dismissedComposerReview("mate:broken")).toBeUndefined();
-  dismissComposerReview("mate:other", "change-2");
-  expect(dismissedComposerReview("mate:first")).toBe("change-1");
-  expect(dismissedComposerReview("mate:other")).toBe("change-2");
-});
 
 // witness: apps/web/src/zerops/mateIdentityMemory.ts | ForwardCompatibleRecord(Identity) → Schema.Record(Schema.String, Identity)
 it("CDS7: An unreadable Mate identity leaves the other Mates' names and faces available on reload", () => {

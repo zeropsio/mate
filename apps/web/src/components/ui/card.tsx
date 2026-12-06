@@ -16,7 +16,8 @@ import { cn } from "~/lib/utils";
  * stands alone as its own surface, side by side with its kind (the overview's project cards): the
  * default card at the sheet's radius; `slot` is the place a thing will stand before it is there (a
  * service the setup declares and Zerops lacks, a section with nothing yet): a dashed hairline and
- * no ground of its own; `wash` is a card that stands out from its siblings by what it is, in a wash
+ * no ground of its own; `bed` is the well a picture stands in on a `wash` card: the page's own
+ * ground showing through, lighter than the wash in a light theme and deeper in a dark one; `wash` is a card that stands out from its siblings by what it is, in a wash
  * of its tone with its hairline in it: the one next step on a surface (the default tone, the
  * primary's: what the person can act on), the Mate's own home (`ok`).
  * `size` is its padding when its content is not rows that carry their own: `sm` for a card in a
@@ -43,6 +44,7 @@ const cardVariants = cva("", {
         "relative flex flex-col overflow-hidden border-y border-[var(--zerops-flat-card-border)] bg-card text-card-foreground has-[>[data-slot=meter]]:border-t-0 @min-[720px]:rounded-sheet @min-[720px]:border-x",
       inset: "relative flex flex-col rounded-control bg-foreground/4 text-card-foreground",
       well: "relative flex flex-col rounded-card bg-foreground/5 text-card-foreground",
+      bed: "relative flex flex-col rounded-card bg-background/55 text-card-foreground",
       sheet:
         "relative flex flex-col rounded-sheet border bg-card bg-clip-ground text-card-foreground shadow-xs/5 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-sheet)-1px)] before:shadow-edge",
       slot: "relative flex flex-col rounded-card border border-dashed border-border",

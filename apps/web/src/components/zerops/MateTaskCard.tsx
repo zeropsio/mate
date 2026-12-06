@@ -9,6 +9,7 @@
  * so they are never drawn; what people say about the task afterwards, told to its Mate, is drawn
  * as theirs, said where (`MateTaskMessageRow`).
  */
+import { taskWorkKey } from "@t3tools/shared/hqWork";
 import {
   mateTaskSourceAuthor,
   mateTaskSourceLabel,
@@ -25,8 +26,9 @@ import {
   MessagesSquareIcon,
   SquareKanbanIcon,
 } from "lucide-react";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, use, useState } from "react";
+import { type ReactNode, use, useMemo, useState } from "react";
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
 import {
@@ -35,23 +37,28 @@ import {
   type ConversationTask,
 } from "~/zerops/automatedMate.logic";
 import { spentWords, type TaskSession } from "~/zerops/taskSession.logic";
-import { type TaskTone, workedWords } from "~/zerops/taskStatus";
+import { workedWords } from "~/zerops/taskStatus";
 import { useMateAppId, useTaskSession } from "~/zerops/useTaskSession";
 import { useOpenTaskConversation } from "~/zerops/useBoardTasks";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
-import { useHqPersonNames, useViewerCalled } from "~/zerops/useZeropsMateOwners";
+import { useCrew } from "~/zerops/crew/useCrew";
+import { useRightPanelStore } from "~/rightPanelStore";
+import { useHqPersonNames, usePersonNames, useViewerCalled } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
-import { projectNameInApp, zeropsAccountDisplay } from "@t3tools/client-runtime/zerops";
+import { projectNameInApp, STOP_WORDS, zeropsAccountDisplay } from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
+import {
+  chapterStanding,
+  type ChapterStanding,
+} from "@t3tools/client-runtime/zerops/work/workCard";
 import {
   isEndedLane,
   laneOf,
-  laneState,
   putOrigin,
   TAKEN_TASK_PRESSES,
 } from "./projectAutomation/taskBoard.logic";
 import { taskBarScope, taskCardKey, useTaskBarCard } from "./taskCardSight";
-import { type TaskChapterPress, taskChapterPress } from "./taskChapter.logic";
+import { taskChapterPress, taskRecordStanding } from "./taskChapter.logic";
 import {
   taskMessageOrigin,
   taskMessageWords,
@@ -60,16 +67,23 @@ import {
 
 import { cn } from "~/lib/utils";
 
-import { TEXT_EDGE } from "../chat/runTray";
+import { TEXT_EDGE, TEXT_EDGE_OUT } from "../chat/runTray";
+import { STOPS_TONE, UpNextRow } from "./process/WorkCard";
+import { useChangeMoment } from "../chat/runResultFacts";
+import type { UpNextTask } from "../chat/MessagesTimeline.logic";
 import { SpeakerTurn } from "../chat/SpeakerTurn";
 import { MessageBubble } from "../ui/message-bubble";
 
 import { GitHubIcon } from "../Icons";
-import { Badge, type BadgeTone } from "../ui/badge";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { PersonAvatar } from "./primitives";
 import { Button, InlineButton } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
-import { Separator } from "../ui/separator";
+import { StopGlyph, Stops } from "../ui/stops";
 import { AskCard, AskFooter, ConversationCard } from "../ask/AskCard";
+import { useCrewRunNow } from "../ask/CrewRunCard";
+import { SightedCard } from "../ask/SightedCard";
+import { taskCardId } from "../chat/conversationCards.logic";
 import { type AskState, askKeyOf } from "../ask/ask.logic";
 import { Text } from "~/components/ui/text";
 import { LineMark } from "../chat/LineMark";
@@ -82,16 +96,6 @@ function mateTaskCardSource(task: MateTaskSource): string {
   const author = mateTaskSourceAuthor(task);
   return author === null ? where : `${where} · opened by ${author}`;
 }
-
-/** A status's dot: finished and quiet are both neutral, the words beside it tell them apart. */
-const TASK_DOT: Readonly<Record<TaskTone, BadgeTone>> = {
-  working: "success",
-  needs: "warning",
-  review: "info",
-  finished: "neutral",
-  failed: "danger",
-  quiet: "neutral",
-};
 
 const NOT_KNOWN: TaskSession = {
   status: null,
@@ -115,7 +119,7 @@ function TaskMark() {
   return <SquareKanbanIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />;
 }
 
-/** Where a task stands on its application's Board: its panel opens there (`?task=`). */
+/** Where a task stands on its application's Board: its sheet opens there (`?work=t:<id>`). */
 interface TaskOnBoard {
   readonly groupId: string;
   readonly taskId: string;
@@ -167,6 +171,8 @@ function useTaskActs(
 /** Where a task came from, said by the reader's client where its source names nobody it knows. */
 interface TaskCardOrigin {
   readonly words: string;
+  /** Who put it on the Board: their disc stands for the words, which are its tooltip. */
+  readonly putBy?: string | undefined;
   /** The reader put it from this very conversation: its chapter says nothing of where it came from. */
   readonly here?: boolean;
   /** Opens the chat it was put from. */
@@ -174,8 +180,8 @@ interface TaskCardOrigin {
 }
 
 /**
- * The end of a task's head: where it stands, in the word of the lane its Board stands it in and
- * that lane's tone (`laneState`); its one next press (`taskChapterPress`); and ··· with the rest —
+ * The end of a task's head: where it stands, as its chapter's work card says it
+ * (`chapterStanding`); its one next press (`taskChapterPress`); and ··· with the rest —
  * Mark done and Put back for a task a person took, Stop (asked first, in place), Open on the
  * Board, the chat it was put from, where it came from, its pull request. One for the task's card
  * and the bar pinning it, so both say the same words. Until where it stands is read, the word
@@ -184,23 +190,17 @@ interface TaskCardOrigin {
 export function TaskHeadingEnd({
   task,
   session,
+  standing = taskRecordStanding(session),
   acts,
   origin,
-  onOpenChange,
-  quiet = false,
   parts,
 }: {
   readonly task: MateTaskSource;
   readonly session: TaskSession;
+  /** Where it stands (`useChapterStanding`); by default its record's, as no change of it is read. */
+  readonly standing?: ChapterStanding | null | undefined;
   readonly acts: TaskActs;
   readonly origin?: TaskCardOrigin | undefined;
-  readonly onOpenChange?: (() => void) | undefined;
-  /**
-   * The task's own card (its chapter's, or the proposal's that heads it): its Review is the
-   * chapter's body there (the box of its change, which waits on the reader); the bar pinning the
-   * card offers it, with the body out of sight.
-   */
-  readonly quiet?: boolean;
   /**
    * Lays its presses out where a card wants them, in place of the end: its one press (or, while
    * Stop is asked, the question with Keep and Stop) and ··· apart. Where the task stands is then
@@ -210,22 +210,9 @@ export function TaskHeadingEnd({
     | ((parts: { readonly press: ReactNode; readonly menu: ReactNode }) => ReactNode)
     | undefined;
 }) {
-  const { status } = session;
-  // Answered without a change, a taken task waits for its taker's Mark done: it says so.
-  const state =
-    status === null
-      ? null
-      : session.answered === true
-        ? { words: "Answered", tone: "needs" as const }
-        : laneState(
-            laneOf(status, session.linkedStanding),
-            status,
-            session.briefQueued === true,
-            session.linkedStanding,
-          );
   const [asking, setAsking] = useState(false);
   const { board, onStop, onDone, onRelease } = acts;
-  const press = taskChapterPress(session, onOpenChange !== undefined, onDone !== undefined);
+  const press = taskChapterPress(session, onDone !== undefined);
   const link = mateTaskSourceLink(task);
   const { pullRequest } = session;
   const stopAsk =
@@ -253,22 +240,34 @@ export function TaskHeadingEnd({
       </span>
     ) : null;
   const chapterPress =
-    quiet && press?.kind !== "done" ? null : (
-      <ChapterPress onDone={onDone} onOpenChange={onOpenChange} press={press} />
+    press === null ? null : (
+      <Button onClick={onDone} size="xs" variant="secondary">
+        {TAKEN_TASK_PRESSES.done}
+      </Button>
     );
   if (stopAsk !== null && parts === undefined) return stopAsk;
-  // Where the task stands, in its state's colour: what tells one chapter from the next.
-  const standing = (
+  // Where the task stands, its line lit at its stop in its state's colour, and its word: what tells
+  // one chapter from the next. Until it is read, the word keeps its room unseen.
+  const stands = (
     <span
-      className={cn("flex shrink-0", state === null && "invisible")}
+      className={cn("me-1.5 flex shrink-0 items-center gap-3.5", standing === null && "invisible")}
       data-zerops-surface="mate-task-status"
     >
-      {/* Its blue is a change to look at, not work under way: it does not breathe. */}
-      <Badge dot pulse={false} tone={state === null ? "neutral" : TASK_DOT[state.tone]}>
-        <span data-zerops-surface="mate-task-status-words">
-          {state === null ? " " : state.words}
-        </span>
-      </Badge>
+      {standing?.stop == null ? null : (
+        <Stops
+          at={standing.stop}
+          pulse={standing.pulse}
+          said={`${STOP_WORDS[standing.stop]}, ${standing.word}`}
+          stops={STOP_WORDS}
+          tone={STOPS_TONE[standing.tone]}
+        />
+      )}
+      <span
+        className="text-prose whitespace-nowrap text-foreground"
+        data-zerops-surface="mate-task-status-words"
+      >
+        {standing?.word ?? " "}
+      </span>
     </span>
   );
   const menu = (
@@ -297,7 +296,7 @@ export function TaskHeadingEnd({
               render={
                 <Link
                   params={{ groupId: board.groupId }}
-                  search={{ task: board.taskId }}
+                  search={{ work: taskWorkKey(board.taskId) }}
                   to="/group/$groupId/board"
                 />
               }
@@ -313,7 +312,7 @@ export function TaskHeadingEnd({
               {link.words}
             </MenuItem>
           )}
-          {pullRequest === null || press?.kind === "pull-request" ? null : (
+          {pullRequest === null ? null : (
             <MenuItem render={<a href={pullRequest.url} rel="noreferrer" target="_blank" />}>
               {`${pullRequestName(pullRequest)} on GitHub`}
             </MenuItem>
@@ -328,7 +327,7 @@ export function TaskHeadingEnd({
   // under the answer carries it.
   return (
     <span className="ms-auto flex shrink-0 items-center gap-1.5 text-prose">
-      {standing}
+      {stands}
       {chapterPress}
       {menu}
     </span>
@@ -336,83 +335,32 @@ export function TaskHeadingEnd({
 }
 
 /**
- * A task taken for this Mate whose brief waits behind the turn under way, on a quiet line on the
- * text edge: "Up next:" and its title, which opens it on its application's Board where the task's
- * id and the Mate's application are known. Where it was put from is its chapter's to say once its
- * turn starts.
+ * A task taken into this Mate that waits its turn: its folded Up next row (`UpNextRow`) on the
+ * column's edges, its title opening the task's sheet beside the conversation: the brief, and Put
+ * back. Where it was put from is its chapter's to say once its turn starts.
  */
 export function TaskUpNext({
   task,
-  taskId,
-  environmentId,
+  threadRef,
 }: {
-  readonly task: MateTaskSource;
-  /** HQ's id of the task, as its brief says; `null` where it carries none. */
-  readonly taskId: string | null;
-  readonly environmentId: EnvironmentId;
+  readonly task: UpNextTask;
+  /** The conversation the sheet opens beside; `null` where none stands. */
+  readonly threadRef: ScopedThreadRef | null;
 }) {
-  const appId = useMateAppId(environmentId);
   return (
-    <Text
-      className={cn(TEXT_EDGE, "flex min-w-0")}
-      data-waiting-task=""
-      render={<p />}
-      variant="voice"
-    >
-      <span className="shrink-0 whitespace-pre">{"Up next: "}</span>
-      {appId === null || taskId === null ? (
-        <span className="min-w-0 truncate font-medium text-foreground">{task.title}</span>
-      ) : (
-        <InlineButton
-          className="min-w-0"
-          render={
-            <Link
-              params={{ groupId: appId }}
-              search={{ task: taskId }}
-              to="/group/$groupId/board"
-            />
-          }
-          tone="plain"
-        >
-          <span className="min-w-0 truncate">{task.title}</span>
-        </InlineButton>
-      )}
-    </Text>
-  );
-}
-
-/** The heading's one press, its next act (`taskChapterPress`); nothing while there is none. */
-function ChapterPress({
-  press,
-  onOpenChange,
-  onDone,
-}: {
-  readonly press: TaskChapterPress;
-  readonly onOpenChange?: (() => void) | undefined;
-  readonly onDone: (() => void) | undefined;
-}) {
-  if (press === null) return null;
-  if (press.kind === "done")
-    return (
-      <Button onClick={onDone} size="xs" variant="secondary">
-        {TAKEN_TASK_PRESSES.done}
-      </Button>
-    );
-  if (press.kind === "change")
-    return (
-      <Button onClick={onOpenChange} size="sm" variant="primary">
-        Review
-      </Button>
-    );
-  return (
-    <Button
-      render={<a href={press.url} rel="noreferrer" target="_blank" />}
-      size="sm"
-      variant="primary"
-    >
-      Review on GitHub
-      <ArrowUpRightIcon aria-hidden="true" />
-    </Button>
+    <div className={TEXT_EDGE_OUT} data-waiting-task={task.id}>
+      <UpNextRow
+        onOpen={
+          threadRef === null
+            ? undefined
+            : () =>
+                useRightPanelStore
+                  .getState()
+                  .openTask(threadRef, { groupId: task.groupId, taskId: task.id })
+        }
+        title={task.title}
+      />
+    </div>
   );
 }
 
@@ -461,24 +409,12 @@ export function useChapterBrief(foldable: boolean): ChapterBrief | undefined {
  * The heading as the bar pins it: where the task came from as a mark, its title on one line (cut
  * only at its end), where it stands and its next press (`TaskHeadingEnd`).
  */
-function TaskBarRow(props: Parameters<typeof TaskHeadingEnd>[0]) {
-  return (
-    <div className={cn(TEXT_EDGE, "flex min-h-8 min-w-0 items-center gap-2.5")}>
-      <TaskMark />
-      <Text className="min-w-0 flex-1" render={<h3 />} truncate variant="headline">
-        {props.task.title}
-      </Text>
-      <TaskHeadingEnd {...props} />
-    </div>
-  );
-}
-
 /**
  * A conversation's task over the top of its column, while no task's heading is in view: the
- * heading of the chapter being read, the task whose heading stands nearest above what is read
- * (`taskBarCard`, as the timeline says it), while that task is live (any not Done) — the chapter's
- * own heading pinned (`TaskHeadingEnd`). It overlays the timeline on the page's ground and moves
- * nothing in it; it fades and rises in, and is gone again once a heading is in view. A refusal of
+ * chapter being read, the task whose heading stands nearest above what is read (`taskBarCard`, as
+ * the timeline says it), while that task is live (any not Done) — pinned under the app bar as a
+ * capsule (`MateTaskBarView`). It overlays the timeline and moves nothing in it; it fades and rises
+ * in, and is gone again once a heading is in view. A refusal of
  * a task's stop is said here, once: the bar's watch stands for every task of the conversation,
  * its heading mounted or not.
  */
@@ -493,11 +429,17 @@ export function MateTaskBar({
   readonly conversationId: string;
 }) {
   const named = useTaskBarCard(taskBarScope(environmentId, conversationId));
+  // The crew's run waits on the reader (its card's one `waits`) and reports to this conversation:
+  // the task it was started for wears the attention's ink with it.
+  const crew = useCrewRunNow({ environmentId, threadRef: null, opensTab: false });
+  const from = useCrew(environmentId).snapshot?.run?.from;
+  const crewWaits = crew.card?.waits != null && from?.conversationId === conversationId;
   return tasks.map((task) => {
     const key = taskCardKey({ environmentId, conversationId, ...task });
     return (
       <TaskBarWatch
         acts={{ environmentId, conversationId, task }}
+        crewAsks={crewWaits && (from?.task === undefined || from.task === task.taskId)}
         key={key}
         named={key === named}
       />
@@ -508,6 +450,7 @@ export function MateTaskBar({
 /** One task's watch: its session read (and its stop's refusal said), and its bar while named. */
 function TaskBarWatch({
   acts: { task, environmentId, conversationId },
+  crewAsks,
   named,
 }: {
   readonly acts: {
@@ -515,38 +458,66 @@ function TaskBarWatch({
     readonly environmentId: EnvironmentId;
     readonly conversationId: string;
   };
+  readonly crewAsks: boolean;
   readonly named: boolean;
 }) {
-  const { session, acts } = useTaskActs(task, environmentId, conversationId, true);
+  const { session } = useTaskActs(task, environmentId, conversationId, true);
+  const { standing, worked } = useChapterStanding(session, environmentId);
   const { status } = session;
-  if (!named || status === null || isEndedLane(laneOf(status))) return null;
-  return <MateTaskBarView acts={acts} session={session} task={task.source} />;
+  // Its work's moment keeps the capsule through Merged, the release and Live; a task with no work
+  // under way leaves once its lane ends.
+  if (!named || status === null || (!worked && isEndedLane(laneOf(status)))) return null;
+  return (
+    <MateTaskBarView crewAsks={crewAsks} session={session} standing={standing} task={task.source} />
+  );
 }
 
 /**
- * The bar itself: the chapter's heading pinned over the top of the conversation's column, on the
- * page's ground with the heading's rule under it, on the timeline's text edge.
+ * The capsule under the app bar: the chapter's stop as its glyph, its title, and its five stops,
+ * standing where its head stands (`chapterStanding`), in the attention's ink there or while its
+ * crew asks the reader.
  */
 export function MateTaskBarView({
   task,
   session = NOT_KNOWN,
-  acts = NO_ACTS,
+  standing = taskRecordStanding(session),
+  crewAsks = false,
 }: {
   readonly task: MateTaskSource;
   readonly session?: TaskSession;
-  readonly acts?: TaskActs;
+  /** Where it stands (`useChapterStanding`); by default its record's, as no change of it is read. */
+  readonly standing?: ChapterStanding | null | undefined;
+  /** The crew building it waits on the reader. */
+  readonly crewAsks?: boolean;
 }) {
+  // Its line where it stands at a stop; work that ended any other way has none.
+  const line = standing?.stop == null ? null : { ...standing, stop: standing.stop };
+  const attention = crewAsks || standing?.tone === "attention";
   return (
-    // The timeline's own gutters, so the heading stands where the chapter's does.
-    <div className="pointer-events-none absolute inset-x-0 top-0 z-20 px-3 sm:px-5">
+    <div className="pointer-events-none absolute inset-x-0 top-2 z-20 flex justify-center px-3 sm:px-5">
       <div
-        className="pointer-events-auto mx-auto w-full max-w-3xl bg-background pt-1.5 motion-safe:animate-task-bar-in"
+        className="pointer-events-auto inline-flex h-8 max-w-full min-w-0 items-center gap-2.5 rounded-full bg-card ps-3 pe-3.5 shadow-composer inset-ring-1 inset-ring-foreground/12 motion-safe:animate-task-bar-in"
         data-zerops-surface="mate-task-bar"
       >
-        <div className="pb-1.5">
-          <TaskBarRow acts={acts} session={session} task={task} />
-        </div>
-        <Separator />
+        {line === null ? null : (
+          <StopGlyph
+            label={STOP_WORDS[line.stop]}
+            stop={line.stop}
+            tone={attention ? "attention" : "own"}
+          />
+        )}
+        <Text className="min-w-0" render={<h3 />} truncate variant="heading">
+          {task.title}
+        </Text>
+        {line === null ? null : (
+          <Stops
+            at={line.stop}
+            pulse={line.pulse}
+            said={`${STOP_WORDS[line.stop]}, ${line.word}`}
+            stops={STOP_WORDS}
+            tone={crewAsks ? "warning" : STOPS_TONE[line.tone]}
+          />
+        )}
       </div>
     </div>
   );
@@ -563,7 +534,6 @@ export function TaskChapter({
   images,
   environmentId,
   conversationId,
-  onOpenChange,
 }: {
   readonly task: MateTaskSource;
   /** HQ's id of the task, as its brief says; `null`: the one the conversation's id names. */
@@ -574,23 +544,23 @@ export function TaskChapter({
   readonly images: ReadonlyArray<ChatImageAttachment>;
   readonly environmentId: EnvironmentId;
   readonly conversationId: string;
-  readonly onOpenChange?: (change: {
-    readonly appId: string;
-    readonly repo: string;
-    readonly number: number;
-  }) => void;
 }) {
-  const head = useTaskHead({ task, taskId, environmentId, conversationId, onOpenChange });
-  return (
+  const head = useTaskHead({ task, taskId, environmentId, conversationId });
+  const chapter = (
     <TaskChapterView
       acts={head.acts}
       attached={{ environmentId, images }}
       origin={head.origin}
       session={head.session}
+      standing={head.standing}
       task={task}
       text={text}
-      {...(head.onOpenChange === undefined ? {} : { onOpenChange: head.onOpenChange })}
     />
+  );
+  return taskId === null ? (
+    chapter
+  ) : (
+    <SightedCard cardId={taskCardId(taskId)}>{chapter}</SightedCard>
   );
 }
 
@@ -601,29 +571,32 @@ export interface TaskHeadOf {
   readonly taskId: string | null;
   readonly environmentId: EnvironmentId;
   readonly conversationId: string;
-  readonly onOpenChange?:
-    | ((change: { readonly appId: string; readonly repo: string; readonly number: number }) => void)
-    | undefined;
 }
 
-/** What a task's head says and offers: its session, its presses, where it came from. */
-function useTaskHead({ task, taskId, environmentId, conversationId, onOpenChange }: TaskHeadOf) {
-  const { session, appId, acts } = useTaskActs(
-    { source: task, taskId },
-    environmentId,
-    conversationId,
-  );
+/** What a task's head says and offers: its session, where it stands, its presses, where it came from. */
+function useTaskHead({ task, taskId, environmentId, conversationId }: TaskHeadOf) {
+  const { session, acts } = useTaskActs({ source: task, taskId }, environmentId, conversationId);
+  const { standing } = useChapterStanding(session, environmentId);
   const origin = usePutOrigin(task, conversationId);
-  const change = session.change;
-  return {
-    session,
-    acts,
-    origin,
-    onOpenChange:
-      onOpenChange === undefined || appId === null || change === null
-        ? undefined
-        : () => onOpenChange({ appId, ...change }),
-  };
+  return { session, standing, acts, origin };
+}
+
+/**
+ * Where a task's chapter stands (`chapterStanding`): the moment of the change HQ links to it, as
+ * that change's work card reads it (`useChangeMoment`), else what its record says.
+ */
+function useChapterStanding(
+  session: TaskSession,
+  environmentId: EnvironmentId,
+): { readonly standing: ChapterStanding | null; readonly worked: boolean } {
+  const { process, reader } = useChangeMoment(environmentId, session.change);
+  return useMemo(
+    () => ({
+      standing: chapterStanding(process, taskRecordStanding(session), reader),
+      worked: process !== null,
+    }),
+    [process, reader, session],
+  );
 }
 
 /**
@@ -642,11 +615,10 @@ export function TaskAskHead({
   return (
     <TaskHeadingEnd
       acts={head.acts}
-      onOpenChange={head.onOpenChange}
       origin={head.origin}
       parts={children}
-      quiet
       session={head.session}
+      standing={head.standing}
       task={props.task}
     />
   );
@@ -661,6 +633,7 @@ export function TaskAskHead({
 function usePutOrigin(task: MateTaskSource, conversationId: string): TaskCardOrigin | undefined {
   const session = useZeropsSessionOptional();
   const personName = useHqPersonNames(session?.activeOrganization?.id);
+  const named = usePersonNames(session?.activeOrganization?.id);
   const { listing } = useZeropsCandidates();
   const openConversation = useOpenTaskConversation();
   if (task.kind !== "conversation" && task.kind !== "board") return undefined;
@@ -676,6 +649,7 @@ function usePutOrigin(task: MateTaskSource, conversationId: string): TaskCardOri
   const { conversation } = origin;
   return {
     words: origin.full,
+    putBy: named(task.putBy) ?? origin.putBy ?? undefined,
     here:
       task.kind === "conversation" &&
       task.conversationId === conversationId &&
@@ -697,10 +671,12 @@ export function TaskChapterView({
   attached,
   text = "",
   session = NOT_KNOWN,
+  standing,
   acts = NO_ACTS,
-  onOpenChange,
 }: {
   readonly task: MateTaskSource;
+  /** Where it stands (`TaskHeadingEnd`'s `standing`). */
+  readonly standing?: ChapterStanding | null | undefined;
   /** Its presses, at its card's end (`TaskHeadingEnd`). */
   readonly acts?: TaskActs;
   /** Where it came from in the reader's words, a Put on board's (`usePutOrigin`); else its source's. */
@@ -710,7 +686,6 @@ export function TaskChapterView({
   readonly attached?: TaskBriefAttached | undefined;
   /** Where it stands now (`taskSession`); not known: its word keeps its room, unseen. */
   readonly session?: TaskSession;
-  readonly onOpenChange?: (() => void) | undefined;
 }) {
   const said = taskAskBeyondTitle(task.title, text);
   const facts = [
@@ -726,19 +701,27 @@ export function TaskChapterView({
         end={
           <TaskHeadingEnd
             acts={acts}
-            onOpenChange={onOpenChange}
             origin={origin}
-            quiet
             session={session}
+            standing={standing}
             task={task}
           />
         }
         heading
         lines={
-          words === null ? null : (
+          words === null ? null : origin?.putBy === undefined ? (
             <Text className="col-start-2 truncate" render={<p />} variant="remark">
               {words}
             </Text>
+          ) : (
+            <span className="col-start-2 flex">
+              <Tooltip>
+                <TooltipTrigger aria-label={words} render={<span className="flex" role="img" />}>
+                  <PersonAvatar name={origin.putBy} size={16} />
+                </TooltipTrigger>
+                <TooltipPopup>{words}</TooltipPopup>
+              </Tooltip>
+            </span>
           )
         }
         mark={<TaskMark />}
@@ -891,7 +874,6 @@ export function TaskQuestionView({
   return (
     <AskCard
       askId={`task-question:${askKeyOf(question)}`}
-      density="full"
       footer={
         <AskFooter
           also={
@@ -907,7 +889,7 @@ export function TaskQuestionView({
                 render={
                   <Link
                     params={{ groupId: board.groupId }}
-                    search={{ task: board.taskId }}
+                    search={{ work: taskWorkKey(board.taskId) }}
                     to="/group/$groupId/board"
                   />
                 }
@@ -918,7 +900,6 @@ export function TaskQuestionView({
               </Button>
             )
           }
-          density="full"
           state={state}
         />
       }
@@ -985,7 +966,7 @@ export function MateTaskMessageRowView({
         render={
           <Link
             params={{ groupId: board.groupId }}
-            search={{ task: board.taskId }}
+            search={{ work: taskWorkKey(board.taskId) }}
             to="/group/$groupId/board"
           />
         }

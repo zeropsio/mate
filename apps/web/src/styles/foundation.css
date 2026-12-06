@@ -410,11 +410,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --animate-swap-out: batch-swap-out var(--duration-quick) var(--ease-out-strong);
   /* The full-screen composer's backdrop fading in over the conversation. */
   --animate-backdrop-in: zerops-appear var(--duration-base) var(--ease-out-strong);
-  /* The menu's (`motion-menu.css`): the fix's words rising in as their card opens; the section a
-     project's tag spoke of lit for a moment as its popover opens, longer than the scale so the
-     eye finds it. */
+  /* The menu's (`motion-menu.css`): the fix's words rising in as their card opens. */
   --animate-envpop-rise: envpop-rise var(--duration-base) var(--ease-out-strong) backwards;
-  --animate-sites-flash: sites-flash 1200ms ease-out;
   /* A face card just added grows in once, top first (`motion-overview.css`). */
   --animate-card-arrive: card-arrive var(--duration-base) var(--ease-out-strong);
   /* A project card the overview was opened to rings once (`motion-overview.css`). */
@@ -534,6 +531,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --shadow-popup: var(--zerops-shadow-popup);
   --shadow-tooltip: var(--zerops-shadow-tooltip);
   --shadow-edge: var(--zerops-shadow-edge);
+  /* What floats over the conversation as the composer does: the composer and the app bar. */
+  --shadow-composer: var(--chat-composer-shadow);
   /* A handle dragged over a colour plane: a white ring with a dark hairline, alike in both
      appearances, since what lies under it is the colour itself. */
   --shadow-handle: inset 0 0 0 2px #fff, 0 0 0 1px rgb(0 0 0 / 35%);
@@ -549,6 +548,12 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --color-segment-hover: var(--zerops-segment-hover);
   --color-item-hover: var(--zerops-item-hover);
   --color-item-picked: var(--zerops-item-picked);
+  --color-block-failed: var(--zerops-block-failed);
+  --color-block-failed-edge: var(--zerops-block-failed-edge);
+  --color-block-ask: var(--zerops-block-ask);
+  --color-block-ask-edge: var(--zerops-block-ask-edge);
+  --color-block-failed-named: var(--zerops-block-failed-named);
+  --color-block-ask-named: var(--zerops-block-ask-named);
   --color-tooltip: var(--zerops-tooltip);
   --color-tooltip-foreground: var(--zerops-tooltip-foreground);
   --color-shimmer: var(--zerops-shimmer);
@@ -834,6 +839,11 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   @variant dark {
     background: color-mix(in srgb, var(--background) 64%, transparent);
   }
+}
+
+/* Behind a phone's bottom sheet (`SheetPopup`'s `grab`): the page dimmed, as a phone dims it. */
+@utility sheet-scrim {
+  background: color-mix(in srgb, var(--color-black) 36%, transparent);
 }
 
 /* Behind a picture or a video shown as large as the window lets it be: near black in both themes. */

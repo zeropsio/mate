@@ -41,6 +41,7 @@ import {
   type ZeropsStandupStop,
 } from "@t3tools/client-runtime/zerops/model";
 
+import { placeWork } from "@t3tools/client-runtime/zerops/work/workPlacement";
 import { brokeOffReason } from "@t3tools/shared/threadStatus";
 import {
   isActivityWork,
@@ -2324,8 +2325,6 @@ export interface OutcomeNotDone {
 export interface OutcomeLater {
   /** Services a later run deployed, started, stopped, created or removed. */
   readonly services: ReadonlyArray<string>;
-  /** Changes a later run pushed to: "repository#number". */
-  readonly changes: ReadonlyArray<string>;
   /** Crew tasks a later run worked, by number. */
   readonly tasks: ReadonlyArray<number>;
   /** Pages a later run checked, by host and path. */
@@ -2405,6 +2404,10 @@ export interface OutcomeModel {
   /** What its calls came to, by kind: the effort its worked line counts (`runEffortWords`). */
   readonly activity: ReadonlyArray<OutcomeActivity>;
   readonly later: OutcomeLater;
+  /** How long its run worked, as its line says: what a change it opened took to build. */
+  readonly workedMs?: number;
+  /** The changes whose work cards stand under it (`conversationWorkPlacement`). */
+  readonly cards?: ReadonlyArray<ZeropsOperationPullRequest>;
   /** The values it asked the person for (`zerops_env action=request`): each answer is a row. */
   readonly asks?: ReadonlyArray<VaultAsk>;
 }
@@ -2552,7 +2555,6 @@ const NOT_DONE_WORD: Partial<Record<ZeropsOperation["kind"], string>> = {
 
 const NOTHING_LATER: OutcomeLater = {
   services: [],
-  changes: [],
   tasks: [],
   pages: [],
   views: [],
@@ -2686,7 +2688,6 @@ function turnClaims(turn: ConversationTurn): TurnClaims {
 function laterClaims(turns: ReadonlyArray<ConversationTurn>): OutcomeLater {
   if (turns.length === 0) return NOTHING_LATER;
   const services = new Set<string>();
-  const changes = new Set<string>();
   const tasks = new Set<number>();
   const pages = new Set<string>();
   const views = new Set<string>();
@@ -2695,9 +2696,6 @@ function laterClaims(turns: ReadonlyArray<ConversationTurn>): OutcomeLater {
   for (const turn of turns) {
     const claims = turnClaims(turn);
     for (const host of claims.services) services.add(host);
-    if (!turn.live && !turn.waiting) {
-      for (const change of claims.changes) changes.add(change);
-    }
     for (const page of claims.pages) pages.add(page);
     for (const view of claims.views) views.add(view);
     for (const file of claims.files) files.add(file);
@@ -2706,13 +2704,42 @@ function laterClaims(turns: ReadonlyArray<ConversationTurn>): OutcomeLater {
   }
   return {
     services: [...services],
-    changes: [...changes],
     tasks: [...tasks],
     pages: [...pages],
     views: [...views],
     files: [...files],
     answered,
   };
+}
+
+/**
+ * Where the conversation's work cards stand (`placeWork`): the changes each turn's card carries,
+ * by turn, and the turn that holds the card of work with no Draft yet.
+ */
+export function conversationWorkPlacement(
+  turns: ReadonlyArray<ConversationTurn>,
+  /** Whether the turn changed files: the edits its effort counts, whichever driver ran it. */
+  changedFiles: (turn: ConversationTurn) => boolean,
+): {
+  readonly cards: ReadonlyMap<string, ReadonlyArray<ZeropsOperationPullRequest>>;
+  readonly draftless: string | null;
+} {
+  const left = turns.map((turn) => turnChanges(turn));
+  const placed = placeWork(
+    turns.map((turn, index) => ({
+      key: turn.key,
+      changedFiles: changedFiles(turn),
+      left: left[index]!.map(turnChangeKey),
+    })),
+  );
+  const pulls = new Map(left.flat().map((pull) => [turnChangeKey(pull), pull] as const));
+  const cards = new Map<string, ZeropsOperationPullRequest[]>();
+  for (const [key, turnKey] of placed.changes) {
+    const pull = pulls.get(key);
+    if (pull === undefined) continue;
+    cards.set(turnKey, [...(cards.get(turnKey) ?? []), pull]);
+  }
+  return { cards, draftless: placed.draftless };
 }
 
 /** The steps its plan still had open when the run ended: its last plan's. */
@@ -2823,6 +2850,8 @@ export function deriveOutcome(input: {
   readonly activity?: ReadonlyArray<OutcomeActivity>;
   /** The conversation's turns after it (`turnsAfter`): what they took over since. */
   readonly later?: ReadonlyArray<ConversationTurn>;
+  /** The changes whose work cards stand at it (`conversationWorkPlacement`). */
+  readonly cards?: ReadonlyArray<ZeropsOperationPullRequest> | undefined;
   /**
    * Its work is not all held (an engine run read for its closed card alone): its effort is
    * counted elsewhere (`withPagedEffort`), so it has an outcome however little is held.
@@ -3010,6 +3039,7 @@ export function deriveOutcome(input: {
     crewTask: crewTaskOf(turn),
     activity: input.activity ?? [],
     later: laterClaims(input.later ?? []),
+    ...(input.cards === undefined || input.cards.length === 0 ? {} : { cards: input.cards }),
     ...asksOf(settled),
   };
   return outcome.activity.length === 0 && !outcomeDraws(outcome) && input.unheld !== true
@@ -3038,6 +3068,7 @@ export function outcomeDraws(outcome: OutcomeModel): boolean {
     outcome.notDone.length > 0 ||
     outcome.planLeft.length > 0 ||
     outcome.changes.length > 0 ||
+    (outcome.cards?.length ?? 0) > 0 ||
     outcome.crewTask !== null ||
     (outcome.asks?.length ?? 0) > 0
   );

@@ -23,6 +23,7 @@ const SURFACES = variantsOf<AlertSurface>({
   bare: true,
   tint: true,
   band: true,
+  block: true,
 });
 // `controlAlignment` only reads in a row, so the two props are one choice here.
 const LAYOUTS = ["row", "first-line", "centered"] as const;

@@ -3,7 +3,7 @@
  * service, added, recorded and set up (`CrewWorkspace.create`, `CrewChecks.run` and the lockfile
  * hash, unchanged), as Apply does it.
  *
- * Adding a copy writes no commit; its evidence is the copy itself on `crew/<handle>`. Run again
+ * Adding a copy writes no commit; its evidence is the copy itself on `crew/<crew>-<handle>`. Run again
  * after a crash, the handler adopts a copy its earlier attempt added — recorded at its tip as
  * Apply records one — and never adds a second. Its setup runs on every attempt: a cut one may
  * have stopped halfway, and a setup is safe to run again.
@@ -46,7 +46,7 @@ export const makeLaneCreate = Effect.gen(function* () {
       settled(
         Effect.gen(function* () {
           const payload = payloadOf<LaneCreatePayload>(row);
-          const key = laneKey(payload.handle);
+          const key = laneKey(row, payload.handle);
           // The setup runs here, never inside the create: a create that finds the copy skips it.
           const created = yield* workspace.create({
             crew: key.crew,
@@ -60,9 +60,9 @@ export const makeLaneCreate = Effect.gen(function* () {
           if (Option.isNone(yield* store.getLane(key.crew, key.handle))) {
             yield* store.putLane({
               crew: key.crew,
-              lane: payload.handle,
+              lane: key.handle,
               host: payload.host,
-              branch: laneBranch(payload.handle),
+              branch: laneBranch(key),
               dispatchCommit: tip,
               recordedTip: tip,
               lastLanding: null,
@@ -76,14 +76,14 @@ export const makeLaneCreate = Effect.gen(function* () {
               ? undefined
               : yield* checks.run({
                   host: payload.host,
-                  lane: payload.handle,
+                  lane: laneKey(row, payload.handle),
                   kind: "setup",
                   command: payload.setup,
                   crewPort: payload.crewPort,
                   env: payload.env,
                 });
           if (setup === undefined || setup._tag === "passed") {
-            const lockfileHash = yield* reads.lockfileHash(payload.host, payload.handle);
+            const lockfileHash = yield* reads.lockfileHash(payload.host, key);
             yield* store.updateLane(key.crew, key.handle, (lane) => ({ ...lane, lockfileHash }));
           }
           const value: LaneCreateValue =

@@ -1,10 +1,29 @@
-/** A crewmate's lane directory and branch. */
+/**
+ * A seat's lane: where a crewmate's copy of the code lives for one crew. A crewmate may sit in
+ * several crews of its Mate, and each seat has a copy of its own, so every name here is keyed by
+ * the crew and the handle together; a crew's id has no dash, so `<crew>-<handle>` names one seat.
+ */
+
+/** A crewmate in one crew. */
+export interface CrewSeat {
+  readonly crew: string;
+  readonly handle: string;
+}
+
+/** A seat's name in its directory, branch and lease: `<crew>-<handle>`. */
+export const laneName = (seat: CrewSeat): string => `${seat.crew}-${seat.handle}`;
 
 /** A lane's directory, relative to `remotePath`. */
-export const laneDirectory = (handle: string): string => `.crew/${handle}`;
+export const laneDirectory = (seat: CrewSeat): string => `.crew/${laneName(seat)}`;
 
 /** A lane's branch. */
-export const laneBranch = (handle: string): string => `crew/${handle}`;
+export const laneBranch = (seat: CrewSeat): string => `crew/${laneName(seat)}`;
 
 /** The integration tree zcp leases for this writer. */
-export const leaseBranch = (handle: string): string => `crewtree/${handle}`;
+export const leaseBranch = (seat: CrewSeat): string => `crewtree/${laneName(seat)}`;
+
+/** The seat a lane row of the store names: its crew and its crewmate (`CrewLaneRow`). */
+export const seatOfLane = (row: { readonly crew: string; readonly lane: string }): CrewSeat => ({
+  crew: row.crew,
+  handle: row.lane,
+});

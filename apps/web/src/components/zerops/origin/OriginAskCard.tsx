@@ -52,7 +52,6 @@ export function OriginAskCard({ ask, state, mateName, github, onAnswer }: Origin
       <div data-origin-request={ask.url} data-origin-request-face={state.kind}>
         <AskCard
           askId={ask.url}
-          density="full"
           footer={
             <AskFooter
               also={
@@ -62,7 +61,6 @@ export function OriginAskCard({ ask, state, mateName, github, onAnswer }: Origin
                   </Button>
                 )
               }
-              density="full"
               main={
                 repository === null
                   ? inMate

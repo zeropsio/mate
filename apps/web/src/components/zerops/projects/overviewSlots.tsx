@@ -8,7 +8,11 @@ import { stageCoversRelease } from "@t3tools/client-runtime/data";
  * and services, HQ's releases — so a card's foot and the menu say the same of one production.
  */
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
-import { formatRunClock, type FlowPullRequest } from "@t3tools/client-runtime/zerops";
+import {
+  formatRunClock,
+  rollBackTarget,
+  type FlowPullRequest,
+} from "@t3tools/client-runtime/zerops";
 import type { Deployment } from "@t3tools/client-runtime/zerops/flow";
 import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
 import { EnvironmentId, ThreadId, type ProviderApprovalDecision } from "@t3tools/contracts";
@@ -35,7 +39,6 @@ import {
   historyOffered,
   placeLines,
   releaseProductionRuns,
-  rollBackTarget,
   type CardMateReading,
 } from "./projectCard.logic";
 import type { ProjectsFlowGroup } from "./ZeropsProjectsFlow";
@@ -186,8 +189,8 @@ export function CardMateSlot({
 }
 
 /**
- * A lifted Mate's buttons, answered in place as the menu's Waiting on you list answers them
- * (`useMateWrite`): Approve plan sends its plan to be built, Change it… asks for another; a
+ * A lifted Mate's buttons, answered in place as the menu's Needs you list answers them
+ * (`useMateWrite`): Accept sends its plan to be built, Ask <Mate> to change it asks for another; a
  * question's options and Answer… answer it; an approval's choices decide it. What cannot be
  * answered here — several questions at once, a Mate with no conversation open — opens it.
  */

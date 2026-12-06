@@ -65,6 +65,8 @@ export interface CrewReportInput {
   readonly status: "done" | "blocked" | "progress";
   readonly summary: string;
   readonly question?: string;
+  /** With a question: the answers it offers to pick from, 2 to 4; the person may still write one. */
+  readonly choices?: ReadonlyArray<string>;
   /** Lessons for memory (phase C); ignored without memory. */
   readonly lessons?: ReadonlyArray<string>;
 }

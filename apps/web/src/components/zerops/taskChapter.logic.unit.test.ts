@@ -1,5 +1,4 @@
 import type { MateTaskSource } from "@t3tools/contracts";
-import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 import type { HqAppTask, HqTaskProgressState } from "@t3tools/shared/hqIntake";
 import { expect, it } from "vite-plus/test";
 
@@ -8,49 +7,10 @@ import { taskSession } from "~/zerops/taskSession.logic";
 import { laneOf, laneState } from "./projectAutomation/taskBoard.logic";
 import { taskAskHeads, taskChapterPress } from "./taskChapter.logic.ts";
 
-const CHANGE = { repo: "app", number: 3 };
-const PR: HqPullRequest = {
-  number: 12,
-  url: "https://github.com/acme/app/pull/12",
-  state: "open",
-  checks: "passing",
-};
-
-// witness: apps/web/src/components/zerops/taskChapter.logic.ts | if (session.status !== "review") return null; → if (session.status === null) return null;
-it("MN165: A task's heading offers Review once its work has an open linked change: its change in Mate where the reader can open it, else its open pull request; while its Mate works, waits on an answer or is done it offers no Review press; breaks: a heading sends the reader to a closed pull request or offers Review where no open work remains", () => {
-  const press = (
-    status: "working" | "waiting" | "review" | "merged",
-    change: typeof CHANGE | null,
-    pullRequest: HqPullRequest | null,
-    canOpenChange: boolean,
-  ) => taskChapterPress({ status, change, pullRequest }, canOpenChange);
-  expect({
-    reviewChange: press("review", CHANGE, PR, true),
-    reviewChangeNotOpenable: press("review", CHANGE, PR, false),
-    reviewPullRequestOnly: press("review", null, PR, true),
-    reviewPullRequestClosed: press("review", null, { ...PR, state: "closed" }, true),
-    working: press("working", CHANGE, PR, true),
-    waiting: press("waiting", CHANGE, null, true),
-    merged: press("merged", CHANGE, { ...PR, state: "merged" }, true),
-  }).toEqual({
-    reviewChange: { kind: "change" },
-    reviewChangeNotOpenable: { kind: "pull-request", url: PR.url },
-    reviewPullRequestOnly: { kind: "pull-request", url: PR.url },
-    reviewPullRequestClosed: null,
-    working: null,
-    waiting: null,
-    merged: null,
-  });
-});
-
-// witness: apps/web/src/components/zerops/taskChapter.logic.ts | if (session.answered === true && canMarkDone) return { kind: "done" }; → if (session.answered === true) return { kind: "done" };
+// witness: apps/web/src/components/zerops/taskChapter.logic.ts | return session.answered === true && canMarkDone ? { kind: "done" } : null; → return session.answered === true ? { kind: "done" } : null;
 it("MN290: A task its Mate answered without a change offers its taker Mark done on its heading, and nobody else; breaks: a question task stays In progress with its only way to finish behind a hover menu, or a watcher is offered a press HQ refuses", () => {
   const press = (answered: boolean, canMarkDone: boolean) =>
-    taskChapterPress(
-      { status: "taken", change: null, pullRequest: null, ...(answered ? { answered: true } : {}) },
-      true,
-      canMarkDone,
-    );
+    taskChapterPress(answered ? { answered: true } : {}, canMarkDone);
   expect({
     taker: press(true, true),
     watcher: press(true, false),
@@ -107,7 +67,7 @@ it("MN382: A task a person took says it is being worked on in its chapter's head
     const { status, briefQueued } = session;
     if (status === null) return null;
     return session.answered === true
-      ? { answered: true, press: taskChapterPress(session, false, true) }
+      ? { answered: true, press: taskChapterPress(session, true) }
       : { answered: false, tone: laneState(laneOf(status), status, briefQueued === true).tone };
   };
   expect({
@@ -149,7 +109,6 @@ it("MN429: A task a person took whose run in its chapter ended says Answered wit
         released: undefined,
         canStop: false,
       }),
-      false,
       true,
     );
   expect({

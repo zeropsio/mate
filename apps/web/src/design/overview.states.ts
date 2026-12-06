@@ -16,7 +16,7 @@ export default {
     { id: "outside-cards", label: "Containers outside the project cards", shows: "known" },
     { id: "viewer-owner", label: "Owner with no Mates of their own", shows: "known" },
     { id: "mine", label: "Projects filtered to Mine", shows: "known" },
-    { id: "waiting", label: "Projects filtered to Waiting on you", shows: "known" },
+    { id: "waiting", label: "Projects filtered to Needs you", shows: "known" },
     { id: "unread", label: "HQ's project listing still unread", shows: "loading" },
     { id: "partial", label: "HQ's projects with Zerops still reading", shows: "known" },
     {

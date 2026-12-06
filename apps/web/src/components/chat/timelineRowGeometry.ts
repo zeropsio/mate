@@ -30,3 +30,22 @@ export function resolveTimelineRowHeight(state: TimelinePositionState, rowIndex:
   const height = state.sizeAtIndex?.(rowIndex);
   return typeof height === "number" && Number.isFinite(height) ? height : null;
 }
+
+/**
+ * How far below the scroller's own top LegendList's row positions begin: it places rows under its
+ * header, its top padding and the room that sets a short list at its end, while the scroller's
+ * scroll counts from its top. One mounted row (`data-timeline-row-id`) says it; 0 with none.
+ */
+export function resolveTimelineStartOffset(
+  scroller: HTMLElement,
+  state: TimelinePositionState,
+  rowIndexOf: (rowId: string) => number,
+): number {
+  const row = scroller.querySelector<HTMLElement>("[data-timeline-row-id]");
+  if (row === null) return 0;
+  const top = resolveTimelineRowTop(state, rowIndexOf(row.dataset.timelineRowId ?? ""));
+  if (top === null) return 0;
+  const drawn =
+    row.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+  return drawn - top;
+}

@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest";
-import { BootId, CommandId, ConversationId, EffectId } from "@t3tools/contracts";
+import { BootId, CommandId, ConversationId, crewOwnerId, EffectId } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -42,6 +43,7 @@ import {
   pieceTasks,
   runProgress,
 } from "./decide.run.ts";
+import { heldBoardTasks } from "./decide.run.ts";
 import { NEVER_RESUMED } from "./decide.step.ts";
 import { makeDeliver } from "./effects/deliver.ts";
 import { makeLand, type LandValue } from "./effects/land.ts";
@@ -239,6 +241,7 @@ it("CD108: A Crew preview grant follows its own request and member. A missing de
   turnEnds(w);
   w.settle("crew.claim.read", "appdev", { ...READ, served: { by: "crewmate", handle: "other" } });
   const snapshot = crewSnapshotOf(w.state, {
+    crews: [],
     nowMs: w.now,
     epoch: 1,
     logins: {},
@@ -567,7 +570,15 @@ it("CD131: A noted error about a piece stands while the piece is held and clears
   const held = w.state.lastError?.about;
   mateRun(w, 2, "RunEnded");
   w.settle("crew.land", "backend", LANDED);
-  const view = { nowMs: w.now, epoch: 1, logins: {}, devHosts: {}, memory: {}, context: {} };
+  const view = {
+    crews: [],
+    nowMs: w.now,
+    epoch: 1,
+    logins: {},
+    devHosts: {},
+    memory: {},
+    context: {},
+  };
   expect([held, w.task(1).state, crewSnapshotOf(w.state, view).lastError]).toEqual([
     `task:${w.task(1).id}`,
     "landed",
@@ -649,7 +660,7 @@ it("CD15: A crewmate's question goes to the lead first; the lead's reply is its 
 });
 
 // witness: apps/server/src/zerops/crew/engine/state.ts | state.lead.woken[questionKey(task)] !== undefined && → state.lead.woken[questionKey(task)] === undefined &&
-it("CD134: A crewmate that reports blocked again after the lead answered its question waits on the person: its question is on Waiting on you at once, the lead is not woken for it again, and the crewmate gets no turn until the person answers; breaks: a builder told to wait asks the lead again every two minutes", () => {
+it("CD134: A crewmate that reports blocked again after the lead answered its question waits on the person: its question is on Needs you at once, the lead is not woken for it again, and the crewmate gets no turn until the person answers; breaks: a builder told to wait asks the lead again every two minutes", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), reader("reviewer")));
   w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
@@ -666,7 +677,15 @@ it("CD134: A crewmate that reports blocked again after the lead answered its que
   w.end("reviewer");
   w.advance(LEAD_WAKE_SPACING_MS + 1);
   w.tell({ _tag: "Gauge", login: "claudeAgent", usagePercent: 10 });
-  const view = { nowMs: w.now, epoch: 1, logins: {}, devHosts: {}, memory: {}, context: {} };
+  const view = {
+    crews: [],
+    nowMs: w.now,
+    epoch: 1,
+    logins: {},
+    devHosts: {},
+    memory: {},
+    context: {},
+  };
   const parked = [
     w.turns("lead"),
     w.turns("reviewer"),
@@ -1379,7 +1398,7 @@ const landingsAsked = (decision: CrewDecision) =>
       )
     : [];
 
-// witness: apps/server/src/zerops/crew/engine/effects/land.ts | const value: LandValue = { _tag: "already-landed", commit }; → const value: LandValue = yield* integration.land(inputOf(payload));
+// witness: apps/server/src/zerops/crew/engine/effects/land.ts | const value: LandValue = { _tag: "already-landed", commit }; → const value: LandValue = yield* integration.land(inputOf(row, payload));
 it.effect(
   "CD97: A lead's accept asks for one landing per task, and boot takes the stored receipt or adopts the assignment's trailer without asking to land again",
   () =>
@@ -2252,7 +2271,15 @@ it("CD129: A builder whose landing its Draft refused waits on a row whose Try ag
   const landed = "c".repeat(40);
   const merged = "a".repeat(40);
   w.settle("crew.tree.handBack", "backend", { kind: "draft-moved" });
-  const view = { nowMs: w.now, epoch: 1, logins: {}, devHosts: {}, memory: {}, context: {} };
+  const view = {
+    crews: [],
+    nowMs: w.now,
+    epoch: 1,
+    logins: {},
+    devHosts: {},
+    memory: {},
+    context: {},
+  };
   const row = () =>
     crewSnapshotOf(w.state, view)
       .attention.filter((entry) => entry.taskId === null)
@@ -2348,7 +2375,15 @@ it("CD124: A piece added while no run is on that depends on work landed on anoth
   w.press({ _tag: "stop", runId: w.state.run!.id });
 
   newTask(w, "frontend", "Page", PERSON, [w.task(1).id]);
-  const view = { nowMs: w.now, epoch: 1, logins: {}, devHosts: {}, memory: {}, context: {} };
+  const view = {
+    crews: [],
+    nowMs: w.now,
+    epoch: 1,
+    logins: {},
+    devHosts: {},
+    memory: {},
+    context: {},
+  };
   const waits = () =>
     crewSnapshotOf(w.state, view)
       .attention.filter((row) => row.taskId === w.task(2).id)
@@ -2364,7 +2399,7 @@ it("CD124: A piece added while no run is on that depends on work landed on anoth
   expect([w.turns("frontend"), waits()]).toEqual([["task"], []]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 14; → export const CREW_STATE_VERSION = 1;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 17; → export const CREW_STATE_VERSION = 1;
 it.effect(
   "CD106: A crew whose snapshot was written before a run could wait for its Draft starts its next run as any other; breaks: after an update a crew that stood refuses every Start",
   () =>
@@ -2381,7 +2416,7 @@ it.effect(
         const decision = crewDomain.decide(state, envelope, n);
         return store.commit({ envelope, decision, state, now: n });
       };
-      const { state } = yield* press(1, initialCrewState(), {
+      const { state } = yield* press(1, initialCrewState(crewOwnerId("main")), {
         _tag: "Press",
         press: { _tag: "apply" },
         door: { refusal: null },
@@ -2403,7 +2438,7 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 14; → export const CREW_STATE_VERSION = 4;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 17; → export const CREW_STATE_VERSION = 4;
 it.effect(
   "CD120: A crew whose snapshot was written before a run's report named its run and its card refolds that snapshot from its events, so a report still waiting to reach the Mate's conversation names both; breaks: the report waiting at an update arrives without them, and the card's line never finds how its run ended",
   () =>
@@ -2420,7 +2455,7 @@ it.effect(
         const decision = crewDomain.decide(state, envelope, n);
         return store.commit({ envelope, decision, state, now: n });
       };
-      const applied = yield* press(1, initialCrewState(), {
+      const applied = yield* press(1, initialCrewState(crewOwnerId("main")), {
         _tag: "Press",
         press: { _tag: "apply" },
         door: { refusal: null },
@@ -2651,7 +2686,15 @@ it("CD113: A run Start recorded in a Draft stands at once on the crew, named by 
     },
     OTHER,
   );
-  const view = { nowMs: w.now, epoch: 1, logins: {}, devHosts: {}, memory: {}, context: {} };
+  const view = {
+    crews: [],
+    nowMs: w.now,
+    epoch: 1,
+    logins: {},
+    devHosts: {},
+    memory: {},
+    context: {},
+  };
   const startingNow = () => crewSnapshotOf(w.state, view).starting;
   expect(startingNow()).toEqual({
     run: w.state.starting!.run.id,
@@ -2821,7 +2864,7 @@ it.effect(
             Effect.provideService(
               TakenTasks,
               TakenTasks.of({
-                started: () => Effect.die("not told"),
+                started: () => Effect.succeed({ outcome: "kept" }),
                 picture: () => Effect.die("not read"),
                 progress: (word) =>
                   Effect.sync(() => {
@@ -2836,7 +2879,7 @@ it.effect(
       const refused = yield* answering({ outcome: "refused", status: 409, code: "not_taken_here" });
       const silent = yield* answering({ outcome: "unreachable", why: "timed out" });
       w.fail("crew.taskProgress", undefined, "HQ did not answer: timed out");
-      const { kind: _kind, ...asked } = word!;
+      const { kind: _kind, startedIn: _startedIn, ...asked } = word!;
       expect([refused._tag, silent._tag, told, rows(w), progressWords(w)]).toEqual([
         "Done",
         "Retry",
@@ -2847,7 +2890,55 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 14; → export const CREW_STATE_VERSION = 3;
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | const started = was === null ? { startedIn: from.conversationId } : {}; → const started = {};
+it.effect(
+  "CD+14: A crew run's first word of progress for a Board task tells HQ first that the task started in the conversation its card stands in, and its later words tell no start; breaks: a task a crew had up next reads not started on the Board while the crew works it",
+  () =>
+    Effect.gen(function* () {
+      const w = new CrewWorld();
+      w.apply(home(lead(), writer("backend")));
+      w.press({ _tag: "start", ...OPTIONS, from: FOR_TASK }, OTHER);
+      const row: EffectRow = {
+        ...w.pending("crew.taskProgress")!,
+        conversationId: w.state.ownerId,
+        ownerKind: "crew",
+        state: "running",
+        attempt: 1,
+        availableAt: w.now,
+        claimedBoot: BootId.make("boot-1"),
+        lastError: null,
+        outcome: null,
+        settleAttempt: 0,
+      };
+      newTask(w, "backend", "Build it");
+      const told: Array<string> = [];
+      const handler = yield* makeTaskProgress.pipe(
+        Effect.provideService(
+          TakenTasks,
+          TakenTasks.of({
+            started: ({ conversationId }) =>
+              Effect.sync(() => {
+                told.push(`started in ${conversationId}`);
+                return { outcome: "kept" } as const;
+              }),
+            picture: () => Effect.die("not read"),
+            progress: ({ state }) =>
+              Effect.sync(() => {
+                told.push(`progress ${state}`);
+                return { outcome: "kept" } as const;
+              }),
+          }),
+        ),
+      );
+      yield* handler.run(row);
+      expect([progressWords(w).map((word) => word.startedIn), told]).toEqual([
+        ["mate-thread", undefined],
+        ["started in mate-thread", "progress working"],
+      ]);
+    }),
+);
+
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 17; → export const CREW_STATE_VERSION = 3;
 it.effect(
   "CD119: A crew whose snapshot was written before a run could name its Board task is folded again from its record, so the run it holds is the one its record started, for its task; breaks: after an update the crew trusts a snapshot without the task and its run tells HQ nothing",
   () =>
@@ -2868,7 +2959,7 @@ it.effect(
           now: n,
         });
       };
-      const { state: applied } = yield* press(1, initialCrewState(), {
+      const { state: applied } = yield* press(1, initialCrewState(crewOwnerId("main")), {
         _tag: "Press",
         press: { _tag: "apply" },
         door: { refusal: null },
@@ -3073,7 +3164,15 @@ it("CD146: Once the Mate's copy stands at the head a landing brought the Draft a
     card?._tag === "Send" ? card.card?.links : undefined,
   ]).toEqual([["apppool-9"], ["describe"], [{ kind: "host", host: "apppool-9" }]]);
 });
-const deliveryView = { nowMs: 0, epoch: 1, logins: {}, devHosts: {}, memory: {}, context: {} };
+const deliveryView = {
+  crews: [],
+  nowMs: 0,
+  epoch: 1,
+  logins: {},
+  devHosts: {},
+  memory: {},
+  context: {},
+};
 /** A delivery the engine could not carry out, settled failed for good in its cause's words. */
 const failDelivery = (
   w: CrewWorld,
@@ -3311,4 +3410,311 @@ it("CD158: Start afresh puts a started piece's work aside and starts the same pi
     [id],
     { kind: "crew.lane.reset", handle: "backend", taskId: id, attempt: 2 },
   ]);
+});
+
+/** The crew as a client reads it now. */
+const snapshotNow = (w: CrewWorld) =>
+  crewSnapshotOf(w.state, {
+    crews: [],
+    nowMs: w.now,
+    epoch: 1,
+    logins: {},
+    devHosts: {},
+    memory: {},
+    context: {},
+  });
+
+const isoAt = (ms: number) => DateTime.formatIso(DateTime.makeUnsafe(ms));
+
+// witness: apps/server/src/zerops/crew/engine/project.ts |   choices === undefined || choices.length === 0 ? {} : { choices }; →   ({});
+it("CD+1: A crewmate's question, and the lead's own, offers the person the answers its asker named, and a question that named none offers none; breaks: the person types an answer the crewmate already offered as a choice", () => {
+  const offered = (choices: ReadonlyArray<string> | undefined) => {
+    const w = new CrewWorld();
+    working(w);
+    w.tool("backend", {
+      tool: "report",
+      input: {
+        status: "blocked",
+        summary: "?",
+        question: "Per plant or per order?",
+        ...(choices === undefined ? {} : { choices }),
+      },
+    });
+    w.end("backend");
+    return snapshotNow(w).attention.find((row) => row.kind === "question")?.choices ?? null;
+  };
+  const led = new CrewWorld();
+  led.apply(home(lead(), writer("backend")));
+  led.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  led.quiet();
+  led.tool("lead", {
+    tool: "report",
+    input: {
+      status: "blocked",
+      summary: "?",
+      question: "One flat fee or per item?",
+      choices: ["Flat", "Per item"],
+    },
+  });
+  expect([
+    offered(["Per plant", "Per order"]),
+    offered(undefined),
+    snapshotNow(led).attention.find((row) => row.kind === "question")?.choices ?? null,
+  ]).toEqual([["Per plant", "Per order"], null, ["Flat", "Per item"]]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |   if (question != null) { →   if (question == null) {
+it("CD+2: A piece keeps the last question the person answered on it, with the answer and when it was given, after its crewmate goes on; breaks: the piece's row forgets the person's decision the moment its crewmate resumes", () => {
+  const w = new CrewWorld();
+  working(w);
+  asks(w, "backend", "Per plant or per order?");
+  w.end("backend");
+  w.advance(60_000);
+  w.press({ _tag: "answer", handle: "backend", taskId: w.task(1).id, text: "Per order" });
+  expect([w.task(1).state, snapshotNow(w).board.tasks[0]?.answered]).toEqual([
+    "working",
+    { question: "Per plant or per order?", answer: "Per order", at: isoAt(w.now) },
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/state.ts |       startedAt: after.updatedAt, →       startedAt: 0,
+it("CD+3: A piece of the lead's plan says when the person accepted it and when its attempt started, so how long it took to build is its landing less its start; breaks: a finished piece reads as built in no time, or the plan as accepted when it was proposed", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...OPTIONS, landing: "check" }, OTHER);
+  w.quiet();
+  w.tool("lead", {
+    tool: "propose",
+    plan: [{ owner: "backend", title: "Wrap option", brief: "Wrap it." }],
+  });
+  w.advance(60_000);
+  const acceptedAt = w.now;
+  w.press({ _tag: "planAccept", taskIds: [w.task(1).id] });
+  w.advance(60_000);
+  w.start("backend");
+  const startedAt = w.task(1).attemptRows?.at(-1)?.startedAt;
+  w.advance(5 * 60_000);
+  finish(w, "backend");
+  w.settle("crew.land", "backend", LANDED);
+  const task = snapshotNow(w).board.tasks[0];
+  expect([
+    task?.state,
+    task?.acceptedAt,
+    task?.startedAt === undefined || task.landedAt === null
+      ? null
+      : Date.parse(task.landedAt) - Date.parse(task.startedAt),
+    startedAt !== undefined && startedAt > acceptedAt,
+  ]).toEqual(["landed", isoAt(acceptedAt), 5 * 60_000, true]);
+});
+
+const startUpNext = (w: CrewWorld, goal: string) =>
+  w.tell(
+    {
+      _tag: "Press",
+      press: { _tag: "start", ...OPTIONS, goal },
+      door: { refusal: null },
+      otherAtWork: true,
+    },
+    OTHER,
+  );
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | if (otherAtWork !== undefined) return waitUpNext(b, press); → if (otherAtWork === null) return waitUpNext(b, press);
+it("CD+4: A start given while another of the Mate's crews works waits as the crew's one task up next and starts no run; a second start meanwhile is refused", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("builder")));
+  const waiting = startUpNext(w, "Remember the last address at checkout");
+  const second = startUpNext(w, "Another task");
+  expect([
+    waiting._tag,
+    w.state.run,
+    w.state.upNext?.press.goal,
+    w.state.upNext?.as,
+    second._tag,
+  ]).toEqual(["Accept", null, "Remember the last address at checkout", OTHER, "Reject"]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | startPressed(b, upNext.press, upNext.as); → startPressed(b, upNext.press, b.envelope.principal);
+it("CD+5: A crew's turn coming starts its task up next as the person who gave it, and its lead is told to plan and run that task as the run begins", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("builder")));
+  startUpNext(w, "Remember the last address at checkout");
+  w.tell({ _tag: "YourTurn" }, { kind: "engine" });
+  const told = w.delivered.flatMap(({ handle, command }) =>
+    handle === "lead" && command._tag === "Send" ? [command.text.split("\n")[0]] : [],
+  );
+  expect([w.state.upNext, w.state.run?.state, w.state.run?.startedBy, told]).toEqual([
+    null,
+    "running",
+    "user-2",
+    ["Plan and run the crew's new task: Remember the last address at checkout"],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts | text: `The task up next did not start: ${error.detail ?? error.reason}`, → text: "",
+it("CD+6: A task up next that can no longer start when its crew's turn comes is dropped, and the crew says why", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("builder")));
+  startUpNext(w, "Remember the last address at checkout");
+  w.press({ _tag: "removeCrewmate", handle: "lead", discardUnlanded: false });
+  w.tell({ _tag: "YourTurn" }, { kind: "engine" });
+  expect([
+    w.state.upNext,
+    w.state.lastError?.text.startsWith("The task up next did not start"),
+  ]).toEqual([null, true]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | state.upNext?.press.from?.task, → undefined,
+it("CD+13: A crew holds the Board task its start up next is for as waiting, then its run's as worked while it works, and none once the run stopped; breaks: the Mate also works a task a crew was given, in its main conversation", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("builder")));
+  const from = { conversationId: "mate-thread", task: "board-7" };
+  w.tell(
+    {
+      _tag: "Press",
+      press: { _tag: "start", ...OPTIONS, goal: "Hide flagged entries", from },
+      door: { refusal: null },
+      otherAtWork: true,
+    },
+    OTHER,
+  );
+  const upNext = heldBoardTasks(w.state);
+  w.tell({ _tag: "YourTurn" }, { kind: "engine" });
+  const working = heldBoardTasks(w.state);
+  w.press({ _tag: "stop", runId: w.state.run?.id ?? "" }, OTHER);
+  expect([upNext, working, w.state.run?.state, heldBoardTasks(w.state)]).toEqual([
+    [["board-7", "waits"]],
+    [["board-7", "works"]],
+    "stopped",
+    [],
+  ]);
+});
+
+/** The person writes to a builder in its own conversation, the Mate's main one read as `mate`. */
+const toBuilder = (w: CrewWorld, handle: string, text: string, mate?: string) =>
+  w.tell({
+    _tag: "Press",
+    press: { _tag: "message", handle, text, attachments: [] },
+    door: { refusal: null },
+    ...(mate === undefined ? {} : { mate: ConversationId.make(mate) }),
+  });
+
+/** Every turn the crew sent to a conversation of no crewmate's: where, as whom, its card's kind. */
+const toMate = (w: CrewWorld) =>
+  w.effects.flatMap((effect) =>
+    effect.payload.kind === "crew.deliver" &&
+    effect.payload.handle === null &&
+    effect.payload.command._tag === "Send"
+      ? [
+          {
+            to: effect.payload.conversationId,
+            as: effect.payload.command.principal,
+            card: effect.payload.command.card?.kind ?? null,
+            text: effect.payload.command.text,
+          },
+        ]
+      : [],
+  );
+
+// witness: apps/server/src/zerops/crew/engine/decide.advance.ts | if (open.state === "ready" && handsOver(b.state, open)) { → if (open.state === "ready" && handsOver(b.state, open) && open.landAs !== null) {
+it("CD+7: A piece the person's message opened in a builder's own conversation while no run is on lands without a press once its check passes and nobody reviews it, while a piece the person created on the board waits for their Land; breaks: a builder's own work waits on a Land its card never offers, and never reaches a Draft", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend"), writer("frontend")));
+  toBuilder(w, "backend", "Show the pot size on each plant card.", "mate-main");
+  w.start("backend");
+  newTask(w, "frontend", "Sort orders");
+  w.start("frontend");
+  finish(w, "backend");
+  finish(w, "frontend");
+  expect([
+    [w.task(1).state, w.pending("crew.land", "backend") !== undefined],
+    [w.task(2).state, w.pending("crew.land", "frontend") !== undefined],
+  ]).toEqual([
+    ["landing", true],
+    ["ready", false],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.land.ts | if (to === undefined || !handsOver(b.state, task) || task.landedCommit === null) return; → if (to === undefined || task.landedCommit === null) return;
+it("CD+8: Once such a piece landed with no run on, the Mate's main conversation is told once, for the person who wrote to the builder, to open a Draft of its own at the landing, naming the builder, its place and the commit; a piece the Mate had no main conversation for tells nothing; breaks: a builder's work sits in the dev service's tree and no Draft opens for it", () => {
+  const handed = (mate: string | undefined, runFirst: boolean) => {
+    const w = new CrewWorld();
+    w.apply(home(writer("backend")));
+    toBuilder(w, "backend", "Show the pot size on each plant card.", mate);
+    w.start("backend");
+    if (runFirst) run(w, "check");
+    finish(w, "backend");
+    // A piece nothing lands on its own waits for the person's Land.
+    if (w.pending("crew.land", "backend") === undefined) {
+      w.press({ _tag: "land", taskId: w.task(1).id });
+    }
+    w.settle("crew.land", "backend", LANDED);
+    return toMate(w).filter((turn) => turn.card === "draft");
+  };
+  const [told, ...again] = handed("mate-main", false);
+  expect([
+    told?.to,
+    told?.as,
+    told?.text.includes(COMMIT),
+    told?.text.includes("appdev"),
+    again.length,
+  ]).toEqual(["mate-main", { kind: "crew", startedBy: "user-1" }, true, true, 0]);
+  expect([handed(undefined, false).length, handed("mate-main", true).length]).toEqual([0, 0]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/evolve.ts | const createdAt = state.applied === null ? event.at : state.applied.createdAt; → const createdAt = event.at;
+it("CD+9: A crew says when it was created, its first apply, and a later apply or a crewmate's removal keeps that time; breaks: the crew's set-up says it was created at its last save", () => {
+  const w = new CrewWorld();
+  const createdAt = w.now;
+  w.apply(home(lead(), writer("backend"), writer("frontend")));
+  w.advance(60_000);
+  w.apply(home(lead(), writer("backend"), writer("frontend", { model: "opus" })));
+  w.advance(60_000);
+  w.press({ _tag: "removeCrewmate", handle: "frontend", discardUnlanded: false });
+  expect([w.state.order, snapshotNow(w).crew?.createdAt]).toEqual([
+    ["lead", "backend"],
+    isoAt(createdAt),
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.home.ts | member.lane?.state === "creating" ? (member.lane.startedAt ?? b.now) : b.now; → b.now;
+it("CD+10: Each builder's copy says when its making started and when it stood, a pool copy from when its lease was asked for, so the set-up's time is how long the copies took; breaks: a pool copy counts only from its lease, and the set-up reads as quicker than it was", () => {
+  const w = new CrewWorld();
+  const applied = w.now;
+  w.press({ _tag: "apply" }, PERSON, home(writer("backend"), comingWriter("frontend")));
+  w.advance(60_000);
+  w.settle("crew.lane.create", "backend", { _tag: "ready" });
+  w.advance(30_000);
+  w.settle("crew.copy.acquire", "frontend", acquired("apppool-1"));
+  const coming = snapshotNow(w).crewmates.find((row) => row.handle === "frontend")?.lane;
+  w.advance(45_000);
+  w.settle("crew.lane.create", "frontend", { _tag: "ready" });
+  const times = snapshotNow(w).crewmates.map((row) => [
+    row.handle,
+    row.lane?.startedAt,
+    row.lane?.stoodAt,
+  ]);
+  expect([coming?.stoodAt, times]).toEqual([
+    undefined,
+    [
+      ["backend", isoAt(applied), isoAt(applied + 60_000)],
+      ["frontend", isoAt(applied), isoAt(applied + 135_000)],
+    ],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.ts | ...(read.on === undefined ? {} : { on: read.on }), → ...(read.on !== undefined ? {} : { on: read.on }),
+it("CD+11: A landed piece read as gone out names the branch of the copy's origin that holds its landing, so the Draft on that branch is the piece's; breaks: a builder's piece reaches a Draft and no surface can tell which Draft carries it", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  toBuilder(w, "backend", "Show the pot size on each plant card.", "mate-main");
+  w.start("backend");
+  finish(w, "backend");
+  w.settle("crew.land", "backend", LANDED);
+  const taskId = w.task(1).id;
+  w.tell({
+    _tag: "ShippedRead",
+    read: [{ taskId, commit: COMMIT, shipped: true, on: "mate/p-lark/15" }],
+  });
+  const piece = snapshotNow(w).board.tasks.find((task) => task.id === taskId);
+  expect([piece?.delivered, piece?.deliveredOn]).toEqual([true, "mate/p-lark/15"]);
 });

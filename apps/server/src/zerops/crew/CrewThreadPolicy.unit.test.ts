@@ -28,12 +28,12 @@ const INSTANCE = ProviderInstanceId.make("claudeAgent");
 
 const lane = crewLane(
   { host: "appdev", mountPath: "/var/www/appdev", remotePath: "/var/www" },
-  "backend",
+  { crew: "main", handle: "backend" },
 );
 
 const gate: LiveGateContext = {
   kind: "live",
-  member: { handle: "backend", kind: "writer", lane, crewPort: 3001, env: {} },
+  member: { crew: "main", handle: "backend", kind: "writer", lane, crewPort: 3001, env: {} },
   foreignMigrations: [],
   codeRoot: "/var/www",
   realpath: (path) => path,
@@ -174,7 +174,7 @@ it.effect(
         for (const toolName of ["Read", "Bash", "ToolSearch", "mcp__crew__crew_report"]) {
           const decision = yield* profile!.decideTool({
             toolName,
-            input: { file_path: "/var/www/appdev/.crew/backend/a.ts" },
+            input: { file_path: "/var/www/appdev/.crew/main-backend/a.ts" },
             toolUseId: "t1",
           });
           expect(decision.kind, toolName).toBe("deny");
@@ -212,7 +212,7 @@ it.effect("CM52: A crewmate is read-only unless it is a writer", () =>
               ...backend,
               handle: kind,
               kind,
-              gate: { ...gate, member: { handle: kind, kind, env: {} } },
+              gate: { ...gate, member: { crew: "main", handle: kind, kind, env: {} } },
               prompt: { ...backend.prompt, member: { handle: kind, kind }, memory },
             };
       yield* withPolicy(new Map([[CREW_THREAD, member]]), () =>

@@ -1,6 +1,5 @@
 import { setupFailureReason, type MateComing } from "@t3tools/client-runtime/data";
 
-import { CrewSectionEmpty } from "~/components/zerops/crew/CrewSection";
 import { MateDetailFailure } from "~/components/zerops/MateDetailFailure";
 import { ComingBelow } from "~/components/zerops/ZeropsMateComingPage";
 import { MateEmptyStateView } from "~/components/zerops/ZeropsMateEmptyState";
@@ -171,21 +170,6 @@ export default defineKitSection({
                 again={() => {}}
                 mate={WREN}
                 message="Zerops did not answer within 20 seconds."
-              />
-            </StateFrame>
-          </Specimen>
-          <Specimen
-            label="<CrewSectionEmpty lock={null}>"
-            note="A Mate with no crew yet"
-            source="apps/web/src/components/zerops/crew/CrewSection.tsx"
-          >
-            <StateFrame size="page">
-              <CrewSectionEmpty
-                error={null}
-                lock={null}
-                mate={{ name: "Fen", tint: "amber" }}
-                onSetUp={() => {}}
-                onSignIn={() => {}}
               />
             </StateFrame>
           </Specimen>

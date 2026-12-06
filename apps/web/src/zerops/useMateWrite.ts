@@ -1,5 +1,5 @@
 /**
- * Writing to a Mate from outside its conversation — the jump box, the menu's Waiting on you list —
+ * Writing to a Mate from outside its conversation — the jump box, the menu's Needs you list —
  * with what a send from its own composer carries: the conversation's own model and modes, and what
  * the Mate has not been told of the changes that landed since it last spoke (`agentTurnNotes`),
  * of the vault (`useVaultTurnNotes`), and of where its production and stage answer

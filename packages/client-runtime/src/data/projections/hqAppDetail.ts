@@ -39,8 +39,13 @@ export interface HqAppDetailRead extends Omit<ScopeFreshness, "complete"> {
   readonly releases: ReadonlyArray<Release> | undefined;
   readonly repos: ReadonlyArray<RepoListEntry> | undefined;
   readonly changes: ReadonlyArray<HqChange> | undefined;
-  /** Addresses of visible open records, including work that has no pushed head. */
-  readonly openChanges: ReadonlyArray<Pick<HqChange, "repo" | "number">> | undefined;
+  /**
+   * Addresses of visible open records, including work that has no pushed head, with their Mate and
+   * the branch they are on where HQ admits the reader to it.
+   */
+  readonly openChanges:
+    | ReadonlyArray<Pick<HqChange, "repo" | "number" | "mateProjectId" | "branch">>
+    | undefined;
   /** What a release would put live now, when HQ's detail read includes its candidate. */
   readonly releaseChanges?: HqReleaseChanges | undefined;
   /** The commits a release carries outside changes; absent where HQ does not say it. */
@@ -140,7 +145,12 @@ export const hqAppDetail: Projection<HqAppKey, HqAppDetailRead> = {
       changes,
       openChanges: changes
         ?.filter((change) => isActiveChange(change.state))
-        .map(({ repo, number }) => ({ repo, number })),
+        .map(({ repo, number, mateProjectId, branch }) => ({
+          repo,
+          number,
+          mateProjectId,
+          ...(branch === undefined ? {} : { branch }),
+        })),
       releaseChanges: releaseChangesOf(records.get("releaseChanges")),
       releaseOutside: releaseOutsideOf(records.get("releaseOutside")),
       recipes,

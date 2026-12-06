@@ -518,23 +518,6 @@ export function crewNeedActions(
 }
 
 /**
- * The one filled press of the Crew tab (one primary action per view): the lead's plan's Start while
- * a plan waits, else the first offered press of the first thing that needs you, in the crew's
- * order — its need's id; `null` while nothing offered needs you. Every other press is quiet.
- */
-export function crewPrimaryNeed(
-  models: ReadonlyArray<Pick<CrewRowModel, "plan" | "needs">>,
-  offered: (action: CrewRowAction) => boolean,
-): string | "plan" | null {
-  if (models.some((model) => model.plan)) return "plan";
-  for (const model of models) {
-    const need = model.needs.find((each) => each.actions.some(offered));
-    if (need !== undefined) return need.id;
-  }
-  return null;
-}
-
-/**
  * Whether a need's press is offered to this viewer (D6): nothing that runs or
  * changes what runs on a login they may not run. A command by its own reach;
  * an answer by its crewmate's; a review by its task's crewmate's, whose

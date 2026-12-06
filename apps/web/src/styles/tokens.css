@@ -65,6 +65,16 @@
      and the page light alike; in dark, a step more. */
   --zerops-item-hover: color-mix(in oklab, var(--color-foreground) 4%, transparent);
   --zerops-item-picked: color-mix(in oklab, var(--color-foreground) 7%, transparent);
+  /* A step's block among a surface's rows (Alert surface="block"): a failure, or what asks the
+     person, laid on the card's ground with a ring of its own colour, so it stands apart from a row
+     on the same ground above it; in dark, a stronger failure ground and a softer ask. */
+  --zerops-block-failed: color-mix(in oklab, var(--zerops-status-failed) 13%, var(--color-card));
+  --zerops-block-failed-edge: color-mix(in oklab, var(--zerops-status-failed) 62%, transparent);
+  --zerops-block-ask: color-mix(in oklab, var(--zerops-status-attention) 22%, var(--color-card));
+  --zerops-block-ask-edge: color-mix(in oklab, var(--zerops-status-attention) 72%, transparent);
+  /* The ring of the block the indicator above the composer names: its own colour, whole. */
+  --zerops-block-failed-named: var(--zerops-status-failed);
+  --zerops-block-ask-named: var(--zerops-status-attention);
   /* A skeleton's sweeping highlight: bright on light grey, a breath on dark. */
   --zerops-shimmer: rgb(255 255 255 / 64%);
   /* A lift's shadow: a surface held off the page (a drawer or strip hanging under the composer,
@@ -194,6 +204,8 @@
     --zerops-segment-hover: color-mix(in oklab, var(--color-input) 32%, transparent);
     --zerops-item-hover: color-mix(in oklab, var(--color-foreground) 6%, transparent);
     --zerops-item-picked: color-mix(in oklab, var(--color-foreground) 10%, transparent);
+    --zerops-block-failed: color-mix(in oklab, var(--zerops-status-failed) 20%, var(--color-card));
+    --zerops-block-ask: color-mix(in oklab, var(--zerops-status-attention) 20%, var(--color-card));
     --zerops-shimmer: rgb(255 255 255 / 4%);
     --zerops-shadow-drawer: 0 14px 32px -18px rgb(0 0 0 / 75%);
     --zerops-shadow-tab: 0 -10px 28px -18px rgb(0 0 0 / 80%);

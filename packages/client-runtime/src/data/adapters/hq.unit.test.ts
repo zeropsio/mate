@@ -232,7 +232,7 @@ it.effect(
 
 // witness: packages/shared/src/hqChanges.ts | ? { ...change, may: [], asks: false, ...("next" in change ? { next: null } : {}) } → ? change
 it.effect(
-  "AD96: An unknown standing remains readable as unknown with no presses or Waiting on you entry; breaks: a later Core can offer a press the page does not understand",
+  "AD96: An unknown standing remains readable as unknown with no presses or Needs you entry; breaks: a later Core can offer a press the page does not understand",
   () =>
     Effect.gen(function* () {
       const { store, fixture, link } = yield* opened("org");

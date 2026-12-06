@@ -42,7 +42,21 @@ export function useCrewMeter(
   environmentId: EnvironmentId,
   crew: Pick<CrewSnapshot, "crewmates"> | null,
 ): CrewMeterRead {
+  return useCrewMeterOf(environmentId)(crew);
+}
+
+/** What any of the Mate's crews' runs cost, by its snapshot. */
+export function useCrewMeterOf(
+  environmentId: EnvironmentId,
+): (crew: Pick<CrewSnapshot, "crewmates"> | null) => CrewMeterRead {
   const providers = useServerConfigs().get(environmentId)?.providers;
+  return (crew) => crewMeterOf(crew, providers);
+}
+
+const crewMeterOf = (
+  crew: Pick<CrewSnapshot, "crewmates"> | null,
+  providers: ReadonlyArray<ServerProvider> | undefined,
+): CrewMeterRead => {
   const logins = crew === null ? null : crew.crewmates.map((crewmate) => crewmate.login);
   return {
     meter:
@@ -54,4 +68,4 @@ export function useCrewMeter(
           ),
     plan: crewPlanOf(logins ?? [], providers),
   };
-}
+};

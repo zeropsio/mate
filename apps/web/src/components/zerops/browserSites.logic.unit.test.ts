@@ -2,10 +2,12 @@ import { knownCopies } from "@t3tools/client-runtime/zerops/__fixtures__/address
 import { expect, it } from "vite-plus/test";
 import { appAddresses, type AppAddressesInput } from "@t3tools/client-runtime/zerops";
 import type { AddressVersion } from "@t3tools/client-runtime/zerops/mateAddresses";
-import { namedAddress } from "~/zerops/useAppAddresses";
+import { namedAddress } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { addressTime } from "./browserSites.logic";
 
 const address = { url: "https://web.example.com", service: "web" };
+// The reader's clock on the day the versions below ran.
+const formatMoment = addressTime("24-hour", new Date(2026, 10, 28, 12).getTime());
 
 function addressVersionLine(version: AddressVersion) {
   const places =
@@ -53,7 +55,7 @@ function addressVersionLine(version: AddressVersion) {
       },
     ],
     services: {},
-    formatMoment: addressTime,
+    formatMoment,
   })
     .map(namedAddress)[0]
     ?.line.join(" · ");

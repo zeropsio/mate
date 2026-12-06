@@ -5,6 +5,7 @@ import { addressAtUrl, displayChangeTitle, type AppAddress } from "@t3tools/clie
 import { getTerminalLabel } from "@t3tools/shared/terminalLabels";
 import {
   Bot,
+  CheckIcon,
   Database,
   Drama as PersonaIcon,
   Files,
@@ -70,6 +71,7 @@ import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 import { PreviewPanelShell, type PreviewPanelMode } from "./RightPanelShell";
 import { Tab, TabPress, TabStrip, useTabFolded } from "./ui/tab-strip";
 import { PierreEntryIcon } from "./chat/PierreEntryIcon";
+import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
 
 interface RightPanelTabsProps {
@@ -82,6 +84,8 @@ interface RightPanelTabsProps {
   /** Forwarded to PreviewPanelShell: a panel standing in, seen but never reached. */
   inert?: boolean;
   layoutControls?: ReactNode;
+  /** Closes the panel, from the tab strip's end: where an app bar heads the conversation. */
+  onClosePanel?: (() => void) | undefined;
   surfaces: readonly RightPanelSurface[];
   addresses?: ReadonlyArray<AppAddress>;
   activeSurfaceId: string | null;
@@ -108,6 +112,8 @@ interface RightPanelTabsProps {
   getShortcutContext?: () => ShortcutMatchContext;
   children: ReactNode;
 }
+
+const CLOSE_PANEL = "Close the panel";
 
 const SURFACE_DISABLED_REASONS = {
   terminal: "Opens from a project's chat",
@@ -201,9 +207,13 @@ function DisabledReasonTooltip(props: { reason: string; trigger: ReactElement })
   );
 }
 
-/** A page in the menu: its name, what it opens under it, and its letter. */
+/**
+ * A page in the menu: its name, what it opens under it, and its letter; a check where it stands
+ * open in the panel (the app bar's side panel menu).
+ */
 function SurfaceMenuItem(props: {
   available: boolean;
+  open?: boolean;
   disabledReason?: string;
   shortcut: string | null;
   onClick: () => void;
@@ -226,7 +236,12 @@ function SurfaceMenuItem(props: {
         descriptionId={descriptionId}
         label={props.label}
       />
-      {props.shortcut === null ? null : (
+      {props.open === true ? (
+        <span className="ms-auto flex items-center gap-3">
+          <CheckIcon aria-label="Open" className="size-4 text-foreground" />
+          {props.shortcut === null ? null : <MenuShortcut>{props.shortcut}</MenuShortcut>}
+        </span>
+      ) : props.shortcut === null ? null : (
         <MenuShortcut className="pointer-coarse:hidden">{props.shortcut}</MenuShortcut>
       )}
     </MenuItem>
@@ -235,7 +250,7 @@ function SurfaceMenuItem(props: {
   return <DisabledReasonTooltip reason={props.disabledReason} trigger={item} />;
 }
 
-type SurfaceAction = ReturnType<typeof launcherActions>[number] & {
+export type SurfaceAction = ReturnType<typeof launcherActions>[number] & {
   readonly icon: SurfaceLauncherIcon;
   readonly onClick: () => void;
   readonly onAlias: () => void;
@@ -306,6 +321,80 @@ export function surfaceActions(input: {
       badgeCount: kind === "agents" ? input.liveAgentCount : 0,
     };
   });
+}
+
+/**
+ * The pages a conversation can open, one menu row each; `open` checks those standing open in the
+ * panel. The tab strip's "+" and the app bar's side panel press list them.
+ */
+export function SurfaceMenuItems(props: {
+  readonly actions: readonly SurfaceAction[];
+  readonly open?: ReadonlySet<string> | undefined;
+}) {
+  return props.actions.map((action) => {
+    const Icon = action.icon;
+    return (
+      <SurfaceMenuItem
+        key={action.label}
+        available={action.available}
+        disabledReason={
+          action.waiting ? action.unavailableHint : SURFACE_DISABLED_REASONS[action.kind]
+        }
+        open={props.open?.has(action.kind) === true}
+        shortcut={action.shortcut}
+        onClick={action.onClick}
+        icon={<Icon />}
+        label={action.label}
+        description={action.description}
+      />
+    );
+  });
+}
+
+/**
+ * The same pages on a phone, as a sheet's rows tall enough for a finger: each its mark, its name
+ * and what it opens, checked where it stands open; `onPicked` shuts the sheet as one opens.
+ */
+export function SurfaceSheetRows(props: {
+  readonly actions: readonly SurfaceAction[];
+  readonly open?: ReadonlySet<string> | undefined;
+  readonly onPicked: () => void;
+}) {
+  return (
+    <div className="grid min-h-0 auto-rows-max overflow-y-auto px-2 pt-1 pb-3">
+      {props.actions.map((action) => {
+        const Icon = action.icon;
+        return (
+          <Row
+            aria-disabled={!action.available || undefined}
+            key={action.label}
+            lead={<Icon />}
+            line={
+              action.available
+                ? action.description
+                : action.waiting
+                  ? action.unavailableHint
+                  : SURFACE_DISABLED_REASONS[action.kind]
+            }
+            meta={
+              props.open?.has(action.kind) === true ? (
+                <CheckIcon aria-label="Open" className="size-4 text-foreground" />
+              ) : null
+            }
+            onClick={() => {
+              if (!action.available) return;
+              props.onPicked();
+              action.onClick();
+            }}
+            pressable
+            render={<button type="button" />}
+            size="touch"
+            title={action.label}
+          />
+        );
+      })}
+    </div>
+  );
 }
 
 /**
@@ -839,7 +928,9 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
           // The sheet overlays from the viewport top, so its tab bar keeps
           // the titlebar's height: a compact row re-centers the layout
           // controls a few pixels higher and the cluster jumps on open.
-          props.mode === "inline" && !props.layoutControls ? "pr-28" : "pr-3",
+          props.mode === "inline" && !props.layoutControls && props.onClosePanel === undefined
+            ? "pr-28"
+            : "pr-3",
           // Where Windows draws its own controls over the bar, the bar stops short of them.
           ownsDesktopTitleBar &&
             "wco:me-[calc(var(--workspace-native-controls-inset)+6rem)] wco:pr-0",
@@ -870,25 +961,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
                   sideOffset={6}
                   onKeyDownCapture={handleAddSurfaceMenuKeyDown}
                 >
-                  {addSurfaceActions.map((action) => {
-                    const Icon = action.icon;
-                    return (
-                      <SurfaceMenuItem
-                        key={action.label}
-                        available={action.available}
-                        disabledReason={
-                          action.waiting
-                            ? action.unavailableHint
-                            : SURFACE_DISABLED_REASONS[action.kind]
-                        }
-                        shortcut={action.shortcut}
-                        onClick={action.onClick}
-                        icon={<Icon />}
-                        label={action.label}
-                        description={action.description}
-                      />
-                    );
-                  })}
+                  <SurfaceMenuItems actions={addSurfaceActions} />
                 </MenuPopup>
               </Menu>
             ) : null
@@ -951,6 +1024,24 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
           })}
         </TabStrip>
         {props.layoutControls}
+        {props.onClosePanel === undefined ? null : (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  aria-label={CLOSE_PANEL}
+                  className="shrink-0"
+                  onClick={props.onClosePanel}
+                  size="icon-sm"
+                  variant="ghost"
+                />
+              }
+            >
+              <X aria-hidden="true" />
+            </TooltipTrigger>
+            <TooltipPopup side="bottom">{CLOSE_PANEL}</TooltipPopup>
+          </Tooltip>
+        )}
       </div>
       <div
         ref={surfaceContentRef}

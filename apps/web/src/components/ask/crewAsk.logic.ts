@@ -352,31 +352,6 @@ export function crewAskSeats(
 }
 
 /**
- * A builder's place on its card's row: "Works on appdev", that the person picks it, or that there
- * is nowhere yet; `null` while unread, where the row keeps the line's room.
- */
-export function crewAskPlaceWords(place: CrewAskPlace): string | null {
-  switch (place.kind) {
-    case "on":
-      return `Works on ${place.place}`;
-    case "choose":
-      return "You choose where it works in the setup";
-    case "none":
-      return "No dev service or dev pool to work on yet";
-    case "unread":
-      return null;
-  }
-}
-
-/** "Claude Opus 5.5 · High": the model and effort it sets, else its login's name. */
-export function crewAskRunsOnWords(runsOn: CrewAskRunsOn): string | null {
-  if (runsOn.login === null) return null;
-  return [runsOn.model?.name ?? runsOn.login.label, runsOn.effort?.label]
-    .filter((part): part is string => part !== undefined)
-    .join(" · ");
-}
-
-/**
  * Each agent the Mate named that this Mate isn't signed in to, once, with the crewmates who
  * wanted it and the login they start on instead.
  */

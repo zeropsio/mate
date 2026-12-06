@@ -16,7 +16,7 @@ import { CREW_SETUP_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import { ChevronDownIcon, ClockIcon, EllipsisIcon, GaugeIcon, UsersRoundIcon } from "lucide-react";
-import { type ReactNode, type Ref, use, useMemo, useState } from "react";
+import { type ReactNode, use, useMemo, useState } from "react";
 
 import { cn } from "~/lib/utils";
 import { openCrewTab } from "~/zerops/crew/crewTab";
@@ -33,7 +33,6 @@ import { useHqProjectPerson, zeropsMateOwnerOf } from "~/zerops/useZeropsMateOwn
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { usePanelDraws } from "../chat/conversationWatch";
 import { crewModePressLock } from "../zerops/crew/CrewHead.logic";
-import { crewRunNotice, crewRunProgressLine } from "../zerops/crew/CrewStrip.logic";
 import { TimelineCrewEndsCtx } from "../chat/timelineContext";
 import { Button, InlineButton } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
@@ -45,8 +44,6 @@ import { CrewRunDialog, type CrewRunDialogAsk } from "../zerops/crew/CrewRunDial
 import { MateDot } from "../zerops/MateDot";
 import { MateFace } from "../zerops/primitives";
 import { ConversationCard } from "./AskCard";
-import { useReportAskOnScreen } from "./askReveal";
-import { crewRunCardId } from "./crewRunDock.logic";
 import { CrewFold, type CrewReportFace, CrewReportGroups, useCrewReportFaces } from "./CrewReport";
 import {
   type CrewRunCard,
@@ -60,7 +57,9 @@ import {
   type CrewRunViewer,
   crewRunCard,
   crewRunCardSharer,
+  crewRunNotice,
   crewRunNow,
+  crewRunProgressLine,
 } from "./crewRunCard.logic";
 
 /** A face's mood from how it stands in the run: at work, needing someone, or at rest. */
@@ -96,7 +95,7 @@ function RosterFace({ face }: { readonly face: CrewRunFace }) {
 }
 
 /** The rest of the crew as overlapped faces, after the title. */
-export function Roster({ faces }: { readonly faces: ReadonlyArray<CrewRunFace> }) {
+function Roster({ faces }: { readonly faces: ReadonlyArray<CrewRunFace> }) {
   return (
     <span className="flex shrink-0 items-center">
       {faces.map((face, index) => (
@@ -178,7 +177,7 @@ const NOTICE_INK: Readonly<Record<CrewRunTone, string>> = {
  * One row: the face of whom it is about, its words, and how long it has waited; `end` holds a press
  * at the row's end where the row's surface has no other seat for it.
  */
-export function NoticeRow({
+function NoticeRow({
   face,
   words,
   tone,
@@ -204,7 +203,7 @@ export function NoticeRow({
 }
 
 /** What waits on the reader, else what the count cannot say: one row, or nothing. */
-export function Notice({ card, end }: { readonly card: CrewRunCard; readonly end?: ReactNode }) {
+function Notice({ card, end }: { readonly card: CrewRunCard; readonly end?: ReactNode }) {
   const notice = crewRunNotice(card);
   if (notice === null) return null;
   const face = card.roster.find((each) => each.handle === notice.face);
@@ -227,7 +226,7 @@ export function Notice({ card, end }: { readonly card: CrewRunCard; readonly end
  * How far the run is, on one line: one meter, its figures and where they are, then the run's state
  * in a word in a seat that stays at the line's end, so nothing moves as the run goes on.
  */
-export function ProgressLine({ card }: { readonly card: CrewRunCard }) {
+function ProgressLine({ card }: { readonly card: CrewRunCard }) {
   const line = crewRunProgressLine(card);
   if (line === null) return null;
   const { meter } = line;
@@ -332,7 +331,7 @@ export function PieceLine({
 const PIECES_SHOWN = 6;
 
 /** Every piece of the run as a row, what waits on the reader first; the first few, then the rest. */
-export function PieceList({
+function PieceList({
   card,
   onPiece,
 }: {
@@ -427,7 +426,7 @@ function CrewList({ card }: { readonly card: CrewRunCard }) {
  * What the run has used of its limits while it runs, on one quiet line: each limit's figure with a
  * small meter, the plan's with a mark where it stops.
  */
-export function Usage({ card }: { readonly card: CrewRunCard }) {
+function Usage({ card }: { readonly card: CrewRunCard }) {
   if (card.usage.length === 0) return null;
   return (
     <span className="inline-flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 align-middle">
@@ -452,12 +451,12 @@ export function Usage({ card }: { readonly card: CrewRunCard }) {
 }
 
 /** The disclosure's words: the crew before any piece, else the pieces. */
-export function foldWords(card: CrewRunCard): string {
+function foldWords(card: CrewRunCard): string {
   return card.fold === "crew" ? `The crew of ${card.crew.length}` : "Pieces";
 }
 
 /** The disclosure's chevron, turned while open. */
-export function FoldChevron({ open }: { readonly open: boolean }) {
+function FoldChevron({ open }: { readonly open: boolean }) {
   return (
     <ChevronDownIcon
       aria-hidden="true"
@@ -532,11 +531,6 @@ export interface CrewRunCardActions {
   /** Each crewmate's face and chat, for a run only its report tells. */
   readonly faces: ReadonlyArray<CrewReportFace>;
   readonly onOpenChat?: ((chat: ThreadId) => void) | undefined;
-  /**
-   * The card in a conversation: its name (`crewRunCardId`), by which "Show in conversation" finds
-   * it, and the ref that says whether it is in view, so the composer's dock gives way to it.
-   */
-  readonly shown?: { readonly askId: string; readonly ref: Ref<HTMLDivElement> } | undefined;
 }
 
 export function CrewRunCardView({
@@ -550,7 +544,6 @@ export function CrewRunCardView({
   onOpen,
   faces,
   onOpenChat,
-  shown,
 }: CrewRunCardActions & {
   readonly title: string;
   readonly card: CrewRunCard;
@@ -574,11 +567,9 @@ export function CrewRunCardView({
           </span>
         )
       }
-      cardRef={shown?.ref}
       marks={{
         role: "group",
         "aria-label": title,
-        ...(shown === undefined ? {} : { "data-ask-id": shown.askId, "data-ask-density": "full" }),
       }}
       onGround={onOpen}
       title={
@@ -645,7 +636,7 @@ interface CrewRunSurface {
 
 /**
  * A crew run read off the Mate's crew, for its card or for the conversation's header, with its
- * presses wired: the Crew tab, a piece's review, the crew's commands, the run dialog. `ask`: the
+ * presses wired: its head the Crew tab, a piece's review, the crew's commands, the run dialog. `ask`: the
  * card's, or `null` for the crew's current run. `start`: what Start and Finish name; `null` names
  * the card the current run names, where it names one.
  */
@@ -714,12 +705,11 @@ function useCrewRunSurface({
       meter: cost.meter,
       plan: cost.plan,
       nowMs,
-      opensTab: opensTab && threadRef !== null,
       opensChanges: appId !== null,
     }),
   );
   const openTab = () => {
-    if (threadRef !== null) openCrewTab(threadRef, { setUp: false });
+    if (threadRef !== null) openCrewTab(threadRef);
   };
   // Finish on the crew's current run names the card that run named, so that card follows it.
   const named: CrewRunSurfaceStart | null =
@@ -768,9 +758,6 @@ function useCrewRunSurface({
       case "goOn":
         setDialog({ mode: "resume", after: null });
         return;
-      case "tab":
-        openTab();
-        return;
       case "review":
         openReview({ kind: "crew-task", environmentId, taskId: press.taskId }, { from });
         return;
@@ -798,9 +785,8 @@ function useCrewRunSurface({
     onPress: act,
     onMenu: (item) => act(item.action, null),
     onPiece: (piece, from) => {
-      if (piece.opens?.kind === "review")
+      if (piece.opens !== null)
         openReview({ kind: "crew-task", environmentId, taskId: piece.opens.taskId }, { from });
-      else if (piece.opens?.kind === "tab") openTab();
     },
     dialog: (
       <CrewRunDialog
@@ -840,8 +826,6 @@ export function useCrewRunCard({
 }): CrewRunCardActions & { readonly card: CrewRunCard | null; readonly dialog: ReactNode } {
   const report = use(TimelineCrewEndsCtx).get(ask) ?? null;
   const { faces, onOpenChat } = useCrewReportFaces(threadRef.environmentId, threadRef);
-  const askId = crewRunCardId(ask);
-  const ref = useReportAskOnScreen(askId);
   const { after, ...card } = start;
   const surface = useCrewRunSurface({
     environmentId: threadRef.environmentId,
@@ -851,7 +835,7 @@ export function useCrewRunCard({
     opensTab: usePanelDraws({ kind: "crew" }),
     derive: (input) => crewRunCard({ ...input, key: ask, proposal, report, draftClosed }),
   });
-  return { ...surface, faces, onOpenChat, shown: { askId, ref } };
+  return { ...surface, faces, onOpenChat };
 }
 
 /**

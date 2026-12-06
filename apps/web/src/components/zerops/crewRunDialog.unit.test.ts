@@ -7,9 +7,8 @@ import {
   crewRunFromMain,
   crewStartBlocker,
 } from "./crew/CrewRunDialog.logic";
-import { crewFromTemplate } from "@t3tools/shared/crewTemplates";
 
-import { crewSetupApply, crewUncheckedBuilders } from "./crew/CrewSetup.logic";
+import { crewSetupApply } from "./crew/CrewSetup.logic";
 
 const lastRun = (budgetUsd: number | "unlimited") =>
   ({
@@ -74,20 +73,4 @@ it("MN392: A crew run started anywhere but on a card — the Crew tab's Start, i
     { _tag: "apply", start: { from: { conversationId: "main-chat" }, options } },
     { _tag: "apply", start: { options } },
   ]);
-});
-
-// witness: apps/web/src/components/zerops/crew/CrewSetup.logic.ts |   members.filter((member) => member.kind === "writer" && (member.check ?? "").trim() === ""); →   members.filter((member) => member.kind !== "lead" && (member.check ?? "").trim() === "");
-it("MN393: A crew's setup names each builder drafted with no check, a blank one included, and none that has one, nor a lead or a reviewer, who build nothing; breaks: a crew whose builders break the build lands its work unchecked with nothing said before Start", () => {
-  const [lead, first, second] = crewFromTemplate({
-    template: "lead-and-builders",
-    crew: "crew",
-    devHosts: [],
-  }).members;
-  const members = [
-    lead!,
-    { ...first!, check: "npm run build" },
-    { ...second!, check: "  " },
-    { ...second!, handle: "rev", kind: "reader" as const, readOnly: true },
-  ];
-  expect(crewUncheckedBuilders(members).map((member) => member.handle)).toEqual([second!.handle]);
 });

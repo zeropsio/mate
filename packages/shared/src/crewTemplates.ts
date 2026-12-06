@@ -1,9 +1,8 @@
 /**
  * crewTemplates — the starting crews of the Crew tab's setup: *Start with a
  * lead and two builders* (the lead, two builders), the empty crew *Add
- * someone yourself* begins from, the crew the Mate proposed from the goal
- * (*Let Fen suggest a crew*) and the one it set up in its conversation (a
- * `crew-ask`). Each is placed as `withBuildersPlaced` places a crew's
+ * someone yourself* begins from, and the one the Mate set up in its
+ * conversation (a `crew-ask`). Each is placed as `withBuildersPlaced` places a crew's
  * builders — on the project's one dev service or pool, sharing a service's
  * database — so on a Mate with one place the setup opens on a crew that could
  * start. A card's builder may name its place; with several places and none
@@ -18,7 +17,7 @@
  *
  * @module crewTemplates
  */
-import type { CrewMemberKind, CrewProposal } from "@t3tools/contracts";
+import type { CrewMemberKind } from "@t3tools/contracts";
 
 import type { MateTintId } from "./brand.ts";
 import {
@@ -97,10 +96,6 @@ const seatsOf = (template: CrewTemplateId): ReadonlyArray<Seat> => {
 export const crewFromTemplate = (input: CrewTemplateInput): CrewDefinition =>
   crewOf(seatsOf(input.template), input);
 
-export interface CrewFromProposalInput extends Omit<CrewTemplateInput, "template"> {
-  readonly proposal: CrewProposal;
-}
-
 /** The job past its first line: what a lead or a builder is told, as the starting crew's. */
 const jobRest = (job: string): string => job.slice(job.indexOf("\n") + 1);
 
@@ -115,7 +110,7 @@ const handleOf = (name: string): string =>
     .slice(0, HANDLE_MAX)
     .replace(/-+$/u, "") || "crewmate";
 
-/** One crewmate of a crew the Mate set up: proposed from the goal, or in its conversation. */
+/** One crewmate of a crew the Mate set up in its conversation. */
 export interface CrewAskSeat {
   readonly name: string;
   /** The one line of its part, which its row says. */
@@ -133,9 +128,9 @@ export interface CrewAskSeat {
   readonly check?: string | undefined;
 }
 
-export interface CrewFromAskInput extends Omit<CrewFromProposalInput, "proposal"> {
+export interface CrewFromAskInput extends Omit<CrewTemplateInput, "template"> {
   readonly seats: ReadonlyArray<CrewAskSeat>;
-  /** The crew card whose press set it up (`CrewDefinition.ask`); absent for a proposal. */
+  /** The crew card whose press set it up (`CrewDefinition.ask`). */
   readonly ask?: string | undefined;
 }
 
@@ -181,16 +176,6 @@ export const crewFromAsk = ({ ask, ...input }: CrewFromAskInput): CrewDefinition
   );
   return ask === undefined ? crew : { ...crew, ask };
 };
-
-/** The crew the Mate proposed from the goal: its lead, then its builders. */
-export const crewFromProposal = ({ proposal, ...input }: CrewFromProposalInput): CrewDefinition =>
-  crewFromAsk({
-    ...input,
-    seats: [
-      { ...proposal.lead, kind: "lead" },
-      ...proposal.builders.map((builder) => ({ ...builder, kind: "writer" as const })),
-    ],
-  });
 
 const crewOf = (
   seats: ReadonlyArray<Seat>,

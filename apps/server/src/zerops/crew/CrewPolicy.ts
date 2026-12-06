@@ -68,6 +68,8 @@ export interface GateToolCall {
 export type GateTurn = "work" | "claim-start" | "claim-release";
 
 export interface CrewGateMember {
+  /** The crew it sits in: with its handle, its seat (`crewLanes.ts`). */
+  readonly crew: string;
   readonly handle: string;
   readonly kind: CrewMemberKind;
   /** A writer's copy; readers and the lead have none. */
@@ -718,10 +720,10 @@ export const crewExactCommandRule = (ctx: GateContext): string | undefined => {
 const claimTurnCommand = (ctx: LiveGateContext, lane: CrewLane): string | undefined => {
   if (ctx.devServer === undefined) return undefined;
   if (ctx.turn === "claim-start") {
-    return showOnDevCommand(lane.host, ctx.member.handle, ctx.devServer);
+    return showOnDevCommand(lane.host, ctx.member, ctx.devServer);
   }
   if (ctx.turn === "claim-release") {
-    return backToTreeCommand(lane.host, ctx.member.handle, ctx.devServer);
+    return backToTreeCommand(lane.host, ctx.member, ctx.devServer);
   }
   return undefined;
 };
@@ -794,7 +796,7 @@ const noDevServer = (ctx: LiveGateContext): string =>
 const readerSearch = (ctx: LiveGateContext): string =>
   `${
     ctx.member.reviewsCopy === undefined
-      ? "Read, search with Grep and list with Glob yourself, each with an absolute path; a writer's work not landed yet is only in its copy, .crew/<handle>/ in its service's directory."
+      ? "Read, search with Grep and list with Glob yourself, each with an absolute path; a writer's work not landed yet is only in its copy, .crew/<crew>-<handle>/ in its service's directory."
       : `The work you review is in ${ctx.member.reviewsCopy}/: read it, search it with Grep and list it with Glob there, each with that path.`
   } Builds and tests are its writer's: when the report lacks their result, ask for it in your review.`;
 

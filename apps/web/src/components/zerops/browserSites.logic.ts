@@ -1,7 +1,11 @@
-import { formatShortTimestamp } from "~/timestampFormat";
+import type { TimestampFormat } from "@t3tools/contracts/settings";
 
-/** Time on the ladder's version lines, in the reader's local time. */
-export function addressTime(at: string | undefined, prefix = ""): string | undefined {
-  const formatted = at === undefined ? "" : formatShortTimestamp(at, "24-hour");
-  return formatted.length === 0 ? undefined : prefix + formatted.padStart(5, "0");
+import { formatDayAwareTimestamp } from "~/timestampFormat";
+
+/** The moment on place and version lines, on the reader's clock as cards and sheets show it. */
+export function addressTime(timestampFormat: TimestampFormat, nowMs?: number) {
+  return (at: string | undefined, prefix = ""): string | undefined => {
+    const formatted = at === undefined ? "" : formatDayAwareTimestamp(at, timestampFormat, nowMs);
+    return formatted.length === 0 ? undefined : prefix + formatted;
+  };
 }

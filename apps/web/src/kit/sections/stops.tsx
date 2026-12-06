@@ -1,10 +1,11 @@
 import { PersonAvatar } from "~/components/zerops/primitives";
-import { Stops } from "~/components/ui/stops";
+import { StopGlyph, type StopIndex, Stops } from "~/components/ui/stops";
 
 import { defineKitSection } from "../kitSection";
 import { Specimen, SpecimenBlock, SpecimenGrid, Specimens } from "../Specimen";
 
-const LIFE = ["On the Board", "Taken", "Draft", "Merged", "Live"] as const;
+const LIFE = ["Backlog", "In progress", "In review", "Merged", "Live"] as const;
+const AT: ReadonlyArray<StopIndex> = [0, 1, 2, 3, 4];
 
 function StopsSpecimens() {
   return (
@@ -21,7 +22,7 @@ function StopsSpecimens() {
             <Stops at={1} pulse stops={LIFE} tone="info" words="Sol is at work" />
           </Specimen>
           <Specimen label='at={1} tone="warning" strong' note="It waits on the reader">
-            <Stops at={1} stops={LIFE} strong tone="warning" words="Waiting for you" />
+            <Stops at={1} stops={LIFE} strong tone="warning" words="Needs you" />
           </Specimen>
           <Specimen label='at={4} tone="success"' note="The last stop">
             <Stops at={4} stops={LIFE} tone="success" words="Live" />
@@ -41,6 +42,37 @@ function StopsSpecimens() {
               stops={LIFE}
               words="2nd in line"
             />
+          </Specimen>
+        </SpecimenGrid>
+      </SpecimenBlock>
+      <SpecimenBlock
+        note="A work's lead: the work as one sheet at each stop, in that stop's ink; attention where it waits on the reader, failed where it failed, muted where it is stopped."
+        title="The stop's glyph"
+      >
+        <SpecimenGrid size="md">
+          <Specimen label='size="sm"' note="Rows, cards and the app bar">
+            <span className="flex items-center gap-3">
+              {AT.map((stop) => (
+                <StopGlyph key={stop} label={LIFE[stop]} stop={stop} />
+              ))}
+            </span>
+          </Specimen>
+          <Specimen label='size="lg"' note="Where a stop is named on its own">
+            <span className="flex items-center gap-3">
+              {AT.map((stop) => (
+                <StopGlyph key={stop} label={LIFE[stop]} size="lg" stop={stop} />
+              ))}
+            </span>
+          </Specimen>
+          <Specimen
+            label='tone="attention" | "failed" | "muted"'
+            note="What the work's state says over its stop"
+          >
+            <span className="flex items-center gap-3">
+              <StopGlyph label={LIFE[1]} stop={1} tone="attention" />
+              <StopGlyph label={LIFE[2]} stop={2} tone="failed" />
+              <StopGlyph label={LIFE[4]} stop={4} tone="muted" />
+            </span>
           </Specimen>
         </SpecimenGrid>
       </SpecimenBlock>

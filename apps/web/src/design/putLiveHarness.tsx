@@ -1,7 +1,6 @@
 /**
- * *Put it live* in the composer's own frame: the change waiting, with Put it live as its one
- * button while the project has no production; HQ's run as one wait row, step by step; a run that
- * stopped, or waits for its review or its maker. `?sheet=1` opens the sheet over them: `&shape=small` or
+ * *Put it live*: HQ's run as one wait row, step by step; a run that stopped, or waits for its
+ * review or its maker. `?sheet=1` opens the sheet over them: `&shape=small` or
  * `&shape=available` with who production is for answered, `&recipe=loading` while the setup files
  * are read, `&busy=1` pressed.
  *
@@ -10,20 +9,14 @@
  */
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
 import { hqOperationOf } from "@t3tools/client-runtime/data";
-import { standingFixture } from "./work-track.fixtures";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
-import {
-  navigationStandingLiteral,
-  standingLiterals,
-} from "@t3tools/client-runtime/zerops/standingLiterals";
-import { type ReactNode, StrictMode, useState } from "react";
+import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { PutLiveRow } from "~/components/zerops/ProductionRun";
 import { ZeropsEnvironmentCreation } from "~/components/zerops/ZeropsEnvironmentCreation";
 import { PutLiveFrame } from "~/components/zerops/PutLiveHost";
 import { PutLiveSheet } from "~/components/zerops/PutLiveSheet";
-import { ZeropsNextStepStrip } from "~/components/zerops/ZeropsNextStepBanner";
 import { TooltipProvider } from "~/components/ui/tooltip";
 import {
   putLiveServices,
@@ -64,10 +57,6 @@ const TIER = [
 const NOW = Date.now();
 
 const TITLE = "Cookbook: add, browse and search dishes by ingredient";
-const { strip: draftStrip } = standingFixture({
-  label: "Cookbook's draft",
-  changes: [navigationStandingLiteral(1, TITLE, standingLiterals.ready)],
-});
 
 const ROWS: ReadonlyArray<{
   readonly name: string;
@@ -165,23 +154,6 @@ function RetainedProjectExamples() {
   );
 }
 
-function Composer({ name, top }: { readonly name: string; readonly top: ReactNode }) {
-  return (
-    <section className="flex w-full max-w-3xl flex-col gap-2" data-put-live-harness={name}>
-      <span className="text-caption font-medium text-muted-foreground">{name}</span>
-      <div
-        className="w-full max-w-3xl overflow-hidden rounded-sheet border border-border bg-card"
-        data-chat-composer-main-surface="true"
-      >
-        <div data-chat-composer-surface="true">
-          {top}
-          <div className="px-4 pt-3 pb-12 text-placeholder text-body">Ask anything...</div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
 function Harness() {
   const [shape, setShape] = useState<ProductionShape | undefined>(SHAPE);
   const model = putLiveSheet({
@@ -215,14 +187,6 @@ function Harness() {
   return (
     <TooltipProvider>
       <div className="flex min-h-screen flex-col items-center gap-10 bg-background p-10 text-foreground">
-        <Composer
-          name="The change waiting, no production yet"
-          top={
-            draftStrip === undefined ? null : (
-              <ZeropsNextStepStrip onOpen={noop} strip={draftStrip} tint="coral" />
-            )
-          }
-        />
         {/* A run is its project's production's: drawn there, never above a composer. */}
         {ROWS.map(({ name, standing }) => (
           <section className="grid max-w-md gap-2" key={name}>

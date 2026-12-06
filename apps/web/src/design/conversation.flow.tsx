@@ -1,6 +1,4 @@
 import { ConversationTranscript } from "~/components/chat/ConversationTranscript";
-import { ZeropsNextStepStrip } from "~/components/zerops/ZeropsNextStepBanner";
-import { composerStandingStates, standingFixture } from "./work-track.fixtures";
 import {
   limitedChangeConversation,
   openAskConversation,
@@ -12,8 +10,6 @@ import {
 } from "./conversation.fixtures";
 import states from "./conversation.states";
 import { defineFlow } from "./mount";
-
-const { strip } = standingFixture(composerStandingStates["S-newer-work-other"]!);
 
 export default defineFlow(states, {
   view: ConversationTranscript,
@@ -35,16 +31,7 @@ export default defineFlow(states, {
     },
     watcher: {
       kind: "route",
-      props: {
-        ...watchedConversation,
-        watcher: {
-          ...watchedConversation.watcher!,
-          change:
-            strip === undefined ? undefined : (
-              <ZeropsNextStepStrip strip={strip} tint="olive" onOpen={() => {}} />
-            ),
-        },
-      },
+      props: watchedConversation,
       route: { path: "/conversation", entry: "/conversation" },
     },
   },

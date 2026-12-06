@@ -1,6 +1,6 @@
 /**
  * Where a crewmate's conversation works, as its crew says: a writer in its own copy
- * (`.crew/<handle>`), a reader or the lead in the Mate's tree. The engine's `AgentWorkspace`
+ * (`.crew/<crew>-<handle>`), a reader or the lead in the Mate's tree. The engine's `AgentWorkspace`
  * asks this first (`zerops/engineAdapters.ts`); a conversation that is not a crewmate's works in
  * the server's directory. The crew's wiring provides it; absent, no conversation is a crewmate's.
  *

@@ -140,6 +140,11 @@ type BadgeProps = Omit<useRender.ComponentProps<"span">, "children"> & {
         readonly count: true;
         /** On its positioned parent's top-end corner, cut out of `--mark-ground`. */
         readonly corner?: boolean;
+        /**
+         * Its hairline only, no fill: what waits its turn beside a count of what is under way
+         * (the app bar's "+2" after In progress's 2).
+         */
+        readonly hollow?: boolean;
         readonly children: ReactNode;
       }
     | {
@@ -187,6 +192,10 @@ function Badge({
     className: cn(
       badgeVariants({ form, tone, corner: cornered }),
       wraps && "shrink items-start whitespace-normal",
+      counts &&
+        hollow &&
+        !cornered &&
+        "bg-transparent text-muted-foreground inset-ring-1 inset-ring-foreground/22",
       door && DOOR,
       className,
     ),

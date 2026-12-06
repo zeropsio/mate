@@ -2,8 +2,8 @@
  * CrewApp - a crewmate's own app on its crew port (PRD §5.7).
  *
  * The dev service's supervisor `zcp-devsup` owns every process it runs (spec-mate §2.8a.2): the
- * engine adds the app as the supervisor's runtime entry `crew-<handle>` over ssh — `cwd` its copy
- * `.crew/<handle>`, `port` its crew port — and removes it to stop it. The supervisor starts it as
+ * engine adds the app as the supervisor's runtime entry `crew-<crew>-<handle>` over ssh — `cwd` its copy
+ * `.crew/<crew>-<handle>`, `port` its crew port — and removes it to stop it. The supervisor starts it as
  * the leader of its own process group, keeps its output in its own log, stops the whole group, and
  * outlives the ssh session that asked, so an OOM that kills the session loses only the answer.
  * Every `ctl` verb is idempotent: `run` of an entry already running as asked starts nothing.
@@ -13,8 +13,8 @@
  *
  * A dev service whose supervisor does not answer (its zcp has none yet, or its dev setup runs none)
  * runs the app as before the supervisor, decided at each call: under `setsid`, so it leads its own
- * session and process group, its output in `.crew/<handle>.run.log` and its pid in
- * `.crew/<handle>.run.pid`, both beside the lane and outside every tree. Stop signals the whole
+ * session and process group, its output in `.crew/<crew>-<handle>.run.log` and its pid in
+ * `.crew/<crew>-<handle>.run.pid`, both beside the lane and outside every tree. Stop signals the whole
  * group - the dev server and whatever it spawned - TERM first, KILL after five seconds.
  *
  * `CREW_PORT` is the crewmate's crew port, exported with its `env:` ahead of its *Run command*.
@@ -32,7 +32,7 @@ import type { CrewAppState } from "@t3tools/contracts";
 
 import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
 import { laneEnvironment } from "./CrewChecks.ts";
-import { laneDirectory } from "./crewLanes.ts";
+import { laneDirectory, laneName, type CrewSeat } from "./crewLanes.ts";
 import {
   CrewGitError,
   CrewShell,
@@ -43,9 +43,8 @@ import {
   type ShellResult,
 } from "./CrewShell.ts";
 
-export interface AppLane {
+export interface AppLane extends CrewSeat {
   readonly host: string;
-  readonly handle: string;
 }
 
 export interface AppRun extends AppLane {
@@ -59,8 +58,8 @@ export type AppStatus =
   | { readonly state: Extract<CrewAppState, "stopped"> }
   | { readonly state: "lane-missing" };
 
-/** The supervisor's name for a crewmate's app; a handle fits its name rule behind the prefix. */
-export const appEntryName = (handle: string): string => `crew-${handle}`;
+/** The supervisor's name for a seat's app; a seat's name fits its name rule behind the prefix. */
+export const appEntryName = (seat: CrewSeat): string => `crew-${laneName(seat)}`;
 
 /** `zcp-devsup ctl` exit codes (spec-mate §2.8a.2). */
 const CTL_NO_SUPERVISOR = 2;
@@ -68,8 +67,8 @@ const CTL_UNKNOWN_NAME = 3;
 
 const LANE_MISSING = "crew-app-lane-missing";
 
-export const appLogPath = (handle: string): string => `${laneDirectory(handle)}.run.log`;
-export const appPidPath = (handle: string): string => `${laneDirectory(handle)}.run.pid`;
+export const appLogPath = (seat: CrewSeat): string => `${laneDirectory(seat)}.run.log`;
+export const appPidPath = (seat: CrewSeat): string => `${laneDirectory(seat)}.run.pid`;
 
 const APP_SCRIPT_TIMEOUT = Duration.seconds(30);
 
@@ -114,10 +113,10 @@ const ctl = (args: ReadonlyArray<string>): string =>
   `exec zcp-devsup ctl --json ${args.map(shellQuote).join(" ")}\n`;
 
 /** The app as the supervisor's answer shows it: a live group runs, `starting` included. */
-const statusOf = (stdout: string, handle: string): AppStatus | undefined => {
+const statusOf = (stdout: string, seat: CrewSeat): AppStatus | undefined => {
   const answer = decodeAnswer(stdout);
   if (Option.isNone(answer)) return undefined;
-  const server = answer.value.servers[appEntryName(handle)];
+  const server = answer.value.servers[appEntryName(seat)];
   if (server === undefined) return { state: "stopped" };
   return server.status === "running" || server.status === "starting"
     ? { state: "running", pid: server.pid }
@@ -138,8 +137,8 @@ export const make = Effect.gen(function* () {
     runFields(shell, host, operation, body, APP_SCRIPT_TIMEOUT).pipe(Effect.map(toStatus));
 
   const setsidRun = (input: AppRun) => {
-    const directory = shellQuote(laneDirectory(input.handle));
-    const pidFile = shellQuote(appPidPath(input.handle));
+    const directory = shellQuote(laneDirectory(input));
+    const pidFile = shellQuote(appPidPath(input));
     return runScript(
       input.host,
       "appRun",
@@ -149,7 +148,7 @@ export const make = Effect.gen(function* () {
         `  cd ${directory} || exit 1\n` +
         laneEnvironment(input.port, input.env) +
         `  exec setsid sh -c ${shellQuote(input.command)}\n` +
-        `) > ${shellQuote(appLogPath(input.handle))} 2>&1 < /dev/null &\n` +
+        `) > ${shellQuote(appLogPath(input))} 2>&1 < /dev/null &\n` +
         `pid=$!\n` +
         `printf '%s\\n' "$pid" > ${pidFile}\n` +
         `printf 'state\\trunning\\npid\\t%s\\n' "$pid"\n`,
@@ -157,7 +156,7 @@ export const make = Effect.gen(function* () {
   };
 
   const setsidStop = (lane: AppLane) => {
-    const pidFile = shellQuote(appPidPath(lane.handle));
+    const pidFile = shellQuote(appPidPath(lane));
     return runScript(
       lane.host,
       "appStop",
@@ -173,13 +172,13 @@ export const make = Effect.gen(function* () {
   };
 
   const run: CrewAppService["run"] = (input) => {
-    const directory = laneDirectory(input.handle);
+    const directory = laneDirectory(input);
     const body =
       `[ -d ${shellQuote(directory)} ] || { printf '%s\\n' ${LANE_MISSING}; exit 0; }\n` +
       ctl([
         "run",
         "--name",
-        appEntryName(input.handle),
+        appEntryName(input),
         "--cwd",
         directory,
         "--port",
@@ -194,7 +193,7 @@ export const make = Effect.gen(function* () {
         if (result.code === 0 && result.stdout.trim() === LANE_MISSING) {
           return Effect.succeed({ state: "lane-missing" });
         }
-        const status = result.code === 0 ? statusOf(result.stdout, input.handle) : undefined;
+        const status = result.code === 0 ? statusOf(result.stdout, input) : undefined;
         return status === undefined
           ? Effect.fail(failed(input.host, "appRun", result))
           : Effect.succeed(status);
@@ -205,7 +204,7 @@ export const make = Effect.gen(function* () {
   // Once the supervisor forgot the entry, nothing of the app's runs.
   const stop: CrewAppService["stop"] = (lane) =>
     Effect.flatMap(
-      shell.run(lane.host, script(ctl(["rm", appEntryName(lane.handle)])), {
+      shell.run(lane.host, script(ctl(["rm", appEntryName(lane)])), {
         timeout: APP_SCRIPT_TIMEOUT,
       }),
       (result): Effect.Effect<AppStatus, CrewShellError | CrewGitError> => {

@@ -1,10 +1,7 @@
 import { useMateVoice } from "../../zerops/mateVoiceContext";
-import { mateStatus, type MateStatusAsk } from "../../zerops/mateStatus.logic";
 import { taskTitle, type ConversationTask } from "../../zerops/automatedMate.logic";
 import { MateLinkMarker } from "../zerops/MateLinkMarker";
-import { MateStatusMarker } from "../zerops/MateStatusMarker";
 import { useTryMateAgain } from "../../zerops/accountEnvironments";
-import { useEnvironmentSettings } from "../../hooks/useSettings";
 import {
   type EnvironmentId,
   type EditorId,
@@ -13,19 +10,12 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  ArchiveIcon,
-  ChevronDownIcon,
-  EllipsisIcon,
-  LayoutDashboardIcon,
-  PanelBottomIcon,
-  SquareKanbanIcon,
-} from "lucide-react";
-import { useNavigate } from "@tanstack/react-router";
+import { ArchiveIcon, ChevronDownIcon, EllipsisIcon, PanelBottomIcon } from "lucide-react";
 import {
   memo,
   useCallback,
@@ -57,28 +47,16 @@ import { readLocalApi } from "~/localApi";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { ProjectFavicon } from "../ProjectFavicon";
-import { useThreadDetail, useThreadShell } from "../../state/entities";
+import { useThreadShell } from "../../state/entities";
 import { useZeropsThreadActivity } from "~/zerops/useZeropsAgentActivity";
 import { mateProjectPage, type ZeropsMateAt } from "~/zerops/mateIdentities";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { ZeropsProjectLink } from "../zerops/ZeropsProjectLink";
-import { ConversationOpeningWaits } from "./ConversationOpeningStage";
-import {
-  useProjectPartsDrawn,
-  useProjectReviewOf,
-  useProjectSitesOfGroup,
-} from "~/components/zerops/projectPartsShown";
-import { useLoadFillComes } from "~/lib/loadFills";
-import { HeaderReviewDoor, HeaderReviewSeat } from "../zerops/SidebarProjectReview";
-import { doorSeatStood } from "~/zerops/bootFrame";
-import { mateHeaderReview } from "../zerops/SidebarProjectReview.logic";
-import { useMateWorkTrack } from "../zerops/workTrack/useMateWorkTrack";
-import { useZeropsMateStanding } from "~/components/zerops/SidebarProjectReview.logic";
+import { ConversationOpeningWaits, ConversationOpeningYields } from "./ConversationOpeningStage";
+import { MateAppBar, type AppBarSidePanel } from "./appBar/MateAppBar";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "~/rightPanelLayout";
 import { MateFaceAsMark } from "../zerops/primitives";
-import { ChatHeaderLinks } from "./ChatHeaderLinks";
-import { ConversationStrip } from "./ConversationStrip";
 import { registerThreadSyncSlot } from "./threadSyncSlot";
 import {
   WorkspaceBreadcrumb,
@@ -87,16 +65,7 @@ import {
 } from "../WorkspaceBreadcrumb";
 import { cn } from "~/lib/utils";
 import { useMateReadOnly } from "~/zerops/useMateReadOnly";
-import { useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
-import {
-  showWaitingAsk,
-  showWaitingAskAnywhere,
-  useWaitingAskRevealStanding,
-} from "../ask/askReveal";
-import { openCardedAsksKey } from "../ask/askReveal.logic";
-import { statusAskDoor } from "../ask/ask.logic";
 import { panelDraws } from "../zerops/watcherPanel.logic";
-import { useOpenVaultAskDoor } from "../zerops/vault/VaultAskContainer";
 import { useIsMobile, useMediaQuery } from "~/hooks/useMediaQuery";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 
@@ -137,8 +106,6 @@ interface ChatHeaderProps {
   onStartFresh: () => void;
   /** A crewmate's *Change its job*: the crew's Crewmate editor on that crewmate. */
   onEditCrewmateJob: (handle: string) => void;
-  /** The lead's *Change the brief*: the crew's Brief editor. */
-  onEditBrief: () => void;
   onOpenProjectSettings?: (() => void) | undefined;
   onRunProjectScript: (script: ProjectScript) => void;
   onAddProjectScript: (input: NewProjectScriptInput) => Promise<ProjectScriptActionResult>;
@@ -147,6 +114,8 @@ interface ChatHeaderProps {
     input: NewProjectScriptInput,
   ) => Promise<ProjectScriptActionResult>;
   onDeleteProjectScript: (scriptId: string) => Promise<ProjectScriptActionResult>;
+  /** The side panel's pages, for the app bar's last part (`MateAppBar`). */
+  sidePanel: AppBarSidePanel;
 }
 
 /**
@@ -170,9 +139,6 @@ export function resolveRenameCommit(input: {
 // events (the second click dismisses it and dblclick still fires), so it
 // opens immediately.
 const TITLE_MENU_OPEN_DELAY_MS = 500;
-
-const selectOpenCardedAsks = (detail: { readonly activities?: unknown } | null): string =>
-  openCardedAsksKey(detail?.activities as Parameters<typeof openCardedAsksKey>[0]);
 
 export function shouldShowOpenInPicker(input: {
   readonly activeProjectName: string | undefined;
@@ -201,16 +167,16 @@ export function shouldShowOpenInPicker(input: {
 }
 
 /**
- * Starting over in a Mate's chat, spelled out in the header's menu: the chat
+ * Starting over in a Chief's chat, spelled out in the header's menu: the chat
  * on screen is archived and a fresh, empty one takes its place — the one
  * action in the header a second click does not undo, so it is never a bare
- * glyph.
+ * glyph. A Mate's is its popover's last press (`MatePopover`).
  */
 function StartFreshMenuItem({ onStartFresh }: { readonly onStartFresh: () => void }) {
   return (
     <MenuItem data-zerops-start-fresh onClick={onStartFresh}>
       <ArchiveIcon />
-      Archive and start fresh
+      {MATE_BAR_WORDS.startFresh}
     </MenuItem>
   );
 }
@@ -257,12 +223,12 @@ export const ChatHeader = memo(function ChatHeader({
   onNewThreadInProject,
   onStartFresh,
   onEditCrewmateJob,
-  onEditBrief,
   onOpenProjectSettings,
   onRunProjectScript,
   onAddProjectScript,
   onUpdateProjectScript,
   onDeleteProjectScript,
+  sidePanel,
 }: ChatHeaderProps) {
   const headerActionsRef = useRef<HTMLDivElement | null>(null);
   const isMobile = useIsMobile();
@@ -279,12 +245,10 @@ export const ChatHeader = memo(function ChatHeader({
     return () => observer.disconnect();
   }, []);
   const actionsCollapsed = isMobile || isNarrowHeader;
-  // A phone's header has room for the Mate, what waits on the person and one panel toggle: the
-  // terminal drawer's goes into the menu, as CSS takes its button out below the same width
-  // (`PanelLayoutControls`), and the project's page with it.
+  // A phone's header has room for one panel toggle: the terminal drawer's goes into the menu, as
+  // CSS takes its button out below the same width (`PanelLayoutControls`). A Mate's header has no
+  // drawer toggle: Terminal is a page in its side panel menu.
   const phone = useMediaQuery("max-sm");
-  const terminalInMenu = phone && onToggleTerminal !== undefined;
-  const navigate = useNavigate();
   const [actionsOpen, setActionsOpen] = useState(false);
   const [actionsContainer] = useState(() => {
     const container = document.createElement("div");
@@ -311,8 +275,8 @@ export const ChatHeader = memo(function ChatHeader({
     activeProjectScripts ? activeProjectCwd : null,
   );
   const remoteOpenState = useRemoteOpenState(activeThreadEnvironmentId);
-  // A Mate's conversation is headed by the Mate — the line of its
-  // conversations (`ConversationStrip`), its face wearing the chat's state,
+  // A Mate's conversation is headed by the Mate — its
+  // app bar (`MateAppBar`), its face wearing the chat's state,
   // its name — not by the folder it runs in, and what the chat is about
   // stands only once somebody has spoken into it. Elsewhere the header is
   // upstream's: the project, then the thread.
@@ -320,35 +284,10 @@ export const ChatHeader = memo(function ChatHeader({
   // share and leaves out what only one of them has.
   const whoLivesHere = useZeropsMate(activeThreadEnvironmentId);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
-  // Whether its project has a page, known from who the Mate is on the first frame: the header's
-  // links never wait for the menu to say it, and never show one they would take back.
+  // Whether its project has a page, known from who the Mate is on the first frame.
   const projectPage = mate === undefined || mate.chief === true ? undefined : mateProjectPage(mate);
-  const headerSites = useProjectSitesOfGroup(
-    projectPage?.kind === "page" ? projectPage.groupId : undefined,
-  );
-  const standing = useZeropsMateStanding(mate, "pill");
-  const { groupId: reviewGroupId, rows: standingRows, inventory } = standing;
-  const headerReview =
-    mate === undefined ? undefined : mateHeaderReview(standingRows, mate.name, inventory);
-  const projectReview = useProjectReviewOf(mate?.chief === true ? undefined : mate?.projectId);
-  const headerGroupId = reviewGroupId ?? projectReview?.groupId;
-  const workTrack = useMateWorkTrack(
-    headerGroupId === undefined || mate?.projectId === undefined
-      ? undefined
-      : { projectId: mate.projectId, groupId: headerGroupId, tint: mate.tint },
-  );
-  // On first paint, the previous width keeps the subject in place while the doors arrive.
-  const menuFillComes = useLoadFillComes("menu");
-  const reviewComes =
-    !useProjectPartsDrawn(mate?.chief === true ? undefined : mate?.projectId) && menuFillComes;
-  // Read for the conversation on screen: the seat is this address's, never another's.
-  // Only while the door may still come: a switch between open conversations reads nothing.
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- the address follows the conversation
-  const doorSeat = useMemo(
-    () => (reviewComes ? doorSeatStood() : undefined),
-    [activeThreadId, reviewComes],
-  );
   const lead = headerLead(whoLivesHere.kind, { chief: mate?.chief });
+  const terminalInMenu = phone && onToggleTerminal !== undefined && lead !== "strip";
   const showOpenInPicker =
     !watching &&
     shouldShowOpenInPicker({
@@ -377,51 +316,12 @@ export const ChatHeader = memo(function ChatHeader({
   }, [chiefHere, activeThreadRef]);
   const linkVoice = useMateVoice();
   const tryMateAgain = useTryMateAgain();
-  const settings = useEnvironmentSettings(activeThreadEnvironmentId);
   const activeThreadShell = useThreadShell(activeThreadRef);
-  // A crewmate's chat waiting on the person is the crew strip's to say and open.
-  const status =
-    linkVoice.surface === "none"
-      ? mateStatus(mateActivity, null, activeThreadShell?.crew != null)
-      : null;
   const spoken = activeThreadShell?.latestUserMessageAt != null;
   // A crewmate's chat is headed by the crewmate, and it is the crew engine's:
   // no rename, no archive, no new session, no commit from here.
   const crewOrigin = activeThreadShell?.crew ?? null;
   const mateReadOnly = useMateReadOnly(activeThreadEnvironmentId);
-  // A Mate that waits on its person leads to what it waits on: its status names the value or the
-  // question, and a press goes to the ask. Someone reading along is told who is asked, and for what.
-  const waitsOnAnswer = status?.kind === "answer" ? status : undefined;
-  const vaultAsk = useOpenVaultAskDoor(
-    waitsOnAnswer?.key === true && isServerThread ? activeThreadRef : null,
-  );
-  const mateOwner = useHqProjectPerson(mate?.projectId ?? "")?.owner;
-  const statusAsk: MateStatusAsk | undefined =
-    waitsOnAnswer === undefined
-      ? undefined
-      : {
-          asked: waitsOnAnswer.key === true ? vaultAsk?.name : mateActivity?.question,
-          askedOf: mateReadOnly ? mateOwner?.called : undefined,
-        };
-  // The asks it waits on whose card stands in the conversation, however far back.
-  const openAsksKey = useThreadDetail(
-    waitsOnAnswer !== undefined && isServerThread ? activeThreadRef : null,
-    selectOpenCardedAsks,
-  );
-  const revealStanding = useWaitingAskRevealStanding();
-  const openStatusAsk =
-    waitsOnAnswer === undefined || mateReadOnly
-      ? undefined
-      : () => {
-          // Drawn above the composer or in view: there. A value it asked: the vault's ask. Any
-          // other: by its card's row, read back to where it stands.
-          if (showWaitingAsk()) return;
-          if (
-            statusAskDoor({ key: waitsOnAnswer.key === true, vault: vaultAsk != null }) === "vault"
-          )
-            vaultAsk?.show();
-          else showWaitingAskAnywhere(openAsksKey === "" ? [] : openAsksKey.split("\n"));
-        };
   // A Mate's chat is headed by what the Mate is on in it — the subject its
   // row shows for the main chat (`agentActivity.ts`): the last task as the
   // person put it, not the chat's title, which names its first task forever.
@@ -587,14 +487,13 @@ export const ChatHeader = memo(function ChatHeader({
   // project needs.
   const showProjectScripts =
     !watching && whoLivesHere.kind === "nobody" && activeProjectScripts !== undefined;
-  // The header's one menu: upstream's project actions on a narrow header,
-  // and a Mate's own start-over wherever the Mate lives — its owner's, as its
-  // server rules: a colleague reading along archives nothing.
+  // A Mate's own start-over — its owner's, as its server rules: a colleague reading along archives
+  // nothing. Under the app bar it is the Mate's popover's last press; a Chief's is in the header's
+  // menu, beside upstream's project actions on a narrow header.
   const startsFresh = !watching && mate !== undefined && crewOrigin === null && !mateReadOnly;
+  const freshInMenu = startsFresh && lead !== "strip";
   const projectActionsInMenu = actionsCollapsed && (showProjectScripts || showOpenInPicker);
-  const projectPageInMenu = phone && projectPage?.kind === "page" ? projectPage : undefined;
-  const menuShown =
-    startsFresh || projectActionsInMenu || terminalInMenu || projectPageInMenu !== undefined;
+  const menuShown = freshInMenu || projectActionsInMenu || terminalInMenu;
   if (!menuShown && actionsOpen) setActionsOpen(false);
   // The chat's title as it is renamed: under a Mate — whose line says what the
   // chat is about only on hover — over the line from the Mate's name, on the
@@ -703,52 +602,27 @@ export const ChatHeader = memo(function ChatHeader({
           // the conversation itself.
           <div aria-hidden="true" className="min-w-0 flex-1" />
         ) : lead === "strip" ? (
-          // The line of the Mate's conversations: the Mate, then its crew. What
-          // the chat is about is the Mate's hover, never words on the line.
+          // The app bar: one pill over the conversation, centred on the header's whole width. It
+          // yields while an opening stage says the Mate, and its face takes the stage's face. Below
+          // md the menu's opener holds the corner, so the pill starts where the header's words do.
           <>
-            <ConversationStrip
-              watching={watching}
-              crewChat={
-                crewOrigin === null
-                  ? null
-                  : { handle: crewOrigin.crewmate, title: activeThreadTitle }
-              }
-              currentThreadId={isServerThread ? activeThreadId : null}
-              environmentId={activeThreadEnvironmentId}
-              onEditBrief={onEditBrief}
-              onEditJob={onEditCrewmateJob}
-              onRename={!watching && isServerThread && crewOrigin === null ? startRename : null}
-              renameField={
-                watching || renamingTitle === null ? null : (
-                  <div className="absolute inset-y-0 start-8.5 end-0 flex max-w-96 items-center">
-                    {renameInput(true)}
-                  </div>
-                )
-              }
-              subject={crewOrigin === null && spoken ? headline : null}
-              trailing={
-                // The Mate's drafts, changes and work, right after the Mate. A task's
-                // conversation is headed as any other: the task stands in it, on its card and,
-                // once that scrolls away, its bar (`MateTaskBar`).
-                headerGroupId === undefined ||
-                (headerReview === undefined &&
-                  workTrack.project === undefined &&
-                  projectReview?.release === undefined &&
-                  projectReview?.progress === undefined) ? (
-                  reviewComes && doorSeat !== undefined ? (
-                    <HeaderReviewSeat width={doorSeat} />
-                  ) : null
-                ) : (
-                  <HeaderReviewDoor
-                    groupId={headerGroupId}
-                    release={projectReview?.release}
-                    progress={projectReview?.progress}
-                    review={headerReview}
-                    track={workTrack}
+            <div className="pointer-events-none absolute inset-0 flex items-center max-md:ps-(--workspace-titlebar-content-left) md:items-start md:pt-3">
+              {mate === undefined ? null : (
+                <ConversationOpeningYields>
+                  <MateAppBar
+                    key={activeThreadEnvironmentId}
+                    crewmateHandle={crewOrigin?.crewmate ?? null}
+                    environmentId={activeThreadEnvironmentId}
+                    mate={mate}
+                    onEditJob={onEditCrewmateJob}
+                    onStartFresh={startsFresh ? onStartFresh : null}
+                    sidePanel={sidePanel}
+                    threadId={isServerThread ? activeThreadId : null}
+                    watching={watching}
                   />
-                )
-              }
-            />
+                </ConversationOpeningYields>
+              )}
+            </div>
             {linkVoice.surface === "header" ? (
               // A link that is only reconnecting says so here, in the status's seat: no banner.
               <MateLinkMarker
@@ -760,20 +634,8 @@ export const ChatHeader = memo(function ChatHeader({
                 }
                 words={linkVoice.text ?? "Reconnecting…"}
               />
-            ) : status === null ? null : (
-              // What the Mate waits on is the conversation's own fact: it arrives with it, never
-              // alone in the header while the stage still opens it.
-              <ConversationOpeningWaits className="contents">
-                <MateStatusMarker
-                  ask={statusAsk}
-                  finding={openStatusAsk === undefined ? null : revealStanding}
-                  mateName={mate?.name}
-                  onOpen={openStatusAsk}
-                  status={status}
-                  timestampFormat={settings.timestampFormat}
-                />
-              </ConversationOpeningWaits>
-            )}
+            ) : null}
+            <div className="min-w-0 flex-1" />
           </>
         ) : (
           <WorkspaceBreadcrumb ariaLabel="Thread breadcrumb" className="flex-1">
@@ -838,7 +700,7 @@ export const ChatHeader = memo(function ChatHeader({
             // the terminal toggle does not sit against the last action. The page
             // header adds 8px more right padding at sm. A phone shows the panel's
             // toggle alone (32px): the terminal's is in the menu.
-            rightPanelOpen
+            rightPanelOpen || lead === "strip"
               ? "pr-0"
               : lead === "breadcrumb"
                 ? "pr-10.25 sm:pr-15.25 @3xl/header-actions:pr-16.25"
@@ -864,72 +726,23 @@ export const ChatHeader = memo(function ChatHeader({
             >
               <div ref={mountMenuActions} className="contents" />
               {createPortal(headerActions, actionsContainer)}
-              {projectPageInMenu !== undefined || terminalInMenu ? (
+              {terminalInMenu ? (
                 <>
                   {projectActionsInMenu ? <MenuSeparator /> : null}
-                  {projectPageInMenu === undefined ? null : (
-                    <MenuItem
-                      data-zerops-surface="header-project-page"
-                      onClick={() => {
-                        void navigate({
-                          to: "/group/$groupId/settings",
-                          params: { groupId: projectPageInMenu.groupId },
-                        });
-                      }}
-                    >
-                      <LayoutDashboardIcon />
-                      {projectPageInMenu.projectName === undefined
-                        ? "Open the project"
-                        : `Open ${projectPageInMenu.projectName}`}
-                    </MenuItem>
-                  )}
-                  {projectPageInMenu === undefined ? null : (
-                    // A phone's Board door, beside its project's.
-                    <MenuItem
-                      data-zerops-surface="header-board"
-                      onClick={() => {
-                        void navigate({
-                          to: "/group/$groupId/board",
-                          params: { groupId: projectPageInMenu.groupId },
-                        });
-                      }}
-                    >
-                      <SquareKanbanIcon />
-                      Open the Board
-                    </MenuItem>
-                  )}
-                  {terminalInMenu ? (
-                    <MenuItem data-header-terminal onClick={onToggleTerminal}>
-                      <PanelBottomIcon />
-                      {terminalOpen ? "Hide terminal" : "Terminal"}
-                    </MenuItem>
-                  ) : null}
+                  <MenuItem data-header-terminal onClick={onToggleTerminal}>
+                    <PanelBottomIcon />
+                    {terminalOpen ? "Hide terminal" : "Terminal"}
+                  </MenuItem>
                 </>
               ) : null}
-              {startsFresh ? (
+              {freshInMenu ? (
                 <>
-                  {projectActionsInMenu || terminalInMenu || projectPageInMenu !== undefined ? (
-                    <MenuSeparator />
-                  ) : null}
+                  {projectActionsInMenu || terminalInMenu ? <MenuSeparator /> : null}
                   <StartFreshMenuItem onStartFresh={onStartFresh} />
                 </>
               ) : null}
             </MenuPopup>
           </Menu>
-          {/* Project and Sites hold their room while the conversation opens and arrive with it,
-              as the Zerops link beside them does: never a step ahead of the conversation. */}
-          <ConversationOpeningWaits
-            aria-hidden={conversationLoading ? true : undefined}
-            className={conversationLoading ? "invisible contents" : "contents"}
-          >
-            <ChatHeaderLinks
-              environmentId={activeThreadEnvironmentId}
-              page={projectPage}
-              projectInMenu={phone}
-              sites={headerSites}
-              threadId={activeThreadId}
-            />
-          </ConversationOpeningWaits>
           {mate === undefined ? null : (
             <ConversationOpeningWaits
               aria-hidden={conversationLoading ? true : undefined}

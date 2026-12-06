@@ -38,6 +38,7 @@ import type {
   RunRecord,
   StartingRun,
   TaskRecord,
+  UpNext,
 } from "./state.ts";
 
 /** What of a task an event may change besides its state. */
@@ -61,6 +62,8 @@ export type CrewDomainEventDraft =
       readonly briefVersion: number;
       readonly members: ReadonlyArray<MemberRecord>;
       readonly removed: ReadonlyArray<string>;
+      /** When it was applied; the first apply is when the crew was created. Absent on old events. */
+      readonly at?: number;
     }
   | { readonly _tag: "CrewRemoved" }
   | { readonly _tag: "CrewmateUpdated"; readonly handle: string; readonly set: MemberPatch }
@@ -86,6 +89,8 @@ export type CrewDomainEventDraft =
   | { readonly _tag: "TaskUpdated"; readonly taskId: string; readonly set: TaskPatch }
   /** A run in a Draft waits for its builders' trees; `null`: it did not start. */
   | { readonly _tag: "RunStartUpdated"; readonly starting: StartingRun | null }
+  /** A start given while another crew worked waits (`upNext`), or went or was dropped (`null`). */
+  | { readonly _tag: "UpNextUpdated"; readonly upNext: UpNext | null }
   | { readonly _tag: "RunStarted"; readonly run: RunRecord }
   /** The conversation that set the crew up waits while it starts; `null`: it goes on. */
   | { readonly _tag: "HoldUpdated"; readonly holding: ConversationId | null }
@@ -162,6 +167,7 @@ const CREW_EVENT_TAGS: ReadonlySet<string> = new Set<CrewEventTag>([
   "TaskStepped",
   "TaskUpdated",
   "RunStartUpdated",
+  "UpNextUpdated",
   "RunStarted",
   "HoldUpdated",
   "RunUpdated",

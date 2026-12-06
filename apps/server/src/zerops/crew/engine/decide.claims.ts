@@ -14,6 +14,7 @@ import {
   type ClaimRecord,
   type MemberRecord,
   type PendingEffect,
+  seatOf,
 } from "./state.ts";
 import { wrongState, type Builder, crewAs, dispatchPrincipal } from "./decide.step.ts";
 import { sendTurn } from "./decide.turns.ts";
@@ -133,7 +134,7 @@ export const releaseClaim = (
   sendTurn(
     b,
     member,
-    claimReleaseCard(host, member.handle, claim.devServer),
+    claimReleaseCard(host, seatOf(b.state, member.handle), claim.devServer),
     as,
     "claim-release",
     null,
@@ -157,9 +158,9 @@ export const claimTurn = (b: Builder, member: MemberRecord): boolean => {
       member,
       claimStartCard(
         member.host,
-        member.handle,
+        seatOf(b.state, member.handle),
         claim.devServer,
-        claim.workDir ?? copyWorkDir(member.handle, claim.devServer),
+        claim.workDir ?? copyWorkDir(seatOf(b.state, member.handle), claim.devServer),
       ),
       claim.grantedBy ?? b.envelope.principal,
       "claim-start",
@@ -224,7 +225,7 @@ const finishStart = (b: Builder, host: string, claim: ClaimRecord, servesLane: b
   sendTurn(
     b,
     member,
-    claimReleaseCard(host, member.handle, claim.devServer),
+    claimReleaseCard(host, seatOf(b.state, member.handle), claim.devServer),
     claim.grantedBy ?? { kind: "engine" },
     "claim-release",
     null,

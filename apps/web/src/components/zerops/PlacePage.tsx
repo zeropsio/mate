@@ -64,6 +64,7 @@ import {
   type GroupEnvironmentTier,
   type ZeropsEnvironmentRole,
   sameCommit,
+  rollBackTarget,
 } from "@t3tools/client-runtime/zerops";
 import {
   DEPLOYS_ASIDE,
@@ -106,7 +107,6 @@ import { Card } from "~/components/ui/card";
 import { EmptyState } from "~/components/ui/empty";
 import { Button } from "../ui/button";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
-import { useProjectSitesOfGroup } from "~/components/zerops/projectPartsShown";
 import { placeLineAddress } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { Skeleton } from "../ui/skeleton";
 import { AccessUnread } from "./projects/ProjectAccessTable";
@@ -155,7 +155,7 @@ import { PlaceNextCard, PlaceNextRelease } from "./place/PlaceNext";
 import { PlaceVaultCard } from "./place/PlaceVaultCard";
 import { usePlaceServiceMap } from "./place/usePlaceServiceMap";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
-import { placeServiceTable, placeTitle, rollBackTarget } from "./place/place.logic";
+import { placeServiceTable, placeTitle } from "./place/place.logic";
 
 import type { CardReady, PlaceLine as PlaceLineData } from "./projects/projectCard.logic";
 import {
@@ -453,7 +453,7 @@ function ZeropsProjectStopDetailPage({
   const askMateToFix = useAskMateToFix();
   const publicAccess = usePublicAccess(projectId);
   const { manageAddresses } = useProjectRoleOffers(projectId);
-  // Who reaches the place, for the aside's card; its names are the project page's.
+  // Who reaches the place, for the aside's card; its names are project Settings' Access's.
   const access = usePlaceAccessPeople({
     projectId,
     kind: stop?.tier ?? "production",
@@ -1029,12 +1029,12 @@ export function ZeropsStopPane({
   readonly usageRead?: boolean;
   /**
    * Who reaches the environment's project (`usePlaceAccessPeople`): its people with their level,
-   * or what stands for them while read; the aside's card links to the project page's section.
+   * or what stands for them while read; the aside's card links to the project Settings' Access.
    */
   readonly access?:
     | { readonly summary: ReturnType<typeof columnPeople>; readonly view: AccessTableView }
     | undefined;
-  /** The project's name, for the access card's link: "Manage on Tea Shop's page". */
+  /** The project's name, for the access card's link: "Manage in Tea Shop's settings". */
   readonly groupName?: string | undefined;
   /** Opens the place's addresses when the viewer may manage them. */
   readonly onManageAddresses?: (() => void) | undefined;
@@ -1237,9 +1237,7 @@ export function ZeropsStopPane({
       releasing,
       failed: deployFailed,
     });
-  // The header's door to the place's addresses, where it answers at any; drawn once the menu
-  // has drawn the project's places (`PlaceDoors`).
-  const sitesDrawn = useProjectSitesOfGroup(groupId) !== undefined;
+  // The header's door to the place's addresses, where it answers at any (`PlaceDoors`).
   const sites =
     projectId === undefined || placeLineAddress(headerLine) === undefined
       ? undefined
@@ -1364,7 +1362,7 @@ export function ZeropsStopPane({
       }
       summary={
         // An address is reached through Sites: beside that door the line prints none.
-        <PlaceLine density="header" line={headerLine} sites={sites !== undefined && sitesDrawn} />
+        <PlaceLine density="header" line={headerLine} sites={sites !== undefined} />
       }
       title={head.title}
       titleTag={head.tag === undefined ? undefined : <ZeropsRoleTag label={ROLE_TAG[stop.tier]} />}
@@ -1665,19 +1663,13 @@ export function ZeropsStopPane({
                   <SectionHeader
                     action={
                       <Button
-                        render={
-                          <Link
-                            hash={`access-${projectId}`}
-                            params={{ groupId }}
-                            to="/group/$groupId/settings"
-                          />
-                        }
+                        render={<Link params={{ groupId }} to="/group/$groupId/settings" />}
                         size="sm"
                         variant="link"
                       >
                         {groupName === undefined
-                          ? "Manage on the project’s page"
-                          : `Manage on ${possessive(groupName, "page")}`}
+                          ? "Manage in the project’s settings"
+                          : `Manage in ${possessive(groupName, "settings")}`}
                       </Button>
                     }
                     title="Who has access"

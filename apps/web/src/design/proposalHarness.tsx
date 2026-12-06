@@ -34,7 +34,7 @@ import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { recordsOf } from "~/components/zerops/addresses/addresses.logic";
-import { MateFace, MateFaceAsMark } from "~/components/zerops/primitives";
+import { MateFaceAsMark } from "~/components/zerops/primitives";
 import { Button } from "~/components/ui/button";
 import {
   ProposalCard,
@@ -173,7 +173,6 @@ const MCP_AGENTS = [
   ProviderDriverKind.make("codex"),
   ProviderDriverKind.make("opencode"),
 ];
-const MCP_DENSITY = params.get("density") === "compact" ? "compact" : "full";
 
 function McpCard(card: (typeof MCP_CARDS)[number]) {
   const signing = card.signing ?? { phase: "idle" as const };
@@ -186,10 +185,9 @@ function McpCard(card: (typeof MCP_CARDS)[number]) {
     agents: MCP_AGENTS,
   });
   const auth = card.proposal.params.server.auth.kind;
-  const drawn = (
+  return (
     <McpProposalCard
       askId={card.proposal.id}
-      density={MCP_DENSITY}
       face={mcpAskFace({
         view,
         status: card.status,
@@ -201,7 +199,6 @@ function McpCard(card: (typeof MCP_CARDS)[number]) {
         by: "Ada",
         at: "15:20",
       })}
-      mateFace={<MateFace size={24} state="needs" tint="sky" />}
       onAdd={() => undefined}
       onChangeKey={async () => true}
       onTryAgain={() => undefined}
@@ -209,7 +206,6 @@ function McpCard(card: (typeof MCP_CARDS)[number]) {
       onFinishSignIn={() => undefined}
       onOpenAgain={() => undefined}
       onSignIn={() => undefined}
-      onShowInConversation={MCP_DENSITY === "compact" ? () => undefined : undefined}
       progress={mcpProgress(
         card.proposal,
         card.status,
@@ -218,14 +214,6 @@ function McpCard(card: (typeof MCP_CARDS)[number]) {
       signing={signing}
       view={view}
     />
-  );
-  return MCP_DENSITY === "compact" ? (
-    <div className="w-full overflow-hidden rounded-sheet border border-border bg-card">
-      {drawn}
-      <div className="px-4 pt-3 pb-8 text-placeholder text-body">Ask anything...</div>
-    </div>
-  ) : (
-    drawn
   );
 }
 

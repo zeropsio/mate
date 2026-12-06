@@ -5,6 +5,7 @@ import * as NodeURL from "node:url";
 import { expect, it } from "vite-plus/test";
 
 import { applicationLadder, changePressWords, workGoesLive } from "./applicationLadder.ts";
+import { PHASE_WORDS } from "./phaseWords.ts";
 
 // witness: packages/client-runtime/src/zerops/applicationLadder.ts | Checks this version again on today's main; Merge waits until it passes. → Checks this version again on today's main. Merge does not need it.
 it("ZV417: Try on today's main describes HQ T18 and T9 holding Merge until the build passes", () => {
@@ -26,15 +27,15 @@ it("ZV500: Acceptance names what the recorded merge route creates and where chec
   );
   expect(changePressWords("accept-only")).toEqual({
     label: "Accept only",
-    sentence: "Checks it; it waits under Checked to be merged.",
+    sentence: `Checks it; it waits under ${PHASE_WORDS.preview} to be merged.`,
   });
   expect(changePressWords("ask", { mergerName: "Ada" })).toEqual({
     label: "Ask Ada to merge",
-    sentence: "Ada sees it waiting under Checked.",
+    sentence: `Ada sees it waiting under ${PHASE_WORDS.preview}.`,
   });
   expect(changePressWords("ask")).toEqual({
     label: "Ask a merger to merge",
-    sentence: "A merger sees it waiting under Checked.",
+    sentence: `A merger sees it waiting under ${PHASE_WORDS.preview}.`,
   });
 });
 

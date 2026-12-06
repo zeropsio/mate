@@ -10,7 +10,7 @@
  * An Owner or Admin sets up task sources. Other readers see the GitHub source.
  */
 import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
-import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
+import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import { appName } from "@t3tools/shared/hqGithub";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
@@ -80,17 +80,18 @@ import type { BoardChangesView, BoardView, Predicted, SourceControls } from "./b
 import {
   connectionMissing,
   poolMateLine,
+  poolMateMark,
   sourceRows,
   type SourceKind,
   type SourceRow,
 } from "./projectAutomation.logic";
 import { AppChannelView, AppIntakeView, AppSchedulesView, AppWebhooksView } from "./sourceForms";
+import { SpendMeterLine } from "./SpendMeterLine";
 import {
   boardOf,
   heldOnItsChange,
-  poolLine,
   predictedBoard,
-  spendLine,
+  spendMeter,
   taskRowPress,
   taskWordsPress,
 } from "./taskBoard.logic";
@@ -106,12 +107,6 @@ export interface PoolMate {
   readonly shape: MateShapeId | undefined;
   /** What it is on, as HQ says it (`mateAutomation`): its row's line and face read it. */
   readonly automation: MateAutomationLine;
-}
-
-/** A pool Mate's face: at work, asking while its task waits on a person's answer, else at rest. */
-function poolMateFace(mate: Pick<PoolMate, "automation">, working: boolean): MateMarkState {
-  if (working) return "working";
-  return mate.automation.task?.waiting === true ? "needs" : "idle";
 }
 
 /**
@@ -212,11 +207,6 @@ function useTakenCount(groupId: string): number {
   return count;
 }
 
-/** The Board's Needs you count, also shown at doors that open it. */
-export function useBoardWaitingCount(groupId: string): number {
-  return useBoardNeedsYou(groupId).length;
-}
-
 /**
  * How many automated Mates the project has, for what is offered to run on them; `null` while the
  * listing, read only in part, may still hold one.
@@ -224,11 +214,6 @@ export function useBoardWaitingCount(groupId: string): number {
 export function useAutomatedMateCount(groupId: string): number | null {
   const { mates, complete } = useAutomatedMatePool(groupId);
   return mates.length > 0 || complete ? mates.length : null;
-}
-
-/** The project's automated Mates, as its page names them among its Mates: the listing's, no read. */
-export function useAutomatedMates(groupId: string): ReadonlyArray<PoolMate> {
-  return useAutomatedMatePool(groupId).mates;
 }
 
 /** Whether the listing has finished can distinguish a full pool from its first arrivals. */
@@ -307,11 +292,10 @@ const landed = new Map<
     readonly done: number;
     readonly doneMore: boolean;
     /**
-     * Its tasks that wait for others (Queued) and whose need broke (For you): HQ's
-     * navigation counts neither, so the next read's placeholders take them from the last answer.
+     * Its tasks that wait for others, a need of theirs broken or not (Backlog): HQ's navigation
+     * does not count them, so the next read's placeholders take them from the last answer.
      */
     readonly held: number;
-    readonly broken: number;
   }
 >();
 
@@ -322,7 +306,6 @@ function predictedFor(groupId: string, predicted: Predicted): Predicted {
   return {
     ...predicted,
     queued: predicted.queued + last.held,
-    waiting: predicted.waiting + last.broken,
     merged: last.merged,
     mergedMore: last.mergedMore,
     live: last.live,
@@ -451,7 +434,6 @@ function useTaskBoard(
       done: Math.min(made.lanes.done.length, made.shown.done),
       doneMore: made.lanes.done.length > made.shown.done,
       held: made.lanes.queued.filter((row) => row.status === "held").length,
-      broken: made.lanes.waiting.filter((row) => row.broken.length > 0).length,
     });
     return made;
   }, [
@@ -490,7 +472,7 @@ function useTaskBoard(
           : setting.state === "withheld"
             ? { state: "none" }
             : { state: "reading", predicted: predictedFor(groupId, predicted) },
-    spend: limits.read.setting.state === "known" ? spendLine(limits.read.setting.held) : null,
+    spend: limits.read.setting.state === "known" ? spendMeter(limits.read.setting.held) : null,
     onReadAgain: tasks.again,
     onOpen: (route) => {
       void navigate({ href: route });
@@ -498,7 +480,7 @@ function useTaskBoard(
     onOpenConversation: openConversation,
     onOpenCrew: (projectId) => {
       openMate({ projectId }, (conversation) => {
-        openCrewTab(conversation, { setUp: false });
+        openCrewTab(conversation);
       });
     },
     faceOf: (projectId) => poolFaces.get(projectId) ?? faces.get(projectId),
@@ -746,12 +728,14 @@ export function SourceDialog({
   );
 }
 
-/** A pool Mate's face on the crew line: awake while it works, asking while its task waits on a person. */
+/** A pool Mate's face in the Board's head (`poolMateMark`), its activity read live. */
 function PoolFace({
   mate,
+  held,
   onOpen,
 }: {
   readonly mate: PoolMate;
+  readonly held: boolean;
   readonly onOpen: (projectId: string) => void;
 }) {
   const activity = useAtomValue(mateActivityAtom(mate.projectId));
@@ -762,6 +746,7 @@ function PoolFace({
     task === null ? mate.automation : { ...mate.automation, task: { ...task, linkedStanding } };
   return (
     <PoolFaceView
+      held={held}
       mate={{ ...mate, automation }}
       onOpen={onOpen}
       working={activity?.kind === "working"}
@@ -773,10 +758,12 @@ function PoolFace({
 function PoolFaceView({
   mate,
   working,
+  held,
   onOpen,
 }: {
   readonly mate: PoolMate;
   readonly working: boolean;
+  readonly held: boolean;
   readonly onOpen: (projectId: string) => void;
 }) {
   return (
@@ -790,15 +777,20 @@ function PoolFaceView({
       size="icon-xs"
       variant="ghost"
     >
-      <MateFace shape={mate.shape} size={20} state={poolMateFace(mate, working)} tint={mate.tint} />
+      <MateFace
+        shape={mate.shape}
+        size={20}
+        state={poolMateMark({ working, task: mate.automation.task, held })}
+        tint={mate.tint}
+      />
     </Button>
   );
 }
 
 /**
- * The Board's pool, under its title (`poolLine`): its automated Mates' faces, each opening its Mate,
- * then their names, which are free, and the organization's spend this month. A Board with none
- * has no line under its title.
+ * The Board's pool, under its title: its automated Mates' faces, each opening its Mate and saying
+ * whether it is free (`poolMateMark`), then the organization's spend this month as a meter
+ * (`SpendMeterLine`). A Board with none has no line under its title.
  */
 export function PoolLine({
   pool,
@@ -812,7 +804,11 @@ export function PoolLine({
   /** Which pool Mates work, supplied by the harness. */
   readonly workingOf?: ((projectId: string) => boolean) | undefined;
 }) {
-  const held = board.read.state === "known" ? board.read.board.blocked : [];
+  const held = new Set(
+    (board.read.state === "known" ? board.read.board.blocked : []).map(
+      ({ projectId }) => projectId,
+    ),
+  );
   // No automated Mate works the Board: its head is its title and New task alone.
   if (pool.length === 0) return null;
   return (
@@ -820,9 +816,15 @@ export function PoolLine({
       <span className="-ms-1 flex flex-none">
         {pool.map((mate) =>
           workingOf === undefined ? (
-            <PoolFace key={mate.projectId} mate={mate} onOpen={onOpenMate} />
+            <PoolFace
+              held={held.has(mate.projectId)}
+              key={mate.projectId}
+              mate={mate}
+              onOpen={onOpenMate}
+            />
           ) : (
             <PoolFaceView
+              held={held.has(mate.projectId)}
               key={mate.projectId}
               mate={mate}
               onOpen={onOpenMate}
@@ -831,9 +833,7 @@ export function PoolLine({
           ),
         )}
       </span>
-      <span className="min-w-0 tabular-nums max-sm:whitespace-normal sm:truncate">
-        {poolLine(pool, new Set(held.map(({ projectId }) => projectId)), board.spend)}
-      </span>
+      {board.spend === null ? null : <SpendMeterLine spend={board.spend} />}
     </span>
   );
 }

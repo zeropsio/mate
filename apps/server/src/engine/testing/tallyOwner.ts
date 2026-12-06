@@ -7,7 +7,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import {
-  CREW_OWNER_ID,
+  crewOwnerId,
   CommandId,
   ConversationId,
   EffectOutcomeRecorded,
@@ -66,7 +66,7 @@ export interface TallyState {
   readonly recoveries: number;
 }
 
-export const tallyOwner = CREW_OWNER_ID;
+export const tallyOwner = crewOwnerId("main");
 const CREW: Principal = { kind: "crew", startedBy: "ana" };
 
 export const tallyEffectId = (key: string, kind: string) =>

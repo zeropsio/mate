@@ -15,8 +15,11 @@ const agentAuth = Atom.family((environmentId: EnvironmentId) =>
 const copies = Atom.family((environmentId: EnvironmentId) =>
   mateFeedAtom({ family: "mateCopies", environmentId, input: {} }),
 );
+/** A crew's feed; `""` the Mate's crew at work, else its first. */
 const crew = Atom.family((environmentId: EnvironmentId) =>
-  mateFeedAtom({ family: "mateCrew", environmentId, input: {} }),
+  Atom.family((crewId: string) =>
+    mateFeedAtom({ family: "mateCrew", environmentId, input: crewId === "" ? {} : { crewId } }),
+  ),
 );
 const standUpVerdict = Atom.family((environmentId: EnvironmentId) =>
   mateFeedAtom({ family: "mateStandUpVerdict", environmentId, input: {} }),
@@ -33,8 +36,8 @@ export const zeropsFeeds = {
   }) => agentAuth(target.environmentId),
   crew: (target: {
     readonly environmentId: EnvironmentId;
-    readonly input: Record<string, never>;
-  }) => crew(target.environmentId),
+    readonly input: { readonly crewId?: string };
+  }) => crew(target.environmentId)(target.input.crewId ?? ""),
   /** zcp's stand-up verdict, from the Mate's signed-in socket. */
   standUpVerdict: (environmentId: EnvironmentId) => standUpVerdict(environmentId),
 };

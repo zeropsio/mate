@@ -19,9 +19,14 @@ import {
   type CrewView,
 } from "@t3tools/client-runtime/zerops/projections/crew";
 import { statusLabel } from "@t3tools/client-runtime/zerops/statusPresentation";
-import type { CrewSnapshot, CrewStatus, EnvironmentId } from "@t3tools/contracts";
+import {
+  FIRST_CREW_ID,
+  type CrewSnapshot,
+  type CrewStatus,
+  type EnvironmentId,
+} from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
-import type { CrewDigest, OverviewLogins } from "@t3tools/shared/mateLink";
+import type { CrewDigest } from "@t3tools/shared/mateLink";
 import {
   mateMarkStateForThreadStatus,
   resolveThreadStatus,
@@ -34,6 +39,8 @@ import { shareEqual } from "@t3tools/shared/structuralSharing";
 
 import { useThreadShells } from "../../state/entities";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
+import { crewOfDraft } from "@t3tools/client-runtime/zerops/crew/crewWork";
+import type { ProcessCrew } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { zeropsFeeds } from "../../state/zerops";
 import { useAccountEnvironments } from "../accountEnvironments";
 
@@ -70,24 +77,41 @@ const NOT_CURRENT_ATOM = Atom.make(false).pipe(Atom.withLabel("zerops:crew-curre
  * again on every return to its Mate and answers the crew it held with a new freshness, twice:
  * whoever reads the crew and not how fresh it is was drawn again both times.
  */
+/**
+ * A crew's feed input: the crew it names; `""` is the Mate's crew at work, else its first, which a
+ * reader of one crew (the chat, the pill) follows.
+ */
+const crewFeedOf = (environmentId: EnvironmentId, crewId: string) =>
+  zeropsFeeds.crew({ environmentId, input: crewId === "" ? {} : { crewId } });
+
 const crewValueAtom = Atom.family((environmentId: EnvironmentId) =>
-  Atom.make((get): Pick<CrewRead, "status" | "snapshot"> => {
-    const { status, snapshot } = crewFeedRead(get(zeropsFeeds.crew({ environmentId, input: {} })));
-    return { status, snapshot };
-  }).pipe(Atom.withEquality(sameValue), Atom.withLabel("zerops:crew-value")),
+  Atom.family((crewId: string) =>
+    Atom.make((get): Pick<CrewRead, "status" | "snapshot"> => {
+      const { status, snapshot } = crewFeedRead(get(crewFeedOf(environmentId, crewId)));
+      return { status, snapshot };
+    }).pipe(Atom.withEquality(sameValue), Atom.withLabel("zerops:crew-value")),
+  ),
 );
 
 /** Whether the crew feed's answer is current (`crewFeedRead`): what it says of freshness. */
 const crewCurrentAtom = Atom.family((environmentId: EnvironmentId) =>
-  Atom.make(
-    (get) => crewFeedRead(get(zeropsFeeds.crew({ environmentId, input: {} }))).current,
-  ).pipe(Atom.withLabel("zerops:crew-current")),
+  Atom.family((crewId: string) =>
+    Atom.make((get) => crewFeedRead(get(crewFeedOf(environmentId, crewId))).current).pipe(
+      Atom.withLabel("zerops:crew-current"),
+    ),
+  ),
 );
 
-/** The crew without its freshness, for a reader that shows the crew and never how fresh it is. */
-export function useCrewValue(environmentId: EnvironmentId | null): Omit<CrewRead, "current"> {
+/**
+ * The crew without its freshness, for a reader that shows the crew and never how fresh it is:
+ * `crewId`'s, else the Mate's crew at work, else its first.
+ */
+export function useCrewValue(
+  environmentId: EnvironmentId | null,
+  crewId = "",
+): Omit<CrewRead, "current"> {
   const { status, snapshot } = useAtomValue(
-    environmentId === null ? NO_CREW_VALUE_ATOM : crewValueAtom(environmentId),
+    environmentId === null ? NO_CREW_VALUE_ATOM : crewValueAtom(environmentId)(crewId),
   );
   const shells = useThreadShells();
   const activities = useAtomValue(environmentActivitiesAtom(environmentId));
@@ -105,12 +129,99 @@ export function useCrewValue(environmentId: EnvironmentId | null): Omit<CrewRead
   return { status, snapshot, view };
 }
 
-export function useCrew(environmentId: EnvironmentId | null): CrewRead {
-  const value = useCrewValue(environmentId);
+/**
+ * The crew that built a Draft (`crewOfDraft`), by `repo#number`, the same object while it is the
+ * same crew: a Draft's card reads it and is not drawn again on every frame of the crew's run.
+ */
+const crewOfDraftAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.family((draft: string) =>
+    Atom.make((get): ProcessCrew | undefined => {
+      const { snapshot } = get(crewValueAtom(environmentId)(""));
+      const at = draft.lastIndexOf("#");
+      return snapshot === null
+        ? undefined
+        : crewOfDraft(snapshot, { repo: draft.slice(0, at), number: Number(draft.slice(at + 1)) });
+    }).pipe(Atom.withEquality(sameValue), Atom.withLabel("zerops:crew-of-draft")),
+  ),
+);
+const NO_CREW_OF_DRAFT_ATOM = Atom.make<ProcessCrew | undefined>(undefined).pipe(
+  Atom.withLabel("zerops:crew-of-draft-empty"),
+);
+
+/** The crew whose run worked in a Draft; `undefined` for a Draft the Mate built alone. */
+export function useCrewOfDraft(
+  environmentId: EnvironmentId | null,
+  draft: { readonly repo: string; readonly number: number },
+): ProcessCrew | undefined {
+  return useAtomValue(
+    environmentId === null
+      ? NO_CREW_OF_DRAFT_ATOM
+      : crewOfDraftAtom(environmentId)(`${draft.repo}#${String(draft.number)}`),
+  );
+}
+
+export function useCrew(environmentId: EnvironmentId | null, crewId = ""): CrewRead {
+  const value = useCrewValue(environmentId, crewId);
   const current = useAtomValue(
-    environmentId === null ? NOT_CURRENT_ATOM : crewCurrentAtom(environmentId),
+    environmentId === null ? NOT_CURRENT_ATOM : crewCurrentAtom(environmentId)(crewId),
   );
   return { ...value, current };
+}
+
+/** One of the Mate's crews as the Crew tab stacks them. */
+export interface CrewOfMate {
+  readonly crewId: string;
+  readonly crew: CrewRead;
+}
+
+const NO_CREWS_OF_MATE = Atom.make(
+  (): ReadonlyArray<
+    Omit<CrewOfMate, "crew"> & {
+      readonly crew: Pick<CrewRead, "status" | "snapshot" | "current">;
+    }
+  > => [],
+);
+
+const crewsOfMateAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make((get) => {
+    const shown = get(crewValueAtom(environmentId)(""));
+    const ids = shown.snapshot?.crews ?? [];
+    const listed = ids.length === 0 ? [shown.snapshot?.crewId ?? FIRST_CREW_ID] : ids;
+    return listed.map((crewId) => ({
+      crewId,
+      crew: {
+        ...get(crewValueAtom(environmentId)(ids.length === 0 ? "" : crewId)),
+        current: get(crewCurrentAtom(environmentId)(ids.length === 0 ? "" : crewId)),
+      },
+    }));
+  }).pipe(Atom.withEquality(sameValue), Atom.withLabel("zerops:crews-of-mate")),
+);
+
+/**
+ * The Mate's crews in their order, each read from its own feed and joined to the environment's
+ * thread shells; a Mate with none yet has its first, to set up.
+ */
+export function useCrewsOfMate(environmentId: EnvironmentId | null): ReadonlyArray<CrewOfMate> {
+  const reads = useAtomValue(
+    environmentId === null ? NO_CREWS_OF_MATE : crewsOfMateAtom(environmentId),
+  );
+  const shells = useThreadShells();
+  const activities = useAtomValue(environmentActivitiesAtom(environmentId));
+  return useMemo(() => {
+    const own = shells.filter((shell) => shell.environmentId === environmentId);
+    return reads.map(({ crewId, crew }) => ({
+      crewId,
+      crew: {
+        ...crew,
+        view:
+          crew.snapshot === null
+            ? null
+            : deriveCrewView(crew.snapshot, own, (shell) =>
+                readCrewThread(shell, activities.get(shell.id)?.limit?.kind),
+              ),
+      },
+    }));
+  }, [activities, environmentId, reads, shells]);
 }
 
 /** Whether the environment has a crew surface: a crew applied, or none yet to set up. */
@@ -127,8 +238,6 @@ export interface MateCrewRead {
   readonly status: CrewStatus | null;
   /** Its applied crew; `null` where none is applied, or HQ holds no overview of it. */
   readonly crew: (CrewDigest & { readonly status: "applied" }) | null;
-  /** Whose each of its logins is, for what a crewmate's login lets the viewer do. */
-  readonly logins: OverviewLogins;
   /**
    * HQ's last answer, of a Mate whose overview is live: what its crew does is true now. Otherwise
    * the crew is as last known, at rest — the Mate asleep. HQ away changes neither (`hqLink`).
@@ -138,15 +247,12 @@ export interface MateCrewRead {
   readonly environmentId: EnvironmentId | undefined;
 }
 
-const NO_LOGINS: OverviewLogins = {};
-
 /** A Mate's crew in HQ's last view of it. */
 export function mateCrewOf(mate: MateLiveView | undefined): MateCrewRead {
   const crew = mate?.crew;
   return {
     status: crew?.status ?? null,
     crew: crew?.status === "applied" ? crew : null,
-    logins: mate?.logins ?? NO_LOGINS,
     current: mate?.presence.overview === "live",
     environmentId: mate?.identity?.environmentId,
   };

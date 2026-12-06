@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { GlobeIcon } from "lucide-react";
+import { GlobeIcon, XIcon } from "lucide-react";
 
 import { StepNumber, type StepNumberState, type StepNumberTone } from "~/components/ui/step-number";
 
@@ -63,6 +63,15 @@ function StepNumberSpecimens() {
           </Specimen>
           <Specimen label="icon={<GlobeIcon />}" note="A place instead of a number">
             <StepNumber icon={<GlobeIcon />} n={2} />
+          </Specimen>
+          <Specimen
+            label='state="attention" icon={2} · state="failed" icon={<XIcon />}'
+            note="The person's turn by its number; a step that failed"
+          >
+            <span className="flex items-center gap-2">
+              <StepNumber icon={2} n={2} state="attention" />
+              <StepNumber icon={<XIcon />} n={2} state="failed" />
+            </span>
           </Specimen>
           <Specimen
             label='state="done" · state="current" · (defaults)'

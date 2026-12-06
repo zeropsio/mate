@@ -1,4 +1,5 @@
 import { comingOfBirth, waitingWords } from "@t3tools/client-runtime/data";
+import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { expect, it } from "vite-plus/test";
 import type { SharedBirth } from "@t3tools/client-runtime/data";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
@@ -117,6 +118,6 @@ it("MN68: A birth HQ holds for its maker's Continue says it waits for its maker,
   expect([words(["delete_project"]), words([]), words(["continue", "delete_project"])]).toEqual([
     "Waiting for its maker",
     "Waiting for its maker",
-    "Waiting for you",
+    NEEDS_YOU_WORD,
   ]);
 });

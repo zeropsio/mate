@@ -145,7 +145,7 @@ export interface ZeropsProjectsFlowProps<T> {
       readonly parts: ReadonlyArray<MatePart>;
       readonly review?: FlowPullRequest | undefined;
       /**
-       * On a card whose Waiting on you says what this Mate waits on the viewer for: its row is
+       * On a card whose Needs you says what this Mate waits on the viewer for: its row is
        * never lifted and carries no verb of its own.
        */
       readonly quiet?: boolean | undefined;
@@ -169,15 +169,9 @@ export interface ZeropsProjectsFlowProps<T> {
   readonly renderEnvironment: (item: T, role: ZeropsEnvironmentRole | undefined) => ReactNode;
   /**
    * The release's door on a card (*Review release*), drawn only where the release is offered to
-   * the viewer (`releaseOffered`).
+   * the viewer (`releaseOffers`).
    */
   readonly renderReleaseVerb?: ((entry: ProjectsFlowGroup<T>) => ReactNode) | undefined;
-  /**
-   * Whether that release waits on the viewer, as the one list says it (`projectReleaseWait`): it
-   * stands among what waits on them. Where it does not — the project is somebody else's — the
-   * same strip stands under "Ready for production", asking them nothing. Absent: it waits.
-   */
-  readonly releaseOnViewer?: ((entry: ProjectsFlowGroup<T>) => boolean) | undefined;
   /** The row's ··· menu: the project's quiet verbs, and its Mates' previews (`flow.mates`). */
   readonly renderGroupMenu: (
     entry: ProjectsFlowGroup<T>,

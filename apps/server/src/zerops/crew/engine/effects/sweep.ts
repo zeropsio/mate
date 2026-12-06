@@ -11,7 +11,9 @@
  *
  * @module zerops/crew/engine/effects/sweep
  */
+import { crewIdOfOwner } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import { seatOfLane } from "../../crewLanes.ts";
 
 import type { EffectHandler } from "../../../../engine/outbox/EffectWorker.ts";
 import { CrewShell } from "../../CrewShell.ts";
@@ -36,12 +38,12 @@ export const makeSweep = Effect.gen(function* () {
   const store = yield* CrewStore;
 
   /** The sweep's own unrecorded WIP commits, recorded; their tips by copy. */
-  const adoptOwnCommits = (host: string) =>
+  const adoptOwnCommits = (host: string, crew: string) =>
     Effect.gen(function* () {
       const adopted = new Map<string, string>();
       for (const lane of yield* store.lanesOnHost(host)) {
-        if (lane.recordedTip === null || lane.frozenSince !== null) continue;
-        const evidence = yield* readLane(shell, host, lane.lane);
+        if (lane.crew !== crew || lane.recordedTip === null || lane.frozenSince !== null) continue;
+        const evidence = yield* readLane(shell, host, seatOfLane(lane));
         if (
           evidence.present &&
           evidence.tip !== lane.recordedTip &&
@@ -64,12 +66,13 @@ export const makeSweep = Effect.gen(function* () {
       settled(
         Effect.gen(function* () {
           const payload = payloadOf<SweepPayload>(row);
-          const adopted = yield* adoptOwnCommits(payload.host);
-          const swept = yield* workspace.sweep(payload.host, new Set(payload.checked));
+          const crew = crewIdOfOwner(row.conversationId);
+          const adopted = yield* adoptOwnCommits(payload.host, crew);
+          const swept = yield* workspace.sweep(payload.host, crew, new Set(payload.checked));
           const lanes = yield* Effect.forEach(swept.lanes, (lane) =>
             lane._tag === "clean" && adopted.get(lane.handle) === lane.tip
               ? Effect.map(
-                  savedBy(shell, payload.host, lane.handle, lane.tip),
+                  savedBy(shell, payload.host, { crew, handle: lane.handle }, lane.tip),
                   (saved): SweepLane => ({
                     handle: lane.handle,
                     _tag: "committed",

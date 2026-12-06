@@ -19,6 +19,9 @@ import { cn } from "~/lib/utils";
  *   tint's ground and a rule on the side that faces the content (`edge`: `top` under it, `bottom`
  *   over it). Why an agent can't run at the top of its picker, a file shown only in part over its
  *   preview, a card's reading that failed at its foot.
+ * - `block` — a step's block among a surface's rows (what went wrong under a place, a failed check
+ *   in the work's steps): the variant's status ground with a ring of its own colour, so it stands
+ *   apart from a row on the same ground above it; neutral for `default`, on the card's ground.
  * - `bare` — no edge, fill, padding or type size of its own, for a notice set inside a surface its
  *   parent draws, such as the composer's notice drawer, or a notice line among a section's words.
  *
@@ -43,6 +46,9 @@ const alertVariants = cva("relative text-card-foreground", {
       variant: "error",
       className: "bg-status-failed/10 [&_[data-slot=alert-icon]]:text-status-failed",
     },
+    { surface: "block", variant: "default", className: "bg-card ring-border" },
+    { surface: "block", variant: "warning", className: "bg-block-ask ring-block-ask-edge" },
+    { surface: "block", variant: "error", className: "bg-block-failed ring-block-failed-edge" },
     { surface: "band", className: "border-border" },
     { surface: "band", edge: "top", className: "border-b" },
     { surface: "band", edge: "bottom", className: "border-t" },
@@ -63,6 +69,7 @@ const alertVariants = cva("relative text-card-foreground", {
       bare: "",
       tint: "rounded-card border px-3.5 py-3 text-body text-foreground",
       band: "px-4 py-2.5 text-caption text-foreground",
+      block: "rounded-card px-4 py-3.5 text-body text-foreground ring-1 ring-inset",
     },
     variant: {
       default: "border-border bg-muted/35 [&_[data-slot=alert-icon]]:text-muted-foreground",
@@ -119,7 +126,7 @@ function Alert({
       <div
         className={cn(
           // A tinted callout keeps the air a callout had before it: 10 to its mark, 4 under its title.
-          surface === "tint" ? "flex gap-2.5" : "flex gap-2",
+          surface === "tint" || surface === "block" ? "flex gap-2.5" : "flex gap-2",
           layout === "centered" &&
             "flex-col items-center gap-3 text-center [&_[data-slot=alert-action]]:flex-wrap [&_[data-slot=alert-action]]:justify-center",
           layout === "row" && (firstLine ? "items-start" : "items-center"),

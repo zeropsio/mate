@@ -10,6 +10,7 @@ import { changePastActor, stageWorkStatus } from "../../zerops/changeStatus.ts";
 import { nameUnderApp } from "../../zerops/groups.ts";
 import type { FlowPullRequest } from "../../zerops/projectFlow.ts";
 import { appWorkRecordId, hqAppWorkScope } from "../families/hqAppWork.ts";
+import { hqAppsScope } from "../families/hqNavigation.ts";
 import { hqProtocolOf } from "../families/hqProtocol.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
@@ -167,7 +168,7 @@ export function appWorkActiveRows(work: AppWorkRead) {
 export function appWorkRelease(read: ProjectionReads, orgId: string, appId: string) {
   const summary = read.fact("hqAppWork", appWorkRecordId(appId, "work"));
   if (summary.kind !== "known" || summary.value.kind !== "summary") return undefined;
-  const { candidate, gate, reason } = summary.value.value.release;
+  const { candidate, carries, gate, reason } = summary.value.value.release;
   const app = read.fact("hqApp", appId);
   if (app.kind !== "known" || candidate === null) return undefined;
 
@@ -190,8 +191,23 @@ export function appWorkRelease(read: ProjectionReads, orgId: string, appId: stri
     mayRelease = viewer === undefined ? undefined : mayCreateProjects(viewer);
     if (mayRelease === true) releaseAction = "put-live";
   }
-  return { candidate, releaseAction, mayRelease };
+  return { candidate, carries: carries?.length ?? 0, releaseAction, mayRelease };
 }
+
+/**
+ * The applications whose next release the viewer may make now, each with how many changes it
+ * carries (HQ's `release.carries`, the one count of a release): offers, never waits on them.
+ */
+export const releaseOffers: Projection<string, ReadonlyArray<readonly [string, number]>> = {
+  name: "releaseOffers",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) =>
+    read.members(hqAppsScope(orgId)).ids.flatMap((appId) => {
+      const release = appWorkRelease(read, orgId, appId);
+      return release?.releaseAction === "release" ? [[appId, release.carries] as const] : [];
+    }),
+  equals: sameValue,
+};
 
 export const appWork: Projection<{ readonly orgId: string; readonly appId: string }, AppWorkRead> =
   {

@@ -28,6 +28,8 @@ import { nextReleaseView } from "./NextRelease.logic";
 import { usePlaceLines } from "./usePlaceLines";
 
 const NO_LINES: ReadonlyMap<string, string | undefined> = new Map();
+const NO_CHIPS: ReadonlyMap<string, ProductionChip | undefined> = new Map();
+const NO_DOWN: ReadonlyMap<string, ReadonlyArray<string>> = new Map();
 
 export interface ApplicationPlaces {
   readonly group: Pick<CanonicalGroup, "groupId" | "name" | "nameSource"> | undefined;
@@ -40,8 +42,10 @@ export interface ApplicationPlaces {
   /** When Production took the version it serves. */
   readonly productionSince: string | undefined;
   readonly productionChip: ProductionChip | undefined;
-  readonly stageChips: ReadonlyMap<string, ProductionChip | undefined> | undefined;
-  readonly down: ReadonlyMap<string, ReadonlyArray<string>> | undefined;
+  /** Each stage's chip, by its stop's id. */
+  readonly stageChips: ReadonlyMap<string, ProductionChip | undefined>;
+  /** The services the platform marks failed, by stop id. */
+  readonly down: ReadonlyMap<string, ReadonlyArray<string>>;
   /** Whether the account has the app's group, including an app with no members to draw. */
   readonly groupRead: "reading" | "known" | "unavailable";
   /** `NextRelease`'s props; `null` while nothing waits for production (or it is unread). */
@@ -106,8 +110,8 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
     addressCounts,
     productionSince: facts?.productionSince,
     productionChip: facts?.chip,
-    stageChips: facts?.stageChips,
-    down: facts?.down,
+    stageChips: facts?.stageChips ?? NO_CHIPS,
+    down: facts?.down ?? NO_DOWN,
     groupRead: groupKnown
       ? entry !== undefined || inventory.undrawn.includes(groupId)
         ? "known"

@@ -178,13 +178,17 @@ export function creditOffers(
 
 /**
  * What a project's own surfaces offer by the viewer's role there: its addresses to manage — a
- * domain of its own, its public access — and a running build to cancel, only where the role
- * operates it (Basic user or Full); Read access shows them and offers no door that a write would
- * refuse. While the project's access is not read, its doors stay drawn.
+ * domain of its own, its public access — a running build to cancel and a stopped project to
+ * start, only where the role operates it (Basic user or Full); Read access shows them and offers
+ * no door that a write would refuse. While the project's access is not read, its doors stay drawn.
  */
 export function projectRoleOffers(
   capabilities: Pick<PlatformCapabilities, "projectAccessKnown" | "operate">,
-): { readonly manageAddresses: boolean; readonly cancelBuild: boolean } {
+): {
+  readonly manageAddresses: boolean;
+  readonly cancelBuild: boolean;
+  readonly start: boolean;
+} {
   const operates = !capabilities.projectAccessKnown || capabilities.operate;
-  return { manageAddresses: operates, cancelBuild: operates };
+  return { manageAddresses: operates, cancelBuild: operates, start: operates };
 }

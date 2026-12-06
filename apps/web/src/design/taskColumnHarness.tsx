@@ -505,10 +505,9 @@ export function TaskBarColumn({
               </div>
             </div>
             {named === "second" ? (
-              <MateTaskBarView acts={laterActs} session={LATER_SESSION} task={LATER_TASK} />
+              <MateTaskBarView session={LATER_SESSION} task={LATER_TASK} />
             ) : named === "first" ? (
               <MateTaskBarView
-                acts={acts}
                 session={kind === "queued" ? { ...session, status: "working" } : session}
                 task={task}
               />

@@ -183,8 +183,9 @@ interface ChatMarkdownProps {
       words at the same size, in their bubble's ink. `"quoted"` is words the conversation
       quotes under a line of its own (what a notice told the Mate): the same size in the quiet
       ink, so they never read as the Mate's answer. `"log"` — narration, tool
-      output, anything around the answers — keeps the smaller muted body.
-      Headings, lists, tables and code scale with whichever body they sit in. */
+      output, anything around the answers — keeps the smaller muted body. `"remark"` is what a
+      Mate says it changed, under a work sheet's What changed: the line size in the full
+      foreground. Headings, lists, tables and code scale with whichever body they sit in. */
   variant?: ChatMarkdownVariant | undefined;
   /** The Mate's own prose in a log can link changes just like its answer. */
   linkChangeNumbers?: boolean | undefined;
@@ -192,7 +193,7 @@ interface ChatMarkdownProps {
   onOpenImage?: ((preview: ExpandedImagePreview) => void) | undefined;
 }
 
-type ChatMarkdownVariant = "answer" | "person" | "quoted" | "log";
+type ChatMarkdownVariant = "answer" | "person" | "quoted" | "log" | "remark";
 
 export function canUseMarkdownFileShellActions(
   environmentId: EnvironmentId | null,

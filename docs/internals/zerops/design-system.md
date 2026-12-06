@@ -68,6 +68,17 @@ One word for each thing:
   belong in the Commits fold. A Board task whose change merged says **Merged** until a production runs it, then
   **Live**; never "On main".
 - **Accept**, **Stop**, **Merge**, **Rebuild Preview**, **Ask to merge**, **Drop it** — the change presses.
+- **Backlog**, **In progress**, **In review**, **Merged**, **Live** — the five stops of every piece of work, in
+  that order; HQ's Work states keep their concept names. Their one owner is `STOP_WORDS` in client-runtime's
+  `zerops/phaseWords.ts`.
+- **Needs you** — the one name of what blocks the person: asks, and a release they pressed that failed. An offer
+  (a ready release, a merge another merger may do) is never in it.
+- **Accept** is the one yes, for a plan, a piece and a Draft; **Ask {maker} to change it** the one not-yet;
+  **Open its site** the one look ("Open the Draft's site" on a Draft); **Drop** lives in the work's ··· menu.
+- A need is said by its act, in the attention ink: Accept, Merge, Answer, Fix, Enter value, Open a Draft, Release
+  again, Create crew, Use crew. A failure is its glyph and its reason, never the need word.
+- A step is named by its act, in the past once done: Plan, Planned; Build, Built; Open a Draft, Draft opened.
+- **Side panel** — the app bar's last press; what it opens are pages.
 - **PR #n** — only for the GitHub pull request a change is mirrored to, linked to it ("PR #2 on GitHub"); Mate's
   own object stays a **change**.
 - **release** — "Putting {version} live", "{service} gets {version}". No commit hash names a release.
@@ -102,6 +113,12 @@ One word for each thing:
 Source words and the product words that replace them:
 
 - pull request, PR → **change**
+- Working on, Checked, Not started (as stops) → **In progress**, **In review**, **Backlog**
+- Waits for you, Waiting for you, Up next (as a list's name) → **Needs you**
+- Approve, Add it, Try, Ready to try → **Accept**, **Ready to accept**
+- Send it back, Change it (a press) → **Ask {maker} to change it**
+- Review (as a need) → the act it waits for: **Accept**, **Merge**
+- Pages (the panel's press) → **Side panel**
 - rebase → **merge main into it**
 - provider → **coding agent**
 - pairing → **Sign in with Zerops**
@@ -254,12 +271,10 @@ numbered steps of these. Every ask is the same card, in two densities, both comp
   under way and its refusal, never an answer.
 - **Words**: the second press is always "Not now", never Decline or Dismiss. A hidden value is
   "hidden" and "Keep hidden", never "secret". A title never says what the Mate needs or wants.
-- **Placement**: the full card stands in the conversation where it was asked. Above the composer
-  one stack holds every row that waits on the reader, top to bottom — the ask the Mate's turn
-  stopped on, the other open asks, the crew's current run, the Board proposals as one row, the
-  changes waiting for review — and each row stands for as long as what it stands for waits, or
-  until the reader puts it away, whatever the conversation's scroll, only lit while its card is
-  in view.
+- **Placement**: the card stands in the conversation where it was asked and is answered there.
+  Above the composer stands only the indicator, which counts every card waiting on the reader
+  and leads to it; the composer's top holds only the ask the Mate's turn stopped on (an approval,
+  a question).
 - **Secrets go card to store**: a value travels from the card to where it is stored, as the
   person. It never enters the agent's context, the conversation, logs, telemetry or a tool
   result; cards show names, masks and facts. The Mate hears outcomes, including Not now, never

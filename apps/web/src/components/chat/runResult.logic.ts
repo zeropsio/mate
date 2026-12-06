@@ -10,8 +10,9 @@
  * rows, the pictures the run took and looked at, in one strip.
  *
  * Each row follows the real thing. A later run of the conversation that
- * deploys, starts or stops the same service, pushes to the same change,
- * works the same crew task or checks the same page takes the row over; the
+ * deploys, starts or stops the same service, works the same crew task or
+ * checks the same page takes the row over; a change stays with the first run
+ * that left it, its work card updating there; the
  * person writing again answers what waited on them. From outside the run:
  * the timeline places the change lifecycle facts where they happened;
  * a service the platform says stopped or failed comes back in red with its
@@ -24,17 +25,29 @@
 import {
   changeLiveRelease,
   changeStandingLine,
+  type ChangeStandingLine,
   workChangeTone,
-  type ChangeHistoryInput,
   type ChangeLiveRelease,
   type ChangePlacement,
   type ChangeStatus,
   type ReleaseEndedEvent,
   type StandingReader,
 } from "@t3tools/client-runtime/zerops";
+import type { ProcessPerson } from "@t3tools/client-runtime/zerops/work/processSteps";
+import {
+  carryingRelease,
+  changeAccepted,
+  changeWorkPeople,
+  openedPullRequest,
+  workStage,
+  previewCheck,
+  workHold,
+  type WorkChangeFacts,
+} from "@t3tools/client-runtime/zerops/work/workCard";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { ChangeLink, HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import type { HqWork } from "@t3tools/shared/hqWork";
 import { changeWorkKey, type AppWorkRow, type VaultView } from "@t3tools/client-runtime/data";
 import type { EnvironmentId, OrchestrationThreadActivity } from "@t3tools/contracts";
 import {
@@ -110,6 +123,10 @@ export interface ResultFacts {
         readonly workRows?: ReadonlyMap<string, AppWorkRow>;
         readonly workReading?: boolean;
         readonly releasesEnded?: ReadonlyArray<ReleaseEndedEvent> | undefined;
+        /** The application's next release (its work's answer): the tag a merged change goes out in. */
+        readonly release?: HqWork["release"] | undefined;
+        /** How far that release on its way is, as its steps stand (`releaseMeterOf`). */
+        readonly releaseMeter?: { readonly done: number; readonly total: number } | null;
       }
     | undefined;
   /** The Mate's project's services, by hostname. */
@@ -203,9 +220,11 @@ export interface ResultRow {
   readonly change?: {
     readonly numberLabel: string;
     readonly title: string;
+    /** Where it stands: its Preview build's Stop pin is the card's Stop. */
     readonly status: ChangeStatus;
     readonly link: ChangeLink;
-    readonly history: ChangeHistoryInput;
+    /** What its work card draws (`changeWorkProcess`). */
+    readonly work: ChangeWork;
   };
 }
 
@@ -523,6 +542,82 @@ function pagesRow(host: string, pages: ReadonlyArray<CheckedPage>): ResultRow {
   };
 }
 
+/** A change's work card's facts, and who reads it and who accepts its Draft. */
+export interface ChangeWork {
+  readonly facts: WorkChangeFacts;
+  readonly reader: ProcessPerson;
+  readonly owner: ProcessPerson;
+  /** The Board task HQ links it to, if any: its card stands in that task's chapter alone. */
+  readonly taskId?: string | undefined;
+}
+
+type WorkChangeSource = (HqNavigationChange | HqChange) & {
+  readonly mergedAt?: HqChange["mergedAt"] | undefined;
+  readonly live?: ChangeLiveRelease | undefined;
+  readonly release?: WorkChangeFacts["release"];
+  readonly task?: HqChange["task"];
+};
+
+/** A person by HQ's user id, named as the reader's directory names them. */
+function personOf(id: string, reader: StandingReader): ProcessPerson {
+  return { id, name: reader.person(id) ?? id };
+}
+
+/**
+ * What a change's work card draws, from HQ's facts: where its work stands, who accepted it and
+ * when, its Preview check, who merges it, when it reached main and the release it went out in.
+ * Who it names is `changeWorkPeople`', which its sheet reads too.
+ */
+function changeWork(
+  change: WorkChangeSource,
+  { presses, step }: Pick<ChangeStandingLine, "presses" | "step">,
+  reader: StandingReader,
+  builtMs: number | undefined,
+): ChangeWork {
+  // Where its work stands is the Work step's (`workStep`), read once.
+  const work = step.state;
+  const {
+    reader: you,
+    owner,
+    merger,
+    holder,
+  } = changeWorkPeople(
+    change,
+    {
+      accept: presses.includes("accept") || presses.includes("accept-merge"),
+      merge: presses.includes("merge"),
+      waits: step.waits,
+    },
+    reader,
+  );
+  const accepted = changeAccepted(change, (id) => personOf(id, reader));
+  const pullRequest = openedPullRequest(change.pullRequest);
+  const stage = workStage(change.work);
+  const taskId = change.task?.id;
+  // What stops it short of its merge, as HQ's step and Work ask say it, the reader's step or its owner's.
+  const hold = workHold(step, change.work?.ask, { mateName: reader.mateName, who: holder });
+  return {
+    reader: you,
+    owner,
+    ...(taskId === undefined ? {} : { taskId }),
+    facts: {
+      number: change.number,
+      builtMs,
+      work: work === undefined || work === "unknown" ? "making" : work,
+      ...(accepted === undefined ? {} : { accepted }),
+      ...(pullRequest === undefined ? {} : { pullRequest }),
+      check: previewCheck(change.previewBuild),
+      merger,
+      mergedAt: change.mergedAt,
+      ...("merge" in change && change.merge?.via === "github" ? { mergedOnGithub: true } : {}),
+      ...(stage === undefined ? {} : { stage }),
+      ...(change.release === undefined ? {} : { release: change.release }),
+      ...(change.live === undefined ? {} : { live: change.live }),
+      ...(hold === undefined ? {} : { hold }),
+    },
+  };
+}
+
 const CHANGE_RESULT_TONES = {
   ok: "ok",
   busy: "busy",
@@ -536,17 +631,20 @@ export function chatStandingRow(
   change: (HqNavigationChange | HqChange) & {
     readonly mergedAt?: HqChange["mergedAt"] | undefined;
     readonly live?: ChangeLiveRelease | undefined;
+    readonly release?: WorkChangeFacts["release"];
+    readonly task?: HqChange["task"];
   },
   groupId: string,
   reader: StandingReader,
   placement?: ChangePlacement,
+  /** How long the run that opened it worked: its Draft's build. */
+  builtMs?: number,
 ): ResultRow | null {
   if (change.repo === RECIPE_REPO) return null;
   const { live, ...facts } = change;
   const line = changeStandingLine({ ...facts, liveTag: live?.tag }, reader, placement);
   if (line === undefined) return null;
   const { step, status, number, title, button, repository, askToMerge } = line;
-  const history = { change, reader, placement, work: change.work, live };
   const label = status.press === "Stop" ? "View" : (askToMerge?.label ?? button);
   const review = status.press === "Review";
   // Ended, a change keeps its box: its line says where it went; nothing is left to press.
@@ -567,7 +665,7 @@ export function chatStandingRow(
       title,
       status,
       link: { appId: groupId, repo: repository, number },
-      history,
+      work: changeWork(change, line, reader, builtMs),
     },
     words: line.words ?? null,
     version: null,
@@ -589,42 +687,60 @@ export function chatStandingRow(
 function changeRows(outcome: OutcomeModel, facts: ResultFacts): ResultRow[] {
   const changes = facts.changes;
   if (changes === undefined) return [];
-  return outcome.changes.flatMap((own) => {
-    if (outcome.later.changes.includes(turnChangeKey(own))) return [];
-    const same = (candidate: { readonly repo: string; readonly number: number }) =>
-      candidate.repo === own.repository && candidate.number === own.number;
-    const navigation = changes.rows.find(same);
-    const detail = changes.ended?.find(same);
-    // Navigation has the current offers. Detail at the same revision names whose setting it was.
-    // Once navigation drops an ended change, detail still describes how it ended.
-    const change =
-      navigation !== undefined
-        ? {
-            ...navigation,
-            mergedAt: detail?.mergedAt,
-            authorUserId:
-              detail?.updatedAt === navigation.updatedAt ? detail.authorUserId : undefined,
-          }
-        : detail?.task == null && (detail?.state === "merged" || detail?.state === "closed")
-          ? detail
-          : undefined;
-    const work = changes.workRows?.get(changeWorkKey(own.repository, own.number)) ?? change?.work;
-    const live = changeLiveRelease(work, changes.releasesEnded ?? []);
-    const row =
-      change === undefined
-        ? null
-        : chatStandingRow(
-            {
-              ...change,
-              ...(work === undefined ? {} : { work }),
-              ...(live === undefined ? {} : { live }),
-            },
-            changes.groupId,
-            changes.reader,
-            changes.placement,
-          );
+  return (outcome.cards ?? []).flatMap((own) => {
+    const row = changeRow(own, changes, outcome.workedMs);
     return row === null ? [] : [row];
   });
+}
+
+/**
+ * One change in the standing HQ gives this reader, from what the Mate's application reads: its
+ * navigation row with its current offers, its detail (who set it, its task, how it ended), its
+ * work row, the release that carries it. `null` while HQ lists it nowhere.
+ */
+export function changeRow(
+  own: { readonly repository: string; readonly number: number },
+  changes: NonNullable<ResultFacts["changes"]>,
+  /** How long the run that opened it worked: its Draft's build. */
+  builtMs?: number,
+): ResultRow | null {
+  const same = (candidate: { readonly repo: string; readonly number: number }) =>
+    candidate.repo === own.repository && candidate.number === own.number;
+  const navigation = changes.rows.find(same);
+  const detail = changes.ended?.find(same);
+  // Navigation has the current offers. Detail at the same revision names whose setting it was.
+  // Once navigation drops an ended change, detail still describes how it ended.
+  const change =
+    navigation !== undefined
+      ? {
+          ...navigation,
+          mergedAt: detail?.mergedAt,
+          // The Board task HQ links it to: its chapter, where the card stands.
+          ...(detail?.task === undefined ? {} : { task: detail.task }),
+          authorUserId:
+            detail?.updatedAt === navigation.updatedAt ? detail.authorUserId : undefined,
+        }
+      : // A merged task's change keeps its card in the task's chapter: it goes out with the release.
+        detail?.state === "merged" || (detail?.task == null && detail?.state === "closed")
+        ? detail
+        : undefined;
+  const work = changes.workRows?.get(changeWorkKey(own.repository, own.number)) ?? change?.work;
+  const live = changeLiveRelease(work, changes.releasesEnded ?? []);
+  const release = carryingRelease(work, changes.release, changes.releaseMeter);
+  return change === undefined
+    ? null
+    : chatStandingRow(
+        {
+          ...change,
+          ...(work === undefined ? {} : { work }),
+          ...(live === undefined ? {} : { live }),
+          ...(release === undefined ? {} : { release }),
+        },
+        changes.groupId,
+        changes.reader,
+        changes.placement,
+        builtMs,
+      );
 }
 
 /** zcp's code for a stand-up stopped because something it needs is not there yet. */

@@ -8,8 +8,8 @@ import { definePlayground, jsxCode, jsxElement } from "../kitPlayground";
 
 /** Its heading's level: 2 on a page, 3 inside a sheet or a panel. */
 const LEVELS = ["2", "3"] as const;
-/** Where it stands: on a page, or inside a surface. */
-const SIZES = ["page", "panel"] as const;
+/** Where it stands: on a page, inside a surface, or over a group of rows on a page. */
+const SIZES = ["page", "panel", "group"] as const;
 const PEOPLE = [
   { name: "Petra Malá", role: "Owner" },
   { name: "Jan Svoboda", role: "Developer" },
@@ -30,7 +30,11 @@ export default definePlayground({
     },
     line: { kind: "text", note: "what the section is for, under its title; empty: none" },
     level: { kind: "enum", options: LEVELS, note: "3 inside a sheet or a panel" },
-    size: { kind: "enum", options: SIZES, note: "panel: a quiet label inside a surface" },
+    size: {
+      kind: "enum",
+      options: SIZES,
+      note: "panel: a quiet label inside a surface; group: over rows on a page",
+    },
   },
   initial: {
     title: "People",
@@ -84,7 +88,7 @@ export default definePlayground({
         actionWraps: actionWraps ? true : undefined,
         line: line === "" ? undefined : line,
         level: level === "3" ? 3 : undefined,
-        size: size === "panel" ? size : undefined,
+        size: size === "page" ? undefined : size,
       },
       '<Card variant="flat">\n  <Row … />\n</Card>',
     ),
@@ -95,6 +99,7 @@ export default definePlayground({
       "Say what the section is for in its line when its title alone does not.",
       "Use level 3 inside a sheet or a panel whose page already has its h2.",
       "Use size panel for a group inside a card, a side panel or the menu: a quiet label.",
+      "Use size group for a group of rows standing on a page (a Board lane): its count a badge, its one small action right after it.",
     ],
     dont: [
       "Head a whole page with it: that is the PageHeader.",

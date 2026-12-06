@@ -4,6 +4,7 @@
  * is the person's (`projectOrderPreference.ts`), and nothing reorders them.
  */
 
+import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import type { UnreadEnvironment } from "@t3tools/client-runtime/zerops/hq";
 import { mateParts, type MatePart } from "@t3tools/client-runtime/zerops/mateParts";
@@ -128,11 +129,11 @@ interface OverviewFilterTab {
 }
 
 /**
- * The overview's filters as offered: All, then Waiting on you — counting the things that wait on
+ * The overview's filters as offered: All, then Needs you — counting the things that wait on
  * the viewer, as the menu's badge does (`useViewerWaits`) — and Mine, counting the projects it
  * holds; each says nothing at none (a zero names nothing to look at). A role that never has a
  * Mate of its own (`ownsMates` false: no project, so no Mate, to make) is offered neither while
- * it could not fill them — Waiting on you comes when something does wait — and the one an address
+ * it could not fill them — Needs you comes when something does wait — and the one an address
  * opened stays. With All alone left there is no filter at all.
  */
 export function overviewFilterTabs(input: {
@@ -146,7 +147,7 @@ export function overviewFilterTabs(input: {
   const filters: ReadonlyArray<OverviewFilterTab & { readonly fills: boolean }> = [
     {
       show: "waiting",
-      label: "Waiting on you",
+      label: NEEDS_YOU_WORD,
       count: counted(input.waiting),
       fills: input.ownsMates || input.waiting > 0,
     },

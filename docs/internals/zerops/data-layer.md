@@ -278,13 +278,13 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
 - The client runtime owns the wording for an agent or login's sign-in standing. Coding agents
   and the model picker read it, and the server and composer use it to say why a credential
   prevents a turn.
-- The Board’s waiting box and doors, the Overview cards and filter, the menu and rail, and the
-  Mate review marks take their waiting counts from `needsYou`. Each shows the organization,
+- The Board’s waiting box and doors, the Overview cards and filter, and the menu and rail take
+  their waiting counts from `needsYou`. Each shows the organization,
   application or Mate slice it can open. Details supply titles and destinations for those keys.
   Older named reads supply their title while Work is unavailable. A failed production release asks the requester named on the release
   standing. Its Board link goes to the Production line. Production and Stage read the existing
   application place facts and Work verdicts above the Board's person filter. Production's release
-  press and the menu's quiet release tag read the available offer independently of the asks.
+  press and the menu's release mark read the available offer independently of the asks.
 - The client runtime owns the shared Places answer in `placeLine`. `stageLine` owns Stage wording
   and `productionStanding` owns Production wording from the release outcome, requester and
   Production chip. Application flow reads the requester on the matching HQ rollout.

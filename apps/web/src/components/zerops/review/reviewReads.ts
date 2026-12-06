@@ -59,22 +59,6 @@ export function useChangeReviewRead(link: ChangeLink, version?: number, versions
   };
 }
 
-/**
- * A change's record as its review's read holds it (every version accepted, who merged it), asked
- * for only while `link` is given: a change's card wants it as its history is about to unfold.
- */
-export function useChangeRecord(link: ChangeLink | null) {
-  const account = useAccountDataOptional();
-  const owner = link === null ? null : changeReadOwner({ link });
-  useDetailDemand("hqChangeMetadata", undefined, owner);
-  const read = useProjection(
-    hqChangeMetadata,
-    account?.orgId == null || owner === null ? null : { orgId: account.orgId, owner },
-    UNREAD_CHANGE,
-  );
-  return read.kind === "read" ? read.detail.change : undefined;
-}
-
 /** Files that HQ hasn't recorded can be compared at the displayed ref when asked. */
 export function useReviewFiles(detail: ChangeMetadataResponse, look: ChangeReviewLook) {
   const ref = look.version?.headRef ?? look.head;

@@ -8,8 +8,10 @@
  * until its fact is known. Until the forge answers, no change is known.
  */
 import {
+  chatDraftlessWork,
   projectNameInApp,
   readZeropsMembership,
+  type MateWorkLine,
   type ZeropsProject,
   type ZeropsService,
 } from "@t3tools/client-runtime/zerops";
@@ -21,10 +23,16 @@ import {
   shownHqAppChangesAtom,
   type VaultAskActivityPayload,
 } from "@t3tools/client-runtime/data";
+import type {
+  ProcessPerson,
+  ProcessReader,
+  WorkProcess,
+} from "@t3tools/client-runtime/zerops/work/processSteps";
+import { changeWorkProcess } from "@t3tools/client-runtime/zerops/work/workCard";
 import type { EnvironmentId, OrchestrationThreadActivity } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { useContext, useMemo } from "react";
+import { useContext, useMemo, useState } from "react";
 
 import { useCrew } from "../../zerops/crew/useCrew";
 import { useInventoryRead } from "../../zerops/inventoryContext";
@@ -36,10 +44,12 @@ import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { useHqPersonNames } from "../../zerops/useZeropsMateOwners";
 import { useMateOfEnvironment } from "../../zerops/accountEnvironments";
 import { useChangePlacement } from "../../zerops/projectFlows";
-import { useAppWork } from "../../zerops/useAppWork";
+import { useAppReleaseEnded } from "../../zerops/useZeropsChangeLandedEvents";
+import { useReleaseFacts } from "../../zerops/useReleaseFacts";
+import { useHqAppMateWork } from "../../zerops/useZeropsMateNextStep";
 import { useHqAppDetails } from "../../zerops/useHqAppDetail";
 import type { OutcomeModel } from "./conversation.logic";
-import { runEffortFacts, runEffortWords, type ResultFacts } from "./runResult.logic";
+import { changeRow, runEffortFacts, runEffortWords, type ResultFacts } from "./runResult.logic";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
 
 export function readRunResultFacts(input: {
@@ -142,64 +152,45 @@ const vaultAskRecords = (key: string): ReadonlyArray<OrchestrationThreadActivity
 
 const NO_APPS: ReadonlyArray<string> = [];
 
-export function useRunResultFacts(outcome: OutcomeModel | null | undefined): ResultFacts {
+/**
+ * Whose conversation the row stands in: its thread's environment's Mate, that Mate's Zerops
+ * project, and the project (group) it belongs to — each undefined while unread.
+ */
+export function useRunMate() {
   // The row context is absent where a result is drawn on its own.
   const row = useContext(TimelineRowCtx) as TimelineRowSharedState | null;
   const environmentId = row?.threadRef?.environmentId ?? null;
   const projectId = useMateOfEnvironment(environmentId)?.projectId;
+  return { row, environmentId, projectId, ...useMateGroup(projectId) };
+}
+
+/** A Mate's Zerops project as the inventory reads it, and the project (group) it belongs to. */
+export function useMateGroup(projectId: string | undefined) {
   const inventory = useInventoryRead();
-  const services = useProjectServices(projectId).services;
   const project = inventory?.projects.find((entry) => entry.id === projectId);
   const groupId = project === undefined ? undefined : readZeropsMembership(project).groupId;
-  const rows = useAtomValue(shownHqAppChangesAtom, (apps) =>
-    groupId === undefined ? undefined : apps[groupId],
+  return { inventory, project, groupId };
+}
+
+/** The Mate's work in this conversation that no Draft holds yet, as HQ reports it (`chatDraftlessWork`). */
+export function useChatDraftlessWork(
+  projectId: string | undefined,
+  threadId: string | undefined,
+): ReadonlyArray<MateWorkLine> {
+  const { groupId } = useMateGroup(projectId);
+  const lines = useHqAppMateWork(groupId)[projectId ?? ""]?.work.lines;
+  return useMemo(
+    () => (threadId === undefined ? NO_LINES : chatDraftlessWork(lines, threadId)),
+    [lines, threadId],
   );
-  const appIds = useMemo(() => (groupId === undefined ? NO_APPS : [groupId]), [groupId]);
-  const detail = useHqAppDetails(appIds)[groupId ?? ""];
-  const ended = detail?.changes;
-  const releasesEnded = row?.releasesEnded;
-  const placement = useChangePlacement(groupId, projectId);
-  const work = useAppWork(outcome?.changes.length ? (groupId ?? null) : null);
-  const workRows = work.rows;
-  const workReading = appWorkIsReading(work);
-  const session = useZeropsSessionOptional();
-  const userId = session?.user?.id;
-  const person = useHqPersonNames(session?.activeOrganization?.id);
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const mateName = project === undefined ? "Mate" : projectNameInApp(project);
-  const changes = useMemo<ResultFacts["changes"]>(
-    () =>
-      groupId === undefined || rows === undefined
-        ? undefined
-        : {
-            groupId,
-            rows,
-            placement,
-            workRows,
-            workReading,
-            releasesEnded,
-            ...(ended === undefined ? {} : { ended }),
-            reader: {
-              mateName,
-              userId,
-              person,
-              clock: (at) => formatShortTimestamp(at, timestampFormat),
-            },
-          },
-    [
-      ended,
-      groupId,
-      mateName,
-      person,
-      placement,
-      workRows,
-      workReading,
-      releasesEnded,
-      rows,
-      timestampFormat,
-      userId,
-    ],
-  );
+}
+
+const NO_LINES: ReadonlyArray<MateWorkLine> = [];
+
+export function useRunResultFacts(outcome: OutcomeModel | null | undefined): ResultFacts {
+  const { row, environmentId, projectId, inventory, project, groupId } = useRunMate();
+  const services = useProjectServices(projectId).services;
+  const changes = useMateChanges(groupId, project, (outcome?.cards?.length ?? 0) > 0);
   // The crew's feed only for a run that worked a crew task.
   const crew = useCrew((outcome?.crewTask ?? null) === null ? null : environmentId);
   const tasks = crew.snapshot?.board.tasks;
@@ -235,6 +226,119 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
     [asks, changes, environmentId, inventory, projectId, services, tasks],
   );
 }
+
+/**
+ * A Mate's changes as HQ reads them for this reader (`changeRow`): its application's navigation
+ * and detail, its work rows where asked (`readsWork`), its releases, and the reader. `undefined`
+ * while unread or outside a project.
+ */
+export function useMateChanges(
+  groupId: string | undefined,
+  project: ZeropsProject | undefined,
+  readsWork: boolean,
+): ResultFacts["changes"] {
+  const rows = useAtomValue(shownHqAppChangesAtom, (apps) =>
+    groupId === undefined ? undefined : apps[groupId],
+  );
+  const appIds = useMemo(() => (groupId === undefined ? NO_APPS : [groupId]), [groupId]);
+  const detail = useHqAppDetails(appIds)[groupId ?? ""];
+  const ended = detail?.changes;
+  const releasesEnded = useAppReleaseEnded(groupId);
+  const placement = useChangePlacement(groupId, project?.id);
+  const { work, release, releaseMeter } = useReleaseFacts(readsWork ? (groupId ?? null) : null);
+  const workRows = work.rows;
+  const workReading = appWorkIsReading(work);
+  const session = useZeropsSessionOptional();
+  const userId = session?.user?.id;
+  const person = useHqPersonNames(session?.activeOrganization?.id);
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const mateName = project === undefined ? "Mate" : projectNameInApp(project);
+  return useMemo<ResultFacts["changes"]>(
+    () =>
+      groupId === undefined || rows === undefined
+        ? undefined
+        : {
+            groupId,
+            rows,
+            placement,
+            workRows,
+            workReading,
+            releasesEnded,
+            release,
+            releaseMeter,
+            ...(ended === undefined ? {} : { ended }),
+            reader: {
+              mateName,
+              userId,
+              person,
+              clock: (at) => formatShortTimestamp(at, timestampFormat),
+            },
+          },
+    [
+      ended,
+      groupId,
+      mateName,
+      person,
+      placement,
+      release,
+      releaseMeter,
+      workRows,
+      workReading,
+      releasesEnded,
+      rows,
+      timestampFormat,
+      userId,
+    ],
+  );
+}
+
+/**
+ * The moment of a change of a Mate's, as its work card reads it (`changeRow`, then
+ * `changeWorkProcess`), and the reader it is read for: what a task's head and its capsule stand at
+ * (`chapterStanding`). The moment is `null` until HQ's record of the change is read, or where it
+ * has no steps.
+ */
+export function useChangeMoment(
+  environmentId: EnvironmentId | null,
+  change: { readonly repo: string; readonly number: number } | null,
+): { readonly process: WorkProcess | null; readonly reader: ProcessReader } {
+  const projectId = useMateOfEnvironment(environmentId)?.projectId;
+  const { project, groupId } = useMateGroup(change === null ? undefined : projectId);
+  const changes = useMateChanges(groupId, project, change !== null);
+  const [now] = useState(() => Date.now());
+  const repository = change?.repo;
+  const number = change?.number;
+  const row = useMemo(
+    () =>
+      repository === undefined || number === undefined || changes === undefined
+        ? null
+        : changeRow({ repository, number }, changes),
+    [changes, number, repository],
+  );
+  const work = row?.change?.work;
+  const process = useMemo(
+    () =>
+      work === undefined || projectId === undefined
+        ? null
+        : changeWorkProcess(
+            {
+              mate: { id: projectId, name: changes?.reader.mateName ?? "", tint: "slate" },
+              owner: work.owner,
+            },
+            work.facts,
+          ),
+    [changes?.reader.mateName, projectId, work],
+  );
+  const person = work?.reader ?? NO_READER;
+  const clock = changes?.reader.clock;
+  const reader = useMemo<ProcessReader>(
+    () => ({ person, now, clock: clock ?? ((iso) => iso) }),
+    [clock, now, person],
+  );
+  return { process, reader };
+}
+
+const NO_READER: ProcessPerson = { id: "", name: "You" };
 
 const NO_EFFORT_FACTS: ReturnType<typeof runEffortFacts> = { facts: [], rest: [] };
 

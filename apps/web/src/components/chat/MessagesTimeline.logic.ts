@@ -81,6 +81,7 @@ import {
   type DrawnChangeNotice,
   outcomeDraws,
   turnsAfter,
+  conversationWorkPlacement,
   isImageOnlyPlaceholder,
   isResumePrompt,
   isUserMessageEntry,
@@ -118,7 +119,13 @@ import {
 import type { LiveJobs } from "~/zerops/runSteps/liveJobs";
 import { engineCardEffort, heldLines, withPagedEffort } from "./engineCardPaging.logic";
 import type { EngineStart, LiveCall, TurnHeaderActivity } from "./liveCalls.logic";
-import { chatItemHasLine, runEndedWell, selectChatItems, slotModelOf } from "./runCard.logic";
+import {
+  chatItemHasLine,
+  runEndedWell,
+  selectChatItems,
+  slotModelOf,
+  workedMs,
+} from "./runCard.logic";
 import { type MirrorAskPlace, mirrorAskRowId } from "../zerops/mirror/mirrorAsk.logic";
 import type { StartAskPlace } from "../ask/startAsk.logic";
 import { type BoardAskPlace, boardAskRowId } from "../zerops/board/boardAsk.logic";
@@ -591,11 +598,6 @@ type MessagesTimelineRowBody =
       aside: boolean;
       /** The client's own placeholder stands in for the text: show the images alone. */
       imageOnly: boolean;
-      /**
-       * A task's brief waiting for its turn: drawn as the task, next, never as the brief's words
-       * (its card stands at its turn once its agent takes it).
-       */
-      waitingTask?: MateTaskSource;
       showAssistantMeta: boolean;
       /** The Mate's last word under a run that has nothing to report: see `FoldsFrom`. */
       foldsFrom?: FoldsFrom;
@@ -621,6 +623,8 @@ type MessagesTimelineRowBody =
       underTask?: true;
       /** The Board task whose chapter its words stand in (`ChapterTaskContext`). */
       chapterTask?: ChapterTask;
+      /** Its chapter is followed by a newer one: the work cards it left fold to one row. */
+      olderChapter?: true;
     }
   | ({
       /**
@@ -733,7 +737,14 @@ type MessagesTimelineRowBody =
    */
   | { kind: "notice"; id: string; createdAt: string; noticeId: string }
   /** The task the server handed a crewmate: its card, never the person's bubble. */
-  | { kind: "crew-card"; id: string; createdAt: string; task: CrewCard }
+  | {
+      kind: "crew-card";
+      id: string;
+      createdAt: string;
+      task: CrewCard;
+      /** The lead's hand-out of a piece of its plan: the lead's own words, a turn of its own. */
+      handOut?: true;
+    }
   /**
    * Something said about the task after its Mate took it: its author's, never the viewer's; with
    * the task it is of (HQ's id, and the source its brief brought, where the conversation holds it).
@@ -876,7 +887,33 @@ type MessagesTimelineRowBody =
       /** It stands before a row of the project's flow, and joins the conversation with it. */
       flow?: true;
     }
+  | {
+      /**
+       * The Mate's work in this conversation that no Draft holds yet, under the turn that began
+       * it (`conversationWorkPlacement`): a card per work line HQ reports.
+       */
+      kind: "draftless-work";
+      id: string;
+      createdAt: string;
+      /** The first line of the request that began the work. */
+      title: string;
+      /** The Mate's turn still runs: the work is being built, not left. */
+      running: boolean;
+    }
+  | {
+      /**
+       * A builder's piece, in its own conversation: one the person's message opened under the turn
+       * that message began (`builderPieces`), one it was handed at its chapter's foot
+       * (`handedPieces`). Its card is read from the crew's board by `taskId`.
+       */
+      kind: "builder-piece";
+      id: string;
+      createdAt: string;
+      taskId: string;
+    }
   | { kind: "proposed-plan"; id: string; createdAt: string; proposedPlan: ProposedPlan }
+  /** A task taken into the Mate that waits its turn (`UpNextTask`), after the work under way. */
+  | { kind: "up-next"; id: string; createdAt: string; task: UpNextTask }
   | {
       kind: "queued-message";
       id: string;
@@ -887,6 +924,15 @@ type MessagesTimelineRowBody =
       /** A message ahead of it is held: it waits for that one. */
       heldAhead: boolean;
     };
+
+/** A task taken into the Mate that waits its turn: its folded row's title, and the sheet it opens. */
+export interface UpNextTask {
+  readonly id: string;
+  readonly groupId: string;
+  readonly title: string;
+  /** When it was taken; the rows stand in this order. */
+  readonly takenAt: string;
+}
 
 /** What became of a crew task, as its answer's card says it at its foot (`crew.seam`). */
 export interface CrewTaskOutcome {
@@ -929,6 +975,8 @@ export type RowGap =
   | "turn-after-words"
   /** A folded answer from another Mate under the words of the turn that asked it. */
   | "turn-after-words-folded"
+  /** A folded Up next row under the card or the row before it. */
+  | "folded"
   /** A task's heading: 64 px of air over it, under a row with no copy line under it. */
   | "chapter"
   /** A task's heading under words: their copy line is part of that air. */
@@ -1375,6 +1423,11 @@ export function rowGap(
   row: MessagesTimelineRow,
 ): RowGap {
   if (previous === undefined) return "none";
+  // The lead's hand-out is the lead's turn: what follows it opens the next one.
+  if (previous.kind === "crew-card" && previous.handOut === true)
+    return row.kind === "record" || row.kind === "work-line" ? "run" : "turn";
+  // A task waiting its turn hangs under the work before it, as the next to start.
+  if (row.kind === "up-next") return "folded";
   // What runs alongside hangs from the record; the record starts its card,
   // as a run's line with no chat does.
   if (row.kind === "working") return "tight";
@@ -1443,6 +1496,8 @@ export function rowGap(
   if (row.kind === "task-ask" || row.kind === "crew-card")
     return isMateProse(previous) ? "chapter-words" : "chapter";
   if (opensRun(row)) return isPersonRow(previous) ? "part" : turnAfter(previous);
+  // The work a turn began stands under it, as a change's card stands under its answer.
+  if (row.kind === "draftless-work" || row.kind === "builder-piece") return "part";
   // A page the Mate published is a part of its turn, as its answer under it is.
   if (row.kind === "page") return previous.kind === "page" ? "block" : "part";
   // A change HQ refused, said under the answer, is that turn's: the words' copy line is its room.
@@ -2913,6 +2968,55 @@ export function livePauseStageId(
   return last?.kind === "pause" && last.resumedAt === null ? last.id : null;
 }
 
+/** How far the turn's clock may run behind the crew's when a message opens a piece. */
+const PIECE_SKEW_MS = 5_000;
+
+/**
+ * A piece opened by the person's message stands under the first turn that message began: the first
+ * turn starting at or after the piece, give or take the clocks' skew. A piece whose turn is not in
+ * the conversation yet stands nowhere.
+ */
+function builderPiecePlacement<Piece extends { readonly createdAt: string }>(
+  turns: ReadonlyArray<ConversationTurn>,
+  pieces: ReadonlyArray<Piece>,
+): ReadonlyMap<string, ReadonlyArray<Piece>> {
+  const placed = new Map<string, Piece[]>();
+  for (const piece of pieces) {
+    const from = Date.parse(piece.createdAt) - PIECE_SKEW_MS;
+    const turn = turns.find((candidate) => {
+      const started = Date.parse(candidate.stretches[0]?.startedAt ?? "");
+      return Number.isFinite(started) && started >= from;
+    });
+    if (turn !== undefined) placed.set(turn.key, [...(placed.get(turn.key) ?? []), piece]);
+  }
+  return placed;
+}
+
+/**
+ * A piece the builder was handed stands at its chapter's foot: under the last turn from the crew's
+ * card that handed it on, before the turn of a card about another task. A piece whose card is not
+ * in the conversation yet stands nowhere.
+ */
+function handedPiecePlacement<Piece extends { readonly id: string }>(
+  turns: ReadonlyArray<ConversationTurn>,
+  pieces: ReadonlyArray<Piece>,
+): ReadonlyMap<string, ReadonlyArray<Piece>> {
+  const lastTurn = new Map<string, string>();
+  let chapter: string | null = null;
+  for (const turn of turns) {
+    const opener = turn.span.opener?.message;
+    if (opener !== undefined && crewCardOf(opener) !== null)
+      chapter = opener.crewCard?.taskId ?? null;
+    if (chapter !== null) lastTurn.set(chapter, turn.key);
+  }
+  const placed = new Map<string, Piece[]>();
+  for (const piece of pieces) {
+    const key = lastTurn.get(piece.id);
+    if (key !== undefined) placed.set(key, [...(placed.get(key) ?? []), piece]);
+  }
+  return placed;
+}
+
 /**
  * The same failure one after another (`foldRepeatedFailures`): its first line stands, counting
  * them and when the last came; the rest go. Says which rows go.
@@ -2955,6 +3059,8 @@ export function deriveMessagesTimelineRows(input: {
   activeTurnStartedAt: string | null;
   /** Messages sent during the running turn, rendered after the live rows. */
   queuedMessages?: ReadonlyArray<QueuedComposerMessage>;
+  /** The tasks taken into this Mate that wait their turn, in the order they start (`upNextOnMate`). */
+  upNext?: ReadonlyArray<UpNextTask>;
   /** What happened that still holds, by id: the conversation's last rows, in this order. */
   notices?: ReadonlyArray<string>;
   /** When the person last saw this conversation, if something came since. */
@@ -2990,6 +3096,14 @@ export function deriveMessagesTimelineRows(input: {
   startAsks?: ReadonlyArray<StartAskPlace> | undefined;
   /** The work the engine proposed for the Board, by run card. */
   boardAsks?: ReadonlyArray<BoardAskPlace>;
+  /** HQ reports the Mate's work in this conversation that no Draft holds yet (`chatDraftlessWork`). */
+  draftlessWork?: boolean;
+  /** A builder's own pieces in its own conversation, each by when the person's message opened it. */
+  builderPieces?: ReadonlyArray<{ readonly id: string; readonly createdAt: string }>;
+  /** The pieces a builder was handed, in its own conversation, each by its task's id. */
+  handedPieces?: ReadonlyArray<{ readonly id: string; readonly createdAt: string }>;
+  /** The tasks whose first card in this conversation is the crew's lead handing them out. */
+  leadHandOuts?: ReadonlySet<string>;
   /**
    * What the last derive of this conversation read and drew
    * (`createMessagesTimelineRowsCache`): a run whose reads are the same draws
@@ -3058,6 +3172,14 @@ export function deriveMessagesTimelineRows(input: {
         }),
   });
   const turnByKey = new Map(structure.turns.map((turn) => [turn.key, turn]));
+  // Which turn each change's card, and the work no Draft holds yet, stands under.
+  const ownByTurn = builderPiecePlacement(structure.turns, input.builderPieces ?? []);
+  const handedByTurn = handedPiecePlacement(structure.turns, input.handedPieces ?? []);
+  const placement = conversationWorkPlacement(structure.turns, (turn) => {
+    const card = input.runCards?.[turn.turnId ?? ""];
+    const effort = card === undefined ? turnActivity(turn) : engineCardEffort(card.runs);
+    return effort.some(({ kind }) => kind === "edit");
+  });
   const came = turnsThatCame(entries, input.latestTurn ?? null);
   // Which tasks are the commands they track: a command's words, and no row of their own.
   const tracked = {
@@ -3299,7 +3421,17 @@ export function deriveMessagesTimelineRows(input: {
     }
     const task = crewCardOf(entry.message);
     if (task !== null) {
-      return { kind: "crew-card", id: entry.id, createdAt: entry.createdAt, task };
+      const handOut =
+        task.typed?.kind === "task" &&
+        task.typed.taskId !== null &&
+        input.leadHandOuts?.has(task.typed.taskId) === true;
+      return {
+        kind: "crew-card",
+        id: entry.id,
+        createdAt: entry.createdAt,
+        task,
+        ...(handOut ? { handOut: true as const } : {}),
+      };
     }
     if (isResumePrompt(entry.message.text)) {
       return {
@@ -3544,6 +3676,27 @@ export function deriveMessagesTimelineRows(input: {
     }
     afterImported = imported;
     emitTurnRows(turn);
+    for (const piece of [
+      ...(ownByTurn.get(turn.key) ?? []),
+      ...(handedByTurn.get(turn.key) ?? []),
+    ]) {
+      rows.push({
+        kind: "builder-piece",
+        id: `builder-piece:${piece.id}`,
+        createdAt: piece.createdAt,
+        taskId: piece.id,
+      });
+    }
+    if (input.draftlessWork === true && turn.key === placement.draftless) {
+      const request = turn.stretches[0]?.lead?.message.text ?? "";
+      rows.push({
+        kind: "draftless-work",
+        id: `draftless-work:${turn.key}`,
+        createdAt: turn.stretches.at(-1)?.endedAt ?? turn.stretches[0]?.startedAt ?? "",
+        title: request.trim().split("\n")[0] ?? "",
+        running: turn.live || turn.waiting,
+      });
+    }
   };
   const emitTurnRows = (turn: ConversationTurn) => {
     if (foldedTurnKeys.has(turn.key)) return;
@@ -3779,6 +3932,7 @@ export function deriveMessagesTimelineRows(input: {
                   )
                 : engineCardEffort(engineCard.runs),
             later: turnsAfter(structure, turn.key),
+            cards: placement.cards.get(turn.key),
             ...(unheld ? { unheld } : {}),
           });
     // What the result draws under the line: an outcome of what its calls came
@@ -4186,7 +4340,7 @@ export function deriveMessagesTimelineRows(input: {
         showAssistantMeta: !answer.message.streaming,
         ...(foldsFrom === undefined ? {} : { foldsFrom }),
         ...(change === undefined ? {} : { change }),
-        ...(result === null ? {} : { report: result }),
+        ...(result === null ? {} : { report: { ...result, workedMs: workedMs(status) } }),
       });
     }
     // A refusal about a change stands once under the answer, even if the Mate says nothing of it:
@@ -4405,15 +4559,21 @@ export function deriveMessagesTimelineRows(input: {
       dismissible: true,
     });
   }
+  // The tasks waiting their turn, as HQ holds them, in the order they start: a brief still queued
+  // behind the turn under way is one of them, so it draws no row of its own.
+  for (const task of input.upNext ?? []) {
+    rows.push({
+      kind: "up-next",
+      id: `up-next:${task.id}`,
+      createdAt: task.takenAt || (rows.at(-1)?.createdAt ?? ""),
+      task,
+    });
+  }
   for (const entry of waiting) {
+    if (entry.message.task !== undefined) continue;
     const row = personRow(entry, -1, false);
     if (row === null) continue;
-    const task = entry.message.task;
-    rows.push(
-      row.kind !== "message"
-        ? row
-        : { ...row, receipt: "queued", ...(task === undefined ? {} : { waitingTask: task }) },
-    );
+    rows.push(row.kind !== "message" ? row : { ...row, receipt: "queued" });
   }
   input.queuedMessages?.forEach((queuedMessage, index) => {
     rows.push({
@@ -4493,11 +4653,22 @@ export function deriveMessagesTimelineRows(input: {
   // The Board task whose chapter each answer stands in: from its heading down to the next task's.
   const chapters = new Map<number, ChapterTask>();
   let chapter: ChapterTask | null = null;
+  // The answers in a chapter a newer chapter's heading follows.
+  const older = new Set<number>();
+  let lastHeading = -1;
+  rows.forEach((row, index) => {
+    if (headedTask(row) !== null) lastHeading = index;
+  });
+  let heading = -1;
   rows.forEach((row, index) => {
     const task = headedTask(row);
     if (task !== null) {
+      heading = index;
       chapter = task.taskId === null ? null : { taskId: task.taskId, title: task.source.title };
-    } else if (chapter !== null && isMateProse(row)) chapters.set(index, chapter);
+    } else if (chapter !== null && isMateProse(row)) {
+      chapters.set(index, chapter);
+      if (heading < lastHeading) older.add(index);
+    }
   });
   if (cache !== undefined) forgetUnused(cache);
   return rows.map((row, index) => {
@@ -4519,6 +4690,7 @@ export function deriveMessagesTimelineRows(input: {
         ...(worded.has(index) ? { cardWords: true as const } : {}),
         ...(underTask.has(index) ? { underTask: true as const } : {}),
         ...(chapters.has(index) ? { chapterTask: chapters.get(index)! } : {}),
+        ...(older.has(index) ? { olderChapter: true as const } : {}),
       };
     }
     return {
@@ -4535,6 +4707,7 @@ export function deriveMessagesTimelineRows(input: {
       ...(chapters.has(index) && row.kind === "message"
         ? { chapterTask: chapters.get(index)! }
         : {}),
+      ...(older.has(index) && row.kind === "message" ? { olderChapter: true as const } : {}),
     };
   });
 }
@@ -4623,6 +4796,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.change?.repository === bm.change?.repository &&
         a.change?.number === bm.change?.number &&
         a.underTask === bm.underTask &&
+        a.olderChapter === bm.olderChapter &&
         a.chapterTask?.taskId === bm.chapterTask?.taskId &&
         a.chapterTask?.title === bm.chapterTask?.title &&
         sameValue(a.report, bm.report)

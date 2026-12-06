@@ -24,7 +24,8 @@ import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { captureAccountLifetime } from "~/zerops/accountLifetime";
 import { useAccountOperations } from "~/zerops/accountOperations";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
-import { useProjectSitesOfGroup } from "~/components/zerops/projectPartsShown";
+import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
+import { useZeropsMateOwners } from "~/zerops/useZeropsMateOwners";
 import { useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
 
 import { addressPlaces, withOwnWrites, type AddressWrite } from "./addresses.logic";
@@ -181,17 +182,28 @@ export function AddressesSheetHost() {
   );
   useDetailDemand("projectAddons", undefined, open ? (key?.orgId ?? null) : null);
   const facts = useProjection(placeFacts, key, NO_FACTS);
-  const sites = useProjectSitesOfGroup(groupId);
+  const application = useApplicationPlaces(groupId ?? "");
+  const ownerOf = useZeropsMateOwners();
   const nowMs = useMinuteClock(open, selection?.popupKey ?? null);
   const places = useMemo(
-    () => (sites === undefined ? [] : addressPlaces(sites, nowMs)),
-    [nowMs, sites],
+    () =>
+      addressPlaces({
+        places: application.places,
+        mates: (application.groupFlow?.mates ?? [])
+          .filter((mate) => mate.coming === undefined)
+          .map((mate) => ({
+            projectId: mate.projectId,
+            name: mate.name,
+            owner: ownerOf({ project: { id: mate.projectId } }),
+          })),
+      }),
+    [application.groupFlow, application.places, ownerOf],
   );
   const { own, busy, trouble, unsure, write, forget } = useAddressWriter(key);
   const place = useMemo(() => withOwnWrites(read, own), [own, read]);
   const here = places.find((each) => each.projectId === key?.projectId);
   const placeName = here?.name ?? facts.name ?? "This project";
-  const projectName = sites?.projectName ?? placeName;
+  const projectName = application.groupName ?? placeName;
   return (
     <AddressesSheet
       contents={

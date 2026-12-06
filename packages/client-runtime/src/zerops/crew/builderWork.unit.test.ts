@@ -1,0 +1,122 @@
+import type { CrewTask } from "@t3tools/contracts";
+import { expect, it } from "vite-plus/test";
+
+import type { ProcessMate, ProcessPerson } from "../work/processSteps.ts";
+import {
+  builderPieceProcess,
+  builderPieces,
+  handedPieceProcess,
+  handedPieces,
+  pieceDraft,
+  type OpenDraft,
+} from "./builderWork.ts";
+import { crewSnapshotFixture } from "./testing/fixtures.ts";
+
+const fixture = crewSnapshotFixture();
+const builder = { ...fixture.crewmates[1]!, part: "storefront" };
+const lark: ProcessMate = { id: "lark", name: "Lark", tint: "violet" };
+const dana: ProcessPerson = { id: "dana", name: "Dana" };
+
+const piece = (id: string, state: CrewTask["state"], direct = true): CrewTask => ({
+  ...fixture.board.tasks[0]!,
+  id,
+  state,
+  owner: builder.handle,
+  source: direct ? "message" : "you",
+  ...(direct ? { direct: true as const } : {}),
+});
+
+// witness: packages/client-runtime/src/zerops/crew/builderWork.ts | if (carried === undefined && CREW_FINISHED_TASK_STATES.has(task.state)) return []; → if (carried === undefined && task.state === "discarded") return [];
+it("CA+15: The Mate's In progress holds each builder's own piece from the person's message until it lands, with its builder; a piece a run or the board opened, and one that landed or closed, is not there; breaks: a builder's work never shows in the Mate's In progress, or counts twice once its Draft opens", () => {
+  const pieces = builderPieces(
+    {
+      crewmates: [fixture.crewmates[0]!, builder],
+      board: {
+        tasks: [
+          piece("task-1", "working"),
+          piece("task-2", "checking"),
+          piece("task-3", "landed"),
+          piece("task-4", "discarded"),
+          piece("task-5", "working", false),
+        ],
+      },
+    },
+    "lark",
+    [],
+  );
+  expect(pieces.map(({ task, builder: by }) => [task.id, by.handle])).toEqual([
+    ["task-1", builder.handle],
+    ["task-2", builder.handle],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/builderWork.ts | return part.check === "done" → return part.check !== "waiting"
+it("CA+16: A builder's own piece is built by its builder while it builds, checked on the builder's part while its check runs, and the Mate's to open a Draft for once its check passed; breaks: the card names the Mate as building it, or has the Mate open a Draft before the builder's check passed", () => {
+  const moment = (state: CrewTask["state"]) => {
+    const work = builderPieceProcess({
+      task: piece("task-1", state),
+      builder,
+      mate: lark,
+      owner: dana,
+      nowMs: 0,
+    });
+    return [work.at, work.part?.check, work.part?.builder.id, work.part?.place];
+  };
+  expect([moment("working"), moment("checking"), moment("ready")]).toEqual([
+    ["building", "waiting", builder.handle, "storefront"],
+    ["building", "running", builder.handle, "storefront"],
+    ["opening", "done", builder.handle, "storefront"],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/builderWork.ts | return "review"; → return "building";
+it("CA+18: A piece a builder was handed has its card in the builder's own conversation from the plan's Accept until it closes: built by its builder while it builds, the owner's to accept once built, done once on its way in; one not accepted, closed with nothing to add, or discarded has none; breaks: a finished piece reads as building in its builder's conversation, or a proposed piece grows a card", () => {
+  const tasks = [
+    piece("task-1", "working", false),
+    piece("task-2", "ready", false),
+    piece("task-3", "landed", false),
+    piece("task-4", "proposed", false),
+    piece("task-5", "answered", false),
+    piece("task-6", "working"),
+  ];
+  const handed = handedPieces(tasks, builder);
+  expect(
+    handed.map((task) => [
+      task.id,
+      handedPieceProcess({ task, builder: lark, owner: dana, nowMs: 0 }).at,
+    ]),
+  ).toEqual([
+    ["task-1", "building"],
+    ["task-2", "review"],
+    ["task-3", "done"],
+  ]);
+  expect(handedPieces(tasks, { handle: builder.handle, kind: "lead" })).toEqual([]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/builderWork.ts | (draft) => draft.mateProjectId === mateProjectId && draft.branch === on, → (draft) => draft.branch === on,
+it("CA+21: The Draft that carries a builder's own piece is the Mate's one open Draft on the branch its landing went out on; none where it did not go out, only another Mate's Draft is on that branch, or two stand on it; breaks: a piece's card and the Draft's row name a Draft that does not carry the piece", () => {
+  const draft = (number: number, branch: string, facts: Partial<OpenDraft> = {}): OpenDraft => ({
+    repo: "shop",
+    number,
+    branch,
+    mateProjectId: "lark",
+    ...facts,
+  });
+  const drafts = [
+    draft(15, "mate/lark/15"),
+    draft(16, "pot-size"),
+    draft(20, "sort", { mateProjectId: "moss" }),
+    draft(30, "twice"),
+    draft(31, "twice", { repo: "api" }),
+  ];
+  const carrying = (deliveredOn: string | undefined) =>
+    pieceDraft(deliveredOn === undefined ? {} : { deliveredOn }, "lark", drafts)?.number;
+  expect(["mate/lark/15", "pot-size", "sort", "twice", "gone", undefined].map(carrying)).toEqual([
+    15,
+    16,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+  ]);
+});

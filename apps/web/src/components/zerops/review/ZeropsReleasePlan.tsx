@@ -1,37 +1,29 @@
 /**
- * "What happens in production": a release's steps in one card, in the order HQ runs them
- * (`releaseSheetSteps`). Before the press they are the plan — a creation says what it is, that it
- * is billed, and shows its import on request; after it the same rows tick in place: the busy mark
- * and its clock on the step under way, how long each took once done, the words of whatever
- * stopped it on the step that stopped. Props only: the review hands every read in.
+ * What happens in production before the release's steps: the values the release reads that
+ * production's vault lacks, each a step the person takes in place before anything deploys. The
+ * steps themselves are the process block's (`ProcessBlock`). Props only: the review hands every
+ * read in.
  */
 import type { DeployLogTarget } from "@t3tools/client-runtime/zerops/hq";
 import { DicesIcon } from "lucide-react";
-import type { RunningLine as Running } from "@t3tools/client-runtime/zerops/activity/runningNow";
-import { MOTION } from "@t3tools/shared/brand";
-import { Fragment, useLayoutEffect, useRef, useState, type ReactElement } from "react";
+import { Fragment, useState } from "react";
 
-import { Button, InlineButton } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Spinner } from "~/components/ui/spinner";
 import { StepNumber, type StepNumberState } from "~/components/ui/step-number";
-import { prefersReducedMotion } from "~/lib/reducedMotion";
-import { servicePlanImportYaml } from "~/zerops/releaseImport.logic";
 
-import { DeployLogDetails } from "../ZeropsDeployLog";
-import { RunningLine } from "../system";
 import { generateVaultValue } from "../vault/vault.logic";
 import {
   valueStepWords,
-  type ReleaseSheetStep,
   type ReleaseStepMark,
+  type ReleaseStepTone,
   type ReleaseValueStep,
   type Words,
 } from "./releaseSheet.logic";
 import { Text } from "~/components/ui/text";
-import { CodeBlock } from "~/components/ui/code-block";
 import { List } from "~/components/ui/list";
 
 /** Words drawn, the names in them in code type. */
@@ -51,11 +43,9 @@ export function WordsOf({ words }: { readonly words: Words }) {
   );
 }
 
-/** Each part keyed by where it starts in the sentence: the same name said twice is two parts. */
 /**
- * What happens in production: one card set into the sheet (the kit's inset), the steps in HQ's order — a mark, a title and one line
- * each, joined down their marks; the hairline between two steps starts at their words. Before
- * the press they are the plan; after it they tick in place.
+ * One card set into the sheet (the kit's inset), a step per value — a mark, a title and one line
+ * each, joined down their marks; the hairline between two steps starts at their words.
  */
 const PLAN = "py-1.5";
 const STEP =
@@ -66,23 +56,17 @@ const TITLE = "col-start-2 row-start-1 truncate text-body font-medium";
 /** Its one line, the line's first words in the step's tone; beside a clock it leaves the clock its column. */
 const LINE =
   "col-span-2 col-start-2 row-start-2 flex flex-wrap gap-x-1.5 text-caption text-muted-foreground wrap-anywhere";
-const LINE_BY_CLOCK =
-  "col-start-2 row-start-2 flex flex-wrap gap-x-1.5 text-caption text-muted-foreground wrap-anywhere";
-const LINE_TONE: Record<ReleaseSheetStep["tone"], string> = {
+const LINE_TONE: Record<ReleaseStepTone, string> = {
   quiet: "",
   busy: "*:first:text-status-busy-text",
   failed: "*:first:text-status-failed-text",
   attention: "*:first:text-status-attention-text",
 };
-/** At the step's end: how long it has run or took — at its middle — or its own quiet press. */
-const ASIDE =
-  "col-start-3 row-start-1 self-center text-caption whitespace-nowrap text-muted-foreground tabular-nums";
-const CLOCK =
-  "col-start-3 row-span-2 row-start-1 self-center text-caption whitespace-nowrap text-muted-foreground tabular-nums";
-/** What a step opens under its line: its import, its deploy's log, a value's field. */
+/** What a step opens under its line: a value's field. */
 const MORE =
   "col-span-2 col-start-2 row-start-3 mt-2.5 grid min-w-0 gap-2 *:[p]:text-caption *:[p]:text-muted-foreground";
 
+/** Each part keyed by where it starts in the sentence: the same name said twice is two parts. */
 function keyedWords(words: Words) {
   const keyed: Array<{ readonly key: string; readonly word: Words[number] }> = [];
   let at = 0;
@@ -114,143 +98,23 @@ export interface ReleasePlanValues {
   readonly room?: boolean | undefined;
 }
 
-interface ReleasePlanProps {
-  readonly steps: ReadonlyArray<ReleaseSheetStep>;
-  readonly values?: ReleasePlanValues | undefined;
-  /**
-   * HQ has not said what happens to each service: a deploy keeps its name, its mark and its
-   * place, and its line is still being `reading`, or `unsaid` where nothing reads it now.
-   */
-  readonly unread?: "reading" | "unsaid" | undefined;
-  /** Renews production's deploy key, on the step HQ stopped at for it; `renewing` while it runs. */
-  readonly onRenew?: (() => void) | undefined;
-  readonly renewing?: boolean | undefined;
-  /** The renew button's word, by what a stopped renewal waits on. */
-  readonly renewWord?: string | undefined;
-  /** A service's deploy log, once its job has one. */
-  readonly logOf?: ((service: string) => ReleaseStepLog | undefined) | undefined;
-  /** The platform's process a busy step is, by the step's key: where its build stands. */
-  readonly running?: ReadonlyMap<string, Running> | undefined;
-  /** Once live: the way in, and a domain of its own where production has none. */
-  readonly live?:
-    | {
-        readonly open: { readonly url: string; readonly host: string } | undefined;
-        readonly onAddDomain: (() => void) | undefined;
-      }
-    | undefined;
-}
-
-export function ReleasePlan({
-  steps,
-  values,
-  unread,
-  onRenew,
-  renewing = false,
-  renewWord = "Renew the key",
-  logOf,
-  running,
-  live,
-}: ReleasePlanProps) {
-  const list = useRef<HTMLOListElement | null>(null);
-  // A value production lacks is added before anything deploys that reads it.
-  const at = steps.findIndex((step) => step.kind === "deploy" || step.kind === "live");
-  const before = at === -1 ? steps.length : at;
-  const items: ReadonlyArray<
-    | { readonly kind: "step"; readonly key: string; readonly step: ReleaseSheetStep }
-    | { readonly kind: "value"; readonly key: string; readonly value: ReleaseValueStep }
-    | { readonly kind: "room"; readonly key: string }
-  > = [
-    ...steps.slice(0, before).map((step) => ({ kind: "step" as const, key: step.key, step })),
-    // Placed by their order: a value coming where its place was held is no step brought in.
-    ...(values?.steps ?? []).map((value, index) => ({
-      kind: "value" as const,
-      key: `value ${String(index)}`,
-      value,
-    })),
-    ...(values?.room === true && values.steps.length === 0
-      ? [{ kind: "room" as const, key: "value 0" }]
-      : []),
-    ...steps.slice(before).map((step) => ({ kind: "step" as const, key: step.key, step })),
-  ];
-  const firstLacking = values?.steps.find((value) => value.write.kind !== "saved")?.id;
-  const keys = items.map((item) => item.key).join("\n");
-  const stood = useRef<ReadonlySet<string> | undefined>(undefined);
-  // A step the plan brings among those already standing (what production lacks is created first)
-  // comes in, and the steps after it go down to their places from where they stood: none is cut
-  // to another's. The first draw places them, and reduced motion cuts.
-  useLayoutEffect(() => {
-    const before = stood.current;
-    const now = keys.split("\n");
-    stood.current = new Set(now);
-    const node = list.current;
-    if (before === undefined || node === null) return;
-    if (prefersReducedMotion()) return;
-    const timing = { duration: MOTION.duration.base, easing: MOTION.easing.out };
-    let pushed = 0;
-    for (const [index, row] of Array.from(node.children).entries()) {
-      if (!(row instanceof HTMLElement)) continue;
-      if (!before.has(now[index] ?? "")) {
-        pushed += row.offsetHeight;
-        // It shows once the steps over its place have left it: two steps' words never cross.
-        row.animate([{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1 }], {
-          duration: MOTION.duration.base,
-        });
-      } else if (pushed > 0) {
-        row.animate(
-          [{ transform: `translateY(${String(-pushed)}px)` }, { transform: "none" }],
-          timing,
-        );
-      }
-    }
-  }, [keys]);
+/** The values production lacks, in the order the release reads them. */
+export function ReleaseValues({ values }: { readonly values: ReleasePlanValues }) {
+  const firstLacking = values.steps.find((value) => value.write.kind !== "saved")?.id;
   return (
     <Card variant="inset">
       <div className={PLAN}>
-        <List
-          aria-busy={unread === "reading" ? true : undefined}
-          className="grid"
-          data-zerops-surface="release-plan"
-          render={<ol ref={list} />}
-          rule="inset"
-        >
-          {items.map((item, index) => {
-            if (item.kind === "room") return <ValueStepRoom key="value-room" />;
-            if (item.kind === "value")
-              return (
-                <ValueStep
-                  index={index}
-                  key={item.value.id}
-                  onSave={values?.onSave}
-                  step={item.value}
-                  titleId={item.value.id === firstLacking ? values?.heldBy : undefined}
-                />
-              );
-            const { step } = item;
-            return (
-              <PlanStep
-                index={index}
-                key={step.key}
-                // What a deploy does to its service is the plan's to say; the rest is known without it.
-                unread={step.kind === "deploy" ? unread : undefined}
-                live={step.kind === "live" && step.mark === "done" ? live : undefined}
-                log={
-                  step.kind === "deploy" && step.service !== undefined
-                    ? logOf?.(step.service)
-                    : undefined
-                }
-                onRenew={onRenew}
-                renewing={renewing}
-                renewWord={renewWord}
-                // A deploy under way says where its build stands; a creation's title and clock say all.
-                running={
-                  step.kind === "deploy" && step.mark === "busy"
-                    ? running?.get(step.key)
-                    : undefined
-                }
-                step={step}
-              />
-            );
-          })}
+        <List className="grid" data-zerops-surface="release-values" render={<ol />} rule="inset">
+          {values.steps.map((value, index) => (
+            <ValueStep
+              index={index}
+              key={value.id}
+              onSave={values.onSave}
+              step={value}
+              titleId={value.id === firstLacking ? values.heldBy : undefined}
+            />
+          ))}
+          {values.room === true && values.steps.length === 0 ? <ValueStepRoom /> : null}
         </List>
       </div>
     </Card>
@@ -379,171 +243,6 @@ function ValueStep({
         </div>
       )}
     </li>
-  );
-}
-
-function PlanStep({
-  step,
-  index,
-  unread,
-  onRenew,
-  renewing,
-  renewWord,
-  log,
-  running,
-  live,
-}: {
-  readonly step: ReleaseSheetStep;
-  readonly index: number;
-  readonly unread: ReleasePlanProps["unread"];
-  readonly onRenew: (() => void) | undefined;
-  readonly renewing: boolean;
-  readonly renewWord: string;
-  readonly log: ReleaseStepLog | undefined;
-  readonly running: Running | undefined;
-  readonly live: ReleasePlanProps["live"];
-}) {
-  const [open, setOpen] = useState<"import" | "log" | undefined>(undefined);
-  const yaml =
-    step.creates === undefined ? undefined : servicePlanImportYaml({ operations: [step.creates] });
-  const acts: Array<ReactElement> = [];
-  if (yaml !== undefined)
-    acts.push(
-      <InlineButton
-        aria-expanded={open === "import"}
-        key="import"
-        onClick={() => setOpen(open === "import" ? undefined : "import")}
-      >
-        {open === "import" ? "Hide the import" : "Show the import"}
-      </InlineButton>,
-    );
-  if (log !== undefined && step.service !== undefined)
-    acts.push(
-      <InlineButton
-        aria-expanded={open === "log"}
-        key="log"
-        onClick={() => setOpen(open === "log" ? undefined : "log")}
-      >
-        {open === "log" ? "Hide the build log" : "See the build log"}
-      </InlineButton>,
-    );
-  return (
-    <li
-      className={STEP}
-      data-release-step={step.kind}
-      data-step-mark={step.mark}
-      data-unread={unread}
-    >
-      <StepMark index={index} mark={step.mark} />
-      <p className={TITLE}>
-        <WordsOf words={step.title} />
-      </p>
-      {step.aside !== undefined ? (
-        <span className={CLOCK}>{step.aside}</span>
-      ) : step.action === "renew-key" ? (
-        onRenew === undefined ? null : (
-          // Its words change while it runs; its place does not.
-          <span className={ASIDE}>
-            <InlineButton data-release-renew="" disabled={renewing} onClick={onRenew}>
-              {renewing ? "Renewing…" : renewWord}
-            </InlineButton>
-          </span>
-        )
-      ) : null}
-      {unread === "unsaid" ? null : unread === "reading" ? (
-        // The line it will say, in its place and height.
-        <p aria-hidden="true" className={step.aside === undefined ? LINE : LINE_BY_CLOCK}>
-          <Skeleton className="my-1 h-2 w-28" shape="pill" surface="card" />
-        </p>
-      ) : (
-        <PlanStepLine
-          acts={acts}
-          className={step.aside === undefined ? LINE : LINE_BY_CLOCK}
-          running={running}
-          step={step}
-        />
-      )}
-      {/* Live, its ways in stand on a line of their own under the way back. */}
-      {live === undefined || (live.open === undefined && live.onAddDomain === undefined) ? null : (
-        <Text
-          className="col-span-2 col-start-2 row-start-3 mt-1 flex flex-wrap gap-x-1.5 wrap-anywhere"
-          render={<p />}
-          variant="note"
-        >
-          {live.open === undefined ? null : (
-            <InlineButton render={<a href={live.open.url} rel="noreferrer" target="_blank" />}>
-              Open {live.open.host}
-            </InlineButton>
-          )}
-          {live.open === undefined || live.onAddDomain === undefined ? null : (
-            <span aria-hidden="true">·</span>
-          )}
-          {live.onAddDomain === undefined ? null : (
-            <InlineButton onClick={live.onAddDomain}>Put it on your domain</InlineButton>
-          )}
-        </Text>
-      )}
-      {open === "import" && yaml !== undefined && step.creates !== undefined ? (
-        <div className={MORE} data-zerops-surface="release-import">
-          {step.creates.cost.trim() === "" ? null : <p>{step.creates.cost}</p>}
-          {/* Its import, as YAML, scrolling inside its own box. */}
-          <CodeBlock copy="the import" height="md" title="Import" wrap={false}>
-            {yaml}
-          </CodeBlock>
-        </div>
-      ) : null}
-      {open === "log" && log !== undefined && step.service !== undefined ? (
-        <div className={MORE}>
-          <DeployLogDetails
-            key={log.target.jobId}
-            projectId={log.projectId}
-            service={step.service}
-            target={log.target}
-          />
-        </div>
-      ) : null}
-    </li>
-  );
-}
-
-/** A step's one line: what it does, or where the platform's work on it stands, and its presses. */
-function PlanStepLine({
-  step,
-  running,
-  acts,
-  className,
-}: {
-  readonly step: ReleaseSheetStep;
-  readonly running: Running | undefined;
-  readonly acts: ReadonlyArray<ReactElement>;
-  /** Its place in the step, beside a clock or not. */
-  readonly className: string;
-}) {
-  return (
-    <p className={`${className} ${LINE_TONE[running === undefined ? step.tone : "quiet"]}`}>
-      {running === undefined ? (
-        <span>
-          <WordsOf words={step.line} />
-        </span>
-      ) : (
-        // The step names the service and counts the time: the line is what the platform does.
-        <>
-          <RunningLine line={running} within="step" />
-          {step.late === true ? (
-            <>
-              <span aria-hidden="true">·</span>
-              <span>taking longer than usual</span>
-            </>
-          ) : null}
-        </>
-      )}
-      {acts.map((act) => (
-        <Fragment key={act.key}>
-          <span aria-hidden="true">·</span>
-          {act}
-        </Fragment>
-      ))}
-    </p>
   );
 }
 

@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { Button } from "~/components/ui/button";
-import { ZeropsReviewDialog } from "~/components/zerops/review/ZeropsReviewDialog";
+import { useReviewSheet, ZeropsReviewDialog } from "~/components/zerops/review/ZeropsReviewDialog";
 
 import { defineKitSection } from "../kitSection";
 import { Specimen, SpecimenBlock, SpecimenGrid, Specimens } from "../Specimen";
@@ -9,6 +9,7 @@ import { Specimen, SpecimenBlock, SpecimenGrid, Specimens } from "../Specimen";
 function ReviewSheetOpener() {
   const [open, setOpen] = useState(false);
   const [from, setFrom] = useState<HTMLButtonElement | null>(null);
+  const sheet = useReviewSheet(open);
   return (
     <>
       <Button onClick={() => setOpen(true)} ref={setFrom} variant="secondary">
@@ -20,6 +21,7 @@ function ReviewSheetOpener() {
         onClosed={() => {}}
         onOpenChange={setOpen}
         open={open}
+        sheet={sheet}
       >
         <div className="flex flex-col gap-2 p-8">
           <h2 className="m-0 font-semibold text-title" id="kit-review-title">

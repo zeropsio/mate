@@ -58,26 +58,13 @@ export function ComposerStandInDock({
  * (`conversationFooter`): the card at the composer's size with nothing in it — no field, no
  * caret, no buttons — its shell unseen (`data-room-held`), so whichever comes, the
  * composer or someone else's strip, takes its place without the page moving or anything taken
- * back. What the composer will carry at its top (`top`: a change waiting for review, or the room
- * kept for one) stands in the room too, unseen: the composer came 61 px taller than its room, and
- * the conversation over it jumped by that as it appeared.
+ * back.
  */
-export function ComposerRoomHeld({
-  draft = "",
-  top = null,
-}: {
-  readonly draft?: string;
-  readonly top?: ReactNode;
-}) {
+export function ComposerRoomHeld({ draft = "" }: { readonly draft?: string }) {
   return (
     <div aria-hidden className="mx-auto w-full min-w-0 max-w-3xl" data-composer-room-held="">
       <div className="relative">
         <div className="group relative z-10 p-px">
-          {top === null || top === undefined ? null : (
-            <div className="invisible" inert>
-              {top}
-            </div>
-          )}
           {/* At a phone's width the composer comes folded to one line: its room is that line's,
               where the open composer's room stood 98 px taller and the conversation dropped by
               that as the composer came. */}

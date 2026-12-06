@@ -3,6 +3,7 @@
  * one door, in the project page's
  * header and in the header of every conversation with a Mate of the application.
  */
+import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { Link } from "@tanstack/react-router";
 import { SquareKanbanIcon } from "lucide-react";
 
@@ -28,7 +29,7 @@ export function BoardDoor({
   const waiting = count !== undefined && count > 0;
   return (
     <Button
-      aria-label={waiting ? `Board, ${String(count)} waiting for you` : "Board"}
+      aria-label={waiting ? `Board, ${NEEDS_YOU_WORD}: ${String(count)}` : "Board"}
       data-zerops-surface="board-door"
       {...(groupId === null
         ? {}

@@ -86,7 +86,6 @@ import * as ZeropsGitRemoteProbeModule from "./zerops/ZeropsGitRemoteProbe.ts";
 import * as ZeropsLifecycle from "./zerops/ZeropsLifecycle.ts";
 import { ZeropsMateUpdate } from "./zerops/ZeropsMateUpdate.ts";
 import { CrewEngine } from "./zerops/crew/CrewEngine.ts";
-import * as ZeropsCrewProposals from "./zerops/ZeropsCrewProposals.ts";
 import { registerCrewRpc } from "./zerops/crew/registerCrewRpc.ts";
 import { MateEngine } from "./engine/MateEngine.ts";
 import { engineStreamWindows, registerEngineRpc } from "./engine/registerEngineRpc.ts";
@@ -220,7 +219,6 @@ const makeWsRpcLayer = (
       // What a thread's agent wrote, read back; absent where no store backs it.
       const threadFileWrites = Option.getOrUndefined(yield* Effect.serviceOption(ThreadFileWrites));
       const crew = yield* CrewEngine;
-      const zeropsCrewProposals = yield* ZeropsCrewProposals.ZeropsCrewProposals;
       const relayClient = yield* RelayClient.RelayClient;
       const admit = rpcAdmitOf(updateAdmission);
 
@@ -316,7 +314,6 @@ const makeWsRpcLayer = (
           bootId,
           zeropsDataConsole,
           zeropsGitRemoteProbe,
-          zeropsCrewProposals,
           subject: SessionSubject.make(currentSession.subject),
           connection: { id: currentSessionId, scope: connectionScope },
           zeropsConnections,

@@ -38,8 +38,8 @@ type RegisterCrewRpcDeps = Pick<RegisterZeropsRpcDeps, "admit" | "subject"> & {
 
 export const registerCrewRpc = ({ crew, subject, admit }: RegisterCrewRpcDeps) =>
   ({
-    [WS_METHODS.subscribeZeropsCrew]: (_input) => crew.snapshot,
-    [WS_METHODS.zeropsCrewFilesGet]: (_input) => crew.readFiles,
+    [WS_METHODS.subscribeZeropsCrew]: (input) => crew.snapshot(input.crewId),
+    [WS_METHODS.zeropsCrewFilesGet]: (input) => crew.readFiles(input.crewId),
     [WS_METHODS.zeropsCrewFilesPut]: (input) =>
       admit(WS_METHODS.zeropsCrewFilesPut, crew.writeFiles(input, { kind: "session", subject })),
     [WS_METHODS.zeropsCrewCommand]: (input) =>

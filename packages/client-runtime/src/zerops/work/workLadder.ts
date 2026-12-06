@@ -4,9 +4,8 @@ import type { HqWorkRow } from "@t3tools/shared/hqWork";
 
 import { previewBuildParts } from "../partLook.ts";
 import {
-  PHASE_WORDS,
+  STOP_WORDS,
   WORK_ENDED_WORD,
-  WORK_GROUP_WORDS,
   workStepWords,
   type WorkCellId,
   type WorkState,
@@ -14,11 +13,11 @@ import {
 import type { WorkStep } from "./workStep.ts";
 
 const rungNames = {
-  "not-started": WORK_GROUP_WORDS.queued,
-  "working-on": PHASE_WORDS.draft,
-  checked: PHASE_WORDS.preview,
-  merged: PHASE_WORDS.stage,
-  live: PHASE_WORDS.production,
+  "not-started": STOP_WORDS[0],
+  "working-on": STOP_WORDS[1],
+  checked: STOP_WORDS[2],
+  merged: STOP_WORDS[3],
+  live: STOP_WORDS[4],
 } as const;
 
 export type WorkRungId = keyof typeof rungNames;
@@ -295,4 +294,18 @@ export function workLine(state: WorkState, goesLive: boolean) {
     stops: ids.map((id) => ({ id, name: id === "ended" ? WORK_ENDED_WORD : rungNames[id] })),
     at: ids.indexOf(lineStop[state]),
   };
+}
+
+/**
+ * The tone a work's five-stop line is lit in at its stop: the attention ink while it waits on the
+ * reader, failed where it failed, quiet before anyone took it, done from Merged on, else busy.
+ */
+export function workLineTone(
+  at: number,
+  { waits, failed }: { readonly waits: boolean; readonly failed: boolean },
+): "neutral" | "info" | "success" | "warning" | "danger" {
+  if (failed) return "danger";
+  if (waits) return "warning";
+  if (at <= 0) return "neutral";
+  return at >= 3 ? "success" : "info";
 }

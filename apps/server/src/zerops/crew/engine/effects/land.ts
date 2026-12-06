@@ -32,8 +32,8 @@ export interface LandPayload {
 
 export type LandValue = LandOutcome;
 
-const inputOf = (payload: LandPayload): LandInput => ({
-  ...laneKey(payload.handle),
+const inputOf = (row: EffectRow, payload: LandPayload): LandInput => ({
+  ...laneKey(row, payload.handle),
   assignment: payload.assignment,
   title: payload.title,
   checkedTip: payload.checkedTip,
@@ -47,7 +47,7 @@ export const makeLand = Effect.gen(function* () {
   const adopt = (row: EffectRow) =>
     Effect.gen(function* () {
       const payload = payloadOf<LandPayload>(row);
-      const key = laneKey(payload.handle);
+      const key = laneKey(row, payload.handle);
       const lane = yield* store.requireLane(key.crew, key.handle);
       const commit = yield* integration.landingEvidence(lane.host, payload.assignment);
       if (commit === null) return Option.none<EffectOutcome>();
@@ -65,7 +65,7 @@ export const makeLand = Effect.gen(function* () {
     adopt,
     run: (row) =>
       settled(
-        Effect.map(integration.land(inputOf(payloadOf<LandPayload>(row))), (outcome) =>
+        Effect.map(integration.land(inputOf(row, payloadOf<LandPayload>(row))), (outcome) =>
           done(outcome satisfies LandValue),
         ),
       ),

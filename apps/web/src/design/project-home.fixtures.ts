@@ -10,7 +10,6 @@ import type { SettingsSearch } from "~/components/settingsNext/settingsNext.logi
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 
 import { fixtureMateLink, type EvidenceFixture, type FlowEvidence } from "./mount";
-import { showHarnessPlaces } from "./placeSitesFixtures";
 import {
   knownProjectFixture,
   matePlacement,
@@ -201,16 +200,6 @@ const detail = projectDetail(appId, [
         rollbackOf: null,
       },
     ],
-  },
-]);
-
-showHarnessPlaces(appId, name, [
-  {
-    kind: "production",
-    name: "Production",
-    projectId: production,
-    version: version.label,
-    addresses: [{ service: "web", url: `https://${host}` }],
   },
 ]);
 

@@ -16,6 +16,7 @@ import { cn } from "~/lib/utils";
  * Sizes follow what the row leads with:
  * - `xs` — a tree's or a dense list's row: no mark or a 16 px one, caption words, 24 px tall;
  * - `sm` — a setting, an address: no mark or a 20 px one, 14 px words;
+ * - `touch` — a phone sheet's menu row: `sm`'s mark and words, 52 px tall with its line;
  * - `md` — a person, a service: a 32 px mark;
  * - `lg` — the menu's Mates and projects: a 36 px face, 15 px names and 14 px lines;
  * - `lg-line` — a one-line row among them: their 36 px column and 15 px names, one line tall;
@@ -30,6 +31,7 @@ const rowVariants = cva("group/row relative flex min-w-0 gap-3 text-left outline
     size: {
       xs: "min-h-6 gap-2 rounded-control px-1.5 py-0.5",
       sm: "min-h-11 rounded-control px-3 py-2.5",
+      touch: "min-h-11 rounded-control px-3 py-2",
       md: "min-h-12 rounded-card px-2.5 py-2",
       lg: "min-h-15.75 rounded-card px-2.5 py-2.75",
       "lg-line": "min-h-12 rounded-card px-2.5 py-1.5",
@@ -77,6 +79,7 @@ type RowSize = NonNullable<VariantProps<typeof rowVariants>["size"]>;
 const LEAD_CLASS: Record<RowSize, string> = {
   xs: "size-4 [&>svg:not([class*='size-'])]:size-3.5",
   sm: "size-5 [&>svg:not([class*='size-'])]:size-4",
+  touch: "size-5 [&>svg:not([class*='size-'])]:size-4",
   md: "size-8 [&>svg:not([class*='size-'])]:size-4",
   lg: "size-9 [&>svg:not([class*='size-'])]:size-4",
   "lg-line": "size-9 [&>svg:not([class*='size-'])]:size-4",
@@ -86,6 +89,7 @@ const LEAD_CLASS: Record<RowSize, string> = {
 const HEAD_CLASS: Record<RowSize, string> = {
   xs: "h-5 text-caption leading-5",
   sm: "h-5 text-body leading-5",
+  touch: "h-5 text-body leading-5",
   md: "h-5 text-body leading-5",
   lg: "h-5.5 text-[15px] leading-5.25",
   "lg-line": "h-5.5 text-[15px] leading-5.25",
@@ -96,6 +100,7 @@ const HEAD_CLASS: Record<RowSize, string> = {
 const BADGES_CLASS: Record<RowSize, string> = {
   xs: "h-6.5",
   sm: "h-6.5",
+  touch: "h-6.5",
   md: "h-6.5",
   lg: "h-7",
   "lg-line": "h-7",
@@ -105,6 +110,7 @@ const BADGES_CLASS: Record<RowSize, string> = {
 const LINE_CLASS: Record<RowSize, string> = {
   xs: "text-caption leading-4",
   sm: "text-caption leading-4",
+  touch: "text-caption leading-4",
   md: "text-line leading-5",
   lg: "text-body leading-5.5",
   "lg-line": "text-body leading-5.5",
@@ -304,8 +310,13 @@ const rowColumnsVariants = cva(
        * organization's own Mate at the list's top. Its ground is `--row-ground`, for a mark ringed
        * in it.
        */
+      /**
+       * `failed`: a place that does not answer, on the failure surface, with the block that mends it
+       * under it (the project's places, a Production that is down).
+       */
       ground: {
         none: "rounded-control px-(--row-pad-x) py-(--row-pad-y)",
+        failed: "rounded-control bg-status-failed-surface px-(--row-pad-x) py-(--row-pad-y)",
         menu: "relative isolate rounded-card transition-colors duration-150 ease-out-strong [--row-ground:var(--sidebar)] [:hover,[aria-current=page],[data-pressed]]:bg-(--row-ground) hover:[--row-ground:var(--sidebar-row-hover)] aria-[current=page]:[--row-ground:var(--sidebar-row-active)] data-pressed:[--row-ground:var(--sidebar-row-active)] motion-reduce:transition-none",
       },
     },

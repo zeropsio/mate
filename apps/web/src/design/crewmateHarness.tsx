@@ -20,7 +20,7 @@
  * feed would say it, after a moment's save.
  *
  * The pane is the real `CrewmateEmptyState` (and the real `MateEmptyStateView`
- * for Fen), the line the real `ConversationStripView`, the panel the real
+ * for Fen), the head the real `AppBarView`, the panel the real
  * `CrewPanelBody`, and the lock
  * notice the real `ZeropsReadOnlyConversationFooter`; the composer is a
  * stand-in in the composer's own glass shell.
@@ -35,11 +35,8 @@ import { deriveCrewView } from "@t3tools/client-runtime/zerops/projections/crew"
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   crewClearedWord,
-  crewJobSentence,
   crewMessagePlaceholder,
-  crewmateRoleWords,
   crewRunsOnWord,
-  mateOwnChatWord,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   EnvironmentId,
@@ -58,8 +55,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import { Button } from "~/components/ui/button";
-import { ConversationStripView } from "~/components/chat/ConversationStrip";
-import type { LineCrewmate } from "~/components/chat/ConversationStrip.logic";
+import { AppBarView } from "~/components/chat/appBar/AppBar";
 import { RightPanelTabs } from "~/components/RightPanelTabs";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { CrewmateEmptyState } from "~/components/zerops/crew/CrewmateEmptyState";
@@ -72,6 +68,8 @@ import { resolveRightPanelAvailability } from "~/rightPanelKinds";
 import { readCrewThread, type CrewRead } from "~/zerops/crew/useCrew";
 import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
 import "../index.css";
+import { harnessAppBar } from "./app-bar.fixtures";
+import { CREW_AGENTS } from "./crew-logins.fixtures";
 import { harnessFramed } from "./harnessPage";
 
 const params = new URLSearchParams(location.search);
@@ -147,7 +145,6 @@ const SEATS: ReadonlyArray<Seat> = [LEAD, SERVER, SYSTEMS, CLIENTS, REFEREE];
 
 const firstLine = (job: string) => job.split("\n").find((line) => line.trim() !== "") ?? "";
 const threadIdOf = (handle: string) => ThreadId.make(`thread-crew-${handle}`);
-const FEN_THREAD = ThreadId.make("thread-fen");
 
 const stintOf = (handle: string): CrewStint => ({
   stint: 1,
@@ -263,6 +260,8 @@ const GOAL = {
 };
 
 const SNAPSHOT: CrewSnapshot = {
+  crewId: "main",
+  crews: ["main"],
   status: "applied",
   seq: 1,
   crew: { name: "crew", briefTitle: GOAL.title, briefVersion: 1, briefExcerpt: GOAL.body },
@@ -400,43 +399,18 @@ const STATES: ReadonlyArray<HarnessState> = [
 
 const noop = () => {};
 
-/** The conversation's line, as `ChatHeader` draws it: Fen, then its crew, the one on screen a pill. */
+/** The conversation's head, as `ChatHeader` draws it: the app bar, a path in a crewmate's. */
 function LineHeader({ current }: { readonly current: Seat | null }) {
-  const crew = SEATS.map((seat): LineCrewmate => ({
-    handle: seat.handle,
-    name: seat.displayName,
-    tint: seat.tint,
-    face: "idle",
-    lead: seat.kind === "lead",
-    open: seat.handle === current?.handle,
-    known: true,
-    threadId: threadIdOf(seat.handle),
-    role: crewmateRoleWords(FEN.name, seat.kind),
-    job:
-      seat.kind === "lead" ? null : crewJobSentence(firstLine(seat.job), seat.displayName) || null,
-    status: null,
-  }));
   return (
-    <div className="flex min-w-0 flex-1 items-center">
-      <ConversationStripView
-        chats={null}
-        crew={crew}
-        mate={{
-          name: FEN.name,
-          tint: FEN.tint,
-          shape: FEN.shape,
-          face: "idle",
-          open: current === null,
-          threadId: FEN_THREAD,
-          tooltip: current === null ? null : mateOwnChatWord(FEN.name),
-        }}
-        onCloseChat={noop}
-        onOpen={noop}
-        onRename={null}
-        renameField={null}
-        renderCrewmateMenu={() => null}
-      />
-    </div>
+    <AppBarView
+      {...harnessAppBar({
+        mate: { name: FEN.name, tint: FEN.tint, shape: FEN.shape, state: "idle" },
+        crewmate:
+          current === null
+            ? null
+            : { name: current.displayName, tint: current.tint, state: "idle" },
+      })}
+    />
   );
 }
 
@@ -543,6 +517,7 @@ function Pane({ current }: { readonly current: HarnessState }) {
           }),
           tasks: SNAPSHOT.board.tasks,
           crewmate: { handle: seat.handle, profile },
+          lead: SNAPSHOT.crewmates.find((row) => row.kind === "lead") ?? null,
           mateName: FEN.name,
           onOpenThread: noop,
           onSaveJob: saveJob,
@@ -618,16 +593,15 @@ function Panel() {
       widthStorageKey="mate:design-crewmate:panel-width"
     >
       <CrewPanelBody
-        access={OPEN_CREW}
-        askLock={null}
-        cost={{ meter: "plan", plan: "your Claude plan" }}
-        crew={CREW}
+        accessOf={() => OPEN_CREW}
+        costOf={() => ({ meter: "plan", plan: "your Claude plan" })}
+        crews={[{ crewId: "main", crew: CREW }]}
         environmentId={ENVIRONMENT}
         mate={FEN}
         onAskMate={async () => null}
         onSignIn={noop}
-        proposeWith={{ kind: "unavailable", words: "" }}
-        treeCwd={null}
+        providers={CREW_AGENTS}
+        reader={{ id: "dana", name: "Dana Novak", picture: null }}
       />
     </RightPanelTabs>
   );

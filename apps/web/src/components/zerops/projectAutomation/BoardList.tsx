@@ -1,24 +1,26 @@
 /**
- * The Board's rows, on its page. One box first, of what waits on the reader: its Mates' questions,
- * the changes that ask them, and the next release. Under it the lanes, plain, each led by its
- * heading. Every piece of work is one row in one grammar, a task and the Draft it made alike: who
- * holds it now — a Mate's face, a person's avatar, nothing while nobody does (`rowLead`,
- * `changeHolder`) — its title, its line of the Board's lanes lit at the lane it stands in, at most
- * one word, and a press only where the move is the reader's (`rowLook`). In the box the row is
- * the press, ended by a chevron, and the box's head holds the one press that reviews its changes
- * (`waitingHead`). The keyboard walks every row (↑ ↓ or j k): Enter opens a task's panel, a
- * change's review, the release's review.
+ * The Board's rows, on its page: its lanes, one per stop of the work, plain, each led by its
+ * heading, on the page's one left edge. Every piece of work is one row in one grammar, a task and
+ * the Draft it made alike: who holds it now — a Mate's face, a person's avatar — else the glyph of
+ * the stop it stands at (`rowLead`, `changeHolder`), its title, its line of the Board's lanes lit
+ * at the lane it stands in, at most one word, and a press only where the Board offers one: Take
+ * (`rowLook`). What waits on the reader says so in its word, in its stop's lane; Needs you is the
+ * menu's list. The keyboard walks every row (↑ ↓ or j k): Enter opens a task's panel or a
+ * change's review.
  */
-import { displayChangeTitle, waitingHead } from "@t3tools/client-runtime/zerops";
-import { workReference } from "@t3tools/client-runtime/data";
-import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
-
-import { REVIEW_ALL_LABEL } from "~/zerops/reviewQueue.logic";
 import {
-  Fragment,
+  changePressWords,
+  displayChangeTitle,
+  flowVerbLabel,
+  type LiveVersion,
+} from "@t3tools/client-runtime/zerops";
+import { ChevronDownIcon } from "lucide-react";
+
+import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type MouseEvent,
@@ -28,27 +30,40 @@ import {
 import type { BoardFace } from "~/zerops/useBoardTasks";
 import { cn } from "~/lib/utils";
 
+import { Badge } from "../../ui/badge";
 import { Button, InlineButton } from "../../ui/button";
-import { Card } from "../../ui/card";
+import { Dot } from "../../ui/dot";
 import { Failure } from "../../ui/failure";
-import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
+import {
+  Menu,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuTrigger,
+} from "../../ui/menu";
 import { Row } from "../../ui/row";
 import { SectionHeader } from "../../ui/section";
 import { Skeleton } from "../../ui/skeleton";
 import { Text } from "../../ui/text";
-import { Stops } from "../../ui/stops";
-import { TaskGlyph } from "../board/TaskGlyph";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
+import { StopGlyph, Stops, type StopIndex } from "../../ui/stops";
 import { holderWords, type NamedHolder } from "../board/taskLife.logic";
 import { CrewMeter, HolderMark, TaskLeadMark, useHolderMood, useTaskLife } from "../board/TaskLine";
-import { boardReleaseRow } from "../system/NextRelease.logic";
+import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { useRowMotion } from "./useRowMotion";
 import type { BoardChangesView, BoardVerbs, BoardView } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
 import {
+  LANES,
   NO_TASKS_WORDS,
   activeTask,
   boardLanes,
   changeLead,
+  pickedVersion,
+  rowLead,
   rowLook,
   taskStageWords,
   taskVerbs,
@@ -57,7 +72,6 @@ import {
   type BoardRow,
   type BoardStages,
   type Lane,
-  type LinePart,
   type RowLead,
   type RowLook,
   type TaskVerb,
@@ -99,30 +113,6 @@ export function faceOfRow(
 /** The name a task's Mate goes by: its face's, else what HQ named it. */
 export function holderName(row: Pick<BoardRow, "holder">, face: BoardFace | undefined) {
   return row.holder?.kind === "pool" ? (face?.name ?? row.holder.name) : (row.holder?.mate ?? null);
-}
-
-/** The release's line beside its title: its parts one after another, each in its own ink. */
-function LineWords({ parts }: { readonly parts: ReadonlyArray<LinePart> }) {
-  return (
-    <span
-      className={META}
-      role={parts.some((part) => part.tone === "failed") ? "alert" : undefined}
-    >
-      {parts.map((part, at) => (
-        <Fragment key={part.text}>
-          {at === 0 ? null : " · "}
-          <span
-            className={cn(
-              part.tone === "attention" && "text-status-attention-text",
-              part.tone === "failed" && "text-status-failed-text",
-            )}
-          >
-            {part.text}
-          </span>
-        </Fragment>
-      ))}
-    </span>
-  );
 }
 
 /** The way to a taken task's crew, its Mate's Crew tab, for a reader that Mate opens for; else none. */
@@ -476,24 +466,52 @@ function BoardItemRow({
   );
 }
 
-/** The presses a lane row offers: Take and Mark done; anything else is the box's. */
-const LANE_VERBS: ReadonlySet<TaskVerb> = new Set(["take", "done"]);
+/**
+ * The one press a row offers: Take. Every other move of the reader's is said by the row's word and
+ * pressed in the task's panel or the change's review, which the row opens.
+ */
+const ROW_VERBS: ReadonlySet<TaskVerb> = new Set(["take"]);
 
 /**
- * One task of the Board, in the box (its press always shown) or in its lane, in the grammar of
- * every row: who holds it (`rowLead`), its title, its line (`WorkLine`) with at most one word, and
- * the reader's press where the move is theirs.
+ * Where a lead names no holder, the stop the work stands at, and the lane whose name says it:
+ * queued and waiting for others at Backlog, merged at Merged, live at Live (`StopGlyph`). An ended
+ * task's mark (Done) stays its own.
+ */
+const STOP_LEADS: Partial<
+  Record<Extract<RowLead, { kind: "glyph" }>["glyph"], { stop: StopIndex; lane: Lane }>
+> = {
+  queued: { stop: 0, lane: "queued" },
+  held: { stop: 0, lane: "queued" },
+  merged: { stop: 3, lane: "merged" },
+  live: { stop: 4, lane: "live" },
+};
+
+/** The stop's glyph where the lead names no holder (`STOP_LEADS`), in the attention ink where it waits on the reader. */
+function stopLead(lead: RowLead, yours: boolean): ReactNode {
+  const stopOf = lead.kind === "glyph" ? STOP_LEADS[lead.glyph] : undefined;
+  if (stopOf === undefined) return null;
+  return (
+    <StopGlyph
+      label={LANES.find((lane) => lane.id === stopOf.lane)?.name ?? ""}
+      stop={stopOf.stop}
+      tone={yours ? "attention" : "own"}
+    />
+  );
+}
+
+/**
+ * One task of the Board, in its lane, in the grammar of every row: who holds it, else its stop's
+ * glyph (`rowLead`), its title, its line (`WorkLine`) with at most one word, and Take where the
+ * Board offers it.
  */
 function TaskItem({
   row,
   board,
-  inBox,
   option,
   stages,
 }: {
   readonly row: BoardRow;
   readonly board: BoardView;
-  readonly inBox: boolean;
   readonly option: RowOption;
   readonly stages: BoardStages | undefined;
 }) {
@@ -509,23 +527,19 @@ function TaskItem({
   });
   const picked = row.id === board.selected;
   const verb =
-    verbs === undefined || primary === null || !(inBox || LANE_VERBS.has(primary)) ? null : (
+    verbs === undefined || primary === null || !ROW_VERBS.has(primary) ? null : (
       <VerbPress board={board} row={row} variant="secondary" verb={primary} verbs={verbs} />
     );
   const pick = board.onPick;
-  // Picked, its panel holds the press: one press for one act, the row's room kept. In the box the
-  // row is the press, opening the task's panel, whose head holds its verb.
-  const boxed = inBox && pick !== undefined;
-  const end = boxed ? (
-    CHEVRON
-  ) : verb === null ? null : (
-    <span aria-hidden={picked ? true : undefined} className={cn(picked && "invisible")}>
-      {verb}
-    </span>
-  );
+  // Picked, its panel holds the press: one press for one act, the row's room kept.
+  const end =
+    verb === null ? null : (
+      <span aria-hidden={picked ? true : undefined} className={cn(picked && "invisible")}>
+        {verb}
+      </span>
+    );
   const look = rowLook({
-    // In the box the row's chevron says nothing: its word says what waits on the reader.
-    item: { kind: "task", life, press, pressed: !boxed && verb !== null },
+    item: { kind: "task", life, press, pressed: verb !== null },
     stage,
     age: row.age,
   });
@@ -533,14 +547,16 @@ function TaskItem({
     <BoardItemRow
       end={end}
       lead={
-        <TaskLeadMark
-          board="glyph"
-          face={face}
-          holderWords={holderWords}
-          row={row}
-          size={24}
-          state={state}
-        />
+        stopLead(rowLead(row), row.asks !== null) ?? (
+          <TaskLeadMark
+            board="glyph"
+            face={face}
+            holderWords={holderWords}
+            row={row}
+            size={24}
+            state={state}
+          />
+        )
       }
       line={<WorkLine look={look} />}
       onOpen={
@@ -562,20 +578,17 @@ function TaskItem({
 
 /**
  * A change on the Board in the grammar of every row, one row with the task it became where the
- * Board holds it, titled by the task: its lead (`changeLead`: in the box the Mate whose change it
- * is, in a lane who holds its move), its line, at most one word, and in the box the chevron of a
- * row that is the reader's press. Its number and where
- * it stands in words wait on the line's hover. Pressing the row opens its review.
+ * Board holds it, titled by the task: its lead (`changeLead`: its Mate, the person who holds its
+ * move, else its stop's glyph), its line and at most one word. Its number and where it stands in words wait on the
+ * line's hover. Pressing the row opens its review.
  */
 function ChangeItem({
   item,
-  inBox,
   board,
   changes,
   option,
 }: {
   readonly item: BoardChangeItem;
-  readonly inBox: boolean;
   readonly board: BoardView;
   readonly changes: BoardChangesView;
   readonly option: RowOption;
@@ -587,8 +600,10 @@ function ChangeItem({
     mate === undefined
       ? undefined
       : { name: mate.name, tint: mate.tint ?? "slate", shape: mate.shape };
-  const lead = changeLead(item, inBox);
-  const { state } = useHolderMood(lead.kind === "mate" ? pull.mateProjectId : null, face);
+  const lead = changeLead(item);
+  const mood = useHolderMood(lead.kind === "mate" ? pull.mateProjectId : null, face).state;
+  // A move that is the reader's puts its Mate's face in the needs mood, whatever its menu says.
+  const state = lead.kind === "mate" && lead.state === "needs" ? "needs" : mood;
   const open = (from: HTMLElement) => {
     changes.onOpenChange(pull, from);
   };
@@ -604,16 +619,17 @@ function ChangeItem({
         : null;
   return (
     <BoardItemRow
-      // In the box, where it asks the reader, the row is the press: its chevron says so.
-      end={change.button === undefined ? null : CHEVRON}
+      end={null}
       lead={
-        <HolderMark
-          face={face}
-          lead={lead}
-          size={24}
-          state={state}
-          words={holderWords(named, null)}
-        />
+        stopLead(lead, false) ?? (
+          <HolderMark
+            face={face}
+            lead={lead}
+            size={24}
+            state={state}
+            words={holderWords(named, null)}
+          />
+        )
       }
       line={<WorkLine look={look} />}
       onOpen={open}
@@ -627,27 +643,87 @@ function ChangeItem({
   );
 }
 
-/** The next release, the box's last row: what it carries (`boardReleaseRow`); the row opens it. */
-function ReleaseItem({
-  release,
-  option,
-}: {
-  readonly release: NonNullable<BoardView["release"]>;
-  readonly option: RowOption;
-}) {
-  const row = boardReleaseRow(release);
-  if (row === null) return null;
+/**
+ * The next release as the Merged lane's heading offers it: a small quiet press with its tag
+ * ("Release v0.4.2"), saying on hover what it puts live, or that it is on its way; either opens the
+ * release's review. An offer, never a wait: it asks nothing of the reader.
+ */
+function ReleaseOfferPress({ offer }: { readonly offer: ReleaseOffer }) {
+  const words = offer.releasing
+    ? { label: flowVerbLabel("release", true), sentence: undefined }
+    : changePressWords("release", { tag: offer.tag, carries: offer.carries });
+  const press = (
+    <Button
+      onClick={(event) => {
+        offer.onReview(event.currentTarget);
+      }}
+      size="xs"
+      variant="ghost-muted"
+    >
+      {words.label}
+    </Button>
+  );
+  if (words.sentence === undefined) return press;
   return (
-    <BoardItemRow
-      end={CHEVRON}
-      lead={<TaskGlyph glyph="release" />}
-      line={<LineWords parts={row.line} />}
-      onOpen={release.release.onReview}
-      option={option}
-      rowKey={RELEASE_KEY}
-      state="release"
-      title={row.title}
-    />
+    <Tooltip>
+      <TooltipTrigger render={press} />
+      <TooltipPopup>{words.sentence}</TooltipPopup>
+    </Tooltip>
+  );
+}
+
+/**
+ * Live's version, beside its count: the one whose changes the lane holds, opening the versions
+ * production ran, newest first, each with how many changes it carried; production's own is marked,
+ * and each says when it was released on hover.
+ */
+function LiveVersionPicker({
+  versions,
+  picked,
+  onPick,
+}: {
+  readonly versions: ReadonlyArray<LiveVersion>;
+  readonly picked: string;
+  readonly onPick: (tag: string) => void;
+}) {
+  return (
+    <Menu>
+      <MenuTrigger
+        render={
+          <Button aria-label={`Live, ${picked}: pick a version`} size="sm" variant="sidebar" />
+        }
+      >
+        <span className="text-line tabular-nums">{picked}</span>
+        <ChevronDownIcon aria-hidden="true" />
+      </MenuTrigger>
+      <MenuPopup align="start">
+        <MenuRadioGroup
+          onValueChange={(tag: string) => {
+            onPick(tag);
+          }}
+          value={picked}
+        >
+          {versions.map((version) => (
+            <Tooltip key={version.tag}>
+              <TooltipTrigger render={<MenuRadioItem closeOnClick value={version.tag} />}>
+                <span className="flex items-center gap-2.5">
+                  {version.live ? (
+                    <Dot aria-label="Production runs it" tone="success" />
+                  ) : (
+                    <span aria-hidden="true" className="size-2" />
+                  )}
+                  <span className="min-w-0 flex-1">{version.tag}</span>
+                  {version.carried === undefined ? null : (
+                    <Badge count>{version.carried.length}</Badge>
+                  )}
+                </span>
+              </TooltipTrigger>
+              <TooltipPopup side="right">{version.when}</TooltipPopup>
+            </Tooltip>
+          ))}
+        </MenuRadioGroup>
+      </MenuPopup>
+    </Menu>
   );
 }
 
@@ -698,22 +774,20 @@ export function LaneHeading({
   readonly id?: string | undefined;
   readonly name: ReactNode;
   readonly count?: string | number | undefined;
-  /** Its one action, at the end of its line (the sources' *Add*). */
+  /** Its one action, right after its count (the sources' *Add*). */
   readonly action?: ReactNode;
 }) {
   return (
     <div className={LANE_HEADING}>
-      <SectionHeader action={action} count={count} id={id} level={3} size="panel" title={name} />
+      <SectionHeader action={action} count={count} id={id} level={3} size="group" title={name} />
     </div>
   );
 }
 
 /**
- * The Board's box and its lanes. The box holds what waits on the reader — its Mates' questions,
- * the changes that ask them, the next release — counted in its heading, and stands only while
- * something does. Each lane follows, led by its heading; an ended lane shows its latest few until
- * the rest are asked for, in place. The keyboard walks every row across the box and the lanes with ↑ ↓ or j k
- * and opens one with Enter or Space (`activeTask`).
+ * The Board's lanes, each led by its heading; an ended lane shows its latest few until the rest
+ * are asked for, in place. The keyboard walks every row across the lanes with ↑ ↓ or j k and opens
+ * one with Enter or Space (`activeTask`).
  */
 export function BoardLanes({
   board,
@@ -748,24 +822,25 @@ export function BoardLanes({
             onPick(taskId, answer);
           },
         };
-  const { box, lanes } = boardLanes(
+  // The version Live holds: the one the reader picked, else production's, else the newest.
+  const [pickedTag, setPickedTag] = useState<string | null>(null);
+  const versions = board.versions ?? [];
+  const live =
+    versions.find((each) => each.tag === pickedTag) ??
+    versions.find((each) => each.live) ??
+    versions[0];
+  const version = useMemo(() => (live === undefined ? undefined : pickedVersion(live)), [live]);
+  const { lanes } = boardLanes(
     read,
     changes?.sections,
     opened,
     undefined,
     changes?.stages,
     board.goesLive !== false,
+    version,
   );
-  const release =
-    board.release !== undefined && boardReleaseRow(board.release) !== null
-      ? board.release
-      : undefined;
   const keyOf = (item: BoardItem) => item.key;
-  const shown = [
-    ...box.items.map(keyOf),
-    ...(release === undefined ? [] : [RELEASE_KEY]),
-    ...lanes.flatMap((lane) => lane.items.map(keyOf)),
-  ];
+  const shown = lanes.flatMap((lane) => lane.items.map(keyOf));
   const stop = activeTask(shown, cursor, selected);
   useLayoutEffect(() => {
     keys.current = { shown, stop };
@@ -816,11 +891,10 @@ export function BoardLanes({
       setCursor(key);
     },
   });
-  const itemRow = (item: BoardItem, inBox: boolean) =>
+  const itemRow = (item: BoardItem) =>
     item.kind === "task" ? (
       <TaskItem
         board={view}
-        inBox={inBox}
         key={item.key}
         option={optionOf(item.key)}
         row={item.row}
@@ -830,53 +904,12 @@ export function BoardLanes({
       <ChangeItem
         board={view}
         changes={changes}
-        inBox={inBox}
         item={item}
         key={item.key}
         option={optionOf(item.key)}
       />
     );
-  // The box's changes that wait for the reader's review, for the one press that walks them all.
-  const reviewed = box.items.flatMap((item) =>
-    item.kind === "change" && item.change.button !== undefined ? [item.change.pull] : [],
-  );
-  const onReviewAll = changes?.onReviewAll;
-  const boxHeading = `${ids}-box`;
-  // The box's head: how many things wait for the reader, and the one press that reviews its
-  // changes (`waitingHead`): a question or the release opens from its own row.
-  const head = waitingHead(
-    (board.waits ?? []).map((item) => ({
-      kind:
-        item.kind === "work" && workReference(item.sourceKey).change !== null ? "change" : "other",
-      asks: true,
-      busy: false,
-    })),
-  );
-  const boxRead = head.asks || box.items.length > 0 || release !== undefined;
-  const [onlyChange] = reviewed;
-  const boxPress =
-    head.press === "review-all" && reviewed.length > 1 && onReviewAll !== undefined ? (
-      <Button
-        onClick={(event) => {
-          onReviewAll(reviewed, event.currentTarget);
-        }}
-        size="sm"
-        variant="primary"
-      >
-        {REVIEW_ALL_LABEL}
-      </Button>
-    ) : head.press === "review" && onlyChange !== undefined && changes !== undefined ? (
-      <Button
-        onClick={(event) => {
-          changes.onOpenChange(onlyChange, event.currentTarget);
-        }}
-        size="sm"
-        variant="primary"
-      >
-        Review
-      </Button>
-    ) : null;
-  if (!boxRead && box.placeholders === 0 && lanes.length === 0) {
+  if (lanes.length === 0) {
     if (read.state === "known") return <NoTasks />;
     if (read.state !== "failed") return null;
   }
@@ -888,30 +921,6 @@ export function BoardLanes({
           <Failure cause={changes.failure} role="alert" size="line" />
         </div>
       )}
-      {!boxRead && box.placeholders === 0 ? null : (
-        // What waits on the reader: the Board's one box.
-        <Card data-zerops-surface="board-box" size="rows">
-          <section aria-labelledby={boxHeading}>
-            <div className={BOX_HEADING}>
-              {!boxRead ? (
-                <Skeleton className="my-1 h-3.5 w-36" surface="card" />
-              ) : (
-                <Text id={boxHeading} render={<h3 />} truncate variant="heading">
-                  {head.asks ? head.words : "Up next"}
-                </Text>
-              )}
-              {boxPress}
-            </div>
-            <ul aria-labelledby={boxHeading} className={ROWS} role="listbox">
-              {box.items.map((item) => itemRow(item, true))}
-              {release === undefined ? null : (
-                <ReleaseItem option={optionOf(RELEASE_KEY)} release={release} />
-              )}
-            </ul>
-            {box.placeholders > 0 ? <Placeholders count={box.placeholders} /> : null}
-          </section>
-        </Card>
-      )}
       {lanes.map((lane) => {
         const heading = `${ids}-${lane.id}`;
         return (
@@ -922,7 +931,22 @@ export function BoardLanes({
             key={lane.id}
           >
             {lane.named ? (
-              <LaneHeading count={lane.count} id={heading} name={lane.name} />
+              <LaneHeading
+                action={
+                  lane.id === "merged" && board.release !== undefined ? (
+                    <ReleaseOfferPress offer={board.release} />
+                  ) : lane.id === "live" && version !== undefined ? (
+                    <LiveVersionPicker
+                      onPick={setPickedTag}
+                      picked={version.tag}
+                      versions={versions}
+                    />
+                  ) : undefined
+                }
+                count={lane.count}
+                id={heading}
+                name={lane.name}
+              />
             ) : (
               // The merged tasks' lane is named once HQ said where their changes stand: Merged or
               // Live. Until then its heading holds its place unnamed.
@@ -932,8 +956,13 @@ export function BoardLanes({
             )}
             {lane.items.length === 0 ? null : (
               <ul aria-labelledby={heading} className={ROWS} role="listbox">
-                {lane.items.map((item) => itemRow(item, false))}
+                {lane.items.map((item) => itemRow(item))}
               </ul>
+            )}
+            {lane.note === undefined ? null : (
+              <Text className={LINE} render={<p />} variant="remark">
+                {lane.note}
+              </Text>
             )}
             {lane.placeholders > 0 ? <Placeholders count={lane.placeholders} /> : null}
             {lane.pendingMore ? <div aria-hidden="true" className={MORE} /> : null}
@@ -974,14 +1003,6 @@ export function BoardLanes({
   );
 }
 
-/** The end of a row in the box, which the row itself presses: a quiet chevron. */
-const CHEVRON = (
-  <ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" strokeWidth={1.5} />
-);
-
-/** The key the keyboard knows the release's row by. */
-const RELEASE_KEY = "release";
-
 /**
  * A Board with no task yet, as a group of its own on the lanes' edge, built as the groups at the
  * page's foot are: that it holds none, what a task is for and how one gets here and gets done.
@@ -990,7 +1011,7 @@ function NoTasks() {
   return (
     <section className={LANE} data-zerops-board={NO_TASKS_WORDS.name}>
       <LaneHeading name={NO_TASKS_WORDS.name} />
-      <Text className="m-0 max-w-[76ch] px-3 pt-0.5 pb-2" render={<p />} variant="description">
+      <Text className="m-0 max-w-[76ch] pt-0.5 pb-2" render={<p />} variant="description">
         {NO_TASKS_WORDS.none}
       </Text>
     </section>
@@ -999,13 +1020,14 @@ function NoTasks() {
 
 /**
  * A lane's rows: one grid whose columns run down it — the lead, the words, the press — every row
- * 2 px from the next, no rule between them: the lane's heading parts the groups. The press's
- * column is as wide in every lane (a press wider than it widens its own), so every row's line
- * starts on one edge down the page; on a phone, where the line stands under the title, it is as
- * wide as its press.
+ * 2 px from the next, no rule between them: the lane's heading parts the groups. Its grounds reach
+ * past the page's edge by their own padding, so every lead stands on the heading's edge. The
+ * press's column is as wide in every lane (a press wider than it widens its own), so every row's
+ * line starts on one edge down the page; on a phone, where the line stands under the title, it is
+ * as wide as its press.
  */
 const ROWS =
-  "m-0 grid min-w-0 list-none grid-cols-[auto_minmax(0,1fr)_minmax(7rem,auto)] gap-y-0.5 max-sm:grid-cols-[auto_minmax(0,1fr)_auto] p-0 [--row-pad-x:--spacing(3)] [--row-pad-y:--spacing(2.25)]";
+  "-mx-3 my-0 grid min-w-0 list-none grid-cols-[auto_minmax(0,1fr)_minmax(6.5rem,auto)] gap-y-0.5 max-sm:grid-cols-[auto_minmax(0,1fr)_auto] p-0 [--row-pad-x:--spacing(3)] [--row-pad-y:--spacing(2.25)]";
 
 /**
  * A row: its press across it, its end over it. It stays lit while its press is pointed at, unless
@@ -1025,33 +1047,32 @@ const TITLE =
 const META = "truncate text-line leading-4.5 text-muted-foreground tabular-nums";
 /**
  * A piece of work's row: its title, and its line beside it in a slot as wide on every row — its
- * longest line, a crew's count and its one word — so every line starts on one edge; on a phone,
- * under the title.
+ * longest line, a crew's count and its one word — so every line starts on one edge; narrower where
+ * the Board is (a sheet open beside it), so titles keep their room (P9); on a phone, under the
+ * title.
  */
 const ONE_LINE =
   "col-start-2 row-start-1 flex min-w-0 items-center gap-4 max-sm:flex-col max-sm:items-stretch max-sm:gap-0.5";
-const LINE_SLOT = "flex h-5 w-80 min-w-0 shrink-0 items-center max-sm:w-auto";
+const LINE_SLOT = "flex h-5 w-80 min-w-0 shrink-0 items-center max-sm:w-auto sm:@max-3xl:w-56";
 
 /** The row's end, inside its ground: the reader's press. */
 const SEAT = "z-1 col-start-3 row-start-1 ms-3 me-3 self-center justify-self-end";
 
 /**
- * The box and the lanes: each lane a group 32 px under the last, its heading hugging its rows, so
- * its words stand more than twice as far from the rows above as from its own.
+ * The lanes: each a group 32 px under the last, its heading hugging its rows, so its words stand
+ * more than twice as far from the rows above as from its own.
  */
-const LANES_CLASS = "relative grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8";
-/** A lane, inset by the box's edge and padding, so its rows stand on the box rows' edges. */
-const LANE = "grid min-w-0 px-1.75";
-/** A lane's heading on the rows' edge, hugging its first row. */
-const LANE_HEADING = "px-3 pb-1";
-/** The box's head, inside the box, on the rows' edges: its words, and its one press at the end. */
-const BOX_HEADING = "flex min-h-8 items-center justify-between gap-3 px-3 pt-1.5 pb-1";
+const LANES_CLASS = "@container relative grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8";
+/** A lane, on the page's edge: its heading and its rows' leads stand on the title's edge. */
+const LANE = "grid min-w-0";
+/** A lane's heading on the page's edge, hugging its first row. */
+const LANE_HEADING = "pb-1";
 
-/** An ended lane past its latest few, and its stand-in while read. */
-const MORE = "flex min-h-8 items-center ps-12 pe-3 pt-0.5";
+/** An ended lane past its latest few, on the titles' edge, and its stand-in while read. */
+const MORE = "flex min-h-8 items-center ps-9 pt-0.5";
 
 /** A line of the Board's: a read that failed. */
-const LINE = "flex min-h-10 items-center gap-2 px-3 py-1.5";
+const LINE = "flex min-h-10 items-center gap-2 py-1.5";
 
 /** Where the page's keys are a field's own: what types. */
 const TYPED = "input, textarea, select, [contenteditable]:not([contenteditable=false])";

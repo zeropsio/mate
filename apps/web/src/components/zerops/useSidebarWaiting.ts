@@ -1,10 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
-  matesAttention,
   shownHqAppChangesAtom,
   shownHqNavigationAtom,
   workReference,
-  type MateAttentionRead,
   type NeedsYouItem,
 } from "@t3tools/client-runtime/data";
 import {
@@ -18,10 +16,8 @@ import { crewRunStanding } from "@t3tools/client-runtime/zerops/crew/crewRunStan
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { MATE_SHAPE_OF_TINT } from "@t3tools/shared/brand";
 import type { BoardWait } from "@t3tools/client-runtime/data";
-import { Atom } from "effect/reactivity";
 import { useCallback, useEffect, useMemo } from "react";
 
-import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useMateCrews } from "~/zerops/crew/useCrew";
 import { nextWaitingMate, useSidebarReveal } from "~/zerops/sidebarReveal";
 import { useMenuRows } from "~/zerops/useMenuRows";
@@ -34,41 +30,15 @@ import { useWaitsOnViewer } from "~/zerops/useZeropsMateOwners";
 import {
   waitingKindOf,
   waitingProjectId,
-  type NeedsYouCounts,
   type WaitingCrewNeed,
   type WaitingItem,
   type WaitingMate,
 } from "~/zerops/waiting.logic";
 
-const NO_ATTENTION = Atom.make<Readonly<Record<string, MateAttentionRead>>>({});
-
-/** The activity line under the waits reads working conversations and finished turns. */
-export function waitingActivityCounts(input: {
-  readonly dayStart: number;
-  readonly mates: ReadonlyArray<{
-    readonly mine: boolean;
-    readonly attention: MateAttentionRead | undefined;
-    readonly crewWorking: number;
-  }>;
-}): NeedsYouCounts {
-  let running = 0;
-  let doneToday = 0;
-  const finishedToday = (at: string) => Date.parse(at) >= input.dayStart;
-  for (const { mine, attention, crewWorking } of input.mates) {
-    if (!mine) continue;
-    running += crewWorking + (attention?.live ? (attention.attention?.working ?? 0) : 0);
-    doneToday +=
-      attention?.attention?.results.filter((result) => finishedToday(result.completedAt)).length ??
-      0;
-  }
-  return { running, doneToday };
-}
-
 /** Give each owner item its web row without changing its membership. */
 export function useViewerWaits(options?: { readonly text?: boolean }): {
   readonly items: ReadonlyArray<WaitingItem>;
   readonly count: number;
-  readonly counts: NeedsYouCounts;
 } {
   const needs = useNeedsYou();
   const { listing } = useZeropsCandidates();
@@ -82,8 +52,6 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
   const apps = useAtomValue(shownHqNavigationAtom, (read) => read.structure?.apps);
   const changes = useAtomValue(shownHqAppChangesAtom);
   const { items: boardDetails } = useBoardWaits();
-  const orgId = useAccountOrgId();
-  const attention = useProjection(matesAttention, orgId, NO_ATTENTION);
   const waitsOnViewer = useWaitsOnViewer();
   const crewViews = useMemo(
     () =>
@@ -135,162 +103,147 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
     const rank = new Map(order.map((id, index) => [id, index]));
     const rankOf = (item: NeedsYouItem) =>
       ("projectId" in item && item.projectId !== null ? rank.get(item.projectId) : undefined) ??
-      order.length + Number(item.kind === "release");
+      order.length + Number(item.kind === "release-failed");
+    const rowOf = (item: NeedsYouItem): WaitingItem => {
+      const projectId = "projectId" in item ? item.projectId : null;
+      const view = projectId === null ? undefined : viewMates.get(projectId);
+      const app = "appId" in item ? appById.get(item.appId) : undefined;
+      const appName = app?.name ?? "Project";
+      const key =
+        "appId" in item
+          ? JSON.stringify(["app", item.appId, item.sourceKey])
+          : JSON.stringify([
+              item.kind,
+              projectId,
+              item.kind === "crew" ? item.need : null,
+              item.sourceKey,
+            ]);
+      const mate = (kind: WaitingMate["kind"]): WaitingMate => ({
+        ...(view?.place ?? {
+          projectId: projectId ?? "",
+          name: "Mate",
+          tint: "slate",
+          shape: MATE_SHAPE_OF_TINT.slate,
+        }),
+        kind,
+        face: "needs",
+      });
+      if (item.kind === "mate") {
+        const kind = waitingKindOf(item.question);
+        const activity = view?.activity?.threadId === item.sourceKey ? view.activity : undefined;
+        return {
+          key,
+          kind,
+          mate: {
+            ...mate(kind),
+            threadId: item.sourceKey,
+            text:
+              kind === "failed" ? activity?.errorLine : (activity?.question ?? activity?.snippet),
+            ...(activity?.asksFor === "start" ? { startQuestion: true as const } : {}),
+          },
+        };
+      }
+      if (item.kind === "sign-in") {
+        const signIn = mate("sign-in");
+        const name = signIn.name;
+        const text =
+          item.need === "sign-in-again"
+            ? `${name}'s coding agent needs you to sign in again.`
+            : `${name} needs a sign-in to start.`;
+        return { key, kind: "sign-in", mate: { ...signIn, text } };
+      }
+      if (item.kind === "crew") {
+        const crew = crewViews.get(item.projectId);
+        const seat = crew?.standing?.seats.find(({ id }) => id === item.handle);
+        const need: WaitingCrewNeed =
+          item.need === "attention"
+            ? { kind: "row", rowId: item.sourceKey, row: item.code }
+            : item.need === "ready"
+              ? { kind: "ready", taskId: item.sourceKey }
+              : { kind: "chat", ...(item.turnId === undefined ? {} : { turnId: item.turnId }) };
+        return {
+          key,
+          kind: "crew",
+          crew: {
+            projectId: item.projectId,
+            mateName: view?.place.name ?? "Mate",
+            environmentId: view?.place.environmentId ?? crew?.environmentId,
+            crewmate: {
+              handle: item.handle,
+              name: seat?.name ?? item.handle,
+              tint: seat?.tint ?? "slate",
+              shape: seat?.shape ?? MATE_SHAPE_OF_TINT.slate,
+              threadId: seat?.threadId ?? null,
+            },
+            need,
+          },
+        };
+      }
+      if (item.kind === "release-failed")
+        return {
+          key,
+          kind: "release",
+          release: { groupId: item.appId, name: appName, tag: item.tag },
+        };
+      const ref = workReference(item.sourceKey);
+      if (item.kind === "work" && ref.change !== null) {
+        const { repo, number } = ref.change;
+        const named = changes[item.appId]?.find(
+          (change) => change.repo === repo && change.number === number,
+        );
+        const title = named === undefined ? `Change #${String(number)}` : displayChangeTitle(named);
+        const change = {
+          groupId: item.appId,
+          repository: repo,
+          number,
+          title,
+          need: item.ask.kind,
+          ...(item.ask.kind === "ask-mate" ? { ask: true as const } : {}),
+        };
+        if (item.projectId === null) return { key, kind: "work", change };
+        return {
+          key,
+          kind: "change",
+          mate: {
+            ...mate("change"),
+            change,
+            text: title,
+            threadId: view?.activity?.threadId,
+            ...(named?.standing?.draft != null ? { reviewCounts: { drafts: 1, changes: 0 } } : {}),
+          },
+        };
+      }
+      const taskId = ref.task ?? item.sourceKey;
+      const need = item.kind === "work" ? item.ask.kind : item.need;
+      const task = view?.task?.id === taskId ? view?.task : undefined;
+      const title =
+        task?.title ?? taskTitles.get(JSON.stringify([item.appId, item.sourceKey])) ?? "Task";
+      const at = item.kind === "work" ? item.ask.since : (item.at ?? "");
+      if (need === "answer" && task != null && view !== undefined) {
+        return {
+          key,
+          kind: "task",
+          task: {
+            ...view.place,
+            taskId,
+            title,
+            url: task.url,
+            askedAt: at,
+            ...(task.putBy === undefined ? {} : { put: true as const }),
+          },
+        };
+      }
+      const board: BoardWait = { appId: item.appId, appName, taskId, title, at };
+      return { key, kind: need === "answer" ? "asked" : "held", board };
+    };
     return needs.items
       .toSorted((left, right) => rankOf(left) - rankOf(right))
       .map((item): WaitingItem => {
-        const projectId = "projectId" in item ? item.projectId : null;
-        const view = projectId === null ? undefined : viewMates.get(projectId);
-        const app = "appId" in item ? appById.get(item.appId) : undefined;
-        const appName = app?.name ?? "Project";
-        const key =
-          "appId" in item
-            ? JSON.stringify(["app", item.appId, item.sourceKey])
-            : JSON.stringify([
-                item.kind,
-                projectId,
-                item.kind === "crew" ? item.need : null,
-                item.sourceKey,
-              ]);
-        const mate = (kind: WaitingMate["kind"]): WaitingMate => ({
-          ...(view?.place ?? {
-            projectId: projectId ?? "",
-            name: "Mate",
-            tint: "slate",
-            shape: MATE_SHAPE_OF_TINT.slate,
-          }),
-          kind,
-          face: "needs",
-        });
-        if (item.kind === "mate") {
-          const kind = waitingKindOf(item.question);
-          const activity = view?.activity?.threadId === item.sourceKey ? view.activity : undefined;
-          return {
-            key,
-            kind,
-            mate: {
-              ...mate(kind),
-              threadId: item.sourceKey,
-              text:
-                kind === "failed" ? activity?.errorLine : (activity?.question ?? activity?.snippet),
-              ...(activity?.asksFor === "start" ? { startQuestion: true as const } : {}),
-            },
-          };
-        }
-        if (item.kind === "sign-in") {
-          const signIn = mate("sign-in");
-          const name = signIn.name;
-          const text =
-            item.need === "sign-in-again"
-              ? `${name}'s coding agent needs you to sign in again.`
-              : `${name} needs a sign-in to start.`;
-          return { key, kind: "sign-in", mate: { ...signIn, text } };
-        }
-        if (item.kind === "crew") {
-          const crew = crewViews.get(item.projectId);
-          const seat = crew?.standing?.seats.find(({ id }) => id === item.handle);
-          const need: WaitingCrewNeed =
-            item.need === "attention"
-              ? { kind: "row", rowId: item.sourceKey, row: item.code }
-              : item.need === "ready"
-                ? { kind: "ready", taskId: item.sourceKey }
-                : { kind: "chat", ...(item.turnId === undefined ? {} : { turnId: item.turnId }) };
-          return {
-            key,
-            kind: "crew",
-            crew: {
-              projectId: item.projectId,
-              mateName: view?.place.name ?? "Mate",
-              environmentId: view?.place.environmentId ?? crew?.environmentId,
-              crewmate: {
-                handle: item.handle,
-                name: seat?.name ?? item.handle,
-                tint: seat?.tint ?? "slate",
-                shape: seat?.shape ?? MATE_SHAPE_OF_TINT.slate,
-                threadId: seat?.threadId ?? null,
-              },
-              need,
-            },
-          };
-        }
-        if (item.kind === "release" || (item.kind === "board" && item.need === "release-failed")) {
-          return {
-            key,
-            kind: "release",
-            release: {
-              groupId: item.appId,
-              name: appName,
-              action: item.kind === "release" ? item.action : "failed",
-              summary: app?.releaseOffer?.summary,
-            },
-          };
-        }
-        const ref = workReference(item.sourceKey);
-        if (item.kind === "work" && ref.change !== null) {
-          const { repo, number } = ref.change;
-          const named = changes[item.appId]?.find(
-            (change) => change.repo === repo && change.number === number,
-          );
-          const title =
-            named === undefined ? `Change #${String(number)}` : displayChangeTitle(named);
-          const change = {
-            groupId: item.appId,
-            repository: repo,
-            number,
-            title,
-            ...(item.ask.kind === "ask-mate" ? { ask: true as const } : {}),
-          };
-          if (item.projectId === null) return { key, kind: "work", change };
-          return {
-            key,
-            kind: "change",
-            mate: {
-              ...mate("change"),
-              change,
-              text: title,
-              threadId: view?.activity?.threadId,
-              ...(named?.standing?.draft != null
-                ? { reviewCounts: { drafts: 1, changes: 0 } }
-                : {}),
-            },
-          };
-        }
-        const taskId = ref.task ?? item.sourceKey;
-        const need = item.kind === "work" ? item.ask.kind : item.need;
-        const task = view?.task?.id === taskId ? view?.task : undefined;
-        const title =
-          task?.title ?? taskTitles.get(JSON.stringify([item.appId, item.sourceKey])) ?? "Task";
-        const at = item.kind === "work" ? item.ask.since : (item.at ?? "");
-        if (need === "answer" && task != null && view !== undefined) {
-          return {
-            key,
-            kind: "task",
-            task: {
-              ...view.place,
-              taskId,
-              title,
-              url: task.url,
-              askedAt: at,
-              ...(task.putBy === undefined ? {} : { put: true as const }),
-            },
-          };
-        }
-        const board: BoardWait = { appId: item.appId, appName, taskId, title, at };
-        return { key, kind: need === "answer" ? "asked" : "held", board };
+        const row = rowOf(item);
+        return "stand" in item && item.stand !== undefined ? { ...row, stand: item.stand } : row;
       });
   }, [apps, boardDetails, changes, crewViews, needs.items, order, viewMates]);
-  const counts = useMemo(() => {
-    const now = new Date();
-    return waitingActivityCounts({
-      dayStart: new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime(),
-      mates: mateIds.map((id) => ({
-        mine: waitsOnViewer(id),
-        attention: attention[id],
-        crewWorking: crewViews.get(id)?.standing?.workingCount ?? 0,
-      })),
-    });
-  }, [attention, crewViews, mateIds, waitsOnViewer]);
-  return { items, count: needs.count, counts };
+  return { items, count: needs.count };
 }
 
 /** A key typed into a field is the field's: ⌥↓ moves a caret there. */

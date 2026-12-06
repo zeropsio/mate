@@ -1,45 +1,7 @@
 /**
- * The decisions behind taking a person to an ask's card (`askReveal.ts`): which asks the
- * conversation still waits on, and what a reveal does next while the card's row may stand in
- * turns the conversation has not read yet.
+ * The decision behind taking a person to an ask's card (`askReveal.ts`): what a reveal does next
+ * while the card's row may stand in turns the conversation has not read yet.
  */
-import {
-  BOARD_ASK_ACTIVITY_KIND,
-  MIRROR_ASK_ACTIVITY_KIND,
-  ORIGIN_ASK_ACTIVITY_KIND,
-  START_ASK_ACTIVITY_KIND,
-} from "@t3tools/client-runtime/data";
-import type { OrchestrationThreadActivity } from "@t3tools/contracts";
-
-/** The asks whose card stands in the conversation under the run that asked, by engine request. */
-const CARDED_ASKS: ReadonlySet<string> = new Set([
-  BOARD_ASK_ACTIVITY_KIND,
-  MIRROR_ASK_ACTIVITY_KIND,
-  ORIGIN_ASK_ACTIVITY_KIND,
-  START_ASK_ACTIVITY_KIND,
-]);
-
-/**
- * The engine requests the conversation still waits on whose card stands in the conversation, one
- * a line, oldest first: every open one, however far back it was asked. As a string, so a change
- * elsewhere in the thread reads the same.
- */
-export function openCardedAsksKey(
-  activities: ReadonlyArray<OrchestrationThreadActivity> | undefined,
-): string {
-  return (activities ?? [])
-    .flatMap((activity) => {
-      if (!CARDED_ASKS.has(activity.kind)) return [];
-      const payload = activity.payload as {
-        readonly requestId?: unknown;
-        readonly state?: unknown;
-      };
-      return payload.state === "open" && typeof payload.requestId === "string"
-        ? [payload.requestId]
-        : [];
-    })
-    .join("\n");
-}
 
 /** What a reveal does next. */
 export type RevealStep =

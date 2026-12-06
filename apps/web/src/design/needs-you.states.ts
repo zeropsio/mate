@@ -1,0 +1,10 @@
+export default {
+  title: "Needs you",
+  area: "Menu",
+  states: [
+    { id: "p73-across-mates", label: "Two asks across Mates, the list open" },
+    { id: "p62-release-ready", label: "A ready release: never a need" },
+    { id: "p98-release-failed", label: "A release the viewer pressed that failed" },
+    { id: "every-kind", label: "One of every kind that waits" },
+  ],
+} as const;

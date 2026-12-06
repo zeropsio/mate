@@ -26,7 +26,7 @@ import { settle } from "./decide.advance.ts";
 import { tool } from "./decide.tools.ts";
 import { observed } from "./decide.observed.ts";
 import { readDeploy, recovering, loginsChanged, recovered } from "./decide.host.ts";
-import { pressed } from "./decide.presses.ts";
+import { pressed, upNextGoes } from "./decide.presses.ts";
 import { settled } from "./decide.effects.ts";
 import { releaseOnceStarted, tellTaskProgress } from "./decide.run.ts";
 import { wakeFired } from "./decide.wakes.ts";
@@ -62,7 +62,16 @@ export const decideCrew = (state: CrewState, envelope: CrewEnvelope, now: number
 const handle = (b: Builder, input: CrewInput): void => {
   switch (input._tag) {
     case "Press":
-      return pressed(b, input.press, input.door.refusal, input.home, input.seen, input.hosts);
+      return pressed(
+        b,
+        input.press,
+        input.door.refusal,
+        input.home,
+        input.seen,
+        input.hosts,
+        input.otherAtWork,
+        input.mate,
+      );
     case "Tool":
       return tool(b, input.handle, input.call);
     case "Observed":
@@ -83,12 +92,22 @@ const handle = (b: Builder, input: CrewInput): void => {
       for (const read of input.read) {
         const task = b.state.tasks[read.taskId];
         if (task?.state !== "landed" || task.landedCommit !== read.commit) continue;
-        if (task.shipRead?.commit === read.commit && task.shipRead.shipped === read.shipped)
+        if (
+          task.shipRead?.commit === read.commit &&
+          task.shipRead.shipped === read.shipped &&
+          task.shipRead.on === read.on
+        )
           continue;
         b.emit({
           _tag: "TaskUpdated",
           taskId: task.id,
-          set: { shipRead: { commit: read.commit, shipped: read.shipped } },
+          set: {
+            shipRead: {
+              commit: read.commit,
+              shipped: read.shipped,
+              ...(read.on === undefined ? {} : { on: read.on }),
+            },
+          },
         });
       }
       return;
@@ -97,6 +116,8 @@ const handle = (b: Builder, input: CrewInput): void => {
     case "ProcessesMoved":
       for (const host of frozenHosts(b.state)) if (!recovering(b, host)) readDeploy(b, host);
       return;
+    case "YourTurn":
+      return upNextGoes(b);
     case "Configure":
       if (JSON.stringify(b.state.timing) !== JSON.stringify(input.timing)) {
         b.emit({ _tag: "CrewConfigured", timing: input.timing });

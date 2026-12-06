@@ -164,11 +164,16 @@ export const OwnerKind = forwardCompatibleLiterals(OWNER_KINDS);
 export type OwnerKind = typeof OwnerKind.Type;
 
 /**
- * The crew owner's id: one crew per Mate. It lives in the conversations' id space, so its events,
- * effects and wakes derive their ids as a conversation's do; a conversation is named by its thread
- * or its crewmate (`crew-<crew>-<handle>-<n>`), never with a slash, so none takes this one.
+ * A crew owner's id, `crew/<crew>`: each crew of a Mate writes its own stream. It lives in the
+ * conversations' id space, so its events, effects and wakes derive their ids as a conversation's do;
+ * a conversation is named by its thread or its crewmate (`crew-<crew>-<handle>-<n>`), never with a
+ * slash, so none takes one.
  */
-export const CREW_OWNER_ID: ConversationId = ConversationId.make("crew/main");
+export const crewOwnerId = (crewId: string): ConversationId =>
+  ConversationId.make(`crew/${crewId}`);
+
+/** The crew a crew owner's id names. */
+export const crewIdOfOwner = (ownerId: string): string => ownerId.slice("crew/".length);
 
 // ── principals and actors ───────────────────────────────────────────────────────────────────
 
@@ -442,6 +447,8 @@ export const CREW_CARD_KINDS = [
   "claim-release",
   "run-end",
   "describe",
+  /** A builder's own piece landed: its Mate opens a Draft of its own for it. */
+  "draft",
 ] as const;
 
 /** Something a card names that a client can open. */

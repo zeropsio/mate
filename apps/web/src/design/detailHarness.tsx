@@ -15,7 +15,7 @@ import type { ReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
  * `index.html`, and no route imports this module.
  */
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
-import { StrictMode, useLayoutEffect, useState, type ReactNode } from "react";
+import { StrictMode, useState, type ReactNode } from "react";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -29,7 +29,7 @@ import {
   type VaultView,
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
-import { harnessPlaceVersion, showHarnessPlaces } from "./placeSitesFixtures";
+import { harnessPlaceVersion } from "./placeSitesFixtures";
 import { RegistryContext } from "@effect/atom-react";
 import { emptyInventoryRegistry } from "./harnessKit";
 import { createRoot } from "react-dom/client";
@@ -1247,17 +1247,6 @@ function StopState({ fixture }: { readonly fixture: StopFixture }) {
   const production = fixture.tier === "production";
   const name = production ? "production" : "stage";
   const group = fixture.group ?? "Shop";
-  // The place as the menu would have drawn it: its header's Sites opens from that.
-  useLayoutEffect(() => {
-    showHarnessPlaces(group.toLowerCase(), group, [
-      {
-        kind: production ? "production" : "stage",
-        projectId: `${group}-${name}`,
-        name,
-        addresses: fixture.routes ?? [],
-      },
-    ]);
-  }, [fixture.routes, group, name, production]);
   const running = runningCommits(fixture.services);
   const listing = production ? (fixture.releases ?? []) : [];
   const row = environmentRow({

@@ -4,6 +4,7 @@
  * where the dot does not say it all, and its time. A helper's row opens
  * its own card.
  */
+import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import type { ReactNode } from "react";
 
@@ -19,7 +20,7 @@ import { STATUS_BADGE_TONE } from "~/components/zerops/primitives/statusBadgeTon
 const TONE_SAID: Record<ServiceStatusToneId, string> = {
   ok: "Done",
   busy: "Working",
-  attention: "Waiting for you",
+  attention: NEEDS_YOU_WORD,
   failed: "Failed",
   off: "Stopped",
 };

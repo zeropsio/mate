@@ -14,7 +14,8 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
+import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { use, useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
 
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
@@ -26,9 +27,7 @@ import { useProposalDecision } from "~/zerops/proposalRecord";
 import { noteMcp } from "~/zerops/mcpTurnNotes";
 import { openSignInPage } from "../../mcp/McpServers.logic";
 import { useMcpServers } from "../../mcp/useMcpServers";
-import { dockAsk, showAskInConversation, undockAsk } from "../../ask/askReveal";
-import type { AskDensity } from "../../ask/AskCard";
-import { ComposerAskFace } from "../../chat/ComposerAsk";
+import { AskCardSighted, offerAsk, withdrawAsk } from "../../ask/askReveal";
 import { McpProposalCard } from "./McpProposalCard";
 import {
   mcpAddInput,
@@ -105,11 +104,11 @@ interface McpProposalHomeProps {
   readonly threadId: ThreadId | null;
   /** The conversation's agent: whose state the card carries, and who signs in. */
   readonly driver: string | null;
-  /** `full` where the Mate proposed it; `compact` above the composer while it waits on it. */
-  readonly density?: AskDensity;
+  /** When the Mate proposed it, where its conversation says: the indicator orders it by it. */
+  readonly askedAt?: string | undefined;
 }
 
-/** The conversation's key the card docks its ask under; `null` outside a conversation. */
+/** The conversation's key the card offers its ask under; `null` outside a conversation. */
 const threadKeyOf = (environmentId: EnvironmentId, threadId: ThreadId | null): string | null =>
   threadId === null ? null : scopedThreadKey(scopeThreadRef(environmentId, threadId));
 
@@ -124,11 +123,10 @@ export function McpProposalCardContainer(props: McpProposalHomeProps) {
   const threadKey = threadKeyOf(environmentId, props.threadId);
   const declined = stage === "declined";
   useEffect(() => {
-    if (declined && threadKey !== null) undockAsk(threadKey, proposal.id);
+    if (declined && threadKey !== null) withdrawAsk(threadKey, proposal.id);
   }, [declined, proposal.id, threadKey]);
   // A declined card asks the Mate for nothing.
   if (declined) {
-    if (props.density === "compact") return null;
     const view = mcpProposalView({
       proposal,
       mateName,
@@ -292,43 +290,29 @@ function LiveMcpProposal(
     }
   };
 
-  // It waits on the person while undecided, or while its agent waits for a sign-in: then it
-  // stands above the composer too, lit while its card is in view.
-  const waits = status.kind === "proposed" || status.kind === "needs-sign-in";
-  const compact = props.density === "compact";
-  const { threadKey } = props;
+  // It waits on the person while undecided, or while its agent waits for a sign-in: then the
+  // indicator counts it, where this is the conversation's own card.
+  const need =
+    status.kind === "proposed"
+      ? NEED_WORDS.add
+      : status.kind === "needs-sign-in"
+        ? NEED_WORDS.signIn
+        : null;
+  const sighted = use(AskCardSighted);
+  const { threadKey, askedAt = "" } = props;
+  const title = proposal.params.server.title;
   useEffect(() => {
-    if (threadKey === null) return;
-    if (!waits) {
-      undockAsk(threadKey, proposal.id);
-      return;
-    }
-    if (compact) return;
-    dockAsk(threadKey, {
-      askId: proposal.id,
-      place: "ask",
-      // Keyed by its proposal: the dock falling back to another ask draws that one afresh.
-      render: () => (
-        <McpProposalCardContainer
-          key={proposal.id}
-          density="compact"
-          driver={props.driver}
-          environmentId={environmentId}
-          proposal={proposal}
-          threadId={props.threadId}
-        />
-      ),
-    });
-  }, [compact, environmentId, props.driver, props.threadId, proposal, threadKey, waits]);
-  if (compact && !waits) return null;
+    if (threadKey === null || !sighted) return;
+    if (need === null) withdrawAsk(threadKey, proposal.id);
+    else
+      offerAsk(threadKey, { key: proposal.id, anchor: proposal.id, title, need, since: askedAt });
+  }, [askedAt, need, proposal.id, sighted, threadKey, title]);
 
   return (
     <McpProposalCardContent
       agents={list?.agents ?? []}
       approveBlocked={approveBlocked}
       busy={busy}
-      density={compact ? "compact" : "full"}
-      mateFace={compact ? <ComposerAskFace environmentId={environmentId} /> : undefined}
       mateName={mateName}
       onAdd={(values) => void add(values)}
       onChangeKey={async (values) => {
@@ -351,17 +335,6 @@ function LiveMcpProposal(
       onDecline={() => void decide(mine({ state: "declined", at: new Date().toISOString() }))}
       onFinishSignIn={(landed) => void finish(landed)}
       onOpenAgain={(url) => void openSignInPage(null, url)}
-      onShowInConversation={
-        compact
-          ? () =>
-              showAskInConversation({
-                askId: proposal.id,
-                holds: (row) =>
-                  (row as { readonly operation?: { readonly proposal?: { readonly id?: string } } })
-                    .operation?.proposal?.id === proposal.id,
-              })
-          : undefined
-      }
       onSignIn={() => void signIn()}
       proposal={proposal}
       refusal={refusal}

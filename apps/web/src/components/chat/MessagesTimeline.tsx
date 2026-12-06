@@ -2,6 +2,8 @@ import type { ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
 import { mateDiagnostics } from "@t3tools/client-runtime/zerops/diagnostics";
 import { chapterTaskKey, type ConversationTask } from "../../zerops/automatedMate.logic";
 import { NO_MATE_LIMIT, type MateLimit } from "@t3tools/client-runtime/data";
+import { useChatDraftlessWork } from "./runResultFacts";
+import { useMateUpNext } from "./useMateUpNext";
 import { deriveTimelineMinimapItems } from "./timelineMinimapItems";
 import { selectedTimelineRowSpan, useSelectedTimelineRowIds } from "./useSelectedTimelineRows";
 import {
@@ -25,6 +27,11 @@ const EMPTY_BOARD_ASKS: ReadonlyArray<BoardAskPlace> = [];
 import { resolveChatListAnchoredEndSpace } from "@t3tools/shared/chatList";
 import { type TimelineScrollDirection } from "@t3tools/client-runtime/zerops/timelineFollow";
 import { conversationBegins, historyAbove } from "@t3tools/client-runtime/zerops/timelineHistory";
+import {
+  handedPieces,
+  leadHandOutsOf,
+  ownPieces,
+} from "@t3tools/client-runtime/zerops/crew/builderWork";
 import {
   memo,
   use,
@@ -97,6 +104,7 @@ import { useEarlierTurnsAnchor } from "./useEarlierTurnsAnchor";
 import { useOpenedIntoView } from "./useOpenedIntoView";
 import { useTaskCardReveal } from "./taskCardReveal";
 import { useAskReveal } from "../ask/askReveal";
+import { usePublishConversationCards } from "./conversationCards";
 import { setTaskBarCard, taskBarScope, taskCardKey } from "../zerops/taskCardSight";
 import { useRememberPosition } from "./useRememberPosition";
 import { useAskRoom } from "./useAskRoom";
@@ -440,6 +448,22 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
   const mateName = mate?.name;
   const mateProjectId = mate?.projectId;
+  const draftlessWork = useChatDraftlessWork(mateProjectId, timelineThread?.threadId).length > 0;
+  const builderPieces = useMemo(
+    () => (crew === null ? undefined : ownPieces(crew.tasks, crew.crewmate.handle)),
+    [crew],
+  );
+  const handed = useMemo(
+    () =>
+      crew?.crewmate.profile == null ? undefined : handedPieces(crew.tasks, crew.crewmate.profile),
+    [crew],
+  );
+  const leadHandOuts = useMemo(
+    () => (crew?.lead == null ? undefined : leadHandOutsOf(crew.tasks)),
+    [crew],
+  );
+  // A crewmate's conversation is its own: the tasks waiting on its Mate fold in the Mate's.
+  const upNext = useMateUpNext(inCrewmate ? undefined : mateProjectId);
   const rawRows = useMemo(
     () =>
       deriveMessagesTimelineRows({
@@ -458,6 +482,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         isWorking,
         activeTurnStartedAt,
         queuedMessages,
+        upNext,
         notices: noticeIds,
         afterTurnWork,
         endNotice,
@@ -472,8 +497,16 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         mirrorAsks,
         startAsks,
         boardAsks,
+        draftlessWork,
+        ...(builderPieces === undefined ? {} : { builderPieces }),
+        ...(handed === undefined ? {} : { handedPieces: handed }),
+        ...(leadHandOuts === undefined ? {} : { leadHandOuts }),
       }),
     [
+      builderPieces,
+      handed,
+      leadHandOuts,
+      draftlessWork,
       inCrewmate,
       mateName,
       mateProjectId,
@@ -494,6 +527,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       isWorking,
       activeTurnStartedAt,
       queuedMessages,
+      upNext,
       noticeIds,
       afterTurnWork,
       endNotice,
@@ -670,7 +704,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     timelineViewportElement,
   });
   const { notePersonSession } = person;
-  // The Board's Open its conversation lands at the task's card (`?task=`). "Show in conversation"
+  // The Board's Open its conversation lands at the task's card (`?task=`). The indicator's list
   // and a waiting Mate's status reveal an ask's card, reading back to where it stands.
   const revealRow = useCallback(
     (index: number) => {
@@ -694,6 +728,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     [earlierLoading, loadEarlier, onLoadEarlier],
   );
   useAskReveal(rows, revealRow, earlierRead, kept?.shown ?? true);
+  usePublishConversationCards(routeThreadKey, rows, kept?.shown ?? true);
 
   useOpenedIntoView(
     timelineViewportElement,

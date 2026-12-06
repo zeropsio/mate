@@ -171,6 +171,10 @@
       "types": "./src/zerops/work/placeLine.ts",
       "default": "./src/zerops/work/placeLine.ts"
     },
+    "./zerops/work/projectPlaces": {
+      "types": "./src/zerops/work/projectPlaces.ts",
+      "default": "./src/zerops/work/projectPlaces.ts"
+    },
     "./zerops/work/stageLine": {
       "types": "./src/zerops/work/stageLine.ts",
       "default": "./src/zerops/work/stageLine.ts"
@@ -187,9 +191,33 @@
       "types": "./src/zerops/work/workStep.ts",
       "default": "./src/zerops/work/workStep.ts"
     },
+    "./zerops/work/processSteps": {
+      "types": "./src/zerops/work/processSteps.ts",
+      "default": "./src/zerops/work/processSteps.ts"
+    },
+    "./zerops/work/releaseSteps": {
+      "types": "./src/zerops/work/releaseSteps.ts",
+      "default": "./src/zerops/work/releaseSteps.ts"
+    },
+    "./zerops/work/pieceProcess": {
+      "types": "./src/zerops/work/pieceProcess.ts",
+      "default": "./src/zerops/work/pieceProcess.ts"
+    },
+    "./zerops/work/workPlacement": {
+      "types": "./src/zerops/work/workPlacement.ts",
+      "default": "./src/zerops/work/workPlacement.ts"
+    },
+    "./zerops/work/workCard": {
+      "types": "./src/zerops/work/workCard.ts",
+      "default": "./src/zerops/work/workCard.ts"
+    },
     "./zerops/work/taskWork": {
       "types": "./src/zerops/work/taskWork.ts",
       "default": "./src/zerops/work/taskWork.ts"
+    },
+    "./zerops/work/waitingCards": {
+      "types": "./src/zerops/work/waitingCards.ts",
+      "default": "./src/zerops/work/waitingCards.ts"
     },
     "./zerops/gitBrowse/*": {
       "types": "./src/zerops/gitBrowse/*.ts",
@@ -472,6 +500,22 @@
       "types": "./src/zerops/topology.ts",
       "default": "./src/zerops/topology.ts"
     },
+    "./zerops/mateBar": {
+      "types": "./src/zerops/mateBar.ts",
+      "default": "./src/zerops/mateBar.ts"
+    },
+    "./zerops/groupLead": {
+      "types": "./src/zerops/groupLead.ts",
+      "default": "./src/zerops/groupLead.ts"
+    },
+    "./zerops/pillFold": {
+      "types": "./src/zerops/pillFold.ts",
+      "default": "./src/zerops/pillFold.ts"
+    },
+    "./zerops/crew/builderWork": {
+      "types": "./src/zerops/crew/builderWork.ts",
+      "default": "./src/zerops/crew/builderWork.ts"
+    },
     "./zerops/crew/phrases": {
       "types": "./src/zerops/crew/phrases.ts",
       "default": "./src/zerops/crew/phrases.ts"
@@ -480,9 +524,25 @@
       "types": "./src/zerops/crew/crewRunStanding.ts",
       "default": "./src/zerops/crew/crewRunStanding.ts"
     },
+    "./zerops/crew/crewWork": {
+      "types": "./src/zerops/crew/crewWork.ts",
+      "default": "./src/zerops/crew/crewWork.ts"
+    },
     "./zerops/crew/crewMeter": {
       "types": "./src/zerops/crew/crewMeter.ts",
       "default": "./src/zerops/crew/crewMeter.ts"
+    },
+    "./zerops/crew/crewSetupStep": {
+      "types": "./src/zerops/crew/crewSetupStep.ts",
+      "default": "./src/zerops/crew/crewSetupStep.ts"
+    },
+    "./zerops/crew/crews": {
+      "types": "./src/zerops/crew/crews.ts",
+      "default": "./src/zerops/crew/crews.ts"
+    },
+    "./zerops/crew/crewValues": {
+      "types": "./src/zerops/crew/crewValues.ts",
+      "default": "./src/zerops/crew/crewValues.ts"
     },
     "./zerops/crew/crewAccess": {
       "types": "./src/zerops/crew/crewAccess.ts",

@@ -39,7 +39,6 @@ const input = (
   meter: "plan",
   plan: "your Claude plan",
   nowMs: NOW,
-  opensTab: true,
   opensChanges: true,
   ...fields,
 });
@@ -67,7 +66,7 @@ it("AK4: A crew run card says it started the crew only once the crew's latest ru
     at(crewOn({ status: "none", run: null })),
     at(crewOn({ status: "off", run: null })),
   ]).toEqual([
-    "running: tab",
+    "running: no press",
     "ended: review",
     "elsewhere: no press",
     "elsewhere: no press",
@@ -158,7 +157,7 @@ it("AK38: A crew run card counts each piece of its own run once — in the Mate'
 });
 
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts | const runs = viewer.kind === "runs"; → const runs = viewer.kind !== "runs";
-it("AK26: A crew run card offers one press, for what waits on its reader first — the lead's plan, then a finished piece's review where the run leaves it to the person, a crewmate's question, a stopped piece — and none to a reader who may not run the crew, who is told who may; breaks: the card asks for a review while the lead's plan holds the crew, or offers a colleague a press the server refuses", () => {
+it("AK26: A crew run card offers one press, for what waits on its reader first — a finished piece's review where the run leaves it to the person, a stopped piece — and none while the lead's plan or a crewmate's question waits first, which the task's work card answers in place, nor to a reader who may not run the crew, who is told who may; breaks: the card asks for a review while the lead's plan holds the crew, or offers a colleague a press the server refuses", () => {
   const noPlan = FIXTURE.attention.filter((row) => row.kind !== "plan");
   const without = (...ids: ReadonlyArray<string>) =>
     FIXTURE.board.tasks.filter((task) => !ids.includes(task.id));
@@ -192,10 +191,10 @@ it("AK26: A crew run card offers one press, for what waits on its reader first �
     pressed(crewOn({ attention: [], board: { tasks: without("task-13", "task-14") } })),
     pressed(crewOn({ attention: noPlan }), reading),
   ]).toEqual([
-    { press: "tab", told: false },
+    { press: null, told: false },
     { press: "review task-13", told: false },
-    { press: "tab", told: false },
-    { press: "tab", told: false },
+    { press: null, told: false },
+    { press: null, told: false },
     { press: "taskRetry", told: false },
     { press: null, told: true },
   ]);
@@ -233,7 +232,7 @@ it("AK32: A crew run's card read again from a crew that says the same — its fe
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | need.taskId === null && need.handle === lead?.handle, → need.taskId === null && need.handle !== lead?.handle,
-it("AK35: A crew run card counts the lead's own question for the person as what waits on its reader, as a builder's is: while the lead plans with no piece yet and while pieces are built, with the lead's face, its words and a press to answer it; breaks: a lead waiting on the person shows nothing above the composer and the header names nobody", () => {
+it("AK35: A crew run card counts the lead's own question for the person as what waits on its reader, as a builder's is: while the lead plans with no piece yet and while pieces are built, with the lead's face and its words, answered in the task's work card; breaks: a lead waiting on the person shows nothing and the header names nobody", () => {
   const asked: CrewAttention = {
     id: "question:lead",
     kind: "question",
@@ -275,7 +274,7 @@ it("AK35: A crew run card counts the lead's own question for the person as what 
       }),
     ),
   ]).toEqual([
-    { phase: "planning", waits: asks, press: "tab" },
-    { phase: "running", waits: asks, press: "tab" },
+    { phase: "planning", waits: asks, press: null },
+    { phase: "running", waits: asks, press: null },
   ]);
 });

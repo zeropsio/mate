@@ -98,15 +98,12 @@ export function CrewmateMenu({
   handle,
   mateName,
   onEditJob,
-  onEditBrief,
 }: {
   readonly environmentId: EnvironmentId;
   readonly handle: string;
   readonly mateName: string;
-  /** *Change its job*: the Crew tab on this crewmate's job. */
+  /** *Change its job*: the Crew tab on this crewmate. */
   readonly onEditJob: (handle: string) => void;
-  /** The lead's *Change the goal*: the Crew tab on the crew's goal. */
-  readonly onEditBrief: () => void;
 }) {
   const { snapshot, view, current } = useCrew(environmentId);
   const access = useCrewAccess(environmentId, snapshot);
@@ -160,9 +157,6 @@ export function CrewmateMenu({
             return;
           case "job":
             onEditJob(handle);
-            return;
-          case "goal":
-            onEditBrief();
             return;
           case "clear":
             void clear();

@@ -27,7 +27,6 @@ import * as ZeropsMacStreamModule from "./ZeropsMacStream.ts";
 import {
   AuthExecOperateScope,
   AuthOrchestrationReadScope,
-  type CrewProposalInput,
   EnvironmentAuthorizationError,
   type SessionSubject,
   WS_METHODS,
@@ -45,7 +44,6 @@ import {
   zeropsUserIdOf,
 } from "@t3tools/contracts";
 import * as ZeropsDataConsoleModule from "./ZeropsDataConsole.ts";
-import type * as ZeropsCrewProposalsModule from "./ZeropsCrewProposals.ts";
 import type * as ZeropsGitRemoteProbeModule from "./ZeropsGitRemoteProbe.ts";
 import * as ZeropsLifecycle from "./ZeropsLifecycle.ts";
 import * as ZeropsLoginsModule from "./ZeropsLogins.ts";
@@ -80,7 +78,6 @@ type ZeropsRpcTag =
   | typeof WS_METHODS.zeropsExtendGrant
   | typeof WS_METHODS.zeropsDataConsoleCall
   | typeof WS_METHODS.zeropsGitProbeRemote
-  | typeof WS_METHODS.zeropsCrewPropose
   | typeof WS_METHODS.subscribeZeropsDataConsole;
 
 type ZeropsRpc = Extract<RpcGroup.Rpcs<typeof WsRpcGroup>, { readonly _tag: ZeropsRpcTag }>;
@@ -117,8 +114,6 @@ export interface RegisterZeropsRpcDeps {
   readonly bootId?: string | undefined;
   readonly zeropsDataConsole: ZeropsDataConsoleModule.ZeropsDataConsole["Service"];
   readonly zeropsGitRemoteProbe: ZeropsGitRemoteProbeModule.ZeropsGitRemoteProbe["Service"];
-  /** *Let Fen suggest a crew*: a roster from the goal, on the Mate's own agent. */
-  readonly zeropsCrewProposals: ZeropsCrewProposalsModule.ZeropsCrewProposals["Service"];
   /**
    * The connecting session's subject — the Zerops user id the door put on the
    * grant. Taken from the authenticated session in `ws.ts`, never from RPC
@@ -412,17 +407,6 @@ const runLoginRemove = (deps: LoginActionDeps, input: { readonly id: string }) =
   );
 
 /**
- * `zerops.crew.propose`: a crew proposed from the goal, as the connecting
- * session — never as anyone the input names. It changes nothing, yet it
- * spends the Mate's agent, so it waits behind a pending update like any work.
- */
-const runCrewPropose = (
-  deps: Pick<RegisterZeropsRpcDeps, "zeropsCrewProposals" | "subject" | "admit">,
-  input: CrewProposalInput,
-) =>
-  deps.admit(WS_METHODS.zeropsCrewPropose, deps.zeropsCrewProposals.propose(input, deps.subject));
-
-/**
  * The RPC authorization middleware admits readers. A launch takes its person from their
  * session, and a stop checks that person against the run zcp published.
  */
@@ -607,7 +591,6 @@ export const registerZeropsRpc = (deps: RegisterZeropsRpcDeps): ZeropsRpcHandler
     [WS_METHODS.zeropsExtendGrant]: (input) => runZeropsExtendGrant(deps, input),
     [WS_METHODS.zeropsDataConsoleCall]: (input) => zeropsDataConsole.call(input),
     [WS_METHODS.zeropsGitProbeRemote]: (input) => zeropsGitRemoteProbe.probe(input),
-    [WS_METHODS.zeropsCrewPropose]: (input) => runCrewPropose(deps, input),
     [WS_METHODS.subscribeZeropsDataConsole]: (_input) => Stream.unwrap(zeropsDataConsole.subscribe),
   } satisfies ZeropsRpcHandlers;
 };

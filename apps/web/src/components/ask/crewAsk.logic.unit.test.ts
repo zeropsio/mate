@@ -9,7 +9,7 @@ import {
   parseCrewAsk,
 } from "./crewAsk.logic";
 import type { AskState } from "./ask.logic";
-import { crewCardLine, crewCardStart, crewPressFailedWords } from "./crewCard.logic";
+import { crewCardHome, crewCardLine, crewCardStart, crewPressFailedWords } from "./crewCard.logic";
 import { crewStartRefused } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 
 const stateOf = (
@@ -74,7 +74,7 @@ it("AK16: A crew card that names no Draft says, while its Start can still be pre
 });
 
 // witness: apps/web/src/components/ask/crewCard.logic.ts |   return { kind: "ready", definition, apply: { ...apply, from } }; →   return { kind: "ready", definition, apply };
-it("AK17: A crew card's Start saves the crew it proposed with its goal and starts it from the card's conversation, a crew with a lead on its first run with no spend limit, eight hours and the person's review in the card's Draft; a builder the card placed nowhere among several places waits for Edit; breaks: the card's conversation goes on while the crew is still starting, or a builder starts on a place nobody chose", () => {
+it("AK17: A crew card's Create crew saves the crew it proposed with its goal and creates it from the card's conversation, a crew with a lead on its first run with the values its row holds in the card's Draft; a builder the card placed nowhere among several places waits for Edit; breaks: the card's conversation goes on while the crew is still being created, or a builder starts on a place nobody chose", () => {
   const ask = parseCrewAsk(
     JSON.stringify({
       title: "Set up a crew to catalogue every component",
@@ -95,15 +95,23 @@ it("AK17: A crew card's Start saves the crew it proposed with its goal and start
     effort: undefined,
     place: undefined,
   }));
+  const options = {
+    budgetUsd: "unlimited" as const,
+    timeLimitHours: 8,
+    stopAtUsagePercent: 80,
+    landing: "person" as const,
+    devGrant: false,
+    leadMayStart: false,
+  };
   const startOn = (
     places: { readonly devHosts: ReadonlyArray<string>; pools: string[] },
     members = seats,
   ) =>
     crewCardStart({
       ask,
-      seats: members,
+      definition: crewCardHome({ ask, seats: members, places, mateTint: undefined }),
       places,
-      mateTint: undefined,
+      options,
       conversationId: "mate-thread",
     });
   const pool = { devHosts: [], pools: ["shoppool"] };
@@ -128,14 +136,7 @@ it("AK17: A crew card's Start saves the crew it proposed with its goal and start
         ask: ask.key,
         from: { conversationId: "mate-thread" },
         draft: { number: 11 },
-        options: {
-          budgetUsd: "unlimited",
-          timeLimitHours: 8,
-          stopAtUsagePercent: 80,
-          landing: "person",
-          devGrant: false,
-          leadMayStart: true,
-        },
+        options,
       },
     },
   ]);
@@ -204,9 +205,21 @@ it("AK30: A crew card's builder starts with the check the card named for it, and
   const places = { devHosts: [], pools: ["shoppool"] };
   const start = crewCardStart({
     ask,
-    seats: crewAskSeats(ask, [], undefined, places),
+    definition: crewCardHome({
+      ask,
+      seats: crewAskSeats(ask, [], undefined, places),
+      places,
+      mateTint: undefined,
+    }),
     places,
-    mateTint: undefined,
+    options: {
+      budgetUsd: "unlimited",
+      timeLimitHours: 8,
+      stopAtUsagePercent: null,
+      landing: "person",
+      devGrant: false,
+      leadMayStart: false,
+    },
     conversationId: "mate-thread",
   });
   expect(
@@ -236,9 +249,21 @@ it("AK33: A crew card's builder starts with the setup the card named for it, and
   const places = { devHosts: [], pools: ["shoppool"] };
   const start = crewCardStart({
     ask,
-    seats: crewAskSeats(ask, [], undefined, places),
+    definition: crewCardHome({
+      ask,
+      seats: crewAskSeats(ask, [], undefined, places),
+      places,
+      mateTint: undefined,
+    }),
     places,
-    mateTint: undefined,
+    options: {
+      budgetUsd: "unlimited",
+      timeLimitHours: 8,
+      stopAtUsagePercent: null,
+      landing: "person",
+      devGrant: false,
+      leadMayStart: false,
+    },
     conversationId: "mate-thread",
   });
   expect(

@@ -23,8 +23,8 @@ import * as Effect from "effect/Effect";
 import type { HandlerResult } from "../../../../engine/outbox/EffectWorker.ts";
 import type { EffectRow } from "../../../../engine/outbox/EffectOutbox.ts";
 import { shellQuote } from "../../../ZeropsWorkspaceAccess.ts";
-import { CREW_ID } from "../../CrewHome.ts";
-import { laneDirectory } from "../../crewLanes.ts";
+import { crewIdOfOwner } from "@t3tools/contracts";
+import { laneDirectory, type CrewSeat } from "../../crewLanes.ts";
 import {
   field,
   git,
@@ -61,8 +61,11 @@ export const CREW_EFFECT_KINDS = {
   taskProgress: "crew.taskProgress",
 } as const;
 
-/** The engine path's one crew: the git core's lane rows are keyed by it. */
-export const laneKey = (handle: string): LaneKey => ({ crew: CREW_ID, handle });
+/** A crewmate's lane in the crew that asked for the effect: its owner names the crew. */
+export const laneKey = (row: Pick<EffectRow, "conversationId">, handle: string): LaneKey => ({
+  crew: crewIdOfOwner(row.conversationId),
+  handle,
+});
 
 /**
  * Every ref the engine itself writes on a service, which ref policing must not blame on a turn:
@@ -157,7 +160,7 @@ export interface LaneEvidence {
 export const readLane = (
   shell: CrewShellService,
   host: string,
-  handle: string,
+  seat: CrewSeat,
   refs: ReadonlyArray<string> = [],
 ) =>
   runFields(
@@ -172,19 +175,19 @@ export const readLane = (
             `v=$(${git("integration", ["rev-parse", "-q", "--verify", ref])}) && printf 'ref\\t%s %s\\n' ${shellQuote(ref)} "$v"\n`,
         )
         .join("") +
-      `[ -d ${shellQuote(laneDirectory(handle))} ] || { printf 'present\\tno\\n'; exit 0; }\n` +
+      `[ -d ${shellQuote(laneDirectory(seat))} ] || { printf 'present\\tno\\n'; exit 0; }\n` +
       `printf 'present\\tyes\\n'\n` +
-      `tip=$(${git({ lane: handle }, ["rev-parse", "HEAD"])}) || exit 1\n` +
+      `tip=$(${git({ lane: seat }, ["rev-parse", "HEAD"])}) || exit 1\n` +
       `printf 'tip\\t%s\\n' "$tip"\n` +
-      `p=$(${git({ lane: handle }, ["rev-parse", "-q", "--verify", "HEAD^1"])}) && printf 'parent\\t%s\\n' "$p"\n` +
-      `p=$(${git({ lane: handle }, ["rev-parse", "-q", "--verify", "HEAD^2"])}) && printf 'merged\\t%s\\n' "$p"\n` +
-      `printf 'subject\\t%s\\n' "$(${git({ lane: handle }, ["log", "-1", "--format=%s"])})"\n` +
-      `printf 'operation\\t%s\\n' "$(${git({ lane: handle }, ["log", "-1", `--format=%(trailers:key=${OPERATION_TRAILER},valueonly,separator=%x20)`])})"\n` +
-      `[ -z "$(${git({ lane: handle }, ["status", "--porcelain"])})" ] || printf 'dirty\\tyes\\n'\n` +
-      `m=$(${git({ lane: handle }, ["rev-parse", "-q", "--verify", "MERGE_HEAD"])}) && {\n` +
+      `p=$(${git({ lane: seat }, ["rev-parse", "-q", "--verify", "HEAD^1"])}) && printf 'parent\\t%s\\n' "$p"\n` +
+      `p=$(${git({ lane: seat }, ["rev-parse", "-q", "--verify", "HEAD^2"])}) && printf 'merged\\t%s\\n' "$p"\n` +
+      `printf 'subject\\t%s\\n' "$(${git({ lane: seat }, ["log", "-1", "--format=%s"])})"\n` +
+      `printf 'operation\\t%s\\n' "$(${git({ lane: seat }, ["log", "-1", `--format=%(trailers:key=${OPERATION_TRAILER},valueonly,separator=%x20)`])})"\n` +
+      `[ -z "$(${git({ lane: seat }, ["status", "--porcelain"])})" ] || printf 'dirty\\tyes\\n'\n` +
+      `m=$(${git({ lane: seat }, ["rev-parse", "-q", "--verify", "MERGE_HEAD"])}) && {\n` +
       `  printf 'merge\\t%s\\n' "$m"\n` +
       `  [ -n "$H" ] && ${git("integration", ["merge-base", "--is-ancestor", shellVariable("m"), shellVariable("H")])} && printf 'mergeinhead\\tyes\\n'\n` +
-      `  ${git({ lane: handle }, ["diff", "--name-only", "--diff-filter=U"])} | sed 's/^/unmerged\\t/'\n` +
+      `  ${git({ lane: seat }, ["diff", "--name-only", "--diff-filter=U"])} | sed 's/^/unmerged\\t/'\n` +
       `}\n` +
       `[ -n "$H" ] && ${git("integration", ["merge-base", "--is-ancestor", shellVariable("tip"), shellVariable("H")])} && printf 'inhead\\tyes\\n'\n` +
       `exit 0\n`,
@@ -216,11 +219,11 @@ export const readLane = (
   );
 
 /** The files a commit changed against its first parent. */
-export const savedBy = (shell: CrewShellService, host: string, handle: string, commit: string) =>
+export const savedBy = (shell: CrewShellService, host: string, seat: CrewSeat, commit: string) =>
   runFields(
     shell,
     host,
     "evidence",
-    `${git({ lane: handle }, ["diff", "--name-only", `${commit}~1`, commit])} | sed 's/^/saved\\t/'\n`,
+    `${git({ lane: seat }, ["diff", "--name-only", `${commit}~1`, commit])} | sed 's/^/saved\\t/'\n`,
     READ_TIMEOUT,
   ).pipe(Effect.map((out) => out.filter(([name]) => name === "saved").map(([, value]) => value)));

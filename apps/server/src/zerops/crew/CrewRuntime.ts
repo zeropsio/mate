@@ -6,7 +6,7 @@
  * A short claim turn in the holder's thread runs one command ({@link showOnDevCommand}): the
  * dev service's supervisor `zcp-devsup` (spec-mate §2.8a.2) stops the declared
  * dev server and runs the copy in its place as the runtime entry
- * `show-<handle>`, same port and command. A release turn removes the entry and
+ * `show-<crew>-<handle>`, same port and command. A release turn removes the entry and
  * starts the declared server again ({@link backToTreeCommand}). Whether a turn
  * did it is never taken from the engine's own record: what dev serves is read
  * from the working directory of the supervisor's entry live on the dev port
@@ -44,7 +44,7 @@ const isWithin = (path: string, root: string): boolean =>
 /**
  * What a dev service's dev server serves, from the working directory of the
  * supervisor's entry live on the dev port: the tree, a crewmate's copy under
- * `.crew/<handle>`, or — for no live entry, a copy no crewmate owns or
+ * `.crew/<crew>-<handle>`, or — for no live entry, a copy no crewmate owns or
  * anywhere else — unknown.
  */
 export const servedFrom = (

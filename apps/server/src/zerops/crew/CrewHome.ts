@@ -1,28 +1,34 @@
 /**
- * CrewHome - the crew home's files on the zcp container (`@t3tools/shared/crewHome`
+ * CrewHome - a Mate's crew homes on the zcp container (`@t3tools/shared/crewHome`
  * holds their format).
  *
- * **One crew per Mate, always `main`.** The crew's id names its directory,
- * `refs/t3/crew-state/<crew>` and every stint's origin, so it must never move:
- * a crew renamed in `crew.yaml` keeps all three. The directory is therefore
- * `<ServerConfig.cwd>/.mate/crew/main/` - where *Describe it to Fen* asks Fen
- * to write the files, and where the editors save through
- * `zerops.crew.files.put`.
+ * **A Mate has several crews**, each in its own directory
+ * `<ServerConfig.cwd>/.mate/crew/<crew>/`, its id fixed for good: it names the
+ * crew's engine owner (`crew/<crew>`) and each of its copies. A crew is there
+ * while its directory is; Remove crew deletes it. The crewmates themselves are
+ * one Mate-level file, `.mate/crew/crewmates.yaml`, beside the homes: each
+ * crew's read carries it, and a crew's write merges the records it names into
+ * it, so a crewmate seated in two crews is one record.
  *
  * Only the crew files are read or written (`crew.yaml`, `brief.md`,
- * `jobs/<handle>.md`); a write is refused, with nothing written, when the
- * home it would leave does not parse (`parseCrewHome`). Nothing here applies
- * anything: Apply and the save commands read the home when they run.
+ * `jobs/<handle>.md`, `crewmates.yaml`); a write is refused, with nothing
+ * written, when the home it would leave does not parse (`parseCrewHome`).
+ * Nothing here applies anything: Apply and the save commands read the home when
+ * they run.
  *
  * @module CrewHome
  */
 import {
   CREW_FILE_PATH_PATTERN,
+  CREW_ID_PATTERN,
   CrewCommandError,
   type CrewRefusalReason,
 } from "@t3tools/contracts";
 import {
+  CREWMATES_FILE,
   crewHomeDir,
+  crewsDir,
+  mergeCrewmates,
   parseCrewHome,
   type CrewDefinitionIssue,
   type CrewHomeFile,
@@ -36,9 +42,6 @@ import * as Path from "effect/Path";
 
 import { writeFileStringAtomically } from "../../atomicWrite.ts";
 import { ServerConfig } from "../../config.ts";
-
-/** The one crew of a Mate. */
-export const CREW_ID = "main";
 
 const JOBS_DIRECTORY = "jobs";
 
@@ -58,14 +61,19 @@ export const refusalOf = (issues: ReadonlyArray<CrewDefinitionIssue>): CrewComma
 };
 
 export interface CrewHomeService {
-  /** `<cwd>/.mate/crew/main`. */
-  readonly directory: string;
-  /** Every crew file present, by path. */
-  readonly read: Effect.Effect<ReadonlyArray<CrewHomeFile>, CrewCommandError>;
-  /** Writes `files` over the home, unless the home they leave does not parse. */
-  readonly write: (files: ReadonlyArray<CrewHomeFile>) => Effect.Effect<void, CrewCommandError>;
-  /** The home as it is on disk, parsed. */
-  readonly load: Effect.Effect<CrewHomeParse, CrewCommandError>;
+  /** The Mate's crews: each directory under `.mate/crew/` named as a crew id. */
+  readonly list: Effect.Effect<ReadonlyArray<string>, CrewCommandError>;
+  /** Every file of the crew present, by path, the Mate's `crewmates.yaml` among them. */
+  readonly read: (crew: string) => Effect.Effect<ReadonlyArray<CrewHomeFile>, CrewCommandError>;
+  /** Writes `files` over the crew's home, unless the home they leave does not parse. */
+  readonly write: (
+    crew: string,
+    files: ReadonlyArray<CrewHomeFile>,
+  ) => Effect.Effect<void, CrewCommandError>;
+  /** The crew's home as it is on disk, parsed. */
+  readonly load: (crew: string) => Effect.Effect<CrewHomeParse, CrewCommandError>;
+  /** Deletes the crew's home; its crewmates stay in `crewmates.yaml` for the other crews. */
+  readonly remove: (crew: string) => Effect.Effect<void, CrewCommandError>;
 }
 
 export class CrewHome extends Context.Service<CrewHome, CrewHomeService>()(
@@ -76,7 +84,8 @@ export const make = Effect.gen(function* () {
   const config = yield* ServerConfig;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const directory = crewHomeDir(config.cwd, CREW_ID);
+  const root = crewsDir(config.cwd);
+  const crewmatesPath = path.join(root, CREWMATES_FILE);
 
   const io = (operation: string) => (cause: unknown) =>
     new CrewCommandError({
@@ -84,48 +93,94 @@ export const make = Effect.gen(function* () {
       detail: `Could not ${operation} the crew home: ${cause instanceof Error ? cause.message : String(cause)}`,
     });
 
-  const readIfPresent = (relative: string) =>
+  const fileAt = (target: string, relative: string) =>
     Effect.gen(function* () {
-      const target = path.join(directory, relative);
       if (!(yield* fs.exists(target))) return [];
       return [{ path: relative, content: yield* fs.readFileString(target) }];
     });
 
-  const read: CrewHomeService["read"] = Effect.gen(function* () {
-    const jobsDirectory = path.join(directory, JOBS_DIRECTORY);
-    const jobs = (yield* fs.exists(jobsDirectory))
-      ? (yield* fs.readDirectory(jobsDirectory))
-          .map((entry) => `${JOBS_DIRECTORY}/${entry}`)
-          .filter((relative) => CREW_FILE_PATH_PATTERN.test(relative))
-      : [];
-    const candidates = ["crew.yaml", "brief.md", ...jobs].toSorted();
-    return (yield* Effect.forEach(candidates, readIfPresent)).flat();
-  }).pipe(Effect.mapError(io("read")));
+  const list: CrewHomeService["list"] = Effect.gen(function* () {
+    if (!(yield* fs.exists(root))) return [];
+    const entries = yield* fs.readDirectory(root);
+    const crews: string[] = [];
+    for (const entry of entries.toSorted()) {
+      if (!CREW_ID_PATTERN.test(entry)) continue;
+      const info = yield* fs.stat(path.join(root, entry));
+      if (info.type === "Directory") crews.push(entry);
+    }
+    return crews;
+  }).pipe(Effect.mapError(io("list")));
 
-  const load: CrewHomeService["load"] = Effect.map(read, (files) => parseCrewHome(CREW_ID, files));
-
-  const write: CrewHomeService["write"] = (files) =>
+  const read: CrewHomeService["read"] = (crew) =>
     Effect.gen(function* () {
-      const incoming = new Map(files.map((file) => [file.path, file.content]));
-      const merged = [...(yield* read).filter((file) => !incoming.has(file.path)), ...files];
-      const parsed = parseCrewHome(CREW_ID, merged);
-      if (parsed.issues.length > 0) return yield* refusalOf(parsed.issues);
-      yield* Effect.forEach(files, (file) =>
-        writeFileStringAtomically({
-          filePath: path.join(directory, file.path),
-          contents: file.content,
-          mode: 0o666,
-          directoryMode: 0o777,
-          replaceSymlink: true,
-        }).pipe(
-          Effect.provideService(FileSystem.FileSystem, fs),
-          Effect.provideService(Path.Path, path),
-          Effect.mapError(io("write")),
-        ),
+      const directory = crewHomeDir(config.cwd, crew);
+      const jobsDirectory = path.join(directory, JOBS_DIRECTORY);
+      const jobs = (yield* fs.exists(jobsDirectory))
+        ? (yield* fs.readDirectory(jobsDirectory))
+            .map((entry) => `${JOBS_DIRECTORY}/${entry}`)
+            .filter((relative) => CREW_FILE_PATH_PATTERN.test(relative))
+        : [];
+      const own = (yield* Effect.forEach(["crew.yaml", "brief.md", ...jobs], (relative) =>
+        fileAt(path.join(directory, relative), relative),
+      )).flat();
+      return [...own, ...(yield* fileAt(crewmatesPath, CREWMATES_FILE))].toSorted((a, b) =>
+        a.path.localeCompare(b.path),
       );
+    }).pipe(Effect.mapError(io("read")));
+
+  const load: CrewHomeService["load"] = (crew) =>
+    Effect.map(read(crew), (files) => parseCrewHome(crew, files));
+
+  const writeAt = (filePath: string, contents: string) =>
+    writeFileStringAtomically({
+      filePath,
+      contents,
+      mode: 0o666,
+      directoryMode: 0o777,
+      replaceSymlink: true,
+    }).pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.provideService(Path.Path, path),
+      Effect.mapError(io("write")),
+    );
+
+  const write: CrewHomeService["write"] = (crew, files) =>
+    Effect.gen(function* () {
+      if (!CREW_ID_PATTERN.test(crew)) {
+        return yield* new CrewCommandError({
+          reason: "invalid-definition",
+          detail: `${crew}: a crew id is 1–12 lowercase letters or digits`,
+        });
+      }
+      const current = yield* read(crew);
+      const crewmates = files.find((file) => file.path === CREWMATES_FILE);
+      const merged = crewmates && {
+        path: CREWMATES_FILE,
+        content: mergeCrewmates(
+          current.find((file) => file.path === CREWMATES_FILE)?.content,
+          crewmates.content,
+        ),
+      };
+      const own = files.filter((file) => file.path !== CREWMATES_FILE);
+      const incoming = new Set(files.map((file) => file.path));
+      const after = [
+        ...current.filter((file) => !incoming.has(file.path)),
+        ...own,
+        ...(merged === undefined ? [] : [merged]),
+      ];
+      const parsed = parseCrewHome(crew, after);
+      if (parsed.issues.length > 0) return yield* refusalOf(parsed.issues);
+      if (merged !== undefined) yield* writeAt(crewmatesPath, merged.content);
+      const directory = crewHomeDir(config.cwd, crew);
+      yield* Effect.forEach(own, (file) => writeAt(path.join(directory, file.path), file.content));
     });
 
-  return CrewHome.of({ directory, read, write, load });
+  const remove: CrewHomeService["remove"] = (crew) =>
+    fs
+      .remove(crewHomeDir(config.cwd, crew), { recursive: true, force: true })
+      .pipe(Effect.mapError(io("remove")));
+
+  return CrewHome.of({ list, read, write, load, remove });
 });
 
 export const layer = Layer.effect(CrewHome, make);

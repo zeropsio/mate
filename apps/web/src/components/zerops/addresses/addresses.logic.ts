@@ -641,43 +641,34 @@ export interface PlaceChoice {
   readonly owner?: string;
 }
 
-/** A place's row as the menu's globe reads it (`ProjectSitesInput`). */
-interface MenuPlaces {
-  readonly stops: ReadonlyArray<{ readonly projectId: string | undefined; readonly name: string }>;
-}
-
 /**
- * The application's places, as the menu's globe lists them: production, each stage, then each
- * Mate's own project in the menu's order. A place still being set up has no project yet and is
- * left out; a Mate with no address yet stays, since its addresses are what the sheet adds.
+ * The application's places, as its places read them: production, each stage, then each Mate's own
+ * project in the application's order. A place still being set up has no project yet and is left
+ * out; a Mate with no address yet stays, since its addresses are what the sheet adds.
  */
-export function addressPlaces(
-  input: {
-    readonly production: ((nowMs: number) => MenuPlaces) | undefined;
-    readonly stages: ((nowMs: number) => MenuPlaces) | undefined;
-    readonly mates: ReadonlyArray<{
-      readonly candidate: { readonly project: { readonly id: string } };
-      readonly name: string;
-      readonly owner: { readonly called: string; readonly isViewer: boolean } | undefined;
-    }>;
-  },
-  nowMs: number,
-): ReadonlyArray<PlaceChoice> {
-  const stops = (menu: MenuPlaces | undefined, production: boolean) =>
-    (menu?.stops ?? []).flatMap((stop): ReadonlyArray<PlaceChoice> => {
-      if (stop.projectId === undefined) return [];
-      const kind = production ? "production" : "stage";
-      const name = environmentTitle(kind, stop.name);
-      return [{ projectId: stop.projectId, kind, label: name, name }];
-    });
+export function addressPlaces(input: {
+  readonly places: ReadonlyArray<{
+    readonly projectId: string | undefined;
+    readonly kind: "production" | "stage";
+    readonly name: string;
+  }>;
+  readonly mates: ReadonlyArray<{
+    readonly projectId: string;
+    readonly name: string;
+    readonly owner: { readonly called: string; readonly isViewer: boolean } | undefined;
+  }>;
+}): ReadonlyArray<PlaceChoice> {
   const seen = new Set<string>();
   return [
-    ...stops(input.production?.(nowMs), true),
-    ...stops(input.stages?.(nowMs), false),
+    ...input.places.flatMap((place): ReadonlyArray<PlaceChoice> => {
+      if (place.projectId === undefined) return [];
+      const name = environmentTitle(place.kind, place.name);
+      return [{ projectId: place.projectId, kind: place.kind, label: name, name }];
+    }),
     ...input.mates.map((mate) => {
       const owner = mate.owner === undefined || mate.owner.isViewer ? undefined : mate.owner.called;
       return {
-        projectId: mate.candidate.project.id,
+        projectId: mate.projectId,
         kind: "mate" as const,
         label: mate.name,
         name: mate.name,

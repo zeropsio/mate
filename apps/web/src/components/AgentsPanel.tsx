@@ -20,6 +20,7 @@ import {
   isActiveSubagentStatus,
   isTerminalSubagentStatus,
 } from "@t3tools/client-runtime/state/subagentRuntime";
+import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type {
   EnvironmentId,
@@ -109,7 +110,7 @@ export function HelperMark({ status }: { status: RuntimeSubagent["status"] }) {
 const STATE_WORDS: Record<RuntimeSubagent["status"], string> = {
   pending: "Starting",
   running: "Working",
-  waiting: "Waiting for you",
+  waiting: NEEDS_YOU_WORD,
   idle: "Idle",
   completed: "Done",
   failed: "Failed",
@@ -122,7 +123,7 @@ const STATE_WORDS: Record<RuntimeSubagent["status"], string> = {
  * first line, or why it failed. Waiting says so, as nothing else does.
  */
 function helperLine(agent: RuntimeSubagent): string | null {
-  if (agent.status === "waiting") return "Waits for you";
+  if (agent.status === "waiting") return NEEDS_YOU_WORD;
   // Never its name again under its name, as its row on the card (`helperRowLine`).
   if (isActiveSubagentStatus(agent.status) && helperNowWords(agent) === null) {
     return beyondTitle(agent.title, agent.prompt?.split("\n")[0] ?? null);

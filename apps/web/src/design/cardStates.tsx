@@ -278,7 +278,6 @@ const running = (entry: WorkLogEntry): WorkLogEntry => ({
 
 const NOTHING_LATER: OutcomeLater = {
   services: [],
-  changes: [],
   tasks: [],
   pages: [],
   views: [],
@@ -308,6 +307,7 @@ const OUTCOME: OutcomeModel = {
   notDone: [],
   planLeft: [],
   changes: [{ repository: "app", number: 2 }],
+  cards: [{ repository: "app", number: 2 }],
   crewTask: null,
   activity: [
     { kind: "edit", count: 3 },

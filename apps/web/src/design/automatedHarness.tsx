@@ -20,11 +20,6 @@ import type {
   OrgAiKeysRead,
   TaskSourceSettingValue,
 } from "@t3tools/client-runtime/data";
-import { standingFixture } from "./work-track.fixtures";
-import {
-  navigationStandingLiteral,
-  standingLiterals,
-} from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { MateTaskSource } from "@t3tools/contracts";
 import type { HqWebhookView } from "@t3tools/shared/hqIntake";
 import { OPENCODE_KEY_PROVIDERS } from "@t3tools/shared/openCodeKeyProviders";
@@ -56,9 +51,6 @@ import {
   TaskQuestionView,
 } from "~/components/zerops/MateTaskCard";
 import { taskMessageOrigin } from "~/components/zerops/mateTaskMessage.logic";
-import { MateFace } from "~/components/zerops/primitives";
-import { HeaderReviewDoor } from "~/components/zerops/SidebarProjectReview";
-import { mateHeaderReview } from "~/components/zerops/SidebarProjectReview.logic";
 import type { TaskSession } from "~/zerops/taskSession.logic";
 import { BarFrame, TaskBarColumn, TaskColumn } from "./taskColumnHarness";
 import "../index.css";
@@ -232,21 +224,6 @@ function Panel({ title, children }: { readonly title: string; readonly children:
   );
 }
 
-const RAYA = { name: "Raya", tint: "amber", shape: "clover" } as const;
-
-const RAYA_CHANGES = standingFixture({
-  label: "Raya's changes",
-  mateName: RAYA.name,
-  changes: [
-    navigationStandingLiteral(7, "Show the tea's origin", standingLiterals.mergeableAuthor),
-    navigationStandingLiteral(
-      8,
-      "Add a Back to top link in the footer",
-      standingLiterals.mergeableAuthor,
-    ),
-  ],
-}).rows;
-
 const UP_FOR_REVIEW: TaskSession = {
   status: "review",
   linkedStanding: "checked",
@@ -258,7 +235,7 @@ const UP_FOR_REVIEW: TaskSession = {
   pullRequest: null,
 };
 
-/** Raya's task ready to merge: its change is the app bar Review's first. */
+/** Raya's task ready to merge. */
 const FOOTER_ISSUE: MateTaskSource = {
   ...TEA_ISSUE,
   number: 8,
@@ -283,17 +260,6 @@ const IDA_COMMENT = {
 } as const;
 /** The reader's own answer, given on the Board's panel of the task. */
 const OWN_ANSWER = { id: "c2", from: "reply", author: "Dana Novak", text: "2" } as const;
-
-/** The conversation's app bar as far as its Mate's line goes: face, name, then what follows it. */
-function AppBar({ children }: { readonly children: ReactNode }) {
-  return (
-    <div className="flex h-13 items-center gap-2 border-b border-border px-4 text-line">
-      <MateFace shape={RAYA.shape} size={24} state="needs" tint={RAYA.tint} />
-      <span className="font-medium">Raya ▾</span>
-      {children}
-    </div>
-  );
-}
 
 function Harness() {
   return (
@@ -368,41 +334,16 @@ function Harness() {
         </Panel>
       </div>
       <div className="grid content-start gap-6">
-        <Panel title="The app bar's Review: any Mate's, a task's conversation's too">
-          <div className="grid max-w-2xl gap-3" data-harness="app-bar-review">
-            <AppBar>
-              <HeaderReviewDoor
-                groupId="tea-shop"
-                review={mateHeaderReview(RAYA_CHANGES.slice(1), RAYA.name)}
-              />
-            </AppBar>
-            <AppBar>
-              <HeaderReviewDoor
-                groupId="tea-shop"
-                review={mateHeaderReview(RAYA_CHANGES, RAYA.name)}
-              />
-            </AppBar>
-          </div>
-        </Panel>
         <Panel title="A task's bar over its conversation, once its card scrolled away">
           <div className="grid max-w-2xl gap-3" data-harness="task-bars">
             <BarFrame>
-              <MateTaskBarView
-                acts={{ board: { groupId: "tea-shop", taskId: "task-8" } }}
-                session={UP_FOR_REVIEW}
-                task={FOOTER_ISSUE}
-              />
+              <MateTaskBarView session={UP_FOR_REVIEW} task={FOOTER_ISSUE} />
+            </BarFrame>
+            <BarFrame>
+              <MateTaskBarView session={{ ...DONE_TASK, change: null }} task={BANNER_TASK} />
             </BarFrame>
             <BarFrame>
               <MateTaskBarView
-                acts={{ board: { groupId: "tea-shop", taskId: "task-31" } }}
-                session={{ ...DONE_TASK, change: null }}
-                task={BANNER_TASK}
-              />
-            </BarFrame>
-            <BarFrame>
-              <MateTaskBarView
-                acts={{ board: { groupId: "tea-shop", taskId: "task-12" }, onStop: nothing }}
                 session={{ ...UP_FOR_REVIEW, status: "waiting", stoppable: true, change: null }}
                 task={TEA_ISSUE}
               />
@@ -414,14 +355,13 @@ function Harness() {
             {/* The bar follows the conversation's current task. */}
             <BarFrame>
               <MateTaskBarView
-                acts={{ board: null, onStop: nothing }}
                 session={ONE_CONVERSATION[2]!.session}
                 task={ONE_CONVERSATION[2]!.task}
               />
             </BarFrame>
             {ONE_CONVERSATION.map(({ task, text, session, reply }) => (
               <div className="grid gap-3" key={session.taskId}>
-                <TaskChapterView onOpenChange={nothing} session={session} task={task} text={text} />
+                <TaskChapterView session={session} task={task} text={text} />
                 {reply === null ? null : <p className="px-1 text-prose text-foreground">{reply}</p>}
               </div>
             ))}
@@ -431,7 +371,6 @@ function Harness() {
           <div className="grid max-w-2xl gap-3">
             <TaskChapterView
               acts={{ board: { groupId: "tea-shop", taskId: "task-12" }, onStop: nothing }}
-              onOpenChange={nothing}
               session={{
                 status: "working",
                 taskId: "task-12",

@@ -1,18 +1,18 @@
 import type { MateAttentionQuestion, ZeropsUserId } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
-import type { HqWorkAsk } from "@t3tools/shared/hqWork";
+import type { HqWorkAsk, HqWorkState } from "@t3tools/shared/hqWork";
 import { crewTaskReviewable } from "../../zerops/crew/crewAccess.ts";
 import { crewRunStanding } from "../../zerops/crew/crewRunStanding.ts";
 import { mateSignInNeeded, type MateSignInStanding } from "../../zerops/mateSignIn.ts";
 import { appWorkRecordId } from "../families/hqAppWork.ts";
 import { hqAppsScope, placementsScope } from "../families/hqNavigation.ts";
 import type { Projection } from "../store.ts";
-import { appWorkRelease, type AppWorkRead } from "./appWork.ts";
 import { boardWaitsOf } from "./boardWaits.ts";
 import { sameValue } from "./equal.ts";
 import { hqMateOverview } from "./hqMates.ts";
 import { matesAttention } from "./mateAttention.ts";
 import { mateSignIn } from "./mateSignIn.ts";
+import { applicationFacts } from "./permissionFacts.ts";
 import { zeropsViewerId } from "./zeropsPeople.ts";
 
 type CrewWait = {
@@ -26,20 +26,51 @@ type CrewWait = {
   | { readonly need: "ready" }
 );
 
-/** An owner's key and the evidence needed to open that wait. */
+/**
+ * Where the waiting work stands, as HQ's Work row says it: the state its five-stop line is lit at,
+ * and whether its application has a production for it to go live in. Absent until HQ sends the row.
+ */
+export interface NeedsYouStand {
+  readonly state: HqWorkState;
+  readonly goesLive: boolean;
+}
+
+/** The waiting work's card, as its Work row says it: its title, and the conversations it stands in. */
+export interface NeedsYouCard {
+  readonly title: string;
+  readonly conversations: ReadonlyArray<string>;
+}
+
+/**
+ * An owner's key and the evidence needed to open that wait. Only asks wait: an offer (a ready
+ * release, a merge another merger may make) is never one. A failed release asks whoever pressed
+ * Release.
+ */
 export type NeedsYouItem = { readonly sourceKey: string } & (
   | {
       readonly kind: "work";
       readonly appId: string;
       readonly projectId: string | null;
       readonly ask: HqWorkAsk;
+      readonly stand?: NeedsYouStand;
+      /** The work's title and the conversations that hold its card, as its Work row says them. */
+      readonly card?: NeedsYouCard;
     }
   | {
       readonly kind: "board";
       readonly appId: string;
       readonly projectId: string | null;
-      readonly need: "answer" | "broken-need" | "release-failed";
+      readonly need: "answer" | "broken-need";
       readonly at?: string;
+      readonly stand?: NeedsYouStand;
+      /** The work's title and the conversations that hold its card, as its Work row says them. */
+      readonly card?: NeedsYouCard;
+    }
+  | {
+      readonly kind: "release-failed";
+      readonly appId: string;
+      /** The version whose release failed. */
+      readonly tag: string;
     }
   | {
       readonly kind: "mate";
@@ -52,11 +83,6 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
       readonly kind: "sign-in";
       readonly projectId: string;
       readonly need: Extract<MateSignInStanding, { readonly waitsOnViewer: boolean }>["need"];
-    }
-  | {
-      readonly kind: "release";
-      readonly appId: string;
-      readonly action: NonNullable<AppWorkRead["releaseAction"]>;
     }
 );
 
@@ -135,27 +161,32 @@ export const needsYou: Projection<string, NeedsYouRead> = {
         items.push({ kind: "sign-in", projectId, sourceKey: projectId, need: signIn.need });
     }
 
-    const mateForWork = (appId: string, key: string): string | null => {
+    // Which Mate the waiting work is with, where it stands and its card, from its Work row once HQ
+    // sent it.
+    const workOf = (appId: string, key: string, goesLive: boolean) => {
       const rowId = appWorkRecordId(appId, `work:${key}`);
-      const row = read.fact("hqAppWork", rowId);
-      const mate =
-        row.kind === "known" && row.value.kind === "row" ? row.value.value?.mate : undefined;
-      return mate === undefined ? (selectedMates.get(rowId) ?? null) : mate;
+      const fact = read.fact("hqAppWork", rowId);
+      const row = fact.kind === "known" && fact.value.kind === "row" ? fact.value.value : null;
+      const mate = row?.mate;
+      return {
+        projectId: mate === undefined ? (selectedMates.get(rowId) ?? null) : mate,
+        ...(row == null
+          ? {}
+          : {
+              stand: { state: row.state, goesLive },
+              card: { title: row.title, conversations: row.conversations },
+            }),
+      };
     };
     for (const appId of read.members(hqAppsScope(orgId)).ids) {
       const fact = read.fact("hqApp", appId);
       if (fact.kind !== "known") continue;
       const app = fact.value;
+      const goesLive = applicationFacts(app, []).production !== null;
       const asks = Object.entries(app.asks ?? {});
       const seen = new Set(asks.map(([key]) => key));
       for (const [sourceKey, ask] of asks)
-        items.push({
-          kind: "work",
-          appId,
-          projectId: mateForWork(appId, sourceKey),
-          sourceKey,
-          ask,
-        });
+        items.push({ kind: "work", appId, sourceKey, ask, ...workOf(appId, sourceKey, goesLive) });
 
       const board = boardWaitsOf(app, appId, viewer);
       for (const [waits, need] of [
@@ -169,29 +200,19 @@ export const needsYou: Projection<string, NeedsYouRead> = {
           items.push({
             kind: "board",
             appId,
-            projectId: mateForWork(appId, sourceKey),
             sourceKey,
             need,
             at: task.at,
+            ...workOf(appId, sourceKey, goesLive),
           });
         }
       }
       if (board.failed !== undefined)
         items.push({
-          kind: "board",
+          kind: "release-failed",
           appId,
-          projectId: null,
           sourceKey: board.failed.key,
-          need: "release-failed",
-        });
-
-      const release = appWorkRelease(read, orgId, appId);
-      if (release?.releaseAction !== undefined)
-        items.push({
-          kind: "release",
-          appId,
-          sourceKey: release.candidate,
-          action: release.releaseAction,
+          tag: board.failed.tag,
         });
     }
     const byMate = new Map<string, Array<NeedsYouItem>>();

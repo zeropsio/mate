@@ -7,6 +7,7 @@ import type { ReactElement, ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 
+import { Badge } from "./badge";
 import { Button } from "./button";
 import { CollapsibleTrigger } from "./collapsible";
 
@@ -32,9 +33,12 @@ interface SectionHeaderProps extends Omit<
   /**
    * `page` heads a page's section, in the foreground; `panel` is the quiet label over a group
    * inside a surface (a card, a side panel, the menu, a sheet's parts): 14 px, medium, muted, its
-   * count after " · ".
+   * count after " · " (a `Badge` count where it folds); `group` is that quiet label over a group of
+   * rows standing on a page (the Board's lanes): its count a `Badge` count, and its action a small
+   * quiet press right after the count, never at the far edge, so the rows under it keep the line to
+   * themselves.
    */
-  readonly size?: "page" | "panel" | undefined;
+  readonly size?: "page" | "panel" | "group" | undefined;
   /**
    * The heading opens and shuts the `Collapsible` it stands in: its words and count are the
    * press, led by a chevron that turns as it opens; the action stays its own press.
@@ -62,14 +66,16 @@ function SectionHeader({
   ...props
 }: SectionHeaderProps) {
   const Heading = level === 2 ? "h2" : "h3";
-  const panel = size === "panel";
+  const group = size === "group";
+  // A group's label is the panel's quiet one; only its count and its action stand otherwise.
+  const panel = size === "panel" || group;
   const lined = line !== undefined && line !== null;
   const counted = count !== undefined && count !== null && count !== 0;
   const hasAction = action !== undefined && action !== null;
   const wrapTitle = actionWraps && "max-sm:whitespace-normal max-sm:break-words";
   const titleRow = cn(
     "flex min-h-7 min-w-0 items-center",
-    panel ? "gap-1.5" : "gap-2",
+    panel && !group ? "gap-1.5" : "gap-2",
     !lined && !actionWraps && "max-sm:flex-wrap max-sm:gap-y-1",
   );
   // Plain words end in an ellipsis; a flex box itself only clips them.
@@ -79,8 +85,24 @@ function SectionHeader({
     ) : (
       title
     );
-  // The quiet label says its count in its own line of words, after " · ".
-  const said = panel ? (
+  // A fold's count stands as a `Badge` count after its words (a mark of its own where it is one:
+  // the checks' passed mark and figure); an open label's after " · "; a group's is a badge beside
+  // its heading.
+  const foldCount = !counted ? null : typeof count === "string" || typeof count === "number" ? (
+    <Badge count>{count}</Badge>
+  ) : (
+    count
+  );
+  const said = group ? (
+    title
+  ) : panel && folds ? (
+    <>
+      {title}
+      {foldCount === null ? null : (
+        <span className="ms-2 inline-flex align-middle">{foldCount}</span>
+      )}
+    </>
+  ) : panel ? (
     <>
       {title}
       {counted ? (
@@ -127,13 +149,15 @@ function SectionHeader({
   const titleLine = (
     <>
       {heading}
+      {group && counted ? <Badge count>{count}</Badge> : null}
       {panel || !counted ? null : (
         <span className="shrink-0 text-muted-foreground text-caption tabular-nums">{count}</span>
       )}
       {hasAction ? (
         <span
           className={cn(
-            "ms-auto flex shrink-0 items-center",
+            "flex shrink-0 items-center",
+            !group && "ms-auto",
             panel ? "text-body" : "gap-1",
             actionWraps &&
               "max-sm:min-w-0 max-sm:shrink max-sm:flex-wrap max-sm:justify-end max-sm:gap-2",
@@ -171,7 +195,7 @@ interface SectionProps extends Omit<useRender.ComponentProps<"section">, "title"
   readonly actionWraps?: boolean | undefined;
   readonly line?: ReactNode;
   readonly level?: 2 | 3 | undefined;
-  readonly size?: "page" | "panel" | undefined;
+  readonly size?: "page" | "panel" | "group" | undefined;
 }
 
 /** A heading and the rows it names, 8 px under it: the heading is the rows' own. */

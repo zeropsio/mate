@@ -15,6 +15,7 @@
  */
 import {
   CREW_FINISHED_TASK_STATES,
+  crewIdOfOwner,
   ThreadId,
   type CrewAttention,
   type CrewDevHost,
@@ -60,6 +61,8 @@ import {
 
 /** What the crew does not own but its frame shows. */
 export interface CrewView {
+  /** The Mate's crews, in their order: the feed of each names them all. */
+  readonly crews: ReadonlyArray<string>;
   /** The clock at this frame, for how long a question or a task has waited. */
   readonly nowMs: number;
   /** The Mate's start epoch: a client compares the revision epoch first. */
@@ -90,15 +93,25 @@ const firstLines = (text: string, count: number): string =>
     .join("\n");
 
 /**
- * Whether a landed task's landing went out, as the Mate last read its own landing commit on the
- * copy's origin; `undefined` while that commit was never read, which claims nothing either way.
+ * What the Mate last read of a landed task's own landing commit on the copy's origin: whether it
+ * went out, and on which branch; `undefined` while that commit was never read, which claims
+ * nothing either way.
  */
-const shipped = (task: TaskRecord): boolean | undefined =>
+const shipReadOf = (task: TaskRecord): NonNullable<TaskRecord["shipRead"]> | undefined =>
   task.state !== "landed" ||
   task.landedCommit === null ||
   task.shipRead?.commit !== task.landedCommit
     ? undefined
-    : task.shipRead.shipped;
+    : task.shipRead;
+
+/** Whether a landed task's landing went out, as `shipReadOf` read it. */
+const shipped = (task: TaskRecord): boolean | undefined => shipReadOf(task)?.shipped;
+
+/** The branch a landed task's landing went out on, where it went out. */
+const deliveredOn = (task: TaskRecord): { readonly deliveredOn?: string } => {
+  const read = shipReadOf(task);
+  return read?.shipped === true && read.on !== undefined ? { deliveredOn: read.on } : {};
+};
 
 const devHostsOf = (view: CrewView): ReadonlyArray<CrewDevHost> =>
   Object.entries(view.devHosts)
@@ -150,10 +163,33 @@ const toTask = (state: CrewState, task: TaskRecord): CrewTask => {
     landedCommit: task.landedCommit,
     landedAt: task.state === "landed" && task.landedAt !== null ? iso(task.landedAt) : null,
     delivered: shipped(task) === true,
+    ...deliveredOn(task),
+    ...(task.acceptedAt === undefined ? {} : { acceptedAt: iso(task.acceptedAt) }),
+    ...(task.handTo === undefined ? {} : { direct: true as const }),
+    ...(task.answered === undefined
+      ? {}
+      : {
+          answered: {
+            question: task.answered.question,
+            answer: task.answered.answer,
+            at: iso(task.answered.at),
+          },
+        }),
+    ...attemptStart(task),
   };
 };
 
-/** One *Waiting on you* row per task that needs the person, in board order. */
+/** When its latest attempt started, where an attempt started. */
+const attemptStart = (task: TaskRecord): Pick<CrewTask, "startedAt"> => {
+  const row = task.attemptRows?.findLast((attempt) => attempt.attempt === task.counters.attempt);
+  return row === undefined ? {} : { startedAt: iso(row.startedAt) };
+};
+
+/** A question's offered answers, on its row; nothing where it offers none. */
+const choicesOf = (choices: ReadonlyArray<string> | undefined): Pick<CrewAttention, "choices"> =>
+  choices === undefined || choices.length === 0 ? {} : { choices };
+
+/** One *Needs you* row per task that needs the person, in board order. */
 const taskAttention = (
   state: CrewState,
   task: TaskRecord,
@@ -180,7 +216,10 @@ const taskAttention = (
         state.lead.escalated[questionKey(task)] === undefined &&
         view.nowMs - (task.askedAt ?? task.updatedAt) < QUESTION_TO_PERSON_MS
         ? undefined
-        : row("question", { text: task.report?.question ?? null });
+        : {
+            ...row("question", { text: task.report?.question ?? null }),
+            ...choicesOf(task.report?.choices),
+          };
     case "ready":
       return row("ready-to-land");
     case "waiting-on-you":
@@ -263,9 +302,10 @@ const leadAttention = (
   });
   const proposed = tasks.filter((task) => task.state === "proposed");
   return [
-    ...Object.entries(state.lead.questions).map(([handle, question]) =>
-      row(`question:${handle}`, "question", handle, question.text, question.at),
-    ),
+    ...Object.entries(state.lead.questions).map(([handle, question]) => ({
+      ...row(`question:${handle}`, "question", handle, question.text, question.at),
+      ...choicesOf(question.choices),
+    })),
     ...(proposed.length === 0
       ? []
       : [
@@ -367,6 +407,8 @@ const toCrewmate = (
   const lastCheck = own.findLast((task) => task.check !== null);
   const context = view.context[member.handle];
   const briefVersion = state.applied?.briefVersion ?? 1;
+  const seat = state.applied?.definition.members.find((spec) => spec.handle === member.handle);
+  const part = readOnly || seat?.pinned !== true ? undefined : (seat.pool ?? seat.host);
   return {
     handle: member.handle,
     displayName: member.displayName,
@@ -383,6 +425,7 @@ const toCrewmate = (
     effort: member.effort,
     readOnly,
     host: readOnly ? null : member.host,
+    ...(part === undefined ? {} : { part }),
     currentThreadId: ThreadId.make(member.conversationId),
     stints: [],
     conversationId: member.conversationId,
@@ -409,6 +452,10 @@ const toCrewmate = (
                 ? null
                 : { state: lastCheck.check.state, output: lastCheck.check.output },
             ...laneState(state, member, open),
+            ...(member.lane.startedAt === undefined
+              ? {}
+              : { startedAt: iso(member.lane.startedAt) }),
+            ...(member.lane.stoodAt === undefined ? {} : { stoodAt: iso(member.lane.stoodAt) }),
           },
     app: readOnly
       ? null
@@ -498,9 +545,21 @@ export const nextCrewFrame = (
 export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot => {
   const revision = { epoch: view.epoch, seq: state.headSeq };
   const applied = state.applied;
+  const crewId = crewIdOfOwner(state.ownerId);
+  const upNext =
+    state.upNext === null
+      ? {}
+      : {
+          upNext: {
+            at: iso(state.upNext.at),
+            ...(state.upNext.press.goal === undefined ? {} : { task: state.upNext.press.goal }),
+          },
+        };
   if (applied === null) {
     return {
       ...CREW_OFF_SNAPSHOT,
+      crewId,
+      crews: view.crews,
       status: "none",
       seq: state.headSeq,
       revision,
@@ -525,6 +584,9 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
       at: iso(claim.requestedAt),
     }));
   return {
+    crewId,
+    crews: view.crews,
+    ...upNext,
     status: "applied",
     seq: state.headSeq,
     revision,
@@ -533,6 +595,7 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
       briefTitle: applied.definition.brief.title,
       briefVersion: applied.briefVersion,
       briefExcerpt: firstLines(applied.definition.brief.text, 2),
+      ...(applied.createdAt === undefined ? {} : { createdAt: iso(applied.createdAt) }),
       ...(applied.definition.ask === undefined ? {} : { ask: applied.definition.ask }),
     },
     crewmates: members.map((member) =>

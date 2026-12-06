@@ -13,6 +13,7 @@ import {
 } from "./appAddresses.ts";
 import { crewTryPress } from "./crew/crewTry.ts";
 import { crewSnapshotFixture } from "./crew/testing/fixtures.ts";
+import { PHASE_WORDS } from "./phaseWords.ts";
 import {
   classicDevRead,
   knownCopies,
@@ -163,11 +164,11 @@ it("ZV439: A running crewmate address names its attached Draft and uses its own 
     kind: "crew",
     place: "draft",
     answers: "serves",
-    tab: `Working on · ${writer.displayName}`,
+    tab: `${PHASE_WORDS.draft} · ${writer.displayName}`,
     change: { repo: joined.repo, number: joined.change },
   });
   expect(address?.line).toEqual([
-    "Working on",
+    PHASE_WORDS.draft,
     writer.displayName,
     expect.stringContaining(`#${joined.change}`),
   ]);

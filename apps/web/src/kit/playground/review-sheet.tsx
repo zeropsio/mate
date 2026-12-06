@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { ScrollArea } from "~/components/ui/scroll-area";
-import { ZeropsReviewDialog } from "~/components/zerops/review/ZeropsReviewDialog";
+import { useReviewSheet, ZeropsReviewDialog } from "~/components/zerops/review/ZeropsReviewDialog";
 
 import { definePlayground, jsxCode, jsxElement } from "../kitPlayground";
 
@@ -26,6 +26,7 @@ function Opener({
   const [open, setOpen] = useState(false);
   // What opened it, held as state: the sheet grows from it once it is drawn.
   const [from, setFrom] = useState<HTMLButtonElement | null>(null);
+  const sheet = useReviewSheet(open);
   return (
     <>
       <Button onClick={() => setOpen(true)} ref={setFrom} variant="secondary">
@@ -37,6 +38,7 @@ function Opener({
         onClosed={() => {}}
         onOpenChange={setOpen}
         open={open}
+        sheet={sheet}
       >
         <ScrollArea scrollFade>
           <div className="flex flex-col gap-2 p-8">
@@ -61,7 +63,8 @@ function Opener({
 export default definePlayground({
   section: "review-sheet",
   name: "ZeropsReviewDialog",
-  imports: 'import { ZeropsReviewDialog } from "~/components/zerops/review/ZeropsReviewDialog";',
+  imports:
+    'import { useReviewSheet, ZeropsReviewDialog } from "~/components/zerops/review/ZeropsReviewDialog";',
   controls: {
     title: { kind: "text", note: "the change's title: it labels the sheet" },
     line: { kind: "text", note: "one line under it" },

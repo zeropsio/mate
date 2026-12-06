@@ -1,6 +1,6 @@
 /**
  * The Tools tab: what this Mate's coding agents can use right now and, where something doesn't
- * work, why and what to do. Rows group by what needs the person — Waiting on you (the Mate's
+ * work, why and what to do. Rows group by what needs the person — Needs you (the Mate's
  * proposals, a sign-in, a key, a failure to try again), Ready, Off — and every row has the same
  * four columns: a neutral tile, the name and its meta line, a right column holding either the one
  * thing to do or the state, and the chevron. An open row lines its facts up in one label column
@@ -9,6 +9,7 @@
  *
  * `McpPanelBody` draws the Tools surface. `McpPanel` supplies the Mate's reads and commands.
  */
+import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { Failure } from "~/components/ui/failure";
 import {
   mcpAgentCannot,
@@ -39,6 +40,7 @@ import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { STATUS_BADGE_TONE } from "../zerops/primitives";
 import { McpProposalCardContainer } from "../zerops/proposal/McpProposalCardContainer";
+import { AskCardSighted } from "../ask/askReveal";
 import type { McpProposal } from "../zerops/proposal/mcpProposal.logic";
 import {
   agentDisplayName,
@@ -85,7 +87,7 @@ const MCP_WORDS = {
   none: "No tools yet.",
   addTool: "Add a tool",
   groups: {
-    waiting: "Waiting on you",
+    waiting: NEEDS_YOU_WORD,
     ready: "Ready",
     unchecked: "Not checked yet",
     off: "Off",
@@ -194,13 +196,16 @@ export function McpPanel(props: {
         id: proposal.id,
         name: proposal.params.server.name,
         reason: proposal.reason ?? proposal.summary,
+        // A copy of the conversation's card: where it stands says nothing of that card.
         card: (
-          <McpProposalCardContainer
-            driver={props.driver}
-            environmentId={props.environmentId}
-            proposal={proposal}
-            threadId={props.threadId ?? null}
-          />
+          <AskCardSighted value={false}>
+            <McpProposalCardContainer
+              driver={props.driver}
+              environmentId={props.environmentId}
+              proposal={proposal}
+              threadId={props.threadId ?? null}
+            />
+          </AskCardSighted>
         ),
       },
     ];
@@ -1231,7 +1236,6 @@ function McpAddCard(props: {
     >
       <AskCard
         askId="mcp-add"
-        density="full"
         footer={
           <AskFooter
             also={
@@ -1239,7 +1243,6 @@ function McpAddCard(props: {
                 {MCP_WORDS.cancel}
               </Button>
             }
-            density="full"
             main={{
               label: MCP_WORDS.addPress(props.mate),
               onPress: () => void submit(),

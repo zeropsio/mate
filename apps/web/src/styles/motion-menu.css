@@ -8,14 +8,6 @@
   }
 }
 
-/* The section a project's environment tag spoke of, lit for a moment as its popover opens. */
-@keyframes sites-flash {
-  0%,
-  40% {
-    background-color: color-mix(in oklab, var(--info-foreground) 12%, var(--popover));
-  }
-}
-
 /* What waits on the person, in the conversation's header, arriving with a small rise, once. */
 @keyframes review-arrive {
   from {

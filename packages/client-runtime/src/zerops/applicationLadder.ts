@@ -72,6 +72,8 @@ type PressContext = Partial<Pick<ApplicationLadder, "mainStages" | "githubRepos"
   readonly tag?: string | undefined;
   readonly creates?: ReadonlyArray<string> | undefined;
   readonly services?: ReadonlyArray<string> | undefined;
+  /** How many merged changes a release puts live (HQ's application work `release.carries`). */
+  readonly carries?: number | undefined;
   readonly gitRelease?:
     | { readonly branch: string; readonly destinations: ReadonlyArray<string> }
     | undefined;
@@ -120,6 +122,7 @@ export function changePressWords(
     tag,
     creates = [],
     services,
+    carries,
     gitRelease,
   }: PressContext = {},
 ): PressWords {
@@ -194,9 +197,11 @@ export function changePressWords(
       return {
         label,
         sentence:
-          services === undefined
-            ? undefined
-            : `Tags main as ${tag}. Production redeploys ${andList.format(services)} from it.`,
+          services !== undefined
+            ? `Tags main as ${tag}. Production redeploys ${andList.format(services)} from it.`
+            : carries === undefined
+              ? undefined
+              : `Puts ${tag} on production: ${String(carries)} merged ${carries === 1 ? "change" : "changes"}.`,
       };
     }
     case "step-by-step":

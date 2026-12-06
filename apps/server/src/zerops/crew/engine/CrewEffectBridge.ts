@@ -23,6 +23,7 @@ import type {
   EffectOutcome,
   Principal,
 } from "@t3tools/contracts";
+import { crewIdOfOwner } from "@t3tools/contracts";
 
 import { Conversations } from "../../../engine/Conversations.ts";
 import type { Command } from "../../../engine/domain/command.ts";
@@ -31,10 +32,9 @@ import type { EffectHandler, HandlerResult } from "../../../engine/outbox/Effect
 import type { CheckOutcome } from "../CrewChecks.ts";
 import { ZeropsCli } from "../../ZeropsCli.ts";
 import { ZeropsRepositorySource } from "../../ZeropsRepositorySource.ts";
-import { CREW_ID } from "../CrewHome.ts";
 import { CrewReads } from "../CrewReads.ts";
 import { copyWorkDir } from "../crewShowOnDev.ts";
-import { laneDirectory } from "../crewLanes.ts";
+import { laneBranch, laneDirectory, type CrewSeat } from "../crewLanes.ts";
 import { CrewShell } from "../CrewShell.ts";
 import { CrewStore } from "../CrewStore.ts";
 import {
@@ -131,8 +131,15 @@ const setupWords = (command: string, setup: CheckOutcome): string => {
  * reads as done, the outcome instead.
  */
 interface Translation<K extends CrewEffectKind, P, V> {
-  readonly payload: (asked: Asked<K>) => Effect.Effect<P | SettledAtOnce, CrewModuleError>;
-  readonly verdict: (value: V, asked: Asked<K>) => Effect.Effect<Verdict<K>, CrewModuleError>;
+  readonly payload: (
+    asked: Asked<K>,
+    row: EffectRow,
+  ) => Effect.Effect<P | SettledAtOnce, CrewModuleError>;
+  readonly verdict: (
+    value: V,
+    asked: Asked<K>,
+    row: EffectRow,
+  ) => Effect.Effect<Verdict<K>, CrewModuleError>;
   readonly failed?: (
     outcome: Extract<EffectOutcome, { readonly kind: "failed" }>,
     asked: Asked<K>,
@@ -155,12 +162,15 @@ const bridged = <K extends CrewEffectKind, P, V>(
   handler: EffectHandler,
   translation: Translation<K, P, V>,
 ): EffectHandler => {
-  const told = (outcome: EffectOutcome, asked: Asked<K>) => {
+  const told = (outcome: EffectOutcome, asked: Asked<K>, row: EffectRow) => {
     if (outcome.kind === "ok") {
-      return Effect.map(translation.verdict(outcome.value as V, asked), (value): EffectOutcome => ({
-        kind: "ok",
-        value,
-      }));
+      return Effect.map(
+        translation.verdict(outcome.value as V, asked, row),
+        (value): EffectOutcome => ({
+          kind: "ok",
+          value,
+        }),
+      );
     }
     return Effect.succeed(
       (outcome.kind === "failed" ? translation.failed?.(outcome, asked) : undefined) ?? outcome,
@@ -188,35 +198,37 @@ const bridged = <K extends CrewEffectKind, P, V>(
           adopt: (row: EffectRow) =>
             Effect.gen(function* () {
               const asked = row.payload as Asked<K>;
-              const payload = yield* translation.payload(asked);
+              const payload = yield* translation.payload(asked, row);
               if (payload instanceof SettledAtOnce) return Option.none<EffectOutcome>();
               const adopted = yield* adopt(asItsOwn(row, payload));
               if (Option.isNone(adopted)) return adopted;
-              return Option.some(yield* told(adopted.value, asked));
+              return Option.some(yield* told(adopted.value, asked, row));
             }).pipe(Effect.orElseSucceed(() => Option.none<EffectOutcome>())),
         }),
     run: (row) =>
       Effect.gen(function* () {
         const asked = row.payload as Asked<K>;
-        const payload = yield* translation.payload(asked);
+        const payload = yield* translation.payload(asked, row);
         if (payload instanceof SettledAtOnce) return payload.result;
         const result = yield* handler.run(asItsOwn(row, payload));
         if (result._tag === "Retry") return result;
         return {
           _tag: "Done",
-          outcome: yield* told(result.outcome, asked),
+          outcome: yield* told(result.outcome, asked, row),
         } satisfies HandlerResult;
       }).pipe(Effect.catch((error) => Effect.succeed(settleError(error)))),
   };
 };
 
 /** What a recovery found gone, in the crew's words: landings, branches, saved work. */
-const lossesOf = (value: RecoverValue): ReadonlyArray<string> => {
+const lossesOf = (value: RecoverValue, crew: string): ReadonlyArray<string> => {
   switch (value._tag) {
     case "lost":
       return [
-        ...value.branches.map((handle) => `crew/${handle}`),
-        ...value.wip.map((lane) => `crew/${lane.handle} work since ${lane.since}`),
+        ...value.branches.map((handle) => laneBranch({ crew, handle })),
+        ...value.wip.map(
+          (lane) => `${laneBranch({ crew, handle: lane.handle })} work since ${lane.since}`,
+        ),
       ];
     case "landings-lost":
       return value.landings.map((landing) => `landing of ${landing.title}`);
@@ -243,11 +255,11 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
   const repositories = yield* ZeropsRepositorySource;
 
   /** A copy's figures as the board shows them; none when they cannot be read. */
-  const statsOf = (handle: string) =>
+  const statsOf = (seat: CrewSeat) =>
     Effect.gen(function* () {
-      const lane = yield* store.getLane(CREW_ID, handle);
+      const lane = yield* store.getLane(seat.crew, seat.handle);
       if (Option.isNone(lane)) return undefined;
-      const stats = yield* reads.laneStats(lane.value.host, handle);
+      const stats = yield* reads.laneStats(lane.value.host, seat);
       return {
         ahead: stats.ahead,
         insertions: stats.insertions,
@@ -256,8 +268,8 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
       } satisfies LaneStatsValue;
     }).pipe(Effect.orElseSucceed(() => undefined));
 
-  const withStats = <A extends object>(handle: string, value: A) =>
-    Effect.map(statsOf(handle), (stats) => (stats === undefined ? value : { ...value, stats }));
+  const withStats = <A extends object>(seat: CrewSeat, value: A) =>
+    Effect.map(statsOf(seat), (stats) => (stats === undefined ? value : { ...value, stats }));
 
   const laneCreate = bridged<"crew.lane.create", LaneCreatePayload, LaneCreateValue>(
     "crew.lane.create",
@@ -303,11 +315,11 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
     handlerOf(HANDLER_KINDS.laneReset),
     {
       payload: (asked) => Effect.succeed({ mode: "dispatch", handle: asked.handle }),
-      verdict: (value, asked): Effect.Effect<Verdict<"crew.lane.reset">> => {
+      verdict: (value, asked, row): Effect.Effect<Verdict<"crew.lane.reset">> => {
         const dispatched = value as DispatchOutcome;
         switch (dispatched._tag) {
           case "ready":
-            return withStats(asked.handle, {
+            return withStats(laneKey(row, asked.handle), {
               _tag: "ready",
               resetTo: dispatched.reset ? dispatched.dispatchCommit : null,
             } as const);
@@ -386,7 +398,8 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
     run: (row) =>
       Effect.gen(function* () {
         const asked = row.payload as Asked<"crew.lane.remove">;
-        let needsCleanup = Option.isSome(yield* store.getLane(CREW_ID, asked.handle));
+        const seat = laneKey(row, asked.handle);
+        let needsCleanup = Option.isSome(yield* store.getLane(seat.crew, seat.handle));
         if (needsCleanup && asked.lease) {
           const mounts = yield* repositories.refresh;
           if (mounts._tag !== "available")
@@ -394,12 +407,12 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
           if (!mounts.repositories.some((repo) => repo.host === asked.host)) {
             if (mounts.limitations?.length)
               return { _tag: "Retry", reason: mounts.limitations.join(" ") } as const;
-            yield* store.deleteLane(CREW_ID, asked.handle);
+            yield* store.deleteLane(seat.crew, seat.handle);
             needsCleanup = false;
           }
         }
         if (needsCleanup) {
-          const cleaned = yield* workspace.cleanup(laneKey(asked.handle), {
+          const cleaned = yield* workspace.cleanup(seat, {
             discard: asked.discardUnlanded,
           });
           if (cleaned._tag !== "removed") return done({ _tag: "unlanded-commits" });
@@ -435,24 +448,24 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
           checked: asked.checked,
           explained: engineRefs(asked.refTasks),
         }),
-      verdict: (value, asked): Effect.Effect<Verdict<"crew.checkpoint">> => {
+      verdict: (value, asked, row): Effect.Effect<Verdict<"crew.checkpoint">> => {
         if (value._tag === "checked") {
           return value.edits
-            ? withStats(asked.handle, { _tag: "edited-after-check" } as const)
-            : withStats(asked.handle, { _tag: "unchanged" } as const);
+            ? withStats(laneKey(row, asked.handle), { _tag: "edited-after-check" } as const)
+            : withStats(laneKey(row, asked.handle), { _tag: "unchanged" } as const);
         }
         const { commit, changes } = value;
         switch (commit._tag) {
           case "committed":
           case "unchanged":
             return changes.length > 0
-              ? withStats(asked.handle, {
+              ? withStats(laneKey(row, asked.handle), {
                   _tag: "park",
                   detail: `a ref changed outside the engine: ${changes.map((change) => change.ref).join(", ")}`,
                 } as const)
-              : withStats(asked.handle, { _tag: commit._tag });
+              : withStats(laneKey(row, asked.handle), { _tag: commit._tag });
           case "parked":
-            return withStats(asked.handle, {
+            return withStats(laneKey(row, asked.handle), {
               _tag: "park",
               detail:
                 commit.reason === "unknown-tip"
@@ -473,10 +486,10 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
     handlerOf(HANDLER_KINDS.mergeIn),
     {
       payload: (asked) => Effect.succeed({ handle: asked.handle }),
-      verdict: (value, asked): Effect.Effect<Verdict<"crew.mergeIn">, CrewModuleError> => {
+      verdict: (value, asked, row): Effect.Effect<Verdict<"crew.mergeIn">, CrewModuleError> => {
         switch (value._tag) {
           case "merged":
-            return withStats(asked.handle, {
+            return withStats(laneKey(row, asked.handle), {
               _tag: "merged",
               head: value.head,
               tip: value.tip,
@@ -484,12 +497,14 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
             } as const);
           case "current":
             // Nothing merged: the copy's tip, as recorded, is the tree its check is for.
-            return Effect.flatMap(store.requireLane(CREW_ID, asked.handle), (lane) =>
-              withStats(asked.handle, {
-                _tag: "current",
-                head: value.head,
-                ...(lane.recordedTip === null ? {} : { tip: lane.recordedTip }),
-              } as const),
+            return Effect.flatMap(
+              store.requireLane(laneKey(row, asked.handle).crew, asked.handle),
+              (lane) =>
+                withStats(laneKey(row, asked.handle), {
+                  _tag: "current",
+                  head: value.head,
+                  ...(lane.recordedTip === null ? {} : { tip: lane.recordedTip }),
+                } as const),
             );
           case "conflict":
             return Effect.succeed({ _tag: "conflict", head: value.head, paths: value.paths });
@@ -554,11 +569,14 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
           title: asked.title,
           ...(asked.checkedTip === null ? {} : { checkedTip: asked.checkedTip }),
         }),
-      verdict: (value, asked): Effect.Effect<Verdict<"crew.land">> => {
+      verdict: (value, asked, row): Effect.Effect<Verdict<"crew.land">> => {
         switch (value._tag) {
           case "landed":
           case "already-landed":
-            return withStats(asked.handle, { _tag: value._tag, commit: value.commit } as const);
+            return withStats(laneKey(row, asked.handle), {
+              _tag: value._tag,
+              commit: value.commit,
+            } as const);
           case "refused": {
             const { refusal } = value;
             switch (refusal.kind) {
@@ -587,13 +605,13 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
     {
       payload: (asked) => Effect.succeed({ host: asked.host }),
       // What dev serves, the dev server a claim stands in for, and where the claimant's copy runs it.
-      verdict: (value, asked) =>
+      verdict: (value, asked, row) =>
         Effect.succeed({
           ...value,
           workDir:
             value.devServer === null
-              ? laneDirectory(asked.handle)
-              : copyWorkDir(asked.handle, value.devServer),
+              ? laneDirectory(laneKey(row, asked.handle))
+              : copyWorkDir(laneKey(row, asked.handle), value.devServer),
         }),
     },
   );
@@ -669,12 +687,12 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
         }),
       // Whatever the recovery came to, a copy not on the service now stays missing; what it
       // found gone is named, as V1 named it.
-      verdict: (value, asked) =>
+      verdict: (value, asked, row) =>
         Effect.map(
           Effect.filter(asked.handles, (handle) =>
-            Effect.map(readLane(shell, asked.host, handle), (copy) => !copy.present),
+            Effect.map(readLane(shell, asked.host, laneKey(row, handle)), (copy) => !copy.present),
           ),
-          (lost) => ({ lost, losses: lossesOf(value) }),
+          (lost) => ({ lost, losses: lossesOf(value, crewIdOfOwner(row.conversationId)) }),
         ),
     },
   );
@@ -692,7 +710,7 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
             .map((lane) => lane.lane)
             .filter((handle) => handle !== asked.handle || asked.checked),
         })),
-      verdict: (value, asked): Effect.Effect<Verdict<"crew.sweep">> => {
+      verdict: (value, asked, row): Effect.Effect<Verdict<"crew.sweep">> => {
         const copy = value.lanes.find((lane) => lane.handle === asked.handle);
         if (copy === undefined) return Effect.succeed({ swept: false });
         const found =
@@ -700,7 +718,9 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
             ? ({ _tag: "committed", commit: copy.tip, paths: copy.saved } as const)
             : ({ _tag: copy._tag } as const);
         const verdict = { swept: copy._tag === "committed", copy: found };
-        return copy._tag === "missing" ? Effect.succeed(verdict) : withStats(asked.handle, verdict);
+        return copy._tag === "missing"
+          ? Effect.succeed(verdict)
+          : withStats(laneKey(row, asked.handle), verdict);
       },
     },
   );
@@ -709,7 +729,7 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
     "crew.deliver",
     handlerOf(HANDLER_KINDS.deliver),
     {
-      payload: (asked) =>
+      payload: (asked, row) =>
         Effect.gen(function* () {
           const crewCommand = asked.command;
           const told = (command: Command, principal: Principal = asked.principal) => ({
@@ -754,7 +774,12 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
                 _tag: "RotateSession",
                 reason: crewCommand.reason,
                 fresh: crewCommand.fresh,
-                seed: crewCommand.seed ?? (yield* context.seed(crewCommand.packet)),
+                seed:
+                  crewCommand.seed ??
+                  (yield* context.seed({
+                    ...crewCommand.packet,
+                    crew: crewIdOfOwner(row.conversationId),
+                  })),
               });
             case "AssignAgent": {
               const agent = yield* context.agentOf({
@@ -798,7 +823,11 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
     run: (row) => {
       const asked = row.payload as Asked<"crew.copy.acquire">;
       return Effect.map(
-        context.acquireCopy({ handle: asked.handle, pool: asked.pool }),
+        context.acquireCopy({
+          crew: crewIdOfOwner(row.conversationId),
+          handle: asked.handle,
+          pool: asked.pool,
+        }),
         (value): HandlerResult => ({ _tag: "Done", outcome: { kind: "ok", value } }),
       );
     },

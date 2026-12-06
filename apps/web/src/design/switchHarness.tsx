@@ -56,8 +56,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { ORG } from "@t3tools/client-runtime/data/fixtures";
 import type { LegendListRef } from "@legendapp/list/react";
-import { EnvironmentId, MessageId, ThreadId, TurnId } from "@t3tools/contracts";
-import { crewmateRoleWords } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { EnvironmentId, MessageId, TurnId } from "@t3tools/contracts";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
 import {
   menuStandingLiterals,
@@ -71,9 +70,8 @@ import { nextTimelineFollow } from "@t3tools/client-runtime/zerops/timelineFollo
 import { Button } from "~/components/ui/button";
 import { SidebarContent, SidebarProvider } from "~/components/ui/sidebar";
 import { SidebarZeropsTree, type SidebarProjectFlow } from "~/components/zerops/SidebarZeropsTree";
-import { ConversationStripView } from "~/components/chat/ConversationStrip";
+import { AppBarView } from "~/components/chat/appBar/AppBar";
 import { deriveDock } from "~/components/chat/conversationDock.logic";
-import type { LineCrewmate } from "~/components/chat/ConversationStrip.logic";
 import { KeptTimelines } from "~/components/chat/KeptTimelines";
 import type { MessagesTimeline } from "~/components/chat/MessagesTimeline";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
@@ -87,6 +85,7 @@ import { menuTreeAtom } from "~/zerops/menuRows";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
 import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
 import "../index.css";
+import { harnessAppBar } from "./app-bar.fixtures";
 import { harnessAppearance, harnessFramed } from "./harnessPage";
 
 const params = new URLSearchParams(location.search);
@@ -1044,7 +1043,7 @@ const LINE_CREW: ReadonlyArray<{
   { key: "mira", name: "Game Rules", tint: "rose", kind: "reader" },
 ];
 
-/** The line over the pane, as `ChatHeader` draws it for a Mate with a crew. */
+/** The head over the pane, as `ChatHeader` draws it: the app bar, a path in a crewmate's. */
 function LineHeader({
   current,
   onOpen,
@@ -1052,39 +1051,15 @@ function LineHeader({
   readonly current: string;
   readonly onOpen: (key: string) => void;
 }) {
-  const crew = LINE_CREW.map((seat): LineCrewmate => ({
-    handle: seat.key,
-    name: seat.name,
-    tint: seat.tint,
-    face: seat.key === "mira" ? "working" : "idle",
-    lead: seat.kind === "lead",
-    open: seat.key === current,
-    known: true,
-    threadId: ThreadId.make(seat.key),
-    role: crewmateRoleWords("Fen", seat.kind),
-    job: null,
-    status: null,
-  }));
+  const seat = current === "fen" ? undefined : LINE_CREW.find((row) => row.key === current);
   return (
-    <div className="flex min-w-0 flex-1 items-center">
-      <ConversationStripView
-        chats={null}
-        crew={crew}
-        mate={{
-          name: "Fen",
-          tint: "amber",
-          face: "idle",
-          open: current === "fen",
-          threadId: ThreadId.make("fen"),
-          tooltip: current === "fen" ? null : "Fen's own chat",
-        }}
-        onCloseChat={() => undefined}
-        onOpen={(threadId) => onOpen(threadId)}
-        onRename={null}
-        renameField={null}
-        renderCrewmateMenu={() => null}
-      />
-    </div>
+    <AppBarView
+      {...harnessAppBar({
+        mate: { name: "Fen", tint: "amber", state: "idle" },
+        crewmate: seat === undefined ? null : { name: seat.name, tint: seat.tint, state: "idle" },
+        onBack: () => onOpen("fen"),
+      })}
+    />
   );
 }
 

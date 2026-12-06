@@ -196,6 +196,7 @@ export function mateLineInput(input: {
     release: {
       view: next === null ? { kind: "none" } : nextReleaseView(next),
       ready: next?.ready,
+      carried: next?.release.carried,
     },
     mine: mate.projectId,
   };

@@ -129,7 +129,6 @@ export function BoardPlanCardView({
     <div data-board-request={requestId} data-board-request-face={state.kind}>
       <AskCard
         askId={requestId}
-        density="full"
         footer={
           <AskFooter
             action={
@@ -152,7 +151,6 @@ export function BoardPlanCardView({
                 </Button>
               ) : undefined
             }
-            density="full"
             main={{ label: PUT_ON_BOARD, onPress: onPut, disabled: !ready }}
             onNotNow={onNotNow}
             state={state}

@@ -1,9 +1,9 @@
 /**
  * CrewWorkspace - lanes: a crewmate's own copy of the code on its dev service.
  *
- * A lane is a linked worktree at `.crew/<handle>` on branch `crew/<handle>`,
+ * A lane is a linked worktree at `.crew/<crew>-<handle>` on branch `crew/<crew>-<handle>`,
  * cut from the integration HEAD (H) of `remotePath`. File tools see it through
- * the mount at `<mountPath>/.crew/<handle>`; git runs on the service
+ * the mount at `<mountPath>/.crew/<crew>-<handle>`; git runs on the service
  * (CrewShell). Created at Apply, not at dispatch, so the mount sees the
  * directory before the first turn (CONCEPT §3.1).
  *
@@ -42,11 +42,11 @@
  * directories, or revert the disk. Before a deploy pushes the service, zcp runs
  * the crew's save (`<git-common-dir>/t3-crew-save`, written with the first lane
  * and at every boot sweep): each copy's uncommitted and untracked work becomes
- * a commit on `refs/t3/crew/saved/<handle>`, which `.git` carries through the
+ * a commit on `refs/t3/crew/saved/<crew>-<handle>`, which `.git` carries through the
  * deploy. `freeze` stops lane writes on a host.
  * The recover effect names any lost landing before calling `recover`
  * (engine/effects/recover.ts). `recover` prunes worktrees and verifies every
- * `crew/<handle>`. It re-adds missing copies with their saved work when the
+ * `crew/<crew>-<handle>`. It re-adds missing copies with their saved work when the
  * branches and recorded tips survive. Otherwise it names the losses. Either
  * way the host thaws. The boot `sweep` derives lane state from git.
  * `rebuild` re-adds one copy a person selects.
@@ -63,7 +63,7 @@ import * as Layer from "effect/Layer";
 import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
 import { CrewChecks, type CheckOutcome } from "./CrewChecks.ts";
 import { decideDraft, type PlaceDraftAnswer } from "./crewDraft.ts";
-import { laneBranch, laneDirectory } from "./crewLanes.ts";
+import { laneBranch, laneDirectory, laneName, seatOfLane, type CrewSeat } from "./crewLanes.ts";
 import {
   CrewShell,
   runFields,
@@ -88,8 +88,8 @@ import { OPERATION_TRAILER, operationMessage } from "./crewTrailers.ts";
 const H = shellVariable("H");
 
 /** Git lines in one crewmate's lane. */
-const laneGit = (lane: string) => (args: ReadonlyArray<string | ShellVariable>) =>
-  git({ lane }, args);
+const laneGit = (seat: CrewSeat) => (args: ReadonlyArray<string | ShellVariable>) =>
+  git({ lane: seat }, args);
 
 /** A staged blob larger than this parks the lane unless the crewmate raises it. */
 export const DEFAULT_MAX_BLOB_BYTES = 10 * 1024 * 1024;
@@ -236,8 +236,8 @@ export const dispatchStart = (copy: {
 };
 
 /** `$own`: a commit of `from` that neither `$head` nor a branch of the origin holds. */
-const ownWork = (lane: string, from: string | ShellVariable, head: string): string =>
-  `own=$(${git({ lane }, ["rev-list", "--max-count=1", from, "--not", shellVariable(head), "--remotes=origin"])}) || exit 1\n`;
+const ownWork = (seat: CrewSeat, from: string | ShellVariable, head: string): string =>
+  `own=$(${git({ lane: seat }, ["rev-list", "--max-count=1", from, "--not", shellVariable(head), "--remotes=origin"])}) || exit 1\n`;
 
 export type RecoverOutcome =
   | {
@@ -248,7 +248,7 @@ export type RecoverOutcome =
     }
   | {
       readonly _tag: "lost";
-      /** Lanes whose `crew/<handle>` is gone. */
+      /** Lanes whose `crew/<crew>-<handle>` is gone. */
       readonly branches: ReadonlyArray<string>;
       /** Lanes whose branch no longer holds the recorded tip; `since` is what survived. */
       readonly wip: ReadonlyArray<{ readonly handle: string; readonly since: string }>;
@@ -286,7 +286,8 @@ export type CleanupOutcome =
 
 /** A `crew/*` branch no lane on the host owns: a lost run's work, offered for *Adopt*. */
 export interface OrphanBranch {
-  readonly handle: string;
+  /** The branch's lane name, `<crew>-<handle>`, of a seat no crew holds. */
+  readonly lane: string;
   readonly unlanded: number;
 }
 
@@ -330,6 +331,7 @@ export interface CrewWorkspaceService {
    */
   readonly recover: (
     host: string,
+    crew: string,
     specs: ReadonlyArray<LaneSpec>,
   ) => Effect.Effect<RecoverOutcome, CrewWorkspaceError>;
   /**
@@ -340,6 +342,7 @@ export interface CrewWorkspaceService {
    */
   readonly sweep: (
     host: string,
+    crew: string,
     checked?: ReadonlySet<string>,
   ) => Effect.Effect<SweepOutcome, CrewWorkspaceError>;
   /**
@@ -389,7 +392,8 @@ export const EXCLUDE_LINE = script(
 );
 
 /** Where the save before a deploy keeps a copy's uncommitted and untracked work. */
-export const savedRef = (handle: string): string => `refs/t3/crew/saved/${handle}`;
+export const savedRef = (seat: CrewSeat | null): string =>
+  `refs/t3/crew/saved/${seat === null ? "" : laneName(seat)}`;
 
 const SAVED = shellVariable("ref");
 
@@ -408,7 +412,7 @@ const SAVE_SCRIPT =
   "trap 'rm -rf \"$scratch\"' EXIT\n" +
   "for copy in .crew/*; do\n" +
   '  [ -f "$copy/.git" ] || continue\n' +
-  `  ref=${savedRef("")}\${copy#.crew/}\n` +
+  `  ref=${savedRef(null)}\${copy#.crew/}\n` +
   '  rm -f "$scratch/index"\n' +
   `  ( cd "$copy" && export GIT_INDEX_FILE="$scratch/index" && ${git("integration", ["read-tree", "HEAD"])} && ${git("integration", ["add", "-A"])} &&\n` +
   `    tree=$(${git("integration", ["write-tree"])}) &&\n` +
@@ -430,18 +434,18 @@ const SAVE_LINE = script(
  * A re-added copy takes back the work saved before the deploy that lost it, when the save was made
  * on the tip the copy is at; the save is dropped once it is back, and kept if it does not apply.
  */
-const restoreSaved = (handle: string): string => {
-  const ref = savedRef(handle);
+const restoreSaved = (seat: CrewSeat): string => {
+  const ref = savedRef(seat);
   return (
     `if base=$(${git("integration", ["rev-parse", "-q", "--verify", `${ref}^`])}); then\n` +
-    `  [ "$base" != "$(${laneGit(handle)(["rev-parse", "HEAD"])})" ] || { ${git("integration", ["diff", "--binary", `${ref}^`, ref])} | ${laneGit(handle)(["apply", "--binary"])} && ${git("integration", ["update-ref", "-d", ref])}; }\n` +
+    `  [ "$base" != "$(${laneGit(seat)(["rev-parse", "HEAD"])})" ] || { ${git("integration", ["diff", "--binary", `${ref}^`, ref])} | ${laneGit(seat)(["apply", "--binary"])} && ${git("integration", ["update-ref", "-d", ref])}; }\n` +
     `fi\n`
   );
 };
 
 /** The save of a copy a deploy did not take, dropped: its work is still in the copy. */
-const dropSaved = (handle: string): string =>
-  `! ${git("integration", ["rev-parse", "-q", "--verify", savedRef(handle)])} >/dev/null || ${git("integration", ["update-ref", "-d", savedRef(handle)])} || exit 1\n`;
+const dropSaved = (seat: CrewSeat): string =>
+  `! ${git("integration", ["rev-parse", "-q", "--verify", savedRef(seat)])} >/dev/null || ${git("integration", ["update-ref", "-d", savedRef(seat)])} || exit 1\n`;
 
 /**
  * Makes a lane's `.git` file name its gitdir relative to the lane. Git before
@@ -450,8 +454,8 @@ const dropSaved = (handle: string): string =>
  * path, where an absolute gitdir names nothing. The worktree's own
  * `commondir` is relative already.
  */
-const relativeGitdir = (handle: string): string => {
-  const file = shellQuote(`${laneDirectory(handle)}/.git`);
+const relativeGitdir = (seat: CrewSeat): string => {
+  const file = shellQuote(`${laneDirectory(seat)}/.git`);
   return (
     `gitdir=$(sed -n 's/^gitdir: //p' ${file})\n` +
     `case "$gitdir" in /*) printf 'gitdir: ../../.git/worktrees/%s\\n' "\${gitdir##*/.git/worktrees/}" > ${file} || exit 1 ;; esac\n`
@@ -468,10 +472,10 @@ export const make = Effect.gen(function* () {
     runFields(shell, host, operation, body, LANE_SCRIPT_TIMEOUT);
 
   /** Polls the mount until the lane directory is there. */
-  const seenThroughMount = (host: string, handle: string) =>
+  const seenThroughMount = (host: string, seat: CrewSeat) =>
     Effect.gen(function* () {
       const repository = yield* shell.repository(host);
-      const path = `${repository.mountPath}/${laneDirectory(handle)}`;
+      const path = `${repository.mountPath}/${laneDirectory(seat)}`;
       for (let attempt = 0; attempt < MOUNT_WAIT_ATTEMPTS; attempt += 1) {
         if (yield* fileSystem.exists(path).pipe(Effect.orElseSucceed(() => false))) return true;
         yield* Effect.sleep(MOUNT_WAIT_INTERVAL);
@@ -487,8 +491,8 @@ export const make = Effect.gen(function* () {
   const commitLane = (row: CrewLaneRow, message: string, maxBlobBytes: number) =>
     Effect.gen(function* () {
       if (row.frozenSince !== null) return laneCommit({ _tag: "frozen" });
-      const lane = shellQuote(laneDirectory(row.lane));
-      const lg = laneGit(row.lane);
+      const lane = shellQuote(laneDirectory(seatOfLane(row)));
+      const lg = laneGit(seatOfLane(row));
       const out = yield* runLane(
         row.host,
         "commitTurn",
@@ -583,8 +587,8 @@ export const make = Effect.gen(function* () {
       const out = yield* runLane(
         row.host,
         "trackedEdits",
-        `[ -d ${shellQuote(laneDirectory(row.lane))} ] || { printf 'edits\\tno\\n'; exit 0; }\n` +
-          `[ -z "$(${laneGit(row.lane)(["status", "--porcelain", "--untracked-files=no"])})" ] && printf 'edits\\tno\\n' || printf 'edits\\tyes\\n'\n`,
+        `[ -d ${shellQuote(laneDirectory(seatOfLane(row)))} ] || { printf 'edits\\tno\\n'; exit 0; }\n` +
+          `[ -z "$(${laneGit(seatOfLane(row))(["status", "--porcelain", "--untracked-files=no"])})" ] && printf 'edits\\tno\\n' || printf 'edits\\tyes\\n'\n`,
       );
       return field(out, "edits") === "yes";
     });
@@ -593,7 +597,7 @@ export const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const row = yield* store.requireLane(key.crew, key.handle);
       if (row.recordedTip === null) return { _tag: "foreign" } satisfies AdoptOutcome;
-      const lg = laneGit(row.lane);
+      const lg = laneGit(seatOfLane(row));
       const recorded = shellQuote(row.recordedTip);
       const own = shellQuote(input.operation);
       const ownCommits =
@@ -614,7 +618,7 @@ export const make = Effect.gen(function* () {
               `[ "$tip" = ${shellQuote(input.resetTo)} ] || { printf 'status\tforeign\n'; exit 0; }\n` +
               (row.recordedTip === row.lastLanding
                 ? ""
-                : ownWork(row.lane, row.recordedTip, "tip") +
+                : ownWork(seatOfLane(row), row.recordedTip, "tip") +
                   `[ -z "$own" ] || { printf 'status\tforeign\n'; exit 0; }\n`) +
               `printf 'status\tadopted\ntip\t%s\n' "$tip"\n`
             : `[ "$tip" != ${recorded} ] || { printf 'status\tunchanged\n'; exit 0; }\n` +
@@ -624,7 +628,7 @@ export const make = Effect.gen(function* () {
       const out = yield* runLane(
         row.host,
         "adopt",
-        `[ -d ${shellQuote(laneDirectory(row.lane))} ] || { printf 'status\tlane-missing\n'; exit 0; }\n` +
+        `[ -d ${shellQuote(laneDirectory(seatOfLane(row)))} ] || { printf 'status\tlane-missing\n'; exit 0; }\n` +
           `tip=$(${lg(["rev-parse", "HEAD"])}) || exit 1\n` +
           body,
       );
@@ -646,7 +650,7 @@ export const make = Effect.gen(function* () {
   const keepAndReset: CrewWorkspaceService["keepAndReset"] = (key, input) =>
     Effect.gen(function* () {
       const row = yield* store.requireLane(key.crew, key.handle);
-      const lg = laneGit(row.lane);
+      const lg = laneGit(seatOfLane(row));
       if (input.abortMerge === true && row.frozenSince === null) {
         yield* runLane(
           row.host,
@@ -688,8 +692,8 @@ export const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const row = yield* store.requireLane(key.crew, key.handle);
       if (row.frozenSince !== null) return { _tag: "frozen" } satisfies DispatchOutcome;
-      const lane = shellQuote(laneDirectory(row.lane));
-      const lg = laneGit(row.lane);
+      const lane = shellQuote(laneDirectory(seatOfLane(row)));
+      const lg = laneGit(seatOfLane(row));
       const out = yield* runLane(
         row.host,
         "prepareDispatch",
@@ -701,7 +705,7 @@ export const make = Effect.gen(function* () {
           `[ "$tip" != "$H" ] || exit 0\n` +
           `changes=$(${lg(["status", "--porcelain"])}) || exit 1\n` +
           `[ -z "$changes" ] || printf 'dirty\tyes\n'\n` +
-          ownWork(row.lane, shellVariable("tip"), "H") +
+          ownWork(seatOfLane(row), shellVariable("tip"), "H") +
           `[ -z "$own" ] || printf 'own\tyes\n'\n`,
       );
       const status = field(out, "status");
@@ -749,8 +753,8 @@ export const make = Effect.gen(function* () {
     Effect.gen(function* () {
       for (const row of yield* store.lanesOnHost(host)) {
         if (row.frozenSince !== null) continue;
-        const lane = shellQuote(laneDirectory(row.lane));
-        const lg = laneGit(row.lane);
+        const lane = shellQuote(laneDirectory(seatOfLane(row)));
+        const lg = laneGit(seatOfLane(row));
         const out = yield* runLane(
           host,
           "followTree",
@@ -812,20 +816,21 @@ export const make = Effect.gen(function* () {
   const unfreeze: CrewWorkspaceService["unfreeze"] = (host) =>
     setFrozen(host, null).pipe(Effect.asVoid);
 
-  const recover: CrewWorkspaceService["recover"] = (host, specs) =>
+  const recover: CrewWorkspaceService["recover"] = (host, crew, specs) =>
     Effect.gen(function* () {
-      const lanes = yield* store.lanesOnHost(host);
+      // A crew brings back its own seats' copies: another crew's on the host are that crew's.
+      const lanes = (yield* store.lanesOnHost(host)).filter((row) => row.crew === crew);
       const out = yield* runLane(
         host,
         "recover",
         `${git("integration", ["worktree", "prune"])} || exit 1\n` +
           lanes
             .map((row) => {
-              const branch = `refs/heads/${laneBranch(row.lane)}`;
+              const branch = `refs/heads/${laneBranch(seatOfLane(row))}`;
               const recorded = shellQuote(row.recordedTip ?? "");
               return (
                 `if tip=$(${git("integration", ["rev-parse", "-q", "--verify", branch])}); then\n` +
-                `  dir=0; [ -d ${shellQuote(laneDirectory(row.lane))} ] && dir=1\n` +
+                `  dir=0; [ -d ${shellQuote(laneDirectory(seatOfLane(row)))} ] && dir=1\n` +
                 `  kept=1; [ -z ${recorded} ] || ${git("integration", ["merge-base", "--is-ancestor", row.recordedTip ?? "", shellVariable("tip")])} 2>/dev/null || kept=0\n` +
                 `  printf 'lane\\t%s\\t%s\\t%s\\t%s\\n' ${shellQuote(row.lane)} "$dir" "$kept" "$(${git("integration", ["log", "-1", "--format=%cI", shellVariable("tip")])})"\n` +
                 `else\n` +
@@ -852,21 +857,21 @@ export const make = Effect.gen(function* () {
       const back = present
         .map((lane) =>
           lane.dir
-            ? dropSaved(lane.handle)
-            : `${git("integration", ["worktree", "add", "-q", laneDirectory(lane.handle), laneBranch(lane.handle)])} || exit 1\n` +
-              relativeGitdir(lane.handle) +
-              restoreSaved(lane.handle),
+            ? dropSaved({ crew, handle: lane.handle })
+            : `${git("integration", ["worktree", "add", "-q", laneDirectory({ crew, handle: lane.handle }), laneBranch({ crew, handle: lane.handle })])} || exit 1\n` +
+              relativeGitdir({ crew, handle: lane.handle }) +
+              restoreSaved({ crew, handle: lane.handle }),
         )
         .join("");
       if (back !== "") yield* runLane(host, "recover", back);
       const setups: Record<string, CheckOutcome> = {};
       for (const handle of readded) {
-        yield* seenThroughMount(host, handle);
+        yield* seenThroughMount(host, { crew, handle });
         const spec = specs.find((candidate) => candidate.handle === handle);
         if (spec?.setup !== undefined) {
           setups[handle] = yield* checks.run({
             host,
-            lane: handle,
+            lane: { crew, handle },
             kind: "setup",
             command: spec.setup,
             crewPort: spec.crewPort,
@@ -878,9 +883,9 @@ export const make = Effect.gen(function* () {
       return { _tag: "recovered", readded, setups } satisfies RecoverOutcome;
     });
 
-  const sweep: CrewWorkspaceService["sweep"] = (host, checked = new Set()) =>
+  const sweep: CrewWorkspaceService["sweep"] = (host, crew, checked = new Set()) =>
     Effect.gen(function* () {
-      const lanes = yield* store.lanesOnHost(host);
+      const lanes = (yield* store.lanesOnHost(host)).filter((row) => row.crew === crew);
       const out = yield* runLane(
         host,
         "sweep",
@@ -888,11 +893,11 @@ export const make = Effect.gen(function* () {
           `${git("integration", ["for-each-ref", "--format=%(refname)"])} 2>&1 >/dev/null | sed -n 's/^warning: ignoring broken ref /broken\t/p'\n` +
           lanes
             .map((row) => {
-              const lg = laneGit(row.lane);
+              const lg = laneGit(seatOfLane(row));
               const handle = shellQuote(row.lane);
               return (
-                `if [ -d ${shellQuote(laneDirectory(row.lane))} ]; then\n` +
-                relativeGitdir(row.lane) +
+                `if [ -d ${shellQuote(laneDirectory(seatOfLane(row)))} ]; then\n` +
+                relativeGitdir(seatOfLane(row)) +
                 `  tip=$(${lg(["rev-parse", "-q", "--verify", "HEAD"])} 2>/dev/null) || tip=\n` +
                 `  merging=0; ${lg(["rev-parse", "-q", "--verify", "MERGE_HEAD"])} >/dev/null 2>&1 && merging=1\n` +
                 `  dirty=0; [ -z "$(${lg(["status", "--porcelain"])} 2>/dev/null)" ] || dirty=1\n` +
@@ -928,7 +933,10 @@ export const make = Effect.gen(function* () {
           if (missing.has(handle) || state === undefined) {
             return { handle, _tag: "missing" } satisfies SweepLane;
           }
-          if (state.tip === "" || brokenRefs.includes(`refs/heads/${laneBranch(handle)}`)) {
+          if (
+            state.tip === "" ||
+            brokenRefs.includes(`refs/heads/${laneBranch({ crew, handle })}`)
+          ) {
             return {
               handle,
               _tag: "parked",
@@ -998,20 +1006,20 @@ export const make = Effect.gen(function* () {
   const cleanup: CrewWorkspaceService["cleanup"] = (key, options) =>
     Effect.gen(function* () {
       const row = yield* store.requireLane(key.crew, key.handle);
-      const directory = shellQuote(laneDirectory(row.lane));
-      const branch = `refs/heads/${laneBranch(row.lane)}`;
+      const directory = shellQuote(laneDirectory(seatOfLane(row)));
+      const branch = `refs/heads/${laneBranch(seatOfLane(row))}`;
       const out = yield* runLane(
         row.host,
         "cleanup",
         `tip=$(${git("integration", ["rev-parse", "-q", "--verify", branch])}) || tip=\n` +
           (options?.discard === true
             ? ""
-            : `dirty=0; [ ! -d ${directory} ] || [ -z "$(${git({ lane: row.lane }, ["status", "--porcelain"])})" ] || dirty=1\n` +
-              `unlanded=0; [ -z "$tip" ] || unlanded=$(${git("integration", ["rev-list", "--count", "HEAD..refs/heads/" + laneBranch(row.lane)])}) || exit 1\n` +
+            : `dirty=0; [ ! -d ${directory} ] || [ -z "$(${git({ lane: seatOfLane(row) }, ["status", "--porcelain"])})" ] || dirty=1\n` +
+              `unlanded=0; [ -z "$tip" ] || unlanded=$(${git("integration", ["rev-list", "--count", "HEAD..refs/heads/" + laneBranch(seatOfLane(row))])}) || exit 1\n` +
               `if [ "$dirty" = 1 ] || [ "$unlanded" -gt 0 ]; then printf 'status\\tkept\\nunlanded\\t%s\\ndirty\\t%s\\n' "$unlanded" "$dirty"; exit 0; fi\n`) +
-          `[ ! -d ${directory} ] || ${git("integration", ["worktree", "remove", "--force", laneDirectory(row.lane)])} || exit 1\n` +
+          `[ ! -d ${directory} ] || ${git("integration", ["worktree", "remove", "--force", laneDirectory(seatOfLane(row))])} || exit 1\n` +
           `${git("integration", ["worktree", "prune"])} || exit 1\n` +
-          `[ -z "$tip" ] || ${git("integration", ["branch", "-q", "-D", laneBranch(row.lane)])} || exit 1\n` +
+          `[ -z "$tip" ] || ${git("integration", ["branch", "-q", "-D", laneBranch(seatOfLane(row))])} || exit 1\n` +
           `printf 'status\\tremoved\\n'\n`,
       );
       if (field(out, "status") === "kept") {
@@ -1027,7 +1035,10 @@ export const make = Effect.gen(function* () {
 
   const orphanScan: CrewWorkspaceService["orphanScan"] = (host) =>
     Effect.gen(function* () {
-      const known = new Set((yield* store.lanesOnHost(host)).map((row) => row.lane));
+      // A `crew/<crew>-<handle>` branch no seat of any crew holds.
+      const known = new Set(
+        (yield* store.lanesOnHost(host)).map((row) => laneName(seatOfLane(row))),
+      );
       const out = yield* runLane(
         host,
         "orphanScan",
@@ -1037,33 +1048,33 @@ export const make = Effect.gen(function* () {
       );
       return fieldsOf(out, "branch")
         .map((value) => {
-          const [handle = "", unlanded = "0"] = value.split("\t");
-          return { handle, unlanded: Number(unlanded) };
+          const [lane = "", unlanded = "0"] = value.split("\t");
+          return { lane, unlanded: Number(unlanded) };
         })
-        .filter((branch) => !known.has(branch.handle));
+        .filter((branch) => !known.has(branch.lane));
     });
 
   const rebuild: CrewWorkspaceService["rebuild"] = (key) =>
     Effect.gen(function* () {
       const row = yield* store.requireLane(key.crew, key.handle);
-      const directory = shellQuote(laneDirectory(row.lane));
+      const directory = shellQuote(laneDirectory(seatOfLane(row)));
       const out = yield* runLane(
         row.host,
         "rebuild",
         `if [ -e ${directory} ]; then\n` +
-          `  tip=$(${git({ lane: row.lane }, ["rev-parse", "HEAD"])}) || exit 1\n` +
+          `  tip=$(${git({ lane: seatOfLane(row) }, ["rev-parse", "HEAD"])}) || exit 1\n` +
           `  [ "$tip" = ${shellQuote(row.recordedTip ?? "")} ] || { printf 'status\\tbranch-changed\\n'; exit 0; }\n` +
           `  printf 'status\\tpresent\\n'; exit 0\nfi\n` +
           `tip=$(${git("integration", ["rev-parse", "-q", "--verify", `refs/heads/${row.branch}`])}) || { printf 'status\\tbranch-missing\\n'; exit 0; }\n` +
           `[ "$tip" = ${shellQuote(row.recordedTip ?? "")} ] || { printf 'status\\tbranch-changed\\n'; exit 0; }\n` +
-          `${git("integration", ["worktree", "add", "--force", "-q", laneDirectory(row.lane), row.branch])} || exit 1\n` +
-          relativeGitdir(row.lane) +
+          `${git("integration", ["worktree", "add", "--force", "-q", laneDirectory(seatOfLane(row)), row.branch])} || exit 1\n` +
+          relativeGitdir(seatOfLane(row)) +
           `printf 'status\\trebuilt\\ntip\\t%s\\n' "$tip"\n`,
       );
       const status = field(out, "status");
       if (status === "present" || status === "branch-missing" || status === "branch-changed")
         return { _tag: status } satisfies RebuildOutcome;
-      if (!(yield* seenThroughMount(row.host, row.lane)))
+      if (!(yield* seenThroughMount(row.host, seatOfLane(row))))
         return { _tag: "mount-unseen" } satisfies RebuildOutcome;
       yield* store.updateLane(row.crew, row.lane, (lane) => ({
         ...lane,
@@ -1074,8 +1085,9 @@ export const make = Effect.gen(function* () {
 
   const create: CrewWorkspaceService["create"] = (spec) =>
     Effect.gen(function* () {
-      const directory = shellQuote(laneDirectory(spec.handle));
-      const branch = laneBranch(spec.handle);
+      const seat = { crew: spec.crew, handle: spec.handle };
+      const directory = shellQuote(laneDirectory(seat));
+      const branch = laneBranch(seat);
       const out = yield* runLane(
         spec.host,
         "create",
@@ -1083,19 +1095,19 @@ export const make = Effect.gen(function* () {
           SAVE_LINE +
           `H=$(${git("integration", ["rev-parse", "-q", "--verify", "HEAD^{commit}"])}) || { printf 'status\\tno-head\\n'; exit 0; }\n` +
           `if [ -e ${directory} ]; then\n` +
-          relativeGitdir(spec.handle) +
-          `  printf 'status\\texists\\ntip\\t%s\\n' "$(${git({ lane: spec.handle }, ["rev-parse", "HEAD"])})"; exit 0\n` +
+          relativeGitdir(seat) +
+          `  printf 'status\\texists\\ntip\\t%s\\n' "$(${git({ lane: seat }, ["rev-parse", "HEAD"])})"; exit 0\n` +
           `fi\n` +
           `need=$(${git("integration", ["ls-tree", "-r", "-l", H])} | awk '{ s += $4 } END { printf "%d", 2 * (int(s / 1024) + 1) }')\n` +
           `available=$(df -Pk . | awk 'NR == 2 { print $4 }')\n` +
           `if [ "$available" -lt "$need" ]; then printf 'status\\tno-space\\nneed\\t%s\\navailable\\t%s\\n' "$need" "$available"; exit 0; fi\n` +
           `if ${git("integration", ["rev-parse", "-q", "--verify", `refs/heads/${branch}`])} >/dev/null; then\n` +
-          `  ${git("integration", ["worktree", "add", "-q", laneDirectory(spec.handle), branch])} || exit 1\n` +
+          `  ${git("integration", ["worktree", "add", "-q", laneDirectory(seat), branch])} || exit 1\n` +
           `else\n` +
-          `  ${git("integration", ["worktree", "add", "-q", laneDirectory(spec.handle), "-b", branch, H])} || exit 1\n` +
+          `  ${git("integration", ["worktree", "add", "-q", laneDirectory(seat), "-b", branch, H])} || exit 1\n` +
           `fi\n` +
-          relativeGitdir(spec.handle) +
-          `printf 'status\\tcreated\\nhead\\t%s\\ntip\\t%s\\n' "$H" "$(${git({ lane: spec.handle }, ["rev-parse", "HEAD"])})"\n`,
+          relativeGitdir(seat) +
+          `printf 'status\\tcreated\\nhead\\t%s\\ntip\\t%s\\n' "$H" "$(${git({ lane: seat }, ["rev-parse", "HEAD"])})"\n`,
       );
       const status = field(out, "status");
       if (status === "no-head") return { _tag: "no-head" } satisfies CreateOutcome;
@@ -1108,7 +1120,7 @@ export const make = Effect.gen(function* () {
       }
       const tip = field(out, "tip") ?? "";
       if (status === "exists") return { _tag: "exists", tip } satisfies CreateOutcome;
-      if (!(yield* seenThroughMount(spec.host, spec.handle))) {
+      if (!(yield* seenThroughMount(spec.host, seat))) {
         return { _tag: "mount-unseen" } satisfies CreateOutcome;
       }
       const setup =
@@ -1116,7 +1128,7 @@ export const make = Effect.gen(function* () {
           ? undefined
           : yield* checks.run({
               host: spec.host,
-              lane: spec.handle,
+              lane: seat,
               kind: "setup",
               command: spec.setup,
               crewPort: spec.crewPort,

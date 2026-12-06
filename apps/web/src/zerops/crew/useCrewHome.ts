@@ -7,6 +7,8 @@
 import type { CrewFiles } from "@t3tools/contracts";
 import { crewHome } from "@t3tools/client-runtime/data";
 import {
+  CREW_HOME_FILE,
+  CREWMATES_FILE,
   renderCrewHome,
   type CrewDefinition,
   type CrewDefinitionIssue,
@@ -33,8 +35,11 @@ export function useCrewHome(
 
   const save = useCallback(
     async (definition: CrewDefinition, paths: ReadonlyArray<string>) => {
+      // Who sits is in crew.yaml and who they are in the Mate's crewmates.yaml: one goes with
+      // the other, and the server merges the crewmates with the Mate's other crews'.
+      const written = paths.includes(CREW_HOME_FILE) ? [...paths, CREWMATES_FILE] : paths;
       const files: CrewFiles["files"] = renderCrewHome(definition).filter((file) =>
-        paths.includes(file.path),
+        written.includes(file.path),
       );
       if (!(await writeFiles({ files }))) return false;
       const saved = await readFiles();

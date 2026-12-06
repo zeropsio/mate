@@ -1,8 +1,13 @@
-import { ProcessSteps, type ProcessStep } from "~/components/zerops/primitives";
+import {
+  formatStepDuration,
+  ProcessSteps,
+  type ProcessStep,
+  type ProcessSubRow,
+} from "~/components/zerops/primitives";
 
 import { definePlayground, jsxCode, jsxElement } from "../kitPlayground";
 
-const DENSITIES = ["default", "compact"] as const;
+const DENSITIES = ["default", "compact", "rows"] as const;
 const MOMENTS = ["under way", "failed", "finished"] as const;
 
 const BUILD: ProcessStep = {
@@ -45,6 +50,33 @@ const STEPS: Record<(typeof MOMENTS)[number], ReadonlyArray<ProcessStep>> = {
   ],
 };
 
+const ROW_GLYPH = {
+  queued: "waiting",
+  running: "running",
+  done: "done",
+  failed: "failed",
+} as const satisfies Record<ProcessStep["state"], ProcessSubRow["glyph"]>;
+
+/** The same steps as the block's rows on their own (`density="rows"`): a sheet's Checks fold. */
+function rowOf(step: ProcessStep): ProcessSubRow {
+  return {
+    id: step.id,
+    glyph: ROW_GLYPH[step.state],
+    title: step.label,
+    ...(step.durationMs === undefined ? {} : { time: formatStepDuration(step.durationMs) }),
+  };
+}
+
+function rowCode(row: ProcessSubRow): string {
+  const fields = [
+    `id: "${row.id}"`,
+    `glyph: "${String(row.glyph)}"`,
+    `title: "${row.title}"`,
+    ...(row.time === undefined ? [] : [`time: "${row.time}"`]),
+  ];
+  return `{ ${fields.join(", ")} }`;
+}
+
 function stepCode(step: ProcessStep): string {
   const fields = [
     `id: "${step.id}"`,
@@ -66,31 +98,44 @@ export default definePlayground({
     density: {
       kind: "enum",
       options: DENSITIES,
-      note: "compact inside a card of results",
+      note: "compact inside a card of results; rows in a sheet's fold",
     },
   },
   initial: { moment: "under way", density: "default" },
   render: ({ moment, density }) => (
     <div className="w-md">
-      <ProcessSteps density={density} steps={STEPS[moment]} />
+      {density === "rows" ? (
+        <ProcessSteps aria-label="Checks" density="rows" rows={STEPS[moment].map(rowOf)} />
+      ) : (
+        <ProcessSteps density={density} steps={STEPS[moment]} />
+      )}
     </div>
   ),
   jsx: ({ moment, density }) =>
-    jsxElement(
-      "ProcessSteps",
-      {
-        density,
-        steps: jsxCode(
-          `[\n${STEPS[moment].map((step) => `    ${stepCode(step)},`).join("\n")}\n  ]`,
+    density === "rows"
+      ? jsxElement("ProcessSteps", {
+          "aria-label": "Checks",
+          density,
+          rows: jsxCode(
+            `[\n${STEPS[moment].map((step) => `    ${rowCode(rowOf(step))},`).join("\n")}\n  ]`,
+          ),
+        })
+      : jsxElement(
+          "ProcessSteps",
+          {
+            density,
+            steps: jsxCode(
+              `[\n${STEPS[moment].map((step) => `    ${stepCode(step)},`).join("\n")}\n  ]`,
+            ),
+          },
+          undefined,
+          { density: "default" },
         ),
-      },
-      undefined,
-      { density: "default" },
-    ),
   usage: {
     do: [
       "Show a Zerops process's steps as Zerops runs them, each with its own words and time.",
       "Use compact in a card of results, so a column of green rings does not outweigh the words.",
+      "Use rows for a list of results in a sheet's fold, so it reads as the block's own rows.",
       "Carry the source's note beside the step it belongs to, as exit 1 is.",
     ],
     dont: [

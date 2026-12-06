@@ -6,7 +6,7 @@ export { GrowsInPlace } from "./GrowsInPlace";
 export { MateRow, MateRowTime } from "./MateRow";
 export { NextBlock, NextRelease, type NextReleaseInput } from "./NextRelease";
 export {
-  nextReleaseTitle,
+  readyForProductionWords,
   nextReleaseView,
   readyOfFlow,
   type NextReleaseView,

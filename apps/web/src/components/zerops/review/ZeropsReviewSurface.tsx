@@ -29,13 +29,13 @@ import {
   ChevronRightIcon,
   EllipsisIcon,
   GlobeIcon,
-  Maximize2Icon,
   RotateCcwIcon,
   TagIcon,
   XIcon,
 } from "lucide-react";
 import {
   Fragment,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -52,6 +52,7 @@ import { Kbd } from "~/components/ui/kbd";
 import { Row } from "~/components/ui/row";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Failure } from "~/components/ui/failure";
+import { Text } from "~/components/ui/text";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { Spinner } from "~/components/ui/spinner";
@@ -76,6 +77,7 @@ import {
   type ReviewFrame,
   type ReviewKind,
 } from "./ZeropsReview.logic";
+import { GitHubIcon } from "~/components/Icons";
 import { Loading } from "~/components/ui/loading";
 import { DiffStat } from "~/components/ui/diff-stat";
 import { List } from "~/components/ui/list";
@@ -125,11 +127,11 @@ export interface ReviewPrimaryButton extends ReviewButton {
 }
 
 /**
- * Several changes reviewed together (`reviewQueue.logic`): where the person stands — "1 of 3" — and
+ * Several changes reviewed together (`reviewQueue.logic`): where the person stands — "1/3" — and
  * the steps to the change before and after, said quietly in the top line.
  */
 export interface ReviewQueueLine {
-  /** "1 of 3"; once every change is done, what was done: "#7 and #8 merged". */
+  /** "1/3"; once every change is done, what was done: "#7 and #8 merged". */
   readonly words: string;
   readonly onPrevious?: (() => void) | undefined;
   readonly onNext?: (() => void) | undefined;
@@ -145,6 +147,11 @@ export interface ZeropsReviewSurfaceProps {
   readonly kindLabel: string;
   /** The face beside the top line: the Mate whose change it is. */
   readonly face?: ReviewFaceProps | undefined;
+  /**
+   * The application's mark leading the top line (a release's): where it leads, the line reads
+   * mark, name, then where it acts.
+   */
+  readonly mark?: ReactNode;
   /**
    * Where it acts, before the top line's words: "Production" — the only red — or the branch a
    * change merges into.
@@ -167,6 +174,8 @@ export interface ZeropsReviewSurfaceProps {
    * place of the verdict's line and its why, and never wraps, so the head keeps its height.
    */
   readonly subtitle?: ReactNode;
+  /** Facts as marks under the title, in place of its line (a release's changes and Stage). */
+  readonly marks?: ReactNode;
   /** The line under the title, before the verdict's words: "#12". */
   readonly meta?: ReactNode;
   /** After the meta: its code in the Git browser, linked. */
@@ -237,10 +246,6 @@ export interface ZeropsReviewSurfaceProps {
    * keeps at least the height that holds them where they stood, whatever it says next.
    */
   readonly held?: boolean | undefined;
-  /** The sheet's way to the same review as a page, where it has one. */
-  readonly onOpenPage?: (() => void) | undefined;
-  /** Several changes reviewed together: where the person stands, in the top line. */
-  readonly queue?: ReviewQueueLine | undefined;
   readonly onClose: () => void;
 }
 
@@ -249,6 +254,7 @@ export function ZeropsReviewSurface({
   kind,
   kindLabel,
   face,
+  mark,
   where,
   menu,
   trail,
@@ -257,6 +263,7 @@ export function ZeropsReviewSurface({
   titleId,
   headerActions,
   subtitle,
+  marks,
   meta,
   code,
   status,
@@ -284,8 +291,6 @@ export function ZeropsReviewSurface({
   settled,
   back,
   held = false,
-  onOpenPage,
-  queue,
   onClose,
 }: ZeropsReviewSurfaceProps) {
   const Title = frame === "page" ? "h1" : "h2";
@@ -335,7 +340,15 @@ export function ZeropsReviewSurface({
     <>
       {frame === "page" ? null : (
         <div className="flex flex-none items-center gap-0.5 ps-6 pe-4 pt-4.5 max-sm:ps-4 max-sm:pe-2.5">
-          {back === undefined ? (
+          {back === undefined && mark !== undefined ? (
+            <span className={KIND}>
+              {mark}
+              <span className="min-w-0 truncate text-foreground">{kindLabel}</span>
+              {where === undefined ? null : (
+                <Badge tone={where.production === true ? "danger" : "neutral"}>{where.words}</Badge>
+              )}
+            </span>
+          ) : back === undefined ? (
             <span className={KIND}>
               {where === undefined ? null : (
                 <Badge tone={where.production === true ? "danger" : "neutral"}>{where.words}</Badge>
@@ -365,18 +378,7 @@ export function ZeropsReviewSurface({
               </Button>
             </span>
           )}
-          {queue === undefined ? null : <ReviewQueueSteps queue={queue} />}
           {menu === undefined || menu.length === 0 ? null : <ReviewMenu items={menu} />}
-          {onOpenPage === undefined ? null : (
-            <Button
-              aria-label="Open as page"
-              onClick={onOpenPage}
-              size="icon-sm"
-              variant="ghost-muted"
-            >
-              <Maximize2Icon aria-hidden="true" />
-            </Button>
-          )}
           <Button
             aria-label="Close"
             className="-me-1.5"
@@ -388,11 +390,7 @@ export function ZeropsReviewSurface({
           </Button>
         </div>
       )}
-      <header
-        className={`${frame === "page" ? HEAD_PAGE : HEAD_SHEET} ${QUEUE_IN_SLIDES}`}
-        data-queue-in={queue?.arrived}
-        data-review-kind={kind}
-      >
+      <header className={frame === "page" ? HEAD_PAGE : HEAD_SHEET} data-review-kind={kind}>
         {frame !== "page" || trail === undefined ? null : (
           <InPhoneBar>
             <div className="mb-1 flex min-w-0">{trail}</div>
@@ -401,7 +399,16 @@ export function ZeropsReviewSurface({
         <Title className={frame === "page" ? TITLE_PAGE : TITLE_SHEET} id={titleId} title={title}>
           {titleWords ?? title}
         </Title>
-        {subtitle === undefined ? (
+        {marks !== undefined ? (
+          <Text
+            className="mt-1.5 flex min-w-0 items-center gap-4"
+            data-review-state={verdict.state}
+            render={<div />}
+            variant="description"
+          >
+            {marks}
+          </Text>
+        ) : subtitle === undefined ? (
           <p aria-live="polite" className={LINE} data-review-state={verdict.state}>
             {line.map((part, index) => (
               <Fragment key={part.key}>
@@ -425,8 +432,10 @@ export function ZeropsReviewSurface({
             {subtitle}
           </p>
         )}
-        {subtitle === undefined ? notice : null}
-        {subtitle === undefined && (whySaid || linkedFix !== undefined || fixNote !== undefined) ? (
+        {subtitle === undefined && marks === undefined ? notice : null}
+        {subtitle === undefined &&
+        marks === undefined &&
+        (whySaid || linkedFix !== undefined || fixNote !== undefined) ? (
           verdict.tone === "attention" || verdict.tone === "failed" ? (
             // Trouble: a tinted callout, its fix the callout's action.
             <Alert
@@ -465,11 +474,7 @@ export function ZeropsReviewSurface({
           <div className="mt-2 flex flex-wrap items-center gap-2">{headerActions}</div>
         )}
       </header>
-      <div
-        className={`${frame === "page" ? BODY_PAGE : BODY_SHEET} ${QUEUE_IN_SLIDES}`}
-        data-queue-in={queue?.arrived}
-        data-review-body=""
-      >
+      <div className={frame === "page" ? BODY_PAGE : BODY_SHEET} data-review-body="">
         {children}
       </div>
       {/* Nothing left to press or say (a merged change on its page): no empty bar. */}
@@ -483,10 +488,7 @@ export function ZeropsReviewSurface({
       noteAction === undefined &&
       (dismiss === undefined || frame === "page") &&
       consequence === "" ? null : (
-        <footer
-          className={`${frame === "page" ? FOOT_PAGE : FOOT_SHEET} ${QUEUE_IN_FADES}`}
-          data-queue-in={queue?.arrived}
-        >
+        <footer className={frame === "page" ? FOOT_PAGE : FOOT_SHEET}>
           {/*
             What pressing does, and who asked for it, are said first; the presses are the foot's
             last line, so no note hangs under a quiet press as if it were that press's own.
@@ -716,14 +718,6 @@ const FOOT_SHEET =
 /** On the page it is a card that stays in view, clear of a phone's home bar. */
 const FOOT_PAGE =
   "sticky bottom-[max(16px,env(safe-area-inset-bottom))] z-1 -mx-2 mt-7 flex flex-none flex-col gap-2.5 rounded-card bg-card px-4 pt-3 pb-3.5 shadow-(--zerops-shadow-drawer) ring-1 ring-foreground/10";
-/**
- * Changes reviewed together: the next one's head and body come in from the side it was stepped
- * to, its foot fades in where it stood; a quicker step takes over from wherever this one is.
- * Reduced motion keeps only the fade.
- */
-const QUEUE_IN_FADES =
-  "data-queue-in:transition-[opacity,translate] data-queue-in:duration-200 data-queue-in:ease-out-strong data-queue-in:starting:opacity-0";
-const QUEUE_IN_SLIDES = `${QUEUE_IN_FADES} motion-safe:data-[queue-in=next]:starting:translate-x-3 motion-safe:data-[queue-in=previous]:starting:-translate-x-3`;
 const SETTLED =
   "inline-flex flex-none items-center gap-1.5 px-2 text-body font-medium leading-4.5 text-muted-foreground *:[svg]:size-3.75 *:[svg]:text-status-ok";
 /**
@@ -1025,6 +1019,11 @@ export function ReviewFiles({
   readonly initiallyOpen?: ReadonlyArray<string> | undefined;
 }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(initiallyOpen ?? []));
+  // The files it opens on read their diffs as a press on them would.
+  const [openedFirst] = useState(() => initiallyOpen ?? []);
+  useEffect(() => {
+    for (const path of openedFirst) onOpen?.(path);
+  }, [onOpen, openedFirst]);
   if (failed !== undefined) {
     return (
       <div className={FILES}>
@@ -1298,6 +1297,18 @@ export type ReviewReleaseRow = ReleaseChangeRow & {
   readonly sub: string;
 };
 
+/** A row's lead with its line as the lead's tooltip, where the row draws no line. */
+function withSub(lead: ReactNode, sub: string): ReactNode {
+  return lead === undefined || sub === "" ? (
+    lead
+  ) : (
+    <Tooltip>
+      <TooltipTrigger render={<span className="flex" />}>{lead}</TooltipTrigger>
+      <TooltipPopup>{sub}</TooltipPopup>
+    </Tooltip>
+  );
+}
+
 /**
  * What goes out: one row per change, its Mate's face, and whether stage ran it. A row that is a
  * change opens its review (`onOpen`), the whole row, with a › at its end; a commit nobody
@@ -1308,10 +1319,13 @@ export function ReviewReleaseRows({
   rows,
   onOpen,
   appId,
+  titlesOnly = false,
 }: {
   readonly rows: ReadonlyArray<ReviewReleaseRow>;
   readonly onOpen?: ((row: ReviewReleaseRow) => void) | undefined;
   readonly appId?: string | undefined;
+  /** Each change by its lead and title alone: who made it and when is its lead's tooltip. */
+  readonly titlesOnly?: boolean | undefined;
 }) {
   return (
     // What goes out, one line per change, the rows' words on the column's edge.
@@ -1320,8 +1334,13 @@ export function ReviewReleaseRows({
         // Every change on the stage is the line's to say; a row says only what stands out.
         const mark = row.stage === "on-stage" ? undefined : STAGE_WORDS[row.stage];
         const parts = {
-          lead:
-            row.face === undefined ? undefined : (
+          // A change no Mate made (merged on GitHub) leads with GitHub's mark.
+          lead: withSub(
+            row.face === undefined ? (
+              row.change === undefined ? undefined : (
+                <GitHubIcon aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+              )
+            ) : (
               <MateFace
                 className="size-4.5"
                 shape={row.face.shape}
@@ -1330,10 +1349,12 @@ export function ReviewReleaseRows({
                 tint={row.face.tint}
               />
             ),
+            titlesOnly ? row.sub : "",
+          ),
           title: row.title,
           line:
             mark === undefined ? (
-              row.sub === "" ? null : (
+              row.sub === "" || titlesOnly ? null : (
                 row.sub
               )
             ) : (
@@ -1427,10 +1448,10 @@ export function ReviewWhere({
 }
 
 /**
- * The top line's "‹ 1 of 3 ›": the change before and after, each its own press — nothing merges
+ * The top line's "‹ 1/3 ›": the change before and after, each its own press — nothing merges
  * from here. A step lands the focus on the same step in the review it brings, so the arrows walk on.
  */
-function ReviewQueueSteps({ queue }: { readonly queue: ReviewQueueLine }) {
+export function ReviewQueueSteps({ queue }: { readonly queue: ReviewQueueLine }) {
   const previous = useRef<HTMLButtonElement | null>(null);
   const next = useRef<HTMLButtonElement | null>(null);
   const { arrived } = queue;

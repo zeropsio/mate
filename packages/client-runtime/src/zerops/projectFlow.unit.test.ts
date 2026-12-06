@@ -1,7 +1,12 @@
 import { COMPARE_COUNT_MAX } from "@t3tools/shared/hqChanges";
 import { expect, it } from "vite-plus/test";
 
-import { type FlowVerb, flowVerbKey, releaseContentsSummary } from "./projectFlow.ts";
+import {
+  displayChangeTitle,
+  type FlowVerb,
+  flowVerbKey,
+  releaseContentsSummary,
+} from "./projectFlow.ts";
 import type { Moved } from "./releaseCompare.ts";
 import {
   changeNoticeLiterals,
@@ -113,4 +118,20 @@ it("ZV143: A release's contents count each change once however many services tak
     },
   ]);
   expect([counted.total, counted.atLeast]).toEqual([COMPARE_COUNT_MAX + 2, true]);
+});
+
+// witness: packages/client-runtime/src/zerops/projectFlow.ts |   if (change.task !== undefined) return change.task.title; →   void 0;
+it("ZV+21: A change reads as its Work's title: its linked task's title, else Setup files for the recipe's change, else its own; breaks: the Board names a work by its task while the pill, its card and its sheet name it by the change", () => {
+  const task = { title: "Hide a guestbook entry" };
+  expect({
+    linked: displayChangeTitle({ kind: "code", title: "Store a hidden flag on each entry", task }),
+    recipeLinked: displayChangeTitle({ kind: "recipe", title: "zcp recipe", task }),
+    recipe: displayChangeTitle({ kind: "recipe", title: "zcp recipe" }),
+    alone: displayChangeTitle({ repo: "shop", title: "Store a hidden flag on each entry" }),
+  }).toEqual({
+    linked: "Hide a guestbook entry",
+    recipeLinked: "Hide a guestbook entry",
+    recipe: "Setup files",
+    alone: "Store a hidden flag on each entry",
+  });
 });

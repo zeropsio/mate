@@ -16,7 +16,6 @@ import { useAddMateDoor, type AddMateDoor } from "../../zerops/addMateDoor";
 import { useNavigate } from "@tanstack/react-router";
 import { codeStandingLine, projectDeleteOffered } from "@t3tools/client-runtime/zerops";
 import { useNewMateGate } from "../../zerops/useNewMateGates";
-import { showProjectParts } from "~/components/zerops/projectPartsShown";
 import { environmentDoorLabel } from "~/zerops/putLive.logic";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
 import { readMenuRowsMemory, writeMenuRowsMemory } from "~/zerops/mateIdentityMemory";
@@ -121,6 +120,7 @@ import {
   type ReleaseFailure,
 } from "@t3tools/client-runtime/zerops";
 import { asksPerson } from "@t3tools/shared/threadStatus";
+import { clusterFaces, groupLead, leadReading } from "@t3tools/client-runtime/zerops/groupLead";
 import { birthFaceOf } from "@t3tools/client-runtime/zerops/hq";
 import type { EnvironmentConnectionPresentation } from "@t3tools/client-runtime/connection";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
@@ -200,7 +200,7 @@ import {
   useMateLinkedInHq,
   useMatesLinkedInHq,
 } from "~/zerops/useMenuMateReadings";
-import type { FixProblem } from "~/zerops/fixRequest";
+
 import { usePendingSentAsk } from "~/zerops/sentAsk";
 import { comingMember, memberKeyOf, menuComingAtom, menuTreeAtom } from "~/zerops/menuRows";
 import { hqPlacementKnownAtom } from "~/zerops/platformProjects";
@@ -210,12 +210,7 @@ import { MateSignInLine } from "./SidebarMateSignInLine";
 import { MateComingLine } from "./SidebarMateComingLine";
 import { useTagsRoom } from "./useTagsRoom";
 import { flashOnce, focusOnceFree, revealLanding } from "./sidebarRevealLanding";
-import {
-  MateNameMarks,
-  ProjectNameMarks,
-  type ProjectReviewData,
-  RowMarksScope,
-} from "./SidebarRowMarks";
+import { ProjectNameMarks, type ProjectReviewData, RowMarksScope } from "./SidebarRowMarks";
 import { MateDeletingLine } from "./SidebarMateDeletingLine";
 import { MateDraftWords } from "./SidebarMateDraftWords";
 import { MateWorkingTime } from "./SidebarMateWorkingTime";
@@ -252,11 +247,10 @@ import {
 import { ProjectSites, type ProjectSitesInput, type SitesMate } from "./SidebarProjectSites";
 import { stageMergeDeploys } from "./SidebarProjectSites.logic";
 import {
+  applicationChangeStandings,
   menuStandingItem,
-  crewTaskReviewItem,
-  type ProjectReviewItem,
-} from "./SidebarProjectReview";
-import { applicationChangeStandings } from "./SidebarProjectReview.logic";
+  type MenuStandingItem,
+} from "./SidebarProjectReview.logic";
 import { SidebarSelectedBand, slideSelectedBandTo } from "./SidebarSelectedBand";
 import { InlineButton } from "../ui/button";
 import { Kbd } from "../ui/kbd";
@@ -274,9 +268,7 @@ import {
   type MenuEmptyOffer,
 } from "./SidebarZeropsTree.logic";
 import {
-  clusterFaces,
   groupHoldsCurrent,
-  groupLead,
   groupMateOrder,
   groupRowPress,
   heldOrder,
@@ -329,7 +321,7 @@ import {
   mateRowLife,
   mateRowMenu,
   mateCrewItem,
-  mateDotLabel,
+  mateRowDotLabel,
   WAITS_ON_MAKER_LINE,
   mateNotYours,
   mateOwnerSeat,
@@ -465,6 +457,8 @@ export interface SidebarProjectFlow {
   readonly ladder?: GroupFlowReads["ladder"];
   readonly stageEnvironments?: ReadonlyArray<CanonicalProjectFlow["stageEnvironments"][number]>;
   readonly releaseOffered: boolean;
+  /** How many changes the offered release carries (HQ's `release.carries`). */
+  readonly releaseCarries?: number | undefined;
   /**
    * The pull requests that have landed on `main`, for `groupFlow`'s own next
    * step — a Mate nobody has spoken to still reads as fresh once something of
@@ -495,16 +489,6 @@ export interface SidebarProjectFlow {
   /** HQ's roll backs, by the tag each made: the release it goes back to (`rollbacksOf`). */
   readonly releaseRollbacks?: ReadonlyMap<string, string> | undefined;
   /**
-   * Opens the stop's own page, in place of the thread.
-   *
-   * What is running, what is in it, what is not in it yet and where it is —
-   * the questions a 256px row cannot answer. *History* used to be a link into
-   * Gitea, and so did the version beside it; neither worked, because the app
-   * held the only Gitea token and a person's browser had no session there, so
-   * both arrived at a sign-in page (measured 2026-09-19).
-   */
-  readonly onOpenStop?: ((row: EnvironmentRow) => void) | undefined;
-  /**
    * Opens a change's own page — what it carries, what is stopping it, and the
    * verb that moves it.
    *
@@ -522,7 +506,6 @@ export interface SidebarProjectFlow {
   readonly releaseTag?: string | undefined;
   /** The release tag on its way to production (`releaseInFlight`), which the chip says. */
   readonly releaseInFlight?: string | undefined;
-  readonly releaseProgress?: string | undefined;
 }
 
 export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
@@ -560,12 +543,6 @@ export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
   readonly newProjectDoor?: AddMateDoor | undefined;
   /** Asks for a New project, as the top row's + does. */
   readonly onNewProject?: (() => void) | undefined;
-  /**
-   * "Ask <your Mate> to fix it" (S6): writes the problem into the Mate's
-   * composer, not sent (`useAskMateToFix`). Absent, the chip's menu offers no
-   * fix.
-   */
-  readonly onAskToFix?: ((mateProjectId: string, problem: FixProblem) => void) | undefined;
   readonly activeProjectId?: string | null;
   /**
    * The route names a Mate whose row is not found yet (its listing still read): the open Mate is
@@ -628,7 +605,7 @@ export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
   readonly reading?: boolean;
   /**
    * The menu holds the rows in the loading rows' place until what waits on the viewer is read
-   * with them, so the Waiting on you row and the rows come in one frame (`Sidebar`).
+   * with them, so the Needs you row and the rows come in one frame (`Sidebar`).
    */
   readonly hold?: boolean;
   /** The notice's one affordance, pressed. */
@@ -646,11 +623,10 @@ export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
     | undefined;
   readonly getBirth?: ((birthId: string) => SharedBirthRow | undefined) | undefined;
   /**
-   * Opens a Mate's conversation on its Crew tab, with the setup sheet over it
-   * for *Set up a crew* — its menu's crew item (`mateCrewItem`). Absent, the
-   * menu offers none.
+   * Opens a Mate's conversation on its Crew tab — its menu's crew item
+   * (`mateCrewItem`). Absent, the menu offers none.
    */
-  readonly onOpenCrew?: ((candidate: T, setUp: boolean) => void) | undefined;
+  readonly onOpenCrew?: ((candidate: T) => void) | undefined;
   /**
    * Whether the menu lists this Mate — the account menu's Mine / Everyone
    * (`shownInScope`). Absent, every Mate.
@@ -713,7 +689,6 @@ interface ProjectLatest {
   readonly menu: () => ReadonlyArray<HeadingMenuEntry>;
   readonly production: ((nowMs: number) => ChipMenuModel) | undefined;
   readonly stages: ((nowMs: number) => ChipMenuModel) | undefined;
-  readonly openStop: (projectId: string) => (() => void) | undefined;
   /** The project's own page. */
   readonly openPage: () => void;
 }
@@ -725,15 +700,12 @@ interface ProjectRefs {
   readonly menu: () => ReadonlyArray<HeadingMenuEntry>;
   readonly production: (nowMs: number) => ChipMenuModel;
   readonly stages: (nowMs: number) => ChipMenuModel;
-  readonly openStop: (projectId: string) => (() => void) | undefined;
   /** The project's own page. */
   readonly openPage: () => void;
 }
 
 /** What a project's rows were last handed, kept while it reads the same. */
 interface ProjectShared {
-  /** Its Mates' Zerops projects, which the conversation's header finds its parts by. */
-  readonly mateIds: ReadonlyArray<string>;
   readonly review: ProjectReviewData | undefined;
   readonly sitesRead:
     | {
@@ -749,7 +721,6 @@ interface ProjectShared {
       }
     | undefined;
   readonly sites: ProjectSitesInput | undefined;
-  readonly onAskToFix: ((mateProjectId: string, problem: FixProblem) => void) | undefined;
 }
 
 /**
@@ -808,7 +779,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   onBrowseProjects,
   newProjectDoor = NO_DOOR,
   onNewProject,
-  onAskToFix,
   onOpenGroup,
   activeProjectId,
   activeProjectResolving = false,
@@ -853,7 +823,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   const viewer = useZeropsSessionOptional()?.user?.id;
   const person = useHqPersonNames(accountOrgId ?? undefined);
   const navigationApps = useAtomValue(shownHqNavigationAtom, (read) => read.structure?.apps);
-  const { items: needsItems, byMate: needsByMate } = useNeedsYou();
+  const { items: needsItems } = useNeedsYou();
   const needsByApp = useMemo(() => {
     const apps = new Map<string, Array<Extract<NeedsYouItem, { appId: string }>>>();
     for (const item of needsItems) {
@@ -941,11 +911,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   const projectLatest = useRef(new Map<string, ProjectLatest>()).current;
   const projectRefs = useRef(new Map<string, ProjectRefs>()).current;
   const projectShared = useRef(new Map<string, ProjectShared>()).current;
-  // The header's Sites and Review open what a row's globe and Review tag open (`projectPartsShown`):
-  // handed over before paint, so the header gains them in the frame the menu draws them.
-  useLayoutEffect(() => {
-    showProjectParts(projectShared.values());
-  });
   const projectRefsOf = (id: string): ProjectRefs => {
     const kept = projectRefs.get(id);
     if (kept !== undefined) return kept;
@@ -960,7 +925,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       menu: () => latest()?.menu() ?? NO_MENU,
       production: (nowMs) => latest()?.production?.(nowMs) ?? NO_PLACES,
       stages: (nowMs) => latest()?.stages?.(nowMs) ?? NO_PLACES,
-      openStop: (projectId) => latest()?.openStop(projectId),
       openPage: () => {
         latest()?.openPage();
       },
@@ -1386,7 +1350,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     readonly group: CanonicalGroup | undefined;
     readonly groupName: string | undefined;
     readonly mateEntries: ReadonlyArray<Entry<T>>;
-    readonly changeItems: ReadonlyArray<ProjectReviewItem>;
+    readonly changeItems: ReadonlyArray<MenuStandingItem>;
     readonly changeCounts: ReadonlyMap<string, number>;
     /** Its production and stages, each as the chip and its menu say it. */
     readonly stops: ReadonlyArray<JumpStop>;
@@ -1414,12 +1378,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       );
     }
     for (const item of changeItems) {
-      if (
-        item.target.kind !== "change" ||
-        item.mateProjectId === undefined ||
-        item.standingLine?.button === undefined
-      )
-        continue;
+      if (item.mateProjectId === undefined || item.standingLine.button === undefined) continue;
       jumpChanges.push({
         key: item.key,
         groupId: id,
@@ -1548,14 +1507,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     const stageChips = stages.map(({ stop, serving }) =>
       drawnChip(stageStopChip({ stop, serving, releases })),
     );
-    const openStop = (projectId: string) => {
-      const declared = flow?.environments.get(projectId);
-      return declared === undefined || flow?.onOpenStop === undefined
-        ? undefined
-        : () => {
-            flow.onOpenStop?.(declared);
-          };
-    };
     const projectName = groupName ?? group?.name ?? "";
     // The jump box finds each place, by its name under its project and by the project's, with the
     // dot and words its section gives it: a find lands on the project's globe.
@@ -1750,23 +1701,12 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       const wait = changeWaits.get(changeWorkKey(change.repo, change.number));
       const projectId = wait === undefined ? change.mateProjectId : wait.projectId;
       const mate = projectId == null ? undefined : shownMates.get(projectId);
-      const owner = mate === undefined ? undefined : getOwner?.(mate);
-      const colleague = owner?.isViewer === false ? owner : undefined;
-      const by =
-        mate === undefined
-          ? undefined
-          : {
-              name: projectNameInApp(mate.project),
-              ...faceOf(mate.project),
-              ownerName: colleague?.called,
-              owner: colleague === undefined ? undefined : ownerMark(colleague),
-            };
+      const by = mate === undefined ? undefined : { name: projectNameInApp(mate.project) };
       const item = menuStandingItem({
         change,
         among: changes,
         groupId: id,
         by,
-        asks: wait !== undefined,
         mateProjectId: wait?.projectId,
         reader: {
           mateName: by?.name ?? "Mate",
@@ -1777,24 +1717,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       });
       return item === undefined ? [] : [item];
     });
-    const readChanges = new Set(standings.map(({ repo, number }) => changeWorkKey(repo, number)));
-    for (const [key, { change, projectId }] of changeWaits) {
-      if (
-        readChanges.has(key) ||
-        (projectId !== null && allMateIds.has(projectId) && !shownMates.has(projectId))
-      )
-        continue;
-      const { repo: repository, number } = change;
-      changeItems.push({
-        key: `${repository}#${String(number)}`,
-        target: { kind: "change", groupId: id, repository, number },
-        title: `Change #${String(number)}`,
-        label: `#${String(number)}`,
-        by: undefined,
-        asks: true,
-        mateProjectId: projectId ?? undefined,
-      });
-    }
     const inReview = (item: T) => changeCounts.get(item.project.id) ?? 0;
     const reviewWaits = (item: T) => inReview(item) > 0;
     indexSection({
@@ -1806,32 +1728,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       changeCounts,
       stops: jumpStopsHere,
     });
-    const reviewItems: ReadonlyArray<ProjectReviewItem> = [
-      ...changeItems,
-      ...ordered.flatMap(({ item, projectId }) =>
-        (crewRows.get(projectId)?.reviews ?? []).map((review) =>
-          crewTaskReviewItem({
-            environmentId: review.target.environmentId,
-            taskId: review.target.taskId,
-            title: review.title,
-            by: {
-              name: review.crewmate.name,
-              tint: review.crewmate.tint,
-              shape: review.crewmate.shape,
-              crewOf: projectNameInApp(item.project),
-            },
-            asks:
-              needsByMate[projectId]?.items.some(
-                (wait) =>
-                  wait.kind === "crew" &&
-                  wait.need === "ready" &&
-                  wait.sourceKey === review.target.taskId,
-              ) ?? false,
-            mateProjectId: projectId,
-          }),
-        ),
-      ),
-    ];
     // Its places — production, its stages, and every address each of its Mates has — behind the
     // globe; what goes wrong with them, or comes up, as the tag beside its changes (`ProjectSites`).
     // Deployed outside Mate, at an address somebody gave: that address is production's.
@@ -1920,7 +1816,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       menu: projectMenu,
       production,
       stages: stagesMenu,
-      openStop,
       openPage: () => {
         (onOpenGroup === undefined ? onBrowseProjects : () => onOpenGroup(id))();
       },
@@ -1932,24 +1827,9 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         : shareEqual(held?.review, {
             groupId: id,
             projectName,
-            items: reviewItems,
-            progress: flow?.releaseProgress,
+            // HQ closes the release while one is on its way, so the mark goes with it.
             release:
-              flow?.releaseOffered === true
-                ? {
-                    waiting: projectFlow.main.notLive,
-                    atLeast: projectFlow.main.notLiveAtLeast,
-                    summary: projectFlow.main.releaseSummary,
-                    // Offered, and somebody else's to make: its mark asks the person nothing.
-                    ...(appWaits.some(
-                      (wait) =>
-                        (wait.kind === "release" && wait.action === "release") ||
-                        (wait.kind === "board" && wait.need === "release-failed"),
-                    )
-                      ? {}
-                      : { quiet: true as const }),
-                  }
-                : undefined,
+              flow?.releaseOffered === true ? { count: flow.releaseCarries ?? 0 } : undefined,
           });
     const sitesRead =
       group === undefined
@@ -1958,9 +1838,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             projectName,
             mates: everyOrdered.map(({ item, name }) => ({
               candidate: item,
-              ...faceOf(item.project),
-              mine: personFacts[item.project.id]?.mine,
-              threadKey: getActivity?.(item)?.threadKey,
               name,
               owner: getOwner?.(item),
             })),
@@ -1992,9 +1869,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     const sites: ProjectSitesInput | undefined =
       sitesRead === undefined
         ? undefined
-        : held?.sites !== undefined &&
-            held.sitesRead === sitesRead &&
-            held.onAskToFix === onAskToFix
+        : held?.sites !== undefined && held.sitesRead === sitesRead
           ? held.sites
           : {
               groupId: id,
@@ -2007,17 +1882,12 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
               stageChip: sitesRead.stageChip,
               line: sitesRead.line,
               mergeDeploys: sitesRead.mergeDeploys,
-              onAskToFix,
-              onOpenStop: refs.openStop,
               onOpenPage: refs.openPage,
             };
-    const mateIds = everyOrdered.map(({ item }) => item.project.id);
     projectShared.set(id, {
-      mateIds: shareEqual(held?.mateIds, mateIds) ?? mateIds,
       review,
       sitesRead,
       sites,
-      onAskToFix,
     });
     // One Mate's row, as its project's (solo), under its open group (kid), or in no project.
     const workAsks = navigationApps?.find((app) => app.id === id)?.asks;
@@ -2143,7 +2013,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         order,
         folds: false,
         render: () => (
-          <RowMarksScope review={review} soloMateProjectId={only?.projectId}>
+          <RowMarksScope review={review}>
             {demand}
             {only === undefined
               ? coming[0] === undefined
@@ -2189,21 +2059,15 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     const open = !collapsed.has(id);
     const fold = folds.get(id);
     if (!open) drawingFolded.set(id, activeConversation ?? null);
-    const readings = ordered.map(({ item }) => {
-      const live = getActivity?.(item);
-      const asks = live !== undefined && asksPerson(live.kind) && waitsOnViewer(item.project.id);
-      return {
+    const readings = ordered.map(({ item }) =>
+      leadReading({
         projectId: item.project.id,
-        // Its own question, or its crew's — never work waiting to land, which Review holds.
-        asksViewer: asks || crewRows.get(item.project.id)?.asks === true,
-        at: live?.at,
-        working: live?.kind === "working",
-        runSince: live?.runSince,
-        // An automated Mate waiting for a task never outranks another Mate's news.
-        waitsForTask:
-          live?.kind !== "working" && mateAutomation(item.project.hq?.mate)?.task === null,
-      };
-    });
+        activity: getActivity?.(item),
+        waitsOnViewer: waitsOnViewer(item.project.id),
+        crewAsks: crewRows.get(item.project.id)?.asks === true,
+        freeAutomated: mateAutomation(item.project.hq?.mate)?.task === null,
+      }),
+    );
     const { lead, asks } = groupLead(readings);
     const leadEntry = ordered.find((entry) => entry.projectId === lead);
     const leadStanding = leadEntry === undefined ? undefined : standingOf(leadEntry.item);
@@ -2369,10 +2233,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             {row}
           </RowMarksScope>
         ) : (
-          <RowMarksScope
-            mateRows={open ? ordered.map((entry) => entry.projectId) : undefined}
-            review={review}
-          >
+          <RowMarksScope review={review}>
             {demand}
             {row}
             <SidebarProjectFold
@@ -3859,7 +3720,7 @@ function MateRowView<T extends RosterCandidate>({
   /** Its crew as a fixture draws it (a harness); absent, its feed once connected. */
   readonly crew?: SidebarCrewRead | undefined;
   /** Opens it on its Crew tab; absent, its menu offers no crew. */
-  readonly onOpenCrew?: ((candidate: T, setUp: boolean) => void) | undefined;
+  readonly onOpenCrew?: ((candidate: T) => void) | undefined;
   /** Its apps — each pair's stage route, by its service's name — where it has them. */
   readonly apps?: ReadonlyArray<GroupFlowPreview> | undefined;
   /** j and k, handed back to the tree. */
@@ -3880,7 +3741,7 @@ function MateRowView<T extends RosterCandidate>({
   readonly project?: string | undefined;
   /** It stands under its project's row, the group open: indented, its face smaller. */
   readonly kid?: boolean;
-  /** Its project's changes and release (`ProjectReviewTags`), where it is the project's row. */
+  /** Its project's release (`ProjectNameMarks`), where it is the project's row. */
   readonly review?: ProjectReviewData | undefined;
   /** Its project's places (`ProjectSites`: the globe, the places' tag), where it is the project's row. */
   readonly sites?: ProjectSitesInput | undefined;
@@ -3959,8 +3820,11 @@ function MateRowView<T extends RosterCandidate>({
   const dotStanding = second.dotStanding;
   const standingDot = dotStanding === undefined ? undefined : mateDot(dotStanding, unread);
   const dot = dotStanding === undefined ? conversationDot : standingDot;
-  const dotLabel =
-    dot === undefined ? undefined : status?.kind === "limit" ? "Provider limit" : mateDotLabel(dot);
+  const dotLabel = mateRowDotLabel({
+    dot,
+    standing: dotStanding,
+    limit: status?.kind === "limit",
+  });
   // Stopping from the row is two presses (`stopArmStep`): the ■ or x arms it, a second press
   // within 3 s stops; leaving, Esc, blur, the time or the run ending by itself let it go.
   const [stopArm, setStopArm] = useState<StopArm>(null);
@@ -4214,7 +4078,6 @@ function MateRowView<T extends RosterCandidate>({
                 <ProjectNameMarks />
               )}
               {candidate.project.hq?.mate?.automated === true ? <MateAutomatedMark /> : null}
-              <MateNameMarks mateProjectId={candidate.project.id} />
               {crewFacts === undefined ? null : <SidebarCrewMinis facts={crewFacts} />}
               {actions?.muted === true ? (
                 <BellOffIcon
@@ -4371,7 +4234,7 @@ function MateRowView<T extends RosterCandidate>({
                       label: crewItem.label,
                       onSelect: () => {
                         setMenuOpen(false);
-                        onOpenCrew(candidate, crewItem.setUp);
+                        onOpenCrew(candidate);
                       },
                     }
               }
@@ -4415,8 +4278,8 @@ function MateRowView<T extends RosterCandidate>({
 }
 
 /**
- * A project's row with its project's parts: its Review and Release tags, and its places — the
- * places' tag among the tags, the globe among its verbs (`ProjectSites`), one popover behind both.
+ * A project's row with its project's parts: its places — the places' tag among the tags, the globe
+ * among its verbs (`ProjectSites`), one popover behind both.
  * A Mate under its group's row has none of them.
  */
 function withProjectParts(

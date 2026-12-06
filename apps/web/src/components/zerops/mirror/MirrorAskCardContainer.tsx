@@ -1,8 +1,8 @@
 /**
  * A mirror ask as the conversation draws it: the engine's record of the request, the application
  * HQ places the Mate in, and HQ's repository facts, with the GitHub picker while it waits and Not
- * now, which tells the engine declined. Compact, it is the dock the conversation's watch offers
- * (`MirrorAskWatch`), which also tells the engine connected once HQ shows the remote. The card's
+ * now, which tells the engine declined. The conversation's watch (`MirrorAskWatch`) tells the
+ * engine connected once HQ shows the remote, and offers the ask to the indicator. The card's
  * state is the engine's record and HQ's remote; this tab holds only an answer still on its way
  * (`mirrorAnswers`), which the record outranks once it says so.
  */
@@ -20,9 +20,6 @@ import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
-import type { AskDensity } from "../../ask/AskCard";
-import { showAskInConversation } from "../../ask/askReveal";
-import { ComposerAskFace } from "../../chat/ComposerAsk";
 import { GithubConnectPicker, GithubConnectReading } from "../github/GithubConnectPicker";
 import { NOT_NOW } from "../../ask/ask.logic";
 import { Button } from "../../ui/button";
@@ -31,7 +28,6 @@ import { useMirrorAnswer, useTellMirror } from "./mirrorAnswers";
 import {
   mirrorAskFromKey,
   mirrorAskKey,
-  mirrorAskRowId,
   mirrorAskState,
   mirrorDiverged,
   mirrorRemote,
@@ -41,12 +37,10 @@ export function MirrorAskCardContainer({
   requestId,
   environmentId,
   threadRef,
-  density = "full",
 }: {
   readonly requestId: string;
   readonly environmentId: EnvironmentId | null;
   readonly threadRef: ScopedThreadRef | null;
-  readonly density?: AskDensity;
 }) {
   // As a string, so a change elsewhere in the thread draws nothing here.
   const key = useThreadDetail(
@@ -59,19 +53,15 @@ export function MirrorAskCardContainer({
   );
   const ask = useMemo(() => mirrorAskFromKey(key), [key]);
   if (ask === null || environmentId === null || threadRef === null) return null;
-  return (
-    <MirrorAsk ask={ask} density={density} environmentId={environmentId} threadRef={threadRef} />
-  );
+  return <MirrorAsk ask={ask} environmentId={environmentId} threadRef={threadRef} />;
 }
 
 function MirrorAsk({
   ask,
-  density,
   environmentId,
   threadRef,
 }: {
   readonly ask: NonNullable<ReturnType<typeof mirrorAskFromKey>>;
-  readonly density: AskDensity;
   readonly environmentId: EnvironmentId;
   readonly threadRef: ScopedThreadRef;
 }) {
@@ -97,14 +87,9 @@ function MirrorAsk({
       remote === null ? { outcome: "declined" } : { outcome: "connected", url: remote },
     );
 
-  // It waits on the person while open with no remote; the conversation's watch docks it then
-  // (`MirrorAskWatch`), and tells the engine once HQ shows the remote.
+  // It waits on the person while open with no remote: the organization's apps are read then.
   const waits = ask.state === "open" && remote === null;
-  const compact = density === "compact";
-  // The organization's apps are read while it waits, in either size, so a dock that outlives
-  // the card holds them too.
   const github = useGitMirrorApps(waits);
-  if (compact && !waits) return null;
   const notNowPress = (
     <Button onClick={notNow} size="md" variant="ghost">
       {NOT_NOW}
@@ -114,8 +99,6 @@ function MirrorAsk({
   return (
     <MirrorAskCard
       askId={requestId}
-      density={density}
-      face={compact ? <ComposerAskFace environmentId={environmentId} /> : undefined}
       mateName={mateName}
       onNotNow={notNow}
       onRetry={retry}
@@ -134,15 +117,6 @@ function MirrorAsk({
         )
       }
       pickerFoots
-      onShowInConversation={
-        compact
-          ? () =>
-              showAskInConversation({
-                askId: requestId,
-                holds: (row) => (row as { readonly id?: string }).id === mirrorAskRowId(requestId),
-              })
-          : undefined
-      }
       reason={ask.reason}
       remoteUrl={remote}
       repo={ask.repo}

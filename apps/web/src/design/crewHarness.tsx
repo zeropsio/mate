@@ -4,15 +4,14 @@
  * another), the panel at its default 540 beside the conversation, or
  * maximized over it with `?max=1`.
  *
- * One `?state=` per artboard of the "Mate Crew Tab" board, so each can be put
- * side by side with it (`prototype-is-the-floor`) — Fen's crew on Mossgate:
- * `none` (no crew yet), `setup-start` (*Let Fen suggest a crew* there brings
- * Fen's draft with the setup's next read), `setup-draft`, `idle` (the default),
- * `plan`, `working`, `needs`, `stuck`, `own` (the plan, its run dialog opened
- * from *Change*), `outoftime`, `goal`, `job`; `off` is a tab kept open after
- * crew mode went off. `starting` has its builders' copies on their way,
- * `broken` one copy gone and one piece's checks failing, `paused` a run the
- * person paused, `run-stopped` a run stopped with work left, `finished` a run done.
+ * One `?state=` per step of the final prototype (P13–P25), Fen's crew on Mossgate: `none` (a
+ * new crew, nobody seated: P13), `draft` (the crew seated, not created: P14), `crewmate` (a
+ * builder open in place of the seats: P15; `&places=2` with two dev services: P17), `crewmate-new`
+ * (a "+" seats a new builder), `starting` (created, the copies on their way: P18–P19),
+ * `setup-failed` (one copy failed: P20), `idle` (the default: the crew ready for a task, P21) and
+ * `working` (at work on a task: P25); the run's own states (`plan`, `needs`, `stuck`, `broken`,
+ * `paused`, `run-stopped`, `finished`, `outoftime`) draw the crew's chats beside it; `off` is a tab
+ * kept open after crew mode went off.
  *
  * The crew is on a plan (`&meter=` `metered`, `mixed` or `unknown` for the
  * others). `&panel=811` draws the panel at another width. `&from=card` has the run
@@ -21,22 +20,19 @@
  *
  * `&viewer=other` draws every state for a viewer who may not run the crew's
  * agent — signed in by another project member (D6) — so each can be put
- * beside its open twin; `&viewer=unrecorded` for the other reason. A view
- * (setup, goal, job) is not the viewer's to open then, and the tab draws what
- * the app does in its place: the column.
+ * beside its open twin; `&viewer=unrecorded` for the other reason. A crewmate
+ * is not the viewer's to open then, and the tab draws the crew in its place.
  *
- * The column is the real `CrewPanelBody` in the real `RightPanelTabs`, over a
- * fixture crew; a view (setup, goal, job) is the real view in the same frame,
- * over fixture crew files.
+ * The tab is the real `CrewPanelBody` in the real `RightPanelTabs`, over a
+ * fixture crew and its crew home.
  *
  * The conversation column draws Fen's own chat at the same phase — the crew
  * card it drew, proposed while no crew stands and set up once its crew does —
  * or, with `&chat=<handle>`, that crewmate's chat with the task cards the
  * crew sent it (`crewHarnessChats.tsx`).
  *
- * Add `&pool=1` for a Mate with only tinypool. Its job view opens a new builder.
- * Add `&places=2` for a Mate with two dev services: the setup's draft has one
- * builder on the service its card named and the others still to place.
+ * Add `&pool=1` for a Mate with only tinypool. Add `&places=2` for a Mate with
+ * two dev services: a builder's Works in offers both.
  * Served by the dev server at `/design-crew.html`. Fixtures only: nothing here
  * ships, and no route imports this module.
  */
@@ -50,7 +46,6 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import {
   EnvironmentId,
   ProjectId,
-  ProviderDriverKind,
   ProviderInstanceId,
   ThreadId,
   TurnId,
@@ -61,12 +56,20 @@ import {
   type CrewRunEndReceipt,
   type CrewSnapshot,
   type CrewTask,
-  type ServerProvider,
   type Crewmate,
   type ThreadLiveStep,
+  type ZeropsAgentId,
 } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
-import { renderCrewHome, parseBrief, type CrewDefinition } from "@t3tools/shared/crewHome";
+import {
+  CREWMATES_FILE,
+  mergeCrewmates,
+  parseBrief,
+  renderCrewHome,
+  type CrewDefinition,
+  type CrewHomeFile,
+  type CrewMemberSpec,
+} from "@t3tools/shared/crewHome";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -85,14 +88,14 @@ import { CrewReportAnchor, CrewReportView } from "~/components/ask/CrewReport";
 import { CrewRunCardView } from "~/components/ask/CrewRunCard";
 import { crewRunCard } from "~/components/ask/crewRunCard.logic";
 import { TEXT_EDGE } from "~/components/chat/runTray";
-import { CrewGoal } from "~/components/zerops/crew/CrewGoal";
 import { crewGoalMarkdown } from "~/components/zerops/crew/CrewGoal.logic";
-import { CrewmateJob } from "~/components/zerops/crew/CrewmateJob";
-import { CrewPanelBody, CrewPanelFrame } from "~/components/zerops/crew/CrewPanel";
-import { CrewSetup } from "~/components/zerops/crew/CrewSetup";
+import { CrewPanelBody } from "~/components/zerops/crew/CrewPanel";
 import { resolveRightPanelAvailability } from "~/rightPanelKinds";
-import type { CrewTabProposal } from "~/zerops/crew/crewTab";
-import { readCrewThread, type CrewRead } from "~/zerops/crew/useCrew";
+import { crewFilesAtom } from "~/zerops/crew/crewCommands";
+import { useCrewViewAskStore } from "~/zerops/crew/crewTab";
+import { readCrewThread, type CrewOfMate, type CrewRead } from "~/zerops/crew/useCrew";
+import { ZeropsSessionContext } from "~/zerops/sessionContext";
+import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
 import { threadAgentActivity } from "@t3tools/client-runtime/data";
 import { liveStepWords } from "~/zerops/liveStep";
 import { environmentActivitiesAtom } from "~/zerops/mateActivityAtoms";
@@ -100,50 +103,43 @@ import { hqPlacementsAtom } from "~/state/zerops";
 import { zeropsMatesAtom } from "~/zerops/useZeropsMates";
 import type { HqPlacement } from "@t3tools/client-runtime/zerops/hq";
 import { MATE_SHAPE_OF_TINT } from "@t3tools/shared/brand";
-import type { UseCrewCommand } from "~/zerops/crew/useCrewCommand";
 import "../index.css";
+import { PARTS_PILLS } from "./app-bar.fixtures";
+import { CREW_AGENTS } from "./crew-logins.fixtures";
 import { CrewChat, crewCardFence } from "./crewHarnessChats";
 import { emptyInventoryRegistry } from "./harnessKit";
 
 const params = new URLSearchParams(location.search);
 const pooled = params.get("pool") === "1";
-const pools = pooled ? ["tinypool"] : [];
 const writerPlace = pooled ? { pool: "tinypool" } : { host: "appdev" };
 /** Two dev services: nothing places a builder by itself, so the person picks each one's. */
 const SEVERAL = params.get("places") === "2";
 const STATE = params.get("state") ?? "idle";
+/**
+ * A crewmate per part (P47–P52): Lark's Parts crew, a builder pinned to each part of the plant
+ * shop and nobody leading — `p47-parts` the crew with Lark's two free crews folded under it,
+ * `p48-pin` Pax's Works in, `p49-pax` Pax's empty conversation, `p50-asked` Dana's message at
+ * work, `p52-draft` its Draft opened by Lark.
+ */
+const PARTS_STATES = new Set(["p47-parts", "p48-pin", "p49-pax", "p50-asked", "p52-draft"]);
+const PARTS = PARTS_STATES.has(STATE);
+const PART_OF: Readonly<Partial<Record<string, string>>> = PARTS
+  ? { pax: "storefront", theo: "admin", edda: "api" }
+  : {};
 /** What the crew's logins cost: a plan by default, as most crews are. */
 const METER = (params.get("meter") ?? "plan") as CrewMeter;
-/**
- * The crew's one login as its Mate reports it — on Claude's plan, or on an API key — for the views
- * that read it (the setup's limits); `undefined` while the meter is not known.
- */
-const LOGINS: ReadonlyArray<ServerProvider> | undefined =
-  METER === "plan" || METER === "metered"
-    ? [
-        {
-          instanceId: ProviderInstanceId.make("claudeAgent"),
-          driver: ProviderDriverKind.make("claudeAgent"),
-          displayName: "Claude",
-          enabled: true,
-          installed: true,
-          version: null,
-          status: "ready",
-          auth: { status: "authenticated", type: METER === "plan" ? "max" : "apiKey" },
-          checkedAt: "2026-12-01T08:00:00.000Z",
-          threadProfile: { tools: true, reportsSpend: true },
-          models: [],
-          slashCommands: [],
-          skills: [],
-        },
-      ]
-    : undefined;
 /** The run was started from a card in a Board task's chapter, in a Draft. */
 const FROM_CARD = params.get("from") === "card";
 /** The panel's width: its default 540, or `&panel=`. */
 const PANEL = Number(params.get("panel") ?? 540);
 /** Whose chat the conversation column shows: Fen's own, or a crewmate's by its handle. */
-const CHAT = params.get("chat") ?? "fen";
+const CHAT =
+  params.get("chat") ??
+  (STATE === "p43-pax"
+    ? "server-and-world"
+    : PARTS && STATE !== "p47-parts" && STATE !== "p48-pin"
+      ? "pax"
+      : "fen");
 
 /** Who looks: the person who runs the crew's agent, or — `&viewer=` — somebody who may not. */
 const VIEWERS: Readonly<Record<string, CrewLockOwnership>> = {
@@ -156,19 +152,25 @@ const lockOf = (login: string): CrewLock | null =>
   CLOSED === null ? null : { login, agentId: "claude-code", ownership: CLOSED };
 
 const ENVIRONMENT = EnvironmentId.make("environment-crew-harness");
-/** The harness has no Mate to ask: a proposal from it fails, as one from an unreachable Mate would. */
-const PROPOSE_WITH = {
-  kind: "ready",
-  modelSelection: {
-    instanceId: ProviderInstanceId.make("claudeAgent"),
-    model: "claude-sonnet-4-5",
-  },
-} as const;
 const PROJECT = ProjectId.make("project-crew-harness");
-const FEN = { name: "Fen", tint: "amber" as MateTintId };
+const FEN = PARTS
+  ? { name: "Lark", tint: "violet" as MateTintId }
+  : { name: "Fen", tint: "amber" as MateTintId };
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 const YESTERDAY = minutesAgo(26 * 60);
+/** Today at a clock time: the set-up's times as the shots draw them. */
+const todayAt = (hours: number, minutes: number, seconds = 0) => {
+  const day = new Date();
+  day.setHours(hours, minutes, seconds, 0);
+  return day.toISOString();
+};
+
+/** When a builder's copy was being made, and when it stood, as its Mate recorded them. */
+interface CopyMade {
+  readonly startedAt: string;
+  readonly stoodAt: string;
+}
 
 /* ------------------------------------------------------------ Fen's crew on Mossgate */
 
@@ -178,7 +180,24 @@ interface Seat {
   readonly tint: MateTintId;
   readonly kind: Crewmate["kind"];
   readonly job: string;
+  /** What it runs on: Claude Code's Sonnet by default. */
+  readonly runs?: Runs;
 }
+
+/** An agent and its model, as the harness's agent list names them (`CREW_AGENTS`), on Medium. */
+interface Runs {
+  readonly login: string;
+  readonly label: string;
+  readonly agent: ZeropsAgentId;
+  readonly model: string;
+}
+const ON_CLAUDE: Runs = {
+  login: "claudeAgent",
+  label: "Claude Code",
+  agent: "claude-code",
+  model: "claude-sonnet-5-5",
+};
+const ON_CODEX: Runs = { login: "codex", label: "Codex", agent: "codex", model: "gpt-6" };
 
 const LEAD: Seat = {
   handle: "lead",
@@ -200,6 +219,7 @@ const SYSTEMS: Seat = {
   tint: "amber",
   kind: "writer",
   job: "How life in the Mossgate world works.",
+  runs: ON_CODEX,
 };
 const CLIENTS: Seat = {
   handle: "clients-and-creation",
@@ -209,9 +229,38 @@ const CLIENTS: Seat = {
   job: "How people and authoring agents see, create and share the world.",
 };
 
+/** A builder pinned to one part of the plant shop. */
+const partSeat = (
+  handle: string,
+  displayName: string,
+  tint: MateTintId,
+  job: string,
+  runs?: Runs,
+): Seat => ({
+  handle,
+  displayName,
+  tint,
+  kind: "writer",
+  job,
+  ...(runs === undefined ? {} : { runs }),
+});
+const PAX = partSeat(
+  "pax",
+  "Pax",
+  "coral",
+  "The plant pages and the cart: what a shopper sees.",
+  ON_CODEX,
+);
+const PARTS_SEATS: ReadonlyArray<Seat> = [
+  PAX,
+  partSeat("theo", "Theo", "sky", "The admin: orders, stock and refunds."),
+  partSeat("edda", "Edda", "amber", "The api: orders, payments and the e-mails they send."),
+];
+
 /** The board's OutOfTime artboard has the lead's job as it was written to it. */
-const SEATS: ReadonlyArray<Seat> =
-  STATE === "outoftime"
+const SEATS: ReadonlyArray<Seat> = PARTS
+  ? PARTS_SEATS
+  : STATE === "outoftime"
     ? [
         {
           ...LEAD,
@@ -234,6 +283,14 @@ const GOAL = {
   doneWhen: "A player walks from one season into the next without a reload.",
 };
 
+/** What the lead handed each builder in its plan, as its builder's conversation shows it (P43). */
+const BRIEFS: Readonly<Record<string, string>> = {
+  "task-persistence":
+    "Yours is saving the world: every change is on disk before the server answers.\nAdd its tests, and say when it builds.",
+  "task-clock":
+    "Yours is the season clock: one clock on the server, and every client reads it.\nAdd its tests, and say when it builds.",
+};
+
 const task = (
   fields: Pick<CrewTask, "id" | "number" | "title" | "owner" | "state"> & Partial<CrewTask>,
 ): CrewTask => ({
@@ -242,7 +299,7 @@ const task = (
   createdAt: minutesAgo(90),
   dependsOn: [],
   fresh: false,
-  brief: fields.title,
+  brief: BRIEFS[fields.id] ?? fields.title,
   doneWhen: "",
   note: null,
   attempts: 1,
@@ -304,6 +361,24 @@ const planned = (state: CrewTask["state"]): ReadonlyArray<CrewTask> => [
     dependsOn: [CLOCK],
   }),
 ];
+
+/** Dana's message to Pax, the piece it opened in Pax's own conversation, and Pax's answers. */
+const POT_ASK = "Show the pot size on each plant card.";
+const POT_SAID =
+  "On it: the pot size under each plant's price, on the cards and on the plant's page.";
+const POT_DONE = "The cards show the pot size under the price. Its check on the storefront passed.";
+const potSize = (state: CrewTask["state"], fields: Partial<CrewTask> = {}): CrewTask =>
+  task({
+    id: "task-pot",
+    number: 1,
+    title: "Pot size on plant cards",
+    owner: PAX.handle,
+    state,
+    source: "message",
+    direct: true,
+    createdAt: minutesAgo(2),
+    ...fields,
+  });
 
 const RUN_OPTIONS: CrewRun["options"] = {
   budgetUsd: 20,
@@ -466,10 +541,39 @@ function shellOf(seat: Seat, state: ThreadState): EnvironmentThreadShell {
   } as EnvironmentThreadShell;
 }
 
+/** The crew was created at 14:01 and its Mate made the copies one after another (P21's 2m 13s). */
+const CREATED_AT = todayAt(14, 1);
+const COPIES_MADE: Readonly<Record<string, CopyMade>> = Object.fromEntries(
+  SEATS.filter((seat) => seat.kind === "writer").map((seat, index) => {
+    const took = [38, 52, 43];
+    const from = took.slice(0, index).reduce((sum, seconds) => sum + seconds, 0);
+    const to = from + (took[index] ?? 40);
+    return [seat.handle, { startedAt: todayAt(14, 1, from), stoodAt: todayAt(14, 1, to) }];
+  }),
+);
+
+/** A copy's times on the wire: a copy still being made, or failed, has not stood. */
+const copyTimes = (
+  made: CopyMade | undefined,
+  state: CrewLaneState | undefined,
+): Pick<NonNullable<Crewmate["lane"]>, "startedAt" | "stoodAt"> =>
+  made === undefined
+    ? {}
+    : state === "creating" || state === "setting-up" || state === "failed"
+      ? { startedAt: made.startedAt }
+      : made;
+
+/** A builder's part on the wire, where its seat is pinned to one. */
+const partField = (handle: string): Pick<Crewmate, "part"> => {
+  const part = PART_OF[handle];
+  return part === undefined ? {} : { part };
+};
+
 function crewmateOf(
   seat: Seat,
   tasks: ReadonlyArray<CrewTask>,
   lanes: CrewState["lanes"] = {},
+  made: Readonly<Record<string, CopyMade>> = COPIES_MADE,
 ): Crewmate {
   const mine = tasks.filter((entry) => entry.owner === seat.handle);
   const open = mine.find((entry) =>
@@ -494,11 +598,16 @@ function crewmateOf(
     jobFirstLine: seat.job,
     jobVersion: 1,
     promptVersions: { running: { brief: 1, job: 1 }, current: { brief: 1, job: 1 } },
-    login: { id: "claudeAgent", label: "Claude Code", agent: "claude-code" },
-    model: null,
-    effort: null,
+    login: {
+      id: (seat.runs ?? ON_CLAUDE).login,
+      label: (seat.runs ?? ON_CLAUDE).label,
+      agent: (seat.runs ?? ON_CLAUDE).agent,
+    },
+    model: (seat.runs ?? ON_CLAUDE).model,
+    effort: "medium",
     readOnly: !writer,
-    host: writer ? (writerPlace.host ?? null) : null,
+    host: writer ? (PART_OF[seat.handle] ?? writerPlace.host ?? null) : null,
+    ...partField(seat.handle),
     currentThreadId: threadIdOf(seat.handle),
     stints: [
       {
@@ -518,7 +627,7 @@ function crewmateOf(
     queuedTaskIds: mine.filter((entry) => entry.state === "queued").map((entry) => entry.id),
     lane: writer
       ? {
-          branch: `crew/${seat.handle}`,
+          branch: `crew/main-${seat.handle}`,
           ahead: 0,
           insertions: 0,
           deletions: 0,
@@ -528,6 +637,7 @@ function crewmateOf(
             lanes[seat.handle]?.state ??
             (open?.state === "rework" && open.id === SKY ? "conflicts" : "ready"),
           detail: lanes[seat.handle]?.detail ?? null,
+          ...copyTimes(made[seat.handle], lanes[seat.handle]?.state),
         }
       : null,
     app: writer ? { state: "stopped", port: null, url: null } : null,
@@ -623,6 +733,7 @@ const STATES: Readonly<Record<string, CrewState>> = {
         owner: SERVER.handle,
         state: "blocked",
         question: "Should worlds made before today get seasons too, or only new ones?",
+        startedAt: minutesAgo(3.17),
       }),
       task({
         id: WEATHER,
@@ -650,6 +761,49 @@ const STATES: Readonly<Record<string, CrewState>> = {
     threads: {
       [LEAD.handle]: { ago: 40 },
       [SERVER.handle]: { ago: 4 },
+      [SYSTEMS.handle]: { ago: 12 },
+      [CLIENTS.handle]: { ago: 9, step: edit("/var/www/client/sky/seasonTint.ts") },
+    },
+    notShipped: 1,
+  },
+  // A crewmate's own conversation (P43): the lead's hand-out, the builder's question, the person's
+  // answer and the builder at work again, its piece as its own card.
+  "p43-pax": {
+    tasks: [
+      ...LANDED,
+      task({
+        id: CLOCK,
+        number: 7,
+        title: "Season clock on the server",
+        owner: SERVER.handle,
+        state: "working",
+        startedAt: minutesAgo(3.17),
+        answered: {
+          question: "Should worlds made before today get seasons too, or only new ones?",
+          answer: "Only new ones",
+          at: minutesAgo(2),
+        },
+      }),
+      task({
+        id: WEATHER,
+        number: 8,
+        title: "Seasons change weather and growth",
+        owner: SYSTEMS.handle,
+        state: "working",
+      }),
+      task({
+        id: SKY,
+        number: 9,
+        title: "Seasons in the sky and in the editor",
+        owner: CLIENTS.handle,
+        state: "working",
+      }),
+    ],
+    run: run({ spentUsd: 9.1, elapsedMs: 160 * 60_000 }),
+    attention: [],
+    threads: {
+      [LEAD.handle]: { ago: 40 },
+      [SERVER.handle]: { ago: 1 },
       [SYSTEMS.handle]: { ago: 12 },
       [CLIENTS.handle]: { ago: 9, step: edit("/var/www/client/sky/seasonTint.ts") },
     },
@@ -706,6 +860,16 @@ const STATES: Readonly<Record<string, CrewState>> = {
       [SERVER.handle]: { state: "setting-up" },
       [SYSTEMS.handle]: { state: "creating" },
       [CLIENTS.handle]: { state: "creating" },
+    },
+  },
+  "setup-failed": {
+    tasks: [],
+    run: null,
+    attention: [],
+    threads: AT_REST(1),
+    notShipped: 0,
+    lanes: {
+      [CLIENTS.handle]: { state: "failed", detail: "npm ci stopped: the lock file is missing." },
     },
   },
   broken: {
@@ -820,6 +984,57 @@ const STATES: Readonly<Record<string, CrewState>> = {
     threads: AT_REST(10),
     notShipped: 4,
   },
+  "p47-parts": {
+    tasks: [],
+    run: null,
+    attention: [],
+    threads: AT_REST(60),
+    notShipped: 0,
+  },
+  "p48-pin": {
+    tasks: [],
+    run: null,
+    attention: [],
+    threads: AT_REST(60),
+    notShipped: 0,
+  },
+  "p49-pax": {
+    tasks: [],
+    run: null,
+    attention: [],
+    threads: AT_REST(60),
+    notShipped: 0,
+  },
+  "p50-asked": {
+    // Pax has built for a minute and forty seconds.
+    tasks: [potSize("working", { startedAt: new Date(Date.now() - 100_000).toISOString() })],
+    run: null,
+    attention: [],
+    threads: {
+      ...AT_REST(60),
+      [PAX.handle]: { ago: 1, asked: POT_ASK, said: POT_SAID },
+    },
+    notShipped: 0,
+  },
+  "p52-draft": {
+    tasks: [
+      // Its landing went out on Lark's Draft's branch; the flow reads no HQ, so its card stays at
+      // Draft opened (the Draft's own card: the work card flow's p52-draft).
+      potSize("landed", {
+        landedCommit: "9f3c1e2",
+        landedAt: minutesAgo(1),
+        delivered: true,
+        deliveredOn: "mate/p-lark/15",
+      }),
+    ],
+    run: null,
+    attention: [],
+    threads: {
+      ...AT_REST(60),
+      [PAX.handle]: { ago: 1, asked: POT_ASK, said: POT_DONE },
+    },
+    notShipped: 0,
+  },
   outoftime: {
     tasks: [],
     run: run({ state: "paused", reason: "time", spentUsd: 0, elapsedMs: 8 * 3_600_000 }),
@@ -829,131 +1044,191 @@ const STATES: Readonly<Record<string, CrewState>> = {
   },
 };
 
+/** The Mate's dev services: the plant shop's three parts, else Mossgate's one. */
+const DEV_HOSTS = PARTS ? ["storefront", "admin", "api"] : ["appdev"];
+
 /** The crew card Fen drew in its chat; the standing crew is the one it set up. */
 const CARD = crewCardFence(SEATS, GOAL.body, pooled ? "tinypool" : "appdev");
-const CARD_SETUP: CrewTabProposal = {
-  key: CARD.key,
-  from: { conversationId: ThreadId.make("crew-harness-chat") },
-  goal: GOAL.body,
-  seats: SEATS.map((seat) => ({
-    name: seat.displayName,
-    kind: seat.kind,
-    part: seat.job,
-    place: seat.kind === "writer" ? (pooled ? "tinypool" : "appdev") : undefined,
-  })),
-};
-
 function snapshotOf(state: CrewState): CrewSnapshot {
   return {
+    crewId: "main",
+    crews: ["main"],
     status: "applied",
     seq: 1,
     crew: {
-      name: "crew",
+      name: DEFINITION.name,
       briefTitle: GOAL.title,
       briefVersion: 1,
       briefExcerpt: GOAL.body.split("\n")[0] ?? "",
       ask: CARD.key,
+      createdAt: CREATED_AT,
     },
     crewmates: SEATS.map((seat) => crewmateOf(seat, state.tasks, state.lanes)),
     hosts: pooled
       ? []
-      : [
-          {
-            host: "appdev",
-            integration: null,
-            crewPorts: [],
-            served: { by: "tree" },
-            claim: { state: "none", handle: null, grantWaiting: false },
-          },
-        ],
+      : DEV_HOSTS.map((host) => ({
+          host,
+          integration: null,
+          crewPorts: [],
+          served: { by: "tree" as const },
+          claim: { state: "none" as const, handle: null, grantWaiting: false },
+        })),
     board: { tasks: state.tasks },
     run: state.run,
     attention: state.attention,
     devHosts: pooled
       ? []
-      : [
-          { host: "appdev", database: false },
-          ...(SEVERAL ? [{ host: "apidev", database: false }] : []),
-        ],
+      : [...DEV_HOSTS, ...(SEVERAL ? ["apidev"] : [])].map((host) => ({ host, database: false })),
     landedNotDelivered: state.notShipped,
     lastError: null,
   };
 }
 
-/* ------------------------------------------------------------ the crew home, for the views */
+/* ------------------------------------------------------------ the crew home */
+
+/* ------------------------------------------------------------ several crews (P22–P35) */
+
+/**
+ * A second crew beside Fen's crew at work, by the step it shows: none yet (P25), just added (P26),
+ * its lead seated from the first crew (P27, P28), filled with a builder from the first crew and a
+ * reviewer of its own (P29), created (P30, P31, P34), its task Up next (P32), and asked to go (P35).
+ */
+type SecondCrew = "none" | "draft" | "seated" | "filled" | "created" | "up-next";
+const SEVERAL_CREWS: Readonly<
+  Record<
+    string,
+    {
+      readonly second: SecondCrew;
+      readonly opened?: { readonly draft?: string; readonly removing?: string };
+    }
+  >
+> = {
+  "p25-stacked": { second: "none" },
+  "p26-new": { second: "draft", opened: { draft: "crew2" } },
+  "p27-seat": { second: "seated" },
+  "p28-pick": { second: "seated" },
+  "p29-filled": { second: "filled" },
+  "p30-two": { second: "created" },
+  "p31-give": { second: "created" },
+  "p32-given": { second: "up-next" },
+  "p34-crew-menu": { second: "created" },
+  "p35-remove": { second: "created", opened: { removing: "fix" } },
+};
+const CREWS_STATE = SEVERAL_CREWS[STATE];
+const VALE: Seat = {
+  handle: "vale",
+  displayName: "Vale",
+  tint: "rose",
+  kind: "reader",
+  job: "Reviews every fix before it goes in.",
+};
+const FIX_SEATS: ReadonlyArray<Seat> =
+  CREWS_STATE?.second === "seated"
+    ? [LEAD]
+    : [LEAD, { ...CLIENTS, job: "Fixes in the order e-mails, each with its test." }, VALE];
+
+/** Where a builder works: pinned to its part in the plant shop, else the Mate's one place. */
+const pinnedPlace = (handle: string): Pick<CrewMemberSpec, "host" | "pool" | "pinned"> => {
+  const part = PART_OF[handle];
+  return part === undefined ? writerPlace : { host: part, pinned: true };
+};
+
+/** A seat as its crew home writes it. */
+const memberOf = (seat: Seat): CrewMemberSpec => ({
+  handle: seat.handle,
+  displayName: seat.displayName,
+  kind: seat.kind,
+  readOnly: seat.kind !== "writer",
+  tint: seat.tint,
+  ...(seat.kind === "writer"
+    ? {
+        ...pinnedPlace(seat.handle),
+        setup: "npm ci",
+        check: "npm test",
+        run: "npm run dev",
+      }
+    : {}),
+  restartAfterMerge: false,
+  afterLandRestart: false,
+  login: (seat.runs ?? ON_CLAUDE).login,
+  model: (seat.runs ?? ON_CLAUDE).model,
+  effort: "medium",
+  env: {},
+  migrations: [],
+  job:
+    seat === SYSTEMS
+      ? "How life in the Mossgate world works: seasons, weather, growth, and the creatures and what they need. Its code is src/systems, with its tests.\n"
+      : `${seat.job}\n`,
+});
 
 const DEFINITION: CrewDefinition = (() => {
   const { title, text } = crewGoalMarkdown(GOAL);
   return {
     crew: "crew",
-    name: "Crew",
+    name: PARTS ? "Parts crew" : "Feature crew",
     brief: parseBrief(title, text),
-    members: SEATS.map((seat) => ({
-      handle: seat.handle,
-      displayName: seat.displayName,
-      kind: seat.kind,
-      readOnly: seat.kind !== "writer",
-      tint: seat.tint,
-      ...(seat.kind === "writer"
-        ? { ...writerPlace, setup: "npm ci", check: "npm test", run: "npm run dev" }
-        : {}),
-      restartAfterMerge: false,
-      afterLandRestart: false,
-      login: "claudeAgent",
-      env: {},
-      migrations: [],
-      job:
-        seat.handle === SYSTEMS.handle
-          ? "How life in the Mossgate world works: seasons, weather, growth, and the creatures and what they need. Its code is src/systems, with its tests.\n"
-          : `${seat.job}\n`,
-    })),
+    members: SEATS.map(memberOf),
   };
 })();
 
+const FIX_DEFINITION: CrewDefinition = {
+  crew: "fix",
+  name: "Fix crew",
+  brief: DEFINITION.brief,
+  members: FIX_SEATS.map(memberOf),
+};
+
+/** `none` has nobody in the crew home yet; every other state the crew as Fen set it up. */
+const HOME: CrewFiles = { files: STATE === "none" ? [] : renderCrewHome(DEFINITION) };
+
+/** The second crew's home is written once it has a name; the Mate's crewmates are every crew's. */
+const FIX_WRITTEN = CREWS_STATE !== undefined && !["none", "draft"].includes(CREWS_STATE.second);
+const MATE_CREWMATES = (() => {
+  const of = (definition: CrewDefinition) =>
+    renderCrewHome(definition).find((file) => file.path === CREWMATES_FILE)?.content ?? "";
+  return FIX_WRITTEN ? mergeCrewmates(of(DEFINITION), of(FIX_DEFINITION)) : of(DEFINITION);
+})();
+const withMateCrewmates = (files: ReadonlyArray<CrewHomeFile>): CrewFiles => ({
+  files: [
+    ...files.filter((file) => file.path !== CREWMATES_FILE),
+    { path: CREWMATES_FILE, content: MATE_CREWMATES },
+  ],
+});
 /**
- * The crew home as the setup drafts it: the goal's first paragraph, and the crew Fen suggested —
- * with two dev services, the server's builder on the one its card named and the others unplaced.
+ * P47: Lark's other crews, made before the Parts crew and free, so the tab folds them under it —
+ * Nell leading Theo, Pax and Edda, and Nell leading Edda with Vale reviewing.
  */
-const DRAFT: CrewDefinition = {
-  ...DEFINITION,
-  brief: parseBrief("Mossgate — shared persistent world", `${GOAL.body.split("\n")[0]}\n`),
-  members: SEVERAL
-    ? DEFINITION.members.map(({ host: _host, ...member }) =>
-        member.kind !== "writer"
-          ? member
-          : member.handle === SERVER.handle
-            ? { ...member, host: "apidev" }
-            : member,
-      )
-    : DEFINITION.members,
+const NELL: Seat = {
+  handle: "nell",
+  displayName: "Nell",
+  tint: "olive",
+  kind: "lead",
+  job: "Plans each task and splits it into pieces.",
 };
+const FOLDED: ReadonlyArray<{ readonly definition: CrewDefinition; readonly seats: Seat[] }> = PARTS
+  ? [
+      {
+        crew: "feature",
+        name: "Feature crew",
+        seats: [NELL, PARTS_SEATS[1]!, PAX, PARTS_SEATS[2]!],
+      },
+      { crew: "fixes", name: "Fix crew", seats: [NELL, PARTS_SEATS[2]!, VALE] },
+    ].map(({ crew, name, seats }) => ({
+      definition: { crew, name, brief: DEFINITION.brief, members: seats.map(memberOf) },
+      seats,
+    }))
+  : [];
 
-/** `setup-start` has the goal and nobody on the crew; `setup-draft` the crew Fen suggested. */
-const homeOf = (): CrewFiles => {
-  if (STATE === "setup-start") return { files: renderCrewHome({ ...DRAFT, members: [] }) };
-  if (STATE === "setup-from-card") return { files: renderCrewHome({ ...DRAFT, ask: CARD.key }) };
-  return { files: renderCrewHome(STATE.startsWith("setup") ? DRAFT : DEFINITION) };
-};
-
-const readFiles = async () => homeOf();
-const FILES: UseCrewCommand = {
-  files: {
-    state: "known",
-    value: homeOf(),
-    asOf: { ordinal: 1, atMs: 0 },
-    coverage: "complete",
-    freshness: { kind: "settled" },
-  },
-  send: async () => ({ _tag: "done" }),
-  readFiles,
-  writeFiles: async () => true,
-  pending: false,
-  isPending: () => false,
-  error: null,
-  errorAt: () => null,
-  lastFailure: () => null,
-  clearError: () => undefined,
-};
+/** Each crew's files as the Crew tab reads them, by crew id. */
+const CREW_FILES: ReadonlyArray<readonly [string, CrewFiles]> = [
+  ["", HOME],
+  ["main", CREWS_STATE === undefined ? HOME : withMateCrewmates(HOME.files)],
+  ["fix", withMateCrewmates(FIX_WRITTEN ? renderCrewHome(FIX_DEFINITION) : [])],
+  ["crew2", withMateCrewmates([])],
+  ...FOLDED.map(
+    ({ definition }) => [definition.crew, { files: renderCrewHome(definition) }] as const,
+  ),
+];
 
 /* ------------------------------------------------------------ the tab */
 
@@ -1076,11 +1351,91 @@ const REPORTS: Readonly<
   },
 };
 
-const COLUMN = STATES[STATE === "own" ? "plan" : STATE] ?? STATES.idle!;
+const COLUMN = STATES[STATE] ?? (CREWS_STATE === undefined ? STATES.idle! : STATES.working!);
 const SNAPSHOT = snapshotOf(COLUMN);
 const SHELLS: ReadonlyArray<EnvironmentThreadShell> = SEATS.map((seat) =>
   shellOf(seat, COLUMN.threads[seat.handle] ?? { ago: 60 }),
 );
+
+/** The second crew was created at 15:02, its one builder's copy already standing (P30's now). */
+const FIX_CREATED_AT = todayAt(15, 2);
+const FIX_COPIES_MADE: Readonly<Record<string, CopyMade>> = {
+  [SYSTEMS.handle]: { startedAt: FIX_CREATED_AT, stoodAt: FIX_CREATED_AT },
+};
+
+/** The second crew's snapshot: nobody standing until it is created, then its seats at rest. */
+const FIX_CREATED = CREWS_STATE?.second === "created" || CREWS_STATE?.second === "up-next";
+const FIX_SNAPSHOT: CrewSnapshot = {
+  ...SNAPSHOT,
+  crewId: "fix",
+  status: FIX_CREATED ? "applied" : "none",
+  crew: FIX_CREATED
+    ? {
+        name: FIX_DEFINITION.name,
+        briefTitle: GOAL.title,
+        briefVersion: 1,
+        briefExcerpt: "",
+        createdAt: FIX_CREATED_AT,
+      }
+    : null,
+  crewmates: FIX_CREATED ? FIX_SEATS.map((seat) => crewmateOf(seat, [], {}, FIX_COPIES_MADE)) : [],
+  board: { tasks: [] },
+  run: null,
+  attention: [],
+  landedNotDelivered: 0,
+  ...(CREWS_STATE?.second === "up-next"
+    ? { upNext: { at: minutesAgo(1), task: "Remember the last address at checkout" } }
+    : {}),
+};
+
+/** The Mate's crews as the tab stacks them: Fen's crew at work, and the second where it is written. */
+function crewsRead(): ReadonlyArray<CrewOfMate> {
+  const main = { crewId: "main", crew: crewRead() };
+  if (FOLDED.length > 0) {
+    return [
+      ...FOLDED.map(({ definition, seats }) => {
+        const snapshot: CrewSnapshot = {
+          ...SNAPSHOT,
+          crewId: definition.crew,
+          crew: {
+            name: definition.name,
+            briefTitle: GOAL.title,
+            briefVersion: 1,
+            briefExcerpt: "",
+          },
+          crewmates: seats.map((seat) => crewmateOf(seat, [])),
+          board: { tasks: [] },
+          run: null,
+          attention: [],
+          landedNotDelivered: 0,
+        };
+        return {
+          crewId: definition.crew,
+          crew: {
+            status: "applied" as const,
+            snapshot,
+            view: deriveCrewView(snapshot, [], readCrewThread),
+            current: true,
+          },
+        };
+      }),
+      main,
+    ];
+  }
+  if (!FIX_WRITTEN) return [main];
+  return [
+    main,
+    {
+      crewId: "fix",
+      crew: {
+        status: FIX_SNAPSHOT.status,
+        snapshot: FIX_SNAPSHOT,
+        view: FIX_CREATED ? deriveCrewView(FIX_SNAPSHOT, [], readCrewThread) : null,
+        current: true,
+      },
+    },
+  ];
+}
 
 const NONE: CrewSnapshot = {
   ...SNAPSHOT,
@@ -1094,78 +1449,42 @@ const NONE: CrewSnapshot = {
   landedNotDelivered: 0,
 };
 
-/** A view is not a closed viewer's to open: the tab draws the column in its place, as the app does. */
-const VIEWS = ["goal", "job", "setup-start", "setup-draft", "setup-from-card"];
-const COLUMN_IN_PLACE = CLOSED !== null && VIEWS.includes(STATE);
+/** The crew before it is created: its crew home alone. */
+const UNCREATED = new Set(["none", "draft", "crewmate", "crewmate-new"]);
 
 function crewRead(): CrewRead {
   if (STATE === "off") return { status: "off", snapshot: null, view: null, current: false };
-  if (STATE === "none" || (COLUMN_IN_PLACE && STATE.startsWith("setup"))) {
+  if (UNCREATED.has(STATE)) {
     return { status: "none", snapshot: NONE, view: null, current: true };
   }
   const view = deriveCrewView(SNAPSHOT, SHELLS, readCrewThread);
   return { status: "applied", snapshot: SNAPSHOT, view, current: true };
 }
 
-function Tab() {
-  if (COLUMN_IN_PLACE) return <Column />;
-  if (STATE === "goal") {
-    return (
-      <CrewPanelFrame status="applied">
-        <div className="flex flex-1 flex-col">
-          <CrewGoal applied commands={FILES} onClose={noop} />
-        </div>
-      </CrewPanelFrame>
-    );
-  }
-  if (STATE === "job") {
-    return (
-      <CrewPanelFrame status="applied">
-        <div className="flex flex-1 flex-col">
-          <CrewmateJob
-            applied={new Set(SEATS.map((seat) => seat.handle))}
-            crewApplied={!pooled}
-            commands={FILES}
-            crewPort={null}
-            devHosts={SNAPSHOT.devHosts}
-            pools={pools}
-            mateName={FEN.name}
-            mateTint={FEN.tint}
-            onClose={noop}
-            onRemove={noop}
-            providers={undefined}
-            target={{ handle: pooled ? null : SYSTEMS.handle, lead: false }}
-          />
-        </div>
-      </CrewPanelFrame>
-    );
-  }
-  if (STATE.startsWith("setup")) {
-    const proposed = STATE === "setup-from-card" ? CARD_SETUP : undefined;
-    return (
-      <CrewPanelFrame status="none">
-        <div className="flex flex-1 flex-col">
-          <CrewSetup
-            applied={false}
-            commands={FILES}
-            crewmates={[]}
-            devHosts={SNAPSHOT.devHosts}
-            pools={pools}
-            hosts={[]}
-            environmentId={ENVIRONMENT}
-            mate={FEN}
-            onAskPorts={noop}
-            proposeWith={PROPOSE_WITH}
-            proposed={proposed}
-            providers={LOGINS}
-            onClose={noop}
-            onEditCrewmate={noop}
-          />
-        </div>
-      </CrewPanelFrame>
-    );
-  }
-  return <Column />;
+// A crewmate opens in place of the seats, as its menu on the conversation's line asks for it.
+if (STATE === "crewmate") {
+  useCrewViewAskStore
+    .getState()
+    .ask(ENVIRONMENT, { kind: "crewmate", handle: pooled ? null : SYSTEMS.handle });
+}
+// P28: Edda, one of the Mate's crewmates, picked for a seat in the second crew.
+if (STATE === "p28-pick") {
+  useCrewViewAskStore.getState().ask(ENVIRONMENT, {
+    kind: "crewmate",
+    handle: null,
+    seat: "writer",
+    crew: "fix",
+    from: CLIENTS.handle,
+  });
+}
+// P48: Pax's page, its Works in pinned to the storefront.
+if (STATE === "p48-pin") {
+  useCrewViewAskStore.getState().ask(ENVIRONMENT, { kind: "crewmate", handle: PAX.handle });
+}
+if (STATE === "crewmate-new") {
+  useCrewViewAskStore
+    .getState()
+    .ask(ENVIRONMENT, { kind: "crewmate", handle: null, seat: "writer" });
 }
 
 /** Each crewmate's chat as its row reads it: at work on its step, or at rest. */
@@ -1185,11 +1504,30 @@ const ACTIVITIES_ATOM = environmentActivitiesAtom(ENVIRONMENT);
 const PLACEMENTS = new Map<string, HqPlacement>([
   [PROJECT, { appId: "app-mossgate", appName: "Mossgate", kind: "mate", mate: null }],
 ]);
+/**
+ * Each crew's files, held for the page's life: the family is kept only weakly, and once collected
+ * a new one would answer the tab with files not read yet.
+ */
+const CREW_FILES_OF = crewFilesAtom(ENVIRONMENT);
 const TAB_REGISTRY = emptyInventoryRegistry(
   AtomRegistry.make({
     initialValues: [
       [ACTIVITIES_ATOM, ACTIVITIES, { skipInitialRun: true }],
       [hqPlacementsAtom, PLACEMENTS, { skipInitialRun: true }],
+      ...CREW_FILES.map(
+        ([crewId, files]) =>
+          [
+            CREW_FILES_OF(crewId),
+            {
+              state: "known" as const,
+              value: files,
+              asOf: { ordinal: 1, atMs: 0 },
+              coverage: "complete" as const,
+              freshness: { kind: "settled" as const },
+            },
+            { skipInitialRun: true },
+          ] as const,
+      ),
       [
         zeropsMatesAtom,
         new Map([
@@ -1214,29 +1552,30 @@ const TAB_REGISTRY = emptyInventoryRegistry(
 TAB_REGISTRY.mount(ACTIVITIES_ATOM);
 TAB_REGISTRY.mount(hqPlacementsAtom);
 TAB_REGISTRY.mount(zeropsMatesAtom);
+for (const [crewId] of CREW_FILES) TAB_REGISTRY.mount(CREW_FILES_OF(crewId));
 
 /** The tab's column over the fixture crew, as the viewer the harness was asked for sees it. */
 function Column() {
-  const crew = crewRead();
-  const access = crewAccess({
-    readsAlong: false,
-    snapshot: crew.snapshot,
-    lockOf,
-    defaultLogin: "claudeAgent",
-    reading: false,
-  });
   return (
     <CrewPanelBody
-      access={access}
-      askLock={lockOf("claudeAgent")}
-      cost={{ meter: METER, plan: "your Claude plan" }}
-      crew={crew}
+      accessOf={(snapshot) =>
+        crewAccess({
+          readsAlong: false,
+          snapshot,
+          lockOf,
+          defaultLogin: "claudeAgent",
+          reading: false,
+        })
+      }
+      costOf={() => ({ meter: METER, plan: "your Claude plan" })}
+      crews={crewsRead()}
       environmentId={ENVIRONMENT}
       mate={FEN}
       onAskMate={async () => null}
       onSignIn={noop}
-      proposeWith={PROPOSE_WITH}
-      treeCwd={null}
+      {...(CREWS_STATE?.opened === undefined ? {} : { opened: CREWS_STATE.opened })}
+      providers={CREW_AGENTS}
+      reader={{ id: "dana", name: "Dana Novak", picture: null }}
     />
   );
 }
@@ -1275,7 +1614,6 @@ function Harness() {
                     meter: METER,
                     plan: "your Claude plan",
                     nowMs: 0,
-                    opensTab: true,
                     opensChanges: true,
                   })!}
                   faces={REPORT_FACES}
@@ -1302,8 +1640,7 @@ function Harness() {
       </div>
     );
   }
-  const status =
-    STATE === "off" ? "off" : STATE === "none" || STATE.startsWith("setup") ? "none" : "applied";
+  const status = STATE === "off" ? "off" : UNCREATED.has(STATE) ? "none" : "applied";
   return (
     <div className="flex h-screen bg-background text-foreground">
       <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
@@ -1318,6 +1655,11 @@ function Harness() {
           mate={FEN}
           seats={SEATS}
           threads={COLUMN.threads}
+          {...(STATE === "p50-asked"
+            ? { pill: PARTS_PILLS.asked }
+            : STATE === "p52-draft"
+              ? { pill: PARTS_PILLS.draft }
+              : {})}
         />
       )}
       <RightPanelTabs
@@ -1351,7 +1693,7 @@ function Harness() {
       >
         <RightPanelPage kind="crew" mate="Fen">
           <RegistryContext value={TAB_REGISTRY}>
-            <Tab />
+            <Column />
           </RegistryContext>
         </RightPanelPage>
       </RightPanelTabs>
@@ -1361,8 +1703,21 @@ function Harness() {
 
 // A crewmate's chat reads the address (a task's card to show): it needs a router; nothing here
 // navigates.
+// Dana is signed in: the crew's set-up names her, and a card writes to its conversation as her.
+const VIEWER = {
+  status: "signed-in",
+  user: { id: "dana", fullName: "Dana Novak" },
+  activeOrganization: null,
+} as unknown as ZeropsSessionValue;
+
 const router = createRouter({
-  routeTree: createRootRoute({ component: Harness }),
+  routeTree: createRootRoute({
+    component: () => (
+      <ZeropsSessionContext.Provider value={VIEWER}>
+        <Harness />
+      </ZeropsSessionContext.Provider>
+    ),
+  }),
   history: createMemoryHistory({ initialEntries: ["/"] }),
 });
 

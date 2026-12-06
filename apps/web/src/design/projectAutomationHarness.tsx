@@ -17,20 +17,14 @@ const PLACES = { draft: "Draft", preview: "Preview", stage: "Stage", production:
  * Fixtures only. Nothing here ships — `design-project-automation.html` is not `index.html`, and no
  * route imports this module.
  */
+import { type AppIntakeRead, type TaskSourceSettingValue } from "@t3tools/client-runtime/data";
 import {
-  changeWorkKey,
-  type AppIntakeRead,
-  type NeedsYouItem,
-  type TaskSourceSettingValue,
-} from "@t3tools/client-runtime/data";
-import { changeHolder, changeNextWords, type ChangeStatus } from "@t3tools/client-runtime/zerops";
+  changeHolder,
+  changeNextWords,
+  type ChangeStatus,
+  type LiveVersion,
+} from "@t3tools/client-runtime/zerops";
 import type { MateTaskSource } from "@t3tools/contracts";
-import {
-  createMemoryHistory,
-  createRootRoute,
-  createRouter,
-  RouterProvider,
-} from "@tanstack/react-router";
 import { StrictMode, useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -54,20 +48,20 @@ import type {
   BoardVerbs,
   BoardView,
 } from "~/components/zerops/projectAutomation/boardView";
-import type { CardReady } from "~/components/zerops/projects/projectCard.logic";
-import type { NextReleaseInput } from "~/components/zerops/system/NextRelease";
-import { nextReleaseView } from "~/components/zerops/system/NextRelease.logic";
 import type { ReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
 import { BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
-import { TaskBesideView } from "~/components/zerops/projectAutomation/TaskBeside";
-import { boardRows } from "~/components/zerops/projectAutomation/TaskPanel";
-import { BoardAskCardView } from "~/components/zerops/board/BoardAskCard";
-import { TaskLeadMark } from "~/components/zerops/board/TaskLine";
-import { taskLife } from "~/components/zerops/board/taskLife.logic";
-import { boardAskState } from "~/components/zerops/board/boardAsk.logic";
+import {
+  useWorkSheetBeside,
+  useWorkSheetWide,
+  WORK_SHEET_ROOM,
+} from "~/components/zerops/review/WorkSheet";
 import { Crumbs } from "~/components/zerops/system";
 import { Page } from "~/components/ui/page";
-import { boardOf, type BoardContext } from "~/components/zerops/projectAutomation/taskBoard.logic";
+import {
+  boardOf,
+  spendMeter,
+  type BoardContext,
+} from "~/components/zerops/projectAutomation/taskBoard.logic";
 import { NewBoardTaskView } from "~/components/zerops/projectAutomation/NewBoardTask";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import {
@@ -407,6 +401,12 @@ const VERBS: BoardVerbs = {
   onWordsClose: nothing,
   onSaveWords: nothing,
 };
+/** "$9.12 of $50": the month's spend against the budget, as the head's meter reads it. */
+function spendOf(words: string) {
+  const [spent, budget] = words.split(" of ").map((figure) => Number(figure.replace("$", "")));
+  return spendMeter({ spentThisMonthUsd: spent ?? 0, monthlyBudgetUsd: budget ?? null });
+}
+
 function board(
   tasks: ReadonlyArray<HqAppTask>,
   spend: string,
@@ -424,11 +424,11 @@ function board(
     readonly mates?: ReadonlyArray<BoardMate>;
     /** Tasks Mara took whose brief waits in her Mate's main conversation behind its turn: HQ has heard no start. */
     readonly queued?: ReadonlyArray<string>;
-    /** What goes to production next, which the box's last row offers (the Board's page only). */
-    readonly release?: NextReleaseInput;
+    /** What goes to production next, which the Merged lane's heading offers (the Board's page only). */
+    readonly release?: ReleaseOffer;
     /**
-     * The tasks that wait on Mara, as HQ's Work says: the box holds them. By default, as HQ says
-     * it: the questions their Mates ask her, the tasks she put.
+     * The tasks that wait on Mara, as HQ's Work says. By default, as HQ says it: the questions
+     * their Mates ask her, the tasks she put.
      */
     readonly waiting?: ReadonlySet<string>;
     /** Whether the shop's work goes on from Merged to Live: no production Mate delivers to. */
@@ -471,7 +471,7 @@ function board(
         },
       ),
     },
-    spend: `${spend} this month`,
+    spend: spendOf(spend),
     ...(more.goesLive === undefined ? {} : { goesLive: more.goesLive }),
     onReadAgain: nothing,
     onOpen: nothing,
@@ -808,7 +808,7 @@ const DISCONNECTED = sourceRows({
 
 const BUSY_POOL = [on(SOL, DATES.title), on(PIM, ROUNDING.title, true)];
 
-/** The next release as the Board's page reads it (`useReleaseOffer`, `readyOfFlow`). */
+/** The next release as the Board's page reads it (`useReleaseOffer`). */
 const offer = (patch: Partial<ReleaseOffer>): ReleaseOffer => ({
   offered: true,
   releasing: false,
@@ -817,20 +817,133 @@ const offer = (patch: Partial<ReleaseOffer>): ReleaseOffer => ({
   onReview: nothing,
   ...patch,
 });
-const READY: CardReady = {
-  count: 3,
-  changeCount: 3,
-  atLeast: false,
-  stage: "Stage",
-  from: "v0.4.1",
-  failed: false,
-};
-const RELEASE_READY: NextReleaseInput = { release: offer({}), ready: READY, onStage: true };
-const RELEASE_GOING: NextReleaseInput = {
-  release: offer({ offered: false, releasing: true, inFlight: "v0.4.2" }),
-  ready: READY,
-};
+const RELEASE_READY = offer({ carries: 3 });
+const RELEASE_GOING = offer({ offered: false, releasing: true, inFlight: "v0.4.2" });
 const BUSY_TASKS = [...QUEUE, DATES, ROUNDING, SORT, IMAGES, GUIDES];
+
+/**
+ * A small shop's Board around one release: a task Mara took into Lark that waits in the Backlog,
+ * one Lark is on, three merged waiting for v0.4.2 and one that went live with v0.4.1. `released`
+ * puts the three in Merged, or, once v0.4.2 went out, in Live with it.
+ */
+const releaseBoardTasks = (released: boolean): ReadonlyArray<HqAppTask> => [
+  task({
+    id: "73",
+    title: "Remember the last address at checkout",
+    state: "taken",
+    createdAt: ago(40),
+    ...putFrom(ME, "p-lark", "Remember the last address at checkout"),
+    taker: { kind: "person", userId: ME, mateProjectId: "p-lark" },
+    takenAt: ago(20),
+    // Taken into Lark, next after its gift notes: HQ's Work has it not started.
+    work: { key: "t:73", state: "notStarted", stands: null },
+  }),
+  task({
+    id: "74",
+    title: "Add gift notes at checkout",
+    state: "taken",
+    createdAt: ago(3 * HOUR),
+    ...putFrom(ME, "p-lark", "Add gift notes at checkout"),
+    taker: { kind: "person", userId: ME, mateProjectId: "p-lark" },
+    takenAt: ago(16),
+    startedAt: ago(16),
+  }),
+  ended(
+    "70",
+    "Offer gift wrapping at checkout",
+    SOL,
+    "merged",
+    released ? 3 * HOUR : 2 * HOUR,
+    0.42,
+    pr(70),
+  ),
+  ended(
+    "71",
+    "Move the newsletter sign-up to the footer",
+    PIM,
+    "merged",
+    released ? 5 * HOUR : 4 * HOUR,
+    0.18,
+    pr(71),
+  ),
+  ended(
+    "72",
+    "Serve plant photos in smaller sizes",
+    WREN,
+    "merged",
+    released ? 7 * HOUR : 6 * HOUR,
+    0.27,
+    pr(72),
+  ),
+  ended("69", "Show opening hours", SOL, "merged", 2 * DAY, 0.12, pr(69)),
+];
+const releaseStandings = (released: boolean) =>
+  standingOf(
+    released
+      ? { 69: "live", 70: "live", 71: "live", 72: "live" }
+      : { 69: "live", 70: "waiting", 71: "waiting", 72: "waiting" },
+  );
+const changes = (...numbers: ReadonlyArray<number>) =>
+  numbers.map((number) => ({ repo: "shop", number, title: `#${String(number)}` }));
+/** The versions production ran, newest first, as `liveVersions` reads them from the release history. */
+const releaseVersions = (released: boolean): ReadonlyArray<LiveVersion> => [
+  ...(released
+    ? [
+        {
+          tag: "v0.4.2",
+          live: true,
+          carried: changes(70, 71, 72),
+          when: "Production runs it, released an hour ago",
+          at: "2026-12-03T10:00:00Z",
+        },
+      ]
+    : []),
+  {
+    tag: "v0.4.1",
+    live: !released,
+    carried: changes(69),
+    when: released ? "Released 2 days ago" : "Production runs it, released 2 days ago",
+    at: "2026-12-01T10:00:00Z",
+  },
+  {
+    tag: "v0.4.0",
+    live: false,
+    carried: changes(60, 61, 62, 63),
+    when: "Released 5 days ago",
+    at: "2026-11-28T10:00:00Z",
+  },
+];
+const releaseBoard = (released: boolean, release?: ReleaseOffer): BoardView => ({
+  ...board(releaseBoardTasks(released), "$9.12 of $50", {
+    live: new Map(),
+    released: releaseStandings(released),
+    ...(release === undefined ? {} : { release }),
+  }),
+  versions: releaseVersions(released),
+});
+
+/** Opens Live's version picker once the page shows: the reader pressed it with the pointer. */
+function OpenVersions({ children }: { readonly children: ReactNode }) {
+  // On the next frame, cancelled with the effect: StrictMode's second run would close it again.
+  // A pointer's press, not `click()`: a press with no pointer opens it as the keyboard does, its
+  // first row focused and that row's tooltip open.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const trigger = document.querySelector<HTMLElement>('[aria-label^="Live, "]');
+      const press = { bubbles: true, cancelable: true, button: 0, detail: 1 } as const;
+      const pointer = { ...press, pointerType: "mouse", isPrimary: true } as const;
+      trigger?.dispatchEvent(new PointerEvent("pointerdown", pointer));
+      trigger?.dispatchEvent(new MouseEvent("mousedown", press));
+      trigger?.dispatchEvent(new PointerEvent("pointerup", pointer));
+      trigger?.dispatchEvent(new MouseEvent("mouseup", press));
+      trigger?.dispatchEvent(new MouseEvent("click", press));
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+  return children;
+}
 const working = (...mates: ReadonlyArray<PoolMate>) => {
   const ids = new Set(mates.map((mate) => mate.projectId));
   return (projectId: string) => ids.has(projectId);
@@ -1097,17 +1210,17 @@ const STATES: ReadonlyArray<{
     [
       [
         "board-release",
-        "The next release waiting: the last row of the box, Review release; its tasks stand under Merged below",
+        "The next release waiting: Release v0.4.2 after the Merged lane's heading, over its tasks",
         RELEASE_READY,
       ],
       [
         "board-release-going",
-        "The release on its way: the box row says which version goes live, See progress",
+        "The release on its way: Releasing… after the Merged lane's heading",
         RELEASE_GOING,
       ],
       [
         "board-release-none",
-        "Every change of main live: no release waits, so the box holds the questions alone",
+        "Every change of main live: no release waits, so the Merged lane's heading offers none",
         undefined,
       ],
     ] as const
@@ -1369,8 +1482,7 @@ const STATES: ReadonlyArray<{
             state: "reading",
             predicted: {
               queued: 2,
-              progress: 1,
-              waiting: 1,
+              progress: 2,
               review: 0,
               merged: 1,
               live: 2,
@@ -1556,10 +1668,21 @@ const waitingChange = (
   tone: stuck ? "failed" : "your-turn",
   ...(move === undefined ? {} : { move }),
 });
-/** Three of the shop's changes that ask Mara, the Board's box alone: a merge, a conflict, a Draft. */
+/** Three of the shop's changes that ask Mara, each in its stop's lane: a merge, a conflict, a Draft. */
 const WAITING_CHANGES: BoardChangesView = {
   sections: {
-    waiting: [
+    inProgress: [
+      waitingChange(
+        59,
+        "Show care tips on each plant",
+        "p-lark",
+        "You",
+        "draft",
+        "ready",
+        "Accept it",
+      ),
+    ],
+    inReview: [
       waitingChange(47, WISHLIST.title, "p-quill", "You", "preview", "ready to merge", "Merge it"),
       waitingChange(
         56,
@@ -1571,18 +1694,7 @@ const WAITING_CHANGES: BoardChangesView = {
         undefined,
         true,
       ),
-      waitingChange(
-        59,
-        "Show care tips on each plant",
-        "p-lark",
-        "You",
-        "draft",
-        "ready",
-        "Accept it",
-      ),
     ],
-    inProgress: [],
-    inReview: [],
     merged: [],
   },
   mateOf: (projectId) => {
@@ -1590,13 +1702,16 @@ const WAITING_CHANGES: BoardChangesView = {
     return face === undefined ? undefined : { name: face.name, tint: face.tint, shape: face.shape };
   },
   onOpenChange: nothing,
-  onReviewAll: nothing,
 };
 
-/** One change waiting for the reader, the first of `WAITING_CHANGES`, beside the Mates' questions. */
+/** One change waiting for the reader, the merge of `WAITING_CHANGES`, beside the Mates' questions. */
 const ONE_WAITING_CHANGE: BoardChangesView = {
   ...WAITING_CHANGES,
-  sections: { ...WAITING_CHANGES.sections, waiting: WAITING_CHANGES.sections.waiting.slice(0, 1) },
+  sections: {
+    ...WAITING_CHANGES.sections,
+    inProgress: [],
+    inReview: WAITING_CHANGES.sections.inReview.slice(0, 1),
+  },
 };
 
 /**
@@ -1687,8 +1802,8 @@ const CARE_TIPS = grammarChange({
 });
 const GRAMMAR_CHANGES: BoardChangesView = {
   sections: {
-    waiting: [CARE_TIPS],
     inProgress: [
+      CARE_TIPS,
       grammarChange({
         number: 61,
         title: "Tidy the footer links",
@@ -1763,7 +1878,6 @@ const GRAMMAR_CHANGES: BoardChangesView = {
     return face === undefined ? undefined : { name: face.name, tint: face.tint, shape: face.shape };
   },
   onOpenChange: nothing,
-  onReviewAll: nothing,
 };
 /** The tasks of the Board in one grammar: one in every lane but the merged ones, which are changes. */
 const GRAMMAR_TASKS: ReadonlyArray<HqAppTask> = [
@@ -1819,21 +1933,6 @@ const PAGE_STATES: ReadonlyArray<{
     ),
   })),
   {
-    id: "beside",
-    title: "A conversation's Board card, its task open beside it",
-    view: <BesideAt open={GIFT_WRAP.id} task={GIFT_WRAP.id} />,
-  },
-  {
-    id: "beside-closed",
-    title: "A conversation's Board card, its title the press that opens its task",
-    view: <BesideAt open={null} task={GIFT_WRAP.id} />,
-  },
-  {
-    id: "beside-gone",
-    title: "A conversation's Board card whose task the Board no longer holds",
-    view: <BesideAt open="gone" task={GIFT_WRAP.id} />,
-  },
-  {
     id: "page-grammar",
     title:
       "The Board's page in one grammar, every lane at once: who holds each piece of work, its line lit at its lane, one word where something is wrong",
@@ -1869,7 +1968,7 @@ const PAGE_STATES: ReadonlyArray<{
   },
   {
     id: "page-waits-one",
-    title: "The Board's page, one change waiting for you beside Mates' questions: Review opens it",
+    title: "The Board's page, one change that needs you in its lane, beside Mates' questions",
     view: (
       <BoardPageAt
         admin={ADMIN}
@@ -1881,7 +1980,7 @@ const PAGE_STATES: ReadonlyArray<{
   },
   {
     id: "page-waits",
-    title: "The Board's page, three changes waiting for you and nothing else",
+    title: "The Board's page, three changes that need you, each in its lane, and nothing else",
     view: (
       <BoardPageAt
         admin={ADMIN}
@@ -2053,6 +2152,27 @@ const PAGE_STATES: ReadonlyArray<{
       />
     ),
   })),
+  {
+    id: "page-release",
+    title:
+      "The Board's page, three changes merged since v0.4.1: Release v0.4.2 after Merged's count, Live holds v0.4.1's",
+    view: <BoardPageAt admin={ADMIN} open={null} view={releaseBoard(false, RELEASE_READY)} />,
+  },
+  {
+    id: "page-released",
+    title: "The Board's page once v0.4.2 went out: Live holds what it carried, its version picked",
+    view: <BoardPageAt admin={ADMIN} open={null} view={releaseBoard(true)} />,
+  },
+  {
+    id: "page-versions",
+    title:
+      "Live's version pressed: the versions production ran, newest first, each with its count, production's marked",
+    view: (
+      <OpenVersions>
+        <BoardPageAt admin={ADMIN} open={null} view={releaseBoard(true)} />
+      </OpenVersions>
+    ),
+  },
   {
     id: "page-live",
     title: "The Board's page live: a task moving from lane to lane",
@@ -2295,38 +2415,9 @@ function Automation({
   return (
     <div className="grid min-w-0 gap-6">
       <BoardHead board={props.board} pool={pool} />
-      <ProjectAutomationView {...props} board={withBoardWaits(props.board, props.changes)} />
+      <ProjectAutomationView {...props} />
     </div>
   );
-}
-
-function withBoardWaits(view: BoardView, changes: BoardChangesView | undefined): BoardView {
-  const appId = "plant-shop";
-  const waits: NeedsYouItem[] = [];
-  if (view.read.state === "known") {
-    for (const task of view.read.board.lanes.waiting) {
-      waits.push({
-        kind: "board",
-        appId,
-        projectId: task.holder?.projectId ?? null,
-        sourceKey: `t:${task.id}`,
-        need: task.broken.length > 0 ? "broken-need" : "answer",
-      });
-    }
-  }
-  for (const { pull } of changes?.sections.waiting ?? []) {
-    waits.push({
-      kind: "work",
-      appId,
-      projectId: pull.mateProjectId,
-      sourceKey: changeWorkKey(pull.repository, pull.number),
-      ask: { kind: "review", since: pull.updatedAt ?? "" },
-    });
-  }
-  if (view.release !== undefined && nextReleaseView(view.release).kind === "ready") {
-    waits.push({ kind: "release", appId, sourceKey: "fixture-release", action: "release" });
-  }
-  return { ...view, waits };
 }
 
 /**
@@ -2342,140 +2433,62 @@ function BoardPageAt({
   readonly view: BoardView;
   readonly open: string | null;
   readonly admin?: AutomationControls | undefined;
-  /** The open changes HQ answered, for the box's changes. */
+  /** The open changes HQ answered. */
   readonly changes?: BoardChangesView | undefined;
 }) {
   const [selected, setSelected] = useState(open);
-  const board: BoardView = { ...withBoardWaits(view, changes), selected, onPick: setSelected };
+  const board: BoardView = { ...view, selected, onPick: setSelected };
+  // Its sheet beside the page takes its room, as the page's frame gives it (`ZeropsHostedFrame`).
+  const wide = useWorkSheetWide(selected);
+  const beside = useWorkSheetBeside(selected !== null, wide.wide);
   return (
     <div className="grid min-h-dvh grid-cols-[435px_minmax(0,1fr)] bg-background text-foreground max-md:grid-cols-[minmax(0,1fr)]">
       <div aria-hidden="true" className="bg-sidebar max-md:hidden" />
-      <Page width="full">
-        <BoardPageView
-          board={board}
-          pool={
-            <PoolLine
+      {/* The page beside the menu, as the app's sidebar inset: what a sheet beside it measures. */}
+      <div className="min-w-0" data-slot="sidebar-inset">
+        <div className={beside ? WORK_SHEET_ROOM : undefined}>
+          <Page width="full">
+            <BoardPageView
               board={board}
-              onOpenMate={nothing}
-              pool={BUSY_POOL}
-              workingOf={working(SOL)}
+              wide={wide}
+              pool={
+                <PoolLine
+                  board={board}
+                  onOpenMate={nothing}
+                  pool={BUSY_POOL}
+                  workingOf={working(SOL)}
+                />
+              }
+              list={
+                <ProjectAutomationView
+                  admin={admin}
+                  board={board}
+                  changes={changes}
+                  sources={SOURCES(2)}
+                />
+              }
+              newTask={
+                <Button size="sm" variant="secondary">
+                  <PlusIcon aria-hidden="true" />
+                  New task
+                </Button>
+              }
+              onClose={() => {
+                setSelected(null);
+              }}
+              trail={
+                <Crumbs
+                  trail={[
+                    { label: "Overview", onClick: nothing },
+                    { label: "Plant shop", onClick: nothing },
+                    { label: "Board" },
+                  ]}
+                />
+              }
             />
-          }
-          groupId={null}
-          list={
-            <ProjectAutomationView
-              admin={admin}
-              board={board}
-              changes={changes}
-              sources={SOURCES(2)}
-            />
-          }
-          newTask={
-            <Button size="sm" variant="secondary">
-              <PlusIcon aria-hidden="true" />
-              New task
-            </Button>
-          }
-          onClose={() => {
-            setSelected(null);
-          }}
-          trail={
-            <Crumbs
-              trail={[
-                { label: "Overview", onClick: nothing },
-                { label: "Plant shop", onClick: nothing },
-                { label: "Board" },
-              ]}
-            />
-          }
-        />
-      </Page>
-    </div>
-  );
-}
-
-/**
- * A conversation beside the menu's stand-in, holding the Board card of a task its Mate put, and the
- * side panel's task tab where its press opened it (`open`: the task's id, or `gone` for one the
- * Board no longer holds); the card's press opens it, the panel's stand-in ✕ closes it.
- */
-function BesideAt({ task, open }: { readonly task: string; readonly open: string | null }) {
-  const [shown, setShown] = useState(open);
-  const view = board(BOARD_TASKS, "$9.12 of $50", { live: BOARD_LIVE });
-  const row = boardRows(view).get(task);
-  if (row === undefined) return null;
-  return (
-    <div className="grid h-dvh grid-cols-[435px_minmax(0,1fr)_auto] bg-background text-foreground">
-      <div aria-hidden="true" className="bg-sidebar" />
-      <div className="min-w-0 overflow-y-auto px-8 py-10">
-        <div className="mx-auto grid w-full max-w-3xl gap-4">
-          <p className="m-0 text-prose text-foreground">
-            That is worth a task of its own: I put it on the Board so whoever is free can take it.
-          </p>
-          <BoardAskCardView
-            brief={GIFT_WRAP.brief ?? ""}
-            editable={false}
-            life={taskLife({ proposal: null, row, holder: null, mood: null })}
-            mark={
-              <TaskLeadMark
-                board="mark"
-                face={undefined}
-                holderWords={null}
-                row={row}
-                size={20}
-                state="idle"
-              />
-            }
-            onBrief={nothing}
-            onNotNow={nothing}
-            onOpenTask={() => {
-              setShown(task);
-            }}
-            onPut={nothing}
-            onTitle={nothing}
-            press={
-              <Button onClick={nothing} size="sm" variant="secondary">
-                Take
-              </Button>
-            }
-            putBy={{ kind: "origin", origin: row.origin }}
-            question={null}
-            ready
-            requestId="beside"
-            state={boardAskState({
-              state: "put",
-              put: { kind: "idle" },
-              refusal: null,
-              by: "you",
-              at: "10:42",
-            })}
-            title={row.title}
-          />
+          </Page>
         </div>
       </div>
-      {shown === null ? null : (
-        <div className="flex h-dvh w-140 min-w-0 flex-col border-s bg-background">
-          <div className="flex h-10 shrink-0 items-center justify-end border-b px-2">
-            <Button
-              aria-label="Close"
-              onClick={() => {
-                setShown(null);
-              }}
-              size="xs"
-              variant="ghost"
-            >
-              ✕
-            </Button>
-          </div>
-          <div className="min-h-0 flex-1">
-            <TaskBesideView
-              board={{ ...view, selected: shown, onPick: setShown }}
-              groupId="plant-shop"
-              taskId={shown}
-            />
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -2573,21 +2586,9 @@ function OnPage({ children }: { readonly children: ReactNode }) {
   return <div className={PAGE_GROUP}>{children}</div>;
 }
 
-/** A view whose links (a task's way to the Board) need a router; nothing here navigates. */
-function Routed({ view }: { readonly view: ReactNode }) {
-  const [router] = useState(() =>
-    createRouter({
-      routeTree: createRootRoute({ component: () => view }),
-      history: createMemoryHistory({ initialEntries: ["/"] }),
-    }),
-  );
-  return <RouterProvider router={router} />;
-}
-
 function Harness() {
   const page = PAGE_STATES.find((state) => state.id === STATE);
-  if (page !== undefined)
-    return page.id.startsWith("beside") ? <Routed view={page.view} /> : page.view;
+  if (page !== undefined) return page.view;
   const states = STATE === null ? STATES : STATES.filter((state) => state.id === STATE);
   return (
     <div className={COLUMNS}>
@@ -2608,16 +2609,11 @@ function Harness() {
               <p className="text-caption text-muted-foreground">{label}</p>
               <TaskChapterView
                 acts={{ board: null, onStop: session.stoppable ? nothing : undefined }}
-                onOpenChange={nothing}
                 session={session}
                 task={ISSUE}
               />
               <BarFrame>
-                <MateTaskBarView
-                  acts={{ board: null, onStop: session.stoppable ? nothing : undefined }}
-                  session={session}
-                  task={ISSUE}
-                />
+                <MateTaskBarView session={session} task={ISSUE} />
               </BarFrame>
             </div>
           ))}

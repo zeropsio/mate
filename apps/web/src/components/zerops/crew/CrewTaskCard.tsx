@@ -1,7 +1,9 @@
 /**
  * The task card in a crewmate's chat (PRD §4.5, seam 19): the engine's
  * message that hands the crewmate its task, drawn as a task — never as the
- * person's bubble. Above a stint's first card stands the seam that says why
+ * person's bubble. A piece of the lead's plan is the lead's hand-out, drawn as
+ * the lead's own words under its face and name, as every voice leads its turn
+ * (P43). Above a stint's first card stands the seam that says why
  * this conversation began and links the one before it, unless the engine drew
  * that seam itself; the engine's seams (`crew.seam`) are `CrewSeamActivity`.
  *
@@ -37,7 +39,11 @@ import {
 } from "lucide-react";
 import { createContext, use, useMemo, type ComponentProps, type ReactNode } from "react";
 
+import ChatMarkdown from "../../ChatMarkdown";
 import type { CrewCard } from "../../chat/conversation.logic";
+import { ANSWER_CARD, ANSWER_CARD_EDGE } from "../../chat/runTray";
+import { cn } from "~/lib/utils";
+import { MateFace } from "../primitives";
 import { crewTaskCardModel } from "./CrewTaskCard.logic";
 import { CrewEventLine, CrewSeamLine } from "./CrewSeamLine";
 import { useRecordedPerson } from "~/zerops/useZeropsMateOwners";
@@ -53,6 +59,8 @@ export interface CrewTimeline {
   readonly tasks: ReadonlyArray<CrewTask>;
   /** Whose conversation this is: its handle, and the crewmate once the crew is read. */
   readonly crewmate: { readonly handle: string; readonly profile: Crewmate | null };
+  /** The crew's lead, whose plan hands out its pieces; `null` for a crew nobody leads. */
+  readonly lead: Crewmate | null;
   /** The Mate whose crew it is, named where work goes into its code. */
   readonly mateName: string;
   readonly onOpenThread: (threadId: ThreadId) => void;
@@ -72,7 +80,16 @@ export const CrewTimelineContext = createContext<CrewTimeline | null>(null);
 
 const NO_TASKS: ReadonlyArray<CrewTask> = [];
 
-export function CrewTaskCard({ id, card }: { readonly id: string; readonly card: CrewCard }) {
+export function CrewTaskCard({
+  id,
+  card,
+  handOut,
+}: {
+  readonly id: string;
+  readonly card: CrewCard;
+  /** The lead handed it out from its plan (`MessagesTimelineRow`'s `handOut`). */
+  readonly handOut: boolean;
+}) {
   const crew = use(CrewTimelineContext);
   const tasks = crew?.tasks ?? NO_TASKS;
   const model = useMemo(() => crewTaskCardModel(card, tasks), [card, tasks]);
@@ -81,6 +98,7 @@ export function CrewTaskCard({ id, card }: { readonly id: string; readonly card:
   // The heading already says a brief that only repeats it.
   const brief = model.text.trim() === model.heading.trim() ? "" : model.text.trim();
   const fold = useChapterBrief(brief !== "" || model.doneWhen !== null);
+  const lead = handOut ? (crew?.lead ?? null) : null;
   return (
     <div className="flex flex-col gap-3">
       {origin === null ? null : (
@@ -93,9 +111,57 @@ export function CrewTaskCard({ id, card }: { readonly id: string; readonly card:
           text={origin.text}
         />
       )}
+      {lead !== null && model.text !== "" ? (
+        <CrewHandOut lead={lead} words={model.text} />
+      ) : (
+        <CrewTaskHeading brief={brief} fold={fold} model={model} />
+      )}
+    </div>
+  );
+}
+
+/**
+ * The lead's hand-out: its words, as the lead wrote them, under its face and name, on the card
+ * every answer in the conversation stands on (the row already stands on the card's edge).
+ */
+function CrewHandOut({ lead, words }: { readonly lead: Crewmate; readonly words: string }) {
+  return (
+    <div className={ANSWER_CARD} data-crew-hand-out="">
+      <div className={cn(ANSWER_CARD_EDGE, "pt-3")}>
+        <div className="flex min-w-0 items-center gap-2">
+          <MateFace size={20} state="idle" tint={lead.tint} />
+          <span className="min-w-0 truncate text-prose font-medium text-foreground">
+            {lead.displayName}
+          </span>
+        </div>
+      </div>
+      <div className={cn(ANSWER_CARD_EDGE, "pt-2 pb-3.5")}>
+        <ChatMarkdown
+          cwd={undefined}
+          // Its lines stand as the lead wrote them, as a person's message keeps theirs.
+          lineBreaks
+          text={words}
+          variant="answer"
+        />
+      </div>
+    </div>
+  );
+}
+
+function CrewTaskHeading({
+  model,
+  brief,
+  fold,
+}: {
+  readonly model: ReturnType<typeof crewTaskCardModel>;
+  readonly brief: string;
+  readonly fold: ReturnType<typeof useChapterBrief>;
+}) {
+  return (
+    <>
       {/* A crewmate's task heads its chapter as a task heads one in the Mate's conversation: a
           heading on the text edge and its caption, what it asks folded behind "Brief" — never a
-          box (a box is what waits on the reader), never a wall of the lead's words over the work. */}
+          box (a box is what waits on the reader). */}
       <div className="grid min-w-0" data-crew-task-card>
         <ChapterHeading
           brief={fold}
@@ -115,7 +181,7 @@ export function CrewTaskCard({ id, card }: { readonly id: string; readonly card:
           )}
         </ChapterCaption>
       </div>
-    </div>
+    </>
   );
 }
 

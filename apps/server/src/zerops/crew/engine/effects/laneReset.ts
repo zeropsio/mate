@@ -61,10 +61,10 @@ export const makeLaneReset = Effect.gen(function* () {
 
   const adoptDispatch = (row: EffectRow, handle: string) =>
     Effect.gen(function* () {
-      const key = laneKey(handle);
+      const key = laneKey(row, handle);
       const lane = yield* store.requireLane(key.crew, key.handle);
       if (lane.frozenSince !== null || lane.recordedTip === null) return Option.none();
-      const evidence = yield* readLane(shell, lane.host, handle);
+      const evidence = yield* readLane(shell, lane.host, laneKey(row, handle));
       const ownReset =
         evidence.present && evidence.tip !== lane.recordedTip && evidence.inHead && !evidence.dirty;
       if (!ownReset) return Option.none();
@@ -77,13 +77,16 @@ export const makeLaneReset = Effect.gen(function* () {
       return ok({ _tag: "ready", dispatchCommit: adopted.tip, reset: true });
     });
 
-  const adoptDiscard = (payload: Extract<LaneResetPayload, { readonly mode: "discard" }>) =>
+  const adoptDiscard = (
+    row: EffectRow,
+    payload: Extract<LaneResetPayload, { readonly mode: "discard" }>,
+  ) =>
     Effect.gen(function* () {
-      const key = laneKey(payload.handle);
+      const key = laneKey(row, payload.handle);
       const lane = yield* store.requireLane(key.crew, key.handle);
       if (lane.frozenSince !== null) return Option.none();
       const ref = attemptRef(payload);
-      const evidence = yield* readLane(shell, lane.host, payload.handle, [ref]);
+      const evidence = yield* readLane(shell, lane.host, laneKey(row, payload.handle), [ref]);
       if (!evidence.present) return Option.none();
       const kept = evidence.refs[ref];
       if (kept !== undefined) {
@@ -116,14 +119,16 @@ export const makeLaneReset = Effect.gen(function* () {
     adopt: (row) => {
       const payload = payloadOf<LaneResetPayload>(row);
       return (
-        payload.mode === "dispatch" ? adoptDispatch(row, payload.handle) : adoptDiscard(payload)
+        payload.mode === "dispatch"
+          ? adoptDispatch(row, payload.handle)
+          : adoptDiscard(row, payload)
       ).pipe(Effect.orElseSucceed(() => Option.none<EffectOutcome>()));
     },
     run: (row) =>
       settled(
         Effect.gen(function* () {
           const payload = payloadOf<LaneResetPayload>(row);
-          const key = laneKey(payload.handle);
+          const key = laneKey(row, payload.handle);
           if (payload.mode === "discard") {
             const kept = yield* workspace.keepAndReset(key, {
               laneAssignments: payload.laneAssignments,

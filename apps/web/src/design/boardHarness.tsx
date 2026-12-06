@@ -525,7 +525,6 @@ function Card({ card }: { readonly card: CardState }) {
       acts={HERE_ACTS}
       origin={HERE}
       parts={view}
-      quiet
       session={card.head}
       task={card.taskTitle === undefined ? SOURCE : { ...SOURCE, title: card.taskTitle }}
     />
@@ -819,7 +818,7 @@ const STATES: ReadonlyArray<{
           text={`${TITLE}\n\n${BRIEF}`}
         />
         <BarFrame>
-          <MateTaskBarView acts={TAKEN_ACTS} session={TAKEN_SESSION} task={TAKEN_SOURCE} />
+          <MateTaskBarView session={TAKEN_SESSION} task={TAKEN_SOURCE} />
         </BarFrame>
       </div>
     ),
@@ -846,14 +845,13 @@ const STATES: ReadonlyArray<{
       <div className="grid gap-3">
         <TaskChapterView
           acts={TAKEN_ACTS}
-          onOpenChange={nothing}
           origin={{ words: "Put on board by you" }}
           session={TAKEN_IN_REVIEW}
           task={{ ...SOURCE }}
           text={`${TITLE}\n\n${BRIEF}`}
         />
         <BarFrame>
-          <MateTaskBarView acts={TAKEN_ACTS} session={TAKEN_IN_REVIEW} task={SOURCE} />
+          <MateTaskBarView session={TAKEN_IN_REVIEW} task={SOURCE} />
         </BarFrame>
       </div>
     ),

@@ -4,11 +4,7 @@
  * @module mateNextStep
  */
 
-import type {
-  ChangeStartVersion,
-  OrchestrationThreadShell,
-  ZeropsLeaseStart,
-} from "@t3tools/contracts";
+import type { OrchestrationThreadShell } from "@t3tools/contracts";
 import { isActiveChange, type HqChangeNext, type HqChangeNotice } from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
@@ -344,42 +340,6 @@ export function startCandidateStanding(
     return { kind: "accepted", version: change.acceptedVersion };
   return { kind: change?.state === "merged" ? "merged" : "gone" };
 }
-
-/**
- * Where new work started, while its branch has no change yet: only a start that differs from main as
- * it is, built on an accepted change or leaving out changes still open. A plain start from main is
- * the default and says nothing, so it never stands over the composer. The base stays pinned even if
- * that change has accepted a version since the lease began.
- */
-export function mateStartingFrom(
-  start: ZeropsLeaseStart | undefined,
-  hasChange: boolean | undefined,
-  change: (
-    pin: ChangeStartVersion | number,
-  ) => { readonly title: string; readonly acceptedAt?: string | undefined } | undefined,
-  clock: StandingReader["clock"],
-  stillOpen: (number: number) => boolean = () => true,
-) {
-  if (start === undefined || hasChange !== false) return undefined;
-  if (start.base !== undefined) {
-    const base = start.base;
-    const found = change(base);
-    const label = changeReference(base.number, () => found?.title);
-    const accepted = found?.acceptedAt === undefined ? "" : `, accepted ${clock(found.acceptedAt)}`;
-    return { kind: "base", title: `Starting from ${label}${accepted}.` } as const;
-  }
-  const without = start.without.filter(stillOpen);
-  if (without.length > 0) {
-    const leftOut = without.map((number) => changeReference(number, () => change(number)?.title));
-    return {
-      kind: "without",
-      title: `Starting from main. This work leaves out ${new Intl.ListFormat("en").format(leftOut)}.`,
-    } as const;
-  }
-  return undefined;
-}
-
-export type MateStartingFrom = NonNullable<ReturnType<typeof mateStartingFrom>>;
 
 export function changeNoticeWords(notice: HqChangeNotice | undefined, mateName: string) {
   switch (notice) {

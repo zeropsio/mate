@@ -12,6 +12,8 @@
  * its title opens the task beside the conversation, and so does the card wherever nothing else is
  * pressed. Props only: `BoardAskCardContainer` reads its sources.
  */
+import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { taskWorkKey } from "@t3tools/shared/hqWork";
 import { Link } from "@tanstack/react-router";
 import { EllipsisIcon } from "lucide-react";
 import { messageWords } from "@t3tools/shared/messagePreview";
@@ -31,7 +33,7 @@ import { TaskLine, type TaskPutBy } from "./TaskLine";
 import type { TaskLife } from "./taskLife.logic";
 
 /** The card's main press and its title: what it does. */
-export const PUT_ON_BOARD = "Put on board";
+export const PUT_ON_BOARD = NEED_WORDS.putOnBoard;
 
 /** What a Mate asks of the task's putter, with the field that answers it where it is theirs. */
 export interface BoardCardQuestion {
@@ -110,7 +112,6 @@ export function BoardAskCardView({
           </Button>
         ) : undefined
       }
-      density="full"
       main={{ label: PUT_ON_BOARD, onPress: onPut, disabled: !ready }}
       state={state}
     />
@@ -139,7 +140,6 @@ export function BoardAskCardView({
         mark={mark}
         marks={askMarks({
           askId: requestId,
-          density: "full",
           kind: "board",
           state: state.kind,
           title: shownTitle,
@@ -191,7 +191,7 @@ export function BoardAskCardView({
                     render={
                       <Link
                         params={{ groupId: onBoard.groupId }}
-                        search={{ task: onBoard.taskId }}
+                        search={{ work: taskWorkKey(onBoard.taskId) }}
                         to="/group/$groupId/board"
                       />
                     }

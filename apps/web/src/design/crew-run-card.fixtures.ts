@@ -189,7 +189,6 @@ const state = (
       meter: "plan" satisfies CrewMeter,
       plan: "your Claude plan",
       nowMs: NOW,
-      opensTab: true,
       opensChanges: true,
       ...input,
       // A colleague reading along may stop nothing, as the Crew tab's head rules.
@@ -493,7 +492,7 @@ export const CREW_RUN_CARD_STATES = {
     }),
     // A colleague reading along has no Crew tab beside the conversation (`watcherDraws`): its marks
     // are named on hover and open nothing.
-    { viewer: COLLEAGUE, opensTab: false },
+    { viewer: COLLEAGUE },
   ),
   one: state(
     "One piece",

@@ -2,15 +2,15 @@
  * The review in every state it reaches (pass 16, R1–R8), for `design-change.html`: the views
  * the app runs, with made-up reads. Fixtures only — no route imports this module.
  */
+import type { ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
+import type { ClusterFace } from "~/components/zerops/SidebarProjectCluster";
 import { HqEnvironmentId, ZeropsUserId } from "@t3tools/contracts";
-import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
 import { acceptingPreviewBuild } from "@t3tools/client-runtime/zerops/__fixtures__/acceptingPreviewBuild";
 import { draftModeLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
 import {
   acceptingAlreadyBuiltLiteral,
   baseStandingLiterals,
   cutoverPreviewBuild,
-  discussionLiterals,
   failedDraftTold,
   failedDraftWaiting,
   newerDraftReader,
@@ -42,6 +42,8 @@ import { NO_ANSWER_IN_TIME } from "@t3tools/client-runtime/data";
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 import { type HqJob, mergeLimitWords } from "@t3tools/client-runtime/zerops/hq";
 import type { CrewTask } from "@t3tools/contracts";
+import type { HqAppTask } from "@t3tools/shared/hqIntake";
+import type { ProcessCrew } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type {
   ChangeCommit,
   ChangeLink,
@@ -50,6 +52,7 @@ import type {
   HqChangeComment,
   RecordedChangeFile,
 } from "@t3tools/shared/hqChanges";
+import type { HqWorkState } from "@t3tools/shared/hqWork";
 import { useEffect, useState, type ReactNode } from "react";
 
 import {
@@ -59,6 +62,20 @@ import {
 import { Button, InlineButton } from "~/components/ui/button";
 import { DraftPaneView } from "~/components/zerops/DraftPanel";
 import { RunVersionDialog } from "~/components/zerops/RunVersionDialog";
+import type { BoardView } from "~/components/zerops/projectAutomation/boardView";
+import type { BoardFace } from "~/zerops/useBoardTasks";
+import { boardOf } from "~/components/zerops/projectAutomation/taskBoard.logic";
+import {
+  boardRows,
+  TaskSheet,
+  TaskWorkFolds,
+  type TaskSheetWork,
+} from "~/components/zerops/projectAutomation/TaskSheet";
+import {
+  useWorkSheetWide,
+  WORK_SHEET_CARD,
+  WorkSheetCard,
+} from "~/components/zerops/review/WorkSheet";
 import { CrewTaskReviewView } from "~/components/zerops/review/ZeropsCrewTaskReview";
 import {
   ReleaseReadingView,
@@ -71,7 +88,7 @@ import type {
   ReleaseValueWrite,
 } from "~/components/zerops/review/releaseSheet.logic";
 import { useReleaseSteps, ZeropsReleaseSteps } from "~/components/zerops/review/ZeropsReleaseSteps";
-import { ZeropsReviewDialog } from "~/components/zerops/review/ZeropsReviewDialog";
+import { useReviewSheet, ZeropsReviewDialog } from "~/components/zerops/review/ZeropsReviewDialog";
 import { ZeropsHostedFrame } from "~/components/zerops/landing/ZeropsHostedFrame";
 import {
   WorkspaceBreadcrumb,
@@ -558,7 +575,6 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
   { id: "B-versions-owner", label: "Versions, Mate's owner", answer: B.mergeableAuthor },
   { id: "B-version-running", label: "Running version", answer: B.mergeableAuthor },
   { id: "B-version-running-reader", label: "Running version, reader", answer: B.mergeableReader },
-  { id: "B-conversation", label: "Conversation", answer: B.mergeableReader },
 ];
 
 const KIT_TIMES = [
@@ -710,28 +726,37 @@ function kitPreviewBuild(id: string): HqChange["previewBuild"] {
   }
 }
 
-const { change: discussionChange, toldComment, mateReply } = discussionLiterals;
-const discussionVersion = { ...discussionChange.acceptedVersion, acceptedAt: minutesAgo(25) };
-const kitDiscussion = {
-  change: {
-    ...discussionChange,
-    openedAt: minutesAgo(35),
-    updatedAt: minutesAgo(10),
-    acceptedVersion: discussionVersion,
-    versions: [discussionVersion],
-  },
-  comments: [
-    {
-      ...toldComment,
-      createdAt: minutesAgo(18),
-      told: { ...toldComment.told, at: minutesAgo(17) },
-    },
-    { ...mateReply, createdAt: minutesAgo(10) },
-  ],
-} as const;
+/**
+ * Where HQ's Work stands a kit change, from its standing: making until its check passes (or while
+ * it is checked again), checked from then until it merges, merged, or ended once dropped.
+ */
+function kitWorkState(standing: HqChange["standing"]): HqWorkState {
+  const kind = standing.change?.kind;
+  if (kind === undefined) return standing.draft === null ? "ended" : "making";
+  if (kind === "merged") return "merged";
+  if (kind === "dropped") return "ended";
+  return kind === "rebuilding" || kind === "rebuild-failed" ? "making" : "checked";
+}
 
-export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry }) {
+/**
+ * One change state; `sheet`: standing at the work sheet's own place over the page (beside, or
+ * opened wide), with what its host hands the sheet (its Mate's face, its crew, the walk, its task).
+ */
+export function ChangeKitState({
+  state,
+  sheet,
+}: {
+  readonly state: ChangeKitStateEntry;
+  readonly sheet?:
+    | (Pick<ChangeReviewViewProps, "face" | "crew" | "queue" | "task" | "builtMs"> & {
+        readonly wide?: boolean;
+        /** The work the sheet's step draws, in place of the kit's colours change. */
+        readonly work?: SheetWork | undefined;
+      })
+    | undefined;
+}) {
   const { id, cutover } = state;
+  const work = sheet?.work;
   const previewReplaced = id === "B-rule-preview-replaced";
   const workStopped = id === "B-work-stopped";
   const workBuildEnded = workStopped || id === "B-work-unavailable";
@@ -743,7 +768,6 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
     openedBase.repo === layout.repo &&
     openedBase.number === layout.number;
   const answer = showingBase ? { ...B.ready, title: layout.title } : state.answer;
-  const discussion = id === "B-conversation" ? kitDiscussion : undefined;
   const versionsOpen =
     id === "B-versions" ||
     id === "B-versions-owner" ||
@@ -751,8 +775,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
     id === "B-version-running-reader";
   const [runVersion, selectRunVersion] = useState<RunVersionLabel>();
   const viewerId =
-    discussion?.comments[0].authorUserId ??
-    (id === "B-versions" ||
+    id === "B-versions" ||
     id === "B-draft-other" ||
     id === "B-accepting-other" ||
     id === "B-stopped-other" ||
@@ -763,17 +786,19 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
     previewReplaced ||
     id === "B-version-running-reader"
       ? "u-ada"
-      : "u-dana");
+      : "u-dana";
   const [stageRead, setStageRead] = useState(!state.stageArrivesOnPress);
   const merged = answer.standing.change?.kind === "merged";
   const hasDraft = answer.standing.draft != null;
   const hasVersion = answer.standing.change != null;
-  const title = answer.title ?? "Colours";
+  const title = work?.title ?? answer.title ?? "Colours";
   const body = showingBase
     ? "Set the layout shared by the page and its footer."
-    : answer.title === undefined
-      ? "Use the same colours in the web app and in email."
-      : "Add contact details to the footer.";
+    : work !== undefined
+      ? work.body
+      : answer.title === undefined
+        ? "Use the same colours in the web app and in email."
+        : "Add contact details to the footer.";
   const pullRequest =
     id === "B-merge-waits-review"
       ? { ...KIT_PR, checks: "passing" as const }
@@ -786,10 +811,12 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
             previewReplaced
           ? KIT_PR
           : undefined;
-  const build = cutover ? { ...cutoverPreviewBuild, ...KIT_LINK, head: HEAD } : kitPreviewBuild(id);
+  const build = cutover
+    ? { ...cutoverPreviewBuild, ...KIT_LINK, head: HEAD }
+    : (work?.build ?? kitPreviewBuild(id));
   const versions = cutover
     ? [{ ...KIT_VERSIONS[0]!, number: 1, title }]
-    : KIT_VERSIONS.map((version) => ({ ...version, title }));
+    : KIT_VERSIONS.slice(0, work?.versions).map((version) => ({ ...version, title }));
   const version = {
     ...accepted(versions[0]!, body),
     ...(previewReplaced || id === "B-rule-author" ? { byRule: true } : {}),
@@ -819,11 +846,17 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
   const preview = reviewPreviewOf(KIT_LINK, previews);
   const { branch, ...record } = CHANGE;
   const value: ChangeMetadataResponse = {
-    change: discussion?.change ?? {
+    change: {
       ...record,
       ...KIT_LINK,
       ...answer,
+      work: {
+        key: `c:${KIT_LINK.repo}:${String(KIT_LINK.number)}`,
+        state: id === "B-merged-live" ? "live" : kitWorkState(answer.standing),
+        stands: null,
+      },
       ...(showingBase ? { number: layout.number } : {}),
+      ...(work === undefined ? {} : { number: work.number }),
       title,
       body,
       authorUserId: previewReplaced ? null : "u-dana",
@@ -840,7 +873,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
       ...(hasVersion ? { acceptedVersion } : {}),
       ...(previewReplaced ? { without: [KIT_LINK.number + 1] } : {}),
       ...(build === undefined ? {} : { previewBuild: build }),
-      versions: hasVersion ? versions : [],
+      versions: hasVersion || work?.versions !== undefined ? versions : [],
       ...(pullRequest === undefined ? {} : { pullRequest, mergeRoute: { via: "github" } as const }),
       ...(id === "B-ready-github" ? { mergeRoute: { via: "github" } as const } : {}),
       ...(id === "B-mergeable-other" ? { mergeCandidates: ["u-ada", "u-sam"] } : {}),
@@ -859,7 +892,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
     },
     review: {
       mergeBase: BASE,
-      files: FILES.files.slice(0, 3),
+      files: work?.files.files ?? FILES.files.slice(0, 3),
       filesTruncated: false,
       commits: commits(3),
       commitsTruncated: false,
@@ -911,7 +944,7 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
       versionKey: undefined,
     });
   }
-  const kitComments = discussion?.comments ?? [
+  const kitComments = [
     said(1, "u-dana", "These colours should match the welcome email.", 8),
     {
       ...said(2, "u-ada", "The text is easier to read on a small screen.", 3),
@@ -937,90 +970,104 @@ export function ChangeKitState({ state }: { readonly state: ChangeKitStateEntry 
           endedAt: null,
           supersededBy: null,
         };
+  const label = `${id} · ${state.label}`;
+  const review = (
+    <ChangeReviewView
+      builtMs={sheet?.builtMs}
+      crew={sheet?.crew}
+      face={sheet?.face}
+      queue={sheet?.queue}
+      task={sheet?.task}
+      key={value.change.number}
+      comments={comments({ kind: "read", comments: kitComments })}
+      commits={{ kind: "read", value: commits(3) }}
+      confirmsDrop={id === "B-drop-draft" || id === "B-drop-change"}
+      detail={value}
+      frame={workBuildEnded ? "page" : undefined}
+      delivery={
+        id === "B-merged-live"
+          ? { production: { liveTag: "v0.1.0" } }
+          : merged
+            ? {
+                environments:
+                  stageJob === undefined
+                    ? undefined
+                    : [{ id: REVIEW_STAGE_ID, tier: "stage", jobs: [stageJob] }],
+                ladder: MERGEABLE_LADDER,
+                production: "release",
+              }
+            : id === "B-mergeable"
+              ? { production: undefined, ladder: MERGEABLE_LADDER }
+              : undefined
+      }
+      mateName={work?.mateName ?? "Wren"}
+      diffs={
+        work === undefined ? undefined : { diffOf: (path) => work.files.diffs.get(path) ?? NO_DIFF }
+      }
+      modeHintLink={
+        id === "G-hint" && draftModeLiterals.all.draftMode.hint ? (
+          <InlineButton onClick={noop}>Choose how</InlineButton>
+        ) : undefined
+      }
+      chatWorking={state.chatWorking}
+      mayMerge={
+        id === "B-first" ||
+        id === "B-ready" ||
+        id === "B-ready-working" ||
+        id === "B-ready-nothing" ||
+        id === "G-hint"
+      }
+      nameOf={(userId) => KIT_NAMES.get(userId)}
+      relatedChange={(number) => (layout.number === number ? layout : undefined)}
+      onAskMate={answer?.title === undefined ? undefined : () => undefined}
+      onViewBase={id === "B-blocked-base" ? setOpenedBase : noop}
+      now={NOW}
+      onClose={showingBase ? () => setOpenedBase(undefined) : noop}
+      onOpenDraft={noop}
+      onOpenPreview={noop}
+      onReadAgain={noop}
+      onSelect={noop}
+      openFold={versionsOpen ? "versions" : work?.openFold}
+      operation={{ blocked: false, moved: id === "B-moved", reason: undefined }}
+      previewVersions={preview.map(({ version }) => version)}
+      previews={previews}
+      addresses={addresses}
+      versionRuns={
+        versionsOpen
+          ? {
+              groupId: KIT_LINK.appId,
+              projectId: value.change.mateProjectId,
+              offer: (number) =>
+                runVersionOffer({
+                  viewerId,
+                  accepted: versions.some((version) => version.number === number),
+                  builtTree: acceptedVersion.builtTree,
+                  supported: true,
+                  version: versions.find((version) => version.number === number),
+                  run:
+                    (id === "B-version-running" || id === "B-version-running-reader") &&
+                    number === KIT_VERSION_RUN.version
+                      ? KIT_VERSION_RUN
+                      : undefined,
+                }),
+              start: selectRunVersion,
+              stop: noop,
+            }
+          : undefined
+      }
+      viewerId={viewerId}
+      watching={id === "B-mergeable"}
+    />
+  );
   return (
     <div data-kit-state={`change/${id}`}>
-      <Stage label={`${id} · ${state.label}`}>
-        <ChangeReviewView
-          key={value.change.number}
-          comments={comments({ kind: "read", comments: kitComments })}
-          commits={{ kind: "read", value: commits(3) }}
-          confirmsDrop={id === "B-drop-draft" || id === "B-drop-change"}
-          detail={value}
-          frame={workBuildEnded ? "page" : undefined}
-          delivery={
-            id === "B-merged-live"
-              ? { production: { liveTag: "v0.1.0" } }
-              : merged
-                ? {
-                    environments:
-                      stageJob === undefined
-                        ? undefined
-                        : [{ id: REVIEW_STAGE_ID, tier: "stage", jobs: [stageJob] }],
-                    ladder: MERGEABLE_LADDER,
-                    production: "release",
-                  }
-                : id === "B-mergeable"
-                  ? { production: undefined, ladder: MERGEABLE_LADDER }
-                  : undefined
-          }
-          mateName="Wren"
-          modeHintLink={
-            id === "G-hint" && draftModeLiterals.all.draftMode.hint ? (
-              <InlineButton onClick={noop}>Choose how</InlineButton>
-            ) : undefined
-          }
-          chatWorking={state.chatWorking}
-          mayMerge={
-            id === "B-first" ||
-            id === "B-ready" ||
-            id === "B-ready-working" ||
-            id === "B-ready-nothing" ||
-            id === "G-hint"
-          }
-          nameOf={(userId) => KIT_NAMES.get(userId)}
-          relatedChange={(number) => (layout.number === number ? layout : undefined)}
-          onAskMate={answer?.title === undefined ? undefined : () => undefined}
-          onViewBase={id === "B-blocked-base" ? setOpenedBase : noop}
-          now={NOW}
-          onClose={showingBase ? () => setOpenedBase(undefined) : noop}
-          onOpenDraft={noop}
-          onOpenPreview={noop}
-          onReadAgain={noop}
-          onSelect={noop}
-          openFold={
-            versionsOpen ? "versions" : id === "B-conversation" ? "conversation" : undefined
-          }
-          operation={{ blocked: false, moved: id === "B-moved", reason: undefined }}
-          previewVersions={preview.map(({ version }) => version)}
-          previews={previews}
-          addresses={addresses}
-          versionRuns={
-            versionsOpen
-              ? {
-                  groupId: KIT_LINK.appId,
-                  projectId: value.change.mateProjectId,
-                  offer: (number) =>
-                    runVersionOffer({
-                      viewerId,
-                      accepted: versions.some((version) => version.number === number),
-                      builtTree: acceptedVersion.builtTree,
-                      supported: true,
-                      version: versions.find((version) => version.number === number),
-                      run:
-                        (id === "B-version-running" || id === "B-version-running-reader") &&
-                        number === KIT_VERSION_RUN.version
-                          ? KIT_VERSION_RUN
-                          : undefined,
-                    }),
-                  start: selectRunVersion,
-                  stop: noop,
-                }
-              : undefined
-          }
-          viewerId={viewerId}
-          watching={id === "B-mergeable"}
-        />
-      </Stage>
+      {sheet === undefined ? (
+        <Stage label={label}>{review}</Stage>
+      ) : (
+        <HarnessSheetCard label={label} opensWide={sheet.wide}>
+          {review}
+        </HarnessSheetCard>
+      )}
       {stageRead ? null : (
         <Button onClick={() => setStageRead(true)} variant="secondary">
           Receive Stage result
@@ -1061,18 +1108,6 @@ const TALK: ReadonlyArray<HqChangeComment> = [
     41,
   ),
 ];
-
-/** A long thread, as a change that went back and forth gathers. */
-const LONG_TALK: ReadonlyArray<HqChangeComment> = Array.from({ length: 7 }, (_, index) =>
-  index % 2 === 0
-    ? said(
-        index + 1,
-        "u-ada",
-        `Round ${String(index / 2 + 1)}: the cards still jump on a phone.`,
-        400 - index * 40,
-      )
-    : said(index + 1, "u-wren", "Checked again on a 390 px screen: still fine.", 390 - index * 40),
-);
 
 function comments(state: ChangeDiscussion["state"]): ChangeDiscussion {
   return {
@@ -1204,7 +1239,6 @@ function Change({
   conversation = TALKING,
   commentCount = CHANGE.comments,
   frame,
-  boardTask,
   onClose = noop,
   back,
   titleId,
@@ -1216,7 +1250,6 @@ function Change({
   readonly conversation?: ChangeDiscussion;
   readonly commentCount?: number;
   readonly frame?: ChangeReviewViewProps["frame"];
-  readonly boardTask?: HqChange["task"];
   readonly onClose?: () => void;
   readonly back?: ChangeReviewViewProps["back"];
   readonly titleId?: string | undefined;
@@ -1238,7 +1271,6 @@ function Change({
             body,
             comments: commentCount,
             authorUserId: "u-ada",
-            ...(boardTask === undefined ? {} : { task: boardTask }),
             ...(item.repository === "group"
               ? {}
               : { acceptedVersion: accepted({ ...KIT_VERSIONS[0]!, title: item.title }, body) }),
@@ -1276,32 +1308,17 @@ function Change({
       now={NOW}
       onClose={onClose}
       onReadAgain={readout.kind === "failed" ? noop : undefined}
-      onOpenPage={frame === "page" ? undefined : noop}
       onOpenRun={item.description === undefined ? undefined : noop}
       openFiles={open}
       openFold="conversation"
       pictures={HARNESS_PICTURES}
       reading={readout.kind === "reading"}
-      taskHref={
-        boardTask === undefined ? undefined : `/group/${CHANGE.appId}/board?task=${boardTask.id}`
-      }
       titleId={titleId}
       trail={frame === "page" ? HARNESS_TRAIL : undefined}
       viewerId="u-ada"
     />
   );
 }
-
-/** The Board task the change does, as the review links it. */
-const BOARD_TASK = {
-  id: "task-status",
-  title: "Show the uptime and the last deploy on a status page",
-  source: {
-    kind: "board",
-    putBy: "u-ada",
-    title: "Show the uptime and the last deploy on a status page",
-  },
-} as const satisfies NonNullable<HqChange["task"]>;
 
 /** The page's trail, as the app draws it over a change's title. */
 const HARNESS_TRAIL = (
@@ -1390,11 +1407,6 @@ const UNREVIEWED_ROW = {
   sub: "",
 };
 
-const WHERE = [
-  { service: "app", line: "redeploys from 3fa9c21" },
-  { service: "api", line: "redeploys from 3fa9c21" },
-];
-
 type ReleaseProps = Parameters<typeof ReleaseReviewView>[0];
 type ReleasePlan = NonNullable<ReleaseProps["servicePlan"]>;
 
@@ -1424,10 +1436,6 @@ const DEPLOY_PLAN: ReleasePlan = {
 /** A release that moves the app alone: the api stays as it is. */
 const APP_ALONE = {
   services: ["app"],
-  where: [
-    { service: "app", line: "gets v0.1.57" },
-    { service: "api", line: "stays as it is" },
-  ],
 } satisfies Partial<ReleaseProps>;
 /** A value the release's code reads that production's vault lacks, as its step stands. */
 const lackingValue = (write: ReleaseValueWrite) =>
@@ -1442,11 +1450,6 @@ const lackingValue = (write: ReleaseValueWrite) =>
 const THREE = {
   services: ["app", "api", "worker"],
   listed: ["app", "api", "worker"],
-  where: [
-    { service: "app", line: "gets v0.1.57" },
-    { service: "api", line: "gets v0.1.57" },
-    { service: "worker", line: "gets v0.1.57" },
-  ],
   production: {
     at: undefined,
     addresses: [{ service: "app", url: "https://beviro.app" }],
@@ -1488,10 +1491,6 @@ const KEY_PLAN: ReleasePlan = {
 const KEY_RELEASE = {
   servicePlan: KEY_PLAN,
   services: ["api", "shop"],
-  where: [
-    { service: "api", line: "gets v0.1.57" },
-    { service: "shop", line: "gets v0.1.57" },
-  ],
   production: {
     at: undefined,
     addresses: [{ service: "shop", url: "https://shop.acme.example" }],
@@ -1507,35 +1506,89 @@ const KEY_RELEASE = {
 const secondsAgo = (seconds: number) => new Date(NOW - seconds * 1000).toISOString();
 const STARTED = { at: secondsAgo(178), by: "you" } as const;
 
-/** One platform process in production, as the sheet reads it (`runningLines`). */
-const runningOf = (
-  over: Partial<RunningLine> & Pick<RunningLine, "id" | "words" | "doing">,
-): RunningLine => ({
-  service: undefined,
-  trail: undefined,
-  waiting: false,
-  behind: undefined,
-  since: secondsAgo(130),
-  version: undefined,
-  kind: "build",
-  versionId: undefined,
-  rank: 2,
-  ...over,
+/** The person reading the release's sheet: the one who pressed it. */
+const RELEASE_READER: ProcessReader = {
+  person: { id: "you", name: "Ana" },
+  now: NOW,
+  clock: (iso) => iso.slice(11, 16),
+};
+
+/** A project's mark as the menu wears it: its Mates' faces. */
+const markOf = (
+  faces: ReadonlyArray<Pick<ClusterFace, "name" | "tint" | "shape">>,
+): { readonly faces: ReadonlyArray<ClusterFace>; readonly more: number } => ({
+  faces: faces.map((face) => ({
+    ...face,
+    projectId: `p-${face.name.toLowerCase()}`,
+    state: "idle",
+    known: true,
+    badge: null,
+  })),
+  more: 0,
 });
-/** The stopped release before this one, its deploy of shop sent again once the key was renewed. */
-const SHOP_SENT_AGAIN = runningOf({
-  id: "process-shop-again",
-  service: "shop",
-  words: "Deploying v0.1.56",
-  doing: "is deploying v0.1.56",
-  version: "v0.1.56",
-  trail: [
-    { label: "Build container", state: "done" },
-    { label: "Build", state: "done" },
-    { label: "Deploy", state: "busy" },
-  ],
-  rank: 3,
-});
+
+/**
+ * Plant shop's v0.4.2, the design's release: three changes (Lark's, Moss's, one merged on GitHub)
+ * on web and api, production at plantshop.example, Dana reading it.
+ */
+const PLANT_READER: ProcessReader = { ...RELEASE_READER, person: { id: "you", name: "Dana" } };
+const PLANT_ROWS = [
+  {
+    key: "w1",
+    title: "Offer gift wrapping at checkout",
+    change: { repository: "web", number: 12 },
+    mateProjectId: "p-lark",
+    mergedAt: minutesAgo(40),
+    stage: "on-stage" as const,
+    face: { tint: "violet" as const, shape: "squircle" as const },
+    mate: "Lark",
+    sub: "Lark · merged 40 minutes ago",
+  },
+  {
+    key: "n2",
+    title: "Move the newsletter sign-up to the footer",
+    change: { repository: "web", number: 13 },
+    mateProjectId: "p-moss",
+    mergedAt: minutesAgo(90),
+    stage: "on-stage" as const,
+    face: { tint: "rose" as const, shape: "flower" as const },
+    mate: "Moss",
+    sub: "Moss · merged 1 hour ago",
+  },
+  {
+    key: "g3",
+    title: "Serve plant photos in smaller sizes",
+    change: { repository: "web", number: 14 },
+    mateProjectId: undefined,
+    mergedAt: minutesAgo(120),
+    stage: "on-stage" as const,
+    sub: "Merged on GitHub by Rhea",
+  },
+];
+const PLANT = {
+  name: "Plant shop",
+  tag: "v0.4.2",
+  fixer: "Lark",
+  reader: PLANT_READER,
+  mark: markOf([
+    { name: "Moss", tint: "rose", shape: "flower" },
+    { name: "Lark", tint: "violet", shape: "squircle" },
+    { name: "Wren", tint: "sand", shape: "clover" },
+  ]),
+  stageSite: { url: "https://stage.plantshop.example" },
+  rows: PLANT_ROWS,
+  services: ["web", "api"],
+  replaces: { kind: "release", tag: "v0.4.1" },
+  production: {
+    at: minutesAgo(60 * 24 * 3),
+    addresses: [{ service: "web", url: "https://plantshop.example" }],
+    parts: [
+      { hostname: "web", version: "v0.4.1" },
+      { hostname: "api", version: "v0.4.1" },
+    ],
+  },
+  appId: "plant-shop",
+} satisfies Partial<ReleaseProps>;
 
 /** One production deploy of v0.1.57, as the sheet's steps read HQ's job of it. */
 const deployOf = (
@@ -1671,6 +1724,7 @@ function Release({
       onOpenChange={onOpenChange}
       titleId={titleId}
       fixer="Juno"
+      reader={RELEASE_READER}
       gate={{ allowed: true }}
       permission={{ allowed: true }}
       hasStage
@@ -1684,7 +1738,6 @@ function Release({
       }}
       replaces={{ kind: "release", tag: "v0.1.56" }}
       started={outcome.kind === "offered" ? undefined : STARTED}
-      commits={3}
       name="Beviro"
       now={NOW}
       onClose={onClose}
@@ -1703,12 +1756,7 @@ function Release({
         suggestions: [{ tag: "v1.0.0", source: "appdev/package.json" }],
       }}
       untold={[]}
-      where={WHERE}
       appId="beviro"
-      productionCode={[
-        { service: "api", repository: "apidev", sha: SEVEN_E },
-        { service: "app", repository: "appdev", sha: SEVEN_E },
-      ]}
       {...over}
     />
   );
@@ -1744,6 +1792,8 @@ function task(over: Partial<CrewTask> = {}): CrewTask {
   } as CrewTask;
 }
 
+const NO_MOMENTS: ReadonlyArray<{ readonly words: string; readonly at: string }> = [];
+
 function Crew({
   over,
   conflicts = NONE_OPEN,
@@ -1755,11 +1805,14 @@ function Crew({
     <CrewTaskReviewView
       conflicts={conflicts}
       face={{ name: "Juno", tint: "sky", face: "idle" }}
+      history={NO_MOMENTS}
       mateName="Fen"
       onAsk={noop}
       onClose={noop}
       onLand={noop}
+      piece={{ at: 2, of: 4 }}
       press={{ kind: "idle" }}
+      reader={{ person: { id: "u-dana", name: "Dana" }, now: NOW, clock: () => "14:04" }}
       task={task(over)}
     />
   );
@@ -1877,6 +1930,50 @@ const KEY_DEPLOYS = [
  */
 export const RELEASE_SHEETS: ReadonlyArray<ReleaseSheet> = [
   { id: "release-reading-project", label: "Release · the project is not read yet", props: {} },
+  { id: "p65-ready", label: "P65 · Plant shop's v0.4.2, ready: the offer", props: { over: PLANT } },
+  {
+    id: "p66-releasing",
+    label: "P66 · Releasing v0.4.2: web deployed, api deploying",
+    props: {
+      outcome: { kind: "releasing" },
+      press: { kind: "done" },
+      over: {
+        ...PLANT,
+        started: { at: secondsAgo(152), by: "you" },
+        progress: {
+          creation: undefined,
+          deploys: [
+            deployOf("web", "live", { at: secondsAgo(152), endedAt: secondsAgo(48) }),
+            deployOf("api", "building", { at: secondsAgo(48) }),
+          ],
+        },
+      },
+    },
+  },
+  {
+    id: "p98-failed",
+    label: "P98 · v0.4.2 failed at api: Release again, or ask Lark",
+    props: {
+      outcome: { kind: "failed", error: "Health check: no answer after 60 s" },
+      press: { kind: "done" },
+      over: {
+        ...PLANT,
+        started: { at: secondsAgo(240), by: "you" },
+        progress: {
+          creation: undefined,
+          deploys: [
+            deployOf("web", "live", { at: secondsAgo(240), endedAt: secondsAgo(136) }),
+            deployOf("api", "failed", {
+              at: secondsAgo(136),
+              endedAt: secondsAgo(60),
+              reason: "Health check: no answer after 60 s",
+            }),
+          ],
+        },
+        onReviewNew: noop,
+      },
+    },
+  },
   {
     id: "release-reading",
     label: "Release · reading what goes out and what production needs",
@@ -1885,9 +1982,9 @@ export const RELEASE_SHEETS: ReadonlyArray<ReleaseSheet> = [
   { id: "release", label: "A release", props: {} },
   {
     id: "release-one",
-    label: "Release · one change, one service: the sheet ends at its buttons",
+    label: "Release · one change, one service",
     props: {
-      over: { ...APP_ALONE, servicePlan: DEPLOY_PLAN, rows: [RELEASE_ROWS[1]!], commits: 1 },
+      over: { ...APP_ALONE, servicePlan: DEPLOY_PLAN, rows: [RELEASE_ROWS[1]!] },
     },
   },
   {
@@ -2063,7 +2160,6 @@ export const RELEASE_SHEETS: ReadonlyArray<ReleaseSheet> = [
           key: `m${String(index)}`,
           change: { repository: "appdev", number: 60 + index },
         })),
-        commits: 14,
       },
     },
   },
@@ -2193,162 +2289,6 @@ export const RELEASE_SHEETS: ReadonlyArray<ReleaseSheet> = [
     },
   },
   {
-    id: "release-early-build",
-    label: "Release · a build seen before the creation's row: nothing says created",
-    props: {
-      outcome: { kind: "releasing" },
-      press: { kind: "done" },
-      over: {
-        ...KEY_RELEASE,
-        started: { at: secondsAgo(8), by: "you" },
-        // The build HQ's answer names is an older release's, sent again: it proves nothing.
-        progress: { creation: undefined, deploys: [deployOf("shop", "building")] },
-        running: [SHOP_SENT_AGAIN],
-      },
-    },
-  },
-  {
-    id: "release-busy-production",
-    label: "Release · production busy with an older deploy: the release waits for it",
-    props: {
-      outcome: {
-        kind: "releasing",
-        clock: "Step 1 of 4 · 3m 10s · taking longer than usual",
-      },
-      press: { kind: "done" },
-      over: {
-        ...KEY_RELEASE,
-        started: { at: secondsAgo(190), by: "you" },
-        progress: {
-          creation: {
-            tag: "v0.1.57",
-            state: "creating",
-            reason: undefined,
-            services: ["cache"],
-            at: secondsAgo(106),
-            endedAt: null,
-          },
-          deploys: [deployOf("api", "queued"), deployOf("shop", "queued")],
-        },
-        running: [
-          SHOP_SENT_AGAIN,
-          runningOf({
-            id: "process-mail",
-            service: "mail",
-            words: "Restarting",
-            doing: "is restarting",
-            kind: "other",
-            since: secondsAgo(12),
-          }),
-        ],
-      },
-    },
-  },
-  {
-    id: "release-running-trails",
-    label: "Release · each deploy says where its build stands",
-    props: {
-      outcome: { kind: "releasing" },
-      press: { kind: "done" },
-      over: {
-        ...KEY_RELEASE,
-        started: { at: secondsAgo(205), by: "you" },
-        progress: {
-          creation: {
-            tag: "v0.1.57",
-            state: "created",
-            reason: undefined,
-            services: ["cache"],
-            at: secondsAgo(200),
-            endedAt: secondsAgo(150),
-          },
-          deploys: [
-            deployOf("api", "building", { at: secondsAgo(148), processId: "process-api" }),
-            deployOf("shop", "building", { at: secondsAgo(148), processId: "process-shop" }),
-          ],
-        },
-        running: [
-          runningOf({
-            id: "process-api",
-            service: "api",
-            words: "Deploying v0.1.57",
-            doing: "is deploying v0.1.57",
-            version: "v0.1.57",
-            trail: [
-              { label: "Build container", state: "done" },
-              { label: "Build", state: "done" },
-              { label: "Deploy", state: "busy" },
-            ],
-            rank: 3,
-          }),
-          runningOf({
-            id: "process-shop",
-            service: "shop",
-            words: "Building v0.1.57",
-            doing: "is building v0.1.57",
-            version: "v0.1.57",
-            trail: [
-              { label: "Build container", state: "done" },
-              { label: "Build", state: "busy" },
-              { label: "Deploy", state: "waiting" },
-            ],
-          }),
-        ],
-        logOf: (service) => ({
-          projectId: "p-production",
-          target: { jobId: `job-${service}`, processId: `process-${service}`, appVersionId: null },
-        }),
-      },
-    },
-  },
-  ...(
-    [
-      ["release-key-stopped", "HQ will not use production's key", { kind: "none" }, true],
-      ["release-key-renewing", "the key being renewed", { kind: "working" }, true],
-      [
-        "release-key-renewed",
-        "the key renewed, a new release the way on",
-        { kind: "renewed" },
-        true,
-      ],
-      [
-        "release-key-renew-failed",
-        "the renewal failed, in its own words",
-        {
-          kind: "failed",
-          words:
-            "Zerops did not confirm the new key; check production's access tokens in Platform, then renew again.",
-        },
-        true,
-      ],
-      ["release-key-not-admin", "not this person's key to renew", { kind: "none" }, false],
-    ] as const
-  ).map(([id, label, run, admin]): ReleaseSheet => ({
-    id,
-    label: `Release · stopped at the creation, ${label}`,
-    props: {
-      outcome: { kind: "failed", detail: "Its production deploy failed", services: ["shop"] },
-      press: {
-        kind: "done",
-        deploys: { jobs: [], note: `HQ could not stop mail: ${KEY_WIDENED}` },
-      },
-      over: {
-        ...KEY_RELEASE,
-        started: { at: secondsAgo(40), by: "you" },
-        progress: {
-          creation: creationOf("failed", {
-            reason: KEY_WIDENED,
-            services: ["cache"],
-            at: secondsAgo(40),
-            endedAt: secondsAgo(24),
-          }),
-          deploys: KEY_DEPLOYS,
-        },
-        keyRenewal: { run, onRenew: admin ? noop : undefined },
-      },
-    },
-  })),
-  {
     id: "release-reopened-key",
     label: "See why · opened on the release that stopped on production's key, nothing pressed here",
     props: {
@@ -2457,8 +2397,6 @@ export const RELEASE_SHEETS: ReadonlyArray<ReleaseSheet> = [
           creation: creationOf("created", { at: secondsAgo(422), endedAt: secondsAgo(292) }),
           deploys: [deployOf("app", "live", { at: secondsAgo(292), endedAt: secondsAgo(188) })],
         },
-        onRollBack: noop,
-        onAddDomain: noop,
       },
     },
   },
@@ -2647,16 +2585,6 @@ export const REVIEW_STATES: ReadonlyArray<{
   },
   { id: "ready", label: "A change, ready", node: <Change open={["src/server/index.ts"]} /> },
   {
-    id: "board-task",
-    label: "A change a Board task linked: the task it does, under its title",
-    node: <Change boardTask={BOARD_TASK} />,
-  },
-  {
-    id: "page-board-task",
-    label: "A change's page, a Board task linked",
-    node: <Change boardTask={BOARD_TASK} frame="page" />,
-  },
-  {
     id: "description",
     label: "Its description, two pictures in it",
     node: <Change over={{ description: harnessDescription({ after: 0 }) }} />,
@@ -2724,12 +2652,7 @@ export const REVIEW_STATES: ReadonlyArray<{
   {
     id: "many-commits",
     label: "Nineteen commits, the newest five shown",
-    node: <Change readout={detail({ commits: commits(19) })} />,
-  },
-  {
-    id: "long-conversation",
-    label: "A long conversation, its newest three shown",
-    node: <Change conversation={comments({ kind: "read", comments: LONG_TALK })} />,
+    node: <Change frame="page" readout={detail({ commits: commits(19) })} />,
   },
   {
     id: "long",
@@ -2819,7 +2742,7 @@ export function ReviewPageStage({
   );
 }
 
-/** One state on the plan's dimmed stage, the review as it stands in the dialog. */
+/** One state as the work's sheet stands: 640 wide over the page, nothing behind it dimmed. */
 export function ReviewStage({
   label,
   children,
@@ -2830,13 +2753,8 @@ export function ReviewStage({
   return (
     <section className="flex flex-col gap-2" data-review-harness-state={label}>
       <span className="px-2 text-caption font-medium text-muted-foreground">{label}</span>
-      <div
-        className="flex justify-center rounded-card px-5 py-9"
-        style={{ background: "color-mix(in oklab, var(--background), var(--color-black) 18%)" }}
-      >
-        <div className="relative flex w-[540px] flex-col overflow-hidden rounded-sheet bg-card text-foreground shadow-(--zerops-shadow-dialog) ring-1 ring-foreground/10">
-          {children}
-        </div>
+      <div className="flex justify-end rounded-card bg-background p-3">
+        <div className={`w-160 ${WORK_SHEET_CARD}`}>{children}</div>
       </div>
     </section>
   );
@@ -2859,9 +2777,8 @@ export function ReviewDialogTry({
 }) {
   const [from, setFrom] = useState<HTMLElement | null>(null);
   const [open, setOpen] = useState(openAtStart);
-  const longConversation = state === "long-conversation";
+  const sheet = useReviewSheet(open);
   const stood = REVIEW_STATES.find((entry) => entry.id === state)?.node;
-  const discussion = longConversation ? LONG_TALK : TALK;
   const [read, setRead] = useState(false);
   useEffect(() => {
     if (!open) return;
@@ -2891,20 +2808,19 @@ export function ReviewDialogTry({
         onClosed={noop}
         onOpenChange={setOpen}
         open={open}
+        sheet={sheet}
       >
-        {!longConversation && stood !== undefined ? (
+        {stood !== undefined ? (
           stood
         ) : (
           <Change
-            commentCount={discussion.length}
-            conversation={comments(
-              read ? { kind: "read", comments: discussion } : { kind: "reading" },
-            )}
+            commentCount={TALK.length}
+            conversation={comments(read ? { kind: "read", comments: TALK } : { kind: "reading" })}
             onClose={() => setOpen(false)}
             over={{
-              description: longConversation ? WORDS : harnessDescription({ after: TRY_READ_MS }),
+              description: harnessDescription({ after: TRY_READ_MS }),
             }}
-            readout={read || longConversation ? READ : READING}
+            readout={read ? READ : READING}
             titleId="review-try-title"
           />
         )}
@@ -3142,6 +3058,7 @@ export function ReleaseDialogTry({
 }) {
   const [from, setFrom] = useState<HTMLElement | null>(null);
   const [open, setOpen] = useState(openAtStart);
+  const sheet = useReviewSheet(open);
   const close = () => {
     setOpen(false);
   };
@@ -3163,9 +3080,465 @@ export function ReleaseDialogTry({
         onClosed={noop}
         onOpenChange={setOpen}
         open={open}
+        sheet={sheet}
       >
         <ReleaseTrySteps onClose={close} search={search} state={state} />
       </ZeropsReviewDialog>
     </div>
+  );
+}
+
+/** The steps of the guide the work sheet answers, each one sheet as it stands over the page. */
+export type WorkSheetStep =
+  | "p4-draft-ready"
+  | "p6-backlog-task"
+  | "p9-backlog-task-sketch"
+  | "p37-taken-with-crew"
+  | "p41-piece-review"
+  | "p56-crew-draft-ready"
+  | "p57-crew-draft-wide"
+  | "p77-two-drafts-ready";
+
+const SHEET_LARK = { tint: "violet", shape: "gem", state: "idle" } as const;
+const SHEET_PEOPLE: Readonly<Record<string, string>> = { "u-dana": "Dana", "u-rhea": "Rhea" };
+const SHEET_FACES: Readonly<Record<string, BoardFace>> = {
+  "p-lark": { name: "Lark", tint: "violet", shape: "gem" },
+};
+const SHEET_BRIEF =
+  "Let a shopper add gift wrapping to any plant at checkout, for a flat fee of $4.\n\nDone when the cart offers it, the total shows the fee, and the packing slip marks wrapped plants.";
+
+function sheetTask(
+  patch: Partial<HqAppTask> & Pick<HqAppTask, "id" | "title" | "state">,
+): HqAppTask {
+  return {
+    label: "the Board",
+    url: null,
+    mate: null,
+    requestedBy: null,
+    createdAt: minutesAgo(2 * 24 * 60),
+    startedAt: null,
+    endedAt: null,
+    spentUsd: null,
+    workedMs: null,
+    detail: null,
+    change: null,
+    pullRequest: null,
+    link: null,
+    source: { kind: "board", putBy: "u-rhea", title: patch.title },
+    taker: null,
+    ...patch,
+  };
+}
+
+/** A Board of one task, as Dana reads it, with what the rules offer her on it. */
+function sheetBoard(task: HqAppTask): BoardView {
+  return {
+    read: {
+      state: "known",
+      board: boardOf([task], NOW, {
+        appId: "plant-shop",
+        viewerId: "u-dana",
+        personName: (userId) => SHEET_PEOPLE[userId],
+        mateName: (projectId) => SHEET_FACES[projectId]?.name,
+        mateOpens: () => true,
+      }),
+    },
+    spend: null,
+    onReadAgain: noop,
+    onOpen: noop,
+    faceOf: (projectId) => SHEET_FACES[projectId],
+    selected: task.id,
+    verbs: {
+      offerOf: () => ({
+        takeInto: task.taker == null ? ["p-lark"] : [],
+        release: false,
+        done: false,
+        stop: true,
+        dropNeed: false,
+        words: task.taker == null ? "edit" : "none",
+      }),
+      mateName: () => "Lark",
+      pressOf: () => ({ kind: "idle" }),
+      onAsk: noop,
+      onKeep: noop,
+      onStop: noop,
+      onTake: noop,
+      onRelease: noop,
+      onDone: noop,
+      onDropNeed: noop,
+      wordsOf: () => ({ kind: "reading" }),
+      onWords: noop,
+      onWordsClose: noop,
+      onSaveWords: noop,
+    },
+  };
+}
+
+function SheetTask({
+  task,
+  work,
+}: {
+  readonly task: HqAppTask;
+  readonly work?: TaskSheetWork | undefined;
+}) {
+  const board = sheetBoard(task);
+  const rows = boardRows(board);
+  const row = rows.get(task.id);
+  return row === undefined ? null : (
+    <HarnessSheetCard label={row.title}>
+      <TaskSheet board={board} onClose={noop} row={row} rows={rows} work={work} />
+    </HarnessSheetCard>
+  );
+}
+
+const SHEET_CREW: ProcessCrew = {
+  name: "Feature crew",
+  lead: { id: "nell", name: "Nell", tint: "olive" },
+  builders: [
+    { id: "theo", name: "Theo", tint: "sky" },
+    { id: "pax", name: "Pax", tint: "coral" },
+    { id: "edda", name: "Edda", tint: "amber" },
+  ],
+};
+
+/** A sheet step's own work: its title, words, number, Mate, files with their diffs and check. */
+interface SheetWork {
+  readonly title: string;
+  readonly body: string;
+  readonly number: number;
+  readonly mateName: string;
+  readonly files: HarnessFiles;
+  readonly build: HqChange["previewBuild"];
+  /** How many versions it has had accepted; none, no Versions fold. */
+  readonly versions?: number | undefined;
+  /** Opened from its card's What changed (P4). */
+  readonly openFold?: "what-changed" | undefined;
+}
+
+/** A Draft's own build on its site, passed: built, then deployed (P4). */
+function sheetBuild(number: number, parts: ReadonlyArray<string>): HqChange["previewBuild"] {
+  return {
+    id: `work-${String(number)}`,
+    repo: KIT_LINK.repo,
+    number,
+    head: HEAD,
+    origin: "work",
+    state: "passed",
+    steps: parts.flatMap((part) => [
+      { part, phase: "build" as const, state: "passed" as const },
+      { part, phase: "deploy" as const, state: "passed" as const },
+    ]),
+    at: minutesAgo(3),
+  };
+}
+
+const FOOTER_DIFF = [
+  "diff --git a/web/src/layout/Footer.tsx b/web/src/layout/Footer.tsx",
+  "--- a/web/src/layout/Footer.tsx",
+  "+++ b/web/src/layout/Footer.tsx",
+  "@@ -8,14 +8,22 @@ export function Footer() {",
+  "   return (",
+  '     <footer className="site-footer">',
+  '-      <a href="/press">Press</a>',
+  '-      <a href="/careers">Careers</a>',
+  '+      <FooterGroup title="Shop" links={SHOP_LINKS} />',
+  '+      <FooterGroup title="Help" links={HELP_LINKS} />',
+  '+      <FooterGroup title="About" links={ABOUT_LINKS} />',
+  "     </footer>",
+  "diff --git a/web/src/layout/footer.css b/web/src/layout/footer.css",
+  "--- a/web/src/layout/footer.css",
+  "+++ b/web/src/layout/footer.css",
+  "@@ -1,4 +1,4 @@",
+  "-.site-footer a { margin: 0 8px; }",
+  "+.site-footer { display: grid; grid-template-columns: repeat(3, 1fr); }",
+].join("\n");
+
+/** Lark's Draft #11 for a chat request: the footer tidied (P4). */
+const FOOTER_WORK: SheetWork = {
+  title: "Tidy the footer links",
+  body: "The footer has three groups now; four dead links are gone. Dead links: Press, Careers, the old blog and the 2023 sale.",
+  number: 11,
+  mateName: "Lark",
+  files: hqFiles(FOOTER_DIFF, [
+    ["web/src/layout/Footer.tsx", 38, 52],
+    ["web/src/layout/footer.css", 12, 9],
+  ]),
+  build: sheetBuild(11, ["web"]),
+  openFold: "what-changed",
+};
+
+const WRAP_DIFF = [
+  "diff --git a/web/src/cart/GiftWrap.tsx b/web/src/cart/GiftWrap.tsx",
+  "new file mode 100644",
+  "--- /dev/null",
+  "+++ b/web/src/cart/GiftWrap.tsx",
+  "@@ -0,0 +1,2 @@",
+  "+export function GiftWrap({ checked, onChange }: Props) {",
+  "+}",
+  "diff --git a/web/src/cart/Cart.tsx b/web/src/cart/Cart.tsx",
+  "--- a/web/src/cart/Cart.tsx",
+  "+++ b/web/src/cart/Cart.tsx",
+  "@@ -52,6 +52,10 @@ export function CartTotals({ order }: Props) {",
+  '     <Row label="Items" amount={itemsTotal(order)} />',
+  '     <Row label="Delivery" amount={order.delivery} />',
+  "+    {order.lines.some((line) => line.giftWrap) ? (",
+  '+      <Row label="Gift wrapping" amount={GIFT_WRAP_FEE} />',
+  "+    ) : null}",
+  '-    <Row label="Total" amount={add(itemsTotal(order), order.delivery)} strong />',
+  '+    <Row label="Total" amount={orderTotal(order)} strong />',
+  "diff --git a/api/src/orders/total.ts b/api/src/orders/total.ts",
+  "--- a/api/src/orders/total.ts",
+  "+++ b/api/src/orders/total.ts",
+  "@@ -18,7 +18,17 @@ export function orderTotal(order: Order): Money {",
+  "   const items = sum(order.lines.map(lineTotal));",
+  "-  return add(items, order.delivery);",
+  "+  const wrap = giftWrapFee(order);",
+  "+  return add(items, order.delivery, wrap);",
+  " }",
+  " ",
+  "+/** Gift wrapping is one flat fee per order, however many plants are wrapped. */",
+  '+export const GIFT_WRAP_FEE = money(4, "USD");',
+  "+",
+  "+function giftWrapFee(order: Order): Money {",
+  "+  const wrapped = order.lines.some((line) => line.giftWrap);",
+  "+  return wrapped ? GIFT_WRAP_FEE : ZERO;",
+  "+}",
+  " ",
+  " export function lineTotal(line: OrderLine): Money {",
+].join("\n");
+
+/** Feature crew's Draft #12, its six files (P56, P57). */
+const WRAP_WORK: SheetWork = {
+  title: "Offer gift wrapping at checkout",
+  body: "Checkout offers gift wrapping for $4 an order.",
+  number: 12,
+  mateName: "Lark",
+  files: hqFiles(WRAP_DIFF, [
+    ["web/src/cart/GiftWrap.tsx", 42, 0],
+    ["web/src/cart/Cart.tsx", 4, 1],
+    ["api/src/orders/total.ts", 11, 1],
+    ["api/src/orders/packingSlip.ts", 6, 0],
+    ["api/test/checkout.wrap.test.ts", 58, 0],
+    ["web/src/cart/cart.css", 14, 0],
+  ]),
+  build: sheetBuild(12, ["web", "api"]),
+  versions: 1,
+};
+
+/** Feature crew's four pieces of the task, as its Mate's conversation draws them. */
+const SHEET_PIECES = [
+  {
+    id: "p1",
+    title: "Wrap option in the cart",
+    builder: { id: "theo", name: "Theo", tint: "sky" },
+  },
+  {
+    id: "p2",
+    title: "Wrapped mark on the packing slip",
+    builder: { id: "edda", name: "Edda", tint: "amber" },
+  },
+  {
+    id: "p3",
+    title: "$4 fee in the order total",
+    builder: { id: "pax", name: "Pax", tint: "coral" },
+  },
+  {
+    id: "p4",
+    title: "Checkout tests for wrapping",
+    builder: { id: "theo", name: "Theo", tint: "sky" },
+  },
+] as const;
+
+/** The task Feature crew builds, taken by Dana into Lark, Pax's three questions answered. */
+const WRAP_TASK = sheetTask({
+  id: "71",
+  title: "Offer gift wrapping at checkout",
+  state: "working",
+  brief: SHEET_BRIEF,
+  mate: { projectId: "p-lark", name: "Lark" },
+  startedAt: minutesAgo(40),
+  takenAt: minutesAgo(40),
+  taker: { kind: "person", userId: "u-dana", mateProjectId: "p-lark" },
+  history: [
+    { kind: "asked", question: "Per order or per plant?", at: minutesAgo(30) },
+    { kind: "answered", at: minutesAgo(29) },
+    { kind: "asked", question: "Which paper colours?", at: minutesAgo(25) },
+    { kind: "answered", at: minutesAgo(24) },
+    { kind: "asked", question: "Mark it on the slip?", at: minutesAgo(20) },
+    { kind: "answered", at: minutesAgo(19) },
+  ],
+});
+
+/** The task's own folds under its Draft's: Pieces, Brief, History. */
+function WrapTaskFolds() {
+  const board = sheetBoard(WRAP_TASK);
+  const rows = boardRows(board);
+  const row = rows.get(WRAP_TASK.id);
+  return row === undefined ? null : (
+    <TaskWorkFolds board={board} pieces={SHEET_PIECES} row={row} rows={rows} />
+  );
+}
+
+/** How long the Draft's run worked, as the conversation that opens its sheet counts it. */
+const SHEET_BUILT_MS = (6 * 60 + 20) * 1000;
+/** How long the crew took over the Draft, from its plan to its last piece (P56, P57). */
+const SHEET_CREW_BUILT_MS = 38 * 60 * 1000;
+const SHEET_READY = CHANGE_KIT_STATES.find((entry) => entry.id === "B-ready")!;
+
+/**
+ * One step's sheet at its own place over the page: a change's Draft (beside, wide, walked with
+ * another), a Backlog task with its Take, a task a crew builds, a piece waiting on the reader.
+ */
+export function WorkSheetState({
+  step,
+  work,
+}: {
+  readonly step: WorkSheetStep;
+  /** The work's steps where its card in the chat draws them (`ProcessBlock`'s fixtures). */
+  readonly work?: TaskSheetWork | undefined;
+}) {
+  switch (step) {
+    case "p4-draft-ready":
+      return (
+        <ChangeKitState
+          sheet={{ face: SHEET_LARK, builtMs: SHEET_BUILT_MS, work: FOOTER_WORK }}
+          state={SHEET_READY}
+        />
+      );
+    case "p56-crew-draft-ready":
+      return (
+        <ChangeKitState
+          sheet={{
+            face: SHEET_LARK,
+            crew: SHEET_CREW,
+            builtMs: SHEET_CREW_BUILT_MS,
+            work: WRAP_WORK,
+            task: <WrapTaskFolds />,
+          }}
+          state={SHEET_READY}
+        />
+      );
+    case "p57-crew-draft-wide":
+      return (
+        <ChangeKitState
+          sheet={{
+            face: SHEET_LARK,
+            crew: SHEET_CREW,
+            builtMs: SHEET_CREW_BUILT_MS,
+            wide: true,
+            work: WRAP_WORK,
+            task: <WrapTaskFolds />,
+          }}
+          state={SHEET_READY}
+        />
+      );
+    case "p77-two-drafts-ready":
+      return (
+        <ChangeKitState
+          sheet={{
+            face: SHEET_LARK,
+            builtMs: SHEET_BUILT_MS,
+            queue: { words: "1/2", onNext: noop },
+          }}
+          state={SHEET_READY}
+        />
+      );
+    case "p6-backlog-task":
+      return (
+        <SheetTask
+          task={sheetTask({
+            id: "70",
+            title: "Show opening hours",
+            state: "queued",
+            brief:
+              "Show the shop's opening hours on the home page and in the footer.\n\nDone when both show today's hours and the whole week's.",
+          })}
+        />
+      );
+    case "p9-backlog-task-sketch":
+      return (
+        <SheetTask
+          task={sheetTask({
+            id: "71",
+            title: "Offer gift wrapping at checkout",
+            state: "queued",
+            // Its sketch is an HQ picture (`TaskBrief`'s), which this page has no HQ to read.
+            brief: SHEET_BRIEF,
+          })}
+        />
+      );
+    case "p37-taken-with-crew":
+      return (
+        <SheetTask
+          task={sheetTask({
+            id: "71",
+            title: "Offer gift wrapping at checkout",
+            state: "working",
+            brief: SHEET_BRIEF,
+            mate: { projectId: "p-lark", name: "Lark" },
+            startedAt: minutesAgo(40),
+            taker: { kind: "person", userId: "u-dana", mateProjectId: "p-lark" },
+            // Its crew waits on Dana's answer, as its Mate told HQ.
+            progress: { state: "waiting", done: 0, total: 4, at: minutesAgo(9) },
+          })}
+          work={work}
+        />
+      );
+    case "p41-piece-review":
+      return (
+        <HarnessSheetCard label="Wrapped mark on the packing slip">
+          <CrewTaskReviewView
+            conflicts={NONE_OPEN}
+            face={{ name: "Edda", tint: "amber", face: "idle" }}
+            lead={{ name: "Nell", tint: "olive", face: "idle" }}
+            mateName="Lark"
+            onAsk={noop}
+            onClose={noop}
+            onLand={noop}
+            piece={{ at: 2, of: 4 }}
+            press={{ kind: "idle" }}
+            builtMs={11 * 60_000}
+            history={[
+              { words: "Planned by Nell", at: "2026-12-06T14:03:00" },
+              { words: "Accepted into the plan", at: "2026-12-06T14:04:00" },
+              { words: "Built by Edda", at: "2026-12-06T14:16:00" },
+            ]}
+            reader={{
+              person: { id: "u-dana", name: "Dana" },
+              now: NOW,
+              // The clock time each moment of the piece's history reads at.
+              clock: (iso) => iso.slice(11, 16),
+            }}
+            task={task({
+              title: "Wrapped mark on the packing slip",
+              owner: "edda" as CrewTask["owner"],
+              state: "review",
+              brief:
+                "Mark each wrapped plant on the packing slip, so the packer wraps the right ones.",
+              doneWhen: "The packing slip prints “Gift wrap” beside every wrapped plant.",
+              report: "The packing slip marks wrapped plants now.",
+              diffStat: { insertions: 27, deletions: 0 },
+            })}
+          />
+        </HarnessSheetCard>
+      );
+  }
+}
+
+/** A sheet on its own over the stage, beside or wide as its reader asks. */
+function HarnessSheetCard({
+  label,
+  opensWide = false,
+  children,
+}: {
+  readonly label: string;
+  readonly opensWide?: boolean | undefined;
+  readonly children: ReactNode;
+}) {
+  const wide = useWorkSheetWide(label, opensWide);
+  return (
+    <WorkSheetCard label={label} wide={wide}>
+      {children}
+    </WorkSheetCard>
   );
 }

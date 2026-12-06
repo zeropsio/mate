@@ -1,0 +1,92 @@
+/**
+ * Where the conversation draws the cards that wait on the person: each row's cards as anchors, in
+ * the rows' order. The indicator above the composer orders its faces and list by them, and a row of
+ * its list goes to the row that holds the card.
+ */
+import type { WaitSource } from "@t3tools/client-runtime/zerops/work/waitingCards";
+
+import { vaultAskAnchor, vaultAskOf } from "../zerops/vault/vaultRequest.logic";
+import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
+
+/** A change's work card, as its turn's result row holds it (`OutcomeModel.cards`). */
+export function changeAnchor(repository: string, number: number): string {
+  return `change:${repository}#${String(number)}`;
+}
+
+/** A task's card in the conversation: its chapter, or the board ask that heads it here. */
+export function taskCardId(taskId: string): string {
+  return `task:${taskId}`;
+}
+
+/** A card of the conversation's work with no Draft yet: one per work line HQ reports. */
+export function draftlessCardId(line: {
+  readonly repo: string;
+  readonly host: string;
+  readonly branch: string;
+}): string {
+  return `draftless:${line.repo}:${line.host}:${line.branch}`;
+}
+
+/** Where the conversation's work with no Draft yet stands: its cards, in its work lines' order. */
+export const DRAFTLESS_ANCHOR = "draftless-work";
+
+/** The cards a row draws that may wait on the person, as anchors, in their order inside it. */
+export function rowCardAnchors(row: MessagesTimelineRow): ReadonlyArray<string> {
+  switch (row.kind) {
+    case "vault-request":
+    case "operation":
+    case "proposal": {
+      // A value asked for, or something proposed (a server to add): its card is the ask.
+      const value = vaultAskOf(row.operation);
+      if (value !== null) return [vaultAskAnchor(value)];
+      return row.operation.proposal === undefined ? [] : [row.operation.proposal.id];
+    }
+    case "mirror-request":
+      return [row.requestId];
+    case "record":
+    case "outcome":
+      return (row.outcome?.cards ?? []).map((change) =>
+        changeAnchor(change.repository, change.number),
+      );
+    case "draftless-work":
+      return [DRAFTLESS_ANCHOR];
+    case "start-request":
+      return [row.ask.requestId];
+    case "task-ask":
+      return row.taskId === null ? [] : [taskCardId(row.taskId)];
+    case "board-request":
+      return row.task === undefined
+        ? [row.requestId]
+        : [row.requestId, taskCardId(row.task.taskId)];
+    default:
+      return [];
+  }
+}
+
+/**
+ * A wait the indicator counts, and the anchor of the card that asks it (`rowCardAnchors`): its
+ * `key` is the id the card reports where it stands under (`useReportAskOnScreen`).
+ */
+export interface ConversationWait<Who extends { readonly id: string }> extends WaitSource<Who> {
+  readonly anchor: string;
+}
+
+/**
+ * What the conversation itself holds open for the person (a value, a connection, a server to add,
+ * a Board proposal), answered on its card: it counts in the indicator, asked by the conversation's
+ * Mate in this conversation. `key` is the ask's id, which its card reports where it stands under.
+ */
+export type ConversationAsk = Pick<
+  ConversationWait<{ readonly id: string }>,
+  "key" | "anchor" | "title" | "need" | "since"
+>;
+
+/** The waits' keys in the conversation's order: by their anchors' order, each anchor's in turn. */
+export function conversationOrder(
+  anchors: ReadonlyArray<string>,
+  waits: ReadonlyArray<ConversationWait<{ readonly id: string }>>,
+): ReadonlyArray<string> {
+  return [...new Set(anchors)].flatMap((anchor) =>
+    waits.filter((wait) => wait.anchor === anchor).map((wait) => wait.key),
+  );
+}

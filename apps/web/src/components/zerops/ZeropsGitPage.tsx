@@ -1,4 +1,5 @@
 /** The organization Git overview renders the shared project and repository decisions. */
+import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   gitOverviewGroups,
   gitStandingNotice,
@@ -272,7 +273,7 @@ function ZeropsGitOverview(props: OverviewProps) {
             </Failure>
           )}
           {shown.waiting.length === 0 ? null : (
-            <Section title="Waiting on you" count={shown.waiting.length}>
+            <Section title={NEEDS_YOU_WORD} count={shown.waiting.length}>
               <div className="flex flex-col gap-4">{shown.waiting.map(card)}</div>
             </Section>
           )}

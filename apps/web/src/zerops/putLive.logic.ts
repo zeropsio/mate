@@ -382,22 +382,6 @@ export function putLiveHoldsRelease(operation: HqOperation | undefined): boolean
   return hqOperationOf(operation, "put_live").kind === "going";
 }
 
-export function releaseProgressOf(input: {
-  readonly putLive: HqOperation | undefined;
-  readonly inFlight: string | undefined;
-  readonly rollbacks: ReadonlyMap<string, string>;
-}): string | undefined {
-  const birth = putLiveOf(input.putLive);
-  if (birth.kind === "going" && !birth.releasing)
-    return productionStanding({ chip: { state: "creating" } }).text;
-  if (input.inFlight === undefined && birth.kind !== "going") return undefined;
-  return productionStanding({
-    outcome: { kind: "releasing" },
-    inFlight: input.inFlight,
-    rollsBackTo: input.inFlight === undefined ? undefined : input.rollbacks.get(input.inFlight),
-  }).text;
-}
-
 /** What production's line says of a *Put it live*: its title, and its step or why it stopped. */
 export function putLiveProgress(
   project: string,
@@ -429,24 +413,6 @@ export function putLiveProgress(
         step: operationFailureWords(standing.failure),
       };
   }
-}
-
-/**
- * A *Put it live* on its project's row in the menu, wherever the person is: under way, its step's
- * words on hover; stopped, why. Nothing with none.
- */
-export function putLiveMark(
-  project: string,
-  standing: PutLiveStanding,
-):
-  | { readonly kind: "releasing"; readonly tip: string }
-  | { readonly kind: "failed"; readonly tip: string }
-  | undefined {
-  if (standing.kind === "none") return undefined;
-  const progress = putLiveProgress(project, standing);
-  return standing.kind === "going"
-    ? { kind: "releasing", tip: progress.step }
-    : { kind: "failed", tip: `${progress.title}: ${progress.step}` };
 }
 
 // ---------------------------------------------------------------------------

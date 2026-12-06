@@ -4,7 +4,7 @@ import { defineKitSection } from "../kitSection";
 import { Specimen, SpecimenBlock, SpecimenGrid, Specimens } from "../Specimen";
 import { specimenLabel } from "../specimenLabel";
 
-const SIZES = ["sm", "default", "lg"] as const;
+const SIZES = ["sm", "default", "lg", "tall"] as const;
 
 export default defineKitSection({
   id: "textarea",

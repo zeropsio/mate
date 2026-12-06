@@ -1,6 +1,5 @@
 /**
- * A Mate's public addresses as a person picks them: in the conversation's top
- * bar (`ChatHeaderLinks`) and in the panel's Browser view. A pick opens the
+ * A Mate's public addresses as a person picks them, in the panel's Browser view. A pick opens the
  * address as its own tab in the panel; the arrow, or a new-tab gesture, opens
  * it in a new browser tab.
  */

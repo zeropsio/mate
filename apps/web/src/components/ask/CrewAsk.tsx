@@ -1,82 +1,104 @@
 /**
- * A Mate's crew ask (`crew-ask` fence) as its card, and the card as the crew: who is on it, each
- * crewmate's face, name and part — a reviewer marked, a builder among several places told to be
- * placed in the setup, an agent this Mate isn't signed in to a warning with a press to sign in —
- * the defaults Start goes with on one quiet line, and *Start the crew* with Edit (the Crew tab's
- * setup, filled in) beside it. Pressed, the same card says each crewmate's copy coming, one that
- * failed with Try again (`crewCardState`); once the crew's first run this card started stands, the
- * card is that run's (`CrewRunCardView`), as a crew run ask's is. Another crew, or one HQ alone
- * names, says only that the Mate has a crew. Its height is settled from its first frame: until the
- * Mate's own crew reads, HQ's last word on it decides.
+ * A Mate's crew ask (`crew-ask` fence) as its card, and the card as the crew: the Mate's face and
+ * the crew's name with the values each task holds, the crew's seats across the card in flow order,
+ * and *Create crew* with Edit (the crew in the Crew tab, where edits follow on this card) and Not
+ * now. Created, the card is the set-up's steps, ending in the lead's plan; once the crew stands it
+ * folds to one row, and the crew's run has its own card. With another crew standing, the card
+ * offers one of the Mate's crews for this work (*Use* it, `crewToUse`): a free one first, else a
+ * busy one, whose task then waits as its Up next. Its height is settled from its first frame: until
+ * the Mate's own crew reads, HQ's last word on it decides.
  */
-import { crewMetered } from "@t3tools/client-runtime/zerops/crew/crewMeter";
-import { crewPlanOf } from "~/zerops/crew/useCrewMeter";
-import { crewJobLine, crewRoleTag } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type {
-  Crewmate,
-  ProviderDriverKind,
-  ScopedThreadRef,
-  ServerProvider,
-  ZeropsAgentId,
-} from "@t3tools/contracts";
-import type { MateTintId } from "@t3tools/shared/brand";
-import { renderCrewHome, type CrewPlaces } from "@t3tools/shared/crewHome";
 import { resolveZeropsProviderAvailability } from "@t3tools/client-runtime/data";
-import { type CrewAskSeat, crewFromAsk } from "@t3tools/shared/crewTemplates";
+import {
+  crewMetered,
+  crewShowsMoney,
+  crewShowsPlan,
+} from "@t3tools/client-runtime/zerops/crew/crewMeter";
+import {
+  crewRunActive,
+  crewStartRefused,
+} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { crewStartOf, type CrewValues } from "@t3tools/client-runtime/zerops/crew/crewValues";
+import type {
+  CrewSetupProcess,
+  ProcessPress,
+  ProcessReader,
+} from "@t3tools/client-runtime/zerops/work/processSteps";
+import {
+  CREW_WORDS,
+  crewAskRefused,
+  crewFixCopyAsk,
+  crewBudgetWord,
+  crewHoursWord,
+  crewUseWord,
+} from "@t3tools/client-runtime/zerops/crew/phrases";
+import type { Crewmate, ScopedThreadRef, ServerProvider, ZeropsAgentId } from "@t3tools/contracts";
+import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
+import {
+  CREW_BRIEF_FILE,
+  CREW_HOME_FILE,
+  parseCrewHome,
+  renderCrewHome,
+  type CrewPlaces,
+} from "@t3tools/shared/crewHome";
+import { ClockIcon, DollarSignIcon, MessageCircleIcon } from "lucide-react";
 import { createContext, type ReactNode, use, useMemo, useState } from "react";
+
+import { useClientSettings } from "../../hooks/useSettings";
+import { create } from "zustand";
 
 import { useServerConfigs } from "~/state/entities";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
-import { usePanelDraws } from "../chat/conversationWatch";
-import { openCrewTab, openCrewView } from "~/zerops/crew/crewTab";
-import { useCrew, useMateCrew } from "~/zerops/crew/useCrew";
+import { withBrief } from "~/zerops/crew/crewHome";
+import { openCrewTab } from "~/zerops/crew/crewTab";
+import { useCrewValues } from "~/zerops/crew/crewValues";
+import { useCrew, useCrewsOfMate, useMateCrew } from "~/zerops/crew/useCrew";
+import { crewToUse } from "@t3tools/client-runtime/zerops/crew/crews";
+import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import { useCrewCommand } from "~/zerops/crew/useCrewCommand";
+import { useCrewHome } from "~/zerops/crew/useCrewHome";
 import { useCrewPools } from "~/zerops/crew/useCrewPools";
+import { useCrewReader } from "../zerops/crew/useCrewReader";
 import { useMateOpenDrafts } from "~/zerops/useMateOpenDrafts";
+import { useMateWrite } from "~/zerops/useMateWrite";
 import { useZeropsAgentAuth } from "~/zerops/useZeropsFeeds";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
-import { PROVIDER_ICON_BY_PROVIDER } from "../chat/providerIconUtils";
-import { Badge } from "../ui/badge";
-import { Button, InlineButton } from "../ui/button";
+import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { Failure } from "../ui/failure";
-import { List } from "../ui/list";
-import { Row } from "../ui/row";
 import { Text } from "../ui/text";
 import { MateFace } from "../zerops/primitives";
 import { crewDevHosts } from "../zerops/crew/CrewEditors.logic";
-import { AskCard, AskFooter } from "./AskCard";
+import { CrewSeats, type CrewSeat, type CrewSeatsReader } from "../zerops/crew/CrewSeats";
+import { ProcessBlock } from "../zerops/process/ProcessBlock";
+import {
+  CREW_DEFAULT_LOGIN,
+  crewProcessReader,
+  crewSeatsOf,
+  crewSetupProcess,
+} from "../zerops/crew/CrewSeats.logic";
+import { NOT_NOW } from "./ask.logic";
 import {
   type CrewAsk,
-  type CrewAskAvailability,
-  type CrewAskRunsOn,
-  type CrewAskStanding,
-  type CrewDraftLine,
   crewAskMissing,
   crewAskMissingWords,
-  crewAskPlace,
-  crewAskPlaceWords,
   crewAskRunsOn,
-  crewAskRunsOnWords,
   crewAskSeats,
   crewAskStanding,
   crewDraftLine,
   parseCrewAsk,
 } from "./crewAsk.logic";
 import {
-  CREW_CARD_WORDS,
-  crewCardDefaults,
+  type CrewCardStep,
+  crewCardHome,
   crewCardLine,
   crewCardStart,
-  crewCardStarts,
-  crewCardState,
+  crewCardStep,
   crewPressFailedWords,
 } from "./crewCard.logic";
+import { crewRunBrief } from "./crewRunAsk.logic";
 import { CrewRunCardView, useCrewRunCard } from "./CrewRunCard";
-import {
-  crewSetupSeat,
-  crewStartRefused,
-} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { CrewWorkCard, useCrewWork } from "./CrewWorkCard";
 
 const NO_PROVIDERS: ReadonlyArray<ServerProvider> = [];
 
@@ -130,7 +152,21 @@ function CrewAskCard({
       }),
     [agentAuth, providers],
   );
-  const crew = useCrew(environmentId);
+  // The crew this card set up, else the one it offers among the Mate's crews.
+  const crews = useCrewsOfMate(environmentId);
+  const crewId =
+    crews.find((row) => row.crew.snapshot?.crew?.ask === ask.key)?.crewId ??
+    crewToUse(
+      crews.map((row) => ({
+        id: row.crewId,
+        atWork: crewRunActive(row.crew.snapshot?.run ?? null),
+        upNext: row.crew.snapshot?.upNext !== undefined,
+        hasLead: row.crew.snapshot?.crewmates.some((crewmate) => crewmate.kind === "lead") ?? false,
+      })),
+    ) ??
+    crews[0]?.crewId ??
+    "";
+  const crew = useCrew(environmentId, crewId);
   // Until the Mate's own crew reads, the crew HQ holds of it, at rest.
   const projectId = useMateOfEnvironment(environmentId)?.projectId ?? null;
   const held = useMateCrew(crew.status === null ? projectId : null).status;
@@ -142,18 +178,20 @@ function CrewAskCard({
   // Where its builders can work: the dev services its crew reads, and the project's dev pools.
   const pools = useCrewPools(environmentId);
   const snapshot = crew.snapshot;
-  const places = useMemo(
-    (): CrewPlaces | null =>
-      snapshot === null || pools === undefined
-        ? null
-        : { devHosts: crewDevHosts(snapshot).map((host) => host.host), pools },
-    [pools, snapshot],
-  );
+  const places = useMemo((): CrewPlaces | null => {
+    if (snapshot === null || pools === undefined) return null;
+    const devHosts = crewDevHosts(snapshot);
+    return {
+      devHosts: devHosts.map((host) => host.host),
+      databaseHosts: devHosts.flatMap((host) => (host.database === true ? [host.host] : [])),
+      pools,
+    };
+  }, [pools, snapshot]);
   const signIn = use(CrewAskSignInContext);
   const mate = whoLivesHere.kind === "mate" ? whoLivesHere.mate : undefined;
-  const opensCrew = usePanelDraws({ kind: "crew" });
+  const mateName = mate?.name ?? "this Mate";
   const draft = crewDraftLine(ask.draft, useMateOpenDrafts(mate));
-  // The crew's run this card started: the card is that run's once it stands.
+  // The crew's run this card started has its own card once the crew stands.
   const {
     card: run,
     dialog,
@@ -171,381 +209,438 @@ function CrewAskCard({
       after: null,
     },
   });
-  const commands = useCrewCommand(environmentId, mate?.tint);
-  // Why the last Start was refused: kept until Start is pressed again, never on a timer.
+  // While its crew plans and builds, the task's own card holds the run's steps.
+  const work = useCrewWork({ threadRef, ask: ask.key, title: ask.title, place: "chat" });
+  const commands = useCrewCommand(environmentId, mate?.tint, crewId);
+  const home = useCrewHome(commands);
+  const access = useCrewAccess(environmentId, snapshot);
+  const reader = useCrewReader();
+  // The moment the set-up is read at: it shows no wait, so the card's first frame is enough.
+  const [now] = useState(() => Date.now());
+  const timestampFormat = useClientSettings((s) => s.timestampFormat);
+  const [values] = useCrewValues(environmentId, snapshot?.run ?? null);
+  const notNowKey = `${environmentId}:${ask.key}`;
+  const notNow = useCrewCardNotNow((state) => state.put.has(notNowKey));
+  // Why the last press was refused: kept until it is pressed again, never on a timer.
   const [refused, setRefused] = useState<string | null>(null);
-  const openCrew = () => openCrewTab(threadRef, { setUp: false });
-  const seatsOf = () => crewAskSeats(ask, providers, availability, places);
-  const mateName = mate?.name ?? "this Mate";
 
-  const ours = standing?.from === "mate" && standing.status === "applied" && standing.ours;
-  const working = new Set(
-    crew.view?.crewmates.filter((row) => row.working).map((row) => row.crewmate.handle),
-  );
-  const started: CrewAskStarted | null =
-    !ours || snapshot === null
-      ? null
-      : {
-          crewmates: snapshot.crewmates,
-          rows: new Map(
-            snapshot.crewmates.map((row) => [
-              row.handle,
-              crewSetupSeat(row, {
-                working: working.has(row.handle),
-                tasks: snapshot.board.tasks,
-                mateName,
-              }),
-            ]),
-          ),
-        };
-
-  const start = async () => {
-    if (places === null) return;
-    const plan = crewCardStart({
+  // The crew it proposes: the crew home once Edit wrote this card's crew there, else the card's.
+  const follows = home.definition?.ask === ask.key ? home.definition : null;
+  const definition =
+    follows ??
+    crewCardHome({
       ask,
-      seats: seatsOf(),
-      places,
+      seats: crewAskSeats(ask, providers, availability, places),
+      places: places ?? { devHosts: [] },
       mateTint: mate?.tint,
+    });
+  const ours = standing?.from === "mate" && standing.status === "applied" && standing.ours;
+  // Its set-up: the crew was made for this task, so its lead's plan comes next.
+  const setup = crewSetupProcess({
+    name: snapshot?.crew?.name ?? definition.name,
+    createdAt: ours ? snapshot?.crew?.createdAt : undefined,
+    crewmates: ours && snapshot !== null ? snapshot.crewmates : [],
+    mate: {
+      id: environmentId,
+      name: mateName,
+      tint: mate?.tint ?? "slate",
+      shape: mate?.shape,
+    },
+    // The crew runs on one person's sign-ins: only they could have created it.
+    by:
+      reader === null || access.crew !== null
+        ? undefined
+        : { id: reader.id, name: reader.name, picture: reader.picture },
+    next: "plan",
+  });
+  const copiesStand =
+    snapshot?.starting === undefined && setup.builders.every((copy) => copy.state === "done");
+  const step = crewCardStep({ standing, mateName: mate?.name, copiesStand, notNow });
+  // The standing crew where it is this card's or the one offered; else the crew it proposes.
+  const standingShown = step.kind === "use" || ours;
+  const seats = crewSeatsOf({
+    crewmates: standingShown && snapshot !== null ? snapshot.crewmates : [],
+    members: standingShown ? [] : definition.members,
+    mateTint: mate?.tint,
+    providers,
+    atWork: standingShown && crewRunActive(snapshot?.run ?? null),
+  });
+  const meter = crewMetered(
+    definition.members.map((member) => member.login ?? CREW_DEFAULT_LOGIN),
+    providers,
+  );
+  const startOf = (hasLead: boolean) =>
+    crewStartOf(values, {
+      hasLead,
+      showsMoney: crewShowsMoney(meter),
+      showsPlan: crewShowsPlan(meter),
+    });
+  const plan = (() => {
+    if (places === null) return null;
+    const { _tag, ...options } = startOf(
+      definition.members.some((member) => member.kind === "lead"),
+    );
+    return crewCardStart({
+      ask,
+      definition,
+      places,
+      options,
       conversationId: threadRef.threadId,
     });
-    if (plan.kind !== "ready") return;
+  })();
+  const missing = crewAskMissing(
+    ask.crew.map((crewmate) => ({
+      crewmate,
+      runsOn: crewAskRunsOn(crewmate, providers, availability),
+    })),
+  );
+
+  const createCrew = async () => {
+    if (plan?.kind !== "ready") return;
     setRefused(null);
-    const files = renderCrewHome(plan.definition);
-    const startedNow =
-      (await commands.writeFiles({ files })) && (await commands.send(plan.apply)) !== null;
-    if (startedNow) return;
-    setRefused(crewPressFailedWords(commands.lastFailure()));
+    const created =
+      (await commands.writeFiles({ files: renderCrewHome(plan.definition) })) &&
+      (await commands.send(plan.apply)) !== null;
+    if (!created) setRefused(crewPressFailedWords(commands.lastFailure()));
   };
 
-  if (run !== null)
-    return (
-      <>
-        <CrewRunCardView {...runActions} card={run} title={ask.title} />
-        {dialog}
-      </>
-    );
+  /** Edit: this card's crew in the crew home, then the Crew tab on it; the card follows it. */
+  const edit = async () => {
+    setRefused(null);
+    if (follows === null && !(await commands.writeFiles({ files: renderCrewHome(definition) }))) {
+      setRefused(crewPressFailedWords(commands.lastFailure()));
+      return;
+    }
+    openCrewTab(threadRef);
+  };
+
+  /** Use: the standing crew takes this card's goal, its run reporting to this conversation. */
+  const useStanding = async () => {
+    if (snapshot === null) return;
+    setRefused(null);
+    const goal = crewRunBrief(ask);
+    const files = await commands.readFiles();
+    const current = files === null ? undefined : parseCrewHome("crew", files.files).definition;
+    const started =
+      current !== undefined &&
+      (await commands.writeFiles({
+        files: renderCrewHome(withBrief(current, goal.title, goal.text)).filter(
+          (file) => file.path === CREW_HOME_FILE || file.path === CREW_BRIEF_FILE,
+        ),
+      })) &&
+      (await commands.send({ _tag: "briefSave", apply: "nextTurn" })) !== null &&
+      (await commands.send({
+        ...startOf(snapshot.crewmates.some((row) => row.kind === "lead")),
+        ask: ask.key,
+        from: { conversationId: threadRef.threadId },
+        ...(ask.draft === undefined ? {} : { draft: ask.draft }),
+        // The lead is told to plan it as the run begins: now, or once the crew at work is done.
+        goal: goal.title,
+      })) !== null;
+    if (!started) setRefused(crewPressFailedWords(commands.lastFailure()));
+  };
+
   return (
-    // The proposal keeps its own width; the run's card takes the answer's, as a run card does.
-    <div className="max-w-[34rem]">
+    <div className="grid max-w-[46rem] gap-3">
       <CrewAskCardView
-        ask={ask}
-        availability={availability}
-        draft={draft}
+        busy={commands.pending}
+        createOff={plan?.kind !== "ready" || draft?.closed === true}
+        line={step.kind === "propose" ? crewCardLine({ kind: "waiting" }, draft) : undefined}
         mate={mate}
-        onOpenCrew={opensCrew ? openCrew : undefined}
-        onSignIn={signIn}
-        onEdit={(seats) =>
-          openCrewView(threadRef, {
-            kind: "setup",
-            proposed: {
-              key: ask.key,
-              from: { conversationId: threadRef.threadId },
-              goal: ask.goal,
-              seats,
-              ...(ask.draft === undefined ? {} : { draft: ask.draft }),
-            },
-          })
+        missing={
+          step.kind === "propose"
+            ? missing.map((agent) => crewAskMissingWords(agent, mateName))
+            : []
         }
-        onStart={() => void start()}
-        onRetry={(handle) => void commands.send({ _tag: "rebuildCopy", handle }, `retry:${handle}`)}
-        places={places}
-        pressing={commands.isPending("filesPut") || commands.isPending("apply")}
-        providers={providers}
+        name={standingShown ? (snapshot?.crew?.name ?? definition.name) : definition.name}
+        note={step.kind === "propose" && plan?.kind === "edit" ? plan.reason : null}
+        onCreate={() => void createCrew()}
+        onEdit={() => void edit()}
+        onNotNow={() => useCrewCardNotNow.getState().putOff(notNowKey)}
+        onSignIn={signIn}
+        onUse={() => void useStanding()}
         // A press refused, or a start its Draft refused after it answered: said in place.
+        reader={reader}
         refused={refused ?? crewStartRefused(snapshot, ask.key)}
-        standing={standing}
-        started={started}
+        seats={seats}
+        setup={
+          step.kind === "setup" ? (
+            snapshot !== null && setup.builders.some((copy) => copy.state === "failed") ? (
+              <CrewCardSetupFix
+                crewmates={snapshot.crewmates}
+                environmentId={environmentId}
+                mateName={mateName}
+                onRebuild={(handle) => void commands.send({ _tag: "rebuildCopy", handle })}
+                onRefused={setRefused}
+                process={setup}
+                reader={crewProcessReader(reader, now, timestampFormat)}
+                threadRef={threadRef}
+              />
+            ) : (
+              <ProcessBlock
+                process={setup}
+                reader={crewProcessReader(reader, now, timestampFormat)}
+              />
+            )
+          ) : null
+        }
+        showsMoney={crewShowsMoney(meter)}
+        signIns={
+          signIn === null || step.kind !== "propose"
+            ? []
+            : missing.flatMap(({ agent }) =>
+                agent.agentId === undefined ? [] : [{ agentId: agent.agentId, name: agent.name }],
+              )
+        }
+        step={step}
+        values={values}
       />
+      {step.kind === "created" && run !== null ? (
+        <>
+          {work.card === null ? (
+            <CrewRunCardView {...runActions} card={run} title={ask.title} />
+          ) : (
+            <CrewWorkCard card={work.card} work={work} />
+          )}
+          {dialog}
+        </>
+      ) : null}
     </div>
   );
 }
 
-/** The crew this card started, as the Mate's crew reads it now. */
-export interface CrewAskStarted {
-  readonly crewmates: ReadonlyArray<Pick<Crewmate, "handle" | "displayName" | "tint" | "kind">>;
-  /** Each crewmate's row, by handle (`crewSetupSeat`). */
-  readonly rows: ReadonlyMap<string, ReturnType<typeof crewSetupSeat>>;
+/**
+ * The set-up with a copy that failed: its Ask <Mate> to fix it sends the Mate the copy's reason in
+ * this conversation, and Rebuild its copy has the crew make a copy that is gone. Apart so the card
+ * writes to its conversation only while a copy failed.
+ */
+function CrewCardSetupFix({
+  environmentId,
+  threadRef,
+  crewmates,
+  mateName,
+  process,
+  reader,
+  onRebuild,
+  onRefused,
+}: {
+  readonly environmentId: ScopedThreadRef["environmentId"];
+  readonly threadRef: ScopedThreadRef;
+  readonly crewmates: ReadonlyArray<Crewmate>;
+  readonly mateName: string;
+  readonly process: CrewSetupProcess;
+  readonly reader: ProcessReader;
+  readonly onRebuild: (handle: string) => void;
+  readonly onRefused: (words: string) => void;
+}) {
+  const write = useMateWrite(environmentId, threadRef.threadId);
+  const onPress = (press: ProcessPress) => {
+    if (press.act === "rebuild-copy" && press.target !== undefined) onRebuild(press.target);
+    if (press.act !== "ask-to-fix") return;
+    const row = crewmates.find((crewmate) => crewmate.handle === press.target);
+    const receipt =
+      row === undefined
+        ? undefined
+        : write.send(crewFixCopyAsk(row.displayName, row.lane?.detail ?? null));
+    if (receipt === undefined) {
+      onRefused(crewAskRefused(mateName));
+      return;
+    }
+    void receipt.then((result) => {
+      if (result._tag === "Failure") onRefused(crewAskRefused(mateName));
+    });
+  };
+  return <ProcessBlock onPress={onPress} process={process} reader={reader} />;
 }
 
+/** Cards the person put off with Not now, by Mate and card, while the page stays. */
+const useCrewCardNotNow = create<{
+  readonly put: ReadonlySet<string>;
+  readonly putOff: (key: string) => void;
+}>()((set) => ({
+  put: new Set(),
+  putOff: (key) => set((state) => ({ put: new Set(state.put).add(key) })),
+}));
+
 /**
- * The crew card as it reads the Mate, its sign-ins and its crew (`CrewAskStanding`): the crew it
- * proposes with *Start the crew* and Edit beside it; once pressed, the same card says each
- * crewmate's copy coming, then the crew set up, in its rows.
+ * The crew card as its step draws it (`crewCardStep`): the head, the seats and the presses while
+ * it proposes a crew or offers the standing one; the head, the seats and the set-up's steps once
+ * created; one row once the crew stands or the card was put off.
  */
 export function CrewAskCardView({
-  ask,
   mate,
-  providers,
-  availability,
-  places,
-  draft,
-  standing,
-  started,
-  pressing,
+  name,
+  seats,
+  reader,
+  values,
+  showsMoney,
+  step,
+  line,
+  note,
+  missing,
+  signIns,
+  busy,
+  createOff,
   refused,
-  onStart,
+  setup,
+  onCreate,
   onEdit,
-  onRetry,
-  onOpenCrew,
+  onNotNow,
+  onUse,
   onSignIn,
 }: {
-  readonly ask: CrewAsk;
-  /** The Draft its first run works in, or that it builds on main; `null` for neither. */
-  readonly draft: CrewDraftLine | null;
-  readonly mate: { readonly name: string; readonly tint: MateTintId } | undefined;
-  readonly providers: ReadonlyArray<ServerProvider>;
-  /** Which of them may run, by their sign-in; `undefined` where nothing gates them. */
-  readonly availability: CrewAskAvailability;
-  readonly standing: CrewAskStanding;
-  /** Where its builders can work; `null` while unread. */
-  readonly places: CrewPlaces | null;
-  /** The crew this card started; `null` before Start, or for a crew it did not start. */
-  readonly started: CrewAskStarted | null;
-  /** Start is under way: the crew home written, the press sent. */
-  readonly pressing: boolean;
-  /** Why the last Start was refused, in the crew's words; `null` when it was not. */
+  readonly mate:
+    | { readonly name: string; readonly tint: MateTintId; readonly shape?: MateShapeId | undefined }
+    | undefined;
+  readonly name: string;
+  readonly seats: ReadonlyArray<CrewSeat>;
+  /** The person, who reviews while no crewmate does. */
+  readonly reader: CrewSeatsReader | null;
+  readonly values: CrewValues;
+  readonly showsMoney: boolean;
+  readonly step: CrewCardStep;
+  /** Where its Create would build, while it can still be pressed (`crewCardLine`). */
+  readonly line: string | undefined;
+  /** What Create waits for in the Crew tab; `null` for nothing. */
+  readonly note: string | null;
+  /** Each agent this Mate isn't signed in to, in its words. */
+  readonly missing: ReadonlyArray<string>;
+  /** One press per agent this viewer can sign this Mate in to here. */
+  readonly signIns: ReadonlyArray<{ readonly agentId: ZeropsAgentId; readonly name: string }>;
+  readonly busy: boolean;
+  readonly createOff: boolean;
   readonly refused: string | null;
-  readonly onStart: () => void;
-  /** Opens the setup filled in with the crew, each crewmate on what it runs on here. */
-  readonly onEdit: (seats: ReadonlyArray<CrewAskSeat>) => void;
-  /** Asks again for a crewmate's copy that could not be made. */
-  readonly onRetry: (handle: string) => void;
-  /** The Crew tab; absent where it cannot open here. */
-  readonly onOpenCrew: (() => void) | undefined;
-  /** Opens the sign-in to an agent; `null` where none can be opened here. */
+  /** The set-up's steps, once created. */
+  readonly setup: ReactNode;
+  readonly onCreate: () => void;
+  readonly onEdit: () => void;
+  readonly onNotNow: () => void;
+  readonly onUse: () => void;
   readonly onSignIn: ((agentId: ZeropsAgentId) => void) | null;
 }) {
-  const name = mate?.name ?? "this Mate";
-  // The crew as the setup would draw it: each crewmate's tint, stepping past the Mate's own.
-  const tints = useMemo(
-    () =>
-      crewFromAsk({
-        seats: ask.crew,
-        crew: "crew",
-        devHosts: [],
-        ...(mate === undefined ? {} : { mateTint: mate.tint }),
-      }).members.map((member) => member.tint),
-    [ask, mate],
-  );
-
-  const rows = useMemo(
-    () =>
-      ask.crew.map((crewmate) => ({
-        crewmate,
-        runsOn: crewAskRunsOn(crewmate, providers, availability),
-        place: crewAskPlace(crewmate, places),
-      })),
-    [ask, availability, places, providers],
-  );
-  const missing = crewAskMissing(rows);
-  // What its run costs: money only where the logins it starts on are metered, else their plan.
-  const logins = rows.flatMap(({ runsOn }) =>
-    runsOn.login === null ? [] : [{ id: runsOn.login.id }],
-  );
-  const meter = crewMetered(
-    logins.map((login) => login.id),
-    providers,
-  );
-  // One press per agent this viewer can sign this Mate in to here; the rows follow the sign-in.
-  const signIns =
-    onSignIn === null
-      ? []
-      : missing.flatMap(({ agent }) =>
-          agent.agentId === undefined ? [] : [{ agentId: agent.agentId, name: agent.name }],
-        );
-
-  const readying = [...(started?.rows.values() ?? [])].some((row) => row.readying);
-  const state = crewCardState({
-    standing,
-    mateName: mate?.name,
-    pressing,
-    readying,
-  });
-  const live = crewCardStarts(state);
-  const hasLead = ask.crew.some((crewmate) => crewmate.kind === "lead");
-  // Start waits for the Mate's own crew and its places, a Draft still open, and a place for each
-  // builder among several (`crewCardStart`), which Edit chooses.
-  const choose = rows.some(({ place }) => place?.kind === "choose" || place?.kind === "none");
-  const startable =
-    standing?.from === "mate" && places !== null && draft?.closed !== true && !choose;
-  const seats = () => crewAskSeats(ask, providers, availability, places);
-
-  return (
-    <AskCard
-      askId={`crew:${ask.key}`}
-      density="full"
-      footer={
-        <AskFooter
-          action={
-            started !== null && onOpenCrew !== undefined ? (
-              <InlineButton onClick={onOpenCrew}>{CREW_CARD_WORDS.open}</InlineButton>
-            ) : undefined
-          }
-          also={
-            <>
-              {signIns.map((agent) => (
-                <Button
-                  key={agent.agentId}
-                  onClick={() => onSignIn?.(agent.agentId)}
-                  size="sm"
-                  variant="secondary"
-                >
-                  {`Sign in to ${agent.name}…`}
-                </Button>
-              ))}
-              <Button
-                // The setup opens on the Mate's own crew and its places read, so a builder's named
-                // place is never guessed.
-                disabled={standing?.from !== "mate" || places === null}
-                onClick={() => onEdit(seats())}
-                size="sm"
-                variant="secondary"
-              >
-                {CREW_CARD_WORDS.edit}
-              </Button>
-            </>
-          }
-          density="full"
-          main={
-            live ? { label: CREW_CARD_WORDS.start, disabled: !startable, onPress: onStart } : null
-          }
-          state={state}
-        />
-      }
-      kind="crew"
-      label="New crew"
-      line={crewCardLine(state, draft)}
-      note={
-        live
-          ? choose
-            ? CREW_CARD_WORDS.chooseWhere
-            : crewCardDefaults(hasLead, meter, crewPlanOf(logins, providers))
-          : undefined
-      }
-      state={state.kind}
-      title={ask.title}
-      where={null}
-      why={live && ask.why !== undefined ? { who: name, words: ask.why } : null}
-    >
-      {state.kind === "replaced" || (state.kind === "failed" && started === null) ? null : (
-        <Card variant="inset">
-          <List render={<ul />}>
-            {(started?.crewmates ?? []).length > 0
-              ? started!.crewmates.map((crewmate) => {
-                  const row = started!.rows.get(crewmate.handle);
-                  return (
-                    <li data-crew-ask-crewmate={crewmate.kind} data-md-li="" key={crewmate.handle}>
-                      <Row
-                        lead={
-                          <MateFace
-                            size={24}
-                            state={row?.tone === "working" ? "working" : "idle"}
-                            tint={crewmate.tint}
-                          />
-                        }
-                        line={
-                          row === undefined ? null : row.tone === "failed" ? (
-                            <Text variant="error">{row.words}</Text>
-                          ) : (
-                            row.words
-                          )
-                        }
-                        lineWraps
-                        meta={
-                          row?.retry === true ? (
-                            <InlineButton onClick={() => onRetry(crewmate.handle)}>
-                              {CREW_CARD_WORDS.retry}
-                            </InlineButton>
-                          ) : undefined
-                        }
-                        title={<CrewmateTitle kind={crewmate.kind} name={crewmate.displayName} />}
-                      />
-                    </li>
-                  );
-                })
-              : rows.map(({ crewmate, runsOn, place }, index) => {
-                  const sentence = crewJobLine(crewmate.part, crewmate.name);
-                  const where = place === null ? null : crewAskPlaceWords(place);
-                  return (
-                    // A crew ask draws these inside an answer's words (`chat-markdown-island`), as
-                    // a picture ask's steps (`AskSteps`).
-                    <li data-crew-ask-crewmate={crewmate.kind} data-md-li="" key={index}>
-                      <Row
-                        lead={<MateFace size={24} state="idle" tint={tints[index] ?? "slate"} />}
-                        line={
-                          place?.kind === "choose" || place?.kind === "none" ? (
-                            <>
-                              <span className="block">{sentence}</span>
-                              <span className="block">{where}</span>
-                            </>
-                          ) : (
-                            sentence
-                          )
-                        }
-                        lineWraps
-                        meta={<RunsOn runsOn={runsOn} />}
-                        title={<CrewmateTitle kind={crewmate.kind} name={crewmate.name} />}
-                      />
-                    </li>
-                  );
-                })}
-          </List>
-        </Card>
-      )}
-      {/* What Start waits on stays in sight: an agent this Mate isn't signed in to. */}
-      {live
-        ? missing.map((agent) => (
-            <Text data-crew-ask-missing="" key={agent.agent.driver} render={<p />} variant="note">
-              {crewAskMissingWords(agent, name)}
-            </Text>
-          ))
-        : null}
-      {refused === null ? null : (
-        <Failure cause={refused} role="alert" size="line" data-crew-ask-refused="" />
-      )}
-    </AskCard>
-  );
-}
-
-/**
- * "Vera · Reviews": a crewmate's name and, for a reviewer or a lead not called Lead, what it
- * does; a builder is the crew's usual seat and its part says what it builds.
- */
-function CrewmateTitle({ name, kind }: { readonly name: string; readonly kind: Crewmate["kind"] }) {
-  const tag = kind === "writer" ? null : crewRoleTag(kind, name, "");
-  return (
-    <>
-      {name}
-      {tag === null ? null : (
-        <span className="font-normal text-muted-foreground">{` · ${tag}`}</span>
-      )}
-    </>
-  );
-}
-
-/**
- * What a crewmate runs on, at its row's end: the agent's mark and the model and effort it sets
- * there, or, for an agent this Mate isn't signed in to, that agent's mark in a warning.
- */
-function RunsOn({ runsOn }: { readonly runsOn: CrewAskRunsOn }) {
-  if (runsOn.missing !== null) {
-    const Mark = PROVIDER_ICON_BY_PROVIDER[runsOn.missing.driver as ProviderDriverKind];
+  if (step.kind === "created" || step.kind === "told") {
     return (
-      <Badge tone="warning">
-        {Mark === undefined ? null : <Mark />}
-        {runsOn.missing.agentId === undefined ? "Not available" : "Not signed in"}
-      </Badge>
+      <Card data-crew-ask={step.kind} variant="flat">
+        <div className="flex min-w-0 items-center gap-2.5 px-4 py-3">
+          <span className="flex shrink-0 -space-x-1">
+            {seats.slice(0, 5).map((seat) => (
+              <MateFace key={seat.key} shape={seat.shape} size={20} state="idle" tint={seat.tint} />
+            ))}
+          </span>
+          <Text render={<p />} truncate variant="heading">
+            {name}
+          </Text>
+          <span className="grow" />
+          <Text render={<span />} variant="remark">
+            {step.kind === "created" ? CREW_WORDS.createdRow : step.words}
+          </Text>
+        </div>
+      </Card>
     );
   }
-  const words = crewAskRunsOnWords(runsOn);
-  if (words === null) return null;
-  const driver = runsOn.login?.driver;
-  const Mark =
-    driver === undefined ? undefined : PROVIDER_ICON_BY_PROVIDER[driver as ProviderDriverKind];
+  const asks = step.kind === "propose" || step.kind === "use";
   return (
-    <span className="flex items-center gap-1.5">
-      {Mark === undefined ? null : <Mark aria-hidden="true" className="size-3.5" />}
-      {words}
-    </span>
+    <Card
+      data-crew-ask={step.kind}
+      tone={asks ? "attention" : "default"}
+      variant={asks ? "wash" : "flat"}
+    >
+      <div className="grid min-w-0 gap-3 p-4">
+        <div className="flex min-w-0 items-center gap-2.5">
+          {mate === undefined ? null : (
+            <MateFace shape={mate.shape} size={24} state="idle" tint={mate.tint} />
+          )}
+          <Text render={<p />} truncate variant="heading">
+            {name}
+          </Text>
+          <span className="grow" />
+          {step.kind === "propose" || step.kind === "setup" ? (
+            <CrewCardValues showsMoney={showsMoney} values={values} />
+          ) : null}
+        </div>
+        {line === undefined ? null : (
+          <Text render={<p />} variant="remark">
+            {line}
+          </Text>
+        )}
+        <CrewSeats reader={reader} seats={seats} size={32} variant="bed" />
+        {setup}
+        {asks ? (
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {step.kind === "use" ? (
+              <Button disabled={busy} onClick={onUse} size="md">
+                {crewUseWord(name)}
+              </Button>
+            ) : (
+              <>
+                <Button disabled={busy || createOff} onClick={onCreate} size="md">
+                  {CREW_WORDS.create}
+                </Button>
+                <Button disabled={busy} onClick={onEdit} size="md" variant="secondary">
+                  {CREW_WORDS.edit}
+                </Button>
+                {signIns.map((agent) => (
+                  <Button
+                    key={agent.agentId}
+                    onClick={() => onSignIn?.(agent.agentId)}
+                    size="md"
+                    variant="secondary"
+                  >
+                    {`Sign in to ${agent.name}…`}
+                  </Button>
+                ))}
+              </>
+            )}
+            <span className="grow" />
+            <Button onClick={onNotNow} size="md" variant="ghost">
+              {NOT_NOW}
+            </Button>
+          </div>
+        ) : null}
+        {note === null ? null : (
+          <Text render={<p />} variant="note">
+            {note}
+          </Text>
+        )}
+        {missing.map((words) => (
+          <Text data-crew-ask-missing="" key={words} render={<p />} variant="note">
+            {words}
+          </Text>
+        ))}
+        {refused === null ? null : (
+          <Failure cause={refused} data-crew-ask-refused="" role="alert" size="line" />
+        )}
+      </div>
+    </Card>
+  );
+}
+
+/** The values each task holds, read-only at the card's head: the Crew tab changes them. */
+function CrewCardValues({
+  values,
+  showsMoney,
+}: {
+  readonly values: CrewValues;
+  readonly showsMoney: boolean;
+}) {
+  return (
+    <Text className="flex shrink-0 items-center gap-3 [&_svg]:size-3.5" variant="remark">
+      {showsMoney ? (
+        <span className="flex items-center gap-1">
+          <DollarSignIcon aria-hidden="true" />
+          {crewBudgetWord(values.budgetUsd)}
+        </span>
+      ) : null}
+      <span className="flex items-center gap-1">
+        <ClockIcon aria-hidden="true" />
+        {crewHoursWord(values.timeLimitHours)}
+      </span>
+      {values.asksFirst ? (
+        <span className="flex items-center gap-1">
+          <MessageCircleIcon aria-hidden="true" />
+          {CREW_WORDS.asksFirst}
+        </span>
+      ) : null}
+    </Text>
   );
 }

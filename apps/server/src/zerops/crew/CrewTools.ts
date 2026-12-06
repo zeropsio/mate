@@ -100,6 +100,9 @@ const refusal = (
   isError: true,
 });
 
+/** How long one offered answer may be: a press's label. */
+const CREW_CHOICE_MAX = 60;
+
 const reportFields = {
   status: Schema.Literals(["done", "blocked", "progress"]).annotate({
     description:
@@ -113,6 +116,14 @@ const reportFields = {
       description:
         'Required with "blocked": the one question you need answered. It reaches the lead, or the person when the lead cannot answer.',
     }),
+  ),
+  choices: Schema.optionalKey(
+    Schema.Array(TrimmedNonEmptyString.check(Schema.isMaxLength(CREW_CHOICE_MAX)))
+      .check(Schema.isMinLength(2), Schema.isMaxLength(4))
+      .annotate({
+        description:
+          'With "blocked", where the answer is one of a few: 2 to 4 short answers the person can pick from, a few words each. The person may still write another.',
+      }),
   ),
 };
 const ReportInput = Schema.Struct(reportFields);

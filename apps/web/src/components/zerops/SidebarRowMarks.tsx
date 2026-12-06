@@ -1,72 +1,50 @@
 import { useAtomValue } from "@effect/atom-react";
-import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { RocketIcon } from "lucide-react";
+import { createContext, useContext, type ReactNode } from "react";
 import { appTasksWaitingAtom } from "~/state/zerops";
-import { ProjectReviewMarks, type ProjectReviewTags } from "./SidebarProjectReview";
-import { reviewItemsByRow, type ProjectReviewItem } from "./SidebarProjectReview.logic";
+import { useOpenReview } from "~/zerops/review";
+import { Badge } from "../ui/badge";
+import { releaseTagTip, type ReleaseWaiting } from "./SidebarProjectReview.logic";
 import { tasksWaitingWords } from "./SidebarMateRow.logic";
 import { Text } from "~/components/ui/text";
 
-/** Its project's changes and release, as the row's tags draw them (`ProjectReviewTags`). */
-export type ProjectReviewData = Parameters<typeof ProjectReviewTags>[0] & {
-  readonly progress?: string | undefined;
-};
-
-/**
- * The Needs you release and review marks, seated by application or Mate.
- */
-interface RowMarksValue {
-  readonly review: ProjectReviewData | undefined;
-  readonly reviews: ReadonlyMap<string | undefined, ReadonlyArray<ProjectReviewItem>>;
+/** A project's row marks: what waits for production in it. */
+export interface ProjectReviewData {
+  readonly groupId: string;
+  readonly projectName: string;
+  /** HQ offers the viewer the release (`releaseOffered`): what waits for production. */
+  readonly release: ReleaseWaiting | undefined;
 }
 
-const NO_MATE_ROWS: ReadonlySet<string> = new Set();
-const NO_REVIEWS: ReadonlyArray<ProjectReviewItem> = [];
-
-const RowMarks = createContext<RowMarksValue>({ review: undefined, reviews: new Map() });
+const RowMarks = createContext<ProjectReviewData | undefined>(undefined);
 
 /**
- * A project's marks for the rows under it: one value while its review and its Mates stand, so the
- * marks after each name are drawn again for their own news and not with every draw of the menu.
+ * A project's marks for the rows under it: one value while its release stands, so the marks after
+ * its name are drawn again for their own news and not with every draw of the menu.
  */
 export function RowMarksScope({
   review,
-  mateRows,
-  soloMateProjectId,
   children,
 }: {
   readonly review: ProjectReviewData | undefined;
-  /** The Mates with separate rows under the application, by project id. */
-  readonly mateRows?: ReadonlyArray<string> | undefined;
-  /** The Mate whose row is also the application's. */
-  readonly soloMateProjectId?: string | undefined;
   readonly children: ReactNode;
 }) {
-  const ids = mateRows?.join(" ") ?? "";
-  const value = useMemo(
-    () => ({
-      review,
-      reviews: reviewItemsByRow(
-        review?.items ?? NO_REVIEWS,
-        ids === "" ? NO_MATE_ROWS : new Set(ids.split(" ")),
-        soloMateProjectId,
-      ),
-    }),
-    [review, ids, soloMateProjectId],
-  );
-  return <RowMarks.Provider value={value}>{children}</RowMarks.Provider>;
+  return <RowMarks.Provider value={review}>{children}</RowMarks.Provider>;
 }
 
 /**
- * After a project's name: the tasks waiting for its automated Mates, what waits for production,
- * and changes no Mate's row here marks.
+ * What a project's name carries: the tasks waiting for its automated Mates, and the release mark
+ * while merged changes wait for production.
  */
 export function ProjectNameMarks() {
-  const { review, reviews } = useContext(RowMarks);
+  const review = useContext(RowMarks);
   if (review === undefined) return null;
   return (
     <>
       <ProjectTasksWaiting appId={review.groupId} />
-      <ProjectReviewMarks {...review} items={reviews.get(undefined) ?? NO_REVIEWS} withRun />
+      {review.release === undefined ? null : (
+        <ProjectReleaseMark groupId={review.groupId} release={review.release} />
+      )}
     </>
   );
 }
@@ -86,10 +64,44 @@ function ProjectTasksWaiting({ appId }: { readonly appId: string }) {
   );
 }
 
-/** After a Mate's name: its own changes waiting on a review. */
-export function MateNameMarks({ mateProjectId }: { readonly mateProjectId: string }) {
-  const { review, reviews } = useContext(RowMarks);
-  const items = reviews.get(mateProjectId);
-  if (review === undefined || items === undefined) return null;
-  return <ProjectReviewMarks {...review} items={items} release={undefined} />;
+/**
+ * Between a project's name and its Mate's (in the row's title), room on both sides; there it gives
+ * way before either name does — a mark that no longer fits wraps under the line, out of sight,
+ * never cut, and the empty first item keeps it from holding the line alone. Its shrink dwarfs the
+ * names' so it gives all its room before the Mate's name loses a letter.
+ */
+const MARKS =
+  "inline-flex flex-none items-center gap-1.5 in-data-[slot=row-title]:ms-1.75 in-data-[slot=row-title]:me-px in-data-[slot=row-title]:h-5 in-data-[slot=row-title]:min-w-0 in-data-[slot=row-title]:flex-[0_1000000000_auto] in-data-[slot=row-title]:flex-wrap in-data-[slot=row-title]:overflow-hidden in-data-[slot=row-title]:before:-me-1.5 in-data-[slot=row-title]:before:h-full in-data-[slot=row-title]:before:w-0";
+
+/**
+ * The release mark: a rocket and how many merged changes wait for production, a plain fact that
+ * opens the release review; the press goes no further than the mark (the owner, 2026-10-18: "it
+ * should be accessible from the left menu").
+ */
+function ProjectReleaseMark({
+  groupId,
+  release,
+}: {
+  readonly groupId: string;
+  readonly release: ReleaseWaiting;
+}) {
+  const openReview = useOpenReview();
+  const { count } = release;
+  return (
+    <span className={MARKS} data-zerops-surface="sidebar-project-marks">
+      <Badge
+        aria-label={`Release: ${releaseTagTip(release)}`}
+        data-zerops-surface="sidebar-project-release-mark"
+        door
+        onClick={(event) => {
+          event.stopPropagation();
+          openReview({ kind: "release", groupId }, { from: event.currentTarget });
+        }}
+        role="img"
+      >
+        <RocketIcon aria-hidden="true" />
+        {count > 1 ? <span className="tabular-nums">{String(count)}</span> : null}
+      </Badge>
+    </span>
+  );
 }

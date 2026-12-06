@@ -6,15 +6,15 @@ import { decideCrewTool, type LiveGateContext } from "./CrewPolicy.ts";
 
 const lane = crewLane(
   { host: "appdev", mountPath: "/var/www/appdev", remotePath: "/var/www" },
-  "backend",
+  { crew: "main", handle: "backend" },
 );
 
 /** Symlinks the fake filesystem resolves, longest prefix first. */
 const SYMLINKS: ReadonlyArray<readonly [string, string]> = [
-  ["/var/www/appdev/.crew/backend/escape", "/var/www/appdev/src"],
-  ["/var/www/appdev/.crew/backend/crewfiles", "/var/www/.mate/crew/game"],
-  ["/var/www/appdev/.crew/backend/sneaky", "/var/www/appdev/.crew/backend/.git"],
-  ["/var/www/appdev/docs-link", "/var/www/appdev/.crew/backend/docs"],
+  ["/var/www/appdev/.crew/main-backend/escape", "/var/www/appdev/src"],
+  ["/var/www/appdev/.crew/main-backend/crewfiles", "/var/www/.mate/crew/game"],
+  ["/var/www/appdev/.crew/main-backend/sneaky", "/var/www/appdev/.crew/main-backend/.git"],
+  ["/var/www/appdev/docs-link", "/var/www/appdev/.crew/main-backend/docs"],
 ];
 const realpath = (path: string): string => {
   for (const [link, target] of SYMLINKS) {
@@ -26,6 +26,7 @@ const realpath = (path: string): string => {
 const writer: LiveGateContext = {
   kind: "live",
   member: {
+    crew: "main",
     handle: "backend",
     kind: "writer",
     lane,
@@ -42,10 +43,13 @@ const writer: LiveGateContext = {
 };
 const reader: LiveGateContext = {
   ...writer,
-  member: { handle: "erik", kind: "reader", env: {} },
+  member: { crew: "main", handle: "erik", kind: "reader", env: {} },
   foreignMigrations: [],
 };
-const lead: LiveGateContext = { ...reader, member: { handle: "lead", kind: "lead", env: {} } };
+const lead: LiveGateContext = {
+  ...reader,
+  member: { crew: "main", handle: "lead", kind: "lead", env: {} },
+};
 const decision = (ctx: LiveGateContext, toolName: string, input: Record<string, unknown>) =>
   decideCrewTool(ctx, { toolName, input });
 
@@ -53,7 +57,7 @@ const decision = (ctx: LiveGateContext, toolName: string, input: Record<string, 
 it("CM43: A crewmate reads and searches only inside the services' trees and the crewmates' copies: the crew home, zcp's state, the rest of the agents' homes, /proc and Git's internals are refused, through a symlink or .. too, and a search with no path is refused", () => {
   expect(decision(reader, "Read", { file_path: "/var/www/appdev/src/app.ts" }).kind).toBe("allow");
   expect(
-    decision(reader, "Read", { file_path: "/var/www/appdev/.crew/backend/src/app.ts" }).kind,
+    decision(reader, "Read", { file_path: "/var/www/appdev/.crew/main-backend/src/app.ts" }).kind,
   ).toBe("allow");
   expect(decision(reader, "Read", { file_path: "/var/www/appdev/docs-link/a.md" }).kind).toBe(
     "allow",
@@ -62,7 +66,7 @@ it("CM43: A crewmate reads and searches only inside the services' trees and the 
     "deny",
   );
   expect(
-    decision(writer, "Read", { file_path: "/var/www/appdev/.crew/backend/crewfiles/brief.md" })
+    decision(writer, "Read", { file_path: "/var/www/appdev/.crew/main-backend/crewfiles/brief.md" })
       .kind,
   ).toBe("deny");
   expect(decision(reader, "Read", { file_path: "/var/www/.zcp/state.json" }).kind).toBe("deny");
@@ -95,14 +99,14 @@ it("CM43: A crewmate reads and searches only inside the services' trees and the 
   expect(decision(reader, "Read", { file_path: "/var/www/AGENTS.md" }).kind).toBe("allow");
   expect(decision(reader, "Read", { file_path: "/var/www/appdev/.git/config" }).kind).toBe("deny");
   expect(
-    decision(writer, "Read", { file_path: "/var/www/appdev/.crew/backend/sneaky/HEAD" }).kind,
+    decision(writer, "Read", { file_path: "/var/www/appdev/.crew/main-backend/sneaky/HEAD" }).kind,
   ).toBe("deny");
   expect(
     decision(reader, "Read", { file_path: "/var/www/appdev/../.mate/crew/game/brief.md" }).kind,
   ).toBe("deny");
   expect(decision(reader, "Read", {}).kind).toBe("deny");
   expect(
-    decision(reader, "Grep", { pattern: "TODO", path: "/var/www/appdev/.crew/backend" }).kind,
+    decision(reader, "Grep", { pattern: "TODO", path: "/var/www/appdev/.crew/main-backend" }).kind,
   ).toBe("allow");
   expect(decision(reader, "Grep", { pattern: "TODO", path: "/var/www" }).kind).toBe("deny");
   expect(decision(reader, "Grep", { pattern: "TODO" }).kind).toBe("deny");
@@ -113,7 +117,7 @@ it("CM43: A crewmate reads and searches only inside the services' trees and the 
 
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | !isWithin(paths.lexical, lane.mountDir) || !isWithin(paths.real, lane.mountDir) → !isWithin(paths.lexical, lane.mountDir)
 it("CM44: A writer changes files only inside its own copy, never in the Mate's tree, another crewmate's copy or migrations, its copy's .git, or through a symlink or .. out of it, and a reader and the lead change no file", () => {
-  const inCopy = "/var/www/appdev/.crew/backend";
+  const inCopy = "/var/www/appdev/.crew/main-backend";
   expect(decision(writer, "Write", { file_path: `${inCopy}/src/api.ts`, content: "x" }).kind).toBe(
     "allow",
   );
@@ -181,19 +185,19 @@ it("CM46: A writer's command runs in its own copy on its own service: an ssh com
     kind: "allow",
     updatedInput: {
       command:
-        "ssh appdev 'cd /var/www/.crew/backend && CREW_PORT=3001 DATABASE_URL=postgres://db/backend timeout 600 sh -c '\\''npm test'\\'''",
+        "ssh appdev 'cd /var/www/.crew/main-backend && CREW_PORT=3001 DATABASE_URL=postgres://db/backend timeout 600 sh -c '\\''npm test'\\'''",
     },
   });
   expect(
     decideCrewTool(writer, {
       toolName: "Bash",
-      input: { command: "cd /var/www/appdev && ls /var/www/appdev/.crew/backend/src | head" },
+      input: { command: "cd /var/www/appdev && ls /var/www/appdev/.crew/main-backend/src | head" },
     }),
   ).toEqual({
     kind: "allow",
     updatedInput: {
       command:
-        "ssh appdev 'cd /var/www/.crew/backend && CREW_PORT=3001 DATABASE_URL=postgres://db/backend timeout 600 sh -c '\\''ls /var/www/.crew/backend/src | head'\\'''",
+        "ssh appdev 'cd /var/www/.crew/main-backend && CREW_PORT=3001 DATABASE_URL=postgres://db/backend timeout 600 sh -c '\\''ls /var/www/.crew/main-backend/src | head'\\'''",
     },
   });
   expect(decision(writer, "Bash", { command: 'ssh apidev "npm test"' }).kind).toBe("deny");
@@ -245,7 +249,7 @@ it("CM47: Git in a writer's copy only reads: its listings of branches, refs, rem
     kind: "allow",
     updatedInput: {
       command:
-        "ssh appdev 'cd /var/www/.crew/backend && CREW_PORT=3001 DATABASE_URL=postgres://db/backend timeout 600 sh -c '\\''git status && git log -5 --oneline && git diff HEAD~1..HEAD'\\'''",
+        "ssh appdev 'cd /var/www/.crew/main-backend && CREW_PORT=3001 DATABASE_URL=postgres://db/backend timeout 600 sh -c '\\''git status && git log -5 --oneline && git diff HEAD~1..HEAD'\\'''",
     },
   });
   const git = (args: string) =>
@@ -341,16 +345,16 @@ it("CM48: Only a turn the crew shaped for a Show-on-dev claim moves the dev serv
     port: 3000,
     processMatch: "npm run dev -- --host 0.0.0.0",
   };
-  const fromCopy = { ...restart, workDir: "/var/www/.crew/backend" };
+  const fromCopy = { ...restart, workDir: "/var/www/.crew/main-backend" };
   const tool = "mcp__zerops__zerops_dev_server";
   const run = (command: string) => ({ command });
   const show = (cwd: string) =>
     `ssh appdev ${shellQuote(
-      `zcp-devsup ctl --json stop web && zcp-devsup ctl --json run --name show-backend --cwd ${cwd} --port 3000 -- ${shellQuote(devServer.command)}`,
+      `zcp-devsup ctl --json stop web && zcp-devsup ctl --json run --name show-main-backend --cwd ${cwd} --port 3000 -- ${shellQuote(devServer.command)}`,
     )}`;
-  const giveBack = `ssh appdev ${shellQuote("zcp-devsup ctl --json rm show-backend; zcp-devsup ctl --json start web")}`;
+  const giveBack = `ssh appdev ${shellQuote("zcp-devsup ctl --json rm show-main-backend; zcp-devsup ctl --json start web")}`;
   expect(decision(shaped("claim-release"), "Bash", run(giveBack)).kind).toBe("allow");
-  expect(decision(holder, "Bash", run(show(".crew/backend"))).kind).toBe("allow");
+  expect(decision(holder, "Bash", run(show(".crew/main-backend"))).kind).toBe("allow");
   expect(decision(holder, tool, fromCopy).kind).toBe("deny");
   expect(decision(writer, tool, restart).kind).toBe("deny");
   expect(decision(writer, "Bash", run(giveBack)).kind).toBe("deny");
@@ -391,7 +395,7 @@ it("CM49: A writer verifies its own host and opens the browser while dev shows i
     decision(ctx, "mcp__zerops__zerops_browser", { url }).kind;
   const poolLane = crewLane(
     { host: "webpool-3", mountPath: "/var/www/webpool-3", remotePath: "/var/www" },
-    "backend",
+    { crew: "main", handle: "backend" },
   );
   const onPool: LiveGateContext = {
     ...writer,

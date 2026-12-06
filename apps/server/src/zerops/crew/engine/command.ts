@@ -127,6 +127,10 @@ export type CrewInput =
        * now (`null`: none, its head detached); a service that could not be read is left out.
        */
       readonly branches?: Readonly<Record<string, string | null>>;
+      /** For `start`: another of the Mate's crews works now, so the start waits for it. */
+      readonly otherAtWork?: true;
+      /** For `message`: the Mate's main conversation as read now, which opens a builder's Draft. */
+      readonly mate?: ConversationId;
     }
   | {
       readonly _tag: "Tool";
@@ -160,7 +164,7 @@ export type CrewInput =
   | { readonly _tag: "Recovered"; readonly bootId: BootId }
   /**
    * What the Mate read of landed tasks' landing commits on the copy's origin: whether each one's
-   * patch is on one of its branches (`CrewReads.shipped`).
+   * patch is on one of its branches (`CrewReads.shipped`), and on which (`on`) where it is.
    */
   | {
       readonly _tag: "ShippedRead";
@@ -168,10 +172,20 @@ export type CrewInput =
         readonly taskId: string;
         readonly commit: string;
         readonly shipped: boolean;
+        readonly on?: string;
       }>;
     }
   /** Zerops pushed a process of the project, or its socket (re)connected: frozen hosts read again. */
   | { readonly _tag: "ProcessesMoved" }
+  /**
+   * None of the Mate's other crews works any more: this crew's start up next goes now, with what
+   * the Mate read for it as a start's press reads it.
+   */
+  | {
+      readonly _tag: "YourTurn";
+      readonly changes?: MateChangesRead;
+      readonly branches?: Readonly<Record<string, string | null>>;
+    }
   /** The wiring's timing for the crew (tests shorten it). */
   | { readonly _tag: "Configure"; readonly timing: CrewTiming };
 
@@ -461,6 +475,8 @@ export type CrewEffectPayload =
       readonly state: HqTaskProgressState;
       readonly done: number;
       readonly total: number;
+      /** On the run's first word: the conversation its card stands in, where its task started. */
+      readonly startedIn?: string;
     };
 
 /* ------------------------------------------------------------ settled values */

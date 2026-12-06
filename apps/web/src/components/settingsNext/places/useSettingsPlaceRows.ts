@@ -4,9 +4,9 @@ import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { placeLine } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { useMemo } from "react";
 
-import { addressTime } from "~/components/zerops/browserSites.logic";
 import { BROUGHT_SHOWN, liveBrought } from "~/components/zerops/project/projectPage.logic";
 import { useHiddenEnvironments } from "~/components/zerops/projects/ReadAccessRequests";
+import { useAddressTime } from "~/components/zerops/system/useAddressTime";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { useWithheldStops } from "~/components/zerops/ZeropsGroupDetail";
 import { useEnvironmentSetup } from "~/zerops/useEnvironmentSetup";
@@ -19,6 +19,8 @@ const reader = { kind: "settings", canAdd: false } as const;
 export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: string) {
   const { flow, groupFlow, productionChip, stageChips, down } = application;
   const { withheldNotice } = useWithheldStops(undefined);
+  // Place lines read the clock the person chose in Settings.
+  const addressTime = useAddressTime();
   const hidden = useHiddenEnvironments(groupId) ?? [];
   const hiddenById = new Map(hidden.map((entry) => [entry.id, entry]));
   const { listing } = useZeropsCandidates();

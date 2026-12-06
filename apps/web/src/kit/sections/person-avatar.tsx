@@ -1,11 +1,11 @@
 import { PersonAvatar, PersonAvatarStack } from "~/components/zerops/primitives";
-import type { MateFaceSize } from "~/components/zerops/primitives";
+import type { PersonAvatarSize } from "~/components/zerops/primitives";
 
 import { defineKitSection } from "../kitSection";
 import { Specimen, SpecimenBlock, SpecimenGrid, Specimens } from "../Specimen";
 import { specimenLabel } from "../specimenLabel";
 
-const SIZES: ReadonlyArray<MateFaceSize> = [16, 20, 24, 32, 64];
+const SIZES: ReadonlyArray<PersonAvatarSize> = [16, 20, 24, 32, 64];
 
 // One person, as each surface names them: in full, or by the first name alone.
 const PERSON = "Ada Lovelace";

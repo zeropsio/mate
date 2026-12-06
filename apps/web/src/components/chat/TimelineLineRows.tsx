@@ -1,4 +1,4 @@
-import { type MateTaskSource, type ScopedThreadRef } from "@t3tools/contracts";
+import { type MateTaskSource } from "@t3tools/contracts";
 import type { ChatImageAttachment } from "~/types";
 import { use } from "react";
 import { PublishedPage } from "./PublishedPage";
@@ -18,18 +18,7 @@ import { TimelineEarlierSeam } from "./TimelineEarlierSeam";
 import { CrewReport } from "../ask/CrewReport";
 import { CrewTaskCard } from "../zerops/crew/CrewTaskCard";
 import { TaskChapter } from "../zerops/MateTaskCard";
-import { useRightPanelStore } from "~/rightPanelStore";
 import type { MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
-
-/** Opens a task's change in the conversation's right panel, from the task's head. */
-export function openTaskChangeIn(threadRef: ScopedThreadRef) {
-  return (change: { readonly appId: string; readonly repo: string; readonly number: number }) =>
-    useRightPanelStore.getState().openChange(threadRef, {
-      groupId: change.appId,
-      repository: change.repo,
-      number: change.number,
-    });
-}
 
 /** A task at its turn's start, read by its own id for the Mate living in its environment. */
 export function TaskCardTimelineRow({
@@ -49,7 +38,6 @@ export function TaskCardTimelineRow({
     <TaskChapter
       conversationId={threadRef.threadId}
       environmentId={threadRef.environmentId}
-      onOpenChange={openTaskChangeIn(threadRef)}
       images={images}
       task={source}
       taskId={taskId}
@@ -166,7 +154,7 @@ export function NoticeTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "
 export function CrewCardTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "crew-card" }> }) {
   const receipt = row.task.typed?.runEnd;
   return receipt === undefined ? (
-    <CrewTaskCard card={row.task} id={row.id} />
+    <CrewTaskCard card={row.task} handOut={row.handOut === true} id={row.id} />
   ) : (
     <CrewReport receipt={receipt} />
   );

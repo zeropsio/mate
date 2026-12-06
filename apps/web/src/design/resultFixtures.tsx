@@ -166,7 +166,6 @@ function service(hostname: string, overrides: Partial<OutcomeService> = {}): Out
 
 const NOTHING_LATER: OutcomeLater = {
   services: [],
-  changes: [],
   tasks: [],
   pages: [],
   views: [],
@@ -189,6 +188,8 @@ function outcome(overrides: Partial<OutcomeModel>): OutcomeModel {
     crewTask: null,
     activity: [],
     later: NOTHING_LATER,
+    // The changes it left carry their cards here: the conversation places them at their turn.
+    cards: overrides.changes ?? [],
     ...overrides,
   };
 }

@@ -1,11 +1,11 @@
-import { PersonAvatar, type MateFaceSize } from "~/components/zerops/primitives";
+import { PersonAvatar, type PersonAvatarSize } from "~/components/zerops/primitives";
 
 import { definePlayground, jsxCode, jsxElement } from "../kitPlayground";
 import { variantsOf } from "../specimenLabel";
 import { PICTURES, pictureOf, pictureSource } from "./people";
 
 // One scale with a Mate's face: PersonAvatar takes the same sizes.
-const SIZES = variantsOf<`${MateFaceSize}`>({
+const SIZES = variantsOf<`${PersonAvatarSize}`>({
   "16": true,
   "20": true,
   "24": true,
@@ -26,13 +26,13 @@ export default definePlayground({
   initial: { name: "Petra Malá", picture: "none", size: "64", nobody: false },
   render: ({ name, picture, size, nobody }) =>
     nobody ? (
-      <PersonAvatar nobody size={Number(size) as MateFaceSize} />
+      <PersonAvatar nobody size={Number(size) as PersonAvatarSize} />
     ) : (
       <PersonAvatar
         key={picture}
         name={name}
         picture={pictureOf(picture)}
-        size={Number(size) as MateFaceSize}
+        size={Number(size) as PersonAvatarSize}
       />
     ),
   jsx: ({ name, picture, size, nobody }) => {

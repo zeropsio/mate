@@ -91,7 +91,7 @@ next: AD136
 - AD89 — A Mate that did not open is reported to HQ once per project and kind until that project opens, only for an unreachable descriptor, a failed identity exchange or a spent opening deadline, and never for a refusal the page explains; breaks: one unreachable Mate spends the session's allowance in a minute, or a version refusal is counted as an outage
 - AD90 — A report HQ refuses, cannot take or has no account for changes nothing: no error reaches the caller and nothing is retried; breaks: a rate-limited or unreachable HQ breaks opening a Mate, or reports loop
 - AD91 — The web failure request sends its kind, any project and client build, and the surface and error only for a render failure. Other browser data stays out of operator History
-- AD96 — An unknown standing remains readable as unknown with no presses or Waiting on you entry; breaks: a later Core can offer a press the page does not understand
+- AD96 — An unknown standing remains readable as unknown with no presses or Needs you entry; breaks: a later Core can offer a press the page does not understand
 - AD97 — An old HQ frame arriving after an account switch cannot install the earlier account's draft; breaks: switching accounts reveals another person's private change
 - AD98 — A Core on either side of protocol 2 shows the update requirement and admits no change values; breaks: a page reads a draft from a wire it cannot interpret
 - AD99 — An open change read follows a second Accept even when an earlier read is in flight; breaks: the review never shows version two or offers Merge

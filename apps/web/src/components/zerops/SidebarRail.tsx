@@ -27,7 +27,7 @@ import {
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import type { MateComing } from "@t3tools/client-runtime/data";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { asksPerson } from "@t3tools/shared/threadStatus";
+import { leadReading } from "@t3tools/client-runtime/zerops/groupLead";
 import { LayoutGridIcon, PanelRightCloseIcon } from "lucide-react";
 import { useMemo, type ComponentProps, type ReactNode } from "react";
 
@@ -59,6 +59,7 @@ import {
   ownerMark,
   type BadgeSeat,
 } from "./SidebarMateRow.logic";
+import { useCrewRows } from "./crew/SidebarCrewMinis";
 import { ProjectCluster } from "./SidebarProjectCluster";
 import {
   comingDot,
@@ -72,12 +73,7 @@ import {
   type RailTileMate,
 } from "./SidebarRail.logic";
 import { SidebarWaitingCount, type WaitLabels } from "./SidebarWaiting";
-import {
-  isMateWait,
-  type NeedsYouCounts,
-  type WaitingItem,
-  type WaitingMateItem,
-} from "~/zerops/waiting.logic";
+import { isMateWait, type WaitingItem, type WaitingMateItem } from "~/zerops/waiting.logic";
 import { Button } from "../ui/button";
 import { Text } from "~/components/ui/text";
 
@@ -147,7 +143,24 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
   const fold = useMenuFolds((state) => state.fold);
   const waitsOnViewer = useWaitsOnViewer();
   const tints = useMemo(() => assignCandidateMateTints(candidates), [candidates]);
+  // Each Mate's crew, as the menu's rows read it: a crew's question leads its project's faces. As a
+  // string, so the tiles are made again only when whose crew asks changed.
+  const crewRows = useCrewRows(
+    useMemo(
+      () =>
+        candidates.map((candidate) => ({
+          projectId: candidate.project.id,
+          mine: waitsOnViewer(candidate.project.id),
+          read: undefined,
+        })),
+      [candidates, waitsOnViewer],
+    ),
+  );
+  const crewAsking = [...crewRows]
+    .flatMap(([projectId, facts]) => (facts.asks ? [projectId] : []))
+    .join("\n");
   const mates = useMemo(() => {
+    const crewAsks = new Set(crewAsking.split("\n"));
     // Each Mate's own wait, the first the list says of it: what its conversation waits for.
     const waits = new Map<string, WaitingMateItem>();
     for (const item of waiting)
@@ -177,7 +190,6 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
         waited?.mate.text ?? (comingWaitsOnMaker(coming) ? WAITS_ON_MAKER_LINE.words : undefined);
       return [
         {
-          projectId: id,
           groupId: readZeropsMembership(candidate.project).groupId ?? "",
           name,
           projectName: projectName(readZeropsMembership(candidate.project).groupId ?? "") ?? "",
@@ -191,10 +203,13 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
               ? null
               : ownerBadge({ kind: "person", mark: ownerMark(owner) }, false),
           owner,
-          asksViewer: mine && activity !== undefined && asksPerson(activity.kind),
-          at: activity?.at,
-          working: activity?.kind === "working",
-          runSince: activity?.runSince,
+          ...leadReading({
+            projectId: id,
+            activity,
+            waitsOnViewer: mine,
+            crewAsks: crewAsks.has(id),
+            freeAutomated: mateAutomation(candidate.project.hq?.mate)?.task === null,
+          }),
           waits: held,
           line:
             held ??
@@ -210,6 +225,7 @@ export function useRailTiles<T extends ZeropsCandidate>(input: {
     activityOf,
     candidates,
     comingOf,
+    crewAsking,
     ownerOf,
     projectName,
     shown,
@@ -645,7 +661,6 @@ export function SidebarRail({
   headline,
   waiting,
   waitingCount,
-  waitingCounts,
   verbs,
   account,
   showMark,
@@ -668,9 +683,8 @@ export function SidebarRail({
   readonly overviewCurrent: boolean;
   readonly headline: string;
   readonly waiting: ReadonlyArray<WaitingItem>;
-  /** What runs for the viewer and what they got today, under the list (`needsYou`). */
+  /** How many things wait on the viewer (`needsYou`). */
   readonly waitingCount: number;
-  readonly waitingCounts: NeedsYouCounts;
   readonly verbs: WaitLabels;
   /** The viewer's photo, opening the account menu (`SidebarZeropsAccountRow`, collapsed). */
   readonly account: ReactNode;
@@ -708,13 +722,7 @@ export function SidebarRail({
           </TooltipPopup>
         </Tooltip>
         {waitingCount === 0 ? null : (
-          <SidebarWaitingCount
-            count={waitingCount}
-            counts={waitingCounts}
-            seat="rail"
-            items={waiting}
-            verbs={verbs}
-          />
+          <SidebarWaitingCount count={waitingCount} seat="rail" items={waiting} verbs={verbs} />
         )}
       </div>
       {create}

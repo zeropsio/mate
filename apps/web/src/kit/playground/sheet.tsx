@@ -27,13 +27,20 @@ export default definePlayground({
     variant: { kind: "enum", options: VARIANTS, note: "inset floats it off the edge, rounded" },
     footer: { kind: "enum", options: FOOTERS },
     showCloseButton: { kind: "boolean" },
+    grab: { kind: "boolean", note: "a phone's bottom sheet, with side bottom" },
   },
-  initial: { side: "right", variant: "default", footer: "default", showCloseButton: true },
+  initial: {
+    side: "right",
+    variant: "default",
+    footer: "default",
+    showCloseButton: true,
+    grab: false,
+  },
   // Its opener: a sheet opens only when the person asks for the work beside the page.
-  render: ({ side, variant, footer, showCloseButton }) => (
+  render: ({ side, variant, footer, showCloseButton, grab }) => (
     <Sheet>
       <SheetTrigger render={<Button variant="secondary" />}>Manage addresses</SheetTrigger>
-      <SheetPopup showCloseButton={showCloseButton} side={side} variant={variant}>
+      <SheetPopup grab={grab} showCloseButton={showCloseButton} side={side} variant={variant}>
         <SheetHeader>
           <SheetTitle>Addresses</SheetTitle>
           <SheetDescription>Where people reach storefront.</SheetDescription>
@@ -51,7 +58,7 @@ export default definePlayground({
       </SheetPopup>
     </Sheet>
   ),
-  jsx: ({ side, variant, footer, showCloseButton }) =>
+  jsx: ({ side, variant, footer, showCloseButton, grab }) =>
     jsxElement(
       "Sheet",
       {},
@@ -59,7 +66,7 @@ export default definePlayground({
         '<SheetTrigger render={<Button variant="secondary" />}>Manage addresses</SheetTrigger>',
         jsxElement(
           "SheetPopup",
-          { side, variant, showCloseButton },
+          { side, variant, showCloseButton, grab },
           [
             "<SheetHeader>",
             "  <SheetTitle>Addresses</SheetTitle>",
@@ -73,7 +80,7 @@ export default definePlayground({
               { variant: "default" },
             ),
           ].join("\n"),
-          { side: "right", variant: "default", showCloseButton: true },
+          { side: "right", variant: "default", showCloseButton: true, grab: false },
         ),
       ].join("\n"),
     ),

@@ -1,11 +1,8 @@
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import {
   appAddresses,
-  baseNoteWords,
   mateAddressSites,
-  offered,
   type MateAddressFacts,
-  type AppAddress,
   type AppAddressesInput,
   type GroupFlowStop,
 } from "@t3tools/client-runtime/zerops";
@@ -18,41 +15,27 @@ import {
 } from "@t3tools/client-runtime/zerops/__fixtures__/addressFacts";
 import { poolPairsOf } from "@t3tools/client-runtime/zerops/serviceMap";
 import {
-  baseStandingLiterals,
-  runVersionLiterals as R,
   sitesDraftLiterals,
   standingLiterals,
   sitesStandingLiterals as L,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { HqPreview } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import { renderToStaticMarkup } from "react-dom/server";
+
 import {
   sidebarStageActive,
   sidebarStageChange,
   sidebarStageJobs,
   sidebarStagePreviousChange,
 } from "../../design/sidebar-stage.fixtures.ts";
-import sites from "../../design/sites.flow.tsx";
-import { stateElement } from "../../design/mount.tsx";
-import { namedAddress } from "../../zerops/useAppAddresses";
+
 import { expect, it } from "vite-plus/test";
-import {
-  drawnChip,
-  outsideProductionMenu,
-  stageMenu,
-  stageStopChip,
-  type ChipMenuStop,
-} from "./SidebarProductionChip.logic.ts";
+import { drawnChip, stageMenu, stageStopChip } from "./SidebarProductionChip.logic.ts";
 import {
   applicationSetupOf,
-  mateAddressRows,
-  mateSitesRows,
   projectSitesStatus,
   productionShortcut,
-  sitesRows,
   stageMergeDeploys,
-  type SitesMateFacts,
 } from "./SidebarProjectSites.logic.ts";
 
 const AT = "2026-11-23T10:00:00.000Z";
@@ -70,32 +53,11 @@ const operation = (kind: string, more: Partial<HqOperation> = {}): HqOperation =
   acceptedAt: AT,
   ...more,
 });
-type MateFacts = Omit<SitesMateFacts, "read"> &
-  MateAddressFacts & {
-    readonly versionRuns?: AppAddressesInput["mates"][number]["runs"];
-  };
-
-function readMate(mate: MateFacts) {
-  const copies = knownCopies({ leases: mate.leases ?? [] });
-  const result = mateAddressSites({ ...mate, copies: mate.copies ?? copies });
-  return {
+function readMate(mate: MateAddressFacts) {
+  return mateAddressSites({
     ...mate,
-    ...result,
-    mine: mate.mine ?? false,
-    read: {
-      sites: result.sites,
-      yourApp: mate.yourApp,
-      routesRead: mate.routes !== undefined,
-      runs: mate.versionRuns,
-    },
-    copies: mate.copies ?? copies,
-    runs: mate.versionRuns,
-    deployments: new Map(
-      [...(mate.activeVersions ?? [])].flatMap(([service, version]) =>
-        version.id === undefined ? [] : [[service, version.id] as const],
-      ),
-    ),
-  };
+    copies: mate.copies ?? knownCopies({ leases: mate.leases ?? [] }),
+  });
 }
 
 const lapsed = { step: "grants", code: "token_expired", at: AT, origin: "zerops" };
@@ -125,6 +87,23 @@ it("MN431: A project's menu row says Setting up while HQ's frame shows its appli
     expect(status?.sentence, JSON.stringify(shown)).toBe(sentence);
     if (sentence !== undefined) expect(status?.word).toBe("Setting up");
   }
+});
+
+// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts |   return input.releasing === true && status?.tone === "busy" && status.section === PRODUCTION →   return false && status?.tone === "busy" && status.section === PRODUCTION
+it("MN+1: A project's menu row says nothing of Production deploying while HQ's Put it live of the project runs, and says it otherwise; breaks: the row grows a Deploying tag while the release says itself in the pill and on the Board", () => {
+  const deploying = {
+    prodChip: undefined,
+    stageChip: undefined,
+    line: {
+      production: { projectId: "prod", chip: undefined, coming: undefined, building: true },
+      stages: [],
+    },
+    landing: undefined,
+  };
+  expect({
+    releasing: projectSitesStatus({ ...deploying, releasing: true })?.word,
+    otherwise: projectSitesStatus(deploying)?.word,
+  }).toEqual({ releasing: undefined, otherwise: "Deploying" });
 });
 
 const stageAlreadyServing = {
@@ -222,8 +201,6 @@ it("MN358: A failed Stage names the active change Sites shows or the one service
 it("MN114: Sites keeps a pool workspace address only for a Draft HQ shows; breaks: an unrelated pool address appears in the site's list.", () => {
   const mate = {
     projectId: previewStageRead.project.id,
-    name: "Mate",
-    owner: undefined,
     routes: [previewRoute],
     hostnames: previewStageRead.snapshots.map(({ hostname }) => hostname),
     controlPlane: undefined,
@@ -239,46 +216,8 @@ it("MN114: Sites keeps a pool workspace address only for a Draft HQ shows; break
       ],
     },
   };
-  expect(mateSitesRows(readMate(mate)).map((row) => [row.service, row.url])).toEqual([
+  expect(readMate(mate).sites.map((row) => [row.service, row.url])).toEqual([
     [previewRoute.service, previewRoute.url],
-  ]);
-});
-
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (kind !== "draft" && kind !== "crew" && kind !== "preview") return []; → if (kind !== "crew" && kind !== "preview") return [];
-it("MN189: Both application Sites doors list and count the same Preview, open Draft and shared environment addresses; breaks: an open Draft's address is missing from All sites.", () => {
-  const markup = renderToStaticMarkup(stateElement(sites, "all-sites-with-drafts"));
-  const rows = [
-    ...markup.matchAll(
-      /<a\b[^>]*data-zerops-surface="sidebar-project-sites-link"[^>]*>(.*?)<\/a>/gsu,
-    ),
-  ];
-  for (const host of [
-    "preview.sprig.example",
-    "draft-8.sprig.example",
-    "draft-9.sprig.example",
-    "draft-10.sprig.example",
-    "stage.sprig.example",
-  ]) {
-    const row = rows.find(([html]) => html.includes(`href="https://${host}"`));
-    expect(row?.[1]).toContain(host);
-  }
-  expect(rows).toHaveLength(5);
-  const heading = markup.match(/<header\b[^>]*data-slot="section-header"[^>]*>.*?<\/header>/su);
-  expect(heading?.[0]).toMatch(/>5\b/u);
-});
-
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | return sectionOrder.flatMap((place) => sections[place]); → return [...sections.production, ...sections.stage, ...sections.draft, ...sections.preview, ...sections.tools];
-it("MN335: Sites shows every Draft before Preview, Stage and Production, with the reader's Mate first within each place", () => {
-  const markup = renderToStaticMarkup(stateElement(sites, "D-all"));
-  const hosts = [
-    ...markup.matchAll(/<a\b[^>]*data-zerops-surface="sidebar-project-sites-link"[^>]*>/gu),
-  ].map(([tag]) => tag.match(/href="https:\/\/([^"]+)"/u)?.[1]);
-  expect(hosts).toEqual([
-    "draft.sprig.example",
-    "preview.sprig.example",
-    "appstage-finch.sprig.example",
-    "stage.sprig.example",
-    "sprig.example",
   ]);
 });
 
@@ -288,8 +227,6 @@ it("MN135: Sites lists a Mate's paired build as Preview on its own address; brea
   const preview = { ...previewRoute, service: "webstage" };
   const mate = {
     projectId: classicDevRead.project.id,
-    name: "Abel",
-    owner: undefined,
     routes: [dev, preview],
     hostnames: [dev.service, preview.service],
     controlPlane: undefined,
@@ -297,106 +234,37 @@ it("MN135: Sites lists a Mate's paired build as Preview on its own address; brea
     poolPairs: [],
     leases: [],
   };
-  expect(mateSitesRows(readMate(mate)).map((row) => [row.service, row.kind])).toEqual([
+  expect(readMate(mate).sites.map((row) => [row.service, row.kind])).toEqual([
     [preview.service, "preview"],
   ]);
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | addressLine: primary?.address.line ?? input.placeVersions?.find(belongs)?.line, → addressLine: input.placeVersions?.find(belongs)?.line,
-it("MN303: Production's Sites row keeps the active release's time and distinguishes an outside address", () => {
-  const outside = outsideProductionMenu("https://outside.sprig.example");
-  const live: ChipMenuStop = {
-    name: "production",
-    projectId: production.project.id,
-    dot: "ok",
-    word: "Running",
-    tone: "muted",
-    version: "v9.9.9",
-    routes: production.routes,
-    note: undefined,
-    fix: undefined,
-  };
-  const rows = (stops: ReadonlyArray<ChipMenuStop>, places: AppAddressesInput["places"]) =>
-    sitesRows({
-      answering: true,
-      production: { stops },
-      productionUnread: false,
-      stages: undefined,
-      unreadStages: [],
-      addresses: appAddresses({
-        places,
-        mates: [],
-        services: productionServices,
-        formatMoment: (at) => at?.slice(11, 16),
-      }).map(namedAddress),
-      mates: [],
-    });
-  expect(
-    rows(
-      [live],
-      [
-        {
-          role: "production",
-          projectId: live.projectId,
-          name: undefined,
-          release: "v1.4.0",
-          at: AT,
-          addresses: production.routes,
-          versionKey: "v1.4.0",
-        },
-      ],
-    )[0],
-  ).toMatchObject({
-    addressLine: ["Production", "v1.4.0", "10:00"],
-    links: [{ url: productionRoute.url }],
-  });
-  expect(
-    rows(outside.stops, [
-      {
-        role: "production",
-        outside: true,
-        projectId: undefined,
-        name: undefined,
-        addresses: [{ service: "site", url: "https://outside.sprig.example" }],
-        versionKey: undefined,
-      },
-    ])[0],
-  ).toMatchObject({
-    addressLine: ["Production", "outside Mate"],
-    links: [{ url: "https://outside.sprig.example" }],
-  });
-});
-
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | answer.part === stage.service → answer.part === part.devService
 it("MN185: Sites shows the HQ version of each Preview on its own stage only; breaks: a stage's version is lost when its workspace and stage have different names.", () => {
-  const sites = mateSitesRows(
-    readMate({
-      projectId: previewStageRead.project.id,
-      name: "Mate",
-      owner: undefined,
-      routes: [
-        { service: "apistage", url: "https://api.example", host: "api.example", port: 443 },
-        previewRoute,
+  const { sites } = readMate({
+    projectId: previewStageRead.project.id,
+    routes: [
+      { service: "apistage", url: "https://api.example", host: "api.example", port: 443 },
+      previewRoute,
+    ],
+    hostnames: [
+      "apipool",
+      "apistage",
+      ...previewStageRead.snapshots.map(({ hostname }) => hostname),
+    ],
+    controlPlane: undefined,
+    pools: ["apipool", lease.pool],
+    poolPairs: [{ pool: "apipool", stages: [{ hostname: "apistage" }] }, ...previewPairs],
+    leases: [],
+    yourApp: {
+      preview: [
+        { ...standingLiterals.previewVersion, part: previewStageRead.placement.part },
+        { ...standingLiterals.previewUnpassed, part: "apistage" },
       ],
-      hostnames: [
-        "apipool",
-        "apistage",
-        ...previewStageRead.snapshots.map(({ hostname }) => hostname),
-      ],
-      controlPlane: undefined,
-      pools: ["apipool", lease.pool],
-      poolPairs: [{ pool: "apipool", stages: [{ hostname: "apistage" }] }, ...previewPairs],
-      leases: [],
-      yourApp: {
-        preview: [
-          { ...standingLiterals.previewVersion, part: previewStageRead.placement.part },
-          { ...standingLiterals.previewUnpassed, part: "apistage" },
-        ],
-        changes: [],
-        history: undefined,
-      },
-    }),
-  );
+      changes: [],
+      history: undefined,
+    },
+  });
   expect(
     sites.map((row) => [
       row.service,
@@ -446,71 +314,13 @@ it("MN459: The Sites globe has a direct shortcut only for a single offered Produ
   ).toBeUndefined();
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (kind !== "draft" && kind !== "crew" && kind !== "preview") return []; → if (kind !== "draft" && kind !== "preview") return [];
-it("MN333: Sites opens the same Draft and crew hosts offered by the shared address list", () => {
-  const draft: AppAddress = {
-    key: "draft-8.example",
-    host: "draft-8.example",
-    url: "https://draft-8.example",
-    kind: "draft",
-    place: "draft",
-    tab: "Draft #8",
-    line: ["Draft", "Sort the results", "#8", "temporary"],
-    answers: "serves",
-    versionKey: undefined,
-  };
-  const crew: AppAddress = {
-    key: "appdev.example",
-    host: "appdev.example",
-    url: "https://appdev.example",
-    kind: "crew",
-    place: "draft",
-    tab: "Draft · Rin",
-    line: ["Draft", "Rin", "for #8"],
-    answers: "serves",
-    versionKey: undefined,
-  };
-  const addresses = [draft, crew];
-  expect(mateAddressRows(addresses, []).map(({ url }) => url)).toEqual(
-    addresses.filter(offered).map(({ url }) => url),
-  );
-});
-
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | url: offered(address) ? address.url : undefined, → url: address.url,
-it("MN334: Sites keeps a Preview row when the owner says it is empty or stopped and takes away its link", () => {
-  const preview: AppAddress = {
-    key: previewRoute.host,
-    host: previewRoute.host,
-    url: previewRoute.url,
-    kind: "preview",
-    place: "preview",
-    tab: "Preview · Wren",
-    line: ["Preview", "nothing accepted yet"],
-    answers: "empty",
-    versionKey: undefined,
-  };
-  for (const answers of ["serves", "empty", "stopped"] as const) {
-    expect(mateAddressRows([{ ...preview, answers }], [])).toMatchObject([
-      {
-        kind: "preview",
-        host: preview.host,
-        tab: preview.tab,
-        line: preview.line,
-        url: answers === "serves" ? preview.url : undefined,
-      },
-    ]);
-  }
-});
-
 const draftRepo = {
   ...sitesDraftLiterals.repo,
   name: previewStageRead.placement.repo,
   url: lease.repo!,
 };
-const mate: MateFacts = {
+const mate: MateAddressFacts = {
   projectId: previewStageRead.project.id,
-  name: "Wren",
-  owner: undefined,
   routes: [previewRoute, route("mail", "mail.sprig.example")],
   hostnames: [...previewStageRead.snapshots.map(({ hostname }) => hostname), "mail"],
   controlPlane: undefined,
@@ -520,33 +330,13 @@ const mate: MateFacts = {
   repositories: [draftRepo],
 };
 
-const stop = (name: string, read: typeof runtimeRead.stage): ChipMenuStop => ({
-  name,
-  dot: "ok",
-  tone: "muted",
-  word: "Healthy",
-  routes: read.routes,
-  projectId: read.project.id,
-  version: undefined,
-  note: undefined,
-  fix: undefined,
-});
-
-const application = {
-  production: { stops: [stop("production", production)] },
-  productionUnread: false,
-  stages: { stops: [stop("stage", runtimeRead.stage)] },
-  unreadStages: [],
-  addresses: [],
-};
-
 function rows(
   answer: {
     readonly preview?: HqPreview;
     readonly change: HqNavigationChange;
     readonly related?: ReadonlyArray<HqNavigationChange>;
   },
-  { viewerId, ...withMate }: Partial<MateFacts> & { readonly viewerId?: string } = {},
+  withMate: Partial<MateAddressFacts> = {},
 ) {
   const prepared = readMate({
     ...mate,
@@ -557,35 +347,15 @@ function rows(
       history: [{ ...sitesDraftLiterals.change, repo: draftRepo.name, branch: lease.branch }],
     },
   });
-  const addresses = appAddresses({
-    places: [],
-    mates: [prepared],
-    services: {},
-    runVersions: prepared.runVersions,
-    formatMoment: () => undefined,
-  });
-  const sections = sitesRows({ ...application, addresses, mates: [prepared], viewerId });
-  const mateSections = sections.filter((section) => section.kind === "mate");
-  const services = mateSections.flatMap((section) => section.services);
+  const services = prepared.sites;
   const preview = services.find((service) => service.kind === "preview");
-  return {
-    sections,
-    places: sections.map((section) => section.place),
-    services,
-    links: mateSections.some(({ links }) => links === undefined)
-      ? undefined
-      : mateSections.flatMap(({ links }) => links ?? []),
-    preview: preview?.kind === "preview" ? preview.preview : undefined,
-  };
+  return { services, preview: preview?.kind === "preview" ? preview : undefined };
 }
 
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | const draftUrl = url ?? reported?.[0]?.url; → const draftUrl = routes === undefined ? undefined : (url ?? reported?.[0]?.url);
 it("MN279: Sites shows a running address matched to an open Draft while the platform routes are still being read", () => {
-  const pendingRoutes = rows(L.version, { routes: undefined, owner: "Dana" });
+  const pendingRoutes = rows(L.version, { routes: undefined });
   expect(pendingRoutes.services).toMatchObject([{ kind: "draft", url: lease.devServers![0]!.url }]);
-  expect(pendingRoutes.sections.filter(({ kind }) => kind === "mate")).toMatchObject([
-    { place: "draft", manage: true },
-  ]);
   expect(rows(L.version, { routes: undefined, leases: [] }).services).toEqual([]);
 });
 
@@ -620,14 +390,10 @@ it("MN192: A Mate's first Preview build has its own place standing; breaks: a Ma
 
 // witness: packages/client-runtime/src/zerops/yourAppHas.ts | return { standing: { kind: "work", title: change?.title } }; → return { standing: { kind: "work", title: change?.acceptedVersion?.title } };
 it("MN193: Sites names the change running on a work Preview for its author and a colleague without an Accepted version; breaks: a colleague's Preview loses the draft title", () => {
-  const cases = [
-    { answer: L.work, owner: undefined },
-    { answer: L.workColleague, owner: "Dana" },
-  ];
-  for (const { answer, owner } of cases) {
-    const { preview } = rows(answer, { owner });
+  const cases = [L.work, L.workColleague];
+  for (const answer of cases) {
+    const { preview } = rows(answer);
     expect(preview?.standing).toEqual({ kind: "work", title: answer.change.title });
-    expect(preview?.progress).toBeUndefined();
     expect(preview?.url).toBe(previewRoute.url);
     expect(preview?.observation).toMatchObject({
       kind: "work",
@@ -650,14 +416,8 @@ it("MN194: An unpassed Preview can show only the failure recorded for the active
   });
   const matched = rows(failed, withVersion(part.appVersionId)).preview;
   expect(matched?.standing).toEqual({ kind: "unpassed", failed: true, at: part.probe.at });
-  expect(matched?.progress?.status.build).toMatchObject({
-    kind: "failed",
-    step: { part: part.part, phase: part.phase },
-    reason: part.reason,
-  });
   const unmatched = rows(failed, withVersion("other-active-deploy")).preview;
   expect(unmatched?.standing).toEqual({ kind: "unpassed" });
-  expect(unmatched?.progress).toBeUndefined();
   const stopped = rows(
     {
       preview: L.unpassed.preview,
@@ -669,7 +429,6 @@ it("MN194: An unpassed Preview can show only the failure recorded for the active
     withVersion("other-active-deploy"),
   ).preview;
   expect(stopped?.standing).toEqual({ kind: "unpassed" });
-  expect(stopped?.progress?.status.build).toEqual({ kind: "stopped" });
 });
 
 // witness: packages/client-runtime/src/zerops/yourAppHas.ts | return { standing: { kind: preview?.kind ?? "unknown" } }; → return { standing: { kind: preview?.kind === "unknown" ? "birth" : (preview?.kind ?? "birth") } };
@@ -678,7 +437,6 @@ it("MN195: An unknown or absent Preview answer leaves an address with no standin
   expect(rows(L.unknown).preview).toMatchObject({ url: previewRoute.url, standing: expected });
   const unread = rows({ change: L.unknown.change }).preview;
   expect(unread?.standing).toEqual(expected);
-  expect(unread?.progress).toBeUndefined();
   expect(
     rows(L.version, {
       hostnames: ["dev", "mail"],
@@ -703,26 +461,6 @@ it("MN246: Sites keeps the Preview HQ names when the Mate has no local part pair
   });
 });
 
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | if (input.answering && kind === "production" && addresses?.length === 0) return []; → if (input.answering && addresses?.length === 0) return [];
-it("MN247: Sites keeps a declared Stage visible while its addresses are unread or empty", () => {
-  const base = {
-    answering: true,
-    production: undefined,
-    productionUnread: false,
-    stages: undefined,
-    unreadStages: ["Stage"],
-    addresses: [],
-    mates: [],
-  };
-  expect(sitesRows(base)).toMatchObject([{ kind: "place", title: "Stage", links: undefined }]);
-  expect(
-    sitesRows({
-      ...base,
-      stages: { stops: [{ ...stop("Stage", runtimeRead.stage), routes: [], empty: true }] },
-    }),
-  ).toMatchObject([{ kind: "place", title: "Stage", links: [] }]);
-});
-
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | if (stage === undefined || routes === undefined) continue; → if (stage === undefined || routes === undefined || (part.pooled && !mate.leases?.length)) continue;
 it("MN196: Sites keeps the Preview when a Draft's pool lease is released", () => {
   const running = rows(L.version);
@@ -735,8 +473,6 @@ it("MN196: Sites keeps the Preview when a Draft's pool lease is released", () =>
     const freed = rows(L.version, { leases });
     expect(freed.services.map(({ kind }) => kind)).toEqual(["preview"]);
     expect(freed.preview).toEqual(running.preview);
-    expect(freed.places).toEqual(running.places.filter((place) => place !== "draft"));
-    expect(freed.links).toEqual(running.links);
   }
 });
 
@@ -754,93 +490,4 @@ it("MN197: Unsaved files or unpushed commits keep the running Draft in Sites; br
     });
     expect(kept.preview).toEqual(rows(L.version).preview);
   }
-});
-
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | for (const run of runs) { → for (const run of runs.filter(() => false)) {
-it("MN198: Accepting a new version moves the Preview and leaves the Running version row; breaks: the Running version row leaves Sites once a new version is accepted", () => {
-  const facts = { versionRuns: [R.running], runVersions: [R.change], viewerId: R.running.person };
-  const before = rows(L.version, facts);
-  const after = rows(L.next, facts);
-  expect(before.services.map(({ kind }) => kind).toSorted()).toEqual([
-    "draft",
-    "preview",
-    "running-version",
-  ]);
-  expect(before.services.find(({ kind }) => kind === "running-version")).toMatchObject({
-    kind: "running-version",
-    site: { addresses: [{ kind: "running", host: "colours.sprig.example" }] },
-    stop: R.running.id,
-  });
-  const other = rows(L.next, { ...facts, viewerId: R.otherRun.person });
-  expect(other.services.find(({ kind }) => kind === "running-version")).toMatchObject({
-    kind: "running-version",
-    site: { addresses: [{ kind: "running", host: "colours.sprig.example" }] },
-    stop: null,
-  });
-  expect(after.preview?.standing).toMatchObject({
-    has: { version: L.next.preview.version, title: L.next.change.acceptedVersion.title },
-  });
-  expect(after.services.filter(({ kind }) => kind !== "preview")).toEqual(
-    before.services.filter(({ kind }) => kind !== "preview"),
-  );
-  expect(after.links).toEqual(before.links);
-  expect(after.sections.filter(({ kind }) => kind === "place")).toEqual(
-    before.sections.filter(({ kind }) => kind === "place"),
-  );
-});
-
-// witness: apps/web/src/components/zerops/SidebarProjectSites.logic.ts | baseNoteWords(has.change.notes, → baseNoteWords([],
-it("MN213: The Preview's version names its change's base and the accepted work excluded from it; breaks: the Sites row hides a change the Preview leaves out", () => {
-  const { layout } = baseStandingLiterals;
-  const titleOf = (number: number) => (number === layout.number ? layout.title : undefined);
-  for (const [answer, kind] of [
-    [L.builtOn, "built-on"],
-    [L.without, "without"],
-  ] as const) {
-    const relations = [{ kind, numbers: [layout.number] }];
-    const { preview } = rows(answer);
-    expect(preview?.standing).toMatchObject({
-      kind: "version",
-      has: {
-        version: answer.preview.version,
-        change: { number: answer.change.number, notes: relations },
-      },
-      note: baseNoteWords(relations, titleOf),
-    });
-  }
-  expect(rows(L.version).preview?.standing).not.toHaveProperty("note");
-});
-
-// witness: packages/client-runtime/src/zerops/yourAppHas.ts | (part) => part.part === preview.part && part.appVersionId === activeVersionId, → (part) => part.part === preview.part,
-it("MN217: A work build draws progress while active and reports a failure at the Preview only when that address serves its failed attempt; breaks: another version's address is marked failed", () => {
-  const running = rows(L.workBuilding).preview;
-  expect(running?.progress).toMatchObject({
-    title: L.workBuilding.change.title,
-    status: {
-      kind: "building",
-      build: {
-        step: { part: "web", phase: "deploy" },
-        progress: { number: 2, total: 3 },
-      },
-    },
-  });
-
-  const { change } = L.workBuilding;
-  const queued = rows({
-    ...L.workBuilding,
-    change: { ...change, previewBuild: { ...change.previewBuild, state: "queued", steps: [] } },
-  }).preview;
-  expect(queued?.progress?.status.build).toEqual({ kind: "waiting", reason: { kind: "queued" } });
-
-  const part = L.workFailed.change.previewBuild.parts[0]!;
-  const failed = rows(L.workFailed, {
-    activeVersions: new Map([[part.part, { id: part.appVersionId }]]),
-  }).preview;
-  expect(failed?.standing).toMatchObject({ kind: "unpassed", failed: true });
-  expect(failed?.progress?.status.kind).toBe("failed");
-  const unrelated = rows(L.workFailed, {
-    activeVersions: new Map([[part.part, { id: "another-version" }]]),
-  }).preview;
-  expect(unrelated?.standing).toEqual({ kind: "unpassed" });
-  expect(unrelated?.progress).toBeUndefined();
 });

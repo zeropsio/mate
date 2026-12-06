@@ -1,5 +1,3 @@
-import type { ZeropsLeaseStart } from "@t3tools/contracts";
-
 import { productionStanding } from "../work/placeLine.ts";
 import type { MateFlowChange } from "../projectFlow.ts";
 import { navigationStandingLiteral, standingLiterals as hq } from "../standingLiterals.ts";
@@ -19,14 +17,6 @@ export const composerStartQuestion = {
   mate: "Wren",
   choice: "Layout",
 } as const;
-
-export const composerLeaseStarts = {
-  "S-start-main": { without: [] },
-  "S-start-base": { base: { number: 42, version: 3 }, without: [] },
-  "S-start-without": { without: [42] },
-} as const satisfies Record<string, ZeropsLeaseStart>;
-
-export const composerStartBase = { title: "Layout", acceptedAt: "2026-11-29T08:15:00.000Z" };
 
 /** One Mate of a Mate-line case: its last words and its changes, oldest first. */
 export interface MateLineMate {

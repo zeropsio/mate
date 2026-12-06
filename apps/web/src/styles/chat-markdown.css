@@ -24,6 +24,13 @@
   color: var(--contrast-muted-foreground);
 }
 
+/* What a Mate says it changed, under a work sheet's What changed: the line size, full ink. */
+.chat-markdown[data-variant="remark"] {
+  font-size: var(--text-line);
+  line-height: var(--text-line--line-height);
+  color: var(--contrast-foreground);
+}
+
 /* A word breaks only when it cannot fit a line by itself. Unlike `anywhere`,
    this leaves min-content whole-word, so a short label never splits mid-word
    ("Tit / an") and a table column never shrinks to a letter. */

@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import { RunId, type Principal } from "@t3tools/contracts";
+import { crewOwnerId, RunId, type Principal } from "@t3tools/contracts";
 
 import { waitsOutUpdate, type DeliverCommand } from "./command.ts";
 import { deliveryWaitsOnSweep, initialCrewState, type PendingEffect } from "./state.ts";
@@ -35,7 +35,10 @@ it("CD142: A turn into a crewmate's conversation waits while the boot's sweep of
     attempt: null,
     payload: {},
   });
-  const crew = { ...initialCrewState(), effects: { "crew/main/e/crew.sweep/9": sweep("rhea") } };
+  const crew = {
+    ...initialCrewState(crewOwnerId("main")),
+    effects: { "crew/main/e/crew.sweep/9": sweep("rhea") },
+  };
   const turn = send({ kind: "crew", startedBy: "ana" });
   const rows: ReadonlyArray<readonly [string | null, DeliverCommand, boolean]> = [
     ["rhea", turn, true],
@@ -47,5 +50,5 @@ it("CD142: A turn into a crewmate's conversation waits while the boot's sweep of
   expect(rows.map(([handle, command]) => deliveryWaitsOnSweep(crew, handle, command))).toEqual(
     rows.map(([, , waits]) => waits),
   );
-  expect(deliveryWaitsOnSweep(initialCrewState(), "rhea", turn)).toBe(false);
+  expect(deliveryWaitsOnSweep(initialCrewState(crewOwnerId("main")), "rhea", turn)).toBe(false);
 });

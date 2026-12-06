@@ -7,17 +7,15 @@
  * work. Resting on the rail never shows the open menu.
  */
 import type { ZeropsGroupPendingMember } from "@t3tools/client-runtime/zerops";
+import {
+  clusterFaces,
+  groupLead,
+  type LeadReading,
+} from "@t3tools/client-runtime/zerops/groupLead";
 import { projectFolded, type ProjectFolds } from "~/zerops/collapsedProjects";
 
 import { comingStopped, mateDotLabel, type MateRowView } from "./SidebarMateRow.logic";
-import {
-  clusterFaces,
-  groupHoldsCurrent,
-  groupLead,
-  groupRowPress,
-  viewerMates,
-  type LeadReading,
-} from "./SidebarProjectRow.logic";
+import { groupHoldsCurrent, groupRowPress, viewerMates } from "./SidebarProjectRow.logic";
 
 /** The dot on a rail tile: amber waits on you, red failed, blue a reply not yet seen, its tint at work. */
 export type RailDot = "attention" | "failed" | "unread" | "working";

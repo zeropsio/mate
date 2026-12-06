@@ -7,6 +7,7 @@
 import { CREW_CARD_OPENER } from "@t3tools/shared/userAsk";
 import type { CrewCard, CrewTaskSource } from "@t3tools/contracts";
 
+import type { CrewSeat } from "../crewLanes.ts";
 import { backToTreeCommand, type DevServerShape, showOnDevCommand } from "../crewShowOnDev.ts";
 import {
   opensApp,
@@ -319,7 +320,7 @@ const noticeCard = (
 /** The claim turn after a grant: the dev server runs from the crewmate's copy. */
 export const claimStartCard = (
   host: string,
-  handle: string,
+  seat: CrewSeat,
   devServer: DevServerShape,
   workDir: string,
 ) =>
@@ -327,7 +328,7 @@ export const claimStartCard = (
     "claim-start",
     `Show your work on ${host}`,
     `The person lets ${host}'s dev server run from your copy. Run exactly this one command: ` +
-      `${showOnDevCommand(host, handle, devServer, workDir)}. Nothing else.`,
+      `${showOnDevCommand(host, seat, devServer, workDir)}. Nothing else.`,
     host,
   );
 
@@ -352,11 +353,11 @@ export const claimAnswerCard = (host: string, ending: ClaimEnding) =>
   noticeCard("answer", `Not shown on ${host}`, CLAIM_ENDINGS[ending](host), host);
 
 /** The release turn: *Back to my tree*, a report, or a timeout. */
-export const claimReleaseCard = (host: string, handle: string, devServer: DevServerShape) =>
+export const claimReleaseCard = (host: string, seat: CrewSeat, devServer: DevServerShape) =>
   noticeCard(
     "claim-release",
     `Give ${host} back`,
     `${host}'s dev server goes back to the person's tree. Run exactly this one command: ` +
-      `${backToTreeCommand(host, handle, devServer)}. Nothing else.`,
+      `${backToTreeCommand(host, seat, devServer)}. Nothing else.`,
     host,
   );

@@ -1,11 +1,10 @@
-import { useAppAddresses } from "~/zerops/useAppAddresses";
-import { addressTime } from "../browserSites.logic";
-import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
+import { useMemo } from "react";
 
-const addressReaders = {
-  stageTitle: (name: string) => environmentTitle("stage", name),
-  formatMoment: addressTime,
-};
+import { useAppAddresses } from "~/zerops/useAppAddresses";
+import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
+import { useAddressTime } from "./useAddressTime";
+
+const stageTitle = (name: string) => environmentTitle("stage", name);
 
 /** The application window and chat panel use the same address evidence. */
 export function useApplicationAddresses(
@@ -13,5 +12,7 @@ export function useApplicationAddresses(
   application: Parameters<typeof useAppAddresses>[1],
   context?: Parameters<typeof useAppAddresses>[3],
 ) {
-  return useAppAddresses(groupId, application, addressReaders, context);
+  const formatMoment = useAddressTime();
+  const readers = useMemo(() => ({ stageTitle, formatMoment }), [formatMoment]);
+  return useAppAddresses(groupId, application, readers, context);
 }

@@ -274,7 +274,6 @@ export function ScheduleAskCardView({
   return (
     <AskCard
       askId={`schedule:${ask.key}`}
-      density="full"
       footer={
         <AskFooter
           action={
@@ -293,7 +292,6 @@ export function ScheduleAskCardView({
               </Button>
             )
           }
-          density="full"
           main={main}
           onNotNow={state.kind === "waiting" ? onNotNow : undefined}
           state={state}

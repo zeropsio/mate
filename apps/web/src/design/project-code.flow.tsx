@@ -4,7 +4,6 @@ import type { ComponentProps } from "react";
 import { SettingsNext } from "~/components/settingsNext/SettingsNext";
 
 import { defineFlow, type EvidenceFixture } from "./mount";
-import { showHarnessPlaces } from "./placeSitesFixtures";
 import {
   diverged,
   gitStageAccess,
@@ -78,9 +77,6 @@ function fixture(
     ],
   });
   const accessId = JSON.stringify([projectFixtureOrg, groupId, gitStageId]);
-  showHarnessPlaces(groupId, projectName, [
-    { kind: "stage", projectId: stageId, name: "Stage", version: stageCommit, addresses: [] },
-  ]);
   return {
     kind: "evidence",
     props: { groupId, search: { tab: "code" } },

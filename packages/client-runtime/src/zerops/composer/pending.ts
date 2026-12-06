@@ -19,49 +19,6 @@ export function composerTurnAsk(waits: ComposerWaits): "approval" | "question" |
   return waits.approval ? "approval" : waits.questions ? "question" : null;
 }
 
-/**
- * The places of the composer's top, top to bottom: the ask the Mate's turn stopped on, the other
- * asks its cards hold open (a value, a sign-in, a connection), the crew's run, the Board
- * proposals as one row, and the changes waiting for review nearest the editor.
- */
-export const COMPOSER_TOP_PLACES = ["turn", "ask", "crew", "proposals", "changes"] as const;
-
-export type ComposerTopPlace = (typeof COMPOSER_TOP_PLACES)[number];
-
-/** An item that may stand at the composer's top. */
-export interface ComposerTopItem {
-  readonly key: string;
-  readonly place: ComposerTopPlace;
-  /** What it stands for still waits, and the person did not put it away. */
-  readonly waits: boolean;
-  /** One of its cards is in view in the conversation. */
-  readonly cardInView: boolean;
-}
-
-/** An item as it stands: `inView`, its card is in view, and it is only lit for it. */
-export interface ComposerTopRow {
-  readonly key: string;
-  readonly place: ComposerTopPlace;
-  readonly inView: boolean;
-}
-
-/**
- * What stands at the composer's top: every item that still waits, each in its place's order, the
- * order of arrival within a place. Where the conversation is scrolled never takes one away or
- * brings one in: an item whose card is in view stands lit, nothing more, so the stack never
- * changes as the person reads.
- */
-export function composerTop(items: ReadonlyArray<ComposerTopItem>): ReadonlyArray<ComposerTopRow> {
-  // `toSorted` is not in Hermes: the filtered copy is sorted, and the sort is stable.
-  return items
-    .filter((item) => item.waits)
-    .map(({ key, place, cardInView }) => ({ key, place, inView: cardInView }))
-    .sort(
-      (left, right) =>
-        COMPOSER_TOP_PLACES.indexOf(left.place) - COMPOSER_TOP_PLACES.indexOf(right.place),
-    );
-}
-
 /** Is this surface closed to input in the current conversation? */
 export function composerInputClosed(surface: "editor" | "paperclip", facts: InputFacts): boolean {
   return (

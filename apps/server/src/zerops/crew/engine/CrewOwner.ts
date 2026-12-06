@@ -1,5 +1,5 @@
 /**
- * The crew as an owner kind of the Mate engine: one actor per Mate (`crew/main`), its rules the
+ * The crew as an owner kind of the Mate engine: one actor per crew (`crew/<crew>`), its rules the
  * pure `decideCrew` and `evolveCrew`, its record the engine's log, receipt, outbox and wakes. This
  * module is the {@link crewDomain} the engine registers, and the crew's typed door over it.
  *
@@ -22,7 +22,6 @@ import * as SqlClient from "effect/sql/SqlClient";
 import {
   CREW_FINISHED_TASK_STATES,
   CREW_NO_CODE_TASK_STATES,
-  CREW_OWNER_ID,
   CrewCommandError,
   CrewRefusalReason,
   type CommandId,
@@ -274,5 +273,3 @@ export const crewDomain: Domain<CrewState, CrewOwnerCommand, StoredCrewEvent, Cr
   runOf: () => null,
   processCommandPrefixes: [OBSERVED_COMMAND_PREFIX],
 };
-
-export { CREW_OWNER_ID };

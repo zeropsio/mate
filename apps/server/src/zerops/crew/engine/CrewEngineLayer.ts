@@ -31,11 +31,13 @@ import * as Stream from "effect/Stream";
 import * as PubSub from "effect/PubSub";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import {
-  CREW_OWNER_ID,
   CommandId,
   ConversationId,
   CrewCommandError,
   agentIdForDriverKind,
+  FIRST_CREW_ID,
+  crewIdOfOwner,
+  crewOwnerId,
   type CrewCommand,
   type CrewCommandResult,
   type CrewLogin,
@@ -48,6 +50,7 @@ import {
   type ZeropsLogin,
 } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
+import { resolvePrimaryConversation } from "@t3tools/shared/primaryConversation";
 import {
   CREW_HOME_FILE,
   crewTints,
@@ -74,6 +77,7 @@ import { ProviderInstances } from "../../../spi/providerInstances.ts";
 import { ThreadToolPolicyRegistry } from "../../../spi/threadToolPolicy.ts";
 import { leaseBranch } from "../crewLanes.ts";
 import { ZeropsCli } from "../../ZeropsCli.ts";
+import { engineShellOf } from "../../engineOverview.ts";
 import { ZeropsMateChanges } from "../../ZeropsMateChanges.ts";
 import { ZeropsAgentAuth } from "../../ZeropsAgentAuth.ts";
 import { withLogins, ZeropsLogins } from "../../ZeropsLogins.ts";
@@ -93,12 +97,18 @@ import { proposeCrewPorts, readDeclaredPorts } from "../crewPorts.ts";
 import { CrewWorkspace } from "../CrewWorkspace.ts";
 import { subscribeUpdateChanges } from "../../../update/subscribeChanges.ts";
 import { CrewEngine, type CrewEngineService } from "../CrewEngine.ts";
-import { CREW_ID, CrewHome, refusalOf } from "../CrewHome.ts";
+import { CrewHome, refusalOf } from "../CrewHome.ts";
 import { CrewIntegration } from "../CrewIntegration.ts";
 import { makeOver, type CrewMemoryRecords } from "../CrewMemory.ts";
 import { CrewReads } from "../CrewReads.ts";
 import { crewMatePress, crewPlanWords } from "../crewMateVerbs.ts";
-import { CrewMateHost, CrewThreadDirectory, CrewToolHost } from "../crewSeams.ts";
+import {
+  CrewMateHost,
+  CrewThreadDirectory,
+  CrewToolHost,
+  type CrewThreadMember,
+  type CrewToolText,
+} from "../crewSeams.ts";
 import { CrewShell } from "../CrewShell.ts";
 import { CrewStoreError, type CrewMemoryRow } from "../CrewStore.ts";
 import { CLOSED_SEAM_WORDS, landedSeamWords, sweptSeamWords } from "../crewCards.ts";
@@ -111,7 +121,7 @@ import { crewDomain, crewRefusalOf, type CrewAccepted } from "./CrewOwner.ts";
 import { makeEngineCrewDirectory } from "./crewEngineDirectory.ts";
 import { CrewWorkspaceDirectory } from "./CrewWorkspaceDirectory.ts";
 import { doorLogins, filesDoorLogins } from "./decide.home.ts";
-import { isDraftRow, pieceLandings, pieceTasks } from "./decide.run.ts";
+import { heldBoardTasks, isDraftRow, pieceLandings, pieceTasks } from "./decide.run.ts";
 import { makeCrewEngineEffectHandlers } from "./CrewEffectBridge.ts";
 import { movedPlanUsage } from "./planUsage.ts";
 import {
@@ -124,9 +134,12 @@ import {
 import { landingsToRead } from "./shipReads.ts";
 import { crewEngineUpdateFacts } from "./updateIdle.ts";
 import {
+  crewOfConversation,
   DEFAULT_CREW_LOGIN,
   DEFAULT_CREW_TIMING,
+  isAtWork,
   membersInOrder,
+  seatOf,
   type CrewState,
 } from "./state.ts";
 
@@ -285,7 +298,7 @@ export const principalOf = (principal: TurnPrincipal): Principal =>
  * crewmate of this crew does not wear, never its Mate's.
  */
 /** A dev service that answered nothing of what shipped. */
-const NOTHING_READ = { read: new Set<string>(), shipped: new Set<string>() } as const;
+const NOTHING_READ = { read: new Set<string>(), shipped: new Map<string, string>() } as const;
 
 const withTints = (
   members: ReadonlyArray<CrewMemberSpec>,
@@ -353,1192 +366,1330 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     const toldUsage = new Map<string, number | null>();
     const scope = yield* Effect.scope;
 
-    const state = door.state(CREW_OWNER_ID).pipe(Effect.orDie);
+    /* ------------------------------------------------------- the Mate's crews */
 
-    const commandId = (kind: string) =>
-      Effect.gen(function* () {
-        const now = yield* Clock.currentTimeMillis;
-        const nonce = yield* Random.nextIntBetween(0, 1_000_000_000);
-        return CommandId.make(`crew-${kind}:${now}:${nonce}`);
-      });
-
-    const askAs = (input: CrewInput, principal: Principal, id?: string) =>
-      Effect.gen(function* () {
-        let command = input;
-        if (input._tag === "Press" && draftOf(input.press) !== undefined) {
-          command = { ...input, changes: yield* mateChanges.current };
-        }
-        if (
-          (input._tag === "Press" && input.press._tag === "finish") ||
-          (input._tag === "Tool" && input.call.tool === "finish")
-        ) {
-          const current = yield* state;
-          const run = current.run;
-          const tasks =
-            run?.state === "running" &&
-            (input._tag === "Tool" ||
-              (input.press._tag === "finish" && input.press.runId === run.id))
-              ? pieceTasks(current, run)
-              : [];
-          const integrations: CrewPieceHead[] = [];
-          for (const [host, landed] of pieceLandings(tasks)) {
-            if (host === null) continue;
-            const commits = [...landed];
-            const head = yield* integration.pieceHead(host, commits);
-            if (head !== null) integrations.push({ draft: { host, ...head }, commits });
-          }
-          command = {
-            ...input,
-            // The owner matches the run and each host's receipts again when it takes this input.
-            finishRead: {
-              runId: run?.id ?? null,
-              integrations,
-            },
-            ...(run?.draft === undefined ? {} : { changes: yield* mateChanges.current }),
-          };
-        }
-        const accepted = yield* door.ask({
-          commandId: id === undefined ? yield* commandId(input._tag) : CommandId.make(id),
-          conversationId: CREW_OWNER_ID,
-          principal,
-          command,
-        });
-        return accepted as unknown as CrewAccepted;
-      }).pipe(
-        Effect.catchTags({
-          CommandRejected: (rejected) => Effect.fail(crewRefusalOf(rejected.rejection)),
-        }),
-        Effect.catch((failure) =>
-          Effect.fail(
-            failure._tag === "CrewCommandError" ? failure : refuse("io", failure.message),
-          ),
-        ),
-      );
-
-    const tell = (input: CrewInput, id: string) =>
-      door
-        .tell({
-          commandId: CommandId.make(id),
-          conversationId: CREW_OWNER_ID,
-          principal: { kind: "engine" },
-          command: input,
-        })
-        .pipe(
-          Effect.asVoid,
-          Effect.catchCause((cause) => Effect.logWarning("crew: an input was not recorded", cause)),
-        );
-
-    /** The observer's tell: an input the crew did not take in fails, so its reader stops there. */
-    const tellObserved = (input: CrewInput, id: string) =>
-      door
-        .tell({
-          commandId: CommandId.make(id),
-          conversationId: CREW_OWNER_ID,
-          principal: { kind: "engine" },
-          command: input,
-        })
-        .pipe(
-          Effect.catchCause((cause) =>
-            Effect.fail(new CrewInputUnrecorded({ detail: Cause.pretty(cause) })),
-          ),
-          Effect.flatMap((result) =>
-            result._tag === "Rejected"
-              ? Effect.fail(
-                  new CrewInputUnrecorded({
-                    detail: result.rejection.detail ?? result.rejection.reason,
-                  }),
-                )
-              : Effect.void,
-          ),
-        );
-
-    /* ------------------------------------------------------- agents and logins */
-
-    const agentOf = (login: string) => instances.agentOf(login);
-
-    const loginOf = (login: string) =>
-      Effect.gen(function* () {
-        const mateLogin = yield* logins.resolve(login);
-        const agent = yield* agentOf(login);
-        const agentId = mateLogin?.agent ?? agentIdForDriverKind(agent?.driver);
-        return {
-          id: login,
-          label: mateLogin?.label ?? agent?.displayName ?? login,
-          ...(agentId === undefined ? {} : { agent: agentId }),
-        } satisfies CrewLogin;
-      });
-
-    /* ------------------------------------------------------- hosts */
-
-    /** A host's verified repository: bound by an observation, which a restart forgets. */
-    const repositoryOf = (host: string) => Effect.option(shell.repository(host));
-
-    /** Service mounts and only the leases held for recorded crew writers. */
-    const devServicesOf = (listed: ZeropsRepositories, current: CrewState): ZeropsRepositories =>
-      listed._tag === "available"
-        ? {
-            ...listed,
-            repositories: listed.repositories.filter(
-              (repo) =>
-                !isLeaseRepository(repo) ||
-                current.order.some((handle) => {
-                  const member = current.members[handle];
-                  return member?.pool != null && member.host === repo.host;
-                }),
-            ),
-          }
-        : listed;
-    const listServices = Effect.map(Effect.all([repositories.list, state]), ([listed, current]) =>
-      devServicesOf(listed, current),
-    );
-    const refreshServices = Effect.map(
-      Effect.all([repositories.refresh, state]),
-      ([listed, current]) => devServicesOf(listed, current),
-    );
-
-    const devHosts = yield* SubscriptionRef.make<Readonly<Record<string, boolean | null>>>({});
-
-    const recordDevHosts = (
-      mounted: ReadonlyArray<string>,
-      databases: ReadonlyMap<string, boolean>,
-    ) =>
-      SubscriptionRef.update(devHosts, (known) =>
-        Object.fromEntries(
-          mounted.map((host) => [host, databases.get(host) ?? known[host] ?? null]),
-        ),
-      );
-
-    const verify = (
-      writers: ReadonlyArray<{ readonly host?: string | null }>,
-      mounts?: ZeropsRepositories,
-    ) =>
-      Effect.gen(function* () {
-        const problems: string[] = [];
-        const listed = mounts ?? (yield* listServices);
-        for (const writer of writers) {
-          const { host } = writer;
-          if (host == null) continue;
-          if (Option.isSome(yield* repositoryOf(host))) continue;
-          const mounted =
-            listed._tag === "available"
-              ? listed.repositories.find((repo) => repo.host === host)
-              : undefined;
-          const seen = mounted === undefined ? undefined : yield* observer.observe(mounted);
-          if (seen?._tag !== "available") {
-            problems.push(
-              `${host} could not be verified: ${seen?.reason ?? "it is not a mounted dev service"}`,
-            );
-          }
-        }
-        return problems;
-      });
-
-    const listDevHosts = Effect.gen(function* () {
-      const listed = yield* listServices;
-      if (listed._tag === "available") {
-        yield* recordDevHosts(
-          listed.repositories.map((repository) => repository.host),
-          new Map(),
-        );
-      }
-    });
-
-    /** Each mounted dev service verified and asked whether it reaches a database (ssh). */
-    const probeDevHosts = Effect.gen(function* () {
-      const listed = yield* refreshServices;
-      if (listed._tag !== "available") return;
-      const databases = new Map<string, boolean>();
-      for (const repository of listed.repositories) {
-        const seen = yield* observer.observe(repository);
-        if (seen._tag !== "available") continue;
-        const reaches = yield* Effect.option(reads.reachesDatabase(repository.host));
-        if (Option.isSome(reaches)) databases.set(repository.host, reaches.value);
-      }
-      yield* recordDevHosts(
-        listed.repositories.map((repository) => repository.host),
-        databases,
-      );
-    });
-
-    /* ------------------------------------------------------- memory */
-
-    const storeError = (operation: string) => (cause: unknown) =>
-      new CrewStoreError({ operation, kind: "sql", cause });
-
-    const memoryRecords: CrewMemoryRecords = {
-      entries: (_crew, handle) =>
-        sql<{
-          readonly entry_id: string;
-          readonly kind: string;
-          readonly topic: string | null;
-          readonly text: string;
-          readonly paths_json: string;
-          readonly verified_at: string | null;
-          readonly from_assignment: string | null;
-          readonly updated_at: string;
-        }>`
-          SELECT entry_id, kind, topic, text, paths_json, verified_at, from_assignment, updated_at
-          FROM engine_crew_memory WHERE owner_id = ${CREW_OWNER_ID} AND handle = ${handle}
-          ORDER BY CAST(substr(entry_id, 2) AS INTEGER), entry_id
-        `.pipe(
-          Effect.map((rows) =>
-            rows.map((row): CrewMemoryRow => ({
-              crew: CREW_ID,
-              member: handle,
-              id: row.entry_id,
-              kind: row.kind as CrewMemoryRow["kind"],
-              topic: row.topic,
-              text: row.text,
-              paths: JSON.parse(row.paths_json) as ReadonlyArray<string>,
-              verifiedAt: row.verified_at,
-              fromAssignment: row.from_assignment,
-              updatedAt: row.updated_at,
-            })),
-          ),
-          Effect.mapError(storeError("crewMemory")),
-        ),
-      write: (member, change) =>
-        change.kind === "none"
-          ? Effect.void
-          : askAs(
-              {
-                _tag: "Tool",
-                handle: member.handle,
-                runId: null,
-                call: { tool: "memory", op: change },
-              },
-              { kind: "engine" },
-            ).pipe(Effect.asVoid, Effect.mapError(storeError("crewMemoryWrite"))),
-      seq: () => Effect.map(state, (current) => current.headSeq),
-    };
-    const memory = yield* makeOver(memoryRecords);
-
-    const memoryCounts = Effect.gen(function* () {
-      const rows = yield* sql<{ readonly handle: string; readonly kind: string }>`
-        SELECT handle, kind FROM engine_crew_memory WHERE owner_id = ${CREW_OWNER_ID}
-      `.pipe(Effect.orElseSucceed(() => []));
-      const counts: Record<string, { entries: number; unfiled: number }> = {};
-      for (const row of rows) {
-        const count = (counts[row.handle] ??= { entries: 0, unfiled: 0 });
-        if (row.kind === "unfiled") count.unfiled += 1;
-        else count.entries += 1;
-      }
-      return counts;
-    });
-
-    /* ------------------------------------------------------- directory and tools */
-
-    const { directory, toolHost, memberOfConversation, sessionPacket } = makeEngineCrewDirectory({
-      state,
-      generation: engine.generation,
-      repositoryOf,
-      agentOf,
-      workspaceRoot: config.cwd,
-      ask: askAs,
-      memory,
-      reads,
-    });
-
-    /* ------------------------------------------------------- the feed */
-
-    const epoch = yield* sql<{ readonly at: number }>`
-      SELECT at FROM engine_event WHERE conversation_id = ${CREW_OWNER_ID} AND seq = 1
-    `.pipe(
-      Effect.map((rows) => rows[0]?.at ?? 0),
-      Effect.orElseSucceed(() => 0),
-    );
-
-    const viewOf = (current: CrewState) =>
-      Effect.gen(function* () {
-        const loginsByHandle: Record<string, CrewLogin> = {};
-        for (const member of membersInOrder(current)) {
-          loginsByHandle[member.handle] = yield* loginOf(member.login);
-        }
-        return {
-          nowMs: yield* Clock.currentTimeMillis,
-          epoch: current.headSeq === 0 ? 0 : epoch,
-          logins: loginsByHandle,
-          devHosts: yield* SubscriptionRef.get(devHosts),
-          memory: yield* memoryCounts,
-          context: {},
-        } satisfies CrewView;
-      });
-
-    const frameOf = (current: CrewState) =>
-      Effect.map(viewOf(current), (view) => crewSnapshotOf(current, view));
-    const first = yield* frameOf(yield* state);
-    const hub = yield* SubscriptionRef.make<CrewSnapshot>(first);
-    /** The frame of the crew's latest commit, its revision too, published or not. */
-    const latest = yield* Ref.make<CrewSnapshot>(first);
-    /** Each commit the crew's frame was refreshed for: an update's drain reads its facts again. */
+    /** Membership changes share the crews' homes and `crewmates.yaml`; other presses still run. */
+    const homeWrites = yield* Semaphore.make(1);
+    /** A start and a crew's turn coming are judged one at a time: a Mate's crews work in turn. */
+    const startGate = yield* Semaphore.make(1);
+    /** The Mate's crews in their order, each feed naming them all. */
+    const crewList = yield* SubscriptionRef.make<ReadonlyArray<string>>([]);
+    const fronts = new Map<string, FrontOfOne>();
+    /** Each commit a crew's frame was refreshed for: an update's drain reads its facts again. */
     const updateChanged = yield* PubSub.sliding<void>(1);
     const inventoryChanged = yield* PubSub.unbounded<"refresh" | "writers">();
-    const copyEffects = new Set<string>([
-      "crew.copy.acquire",
-      "crew.tree.start",
-      "crew.lane.create",
-      "crew.lane.remove",
-      "crew.lane.reset",
-      "crew.lane.keep",
-      "crew.checkpoint",
-      "crew.mergeIn",
-      "crew.land",
-      "crew.app.run",
-      "crew.app.stop",
-    ]);
-    /** What in the crew's record still holds an update back; an unreadable record holds it. */
-    const updateFacts = Effect.flatMap(state, (current) =>
-      Effect.map(frameOf(current), (frame) => crewEngineUpdateFacts(current, frame)),
-    ).pipe(
-      Effect.catchCause(() => Effect.succeed({ idle: false, blockers: ["crew state unreadable"] })),
-    );
-    const refresh = Effect.flatMap(state, frameOf).pipe(
-      Effect.flatMap((frame) =>
-        Effect.flatMap(
-          Effect.all([SubscriptionRef.get(hub), Ref.get(latest)]),
-          ([current, last]) => {
-            const next = nextCrewFrame(current, frame, last);
-            return Ref.set(latest, next ?? frame).pipe(
-              Effect.andThen(next === null ? Effect.void : SubscriptionRef.set(hub, next)),
-            );
-          },
-        ),
-      ),
-    );
-    /** The latest frame at once (its revision current), then one per change of what it shows. */
-    const frames = Stream.concat(
-      Stream.fromEffect(Ref.get(latest)),
-      SubscriptionRef.changes(hub),
-    ).pipe(Stream.changesWith((a, b) => crewFrameContent(a) === crewFrameContent(b)));
-    yield* Stream.merge(
-      Stream.map(door.subscribe(CREW_OWNER_ID, (yield* state).headSeq), (event) => {
-        if (event._tag === "EffectOutcomeRecorded" && copyEffects.has(event.kind)) {
-          return "refresh" as const;
-        }
-        if (
-          event._tag === "CrewApplied" ||
-          event._tag === "CrewRemoved" ||
-          event._tag === "RunStarted" ||
-          (event._tag === "RunUpdated" && event.set.state !== undefined) ||
-          event._tag === "TaskCreated" ||
-          event._tag === "TaskStepped"
-        ) {
-          return "writers" as const;
-        }
-        return undefined;
-      }).pipe(Stream.catchCause(() => Stream.empty)),
-      Stream.map(SubscriptionRef.changes(devHosts), () => undefined),
-    ).pipe(
-      Stream.runForEach((inventory) =>
-        refresh.pipe(
-          Effect.andThen(PubSub.publish(updateChanged, undefined)),
-          Effect.andThen(
-            inventory === undefined ? Effect.void : PubSub.publish(inventoryChanged, inventory),
-          ),
-        ),
-      ),
-      Effect.forkIn(scope),
-    );
 
-    /* ------------------------------------------------------- policies */
-
-    let installed = false;
-    const activate = Effect.suspend(() =>
-      installed
-        ? Effect.void
-        : installer.pipe(
-            Effect.provideService(CrewThreadDirectory, directory),
-            Effect.provideService(CrewToolHost, toolHost),
-            Effect.provideService(CrewMateHost, mateHost),
-            Effect.provideService(ThreadToolPolicyRegistry, policies),
-            Effect.provideService(ClaudeThreadExtensionRegistry, extensions),
-            Scope.provide(scope),
-            Effect.tap(() =>
-              Effect.sync(() => {
-                installed = true;
-              }),
-            ),
-          ),
-    );
-
-    /* ------------------------------------------------------- the door */
-
-    const defaultLogin = "claudeAgent";
-
-    const mountedServices = repositories.refresh.pipe(
-      Effect.filterOrFail(
-        (listed) => listed._tag === "available",
-        () => refuse("io", "This Mate's dev services cannot be listed right now."),
-      ),
-    );
-
-    /** A literal host names a service. Only a writer assigned by its pool may use a lease alias. */
-    const checkHosts = (
-      definition: CrewDefinition,
-      listed: Extract<ZeropsRepositories, { _tag: "available" }>,
-    ) =>
+    /** One crew's front: its feed, its presses, its tools, its crewmates' workspaces. */
+    const makeFront = (crewId: string) =>
       Effect.gen(function* () {
-        const hosts = new Set<string>();
-        const databaseHosts: string[] = [];
-        for (const member of definition.members) {
-          if (member.host === undefined) continue;
-          const repo = listed.repositories.find((repo) => repo.host === member.host);
-          if (repo && isLeaseRepository(repo) && member.pool === undefined) {
-            return yield* refuse(
-              "invalid-definition",
-              `${member.handle}'s host ${member.host} is a lease. Name a dev service or a pool for its own copy.`,
-            );
-          }
-          hosts.add(member.host);
-        }
-        const problems = yield* verify(definition.members, listed);
-        if (problems.length > 0) return yield* refuse("invalid-definition", problems.join("\n"));
-        for (const host of hosts) {
-          if (yield* reads.reachesDatabase(host).pipe(Effect.orElseSucceed(() => false)))
-            databaseHosts.push(host);
-        }
-        const topology = validateCrewTopology(definition, {
-          devHosts: listed.repositories.map((repo) => repo.host),
-          databaseHosts,
-        });
-        if (topology.length > 0) return yield* refusalOf(topology);
-        return new Map([...hosts].map((host) => [host, databaseHosts.includes(host)]));
-      });
+        const ownerId = crewOwnerId(crewId);
+        const state = door.state(ownerId).pipe(Effect.orDie);
 
-    /** The crew home as saved, with existing writers' recorded leases resolved before admission. */
-    const loadHome = (current: CrewState, applying: boolean, mateTint: MateTintId | undefined) =>
-      Effect.gen(function* () {
-        const parsed = yield* home.load;
-        if (parsed.definition === undefined || parsed.issues.length > 0) {
-          return yield* refusalOf(parsed.issues);
-        }
-        const listed = yield* mountedServices;
-        const members: CrewMemberSpec[] = [];
-        for (const spec of parsed.definition.members) {
-          const old = current.members[spec.handle];
-          if (old && (old.pool ?? null) !== (spec.pool ?? null)) {
-            return yield* refuse(
-              "invalid-definition",
-              `Remove ${old.displayName} from the crew and add them again to change their copy's service or pool.`,
-            );
-          }
-          if (spec.pool !== undefined && old?.host != null) {
-            if (!listed.repositories.some((repo) => repo.host === old.host)) {
-              if (listed.limitations?.length)
-                return yield* refuse("io", listed.limitations.join(" "));
-              return yield* refuse(
-                "invalid-definition",
-                `@${spec.handle}'s copy on ${old.host} is gone (its lease ended): remove ${old.displayName} from the crew and add ${old.displayName} again.`,
-              );
-            }
-            members.push({ ...spec, host: old.host, leaseId: old.leaseId! });
-          } else {
-            // A crewmate whose copy is still coming, or could not be had, keeps its row as it is.
-            if (spec.pool !== undefined && old === undefined && !applying)
-              return yield* refuse(
-                "invalid-definition",
-                `Apply the crew to get @${spec.handle}'s copy.`,
-              );
-            if (
-              spec.pool !== undefined &&
-              Object.values(current.effects).some(
-                (effect) => effect.handle === spec.handle && effect.kind === "crew.lane.remove",
-              )
-            ) {
-              return yield* refuse(
-                "wrong-state",
-                `@${spec.handle}'s previous copy is still being removed.`,
-              );
-            }
-            members.push(spec);
-          }
-        }
-        const definition = { ...parsed.definition, members };
-        const databases = yield* checkHosts(definition, listed);
-        const services = devServicesOf(listed, current);
-        if (services._tag === "available")
-          yield* recordDevHosts(
-            services.repositories.map((repo) => repo.host),
-            databases,
-          );
-        for (const member of definition.members) {
-          const login = member.login ?? defaultLogin;
-          const agent = yield* agentOf(login);
-          if (agent === undefined) {
-            return yield* refuse(
-              "invalid-definition",
-              `@${member.handle} runs on ${login}, which isn't a login on this Mate: give it another login.`,
-            );
-          }
-          if (agent.threadProfile === undefined) {
-            return yield* refuse(
-              "invalid-definition",
-              `@${member.handle} runs on ${agent.displayName}, which can't run a crewmate: it would work without the crew's rules. Give it another login.`,
-            );
-          }
-          if (member.kind === "lead" && !agent.threadProfile.tools) {
-            return yield* refuse(
-              "invalid-definition",
-              `@${member.handle} leads the crew, and a lead needs the crew tools, which ${agent.displayName} cannot host: give the lead another login.`,
-            );
-          }
-        }
-        const filled: CrewDefinition = {
-          ...definition,
-          members: withTints(
-            definition.members.map((member) => ({
-              ...member,
-              login: member.login ?? defaultLogin,
-            })),
-            current,
-            mateTint,
-          ),
-        };
-        return filled;
-      });
-
-    /**
-     * A pool writer's own copy, after Apply answered: zcp's lease on the writer's branch, then the
-     * fresh kernel table (zcp can hold a reservation whose mount failed) and the copy's service read
-     * as Apply reads a dev service. A refusal is the copy's, in its own words.
-     */
-    const acquireCopy: CrewFront["acquireCopy"] = ({ handle, pool }) =>
-      Effect.gen(function* () {
-        const lease = yield* cli.leaseAcquire({ pool, branch: leaseBranch(handle) });
-        if (lease.outcome !== "acquired") return { _tag: "failed", detail: lease.detail } as const;
-        const current = yield* state;
-        const member = current.members[handle];
-        const definition = current.applied?.definition;
-        const spec = definition?.members.find((entry) => entry.handle === handle);
-        if (member === undefined || definition === undefined || spec === undefined)
-          return { _tag: "failed", detail: `@${handle} left the crew` } as const;
-        const placed = { ...spec, host: lease.alias, leaseId: lease.leaseId };
-        yield* checkHosts({ ...definition, members: [placed] }, yield* mountedServices);
-        const read = (yield* hostReads({ ...definition, members: [placed] }))[lease.alias];
-        return {
-          _tag: "acquired",
-          host: lease.alias,
-          leaseId: lease.leaseId,
-          container: lease.container,
-          read: read ?? { crewPorts: [], integration: null },
-        } as const;
-      }).pipe(
-        Effect.catch((error) =>
-          Effect.succeed({ _tag: "failed", detail: error.detail ?? error.reason } as const),
-        ),
-      );
-
-    const admitAt = (logins: ReadonlyArray<string>, principal: TurnPrincipal) =>
-      logins.length === 0
-        ? Effect.succeed<string | null>(null)
-        : admission.admitOperator({ instanceIds: logins, principal }).pipe(
-            Effect.as<string | null>(null),
-            Effect.catch((error) => Effect.succeed<string | null>(error.message)),
-          );
-
-    /**
-     * A press waits its turn while its crewmate's copy is being brought back (the boot sweep, a
-     * redeploy's recovery), as V1's copy lock held it; a turn's own save refuses it at once.
-     */
-    const copyHeld = (current: CrewState, press: CrewCommand): boolean => {
-      const handle =
-        "handle" in press && typeof press.handle === "string"
-          ? press.handle
-          : "taskId" in press && typeof press.taskId === "string"
-            ? current.tasks[press.taskId]?.owner
-            : undefined;
-      const members =
-        press._tag === "removeCrew"
-          ? membersInOrder(current)
-          : handle === undefined
-            ? []
-            : [current.members[handle]];
-      const effects = Object.values(current.effects);
-      return members.some(
-        (member) =>
-          member !== undefined &&
-          effects.some(
-            (effect) =>
-              (effect.kind === "crew.sweep" && effect.handle === member.handle) ||
-              (effect.kind === "crew.recover" &&
-                member.host !== null &&
-                effect.host === member.host),
-          ),
-      );
-    };
-    /** Reread the owner's state after durable commits; the cursor closes the read/subscribe gap. */
-    const stateWhere = (ready: (current: CrewState) => boolean) =>
-      Effect.gen(function* () {
-        const current = yield* state;
-        if (ready(current)) return current;
-        return yield* door.subscribe(CREW_OWNER_ID, current.headSeq).pipe(
-          Stream.mapEffect(() => state),
-          Stream.filter(ready),
-          Stream.runHead,
-          Effect.map(Option.getOrThrow),
-          Effect.orDie,
-        );
-      });
-    const waitsItsTurn = (press: CrewCommand) => stateWhere((current) => !copyHeld(current, press));
-
-    const withFiles = <A, E>(
-      effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | ServerConfig>,
-    ) =>
-      effect.pipe(
-        Effect.provideService(FileSystem.FileSystem, fileSystem),
-        Effect.provideService(Path.Path, path),
-        Effect.provideService(ServerConfig, config),
-      );
-
-    /**
-     * A crew message's attachments, as a thread message's: each must be a
-     * pending upload, never another message's stored attachment, and is claimed under the
-     * crewmate's conversation as the press goes.
-     */
-    const claimAttachments = (current: CrewState, press: CrewCommand) =>
-      Effect.gen(function* () {
-        if (press._tag !== "message" || press.attachments.length === 0) return undefined;
-        for (const attachment of press.attachments) {
-          const pending = pendingUploadOf({
-            attachmentsDir: config.attachmentsDir,
-            attachmentId: attachment.id,
+        const commandId = (kind: string) =>
+          Effect.gen(function* () {
+            const now = yield* Clock.currentTimeMillis;
+            const nonce = yield* Random.nextIntBetween(0, 1_000_000_000);
+            return CommandId.make(`crew-${kind}:${now}:${nonce}`);
           });
-          if (!pending.ok) {
-            return yield* refuse(
-              "not-allowed",
-              `Attachment '${attachment.name}' cannot be sent: ${pending.reason}.`,
-            );
-          }
-        }
-        const member = current.members[press.handle];
-        if (member === undefined) return undefined;
-        return yield* withFiles(
-          claimMessageAttachments(member.conversationId, press.attachments),
-        ).pipe(Effect.mapError((error) => refuse("not-allowed", error.message)));
-      });
 
-    /** The first of `logins` whose agent doesn't report what it spends, by its agent's name. */
-    const silentSpender = (logins: ReadonlyArray<string>) =>
-      Effect.gen(function* () {
-        for (const login of logins) {
-          const agent = yield* agentOf(login);
-          if (agent?.threadProfile?.reportsSpend !== true) return agent?.displayName ?? login;
-        }
-        return undefined;
-      });
-
-    /**
-     * A dollar budget is kept only when every crewmate's agent reports what it spends (V1's
-     * rule): a run asked for one is refused, and so is a crewmate a running budget would not see.
-     */
-    const requireSpendReported = (
-      current: CrewState,
-      press: CrewCommand,
-      definition: CrewDefinition | undefined,
-    ) =>
-      Effect.gen(function* () {
-        const run = current.run;
-        const setupRun = press._tag === "apply" ? press.start : undefined;
-        if (setupRun !== undefined || press._tag === "start" || press._tag === "resume") {
-          const budget =
-            press._tag === "start"
-              ? press.budgetUsd
-              : press._tag === "resume"
-                ? (press.budgetUsd ?? run?.options.budgetUsd)
-                : setupRun?.options.budgetUsd;
-          if (typeof budget !== "number") return;
-          const silent = yield* silentSpender(
-            setupRun === undefined
-              ? membersInOrder(current).map((member) => member.login)
-              : (definition?.members ?? []).map((member) => member.login ?? DEFAULT_CREW_LOGIN),
+        const askAs = (input: CrewInput, principal: Principal, id?: string) =>
+          Effect.gen(function* () {
+            let command = input;
+            if (input._tag === "Press" && draftOf(input.press) !== undefined) {
+              command = { ...input, changes: yield* mateChanges.current };
+            }
+            if (
+              (input._tag === "Press" && input.press._tag === "finish") ||
+              (input._tag === "Tool" && input.call.tool === "finish")
+            ) {
+              const current = yield* state;
+              const run = current.run;
+              const tasks =
+                run?.state === "running" &&
+                (input._tag === "Tool" ||
+                  (input.press._tag === "finish" && input.press.runId === run.id))
+                  ? pieceTasks(current, run)
+                  : [];
+              const integrations: CrewPieceHead[] = [];
+              for (const [host, landed] of pieceLandings(tasks)) {
+                if (host === null) continue;
+                const commits = [...landed];
+                const head = yield* integration.pieceHead(host, commits);
+                if (head !== null) integrations.push({ draft: { host, ...head }, commits });
+              }
+              command = {
+                ...input,
+                // The owner matches the run and each host's receipts again when it takes this input.
+                finishRead: {
+                  runId: run?.id ?? null,
+                  integrations,
+                },
+                ...(run?.draft === undefined ? {} : { changes: yield* mateChanges.current }),
+              };
+            }
+            const accepted = yield* door.ask({
+              commandId: id === undefined ? yield* commandId(input._tag) : CommandId.make(id),
+              conversationId: ownerId,
+              principal,
+              command,
+            });
+            return accepted as unknown as CrewAccepted;
+          }).pipe(
+            Effect.catchTags({
+              CommandRejected: (rejected) => Effect.fail(crewRefusalOf(rejected.rejection)),
+            }),
+            Effect.catch((failure) =>
+              Effect.fail(
+                failure._tag === "CrewCommandError" ? failure : refuse("io", failure.message),
+              ),
+            ),
           );
-          if (silent !== undefined) {
-            return yield* refuse("wrong-state", `${noSpendWords(silent)}: choose No limit.`);
-          }
-          return;
-        }
-        if (definition === undefined || (press._tag !== "apply" && press._tag !== "jobSave")) {
-          return;
-        }
-        if (run === null || run.state === "finished" || run.state === "stopped") return;
-        if (typeof run.options.budgetUsd !== "number") return;
-        const reached = definition.members.filter(
-          (member) => press._tag === "apply" || member.handle === press.handle,
-        );
-        for (const member of reached) {
-          const silent = yield* silentSpender([member.login ?? DEFAULT_CREW_LOGIN]);
-          if (silent !== undefined) {
-            return yield* refuse(
-              "invalid-definition",
-              `${noSpendWords(silent)}: give @${member.handle} another login, or keep the run going with No limit.`,
-            );
-          }
-        }
-      });
 
-    /**
-     * A discard keeps the task's work aside before it lets the task go; as V1's press did, it
-     * answers once that is done, refused in the copy's own words when it could not be.
-     */
-    const discardSettled = (taskId: string) =>
-      Effect.gen(function* () {
-        const keeping = (current: CrewState) =>
-          Object.values(current.effects).some(
-            (effect) => effect.kind === "crew.lane.keep" && effect.taskId === taskId,
-          );
-        const after = yield* stateWhere((current) => !keeping(current));
-        const task = after.tasks[taskId];
-        if (task === undefined || task.state === "discarded") return;
-        const words = after.lastError?.text.startsWith(`#${task.number} was not discarded`)
-          ? after.lastError.text
-          : null;
-        if (words !== null) return yield* refuse("io", words);
-      });
-
-    const removeFromHome = (handles: ReadonlyArray<string> | "all") =>
-      Effect.gen(function* () {
-        const parsed = yield* home.load;
-        if (parsed.definition === undefined) return yield* refusalOf(parsed.issues);
-        const rendered = renderCrewHome({
-          ...parsed.definition,
-          members:
-            handles === "all"
-              ? []
-              : parsed.definition.members.filter((spec) => !handles.includes(spec.handle)),
-        }).find((file) => file.path === CREW_HOME_FILE);
-        if (rendered !== undefined) yield* home.write([rendered]);
-      });
-
-    const io = (error: { readonly message: string }) => refuse("io", error.message);
-
-    /**
-     * Whether landed work went out (`CrewReads.shipped`), told to the crew to keep per task. Read
-     * when the crew's landed work is read — its boot, a feed opened, *Ask to ship* — never on a
-     * cadence, and only the landings `landingsToRead` bounds: a landing read as shipped is not
-     * read again, one read as not shipped is. A host that cannot be read says nothing of its
-     * landings, and the others' answers are told all the same.
-     */
-    const readShipped = (landings: ReturnType<typeof landingsToRead>) =>
-      Effect.gen(function* () {
-        const read: Array<{ taskId: string; commit: string; shipped: boolean }> = [];
-        for (const [host, tasks] of landings) {
-          const out = yield* reads
-            .shipped(
-              host,
-              tasks.map((task) => task.landedCommit!),
-            )
+        const tell = (input: CrewInput, id: string) =>
+          door
+            .tell({
+              commandId: CommandId.make(id),
+              conversationId: ownerId,
+              principal: { kind: "engine" },
+              command: input,
+            })
             .pipe(
-              Effect.catch((failure) =>
-                Effect.logWarning("crew: a dev service did not say what shipped", {
-                  host,
-                  failure: failure.message,
-                }).pipe(Effect.as(NOTHING_READ)),
+              Effect.asVoid,
+              Effect.catchCause((cause) =>
+                Effect.logWarning("crew: an input was not recorded", cause),
               ),
             );
-          for (const task of tasks) {
-            const commit = task.landedCommit!;
-            if (out.read.has(commit)) {
-              read.push({ taskId: task.id, commit, shipped: out.shipped.has(commit) });
-            }
-          }
-        }
-        if (read.length > 0) {
-          yield* tell({ _tag: "ShippedRead", read }, `shipped:${yield* Clock.currentTimeMillis}`);
-        }
-        return read;
-      });
-    /** One read at a time; a feed opened while one runs takes that one's answer. */
-    const shippedGate = yield* Semaphore.make(1);
-    const readShippedOnce = Effect.forkIn(
-      Semaphore.withPermitsIfAvailable(
-        shippedGate,
-        1,
-      )(
-        Effect.gen(function* () {
-          yield* readShipped(landingsToRead(yield* state, yield* Clock.currentTimeMillis));
-        }).pipe(
-          Effect.catchCause((cause) => Effect.logWarning("crew: what shipped was not read", cause)),
-        ),
-      ),
-      scope,
-    );
-    const writerHosts = (current: CrewState) => [
-      ...new Set(
-        membersInOrder(current).flatMap((member) =>
-          member.kind === "writer" && member.host !== null ? [member.host] : [],
-        ),
-      ),
-    ];
 
-    /**
-     * The presses that only read (V1's): *Deliver*'s draft (your tree's uncommitted paths, and
-     * which landed tasks went out), the lost-branch scan, and the crew ports to add.
-     */
-    const readPress = (current: CrewState, press: CrewCommand) =>
-      Effect.gen(function* () {
-        switch (press._tag) {
-          case "deliverDraft": {
-            if (current.applied === null) return yield* refuse("no-crew");
-            const landings = landingsToRead(current, yield* Clock.currentTimeMillis);
-            const verdicts = new Map(
-              (yield* Semaphore.withPermits(shippedGate, 1)(readShipped(landings))).map((read) => [
-                read.taskId,
-                read.shipped,
-              ]),
+        /** The observer's tell: an input the crew did not take in fails, so its reader stops there. */
+        const tellObserved = (input: CrewInput, id: string) =>
+          door
+            .tell({
+              commandId: CommandId.make(id),
+              conversationId: ownerId,
+              principal: { kind: "engine" },
+              command: input,
+            })
+            .pipe(
+              Effect.catchCause((cause) =>
+                Effect.fail(new CrewInputUnrecorded({ detail: Cause.pretty(cause) })),
+              ),
+              Effect.flatMap((result) =>
+                result._tag === "Rejected"
+                  ? Effect.fail(
+                      new CrewInputUnrecorded({
+                        detail: result.rejection.detail ?? result.rejection.reason,
+                      }),
+                    )
+                  : Effect.void,
+              ),
             );
-            if (
-              [...landings.values()].some((tasks) => tasks.some((task) => !verdicts.has(task.id)))
-            ) {
-              return yield* refuse(
-                "wrong-state",
-                "Could not check which Crew pieces were already shipped.",
-              );
-            }
-            const dirtyPaths: Array<string> = [];
-            const targets = [];
-            for (const [host, tasks] of landings) {
-              const pieces = tasks
-                .filter((task) => verdicts.get(task.id) === false)
-                .map((task) => ({ title: task.title, commit: task.landedCommit! }));
-              const [first, ...rest] = pieces;
-              if (first === undefined) continue;
-              const pin = yield* integration
-                .pieceHead(
-                  host,
-                  pieces.map(({ commit }) => commit),
-                )
-                .pipe(Effect.mapError(io));
-              if (pin === null) {
-                return yield* refuse(
-                  "wrong-state",
-                  `The branch on ${host} no longer contains all of the Crew work.`,
+
+        /* ------------------------------------------------------- agents and logins */
+
+        const agentOf = (login: string) => instances.agentOf(login);
+
+        const loginOf = (login: string) =>
+          Effect.gen(function* () {
+            const mateLogin = yield* logins.resolve(login);
+            const agent = yield* agentOf(login);
+            const agentId = mateLogin?.agent ?? agentIdForDriverKind(agent?.driver);
+            return {
+              id: login,
+              label: mateLogin?.label ?? agent?.displayName ?? login,
+              ...(agentId === undefined ? {} : { agent: agentId }),
+            } satisfies CrewLogin;
+          });
+
+        /* ------------------------------------------------------- hosts */
+
+        /** A host's verified repository: bound by an observation, which a restart forgets. */
+        const repositoryOf = (host: string) => Effect.option(shell.repository(host));
+
+        /** Service mounts and only the leases held for recorded crew writers. */
+        const devServicesOf = (
+          listed: ZeropsRepositories,
+          current: CrewState,
+        ): ZeropsRepositories =>
+          listed._tag === "available"
+            ? {
+                ...listed,
+                repositories: listed.repositories.filter(
+                  (repo) =>
+                    !isLeaseRepository(repo) ||
+                    current.order.some((handle) => {
+                      const member = current.members[handle];
+                      return member?.pool != null && member.host === repo.host;
+                    }),
+                ),
+              }
+            : listed;
+        const listServices = Effect.map(
+          Effect.all([repositories.list, state]),
+          ([listed, current]) => devServicesOf(listed, current),
+        );
+        const refreshServices = Effect.map(
+          Effect.all([repositories.refresh, state]),
+          ([listed, current]) => devServicesOf(listed, current),
+        );
+
+        const devHosts = yield* SubscriptionRef.make<Readonly<Record<string, boolean | null>>>({});
+
+        const recordDevHosts = (
+          mounted: ReadonlyArray<string>,
+          databases: ReadonlyMap<string, boolean>,
+        ) =>
+          SubscriptionRef.update(devHosts, (known) =>
+            Object.fromEntries(
+              mounted.map((host) => [host, databases.get(host) ?? known[host] ?? null]),
+            ),
+          );
+
+        const verify = (
+          writers: ReadonlyArray<{ readonly host?: string | null }>,
+          mounts?: ZeropsRepositories,
+        ) =>
+          Effect.gen(function* () {
+            const problems: string[] = [];
+            const listed = mounts ?? (yield* listServices);
+            for (const writer of writers) {
+              const { host } = writer;
+              if (host == null) continue;
+              if (Option.isSome(yield* repositoryOf(host))) continue;
+              const mounted =
+                listed._tag === "available"
+                  ? listed.repositories.find((repo) => repo.host === host)
+                  : undefined;
+              const seen = mounted === undefined ? undefined : yield* observer.observe(mounted);
+              if (seen?._tag !== "available") {
+                problems.push(
+                  `${host} could not be verified: ${seen?.reason ?? "it is not a mounted dev service"}`,
                 );
               }
-              targets.push({ host, ...pin, pieces: [first, ...rest] as const });
-              const repository = yield* shell.repository(host).pipe(Effect.mapError(io));
-              for (const path of yield* reads.dirtyPaths(host).pipe(Effect.mapError(io))) {
-                dirtyPaths.push(`${repository.mountPath}/${path}`);
-              }
             }
-            const [first, ...rest] = targets;
-            if (first === undefined)
-              return yield* refuse("wrong-state", "There is no accepted Crew work to ship.");
-            return {
-              _tag: "deliverDraft",
-              dirtyPaths,
-              targets: [first, ...rest],
-            } satisfies CrewCommandResult;
-          }
-          case "orphanScan": {
-            if (current.applied === null) return yield* refuse("no-crew");
-            const orphans: Array<{ host: string; branch: string; ahead: number }> = [];
-            for (const host of writerHosts(current)) {
-              for (const orphan of yield* workspace.orphanScan(host).pipe(Effect.mapError(io))) {
-                orphans.push({ host, branch: `crew/${orphan.handle}`, ahead: orphan.unlanded });
-              }
-            }
-            return { _tag: "orphans", orphans } satisfies CrewCommandResult;
-          }
-          case "addCrewPorts": {
-            const yaml = yield* reads.zeropsYaml(press.host).pipe(Effect.mapError(io));
-            const [first, ...rest] = proposeCrewPorts(
-              yaml === undefined ? undefined : readDeclaredPorts(yaml, press.host),
-              press.count,
+            return problems;
+          });
+
+        const listDevHosts = Effect.gen(function* () {
+          const listed = yield* listServices;
+          if (listed._tag === "available") {
+            yield* recordDevHosts(
+              listed.repositories.map((repository) => repository.host),
+              new Map(),
             );
-            if (first === undefined) return yield* refuse("wrong-state", "no ports to add");
-            return {
-              _tag: "crewPorts",
-              host: press.host,
-              ports: [first, ...rest],
-            } satisfies CrewCommandResult;
           }
-          default:
-            return undefined;
-        }
-      });
+        });
 
-    /**
-     * A start in no Draft, a crew's first run included: the branch each builder's dev service has
-     * checked out now, and HQ's link state, which the crew judges where the run lands by.
-     */
-    const startReads = (
-      current: CrewState,
-      press: CrewCommand,
-      definition: CrewDefinition | undefined,
-    ) =>
-      Effect.gen(function* () {
-        const inNoDraft =
-          (press._tag === "start" && press.draft === undefined) ||
-          (press._tag === "apply" && press.start !== undefined && press.start.draft === undefined);
-        if (!inNoDraft) return {};
-        const writers =
-          press._tag === "apply"
-            ? (definition?.members ?? []).map((spec) => ({
-                kind: spec.kind,
-                host: spec.host ?? null,
-                pool: spec.pool ?? null,
-              }))
-            : membersInOrder(current);
-        // A dev service whose tree could not be read now is judged by its last read (Apply's).
-        const branches: Record<string, string | null> = {};
-        for (const { kind, host, pool } of writers) {
-          if (kind !== "writer" || host === null || pool !== null || host in branches) continue;
-          const read = yield* Effect.option(reads.integration(host));
-          if (Option.isSome(read)) branches[host] = read.value.branch;
-        }
-        return { branches, changes: yield* mateChanges.current };
-      });
-
-    /** Each writer's service as *Apply* reads it: its declared crew ports, your tree there. */
-    const hostReads = (definition: CrewDefinition) =>
-      Effect.gen(function* () {
-        const hosts: Record<string, HostRead> = {};
-        for (const member of definition.members) {
-          if (member.kind !== "writer" || member.host == null || hosts[member.host] !== undefined) {
-            continue;
+        /** Each mounted dev service verified and asked whether it reaches a database (ssh). */
+        const probeDevHosts = Effect.gen(function* () {
+          const listed = yield* refreshServices;
+          if (listed._tag !== "available") return;
+          const databases = new Map<string, boolean>();
+          for (const repository of listed.repositories) {
+            const seen = yield* observer.observe(repository);
+            if (seen._tag !== "available") continue;
+            const reaches = yield* Effect.option(reads.reachesDatabase(repository.host));
+            if (Option.isSome(reaches)) databases.set(repository.host, reaches.value);
           }
-          const host = member.host;
-          const yaml = yield* reads.zeropsYaml(host).pipe(Effect.orElseSucceed(() => undefined));
-          const integration = yield* reads.integration(host).pipe(
-            Effect.map((read) => ({ branch: read.branch, head: read.head })),
-            Effect.orElseSucceed(() => null),
+          yield* recordDevHosts(
+            listed.repositories.map((repository) => repository.host),
+            databases,
           );
-          hosts[host] = {
-            crewPorts: yaml === undefined ? [] : (readDeclaredPorts(yaml, host)?.crew ?? []),
-            integration,
-          };
-        }
-        return hosts;
-      });
+        });
 
-    const draftRows = (current: CrewState) =>
-      current.attention.filter((row) => isDraftRow(row.id)).map((row) => row.text);
+        /* ------------------------------------------------------- memory */
 
-    /** A finish that hands its head to its Draft answers its press once the Draft has it. */
-    const finishSettled = (runId: string) =>
-      Effect.gen(function* () {
-        const current = yield* stateWhere(
-          (state) => state.run?.id !== runId || state.run.handBack == null,
-        );
-        if (current.run?.id === runId && current.run.state === "running")
-          return yield* refuse(
-            "wrong-state",
-            draftRows(current).join(" ") || "The crew has more work to finish.",
-          );
-      });
+        const storeError = (operation: string) => (cause: unknown) =>
+          new CrewStoreError({ operation, kind: "sql", cause });
 
-    const homeWrites = yield* Semaphore.make(1);
-    const runCommand = (press: CrewCommand, principal: TurnPrincipal) =>
-      Effect.gen(function* () {
-        if (PRESS_READS.has(press._tag)) {
-          return yield* refuse("unavailable", "This crew can't do that on the new engine yet.");
-        }
-        yield* waitsItsTurn(press);
-        const current = yield* state;
-        const read = yield* readPress(current, press);
-        if (read !== undefined) return read;
-        const needsHome =
-          press._tag === "apply" || press._tag === "briefSave" || press._tag === "jobSave";
-        let definition = needsHome
-          ? yield* loadHome(
-              current,
-              press._tag === "apply",
-              press._tag === "apply" ? press.mateTint : undefined,
-            )
-          : undefined;
-        const refusal = yield* admitAt(doorLogins(current, press, definition), principal);
-        if (refusal !== null) return yield* refuse("not-allowed", refusal);
-        yield* requireSpendReported(current, press, definition);
-        const draft = draftOf(press);
-        if (draft !== undefined) {
-          // Judged at the door; the owner judges it again as it takes the press.
-          const answer = decideDraft("start", { draft, changes: yield* mateChanges.current });
-          if (answer.kind === "not-open" || answer.kind === "no-link-state")
-            return yield* refuse("wrong-state", startRefusalWords(answer));
-        }
-        const seen = press._tag === "taskEdit" ? press.seen : undefined;
-        // A stale ahead count says nothing about a copy whose lease has already ended.
-        const checkGone = membersInOrder(current).filter(
-          (member) =>
-            member.pool != null &&
-            (member.lane?.stats?.ahead ?? 0) > 0 &&
-            (press._tag === "removeCrew" ||
-              (press._tag === "removeCrewmate"
-                ? press.handle === member.handle && !press.discardUnlanded
-                : definition !== undefined &&
-                  !definition.members.some((spec) => spec.handle === member.handle))),
-        );
-        const endedCopies: string[] = [];
-        if (checkGone.length > 0) {
-          const listed = yield* mountedServices;
-          for (const member of checkGone) {
-            if (
-              !listed.limitations?.length &&
-              !listed.repositories.some((repo) => repo.host === member.host)
-            )
-              endedCopies.push(member.handle);
-          }
-        }
-        const claimed = yield* claimAttachments(current, press);
-        // Apply from a card can queue the lead's first turn in the same decision.
-        if (press._tag === "apply") yield* activate;
-        const id = yield* commandId("Press");
-        yield* askAs(
-          {
-            _tag: "Press",
-            press:
-              claimed === undefined || press._tag !== "message"
-                ? press
-                : { ...press, attachments: claimed },
-            door: { refusal: null, ...(endedCopies.length ? { endedCopies } : {}) },
-            ...(definition === undefined ? {} : { home: definition }),
-            ...(seen === undefined ? {} : { seen }),
-            ...(press._tag === "apply" && definition !== undefined
-              ? { hosts: yield* hostReads(definition) }
-              : {}),
-            ...(yield* startReads(current, press, definition)),
-          },
-          principalOf(principal),
-          id,
-        ).pipe(
-          // A press the crew refused keeps nothing it claimed.
-          Effect.tapError(() =>
-            claimed === undefined
+        const memoryRecords: CrewMemoryRecords = {
+          entries: (_crew, handle) =>
+            sql<{
+              readonly entry_id: string;
+              readonly kind: string;
+              readonly topic: string | null;
+              readonly text: string;
+              readonly paths_json: string;
+              readonly verified_at: string | null;
+              readonly from_assignment: string | null;
+              readonly updated_at: string;
+            }>`
+          SELECT entry_id, kind, topic, text, paths_json, verified_at, from_assignment, updated_at
+          FROM engine_crew_memory WHERE owner_id = ${ownerId} AND handle = ${handle}
+          ORDER BY CAST(substr(entry_id, 2) AS INTEGER), entry_id
+        `.pipe(
+              Effect.map((rows) =>
+                rows.map((row): CrewMemoryRow => ({
+                  crew: crewId,
+                  member: handle,
+                  id: row.entry_id,
+                  kind: row.kind as CrewMemoryRow["kind"],
+                  topic: row.topic,
+                  text: row.text,
+                  paths: JSON.parse(row.paths_json) as ReadonlyArray<string>,
+                  verifiedAt: row.verified_at,
+                  fromAssignment: row.from_assignment,
+                  updatedAt: row.updated_at,
+                })),
+              ),
+              Effect.mapError(storeError("crewMemory")),
+            ),
+          write: (member, change) =>
+            change.kind === "none"
               ? Effect.void
-              : withFiles(releaseClaimedAttachments(claimed)).pipe(Effect.ignore),
+              : askAs(
+                  {
+                    _tag: "Tool",
+                    handle: member.handle,
+                    runId: null,
+                    call: { tool: "memory", op: change },
+                  },
+                  { kind: "engine" },
+                ).pipe(Effect.asVoid, Effect.mapError(storeError("crewMemoryWrite"))),
+          seq: () => Effect.map(state, (current) => current.headSeq),
+        };
+        const memory = yield* makeOver(memoryRecords);
+
+        const memoryCounts = Effect.gen(function* () {
+          const rows = yield* sql<{ readonly handle: string; readonly kind: string }>`
+        SELECT handle, kind FROM engine_crew_memory WHERE owner_id = ${ownerId}
+      `.pipe(Effect.orElseSucceed(() => []));
+          const counts: Record<string, { entries: number; unfiled: number }> = {};
+          for (const row of rows) {
+            const count = (counts[row.handle] ??= { entries: 0, unfiled: 0 });
+            if (row.kind === "unfiled") count.unfiled += 1;
+            else count.entries += 1;
+          }
+          return counts;
+        });
+
+        /* ------------------------------------------------------- directory and tools */
+
+        const { directory, toolHost, memberOfConversation, sessionPacket } =
+          makeEngineCrewDirectory({
+            state,
+            generation: engine.generation,
+            repositoryOf,
+            agentOf,
+            workspaceRoot: config.cwd,
+            ask: askAs,
+            memory,
+            reads,
+          });
+
+        /* ------------------------------------------------------- the feed */
+
+        const epoch = yield* sql<{ readonly at: number }>`
+      SELECT at FROM engine_event WHERE conversation_id = ${ownerId} AND seq = 1
+    `.pipe(
+          Effect.map((rows) => rows[0]?.at ?? 0),
+          Effect.orElseSucceed(() => 0),
+        );
+
+        const viewOf = (current: CrewState) =>
+          Effect.gen(function* () {
+            const loginsByHandle: Record<string, CrewLogin> = {};
+            for (const member of membersInOrder(current)) {
+              loginsByHandle[member.handle] = yield* loginOf(member.login);
+            }
+            return {
+              crews: yield* SubscriptionRef.get(crewList),
+              nowMs: yield* Clock.currentTimeMillis,
+              epoch: current.headSeq === 0 ? 0 : epoch,
+              logins: loginsByHandle,
+              devHosts: yield* SubscriptionRef.get(devHosts),
+              memory: yield* memoryCounts,
+              context: {},
+            } satisfies CrewView;
+          });
+
+        const frameOf = (current: CrewState) =>
+          Effect.map(viewOf(current), (view) => crewSnapshotOf(current, view));
+        const first = yield* frameOf(yield* state);
+        const hub = yield* SubscriptionRef.make<CrewSnapshot>(first);
+        /** The frame of the crew's latest commit, its revision too, published or not. */
+        const latest = yield* Ref.make<CrewSnapshot>(first);
+        const copyEffects = new Set<string>([
+          "crew.copy.acquire",
+          "crew.tree.start",
+          "crew.lane.create",
+          "crew.lane.remove",
+          "crew.lane.reset",
+          "crew.lane.keep",
+          "crew.checkpoint",
+          "crew.mergeIn",
+          "crew.land",
+          "crew.app.run",
+          "crew.app.stop",
+        ]);
+        /** What in the crew's record still holds an update back; an unreadable record holds it. */
+        const updateFacts = Effect.flatMap(state, (current) =>
+          Effect.map(frameOf(current), (frame) => crewEngineUpdateFacts(current, frame)),
+        ).pipe(
+          Effect.catchCause(() =>
+            Effect.succeed({ idle: false, blockers: ["crew state unreadable"] }),
           ),
         );
-        if (press._tag === "finish") yield* finishSettled(press.runId);
-        if (press._tag === "discard") yield* discardSettled(press.taskId);
-        // Taken out of crew.yaml too, so the next Apply does not bring it back (V1's).
-        if (press._tag === "removeCrewmate")
-          yield* removeFromHome([press.handle]).pipe(Effect.ignore);
-        if (press._tag === "removeCrew") yield* removeFromHome("all");
-        if (needsHome || press._tag === "removeCrewmate" || press._tag === "removeCrew")
-          yield* listDevHosts;
-        return { _tag: "done" } satisfies CrewCommandResult;
-      });
+        const refresh = Effect.flatMap(state, frameOf).pipe(
+          Effect.flatMap((frame) =>
+            Effect.flatMap(
+              Effect.all([SubscriptionRef.get(hub), Ref.get(latest)]),
+              ([current, last]) => {
+                const next = nextCrewFrame(current, frame, last);
+                return Ref.set(latest, next ?? frame).pipe(
+                  Effect.andThen(next === null ? Effect.void : SubscriptionRef.set(hub, next)),
+                );
+              },
+            ),
+          ),
+        );
+        /** The latest frame at once (its revision current), then one per change of what it shows. */
+        const frames = Stream.concat(
+          Stream.fromEffect(Ref.get(latest)),
+          SubscriptionRef.changes(hub),
+        ).pipe(Stream.changesWith((a, b) => crewFrameContent(a) === crewFrameContent(b)));
+        yield* Stream.mergeAll(
+          [
+            Stream.map(door.subscribe(ownerId, (yield* state).headSeq), (event) => {
+              if (event._tag === "EffectOutcomeRecorded" && copyEffects.has(event.kind)) {
+                return "refresh" as const;
+              }
+              // Whether the crew works moved: the crews' turn is judged again.
+              if (
+                event._tag === "RunStarted" ||
+                event._tag === "CrewRemoved" ||
+                (event._tag === "RunUpdated" && event.set.state !== undefined)
+              ) {
+                return "writers+turn" as const;
+              }
+              if (event._tag === "RunStartUpdated" || event._tag === "UpNextUpdated") {
+                return "turn" as const;
+              }
+              if (
+                event._tag === "CrewApplied" ||
+                event._tag === "TaskCreated" ||
+                event._tag === "TaskStepped"
+              ) {
+                return "writers" as const;
+              }
+              return undefined;
+            }).pipe(Stream.catchCause(() => Stream.empty)),
+            Stream.map(SubscriptionRef.changes(devHosts), () => undefined),
+            Stream.map(SubscriptionRef.changes(crewList), () => undefined),
+          ],
+          { concurrency: "unbounded" },
+        ).pipe(
+          Stream.runForEach((moved) =>
+            refresh.pipe(
+              Effect.andThen(PubSub.publish(updateChanged, undefined)),
+              Effect.andThen(
+                moved === undefined || moved === "turn"
+                  ? Effect.void
+                  : PubSub.publish(inventoryChanged, moved === "writers+turn" ? "writers" : moved),
+              ),
+              Effect.andThen(
+                moved === "turn" || moved === "writers+turn" ? nextCrewsTurn : Effect.void,
+              ),
+            ),
+          ),
+          Effect.forkIn(scope),
+        );
 
-    const command: CrewEngineService["command"] = (press, principal) => {
-      const act = runCommand(press, principal);
-      // Membership changes share the home and each handle's lease branch. Other presses still run.
-      return press._tag === "apply" ||
-        press._tag === "removeCrew" ||
-        press._tag === "removeCrewmate" ||
-        press._tag === "jobSave" ||
-        press._tag === "briefSave"
-        ? Semaphore.withPermits(homeWrites, 1)(act)
-        : act;
-    };
+        /* ------------------------------------------------------- the door */
 
-    /*
-     * The Mate's verbs on its crew: the press of the person whose own message runs the calling
-     * thread's turn, through the same command as their press on the crew's card.
-     */
-    const mateHost: CrewMateHost["Service"] = {
-      steer: (threadId, verb) =>
-        Effect.gen(function* () {
-          const conversationId = conversationOfThread(threadId);
-          const view =
-            conversationId === undefined ? undefined : yield* engine.conversation(conversationId);
-          const run = view?.activeRun ?? null;
-          const current = yield* state;
-          const decided = crewMatePress(
-            verb,
-            run === null ? null : turnPrincipalOf(run.principal, run.trigger),
-            current.starting?.run.id ?? current.run?.id ?? null,
+        const defaultLogin = "claudeAgent";
+
+        const mountedServices = repositories.refresh.pipe(
+          Effect.filterOrFail(
+            (listed) => listed._tag === "available",
+            () => refuse("io", "This Mate's dev services cannot be listed right now."),
+          ),
+        );
+
+        /** A literal host names a service. Only a writer assigned by its pool may use a lease alias. */
+        const checkHosts = (
+          definition: CrewDefinition,
+          listed: Extract<ZeropsRepositories, { _tag: "available" }>,
+        ) =>
+          Effect.gen(function* () {
+            const hosts = new Set<string>();
+            const databaseHosts: string[] = [];
+            for (const member of definition.members) {
+              if (member.host === undefined) continue;
+              const repo = listed.repositories.find((repo) => repo.host === member.host);
+              if (repo && isLeaseRepository(repo) && member.pool === undefined) {
+                return yield* refuse(
+                  "invalid-definition",
+                  `${member.handle}'s host ${member.host} is a lease. Name a dev service or a pool for its own copy.`,
+                );
+              }
+              hosts.add(member.host);
+            }
+            const problems = yield* verify(definition.members, listed);
+            if (problems.length > 0)
+              return yield* refuse("invalid-definition", problems.join("\n"));
+            for (const host of hosts) {
+              if (yield* reads.reachesDatabase(host).pipe(Effect.orElseSucceed(() => false)))
+                databaseHosts.push(host);
+            }
+            const topology = validateCrewTopology(definition, {
+              devHosts: listed.repositories.map((repo) => repo.host),
+              databaseHosts,
+            });
+            if (topology.length > 0) return yield* refusalOf(topology);
+            return new Map([...hosts].map((host) => [host, databaseHosts.includes(host)]));
+          });
+
+        /** The crew home as saved, with existing writers' recorded leases resolved before admission. */
+        const loadHome = (
+          current: CrewState,
+          applying: boolean,
+          mateTint: MateTintId | undefined,
+        ) =>
+          Effect.gen(function* () {
+            const parsed = yield* home.load(crewId);
+            if (parsed.definition === undefined || parsed.issues.length > 0) {
+              return yield* refusalOf(parsed.issues);
+            }
+            const listed = yield* mountedServices;
+            const members: CrewMemberSpec[] = [];
+            for (const spec of parsed.definition.members) {
+              const old = current.members[spec.handle];
+              if (old && (old.pool ?? null) !== (spec.pool ?? null)) {
+                return yield* refuse(
+                  "invalid-definition",
+                  `Remove ${old.displayName} from the crew and add them again to change their copy's service or pool.`,
+                );
+              }
+              if (spec.pool !== undefined && old?.host != null) {
+                if (!listed.repositories.some((repo) => repo.host === old.host)) {
+                  if (listed.limitations?.length)
+                    return yield* refuse("io", listed.limitations.join(" "));
+                  return yield* refuse(
+                    "invalid-definition",
+                    `@${spec.handle}'s copy on ${old.host} is gone (its lease ended): remove ${old.displayName} from the crew and add ${old.displayName} again.`,
+                  );
+                }
+                members.push({ ...spec, host: old.host, leaseId: old.leaseId! });
+              } else {
+                // A crewmate whose copy is still coming, or could not be had, keeps its row as it is.
+                if (spec.pool !== undefined && old === undefined && !applying)
+                  return yield* refuse(
+                    "invalid-definition",
+                    `Apply the crew to get @${spec.handle}'s copy.`,
+                  );
+                if (
+                  spec.pool !== undefined &&
+                  Object.values(current.effects).some(
+                    (effect) => effect.handle === spec.handle && effect.kind === "crew.lane.remove",
+                  )
+                ) {
+                  return yield* refuse(
+                    "wrong-state",
+                    `@${spec.handle}'s previous copy is still being removed.`,
+                  );
+                }
+                members.push(spec);
+              }
+            }
+            const definition = { ...parsed.definition, members };
+            const databases = yield* checkHosts(definition, listed);
+            const services = devServicesOf(listed, current);
+            if (services._tag === "available")
+              yield* recordDevHosts(
+                services.repositories.map((repo) => repo.host),
+                databases,
+              );
+            for (const member of definition.members) {
+              const login = member.login ?? defaultLogin;
+              const agent = yield* agentOf(login);
+              if (agent === undefined) {
+                return yield* refuse(
+                  "invalid-definition",
+                  `@${member.handle} runs on ${login}, which isn't a login on this Mate: give it another login.`,
+                );
+              }
+              if (agent.threadProfile === undefined) {
+                return yield* refuse(
+                  "invalid-definition",
+                  `@${member.handle} runs on ${agent.displayName}, which can't run a crewmate: it would work without the crew's rules. Give it another login.`,
+                );
+              }
+              if (member.kind === "lead" && !agent.threadProfile.tools) {
+                return yield* refuse(
+                  "invalid-definition",
+                  `@${member.handle} leads the crew, and a lead needs the crew tools, which ${agent.displayName} cannot host: give the lead another login.`,
+                );
+              }
+            }
+            const filled: CrewDefinition = {
+              ...definition,
+              members: withTints(
+                definition.members.map((member) => ({
+                  ...member,
+                  login: member.login ?? defaultLogin,
+                })),
+                current,
+                mateTint,
+              ),
+            };
+            return filled;
+          });
+
+        /**
+         * A pool writer's own copy, after Apply answered: zcp's lease on the writer's branch, then the
+         * fresh kernel table (zcp can hold a reservation whose mount failed) and the copy's service read
+         * as Apply reads a dev service. A refusal is the copy's, in its own words.
+         */
+        const acquireCopy: CrewFront["acquireCopy"] = ({ handle, pool }) =>
+          Effect.gen(function* () {
+            const lease = yield* cli.leaseAcquire({
+              pool,
+              branch: leaseBranch({ crew: crewId, handle }),
+            });
+            if (lease.outcome !== "acquired")
+              return { _tag: "failed", detail: lease.detail } as const;
+            const current = yield* state;
+            const member = current.members[handle];
+            const definition = current.applied?.definition;
+            const spec = definition?.members.find((entry) => entry.handle === handle);
+            if (member === undefined || definition === undefined || spec === undefined)
+              return { _tag: "failed", detail: `@${handle} left the crew` } as const;
+            const placed = { ...spec, host: lease.alias, leaseId: lease.leaseId };
+            yield* checkHosts({ ...definition, members: [placed] }, yield* mountedServices);
+            const read = (yield* hostReads({ ...definition, members: [placed] }))[lease.alias];
+            return {
+              _tag: "acquired",
+              host: lease.alias,
+              leaseId: lease.leaseId,
+              container: lease.container,
+              read: read ?? { crewPorts: [], integration: null },
+            } as const;
+          }).pipe(
+            Effect.catch((error) =>
+              Effect.succeed({ _tag: "failed", detail: error.detail ?? error.reason } as const),
+            ),
           );
-          if (decided.kind === "refused") return { text: decided.text, isError: true };
-          if (decided.kind === "read") {
-            return { text: crewPlanWords(yield* Ref.get(latest)), isError: false };
-          }
-          return yield* command(decided.press, decided.as).pipe(
-            Effect.match({
-              onFailure: (error) => ({
-                text: `The crew refused it: ${error.message}.`,
-                isError: true,
+
+        const admitAt = (logins: ReadonlyArray<string>, principal: TurnPrincipal) =>
+          logins.length === 0
+            ? Effect.succeed<string | null>(null)
+            : admission.admitOperator({ instanceIds: logins, principal }).pipe(
+                Effect.as<string | null>(null),
+                Effect.catch((error) => Effect.succeed<string | null>(error.message)),
+              );
+
+        /**
+         * A press waits its turn while its crewmate's copy is being brought back (the boot sweep, a
+         * redeploy's recovery), as V1's copy lock held it; a turn's own save refuses it at once.
+         */
+        const copyHeld = (current: CrewState, press: CrewCommand): boolean => {
+          const handle =
+            "handle" in press && typeof press.handle === "string"
+              ? press.handle
+              : "taskId" in press && typeof press.taskId === "string"
+                ? current.tasks[press.taskId]?.owner
+                : undefined;
+          const members =
+            press._tag === "removeCrew"
+              ? membersInOrder(current)
+              : handle === undefined
+                ? []
+                : [current.members[handle]];
+          const effects = Object.values(current.effects);
+          return members.some(
+            (member) =>
+              member !== undefined &&
+              effects.some(
+                (effect) =>
+                  (effect.kind === "crew.sweep" && effect.handle === member.handle) ||
+                  (effect.kind === "crew.recover" &&
+                    member.host !== null &&
+                    effect.host === member.host),
+              ),
+          );
+        };
+        /** Reread the owner's state after durable commits; the cursor closes the read/subscribe gap. */
+        const stateWhere = (ready: (current: CrewState) => boolean) =>
+          Effect.gen(function* () {
+            const current = yield* state;
+            if (ready(current)) return current;
+            return yield* door.subscribe(ownerId, current.headSeq).pipe(
+              Stream.mapEffect(() => state),
+              Stream.filter(ready),
+              Stream.runHead,
+              Effect.map(Option.getOrThrow),
+              Effect.orDie,
+            );
+          });
+        const waitsItsTurn = (press: CrewCommand) =>
+          stateWhere((current) => !copyHeld(current, press));
+
+        const withFiles = <A, E>(
+          effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | ServerConfig>,
+        ) =>
+          effect.pipe(
+            Effect.provideService(FileSystem.FileSystem, fileSystem),
+            Effect.provideService(Path.Path, path),
+            Effect.provideService(ServerConfig, config),
+          );
+
+        /**
+         * A crew message's attachments, as a thread message's: each must be a
+         * pending upload, never another message's stored attachment, and is claimed under the
+         * crewmate's conversation as the press goes.
+         */
+        const claimAttachments = (current: CrewState, press: CrewCommand) =>
+          Effect.gen(function* () {
+            if (press._tag !== "message" || press.attachments.length === 0) return undefined;
+            for (const attachment of press.attachments) {
+              const pending = pendingUploadOf({
+                attachmentsDir: config.attachmentsDir,
+                attachmentId: attachment.id,
+              });
+              if (!pending.ok) {
+                return yield* refuse(
+                  "not-allowed",
+                  `Attachment '${attachment.name}' cannot be sent: ${pending.reason}.`,
+                );
+              }
+            }
+            const member = current.members[press.handle];
+            if (member === undefined) return undefined;
+            return yield* withFiles(
+              claimMessageAttachments(member.conversationId, press.attachments),
+            ).pipe(Effect.mapError((error) => refuse("not-allowed", error.message)));
+          });
+
+        /**
+         * The Mate's main conversation, as every surface opens it: a builder's own piece hands its
+         * Draft there once it lands. None while the engine cannot read every conversation.
+         */
+        const mainConversation = Effect.map(engine.conversations, (list) => {
+          if (!list.complete) return {};
+          const main = resolvePrimaryConversation(list.views.map(engineShellOf)).primary?.id;
+          return main === undefined ? {} : { mate: ConversationId.make(main) };
+        });
+
+        /** The first of `logins` whose agent doesn't report what it spends, by its agent's name. */
+        const silentSpender = (logins: ReadonlyArray<string>) =>
+          Effect.gen(function* () {
+            for (const login of logins) {
+              const agent = yield* agentOf(login);
+              if (agent?.threadProfile?.reportsSpend !== true) return agent?.displayName ?? login;
+            }
+            return undefined;
+          });
+
+        /**
+         * A dollar budget is kept only when every crewmate's agent reports what it spends (V1's
+         * rule): a run asked for one is refused, and so is a crewmate a running budget would not see.
+         */
+        const requireSpendReported = (
+          current: CrewState,
+          press: CrewCommand,
+          definition: CrewDefinition | undefined,
+        ) =>
+          Effect.gen(function* () {
+            const run = current.run;
+            const setupRun = press._tag === "apply" ? press.start : undefined;
+            if (setupRun !== undefined || press._tag === "start" || press._tag === "resume") {
+              const budget =
+                press._tag === "start"
+                  ? press.budgetUsd
+                  : press._tag === "resume"
+                    ? (press.budgetUsd ?? run?.options.budgetUsd)
+                    : setupRun?.options.budgetUsd;
+              if (typeof budget !== "number") return;
+              const silent = yield* silentSpender(
+                setupRun === undefined
+                  ? membersInOrder(current).map((member) => member.login)
+                  : (definition?.members ?? []).map((member) => member.login ?? DEFAULT_CREW_LOGIN),
+              );
+              if (silent !== undefined) {
+                return yield* refuse("wrong-state", `${noSpendWords(silent)}: choose No limit.`);
+              }
+              return;
+            }
+            if (definition === undefined || (press._tag !== "apply" && press._tag !== "jobSave")) {
+              return;
+            }
+            if (run === null || run.state === "finished" || run.state === "stopped") return;
+            if (typeof run.options.budgetUsd !== "number") return;
+            const reached = definition.members.filter(
+              (member) => press._tag === "apply" || member.handle === press.handle,
+            );
+            for (const member of reached) {
+              const silent = yield* silentSpender([member.login ?? DEFAULT_CREW_LOGIN]);
+              if (silent !== undefined) {
+                return yield* refuse(
+                  "invalid-definition",
+                  `${noSpendWords(silent)}: give @${member.handle} another login, or keep the run going with No limit.`,
+                );
+              }
+            }
+          });
+
+        /**
+         * A discard keeps the task's work aside before it lets the task go; as V1's press did, it
+         * answers once that is done, refused in the copy's own words when it could not be.
+         */
+        const discardSettled = (taskId: string) =>
+          Effect.gen(function* () {
+            const keeping = (current: CrewState) =>
+              Object.values(current.effects).some(
+                (effect) => effect.kind === "crew.lane.keep" && effect.taskId === taskId,
+              );
+            const after = yield* stateWhere((current) => !keeping(current));
+            const task = after.tasks[taskId];
+            if (task === undefined || task.state === "discarded") return;
+            const words = after.lastError?.text.startsWith(`#${task.number} was not discarded`)
+              ? after.lastError.text
+              : null;
+            if (words !== null) return yield* refuse("io", words);
+          });
+
+        const removeFromHome = (handle: string) =>
+          Effect.gen(function* () {
+            const parsed = yield* home.load(crewId);
+            if (parsed.definition === undefined) return yield* refusalOf(parsed.issues);
+            const rendered = renderCrewHome({
+              ...parsed.definition,
+              members: parsed.definition.members.filter((spec) => spec.handle !== handle),
+            }).find((file) => file.path === CREW_HOME_FILE);
+            if (rendered !== undefined) yield* home.write(crewId, [rendered]);
+          });
+
+        const io = (error: { readonly message: string }) => refuse("io", error.message);
+
+        /**
+         * Whether landed work went out (`CrewReads.shipped`), told to the crew to keep per task. Read
+         * when the crew's landed work is read — its boot, a feed opened, *Ask to ship* — never on a
+         * cadence, and only the landings `landingsToRead` bounds: a landing read as shipped is not
+         * read again, one read as not shipped is. A host that cannot be read says nothing of its
+         * landings, and the others' answers are told all the same.
+         */
+        const readShipped = (landings: ReturnType<typeof landingsToRead>) =>
+          Effect.gen(function* () {
+            const read: Array<{ taskId: string; commit: string; shipped: boolean; on?: string }> =
+              [];
+            for (const [host, tasks] of landings) {
+              const out = yield* reads
+                .shipped(
+                  host,
+                  tasks.map((task) => task.landedCommit!),
+                )
+                .pipe(
+                  Effect.catch((failure) =>
+                    Effect.logWarning("crew: a dev service did not say what shipped", {
+                      host,
+                      failure: failure.message,
+                    }).pipe(Effect.as(NOTHING_READ)),
+                  ),
+                );
+              for (const task of tasks) {
+                const commit = task.landedCommit!;
+                if (out.read.has(commit)) {
+                  const on = out.shipped.get(commit);
+                  read.push({
+                    taskId: task.id,
+                    commit,
+                    shipped: on !== undefined,
+                    ...(on === undefined ? {} : { on }),
+                  });
+                }
+              }
+            }
+            if (read.length > 0) {
+              yield* tell(
+                { _tag: "ShippedRead", read },
+                `shipped:${yield* Clock.currentTimeMillis}`,
+              );
+            }
+            return read;
+          });
+        /** One read at a time; a feed opened while one runs takes that one's answer. */
+        const shippedGate = yield* Semaphore.make(1);
+        const readShippedOnce = Effect.forkIn(
+          Semaphore.withPermitsIfAvailable(
+            shippedGate,
+            1,
+          )(
+            Effect.gen(function* () {
+              yield* readShipped(landingsToRead(yield* state, yield* Clock.currentTimeMillis));
+            }).pipe(
+              Effect.catchCause((cause) =>
+                Effect.logWarning("crew: what shipped was not read", cause),
+              ),
+            ),
+          ),
+          scope,
+        );
+        const writerHosts = (current: CrewState) => [
+          ...new Set(
+            membersInOrder(current).flatMap((member) =>
+              member.kind === "writer" && member.host !== null ? [member.host] : [],
+            ),
+          ),
+        ];
+
+        /**
+         * The presses that only read (V1's): *Deliver*'s draft (your tree's uncommitted paths, and
+         * which landed tasks went out), the lost-branch scan, and the crew ports to add.
+         */
+        const readPress = (current: CrewState, press: CrewCommand) =>
+          Effect.gen(function* () {
+            switch (press._tag) {
+              case "deliverDraft": {
+                if (current.applied === null) return yield* refuse("no-crew");
+                const landings = landingsToRead(current, yield* Clock.currentTimeMillis);
+                const verdicts = new Map(
+                  (yield* Semaphore.withPermits(shippedGate, 1)(readShipped(landings))).map(
+                    (read) => [read.taskId, read.shipped],
+                  ),
+                );
+                if (
+                  [...landings.values()].some((tasks) =>
+                    tasks.some((task) => !verdicts.has(task.id)),
+                  )
+                ) {
+                  return yield* refuse(
+                    "wrong-state",
+                    "Could not check which Crew pieces were already shipped.",
+                  );
+                }
+                const dirtyPaths: Array<string> = [];
+                const targets = [];
+                for (const [host, tasks] of landings) {
+                  const pieces = tasks
+                    .filter((task) => verdicts.get(task.id) === false)
+                    .map((task) => ({ title: task.title, commit: task.landedCommit! }));
+                  const [first, ...rest] = pieces;
+                  if (first === undefined) continue;
+                  const pin = yield* integration
+                    .pieceHead(
+                      host,
+                      pieces.map(({ commit }) => commit),
+                    )
+                    .pipe(Effect.mapError(io));
+                  if (pin === null) {
+                    return yield* refuse(
+                      "wrong-state",
+                      `The branch on ${host} no longer contains all of the Crew work.`,
+                    );
+                  }
+                  targets.push({ host, ...pin, pieces: [first, ...rest] as const });
+                  const repository = yield* shell.repository(host).pipe(Effect.mapError(io));
+                  for (const path of yield* reads.dirtyPaths(host).pipe(Effect.mapError(io))) {
+                    dirtyPaths.push(`${repository.mountPath}/${path}`);
+                  }
+                }
+                const [first, ...rest] = targets;
+                if (first === undefined)
+                  return yield* refuse("wrong-state", "There is no accepted Crew work to ship.");
+                return {
+                  _tag: "deliverDraft",
+                  dirtyPaths,
+                  targets: [first, ...rest],
+                } satisfies CrewCommandResult;
+              }
+              case "orphanScan": {
+                if (current.applied === null) return yield* refuse("no-crew");
+                const orphans: Array<{ host: string; branch: string; ahead: number }> = [];
+                for (const host of writerHosts(current)) {
+                  for (const orphan of yield* workspace
+                    .orphanScan(host)
+                    .pipe(Effect.mapError(io))) {
+                    orphans.push({ host, branch: `crew/${orphan.lane}`, ahead: orphan.unlanded });
+                  }
+                }
+                return { _tag: "orphans", orphans } satisfies CrewCommandResult;
+              }
+              case "addCrewPorts": {
+                const yaml = yield* reads.zeropsYaml(press.host).pipe(Effect.mapError(io));
+                const [first, ...rest] = proposeCrewPorts(
+                  yaml === undefined ? undefined : readDeclaredPorts(yaml, press.host),
+                  press.count,
+                );
+                if (first === undefined) return yield* refuse("wrong-state", "no ports to add");
+                return {
+                  _tag: "crewPorts",
+                  host: press.host,
+                  ports: [first, ...rest],
+                } satisfies CrewCommandResult;
+              }
+              default:
+                return undefined;
+            }
+          });
+
+        /**
+         * A start in no Draft, a crew's first run included: the branch each builder's dev service has
+         * checked out now, and HQ's link state, which the crew judges where the run lands by.
+         */
+        const startReads = (
+          current: CrewState,
+          press: CrewCommand,
+          definition: CrewDefinition | undefined,
+        ) =>
+          Effect.gen(function* () {
+            const inNoDraft =
+              (press._tag === "start" && press.draft === undefined) ||
+              (press._tag === "apply" &&
+                press.start !== undefined &&
+                press.start.draft === undefined);
+            if (!inNoDraft) return {};
+            const writers =
+              press._tag === "apply"
+                ? (definition?.members ?? []).map((spec) => ({
+                    kind: spec.kind,
+                    host: spec.host ?? null,
+                    pool: spec.pool ?? null,
+                  }))
+                : membersInOrder(current);
+            // A dev service whose tree could not be read now is judged by its last read (Apply's).
+            const branches: Record<string, string | null> = {};
+            for (const { kind, host, pool } of writers) {
+              if (kind !== "writer" || host === null || pool !== null || host in branches) continue;
+              const read = yield* Effect.option(reads.integration(host));
+              if (Option.isSome(read)) branches[host] = read.value.branch;
+            }
+            return { branches, changes: yield* mateChanges.current };
+          });
+
+        /** Each writer's service as *Apply* reads it: its declared crew ports, your tree there. */
+        const hostReads = (definition: CrewDefinition) =>
+          Effect.gen(function* () {
+            const hosts: Record<string, HostRead> = {};
+            for (const member of definition.members) {
+              if (
+                member.kind !== "writer" ||
+                member.host == null ||
+                hosts[member.host] !== undefined
+              ) {
+                continue;
+              }
+              const host = member.host;
+              const yaml = yield* reads
+                .zeropsYaml(host)
+                .pipe(Effect.orElseSucceed(() => undefined));
+              const integration = yield* reads.integration(host).pipe(
+                Effect.map((read) => ({ branch: read.branch, head: read.head })),
+                Effect.orElseSucceed(() => null),
+              );
+              hosts[host] = {
+                crewPorts: yaml === undefined ? [] : (readDeclaredPorts(yaml, host)?.crew ?? []),
+                integration,
+              };
+            }
+            return hosts;
+          });
+
+        const draftRows = (current: CrewState) =>
+          current.attention.filter((row) => isDraftRow(row.id)).map((row) => row.text);
+
+        /** A finish that hands its head to its Draft answers its press once the Draft has it. */
+        const finishSettled = (runId: string) =>
+          Effect.gen(function* () {
+            const current = yield* stateWhere(
+              (state) => state.run?.id !== runId || state.run.handBack == null,
+            );
+            if (current.run?.id === runId && current.run.state === "running")
+              return yield* refuse(
+                "wrong-state",
+                draftRows(current).join(" ") || "The crew has more work to finish.",
+              );
+          });
+
+        const runCommand = (press: CrewCommand, principal: TurnPrincipal) =>
+          Effect.gen(function* () {
+            if (PRESS_READS.has(press._tag)) {
+              return yield* refuse("unavailable", "This crew can't do that on the new engine yet.");
+            }
+            yield* waitsItsTurn(press);
+            const current = yield* state;
+            const read = yield* readPress(current, press);
+            if (read !== undefined) return read;
+            const needsHome =
+              press._tag === "apply" || press._tag === "briefSave" || press._tag === "jobSave";
+            let definition = needsHome
+              ? yield* loadHome(
+                  current,
+                  press._tag === "apply",
+                  press._tag === "apply" ? press.mateTint : undefined,
+                )
+              : undefined;
+            const refusal = yield* admitAt(doorLogins(current, press, definition), principal);
+            if (refusal !== null) return yield* refuse("not-allowed", refusal);
+            yield* requireSpendReported(current, press, definition);
+            const draft = draftOf(press);
+            if (draft !== undefined) {
+              // Judged at the door; the owner judges it again as it takes the press.
+              const answer = decideDraft("start", { draft, changes: yield* mateChanges.current });
+              if (answer.kind === "not-open" || answer.kind === "no-link-state")
+                return yield* refuse("wrong-state", startRefusalWords(answer));
+            }
+            const seen = press._tag === "taskEdit" ? press.seen : undefined;
+            // A stale ahead count says nothing about a copy whose lease has already ended.
+            const checkGone = membersInOrder(current).filter(
+              (member) =>
+                member.pool != null &&
+                (member.lane?.stats?.ahead ?? 0) > 0 &&
+                (press._tag === "removeCrew" ||
+                  (press._tag === "removeCrewmate"
+                    ? press.handle === member.handle && !press.discardUnlanded
+                    : definition !== undefined &&
+                      !definition.members.some((spec) => spec.handle === member.handle))),
+            );
+            const endedCopies: string[] = [];
+            if (checkGone.length > 0) {
+              const listed = yield* mountedServices;
+              for (const member of checkGone) {
+                if (
+                  !listed.limitations?.length &&
+                  !listed.repositories.some((repo) => repo.host === member.host)
+                )
+                  endedCopies.push(member.handle);
+              }
+            }
+            const claimed = yield* claimAttachments(current, press);
+            // Apply from a card can queue the lead's first turn in the same decision.
+            if (press._tag === "apply") yield* activate;
+            const id = yield* commandId("Press");
+            yield* askAs(
+              {
+                _tag: "Press",
+                press:
+                  claimed === undefined || press._tag !== "message"
+                    ? press
+                    : { ...press, attachments: claimed },
+                door: { refusal: null, ...(endedCopies.length ? { endedCopies } : {}) },
+                ...(definition === undefined ? {} : { home: definition }),
+                ...(seen === undefined ? {} : { seen }),
+                ...(press._tag === "apply" && definition !== undefined
+                  ? { hosts: yield* hostReads(definition) }
+                  : {}),
+                ...(yield* startReads(current, press, definition)),
+                ...(press._tag === "start" && (yield* otherAtWork(crewId))
+                  ? { otherAtWork: true as const }
+                  : {}),
+                ...(press._tag === "message" ? yield* mainConversation : {}),
+              },
+              principalOf(principal),
+              id,
+            ).pipe(
+              // A press the crew refused keeps nothing it claimed.
+              Effect.tapError(() =>
+                claimed === undefined
+                  ? Effect.void
+                  : withFiles(releaseClaimedAttachments(claimed)).pipe(Effect.ignore),
+              ),
+            );
+            if (press._tag === "finish") yield* finishSettled(press.runId);
+            if (press._tag === "discard") yield* discardSettled(press.taskId);
+            // Taken out of crew.yaml too, so the next Apply does not bring it back (V1's).
+            if (press._tag === "removeCrewmate")
+              yield* removeFromHome(press.handle).pipe(Effect.ignore);
+            // The crew goes with its home; its crewmates stay for the Mate's other crews.
+            if (press._tag === "removeCrew") {
+              yield* home.remove(crewId);
+              yield* listCrews;
+            }
+            if (needsHome || press._tag === "removeCrewmate" || press._tag === "removeCrew")
+              yield* listDevHosts;
+            return { _tag: "done" } satisfies CrewCommandResult;
+          });
+
+        const command = (press: CrewCommand, principal: TurnPrincipal) => {
+          const act = runCommand(press, principal);
+          const homeShared =
+            press._tag === "apply" ||
+            press._tag === "removeCrew" ||
+            press._tag === "removeCrewmate" ||
+            press._tag === "jobSave" ||
+            press._tag === "briefSave";
+          // A start is judged against the other crews' work one at a time.
+          const started = press._tag === "start" ? Semaphore.withPermits(startGate, 1)(act) : act;
+          return homeShared ? Semaphore.withPermits(homeWrites, 1)(started) : started;
+        };
+
+        /*
+         * The Mate's verbs on its crew: the press of the person whose own message runs the calling
+         * thread's turn, through the same command as their press on the crew's card.
+         */
+        const steer: CrewMateHost["Service"]["steer"] = (threadId, verb) =>
+          Effect.gen(function* () {
+            const conversationId = conversationOfThread(threadId);
+            const view =
+              conversationId === undefined ? undefined : yield* engine.conversation(conversationId);
+            const run = view?.activeRun ?? null;
+            const current = yield* state;
+            const decided = crewMatePress(
+              verb,
+              run === null ? null : turnPrincipalOf(run.principal, run.trigger),
+              current.starting?.run.id ?? current.run?.id ?? null,
+            );
+            if (decided.kind === "refused") return { text: decided.text, isError: true };
+            if (decided.kind === "read") {
+              return { text: crewPlanWords(yield* Ref.get(latest)), isError: false };
+            }
+            return yield* command(decided.press, decided.as).pipe(
+              Effect.match({
+                onFailure: (error) => ({
+                  text: `The crew refused it: ${error.message}.`,
+                  isError: true,
+                }),
+                onSuccess: () => ({ text: decided.done, isError: false }),
               }),
-              onSuccess: () => ({ text: decided.done, isError: false }),
+            );
+          }).pipe(
+            // Who asked is unknown until the conversation reads again: nothing is pressed meanwhile.
+            Effect.catchTags({
+              ViewUnreadable: () =>
+                Effect.succeed({
+                  text: "This conversation could not be read just now, so nothing was asked of the crew. Try again.",
+                  isError: true,
+                }),
             }),
           );
-        }).pipe(
-          // Who asked is unknown until the conversation reads again: nothing is pressed meanwhile.
-          Effect.catchTags({
-            ViewUnreadable: () =>
-              Effect.succeed({
-                text: "This conversation could not be read just now, so nothing was asked of the crew. Try again.",
-                isError: true,
-              }),
+
+        const writeFiles: CrewEngineService["writeFiles"] = (files, principal) =>
+          Effect.gen(function* () {
+            const current = yield* home.read(crewId);
+            const written = new Set(files.files.map((file) => file.path));
+            const parse = yield* home.load(crewId);
+            const after = parseCrewHome(crewId, [
+              ...current.filter((file) => !written.has(file.path)),
+              ...files.files,
+            ]).definition;
+            if (after !== undefined) {
+              const reached = filesDoorLogins(yield* state, parse.definition, after);
+              const refusal = yield* admitAt(reached, principal);
+              if (refusal !== null) return yield* refuse("not-allowed", refusal);
+            }
+            yield* home.write(crewId, files.files);
+            yield* listCrews;
+          });
+
+        const taskPage = (input: CrewTaskPageInput): Effect.Effect<CrewTaskPage> =>
+          Effect.map(state, (current) => crewTaskPage(current, input));
+
+        const service = {
+          // Every effect the crew asked has settled.
+          drain: Effect.gen(function* () {
+            while (Object.keys((yield* state).effects).length > 0) yield* Effect.sleep("20 millis");
           }),
-        ),
-    };
+          // A feed opened reads what of the crew's landed work went out, beside its frames.
+          snapshot: Stream.unwrap(Effect.as(readShippedOnce, frames)),
+          latest: Ref.get(latest),
+          // Read from the crew's record, so a start just committed holds its task at once.
+          heldTasks: Effect.map(state, heldBoardTasks),
+          updateFacts,
+          readFiles: Effect.forkIn(probeDevHosts.pipe(Effect.ignore), scope).pipe(
+            Effect.andThen(Effect.map(home.read(crewId), (files) => ({ crewId, files }))),
+          ),
+          writeFiles,
+          command,
+          taskPage,
+        };
 
-    const writeFiles: CrewEngineService["writeFiles"] = (files, principal) =>
-      Effect.gen(function* () {
-        const current = yield* home.read;
-        const written = new Set(files.files.map((file) => file.path));
-        const parse = yield* home.load;
-        const after = parseCrewHome(CREW_ID, [
-          ...current.filter((file) => !written.has(file.path)),
-          ...files.files,
-        ]).definition;
-        if (after !== undefined) {
-          const reached = filesDoorLogins(yield* state, parse.definition, after);
-          const refusal = yield* admitAt(reached, principal);
-          if (refusal !== null) return yield* refuse("not-allowed", refusal);
+        /* ------------------------------------------------------- the engine's hooks */
+
+        const workspaceOf = (conversationId: ConversationId) =>
+          Effect.gen(function* () {
+            const current = yield* state;
+            const member = memberOfConversation(current, conversationId);
+            if (member === undefined) return Option.none<WorkspaceSetup>();
+            if (member.kind !== "writer" || member.host === null) {
+              return Option.some<WorkspaceSetup>({
+                cwd: config.cwd,
+                runtimeMode: "approval-required",
+              });
+            }
+            if ((yield* verify([member])).length > 0) return Option.none<WorkspaceSetup>();
+            const repository = yield* repositoryOf(member.host);
+            if (Option.isNone(repository)) return Option.none<WorkspaceSetup>();
+            return Option.some<WorkspaceSetup>({
+              cwd: crewLane(repository.value, seatOf(current, member.handle)).mountDir,
+              runtimeMode: "approval-required",
+            });
+          });
+
+        const seed: CrewFront["seed"] = (input) => sessionPacket(input.handle);
+
+        /* ------------------------------------------------------- boot */
+
+        yield* tell(
+          { _tag: "Configure", timing: DEFAULT_CREW_TIMING },
+          `configure:${yield* Clock.currentTimeMillis}`,
+        );
+        yield* listDevHosts.pipe(Effect.ignore);
+        yield* readShippedOnce;
+        const booted = yield* state;
+        if (booted.applied !== null) {
+          yield* verify(membersInOrder(booted)).pipe(Effect.ignore);
+          yield* activate;
         }
-        yield* home.write(files.files);
+
+        // Each login's sign-in as last seen: only a login whose state or signer moved is told.
+        const seenSignIns = new Map<string, string>();
+        const moved = (all: ReadonlyArray<ZeropsLogin>) => {
+          const changed: Array<string> = [];
+          for (const login of all) {
+            const now = `${login.state}|${login.signedInBy ?? ""}`;
+            if (seenSignIns.get(login.id) !== undefined && seenSignIns.get(login.id) !== now) {
+              changed.push(login.id);
+            }
+            seenSignIns.set(login.id, now);
+          }
+          return changed;
+        };
+        moved([
+          ...(withLogins(yield* agentAuth.latest, []).logins ?? []),
+          ...(yield* logins.latest),
+        ]);
+
+        yield* observeCrew({
+          changes: engine.changes,
+          eventsAfter: engine.eventsAfter,
+          crewState: state,
+          tell: tellObserved,
+          conversations: Effect.map(engine.conversations, (list) =>
+            list.views.map((view) => view.conversationId),
+          ),
+          // The plan's usage as the person sees it, from each instance's snapshot: read at start and
+          // again whenever a snapshot moves, each login told only when its reading moved (planUsage).
+          gauges: Stream.concat(Stream.fromEffect(instances.providers), instances.changes).pipe(
+            Stream.mapEffect((providers) =>
+              Effect.map(Clock.currentTimeMillis, (now) =>
+                movedPlanUsage(providers, now, toldUsage),
+              ),
+            ),
+            Stream.flatMap((readings) => Stream.fromIterable(readings)),
+          ),
+          signIns: Stream.merge(
+            logins.changes,
+            Stream.map(agentAuth.changes, (snapshot) => withLogins(snapshot, []).logins ?? []),
+          ).pipe(Stream.map(moved)),
+          processes: platform.moved,
+        }).pipe(Scope.provide(scope));
+
+        return {
+          crewId,
+          state,
+          startReads,
+          tell,
+          service,
+          directory,
+          toolHost,
+          workspaceOf,
+          seed,
+          acquireCopy,
+          steer,
+        };
       });
-
-    const taskPage = (input: CrewTaskPageInput): Effect.Effect<CrewTaskPage> =>
-      Effect.map(state, (current) => crewTaskPage(current, input));
-
-    const service: CrewEngineService = {
-      // The front is served only once its boot (the import, the observer, the sweep) has run.
-      booted: Effect.void,
-      // Every effect the crew asked has settled.
-      drain: Effect.gen(function* () {
-        while (Object.keys((yield* state).effects).length > 0) yield* Effect.sleep("20 millis");
-      }),
-      // A sign-in reaches the crew as an input of its record; there is no pass of its own to wait on.
-      nextLoginReconciliation: Effect.never,
-      // A feed opened reads what of the crew's landed work went out, beside its frames.
-      snapshot: Stream.unwrap(Effect.as(readShippedOnce, frames)),
-      inventory: { snapshot: Ref.get(latest), changes: Stream.fromPubSub(inventoryChanged) },
-      updateFacts,
-      updateChanges: Stream.fromPubSub(updateChanged),
-      subscribeUpdateChanges: subscribeUpdateChanges(updateChanged),
-      readFiles: Effect.forkIn(probeDevHosts.pipe(Effect.ignore), scope).pipe(
-        Effect.andThen(Effect.map(home.read, (files) => ({ files }))),
-      ),
-      writeFiles,
-      command,
-      taskPage,
-    };
-
-    /* ------------------------------------------------------- the engine's hooks */
-
-    const workspaceOf = (conversationId: ConversationId) =>
-      Effect.gen(function* () {
-        const current = yield* state;
-        const member = memberOfConversation(current, conversationId);
-        if (member === undefined) return Option.none<WorkspaceSetup>();
-        if (member.kind !== "writer" || member.host === null) {
-          return Option.some<WorkspaceSetup>({ cwd: config.cwd, runtimeMode: "approval-required" });
-        }
-        if ((yield* verify([member])).length > 0) return Option.none<WorkspaceSetup>();
-        const repository = yield* repositoryOf(member.host);
-        if (Option.isNone(repository)) return Option.none<WorkspaceSetup>();
-        return Option.some<WorkspaceSetup>({
-          cwd: crewLane(repository.value, member.handle).mountDir,
-          runtimeMode: "approval-required",
-        });
-      });
-
-    const seed: CrewFront["seed"] = (input) => sessionPacket(input.handle);
 
     const agentOfAsk: CrewFront["agentOf"] = (ask) =>
-      Effect.map(agentOf(ask.instanceId), (agent) =>
+      Effect.map(instances.agentOf(ask.instanceId), (agent) =>
         agent === undefined
           ? undefined
           : {
@@ -1560,65 +1711,249 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         ),
       ]);
 
+    type FrontOfOne = Effect.Success<ReturnType<typeof makeFront>>;
+
+    const frontsMade = yield* Semaphore.make(1);
+    /** A crew's front, made the first time anything asks for that crew. */
+    const frontOf = (crewId: string): Effect.Effect<FrontOfOne> =>
+      Semaphore.withPermits(
+        frontsMade,
+        1,
+      )(
+        Effect.suspend(() => {
+          const known = fronts.get(crewId);
+          return known !== undefined
+            ? Effect.succeed(known)
+            : Effect.tap(makeFront(crewId).pipe(Effect.provideService(CrewShell, shell)), (made) =>
+                Effect.sync(() => {
+                  fronts.set(crewId, made);
+                }),
+              );
+        }),
+      );
+
+    /**
+     * The Mate's crews as their homes stand, in the order they came: by their record's first
+     * event, a crew with none yet last.
+     */
+    const listCrews: Effect.Effect<void> = Effect.gen(function* () {
+      const listed = yield* home.list;
+      const born = yield* sql<{ readonly conversation_id: string; readonly at: number }>`
+        SELECT conversation_id, at FROM engine_event
+        WHERE conversation_id LIKE ${"crew/%"} AND seq = 1
+      `;
+      const at = new Map(born.map((row) => [crewIdOfOwner(row.conversation_id), row.at]));
+      const ordered = listed.toSorted(
+        (a, b) =>
+          (at.get(a) ?? Number.POSITIVE_INFINITY) - (at.get(b) ?? Number.POSITIVE_INFINITY) ||
+          a.localeCompare(b),
+      );
+      const now = yield* SubscriptionRef.get(crewList);
+      if (now.join() !== ordered.join()) yield* SubscriptionRef.set(crewList, ordered);
+    }).pipe(
+      // An unreadable home keeps the crews last listed: the next write lists them again.
+      Effect.catchCause((cause) =>
+        Effect.logWarning("crew: the Mate's crews were not listed", cause),
+      ),
+    );
+
+    /** Whether a crew other than `crewId` works now: a start for `crewId` waits for it. */
+    const otherAtWork = (crewId: string): Effect.Effect<boolean> =>
+      Effect.gen(function* () {
+        for (const [id, front] of fronts) {
+          if (id !== crewId && isAtWork(yield* front.state)) return true;
+        }
+        return false;
+      });
+
+    /** With no crew at work, the start given up next first goes now. */
+    const nextCrewsTurn: Effect.Effect<void> = Semaphore.withPermits(
+      startGate,
+      1,
+    )(
+      Effect.gen(function* () {
+        let next: { readonly front: FrontOfOne; readonly state: CrewState } | undefined;
+        for (const front of fronts.values()) {
+          const current = yield* front.state;
+          if (isAtWork(current)) return;
+          if (
+            current.upNext !== null &&
+            (next === undefined || current.upNext.at < (next.state.upNext?.at ?? 0))
+          ) {
+            next = { front, state: current };
+          }
+        }
+        if (next === undefined || next.state.upNext === null) return;
+        const reads = yield* next.front.startReads(next.state, next.state.upNext.press, undefined);
+        yield* next.front.tell(
+          { _tag: "YourTurn", ...reads },
+          `your-turn:${next.front.crewId}:${next.state.headSeq}`,
+        );
+      }),
+    ).pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning("crew: the next crew's turn was not given", cause),
+      ),
+    );
+
+    /** The crew the Mate's own view follows: the one at work, else the first. */
+    const shownCrew = Effect.gen(function* () {
+      for (const front of fronts.values()) {
+        if (isAtWork(yield* front.state)) return front.crewId;
+      }
+      return (yield* SubscriptionRef.get(crewList))[0] ?? FIRST_CREW_ID;
+    });
+
+    const framesOf = (crewId: string) =>
+      Stream.unwrap(Effect.map(frontOf(crewId), (front) => front.service.snapshot));
+
+    /* ------------------------------------------------------- the seams, by crew */
+
+    const frontOfMember = (member: CrewThreadMember) => fronts.get(member.crew);
+    const frontOfConversation = (conversationId: string) => {
+      const crew = crewOfConversation(conversationId);
+      return crew === undefined ? undefined : fronts.get(crew);
+    };
+    const gone: Effect.Effect<CrewToolText> = Effect.succeed({
+      text: "This crewmate's crew is gone.",
+      isError: true,
+    });
+
+    const directory: CrewThreadDirectory["Service"] = {
+      memberFor: (threadId) => {
+        const conversationId = conversationOfThread(threadId);
+        const front =
+          conversationId === undefined ? undefined : frontOfConversation(conversationId);
+        return front === undefined
+          ? Effect.succeed(Option.none<CrewThreadMember>())
+          : front.directory.memberFor(threadId);
+      },
+    };
+
+    const toolHost: CrewToolHost["Service"] = {
+      report: (member, input) => frontOfMember(member)?.toolHost.report(member, input) ?? gone,
+      plan: (member) => frontOfMember(member)?.toolHost.plan(member) ?? gone,
+      diff: (member, input) => frontOfMember(member)?.toolHost.diff(member, input) ?? gone,
+      openApp: (member, input) => frontOfMember(member)?.toolHost.openApp(member, input) ?? gone,
+      showOnDev: (member, input) =>
+        frontOfMember(member)?.toolHost.showOnDev(member, input) ?? gone,
+      propose: (member, plan) => frontOfMember(member)?.toolHost.propose(member, plan) ?? gone,
+      withdraw: (member, tasks) => frontOfMember(member)?.toolHost.withdraw(member, tasks) ?? gone,
+      edit: (member, input) => frontOfMember(member)?.toolHost.edit(member, input) ?? gone,
+      message: (member, input) => frontOfMember(member)?.toolHost.message(member, input) ?? gone,
+      review: (member, input) => frontOfMember(member)?.toolHost.review(member, input) ?? gone,
+      finish: (member, input) => frontOfMember(member)?.toolHost.finish(member, input) ?? gone,
+      memory: (member, op) => frontOfMember(member)?.toolHost.memory(member, op) ?? gone,
+      sessionStart: (member, event) =>
+        frontOfMember(member)?.toolHost.sessionStart(member, event) ?? Effect.succeed(undefined),
+      postCompact: (member, summary) =>
+        frontOfMember(member)?.toolHost.postCompact(member, summary) ?? Effect.void,
+    };
+
+    /** The Mate's verbs reach the crew its view follows. */
+    const mateHost: CrewMateHost["Service"] = {
+      steer: (threadId, verb) =>
+        Effect.flatMap(Effect.flatMap(shownCrew, frontOf), (front) => front.steer(threadId, verb)),
+    };
+
+    let installed = false;
+    const activate: Effect.Effect<void> = Effect.suspend(() =>
+      installed
+        ? Effect.void
+        : installer.pipe(
+            Effect.provideService(CrewThreadDirectory, directory),
+            Effect.provideService(CrewToolHost, toolHost),
+            Effect.provideService(CrewMateHost, mateHost),
+            Effect.provideService(ThreadToolPolicyRegistry, policies),
+            Effect.provideService(ClaudeThreadExtensionRegistry, extensions),
+            Scope.provide(scope),
+            Effect.tap(() =>
+              Effect.sync(() => {
+                installed = true;
+              }),
+            ),
+          ),
+    );
+
     yield* Deferred.succeed(link, {
-      workspaceOf,
-      seed,
+      workspaceOf: (conversationId) =>
+        frontOfConversation(conversationId)?.workspaceOf(conversationId) ??
+        Effect.succeed(Option.none<WorkspaceSetup>()),
+      seed: (input) => fronts.get(input.crew)?.seed(input) ?? Effect.succeed(null),
       agentOf: agentOfAsk,
-      acquireCopy,
+      acquireCopy: (input) =>
+        fronts.get(input.crew)?.acquireCopy(input) ??
+        Effect.succeed({ _tag: "failed", detail: "the crew is gone" } as const),
       mateCopies,
     });
 
     /* ------------------------------------------------------- boot */
 
-    yield* tell(
-      { _tag: "Configure", timing: DEFAULT_CREW_TIMING },
-      `configure:${yield* Clock.currentTimeMillis}`,
-    );
-    yield* listDevHosts.pipe(Effect.ignore);
-    yield* readShippedOnce;
-    const booted = yield* state;
-    if (booted.applied !== null) {
-      yield* verify(membersInOrder(booted)).pipe(Effect.ignore);
-      yield* activate;
-    }
+    yield* listCrews;
+    for (const crewId of yield* SubscriptionRef.get(crewList)) yield* frontOf(crewId);
+    yield* nextCrewsTurn;
 
-    // Each login's sign-in as last seen: only a login whose state or signer moved is told.
-    const seenSignIns = new Map<string, string>();
-    const moved = (all: ReadonlyArray<ZeropsLogin>) => {
-      const changed: Array<string> = [];
-      for (const login of all) {
-        const now = `${login.state}|${login.signedInBy ?? ""}`;
-        if (seenSignIns.get(login.id) !== undefined && seenSignIns.get(login.id) !== now) {
-          changed.push(login.id);
-        }
-        seenSignIns.set(login.id, now);
-      }
-      return changed;
-    };
-    moved([...(withLogins(yield* agentAuth.latest, []).logins ?? []), ...(yield* logins.latest)]);
-
-    yield* observeCrew({
-      changes: engine.changes,
-      eventsAfter: engine.eventsAfter,
-      crewState: state,
-      tell: tellObserved,
-      conversations: Effect.map(engine.conversations, (list) =>
-        list.views.map((view) => view.conversationId),
+    const allFronts = Effect.sync(() => [...fronts.values()]);
+    const service: CrewEngineService = {
+      // The front is served only once its crews' boots (the observer, the sweep) have run.
+      booted: Effect.void,
+      drain: Effect.flatMap(allFronts, (all) =>
+        Effect.forEach(all, (front) => front.service.drain, { discard: true }),
       ),
-      // The plan's usage as the person sees it, from each instance's snapshot: read at start and
-      // again whenever a snapshot moves, each login told only when its reading moved (planUsage).
-      gauges: Stream.concat(Stream.fromEffect(instances.providers), instances.changes).pipe(
-        Stream.mapEffect((providers) =>
-          Effect.map(Clock.currentTimeMillis, (now) => movedPlanUsage(providers, now, toldUsage)),
+      // A sign-in reaches each crew as an input of its record; there is no pass of its own to wait on.
+      nextLoginReconciliation: Effect.never,
+      snapshot: (crewId) =>
+        crewId !== undefined
+          ? framesOf(crewId)
+          : Stream.concat(
+              Stream.make(undefined),
+              Stream.merge(SubscriptionRef.changes(crewList), Stream.fromPubSub(updateChanged)),
+            ).pipe(
+              Stream.mapEffect(() => shownCrew),
+              Stream.changes,
+              Stream.switchMap(framesOf),
+            ),
+      inventory: {
+        snapshot: Effect.flatMap(allFronts, (all) =>
+          Effect.forEach(all, (front) => front.service.latest),
         ),
-        Stream.flatMap((readings) => Stream.fromIterable(readings)),
+        changes: Stream.fromPubSub(inventoryChanged),
+      },
+      heldTasks: Effect.flatMap(allFronts, (all) =>
+        Effect.forEach(all, (front) => front.service.heldTasks),
+      ).pipe(
+        // A task one crew works and another has up next is worked.
+        Effect.map(
+          (held) =>
+            new Map(held.flat().sort(([, a], [, b]) => (a === b ? 0 : a === "waits" ? -1 : 1))),
+        ),
       ),
-      signIns: Stream.merge(
-        logins.changes,
-        Stream.map(agentAuth.changes, (snapshot) => withLogins(snapshot, []).logins ?? []),
-      ).pipe(Stream.map(moved)),
-      processes: platform.moved,
-    }).pipe(Scope.provide(scope));
+      updateFacts: Effect.map(
+        Effect.flatMap(allFronts, (all) =>
+          Effect.forEach(all, (front) => front.service.updateFacts),
+        ),
+        (facts) => ({
+          idle: facts.every((fact) => fact.idle),
+          blockers: facts.flatMap((fact) => fact.blockers),
+        }),
+      ),
+      updateChanges: Stream.fromPubSub(updateChanged),
+      subscribeUpdateChanges: subscribeUpdateChanges(updateChanged),
+      readFiles: (crewId) =>
+        Effect.flatMap(frontOf(crewId ?? FIRST_CREW_ID), (front) => front.service.readFiles),
+      writeFiles: (files, principal) =>
+        Effect.flatMap(frontOf(files.crewId ?? FIRST_CREW_ID), (front) =>
+          front.service.writeFiles(files, principal),
+        ),
+      command: (press, principal) =>
+        Effect.flatMap(frontOf(press.crewId ?? FIRST_CREW_ID), (front) =>
+          front.service.command(press, principal),
+        ),
+      taskPage: (input) =>
+        Effect.flatMap(frontOf(input.crewId ?? FIRST_CREW_ID), (front) =>
+          front.service.taskPage(input),
+        ),
+    };
 
     return Context.make(CrewEngine, service).pipe(
       Context.add(CrewThreadDirectory, directory),

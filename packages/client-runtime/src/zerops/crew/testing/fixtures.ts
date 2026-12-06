@@ -2,7 +2,7 @@
  * A realistic applied crew for client tests and stories: a lead and three
  * writers on `appdev` — `backend`, `frontend` and `erik` (who writes the
  * business plan, a file like any other) — with a run on, tasks spread over the
- * board's states and a row of every common *Waiting on you* kind.
+ * board's states and a row of every common *Needs you* kind.
  *
  * The snapshot keeps the wire's cross-field rules (`readOnly` is
  * `kind !== "writer"`, `jobVersion` is `promptVersions.current.job`, a
@@ -301,6 +301,8 @@ const tasks: ReadonlyArray<CrewTask> = [
 ];
 
 const appliedCrew: CrewSnapshot = {
+  crewId: "main",
+  crews: ["main"],
   status: "applied",
   seq: 214,
   crew: {

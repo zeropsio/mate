@@ -1,4 +1,5 @@
-import { RUN_BAND } from "./runTray";
+import { cn } from "~/lib/utils";
+import { RUN_BAND, TEXT_EDGE_OUT } from "./runTray";
 import { use, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { takePanelStand, panelLeftRecently, usePanelStand } from "./timelinePanelStand";
 import { TurnReport } from "./TurnReport";
@@ -159,6 +160,36 @@ export function OutcomeTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
 }
 
 /**
+ * The work cards of the changes a run left, under its answer's card: each its own card on the
+ * column's edges, a chapter's folded to one row once a newer chapter follows.
+ */
+export function AnswerWork({
+  outcome,
+  underTask,
+  folded,
+  className,
+}: {
+  readonly outcome: OutcomeModel;
+  readonly underTask: boolean;
+  readonly folded: boolean;
+  /** Its room under the answer. */
+  readonly className?: string;
+}) {
+  const ctx = use(TimelineRowCtx);
+  return (
+    <div className={cn(TEXT_EDGE_OUT, "empty:hidden", className)} data-answer-work="">
+      <TurnReport
+        folded={folded}
+        onOpenImage={ctx.onImageExpand}
+        outcome={outcome}
+        part="work"
+        underTask={underTask}
+      />
+    </div>
+  );
+}
+
+/**
  * What a run left, under its answer's words on the same edge: the box of what is the reader's to
  * open or decide, and a grey line for anything that went wrong, rising once where the person
  * watched the run end.
@@ -178,6 +209,7 @@ export function AnswerReport({
   return (
     <div className="empty:hidden" data-answer-report="">
       <TurnReport
+        part="said"
         inCard
         onOpenImage={ctx.onImageExpand}
         outcome={outcome}

@@ -145,7 +145,10 @@ export {
 } from "./changeLinks.ts";
 export { changeNoticeRows, previewBuildFailure, type ChangeNoticeRow } from "./changeNotices.ts";
 export {
+  NEEDS_YOU_WORD,
   PHASE_WORDS,
+  PLACE_WORDS,
+  STOP_WORDS,
   WORK_GROUP_WORDS,
   WORK_EMPTY_WORDS,
   WORK_PLACE_WORDS,
@@ -177,11 +180,8 @@ export {
   type StandingReader,
 } from "./changeStatus.ts";
 export {
-  changeHistory,
   changeLiveRelease,
   stageDidNotTakeWords,
-  type ChangeHistoryInput,
-  type ChangeHistoryStep,
   type ChangeLiveRelease,
 } from "./changeHistory.ts";
 export {
@@ -207,22 +207,19 @@ export {
   flowStandingLine,
   flowWorkStep,
   mateStartQuestion,
-  mateStartingFrom,
   newerWorkTitle,
   previewNotYetWords,
   standingWords,
   startCandidateStanding,
   type ChangeStandingLine,
   type MateStartQuestion,
-  type MateStartingFrom,
 } from "./mateNextStep.ts";
 export {
-  waitingHead,
-  type WaitingHead,
-  type WaitingPress,
-  type WaitingThing,
-} from "./waitingHead.ts";
-export { draftChatWorking } from "./mateWork.ts";
+  chatDraftlessWork,
+  draftChatWorking,
+  isUnattachedWork,
+  type MateWorkLine,
+} from "./mateWork.ts";
 export { mateMainConversationOf } from "./mateMainConversation.ts";
 export {
   mateArriving,
@@ -250,12 +247,16 @@ export {
   type ReleaseEntry,
   type ReleaseGate,
   releaseRow,
+  liveVersions,
+  type LiveVersion,
   releaseStalled,
   type ReleaseStall,
   rolledBackTo,
   shortCommit,
   type FlowRelease,
   type FlowReleaseRow,
+  rollBackTags,
+  rollBackTarget,
 } from "./release.ts";
 
 export {
@@ -429,6 +430,7 @@ export {
   offered,
   readsAddressCopies,
   reviewAddresses,
+  reviewSite,
   type AddressKind,
   type AddressPlace,
   type Answers,

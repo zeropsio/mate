@@ -7,11 +7,9 @@
  * logo, then it turns into a little different smaller logo").
  */
 import { writeBrowserStorage } from "../lib/storage";
-import { storedValue } from "../lib/storedState";
 import { accountLocalStorage } from "./accountLifetime";
 import { bootPage } from "./bootPageMemory";
 import { forgetLoadMemory } from "./mateIdentityMemory";
-import * as Schema from "effect/Schema";
 
 import { isElectron } from "~/env";
 import {
@@ -106,11 +104,6 @@ export function rememberBootFrame(status: ZeropsSessionStatus): void {
 }
 
 const BOOT_PAGE_KEY = "mate:boot-page:v1";
-const savedDoorSeat = storedValue(
-  BOOT_PAGE_KEY,
-  Schema.NullOr(Schema.Struct({ path: Schema.String, door: Schema.optionalKey(Schema.Finite) })),
-  null,
-);
 
 /**
  * Remembers the page's frame each time it is left, from now on (`bootPage`): places, sizes and
@@ -124,20 +117,4 @@ export function rememberBootPageOnLeave(): void {
       /* A storage policy, or a page half torn down: the next load draws its menu alone. */
     }
   });
-}
-
-/**
- * How wide the header's Review door stood on this page when it was last left, in px; `undefined`
- * where none stood, the page is another, or the window or the theme changed since (the boot
- * script hands the page over only then). A reload's header holds that seat until the menu's fill
- * brings the door, so the door moves nothing as it comes.
- */
-export function doorSeatStood(): number | undefined {
-  // The boot script hands the page over only for the same window and appearance; the door's
-  // width depends on neither, so the memory itself answers where it did not.
-  const page =
-    (window as { __bootPage?: { path?: unknown; door?: unknown } }).__bootPage ??
-    savedDoorSeat.read();
-  if (page?.path !== window.location.pathname) return undefined;
-  return typeof page.door === "number" && page.door > 0 && page.door < 400 ? page.door : undefined;
 }

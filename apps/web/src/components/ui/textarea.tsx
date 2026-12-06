@@ -8,13 +8,14 @@ import { cn } from "~/lib/utils";
 
 type TextareaProps = React.ComponentProps<"textarea"> & {
   /**
-   * `line`: frameless, one line tall, growing with its words up to six lines, for a composer
+   * `tall`: the default field three lines tall before it grows, for words that run to a few
+   * lines from the start (a crewmate's job). `line`: frameless, one line tall, growing with its words up to six lines, for a composer
    * inside its own pill or box. `code`: frameless monospace that never wraps, its lines on a 20 px
    * rhythm, as tall as what it holds, for text beside a gutter that keeps that rhythm. `title`:
    * frameless, in the type of where it stands, one line tall and as tall as its words: a title
    * written in place, which wraps where a line would cut it.
    */
-  size?: "sm" | "default" | "lg" | "line" | "code" | "title" | number;
+  size?: "sm" | "default" | "lg" | "tall" | "line" | "code" | "title" | number;
   unstyled?: boolean;
   /**
    * With `code`: a mark per line in a 26 px column at its start, on the text's 20 px rhythm (a
@@ -72,6 +73,7 @@ function TextareaControl({
               size === "sm" &&
                 "min-h-16.5 px-[calc(--spacing(2.5)-1px)] py-[calc(--spacing(1)-1px)] max-sm:min-h-19.5",
               size === "lg" && "min-h-18.5 py-[calc(--spacing(2)-1px)] max-sm:min-h-21.5",
+              size === "tall" && "min-h-20.5 max-sm:min-h-23.5",
               size === "line" &&
                 "max-h-33 min-h-0 resize-none overflow-y-auto bg-transparent px-0 py-1.5 text-body leading-5 text-foreground placeholder:text-muted-foreground max-sm:min-h-0 max-sm:text-typed",
               size === "title" &&

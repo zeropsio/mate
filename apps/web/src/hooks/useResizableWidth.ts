@@ -58,19 +58,22 @@ export function useResizableWidth(options: UseResizableWidthOptions): {
     [defaultWidth, maxWidth, minWidth],
   );
 
-  // No cross-tab subscription: panel width is per-window state.
-  const readWidth = () => {
-    if (typeof window === "undefined") return defaultWidth;
-    const storedWidth = storedValue(storageKey, Schema.NullOr(WidthSchema), null).read();
-    return clamp(storedWidth ?? defaultWidth);
+  // No cross-tab subscription: panel width is per-window state. `null` until the person picks a
+  // width: the default then follows its inputs (a row measured after the first render).
+  const readWidth = (): number | null => {
+    if (typeof window === "undefined") return null;
+    return storedValue(storageKey, Schema.NullOr(WidthSchema), null).read();
   };
-  const [widthState, setWidthState] = useState(() => ({ storageKey, width: readWidth() }));
+  const [widthState, setWidthState] = useState<{
+    readonly storageKey: string;
+    readonly width: number | null;
+  }>(() => ({ storageKey, width: readWidth() }));
   // Panels stay mounted across threads; restore the destination width before paint.
   if (widthState.storageKey !== storageKey) {
     setWidthState({ storageKey, width: readWidth() });
   }
 
-  const clampedWidth = clamp(widthState.width);
+  const clampedWidth = clamp(widthState.width ?? defaultWidth);
   const latestOptions = useRef({ clamp, storageKey });
   useLayoutEffect(() => {
     latestOptions.current = { clamp, storageKey };

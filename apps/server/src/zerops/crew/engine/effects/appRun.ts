@@ -13,7 +13,7 @@ import * as Effect from "effect/Effect";
 
 import type { EffectHandler } from "../../../../engine/outbox/EffectWorker.ts";
 import { CrewApp, type AppStatus } from "../../CrewApp.ts";
-import { CREW_EFFECT_KINDS, done, payloadOf, settled } from "./shared.ts";
+import { CREW_EFFECT_KINDS, done, laneKey, payloadOf, settled } from "./shared.ts";
 
 export interface AppRunPayload {
   readonly host: string;
@@ -31,8 +31,12 @@ export const makeAppRun = Effect.gen(function* () {
     kind: CREW_EFFECT_KINDS.appRun,
     run: (row) =>
       settled(
-        Effect.map(app.run(payloadOf<AppRunPayload>(row)), (status) =>
-          done(status satisfies AppRunValue),
+        Effect.map(
+          app.run({
+            ...payloadOf<AppRunPayload>(row),
+            ...laneKey(row, payloadOf<AppRunPayload>(row).handle),
+          }),
+          (status) => done(status satisfies AppRunValue),
         ),
       ),
   } satisfies EffectHandler;

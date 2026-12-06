@@ -1,18 +1,15 @@
 /**
- * What a finished run left, under its words: the conversation's one box for each change it made,
- * kept whatever became of it (the picture the run took of it, its preview while it is to review,
- * what happened to it unfolding under its line), and for what else is the reader's to open or
- * decide (a crew task ready to land; apps to restart for a new value), a grey line with one mark
- * for anything still wrong, a plain grey line for what runs where no box carries its way in, and the
- * pictures the run took where nothing else shows them. A healthy service says nothing beyond its
- * box's Preview. Not pills, not rows and not a log: a failure the run came back from, a retry and
- * what its calls came to are the work's, one press away. Each part follows the real thing: the
- * change merged, the service redeployed by a later run or stopped since (`runResult.logic.ts`,
- * `runResultFacts.ts`). Arriving while the person watched, it rises in once (T5).
+ * What a finished run left, under its words: the work card of each change it was the first to leave
+ * (`ChangeWorkCard`), a box for what else is the reader's to open or decide (a crew task ready to
+ * land; apps to restart for a new value), a grey line with one mark for anything still wrong, a plain
+ * grey line for what runs where no card carries its way in, and the pictures the run took. Not
+ * pills, not rows and not a log: a failure the run came back from, a retry and what its calls came
+ * to are the work's, one press away. Each part follows the real thing: the change merged, the
+ * service redeployed by a later run or stopped since (`runResult.logic.ts`, `runResultFacts.ts`).
+ * Arriving while the person watched, it rises in once (T5).
  */
 import { useImageIntent } from "~/assets/MateImages";
 import { AssetImage, ImageUnavailable } from "~/assets/AssetImage";
-import { changeHistory } from "@t3tools/client-runtime/zerops";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { ArrowUpRightIcon } from "lucide-react";
 import {
@@ -27,6 +24,7 @@ import {
 
 import { useAssetUrlStates, type AssetUrlState } from "../../assets/assetUrls";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
+import { ChangeWorkCard } from "./ChangeWorkCard";
 import { FixAction } from "./FixAction";
 import { RestartAction } from "./RestartAction";
 import { useOpenReview } from "../../zerops/review";
@@ -58,14 +56,8 @@ import { cn } from "~/lib/utils";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { NoteMark, WrongWords } from "./ConversationRows";
 import { LineMark } from "./LineMark";
-import { changeCardId, useReportAskOnScreen } from "../ask/askReveal";
 import { ANSWER_CARD, ANSWER_CARD_EDGE, TEXT_EDGE_OUT } from "./runTray";
-import { PressWithSentence, StopPreviewBuildPress } from "../zerops/PressWithSentence";
-import { ChangeHistoryList } from "../zerops/system/ChangeHistoryList";
-import { ChangeStatusLine } from "../zerops/system/ChangeStatusLine";
-import { useChangeRecord } from "../zerops/review/reviewReads";
-import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
-import { useStopPreviewBuild } from "~/zerops/useStopPreviewBuild";
+import { PressWithSentence } from "../zerops/PressWithSentence";
 
 type MateOfRun = ResultFacts["mate"];
 
@@ -197,64 +189,20 @@ function RunsLine({ row }: { readonly row: ResultRow }) {
 }
 
 /**
- * The box: one thing that is the reader's to open or decide, with its one main press. A change
- * carries the picture the run took of it and the way to its preview; nothing else is boxed.
+ * The box: one thing that is the reader's to open or decide (a crew task to land, apps to restart),
+ * with its one main press. A change is no box: it is its work card (`ChangeWorkCard`).
  */
 function ResultBox({
   row,
   mate,
-  preview,
   picture,
-  untitled = false,
-  unfolded = false,
 }: {
   readonly row: ResultRow;
   readonly mate: MateOfRun;
-  /** The service that runs the change, for its Preview. */
-  readonly preview: ResultRow | null;
   readonly picture: ReactNode;
-  /** A task heading over it already names the work. */
-  readonly untitled?: boolean;
-  /** Its change's history stands unfolded from the start (a harness shows it so). */
-  readonly unfolded?: boolean;
 }) {
   const openReview = useOpenReview();
-  const stop = useStopPreviewBuild();
-  const url = preview?.url ?? undefined;
-  const address = useLinkDestination(url);
-  const addressLabel =
-    address.role === "draft"
-      ? "Draft address"
-      : address.role === "preview"
-        ? "Preview"
-        : "Open address";
-  const { action, tryIt, change } = row;
-  const target = action?.kind === "review" ? action.target : undefined;
-  const changeTarget = target?.kind === "change" ? target : undefined;
-  const timeline = useContext(TimelineRowCtx) as TimelineRowSharedState | null;
-  const timestampFormat = timeline?.timestampFormat ?? "locale";
-  // Its history unfolds from the change's own record, read while the reader reaches for its line
-  // or has it open.
-  const [open, setOpen] = useState(unfolded);
-  const [reaching, setReaching] = useState(false);
-  const record = useChangeRecord(open || reaching ? (change?.link ?? null) : null);
-  const history = useMemo(
-    () =>
-      change === undefined
-        ? []
-        : changeHistory(
-            record === undefined ? change.history : { ...change.history, change: record },
-          ),
-    [change, record],
-  );
-  const unfolds = history.length > 0;
-  const reach = (to: boolean) => (unfolds ? () => setReaching(to) : undefined);
-  const pin = change?.status.stop;
-  const building = change?.status.kind === "building" || change?.status.kind === "waiting";
-  // In view, a change's box is where it is reviewed: the strip above the composer gives way.
-  const inView = useReportAskOnScreen(
-    changeTarget === undefined ? `box:${row.key}` : changeCardId(changeTarget),
-  );
+  const { action, tryIt } = row;
   const standingInk =
     row.tone === "failed"
       ? "text-status-failed-text"
@@ -262,7 +210,7 @@ function ResultBox({
         ? "text-status-busy-text"
         : "text-muted-foreground";
   return (
-    <Collapsible data-result-box={row.mark} onOpenChange={setOpen} open={open} ref={inView}>
+    <div data-result-box={row.mark}>
       <div
         className={cn(
           "flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-3 py-3",
@@ -271,40 +219,15 @@ function ResultBox({
       >
         {picture}
         <div className="min-w-0 flex-[1_1_14rem]">
-          <Text
-            className={change === undefined ? "wrap-anywhere" : undefined}
-            render={<p />}
-            truncate={change !== undefined}
-            variant="headline"
-          >
-            {change === undefined ? (
-              row.title
-            ) : (
-              <>
-                {untitled ? null : `${change.title} `}
-                <span className="font-normal text-muted-foreground tabular-nums">
-                  {change.numberLabel}
-                </span>
-              </>
-            )}
+          <Text className="wrap-anywhere" render={<p />} variant="headline">
+            {row.title}
           </Text>
-          {change !== undefined ? (
-            <Text
-              onBlur={reach(false)}
-              onFocus={reach(true)}
-              onPointerEnter={reach(true)}
-              onPointerLeave={reach(false)}
-              render={<p />}
-              variant="remark"
-            >
-              <ChangeStatusLine status={change.status} still unfolds={unfolds} />
-            </Text>
-          ) : row.words === null || row.words === "" ? null : (
+          {row.words === null || row.words === "" ? null : (
             <Text className={standingInk} render={<p />} variant="remark">
               {row.words}
             </Text>
           )}
-          {change !== undefined || row.sub?.kind !== "text" ? null : (
+          {row.sub?.kind !== "text" ? null : (
             <Text render={<p />} variant="remark">
               {row.sub.text}
             </Text>
@@ -320,78 +243,29 @@ function ResultBox({
               title={row.title}
             />
           )}
-          {building || address.href === undefined ? null : (
-            <Button
-              render={
-                <ServiceBrowserLink
-                  href={url}
-                  rel="noreferrer"
-                  showIndicator={false}
-                  target="_blank"
-                />
-              }
-              size="sm"
-              variant="secondary"
-            >
-              {addressLabel}
-              <ArrowUpRightIcon aria-hidden="true" />
-            </Button>
-          )}
-          {pin === undefined || changeTarget === undefined ? null : (
-            <StopPreviewBuildPress
-              key={pin.buildId}
-              send={
-                stop === undefined
-                  ? undefined
-                  : () =>
-                      stop(
-                        {
-                          appId: changeTarget.groupId,
-                          repo: changeTarget.repository,
-                          number: changeTarget.number,
-                        },
-                        pin,
-                      )
-              }
-            />
-          )}
           {action?.kind !== "review" ? null : (
             <PressWithSentence
               ariaLabel={`${action.label ?? "Review"} ${row.title}`}
               label={action.label ?? "Review"}
               sentence={action.sentence}
               size="sm"
-              variant={
-                change?.status.kind === "asks" || (change === undefined && action.label !== "View")
-                  ? "primary"
-                  : "secondary"
-              }
+              variant={action.label !== "View" ? "primary" : "secondary"}
               onClick={(event) => openReview(action.target, { from: event.currentTarget })}
             />
           )}
         </span>
       </div>
-      {!unfolds ? null : (
-        <CollapsiblePanel>
-          <div className={cn("pb-3", picture !== null ? "px-3" : ANSWER_CARD_EDGE)}>
-            <ChangeHistoryList
-              steps={history}
-              timeOf={(at) => formatDayAwareTimestamp(at, timestampFormat)}
-            />
-          </div>
-        </CollapsiblePanel>
-      )}
-    </Collapsible>
+    </div>
   );
 }
 
 /**
- * Whether a row is a box: a change, which keeps its box for its whole life, or what is the
- * reader's to open or decide (a crew task to review, a restart).
+ * Whether a row is a box: what is the reader's to open or decide (a crew task to review, a
+ * restart). A change is its work card instead.
  */
 function isBox(row: ResultRow): boolean {
   return (
-    row.change !== undefined || row.action?.kind === "review" || row.action?.kind === "restart"
+    row.change === undefined && (row.action?.kind === "review" || row.action?.kind === "restart")
   );
 }
 
@@ -623,13 +497,15 @@ type TurnReportProps = {
    * card's foot under a rule, never a second card in it.
    */
   readonly inCard?: boolean;
-  /**
-   * It stands under its task's heading, which names the work: a change's box is one line, its
-   * number and where it stands, never the title a second time.
-   */
+  /** It stands under its task's heading: a change's card is that task's chapter's card. */
   readonly underTask?: boolean;
-  /** Each change's history stands unfolded from the start (a harness shows it so). */
-  readonly unfolded?: boolean;
+  /** Its chapter is an older one: a change's card stands folded to its one row. */
+  readonly folded?: boolean;
+  /**
+   * Which of it to draw: what it says (inside the answer's card) or the work cards of the changes
+   * it left (under the answer's card); absent, both.
+   */
+  readonly part?: "said" | "work";
 };
 
 export function TurnReport(props: TurnReportProps) {
@@ -690,7 +566,8 @@ function Report({
   wordsShowPictures = false,
   inCard = false,
   underTask = false,
-  unfolded = false,
+  folded = false,
+  part,
 }: Omit<TurnReportProps, "files"> & {
   /** The pictures' files; null where there is no workspace to read one from. */
   readonly files: ResultFiles | null;
@@ -701,25 +578,27 @@ function Report({
   // The pictures the run took, once: none where its words show the ones the Mate chose.
   const hasWorkspace = files !== null;
   const pictures = useMemo(() => {
-    if (wordsShowPictures) return [];
+    if (wordsShowPictures || part === "work") return [];
     const all = resultPictures(outcome);
     return hasWorkspace ? all : all.filter((picture) => picture.kind === "check");
-  }, [hasWorkspace, outcome, wordsShowPictures]);
+  }, [hasWorkspace, outcome, part, wordsShowPictures]);
   // What the result draws of them, for the work's steps to leave to it (`resultStripFiles`).
   const drawn = useMemo(() => stripShowsFiles(pictures), [pictures]);
-  useEffect(() => publishStripFiles(outcome.turnKey, drawn), [drawn, outcome.turnKey]);
+  useEffect(() => {
+    if (part !== "work") publishStripFiles(outcome.turnKey, drawn);
+  }, [drawn, outcome.turnKey, part]);
   // Arriving while the person watched, it rises once and drops its rise as it ends: a part that
   // turns up later is simply there.
   const [rising, setRising] = useState(settling);
-  const boxes = rows.filter(isBox);
-  const wrong = rows.filter((row) => !isBox(row) && isWrong(row));
-  const runs = rows.filter((row) => !isBox(row) && !isWrong(row));
-  // A run with one change still to open or decide can show its running service inside its box.
-  const changes = boxes.filter((row) => row.change !== undefined && row.action !== null);
-  const changeBox = changes.length === 1 ? changes[0] : undefined;
-  const preview = changeBox === undefined ? null : (runs.find((row) => row.url !== null) ?? null);
-  const lines = runs.filter((row) => row !== preview);
-  if (rows.length === 0 && pictures.length === 0) return null;
+  const works = part === "said" ? [] : rows.filter((row) => row.change !== undefined);
+  const said = part === "work" ? [] : rows.filter((row) => row.change === undefined);
+  const boxes = said.filter(isBox);
+  const wrong = said.filter((row) => !isBox(row) && isWrong(row));
+  const runs = said.filter((row) => !isBox(row) && !isWrong(row));
+  // A run that left one change: the service it runs on is that card's Draft site, no line of its own.
+  const oneChange = rows.filter((row) => row.change !== undefined).length === 1;
+  const lines = oneChange ? runs.filter((row) => row.url === null) : runs;
+  if (works.length === 0 && said.length === 0 && pictures.length === 0) return null;
   const strip = (tiles?: number) => (
     <PictureStrip
       compact
@@ -729,6 +608,23 @@ function Report({
       {...(tiles === undefined ? {} : { tiles })}
     />
   );
+  const cards =
+    works.length === 0 ? null : (
+      <div className={cn("grid gap-4", inCard || part === "work" ? null : "pt-1")}>
+        {works.map((row) =>
+          row.change === undefined ? null : (
+            <ChangeWorkCard
+              change={row.change}
+              folded={folded && underTask}
+              inChapter={underTask}
+              key={row.key}
+              mateProjectId={now.mate?.projectId}
+            />
+          ),
+        )}
+      </div>
+    );
+  if (part === "work") return cards;
   return (
     <section
       aria-label="What this run left"
@@ -743,7 +639,7 @@ function Report({
       }}
     >
       {(() => {
-        const said = (
+        const words = (
           <>
             {wrong.map((row) => (
               <WrongLine key={row.key} mate={now.mate} row={row} />
@@ -760,9 +656,9 @@ function Report({
         const hasSaid =
           wrong.length > 0 || lines.length > 0 || (pictures.length > 0 && boxes.length === 0);
         // In the answer's card its lines stand on the card's inner edge, under the words.
-        if (!inCard) return said;
+        if (!inCard) return words;
         return hasSaid ? (
-          <div className={cn(ANSWER_CARD_EDGE, "flex min-w-0 flex-col gap-2 pb-3.5")}>{said}</div>
+          <div className={cn(ANSWER_CARD_EDGE, "flex min-w-0 flex-col gap-2 pb-3.5")}>{words}</div>
         ) : null;
       })()}
       {(() => {
@@ -773,11 +669,8 @@ function Report({
           <div key={row.key}>
             {inCard || index > 0 ? <Separator /> : null}
             <ResultBox
-              untitled={underTask}
-              unfolded={unfolded}
               mate={now.mate}
               picture={index === 0 && pictures.length > 0 ? strip(1) : null}
-              preview={row === changeBox ? preview : null}
               row={row}
             />
           </div>
@@ -793,6 +686,7 @@ function Report({
           </div>
         );
       })()}
+      {cards === null ? null : <div className={TEXT_EDGE_OUT}>{cards}</div>}
     </section>
   );
 }

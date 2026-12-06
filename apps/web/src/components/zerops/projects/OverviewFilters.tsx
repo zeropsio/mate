@@ -34,7 +34,7 @@ export function OverviewFilters({
   readonly waiting: number;
   /** How many projects hold a Mate of the viewer's. */
   readonly mine: number;
-  /** The viewer's role may have Mates of its own (`roleOffers`' New project): Mine and Waiting on you can fill. */
+  /** The viewer's role may have Mates of its own (`roleOffers`' New project): Mine and Needs you can fill. */
   readonly ownsMates: boolean;
   /** In a conversation's panel the filter stays where it is: no address to go to. */
   readonly onShow?: ((show: OverviewShow | undefined) => void) | undefined;

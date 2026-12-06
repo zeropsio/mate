@@ -15,7 +15,10 @@ export default definePlayground({
     tone: { kind: "enum", options: TONES, note: "meaning, never decoration" },
     form: { kind: "enum", options: FORMS, note: "a word, a number, or a status dot before words" },
     pulse: { kind: "boolean", note: "dot: it breathes while work runs" },
-    hollow: { kind: "boolean", note: "dot: its ring only, nothing there yet, or at rest" },
+    hollow: {
+      kind: "boolean",
+      note: "dot: its ring only, nothing there yet, or at rest; count: its hairline only, waiting its turn",
+    },
     door: { kind: "boolean", note: "pill: it opens what it names, its hairline firms on hover" },
     corner: { kind: "boolean", note: "count: on a control's corner" },
     children: { kind: "text", note: "a short word, or a number" },
@@ -45,7 +48,7 @@ export default definePlayground({
       ) : (
         <span className="flex items-center gap-2 font-medium text-body">
           Changes
-          <Badge count tone={tone}>
+          <Badge count hollow={hollow} tone={tone}>
             {children}
           </Badge>
         </span>
@@ -64,7 +67,7 @@ export default definePlayground({
         corner: form === "count" ? corner : undefined,
         dot: form === "dot",
         pulse: form === "dot" ? pulse : undefined,
-        hollow: form === "dot" ? hollow : undefined,
+        hollow: form === "dot" || (form === "count" && !corner) ? hollow : undefined,
         door: form === "pill" ? door : undefined,
       },
       children,

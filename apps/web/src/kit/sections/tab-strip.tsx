@@ -49,7 +49,7 @@ function ManyTabs() {
   );
 }
 
-const VIEWS = ["Everything", "Mine", "Waiting on you"] as const;
+const VIEWS = ["Everything", "Mine", "Needs you"] as const;
 
 /** A page's own views: three, all in reach. */
 function PageViews() {

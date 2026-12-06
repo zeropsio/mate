@@ -8,6 +8,8 @@ import {
   type CrewRunPhase,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import {
+  CREW_ROW_VERBS,
+  CREW_RUN_PRESS,
   type CrewRunLimitPart,
   crewJobLine,
   crewLockWords,
@@ -21,12 +23,12 @@ import type {
   CrewSnapshot,
   Crewmate,
 } from "@t3tools/contracts";
+import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { MateTintId } from "@t3tools/shared/brand";
 import { createSharer } from "@t3tools/shared/structuralSharing";
 
 import { crewNeedActions } from "../zerops/crew/CrewRows.logic";
 import { crewAskGoalLead } from "./crewAsk.logic";
-import { CREW_CARD_WORDS } from "./crewCard.logic";
 import {
   type CrewReportEnd,
   crewReportEnd,
@@ -77,8 +79,6 @@ export interface CrewRunCardInput {
   readonly plan: string;
   /** Now, for how long a wait has stood and the run's clock. */
   readonly nowMs: number;
-  /** The Crew tab draws beside this conversation: a press or a mark may open it. */
-  readonly opensTab: boolean;
   /** The Mate's application is known, so the change a run made can open. */
   readonly opensChanges: boolean;
 }
@@ -113,8 +113,6 @@ type CrewRunWait = NonNullable<CrewDetailedStanding["waits"]>;
 /** What the card's one press does. */
 export type CrewRunPressAction =
   | { readonly kind: "start" }
-  /** The Crew tab: the lead's plan, a question's answer box. */
-  | { readonly kind: "tab" }
   | { readonly kind: "review"; readonly taskId: string }
   | { readonly kind: "command"; readonly command: CrewCommand }
   /** The run's limits, raised: the run dialog's resume. */
@@ -125,13 +123,6 @@ export type CrewRunPressAction =
       readonly kind: "changes";
       readonly draft: { readonly repo: string; readonly number: number };
     };
-
-/**
- * The press goes somewhere else — the Crew tab, a review, the run dialog, the run's change — rather
- * than acting where it stands: a popover it stands in closes first.
- */
-export const crewRunPressLeaves = (action: CrewRunPressAction): boolean =>
-  action.kind !== "command";
 
 /** The card's one press. */
 export type CrewRunPress = CrewRunPressAction & {
@@ -165,11 +156,8 @@ export interface CrewRunPiece {
    * taken off it or finished with no code in · `null` at rest.
    */
   readonly tone: "attention" | "failed" | "busy" | "off" | null;
-  /** What pressing it opens: the piece's review, the Crew tab, or nothing here. */
-  readonly opens:
-    | { readonly kind: "review"; readonly taskId: string }
-    | { readonly kind: "tab" }
-    | null;
+  /** What pressing it opens: the piece's review, or nothing here. */
+  readonly opens: { readonly kind: "review"; readonly taskId: string } | null;
 }
 
 export interface CrewRunCard {
@@ -316,24 +304,21 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
     variant: CrewRunPress["variant"] = "primary",
     disabled = !input.ready,
   ): CrewRunPress | null =>
-    !runs ||
-    (action.kind === "tab" && !input.opensTab) ||
-    (action.kind === "changes" && !input.opensChanges)
+    !runs || (action.kind === "changes" && !input.opensChanges)
       ? null
       : { ...action, label, does, variant, disabled };
   const stopOf = (runId: string | undefined): ReadonlyArray<CrewRunMenuItem> =>
     runId === undefined || !input.stops
       ? []
-      : [{ label: "Stop", action: { kind: "command", command: { _tag: "stop", runId } } }];
+      : [
+          {
+            label: CREW_RUN_PRESS.stop,
+            action: { kind: "command", command: { _tag: "stop", runId } },
+          },
+        ];
 
   const startPress = (label: string, disabled = !input.ready || input.draftClosed) =>
-    press(
-      label,
-      "Opens the run's limits; Start there begins it.",
-      { kind: "start" },
-      "primary",
-      disabled,
-    );
+    press(label, CREW_RUN_PRESS.startLine, { kind: "start" }, "primary", disabled);
   const notice = (words: string | null, tone: CrewRunTone): CrewRunSay | null =>
     words === null ? null : { words, tone, face: standing.sayFace };
 
@@ -353,7 +338,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
       return {
         ...base,
         say: notice(input.proposal?.why ?? null, "quiet"),
-        press: startPress("Start the crew…"),
+        press: startPress(CREW_RUN_PRESS.start),
         terms: standing.terms,
         goal: input.proposal === null ? null : crewAskGoalLead(input.proposal.goal),
         fold: members.length === 0 ? null : "crew",
@@ -362,7 +347,11 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
     case "elsewhere":
       return { ...base, say: notice(standing.say, "quiet") };
     case "refused":
-      return { ...base, say: notice(standing.say, "failed"), press: startPress("Start again") };
+      return {
+        ...base,
+        say: notice(standing.say, "failed"),
+        press: startPress(CREW_RUN_PRESS.startAgain),
+      };
     case "starting":
       return {
         ...base,
@@ -378,8 +367,8 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
           ownStart?.run === undefined
             ? null
             : press(
-                "Stop",
-                "Ends the start; nothing was built yet.",
+                CREW_RUN_PRESS.stop,
+                CREW_RUN_PRESS.stopStartLine,
                 { kind: "command", command: { _tag: "stop", runId: ownStart.run } },
                 "secondary",
               ),
@@ -395,33 +384,24 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
     const finish =
       finished && left > 0 && runs
         ? {
-            label: left === 1 ? "Finish the piece…" : `Finish the ${left} pieces…`,
-            does: "Starts the crew again on what is left; work in the builders' copies carries on.",
+            label: CREW_RUN_PRESS.finish(left),
+            does: CREW_RUN_PRESS.finishLine,
           }
         : null;
     const waitPress = (): CrewRunPress | null => {
       if (waits === null) return null;
       switch (waits.kind) {
+        // The plan and a question are answered in the task's work card (`crewWorkProcess`).
         case "plan":
-          return press(
-            "See the plan",
-            "Opens the lead's plan in the Crew tab; Start there lets the crew build it.",
-            { kind: "tab" },
-          );
+        case "asks":
+          return null;
         case "review":
           return waits.taskId === null
             ? null
-            : press(
-                waits.pieces === 1 ? "Review" : `Review ${waits.pieces}`,
-                "Opens the first piece's changes; Add or Send back moves to the next.",
-                { kind: "review", taskId: waits.taskId },
-              );
-        case "asks":
-          return press(
-            `Answer ${waits.who}`,
-            "Opens its question in the Crew tab, where you answer it.",
-            { kind: "tab" },
-          );
+            : press(CREW_RUN_PRESS.accept(waits.pieces), CREW_RUN_PRESS.acceptLine, {
+                kind: "review",
+                taskId: waits.taskId,
+              });
         case "fails":
         case "stuck": {
           const piece = placed.find(({ task }) => task.id === waits.taskId);
@@ -433,17 +413,17 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
         case "copy":
           return waits.face === null
             ? null
-            : press(CREW_CARD_WORDS.retry, "Asks for its copy of the code once more.", {
+            : press(CREW_ROW_VERBS.rebuildCopy, CREW_RUN_PRESS.copyLine, {
                 kind: "command",
                 command: { _tag: "rebuildCopy", handle: waits.face },
               });
         case "paused":
-          return press("Resume", "The crew goes on where it was.", {
+          return press(CREW_RUN_PRESS.resume, CREW_RUN_PRESS.resumeLine, {
             kind: "command",
             command: { _tag: "resume", runId: on.id },
           });
         case "limit":
-          return press("Go on…", "Opens the run's limits to raise them; the crew goes on.", {
+          return press(CREW_RUN_PRESS.goOn, CREW_RUN_PRESS.goOnLine, {
             kind: "goOn",
           });
         case "late":
@@ -457,8 +437,8 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
           ? press(finish.label, finish.does, { kind: "finish" }, "secondary")
           : phase === "ended" && on.draft !== undefined && (standing.progress?.inCode ?? 0) > 0
             ? press(
-                "See the changes",
-                "Opens the change the run made.",
+                CREW_RUN_PRESS.changes,
+                CREW_RUN_PRESS.changesLine,
                 { kind: "changes", draft: { repo: on.draft.repo, number: on.draft.number } },
                 "secondary",
               )
@@ -516,8 +496,8 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
       return task === null
         ? undefined
         : {
-            label: `Ask ${who} to try again`,
-            does: `Queues ${crewReportPiece(task.title).name} again for ${who}.`,
+            label: CREW_RUN_PRESS.retry(who),
+            does: CREW_RUN_PRESS.retryLine(who, crewReportPiece(task.title).name),
             command: { _tag: "taskRetry", taskId: task.id },
           };
     if (crew === null) return undefined;
@@ -525,9 +505,9 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
     if (action === undefined) return undefined;
     const label =
       action.command._tag === "askFix"
-        ? `Ask ${who} to fix it`
+        ? WORK_PRESS_WORDS.fix(who)
         : action.command._tag === "taskRetry" || action.command._tag === "message"
-          ? `Ask ${who} to try again`
+          ? CREW_RUN_PRESS.retry(who)
           : action.label;
     return { label, does: action.line, command: action.command };
   }
@@ -571,13 +551,41 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
                   : piece.lane === "off"
                     ? "off"
                     : null,
-          opens:
-            piece.kind === "ready" && runs
-              ? { kind: "review", taskId: piece.task.id }
-              : input.opensTab
-                ? { kind: "tab" }
-                : null,
+          opens: piece.kind === "ready" && runs ? { kind: "review", taskId: piece.task.id } : null,
         };
       });
   }
+}
+
+/**
+ * How far a run is, on one line: its pieces in the Mate's code against its pieces ("10/11", "in
+ * Juno's code"), then the run's state in a word — "Finished", "Paused" — or, while it works, how
+ * many pieces are being built. Before any piece, the state alone; `null` for a card with no run.
+ */
+export interface CrewRunProgressLine {
+  readonly meter: { readonly inCode: number; readonly total: number } | null;
+  /** Where the pieces counted are: "in Juno's code". */
+  readonly place: string;
+  readonly state: string | null;
+}
+
+export function crewRunProgressLine(card: CrewRunCard): CrewRunProgressLine | null {
+  const progress = card.progress;
+  if (progress === null) return null;
+  const state = card.progressWords;
+  return {
+    meter: progress.total === 0 ? null : { inCode: progress.inCode, total: progress.total },
+    place: progress.place,
+    state,
+  };
+}
+
+/**
+ * The one row under a run's head: what waits on the reader, by whom it is about, in its own words
+ * where they say more than what it is ("Pax asks: …"), else the card's sentence; `null` for none.
+ */
+export function crewRunNotice(card: CrewRunCard): CrewRunSay | null {
+  const waits = card.waits;
+  if (waits === null) return card.say;
+  return { tone: "waiting", words: waits.detail ?? waits.words, face: waits.face };
 }

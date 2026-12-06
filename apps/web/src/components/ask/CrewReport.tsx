@@ -104,7 +104,7 @@ export function CrewReport(body: CrewReportBody) {
       {...body}
       faces={faces}
       mateName={speaker.name}
-      onOpen={opens === null ? undefined : () => openCrewTab(opens, { setUp: false })}
+      onOpen={opens === null ? undefined : () => openCrewTab(opens)}
       onOpenChat={onOpenChat}
     />
   );

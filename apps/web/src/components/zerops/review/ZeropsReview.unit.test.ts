@@ -1,4 +1,4 @@
-import { mateStandingRows, mateStandingStrip } from "../SidebarProjectReview.logic";
+import { mateStandingRows } from "../SidebarProjectReview.logic";
 import { expect, it } from "vite-plus/test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -7,7 +7,7 @@ import { NOW } from "~/design/time.fixtures";
 import { FixedNowContext } from "~/zerops/useNowMs";
 import { keyRenewFailureWords, keyRenewOffer } from "../../../zerops/renewDeployKey.logic.ts";
 import { operationFailureWords, type HqOperationStanding } from "@t3tools/client-runtime/data";
-import { applicationLadder, changePressWords } from "@t3tools/client-runtime/zerops";
+import { applicationLadder, changePressWords, reviewSite } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { previewBuildParts } from "@t3tools/client-runtime/zerops/partLook";
 import {
@@ -21,6 +21,8 @@ import {
   reviewGithubCheck,
   reviewGithubRecovery,
   reviewProduction,
+  sheetFilesOpen,
+  sheetFoldsOpen,
 } from "./ZeropsChangeReview.logic.ts";
 import { crewLandCommand, descriptionPicture, releaseChangeRows } from "./ZeropsReview.logic.ts";
 
@@ -94,20 +96,6 @@ it("RV30: Review names the recipient of each merge ask, including when another p
       expect(asks[index]?.sentence).toContain(reviewNames.get(userId)!);
     }
   }
-  const unread = { ...change, hasHead: true, mergeCandidates: ["unread-merger"] };
-  const reader = {
-    mateName: reviewContext.mateName,
-    userId: reviewContext.viewerId,
-    person: reviewContext.nameOf,
-    clock: () => "08:15",
-  };
-  const strip = mateStandingStrip(mateStandingRows([unread], reader), reader.mateName);
-  expect(strip?.sentence).toBeDefined();
-  expect(sheet(unread).writes.find(({ press }) => press === "ask")).toMatchObject({
-    label: strip?.button,
-    sentence: strip?.sentence,
-    write: { userId: "unread-merger", expectedVersion: accepted.acceptedVersion.number },
-  });
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | note === "accepted-by-rule" ? ACCEPTANCE_MODE_WORDS["accepted-by-rule"] : undefined → note === "accepted-by-rule" && change.authorUserId === null ? ACCEPTANCE_MODE_WORDS["accepted-by-rule"] : undefined
@@ -698,24 +686,18 @@ it("RV36: Merge describes HQ T9 and T10 including the rollout only when a Stage 
   expect(markup).toContain(`<span hidden="" id="${descriptionId}">${sentence}</span>`);
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.tsx | <ProcessSteps aria-label="Preview steps" density="compact" steps={steps} /> → <ProcessSteps aria-label="Preview steps" density="compact" steps={[]} />
-it("RV32: Accept and Try show Preview build progress and describe HQ T8 on Stop; breaks: a person cannot tell how far a running build has got or what Stop will do", () => {
-  for (const [id, current, total] of [
-    ["B-accepting", 1, 3],
-    ["B-rebuilding", 1, 3],
-    ["B-accepting-already-built", 1, 1],
-  ] as const) {
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | return change.standing.draft?.kind === "accepting" && build?.origin === "accept" → return change.standing.draft?.kind === "ready" && build?.origin === "accept"
+it("RV32: Accept and Try show their running check under Now, part by part, with Stop described by HQ T8; breaks: a person who pressed Accept is offered Accept again, or cannot tell what Stop will do", () => {
+  for (const id of ["B-accepting", "B-rebuilding", "B-accepting-already-built"]) {
     const markup = renderChangeState(id);
-    const timeline = markup.match(/<ol\b[^>]*aria-label="Preview steps"[^>]*>[\s\S]*?<\/ol>/u)?.[0];
-    const rows = timeline?.match(/<li\b[^>]*>[\s\S]*?<\/li>/gu) ?? [];
-    expect(rows, id).toHaveLength(total);
-    expect(
-      rows.findIndex((row) => row.includes('aria-current="step"')),
-      id,
-    ).toBe(current - 1);
-    expect(markup, id).toContain(`Step ${current} of ${total}`);
-    expect(markup, id).toMatch(/data-clock=""[^>]*>1m 00s<\/span>/u);
-    expect(markup, id).toContain(changePressWords("stop").sentence);
+    const stopId = markup.match(
+      /<button\b[^>]*aria-describedby="([^"]+)"[^>]*>Stop<\/button>/u,
+    )?.[1];
+    expect(stopId, id).toBeDefined();
+    expect(markup, id).toContain(
+      `<span hidden="" id="${stopId}">${changePressWords("stop").sentence}</span>`,
+    );
+    expect(markup, id).not.toMatch(/<button\b[^>]*>Accept<\/button>/u);
   }
 });
 
@@ -765,7 +747,7 @@ it("RV34: Try is offered for the shown version whenever HQ offers it", () => {
   expect(offered({ ...accepted, ...standingLiterals.rebuildFailedReader })).toBeUndefined();
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.tsx | {draftPress === undefined ? null : ( → {draftPress !== undefined ? null : (
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | { act: "open-draft-site", ...PROCESS_PRESS.openDraftSite, look: "site" }, → { act: "open-draft-site", ...PROCESS_PRESS.openSite, look: "site" },
 it("RV13: A review offers an openable draft through a button inside Mate; breaks: a person opens a lease address or has no way into a draft.", () => {
   const draftPresses = (markup: string) =>
     markup.match(
@@ -878,8 +860,44 @@ it("RV7: A renewal HQ ended at its retire step is told as a kept key whose previ
   expect(keyRenewFailureWords(key)).toBe(operationFailureWords(key));
 });
 
-// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.tsx | const previewLinks = openPreview === undefined ? [] : copy.previewLinks; → const previewLinks = [];
-it("RV35: A first-version review offers to open the running Preview that holds its work.", () => {
-  expect(renderChangeState("B-first")).toMatch(/<button\b[^>]*>Open Preview<\/button>/u);
-  expect(renderChangeState("B-ready")).not.toContain("Open Preview");
+// witness: packages/client-runtime/src/zerops/appAddresses.ts | return prefer === "draft" ? (sites.draft ?? preview) : (preview ?? sites.draft); → return prefer === "draft" ? sites.draft : (preview ?? sites.draft);
+it("RV35: A review's Draft site press opens the running Preview where the work has no Draft copy, as a first version; breaks: a first version's site press opens nothing", () => {
+  expect(reviewSite({ previews: ["preview"] }, "draft")).toBe("preview");
+  expect(reviewSite({ draft: "draft", previews: ["preview"] }, "draft")).toBe("draft");
+  expect(reviewSite({ draft: "draft", previews: ["preview"] }, "preview")).toBe("preview");
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | return { whatChanged: !facts.walking, files: facts.draft && !facts.walking }; → return { whatChanged: !facts.walking, files: facts.draft };
+it("RV+1: A lone Draft's sheet opens What changed and its Files, and while the sheet walks several Drafts both start closed; breaks: walking two Drafts buries each one's Now under its files", () => {
+  expect(sheetFoldsOpen({ draft: true, walking: false })).toEqual({
+    whatChanged: true,
+    files: true,
+  });
+  expect(sheetFoldsOpen({ draft: true, walking: true })).toEqual({
+    whatChanged: false,
+    files: false,
+  });
+  expect(sheetFoldsOpen({ draft: false, walking: false })).toEqual({
+    whatChanged: true,
+    files: false,
+  });
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts |       .filter((file) => file.deletions > 0) →       .filter((file) => file.deletions >= 0)
+it("RV+2: A wide change sheet opens the first two files that change lines of their own on their diff, and beside the conversation only the first file, only when opened from What changed; breaks: wide, the sheet opens a long new file's all-green diff instead of the edits to existing code", () => {
+  const files = [
+    { path: "web/src/cart/GiftWrap.tsx", deletions: 0 },
+    { path: "web/src/cart/Cart.tsx", deletions: 1 },
+    { path: "api/src/orders/total.ts", deletions: 1 },
+    { path: "api/src/orders/packingSlip.ts", deletions: 2 },
+  ];
+  expect([
+    sheetFilesOpen({ wide: true, fromWhatChanged: false, files }),
+    sheetFilesOpen({ wide: false, fromWhatChanged: true, files }),
+    sheetFilesOpen({ wide: false, fromWhatChanged: false, files }),
+  ]).toEqual([
+    ["web/src/cart/Cart.tsx", "api/src/orders/total.ts"],
+    ["web/src/cart/GiftWrap.tsx"],
+    [],
+  ]);
 });

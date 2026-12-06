@@ -70,6 +70,7 @@ const withTasks = (state: CrewState, tasks: ReadonlyArray<TaskRecord>): CrewStat
 });
 
 const view = (fields: Partial<CrewView> = {}): CrewView => ({
+  crews: [],
   nowMs: AT,
   epoch: 4,
   logins: {},

@@ -3,9 +3,9 @@ import {
   workReleaseStanding,
   type ReleaseStanding,
 } from "@t3tools/client-runtime/data";
-import { workAskLabel } from "~/zerops/waiting.logic";
 import { workSection } from "../board/taskLife.logic";
 import { workRungTone, type WorkRungTone } from "@t3tools/client-runtime/zerops/work/workLadder";
+import { workNeedWord } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   changeHolder,
   changeNextWords,
@@ -26,7 +26,7 @@ import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 
 export interface BoardChangeRow {
   readonly pull: FlowPullRequest;
-  /** The Work section HQ stands it in, the box aside. */
+  /** The Work section HQ stands it in: the lane it stands in. */
   readonly state: WorkState;
   /** Who holds its move now (`changeHolder`): its row's lead. */
   readonly holder: ChangeHolder;
@@ -36,8 +36,9 @@ export interface BoardChangeRow {
   readonly status: ChangeStatus;
   /** The next move HQ names, where the status has not already said it. */
   readonly next: string | undefined;
-  readonly move?: string;
-  /** The reader's one press, in the box only: outside it the move is someone else's. */
+  /** The act HQ's Work ask needs of the reader (`workNeedWord`): the word their row ends in. */
+  readonly need?: string;
+  /** The reader's one press, where the move is theirs: their row says what it asks. */
   readonly button: ChangeStandingLine["button"];
   /**
    * Where its Work stands, as every surface of a change inks it (`workRungTone`): failed (it
@@ -64,9 +65,9 @@ export type BoardChangeMateOf = (projectId: string) =>
 
 /**
  * The application's changes as this reader's Board lists them, once HQ's standing of every open
- * one is read: the ones that ask the reader (`waiting`, the Board's box), open Drafts in
- * `inProgress` and accepted changes in `inReview`, newest first in each. A change merged
- * or dropped is in neither. Merged changes carry their production position for the ended lanes.
+ * one is read: open Drafts in `inProgress` and accepted changes in `inReview`, newest first in
+ * each, the ones that ask the reader among them. A change merged or dropped is in neither. Merged
+ * changes carry their production position for the ended lanes.
  */
 export function overviewSections(input: {
   readonly changes: ReadonlyArray<FlowPullRequest> | undefined;
@@ -87,7 +88,6 @@ export function overviewSections(input: {
     const line = flowStandingLine(pull, reader, { previews: mate?.previews });
     return line === undefined || pull.standing === undefined ? [] : [{ pull, line, mate, reader }];
   });
-  const waiting: BoardChangeRow[] = [];
   const open: BoardChangeRow[] = [];
   const drafts: BoardChangeRow[] = [];
   if (read.length === active.length) {
@@ -123,10 +123,9 @@ export function overviewSections(input: {
             : changeNextWords({ repo: pull.repository, next: pull.next }, reader, who),
         button: asks ? line.button : undefined,
         tone: workRungTone(step),
-        ...(ask === undefined ? {} : { move: workAskLabel(ask.kind, mate?.name ?? "its Mate") }),
+        ...(ask === undefined ? {} : { need: workNeedWord(ask.kind) }),
       };
-      if (asks) waiting.push(row);
-      else if (step.state === "checked") open.push(row);
+      if (step.state === "checked") open.push(row);
       else drafts.push(row);
     }
   }
@@ -160,7 +159,7 @@ export function overviewSections(input: {
       },
     ];
   });
-  return { waiting, inProgress: drafts, inReview: open, merged };
+  return { inProgress: drafts, inReview: open, merged };
 }
 
 export type BoardChangeOverview = ReturnType<typeof overviewSections>;

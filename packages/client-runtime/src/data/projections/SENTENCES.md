@@ -181,7 +181,7 @@ next: PJ216
 - PJ206 — Needs you lists each keyed conversation question even when Mate reports a longer waiting count
 - PJ207 — Needs you shows the crew question and the ready task once each
 - PJ208 — Needs you lists a Mate sign-in only for the person the sign-in waits on
-- PJ209 — Needs you lists the Work release offer for the first time an application goes live
+- PJ209 — Needs you never lists a ready release, and lists a failed release for the person who pressed Release
 - PJ210 — Checked Work waiting on checks classifies from its own standing before detail arrives
 - PJ211 — Work links directly to the conversation only when HQ names one holder conversation
 - PJ212 — The live login reports progress once the Mate's overview says it needs sign-in

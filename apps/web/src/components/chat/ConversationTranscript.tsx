@@ -6,7 +6,7 @@ import { ConversationWatchContext } from "./conversationWatch";
 
 type WatcherFooter = Pick<
   ComponentProps<typeof ZeropsReadOnlyConversationFooter>,
-  "environmentId" | "change" | "pendingApprovals" | "pendingUserInputs"
+  "environmentId" | "pendingApprovals" | "pendingUserInputs"
 > & {
   readonly mateName: string | undefined;
   readonly ownerName: string | undefined;
@@ -48,7 +48,6 @@ export function ConversationTranscript({
           >
             <div className="chat-composer-glass-host relative z-10 w-full">
               <ZeropsReadOnlyConversationFooter
-                change={watcher.change}
                 environmentId={watcher.environmentId}
                 pendingApprovals={watcher.pendingApprovals}
                 pendingUserInputs={watcher.pendingUserInputs}

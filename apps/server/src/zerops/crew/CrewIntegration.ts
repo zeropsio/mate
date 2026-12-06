@@ -3,7 +3,7 @@
  * person's tree, and policing refs (CONCEPT §3.2).
  *
  * **Merge-in.** H is `/var/www`'s HEAD. Unless H is already an ancestor of
- * `crew/<handle>`, the lane runs `git merge --no-edit H`. A conflict leaves
+ * `crew/<crew>-<handle>`, the lane runs `git merge --no-edit H`. A conflict leaves
  * the merge open and the task goes back as rework; an empty merge-base means
  * the integration history was rewritten, and the lane waits for triage. The
  * check then runs on exactly the tree that will land.
@@ -12,7 +12,7 @@
  * - a task whose `Crew-Assignment:` trailer is already in H's first-parent
  *   history has landed - a restart mid-landing lands once;
  * - if H is no longer an ancestor of the lane, H moved: merge in again;
- * - otherwise one script: `S = commit-tree crew/<handle>^{tree} -p H` with
+ * - otherwise one script: `S = commit-tree crew/<crew>-<handle>^{tree} -p H` with
  *   the title and both trailers, `update-ref refs/t3/crew/landing/<task> S`,
  *   `merge --ff-only S`, drop the anchor. The anchor keeps S alive through
  *   the bare `git prune` zcli's archiver runs. The squash is correct only
@@ -49,7 +49,7 @@ import {
   type TreeMove,
   type TreeRead,
 } from "./crewDraft.ts";
-import { laneBranch, laneDirectory } from "./crewLanes.ts";
+import { laneBranch, laneDirectory, seatOfLane } from "./crewLanes.ts";
 import {
   CrewGitError,
   CrewShell,
@@ -257,10 +257,10 @@ export const make = Effect.gen(function* () {
    * A merge and a landing take the committed tree alone, so `tracked` ignores untracked files.
    */
   const laneReady = (row: CrewLaneRow, tracked = false): string =>
-    `[ -d ${shellQuote(laneDirectory(row.lane))} ] || { printf 'status\\tlane-missing\\n'; exit 0; }\n` +
-    `tip=$(${git({ lane: row.lane }, ["rev-parse", "HEAD"])}) || exit 1\n` +
+    `[ -d ${shellQuote(laneDirectory(seatOfLane(row)))} ] || { printf 'status\\tlane-missing\\n'; exit 0; }\n` +
+    `tip=$(${git({ lane: seatOfLane(row) }, ["rev-parse", "HEAD"])}) || exit 1\n` +
     `[ "$tip" = ${shellQuote(row.recordedTip ?? "")} ] || { printf 'status\\tunknown-tip\\ntip\\t%s\\n' "$tip"; exit 0; }\n` +
-    `[ -z "$(${git({ lane: row.lane }, ["status", "--porcelain", ...(tracked ? ["--untracked-files=no"] : [])])})" ] || { printf 'status\\tuncommitted\\n'; exit 0; }\n`;
+    `[ -z "$(${git({ lane: seatOfLane(row) }, ["status", "--porcelain", ...(tracked ? ["--untracked-files=no"] : [])])})" ] || { printf 'status\\tuncommitted\\n'; exit 0; }\n`;
 
   const notReady = (
     status: string | undefined,
@@ -278,7 +278,8 @@ export const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const row = yield* store.requireLane(key.crew, key.handle);
       if (row.frozenSince !== null) return { _tag: "frozen" } satisfies MergeOutcome;
-      const lg = (args: ReadonlyArray<string | ShellVariable>) => git({ lane: row.lane }, args);
+      const lg = (args: ReadonlyArray<string | ShellVariable>) =>
+        git({ lane: seatOfLane(row) }, args);
       const out = yield* run(
         row.host,
         "mergeIn",
@@ -351,7 +352,7 @@ export const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const row = yield* store.requireLane(input.crew, input.handle);
       if (row.frozenSince !== null) return { _tag: "frozen" } satisfies LandOutcome;
-      const branch = `refs/heads/${laneBranch(row.lane)}`;
+      const branch = `refs/heads/${laneBranch(seatOfLane(row))}`;
       const anchor = landingAnchor(input.assignment);
       const message = landingMessage(input.title, row.lane, input.assignment);
       const out = yield* run(
@@ -374,7 +375,7 @@ export const make = Effect.gen(function* () {
           `  ${git("integration", ["update-ref", anchor, S])} 2>>"$errors" &&\n` +
           `  ${git("integration", ["merge", "--ff-only", "-q", S])} >/dev/null 2>>"$errors"; then\n` +
           `  ${git("integration", ["update-ref", "-d", anchor])}\n` +
-          `  ${git({ lane: row.lane }, ["reset", "-q", "--keep", S])} || exit 1\n` +
+          `  ${git({ lane: seatOfLane(row) }, ["reset", "-q", "--keep", S])} || exit 1\n` +
           `  printf 'status\\tlanded\\ncommit\\t%s\\n' "$S"\n` +
           `else\n` +
           `  ${git("integration", ["update-ref", "-d", anchor])} 2>/dev/null\n` +
@@ -421,7 +422,7 @@ export const make = Effect.gen(function* () {
       `integration=$(${git("integration", ["symbolic-ref", "-q", "HEAD"])}) || integration=\n` +
         `${git("integration", ["for-each-ref", "--format=%(refname) %(objectname)", ...POLICED_PREFIXES])} |\n` +
         `  while read -r ref sha; do\n` +
-        `    [ "$ref" = "$integration" ] || [ "$ref" = ${shellQuote(`refs/heads/${laneBranch(row.lane)}`)} ] || printf 'ref\\t%s %s\\n' "$ref" "$sha"\n` +
+        `    [ "$ref" = "$integration" ] || [ "$ref" = ${shellQuote(`refs/heads/${laneBranch(seatOfLane(row))}`)} ] || printf 'ref\\t%s %s\\n' "$ref" "$sha"\n` +
         `  done\n`,
     ).pipe(
       Effect.map((out) =>

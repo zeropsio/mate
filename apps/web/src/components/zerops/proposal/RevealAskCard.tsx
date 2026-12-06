@@ -64,11 +64,9 @@ export function RevealAskCard(props: RevealAskCardProps) {
     <div data-proposal={proposal.id} data-proposal-kind={proposal.kind}>
       <AskCard
         askId={proposal.id}
-        density="full"
         footer={
           <AskFooter
             action={action}
-            density="full"
             destructive={tier === "production"}
             main={{
               label: revealPress(tier),

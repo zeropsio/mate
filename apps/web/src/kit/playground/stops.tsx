@@ -3,7 +3,7 @@ import { Stops, type StopsTone } from "~/components/ui/stops";
 import { definePlayground, jsxCode, jsxElement } from "../kitPlayground";
 import { variantsOf } from "../specimenLabel";
 
-const LIFE = ["On the Board", "Taken", "Draft", "Merged", "Live"] as const;
+const LIFE = ["Backlog", "In progress", "In review", "Merged", "Live"] as const;
 const AT = ["-1", "0", "1", "2", "3", "4"] as const;
 const TONES = variantsOf<StopsTone>({
   neutral: true,

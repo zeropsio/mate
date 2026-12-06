@@ -15,6 +15,7 @@
  *
  * @module zerops/crew/engine/effects/recover
  */
+import { crewIdOfOwner } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
 import type { EffectHandler } from "../../../../engine/outbox/EffectWorker.ts";
@@ -69,10 +70,14 @@ export const makeRecover = Effect.gen(function* () {
           }
           const specs = payload.specs.map((spec) => ({
             ...spec,
-            crew: laneKey(spec.handle).crew,
+            crew: laneKey(row, spec.handle).crew,
             host: payload.host,
           }));
-          const recovered = yield* workspace.recover(payload.host, specs);
+          const recovered = yield* workspace.recover(
+            payload.host,
+            crewIdOfOwner(row.conversationId),
+            specs,
+          );
           if (recovered._tag !== "recovered" || row.attempt <= 1) {
             return done(recovered satisfies RecoverValue);
           }
@@ -81,7 +86,7 @@ export const makeRecover = Effect.gen(function* () {
             if (spec.setup === undefined || setups[spec.handle] !== undefined) continue;
             setups[spec.handle] = yield* checks.run({
               host: payload.host,
-              lane: spec.handle,
+              lane: laneKey(row, spec.handle),
               kind: "setup",
               command: spec.setup,
               crewPort: spec.crewPort,

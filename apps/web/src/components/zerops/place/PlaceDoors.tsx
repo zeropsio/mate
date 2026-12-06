@@ -1,54 +1,47 @@
 /**
  * A place's two doors, the same two wherever a place is named — at the end of its line on an
- * overview card and the project page, in its own page's header, and at the foot of a Mate's card
- * on its project's page (a Mate's workspace is a place too): **Sites** (the menu's Sites panel,
- * narrowed to this place or this Mate) and **Vault** (the page's one vault drawer).
+ * overview card, in its own page's header and in project Settings, and at the foot of a Mate's card
+ * (a Mate's workspace is a place too): **Sites** (the project's places, narrowed to this place or
+ * this Mate) and **Vault** (the page's one vault drawer).
  *
  * On a line (`look="line"`) they are quiet and say their word where the line has the room, their
  * icon alone where it has not: the line's box is named `@container/place` by whoever draws it, and
- * a line 576 px wide holds its name, version, since-when and address beside both words. Beside
- * another verb at the line's end (`look="beside-verb"`: *Ask Juno to fix it*) the words need a line
- * 768 px wide, and under 448 px the doors give the verb their room: the place's page has them. In a
- * page's header (`look="page"`) they are the header's own buttons, always worded. At a card's foot
+ * a line 576 px wide holds its name, version, since-when and address beside both words. In a page's
+ * header (`look="page"`) they are the header's own buttons, always worded. At a card's foot
  * (`look="card"`) they are quiet and always worded: the narrowest card holds both words.
  */
 import { ChevronDownIcon, GlobeIcon, KeyRound } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { useProjectSitesOfGroup } from "~/components/zerops/projectPartsShown";
 import { cn } from "~/lib/utils";
 
 import { Button } from "../../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
-import { ApplicationSites, MateSites, PlaceSites } from "../SidebarProjectSites";
+import { ProjectPlacesPopover } from "../ProjectPlaces";
 import type { MateSitesDoor, PlaceSitesDoor } from "./placeDoors.logic";
 
-type Look = "line" | "beside-verb" | "page" | "card";
+type Look = "line" | "page" | "card";
 
 /** A door's word: there where the line is wide enough for both, always on a page's header. */
 const WORD: Record<Look, string> = {
   line: "hidden text-line @xl/place:inline",
-  "beside-verb": "hidden text-line @3xl/place:inline",
   page: "",
   card: "text-line",
 };
 /** What only a worded door carries: the mark that it opens a list under it. */
 const MARK: Record<Look, string> = {
   line: "hidden size-3 shrink-0 opacity-70 @xl/place:inline",
-  "beside-verb": "hidden size-3 shrink-0 opacity-70 @3xl/place:inline",
   page: "size-3 shrink-0 opacity-70",
   card: "size-3 shrink-0 opacity-70",
 };
 const VARIANT = {
   line: "ghost",
-  "beside-verb": "ghost",
   page: "secondary",
   card: "ghost",
 } as const;
 /** On a line its row's height is the line's: the buttons' extra height overhangs it. */
 const BOX: Record<Look, string> = {
   line: "-my-1 flex shrink-0 items-center",
-  "beside-verb": "-my-1 hidden shrink-0 items-center @md/place:flex",
   page: "flex items-center gap-2",
   card: "flex items-center justify-center gap-1",
 };
@@ -57,8 +50,7 @@ const BOX: Record<Look, string> = {
  * Props: `name` (the place as it is named there: `Production`, or the Mate's name); `sites`
  * (`placeSitesOf(line, groupId)`, or a Mate's `{ groupId, mateProjectId }`: none where it serves
  * at no address); `vault` (opens the page's drawer on this
- * place; `open` where the caller knows it, for the page's own toggle); `look` (default `line`;
- * `beside-verb` where another verb stands at the line's end). Draws nothing where the place has
+ * place; `open` where the caller knows it, for the page's own toggle); `look` (default `line`). Draws nothing where the place has
  * neither.
  */
 export function PlaceDoors({
@@ -72,9 +64,8 @@ export function PlaceDoors({
   readonly vault?: { readonly onOpen: () => void; readonly open?: boolean } | undefined;
   readonly look?: Look;
 }) {
-  const drawn = useProjectSitesOfGroup(sites?.groupId);
   const sitesDoor =
-    sites === undefined || drawn === undefined ? null : (
+    sites === undefined ? null : (
       <Door label={`Sites · ${name}`} look={look}>
         {(button) => {
           const said = (
@@ -84,19 +75,23 @@ export function PlaceDoors({
               <ChevronDownIcon aria-hidden="true" className={MARK[look]} />
             </>
           );
-          return "mateProjectId" in sites ? (
-            <MateSites
-              mateProjectId={sites.mateProjectId}
-              name={name}
-              sites={drawn}
+          return (
+            <ProjectPlacesPopover
+              align="end"
+              groupId={sites.groupId}
+              narrowing={
+                "mateProjectId" in sites
+                  ? { kind: "mate", mateProjectId: sites.mateProjectId }
+                  : sites.kind === "production"
+                    ? { kind: "production" }
+                    : { kind: "stage", projectId: sites.projectId }
+              }
+              projectName={name}
+              surface={"mateProjectId" in sites ? "mate-sites" : "place-sites"}
               trigger={button}
             >
               {said}
-            </MateSites>
-          ) : (
-            <PlaceSites name={name} place={sites} sites={drawn} trigger={button}>
-              {said}
-            </PlaceSites>
+            </ProjectPlacesPopover>
           );
         }}
       </Door>
@@ -133,20 +128,10 @@ export function PlaceDoors({
 }
 
 /**
- * Whether a place line's Sites door is drawn (`PlaceDoors` with `sites`): the line then leaves its
- * address to the door. Where the menu has not drawn the project there is no door, and the line
- * keeps its address: it is the only way there.
- */
-export function usePlaceSitesDrawn(groupId: string): boolean {
-  return useProjectSitesOfGroup(groupId) !== undefined;
-}
-
-/**
- * The whole project's Sites, in its page's header: the worded door a place's page has, opening
- * every address of the project grouped by where it runs (`ApplicationSites`). It says **All sites**: the
- * page has a Sites door on every place and every Mate, each opening only its own (the owner,
- * 2026-11-11: "now we have ten sites button which each do something diff"). The door is available
- * once the menu has drawn the project. Its Draft addresses are read when opened.
+ * The whole project's Sites, in its Settings header: the worded door a place's page has, opening the
+ * project's places (`ProjectPlacesPopover`). It says **All sites**: the page has a Sites door on every
+ * place and every Mate, each opening only its own (the owner, 2026-11-11: "now we have ten sites
+ * button which each do something diff"). Its places are read when opened.
  */
 export function ProjectSitesDoor({
   groupId,
@@ -157,19 +142,23 @@ export function ProjectSitesDoor({
   readonly name: string;
   readonly compactOnPhone?: boolean;
 }) {
-  const drawn = useProjectSitesOfGroup(groupId);
-  if (drawn === undefined) return null;
   return (
     <Door label={`All sites · ${name}`} look="page">
       {(button) => (
-        <ApplicationSites sites={drawn} surface="project-sites" trigger={button}>
+        <ProjectPlacesPopover
+          align="end"
+          groupId={groupId}
+          projectName={name}
+          surface="project-sites"
+          trigger={button}
+        >
           <GlobeIcon aria-hidden="true" />
           <span className={compactOnPhone ? "max-sm:sr-only" : undefined}>All sites</span>
           <ChevronDownIcon
             aria-hidden="true"
             className={cn(MARK.page, compactOnPhone && "max-sm:hidden")}
           />
-        </ApplicationSites>
+        </ProjectPlacesPopover>
       )}
     </Door>
   );

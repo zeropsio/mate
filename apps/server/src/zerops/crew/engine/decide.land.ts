@@ -4,11 +4,13 @@
  * @module crew/engine/decide.land
  */
 import { type Principal } from "@t3tools/contracts";
+import { builderDraftAsk } from "../crewCards.ts";
 import { type DeliverCommand, taskAssignment } from "./command.ts";
 import { type TaskPatch } from "./events.ts";
 import {
   copyBusy,
   copyWriting,
+  handsOver,
   hostFrozen,
   isWorking,
   laneShown,
@@ -132,6 +134,37 @@ export const closeWithNothing = (b: Builder, task: TaskRecord, member: MemberRec
     { landedCommit: null, landedHost: null, landedAt: null, wait: null, landAs: null },
   );
   if (done !== undefined) seam(b, member, { seam: "closed", taskId: done.id, number: done.number });
+};
+
+/**
+ * A builder's own piece landed with no run on: the Mate's main conversation is told once, as the
+ * person who wrote to the builder, to open a Draft of its own at the landing. The delivery's
+ * receipt holds it to one across a restart.
+ */
+export const handToMate = (b: Builder, task: TaskRecord, member: MemberRecord): void => {
+  const to = task.handTo;
+  if (to === undefined || !handsOver(b.state, task) || task.landedCommit === null) return;
+  const place = task.landedHost ?? member.host;
+  if (place === null) return;
+  const principal = dispatchPrincipal(b.state, task);
+  const { text, card } = builderDraftAsk({
+    taskId: task.id,
+    number: task.number,
+    title: task.title,
+    builder: member.displayName,
+    place,
+    commit: task.landedCommit,
+  });
+  b.effect(
+    {
+      kind: "crew.deliver",
+      conversationId: to,
+      handle: null,
+      command: { _tag: "Send", text, card, principal },
+      principal,
+    },
+    to,
+  );
 };
 
 export const seam = (

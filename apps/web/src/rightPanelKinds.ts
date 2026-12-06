@@ -161,10 +161,7 @@ export const RIGHT_PANEL_KIND_META = {
       shortcut: "C",
       unavailableHint: "Available in a Zerops project with crew mode on.",
     },
-    page: {
-      title: "Crew",
-      line: (mate) => `Crewmates who build the crew's plan beside ${mate}, piece by piece.`,
-    },
+    page: null,
     availability: (input) =>
       input.zeropsPanel === "available" &&
       (input.crewStatus === "none" || input.crewStatus === "applied")

@@ -1,9 +1,8 @@
 /**
- * A value the Mate asked the person for, in both its homes: the card in the conversation where
- * the Mate's `zerops_env action=request` call stands, and the same ask above the composer while
- * the Mate is stopped on it. Both read the engine's record of the ask (open, saved, declined: who
- * and when) and its project's vault, held while a card is drawn so it reads with the Vault panel
- * closed. Save to vault writes the value as the person's vault write, then answers the ask saved
+ * A value the Mate asked the person for: its card in the conversation where the Mate's
+ * `zerops_env action=request` call stands, answered there; the indicator above the composer counts
+ * it while it waits. It reads the engine's record of the ask (open, saved, declined: who and when)
+ * and its project's vault, held while the card is drawn so it reads with the Vault panel closed. Save to vault writes the value as the person's vault write, then answers the ask saved
  * (only the outcome reaches the engine); Not now answers it declined. A secret asked for in the
  * application's stage or production (`zerops_propose_env secret=true`) is the same ask in that
  * project, its vault read and written with the person's own access there. Either way the running
@@ -38,9 +37,6 @@ import { useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
-import { showAskInConversation } from "../../ask/askReveal";
-import type { AskDensity } from "../../ask/AskCard";
-import { ComposerAskFace } from "../../chat/ComposerAsk";
 import { useVaultWriter } from "./VaultPanelContainer";
 import { type NotRestarted, restartInTurn } from "./readerRestarts";
 import { refusalWords } from "./vault.logic";
@@ -49,11 +45,8 @@ import {
   type VaultAsk as VaultAskModel,
   type VaultAskPress,
   engineVaultAskFor,
-  openVaultAsk,
-  vaultAskLabel,
   vaultAskOf,
   vaultAskIsMates,
-  vaultAskRowHolds,
   vaultAskState,
   vaultAskView,
 } from "./vaultRequest.logic";
@@ -141,63 +134,7 @@ export function VaultRequestCardContainer({
   return (
     <VaultAskHome
       asked={{ requestId: record.requestId, ask, record }}
-      density="full"
       environmentId={environmentId}
-      threadRef={threadRef}
-    />
-  );
-}
-
-const selectOpenAsk = (detail: { readonly activities?: unknown } | null) =>
-  openVaultAsk(activitiesOf(detail));
-const selectOpenId = (detail: { readonly activities?: unknown } | null) =>
-  selectOpenAsk(detail)?.requestId ?? null;
-
-/** The request the engine keeps open longest in the conversation: the one above the composer. */
-export function useOpenVaultAskId(threadRef: ScopedThreadRef | null): string | null {
-  return useThreadDetail(threadRef, selectOpenId);
-}
-
-/**
- * The same open request for a surface outside the conversation (its header's status): what it asks
- * for, in people's words, and the way to its card's row.
- */
-export function useOpenVaultAskDoor(
-  threadRef: ScopedThreadRef | null,
-): { readonly name: string; readonly show: () => void } | null {
-  const open = useThreadDetail(threadRef, selectOpenAsk);
-  return useMemo(
-    () =>
-      open === null
-        ? null
-        : {
-            name: vaultAskLabel(open.ask),
-            show: () =>
-              showAskInConversation({
-                askId: open.requestId,
-                holds: vaultAskRowHolds(open.ask),
-              }),
-          },
-    [open],
-  );
-}
-
-/** The oldest open ask above the composer, with "Show in conversation" to its card. */
-export function ComposerVaultAskContainer({
-  threadRef,
-  environmentId,
-}: {
-  readonly threadRef: ScopedThreadRef;
-  readonly environmentId: EnvironmentId;
-}) {
-  const open = useThreadDetail(threadRef, selectOpenAsk);
-  if (open === null) return null;
-  return (
-    <VaultAskHome
-      asked={{ ...open, record: { state: "open", answer: null } }}
-      density="compact"
-      environmentId={environmentId}
-      key={open.requestId}
       threadRef={threadRef}
     />
   );
@@ -205,12 +142,10 @@ export function ComposerVaultAskContainer({
 
 function VaultAskHome({
   asked,
-  density,
   environmentId,
   threadRef,
 }: {
   readonly asked: RecordedAsk;
-  readonly density: AskDensity;
   readonly environmentId: EnvironmentId;
   readonly threadRef: ScopedThreadRef;
 }) {
@@ -387,22 +322,14 @@ function VaultAskHome({
     () => (savedUnrestarted ? finishUnrestarted() : void press("notNow", () => answer("declined"))),
     [answer, finishUnrestarted, press, savedUnrestarted],
   );
-  const onShowInConversation = useCallback(
-    () => showAskInConversation({ askId: requestId, holds: vaultAskRowHolds(ask) }),
-    [ask, requestId],
-  );
-
   return (
     <VaultAsk
       ask={ask}
       askId={requestId}
-      density={density}
-      face={density === "compact" ? <ComposerAskFace environmentId={environmentId} /> : undefined}
       mateName={mateName}
       onFinishUnrestarted={unrestarted === null ? undefined : finishUnrestarted}
       onNotNow={onNotNow}
       onSave={onSave}
-      onShowInConversation={density === "compact" ? onShowInConversation : undefined}
       onUseGiven={onUseGiven}
       vault={vault}
       view={vaultAskView({

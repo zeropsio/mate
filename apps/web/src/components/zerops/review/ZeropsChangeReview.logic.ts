@@ -31,6 +31,7 @@ import {
 import type { AppWorkRow } from "@t3tools/client-runtime/data";
 import type { ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import type { PreviewBuildPart } from "@t3tools/client-runtime/zerops/partLook";
+import type { StandingPhraseKey } from "@t3tools/client-runtime/zerops/standingTable";
 import {
   ACCEPTANCE_MODE_WORDS,
   changeReconnect,
@@ -728,4 +729,63 @@ export function changeSheetVerdict(
     default:
       return sheet({ title: readerWords.draftLabel ?? "Change", body: "" });
   }
+}
+
+/** The standings the work's moment says whole: a Draft ready, its check running, ready to merge, merged. */
+const MOMENT_SAYS: ReadonlySet<StandingPhraseKey> = new Set<StandingPhraseKey>([
+  "ready",
+  "ready-after-failure",
+  "ready-could-not-build",
+  "ready-first-version",
+  "ready-built-while-working",
+  "working",
+  "accepting-building",
+  "accepting-already-built",
+  "mergeable",
+  "merged-in-mate",
+  "merged-on-github",
+  "merged-as-part-of",
+  "blocked-github-disconnected",
+]);
+
+/**
+ * Whether a change's sheet says its standing in its own words under the work's moment: every
+ * standing the moment does not say whole (a conflict, a refusal, a wait, a stop), so Now never
+ * hides why the work stands still.
+ */
+export function standingSpeaks(key: StandingPhraseKey | null | undefined): boolean {
+  return key == null || !MOMENT_SAYS.has(key);
+}
+
+/**
+ * Which of a change sheet's folds start open: What changed beside the conversation (never wide),
+ * and a Draft's Files, which its reader tries before Accept; while the sheet walks several Drafts
+ * both start closed, so each Draft reads by its Now first.
+ */
+export function sheetFoldsOpen(facts: { readonly draft: boolean; readonly walking: boolean }): {
+  readonly whatChanged: boolean;
+  readonly files: boolean;
+} {
+  return { whatChanged: !facts.walking, files: facts.draft && !facts.walking };
+}
+
+/** How many files a wide sheet opens on their diff at most: Now beside them stays the point. */
+const WIDE_OPEN_FILES = 2;
+
+/**
+ * Which of a change sheet's files start open on their diff: wide, the first two that change lines
+ * of their own (a new file is all additions, its diff no change to read); opened from What changed
+ * beside the conversation, its first file; otherwise none.
+ */
+export function sheetFilesOpen(facts: {
+  readonly wide: boolean;
+  readonly fromWhatChanged: boolean;
+  readonly files: ReadonlyArray<{ readonly path: string; readonly deletions: number }>;
+}): ReadonlyArray<string> {
+  if (facts.wide)
+    return facts.files
+      .filter((file) => file.deletions > 0)
+      .slice(0, WIDE_OPEN_FILES)
+      .map((file) => file.path);
+  return facts.fromWhatChanged ? facts.files.slice(0, 1).map((file) => file.path) : [];
 }

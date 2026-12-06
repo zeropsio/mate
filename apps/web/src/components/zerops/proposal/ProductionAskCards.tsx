@@ -69,7 +69,6 @@ export function ReleaseOfferAskCard(props: ReleaseOfferAskCardProps) {
     <div data-proposal={proposal.id} data-proposal-kind={proposal.kind}>
       <AskCard
         askId={proposal.id}
-        density="full"
         footer={
           <AskFooter
             action={
@@ -79,7 +78,6 @@ export function ReleaseOfferAskCard(props: ReleaseOfferAskCardProps) {
                 </Button>
               ) : undefined
             }
-            density="full"
             main={{
               label: REVIEW_RELEASE_LABEL,
               onPress: props.onReview,

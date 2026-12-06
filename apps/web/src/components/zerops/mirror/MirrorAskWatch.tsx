@@ -1,12 +1,13 @@
 /**
  * The conversation's watch over its open mirror asks, drawn or not: their cards may stand far
  * above the end, unmounted by the list. HQ showing an asked repository's remote — set from the
- * card, the project's page or anywhere else — tells the engine connected, once per request. The
- * newest ask still waiting on the person docks above the composer. Back from GitHub's install
+ * card, the project's page or anywhere else — tells the engine connected, once per request. Every
+ * ask still waiting on the person counts in the indicator above the composer. Back from GitHub's install
  * page for an asked repository, the conversation shows that ask's card, whose picker marks what
  * the trip added. Draws nothing itself.
  */
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -15,7 +16,7 @@ import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
 import { useApplicationOfProject } from "~/components/zerops/useGitEnvironmentFormInputs";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useKnownMate } from "~/zerops/useZeropsMates";
-import { dockAsk, showAskInConversation, undockAsk } from "../../ask/askReveal";
+import { offerAsk, showAskInConversation, withdrawAsk } from "../../ask/askReveal";
 import { rememberSeen, SEEN_PARAM } from "../github/githubConnect.logic";
 import { mirrorDeclinePending, useTellMirror } from "./mirrorAnswers";
 import {
@@ -25,7 +26,6 @@ import {
   mirrorRemote,
   seenRepo,
 } from "./mirrorAsk.logic";
-import { MirrorAskCardContainer } from "./MirrorAskCardContainer";
 
 const selectOpenKey = (detail: { readonly activities?: unknown } | null): string =>
   mirrorOpenAsksKey(detail?.activities as Parameters<typeof mirrorOpenAsksKey>[0]);
@@ -62,33 +62,30 @@ function Watch({
     }
   }, [open, repos, tell]);
 
-  // The newest ask HQ shows no remote for docks; the one docked before it goes.
+  // Every ask HQ shows no remote for waits on the person: the indicator counts it.
   const threadKey = scopedThreadKey(threadRef);
-  const waiting = open.findLast((ask) => mirrorRemote(ask.repo, repos) === null)?.requestId;
-  const docked = useRef<string | null>(null);
+  const waiting = useMemo(
+    () => open.filter((ask) => mirrorRemote(ask.repo, repos) === null),
+    [open, repos],
+  );
+  const offered = useRef<ReadonlyArray<string>>([]);
   useEffect(() => {
-    if (docked.current !== null && docked.current !== waiting) {
-      undockAsk(threadKey, docked.current);
-    }
-    docked.current = waiting ?? null;
-    if (waiting === undefined) return;
-    dockAsk(threadKey, {
-      askId: waiting,
-      place: "ask",
-      render: () => (
-        <MirrorAskCardContainer
-          density="compact"
-          environmentId={environmentId}
-          key={waiting}
-          requestId={waiting}
-          threadRef={threadRef}
-        />
-      ),
-    });
-  }, [environmentId, threadKey, threadRef, waiting]);
+    const keys = waiting.map((ask) => ask.requestId);
+    for (const key of offered.current) if (!keys.includes(key)) withdrawAsk(threadKey, key);
+    offered.current = keys;
+    for (const ask of waiting)
+      offerAsk(threadKey, {
+        key: ask.requestId,
+        anchor: ask.requestId,
+        title: ask.repo,
+        need: NEED_WORDS.connect,
+        since: ask.askedAt,
+      });
+  }, [threadKey, waiting]);
   useEffect(
     () => () => {
-      if (docked.current !== null) undockAsk(threadKey, docked.current);
+      for (const key of offered.current) withdrawAsk(threadKey, key);
+      offered.current = [];
     },
     [threadKey],
   );

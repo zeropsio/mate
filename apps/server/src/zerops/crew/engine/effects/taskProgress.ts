@@ -1,7 +1,9 @@
 /**
  * `crew.taskProgress` (replay-safe): HQ told, by the Mate's own key (`TakenTasks.progress`), the
  * progress of the crew run for a Board task its person took on this Mate. It queues on the task's
- * lane, so its words reach HQ in the order the crew said them.
+ * lane, so its words reach HQ in the order the crew said them. A run's first word tells HQ first
+ * that the task started (`TakenTasks.started`) in the conversation the run's card stands in, so a
+ * task a crew had up next reads at work once the crew's run begins.
  *
  * It settles `ok` with HQ's answer, a refusal included (the task no longer taken here, or an HQ
  * from before the route, which answers it `404`: telling it again says no again), logged; HQ not
@@ -31,7 +33,22 @@ export const makeTaskProgress = Effect.map(
       run: (row) =>
         Effect.gen(function* () {
           if (Option.isNone(port)) return done({ outcome: "no-hq" });
-          const { kind: _kind, ...word } = payloadOf<TaskProgressPayload>(row);
+          const { kind: _kind, startedIn, ...word } = payloadOf<TaskProgressPayload>(row);
+          if (startedIn !== undefined) {
+            const start = yield* Effect.interruptible(
+              port.value.started({ taskId: word.taskId, conversationId: startedIn }),
+            );
+            if (start.outcome === "unreachable") {
+              return { _tag: "Retry", reason: `HQ did not answer: ${start.why}` } as const;
+            }
+            if (start.outcome === "refused") {
+              yield* Effect.logWarning("Mate crew: HQ refused a taken task's start", {
+                taskId: word.taskId,
+                status: start.status,
+                code: start.code,
+              });
+            }
+          }
           const answer = yield* Effect.interruptible(port.value.progress(word));
           if (answer.outcome === "unreachable") {
             return { _tag: "Retry", reason: `HQ did not answer: ${answer.why}` } as const;

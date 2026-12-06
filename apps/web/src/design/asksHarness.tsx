@@ -4,9 +4,8 @@
  * which only the Mate reads), connect as steps with the paste
  * fallback, reveal, an organization's proposal with "Only Juno", a crew to set up, and a schedule for
  * the project's automated Mates — in the conversation's
- * column at the owner's size (1786 wide, the left menu at 435, `?menu=` for another). `Full` draws
- * each as the conversation does; `Compact` as above the composer while the Mate is stopped on it.
- * `?theme=dark`, `?density=compact`, `?schedule=` for the schedule card's state, `?crewRun=` for
+ * column at the owner's size (1786 wide, the left menu at 435, `?menu=` for another), each as the
+ * conversation draws it. `?theme=dark`, `?schedule=` for the schedule card's state, `?crewRun=` for
  * the crew run card's, from its proposal to how its run ended (`CREW_RUN_CARD_STATES`), and
  * `?crew=run` / `?crew=runReview` for the "New crew" card once its first run stands.
  *
@@ -15,15 +14,12 @@
  */
 import { deriveZeropsThreadModel, operationLineWords } from "@t3tools/client-runtime/zerops/model";
 import type { MateOpenDraft } from "@t3tools/client-runtime/zerops/projectFlow";
+import type {
+  CrewSetupProcess,
+  ProcessReader,
+} from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
-import {
-  type OrchestrationThreadActivity,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
-  type ServerProviderModel,
-  TurnId,
-} from "@t3tools/contracts";
+import { type OrchestrationThreadActivity, TurnId } from "@t3tools/contracts";
 import { type ReactNode, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -36,22 +32,25 @@ import {
 } from "~/components/ask/ask.logic";
 import {
   AskCard,
-  type AskDensity,
   AskFacts,
   AskFooter,
   type AskFooterProps,
   AskSteps,
 } from "~/components/ask/AskCard";
 import { AskRevealed } from "~/components/ask/AskSecret";
-import { CrewAskCardView, type CrewAskStarted } from "~/components/ask/CrewAsk";
-import type { crewSetupSeat } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
-type CrewCardRow = ReturnType<typeof crewSetupSeat>;
+import { CrewAskCardView } from "~/components/ask/CrewAsk";
+import { crewCardHome, type CrewCardStep } from "~/components/ask/crewCard.logic";
+import { crewSeatsOf } from "~/components/zerops/crew/CrewSeats.logic";
+import { ProcessBlock } from "~/components/zerops/process/ProcessBlock";
 import { crewRunCardLine } from "~/components/ask/CrewRunAsk";
 import { type CrewRunCardActions, CrewRunCardView } from "~/components/ask/CrewRunCard";
 import { type CrewRunCardInput, crewRunCard } from "~/components/ask/crewRunCard.logic";
 import {
   type CrewAskAvailability,
-  type CrewAskStanding,
+  crewAskMissing,
+  crewAskMissingWords,
+  crewAskRunsOn,
+  crewAskSeats,
   crewDraftLine,
   parseCrewAsk,
 } from "~/components/ask/crewAsk.logic";
@@ -64,7 +63,6 @@ import { AppSchedulesView } from "~/components/zerops/projectAutomation/sourceFo
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
-import { MateFace } from "~/components/zerops/primitives";
 import {
   GithubConnectPickerView,
   GithubConnectReading,
@@ -89,7 +87,7 @@ import {
 } from "~/components/zerops/vault/vaultRequest.logic";
 import type { GitMirrorApps } from "~/zerops/useGitMirrorApps";
 import "../index.css";
-import { harnessFramed } from "./harnessPage";
+import { crewLogin } from "./crew-logins.fixtures";
 import {
   CREW_RUN_CARD_STATES,
   type CrewRunCardStateId,
@@ -100,7 +98,6 @@ import { startAskFixtures } from "./startAsk.fixtures";
 const params = new URLSearchParams(location.search);
 const MENU = Number(params.get("menu") ?? 435);
 const MATE = "Juno";
-const FACE = <MateFace size={24} state="needs" tint="sky" />;
 
 /** A row of state chips over a specimen. */
 function States<S extends string>(props: {
@@ -127,11 +124,10 @@ function States<S extends string>(props: {
   );
 }
 
-/** One specimen: its name, its state chips, and the card as the chosen density draws it. */
+/** One specimen: its name, its state chips, and the card as the conversation draws it. */
 function Specimen(props: {
   readonly name: string;
   readonly chips: ReactNode;
-  readonly density: AskDensity;
   readonly children: ReactNode;
 }) {
   return (
@@ -142,15 +138,7 @@ function Specimen(props: {
       <h2 className="font-medium text-body text-muted-foreground">{props.name}</h2>
       {/* A specimen with many states scrolls its chips, never widens its card past the column. */}
       <div className="min-w-0 overflow-x-auto">{props.chips}</div>
-      {props.density === "compact" ? (
-        // The composer's own frame, the ask at its top.
-        <div className="w-full overflow-hidden rounded-sheet border border-border bg-card">
-          {props.children}
-          <div className="px-4 pt-3 pb-10 text-placeholder text-body">Ask anything...</div>
-        </div>
-      ) : (
-        props.children
-      )}
+      {props.children}
     </section>
   );
 }
@@ -158,31 +146,22 @@ function Specimen(props: {
 /** A kit card for a specimen: one footer per state, the presses doing nothing. */
 function Card(props: {
   readonly id: string;
-  readonly density: AskDensity;
   readonly where: AskWhere;
   readonly title: string;
   readonly why: string;
   readonly state: AskState;
-  readonly footer: Omit<AskFooterProps, "state" | "density">;
+  readonly footer: Omit<AskFooterProps, "state">;
   readonly note?: string;
   readonly children?: ReactNode;
 }) {
   return (
     <AskCard
       askId={props.id}
-      density={props.density}
-      face={FACE}
       footer={
-        <AskFooter
-          density={props.density}
-          destructive={isProduction(props.where)}
-          state={props.state}
-          {...props.footer}
-        />
+        <AskFooter destructive={isProduction(props.where)} state={props.state} {...props.footer} />
       }
       kind={props.id}
       note={props.note}
-      onShowInConversation={props.density === "compact" ? () => undefined : undefined}
       state={props.state.kind}
       title={props.title}
       where={props.where}
@@ -193,12 +172,8 @@ function Card(props: {
   );
 }
 
-const quiet = (
-  density: AskDensity,
-  words: string,
-  variant: "secondary" | "ghost" = "secondary",
-) => (
-  <Button size={density === "compact" ? "sm" : "md"} variant={variant}>
+const quiet = (words: string, variant: "secondary" | "ghost" = "secondary") => (
+  <Button size="md" variant={variant}>
     {words}
   </Button>
 );
@@ -208,7 +183,7 @@ const NOTHING = () => undefined;
 // ── approve, on production ───────────────────────────────────────────────────────────────────
 
 const APPROVE_STATES = [
-  ["waiting", "Waiting on you"],
+  ["waiting", "Needs you"],
   ["working", "Working"],
   ["done", "Done"],
   ["notNow", "Not now"],
@@ -233,25 +208,23 @@ const APPROVE: Readonly<Record<ApproveState, AskState>> = {
   replaced: { kind: "replaced", words: `${MATE} asked again below with a different value.` },
 };
 
-function Approve({ density }: { readonly density: AskDensity }) {
+function Approve() {
   const [state, setState] = useState<ApproveState>("waiting");
   const askWhom = askWhomWords(CAN_SET);
   return (
     <Specimen
       chips={<States label="Approve" onChange={setState} states={APPROVE_STATES} value={state} />}
-      density={density}
       name="Approve, on production"
     >
       <Card
-        density={density}
         footer={{
           main: { label: "Set on production", onPress: NOTHING },
           onNotNow: NOTHING,
           action:
             state === "failed"
-              ? quiet(density, "Try again")
+              ? quiet("Try again")
               : state === "othersToAnswer" && askWhom !== null
-                ? quiet(density, askWhom)
+                ? quiet(askWhom)
                 : undefined,
         }}
         id="approve"
@@ -260,14 +233,12 @@ function Approve({ density }: { readonly density: AskDensity }) {
         where={{ scope: "production", detail: "api" }}
         why="Stripe live keys are in place, so checkout can leave test mode."
       >
-        {density === "full" ? (
-          <AskFacts
-            rows={[
-              { label: "PAYMENT_MODE", was: "test", value: "live" },
-              { label: "restarts", value: "api (2 containers)" },
-            ]}
-          />
-        ) : undefined}
+        <AskFacts
+          rows={[
+            { label: "PAYMENT_MODE", was: "test", value: "live" },
+            { label: "restarts", value: "api (2 containers)" },
+          ]}
+        />
       </Card>
     </Specimen>
   );
@@ -276,7 +247,7 @@ function Approve({ density }: { readonly density: AskDensity }) {
 // ── provide: the vault ask itself ────────────────────────────────────────────────────────────
 
 const PROVIDE_STATES = [
-  ["waiting", "Waiting on you"],
+  ["waiting", "Needs you"],
   ["working", "Working"],
   ["done", "Done"],
   ["notNow", "Not now"],
@@ -322,25 +293,21 @@ function provideSource(state: ProvideState): VaultAskSource {
   };
 }
 
-function Provide({ density }: { readonly density: AskDensity }) {
+function Provide() {
   const [state, setState] = useState<ProvideState>("waiting");
   const source = provideSource(state);
   return (
     <Specimen
       chips={<States label="Provide" onChange={setState} states={PROVIDE_STATES} value={state} />}
-      density={density}
       name="Provide: the vault ask"
     >
       <VaultAsk
         ask={source.ask}
         askId="provide"
-        density={density}
-        face={FACE}
         key={state}
         mateName={MATE}
         onNotNow={NOTHING}
         onSave={async () => true}
-        onShowInConversation={density === "compact" ? NOTHING : undefined}
         onUseGiven={NOTHING}
         vault={source.vault}
         view={vaultAskView(source)}
@@ -353,7 +320,7 @@ function Provide({ density }: { readonly density: AskDensity }) {
 
 const OWN_STATES = [
   ["asking", "The call still runs"],
-  ["waiting", "Waiting on you"],
+  ["waiting", "Needs you"],
   ["working", "Working"],
   ["done", "Done"],
   ["given", "Given in the Vault"],
@@ -432,7 +399,7 @@ function ownSource(state: OwnState, ask: VaultAskModel): VaultAskSource {
   };
 }
 
-function ProvideOwn({ density }: { readonly density: AskDensity }) {
+function ProvideOwn() {
   const [state, setState] = useState<OwnState>("waiting");
   const operation = ownCall(state);
   // The conversation's own reading: the row holds a card only where the call reads as an ask.
@@ -448,14 +415,11 @@ function ProvideOwn({ density }: { readonly density: AskDensity }) {
           value={state}
         />
       }
-      density={density}
       name="Provide for the Mate's own vault: only the Mate reads it"
     >
-      {density === "compact" ? null : (
-        <p className="text-body text-muted-foreground" data-harness-run-line>
-          {operationLineWords(operation)}
-        </p>
-      )}
+      <p className="text-body text-muted-foreground" data-harness-run-line>
+        {operationLineWords(operation)}
+      </p>
       {source === null ? (
         state === "asking" ? null : (
           <p className="text-body text-status-failed-text" role="alert">
@@ -466,13 +430,10 @@ function ProvideOwn({ density }: { readonly density: AskDensity }) {
         <VaultAsk
           ask={source.ask}
           askId="provide-own"
-          density={density}
-          face={FACE}
           key={state}
           mateName={OWN_MATE}
           onNotNow={NOTHING}
           onSave={async () => true}
-          onShowInConversation={density === "compact" ? NOTHING : undefined}
           onUseGiven={NOTHING}
           vault={source.vault}
           view={vaultAskView(source)}
@@ -485,7 +446,7 @@ function ProvideOwn({ density }: { readonly density: AskDensity }) {
 // ── provide for production: a secret the release reads ───────────────────────────────────────
 
 const ELSEWHERE_STATES = [
-  ["waiting", "Waiting on you"],
+  ["waiting", "Needs you"],
   ["saving", "Saving"],
   ["restarting", "Restarting"],
   ["done", "Done"],
@@ -550,7 +511,7 @@ function elsewhereSource(
   };
 }
 
-function ProvideElsewhere({ density }: { readonly density: AskDensity }) {
+function ProvideElsewhere() {
   const [state, setState] = useState<ElsewhereState>("waiting");
   const source = elsewhereSource(state);
   return (
@@ -563,20 +524,16 @@ function ProvideElsewhere({ density }: { readonly density: AskDensity }) {
           value={state}
         />
       }
-      density={density}
       name="Provide for production: a secret the release reads"
     >
       <VaultAsk
         ask={source.ask}
         askId="provide-production"
-        density={density}
-        face={FACE}
         key={state}
         mateName={MATE}
         onFinishUnrestarted={state === "failed" ? NOTHING : undefined}
         onNotNow={NOTHING}
         onSave={async () => true}
-        onShowInConversation={density === "compact" ? NOTHING : undefined}
         onUseGiven={NOTHING}
         vault={source.vault}
         view={vaultAskView(source)}
@@ -586,14 +543,14 @@ function ProvideElsewhere({ density }: { readonly density: AskDensity }) {
 }
 
 const GENERATED_STATES = [
-  ["waiting", "Waiting on you"],
+  ["waiting", "Needs you"],
   ["alone", "Nothing restarts"],
   ["saving", "Saving"],
   ["done", "Done"],
 ] as const;
 type GeneratedState = (typeof GENERATED_STATES)[number][0];
 
-function ProvideGenerated({ density }: { readonly density: AskDensity }) {
+function ProvideGenerated() {
   const [state, setState] = useState<GeneratedState>("waiting");
   const source = elsewhereSource(
     state === "alone" ? "waiting" : state,
@@ -609,19 +566,15 @@ function ProvideGenerated({ density }: { readonly density: AskDensity }) {
           value={state}
         />
       }
-      density={density}
       name="Provide for production: a random secret, made at the press"
     >
       <VaultAsk
         ask={source.ask}
         askId="provide-generated"
-        density={density}
-        face={FACE}
         key={state}
         mateName={MATE}
         onNotNow={NOTHING}
         onSave={async () => true}
-        onShowInConversation={density === "compact" ? NOTHING : undefined}
         onUseGiven={NOTHING}
         vault={source.vault}
         view={vaultAskView(source)}
@@ -633,7 +586,7 @@ function ProvideGenerated({ density }: { readonly density: AskDensity }) {
 // ── connect, as steps ────────────────────────────────────────────────────────────────────────
 
 const CONNECT_STATES = [
-  ["waiting", "Waiting on you"],
+  ["waiting", "Needs you"],
   ["signing", "Signing in"],
   ["paste", "Paste fallback"],
   ["done", "Connected"],
@@ -656,31 +609,29 @@ const CONNECT: Readonly<Record<ConnectState, AskState>> = {
   },
 };
 
-function Connect({ density }: { readonly density: AskDensity }) {
+function Connect() {
   const [state, setState] = useState<ConnectState>("waiting");
   const added = state !== "waiting";
   return (
     <Specimen
       chips={<States label="Connect" onChange={setState} states={CONNECT_STATES} value={state} />}
-      density={density}
       name="Connect, as steps"
     >
       <Card
-        density={density}
         footer={
           state === "paste"
             ? {
                 main: { label: "Finish", onPress: NOTHING },
-                also: quiet(density, "Start again", "ghost"),
+                also: quiet("Start again", "ghost"),
               }
             : {
                 main: { label: "Add and sign in", onPress: NOTHING },
                 onNotNow: NOTHING,
                 action:
                   state === "signing"
-                    ? quiet(density, "Open it again")
+                    ? quiet("Open it again")
                     : state === "failed"
-                      ? quiet(density, "Sign in again")
+                      ? quiet("Sign in again")
                       : undefined,
               }
         }
@@ -722,7 +673,7 @@ function Connect({ density }: { readonly density: AskDensity }) {
 // ── reveal ───────────────────────────────────────────────────────────────────────────────────
 
 const REVEAL_STATES = [
-  ["waiting", "Waiting on you"],
+  ["waiting", "Needs you"],
   ["confirm", "Confirm on device"],
   ["revealed", "Revealed"],
   ["hidden", "Hidden again"],
@@ -744,28 +695,26 @@ const REVEAL: Readonly<Record<RevealState, AskState>> = {
   },
 };
 
-function Reveal({ density }: { readonly density: AskDensity }) {
+function Reveal() {
   const [state, setState] = useState<RevealState>("waiting");
   const askWhom = askWhomWords(CAN_REVEAL);
   return (
     <Specimen
       chips={<States label="Reveal" onChange={setState} states={REVEAL_STATES} value={state} />}
-      density={density}
       name="Reveal"
     >
       <Card
         note="Only on your screen"
-        density={density}
         footer={{
           main: { label: "Reveal production value", onPress: () => setState("confirm") },
           onNotNow: NOTHING,
           action:
             state === "revealed"
-              ? quiet(density, "Hide", "ghost")
+              ? quiet("Hide", "ghost")
               : state === "hidden"
-                ? quiet(density, "Reveal again")
+                ? quiet("Reveal again")
                 : state === "othersToAnswer" && askWhom !== null
-                  ? quiet(density, askWhom)
+                  ? quiet(askWhom)
                   : undefined,
         }}
         id="reveal"
@@ -785,7 +734,7 @@ function Reveal({ density }: { readonly density: AskDensity }) {
 // ── choose: where the code is kept (the origin ask itself) ──────────────────────────────────
 
 const CHOOSE_STATES = [
-  ["open", "Waiting on you"],
+  ["open", "Needs you"],
   ["pending", "Working"],
   ["copying", "Bringing the code in"],
   ["connected", "Kept on GitHub"],
@@ -799,13 +748,11 @@ const ORIGIN = {
   reason: "So my changes open on GitHub where your team reviews them.",
 };
 
-function Choose({ density }: { readonly density: AskDensity }) {
+function Choose() {
   const [state, setState] = useState<ChooseState>("open");
-  if (density === "compact") return null;
   return (
     <Specimen
       chips={<States label="Choose" onChange={setState} states={CHOOSE_STATES} value={state} />}
-      density={density}
       name="Choose: where the code is kept"
     >
       <OriginAskCard
@@ -844,7 +791,7 @@ function Choose({ density }: { readonly density: AskDensity }) {
 // ── connect a repository to GitHub (the mirror ask itself) ───────────────────────────────────
 
 const MIRROR_STATES = [
-  ["waiting", "Waiting on you"],
+  ["waiting", "Needs you"],
   ["working", "Working"],
   ["done", "Done"],
   ["notNow", "Not now"],
@@ -984,7 +931,7 @@ const MIRROR_PICKS = [
 ] as const;
 type MirrorPick = (typeof MIRROR_PICKS)[number][0];
 
-function Mirror({ density }: { readonly density: AskDensity }) {
+function Mirror() {
   const [state, setState] = useState<MirrorState>("waiting");
   const [pick, setPick] = useState<MirrorPick>("pick");
   const answered = state === "done" || state === "notNow";
@@ -998,17 +945,13 @@ function Mirror({ density }: { readonly density: AskDensity }) {
           <States label="Picker" onChange={setPick} states={MIRROR_PICKS} value={pick} />
         </div>
       }
-      density={density}
       name="Connect: a repository to GitHub"
     >
       <MirrorAskCard
         askId="mirror"
-        density={density}
-        face={FACE}
         mateName={MATE}
         onNotNow={NOTHING}
         onRetry={NOTHING}
-        onShowInConversation={density === "compact" ? NOTHING : undefined}
         picker={
           pick === "reading" ? (
             <GithubConnectReading
@@ -1122,9 +1065,9 @@ const SCOPE: Readonly<Record<ScopeState, AskState>> = {
   narrowed: { kind: "done", words: `Added for ${MATE} only by Ada`, told: null },
 };
 
-function OrganizationScope({ density }: { readonly density: AskDensity }) {
+function OrganizationScope() {
   const [state, setState] = useState<ScopeState>("waiting");
-  const onlyJuno = quiet(density, `Only ${MATE}`);
+  const onlyJuno = quiet(`Only ${MATE}`);
   return (
     <Specimen
       chips={
@@ -1135,11 +1078,9 @@ function OrganizationScope({ density }: { readonly density: AskDensity }) {
           value={state}
         />
       }
-      density={density}
       name="An organization's proposal, narrowed"
     >
       <Card
-        density={density}
         footer={{
           main: { label: "Add for the organization", onPress: NOTHING },
           also: onlyJuno,
@@ -1152,63 +1093,16 @@ function OrganizationScope({ density }: { readonly density: AskDensity }) {
         where={{ scope: "organization", detail: "Acme" }}
         why="Every project here reports to the same Sentry organization, so every Mate could read its errors."
       >
-        {density === "full" ? (
-          <AskFacts
-            rows={[
-              { label: "server", value: "sentry · mcp.sentry.dev/mcp" },
-              { label: "signs in", value: "each Mate signs in itself" },
-              { label: "reaches", value: "14 Mates in 9 projects" },
-            ]}
-          />
-        ) : undefined}
+        <AskFacts
+          rows={[
+            { label: "server", value: "sentry · mcp.sentry.dev/mcp" },
+            { label: "signs in", value: "each Mate signs in itself" },
+            { label: "reaches", value: "14 Mates in 9 projects" },
+          ]}
+        />
       </Card>
     </Specimen>
   );
-}
-
-/** A signed-in login a crewmate may run on, with its models; Claude's offer an effort. */
-function crewLogin(
-  id: string,
-  driver: string,
-  name: string,
-  models: ReadonlyArray<readonly [string, string]>,
-): ServerProvider {
-  return {
-    instanceId: ProviderInstanceId.make(id),
-    driver: ProviderDriverKind.make(driver),
-    displayName: name,
-    enabled: true,
-    installed: true,
-    version: null,
-    status: "ready",
-    auth: { status: "authenticated" },
-    checkedAt: "2026-11-25T07:00:00.000Z",
-    threadProfile: { tools: true, reportsSpend: true },
-    models: models.map(([slug, model]): ServerProviderModel => ({
-      slug,
-      name: model,
-      isCustom: false,
-      capabilities:
-        driver === "claudeAgent"
-          ? {
-              optionDescriptors: [
-                {
-                  id: "effort",
-                  label: "Reasoning",
-                  type: "select",
-                  options: [
-                    { id: "medium", label: "Medium", isDefault: true },
-                    { id: "high", label: "High" },
-                    { id: "max", label: "Max" },
-                  ],
-                },
-              ],
-            }
-          : null,
-    })),
-    slashCommands: [],
-    skills: [],
-  };
 }
 
 const CLAUDE_LOGIN = crewLogin("claudeAgent", "claudeAgent", "Claude Code", [
@@ -1258,139 +1152,150 @@ const CREW_ASK = parseCrewAsk(
 type CrewAskState =
   | "ready"
   | "main"
-  | "pressing"
-  | "starting"
-  | "working"
-  | "run"
-  | "runReview"
   | "several"
   | "signIn"
-  | "applied"
+  | "setup"
+  | "setupFailed"
+  | "created"
+  | "run"
+  | "runReview"
   | "other"
-  | "held"
-  | "unread"
+  | "notNow"
   | "off";
 const CREW_ASK_STATES: ReadonlyArray<readonly [CrewAskState, string]> = [
-  ["ready", "Waiting"],
+  ["ready", "Proposed (P10)"],
   ["main", "Builds on main"],
-  ["pressing", "Start pressed"],
-  ["starting", "Copies coming, one failed"],
-  ["working", "Set up, no run"],
-  ["run", "Its run at work"],
-  ["runReview", "Its run waits for review"],
   ["several", "Several dev services"],
   ["signIn", "Not signed in to Codex"],
-  ["applied", "Crew set up"],
-  ["other", "Another crew"],
-  ["held", "HQ's word only"],
-  ["unread", "Crew unread"],
+  ["setup", "Created, copies coming (P12)"],
+  ["setupFailed", "A copy failed"],
+  ["created", "Created, folded (P23)"],
+  ["run", "Its run at work"],
+  ["runReview", "Its run waits for review"],
+  ["other", "Another crew stands (P22)"],
+  ["notNow", "Put off"],
   ["off", "Crews off"],
 ];
 
-/** The card's crew once Start was pressed: each crewmate's copy coming, one refused. */
-const STARTED_CREW: CrewAskStarted["crewmates"] = [
-  { handle: "lead", displayName: "Lead", tint: "violet", kind: "lead" },
-  { handle: "sol", displayName: "Sol", tint: "coral", kind: "writer" },
-  { handle: "ivo", displayName: "Ivo", tint: "olive", kind: "writer" },
-  { handle: "vera", displayName: "Vera", tint: "rose", kind: "reader" },
-];
-const row = (
-  words: string,
-  tone: CrewCardRow["tone"],
-  extra: Partial<CrewCardRow> = {},
-): CrewCardRow => ({ words, tone, readying: false, retry: false, ...extra });
-const CREW_STARTING: CrewAskStarted = {
-  crewmates: STARTED_CREW,
-  rows: new Map([
-    ["lead", row("Planning", "working")],
-    ["sol", row("Getting its copy ready…", "working", { readying: true })],
-    [
-      "ivo",
-      row(`Its copy of ${MATE}'s code failed: The pool has no free container.`, "failed", {
-        retry: true,
-      }),
+const CREW_PROVIDERS = [CLAUDE_LOGIN, CODEX_LOGIN];
+const CREW_PLACES = { devHosts: ["appdev"], pools: [] };
+/** The crew the card proposes, as the crew home would hold it. */
+const crewHomeOf = (availability: CrewAskAvailability) =>
+  crewCardHome({
+    ask: CREW_ASK,
+    seats: crewAskSeats(CREW_ASK, CREW_PROVIDERS, availability, CREW_PLACES),
+    places: CREW_PLACES,
+    mateTint: "sky",
+  });
+const crewSeats = (availability: CrewAskAvailability) =>
+  crewSeatsOf({
+    crewmates: [],
+    members: crewHomeOf(availability).members,
+    mateTint: "sky",
+    providers: CREW_PROVIDERS,
+    atWork: false,
+  });
+const DANA = { id: "dana", name: "Dana Novak" };
+/** The set-up once Create crew was pressed: one copy ready, one coming, or one refused. */
+const crewSetup = (failed: boolean): CrewSetupProcess => ({
+  process: "crew-setup",
+  crew: {
+    name: "Feature crew",
+    lead: { id: "lead", name: "Lead", tint: "violet" },
+    builders: [
+      { id: "sol", name: "Sol", tint: "coral" },
+      { id: "ivo", name: "Ivo", tint: "olive" },
     ],
-    ["vera", row("Reviews each finished part against the goal.", "quiet")],
-  ]),
+  },
+  mate: { id: "mate", name: MATE, tint: "sky" },
+  created: { by: DANA },
+  builders: [
+    { mate: { id: "sol", name: "Sol", tint: "coral" }, state: "done" },
+    failed
+      ? {
+          mate: { id: "ivo", name: "Ivo", tint: "olive" },
+          state: "failed",
+          reason: "The pool has no free container.",
+        }
+      : { mate: { id: "ivo", name: "Ivo", tint: "olive" }, state: "running" },
+  ],
+  next: "plan",
+});
+const CREW_READER: ProcessReader = {
+  person: DANA,
+  now: Date.parse("2026-12-06T14:02:00Z"),
+  clock: (iso) => iso.slice(11, 16),
 };
-const CREW_WORKING: CrewAskStarted = {
-  crewmates: STARTED_CREW,
-  rows: new Map([
-    ["lead", row("Plans the checkout and reviews each part.", "quiet")],
-    ["sol", row("Building “Payment API”", "working")],
-    ["ivo", row("Asks: Should the receipt go out by e-mail too?", "waiting")],
-    ["vera", row("Reviews each finished part against the goal.", "quiet")],
-  ]),
+const CREW_STEP: Readonly<Record<Exclude<CrewAskState, "run" | "runReview">, CrewCardStep>> = {
+  ready: { kind: "propose" },
+  main: { kind: "propose" },
+  several: { kind: "propose" },
+  signIn: { kind: "propose" },
+  setup: { kind: "setup" },
+  setupFailed: { kind: "setup" },
+  created: { kind: "created" },
+  other: { kind: "use" },
+  notNow: { kind: "told", words: "Not now" },
+  off: { kind: "told", words: `Crews are turned off for ${MATE}.` },
 };
 
-/** Each state's crew as the card reads it: the Mate's own, HQ's last word, or nobody's yet. */
-const CREW_ASK_STANDING: Readonly<Record<CrewAskState, CrewAskStanding>> = {
-  ready: { status: "none", from: "mate", ours: false },
-  main: { status: "none", from: "mate", ours: false },
-  pressing: { status: "none", from: "mate", ours: false },
-  starting: { status: "applied", from: "mate", ours: true },
-  working: { status: "applied", from: "mate", ours: true },
-  run: { status: "applied", from: "mate", ours: true },
-  runReview: { status: "applied", from: "mate", ours: true },
-  several: { status: "none", from: "mate", ours: false },
-  signIn: { status: "none", from: "mate", ours: false },
-  applied: { status: "applied", from: "mate", ours: true },
-  other: { status: "applied", from: "mate", ours: false },
-  held: { status: "applied", from: "hq", ours: false },
-  unread: null,
-  off: { status: "off", from: "mate", ours: false },
-};
-
-/** The crew card: drawn in the conversation only, so one density. */
-function CrewSetUp({ density }: { readonly density: AskDensity }) {
+/** The crew card. */
+function CrewSetUp() {
   const [state, setState] = useState<CrewAskState>(
     () => CREW_ASK_STATES.find(([id]) => id === params.get("crew"))?.[0] ?? "ready",
   );
-  if (density === "compact") return null;
-  const run = state === "run" || state === "runReview" ? NEW_CREW_RUN_STATES[state] : null;
-  const card = run === null ? null : crewRunCard(run);
+  const availability = state === "signIn" ? CODEX_SIGNED_OUT : undefined;
+  const missing = crewAskMissing(
+    CREW_ASK.crew.map((crewmate) => ({
+      crewmate,
+      runsOn: crewAskRunsOn(crewmate, CREW_PROVIDERS, availability),
+    })),
+  );
   return (
     <Specimen
       chips={<States label="Crew ask" onChange={setState} states={CREW_ASK_STATES} value={state} />}
-      density={density}
       name="Set up a crew"
     >
-      {card !== null ? (
-        // Once its run stands, the card is the run's, as wide as the answer (`CrewAskCard`).
-        <CrewRunCardView {...CREW_RUN_ACTIONS} card={card} title={CREW_ASK.title} />
+      {state === "run" || state === "runReview" ? (
+        <CrewRunCardView
+          {...CREW_RUN_ACTIONS}
+          card={crewRunCard(NEW_CREW_RUN_STATES[state])!}
+          title={CREW_ASK.title}
+        />
       ) : (
-        // As the conversation holds it: inside an answer's words, at most 34rem (`CrewAskCard`).
-        <div className="max-w-[34rem]">
+        <div className="max-w-[46rem]">
           <CrewAskCardView
-            ask={CREW_ASK}
-            mate={{ name: MATE, tint: "sky" }}
-            onOpenCrew={() => undefined}
-            onEdit={() => undefined}
-            onRetry={() => undefined}
-            onStart={() => undefined}
-            onSignIn={() => undefined}
-            pressing={state === "pressing"}
-            refused={null}
-            started={
-              state === "starting" ? CREW_STARTING : state === "working" ? CREW_WORKING : null
-            }
-            availability={state === "signIn" ? CODEX_SIGNED_OUT : undefined}
-            // The Mate has an open Draft and the fence names none: a card that can still start
-            // says it builds on main; a set-up crew's card says nothing of it.
-            draft={
-              state === "main" || state === "working" || state === "applied"
+            busy={false}
+            createOff={state === "several"}
+            line={
+              state === "main"
                 ? crewDraftLine(undefined, [{ repo: "app", number: 11, title: "Checkout setup" }])
-                : null
+                    ?.words
+                : undefined
             }
-            providers={[CLAUDE_LOGIN, CODEX_LOGIN]}
-            places={
-              state === "unread"
-                ? null
-                : state === "several"
-                  ? { devHosts: ["apidev", "webdev"], pools: [] }
-                  : { devHosts: ["appdev"], pools: [] }
+            mate={{ name: MATE, tint: "sky" }}
+            missing={
+              state === "signIn" ? missing.map((agent) => crewAskMissingWords(agent, MATE)) : []
             }
-            standing={CREW_ASK_STANDING[state]}
+            name={state === "other" ? "Checkout crew" : "Feature crew"}
+            note={state === "several" ? "Choose where each builder works: Edit" : null}
+            onCreate={() => undefined}
+            onEdit={() => undefined}
+            onNotNow={() => undefined}
+            onSignIn={() => undefined}
+            onUse={() => undefined}
+            reader={{ ...DANA, picture: null }}
+            refused={null}
+            seats={crewSeats(availability)}
+            setup={
+              state === "setup" || state === "setupFailed" ? (
+                <ProcessBlock process={crewSetup(state === "setupFailed")} reader={CREW_READER} />
+              ) : null
+            }
+            showsMoney={false}
+            signIns={state === "signIn" ? [{ agentId: "codex", name: "Codex" }] : []}
+            step={CREW_STEP[state]}
+            values={{ budgetUsd: 20, timeLimitHours: 4, asksFirst: true }}
           />
         </div>
       )}
@@ -1398,7 +1303,6 @@ function CrewSetUp({ density }: { readonly density: AskDensity }) {
   );
 }
 
-/** The run card's presses, doing nothing. */
 const CREW_RUN_ACTIONS: CrewRunCardActions = {
   onPress: NOTHING,
   onMenu: NOTHING,
@@ -1412,16 +1316,14 @@ const CREW_RUN_STATES = Object.entries(CREW_RUN_CARD_STATES).map(
 );
 
 /** The crew run card, from its proposal to how its run ended: drawn in the conversation only. */
-function CrewRun({ density }: { readonly density: AskDensity }) {
+function CrewRun() {
   const [state, setState] = useState<CrewRunCardStateId>(
     () => CREW_RUN_STATES.find(([id]) => id === params.get("crewRun"))?.[0] ?? "proposed",
   );
-  if (density === "compact") return null;
   const shown = CREW_RUN_CARD_STATES[state];
   return (
     <Specimen
       chips={<States label="Crew run" onChange={setState} states={CREW_RUN_STATES} value={state} />}
-      density={density}
       name="Run the crew"
     >
       {/* One card through every state, as a conversation keeps it. */}
@@ -1534,13 +1436,12 @@ const SCHEDULE_PRESS: Partial<Record<ScheduleAskState, SchedulePress>> = {
   },
 };
 
-/** The schedule card: drawn in the conversation only, so one density. */
-function ScheduleSetUp({ density }: { readonly density: AskDensity }) {
+/** The schedule card. */
+function ScheduleSetUp() {
   const [state, setState] = useState<ScheduleAskState>(
     () => SCHEDULE_ASK_STATES.find(([id]) => id === params.get("schedule"))?.[0] ?? "ready",
   );
   const [editing, setEditing] = useState(params.get("schedule") === "edit");
-  if (density === "compact") return null;
   return (
     <Specimen
       chips={
@@ -1551,7 +1452,6 @@ function ScheduleSetUp({ density }: { readonly density: AskDensity }) {
           value={state}
         />
       }
-      density={density}
       name="Schedule recurring work"
     >
       <ScheduleAskCardView
@@ -1600,9 +1500,6 @@ function ScheduleSetUp({ density }: { readonly density: AskDensity }) {
 }
 
 function Harness() {
-  const [density, setDensity] = useState<AskDensity>(
-    params.get("density") === "compact" ? "compact" : "full",
-  );
   const state = params.get("state");
   const start = Object.entries(startAskFixtures).find(([key]) => key === state)?.[1];
   const inDraft = state === null ? undefined : CREW_RUN_DRAFT_STATES[state];
@@ -1639,32 +1536,20 @@ function Harness() {
         <div className="mx-auto grid w-full max-w-3xl gap-10">
           <header className="grid gap-3">
             <h1 className="font-medium text-title">Mate Asks</h1>
-            {/* The kit lists the densities among its states above its frame. */}
-            {harnessFramed ? null : (
-              <States
-                label="Density"
-                onChange={setDensity}
-                states={[
-                  ["full", "In the conversation"],
-                  ["compact", "Above the composer"],
-                ]}
-                value={density}
-              />
-            )}
           </header>
-          <Approve density={density} />
-          <Provide density={density} />
-          <ProvideOwn density={density} />
-          <ProvideElsewhere density={density} />
-          <ProvideGenerated density={density} />
-          <Connect density={density} />
-          <Reveal density={density} />
-          <Choose density={density} />
-          <Mirror density={density} />
-          <OrganizationScope density={density} />
-          <CrewSetUp density={density} />
-          <CrewRun density={density} />
-          <ScheduleSetUp density={density} />
+          <Approve />
+          <Provide />
+          <ProvideOwn />
+          <ProvideElsewhere />
+          <ProvideGenerated />
+          <Connect />
+          <Reveal />
+          <Choose />
+          <Mirror />
+          <OrganizationScope />
+          <CrewSetUp />
+          <CrewRun />
+          <ScheduleSetUp />
         </div>
       </div>
     </div>

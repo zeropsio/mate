@@ -5,20 +5,40 @@
  *
  * ## The crew home
  *
- * A crew lives in one directory on the zcp container, next to the Mate's own
- * tree and outside every dev service:
+ * A Mate has several crews, each in one directory on the zcp container, next to
+ * the Mate's own tree and outside every dev service, beside the Mate's one record
+ * of each crewmate:
  *
  * ```
- * <workspaceRoot>/.mate/crew/<crew>/      workspaceRoot = ServerConfig.cwd (/var/www)
- *   crew.yaml                             the team: name, brief title, members
- *   brief.md                              the brief's body (at most 16,000 characters)
- *   jobs/<handle>.md                      one job per crewmate
+ * <workspaceRoot>/.mate/crew/             workspaceRoot = ServerConfig.cwd (/var/www)
+ *   crewmates.yaml                        each crewmate once: who it is and what it runs on
+ *   <crew>/
+ *     crew.yaml                           the team: name, brief title, its seats
+ *     brief.md                            the brief's body (at most 16,000 characters)
+ *     jobs/<handle>.md                    one job per crewmate, in this crew
  * ```
  *
- * `<crew>` is the crew's id; it follows `CREW_HANDLE_PATTERN` because it names
- * `refs/t3/crew-state/<crew>` and every stint thread key. The same three files
- * are what `zerops.crew.files.get`/`put` carry and what the crew-state ref
- * mirrors, keyed by the relative paths above.
+ * `<crew>` is the crew's id; it follows `CREW_ID_PATTERN` because it names
+ * `refs/t3/crew-state/<crew>`, the crew's engine owner and every stint thread
+ * key. A crewmate may sit in several crews: one record in `crewmates.yaml`, a
+ * seat and a job in each crew. A crew's files and `crewmates.yaml` are what
+ * `zerops.crew.files.get`/`put` carry, keyed by the relative paths above
+ * (`crewmates.yaml` as it is); a write of `crewmates.yaml` adds or replaces
+ * the records it names and keeps the others (`mergeCrewmates`).
+ *
+ * ### crewmates.yaml
+ *
+ * ```yaml
+ * crewmates:
+ *   - handle: backend               # required; CREW_HANDLE_PATTERN; unique; fixed after Apply
+ *     displayName: Backend          # required; free to rename
+ *     tint: sky                     # one of MATE_TINT_IDS; unset = the first nobody wears (crewTints)
+ *     login: claudeAgent            # provider instance id; unset = the Mate's default
+ *     model: claude-opus-5-5        # unset = the login's default
+ *     effort: high                  # unset = the login's default
+ *     context: 200000               # context window, 100,000–1,000,000
+ *     rotateAfter: 3                # compactions before a fresh conversation; 0 = never
+ * ```
  *
  * ### crew.yaml
  *
@@ -27,25 +47,19 @@
  * briefTitle: Space shooter MVP     # the brief's title (brief.md holds only its body)
  * ask: 1x9k2b                       # the crew card it was set up from (`askKeyOf`); unset otherwise
  * members:
- *   - handle: backend               # required; CREW_HANDLE_PATTERN; unique; fixed after Apply
- *     displayName: Backend          # required; free to rename
+ *   - handle: backend               # required; a crewmate of crewmates.yaml; unique in the crew
  *     kind: writer                  # writer (default) | reader | lead
  *     readOnly: false               # the editor's switch; true makes a writer a reader
- *     tint: sky                     # one of MATE_TINT_IDS; unset = the first nobody wears (crewTints)
  *     host: appdev                  # writers choose a dev service (host) or a dev pool (pool)
+ *     pinned: true                  # Works in: its host or pool alone, the crewmate of that part; unset = Anywhere
  *     setup: npm ci                 # run in its copy at Apply and when the lockfile moves
  *     check: npm test               # run in its copy on the tree that will land
  *     run: npm run dev -- --port $CREW_PORT   # its own app on its crew port
  *     restartAfterMerge: false      # restart its app after a merge-in or a landing
  *     afterLandRestart: false       # after landing, restart the dev server from the tree
- *     login: claudeAgent            # provider instance id; unset = the Mate's default
- *     model: claude-opus-5-5        # unset = the login's default
- *     effort: high                  # unset = the login's default
  *     env: { DATABASE_URL: … }      # writers on a service with a database: env or …
  *     database: shared              # … this, never neither
  *     migrations: [migrations/**]   # paths only this crewmate may write (globs, repo-relative)
- *     context: 200000               # context window, 100,000–1,000,000
- *     rotateAfter: 3                # compactions before a fresh conversation; 0 = never
  * ```
  *
  * `kind` and `readOnly` are one fact written two ways: `readOnly: true` on a
@@ -73,12 +87,19 @@
  *
  * @module crewHome
  */
-import { CREW_HANDLE_PATTERN, type CrewHandle, type CrewMemberKind } from "@t3tools/contracts";
+import {
+  CREW_HANDLE_PATTERN,
+  CREW_ID_PATTERN,
+  type CrewHandle,
+  type CrewMemberKind,
+} from "@t3tools/contracts";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 import { MATE_TINT_IDS, type MateTintId } from "./brand.ts";
 
 export const CREW_HOME_FILE = "crew.yaml";
+/** The Mate's one record of each crewmate, beside its crews' homes. */
+export const CREWMATES_FILE = "crewmates.yaml";
 export const CREW_BRIEF_FILE = "brief.md";
 export const CREW_BRIEF_MAX_CHARS = 16_000;
 export const CREW_CONTEXT_MIN = 100_000;
@@ -86,9 +107,13 @@ export const CREW_CONTEXT_MAX = 1_000_000;
 
 export const crewJobFile = (handle: string): string => `jobs/${handle}.md`;
 
+/** Where a Mate's crews live under the zcp container's workspace root: a home each. */
+export const crewsDir = (workspaceRoot: string): string =>
+  `${workspaceRoot.replace(/\/+$/u, "")}/.mate/crew`;
+
 /** The crew home directory for crew `crew` under the zcp container's workspace root. */
 export const crewHomeDir = (workspaceRoot: string, crew: string): string =>
-  `${workspaceRoot.replace(/\/+$/u, "")}/.mate/crew/${crew}`;
+  `${crewsDir(workspaceRoot)}/${crew}`;
 
 export interface CrewHomeFile {
   readonly path: string;
@@ -112,6 +137,11 @@ export interface CrewMemberSpec {
   /** Filled at Apply from zcp's lease for this pool writer. */
   readonly leaseId?: string;
   readonly pool?: string;
+  /**
+   * Works in its host or pool alone: the builder of that part, whose own conversation takes the
+   * part's work. Absent: Anywhere.
+   */
+  readonly pinned?: true;
   readonly setup?: string;
   readonly check?: string;
   readonly run?: string;
@@ -139,6 +169,7 @@ export interface CrewDefinition {
 
 export type CrewDefinitionIssueCode =
   | "crew-id"
+  | "crewmate-missing"
   | "file-missing"
   | "yaml"
   | "field-type"
@@ -171,25 +202,31 @@ export interface CrewHomeParse {
   readonly issues: ReadonlyArray<CrewDefinitionIssue>;
 }
 
+/** A seat's fields in a crew's `crew.yaml`: how the crewmate works in that crew. */
 const MEMBER_FIELDS = new Set([
   "handle",
-  "displayName",
   "kind",
   "readOnly",
-  "tint",
   "host",
   "pool",
+  "pinned",
   "setup",
   "check",
   "run",
   "restartAfterMerge",
   "afterLandRestart",
-  "login",
-  "model",
-  "effort",
   "env",
   "database",
   "migrations",
+]);
+/** A crewmate's own fields in `crewmates.yaml`: the same in every crew it sits in. */
+const CREWMATE_FIELDS = new Set([
+  "handle",
+  "displayName",
+  "tint",
+  "login",
+  "model",
+  "effort",
   "context",
   "rotateAfter",
 ]);
@@ -347,6 +384,7 @@ const parseMember = (
   raw: unknown,
   index: number,
   jobs: ReadonlyMap<string, string>,
+  crewmates: ReadonlyMap<string, Record<string, unknown>>,
   issues: Issues,
 ): CrewMemberSpec | undefined => {
   const path = CREW_HOME_FILE;
@@ -372,9 +410,25 @@ const parseMember = (
       message: `Handle "${handle}" must be 1–20 lowercase letters, digits or dashes.`,
     });
   }
-  const displayName = readString(raw, "displayName", path, issues, handle);
-  if (displayName === undefined || displayName.trim() === "") {
-    issues.push({ code: "field-missing", path, handle, message: `${handle} has no displayName.` });
+  const own = crewmates.get(handle);
+  if (own === undefined) {
+    issues.push({
+      code: "crewmate-missing",
+      path: CREWMATES_FILE,
+      handle,
+      message: `${handle} sits in the crew but is not a crewmate of ${CREWMATES_FILE}.`,
+    });
+  }
+  const who = own ?? {};
+  const whoPath = CREWMATES_FILE;
+  const displayName = readString(who, "displayName", whoPath, issues, handle);
+  if (own !== undefined && (displayName === undefined || displayName.trim() === "")) {
+    issues.push({
+      code: "field-missing",
+      path: whoPath,
+      handle,
+      message: `${handle} has no displayName.`,
+    });
   }
   const readOnly = readBoolean(raw, "readOnly", path, issues, handle);
   const kind = resolveKind(
@@ -385,11 +439,11 @@ const parseMember = (
     issues,
   );
 
-  const tint = readString(raw, "tint", path, issues, handle);
+  const tint = readString(who, "tint", whoPath, issues, handle);
   if (tint !== undefined && !(MATE_TINT_IDS as ReadonlyArray<string>).includes(tint)) {
     issues.push({
       code: "field-type",
-      path,
+      path: whoPath,
       handle,
       message: `tint must be one of ${MATE_TINT_IDS.join(", ")}.`,
     });
@@ -447,11 +501,11 @@ const parseMember = (
     }
   }
 
-  const context = readInteger(raw, "context", path, issues, handle);
+  const context = readInteger(who, "context", whoPath, issues, handle);
   if (context !== undefined && (context < CREW_CONTEXT_MIN || context > CREW_CONTEXT_MAX)) {
     issues.push({
       code: "context-range",
-      path,
+      path: whoPath,
       handle,
       message: `context must be between ${CREW_CONTEXT_MIN} and ${CREW_CONTEXT_MAX}.`,
     });
@@ -483,6 +537,15 @@ const parseMember = (
       message: `${handle} is read-only and has no copy of the code; remove its ${pool === undefined ? "host" : "pool"}.`,
     });
   }
+  const pinned = readBoolean(raw, "pinned", path, issues, handle) === true ? true : undefined;
+  if (pinned !== undefined && kind !== "writer") {
+    issues.push({
+      code: "host-on-read-only",
+      path,
+      handle,
+      message: `${handle} is read-only and works in no place; remove its pinned.`,
+    });
+  }
 
   const job = jobs.get(handle);
   if (job === undefined) {
@@ -498,15 +561,16 @@ const parseMember = (
     tint: tint as MateTintId | undefined,
     host,
     pool,
+    pinned,
     setup: readString(raw, "setup", path, issues, handle),
     check: readString(raw, "check", path, issues, handle),
     run: readString(raw, "run", path, issues, handle),
-    login: readString(raw, "login", path, issues, handle),
-    model: readString(raw, "model", path, issues, handle),
-    effort: readString(raw, "effort", path, issues, handle),
+    login: readString(who, "login", whoPath, issues, handle),
+    model: readString(who, "model", whoPath, issues, handle),
+    effort: readString(who, "effort", whoPath, issues, handle),
     database: database === "shared" ? ("shared" as const) : undefined,
     context,
-    rotateAfter: readInteger(raw, "rotateAfter", path, issues, handle),
+    rotateAfter: readInteger(who, "rotateAfter", whoPath, issues, handle),
   };
   return {
     handle,
@@ -522,34 +586,51 @@ const parseMember = (
   };
 };
 
-/** Write a definition as crew home files, leaving out every field at its default. */
+/** A crewmate's own record as `crewmates.yaml` holds it, every field at its default left out. */
+const crewmateRecord = (member: CrewMemberSpec): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries({
+      handle: member.handle,
+      displayName: member.displayName,
+      tint: member.tint,
+      login: member.login,
+      model: member.model,
+      effort: member.effort,
+      context: member.context,
+      rotateAfter: member.rotateAfter,
+    }).filter(([, value]) => value !== undefined),
+  );
+
+/**
+ * Write a definition as crew home files, leaving out every field at its default: its crew's files,
+ * and `crewmates.yaml` with the records of its crewmates alone, which a write adds to the Mate's
+ * (`mergeCrewmates`).
+ */
 export const renderCrewHome = (definition: CrewDefinition): ReadonlyArray<CrewHomeFile> => {
   const members = definition.members.map((member) =>
     Object.fromEntries(
       Object.entries({
         handle: member.handle,
-        displayName: member.displayName,
         kind: member.kind === "writer" ? undefined : member.kind,
-        tint: member.tint,
         host: member.pool === undefined ? member.host : undefined,
         pool: member.pool,
+        pinned: member.pinned,
         setup: member.setup,
         check: member.check,
         run: member.run,
         restartAfterMerge: member.restartAfterMerge || undefined,
         afterLandRestart: member.afterLandRestart || undefined,
-        login: member.login,
-        model: member.model,
-        effort: member.effort,
         env: Object.keys(member.env).length > 0 ? member.env : undefined,
         database: member.database,
         migrations: member.migrations.length > 0 ? member.migrations : undefined,
-        context: member.context,
-        rotateAfter: member.rotateAfter,
       }).filter(([, value]) => value !== undefined),
     ),
   );
   return [
+    {
+      path: CREWMATES_FILE,
+      content: stringifyYaml({ crewmates: definition.members.map(crewmateRecord) }),
+    },
     {
       path: CREW_HOME_FILE,
       content: stringifyYaml({
@@ -702,17 +783,140 @@ export const validateCrewTopology = (
     return [];
   });
 
+/** `crewmates.yaml`'s records by handle, each a mapping; what it cannot tell, in `issues`. */
+const parseCrewmates = (
+  text: string | undefined,
+  issues: Issues,
+): ReadonlyMap<string, Record<string, unknown>> => {
+  const records = new Map<string, Record<string, unknown>>();
+  if (text === undefined) return records;
+  let doc: unknown;
+  try {
+    doc = parseYaml(text);
+  } catch (error) {
+    issues.push({
+      code: "yaml",
+      path: CREWMATES_FILE,
+      message: `${CREWMATES_FILE} is not valid YAML: ${error instanceof Error ? error.message : String(error)}`,
+    });
+    return records;
+  }
+  if (doc === null || doc === undefined) return records;
+  const list = isRecord(doc) ? doc.crewmates : undefined;
+  if (!isRecord(doc) || !Array.isArray(list ?? [])) {
+    issues.push({
+      code: "yaml",
+      path: CREWMATES_FILE,
+      message: `${CREWMATES_FILE} must hold a list of crewmates.`,
+    });
+    return records;
+  }
+  for (const field of Object.keys(doc)) {
+    if (field !== "crewmates") {
+      issues.push({
+        code: "field-unknown",
+        path: CREWMATES_FILE,
+        message: `Unknown field ${field}.`,
+      });
+    }
+  }
+  for (const raw of (list ?? []) as ReadonlyArray<unknown>) {
+    if (!isRecord(raw) || typeof raw.handle !== "string") {
+      issues.push({
+        code: "field-type",
+        path: CREWMATES_FILE,
+        message: "Each crewmate must be a mapping with a handle.",
+      });
+      continue;
+    }
+    for (const field of Object.keys(raw)) {
+      if (!CREWMATE_FIELDS.has(field)) {
+        issues.push({
+          code: "field-unknown",
+          path: CREWMATES_FILE,
+          handle: raw.handle,
+          message: `Unknown field ${field}.`,
+        });
+      }
+    }
+    if (records.has(raw.handle)) {
+      issues.push({
+        code: "handle-duplicate",
+        path: CREWMATES_FILE,
+        handle: raw.handle,
+        message: `Two crewmates use the handle @${raw.handle}.`,
+      });
+    }
+    records.set(raw.handle, raw);
+  }
+  return records;
+};
+
+/** A crewmate of the Mate as `crewmates.yaml` records it: who it is, in whichever crews it sits. */
+export type MateCrewmate = Pick<
+  CrewMemberSpec,
+  "handle" | "displayName" | "tint" | "login" | "model" | "effort" | "context" | "rotateAfter"
+>;
+
 /**
- * Read the crew home's files into a definition. `crew` is the directory name;
- * `files` are keyed by their path relative to the crew home.
+ * The Mate's crewmates in `crewmates.yaml`'s order, as a crew's files carry it: each record with a
+ * handle and a name, its other fields where they read; a record that does not read is left out.
+ */
+export const mateCrewmates = (files: ReadonlyArray<CrewHomeFile>): ReadonlyArray<MateCrewmate> => {
+  const issues: CrewDefinitionIssue[] = [];
+  const text = files.find((file) => file.path === CREWMATES_FILE)?.content;
+  return [...parseCrewmates(text, issues).values()].flatMap((who): ReadonlyArray<MateCrewmate> => {
+    const handle = readString(who, "handle", CREWMATES_FILE, issues);
+    const displayName = readString(who, "displayName", CREWMATES_FILE, issues);
+    if (handle === undefined || displayName === undefined) return [];
+    const tint = readString(who, "tint", CREWMATES_FILE, issues, handle);
+    const optional = {
+      tint:
+        tint !== undefined && (MATE_TINT_IDS as ReadonlyArray<string>).includes(tint)
+          ? (tint as MateTintId)
+          : undefined,
+      login: readString(who, "login", CREWMATES_FILE, issues, handle),
+      model: readString(who, "model", CREWMATES_FILE, issues, handle),
+      effort: readString(who, "effort", CREWMATES_FILE, issues, handle),
+      context: readInteger(who, "context", CREWMATES_FILE, issues, handle),
+      rotateAfter: readInteger(who, "rotateAfter", CREWMATES_FILE, issues, handle),
+    };
+    return [
+      {
+        handle,
+        displayName,
+        ...Object.fromEntries(Object.entries(optional).filter(([, value]) => value !== undefined)),
+      },
+    ];
+  });
+};
+
+/**
+ * The Mate's `crewmates.yaml` with the records `incoming` names added or replaced, in place, and
+ * every other kept: a crew's write never drops a crewmate another crew seats. Text that does not
+ * read as crewmates is taken as none.
+ */
+export const mergeCrewmates = (current: string | undefined, incoming: string): string => {
+  const records = (text: string | undefined) => [...parseCrewmates(text, []).values()];
+  const next = records(incoming);
+  const byHandle = new Map(next.map((record) => [record.handle as string, record]));
+  const kept = records(current).map((record) => byHandle.get(record.handle as string) ?? record);
+  const added = next.filter((record) => !kept.some((old) => old.handle === record.handle));
+  return stringifyYaml({ crewmates: [...kept, ...added] });
+};
+
+/**
+ * Read a crew home's files into a definition. `crew` is the directory name;
+ * `files` are keyed by their path relative to the crew home, `crewmates.yaml`
+ * among them.
  */
 export const parseCrewHome = (crew: string, files: ReadonlyArray<CrewHomeFile>): CrewHomeParse => {
   const issues: Issues = [];
-  if (!CREW_HANDLE_PATTERN.test(crew)) {
+  if (!CREW_ID_PATTERN.test(crew)) {
     issues.push({
       code: "crew-id",
       path: ".",
-      message: `Crew id "${crew}" must be 1–20 lowercase letters, digits or dashes.`,
+      message: `Crew id "${crew}" must be 1–12 lowercase letters or digits.`,
     });
   }
   const byPath = new Map(files.map((file) => [file.path, file.content]));
@@ -771,6 +975,7 @@ export const parseCrewHome = (crew: string, files: ReadonlyArray<CrewHomeFile>):
     });
   }
 
+  const crewmates = parseCrewmates(byPath.get(CREWMATES_FILE), issues);
   const jobs = new Map<string, string>();
   for (const [path, content] of byPath) {
     const match = /^jobs\/(.+)\.md$/u.exec(path);
@@ -783,7 +988,7 @@ export const parseCrewHome = (crew: string, files: ReadonlyArray<CrewHomeFile>):
     issues.push({ code: "field-type", path: CREW_HOME_FILE, message: "members must be a list." });
   } else {
     membersRaw.forEach((raw, index) => {
-      const member = parseMember(raw, index, jobs, issues);
+      const member = parseMember(raw, index, jobs, crewmates, issues);
       if (member) members.push(member);
     });
   }

@@ -2,17 +2,23 @@
  * The Board as its views draw it — the project page's short Board, the Board's own page and a
  * task's panel — every read already done and handed in, so the harness can draw it with no account.
  */
-import type { BoardTaskOffer, NeedsYouItem } from "@t3tools/client-runtime/data";
+import type { BoardTaskOffer } from "@t3tools/client-runtime/data";
+import type { LiveVersion } from "@t3tools/client-runtime/zerops";
 import type { HqEditTaskRequest } from "@t3tools/shared/hqIntake";
-import type { FlowPullRequest } from "@t3tools/client-runtime/zerops";
-
 import type { BoardFace } from "~/zerops/useBoardTasks";
 
-import type { NextReleaseInput } from "../system/NextRelease";
 import type { OpenLineChange } from "../system/ProjectLineParts";
 import type { BoardChangeMateOf, BoardChangeOverview } from "./boardChanges.logic";
 import type { RowPress, SourceKind, SourceRow } from "./projectAutomation.logic";
-import type { Board, BoardRow, BoardStages, PredictedBoard, WordsPress } from "./taskBoard.logic";
+import type { ReleaseOffer } from "../ZeropsReleaseVerb";
+import type {
+  Board,
+  BoardRow,
+  BoardStages,
+  PredictedBoard,
+  SpendMeter,
+  WordsPress,
+} from "./taskBoard.logic";
 
 /** How many rows each lane will hold while the Board reads (`predictedBoard`); none, no lane. */
 export interface Predicted extends PredictedBoard {
@@ -54,8 +60,6 @@ export interface BoardVerbs {
  * `none` where the reader may not read it).
  */
 export interface BoardView {
-  /** The application's Needs you items whose actions open on the Board. */
-  readonly waits?: ReadonlyArray<NeedsYouItem>;
   readonly read:
     | {
         readonly state: "reading";
@@ -64,8 +68,8 @@ export interface BoardView {
     | { readonly state: "known"; readonly board: Board }
     | { readonly state: "failed"; readonly words: string }
     | { readonly state: "none" };
-  /** The organization's spend this month against its budget (`spendLine`); `null` unknown. */
-  readonly spend: string | null;
+  /** The organization's spend this month against its budget (`spendMeter`); `null` unknown. */
+  readonly spend: SpendMeter | null;
   readonly onReadAgain: () => void;
   /** Opens a task's conversation or its change, by its in-app path. */
   readonly onOpen: (route: string) => void;
@@ -88,11 +92,17 @@ export interface BoardView {
   /** Where picking a task leads, for a press opened elsewhere (a new tab); absent: in place only. */
   readonly pickHref?: ((taskId: string) => string) | undefined;
   /**
-   * What goes to production next, which the box's last row offers with its one door
-   * (`NextRelease`): how many changes are not live yet is the release's to say.
-   * Absent: none waits or is on its way, or the view offers none (the project page's short Board).
+   * What goes to production next (`useReleaseOffer`), which the Merged lane's heading offers with
+   * its tag, opening the release's review. Absent: none waits or is on its way, or the view offers
+   * none (the project page's short Board).
    */
-  readonly release?: NextReleaseInput | undefined;
+  readonly release?: ReleaseOffer | undefined;
+  /**
+   * The versions Live offers to pick, newest first (`liveVersions`); Live holds what the picked one
+   * carried, production's at first. Absent: no release is known, or the view offers none (the
+   * project page's short Board), and Live holds the week's like Merged.
+   */
+  readonly versions?: ReadonlyArray<LiveVersion> | undefined;
   /**
    * The application's work goes on from Merged to Live (`workGoesLive`): every row's line runs to
    * Live, else to Merged. Absent: it does.
@@ -122,8 +132,4 @@ export interface BoardChangesView {
   readonly failure?: string | undefined;
   readonly mateOf: BoardChangeMateOf;
   readonly onOpenChange: OpenLineChange;
-  /** Reviews the box's changes one after another, in the box's order; absent: no such press. */
-  readonly onReviewAll?:
-    | ((pulls: ReadonlyArray<FlowPullRequest>, from: HTMLElement) => void)
-    | undefined;
 }

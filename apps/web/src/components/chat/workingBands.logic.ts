@@ -8,6 +8,7 @@
  * Pure: the band draws this.
  */
 import type { BackgroundWork } from "@t3tools/contracts";
+import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
 import type { DockBackgroundTask, DockModel } from "./conversationDock.logic";
@@ -33,7 +34,7 @@ const TONE_WORD: Record<ServiceStatusToneId, string> = {
   busy: "working",
   ok: "done",
   failed: "failed",
-  attention: "waiting for you",
+  attention: NEEDS_YOU_WORD.toLowerCase(),
   off: "stopped",
 };
 

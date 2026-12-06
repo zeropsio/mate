@@ -50,7 +50,7 @@ interface CrewmateEmptyModel {
  * may have more.
  */
 export function crewmateEmptyModel(
-  crewmate: Pick<Crewmate, "handle" | "kind">,
+  crewmate: Pick<Crewmate, "handle" | "kind" | "part">,
   tasks: ReadonlyArray<CrewTask>,
   mateName: string,
   older: ReadonlyArray<CrewTask> | null = null,
@@ -77,7 +77,7 @@ export function crewmateEmptyModel(
       at: task.landedAt,
     }));
   return {
-    whose: crewmateWhoseLine(crewmate.kind, mateName),
+    whose: crewmateWhoseLine(crewmate.kind, mateName, crewmate.part),
     work,
     more: older === null && finishedOnBoard >= CREW_BOARD_FINISHED_PER_CREWMATE,
   };

@@ -3,7 +3,7 @@ import { CREW_REPORT_OPENER } from "@t3tools/shared/userAsk";
 import { expect, it } from "vite-plus/test";
 
 import { crewStartFromCard } from "../zerops/crew/CrewRunDialog.logic";
-import { crewSetupApply, crewStartState } from "../zerops/crew/CrewSetup.logic";
+import { crewSetupApply } from "../zerops/crew/CrewSetup.logic";
 import { crewDraftLine, parseCrewAsk } from "./crewAsk.logic";
 import { crewReportOf, crewRunDraftOf, crewRunFrom, parseCrewRunAsk } from "./crewRunAsk.logic";
 
@@ -75,16 +75,6 @@ it("AK13: A card names the Draft its run works in by HQ's title now, and once HQ
     [true, false],
     [false, false],
   ]);
-  expect(
-    crewStartState({
-      goal: "Add a map.",
-      drafted: true,
-      unplaced: false,
-      blocked: false,
-      draft: crewDraftLine({ number: 3 }, [])?.words ?? null,
-      lock: null,
-    }).disabled,
-  ).toBe(true);
 });
 
 // witness: apps/web/src/components/ask/crewRunAsk.logic.ts | return chapter === null ? { conversationId } : { conversationId, task: chapter.taskId }; → return { conversationId };

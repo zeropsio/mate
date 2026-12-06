@@ -6,6 +6,7 @@ import {
   ZeropsUserId,
   zeropsSubjectOf,
   type ConversationAgent,
+  type CrewTaskHold,
 } from "@t3tools/contracts";
 import { KeyLinkDown, type TaskStopAckUp, type TaskStopDown } from "@t3tools/shared/mateLink";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -44,6 +45,8 @@ const stopFrame = {
   reason: "Released",
   requeued: true,
 } satisfies TaskStopDown;
+
+const noCrews = Effect.succeed(new Map<string, CrewTaskHold>());
 
 const agent: ConversationAgent = {
   instanceId: ProviderInstanceId.make("codex"),
@@ -101,7 +104,7 @@ it.effect(
     Effect.gen(function* () {
       const { world, engine, receive, starts } = yield* inMate;
       yield* engine.assignAgent(mate, agent);
-      yield* receive(task);
+      yield* receive(task, noCrews);
       yield* world.settle;
       const view = yield* engine.conversation(mate);
       assert.isDefined(view);
@@ -125,9 +128,9 @@ it.effect(
     Effect.gen(function* () {
       const { world, engine, receive, starts } = yield* inMate;
       yield* engine.assignAgent(mate, agent);
-      yield* receive(task);
+      yield* receive(task, noCrews);
       yield* world.settle;
-      yield* receive(task);
+      yield* receive(task, noCrews);
       yield* world.settle;
       expect(yield* world.runs).toMatchObject([{ state: "running" }]);
       expect(yield* starts).toEqual([
@@ -145,8 +148,8 @@ it.effect(
       const { world, engine, receive, starts } = yield* inMate;
       yield* engine.assignAgent(mate, agent);
       yield* world.tell({ _tag: "Send", text: "Check the layout." });
-      yield* receive(task);
-      yield* receive(task);
+      yield* receive(task, noCrews);
+      yield* receive(task, noCrews);
       yield* world.settle;
       expect(yield* world.runs).toMatchObject([{ state: "running" }, { state: "queued" }]);
       expect(yield* starts).toEqual([]);
@@ -162,7 +165,7 @@ it.effect("RH15: A task-stop withdraws the taken brief still queued behind a per
     const { world, engine, receive, stop, starts } = yield* inMate;
     yield* engine.assignAgent(mate, agent);
     yield* world.tell({ _tag: "Send", text: "Check the layout." });
-    yield* receive(task);
+    yield* receive(task, noCrews);
     yield* stop(stopFrame, () => Effect.void);
     expect(yield* world.runs).toMatchObject([{ state: "running" }, { state: "ended" }]);
     yield* world.agent((provider, thread) => provider.end(thread, { state: "completed" }));
@@ -178,10 +181,10 @@ it.effect(
     Effect.gen(function* () {
       const { world, engine, receive, stop, starts } = yield* inMate;
       yield* engine.assignAgent(mate, agent);
-      yield* receive(task);
+      yield* receive(task, noCrews);
       yield* world.settle;
       yield* stop(stopFrame, () => Effect.void);
-      yield* receive(task);
+      yield* receive(task, noCrews);
       yield* world.settle;
       expect(yield* world.runs).toMatchObject([{ state: "running" }, { state: "queued" }]);
       yield* world.agent((provider, thread) => provider.end(thread, { state: "completed" }));
@@ -211,7 +214,7 @@ it.effect(
           { subject: zeropsSubjectOf(ZeropsUserId.make("ana")), environmentId: "env", epoch: 1 },
         );
       yield* engine.assignAgent(mate, agent);
-      yield* receive(task);
+      yield* receive(task, noCrews);
       yield* world.settle;
       const refused = { _tag: "Rejected", rejection: { reason: "task-brief-unavailable" } };
       expect(yield* browserSend("browser-task-7")).toEqual(refused);
@@ -229,7 +232,7 @@ it.effect(
     Effect.gen(function* () {
       const { engine, receive, stop } = yield* inMate;
       yield* engine.assignAgent(mate, agent);
-      yield* receive(task);
+      yield* receive(task, noCrews);
       expect(yield* engine.taskTake(task.id)).toMatchObject({ conversationId: mate });
 
       const stopId = "f027ed8e-1ae9-4be6-accf-e49073987621";
@@ -249,6 +252,27 @@ it.effect(
       const events = yield* engine.eventsAfter(mate, 0);
       expect(events.filter((event) => event._tag === "TaskTakeReleased")).toMatchObject([
         { taskId: task.id },
+      ]);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (crewHold !== undefined) { → if (false) {
+it.effect(
+  "RH+1: A taken task one of the Mate's crews holds starts no turn: one a crew works is told started in the main conversation, one a crew has up next stays not started",
+  () =>
+    Effect.gen(function* () {
+      const { world, engine, receive, starts } = yield* inMate;
+      yield* engine.assignAgent(mate, agent);
+      const held = (hold: CrewTaskHold) => Effect.succeed(new Map([[task.id, hold]]));
+      yield* receive(task, held("waits"));
+      yield* world.settle;
+      const whileWaiting = yield* starts;
+      yield* receive(task, held("works"));
+      yield* world.settle;
+      expect([yield* world.runs, whileWaiting, yield* starts]).toEqual([
+        [],
+        [],
+        [{ taskId: task.id, conversationId: mate }],
       ]);
     }),
 );

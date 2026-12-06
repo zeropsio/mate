@@ -168,8 +168,7 @@ export function StartAsk({
   return (
     <AskCard
       askId={askId}
-      density="full"
-      footer={state.kind === "waiting" ? null : <AskFooter density="full" state={state} />}
+      footer={state.kind === "waiting" ? null : <AskFooter state={state} />}
       kind="start"
       label="Starting point"
       line={situation(choices)}

@@ -80,6 +80,7 @@ import {
   mateTaskSourceLink,
   ConversationId,
   type ConversationAgent,
+  type CrewTaskHold,
   type MateTask,
   type MateTaskBrief,
   type MateTaskCommitAuthor,
@@ -527,8 +528,11 @@ export interface TaskChange {
 export interface TaskLink {
   /** HQ's `task` frame for an automated assignment. */
   readonly receive: (task: MateTask) => Effect.Effect<void>;
-  /** HQ's `task` frame for a person's Take. */
-  readonly receiveTaken: (task: MateTaskBrief) => Effect.Effect<void>;
+  /** HQ's `task` frame for a person's Take, with the Board tasks the Mate's crews hold now. */
+  readonly receiveTaken: (
+    task: MateTaskBrief,
+    crewsHold: Effect.Effect<ReadonlyMap<string, CrewTaskHold>>,
+  ) => Effect.Effect<void>;
   /**
    * HQ's `task-message` frame: heard once in the task's conversation, then how it stands — with
    * the task's change, where it opened one: the branch a follow-up's working copy starts from.

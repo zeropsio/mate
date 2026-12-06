@@ -38,7 +38,7 @@ import {
   type PacketTask,
 } from "./CrewPacket.ts";
 import type { CrewMemoryOp, CrewThreadMember, CrewToolText } from "./crewSeams.ts";
-import { laneDirectory } from "./crewLanes.ts";
+import { laneDirectory, type CrewSeat } from "./crewLanes.ts";
 import { CrewShell, field, git, runFields, shellVariable } from "./CrewShell.ts";
 import type { CrewMemoryKind, CrewMemoryRow, CrewStoreError } from "./CrewStore.ts";
 
@@ -484,13 +484,13 @@ export const makeOver = (records: CrewMemoryRecords) =>
      * status and diffstat against the dispatch commit.
      */
     const groundScript = (
-      handle: string,
+      seat: CrewSeat,
       host: string,
       facts: ReadonlyArray<CrewMemoryRow>,
       dispatchCommit: string | undefined,
     ): string => {
-      const lane = shellQuote(laneDirectory(handle));
-      const at = { lane: handle };
+      const lane = shellQuote(laneDirectory(seat));
+      const at = { lane: seat };
       return (
         `H=$(${git("integration", ["rev-parse", "HEAD"])})\n` +
         facts
@@ -506,7 +506,7 @@ export const makeOver = (records: CrewMemoryRecords) =>
           ? ""
           : eachLine("diffstat", git(at, ["diff", "--stat", dispatchCommit]))) +
         `else\n` +
-        `printf 'unavailable\\t%s\\n' ${shellQuote(`your copy ${laneDirectory(handle)} is missing on ${host}`)}\n` +
+        `printf 'unavailable\\t%s\\n' ${shellQuote(`your copy ${laneDirectory(seat)} is missing on ${host}`)}\n` +
         `fi\n`
       );
     };
@@ -533,7 +533,7 @@ export const makeOver = (records: CrewMemoryRecords) =>
         shell,
         host,
         "memoryGround",
-        groundScript(member.handle, host, facts, task?.dispatchCommit),
+        groundScript(member, host, facts, task?.dispatchCommit),
         GROUND_BUDGET,
       ).pipe(
         Effect.timeoutOrElse({

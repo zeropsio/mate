@@ -156,6 +156,7 @@ const memberFromSpec = (
           state: "creating",
           detail: null,
           stats: null,
+          startedAt: b.now,
         })
       : null,
     app: existing?.app ?? "stopped",
@@ -165,11 +166,19 @@ const memberFromSpec = (
 
 export const createLane = (b: Builder, member: MemberRecord): void => {
   if (member.host === null) return;
+  // A copy already being made (Apply's, or a pool copy whose lease was just held) keeps its start.
+  const startedAt = member.lane?.state === "creating" ? (member.lane.startedAt ?? b.now) : b.now;
   b.emit({
     _tag: "CrewmateUpdated",
     handle: member.handle,
     set: {
-      lane: { branch: `crew/${member.handle}`, state: "creating", detail: null, stats: null },
+      lane: {
+        branch: `crew/${member.handle}`,
+        state: "creating",
+        detail: null,
+        stats: null,
+        startedAt,
+      },
     },
   });
   b.effect(
@@ -196,7 +205,13 @@ export const acquireCopy = (b: Builder, member: MemberRecord): void => {
     _tag: "CrewmateUpdated",
     handle: member.handle,
     set: {
-      lane: { branch: `crew/${member.handle}`, state: "creating", detail: null, stats: null },
+      lane: {
+        branch: `crew/${member.handle}`,
+        state: "creating",
+        detail: null,
+        stats: null,
+        startedAt: b.now,
+      },
     },
   });
   b.effect({ kind: "crew.copy.acquire", handle: member.handle, pool: member.pool }, member.handle, {
@@ -387,6 +402,7 @@ export const applyHome = (
         : pending;
     }),
     removed,
+    at: b.now,
   });
   beforeCopies?.();
   for (const member of membersInOrder(b.state)) {

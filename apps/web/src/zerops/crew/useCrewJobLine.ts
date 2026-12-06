@@ -34,7 +34,7 @@ export function useCrewJobLine(environmentId: EnvironmentId): CrewJobLineSave {
   const runCommand = useAtomCommand(crewCommands.command, "zerops crew command");
   return useCallback(
     async (handle, line) => {
-      const read = await runFilesGet({ environmentId, input: {} });
+      const read = await runFilesGet({ environmentId, crewId: "" });
       if (read._tag !== "Success") return failureOf(read);
       const path = crewJobFile(handle);
       const job = read.value.files.find((file) => file.path === path)?.content ?? "";
@@ -49,7 +49,7 @@ export function useCrewJobLine(environmentId: EnvironmentId): CrewJobLineSave {
       });
       if (applied._tag !== "Success") return failureOf(applied);
       // The Crew tab's editors read the crew home as it is now.
-      void runFilesGet({ environmentId, input: {} });
+      void runFilesGet({ environmentId, crewId: "" });
       return null;
     },
     [environmentId, runCommand, runFilesGet, runFilesPut],

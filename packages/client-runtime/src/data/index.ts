@@ -52,7 +52,12 @@ export {
   type BoardWait,
   type BoardWaitsRead,
 } from "./projections/boardWaits.ts";
-export { needsYou, type NeedsYouItem, type NeedsYouRead } from "./projections/needsYou.ts";
+export {
+  needsYou,
+  type NeedsYouItem,
+  type NeedsYouRead,
+  type NeedsYouStand,
+} from "./projections/needsYou.ts";
 export {
   mateAttention,
   matesAttention,
@@ -112,6 +117,7 @@ export {
   taskStageStanding,
   workReleaseStanding,
   mergedWorkPlace,
+  releaseOffers,
   workReference,
   type AppWorkRead,
   type AppWorkRow,

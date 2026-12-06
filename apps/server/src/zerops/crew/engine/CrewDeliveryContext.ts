@@ -26,6 +26,7 @@ export interface CrewDeliveryContextShape {
    * copy's ground truth); `null` when it has none.
    */
   readonly seed: (input: {
+    readonly crew: string;
     readonly handle: string;
     readonly taskId: string | null;
   }) => Effect.Effect<string | null>;
@@ -36,6 +37,7 @@ export interface CrewDeliveryContextShape {
    * Apply reads a dev service's; a refusal in its own words.
    */
   readonly acquireCopy: (input: {
+    readonly crew: string;
     readonly handle: string;
     readonly pool: string;
   }) => Effect.Effect<CrewEffectValues["crew.copy.acquire"]>;

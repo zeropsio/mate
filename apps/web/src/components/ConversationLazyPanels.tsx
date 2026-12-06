@@ -27,9 +27,9 @@ export const ZeropsChangeDetailPage = appLazy(() =>
     default: module.ZeropsChangeDetailPage,
   })),
 );
-export const TaskBeside = appLazy(() =>
-  import("./zerops/projectAutomation/TaskBeside").then((module) => ({
-    default: module.TaskBeside,
+export const TaskSheetPanel = appLazy(() =>
+  import("./zerops/projectAutomation/TaskSheet").then((module) => ({
+    default: module.TaskSheetBeside,
   })),
 );
 export const CrewPanel = appLazy(() =>

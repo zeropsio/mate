@@ -15,6 +15,7 @@ const VARIANTS = variantsOf<ButtonVariant>({
   secondary: true,
   ghost: true,
   "ghost-muted": true,
+  "ghost-aside": true,
   destructive: true,
   "destructive-ghost": true,
   link: true,

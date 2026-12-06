@@ -4,15 +4,17 @@
  *
  * ## A writer's copy of the code
  *
- * A writer's lane is branch `crew/<handle>` checked out in `.crew/<handle>`
- * inside its service's tree (PRD Δ11): `<remotePath>/.crew/<handle>` on the
- * service, `<mountPath>/.crew/<handle>` through the zcp container's mount.
+ * A writer's lane is branch `crew/<crew>-<handle>` checked out in
+ * `.crew/<crew>-<handle>` inside its service's tree (PRD Δ11), one per seat
+ * (`crewLanes.ts`): `<remotePath>/.crew/…` on the service, `<mountPath>/.crew/…`
+ * through the zcp container's mount.
  * `crewLane` derives both from the service's `ZeropsRepository`, never from a
  * literal `/var/www`.
  *
  * @module CrewDefinition
  */
 import type { ZeropsRepository } from "../ZeropsRepositorySource.ts";
+import { laneBranch, laneDirectory, type CrewSeat } from "./crewLanes.ts";
 
 /** A writer's copy of the code, in both of the paths that reach it. */
 export interface CrewLane {
@@ -29,13 +31,13 @@ export interface CrewLane {
 
 export const crewLane = (
   repository: Pick<ZeropsRepository, "host" | "mountPath" | "remotePath">,
-  handle: string,
+  seat: CrewSeat,
 ): CrewLane => ({
   host: repository.host,
-  handle,
-  branch: `crew/${handle}`,
+  handle: seat.handle,
+  branch: laneBranch(seat),
   mountRoot: repository.mountPath,
-  mountDir: `${repository.mountPath}/.crew/${handle}`,
+  mountDir: `${repository.mountPath}/${laneDirectory(seat)}`,
   remoteRoot: repository.remotePath,
-  remoteDir: `${repository.remotePath}/.crew/${handle}`,
+  remoteDir: `${repository.remotePath}/${laneDirectory(seat)}`,
 });

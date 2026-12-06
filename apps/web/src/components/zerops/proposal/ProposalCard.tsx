@@ -216,11 +216,9 @@ export function ProposalCard(props: ProposalCardProps) {
     <div data-proposal={proposal.id} data-proposal-kind={proposal.kind} data-proposal-stage={stage}>
       <AskCard
         askId={proposal.id}
-        density="full"
         footer={
           <AskFooter
             action={action}
-            density="full"
             // Production carries the risk; stopping takes a service offline anywhere.
             destructive={tier === "production" || proposal.kind === "service.stop"}
             // While its approval runs the presses stand, held, the main one saying what runs.

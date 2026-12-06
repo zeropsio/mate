@@ -46,11 +46,13 @@ export function useChangeReviewPress(read: HqChangeMetadata) {
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]);
     void operations.untilApplied(acceptedId, signal).then((application) => {
       if (controller.signal.aborted) return;
+      // Accepted either way: the press is free again. Where the updated Work has not arrived the
+      // sheet says so, and a press on what it still shows is HQ's to refuse as out of date.
       if (application === "unconfirmed") {
         setReason("HQ accepted the request. The updated Work has not arrived.");
-        return;
+      } else {
+        setAcknowledged(action);
       }
-      setAcknowledged(action);
       sending.current = false;
       setRequest(null);
     });

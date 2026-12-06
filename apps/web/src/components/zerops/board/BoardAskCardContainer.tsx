@@ -50,6 +50,8 @@ import { TaskLeadMark, useTaskLife } from "./TaskLine";
 import type { TaskProposal } from "./taskLife.logic";
 import { briefOverBy } from "~/zerops/boardBrief";
 import { BoardPlanCardView } from "./BoardPlanCard";
+import { SightedCard } from "../../ask/SightedCard";
+import { taskCardId } from "../../chat/conversationCards.logic";
 import {
   boardAskSelector,
   boardAskState,
@@ -260,9 +262,13 @@ function BoardAsk({
     />
   );
   // Taken here, the card heads the task: its press and ··· are the head's.
-  if (head !== undefined && proposal === null)
-    return <TaskAskHead {...head}>{(presses) => view(presses)}</TaskAskHead>;
-  return view(null);
+  if (head === undefined || proposal !== null) return view(null);
+  const headed = <TaskAskHead {...head}>{(presses) => view(presses)}</TaskAskHead>;
+  return head.taskId === null ? (
+    headed
+  ) : (
+    <SightedCard cardId={taskCardId(head.taskId)}>{headed}</SightedCard>
+  );
 }
 
 /**

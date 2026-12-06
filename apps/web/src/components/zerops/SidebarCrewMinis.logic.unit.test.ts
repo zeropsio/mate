@@ -28,11 +28,8 @@ it("MN125: A crew's faces in the menu stand in one order, the lead first and the
         readyTasks: [],
         personLands: true,
       }),
-      logins: {},
       current: true,
-      environmentId: undefined,
       mine: true,
-      viewerSubject: undefined,
     })?.minis.map((mini) => [mini.id, mini.state]);
   expect([facts([null, "working", "input"]), facts(["working", null, null])]).toEqual([
     [
@@ -60,11 +57,8 @@ it('MN126: A crewmate past the faces the menu draws whole that needs the viewer 
         readyTasks: [],
         personLands: true,
       }),
-      logins: {},
       current: true,
-      environmentId: undefined,
       mine: true,
-      viewerSubject: undefined,
     });
   expect([facts("eve"), facts("ada")].map((row) => [row?.more, row?.moreNeeds])).toEqual([
     [2, true],
@@ -73,7 +67,7 @@ it('MN126: A crewmate past the faces the menu draws whole that needs the viewer 
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | const own = needsOf(mate.handle); → const own = needsOf(mate.handle).filter((need) => need.kind !== "ready-to-land");
-it("MN354: A crew's faces in the menu, read from HQ's digest, wear the faces and corner marks the conversation's line gives the same crewmates: finished pieces happy and amber, a question asking and amber, failing checks asking and red; breaks: four crewmates wait for the person's review while the menu shows them plain", () => {
+it("MN354: A crew's faces in the menu, read from HQ's digest, wear the faces and corner marks the Crew tab gives the same crewmates: finished pieces happy and amber, a question asking and amber, failing checks asking and red; breaks: four crewmates wait for the person's review while the menu shows them plain", () => {
   const facts = crewRowFacts({
     crew: Schema.decodeUnknownSync(CrewDigest)({
       crewmates: [
@@ -90,11 +84,8 @@ it("MN354: A crew's faces in the menu, read from HQ's digest, wear the faces and
       readyTasks: [{ id: "task-13", owner: "frontend" }],
       personLands: true,
     }),
-    logins: {},
     current: true,
-    environmentId: undefined,
     mine: true,
-    viewerSubject: undefined,
   });
   expect(facts?.minis.map((mini) => ({ face: mini.face, mark: mini.mark }))).toEqual([
     { face: "idle", mark: null },

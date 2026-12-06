@@ -21,6 +21,7 @@ import {
 } from "./appAddresses.ts";
 import { groupFlow } from "./groupFlow.ts";
 import { deployedVersion } from "./groupRows.ts";
+import { PHASE_WORDS } from "./phaseWords.ts";
 import { runVersionLiterals as L } from "./standingLiterals.ts";
 
 const at = "2026-12-01T08:03:00.000Z";
@@ -373,19 +374,19 @@ it("ZV432: Application addresses use the phase names in ladder order with the re
     formatMoment,
   });
   expect(addresses.map(({ place, tab, host }) => [place, tab, host])).toEqual([
-    ["draft", "Working on #8", draftHost],
-    ["draft", "Working on #9", "draft.finch.sprig.example"],
-    ["preview", `Checked · Wren v3 · ${previewRoute.host}`, previewRoute.host],
-    ["preview", "Checked · Wren v3 · api.sprig.example", "api.sprig.example"],
-    ["preview", "Checked · Finch v3", "preview.finch.sprig.example"],
-    ["stage", "Merged", stageRoute.host],
-    ["production", "Live v1.8.0", productionRoute.host],
+    ["draft", `${PHASE_WORDS.draft} #8`, draftHost],
+    ["draft", `${PHASE_WORDS.draft} #9`, "draft.finch.sprig.example"],
+    ["preview", `${PHASE_WORDS.preview} · Wren v3 · ${previewRoute.host}`, previewRoute.host],
+    ["preview", `${PHASE_WORDS.preview} · Wren v3 · api.sprig.example`, "api.sprig.example"],
+    ["preview", `${PHASE_WORDS.preview} · Finch v3`, "preview.finch.sprig.example"],
+    ["stage", PHASE_WORDS.stage, stageRoute.host],
+    ["production", `${PHASE_WORDS.production} v1.8.0`, productionRoute.host],
   ]);
   expect(addressGroups(addresses).map(({ title }) => title)).toEqual([
-    "Working on",
-    "Checked",
-    "Merged",
-    "Live",
+    PHASE_WORDS.draft,
+    PHASE_WORDS.preview,
+    PHASE_WORDS.stage,
+    PHASE_WORDS.production,
   ]);
   expect(addresses.filter(({ answers }) => answers === "serves").map(({ host }) => host)).toEqual([
     draftHost,
@@ -394,16 +395,16 @@ it("ZV432: Application addresses use the phase names in ladder order with the re
     stageRoute.host,
     productionRoute.host,
   ]);
-  expect(addresses[0]?.line).toEqual(["Working on", "An extra page", "#8", "temporary"]);
+  expect(addresses[0]?.line).toEqual([PHASE_WORDS.draft, "An extra page", "#8", "temporary"]);
   expect(addresses[2]?.line).toEqual([
-    "Checked",
+    PHASE_WORDS.preview,
     "Polish the checkout",
     "version 3",
     "accepted 08:03",
   ]);
   expect(addresses[2]?.versionKey).toBe('["version","web",12,3,null,"deploy-preview"]');
-  expect(addresses[5]?.line).toEqual(["Merged", "Add a guestbook", "merged 08:03"]);
-  expect(addresses[6]?.line).toEqual(["Live", "v1.8.0", "08:03"]);
+  expect(addresses[5]?.line).toEqual([PHASE_WORDS.stage, "Add a guestbook", "merged 08:03"]);
+  expect(addresses[6]?.line).toEqual([PHASE_WORDS.production, "v1.8.0", "08:03"]);
 });
 
 // witness: packages/client-runtime/src/zerops/appAddresses.ts | input.services[projectId]?.find(({ name }) => name === service)?.base → input.services[projectId]?.[0]?.base

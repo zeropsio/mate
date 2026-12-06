@@ -15,6 +15,7 @@ import {
   type RunEnd,
   type RunEndDetail,
   type WakeId,
+  crewOwnerId,
 } from "@t3tools/contracts";
 import type { CrewDefinition, CrewMemberSpec } from "@t3tools/shared/crewHome";
 
@@ -91,7 +92,7 @@ type Ended = {
 };
 
 export class CrewWorld {
-  state: CrewState = initialCrewState();
+  state: CrewState = initialCrewState(crewOwnerId("main"));
   now = T0;
   last: CrewDecision | undefined;
   /** Effects asked and not settled yet, oldest first. */

@@ -86,6 +86,17 @@ function BadgeSpecimens() {
               <Badge count>12</Badge>
             </span>
           </Specimen>
+          <Specimen label="count hollow" note="What waits its turn, beside what is under way">
+            <span className="flex items-center gap-1 font-medium text-body">
+              In progress
+              <Badge count tone="warning">
+                2
+              </Badge>
+              <Badge count hollow>
+                +2
+              </Badge>
+            </span>
+          </Specimen>
           <Specimen label='count tone="info"' note="How many are at work">
             <span className="flex items-center gap-2 font-medium text-body">
               Working

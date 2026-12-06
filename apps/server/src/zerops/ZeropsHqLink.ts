@@ -70,7 +70,7 @@ import * as NodeDns from "node:dns";
 import * as NodeNet from "node:net";
 
 import * as NodeWS from "@effect/platform-node/NodeWS";
-import type { MateAttention, MateHealth, MateHqKey } from "@t3tools/contracts";
+import type { CrewTaskHold, MateAttention, MateHealth, MateHqKey } from "@t3tools/contracts";
 import {
   InventoryUp,
   KeyLinkDown,
@@ -176,6 +176,9 @@ export type ConnectLinkSocket = (
   url: string,
   headers: Readonly<Record<string, string>>,
 ) => LinkSocket;
+
+/** A Mate with no crews holds no Board task. */
+const NO_HELD_TASKS: Effect.Effect<ReadonlyMap<string, CrewTaskHold>> = Effect.succeed(new Map());
 
 /** How a link closed: HQ's code and reason, or none where the socket failed without one. */
 export interface LinkClose {
@@ -317,6 +320,8 @@ interface ZeropsHqLinkOptions {
   /** Fires whenever the overview may have changed. */
   readonly changes: Stream.Stream<unknown>;
   readonly inventory?: InventorySource;
+  /** The Board tasks the Mate's crews hold now, and how; none: the Mate has no crews. */
+  readonly crewsHold?: Effect.Effect<ReadonlyMap<string, CrewTaskHold>>;
   /** The Mate's attention now, then each new revision (`ZeropsMateAttention.changes`). */
   readonly attention: Stream.Stream<MateAttention>;
   /**
@@ -935,7 +940,9 @@ export const makeZeropsHqLink = (
             return tasks === undefined
               ? Effect.void
               : taskFrame(
-                  frame.taken === true ? tasks.receiveTaken(frame.task) : tasks.receive(frame.task),
+                  frame.taken === true
+                    ? tasks.receiveTaken(frame.task, options.crewsHold ?? NO_HELD_TASKS)
+                    : tasks.receive(frame.task),
                 );
           case "task-message":
             return tasks === undefined
@@ -1226,7 +1233,12 @@ const HQ_AUTO_UPDATE_VERIFY_BUDGET = Duration.seconds(5);
  * engine's snapshot is handed in by the layer that composes crew mode (`zeropsFeedsLayer.ts`): only
  * the wiring reaches into `zerops/crew`.
  */
-export const layer = (crew: OverviewSources["crew"]) =>
+export const layer = (
+  crew: OverviewSources["crew"] & {
+    /** The Board tasks the Mate's crews hold now, and how (`CrewEngine.heldTasks`). */
+    readonly heldTasks?: Effect.Effect<ReadonlyMap<string, CrewTaskHold>>;
+  },
+) =>
   Layer.effect(
     ZeropsHqLink,
     Effect.gen(function* () {
@@ -1348,6 +1360,7 @@ export const layer = (crew: OverviewSources["crew"]) =>
         })).heard,
         automation: yield* ZeropsAutomation,
         tasks: yield* ZeropsTasks,
+        crewsHold: crew.heldTasks ?? NO_HELD_TASKS,
         messages: yield* ZeropsMateMessages,
         command: yield* makeLinkCommands,
         autoUpdatePolicy: yield* MateAutoUpdatePolicy,
@@ -1356,7 +1369,7 @@ export const layer = (crew: OverviewSources["crew"]) =>
         inventory: {
           status: cli.mateStatus({ local: true }).pipe(Effect.orElseSucceed(() => undefined)),
           read: cli.inventory,
-          writers: inventoryWritersOf(engine, crew.inventory?.snapshot ?? Effect.undefined),
+          writers: inventoryWritersOf(engine, crew.inventory?.snapshot ?? Effect.succeed([])),
           changes: Stream.mergeAll(
             [
               engine.inventoryChanges ?? Stream.empty,

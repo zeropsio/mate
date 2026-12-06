@@ -111,12 +111,18 @@ export interface UseCrewCommand {
 
 type RequestKey = CrewCommandTag | "filesGet" | "filesPut";
 
-/** `mateTint`: the Mate's own face, which an Apply carries so no crewmate given a tint takes it. */
+/**
+ * `mateTint`: the Mate's own face, which an Apply carries so no crewmate given a tint takes it.
+ * `crewId`: the crew every press and file names; `""` the Mate's first crew.
+ */
 export function useCrewCommand(
   environmentId: EnvironmentId | null,
   mateTint?: MateTintId,
+  crewId = "",
 ): UseCrewCommand {
-  const files = useAtomValue(environmentId === null ? UNREAD_FILES : crewFilesAtom(environmentId));
+  const files = useAtomValue(
+    environmentId === null ? UNREAD_FILES : crewFilesAtom(environmentId)(crewId),
+  );
   const [inFlight, setInFlight] = useState<ReadonlyMap<RequestKey, number>>(new Map());
   const [failure, setFailure] = useState<CrewFailure | null>(null);
   const lastCause = useRef<CrewFailureCause | null>(null);
@@ -163,8 +169,9 @@ export function useCrewCommand(
   const send = useCallback(
     async (command: CrewCommand, origin?: string) => {
       if (environmentId === null) return null;
+      const named = crewId === "" ? command : { ...command, crewId };
       const input =
-        command._tag === "apply" && mateTint !== undefined ? { ...command, mateTint } : command;
+        named._tag === "apply" && mateTint !== undefined ? { ...named, mateTint } : named;
       const outcome = await track(
         command._tag,
         () => runCommand({ environmentId, input }),
@@ -172,26 +179,26 @@ export function useCrewCommand(
       );
       return outcome.ok ? outcome.value : null;
     },
-    [environmentId, mateTint, runCommand, track],
+    [crewId, environmentId, mateTint, runCommand, track],
   );
 
   const readFiles = useCallback(async () => {
     if (environmentId === null) return null;
-    const outcome = await track("filesGet", () => runFilesGet({ environmentId, input: {} }), null);
+    const outcome = await track("filesGet", () => runFilesGet({ environmentId, crewId }), null);
     return outcome.ok ? outcome.value : null;
-  }, [environmentId, runFilesGet, track]);
+  }, [crewId, environmentId, runFilesGet, track]);
 
   const writeFiles = useCallback(
     async (files: CrewFiles) => {
       if (environmentId === null) return false;
       const outcome = await track(
         "filesPut",
-        () => runFilesPut({ environmentId, input: files }),
+        () => runFilesPut({ environmentId, input: crewId === "" ? files : { ...files, crewId } }),
         null,
       );
       return outcome.ok;
     },
-    [environmentId, runFilesPut, track],
+    [crewId, environmentId, runFilesPut, track],
   );
 
   const readFailure =

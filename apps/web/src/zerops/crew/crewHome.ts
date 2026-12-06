@@ -32,6 +32,8 @@ export interface CrewmateDraft {
   readonly readOnly: boolean;
   readonly host: string;
   readonly pool: string;
+  /** Works in its host or pool alone (the builder of that part); `false`: Anywhere. */
+  readonly pinned: boolean;
   readonly setup: string;
   readonly check: string;
   readonly run: string;
@@ -51,6 +53,7 @@ export const emptyCrewmateDraft = (lead: boolean): CrewmateDraft => ({
   readOnly: lead,
   host: "",
   pool: "",
+  pinned: false,
   setup: "",
   check: "",
   run: "",
@@ -88,6 +91,7 @@ export const crewmateDraftOf = (member: CrewMemberSpec): CrewmateDraft => ({
   readOnly: member.readOnly,
   host: member.host && !member.pool && !isCrewLeaseAlias(member.host) ? member.host : "",
   pool: member.pool ?? "",
+  pinned: member.pinned === true,
   setup: member.setup ?? "",
   check: member.check ?? "",
   run: member.run ?? "",
@@ -117,6 +121,9 @@ export function crewmateSpecOf(
     ...(draft.tint === undefined ? {} : { tint: draft.tint }),
     ...(host === undefined ? {} : { host }),
     ...(pool === undefined ? {} : { pool }),
+    ...(writes && draft.pinned && (host !== undefined || pool !== undefined)
+      ? { pinned: true as const }
+      : {}),
     ...(setup === undefined ? {} : { setup }),
     ...(check === undefined ? {} : { check }),
     ...(run === undefined ? {} : { run }),

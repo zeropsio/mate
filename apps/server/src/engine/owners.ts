@@ -4,7 +4,7 @@
  * its projections — and gets the same machinery: one actor (one writer) per owner, the receipt,
  * events and projections in one transaction, the outbox, wakes and boot recovery.
  *
- * Every owner shares the conversations' id space (`CREW_OWNER_ID` is `crew/main`), so its events,
+ * Every owner shares the conversations' id space (a crew's is `crew/<crewId>`), so its events,
  * effects and wakes derive their ids as a conversation's do, and the store keys every row by it.
  * The engine's own fibers speak to any owner with the same three inputs: an effect settled, a wake
  * fired, the server restarted ({@link EngineInput}).

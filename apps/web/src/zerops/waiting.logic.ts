@@ -1,18 +1,15 @@
 /** Words and action targets for the web's Needs you rows. */
-import {
-  changesCountWords,
-  changePressWords,
-  ASK_TO_MERGE,
-  REVIEW_LABEL,
-  REVIEW_RELEASE_LABEL,
-  mateStartQuestion,
-} from "@t3tools/client-runtime/zerops";
+import { ASK_TO_MERGE, REVIEW_LABEL, mateStartQuestion } from "@t3tools/client-runtime/zerops";
 import { crewPossessive } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type { BoardWait } from "@t3tools/client-runtime/data";
+import type { BoardWait, NeedsYouStand } from "@t3tools/client-runtime/data";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
-import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import type { HqNavigationReleaseOffer } from "@t3tools/shared/hqStream";
+import {
+  NEED_WORDS,
+  NEEDS_YOU_WORD,
+  workNeedWord,
+} from "@t3tools/client-runtime/zerops/phaseWords";
+import { workLine } from "@t3tools/client-runtime/zerops/work/workLadder";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 
 export type WaitingKind = "plan" | "question" | "failed" | "change" | "sign-in";
@@ -30,6 +27,8 @@ export interface WaitingChange {
    * what waits on them is their ask to merge, never a review.
    */
   readonly ask?: true | undefined;
+  /** What HQ's Work ask needs of the person on it (`workNeedWord`). */
+  readonly need?: HqWorkAsk["kind"] | undefined;
   /**
    * Two or more of its Mate's changes the person reviews themselves, in the order reviewing them
    * together goes through (`reviewQueueOrder`): its Review steps through every one.
@@ -66,12 +65,12 @@ export interface WaitingMate {
   readonly at?: string | undefined;
 }
 
-/** A project whose next release is offered: what is on its stage, not yet in production. */
+/** A release the viewer pressed that did not reach production: it asks them to release again. */
 export interface WaitingRelease {
   readonly groupId: string;
   readonly name: string;
-  readonly action?: "release" | "put-live" | "failed";
-  readonly summary: Pick<HqNavigationReleaseOffer["summary"], "total" | "changeCount"> | undefined;
+  /** The version that failed. */
+  readonly tag: string;
 }
 
 /** Who on a Mate's crew needs the viewer, as its face shows it. */
@@ -86,7 +85,7 @@ export interface WaitingCrewmate {
 
 /**
  * What a crewmate of the viewer's own Mate needs from them, as the crew's digest says it: a row of
- * the crew's own *Waiting on you* list (its kind, an open vocabulary: `question`, `plan`,
+ * the crew's own *Needs you* list (its kind, an open vocabulary: `question`, `plan`,
  * `conflict`…), its chat asking with no such row, or a finished task for the viewer to review and
  * add to the Mate's code.
  */
@@ -124,7 +123,8 @@ export interface WaitingTask {
   readonly put?: true | undefined;
 }
 
-export type WaitingItem =
+/** Where the waiting work stands, as Needs you carries it (`NeedsYouStand`); none for a chat. */
+export type WaitingItem = { readonly stand?: NeedsYouStand | undefined } & (
   | { readonly kind: WaitingKind; readonly key: string; readonly mate: WaitingMate }
   | { readonly kind: "crew"; readonly key: string; readonly crew: WaitingCrew }
   | { readonly kind: "task"; readonly key: string; readonly task: WaitingTask }
@@ -139,7 +139,8 @@ export type WaitingItem =
    * or stop it, on the Board.
    */
   | { readonly kind: "held"; readonly key: string; readonly board: BoardWait }
-  | { readonly kind: "release"; readonly key: string; readonly release: WaitingRelease };
+  | { readonly kind: "release"; readonly key: string; readonly release: WaitingRelease }
+);
 
 /** What waits in a Mate's own conversation: its plan, question, error, changes or sign-in. */
 export type WaitingMateItem = Extract<WaitingItem, { readonly mate: WaitingMate }>;
@@ -186,32 +187,6 @@ export function waitingKindOf(kind: ThreadStatusKind | undefined): "failed" | "p
   return kind === "planReady" ? "plan" : "question";
 }
 
-/** The quiet line under what needs the viewer: what runs for them, and what they got today. */
-export interface NeedsYouCounts {
-  /** Their own Mates' chats at work now, and their crewmates at work. */
-  readonly running: number;
-  /** Their own Mates' turns finished since the day began. */
-  readonly doneToday: number;
-}
-
-/** Heading words for a Work ask admitted by Needs you. */
-export function workAskLabel(kind: HqWorkAsk["kind"], mateName: string): string {
-  switch (kind) {
-    case "fix":
-      return WORK_PRESS_WORDS.fix(mateName);
-    case "retry":
-      return WORK_PRESS_WORDS.retry(mateName);
-    case "reconnect":
-      return "Reconnect";
-    case "answer":
-      return "Answer";
-    case "broken-need":
-      return "Review";
-    default:
-      return changePressWords(kind, { mateName }).label;
-  }
-}
-
 /** The words for Drafts and accepted changes in an existing review wait. */
 export function reviewWork(counts: WaitingReviewCounts | undefined): {
   readonly words: string;
@@ -229,25 +204,30 @@ export function reviewWork(counts: WaitingReviewCounts | undefined): {
 
 /** What waits, in its leading words: the menu's line, a card's and a page's say these first. */
 export function waitingPhrase(item: WaitingItem): string {
-  if (item.kind === "release") return `${waitLabel(item)} ${item.release.name}`;
+  if (item.kind === "release") return `Release ${item.release.name} again`;
   if (item.kind === "task") return `Answer ${item.task.name}`;
   if (item.kind === "asked") return `Answer ${crewPossessive(item.board.appName)} task`;
   if (item.kind === "held") return `Unblock ${crewPossessive(item.board.appName)} task`;
-  if (item.kind === "work") return `${waitLabel(item)} ${item.change.title}`;
+  if (item.kind === "work") return `${changeNeedWord(item)} ${item.change.title}`;
   if (item.kind === "crew") {
     const { crewmate, need } = item.crew;
-    if (need.kind === "ready") return `Review ${crewPossessive(crewmate.name)} work`;
+    if (need.kind === "ready") return `Accept ${crewPossessive(crewmate.name)} work`;
     if (need.kind === "chat" || need.row === "question") return `Answer ${crewmate.name}`;
     return need.row === "plan"
-      ? `See ${crewPossessive(crewmate.name)} plan`
+      ? `Accept ${crewPossessive(crewmate.name)} plan`
       : `Help ${crewmate.name}`;
   }
   const { name, reviewCounts } = item.mate;
   switch (item.kind) {
     case "plan":
-      return `Approve ${name}'s plan`;
-    case "change":
-      return `${waitLabel(item)} ${name}'s ${reviewWork(reviewCounts).words}`;
+      return `Accept ${name}'s plan`;
+    case "change": {
+      const work = reviewWork(reviewCounts);
+      // Several Drafts and changes each need their own act: the line counts them, each row says it.
+      return work.single
+        ? `${changeNeedWord(item)} ${name}'s ${work.words}`
+        : `${work.words} from ${name}`;
+    }
     case "failed":
       return `Help ${name}`;
     case "question":
@@ -260,51 +240,32 @@ export function waitingPhrase(item: WaitingItem): string {
   }
 }
 
-/** What the Needs you row says under a Mate's name. */
-export function mateWaitLine(item: WaitingMateItem): string | undefined {
-  if (item.kind !== "change") return item.mate.text;
-  if (item.mate.change?.line !== undefined) return item.mate.change.line;
-  const work = reviewWork(item.mate.reviewCounts);
-  return work.single ? item.mate.text : `${work.words} waiting for you`;
-}
-
-/** The one verb a wait offers, by its kind, on every surface that offers one. */
+/** The press a Mate's wait offers on the overview's card, by its kind: it opens where it is met. */
 export const WAIT_LABELS = {
   change: REVIEW_LABEL,
   plan: "See plan",
   question: "Answer",
   failed: "Ask to fix it",
-  release: REVIEW_RELEASE_LABEL,
   "sign-in": "Sign in",
-  task: "Answer",
-  asked: "Answer",
-  held: "Open Board",
-  work: REVIEW_LABEL,
-  crew: "Open",
-} as const satisfies Record<WaitingItem["kind"], string>;
+} as const satisfies Record<WaitingMateItem["kind"], string>;
 
-export type WaitLabel =
-  | (typeof WAIT_LABELS)[WaitingItem["kind"]]
-  | typeof ASK_TO_MERGE
-  | typeof REVIEW_LABEL
-  | "Put it live";
+export type WaitLabel = (typeof WAIT_LABELS)[WaitingMateItem["kind"]] | typeof ASK_TO_MERGE;
 
 /**
- * A wait's verb for the person looking: its kind's (`WAIT_LABELS`), and *Ask to merge* for a
- * change of an application they cannot merge in — it waits on their ask, never on their review.
- * A crewmate's question is answered, its finished work reviewed, the rest opened in its crew.
+ * A Mate's wait's press for the person looking: its kind's (`WAIT_LABELS`), and *Ask to merge* for
+ * a change of an application they cannot merge in — it waits on their ask, never on their review.
  */
-export function waitLabel(item: WaitingItem): WaitLabel {
-  if (item.kind === "crew") {
-    const { need } = item.crew;
-    if (need.kind === "ready") return REVIEW_LABEL;
-    if (need.kind === "chat" || need.row === "question") return WAIT_LABELS.question;
-    return need.row === "plan" ? WAIT_LABELS.plan : WAIT_LABELS.crew;
-  }
-  if (item.kind === "release" && item.release.action === "put-live") return "Put it live";
+export function waitLabel(item: WaitingMateItem): WaitLabel {
+  return item.kind === "change" && item.mate.change?.ask === true
+    ? ASK_TO_MERGE
+    : WAIT_LABELS[item.kind];
+}
+
+/** The act a change waits for (`NEED_WORDS`), or *Ask to merge* from one who cannot merge it. */
+function changeNeedWord(item: WaitingItem): string {
   const change =
-    item.kind === "work" ? item.change : item.kind === "change" ? item.mate.change : undefined;
-  return change?.ask === true ? ASK_TO_MERGE : WAIT_LABELS[item.kind];
+    item.kind === "work" ? item.change : isMateWait(item) ? item.mate.change : undefined;
+  return change?.ask === true ? ASK_TO_MERGE : needsYouRow(item).word;
 }
 
 /** The row's line: the first two things, and how many more wait. */
@@ -316,43 +277,9 @@ export function waitingSummary(items: ReadonlyArray<WaitingItem>): {
   return { words: shown.map(waitingPhrase).join(" · "), more: items.length - shown.length };
 }
 
-/** The list's name, wherever it is named: its title, its count's tooltip. */
-export const NEEDS_YOU_TITLE = "Needs you";
-
-/** What the list holds, under its title. */
-export const NEEDS_YOU_LINE = "Everything waiting on you, from every conversation and the crew";
-
-/** The quiet line under the list: what runs for the person, and what they got today. */
-export function needsYouCountsLine(counts: NeedsYouCounts): string {
-  return `Running ${String(counts.running)} · Done today ${String(counts.doneToday)}`;
-}
-
-/** The press, and the field it opens, that steers what waits with a message. */
-export const tellMateLabel = (name: string): string => `Tell ${name}…`;
-
-/** An automated Mate's task, under its name: what it is on, waiting for an answer. */
-export const needsYouTaskLine = (title: string): string => `${title} · waiting for your answer`;
-
-/** A held task of the person's, under its project's name: one of the tasks it needs broke. */
-export const needsYouHeldLine = (title: string): string => `${title} · a task it needs broke`;
-
-/** A crewmate's finished work, under its name, and whether a review already passed it. */
-export const needsYouReadyLine = (title: string, reviewed: boolean): string =>
-  reviewed ? `${title} · ready, reviewed` : `${title} · ready for your review`;
-
-/** Whose crew a crewmate is on, beside its name. */
-export const needsYouCrewOf = (mateName: string): string => `${crewPossessive(mateName)} crew`;
-
-/** What a crewmate needs, under its name, before its crew is read: its digest's kind in words. */
-export function needsYouCrewLine(need: WaitingCrewNeed): string {
-  if (need.kind === "ready") return "Its work is ready";
-  if (need.kind === "chat" || need.row === "question") return "It asks you something.";
-  return need.row === "plan" ? "The lead has a plan." : "Needs you.";
-}
-
 /**
  * What a bare count of the waiting things says it counts — its accessible name, and the line its
- * tooltip carries under its name (`NEEDS_YOU_TITLE`) — so a number never stands without its noun.
+ * tooltip carries under its name (`NEEDS_YOU_WORD`) — so a number never stands without its noun.
  */
 export function waitingCountWords(
   items: ReadonlyArray<WaitingItem>,
@@ -363,36 +290,124 @@ export function waitingCountWords(
 } {
   const { words, more } = waitingSummary(items);
   return {
-    label: `${NEEDS_YOU_TITLE}, ${String(count)}: ${words}${more > 0 ? `, ${String(more)} more` : ""}`,
+    label: `${NEEDS_YOU_WORD}, ${String(count)}: ${words}${more > 0 ? `, ${String(more)} more` : ""}`,
     line: `${words}${more > 0 ? ` · ${String(more)} more` : ""}`,
   };
 }
 
-/** An item's title in the list: the Mate's name, or the release in a sentence. */
-export function waitingTitle(item: WaitingItem): string {
-  switch (item.kind) {
-    case "release":
-      return item.release.action === "failed"
-        ? `${item.release.name} release failed`
-        : `${item.release.name} is ready to release`;
-    case "crew":
-      return item.crew.crewmate.name;
-    case "task":
-      return item.task.name;
-    case "work":
-      return item.change.title;
-    case "asked":
-    case "held":
-      return item.board.appName;
-    default:
-      return item.mate.name;
-  }
+/** Where a Needs-you row goes: the conversation it waits in, the Board, the crew, its sheet. */
+export type NeedsYouOpens = "conversation" | "board" | "crew" | "change" | "release";
+
+/** What a Needs-you row's press does, in one sentence (its tooltip). */
+export const NEEDS_YOU_OPENS_WORDS = {
+  conversation: "Show it in the conversation",
+  board: "Show it on the Board",
+  crew: "Show it in the crew",
+  change: "Open the change",
+  release: "Open the release",
+} as const satisfies Record<NeedsYouOpens, string>;
+
+/** A Needs-you row's five-stop line: lit where its work stands, in the attention or failed ink. */
+export interface NeedsYouLine {
+  readonly stops: ReadonlyArray<string>;
+  readonly at: number;
+  readonly tone: "warning" | "danger";
 }
 
-export function releaseWaitingLine(release: WaitingRelease): string {
-  if (release.action === "failed") return "The release did not reach production.";
-  const { summary } = release;
-  if (summary === undefined || summary.total <= 0)
-    return "What is on stage is not in production yet.";
-  return `${changesCountWords(summary.total, false, summary.changeCount)} waiting for production.`;
+/**
+ * One row of Needs you, as the list draws it after its lead: the work's title, its line where
+ * there is work, the one act it needs (`NEED_WORDS`), and where its press goes.
+ */
+export interface NeedsYouRow {
+  readonly title: string;
+  readonly line: NeedsYouLine | null;
+  readonly word: string;
+  readonly opens: NeedsYouOpens;
+}
+
+const lineOf = (stand: NeedsYouStand | undefined): NeedsYouLine | null => {
+  if (stand === undefined) return null;
+  const { stops, at } = workLine(stand.state, stand.goesLive);
+  return { stops: stops.map((stop) => stop.name), at, tone: "warning" };
+};
+
+/** What a crewmate's need asks of the person: an answer, an accept, else a fix. */
+function crewNeedWord(need: WaitingCrewNeed): string {
+  if (need.kind === "ready") return NEED_WORDS.accept;
+  if (need.kind === "chat" || need.row === "question") return NEED_WORDS.answer;
+  return ["plan", "ready-to-land", "landing-wait", "review-wait"].includes(need.row)
+    ? NEED_WORDS.accept
+    : NEED_WORDS.fix;
+}
+
+/** A Needs-you item as its row says it (`NeedsYouRow`). */
+export function needsYouRow(item: WaitingItem): NeedsYouRow {
+  const line = lineOf(item.stand);
+  switch (item.kind) {
+    case "release": {
+      // The merged work did not go live: its line stops at Merged, in the failed ink.
+      const { stops, at } = workLine("merged", true);
+      return {
+        title: `${item.release.name} ${item.release.tag}`,
+        line: { stops: stops.map((stop) => stop.name), at, tone: "danger" },
+        word: NEED_WORDS.releaseAgain,
+        opens: "release",
+      };
+    }
+    case "work":
+      return {
+        title: item.change.title,
+        line,
+        word: workNeedWord(item.change.need ?? "accept"),
+        opens: "change",
+      };
+    case "task":
+      return { title: item.task.title, line, word: NEED_WORDS.answer, opens: "conversation" };
+    case "asked":
+      return { title: item.board.title, line, word: NEED_WORDS.answer, opens: "board" };
+    case "held":
+      return { title: item.board.title, line, word: NEED_WORDS.fix, opens: "board" };
+    case "crew":
+      return {
+        title: item.crew.crewmate.name,
+        line,
+        word: crewNeedWord(item.crew.need),
+        opens: "crew",
+      };
+    case "change":
+      return {
+        title: item.mate.change?.title ?? item.mate.text ?? item.mate.name,
+        line,
+        word: workNeedWord(item.mate.change?.need ?? "accept"),
+        opens: "conversation",
+      };
+    case "plan":
+      return {
+        title: item.mate.text ?? item.mate.name,
+        line,
+        word: NEED_WORDS.accept,
+        opens: "conversation",
+      };
+    case "question":
+      return {
+        title: item.mate.text ?? item.mate.name,
+        line,
+        word: NEED_WORDS.answer,
+        opens: "conversation",
+      };
+    case "failed":
+      return {
+        title: item.mate.text ?? item.mate.name,
+        line,
+        word: NEED_WORDS.fix,
+        opens: "conversation",
+      };
+    case "sign-in":
+      return {
+        title: item.mate.text ?? item.mate.name,
+        line: null,
+        word: NEED_WORDS.signIn,
+        opens: "conversation",
+      };
+  }
 }

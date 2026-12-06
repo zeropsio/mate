@@ -1,35 +1,28 @@
 /**
  * A task's head in its conversation: which element heads it there (`taskAskHeads`) — the card of
  * the board ask that proposed it here, or its chapter's own (`TaskChapterView`) — and the one press
- * it offers beside where the task stands, its next act. Everything else the reader may do with it
- * waits behind ···.
+ * it offers beside where the task stands. Everything else the reader may do with it waits behind
+ * ···.
  */
+import { STOP_WORDS } from "@t3tools/client-runtime/zerops";
+import type { ChapterStanding, WorkStop } from "@t3tools/client-runtime/zerops/work/workCard";
 import type { TaskSession } from "~/zerops/taskSession.logic";
+import type { TaskTone } from "~/zerops/taskStatus";
+
+import { LANES, laneOf, laneState } from "./projectAutomation/taskBoard.logic";
 
 /**
- * The heading's one press: Review, once the task has an open change — its change in Mate where the
- * reader can open it, else its pull request on GitHub while that is open; Mark done, once its Mate
- * answered it without a change and the reader took it. Nothing to press while its Mate works,
- * waits on an answer (the ask in the conversation is where it is answered) or once it is done.
+ * The heading's one press: Mark done, once its Mate answered it without a change and the reader
+ * took it. A task with code has its card in the chapter, which carries Accept and Merge; nothing
+ * else stands on the heading.
  */
-export type TaskChapterPress =
-  | { readonly kind: "change" }
-  | { readonly kind: "pull-request"; readonly url: string }
-  | { readonly kind: "done" }
-  | null;
+export type TaskChapterPress = { readonly kind: "done" } | null;
 
 export function taskChapterPress(
-  session: Pick<TaskSession, "status" | "change" | "pullRequest" | "answered">,
-  canOpenChange: boolean,
-  canMarkDone = false,
+  session: Pick<TaskSession, "answered">,
+  canMarkDone: boolean,
 ): TaskChapterPress {
-  if (session.answered === true && canMarkDone) return { kind: "done" };
-  if (session.status !== "review") return null;
-  if (session.change !== null && canOpenChange) return { kind: "change" };
-  const pullRequest = session.pullRequest;
-  if (pullRequest !== null && pullRequest.state === "open")
-    return { kind: "pull-request", url: pullRequest.url };
-  return null;
+  return session.answered === true && canMarkDone ? { kind: "done" } : null;
 }
 
 /**
@@ -49,4 +42,44 @@ export function taskAskHeads(
   for (const { requestId, taskId } of asks)
     if (taskId !== null && here.has(taskId) && !heads.has(taskId)) heads.set(taskId, requestId);
   return heads;
+}
+
+/** A task's tone on its record, as a chapter's standing inks it. */
+const RECORD_TONE: Readonly<Record<TaskTone, Pick<ChapterStanding, "tone" | "pulse" | "waits">>> = {
+  working: { tone: "busy", pulse: true, waits: false },
+  needs: { tone: "attention", pulse: false, waits: true },
+  review: { tone: "busy", pulse: false, waits: false },
+  finished: { tone: "ok", pulse: false, waits: false },
+  failed: { tone: "attention", pulse: false, waits: false },
+  quiet: { tone: "quiet", pulse: false, waits: false },
+};
+
+/**
+ * Where a task stands by its own record, while no change of it is read (`chapterStanding`): the
+ * stop of the lane its Board stands it in (`laneOf`) and that lane's word and tone (`laneState`).
+ * Its word is its stop's, but where it waits on the reader before review (Needs you), was answered
+ * without a change (its taker's Mark done waits), or its brief waits its turn (Next). Work that
+ * ended any other way has no stop. `null` until its status is read.
+ */
+export function taskRecordStanding(
+  session: Pick<TaskSession, "status" | "linkedStanding" | "briefQueued" | "answered">,
+): ChapterStanding | null {
+  const { status } = session;
+  if (status === null) return null;
+  const lane = laneOf(status, session.linkedStanding);
+  const index = LANES.findIndex((entry) => entry.id === lane);
+  const stop = index >= 0 && index < STOP_WORDS.length ? (index as WorkStop) : null;
+  const state =
+    session.answered === true
+      ? { words: "Answered", tone: "needs" as const }
+      : laneState(lane, status, session.briefQueued === true, session.linkedStanding);
+  const own =
+    session.answered === true ||
+    (state.tone === "needs" && lane !== "review") ||
+    (lane === "progress" && session.briefQueued === true);
+  return {
+    stop,
+    word: stop === null || own ? state.words : STOP_WORDS[stop],
+    ...RECORD_TONE[state.tone],
+  };
 }

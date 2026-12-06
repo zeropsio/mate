@@ -6,6 +6,7 @@
  * answer: the surfaces only lay it out; who leads it is the Board's row's lead (`rowLead`).
  */
 import type { WorkState } from "@t3tools/client-runtime/zerops";
+import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { boardWorkPlacement } from "@t3tools/client-runtime/zerops/work/boardWorkPlacement";
 import { workLine } from "@t3tools/client-runtime/zerops/work/workLadder";
 import type { WorkStep } from "@t3tools/client-runtime/zerops/work/workStep";
@@ -176,7 +177,7 @@ function standingOf(
         const yours = row.origin.putBy === "you";
         const broke = row.broken.map((need) => quoted(need.title));
         return {
-          words: yours ? "Waiting for you" : `Waits on ${row.origin.putBy ?? "a person"}`,
+          words: yours ? NEEDS_YOU_WORD : `Waits on ${row.origin.putBy ?? "a person"}`,
           tone: yours ? "warning" : "neutral",
           yours,
           waiting: true,
@@ -210,7 +211,7 @@ function standingOf(
       const putBy = row.origin.putBy;
       return {
         words: yours
-          ? "Waiting for you"
+          ? NEEDS_YOU_WORD
           : `Waits on ${putBy === null || putBy === "you" ? "a person" : putBy}`,
         tone: yours ? "warning" : "neutral",
         yours,
@@ -237,7 +238,7 @@ function standingOf(
           case "waiting":
             return taker === "you"
               ? {
-                  words: "Waiting for you",
+                  words: NEEDS_YOU_WORD,
                   tone: "warning",
                   yours: true,
                   waiting: true,

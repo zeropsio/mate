@@ -101,3 +101,29 @@ const PLACES: Readonly<Record<number, ReadonlyArray<string>>> = {
 function clusterPlace(count: number, at: number): string {
   return PLACES[count]?.[at] ?? `${CLUSTER_FACE} size-6`;
 }
+
+/**
+ * A project's mark where its name leads a line (a release's sheet): its faces as the menu's
+ * project row wears them, at `size`, standing for the name.
+ */
+export function ProjectMark({
+  name,
+  faces,
+  more,
+}: {
+  readonly name: string;
+  readonly faces: ReadonlyArray<ClusterFace>;
+  readonly more: number;
+}) {
+  return (
+    <span
+      aria-label={name}
+      className="relative inline-flex size-5 shrink-0 [--menu-ground:var(--color-card)]"
+      role="img"
+    >
+      <span className="absolute top-0 left-0 origin-top-left scale-[calc(20/36)]">
+        <ProjectCluster faces={faces} more={more} />
+      </span>
+    </span>
+  );
+}

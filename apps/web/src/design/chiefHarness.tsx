@@ -86,7 +86,7 @@ const ITEMS: ReadonlyArray<WaitingItem> = [
   {
     kind: "release",
     key: "r:tea",
-    release: { groupId: "tea", name: "Tea Shop", summary: { total: 3, changeCount: 3 } },
+    release: { groupId: "tea", name: "Tea Shop", tag: "v1.3.0" },
   },
 ];
 
@@ -136,9 +136,7 @@ const VERBS = {
   onOpenAskedTask: () => {},
   onOpenBoard: () => {},
   onOpenCrew: () => {},
-  onAskToFix: () => {},
 };
-const COUNTS = { running: 2, doneToday: 5 };
 
 function Harness() {
   const [setup, setSetup] = useState<ChiefSetup>(() => setupOf(PAGE));
@@ -167,13 +165,7 @@ function Harness() {
             <>
               <SidebarOverviewLink current={false} />
               {WAITING ? (
-                <SidebarWaitingCount
-                  count={ITEMS.length}
-                  counts={COUNTS}
-                  items={ITEMS}
-                  seat="head"
-                  verbs={VERBS}
-                />
+                <SidebarWaitingCount count={ITEMS.length} items={ITEMS} seat="head" verbs={VERBS} />
               ) : null}
             </>
           }

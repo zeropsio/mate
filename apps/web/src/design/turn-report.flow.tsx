@@ -4,14 +4,10 @@ import { ServiceBrowserScope } from "~/components/ServiceBrowserLink";
 import { TurnReport } from "~/components/chat/TurnReport";
 
 import {
-  acceptedBySettingReport,
-  askMergeReport,
   brokenReport,
   draftAddressReport,
   mergedAutomaticallyReport,
-  mergedLiveHistoryReport,
   mergedLiveReport,
-  mergedOnStageReport,
   previewBuildingReport,
   previewFailedReport,
   resolveReportAddress,
@@ -34,12 +30,8 @@ export default defineFlow(states, {
   view: Report,
   frame: "conversation",
   states: {
-    "accepted-by-setting": acceptedBySettingReport,
-    "ask-to-merge": askMergeReport,
     "merged-automatically": mergedAutomaticallyReport,
     "merged-live": mergedLiveReport,
-    "merged-stage": mergedOnStageReport,
-    "merged-live-history": { ...mergedLiveHistoryReport, unfolded: true },
     "preview-building": previewBuildingReport,
     "preview-failed": previewFailedReport,
     "two-drafts": twoDraftReport,

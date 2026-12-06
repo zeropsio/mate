@@ -12,9 +12,9 @@ import * as Effect from "effect/Effect";
 
 import type { EffectHandler } from "../../../../engine/outbox/EffectWorker.ts";
 import { CrewApp, type AppLane, type AppStatus } from "../../CrewApp.ts";
-import { CREW_EFFECT_KINDS, done, payloadOf, settled } from "./shared.ts";
+import { CREW_EFFECT_KINDS, done, laneKey, payloadOf, settled } from "./shared.ts";
 
-export type AppStopPayload = AppLane;
+export type AppStopPayload = Omit<AppLane, "crew">;
 
 export type AppStopValue = AppStatus;
 
@@ -24,8 +24,12 @@ export const makeAppStop = Effect.gen(function* () {
     kind: CREW_EFFECT_KINDS.appStop,
     run: (row) =>
       settled(
-        Effect.map(app.stop(payloadOf<AppStopPayload>(row)), (status) =>
-          done(status satisfies AppStopValue),
+        Effect.map(
+          app.stop({
+            ...payloadOf<AppStopPayload>(row),
+            ...laneKey(row, payloadOf<AppStopPayload>(row).handle),
+          }),
+          (status) => done(status satisfies AppStopValue),
         ),
       ),
   } satisfies EffectHandler;

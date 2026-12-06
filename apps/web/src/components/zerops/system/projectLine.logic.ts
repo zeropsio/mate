@@ -28,6 +28,7 @@ import {
   type GroupFlow,
 } from "@t3tools/client-runtime/zerops";
 import type { MateTintId } from "@t3tools/shared/brand";
+import { changeWorkKey } from "@t3tools/shared/hqWork";
 
 import {
   placeLabel,
@@ -127,6 +128,11 @@ export interface ProjectLineInput {
     /** The next release as the page offers it (`nextReleaseView`); `none` where it offers none. */
     readonly view: NextReleaseView;
     readonly ready: CardReady | undefined;
+    /**
+     * The work it carries, by work key (`ReleaseOffer.carried`, HQ's `release.carries`): the
+     * merged changes production does not run yet; none while HQ has not said.
+     */
+    readonly carried: ReadonlySet<string> | undefined;
   };
   /** One Mate's line: its beads in full, everybody else's as "+N from others". */
   readonly mine: string;
@@ -148,43 +154,6 @@ export function lineMarkOf(
   if (waiting.has(lineChangeKey(change.pull))) return "waits";
   if (change.standing?.draft === true) return "work";
   return change.tone === "attention" || change.tone === "failed" ? "stuck" : undefined;
-}
-
-/**
- * A merged change that production does not run: on `main`, on the stage or on its way there, or in
- * a release that is not live (one that didn't go live, or was rolled back past).
- */
-/** What `mergedNotLive` reads of a change: whether it is open, where it went, its kind. */
-type LandedChange = Pick<CardChange, "open" | "where"> & {
-  readonly pull: Pick<FlowPullRequest, "kind">;
-};
-
-const notLive = (change: LandedChange): boolean =>
-  !change.open &&
-  change.pull.kind === "code" &&
-  change.where !== undefined &&
-  change.where.kind !== "setup" &&
-  // Where production is deployed outside Mate, what is on `main` waits for nothing here.
-  change.where.kind !== "on-main" &&
-  change.where.kind !== "live" &&
-  (change.where.kind !== "released" || !change.where.live);
-
-/**
- * The merged changes production does not run yet, newest first as the page lists them. While a
- * release is on its way production's commits answer to no release, so none reads live and every
- * released change would stand before production: then only the newest release's are on their way,
- * and what earlier releases took, production runs.
- */
-export function mergedNotLive<Change extends LandedChange>(
-  changes: ReadonlyArray<Change>,
-): ReadonlyArray<Change> {
-  const waiting = changes.filter(notLive);
-  if (changes.some((change) => change.where?.kind === "released" && change.where.live)) {
-    return waiting;
-  }
-  const newest = waiting.find((change) => change.where?.kind === "released")?.where;
-  const tag = newest?.kind === "released" ? newest.tag : undefined;
-  return waiting.filter((change) => change.where?.kind !== "released" || change.where.tag === tag);
 }
 
 const count = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`;
@@ -242,7 +211,14 @@ export function projectLine(input: ProjectLineInput): ProjectLineView {
 
   // What is between them.
   const open = input.changes.filter((change) => change.open);
-  const merged = mergedNotLive(input.changes);
+  const { carried } = input.release;
+  const merged =
+    carried === undefined
+      ? []
+      : input.changes.filter(
+          (change) =>
+            !change.open && carried.has(changeWorkKey(change.pull.repository, change.pull.number)),
+        );
   const markOf = (change: CardChange) => lineMarkOf(change, input.waiting);
   const rank = (mark: LineBead["mark"]) => (mark === "waits" ? 2 : mark === "stuck" ? 1 : 0);
   const opened = open

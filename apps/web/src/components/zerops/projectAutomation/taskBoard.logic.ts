@@ -1,15 +1,25 @@
-import { PHASE_WORDS, WORK_GROUP_WORDS, works } from "@t3tools/client-runtime/zerops";
-import { workCellText, WORK_ENDED_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
+import {
+  STOP_WORDS,
+  WORK_EMPTY_WORDS,
+  WORK_GROUP_WORDS,
+  works,
+  type LiveVersion,
+} from "@t3tools/client-runtime/zerops";
+import {
+  workCellText,
+  workWordWithoutTurn,
+  WORK_ENDED_WORD,
+} from "@t3tools/client-runtime/zerops/phaseWords";
 import { taskWorkStep } from "@t3tools/client-runtime/zerops/work/taskWork";
 import type { WorkStep } from "@t3tools/client-runtime/zerops/work/workStep";
 /**
- * An application's Board, in words. One box holds what waits on the reader (`boardBox`): its Mates'
- * questions, the changes that ask them, and the next release. Under it the lanes: In progress,
- * Ready to merge, Queued (by place, then the tasks that wait for others), then what ended — Merged,
- * Live, and Done. A task and the change it became are one row, and every row speaks one grammar
- * (`rowLook`): who holds it, its title, its line of the lanes lit at its own, at most one word. The
- * Board's head names its automated Mates, which are free, and the organization's spend this month
- * against its budget (`poolLine`).
+ * An application's Board, in words: its lanes, one per stop of the work — Backlog, In progress,
+ * In review, Merged and Live — then Done for what ended any other way. What waits on the reader
+ * stands in the lane of its stop, in the attention's words; Needs you is the menu's list, never a
+ * box of the Board's. A task and the change it became are one row, and every row speaks one
+ * grammar (`rowLook`): who holds it, its title, its line of the lanes lit at its own, at most one
+ * word. The Board's head shows its automated Mates' faces and the organization's spend this month
+ * against its budget as a meter (`spendMeter`).
  */
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { changeRoutePath, type HqChange } from "@t3tools/shared/hqChanges";
@@ -81,23 +91,21 @@ function countRecent(
 }
 
 /** The Board's lanes. */
-export type Lane = "queued" | "progress" | "waiting" | "review" | "merged" | "live" | "done";
+export type Lane = "queued" | "progress" | "review" | "merged" | "live" | "done";
 
 /**
- * The lanes in the order the Board draws them: what waits for the reader first (its box, never a
- * lane of its own), then what is under way and what is ready to merge, then what is next in line,
- * then what ended: merged and in no production (Merged: waiting for a release, where the
- * application has no production Mate delivers to, or where its production says nothing more),
- * live in production, or any other way (Done). Each lane takes its name from the words its
- * statuses say.
+ * The lanes in the order the Board draws them, the work's stops in their own order: what nobody
+ * has started (Backlog), what is under way, what is in review, then what ended: merged and in no
+ * production (Merged: waiting for a release, where the application has no production Mate
+ * delivers to, or where its production says nothing more), live in production, or any other way
+ * (Done). Each lane takes its name from its stop's words.
  */
 export const LANES: ReadonlyArray<{ readonly id: Lane; readonly name: string }> = [
-  { id: "waiting", name: WORK_GROUP_WORDS.waits },
-  { id: "progress", name: PHASE_WORDS.draft },
-  { id: "review", name: PHASE_WORDS.preview },
-  { id: "queued", name: WORK_GROUP_WORDS.queued },
-  { id: "merged", name: PHASE_WORDS.stage },
-  { id: "live", name: PHASE_WORDS.production },
+  { id: "queued", name: STOP_WORDS[0] },
+  { id: "progress", name: STOP_WORDS[1] },
+  { id: "review", name: STOP_WORDS[2] },
+  { id: "merged", name: STOP_WORDS[3] },
+  { id: "live", name: STOP_WORDS[4] },
   { id: "done", name: WORK_ENDED_WORD },
 ];
 
@@ -109,14 +117,12 @@ const LANE_NAME = Object.fromEntries(LANES.map((lane) => [lane.id, lane.name])) 
   Record<Lane, string>
 >;
 
-/** The lane a status stands in. */
+/** The lane a status stands in: its stop's, whether or not it waits on the reader. */
 export function laneOf(status: TaskStatus, standing?: WorkState): Lane {
-  const step = taskWorkStep(status, standing);
-  return workLane(step, step.waits);
+  return workLane(taskWorkStep(status, standing));
 }
 
-function workLane(step: WorkStep, waits: boolean): Lane {
-  if (waits) return "waiting";
+function workLane(step: WorkStep): Lane {
   switch (workSection(step)) {
     case "notStarted":
       return "queued";
@@ -197,7 +203,7 @@ export interface BoardEvent {
 export interface BoardRow {
   readonly id: string;
   readonly lane: Lane;
-  /** The Work section HQ stands it in, the box aside: where its line is lit (`workLine`). */
+  /** The Work section HQ stands it in: where its line is lit (`workLine`). */
   readonly work: WorkState;
   readonly status: TaskStatus;
   readonly linkedStanding?: WorkState | undefined;
@@ -228,6 +234,8 @@ export interface BoardRow {
   readonly cost: string;
   /** Its conversation in Mate, as an in-app path; `null` while none. */
   readonly route: string | null;
+  /** The conversation of the person's Mate it was taken into, where the reader's page holds it. */
+  readonly conversationId?: string | undefined;
   /**
    * A task a person took whose brief still waits in their Mate's conversation behind the turn under
    * way, as HQ says it (`nextOnItsMate`): taken, not started (`laneState` says Next).
@@ -246,6 +254,8 @@ export interface BoardRow {
     readonly said: string;
     readonly href: string;
     readonly external: boolean;
+    /** Its change in Mate, which its sheet is: absent for a pull request on GitHub. */
+    readonly work?: { readonly repo: string; readonly number: number } | undefined;
   } | null;
   /** Why it failed or stopped, as its Mate or the person who stopped it said; `null`: not said. */
   readonly why: string | null;
@@ -372,6 +382,7 @@ function changeLink(task: HqAppTask, context: BoardContext): BoardRow["change"] 
     said: `#${String(change.number)}`,
     href: changeRoutePath(context.appId ?? "", change.repo, change.number),
     external: false,
+    work: { repo: change.repo, number: change.number },
   };
 }
 
@@ -594,7 +605,6 @@ export function boardOf(
   const lanes: Record<Lane, Array<BoardRow>> = {
     queued: [],
     progress: [],
-    waiting: [],
     review: [],
     merged: [],
     live: [],
@@ -646,7 +656,7 @@ export function boardOf(
       (holder?.kind === "person" ? holder.mate : holder?.name) ?? undefined,
     );
     const waits = context.waitingTasks?.has(task.id) ?? step.waits;
-    const lane = workLane(step, waits);
+    const lane = workLane(step);
     const changeKeys = (
       task.change === null ? (task.changes ?? []) : [task.change, ...(task.changes ?? [])]
     ).map(({ repo, number }) => lineChangeKey({ repository: repo, number }));
@@ -708,6 +718,7 @@ export function boardOf(
           ? ""
           : costWords(now?.spentUsd ?? task.spentUsd),
       route: taskConversationRoute(task, carried),
+      ...(carried === undefined ? {} : { conversationId: carried.conversationId }),
       briefQueued,
       atWork,
       answered,
@@ -789,14 +800,18 @@ export type BoardItem =
 const taskItem = (row: BoardRow): BoardItem => ({ kind: "task", key: row.id, row });
 
 /**
- * The Board as its page draws it. The box (`box`): its Mates' questions and needs that broke, then
- * the changes that ask the reader. Then the lanes, each with its rows: a change and the task it
- * became one row, the task leaving the lane it stood in. Drafts lead In progress and accepted
- * changes lead Ready to merge. An ended lane shows its latest few (`Board.shown`) until the reader opens it
- * (`opened`); Merged and Live show the ones that merged this week, never fewer than their latest
- * few, and count the week's while they hold earlier ones too. While the Board reads, the box
- * and each lane hold the rows navigation says will land, and the merged lane is unnamed: whether
- * its tasks stand under Merged or Live is HQ's positions answer.
+ * The Board as its page draws it: its lanes, each with its rows, a change and the task it became
+ * one row, the task leaving the lane it stood in. Drafts lead In progress and accepted changes lead
+ * In review; what waits on the reader stands in its stop's lane like any other. An ended lane
+ * shows its latest few (`Board.shown`) until the reader opens it (`opened`); Merged and Live show
+ * the ones that merged this week, never fewer than their latest few, and count the week's while
+ * they hold earlier ones too. While the Board reads, each lane holds the rows navigation says will
+ * land, and the merged lane is unnamed: whether its tasks stand under Merged or Live is HQ's
+ * positions answer.
+ *
+ * With a version picked (`version`), Live holds what that release carried, whole: its changes and
+ * the tasks they came from. A release HQ kept no record of says that instead of rows, and one
+ * whose changes the Board no longer lists says so.
  */
 export function boardLanes(
   read: BoardView["read"],
@@ -805,11 +820,11 @@ export function boardLanes(
   nowMs = Date.now(),
   stages?: BoardStages,
   goesLive = true,
+  version?: PickedVersion,
 ) {
   const lanes = read.state === "known" ? read.board.lanes : undefined;
   const tasks = lanes === undefined ? [] : Object.values(lanes).flat();
   const changes = [
-    ...(sections?.waiting ?? []).map((row) => ({ row, lane: "waiting" as const })),
     ...(sections?.inProgress ?? []).map((row) => ({ row, lane: "progress" as const })),
     ...(sections?.inReview ?? []).map((row) => ({ row, lane: "review" as const })),
     ...(sections?.merged ?? []).map((row) => ({
@@ -835,7 +850,6 @@ export function boardLanes(
           ]
         : [],
     );
-  const asks = inLane("waiting");
   const progress = inLane("progress");
   const review = inLane("review");
   const merged = joined.flatMap((work) => {
@@ -860,12 +874,7 @@ export function boardLanes(
       },
     ];
   });
-  const box = {
-    items: [...taskItems.filter((row) => row.lane === "waiting").map(taskItem), ...asks],
-    placeholders: read.state === "reading" ? read.predicted.waiting : 0,
-  };
   const listed = LANES.flatMap((lane) => {
-    if (lane.id === "waiting") return [];
     const tasks = taskItems.filter((row) => row.lane === lane.id);
     const landed = merged.filter((change) => change.lane === lane.id);
     const tasksInLane =
@@ -875,10 +884,13 @@ export function boardLanes(
             .sort((left, right) => right.at.localeCompare(left.at))
             .map(({ item }) => item);
     const changes = lane.id === "progress" ? progress : lane.id === "review" ? review : [];
-    const items = [...changes, ...tasksInLane];
+    const picked = lane.id === "live" ? version : undefined;
+    const items = [...changes, ...tasksInLane].filter(
+      (item) => picked === undefined || carriedBy(picked, item),
+    );
     const placeholders = read.state === "reading" ? read.predicted[lane.id] : 0;
-    if (items.length === 0 && placeholders === 0) return [];
-    const weekly = lane.id === "merged" || lane.id === "live";
+    if (items.length === 0 && placeholders === 0 && picked === undefined) return [];
+    const weekly = picked === undefined && (lane.id === "merged" || lane.id === "live");
     // Merged and Live hold what merged this week, and never fewer than their latest few: a lane
     // that merged nothing this week still shows its last merges, never a heading over a Show more.
     const week =
@@ -887,7 +899,8 @@ export function boardLanes(
         : weekly
           ? countRecent([...tasks, ...landed.map(({ at }) => ({ endedAt: at }))], nowMs)
           : RECENT_SHOWN;
-    const fold = week === null ? null : weekly ? Math.max(week, RECENT_SHOWN) : week;
+    const fold =
+      week === null || picked !== undefined ? null : weekly ? Math.max(week, RECENT_SHOWN) : week;
     const more = fold !== null && items.length > fold;
     const predictedMore =
       read.state !== "reading"
@@ -916,10 +929,46 @@ export function boardLanes(
         placeholders,
         more,
         pendingMore: predictedMore === true,
+        ...(picked === undefined
+          ? {}
+          : picked.carried === undefined
+            ? { note: WORK_GROUP_WORDS.unknownLive(picked.tag) }
+            : items.length === 0
+              ? { note: WORK_EMPTY_WORDS.offBoard(picked.tag) }
+              : {}),
       },
     ];
   });
-  return { box, lanes: listed };
+  return { lanes: listed };
+}
+
+/** The version the reader picked over Live, and the changes it carried (`liveVersions`). */
+export interface PickedVersion {
+  readonly tag: string;
+  /** `lineChangeKey`s; `undefined` where HQ kept no record of what it carried. */
+  readonly carried: ReadonlySet<string> | undefined;
+}
+
+/** The version picked over Live, its changes keyed as the Board's rows are. */
+export function pickedVersion(version: Pick<LiveVersion, "tag" | "carried">): PickedVersion {
+  return {
+    tag: version.tag,
+    carried:
+      version.carried === undefined
+        ? undefined
+        : new Set(
+            version.carried.map(({ repo, number }) => lineChangeKey({ repository: repo, number })),
+          ),
+  };
+}
+
+/** Whether `item` went live with the picked version: its change did, or one of its task's. */
+function carriedBy(version: PickedVersion, item: BoardItem): boolean {
+  const { carried } = version;
+  if (carried === undefined) return false;
+  return item.kind === "change"
+    ? carried.has(item.key)
+    : (item.row.changeKeys ?? []).some((key) => carried.has(key));
 }
 
 /** A task's own mark, where no face carries its state. */
@@ -952,10 +1001,13 @@ export type RowLead =
   | { readonly kind: "glyph"; readonly glyph: TaskGlyph };
 
 /**
- * The lead of a task's row (`RowLead`): its Mate while one has it and it is under way; else its
- * mark — under Merged and Live theirs, under Done how it ended, queued or waiting for others.
+ * The lead of a task's row (`RowLead`): its Mate while one has it, in the Backlog as under way;
+ * else its mark — under Merged and Live theirs, under Done how it ended, queued or waiting for
+ * others.
  */
-export function rowLead(row: Pick<BoardRow, "lane" | "status" | "holder" | "atWork">): RowLead {
+export function rowLead(
+  row: Pick<BoardRow, "lane" | "status" | "holder" | "atWork" | "asks">,
+): RowLead {
   const { holder } = row;
   if (row.lane === "merged" || row.lane === "live") return { kind: "glyph", glyph: row.lane };
   if (row.lane === "done")
@@ -966,33 +1018,32 @@ export function rowLead(row: Pick<BoardRow, "lane" | "status" | "holder" | "atWo
           ? row.status
           : "done",
     };
-  if (holder === null || row.lane === "queued")
+  // A queued task's Mate is the one that dropped it, never one that holds it.
+  if (holder === null || row.status === "queued" || row.status === "held")
     return { kind: "glyph", glyph: row.status === "held" ? "held" : "queued" };
   return {
     kind: "mate",
     projectId: holder.projectId,
-    state: row.lane === "waiting" ? "needs" : row.atWork ? "working" : "idle",
+    state: row.asks !== null ? "needs" : row.atWork ? "working" : "idle",
   };
 }
 
 /**
- * The lead of a change's row (`RowLead`). In the box, where its heading already says it waits on
- * the reader, the Mate whose change it is. In a lane, who holds its move (`changeHolder`): the
- * reader or the person HQ names next, its Mate, a seat waiting for a role; and where nobody holds
- * it, its mark for where it stands — merged, live, ended — or its Mate while it is still open.
+ * The lead of a change's row (`RowLead`): its Mate, in the needs mood where its move is the
+ * reader's, as a task's row leads; the person HQ names next where it is someone else's; a seat
+ * waiting for a role; and where nobody holds it, its mark for where it stands — merged, live,
+ * ended — or its Mate while it is still open.
  */
-export function changeLead(
-  item: Pick<BoardChangeItem, "change" | "work">,
-  inBox: boolean,
-): RowLead {
+export function changeLead(item: Pick<BoardChangeItem, "change" | "work">): RowLead {
   const { holder, pull } = item.change;
   const mate: RowLead = { kind: "mate", projectId: pull.mateProjectId, state: "idle" };
-  if (inBox) return mate;
   switch (holder.kind) {
     case "mate":
       return mate;
     case "person":
-      return { kind: "person", userId: holder.userId, name: holder.name };
+      return holder.name === "you"
+        ? { ...mate, state: "needs" }
+        : { kind: "person", userId: holder.userId, name: holder.name };
     case "nobody":
       if (holder.words !== undefined) return { kind: "seat", words: holder.words };
       switch (item.work) {
@@ -1012,7 +1063,6 @@ export function changeLead(
 
 /** What each lane's word means, as the surfaces that head a task draw it beside its dot. */
 const LANE_TONE: Readonly<Record<Exclude<Lane, "done">, TaskTone>> = {
-  waiting: "needs",
   progress: "working",
   review: "review",
   queued: "quiet",
@@ -1029,7 +1079,8 @@ const LANE_TONE: Readonly<Record<Exclude<Lane, "done">, TaskTone>> = {
  * how it ended; a stop under way says Stopping, the one answer the reader's own Stop gets; and a
  * task taken while its Mate was on another, its brief still queued behind that turn
  * (`briefQueued`), says Next, quietly: the Board stands it In progress, but its Mate has not
- * started it.
+ * started it. A task that waits on the reader says so in the attention's tone, whichever lane it
+ * stands in.
  */
 export function laneState(
   lane: Lane,
@@ -1037,6 +1088,8 @@ export function laneState(
   briefQueued: boolean,
   standing?: WorkState,
 ): { readonly words: string; readonly tone: TaskTone } {
+  if (lane !== "done" && taskWorkStep(status, standing).waits)
+    return { words: WORK_GROUP_WORDS.waits, tone: "needs" };
   if (lane === "done" || status === "stopping" || status === "review")
     return { words: taskStatusWords(status, standing), tone: taskStatusTone(status) };
   if (lane === "progress" && briefQueued) return { words: NEXT_WORDS, tone: "quiet" };
@@ -1179,17 +1232,20 @@ export function rowLook(input: {
     const status = item.stage ?? change.status;
     const line = workLine(item.work, item.goesLive);
     const ongoing = status.kind === "building" || status.kind === "waiting";
-    // In the box its row is the press, a chevron that says nothing: its word says what it asks.
+    // What it asks of the reader is the act it needs, in the attention ink (`workNeedWord`).
     const asked =
-      change.button === undefined || change.move === undefined
+      change.button === undefined || change.need === undefined
         ? null
-        : ({ text: change.move, tone: "attention" } as const);
+        : ({ text: change.need, tone: "attention" } as const);
     return {
       ...line,
       ...changeInk(change.tone, item.work),
-      // A change's failure is said in the attention ink its stop and chip wear.
+      // A failure nobody asks the reader to meet says its reason quietly; its stop wears the ink.
       word:
-        change.tone === "failed" ? { text: capitalized(status.word), tone: "attention" } : asked,
+        asked ??
+        (change.tone === "failed"
+          ? { text: capitalized(workWordWithoutTurn(status.word)), tone: "quiet" }
+          : null),
       crew: null,
       yours: change.button !== undefined,
       said: saidOnce([
@@ -1453,8 +1509,8 @@ export type PredictedBoard = Readonly<Record<Lane, number>>;
 
 /**
  * How many rows each lane will hold, from HQ's navigation while the Board reads, so it keeps its
- * height when the read lands: In progress and Waiting, a row per Mate on a live task (asking or
- * not), and per task its people took; Queued, its waiting tasks; Merged, the tasks navigation
+ * height when the read lands: In progress, a row per Mate on a live task (asking or not), and per
+ * task its people took; Backlog, its waiting tasks; Merged, the tasks navigation
  * says merged, and Done, the others it says ended, each up to what it shows. Ready to
  * merge and Live are not predicted (where a merged change stands in production
  * is HQ's positions answer).
@@ -1466,12 +1522,10 @@ export function predictedBoard(
 ): PredictedBoard {
   const known = tasks.filter((task) => task != null);
   const live = known.filter((task) => task.ended === undefined);
-  const asking = live.filter((task) => task.waiting === true).length;
   const merged = known.filter((task) => task.ended === "merged").length;
   return {
     queued: Math.max(0, waiting),
-    progress: live.length - asking + taken,
-    waiting: asking,
+    progress: live.length + taken,
     review: 0,
     merged: Math.min(RECENT_SHOWN, merged),
     live: 0,
@@ -1517,43 +1571,6 @@ export const NO_TASKS_WORDS = {
   none: "None yet. Keep work here for later: add a task with New task, or ask a Mate to put one on the Board. Take a task into your Mate when you want it done.",
 } as const;
 
-/**
- * The Board's pool in one line, under its title: its automated Mates by name, which of them are
- * free to take the next task — none, the ones that are, or all — and the organization's spend this
- * month (`spend`, `spendLine`); a Mate counts as busy while it is on a task, asks the person, or HQ
- * holds it on a change that waits for review (`held`, by project). A Board no automated Mate
- * works has no pool line: automated Mates are the project's, added with its Mates.
- */
-export function poolLine(
-  pool: ReadonlyArray<{
-    readonly projectId: string;
-    readonly name: string;
-    readonly automation: {
-      readonly task: { readonly done?: true | undefined } | null;
-    };
-  }>,
-  held: ReadonlySet<string>,
-  spend: string | null,
-): string {
-  const free = pool.filter(
-    ({ projectId, automation }) =>
-      !held.has(projectId) && (automation.task === null || automation.task.done === true),
-  );
-  const freeWords =
-    free.length === 0
-      ? "none free"
-      : free.length === pool.length
-        ? pool.length === 1
-          ? "free"
-          : pool.length === 2
-            ? "both free"
-            : "all free"
-        : `${listed(free.map(({ name }) => name))} free`;
-  return [listed(pool.map(({ name }) => name)), freeWords, ...(spend === null ? [] : [spend])].join(
-    " · ",
-  );
-}
-
 /** What the organization's automated Mates spent this month, against its budget where it set one. */
 export function spendLine(limits: HqTaskLimitsView): string {
   const spent = costWords(limits.spentThisMonthUsd);
@@ -1561,6 +1578,29 @@ export function spendLine(limits: HqTaskLimitsView): string {
   if (budget == null) return `${spent} this month`;
   const cap = Number.isInteger(budget) ? `$${String(budget)}` : costWords(budget);
   return `${spent} of ${cap} this month${limits.spentThisMonthUsd >= budget ? " · spent" : ""}`;
+}
+
+/** The month's spend in a page's head: its figures, and the share of the budget spent. */
+export interface SpendMeter {
+  readonly figures: string;
+  /** `undefined` where no budget is set: the figure stands alone. */
+  readonly share: number | undefined;
+}
+
+/**
+ * The organization's spend this month in the head of the Board and of a project's page: the figure
+ * against the budget ("$9.12 / $50") with the share spent for its meter, or the figure alone where
+ * no budget is set.
+ */
+export function spendMeter(limits: {
+  readonly spentThisMonthUsd: number;
+  readonly monthlyBudgetUsd: number | null;
+}): SpendMeter {
+  const spent = costWords(limits.spentThisMonthUsd);
+  const budget = limits.monthlyBudgetUsd;
+  if (budget == null || budget <= 0) return { figures: spent, share: undefined };
+  const cap = Number.isInteger(budget) ? `$${String(budget)}` : costWords(budget);
+  return { figures: `${spent} / ${cap}`, share: limits.spentThisMonthUsd / budget };
 }
 
 /**

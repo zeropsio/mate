@@ -40,9 +40,9 @@ export interface OverviewSources {
   readonly engine: ChatsSource["engine"];
   /** The crew engine's snapshot now, then one per change (`CrewEngine`). */
   readonly crew: {
-    readonly snapshot: Stream.Stream<CrewSnapshot>;
+    readonly snapshot: (crewId?: string) => Stream.Stream<CrewSnapshot>;
     readonly inventory?: {
-      readonly snapshot: Effect.Effect<CrewSnapshot>;
+      readonly snapshot: Effect.Effect<ReadonlyArray<CrewSnapshot>>;
       readonly changes: Stream.Stream<"refresh" | "writers">;
     };
   };
@@ -82,7 +82,7 @@ export const mateOverviewFeed = (sources: OverviewSources) =>
     // Told only once the snapshot is held, so the overview it wakes reads it.
     const crewMoved = yield* PubSub.unbounded<void>();
     yield* Effect.forkScoped(
-      Stream.runForEach(sources.crew.snapshot, (snapshot) =>
+      Stream.runForEach(sources.crew.snapshot(), (snapshot) =>
         Ref.set(crew, snapshot).pipe(Effect.andThen(PubSub.publish(crewMoved, undefined))),
       ),
     );

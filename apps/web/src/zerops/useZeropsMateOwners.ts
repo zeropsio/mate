@@ -182,12 +182,15 @@ const matesWaitOnViewerAtom = Atom.make((get) =>
 ).pipe(Atom.withEquality((a, b) => shareEqual(a, b) === a));
 
 /** Each Mate's owner, for the organization shown, as HQ names them (`hqProjectPeople`). */
-export function useZeropsMateOwners(): (candidate: ZeropsCandidate) => ZeropsMateOwner | undefined {
+export function useZeropsMateOwners(): (candidate: {
+  readonly project: Pick<ZeropsCandidate["project"], "id">;
+}) => ZeropsMateOwner | undefined {
   const { user } = useZeropsSession();
   const owners = useAtomValue(mateOwnersAtom);
   const viewerUserId = user?.id;
   return useCallback(
-    (candidate: ZeropsCandidate) => zeropsMateOwnerOf(owners[candidate.project.id], viewerUserId),
+    (candidate: { readonly project: Pick<ZeropsCandidate["project"], "id"> }) =>
+      zeropsMateOwnerOf(owners[candidate.project.id], viewerUserId),
     [owners, viewerUserId],
   );
 }

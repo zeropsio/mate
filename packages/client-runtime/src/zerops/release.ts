@@ -43,6 +43,7 @@ import { compareReleaseTags, type Release, type ReleaseRollout } from "@t3tools/
 import type { HqEnvironmentTarget } from "@t3tools/shared/hqEnvironment";
 import type { HqGitReleasePreflight, HqReleaseTarget } from "@t3tools/shared/hqRelease";
 import type { HqNavigationRollout } from "@t3tools/shared/hqStream";
+import { agoWords } from "@t3tools/shared/timeWords";
 import type { GitDelivery } from "./gitDelivery.ts";
 import type { HqJob } from "./hq/environments.ts";
 
@@ -565,6 +566,54 @@ function deployFailed(
   );
 }
 
+/** A version production ran or runs, as the Board's Live lane offers it to pick. */
+export interface LiveVersion {
+  readonly tag: string;
+  /** Production runs it now. */
+  readonly live: boolean;
+  /**
+   * The changes it carried, by repository, number and title, where HQ recorded them
+   * (`Release.history`); `undefined` for a release from before HQ kept them.
+   */
+  readonly carried:
+    | ReadonlyArray<{ readonly repo: string; readonly number: number; readonly title: string }>
+    | undefined;
+  /** When it was released, in words (`taggedAt`, the one time HQ keeps): its tooltip. */
+  readonly when: string;
+  /** When it was released (`taggedAt`). */
+  readonly at: string;
+}
+
+/**
+ * The versions the Board's Live lane offers, newest first: the one production runs and every
+ * approved release before it, each with what it carried and when it was released. A release newer
+ * than production's is on its way, not live, and one HQ refused or whose deploy failed never
+ * ran there: none of them is offered. Where nothing says which one production runs, every approved release is.
+ */
+export function liveVersions(
+  releases: ReadonlyArray<
+    Pick<FlowReleaseRow, "tag" | "verdict" | "standing" | "taggedAt" | "history">
+  >,
+  nowMs: number,
+): ReadonlyArray<LiveVersion> {
+  const ran = releases.filter(
+    (release) => release.verdict !== "refused" && release.standing !== "deploy-failed",
+  );
+  const live = ran.findIndex((release) => release.standing === "live");
+  return ran.slice(Math.max(0, live)).map((release) => {
+    const runs = release.standing === "live";
+    const ago = agoWords(release.taggedAt, nowMs, { style: "sentence" });
+    const released = ago === undefined ? "released earlier" : `released ${ago}`;
+    return {
+      tag: release.tag,
+      live: runs,
+      carried: release.history?.changes.map(({ repo, number, title }) => ({ repo, number, title })),
+      when: runs ? `Production runs it, ${released}` : `R${released.slice(1)}`,
+      at: release.taggedAt,
+    };
+  });
+}
+
 /**
  * A release's row, given its place in the newest-first list and what production runs.
  *
@@ -618,6 +667,28 @@ export function releaseRow(
     word: releaseWord(release.verdict),
     rollBack: index > 0 && release.verdict === "approved" && !runsAll(release, deploys.production),
   };
+}
+
+/**
+ * The release a Roll back takes production to: the newest one older than the release it runs that
+ * may be rolled back to. None while nothing says which release production runs.
+ */
+export function rollBackTarget(
+  releases: ReadonlyArray<Pick<FlowReleaseRow, "tag" | "standing" | "rollBack">>,
+): string | undefined {
+  return rollBackTags(releases)[0];
+}
+
+/**
+ * Every release a Roll back may take production to, newest first: the ones older than the release
+ * it runs that may be rolled back to. None while nothing says which release production runs.
+ */
+export function rollBackTags(
+  releases: ReadonlyArray<Pick<FlowReleaseRow, "tag" | "standing" | "rollBack">>,
+): ReadonlyArray<string> {
+  const live = releases.findIndex((release) => release.standing === "live");
+  if (live === -1) return [];
+  return releases.slice(live + 1).flatMap((release) => (release.rollBack ? [release.tag] : []));
 }
 
 /** Whether two releases list the same commits, service by service. */

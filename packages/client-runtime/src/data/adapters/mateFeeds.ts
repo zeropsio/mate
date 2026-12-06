@@ -76,6 +76,10 @@ function refusalBehindShared(cause: Cause.Cause<unknown>): Cause.Cause<unknown> 
   const origin = Cause.findErrorOption(error.value.reason.cause);
   return Option.isSome(origin) && isAuthorization(origin.value) ? Cause.fail(origin.value) : cause;
 }
+/** A crew feed's input: the crew it names, none for the Mate's first. */
+const crewInput = (input: Readonly<Record<string, unknown>> | null): { crewId?: string } =>
+  typeof input?.crewId === "string" ? { crewId: input.crewId } : {};
+
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 /**
@@ -266,7 +270,7 @@ export function makeMateFeedWire(
                       values = client[WS_METHODS.subscribeZeropsStandUpVerdict]({});
                       break;
                     case "mateCrew":
-                      values = client[WS_METHODS.subscribeZeropsCrew]({}).pipe(
+                      values = client[WS_METHODS.subscribeZeropsCrew](crewInput(key.input)).pipe(
                         Stream.mapEffect((frame) =>
                           isUndecodable(frame)
                             ? Effect.fail<StreamFault>({
@@ -279,7 +283,9 @@ export function makeMateFeedWire(
                       );
                       break;
                     case "mateCrewFiles":
-                      values = Stream.fromEffect(client[WS_METHODS.zeropsCrewFilesGet]({}));
+                      values = Stream.fromEffect(
+                        client[WS_METHODS.zeropsCrewFilesGet](crewInput(key.input)),
+                      );
                       break;
                     case "mateTerminal":
                       values = Stream.suspend(() => {

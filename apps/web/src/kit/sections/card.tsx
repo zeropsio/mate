@@ -204,6 +204,19 @@ function CardSpecimens() {
             </div>
           </Specimen>
           <Specimen
+            label='variant="bed" inside variant="wash" tone="attention"'
+            note="The well a picture stands in on a wash card: the page's ground showing through"
+          >
+            <div className="w-full max-w-[28rem]">
+              <Card size="md" tone="attention" variant="wash">
+                <p className="m-0 font-semibold text-body">Feature crew</p>
+                <Card size="md" variant="bed">
+                  <p className="m-0 text-body">Leads · Builds · Reviews</p>
+                </Card>
+              </Card>
+            </div>
+          </Specimen>
+          <Specimen
             label="<CardFrame> · <CardFrameHeader> · <CardFrameFooter>"
             note="A frame around two cards"
           >

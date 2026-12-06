@@ -74,6 +74,11 @@ export function changeWorkKey(repo: string, number: number): string {
   return `c:${repo}:${number}`;
 }
 
+/** A task's Work key before any Draft of it exists. */
+export function taskWorkKey(taskId: string): string {
+  return `t:${taskId}`;
+}
+
 export function workReference(key: string): Pick<HqWorkRow, "change" | "task"> {
   const change = /^c:(.+):([1-9][0-9]*)$/u.exec(key);
   return {

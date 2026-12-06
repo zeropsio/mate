@@ -21,7 +21,6 @@ import {
   mateLineHoldsVerb,
   mateRowCan,
   setUpMateEffect,
-  mateCardPress,
   type ZeropsRowCandidate,
   type ZeropsRowInput,
 } from "./ZeropsProjectRow.logic.ts";
@@ -136,7 +135,7 @@ it("MN77: A Mate whose container starts again after a stop reads Starting… on 
 });
 
 // witness: apps/web/src/components/zerops/ZeropsProjectRow.logic.ts | return coming?.kind === "coming"; → return coming?.kind === "failed";
-it("MN13: A coming Mate's card on its project's page holds its menu, where Delete is, and any other Mate's card its one verb; breaks: a Mate whose setup stalls offers no Delete on its project's page (live check, 2026-11-20)", () => {
+it("MN13: A coming Mate's row on its project's card in the overview holds its menu, where Delete is, and any other Mate's row its one verb; breaks: a Mate whose setup stalls offers no Delete on its project's card (live check, 2026-11-20)", () => {
   expect(mateCardHoldsMenu({ kind: "coming", line: "Coming up" })).toBe(true);
   expect(
     mateCardHoldsMenu({ kind: "coming", line: "Coming up", birth: { attention: false } }),
@@ -620,20 +619,6 @@ it("MN178: New project explains a creation refusal to a person who works on proj
       kind === "off" ? { kind, why: ASK_TO_CREATE_PROJECTS } : { kind },
     );
     expect(addMateDoor({ createProject: true, reach }), reach).toEqual({ kind: "offered" });
-  }
-});
-
-// witness: apps/web/src/components/zerops/ZeropsProjectRow.logic.ts | return mateLineHoldsVerb(action) ? undefined : open; → return open;
-it("MN46: A Mate's card whose line holds a verb is no press of its own, and any other card opens its Mate; breaks: Set up Mate on a card opens the Mate's page and its confirmation never appears", () => {
-  const open = () => undefined;
-  for (const [action, opens] of [
-    [{ kind: "set-up-mate", label: "Set up Mate" }, false],
-    [{ kind: "enable", label: "Enable Zerops Mate" }, false],
-    [{ kind: "retry-probe", label: "Try again" }, false],
-    [{ kind: "open", label: "Open" }, true],
-    [{ kind: "none" }, true],
-  ] as const) {
-    expect([action.kind, mateCardPress(action, open) === open]).toEqual([action.kind, opens]);
   }
 });
 

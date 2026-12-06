@@ -146,7 +146,6 @@ function PictureAskCard({
   return (
     <AskCard
       askId={`picture:${ask.key}`}
-      density="full"
       footer={
         <>
           <AskFooter
@@ -157,7 +156,6 @@ function PictureAskCard({
                 </Button>
               ) : undefined
             }
-            density="full"
             main={main}
             state={state}
           />

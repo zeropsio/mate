@@ -156,10 +156,17 @@ export function isRecipeProposal(pull: Pick<FlowPullRequest, "kind" | "title">):
   return pull.kind === "recipe" && pull.title === RECIPE_PROPOSAL_TITLE;
 }
 
-/** The title a person reads. Recipe proposals retain their title in HQ for identification. */
+/**
+ * The title a person reads, as HQ titles the change's Work: its linked task's title, else "Setup
+ * files" for the recipe repository's change (its proposal keeps zcp's title in HQ to be known by),
+ * else its own. One work reads one name on the Board, in the pill, on its card and in its sheet.
+ */
 export function displayChangeTitle(
-  change: Pick<FlowPullRequest, "kind" | "title"> | Pick<HqChange, "repo" | "title">,
+  change: (Pick<FlowPullRequest, "kind" | "title"> | Pick<HqChange, "repo" | "title">) & {
+    readonly task?: { readonly title: string } | undefined;
+  },
 ): string {
+  if (change.task !== undefined) return change.task.title;
   const setup = "kind" in change ? change.kind === "recipe" : change.repo === RECIPE_REPO;
   return setup ? "Setup files" : change.title;
 }

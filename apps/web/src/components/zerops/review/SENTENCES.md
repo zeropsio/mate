@@ -6,9 +6,7 @@ next: RV42
 - RV4 — Land now is pressed only for a crew task still working or sent back for rework; ready, in-review and waiting-on-you tasks are landed with land
 - RV6 — The renewal's press is a start for whoever HQ's keep rule admits or has not answered yet, Continue only for the maker of a renewal that waits, and none for a person the rule refuses or while another person's renewal waits; breaks: a Basic user who may renew gets no press, or a person HQ refuses gets one that fails.
 - RV7 — A renewal HQ ended at its retire step is told as a kept key whose previous token stays, with who deletes it by Zerops' code, and a stop at any other step in the operation's own words; breaks: a person whose renewal worked reads that it failed.
-- RV8 — A creation HQ refused is said as HQ's refusal in HQ's words, and one Zerops failed as Zerops'; breaks: the release sheet blames Zerops for HQ's decision and the person looks for the fault in the wrong place.
 - RV13 — A review offers an openable draft through a button inside Mate; breaks: a person opens a lease address or has no way into a draft.
-- RV14 — Before approval production shows only the reviewed service plan, and after approval the creation step follows HQ's release receipt
 - RV16 — The sheet's body names who can merge a ready draft and whether the Mate was told of a failure
 - RV17 — A change ready to merge says each note HQ gives it on its own line; breaks: a merger merges a build made on an older main without being told
 - RV18 — Wherever the sheet offers an Accept press on a Draft whose chat works it says so once beside the press and changes nothing else it says or offers; breaks: a person accepts a Draft without being told its Mate is still working in its chat
@@ -21,9 +19,11 @@ next: RV42
 - RV29 — Review describes HQ T4 and T7 with the GitHub destination before there is a pull request
 - RV30 — Review names the recipient of each merge ask, including when another person has already been asked
 - RV31 — Review credits a rule acceptance to the rule for every reader; breaks: a rule acceptance is attributed to the current author or loses its rule label
-- RV32 — Accept and Try show Preview build progress and describe HQ T8 on Stop; breaks: a person cannot tell how far a running build has got or what Stop will do
+- RV32 — Accept and Try show their running check under Now, part by part, with Stop described by HQ T8; breaks: a person who pressed Accept is offered Accept again, or cannot tell what Stop will do
 - RV33 — A merged sheet shows the matching Stage result and carries its refusal reason when reported; breaks: a merged change can look deployed when its Stage deploy failed
 - RV34 — Try is offered for the shown version whenever HQ offers it
-- RV35 — A first-version review offers to open the running Preview that holds its work.
+- RV35 — A review's Draft site press opens the running Preview where the work has no Draft copy, as a first version; breaks: a first version's site press opens nothing
 - RV36 — Merge describes HQ T9 and T10 including the rollout only when a Stage follows main
 - RV37 — A merged change's sheet names the person HQ recorded merging it, as you for that person; breaks: a colleague's merge reads as anonymous once the conversation no longer has a line for it
+- RV+1 — A lone Draft's sheet opens What changed and its Files, and while the sheet walks several Drafts both start closed; breaks: walking two Drafts buries each one's Now under its files
+- RV+2 — A wide change sheet opens the first two files that change lines of their own on their diff, and beside the conversation only the first file, only when opened from What changed; breaks: wide, the sheet opens a long new file's all-green diff instead of the edits to existing code

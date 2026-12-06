@@ -13,7 +13,7 @@ import {
   baseNote,
   baseNoteLines,
   baseNoteSummary,
-  BUILD_PHASE_WORDS,
+  changeLiveRelease,
   changeReadoutOfRecord,
   displayChangeTitle,
   draftChatWorking,
@@ -28,16 +28,36 @@ import {
   type RunVersionOffer,
   type RunDialog,
   reviewChangeVersion,
+  reviewSite,
   type ConversationReader,
   type ReviewAction,
 } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook, type ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
-import { DROP_WORK, workDropConfirmation } from "@t3tools/client-runtime/zerops/work/workDrop";
 import {
-  previewBuildParts,
-  reviewPreviewOf,
-  type PreviewBuildPart,
-} from "@t3tools/client-runtime/zerops/partLook";
+  processSteps,
+  type ProcessCheckPart,
+  type ProcessCrew,
+  type ProcessPerson,
+  type ProcessPress,
+  type ProcessReader,
+} from "@t3tools/client-runtime/zerops/work/processSteps";
+import {
+  carryingRelease,
+  changeAccepted,
+  changeWorkPeople,
+  openedPullRequest,
+  workStage,
+  changeWorkProcess,
+  previewCheck,
+  previewCheckSteps,
+  workHold,
+  workStanding,
+  type WorkChangeFacts,
+} from "@t3tools/client-runtime/zerops/work/workCard";
+import { workLine, workLineTone } from "@t3tools/client-runtime/zerops/work/workLadder";
+import { changeWorkStep } from "@t3tools/client-runtime/zerops/work/workStep";
+import { DROP_WORK, workDropConfirmation } from "@t3tools/client-runtime/zerops/work/workDrop";
+import { previewBuildParts, reviewPreviewOf } from "@t3tools/client-runtime/zerops/partLook";
 import {
   ConversationId,
   type EnvironmentId,
@@ -52,10 +72,13 @@ import {
   type HqPreview,
   type ChangeMetadataResponse,
 } from "@t3tools/shared/hqChanges";
-import { Link, useParams, useRouter } from "@tanstack/react-router";
-import { Fragment, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { Link, useNavigate, useParams, useRouter } from "@tanstack/react-router";
+import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 
+import { useClientSettings } from "~/hooks/useSettings";
+import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
+import { Badge } from "~/components/ui/badge";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Text } from "~/components/ui/text";
 import { PressWithSentence } from "../PressWithSentence";
@@ -87,6 +110,7 @@ import { useMatesLeases } from "~/zerops/useMatesLeases";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useHqPictureSource, type HqPictureSource } from "~/zerops/useProjectedHqPicture";
 import { useWorkChange } from "~/zerops/useAppWork";
+import { useReleaseFacts } from "~/zerops/useReleaseFacts";
 import { askMateThread, useAskMate } from "~/zerops/useAskMate";
 import { useZeropsChangeCommits } from "~/zerops/useZeropsChangeCommits";
 import { useZeropsChangeFileDiffs } from "~/zerops/useZeropsChangeFileDiffs";
@@ -103,12 +127,13 @@ import {
   type GitRepoAt,
 } from "../gitBrowser/GitBrowserLink";
 import { RunVersionDialog, RunVersionOpen } from "../RunVersionDialog";
+import { MateFace, PersonAvatar, ProcessSteps, type ProcessSubRow } from "../primitives";
+import { RunningClock } from "../system/RunningLine";
+import { ProcessBlock } from "../process/ProcessBlock";
+import { WorkSheet } from "./WorkSheet";
 import { mirrorDivergedSince } from "../gitMirror.logic";
 import { draftOpening } from "~/zerops/draftOpening";
 import { panelDraws } from "../watcherPanel.logic";
-import { DRAFT_MODE_HASH } from "../projectMerging/projectMerging.logic";
-import { ProcessSteps } from "../primitives";
-import { RunningClock } from "../system/RunningLine";
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { useChangeReviewRead, useReviewFiles } from "./reviewReads";
@@ -121,18 +146,21 @@ import {
   reviewGithubRecovery,
   reviewProduction,
   reviewRunTarget,
+  sheetFilesOpen,
+  sheetFoldsOpen,
+  standingSpeaks,
   versionTime,
   type ChangeReviewDelivery,
   type RelatedChange,
 } from "./ZeropsChangeReview.logic";
 import type { ReviewFrame } from "./ZeropsReview.logic";
+import { useReviewWide, WorkSheetChecksPassed, WorkSheetCrew } from "./WorkSheet";
 import { useReviewHold } from "./ZeropsReviewDialog";
 import {
   ReviewFailed,
   ReviewFiles,
   ReviewSection,
   useReviewFold,
-  ZeropsReviewSurface,
   type ReviewButton,
   type ReviewDiffState,
   type ReviewFaceProps,
@@ -152,7 +180,11 @@ interface ChangeReviewProps {
   readonly onClose: () => void;
   readonly back?: ReviewButton | undefined;
   readonly initialVersion?: number | undefined;
-  readonly openFold?: "versions" | undefined;
+  readonly openFold?: "versions" | "what-changed" | undefined;
+  /** Its task's folds after its own, where its sheet is opened as the task's. */
+  readonly task?: ReactNode;
+  /** It opens on its Drop's confirmation. */
+  readonly confirmsDrop?: true | undefined;
 }
 
 export function ZeropsChangeReview(props: ChangeReviewProps) {
@@ -171,7 +203,6 @@ function LinkedChangeReview({
   initialVersion,
   ...props
 }: ChangeReviewProps) {
-  const router = useRouter();
   const [version, setVersion] = useState(initialVersion);
   const [cursor, setCursor] = useState<string | undefined>();
   const link = { appId: target.groupId, repo: target.repository, number: target.number };
@@ -185,21 +216,6 @@ function LinkedChangeReview({
     setVersion(action.version);
     setCursor(undefined);
   };
-  const onOpenPage =
-    frame === "page"
-      ? undefined
-      : () => {
-          props.onClose();
-          void router.navigate({
-            to: "/change/$groupId/$repository/$number",
-            params: {
-              groupId: target.groupId,
-              repository: target.repository,
-              number: String(target.number),
-            },
-          });
-        };
-
   if (read.kind !== "read")
     return (
       <ChangeReviewView
@@ -207,7 +223,6 @@ function LinkedChangeReview({
         frame={frame}
         reading={read.kind === "reading"}
         onReadAgain={read.kind === "reading" ? undefined : readAgain}
-        onOpenPage={onOpenPage}
       />
     );
 
@@ -220,7 +235,6 @@ function LinkedChangeReview({
       frame={frame}
       key={version ?? "latest"}
       onCursor={setCursor}
-      onOpenPage={onOpenPage}
       onReadAgain={
         reread === undefined
           ? undefined
@@ -249,7 +263,6 @@ function AdmittedChangeReview({
   detail,
   frame,
   onCursor,
-  onOpenPage,
   onReadAgain,
   onSelect,
   openChanges,
@@ -268,7 +281,6 @@ function AdmittedChangeReview({
   readonly cursor: string | undefined;
   readonly onCursor: (cursor: string | undefined) => void;
   readonly onSelect: (action: Extract<ReviewAction, { press: "review" }>) => void;
-  readonly onOpenPage: (() => void) | undefined;
   readonly onReadAgain: (() => void) | undefined;
   readonly operation: ReturnType<typeof useChangeReviewPress>;
   readonly work: AppWorkRow | undefined;
@@ -277,6 +289,8 @@ function AdmittedChangeReview({
   const { review } = detail;
   const change = work === undefined ? detail.change : { ...detail.change, work };
   const look = changeReviewLook(change, version);
+  // Its release lines read as its card in the conversation reads them.
+  const releases = useReleaseFacts(change.appId);
   const link = { appId: change.appId, repo: change.repo, number: change.number };
   const router = useRouter();
   const openReview = useOpenReview();
@@ -426,12 +440,15 @@ function AdmittedChangeReview({
   const reviewView = (
     <ChangeReviewView
       {...props}
+      builtMs={target.builtMs}
       comments={comments}
       commits={shownCommits}
       commitsFold={commitsFold}
       conversationFold={conversationFold}
       detail={{ ...detail, change }}
       workRow={work}
+      release={carryingRelease(change.work, releases.release, releases.releaseMeter)}
+      live={changeLiveRelease(change.work, releases.releasesEnded)}
       delivery={delivery}
       diffs={diffs}
       files={files}
@@ -446,14 +463,7 @@ function AdmittedChangeReview({
         showHint ? (
           <InlineButton
             onClick={props.onClose}
-            render={
-              <Link
-                hash={DRAFT_MODE_HASH}
-                hashScrollIntoView={false}
-                params={{ groupId: change.appId }}
-                to="/group/$groupId/settings"
-              />
-            }
+            render={<Link params={{ groupId: change.appId }} to="/group/$groupId/settings" />}
           >
             Choose how
           </InlineButton>
@@ -521,7 +531,6 @@ function AdmittedChangeReview({
         props.onClose();
         openAddress(change.appId, [change.mateProjectId], address.key, address.url);
       }}
-      onOpenPage={onOpenPage}
       onOpenRun={
         runRef === undefined
           ? undefined
@@ -546,15 +555,6 @@ function AdmittedChangeReview({
       queue={queueLine}
       selectedVersion={version}
       versionRuns={versionRuns.controls}
-      taskHref={
-        change.task === undefined
-          ? undefined
-          : router.buildLocation({
-              to: "/group/$groupId/board",
-              params: { groupId: change.appId },
-              search: { task: change.task.id },
-            }).href
-      }
       onOlderVersions={
         change.versionsNext === undefined ? undefined : () => onCursor(change.versionsNext)
       }
@@ -989,18 +989,6 @@ function VersionRunPresses({
   );
 }
 
-/** The task a change came from, a quiet line under its head: its way back to the Board. */
-function GitTask({ title, href }: { readonly title: string; readonly href: string }) {
-  return (
-    <Text render={<p />} variant="meta">
-      For the task{" "}
-      <InlineButton render={<a href={href} />} tone="plain">
-        {title}
-      </InlineButton>
-    </Text>
-  );
-}
-
 function ReviewVersionPages({
   link,
   cursor,
@@ -1081,6 +1069,17 @@ export interface ChangeReviewViewProps {
   readonly mateNameOf?: ConversationReader["mateNameOf"] | undefined;
   readonly relatedChange?: ((number: number) => RelatedChange | undefined) | undefined;
   readonly face?: ReviewFaceProps | undefined;
+  /** Its crew's faces, beside its Mate's in the head. */
+  readonly crew?: ProcessCrew | undefined;
+  /** The release that carries it once merged, and the one production runs it in once live. */
+  readonly release?: WorkChangeFacts["release"];
+  readonly live?: WorkChangeFacts["live"];
+  /** How long its Mate's run worked to build it, where the conversation that opened it knows. */
+  readonly builtMs?: number | undefined;
+  /** Its task's folds after its own: Pieces, Brief, History. */
+  readonly task?: ReactNode;
+  /** "Ask ‹Mate› to change it", "Ask ‹Mate› to open a Draft": the caller's. */
+  readonly onAskChange?: ((press: ProcessPress) => void) | undefined;
   readonly hqAddress?: string | undefined;
   readonly now?: number | undefined;
   readonly code?: (GitRepoAt & { readonly sha: string }) | undefined;
@@ -1109,15 +1108,13 @@ export interface ChangeReviewViewProps {
   readonly versionsPager?: ReactNode;
   readonly versionRuns?: ReviewVersionRuns | undefined;
   readonly delivery?: ChangeReviewDelivery | undefined;
-  readonly taskHref?: string | undefined;
-  readonly openFold?: "conversation" | "versions" | undefined;
+  readonly openFold?: "conversation" | "versions" | "what-changed" | undefined;
   readonly openFiles?: ReadonlyArray<string> | undefined;
   readonly queue?: ReviewQueueLine | undefined;
   readonly onOpenDraft?: ((site: AppAddress) => void) | undefined;
   readonly onOpenPreview?: ((site: AppAddress) => void) | undefined;
   readonly onOlderVersions?: (() => void) | undefined;
   readonly onOpenRun?: (() => void) | undefined;
-  readonly onOpenPage?: (() => void) | undefined;
   /** Returns the refusal if the base repair cannot be handed to the Mate. */
   readonly onAskMate?:
     | ((
@@ -1149,14 +1146,28 @@ export function ChangeReviewView({
   nameOf = NAME_UNKNOWN,
   ...props
 }: ChangeReviewViewProps) {
+  const sheetWide = useReviewWide();
+  const wide = sheetWide?.wide === true && frame !== "page";
   const clock = useNowMs(props.now === undefined && detail !== undefined);
   const now = props.now ?? clock;
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const navigate = useNavigate();
   const [confirmation, setConfirmation] = useState<OfferedWrite | null>(null);
   const [initialConfirm, setInitialConfirm] = useState(props.confirmsDrop === true);
   const [baseRefusal, setBaseRefusal] = useState<string>();
-  const description = useReviewFold(true);
-  const files = useReviewFold((props.openFiles?.length ?? 0) > 0);
-  const checks = useReviewFold();
+  // What changed stands open beside the conversation, where the Draft is tried; wide, the files
+  // beside it say it, and it folds away.
+  const foldsOpen = sheetFoldsOpen({
+    draft: detail?.change.standing?.draft != null,
+    walking: props.queue?.onPrevious !== undefined || props.queue?.onNext !== undefined,
+  });
+  const descriptionBeside = useReviewFold(foldsOpen.whatChanged);
+  const descriptionWide = useReviewFold();
+  const description = wide ? descriptionWide : descriptionBeside;
+  const files = useReviewFold((props.openFiles?.length ?? 0) > 0 || foldsOpen.files);
+  // Opened from What changed, the sheet stands open on it: its checks with its first file.
+  const fromWhatChanged = props.openFold === "what-changed";
+  const checks = useReviewFold(fromWhatChanged);
   const [checksShownFor, setChecksShownFor] = useState<string>();
   const versions = useReviewFold(props.openFold === "versions");
   const commits = useReviewFold();
@@ -1164,23 +1175,27 @@ export function ChangeReviewView({
   if (detail === undefined) {
     const title = props.reading === true ? "Reading change…" : "Change unavailable";
     return (
-      <ZeropsReviewSurface
-        kind="change"
-        kindLabel="Change"
-        frame={frame}
+      <WorkSheet
+        back={
+          props.back === undefined
+            ? undefined
+            : { label: props.back.label, onPress: props.back.onPress }
+        }
+        frame={frame === "page" ? "page" : "sheet"}
         trail={props.trail}
-        title={title}
-        titleId={props.titleId}
-        verdict={{ state: "checking", tone: "quiet", title, why: "", fix: undefined }}
-        verdictInLine={false}
-        whySaid={false}
-        consequence=""
-        onClose={props.onClose}
-        answers={
+        nowFoot={
           props.onReadAgain === undefined ? undefined : (
-            <Button onClick={props.onReadAgain}>Read again</Button>
+            <div>
+              <Button onClick={props.onReadAgain} size="sm">
+                Read again
+              </Button>
+            </div>
           )
         }
+        now={props.onReadAgain === undefined ? undefined : null}
+        onClose={props.onClose}
+        title={title}
+        titleId={props.titleId}
       />
     );
   }
@@ -1194,14 +1209,12 @@ export function ChangeReviewView({
   const look = changeReviewLook(change, props.selectedVersion, props.onAskMate !== undefined);
   const titleOf = (number: number) => props.relatedChange?.(number)?.title;
   const relations = baseNote(change);
-  const task =
-    change.task === undefined || props.taskHref === undefined ? null : (
-      <GitTask href={props.taskHref} title={change.task.title} />
-    );
   const notes = baseNoteLines(relations, titleOf, look.title);
   const runVersion = look.version;
-  const runOffer =
+  const offered =
     runVersion === undefined ? null : (props.versionRuns?.offer(runVersion.number) ?? null);
+  // Under Now only a version that runs, with its way out; its start is the Versions fold's offer.
+  const runOffer = offered?.kind === "start" ? null : offered;
   const parts = previewBuildParts(change.previewBuild);
   const githubCheck = reviewGithubCheck(change, look);
   const githubRecovery =
@@ -1233,14 +1246,18 @@ export function ChangeReviewView({
     draftSite === undefined || openDraft === undefined ? undefined : () => openDraft(draftSite);
   const openPreview = props.onOpenPreview;
   const previewLinks = openPreview === undefined ? [] : copy.previewLinks;
-  const checkParts = copy.previewProgress === undefined ? parts : [];
-  const checkCount = checkParts.length + (githubCheck === undefined ? 0 : 1);
+  // While the check shows its progress under Now, the fold holds none of it.
+  const checkRows = reviewCheckRows(
+    copy.previewProgress === undefined ? previewCheckSteps(change.previewBuild) : [],
+    githubCheck,
+  );
+  const checkCount = checkRows.length;
   // A work build still shows its running checks once per build.
   const buildId = change.previewBuild?.id;
   if (
     buildId !== undefined &&
     checksShownFor !== buildId &&
-    checkParts.some((part) => buildPartLine(part).some(({ tone }) => tone === "busy"))
+    checkRows.some((row) => row.glyph === "running")
   ) {
     setChecksShownFor(buildId);
     checks.show();
@@ -1258,11 +1275,6 @@ export function ChangeReviewView({
     action.press === "not-now" ||
     action.press === "try-again";
   const reconnect = copy.reconnect;
-  const hasFooterPresses =
-    writes.length > 0 ||
-    basePresses.length > 0 ||
-    githubRecovery !== undefined ||
-    reconnect !== undefined;
   const drop =
     offeredDrop === undefined
       ? undefined
@@ -1274,268 +1286,457 @@ export function ChangeReviewView({
   const readout = props.files?.readout ?? changeReadoutOfRecord(change, detail.review);
   const repoAt = props.code;
   const pr = change.pullRequest;
-  const github =
-    pr === undefined ? undefined : (
-      // Where else it lives, after where it stands: a quiet link, the state keeps the eye.
-      <InlineButton render={<a href={pr.url} rel="noreferrer" target="_blank" />} tone="muted">
-        {pullRequestName(pr)} on GitHub
-      </InlineButton>
-    );
   const writeDisabled = props.operation?.blocked === true;
   const selected = props.selectedVersion;
   const latest =
     props.onSelect === undefined
       ? undefined
       : () => props.onSelect?.(reviewChangeVersion(undefined));
+  const author = change.authorUserId == null ? undefined : personOf(change.authorUserId, nameOf);
+  const mergeOffered = writes.some((action) => action.press === "merge");
+  const standingReader = {
+    mateName,
+    userId: props.viewerId,
+    person: (id: string) => nameOf?.(id),
+    watching: props.watching,
+  };
+  // Where HQ stands its work, read as every surface reads it (`changeWorkStep`).
+  const hqStep = changeWorkStep(change, {}, standingReader);
+  const workState = hqStep.state;
+  const work = workState === undefined || workState === "unknown" ? "making" : workState;
+  // Who it names, as the work's card in the conversation names them (`changeWorkPeople`).
+  const people = changeWorkPeople(
+    change,
+    { accept: firstAccept !== undefined, merge: mergeOffered, waits: hqStep.waits },
+    standingReader,
+  );
+  const reader: ProcessReader = {
+    person: people.reader,
+    now,
+    clock: (iso) => formatDayAwareTimestamp(iso, timestampFormat),
+  };
+  // What stops it short of its merge: the same hold the work's card draws (`workHold`).
+  const hold = workHold(hqStep, change.work?.ask, { mateName, who: people.holder });
+  // The same moment the work's card in the conversation draws (`changeWorkProcess`).
+  const process =
+    changeWorkProcess(
+      {
+        mate: {
+          id: change.mateProjectId,
+          name: mateName,
+          tint: props.face?.tint ?? "violet",
+          shape: props.face?.shape,
+        },
+        owner: people.owner,
+        crew: props.crew,
+      },
+      {
+        number: change.number,
+        work,
+        builtMs: props.builtMs,
+        accepted: changeAccepted(change, (id) => personOf(id, nameOf)),
+        pullRequest: openedPullRequest(pr),
+        check: previewCheck(change.previewBuild),
+        merger: people.merger,
+        mergeSays: writes.find((action) => action.press === "merge")?.sentence,
+        mergedAt: change.mergedAt,
+        mergedOnGithub: change.merge?.via === "github",
+        stage: workStage(change.work),
+        release: props.release,
+        live: props.live,
+        hold,
+      },
+    ) ?? undefined;
+  const writeOf = (press: WriteAction["press"]) => writes.find((action) => action.press === press);
+  const onProcessPress = (press: ProcessPress) => {
+    if (writeDisabled) return;
+    switch (press.act) {
+      case "accept-draft": {
+        const accept = writes.find((action) => action.press === firstAccept);
+        if (accept !== undefined) pressWrite(accept);
+        return;
+      }
+      case "merge": {
+        const merge = writeOf("merge");
+        if (merge !== undefined) pressWrite(merge);
+        return;
+      }
+      case "stop-check": {
+        const stop = writeOf("stop");
+        if (stop !== undefined) pressWrite(stop);
+        return;
+      }
+      case "drop":
+        if (offeredDrop !== undefined) setConfirmation(offeredDrop);
+        return;
+      case "open-draft-site":
+      case "open-site": {
+        const draft = openDraft === undefined ? undefined : draftSite;
+        const site = reviewSite(
+          { draft, previews: previewLinks },
+          press.act === "open-draft-site" ? "draft" : "preview",
+        );
+        if (site === undefined) return;
+        if (site === draft) openDraft?.(site);
+        else openPreview?.(site);
+        return;
+      }
+      case "what-changed":
+        description.show();
+        return;
+      case "ask-to-change":
+      case "ask-to-open-draft":
+        props.onAskChange?.(press);
+        return;
+      // The hold's Reconnect GitHub goes where the sheet's own Reconnect GitHub goes.
+      case "reconnect-github":
+        if (reconnect === undefined) return;
+        props.onClose();
+        void navigate(reconnect);
+        return;
+      default:
+        return;
+    }
+  };
+  const stopAt = workLine(work, true);
+  const waits =
+    process !== undefined &&
+    processSteps(process, reader).steps.some((step) => step.kind === "person");
+  // Its stop as the work's card stands it (`workStanding`): one moment, one line.
+  const at = process === undefined ? stopAt.at : workStanding(process, reader).stop;
+  const line = {
+    stops: stopAt.stops.map((stop) => stop.name),
+    at,
+    tone: workLineTone(at, { waits, failed: copy.tone === "failed" || hold?.failed === true }),
+    pulse: copy.tone === "busy" && hold === undefined,
+  };
+  // What the block draws no step for stays the sheet's: the standing's own words and presses.
+  const unmapped = process === undefined && !moved;
+  // Where the block draws GitHub's lost connection (C13), its hold carries Reconnect GitHub.
+  const footReconnect = process !== undefined && hqStep.cell === "C13" ? undefined : reconnect;
+  const speaks = unmapped || (!moved && standingSpeaks(look.row?.phraseKey));
+  const extraPresses = writes.filter(
+    (action) =>
+      action.press !== "drop" &&
+      (unmapped ||
+        !(action.press === firstAccept || action.press === "merge" || action.press === "stop")),
+  );
+  const nowFoot = (
+    <>
+      {moved ? (
+        <div className="grid gap-2">
+          <Text render={<p />} variant="description">
+            {`${mateName} changed this since you opened it. `}
+            {movedPress === undefined || movedPress === "accept" || movedPress === "accept-merge"
+              ? "Nothing was accepted."
+              : "The request did not change it."}
+          </Text>
+          <div>
+            <Button onClick={props.onReadAgain} size="sm">
+              Show the new version
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {speaks ? (
+        <div className="grid gap-1" data-review-state={look.row?.phraseKey ?? "unknown"}>
+          <Text render={<p />} variant={copy.tone === "failed" ? "error" : "description"}>
+            {copy.title}
+          </Text>
+          {copy.body === "" ? null : (
+            <Text render={<p />} variant="meta">
+              {copy.body}
+            </Text>
+          )}
+        </div>
+      ) : null}
+      {!speaks || drop !== undefined || copy.previewProgress === undefined ? null : (
+        <ReviewPreviewProgress {...copy.previewProgress} />
+      )}
+      {stage === undefined ? null : (
+        <Text render={<p />} role="status" variant={stage.kind === "failed" ? "error" : "meta"}>
+          {stage.line}
+        </Text>
+      )}
+      {standingNotes.map((note) => (
+        <Text key={note} render={<p />} variant="meta">
+          {note}
+        </Text>
+      ))}
+      {notes.length === 0 ? null : (
+        <ChangeRelations lines={notes} summary={baseNoteSummary(relations)} />
+      )}
+      {copy.chatWorking === undefined || moved || drop !== undefined ? null : (
+        <Text render={<p />} variant="meta">
+          {copy.chatWorking}
+        </Text>
+      )}
+      {props.modeHintLink === undefined ? null : (
+        <Text render={<p />} variant="remark">
+          You can let {mateName}'s drafts move by themselves. {props.modeHintLink}
+        </Text>
+      )}
+      {dropConfirmation !== undefined ? (
+        <Alert surface="tint" variant="warning">
+          <AlertTitle>{dropConfirmation.question}</AlertTitle>
+          <AlertDescription>
+            <p>{dropConfirmation.consequences.join(" ")}</p>
+          </AlertDescription>
+          <AlertAction>
+            <Button
+              variant="destructive"
+              disabled={writeDisabled}
+              onClick={() => {
+                setConfirmation(null);
+                setInitialConfirm(false);
+                pressWrite(dropConfirmation.action);
+              }}
+            >
+              {DROP_WORK}
+            </Button>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setConfirmation(null);
+                setInitialConfirm(false);
+              }}
+            >
+              Cancel
+            </Button>
+          </AlertAction>
+        </Alert>
+      ) : moved ? null : extraPresses.length > 0 ||
+        basePresses.length > 0 ||
+        githubRecovery !== undefined ||
+        footReconnect !== undefined ||
+        (unmapped && (draftPress !== undefined || previewLinks.length > 0)) ||
+        previewLinks.length > 1 ||
+        runOffer !== null ? (
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {extraPresses.map((action) => (
+            <PressWithSentence
+              disabled={writeDisabled}
+              key={
+                action.write.kind === "ask-version-merge"
+                  ? `ask:${action.write.userId}`
+                  : action.press
+              }
+              label={action.label}
+              onClick={() => pressWrite(action)}
+              sentence={action.sentence}
+              size="sm"
+              variant={unmapped && leads(action) ? "primary" : "secondary"}
+            />
+          ))}
+          {basePresses.map(({ press, label }, index) => {
+            const viewing = press.kind === "view-base";
+            return (
+              <Button
+                disabled={
+                  viewing ? props.onViewBase === undefined : props.operation?.changing === true
+                }
+                key={press.kind}
+                size="sm"
+                variant={index === 0 ? "primary" : "secondary"}
+                onClick={(event) => {
+                  const from = event.currentTarget;
+                  actOnBasePress(change, press, {
+                    mate: mateName,
+                    title: `"${look.title}"`,
+                    titleOf,
+                    askMate: (mateProjectId, prompt, subject) =>
+                      setBaseRefusal(props.onAskMate?.(mateProjectId, prompt, subject)),
+                    view: (base) => props.onViewBase?.(base, from),
+                  });
+                }}
+              >
+                {label}
+              </Button>
+            );
+          })}
+          {githubRecovery === undefined ? null : (
+            <Button
+              disabled={props.operation?.changing === true}
+              onClick={() =>
+                setBaseRefusal(
+                  props.onAskMate?.(
+                    change.mateProjectId,
+                    githubRecovery.prompt,
+                    { appId: change.appId, repo: change.repo, number: change.number },
+                    githubRecovery.branch,
+                  ),
+                )
+              }
+              size="sm"
+            >
+              Ask {mateName} to {githubRecovery.label}
+            </Button>
+          )}
+          {footReconnect === undefined ? null : (
+            <Button render={<Link {...footReconnect} onClick={props.onClose} />} size="sm">
+              {RECONNECT_GITHUB}
+            </Button>
+          )}
+          {unmapped && draftPress !== undefined ? (
+            <Button onClick={draftPress} size="sm" variant="secondary">
+              <GlobeIcon aria-hidden="true" />
+              Open the Draft's site
+            </Button>
+          ) : null}
+          {(unmapped ? previewLinks : previewLinks.length > 1 ? previewLinks : []).map((part) => (
+            <Button
+              key={part.url}
+              onClick={() => openPreview?.(part)}
+              size="sm"
+              variant="secondary"
+            >
+              Open Preview{previewLinks.length === 1 ? "" : ` · ${part.part ?? part.host}`}
+            </Button>
+          ))}
+          {runVersion === undefined ||
+          runOffer === null ||
+          props.versionRuns === undefined ? null : (
+            <VersionRunPresses
+              version={runVersion}
+              offer={runOffer}
+              controls={props.versionRuns}
+              describes
+            />
+          )}
+        </div>
+      ) : null}
+      {refused === undefined ? null : (
+        <ReviewFailed
+          what="HQ could not complete the request."
+          reason={refused}
+          onRetry={baseRefusal === undefined ? (props.onRetry ?? props.onReadAgain) : undefined}
+        />
+      )}
+    </>
+  );
+  const menu = [
+    ...(offeredDrop === undefined
+      ? []
+      : [
+          {
+            label: offeredDrop.label,
+            tip: offeredDrop.sentence,
+            destructive: true,
+            onPress: () => setConfirmation(offeredDrop),
+          },
+        ]),
+    ...(pr === undefined
+      ? []
+      : [
+          {
+            label: `${pullRequestName(pr)} on GitHub`,
+            onPress: () => {
+              window.open(pr.url, "_blank", "noreferrer");
+            },
+          },
+        ]),
+  ];
+  const filesSection = (
+    <ReviewSection
+      title="Files"
+      count={readout.filesKnown ? String(readout.files.length) : undefined}
+      fold={files}
+    >
+      <ReviewFiles
+        failed={props.files?.reason}
+        diffOf={props.diffs?.diffOf ?? DIFF_READING}
+        fileAt={repoAt === undefined ? undefined : (path) => gitFileLink(repoAt, repoAt.sha, path)}
+        files={props.files?.loading === true ? undefined : readout.files}
+        initiallyOpen={
+          props.openFiles ?? sheetFilesOpen({ wide, fromWhatChanged, files: readout.files })
+        }
+        notRecorded={
+          readout.filesKnown || props.files?.loading === true
+            ? undefined
+            : { onShow: props.files?.show }
+        }
+        onOpen={props.diffs?.ask}
+        onRetry={props.files?.retry}
+      />
+      {repoAt === undefined ? null : (
+        // The whole code at this version, under the files it changed.
+        <Text className="mt-2" render={<p />} variant="remark">
+          <GitBrowserLink to={gitCodeLink(repoAt, repoAt.sha)}>Browse the code</GitBrowserLink>
+        </Text>
+      )}
+    </ReviewSection>
+  );
+  const checksPassed = checkRows.every((row) => row.glyph === "done");
   return (
-    <ZeropsReviewSurface
-      back={props.back}
-      // Where no Accept stands to press — the sheet moved, a Drop being confirmed — it says nothing.
-      consequence={moved || drop !== undefined ? "" : (copy.chatWorking ?? "")}
-      status={github}
-      statusDetail={moved ? undefined : copy.statusDetail}
-      face={props.face}
-      frame={frame}
-      kind="change"
-      kindLabel={copy.kindLabel}
-      meta={
-        // The line's own dot between its parts, at the line's own spacing.
+    <WorkSheet
+      aside={wide ? filesSection : undefined}
+      back={
+        props.back === undefined
+          ? undefined
+          : { label: props.back.label, onPress: props.back.onPress }
+      }
+      trail={props.trail}
+      frame={frame === "page" ? "page" : wide ? "wide" : "sheet"}
+      holders={
         <>
-          {mateName}
-          <span aria-hidden="true" className="mx-1.5">
-            ·
-          </span>
-          #{change.number}
+          {props.face === undefined ? null : (
+            <MateFace
+              shape={props.face.shape}
+              size={20}
+              state={props.face.state ?? "idle"}
+              tint={props.face.tint}
+            />
+          )}
+          {props.crew === undefined ? null : <WorkSheetCrew crew={props.crew} />}
+          <Badge>#{change.number}</Badge>
+          {author === undefined ? null : (
+            <PersonAvatar name={author.name} picture={author.picture} size={16} />
+          )}
         </>
       }
-      notice={
-        standingNotes.length === 0 &&
-        notes.length === 0 &&
-        stage === undefined &&
-        task === null &&
-        props.modeHintLink === undefined ? undefined : (
-          <>
-            {stage === undefined ? null : (
-              <Text
-                render={<p />}
-                role="status"
-                variant={stage.kind === "failed" ? "error" : "description"}
-              >
-                {stage.line}
-              </Text>
-            )}
-            {standingNotes.map((line) => (
-              <Text key={line} render={<p />} variant="meta">
-                {line}
-              </Text>
-            ))}
-            {notes.length === 0 ? null : (
-              <ChangeRelations lines={notes} summary={baseNoteSummary(relations)} />
-            )}
-            {task}
-            {props.modeHintLink === undefined ? null : (
-              <Text className="mt-2" render={<p />} variant="remark">
-                You can let {mateName}'s drafts move by themselves. {props.modeHintLink}
-              </Text>
-            )}
-          </>
+      line={line}
+      menu={menu}
+      now={
+        process === undefined ? undefined : (
+          <ProcessBlock
+            onPress={onProcessPress}
+            process={process}
+            reader={reader}
+            writing={writeDisabled}
+          />
         )
       }
+      nowFoot={nowFoot}
       onClose={props.onClose}
-      onOpenPage={props.onOpenPage}
-      queue={props.queue}
+      onExpand={frame === "page" ? undefined : sheetWide?.toggle}
       title={look.title}
       titleId={props.titleId}
-      trail={props.trail}
-      verdict={{
-        state: look.row?.phraseKey ?? "unknown",
-        tone: moved ? "attention" : (copy.tone ?? "quiet"),
-        title: moved ? `${mateName} changed this since you opened it` : copy.title,
-        why: moved
-          ? movedPress === undefined || movedPress === "accept" || movedPress === "accept-merge"
-            ? "Nothing was accepted."
-            : "The request did not change it."
-          : copy.body,
-        fix: undefined,
-      }}
-      whySaid={
-        moved ||
-        (copy.body.length > 0 &&
-          (copy.whySaid === true ||
-            copy.tone === "attention" ||
-            copy.tone === "failed" ||
-            copy.tone === "done"))
-      }
-      headerActions={
-        draftPress === undefined && previewLinks.length === 0 && runOffer === null ? undefined : (
-          <>
-            {draftPress === undefined ? null : (
-              <Button onClick={draftPress} size="sm" variant="secondary">
-                <GlobeIcon aria-hidden="true" />
-                Open the Draft's site
-              </Button>
-            )}
-            {previewLinks.map((part) => (
-              <Button
-                key={part.url}
-                onClick={() => openPreview?.(part)}
-                size="sm"
-                variant="secondary"
-              >
-                Open Preview{previewLinks.length === 1 ? "" : ` · ${part.part ?? part.host}`}
-              </Button>
-            ))}
-            {runVersion === undefined ||
-            runOffer === null ||
-            props.versionRuns === undefined ? null : (
-              <VersionRunPresses
-                version={runVersion}
-                offer={runOffer}
-                controls={props.versionRuns}
-                describes
-              />
-            )}
-          </>
-        )
-      }
-      answers={
-        !hasFooterPresses && refused === undefined && !moved ? undefined : moved ? (
-          <Button onClick={props.onReadAgain}>Show the new version</Button>
-        ) : dropConfirmation !== undefined ? (
-          <Alert surface="tint" variant="warning">
-            <AlertTitle>{dropConfirmation.question}</AlertTitle>
-            <AlertDescription>
-              <p>{dropConfirmation.consequences.join(" ")}</p>
-            </AlertDescription>
-            <AlertAction>
-              <Button
-                variant="destructive"
-                disabled={writeDisabled}
-                onClick={() => {
-                  setConfirmation(null);
-                  setInitialConfirm(false);
-                  pressWrite(dropConfirmation.action);
-                }}
-              >
-                {DROP_WORK}
-              </Button>
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  setConfirmation(null);
-                  setInitialConfirm(false);
-                }}
-              >
-                Cancel
-              </Button>
-            </AlertAction>
-          </Alert>
-        ) : (
-          <>
-            {hasFooterPresses ? (
-              <div className="flex w-full flex-wrap-reverse items-center gap-x-4 gap-y-2">
-                <div className="flex max-w-full flex-auto flex-wrap items-center justify-end gap-2">
-                  {offeredDrop === undefined ? null : (
-                    <PressWithSentence
-                      disabled={writeDisabled}
-                      label={offeredDrop.label}
-                      onClick={() => setConfirmation(offeredDrop)}
-                      sentence={offeredDrop.sentence}
-                      variant="ghost"
-                    />
-                  )}
-                  {reconnect === undefined ? null : (
-                    <Button render={<Link {...reconnect} onClick={props.onClose} />}>
-                      {RECONNECT_GITHUB}
-                    </Button>
-                  )}
-                  {githubRecovery === undefined ? null : (
-                    <Button
-                      disabled={props.operation?.changing === true}
-                      onClick={() =>
-                        setBaseRefusal(
-                          props.onAskMate?.(
-                            change.mateProjectId,
-                            githubRecovery.prompt,
-                            { appId: change.appId, repo: change.repo, number: change.number },
-                            githubRecovery.branch,
-                          ),
-                        )
-                      }
-                    >
-                      Ask {mateName} to {githubRecovery.label}
-                    </Button>
-                  )}
-                  {basePresses
-                    .map((offered, index) => ({ ...offered, index }))
-                    // Its first press is its one press: it stands last.
-                    .toReversed()
-                    .map(({ press, label, index }) => {
-                      const viewing = press.kind === "view-base";
-                      return (
-                        <Button
-                          disabled={
-                            viewing
-                              ? props.onViewBase === undefined
-                              : props.operation?.changing === true
-                          }
-                          key={press.kind}
-                          variant={index === 0 ? "primary" : "secondary"}
-                          onClick={(event) => {
-                            const from = event.currentTarget;
-                            actOnBasePress(change, press, {
-                              mate: mateName,
-                              title: `"${look.title}"`,
-                              titleOf,
-                              askMate: (mateProjectId, prompt, subject) =>
-                                setBaseRefusal(props.onAskMate?.(mateProjectId, prompt, subject)),
-                              view: (base) => props.onViewBase?.(base, from),
-                            });
-                          }}
-                        >
-                          {label}
-                        </Button>
-                      );
-                    })}
-                  {writes
-                    .filter((action) => action.press !== "drop")
-                    // The one press stands last, on the foot's far edge.
-                    .toSorted((left, right) => Number(leads(left)) - Number(leads(right)))
-                    .map((action) => (
-                      <PressWithSentence
-                        disabled={writeDisabled}
-                        key={
-                          action.write.kind === "ask-version-merge"
-                            ? `ask:${action.write.userId}`
-                            : action.press
-                        }
-                        label={action.label}
-                        onClick={() => pressWrite(action)}
-                        sentence={action.sentence}
-                        variant={leads(action) ? "primary" : "secondary"}
-                      />
-                    ))}
-                </div>
-              </div>
-            ) : null}
-            {refused === undefined ? null : (
-              <ReviewFailed
-                what="HQ could not complete the request."
-                reason={refused}
-                onRetry={
-                  baseRefusal === undefined ? (props.onRetry ?? props.onReadAgain) : undefined
-                }
-              />
-            )}
-          </>
-        )
-      }
+      walk={props.queue}
     >
-      {selected === undefined ? null : (
+      <ReviewDescription
+        code={repoAt}
+        description={look.body}
+        fold={description}
+        hqAddress={props.hqAddress}
+        onOpenRun={props.onOpenRun}
+        pictures={props.pictures}
+        reading={false}
+      />
+      {wide ? null : filesSection}
+      {checkCount === 0 ? null : (
         <ReviewSection
-          title={`Version ${selected}`}
+          count={checksPassed ? <WorkSheetChecksPassed count={checkCount} /> : String(checkCount)}
+          title="Checks"
+          fold={checks}
+        >
+          <ProcessSteps aria-label="Checks" density="rows" rows={checkRows} />
+        </ReviewSection>
+      )}
+      {look.versions.length === 0 && props.versionsPager === undefined ? null : (
+        <ReviewSection
           action={
-            latest === undefined ? undefined : (
+            // A version picked over the latest: the way back to it.
+            selected === undefined || latest === undefined ? undefined : (
               <Button
                 disabled={props.operation?.changing === true}
                 size="sm"
@@ -1546,78 +1747,10 @@ export function ChangeReviewView({
               </Button>
             )
           }
+          count={String(look.versions.length)}
+          fold={versions}
+          title="Versions"
         >
-          {null}
-        </ReviewSection>
-      )}
-      {moved || drop !== undefined || copy.previewProgress === undefined ? null : (
-        <ReviewPreviewProgress {...copy.previewProgress} />
-      )}
-      <ReviewDescription
-        code={repoAt}
-        description={look.body}
-        fold={description}
-        hqAddress={props.hqAddress}
-        onOpenRun={props.onOpenRun}
-        pictures={props.pictures}
-        reading={false}
-      />
-      <ReviewSection
-        title="Files"
-        count={readout.filesKnown ? String(readout.files.length) : undefined}
-        fold={files}
-      >
-        <ReviewFiles
-          failed={props.files?.reason}
-          diffOf={props.diffs?.diffOf ?? DIFF_READING}
-          fileAt={
-            repoAt === undefined ? undefined : (path) => gitFileLink(repoAt, repoAt.sha, path)
-          }
-          files={props.files?.loading === true ? undefined : readout.files}
-          initiallyOpen={props.openFiles}
-          notRecorded={
-            readout.filesKnown || props.files?.loading === true
-              ? undefined
-              : { onShow: props.files?.show }
-          }
-          onOpen={props.diffs?.ask}
-          onRetry={props.files?.retry}
-        />
-        {repoAt === undefined ? null : (
-          // The whole code at this version, under the files it changed.
-          <Text className="mt-2" render={<p />} variant="remark">
-            <GitBrowserLink to={gitCodeLink(repoAt, repoAt.sha)}>Browse the code</GitBrowserLink>
-          </Text>
-        )}
-      </ReviewSection>
-      {checkCount === 0 ? null : (
-        <ReviewSection count={String(checkCount)} title="Checks" fold={checks}>
-          <ReviewChecks parts={checkParts} github={githubCheck} />
-        </ReviewSection>
-      )}
-      <ReviewCommits
-        at={repoAt}
-        commits={props.commits ?? NO_COMMITS}
-        fold={props.commitsFold ?? commits}
-        now={now}
-        onRetry={props.onRetryCommits}
-        cut={detail.review.commitsTruncated}
-      />
-      {props.comments === undefined ? null : (
-        <ReviewConversation
-          comments={props.comments}
-          fold={props.conversationFold ?? conversation}
-          frame={frame}
-          now={now}
-          reader={{
-            nameOf,
-            mateNameOf:
-              props.mateNameOf ?? ((id) => (id === change.mateProjectId ? mateName : undefined)),
-          }}
-        />
-      )}
-      {look.versions.length === 0 && props.versionsPager === undefined ? null : (
-        <ReviewSection title="Versions" count={String(look.versions.length)} fold={versions}>
           {props.versionsPager ?? (
             <>
               <VersionList
@@ -1637,8 +1770,37 @@ export function ChangeReviewView({
           )}
         </ReviewSection>
       )}
-    </ZeropsReviewSurface>
+      {frame !== "page" ? null : (
+        // The change's own page, which no sheet stands for, keeps its commits and its discussion.
+        <ReviewCommits
+          at={repoAt}
+          commits={props.commits ?? NO_COMMITS}
+          fold={props.commitsFold ?? commits}
+          now={now}
+          onRetry={props.onRetryCommits}
+          cut={detail.review.commitsTruncated}
+        />
+      )}
+      {frame !== "page" || props.comments === undefined ? null : (
+        <ReviewConversation
+          comments={props.comments}
+          fold={props.conversationFold ?? conversation}
+          now={now}
+          reader={{
+            nameOf,
+            mateNameOf:
+              props.mateNameOf ?? ((id) => (id === change.mateProjectId ? mateName : undefined)),
+          }}
+        />
+      )}
+      {props.task}
+    </WorkSheet>
   );
+}
+
+/** A person HQ names by their Zerops user ID, in the words the reader knows them by. */
+function personOf(id: string, nameOf: (userId: string) => string | undefined): ProcessPerson {
+  return { id, name: nameOf(id) ?? "Someone" };
 }
 
 function ReviewPreviewProgress({
@@ -1647,11 +1809,11 @@ function ReviewPreviewProgress({
   steps,
 }: NonNullable<ReturnType<typeof changeSheetVerdict>["previewProgress"]>) {
   return (
-    <ReviewSection title="Preview progress" titleShown={false}>
+    <div className="grid gap-2">
       {steps.length === 0 ? null : (
         <ProcessSteps aria-label="Preview steps" density="compact" steps={steps} />
       )}
-      <Text className={steps.length === 0 ? undefined : "mt-2"} render={<p />} variant="meta">
+      <Text render={<p />} variant="meta">
         {count === "" ? null : `${count} · `}
         {since === undefined ? null : (
           <>
@@ -1661,7 +1823,7 @@ function ReviewPreviewProgress({
         )}
         you can close this, it carries on
       </Text>
-    </ReviewSection>
+    </div>
   );
 }
 
@@ -1744,83 +1906,45 @@ function VersionList({
   );
 }
 
-/**
- * A build's parts, one line each: the part, then how far it got (the steps it reached while it
- * runs, each in the ink of its own state; its one verdict once it ended).
- */
-function ReviewChecks({
-  parts,
-  github,
-}: {
-  readonly parts: ReadonlyArray<PreviewBuildPart>;
-  readonly github: ReturnType<typeof reviewGithubCheck>;
-}) {
-  return (
-    <ul className="grid">
-      {parts.map((part) => (
-        <li
-          className="grid min-h-8 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 py-1.5 text-body"
-          key={part.name}
-        >
-          <span className="min-w-0 truncate text-foreground">{part.name}</span>
-          <Text variant="remark">
-            {buildPartLine(part).map(({ words, tone }, index) => (
-              <Fragment key={words}>
-                {index === 0 ? null : " · "}
-                <span className={BUILD_LINE_INK[tone]}>{words}</span>
-              </Fragment>
-            ))}
-          </Text>
-        </li>
-      ))}
-      {github === undefined ? null : (
-        <li className="grid min-h-8 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 py-1.5 text-body">
-          <span className="min-w-0 truncate text-foreground">
-            {github.required ? "Required GitHub checks" : "GitHub checks"}
-          </span>
-          <Text variant="remark">
-            <span className={BUILD_LINE_INK[github.tone]}>{github.words}</span>
-          </Text>
-        </li>
-      )}
-    </ul>
-  );
-}
-
-const BUILD_LINE_INK = {
-  busy: "text-status-busy-text",
-  failed: "text-status-failed-text",
-  quiet: undefined,
-} as const;
-
-type BuildLinePart = { readonly words: string; readonly tone: keyof typeof BUILD_LINE_INK };
-
-function buildPartLine({ steps, result }: PreviewBuildPart): ReadonlyArray<BuildLinePart> {
-  if (result?.outcome === "ok") return [{ words: "Passed", tone: "quiet" }];
-  if (result?.outcome === "not_run") return [{ words: "Did not run", tone: "quiet" }];
-  if (result !== undefined) {
-    const phase = result.phase === undefined ? "" : `${BUILD_PHASE_WORDS[result.phase]} `;
-    const state = result.outcome === "failed" ? "failed" : "did not answer";
-    const reason = result.reason === undefined ? "" : `: ${result.reason.replace(/\.$/u, "")}`;
-    const words = `${phase}${state}${reason}`;
-    return [{ words: words.charAt(0).toUpperCase() + words.slice(1), tone: "failed" }];
-  }
-  const reached = steps.flatMap(({ phase, state }): ReadonlyArray<BuildLinePart> => {
-    if (state === "queued") return [];
-    return [
-      {
-        words: `${BUILD_PHASE_WORDS[phase]} ${BUILD_STEP_WORDS[state]}`,
-        tone: state === "failed" ? "failed" : state === "started" ? "busy" : "quiet",
-      },
-    ];
-  });
-  return reached.length === 0 ? [{ words: "Not started", tone: "quiet" }] : reached;
-}
-
-const BUILD_STEP_WORDS = {
-  started: "in progress",
-  passed: "passed",
+/** A check's state as its row's glyph. */
+const CHECK_GLYPH = {
+  queued: "waiting",
+  running: "running",
+  done: "done",
   failed: "failed",
-  stopped: "stopped",
-  unfinished: "did not finish",
-} as const;
+} as const satisfies Record<ProcessCheckPart["state"], ProcessSubRow["glyph"]>;
+
+/**
+ * The Checks fold's rows: the Draft's check phase by phase (`previewCheckSteps`), a failed one
+ * opening on its reason, then GitHub's checks where its pull request has them.
+ */
+function reviewCheckRows(
+  steps: ReturnType<typeof previewCheckSteps>,
+  github: ReturnType<typeof reviewGithubCheck>,
+): ReadonlyArray<ProcessSubRow> {
+  return [
+    ...steps.map((step): ProcessSubRow => ({
+      id: step.name,
+      glyph: CHECK_GLYPH[step.state],
+      title: step.name,
+      open: step.reason !== undefined,
+      body:
+        step.reason === undefined
+          ? undefined
+          : {
+              tone: "failed",
+              items: [{ kind: "said", key: "reason", text: step.reason, muted: true }],
+            },
+    })),
+    ...(github === undefined
+      ? []
+      : [
+          {
+            id: "github",
+            glyph:
+              github.tone === "failed" ? "failed" : github.tone === "busy" ? "running" : "done",
+            title: github.required ? "Required GitHub checks" : "GitHub checks",
+          } satisfies ProcessSubRow,
+        ]),
+  ];
+}

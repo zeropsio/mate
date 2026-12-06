@@ -93,6 +93,8 @@ const IDENTITY: OverviewIdentity = Schema.decodeUnknownSync(MateOverview.fields.
 const NO_LOGINS: ZeropsAgentAuthSnapshot = { available: true, agents: [] };
 
 const CREW_OFF_SNAPSHOT: CrewSnapshot = {
+  crewId: "main",
+  crews: [],
   status: "off",
   seq: 0,
   crew: null,
@@ -191,7 +193,7 @@ it.effect(
         },
         chats: Effect.succeed({ threads: [], conversations: [] }),
         engine,
-        crew: { snapshot: Stream.empty },
+        crew: { snapshot: () => Stream.empty },
         agentAuth: { latest: Effect.succeed(NO_LOGINS), changes: Stream.empty },
         agentLogin: { latest: Effect.succeed({}), changes: Stream.empty },
         logins: { latest: Ref.get(extras), changes: Stream.empty },

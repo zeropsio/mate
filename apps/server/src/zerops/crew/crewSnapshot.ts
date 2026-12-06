@@ -4,10 +4,12 @@
  *
  * @module crewSnapshot
  */
-import type { CrewSnapshot } from "@t3tools/contracts";
+import { type CrewSnapshot, FIRST_CREW_ID } from "@t3tools/contracts";
 
 /** What the feed sends where crew mode is not on. */
 export const CREW_OFF_SNAPSHOT: CrewSnapshot = {
+  crewId: FIRST_CREW_ID,
+  crews: [],
   status: "off",
   seq: 0,
   crew: null,

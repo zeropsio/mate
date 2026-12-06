@@ -17,7 +17,11 @@ import {
 } from "@t3tools/client-runtime/zerops/timelineFollow";
 import { takeOwnScroll } from "./timelineEndFollow";
 import { wheelHandedToList } from "./timelineScrollTarget";
-import { resolveTimelineRowTop, resolveTimelineRowHeight } from "./timelineRowGeometry";
+import {
+  resolveTimelineRowHeight,
+  resolveTimelineRowTop,
+  resolveTimelineStartOffset,
+} from "./timelineRowGeometry";
 import {
   resolveTimelineMinimapCurrentIndex,
   type MessagesTimelineRow,
@@ -118,8 +122,13 @@ export function useTimelineScrollReading({
       const state = listRef.current?.getState?.();
       if (restoringReadingPosition || state?.data !== rows) return own;
       // Where the task cards stand against the view: which one the bar over the column names.
-      if (taskBar !== null && state !== undefined) {
-        const viewTop = state.scroll ?? 0;
+      if (taskBar !== null && state !== undefined && node) {
+        // On the scroller's own scroll: the rows' positions start below its top
+        // (`resolveTimelineStartOffset`), so a heading still drawn under the
+        // top edge is never taken for one scrolled past.
+        const start = resolveTimelineStartOffset(node, state, (rowId) =>
+          rows.findIndex((row) => row.id === rowId),
+        );
         const places = taskBar.cards.flatMap(({ index, key }) => {
           const top = resolveTimelineRowTop(state, index);
           return top === null
@@ -127,14 +136,14 @@ export function useTimelineScrollReading({
             : [
                 {
                   key,
-                  top,
-                  bottom: top + Math.max(1, resolveTimelineRowHeight(state, index) ?? 1),
+                  top: start + top,
+                  bottom: start + top + Math.max(1, resolveTimelineRowHeight(state, index) ?? 1),
                 },
               ];
         });
         setTaskBarCard(
           taskBar.scope,
-          taskBarCard(places, { top: viewTop, bottom: viewTop + (state.scrollLength ?? 0) }),
+          taskBarCard(places, { top: node.scrollTop, bottom: node.scrollTop + node.clientHeight }),
         );
       }
       const isAtEnd = rememberPosition();

@@ -7,7 +7,7 @@ export default definePlayground({
   name: "Textarea",
   imports: 'import { Textarea } from "~/components/ui/textarea";',
   controls: {
-    size: { kind: "enum", options: ["sm", "default", "lg"] },
+    size: { kind: "enum", options: ["sm", "default", "lg", "tall"] },
     placeholder: { kind: "text" },
     disabled: { kind: "boolean" },
   },

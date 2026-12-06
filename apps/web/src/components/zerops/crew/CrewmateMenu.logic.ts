@@ -10,7 +10,7 @@
  *   (`crewTry.ts`), the line saying which — then *Stop its app* while its app
  *   runs, with no line; *Change its job*; *Clear its conversation*.
  * - A reader: *Change its job*, *Clear its conversation*.
- * - The lead: *Change the goal*, *Clear its conversation*.
+ * - The lead: *Change its job*, *Clear its conversation*.
  * - In the Crew tab's row, after a separator: *Remove from the crew*.
  * - A crewmate the viewer may not run (D6): only *Try its work* where it opens
  *   what already runs, and under the heading why, in the crew's words.
@@ -28,7 +28,7 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { Crewmate } from "@t3tools/contracts";
 
-export type CrewmateMenuItemId = "try" | "stop" | "job" | "goal" | "clear" | "remove";
+export type CrewmateMenuItemId = "try" | "stop" | "job" | "clear" | "remove";
 
 export interface CrewmateMenuItem {
   readonly id: CrewmateMenuItemId;
@@ -104,15 +104,6 @@ export function crewmateMenuModel(input: {
           },
         ]
       : [];
-  if (crewmate.kind === "lead") {
-    const goal: CrewmateMenuItem = {
-      id: "goal",
-      label: CREW_MENU.changeGoal,
-      line: CREW_MENU_LINES.changeGoal,
-      enabled: true,
-    };
-    return { heading, notice: null, items: [goal, clear, ...remove] };
-  }
   const job: CrewmateMenuItem = {
     id: "job",
     label: CREW_MENU.changeJob,

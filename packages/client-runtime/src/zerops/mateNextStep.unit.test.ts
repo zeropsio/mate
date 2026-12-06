@@ -1,17 +1,12 @@
 import { expect, it } from "vite-plus/test";
 
-import {
-  composerLeaseStarts,
-  composerStartBase,
-  composerStartQuestion,
-} from "./__fixtures__/mateStanding.ts";
+import { composerStartQuestion } from "./__fixtures__/mateStanding.ts";
 import { changeWorkStatus } from "./changeStatus.ts";
 import {
   changeNextWords,
   changeStandingLine,
   changeStandingWords,
   mateStartQuestion,
-  mateStartingFrom,
 } from "./mateNextStep.ts";
 import {
   navigationStandingLiteral,
@@ -22,7 +17,6 @@ import {
   taskStandingLiterals,
 } from "./standingLiterals.ts";
 import { readerMove, standingRow } from "./standingTable.ts";
-import { waitingHead } from "./waitingHead.ts";
 
 const reader = {
   mateName: "Theo",
@@ -123,33 +117,6 @@ it("ZV333: The Mate's start question is visible to readers and only its owner ca
   });
   for (const state of [undefined, null, "key"] as const)
     expect(mateStartQuestion(state, true)).toBeUndefined();
-});
-
-// witness: packages/client-runtime/src/zerops/mateNextStep.ts | start === undefined || hasChange !== false → start === undefined || hasChange
-it("ZV334: The composer shows where a lease started only when it differs from main, built on a change or leaving out open changes, and only when HQ confirms the branch has no change; breaks: a start line appears while the change read is unavailable or after a Draft exists, or a plain start from main stays over the composer for the whole work", () => {
-  const readChange = (id: { readonly number: number; readonly version: number } | number) => {
-    expect(id).toEqual(typeof id === "number" ? 42 : { number: 42, version: 3 });
-    return composerStartBase;
-  };
-  const cases = [
-    ["S-start-main", undefined],
-    ["S-start-base", "base"],
-    ["S-start-without", "without"],
-  ] as const;
-  for (const [state, kind] of cases) {
-    const start = composerLeaseStarts[state];
-    for (const [hasChange, expected] of [
-      [false, kind],
-      [true, undefined],
-      [undefined, undefined],
-    ] as const) {
-      const line = mateStartingFrom(start, hasChange, readChange, reader.clock);
-      expect(line?.kind, `${state}, hasChange=${hasChange}`).toBe(expected);
-    }
-  }
-  expect(mateStartingFrom(undefined, false, readChange, reader.clock)).toBeUndefined();
-  const excluded = composerLeaseStarts["S-start-without"];
-  expect(mateStartingFrom(excluded, false, readChange, reader.clock, () => false)).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/zerops/changeStatus.ts | const actor = changePastActor(build?.stoppedBy, reader); → const actor = changePastActor(reader.userId, reader);
@@ -258,28 +225,6 @@ it("ZV367: A working Draft offers View without asking for review", () => {
       tone: "none",
       button: "View",
     });
-  }
-});
-
-// witness: packages/client-runtime/src/zerops/waitingHead.ts | const count = asking.length; → const count = things.length;
-it("ZV402: The waiting list counts reader asks, offers Review for one change and Review all for several, and counts all rows when no one asks", () => {
-  const draftAsks = { kind: "draft", asks: true, busy: false } as const;
-  const changeAsks = { kind: "change", asks: true, busy: false } as const;
-  const moving = { kind: "change", asks: false, busy: true } as const;
-  const waits = { kind: "change", asks: false, busy: false } as const;
-  const question = { kind: "other", asks: true, busy: false } as const;
-  for (const [things, head] of [
-    [[draftAsks], { count: 1, asks: true, press: "review" }],
-    [
-      [draftAsks, changeAsks, moving, moving],
-      { count: 2, words: "1 draft and 1 change wait for you", asks: true, press: "review-all" },
-    ],
-    [[changeAsks, moving, waits], { count: 1, asks: true, press: "review" }],
-    [[question, changeAsks], { count: 2, asks: true, press: "review" }],
-    [[question], { count: 1, asks: true, press: undefined }],
-    [[moving, moving, waits], { count: 3, asks: false, press: undefined }],
-  ] as const) {
-    expect(waitingHead(things)).toMatchObject(head);
   }
 });
 

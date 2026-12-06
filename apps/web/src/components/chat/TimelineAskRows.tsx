@@ -12,7 +12,6 @@ import { ZeropsOperationCard } from "../zerops/ZeropsOperationCard";
 import { ProposalCardContainer } from "../zerops/proposal/ProposalCardContainer";
 import { MirrorAskCardContainer } from "../zerops/mirror/MirrorAskCardContainer";
 import { BoardAskCardContainer } from "../zerops/board/BoardAskCardContainer";
-import { openTaskChangeIn } from "./TimelineLineRows";
 import { OriginAskCardContainer } from "../zerops/origin/OriginAskCardContainer";
 import { VaultRequestCardContainer } from "../zerops/vault/VaultAskContainer";
 import { vaultAskOf } from "../zerops/vault/vaultRequest.logic";
@@ -129,7 +128,6 @@ function AskOfRow({ row }: { row: AskRow }) {
           : {
               conversationId: threadRef.threadId,
               environmentId: threadRef.environmentId,
-              onOpenChange: openTaskChangeIn(threadRef),
               task: row.task.source,
               taskId: row.task.taskId,
             };

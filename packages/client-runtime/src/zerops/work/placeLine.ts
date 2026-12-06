@@ -2,10 +2,10 @@ import type { HqEnvironmentId } from "@t3tools/contracts";
 import type { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
 
 import { offered } from "../addressAnswers.ts";
-import type { AppAddress } from "../appAddresses.ts";
+import type { AppAddress, AppPlaceVersion } from "../appAddresses.ts";
 import { OUTSIDE_MATE, type GroupFlowProduction } from "../groupFlow.ts";
 import { operationFailureWords } from "../hq/operationFailure.ts";
-import { WORK_PLACE_WORDS } from "../phaseWords.ts";
+import { PHASE_WORDS, PLACE_STATE_WORDS, PLACE_WORDS, WORK_PLACE_WORDS } from "../phaseWords.ts";
 import { isPlatformSubdomain } from "../publicRoutes.ts";
 import type { ReleaseFailure } from "../releaseFacts.ts";
 import type { ReleaseOutcome } from "../reviewVerdict.ts";
@@ -118,8 +118,8 @@ function productionChipEvidence(
   }
 }
 
-export const PRODUCTION_RELEASING = "Releasing";
-export const PRODUCTION_FAILED = "Release failed";
+export const PRODUCTION_RELEASING = PLACE_STATE_WORDS.releasing;
+export const PRODUCTION_FAILED = PLACE_STATE_WORDS["release-failed"];
 
 /** The current release takes precedence over the version Production was serving before it. */
 export function productionStanding(input: ProductionStandingInput): ProductionStanding {
@@ -310,4 +310,25 @@ export function placeLine(
   return line === undefined
     ? undefined
     : { ...line, tier: place.kind, title: environmentTitle("stage", place.name), address };
+}
+
+/** A line that opens on its place's stop word says the place's name there instead. */
+function placeNamedLine(line: ReadonlyArray<string>, place: AppAddress["place"]) {
+  return line[0] === PHASE_WORDS[place] ? [PLACE_WORDS[place], ...line.slice(1)] : line;
+}
+
+/** Keep the place names at the address while using the version and URL reported by HQ. */
+export function namedAddress(address: AppAddress): AppAddress {
+  const { place, kind, tab, line } = address;
+  if (kind === "crew" || kind === "running") return address;
+  const phase = PHASE_WORDS[place];
+  return {
+    ...address,
+    tab: tab.startsWith(phase) ? PLACE_WORDS[place] + tab.slice(phase.length) : tab,
+    line: placeNamedLine(line, place),
+  };
+}
+
+export function namedPlaceVersion(version: AppPlaceVersion): AppPlaceVersion {
+  return { ...version, line: placeNamedLine(version.line, version.kind) };
 }

@@ -1,325 +1,469 @@
 /**
- * The Crew tab's column, as the "Mate Crew Tab" board draws it: the goal and
- * how the crew works (`CrewHead`), the composer that gives it something to do
- * (`CrewTellComposer`), a row per crewmate (`CrewRows`), and the work that went
- * into the Mate's code (`CrewInFensCode`). `CrewSectionEmpty` is a Mate with no
- * crew yet: the Mate, three seats waiting, and *Set up a crew*.
+ * A crew, as the Crew tab draws it: its name with its ··· (once it stands), its seats across the
+ * width (`CrewSeats`), what each task holds on its own row, and one slot for its main press
+ * (`crewSetupStep`): *Create crew* with Discard beside it before it stands; then the set-up's steps,
+ * ending in *Give it a task* where a lead sits; while it works a task, that task and its meter;
+ * while its task waits for the Mate's other crew, that task, Up next. *Remove crew* asks in the
+ * slot's place: Remove <crew>, with Keep it beside it. The row of values keeps its height while the
+ * crew cannot hold them, so the slot never moves.
  *
- * Presentational: every press is a callback, so the host (`CrewSectionHost`)
- * owns the commands, the views and the dialogs.
- *
- * A viewer who may not run the crew's logins (`crewAccess`, D6) reads the
- * column and is offered nothing that runs or changes it but *Stop*, which is
- * every member's: in the composer's place, why and the one way out, in the
- * composer's own height.
+ * Presentational: every press is a callback, so the host (`CrewSectionHost`) owns the commands.
+ * Every press here is `lg` in the slot and `md` anywhere else.
  */
-import { useNowMs } from "~/zerops/useNowMs";
-import type {
-  CrewAccess,
-  CrewLock,
-  CrewLoginLock,
-} from "@t3tools/client-runtime/zerops/crew/crewAccess";
+import { STOP_WORDS, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import type { CrewSetupSlot } from "@t3tools/client-runtime/zerops/crew/crewSetupStep";
 import {
-  CREW_LOCK_ACTION,
-  CREW_SET_UP_LINE,
-  CREW_SET_UP_WORD,
-  CREW_SETUP_CONTINUE_WORD,
-  crewDraftKeptLine,
-  crewGiveCrewLine,
-  crewGiveCrewTitle,
-  crewLockWords,
-  crewNamingTheMate,
+  CREW_BUDGET_CHOICES,
+  CREW_HOURS_CHOICES,
+  type CrewValues,
+} from "@t3tools/client-runtime/zerops/crew/crewValues";
+import {
+  CREW_WORDS,
+  crewBudgetTip,
+  crewBudgetWord,
+  crewHoursTip,
+  crewHoursWord,
+  crewRemoveNamed,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { CrewView } from "@t3tools/client-runtime/zerops/projections/crew";
-import type {
-  CrewCommand,
-  CrewCommandResult,
-  CrewSnapshot,
-  CrewTaskPage,
-  CrewTaskPageInput,
-  EnvironmentId,
-  ThreadId,
-} from "@t3tools/contracts";
-import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { mateMarkStateForThreadStatus } from "@t3tools/shared/threadStatus";
-import { LockIcon } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
+import type { CrewMemberKind } from "@t3tools/contracts";
+import { ChevronDownIcon, ClockIcon, DollarSignIcon, EllipsisIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
 
-import type { CrewDraftLine } from "../../ask/crewAsk.logic";
-import type { CrewRunTask } from "~/zerops/crew/useCrewRunTask";
-import { EmptyState } from "../../ui/empty";
+import { Button } from "../../ui/button";
 import { Failure } from "../../ui/failure";
-import { MateFace } from "../primitives";
-import { CrewHead, type CrewHeadMenuItem } from "./CrewHead";
+import { Input } from "../../ui/input";
 import {
-  crewHeadMode,
-  crewModePressLock,
-  crewWhereLine,
-  type CrewModePressKind,
-} from "./CrewHead.logic";
-import { CrewInFensCode } from "./CrewInFensCode";
-import type { CrewmateMenuItemId } from "./CrewmateMenu.logic";
-import { CrewPress } from "./CrewParts";
+  Menu,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "../../ui/menu";
+import { Meter } from "../../ui/meter";
+import { StopGlyph } from "../../ui/stops";
+import { Switch } from "../../ui/switch";
+import { Text } from "../../ui/text";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
+import { useCrewNarrow } from "./crewNarrow";
 import {
-  crewRunClockStart,
-  crewRunStanding,
-} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
-import { CrewRows } from "./CrewRows";
-import { CREW_ORIGIN } from "./CrewRows.logic";
-import type { CrewMeterRead } from "~/zerops/crew/useCrewMeter";
-import { CrewTellComposer, CrewTellLocked } from "./CrewTellComposer";
-import { CrewWaiting } from "./CrewWaiting";
+  CrewSeats,
+  type CrewSeat,
+  type CrewSeatCandidate,
+  type CrewSeatsReader,
+} from "./CrewSeats";
 
-export function CrewSectionEmpty({
-  mate,
+/** The crew's ···: Rename, and Remove crew while it has no task. */
+export interface CrewMenu {
+  readonly removable: boolean;
+  readonly onRename: (name: string) => void;
+  readonly onRemove: () => void;
+}
+
+/** What each task holds, as the row's pickers change it; `showsMoney` where a login costs money. */
+export interface CrewValuesRow {
+  readonly values: CrewValues;
+  readonly showsMoney: boolean;
+  readonly onPick: ((values: Partial<CrewValues>) => void) | null;
+}
+
+/** Remove crew's question, standing in the slot's place until it is answered. */
+export interface CrewRemoval {
+  readonly busy: boolean;
+  readonly onRemove: () => void;
+  readonly onKeep: () => void;
+}
+
+/** Why this viewer may not run or change the crew, and the one way out where there is one. */
+export interface CrewLockRow {
+  readonly words: string;
+  readonly icon: ReactNode;
+  readonly press: ReactNode;
+}
+
+/** A Board task the crew may be given. */
+export interface CrewGiveTask {
+  readonly id: string;
+  readonly title: string;
+}
+
+/** The slot's presses and what it draws at each step. */
+export interface CrewSlotProps {
+  readonly slot: CrewSetupSlot;
+  /** A press is on its way: the slot's presses wait. */
+  readonly busy: boolean;
+  readonly onCreate: () => void;
+  readonly onDiscard: () => void;
+  /** The set-up's steps, drawn by the host (`ProcessBlock`). */
+  readonly setup: ReactNode;
+  /** The task the crew works and how far its pieces are. */
+  readonly work: {
+    readonly title: string | null;
+    readonly done: number;
+    readonly total: number;
+  } | null;
+}
+
+export function CrewSection({
+  name,
+  seats,
+  reader,
+  menu,
+  values,
+  slot,
   lock,
   error,
-  draft = false,
-  onSetUp,
-  onSignIn,
+  onSeat,
+  onAdd,
+  candidates,
+  onPick,
+  naming = false,
+  removal = null,
 }: {
-  readonly mate: { readonly name: string; readonly tint: MateTintId; readonly shape?: MateShapeId };
-  /** A setup draft is kept: the press continues it, and says so. */
-  readonly draft?: boolean;
+  readonly name: string;
+  readonly seats: ReadonlyArray<CrewSeat>;
+  readonly reader: CrewSeatsReader | null;
+  /** The crew's ···; `null` before it stands, or for a viewer who may not change it. */
+  readonly menu: CrewMenu | null;
+  /** `null` while the crew cannot hold them: no lead or no builder yet. */
+  readonly values: CrewValuesRow | null;
+  /** `null` for a viewer who may not run the crew: no press stands. */
+  readonly slot: CrewSlotProps | null;
+  /** In the slot's place for a viewer who may not change the crew. */
+  readonly lock: CrewLockRow | null;
+  /** The last refusal at the crew, in its words. */
   readonly error: string | null;
-  /** Setting a crew up is not this viewer's: why, and the one way out, in the press's place. */
-  readonly lock: CrewLock | null;
-  readonly onSetUp: () => void;
-  readonly onSignIn: (lock: CrewLoginLock) => void;
+  readonly onSeat: ((key: string) => void) | undefined;
+  readonly onAdd: ((kind: CrewMemberKind) => void) | undefined;
+  /** The Mate's crewmates this crew does not seat yet: a "+" offers them first. */
+  readonly candidates?: ReadonlyArray<CrewSeatCandidate> | undefined;
+  readonly onPick?: ((kind: CrewMemberKind, handle: string) => void) | undefined;
+  /** A crew just added: its name opens edited in place. */
+  readonly naming?: boolean;
+  /** Remove crew asks: the question stands where the slot stood. */
+  readonly removal?: CrewRemoval | null;
 }) {
+  const narrow = useCrewNarrow();
   return (
-    // The state hangs 196 px from the panel's top, 48 px in from its sides.
-    <div className="px-2 pt-39" data-crew-section="none">
-      <EmptyState
-        action={
-          <>
-            {error === null ? null : <Failure cause={error} role="alert" size="line" />}
-            {lock === null ? (
-              <>
-                {draft ? (
-                  <p className="text-line leading-4.5 text-muted-foreground" data-crew-draft-kept>
-                    {crewDraftKeptLine(mate.name)}
-                  </p>
-                ) : null}
-                <CrewPress
-                  label={draft ? CREW_SETUP_CONTINUE_WORD : CREW_SET_UP_WORD}
-                  line={draft ? null : CREW_SET_UP_LINE}
-                  onPress={onSetUp}
-                  size="md"
-                />
-              </>
-            ) : (
-              // Not the viewer's to set up: why, as the state's own line, and the one way out as
-              // its press — none for a colleague reading along.
-              <>
-                <p
-                  className="max-w-100 text-balance text-line leading-4.5 text-foreground/85"
-                  data-crew-locked={lock.ownership}
-                >
-                  <LockIcon
-                    aria-hidden="true"
-                    className="me-1.5 inline size-3.5 -translate-y-px text-warning"
-                  />
-                  {crewLockWords(lock.ownership)}
-                </p>
-                {lock.ownership === "reads-along" ? null : (
-                  <CrewPress
-                    variant="secondary"
-                    label={CREW_LOCK_ACTION}
-                    onPress={() => onSignIn(lock)}
-                    size="md"
-                  />
-                )}
-              </>
-            )}
-          </>
-        }
-        mark={
-          <span className="flex items-center gap-2.5">
-            <MateFace shape={mate.shape} size={32} state="idle" tint={mate.tint} />
-            <span className="flex items-center gap-1.5" aria-hidden="true">
-              <CrewSeat />
-              <CrewSeat />
-              <CrewSeat />
-            </span>
-          </span>
-        }
-        title={crewGiveCrewTitle(mate.name)}
-      >
-        {crewGiveCrewLine(mate.name)}
-      </EmptyState>
-    </div>
-  );
-}
-
-export interface CrewSectionProps {
-  readonly environmentId: EnvironmentId;
-  readonly snapshot: CrewSnapshot;
-  readonly view: CrewView<EnvironmentThreadShell>;
-  /** What the crew's run costs: money only where its logins are metered (`useCrewMeter`). */
-  readonly cost: CrewMeterRead;
-  /** Where the run that is on puts its work, or the next run would (`crewDraftLine`); `null`: main. */
-  readonly draft: CrewDraftLine | null;
-  /** The Board task the run that is on is for; `null` for none, or with no run on. */
-  readonly task: CrewRunTask | null;
-  readonly mateName: string;
-  /** The Mate's tree, where the composer's `@` finds files; `null` while unread. */
-  readonly treeCwd: string | null;
-  /** A press of the tab's is on its way, or the crew is not current. */
-  readonly busy: boolean;
-  /** The last refusal's sentence at `origin` (`CREW_ORIGIN`), naming the Mate. */
-  readonly errorAt: (origin: string) => string | null;
-  readonly send: (command: CrewCommand, origin: string) => Promise<CrewCommandResult | null>;
-  /** The composer's own sends, so its refusal stays under it. */
-  readonly tell: {
-    readonly send: (command: CrewCommand) => Promise<CrewCommandResult | null>;
-    readonly pending: boolean;
-    readonly error: string | null;
-  };
-  readonly onOpenThread: (threadId: ThreadId) => void;
-  readonly onReview: (taskId: string, from: HTMLElement) => void;
-  /** Hands the Mate a draft, confirmed first: `what` says why. */
-  readonly onAsk: (ask: string, what: string) => void;
-  readonly onShip: () => void;
-  readonly onHeadMenu: (item: CrewHeadMenuItem) => void;
-  readonly onModePress: (press: CrewModePressKind) => void;
-  readonly onRowMenu: (handle: string, item: CrewmateMenuItemId) => void;
-  /** The lead's plan, in its row. */
-  readonly renderPlan: (leadWords: string | null) => ReactNode;
-  /** What this viewer may run or change on the crew. */
-  readonly access: CrewAccess;
-  /** The chat an ask for the Mate goes to is not this viewer's to run; `null` where it is. */
-  readonly askLock: CrewLock | null;
-  /** A closed crew's one way out: the viewer's own sign-in. */
-  readonly onSignIn: (lock: CrewLoginLock) => void;
-  /** Crewmates the crew home lists that the crew doesn't have (`crewWaitingMembers`). */
-  readonly waiting?: ComponentProps<typeof CrewWaiting>;
-  /** A page of a crewmate's finished work past the engine's bounded board, for *In Fen's code*'s *Show all*. */
-  readonly readTaskPage?: (input: CrewTaskPageInput) => Promise<CrewTaskPage>;
-}
-
-export function CrewSection(props: CrewSectionProps) {
-  const { snapshot, view, access } = props;
-  const run = snapshot.run;
-  const { meter, plan } = props.cost;
-  // The run's clock moves on the minute only while a crew turn runs.
-  const nowMs = useNowMs(crewRunClockStart(run) != null);
-  const changes = access.crew === null;
-  const standing = crewRunStanding(
-    {
-      snapshot,
-      working: new Set(
-        view.crewmates.filter((row) => row.working).map((row) => row.crewmate.handle),
-      ),
-      mateName: props.mateName,
-      nowMs,
-      plan,
-      meter,
-      acts: changes,
-      canFix: () => false,
-    },
-    run,
-  );
-  const mode = crewHeadMode(standing);
-  const engineError =
-    snapshot.lastError === null ? null : crewNamingTheMate(snapshot.lastError, props.mateName);
-  const lead = view.lead;
-  // The mode line's press by what it sends: Stop is every member's (D6), the rest the crew's.
-  const press =
-    mode.press !== null && crewModePressLock(mode.press.kind, run, access) === null
-      ? mode.press
-      : null;
-  return (
-    <section className="flex flex-col pb-6" data-crew-section="applied">
-      <CrewHead
-        crew={snapshot.crew ?? { briefTitle: "", briefExcerpt: "" }}
-        task={props.task}
-        where={crewWhereLine(props.draft, props.task)}
-        error={props.errorAt(CREW_ORIGIN.run) ?? engineError}
-        letItWork={!standing.active}
-        mode={{ ...mode, press }}
-        // A crew the viewer may not run asks nothing of them: no amber dot.
-        waits={changes && standing.hasAttention}
-        onGoal={changes ? () => props.onHeadMenu("goal") : null}
-        onMenu={changes ? props.onHeadMenu : null}
-        onModePress={props.onModePress}
+    <section aria-label={name} className="grid min-w-0 gap-3" data-crew-section="">
+      <CrewName menu={menu} name={name} naming={naming} />
+      <CrewSeats
+        candidates={candidates}
+        onAdd={narrow ? undefined : onAdd}
+        onPick={onPick}
+        onSeat={onSeat}
+        reader={reader}
+        seats={seats}
+        size={narrow ? 32 : 40}
+        variant="well"
       />
-      {access.composer === null ? (
-        <CrewTellComposer
-          crewmates={snapshot.crewmates.filter((mate) => mate.kind !== "lead")}
-          environmentId={props.environmentId}
-          error={props.tell.error}
-          holding={access.reading}
-          lead={
-            lead === null
-              ? null
-              : {
-                  name: lead.crewmate.displayName,
-                  tint: lead.crewmate.tint,
-                  face:
-                    lead.status === null ? "idle" : mateMarkStateForThreadStatus(lead.status.kind),
-                }
-          }
-          onSend={async (command) => (await props.tell.send(command)) !== null}
-          pickable={(handle) => access.crewmate(handle) === null}
-          planWaits={snapshot.board.tasks.some((task) => task.state === "proposed")}
-          sending={props.tell.pending}
-          treeCwd={props.treeCwd}
-        />
-      ) : (
-        <CrewTellLocked
-          className="mx-4 mt-4 @max-md:mt-3.5"
-          lock={access.composer}
-          onSignIn={props.onSignIn}
-        />
+      <div className="flex h-7 min-w-0 items-center">
+        {values === null ? null : <ValuesRow {...values} />}
+      </div>
+      {removal !== null ? (
+        <div className="flex min-h-10 min-w-0 items-center gap-2" data-crew-slot="remove">
+          <Button
+            disabled={removal.busy}
+            onClick={removal.onRemove}
+            size="md"
+            variant="destructive"
+          >
+            {crewRemoveNamed(name)}
+          </Button>
+          <Button disabled={removal.busy} onClick={removal.onKeep} size="md" variant="ghost">
+            {CREW_WORDS.keepIt}
+          </Button>
+        </div>
+      ) : slot !== null ? (
+        <Slot {...slot} />
+      ) : lock === null ? (
+        // Nothing stands in it: it keeps its room, so the crews after it never move.
+        <div className="min-h-10" data-crew-slot="none" />
+      ) : null}
+      {lock === null ? null : (
+        <div className="grid justify-items-start gap-3" data-crew-locked="">
+          <p className="flex items-center gap-1.5 text-line text-foreground/85 [&_svg]:size-3.5 [&_svg]:shrink-0 [&_svg]:text-warning">
+            {lock.icon}
+            {lock.words}
+          </p>
+          {lock.press}
+        </div>
       )}
-      <CrewRows
-        access={access}
-        askLock={props.askLock}
-        busy={props.busy}
-        environmentId={props.environmentId}
-        errorAt={props.errorAt}
-        mateName={props.mateName}
-        onAsk={props.onAsk}
-        onCommand={props.send}
-        onMenu={props.onRowMenu}
-        onOpenThread={props.onOpenThread}
-        onReview={props.onReview}
-        renderPlan={props.renderPlan}
-        snapshot={snapshot}
-        view={view}
-      />
-      {props.waiting === undefined ? null : <CrewWaiting {...props.waiting} />}
-      <CrewInFensCode
-        busy={props.busy}
-        crewmates={snapshot.crewmates}
-        error={props.errorAt(CREW_ORIGIN.deliver)}
-        mateName={props.mateName}
-        notShipped={snapshot.landedNotDelivered}
-        unread={snapshot.landedUnread ?? 0}
-        onReview={props.onReview}
-        onShip={props.askLock === null ? props.onShip : null}
-        {...(props.readTaskPage === undefined ? {} : { readTaskPage: props.readTaskPage })}
-        tasks={snapshot.board.tasks}
-      />
+      {error === null ? null : <Failure cause={error} role="alert" size="line" />}
     </section>
   );
 }
 
-/** A seat waiting for a crewmate: a dashed ring the size of a face. */
-function CrewSeat() {
+function CrewName({
+  name,
+  menu,
+  naming,
+}: {
+  readonly name: string;
+  readonly menu: CrewMenu | null;
+  readonly naming: boolean;
+}) {
+  const [renaming, setRenaming] = useState<string | null>(naming ? name : null);
+  const done = () => {
+    if (renaming !== null && renaming.trim() !== "" && renaming.trim() !== name) {
+      menu?.onRename(renaming.trim());
+    }
+    setRenaming(null);
+  };
   return (
-    <svg className="size-6.5 text-muted-foreground opacity-55" viewBox="0 0 26 26">
-      <circle
-        cx="13"
-        cy="13"
-        fill="none"
-        r="12.25"
-        stroke="currentColor"
-        strokeDasharray="4.5 3"
-        strokeWidth="1.5"
+    <div className="flex min-h-8 min-w-0 items-center gap-2">
+      {renaming === null ? (
+        <Text render={<h2 />} truncate variant="title">
+          {name}
+        </Text>
+      ) : (
+        // Edited in place: the name keeps its type and its line, as wide as its words.
+        <Text className="min-w-0" render={<h2 />} variant="title">
+          <Input
+            aria-label={CREW_WORDS.renameField}
+            autoFocus
+            onBlur={done}
+            onChange={(event) => setRenaming(event.target.value)}
+            onFocus={(event) => event.target.select()}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") done();
+              if (event.key === "Escape") setRenaming(null);
+            }}
+            size="inline"
+            value={renaming}
+          />
+        </Text>
+      )}
+      <span className="grow" />
+      {menu === null ? null : (
+        <Menu>
+          <MenuTrigger
+            render={
+              <Button
+                aria-label={CREW_WORDS.menu}
+                className="-me-1.5"
+                size="icon-sm"
+                variant="ghost"
+              />
+            }
+          >
+            <EllipsisIcon aria-hidden="true" />
+          </MenuTrigger>
+          <MenuPopup align="end" width="sm">
+            <MenuItem onClick={() => setRenaming(name)}>{CREW_WORDS.rename}</MenuItem>
+            <MenuSeparator />
+            {menu.removable ? (
+              <MenuItem onClick={menu.onRemove} variant="destructive">
+                {CREW_WORDS.removeCrew}
+              </MenuItem>
+            ) : (
+              <Tooltip>
+                <TooltipTrigger render={<MenuItem disabled />}>
+                  {CREW_WORDS.removeCrew}
+                </TooltipTrigger>
+                <TooltipPopup side="left">{CREW_WORDS.removeCrewOff}</TooltipPopup>
+              </Tooltip>
+            )}
+          </MenuPopup>
+        </Menu>
+      )}
+    </div>
+  );
+}
+
+/** Three quiet values on their own row: two pickers and a switch, never a button. */
+function ValuesRow({ values, showsMoney, onPick }: CrewValuesRow) {
+  return (
+    <div className="-ms-2 flex min-w-0 items-center gap-0.5">
+      {showsMoney ? (
+        <Picker
+          choices={CREW_BUDGET_CHOICES}
+          icon={<DollarSignIcon aria-hidden="true" />}
+          onPick={onPick === null ? null : (budgetUsd) => onPick({ budgetUsd })}
+          tip={crewBudgetTip}
+          value={values.budgetUsd}
+          word={crewBudgetWord}
+        />
+      ) : null}
+      <Picker
+        choices={CREW_HOURS_CHOICES}
+        icon={<ClockIcon aria-hidden="true" />}
+        onPick={onPick === null ? null : (timeLimitHours) => onPick({ timeLimitHours })}
+        tip={crewHoursTip}
+        value={values.timeLimitHours}
+        word={crewHoursWord}
       />
-    </svg>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <label className="ms-2.5 inline-flex cursor-pointer items-center gap-2 text-line text-foreground" />
+          }
+        >
+          <Switch
+            checked={values.asksFirst}
+            disabled={onPick === null}
+            onCheckedChange={(asksFirst) => onPick?.({ asksFirst })}
+          />
+          {CREW_WORDS.asksFirst}
+        </TooltipTrigger>
+        <TooltipPopup>{CREW_WORDS.asksFirstTip}</TooltipPopup>
+      </Tooltip>
+    </div>
+  );
+}
+
+function Picker<V extends number | "unlimited">({
+  value,
+  choices,
+  icon,
+  word,
+  tip,
+  onPick,
+}: {
+  readonly value: V;
+  readonly choices: ReadonlyArray<V>;
+  readonly icon: ReactNode;
+  readonly word: (value: V) => string;
+  readonly tip: (value: V) => string;
+  readonly onPick: ((value: V) => void) | null;
+}) {
+  return (
+    <Menu>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <MenuTrigger
+              disabled={onPick === null}
+              render={<Button aria-label={tip(value)} size="sm" variant="ghost" />}
+            />
+          }
+        >
+          {icon}
+          <span className="tabular-nums">{word(value)}</span>
+          <ChevronDownIcon aria-hidden="true" />
+        </TooltipTrigger>
+        <TooltipPopup>{tip(value)}</TooltipPopup>
+      </Tooltip>
+      <MenuPopup align="start" width="sm">
+        <MenuRadioGroup
+          onValueChange={(picked) => {
+            const choice = choices.find((option) => String(option) === picked);
+            if (choice !== undefined) onPick?.(choice);
+          }}
+          value={String(value)}
+        >
+          {choices.map((choice) => (
+            <MenuRadioItem closeOnClick key={String(choice)} value={String(choice)}>
+              {word(choice)}
+            </MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
+      </MenuPopup>
+    </Menu>
+  );
+}
+
+function Slot({ slot, busy, onCreate, onDiscard, setup, work }: CrewSlotProps) {
+  const press = useCrewNarrow() ? "md" : "lg";
+  if (slot.kind === "create") {
+    const create = (
+      <Button disabled={!slot.live || busy} onClick={onCreate} size={press}>
+        {CREW_WORDS.create}
+      </Button>
+    );
+    return (
+      <div className="flex min-h-10 min-w-0 items-center gap-2" data-crew-slot="create">
+        <Tooltip>
+          <TooltipTrigger
+            render={slot.live ? create : <span className="inline-flex">{create}</span>}
+          />
+          <TooltipPopup>{slot.live ? CREW_WORDS.createTip : CREW_WORDS.createOff}</TooltipPopup>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger
+            render={<Button disabled={busy} onClick={onDiscard} size={press} variant="ghost" />}
+          >
+            {CREW_WORDS.discard}
+          </TooltipTrigger>
+          <TooltipPopup>{CREW_WORDS.discardTip}</TooltipPopup>
+        </Tooltip>
+      </div>
+    );
+  }
+  if (slot.kind === "setup") {
+    return (
+      <div className="grid min-w-0" data-crew-slot="setup">
+        {setup}
+      </div>
+    );
+  }
+  if (slot.kind === "up-next") {
+    return (
+      <div className="flex h-10 min-w-0 items-center gap-2.5" data-crew-slot="up-next">
+        <StopGlyph label={STOP_WORDS[0]} size="lg" stop={0} />
+        <Text render={<span />} truncate variant="heading">
+          {slot.task ?? ""}
+        </Text>
+        <Text className="ms-auto shrink-0" render={<span />} variant="description">
+          {WORK_CARD_WORDS.upNext}
+        </Text>
+      </div>
+    );
+  }
+  return (
+    <div className="flex h-10 min-w-0 items-center gap-2.5" data-crew-slot="work">
+      <StopGlyph label={STOP_WORDS[1]} size="lg" stop={1} />
+      <Text render={<span />} truncate variant="heading">
+        {work?.title ?? ""}
+      </Text>
+      {work === null || work.total === 0 ? null : (
+        <span className="ms-auto flex shrink-0 items-center gap-2 text-line tabular-nums">
+          <span className="w-14">
+            <Meter tone="primary" value={work.done / work.total} />
+          </span>
+          {`${work.done}/${work.total}`}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Give it a task's menu of the Board's untaken tasks under their stop's name, each led by its
+ * glyph. The press that opens it is the set-up's own (`ProcessBlock`), so it opens beside that press.
+ */
+export function CrewGiveMenu({
+  tasks,
+  anchor,
+  onClose,
+  onGive,
+}: {
+  readonly tasks: ReadonlyArray<CrewGiveTask>;
+  /** The press it opened from; `null` while it is closed. */
+  readonly anchor: Element | null;
+  readonly onClose: () => void;
+  readonly onGive: (taskId: string) => void;
+}) {
+  return (
+    <Menu onOpenChange={(open) => (open ? undefined : onClose())} open={anchor !== null}>
+      <MenuPopup align="start" anchor={anchor} width="lg">
+        {tasks.length === 0 ? (
+          <MenuItem disabled>{CREW_WORDS.giveNone}</MenuItem>
+        ) : (
+          <MenuGroup>
+            <MenuGroupLabel>{STOP_WORDS[0]}</MenuGroupLabel>
+            {tasks.map((task) => (
+              <MenuItem key={task.id} onClick={() => onGive(task.id)}>
+                <StopGlyph label={STOP_WORDS[0]} stop={0} />
+                <span className="min-w-0 truncate">{task.title}</span>
+              </MenuItem>
+            ))}
+          </MenuGroup>
+        )}
+      </MenuPopup>
+    </Menu>
   );
 }

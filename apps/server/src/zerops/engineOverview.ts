@@ -55,23 +55,18 @@ export const ENGINE_PROJECT_ID = ProjectId.make("mate-engine");
 
 export function inventoryWritersOf(
   engine: Pick<MateEngineService, "conversations" | "leases">,
-  crewSnapshot: Effect.Effect<CrewSnapshot | undefined>,
+  crewSnapshots: Effect.Effect<ReadonlyArray<CrewSnapshot>>,
 ): Effect.Effect<InventoryWriters | undefined> {
   return Effect.gen(function* () {
-    const [conversations, bindings, snapshot] = yield* Effect.all([
+    const [conversations, bindings, snapshots] = yield* Effect.all([
       engine.conversations,
       engine.leases,
-      crewSnapshot,
+      crewSnapshots,
     ]);
     if (!conversations.complete || !bindings.complete) return undefined;
     const running = new Set(
       conversations.views.flatMap((view) => (view.activeRun === null ? [] : [view.conversationId])),
     );
-    const run = snapshot?.run ?? null;
-    const pieceBranch =
-      run !== null && run.state !== "finished" && run.state !== "stopped"
-        ? run.draft?.branch
-        : undefined;
     return {
       bindings: bindings.leases.flatMap(
         ({ conversationId, lease }): ReadonlyArray<InventoryBinding> =>
@@ -88,20 +83,27 @@ export function inventoryWritersOf(
           new Set(view.leases.map(({ branch, repo }) => JSON.stringify([repo, branch]))).size === 1;
         return [{ conversationId: view.conversationId, running: live, helpersOnDraft }];
       }),
-      crew: (snapshot?.crewmates ?? []).flatMap((member): ReadonlyArray<InventoryCrewCopy> => {
-        if (member.host === null || member.lane === null) return [];
-        const conversation = member.conversationId ?? member.currentThreadId;
-        return [
-          {
-            host: member.host,
-            branch: member.lane.branch,
-            handle: member.handle,
-            name: member.displayName,
-            ...(member.openTaskId === null ? {} : { taskId: member.openTaskId }),
-            ...(pieceBranch === undefined ? {} : { pieceBranch }),
-            running: conversation !== null && running.has(ConversationId.make(conversation)),
-          },
-        ];
+      crew: snapshots.flatMap((snapshot) => {
+        const run = snapshot.run;
+        const pieceBranch =
+          run !== null && run.state !== "finished" && run.state !== "stopped"
+            ? run.draft?.branch
+            : undefined;
+        return snapshot.crewmates.flatMap((member): ReadonlyArray<InventoryCrewCopy> => {
+          if (member.host === null || member.lane === null) return [];
+          const conversation = member.conversationId ?? member.currentThreadId;
+          return [
+            {
+              host: member.host,
+              branch: member.lane.branch,
+              handle: member.handle,
+              name: member.displayName,
+              ...(member.openTaskId === null ? {} : { taskId: member.openTaskId }),
+              ...(pieceBranch === undefined ? {} : { pieceBranch }),
+              running: conversation !== null && running.has(ConversationId.make(conversation)),
+            },
+          ];
+        });
       }),
     };
   });

@@ -10,6 +10,7 @@ import type {
   AgentPanelModel,
   RuntimeSubagent,
 } from "@t3tools/client-runtime/state/subagentRuntime";
+import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { standupRunsOn, type ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 import {
   INERT_TASK_TYPES,
@@ -348,7 +349,7 @@ const HELPER_STATE: Record<
 > = {
   pending: { tone: "busy", word: "Starting" },
   running: { tone: "busy", word: "Working" },
-  waiting: { tone: "attention", word: "Waiting for you" },
+  waiting: { tone: "attention", word: NEEDS_YOU_WORD },
   idle: { tone: "off", word: "Idle" },
   completed: { tone: "ok", word: "Done" },
   failed: { tone: "failed", word: "Failed" },

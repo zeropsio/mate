@@ -1,7 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import {
-  CREW_OWNER_ID,
+  crewOwnerId,
   CommandId,
   VcsProcessExitError,
   wakeId as deriveWakeId,
@@ -413,12 +413,12 @@ const KAREL: Principal = { kind: "person", subject: "zerops:karel" };
 // witness: apps/server/src/zerops/crew/engine/CrewOwner.ts | if (wake === undefined) return refusedAs("wake-not-armed"); → if (wake === undefined && armedSeq !== undefined) return refusedAs("wake-not-armed");
 it("CD72: A wake the crew no longer holds is refused as not armed, so the scheduler drops it", () => {
   const decision = crewDomain.decide(
-    crewDomain.initial(CREW_OWNER_ID),
+    crewDomain.initial(crewOwnerId("main")),
     {
       commandId: CommandId.make("wake-1"),
-      conversationId: CREW_OWNER_ID,
+      conversationId: crewOwnerId("main"),
       principal: { kind: "engine" },
-      command: { _tag: "WakeFired", wakeId: deriveWakeId(CREW_OWNER_ID, "question", "t1") },
+      command: { _tag: "WakeFired", wakeId: deriveWakeId(crewOwnerId("main"), "question", "t1") },
     },
     0,
   );
@@ -429,10 +429,10 @@ it("CD72: A wake the crew no longer holds is refused as not armed, so the schedu
 // witness: apps/server/src/zerops/crew/engine/CrewOwner.ts | detail: JSON.stringify({ crew: reason, detail }), → detail: detail ?? reason,
 it("CD73: A press the crew refuses comes back from the engine with the crew's own reason", () => {
   const decision = crewDomain.decide(
-    crewDomain.initial(CREW_OWNER_ID),
+    crewDomain.initial(crewOwnerId("main")),
     {
       commandId: CommandId.make("press-1"),
-      conversationId: CREW_OWNER_ID,
+      conversationId: crewOwnerId("main"),
       principal: KAREL,
       command: {
         _tag: "Press",

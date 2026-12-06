@@ -14,6 +14,7 @@ import {
   type CrewRunFrom,
   type CrewRunOptions,
   type CrewRunReason,
+  type CrewTaskHold,
   type Principal,
   type RunId,
 } from "@t3tools/contracts";
@@ -362,6 +363,8 @@ export const startRun = (
     readonly draft: CrewRunDraftKey | undefined;
     readonly whileSettingUp?: true;
     readonly goal?: NonNullable<StartingRun["goal"]>;
+    /** Who the run acts as where it is not who sent this input: an up-next start's giver. */
+    readonly as?: Principal;
   },
 ): void => {
   const { ask, from, whileSettingUp } = source;
@@ -385,7 +388,7 @@ export const startRun = (
     state: "running",
     reason: null,
     reasonDetail: null,
-    startedBy: userOf(b.envelope.principal),
+    startedBy: userOf(source.as ?? b.envelope.principal),
     startedAt: b.now,
     options,
     spentUsd: 0,
@@ -402,7 +405,7 @@ export const startRun = (
           },
         }),
   };
-  const as = b.envelope.principal;
+  const as = source.as ?? b.envelope.principal;
   if (decided.kind === "no-draft") {
     if (lands.length === 0) return beginRun(b, run, as);
     b.emit({ _tag: "LeadUpdated", set: { landsOn: landsWords(lands) } });
@@ -429,7 +432,7 @@ const landsOf = (
   b: Builder,
 ): ReadonlyArray<{ readonly host: string; readonly branch: string | null }> => {
   const input = b.envelope.input;
-  const read = input._tag === "Press" ? input.branches : undefined;
+  const read = input._tag === "Press" || input._tag === "YourTurn" ? input.branches : undefined;
   const lands = [...builderHosts(b.state)]
     .filter(([, member]) => member.pool === null)
     .map(([host]) => ({
@@ -627,7 +630,9 @@ const landingsInDraft = (
 
 const changesRead = (b: Builder): MateChangesRead => {
   const input = b.envelope.input;
-  return input._tag === "Press" || input._tag === "Tool" ? (input.changes ?? null) : null;
+  return input._tag === "Press" || input._tag === "Tool" || input._tag === "YourTurn"
+    ? (input.changes ?? null)
+    : null;
 };
 
 /** The rows an earlier start or finish raised for its Draft: the new press answers for itself. */
@@ -1283,6 +1288,18 @@ export const runProgress = (state: CrewState, run: RunRecord): RunProgress => {
 };
 
 /**
+ * The Board tasks the crew holds and how: its run's while it has not ended and its start's still
+ * getting its copies work, its start's up next waits. A Board task one of a Mate's crews holds is
+ * that crew's to work.
+ */
+export const heldBoardTasks = (state: CrewState): ReadonlyArray<readonly [string, CrewTaskHold]> =>
+  [
+    [runFrom(state.run) === "none" ? undefined : state.run?.from?.task, "works"] as const,
+    [state.starting?.run.from?.task, "works"] as const,
+    [state.upNext?.press.from?.task, "waits"] as const,
+  ].flatMap(([task, hold]) => (task === undefined ? [] : [[task, hold] as const]));
+
+/**
  * Tells HQ the progress of the run's Board task once it moved in this step: its state or either
  * count, against where the step began (a run new in this step always tells). A run for no task
  * tells nothing. Its `seq` is the crew log's head, which only rises, so HQ keeps the latest word
@@ -1290,14 +1307,17 @@ export const runProgress = (state: CrewState, run: RunRecord): RunProgress => {
  */
 export const tellTaskProgress = (b: Builder, before: CrewState): void => {
   const run = b.state.run;
-  const taskId = run?.from?.task;
-  if (run == null || taskId === undefined) return;
+  const from = run?.from;
+  const taskId = from?.task;
+  if (run == null || from === undefined || taskId === undefined) return;
   const now = runProgress(b.state, run);
   const was = before.run?.id === run.id ? runProgress(before, before.run) : null;
   if (was !== null && was.state === now.state && was.done === now.done && was.total === now.total) {
     return;
   }
-  b.effect({ kind: "crew.taskProgress", taskId, seq: b.state.headSeq, ...now }, taskId);
+  // A run's first word also says where its task started: the conversation its card stands in.
+  const started = was === null ? { startedIn: from.conversationId } : {};
+  b.effect({ kind: "crew.taskProgress", taskId, seq: b.state.headSeq, ...now, ...started }, taskId);
 };
 
 /** Both the Git read and the decision use the same scope for each integration tree. */

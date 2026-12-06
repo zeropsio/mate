@@ -16,7 +16,6 @@
  * Read from HQ (`useMateCrews`, the source `useMateCrew` reads), one subscription per Mate,
  * or a crew handed in instead (a harness).
  */
-import type { ZeropsUserId } from "@t3tools/contracts";
 import { crewFaceWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   useLayoutEffect,
@@ -29,7 +28,6 @@ import {
 
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { useMateCrews, type MateCrewRead } from "../../../zerops/crew/useCrew";
-import { useZeropsSessionOptional } from "../../../zerops/ZeropsSessionProvider";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { MateDot } from "../MateDot";
 import { MateFace } from "../primitives";
@@ -59,12 +57,8 @@ export interface CrewRowMate {
  */
 const FACTS = new WeakMap<object, Map<string, CrewRowFacts | undefined>>();
 
-function factsOf(
-  source: MateCrewRead | SidebarCrewRead,
-  mine: boolean,
-  viewerSubject: ZeropsUserId | undefined,
-): CrewRowFacts | undefined {
-  const key = `${String(mine)}\n${viewerSubject ?? ""}`;
+function factsOf(source: MateCrewRead | SidebarCrewRead, mine: boolean): CrewRowFacts | undefined {
+  const key = String(mine);
   let held = FACTS.get(source);
   if (held === undefined) {
     held = new Map();
@@ -73,11 +67,8 @@ function factsOf(
   if (held.has(key)) return held.get(key);
   const facts = crewRowFacts({
     crew: source.crew,
-    logins: source.logins,
     current: "current" in source ? source.current : true,
-    environmentId: source.environmentId,
     mine,
-    viewerSubject,
   });
   held.set(key, facts);
   return facts;
@@ -89,7 +80,6 @@ function factsOf(
  * a fixture in instead of HQ's.
  */
 export function useCrewRows(mates: ReadonlyArray<CrewRowMate>): ReadonlyMap<string, CrewRowFacts> {
-  const viewerSubject = useZeropsSessionOptional()?.user?.id;
   const fromHq = useMateCrews(
     mates.flatMap((mate) => (mate.read === undefined ? [mate.projectId] : [])),
   );
@@ -97,7 +87,7 @@ export function useCrewRows(mates: ReadonlyArray<CrewRowMate>): ReadonlyMap<stri
   for (const mate of mates) {
     const source = mate.read ?? fromHq.get(mate.projectId);
     if (source === undefined) continue;
-    const facts = factsOf(source, mate.mine, viewerSubject);
+    const facts = factsOf(source, mate.mine);
     if (facts !== undefined) rows.set(mate.projectId, facts);
   }
   return rows;

@@ -6,6 +6,7 @@
 import {
   CREW_FINISHED_TASK_STATES,
   type ChatAttachment,
+  type ConversationId,
   type CrewCommand,
   crewCommandReach,
   type Principal,
@@ -23,6 +24,7 @@ import {
   runOn,
   isOpenTask,
   isWorking,
+  leadOf,
   membersInOrder,
   openTaskOf,
   tasksOf,
@@ -69,6 +71,80 @@ import { endRequest, requestClaim, grantClaim, releaseClaim } from "./decide.cla
 import { pump } from "./decide.advance.ts";
 import { recover, runApp } from "./decide.host.ts";
 
+type StartPress = Extract<CrewCommand, { readonly _tag: "start" }>;
+
+/**
+ * A run started for a press, as `as`: a press with a goal tells the crew's lead to plan and run it
+ * as the run begins (a run that waits for its Draft's code tells it once it begins).
+ */
+const startPressed = (b: Builder, press: StartPress, as: Principal): void => {
+  const lead = press.goal === undefined ? undefined : leadOf(b.state);
+  if (press.goal !== undefined && lead === undefined) {
+    throw new Rejected("invalid-definition", "a task for the crew needs a lead");
+  }
+  const goal =
+    lead === undefined || press.goal === undefined
+      ? undefined
+      : { handle: lead.handle, text: `Plan and run the crew's new task: ${press.goal}` };
+  startRun(
+    b,
+    {
+      budgetUsd: press.budgetUsd,
+      timeLimitHours: press.timeLimitHours,
+      stopAtUsagePercent: press.stopAtUsagePercent,
+      landing: press.landing,
+      devGrant: press.devGrant,
+      leadMayStart: press.leadMayStart,
+    },
+    {
+      ask: press.ask,
+      from: press.from,
+      draft: press.draft,
+      as,
+      ...(goal === undefined ? {} : { goal }),
+    },
+  );
+  if (goal !== undefined && b.state.starting === null) message(b, goal.handle, goal.text, as, []);
+};
+
+/**
+ * A start given while another of the Mate's crews works waits as this crew's one start up next;
+ * a crew that already has one, or works itself, refuses it.
+ */
+const waitUpNext = (b: Builder, press: StartPress): void => {
+  if (runFrom(b.state.run) !== "none" || b.state.starting !== null) {
+    throw wrongState(`the run is ${runFrom(b.state.run)}`);
+  }
+  if (b.state.upNext !== null) throw wrongState("the crew already has a task up next");
+  if (press.goal !== undefined && leadOf(b.state) === undefined) {
+    throw new Rejected("invalid-definition", "a task for the crew needs a lead");
+  }
+  b.emit({
+    _tag: "UpNextUpdated",
+    upNext: { at: b.now, as: b.envelope.principal, press },
+  });
+};
+
+/**
+ * None of the Mate's other crews works any more: the start up next goes as the person who gave
+ * it. One that can no longer start is dropped, and the crew notes why.
+ */
+export const upNextGoes = (b: Builder): void => {
+  const upNext = b.state.upNext;
+  if (upNext === null) return;
+  b.emit({ _tag: "UpNextUpdated", upNext: null });
+  try {
+    startPressed(b, upNext.press, upNext.as);
+  } catch (error) {
+    if (!(error instanceof Rejected)) throw error;
+    b.emit({
+      _tag: "ErrorNoted",
+      text: `The task up next did not start: ${error.detail ?? error.reason}`,
+      about: "crew",
+    });
+  }
+};
+
 export const pressed = (
   b: Builder,
   press: CrewCommand,
@@ -76,6 +152,8 @@ export const pressed = (
   home: CrewDefinition | undefined,
   seen: TaskSeen | undefined,
   hosts?: Readonly<Record<string, HostRead>>,
+  otherAtWork?: true,
+  mate?: ConversationId,
 ): void => {
   const reach = crewCommandReach(press);
   if (refusal !== null && reach.kind !== "reads" && reach.kind !== "stops") {
@@ -133,18 +211,10 @@ export const pressed = (
         throw new Rejected("invalid-definition", "the crew home is unreadable");
       return saveHome(b, home, press.apply);
     case "start":
-      return startRun(
-        b,
-        {
-          budgetUsd: press.budgetUsd,
-          timeLimitHours: press.timeLimitHours,
-          stopAtUsagePercent: press.stopAtUsagePercent,
-          landing: press.landing,
-          devGrant: press.devGrant,
-          leadMayStart: press.leadMayStart,
-        },
-        { ask: press.ask, from: press.from, draft: press.draft },
-      );
+      if (otherAtWork !== undefined) return waitUpNext(b, press);
+      // Started at once, it is no longer up next.
+      if (b.state.upNext !== null) b.emit({ _tag: "UpNextUpdated", upNext: null });
+      return startPressed(b, press, as);
     case "pause": {
       const run = requireRun(b, press.runId);
       if (runTransition(runFrom(run), { type: "pause", reason: "person" }).kind !== "moved") {
@@ -160,7 +230,7 @@ export const pressed = (
       finishRun(b, requireRun(b, press.runId));
       return;
     case "message":
-      return message(b, press.handle, press.text, as, press.attachments);
+      return message(b, press.handle, press.text, as, press.attachments, mate);
     case "tell":
       return tell(b, press.text, press.mentions, as);
     case "taskCreate": {
@@ -225,7 +295,8 @@ export const pressed = (
       const late = tasks.find((task) => task.state !== "proposed");
       if (late !== undefined) throw wrongState(`#${late.number} is ${late.state}`);
       for (const task of tasks) {
-        step(b, task, press._tag === "planAccept" ? { type: "accept" } : { type: "discard" });
+        if (press._tag === "planAccept") step(b, task, { type: "accept" }, { acceptedAt: b.now });
+        else step(b, task, { type: "discard" });
       }
       return;
     }
@@ -374,6 +445,7 @@ export const message = (
   text: string,
   as: Principal,
   attachments: ReadonlyArray<ChatAttachment>,
+  mate?: ConversationId,
 ): void => {
   const member = b.member(handle);
   const sent = { text, card: null };
@@ -415,6 +487,8 @@ export const message = (
     doneWhen: "",
     note: null,
     dependsOn: [],
+    // A builder's own piece with no run on: once it lands, the Mate opens its Draft.
+    handTo: member.kind === "writer" && runOn(b.state) === undefined ? mate : undefined,
   });
   if (!isFree(b.state, handle)) return;
   startTask(b, task, as, true, attachments);
@@ -497,6 +571,14 @@ const answer = (
   if (runOn(b.state) !== undefined && member.kind !== "lead" && question != null) {
     const heard = { handle, number: task.number, question, answer: text };
     b.emit({ _tag: "LeadUpdated", set: { heard: [...b.state.lead.heard, heard] } });
+  }
+  // The piece keeps its last answered question, which its row says once it goes on.
+  if (question != null) {
+    b.emit({
+      _tag: "TaskUpdated",
+      taskId: task.id,
+      set: { answered: { question, answer: text, at: b.now } },
+    });
   }
   continueTask(b, task, as, answerCard(task, null, text), "answer");
 };
@@ -726,5 +808,6 @@ const removeCrewmate = (b: Builder, member: MemberRecord, discardUnlanded: boole
     briefVersion: applied.briefVersion,
     members: membersInOrder(b.state).filter((other) => other.handle !== member.handle),
     removed: [member.handle],
+    at: b.now,
   });
 };

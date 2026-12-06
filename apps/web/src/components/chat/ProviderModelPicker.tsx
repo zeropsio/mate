@@ -328,7 +328,9 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
             </TooltipPopup>
           </Tooltip>
           {shownLabel === null || shownLabel.traits.length === 0 ? null : (
-            <span className="shrink-0 whitespace-nowrap">
+            // Where the trigger is short of room the traits give way first, then the model's name:
+            // the weight leaves the name less than a layout unit until the traits are gone.
+            <span className="min-w-0 shrink-10000 truncate">
               {`· ${shownLabel.traits.join(" · ")}`}
             </span>
           )}

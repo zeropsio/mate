@@ -144,7 +144,6 @@ const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.zeropsCrewFilesGet]: AuthOrchestrationReadScope,
   [WS_METHODS.zeropsCrewFilesPut]: AuthOrchestrationOperateScope,
   [WS_METHODS.zeropsCrewCommand]: AuthOrchestrationOperateScope,
-  [WS_METHODS.zeropsCrewPropose]: AuthOrchestrationOperateScope,
   [WS_METHODS.zeropsCrewTaskPage]: AuthOrchestrationReadScope,
   // The Mate engine's conversation: reading it is the same read as any feed
   // (AuthOrchestrationReadScope); sending, stopping, continuing, answering, dismissing,

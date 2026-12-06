@@ -26,8 +26,7 @@ import { AtomRegistry } from "effect/reactivity";
 import { useMemo, useRef } from "react";
 
 import { parseCrewAsk } from "~/components/ask/crewAsk.logic";
-import { ConversationStripView } from "~/components/chat/ConversationStrip";
-import type { LineCrewmate } from "~/components/chat/ConversationStrip.logic";
+import { AppBarView, type AppBarViewProps } from "~/components/chat/appBar/AppBar";
 import { deriveDock } from "~/components/chat/conversationDock.logic";
 import { KeptTimelines } from "~/components/chat/KeptTimelines";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
@@ -37,6 +36,7 @@ import { zeropsFeeds } from "~/zerops/feeds";
 import { emptyInventoryRegistry } from "./harnessKit";
 import type { CrewRead } from "~/zerops/crew/useCrew";
 import { zeropsMatesAtom } from "~/zerops/useZeropsMates";
+import { harnessAppBar } from "./app-bar.fixtures";
 import { harnessAppearance } from "./harnessPage";
 
 export interface CrewChatSeat {
@@ -164,7 +164,8 @@ function crewmateChat(
   const mine =
     seat.kind === "lead"
       ? tasks.filter((task) => task.state === "review" || task.state === "ready")
-      : tasks.filter((task) => task.owner === handle);
+      : // A piece the person's own message opened has no card: the message is its turn.
+        tasks.filter((task) => task.owner === handle && task.direct !== true);
   if (thread.asked !== undefined) {
     entries.push(message(`${handle}-asked`, "user", thread.asked, minutesAgo(thread.ago + 1)));
     if (thread.said !== undefined) {
@@ -189,6 +190,24 @@ function crewmateChat(
     if (answer !== null) {
       entries.push(message(`${handle}-answer-${task.id}`, "assistant", answer, at, { turnId }));
     }
+    // A question the person answered: the question, their answer, and the crewmate at it again.
+    if (task.answered !== undefined && seat.kind !== "lead") {
+      const later = (minutes: number) => new Date(Date.parse(at) + minutes * 60_000).toISOString();
+      const { question, answer: given } = task.answered;
+      entries.push(message(`${handle}-asks-${task.id}`, "assistant", question, at, { turnId }));
+      entries.push(message(`${handle}-given-${task.id}`, "user", given, later(1)));
+      entries.push(
+        message(
+          `${handle}-goes-on-${task.id}`,
+          "assistant",
+          "On it. Writing its tests now.",
+          later(2),
+          {
+            turnId: TurnId.make(`turn-${handle}-${task.id}-answered`),
+          },
+        ),
+      );
+    }
   });
   return entries;
 }
@@ -210,6 +229,7 @@ export function CrewChat({
   threads,
   chat,
   fence,
+  pill,
 }: {
   readonly environmentId: EnvironmentId;
   readonly mate: { readonly name: string; readonly tint: MateTintId };
@@ -218,6 +238,8 @@ export function CrewChat({
   readonly threads: Readonly<Record<string, CrewChatThread>>;
   readonly chat: string;
   readonly fence: string;
+  /** What the pill says and its project, where the state has the Mate at work; at rest otherwise. */
+  readonly pill?: Pick<AppBarViewProps, "bar" | "project"> | undefined;
 }) {
   // The crew card reads the crew feed and the Mate's directory: the flow answers both.
   const registry = useMemo(
@@ -301,24 +323,12 @@ export function CrewChat({
           origin: null,
           tasks,
           crewmate: { handle: seat.handle, profile },
+          lead: crew.snapshot?.crewmates.find((candidate) => candidate.kind === "lead") ?? null,
           mateName: mate.name,
           onOpenThread: noop,
           onSaveJob: null,
         };
   const listRef = useRef<LegendListRef | null>(null);
-  const line = seats.map((candidate): LineCrewmate => ({
-    handle: candidate.handle,
-    name: candidate.displayName,
-    tint: candidate.tint,
-    face: threads[candidate.handle]?.step === undefined ? "idle" : "working",
-    lead: candidate.kind === "lead",
-    open: candidate.handle === chat,
-    known: true,
-    threadId: ThreadId.make(`thread-crew-${candidate.handle}`),
-    role: candidate.kind === "lead" ? `, ${mate.name}'s lead` : `, one of ${mate.name}'s crew`,
-    job: null,
-    status: null,
-  }));
   return (
     <RegistryContext value={registry}>
       <main className="flex min-w-0 flex-1 flex-col">
@@ -326,25 +336,14 @@ export function CrewChat({
           className="relative bg-toolbar text-toolbar-foreground"
           data-chat-header
         >
-          <div className="flex min-w-0 flex-1 items-center">
-            <ConversationStripView
-              chats={null}
-              crew={crew.status === "applied" ? line : []}
-              mate={{
-                name: mate.name,
-                tint: mate.tint,
-                face: "idle",
-                open: seat === null,
-                threadId: ThreadId.make("thread-fen"),
-                tooltip: seat === null ? null : `${mate.name}'s own chat`,
-              }}
-              onCloseChat={noop}
-              onOpen={noop}
-              onRename={null}
-              renameField={null}
-              renderCrewmateMenu={() => null}
-            />
-          </div>
+          <AppBarView
+            {...harnessAppBar({
+              mate: { name: mate.name, tint: mate.tint, state: "idle" },
+              crewmate:
+                seat === null ? null : { name: seat.displayName, tint: seat.tint, state: "idle" },
+              ...pill,
+            })}
+          />
         </WorkspacePageHeader>
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="relative flex min-h-0 flex-1 flex-col">

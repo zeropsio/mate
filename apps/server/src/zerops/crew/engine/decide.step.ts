@@ -4,6 +4,7 @@
  * @module crew/engine/decide.step
  */
 import {
+  type ConversationId,
   type CrewRefusalReason,
   type EffectId,
   effectId as deriveEffectId,
@@ -244,6 +245,7 @@ export const createTask = (
     readonly note: string | null;
     readonly dependsOn: ReadonlyArray<string>;
     readonly state?: TaskRecord["state"];
+    readonly handTo?: ConversationId | undefined;
   },
 ): TaskRecord => {
   const number = b.state.nextTaskNumber;
@@ -278,6 +280,7 @@ export const createTask = (
     landRetriedAttempt: null,
     checkpointing: false,
     runId: runningRun(b.state)?.id ?? null,
+    ...(input.handTo === undefined ? {} : { handTo: input.handTo }),
   };
   b.emit({ _tag: "TaskCreated", task });
   b.taskIds.push(task.id);

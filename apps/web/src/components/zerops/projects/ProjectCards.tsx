@@ -8,6 +8,8 @@
  * Structural like the list it replaced: a Mate's row, the project's menu, the release's door and
  * its waits' verbs are the page's slots (`ZeropsProjectsFlowProps`).
  */
+import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
+import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { PRODUCTION_RELEASING } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { ZeropsMateVerb } from "../ZeropsMateCard";
@@ -51,11 +53,12 @@ import {
   type PlaceLine as PlaceLineData,
 } from "./projectCard.logic";
 import { comingMateLine, stopLine } from "./projectsView.logic";
-import { nextReleaseTitle } from "../system/NextRelease.logic";
+import { readyForProductionWords } from "../system/NextRelease.logic";
+import { useReleaseOffers } from "~/zerops/useAppWork";
 import { ComingMateRow } from "../system/MateRow";
 import { PlaceLine } from "../system/PlaceLine";
 import { placeVaultOf, type PlaceVault } from "../vault/placeVault.logic";
-import { PlaceDoors, usePlaceSitesDrawn } from "../place/PlaceDoors";
+import { PlaceDoors } from "../place/PlaceDoors";
 import { placeSitesOf } from "../place/placeDoors.logic";
 import { SectionAction } from "../system/SectionAction";
 import type {
@@ -497,7 +500,7 @@ const CARD_MATES = 3;
 
 /**
  * A card's Mates: up to three, the ones that need someone first, each as its menu row says it and
- * never lifted (what waits on the viewer is the card's Waiting on you); "+ N more" opens the
+ * never lifted (what waits on the viewer is the card's Needs you); "+ N more" opens the
  * project's page, and *+ Add a Mate* is the label's action.
  */
 function CardMates<T>({
@@ -647,7 +650,6 @@ function MoreLink({
 /** At most this many waits stand on a card; the rest are on the project's page. */
 const CARD_WAITS = 2;
 
-const WAITING_ON_YOU = "Waiting on you";
 /** A release the viewer may make in a project that is not theirs: ready, and asking nothing. */
 const READY_FOR_PRODUCTION = "Ready for production";
 
@@ -659,7 +661,7 @@ function CardWaits({
   groupId,
   project,
   waits,
-  heading = WAITING_ON_YOU,
+  heading = NEEDS_YOU_WORD,
 }: {
   readonly groupId: string;
   readonly project: string;
@@ -682,10 +684,10 @@ function CardWaits({
     <Alert
       aria-label={heading}
       className="mt-4"
-      data-zerops-surface={heading === WAITING_ON_YOU ? "card-waits" : "card-ready"}
+      data-zerops-surface={heading === NEEDS_YOU_WORD ? "card-waits" : "card-ready"}
       role="region"
       surface="tint"
-      variant={heading === WAITING_ON_YOU ? "warning" : "default"}
+      variant={heading === NEEDS_YOU_WORD ? "warning" : "default"}
     >
       <AlertTitle>
         <SectionHeader level={3} size="panel" title={heading} />
@@ -771,14 +773,12 @@ function ProjectCard<T>({
   const quiet = entry.line ?? props.heldWords?.(group.groupId);
   const ready = cardReady(flow);
   const releaseDoor = props.renderReleaseVerb?.(entry);
-  // The page's door decides whether a release is offered here at all: it stands where the one
-  // list says the release waits on the viewer (`releaseOffered`). Where the page gives none, the
-  // card says what the flow says.
+  const releaseCarries = useReleaseOffers().get(group.groupId);
+  // The page's door decides whether a release is offered here at all (`releaseOffers`). Where the
+  // page gives none, the card says what the flow says. An offer never waits on the viewer: it
+  // stands as ready for production, outside what waits on them.
   const releaseShown =
     props.renderReleaseVerb === undefined ? ready !== undefined : drawn(releaseDoor);
-  // Being allowed to release is not being asked to: where the project is somebody else's, its
-  // release stands on the card as ready, outside what waits on the viewer.
-  const releaseTheirs = releaseShown && props.releaseOnViewer?.(entry) === false;
   // A stage being added says how far it has got on its own line, where the stage stands.
   const settingUp = props.stageSettingUp?.(entry);
   const placeFacts = props.cardPlaces?.(entry);
@@ -798,8 +798,7 @@ function ProjectCard<T>({
   const production = lines.find((line) => line.kind === "production");
   const notLive = flow.production.kind === "absent";
   const putLive = notLive ? props.setUpProduction?.(entry) : undefined;
-  // A broken production first, the most urgent; then its Mates' asks; then its release; then its
-  // changes to review.
+  // A broken production first, the most urgent; then its Mates' asks; then its changes to review.
   const broken =
     production !== undefined && (production.dot === "down" || production.dot === "failed")
       ? production
@@ -835,7 +834,7 @@ function ProjectCard<T>({
     key: "release",
     face: <PackageIcon className="size-4" />,
     // The card is the project: its release says what it carries, not the project's name.
-    text: nextReleaseTitle(ready?.changeCount),
+    text: readyForProductionWords(releaseCarries),
     verb: drawn(releaseDoor) ? releaseDoor : null,
   };
   const waits = [
@@ -850,7 +849,6 @@ function ProjectCard<T>({
           },
         ]),
     ...mateWaits.filter((wait) => wait.kind === "ask"),
-    ...(releaseShown && !releaseTheirs ? [releaseWait] : []),
     ...mateWaits.filter((wait) => wait.kind === "review"),
   ];
   if (!detail.answered)
@@ -982,7 +980,7 @@ function ProjectCard<T>({
           </div>
           <CardBody>
             <CardWaits groupId={group.groupId} project={group.name} waits={waits} />
-            {releaseTheirs ? (
+            {releaseShown ? (
               <CardWaits
                 groupId={group.groupId}
                 heading={READY_FOR_PRODUCTION}
@@ -1021,14 +1019,13 @@ function CardPlace({
   const vault = onVault === undefined ? undefined : placeVaultOf(line);
   const sites = placeSitesOf(line, groupId);
   // Where its Sites door is drawn the line prints no address: the door opens every one of them.
-  const sitesDrawn = usePlaceSitesDrawn(groupId) && sites !== undefined;
   if (vault === undefined && sites === undefined)
     return <PlaceLine density="compact" groupId={groupId} line={line} />;
   return (
     // The line's box is the measure of its doors' words: a card's is too narrow for them.
     <div className="@container/place flex min-w-0 items-center gap-1">
       <div className="min-w-0 flex-1">
-        <PlaceLine density="compact" groupId={groupId} line={line} sites={sitesDrawn} />
+        <PlaceLine density="compact" groupId={groupId} line={line} sites={sites !== undefined} />
       </div>
       <PlaceDoors
         name={placeLabel(line)}
@@ -1152,8 +1149,8 @@ interface CardMateChoice {
 }
 
 /**
- * A lifted Mate's buttons: a plan's Approve plan and Change it…, a question's options and
- * Answer…, a failure's Ask <Mate> to fix it. Change it… and Answer…
+ * A lifted Mate's buttons: a plan's Accept and Ask <Mate> to change it, a question's options and
+ * Answer…, a failure's Ask <Mate> to fix it. Ask <Mate> to change it and Answer…
  * open a reply in the card; Escape gives the buttons back. What its conversation answers in
  * place (`useMateWrite`) is the page's: `busy` while a send is on its way, `error` when it failed.
  */
@@ -1226,10 +1223,10 @@ export function CardMateLiftActions({
       return (
         <>
           <Button disabled={onApprove === undefined || busy} onClick={onApprove}>
-            Approve plan
+            {WORK_PRESS_WORDS.accept}
           </Button>
           <Button disabled={busy} onClick={() => setReplying(true)} variant="secondary">
-            Change it…
+            {WORK_PRESS_WORDS.change(name)}
           </Button>
           {said}
         </>

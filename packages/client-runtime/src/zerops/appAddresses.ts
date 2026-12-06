@@ -366,6 +366,19 @@ export function reviewAddresses(
   };
 }
 
+/**
+ * The site a review's site press opens: the Draft's press its own copy first, the work's other
+ * press its Preview first; each stands in for the other where it is missing, as a first version
+ * lives only on the running Preview.
+ */
+export function reviewSite<Site>(
+  sites: { readonly draft?: Site | undefined; readonly previews: ReadonlyArray<Site> },
+  prefer: "draft" | "preview",
+): Site | undefined {
+  const preview = sites.previews[0];
+  return prefer === "draft" ? (sites.draft ?? preview) : (preview ?? sites.draft);
+}
+
 function draftVersionParts(
   { title, number }: DraftAddressVersion,
   pooled: boolean,

@@ -7,7 +7,6 @@
  * Read from the release the flow offers (`useReleaseOffer`) and the card's reading of it
  * (`cardReady`). Pure: no React.
  */
-import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
 import { REVIEW_RELEASE_LABEL } from "@t3tools/client-runtime/zerops/reviewVerdict";
 import {
   productionStanding,
@@ -34,14 +33,13 @@ export type NextReleaseView =
       readonly verb: string;
     };
 
-const plural = (count: number, atLeast: boolean, one: string, many: string) =>
-  `${atLeast ? "At least " : ""}${String(count)} ${count === 1 && !atLeast ? one : many}`;
-
-/** "2 changes ready for production", "At least 3 changes ready for production". */
-export function nextReleaseTitle(count: number | undefined, atLeast = false): string {
-  if (count === undefined) return "Changes ready for production";
-  const changes = plural(count, atLeast, "change", "changes");
-  return `${changes} ready for production`;
+/**
+ * "2 changes ready for production": what the release carries, by HQ's one count of it
+ * (`ReleaseOffer.carries`); unsaid while HQ has not said.
+ */
+export function readyForProductionWords(carries: number | undefined): string {
+  if (carries === undefined) return "Changes ready for production";
+  return `${String(carries)} ${carries === 1 ? "change" : "changes"} ready for production`;
 }
 
 /** What stands muted after the title: its commits where they are counted apart, where it is now. */
@@ -67,6 +65,8 @@ export function nextReleaseView(input: {
     readonly releasing: boolean;
     readonly inFlight?: string | undefined;
     readonly standing?: ProductionStandingInput | undefined;
+    /** How many changes it carries (`ReleaseOffer.carries`). */
+    readonly carries?: number | undefined;
   };
   readonly ready: CardReady | undefined;
   readonly onStage?: boolean | undefined;
@@ -89,7 +89,7 @@ export function nextReleaseView(input: {
     };
   }
   if (!release.offered) return { kind: "none" };
-  const title = nextReleaseTitle(ready?.changeCount);
+  const title = readyForProductionWords(release.carries);
   const standing = productionStanding(
     release.standing ?? (ready?.failed === true ? { outcome: { kind: "failed" } } : {}),
   );
@@ -126,61 +126,5 @@ export function readyOfFlow(flow: ZeropsProjectFlow): CardReady | undefined {
     stage: flow.ladder.mainStages[0]?.name,
     from: flow.releases.find((release) => release.standing === "live")?.tag,
     failed: flow.releaseFailure !== undefined,
-    // Keep the Board's titles free of the change number HQ can append.
-    ...(summary.subjects.length === 0
-      ? {}
-      : { names: { subjects: summary.subjects.map(changeTitle), more: summary.more } }),
   };
-}
-
-/**
- * The next release as the Board's box says it, one row among what waits on the reader: "Release to
- * production", what it carries ("3 changes merged since v0.1.3"), and its one verb — Review release;
- * on its way, its tag and See progress; one that didn't go live, what still runs and See why.
- * `null` while nothing waits or is on its way.
- */
-export function boardReleaseRow(input: Parameters<typeof nextReleaseView>[0]): {
-  readonly title: string;
-  readonly line: ReadonlyArray<{ readonly text: string; readonly tone?: "failed" }>;
-  readonly verb: string;
-} | null {
-  const view = nextReleaseView(input);
-  const { ready } = input;
-  const title = "Release to production";
-  switch (view.kind) {
-    case "none":
-      return null;
-    case "releasing":
-      return { title, line: [{ text: view.title }], verb: view.verb };
-    case "failed":
-      return {
-        title,
-        line: [{ text: view.pill, tone: "failed" }, ...view.facts.map((text) => ({ text }))],
-        verb: view.verb,
-      };
-    case "ready": {
-      if (ready === undefined) return { title, line: [], verb: view.verb };
-      const changes = plural(ready.changeCount, false, "change", "changes");
-      const since = ready.from === undefined ? "" : ` since ${ready.from}`;
-      // What it carries by name, where HQ read it: one change by its title, more by the first and a
-      // count, so a release whose changes came by no task says where it came from.
-      const names = ready.names;
-      const [first] = names?.subjects ?? [];
-      const rest = names === undefined ? 0 : names.subjects.length - 1 + names.more;
-      return {
-        title,
-        line: [
-          {
-            text:
-              first === undefined
-                ? `${changes} merged${since}`
-                : rest === 0
-                  ? `"${first}" merged${since}`
-                  : `"${first}" and ${plural(rest, false, "more change", "more changes")} merged${since}`,
-          },
-        ],
-        verb: view.verb,
-      };
-    }
-  }
 }

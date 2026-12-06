@@ -1,26 +1,18 @@
 /**
- * An ask's two homes: its card in the conversation, and its row at the composer's top, which
- * stands whatever the scroll and is only lit while the card says it is in view (`composerTop`).
- * "Show in conversation" takes the person from the row to the card: the dock names the ask and which conversation row holds its
- * card, the conversation scrolls that row into view, rings the card and puts focus in it. A row in
- * turns the conversation has not read yet is read back to, a page at a time, the press finding it
- * meanwhile; a card in none of its turns is said to be gone.
+ * The way from the indicator above the composer to an ask's card in the conversation: the
+ * indicator names the ask and which conversation row holds its card, the conversation scrolls that
+ * row into view, rings the card and puts focus in it. A row in turns the conversation has not read
+ * yet is read back to, a page at a time; a card in none of its turns is said to be gone. Each card
+ * reports where it stands against the view, so the indicator points the way.
  */
-import {
-  createContext,
-  type ReactNode,
-  use,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import type { CardSide } from "@t3tools/client-runtime/zerops/work/waitingCards";
+import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
 
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { watchIntersections } from "~/lib/restingIntersections";
-import { askedRequests, type MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
+import type { ConversationAsk } from "../chat/conversationCards.logic";
+import type { MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
 import { revealStep } from "./askReveal.logic";
 
 interface AskRevealTarget {
@@ -29,59 +21,11 @@ interface AskRevealTarget {
   readonly holds: (row: MessagesTimelineRow) => boolean;
 }
 
-/**
- * A press to show an ask that has not reached its card yet: `finding` while the conversation's
- * earlier turns are read back to it, `gone` where none of its turns holds it, `unread` where
- * earlier turns asked for did not come.
- */
-export type AskRevealStanding = "finding" | "gone" | "unread";
-
-const useReveal = create<{
-  readonly target: AskRevealTarget | null;
-  readonly standing: Readonly<Record<string, AskRevealStanding>>;
-}>()(() => ({ target: null, standing: {} }));
-
-const standWith = (askId: string, standing: AskRevealStanding | null) =>
-  useReveal.setState((state) => {
-    if ((state.standing[askId] ?? null) === standing) return state;
-    const { [askId]: _was, ...rest } = state.standing;
-    return { standing: standing === null ? rest : { ...rest, [askId]: standing } };
-  });
+const useReveal = create<{ readonly target: AskRevealTarget | null }>()(() => ({ target: null }));
 
 /** Asks the conversation to show an ask's card; a second press asks again. */
 export function showAskInConversation(target: AskRevealTarget): void {
-  useReveal.setState(({ standing }) => {
-    const { [target.askId]: _was, ...rest } = standing;
-    return { target: { ...target }, standing: rest };
-  });
-}
-
-/** How a press to show this ask stands while it has not reached the card; `null` otherwise. */
-export function useAskRevealStanding(askId: string): AskRevealStanding | null {
-  return useReveal((state) => state.standing[askId] ?? null);
-}
-
-/** The conversation's waiting ask, whichever it is: what its status's press finds by the row. */
-const WAITING_ASK = "waiting";
-
-/** How the status's press to the waiting ask stands (`useAskRevealStanding`). */
-export function useWaitingAskRevealStanding(): AskRevealStanding | null {
-  return useAskRevealStanding(WAITING_ASK);
-}
-
-/**
- * Takes the person to the ask the open conversation waits on: where it is drawn, else by the row of
- * its card — any of `requestIds`, the engine requests still open (`openCardedAsksKey`), however far
- * back — and rung once there. With none named, the conversation's last row, where a waiting ask
- * stands once nothing runs.
- */
-export function showWaitingAskAnywhere(requestIds: ReadonlyArray<string>): void {
-  if (showWaitingAsk()) return;
-  const open = new Set(requestIds);
-  showAskInConversation({
-    askId: WAITING_ASK,
-    holds: open.size === 0 ? () => true : (row) => askedRequests(row).some((id) => open.has(id)),
-  });
+  useReveal.setState({ target: { ...target } });
 }
 
 /** How long a page of earlier turns asked for may take before the reveal says it did not come. */
@@ -126,8 +70,6 @@ export function useAskReveal(
   useEffect(() => {
     if (target === null || !shown) return;
     const before = held.current;
-    // A press for another ask takes over: the one before says nothing any more.
-    if (before !== null && before.target !== target) standWith(before.target.askId, null);
     const mine: HeldReveal = before?.target === target ? before : { target, asked: null };
     held.current = mine;
     if (mine.asked !== null && loading) mine.asked.seenLoading = true;
@@ -139,14 +81,13 @@ export function useAskReveal(
     // A page asked for that has not come by its deadline did not come.
     const overdue = mine.asked !== null && woke >= mine.asked.at + EARLIER_PAGE_DEADLINE_MS;
     const step = next.kind === "wait" && overdue ? ({ kind: "unread" } as const) : next;
-    const settle = (standing: AskRevealStanding | null) => {
+    const settle = () => {
       held.current = null;
       if (useReveal.getState().target === target) useReveal.setState({ target: null });
-      standWith(target.askId, standing);
     };
     switch (step.kind) {
       case "show": {
-        settle(null);
+        settle();
         const rowId = rows[step.index]?.id;
         void Promise.resolve(scrollTo(step.index)).then(() => {
           const row =
@@ -155,37 +96,29 @@ export function useAskReveal(
               : document.querySelector<HTMLElement>(
                   `[data-timeline-row-id="${CSS.escape(rowId)}"]`,
                 );
-          // Its card in the row; the waiting ask's, the one there still waiting.
+          // Its card in the row.
           const card =
             row?.querySelector<HTMLElement>(
               `[data-ask-density="full"][data-ask-id="${CSS.escape(target.askId)}"]`,
-            ) ??
-            row?.querySelector<HTMLElement>(
-              target.askId === WAITING_ASK
-                ? '[data-ask-density="full"][data-ask-state="waiting"]'
-                : '[data-ask-density="full"]',
-            );
+            ) ?? row?.querySelector<HTMLElement>('[data-ask-density="full"]');
           if (card != null) ringAsk(card);
-          else if (target.askId === WAITING_ASK) showWaitingAsk();
         });
         return;
       }
       case "gone":
       case "unread":
-        settle(step.kind);
+        settle();
         return;
       case "read-earlier":
         mine.asked = { from: from ?? "", at: performance.now(), seenLoading: false };
-        standWith(target.askId, "finding");
         setDeadline(EARLIER_PAGE_DEADLINE_MS);
         onLoadEarlier?.();
         return;
       case "wait":
-        standWith(target.askId, "finding");
         return;
     }
   }, [from, loading, onLoadEarlier, rows, scrollTo, setDeadline, shown, target, woke]);
-  // A list that stops showing ends the reveal it holds, and says nothing of it any more.
+  // A list that stops showing ends the reveal it holds.
   useEffect(() => {
     if (!shown) return;
     return () => {
@@ -193,7 +126,6 @@ export function useAskReveal(
       held.current = null;
       if (mine === null) return;
       if (useReveal.getState().target === mine.target) useReveal.setState({ target: null });
-      standWith(mine.target.askId, null);
     };
   }, [shown]);
 }
@@ -216,23 +148,6 @@ function useDeadline(): readonly [number, (ms: number) => void] {
     }, ms);
   }, []);
   return [woke, set] as const;
-}
-
-/**
- * Takes the person to what the open conversation waits on them for, where it is drawn now: the ask
- * above the composer, else the last card still waiting in the conversation (`ringAsk`). `false`
- * where neither is drawn — a card the list has set aside — and the caller goes by the card's row
- * (`showAskInConversation`).
- */
-export function showWaitingAsk(root: ParentNode = document): boolean {
-  const ask =
-    root.querySelector<HTMLElement>("[data-chat-composer-asks]") ??
-    [
-      ...root.querySelectorAll<HTMLElement>('[data-ask-density="full"][data-ask-state="waiting"]'),
-    ].at(-1);
-  if (ask === undefined) return false;
-  ringAsk(ask);
-  return true;
 }
 
 /**
@@ -286,18 +201,23 @@ function keepFocus(control: HTMLElement): void {
   view.addEventListener("keydown", stop, true);
 }
 
-/** The asks whose card is drawn in the conversation, and whether each is in view. */
-const useOnScreen = create<{ readonly cards: Readonly<Record<string, boolean>> }>()(() => ({
+/**
+ * Where each ask's card was last seen against the conversation's view. A card that leaves the
+ * page (its row unloaded, the conversation closed) keeps the side it left by; one that left from
+ * the view is forgotten.
+ */
+const useOnScreen = create<{ readonly cards: Readonly<Record<string, CardSide>> }>()(() => ({
   cards: {},
 }));
 
-const setOnScreen = (askId: string, onScreen: boolean | null) =>
+const setOnScreen = (askId: string, side: CardSide | null) =>
   useOnScreen.setState(({ cards }) => {
-    if (onScreen === null) {
+    if (side === null) {
+      if (cards[askId] !== "here") return { cards };
       const { [askId]: _gone, ...rest } = cards;
       return { cards: rest };
     }
-    return cards[askId] === onScreen ? { cards } : { cards: { ...cards, [askId]: onScreen } };
+    return cards[askId] === side ? { cards } : { cards: { ...cards, [askId]: side } };
   });
 
 /**
@@ -307,14 +227,34 @@ const setOnScreen = (askId: string, onScreen: boolean | null) =>
 export function useAskCardsInView(askIds: ReadonlyArray<string>): ReadonlySet<string> {
   // A string selects stably: the set is made again only when what is in view changed.
   const key = useOnScreen((state) =>
-    askIds.filter((askId) => state.cards[askId] === true).join("\n"),
+    askIds.filter((askId) => state.cards[askId] === "here").join("\n"),
   );
   return useMemo(() => new Set(key === "" ? [] : key.split("\n")), [key]);
 }
 
+/** Where each of these cards was last seen, by its id; a card never seen is absent. */
+export function useAskCardSides(askIds: ReadonlyArray<string>): Readonly<Record<string, CardSide>> {
+  // A string selects stably: the record is made again only when a side changed.
+  const key = useOnScreen((state) =>
+    askIds
+      .flatMap((askId) => {
+        const side = state.cards[askId];
+        return side === undefined ? [] : [`${askId}\t${side}`];
+      })
+      .join("\n"),
+  );
+  return useMemo(
+    () =>
+      Object.fromEntries(
+        key === "" ? [] : key.split("\n").map((line) => line.split("\t") as [string, CardSide]),
+      ),
+    [key],
+  );
+}
+
 /**
- * A change's box in the conversation, as what reads whether it is in view names it: the strip
- * above the composer lights the change's line while it is, as the stack lights an ask's row.
+ * A change's work card in the conversation, as what reads where it stands names it: the indicator
+ * above the composer counts it while it waits.
  */
 export function changeCardId(change: {
   readonly groupId: string;
@@ -325,9 +265,40 @@ export function changeCardId(change: {
 }
 
 /**
- * The card's side: a ref that says whether at least half of the card is in view. A card just
- * drawn counts as out of view until it is measured, so a row is never lit for a card drawn out of
- * sight.
+ * Where a card stands against the view: in it while at least half of the card, or half of the
+ * view, shows; otherwise on the side its middle is on.
+ */
+function sideOf(entry: IntersectionObserverEntry): CardSide {
+  const view = entry.rootBounds ?? { top: 0, height: window.innerHeight };
+  const card = entry.boundingClientRect;
+  const shown = entry.intersectionRect.height;
+  if (entry.isIntersecting && (entry.intersectionRatio >= 0.5 || shown >= view.height / 2))
+    return "here";
+  return card.top + card.height / 2 < view.top + view.height / 2 ? "above" : "below";
+}
+
+/**
+ * The band kept clear at a Mate conversation's end, over its composer: the indicator's pill and
+ * its gap. The conversation's last card scrolls above it; a card in it stands under the pill.
+ */
+export const CONVERSATION_END_BAND = 52;
+
+/**
+ * How much of the window's bottom the conversation's composer and the band over it cover: what
+ * stands there is not in view. Nothing where the page has no composer (a harness's page).
+ */
+function coveredBelow(node: HTMLElement): number {
+  const composer = node.ownerDocument.querySelector("[data-footer-composer]");
+  const window = node.ownerDocument.defaultView;
+  if (composer === null || window === null) return 0;
+  const floor = composer.getBoundingClientRect().top - CONVERSATION_END_BAND;
+  return Math.max(0, Math.round(window.innerHeight - floor));
+}
+
+/**
+ * The card's side: a ref that reports where the card stands against the view, the part of the
+ * window above the composer and its band. A card just drawn counts as out of view until it is
+ * measured, so nothing is lit for a card drawn out of sight.
  */
 export function useReportAskOnScreen(askId: string) {
   const sighted = use(AskCardSighted);
@@ -337,9 +308,12 @@ export function useReportAskOnScreen(askId: string) {
       const observer = watchIntersections(
         (entries) => {
           const entry = entries.at(-1);
-          if (entry !== undefined) setOnScreen(askId, entry.intersectionRatio >= 0.5);
+          if (entry !== undefined) setOnScreen(askId, sideOf(entry));
         },
-        { threshold: [0, 0.5, 1] },
+        {
+          threshold: [0, 0.25, 0.5, 1],
+          rootMargin: `0px 0px -${String(coveredBelow(node))}px 0px`,
+        },
       );
       if (observer === undefined) return () => setOnScreen(askId, null);
       observer.observe(node);
@@ -353,37 +327,27 @@ export function useReportAskOnScreen(askId: string) {
 }
 
 /**
- * Whether the cards drawn here are the conversation's own, whose being in view lights their row
- * above the composer: a copy drawn elsewhere (the Board proposals' dialog) says nothing of it.
+ * Whether the cards drawn here are the conversation's own, whose place against the view the
+ * indicator reads: a copy drawn elsewhere (the MCP tab's proposals) says nothing of it.
  */
 export const AskCardSighted = createContext(true);
 
 /**
- * What a conversation's watch or card holds open above the composer, in its place of the stack
- * (`composerTop`): its row, drawn by `render`.
+ * What each conversation's watches and cards hold open for the person where only they know it
+ * waits (a connection HQ shows no remote for, a server not added yet), in the order offered: the
+ * indicator counts each. A card offers its ask while it waits on the person and takes it back once
+ * settled; a card scrolled out of the list keeps its offer.
  */
-export interface DockedAsk {
-  readonly askId: string;
-  readonly place: "ask" | "crew" | "proposals";
-  /** The cards in the conversation it stands for, lit while one is in view; its own by default. */
-  readonly cards?: ReadonlyArray<string> | undefined;
-  readonly render: () => ReactNode;
-}
-
-/**
- * What each conversation's watches and cards hold open above the composer, in the order offered.
- * A card offers its ask while it waits on the person and takes it back once settled; a card
- * scrolled out of the list keeps its offer. The row's own form settles it too.
- */
-const useDocked = create<{
-  readonly byThread: Readonly<Record<string, ReadonlyArray<DockedAsk>>>;
+const useOffered = create<{
+  readonly byThread: Readonly<Record<string, ReadonlyArray<ConversationAsk>>>;
 }>()(() => ({ byThread: {} }));
 
-/** Offers a row, or draws it anew in the place it already holds. */
-export function dockAsk(threadKey: string, ask: DockedAsk): void {
-  useDocked.setState(({ byThread }) => {
+/** Offers an ask, or says it anew in the place it already holds. */
+export function offerAsk(threadKey: string, ask: ConversationAsk): void {
+  useOffered.setState(({ byThread }) => {
     const held = byThread[threadKey] ?? [];
-    const at = held.findIndex((each) => each.askId === ask.askId);
+    const at = held.findIndex((each) => each.key === ask.key);
+    if (at >= 0 && sameAsk(held[at]!, ask)) return { byThread };
     return {
       byThread: {
         ...byThread,
@@ -394,19 +358,25 @@ export function dockAsk(threadKey: string, ask: DockedAsk): void {
   });
 }
 
-export function undockAsk(threadKey: string, askId: string): void {
-  useDocked.setState(({ byThread }) => {
+const sameAsk = (left: ConversationAsk, right: ConversationAsk) =>
+  left.anchor === right.anchor &&
+  left.title === right.title &&
+  left.need === right.need &&
+  left.since === right.since;
+
+export function withdrawAsk(threadKey: string, key: string): void {
+  useOffered.setState(({ byThread }) => {
     const held = byThread[threadKey];
-    if (held === undefined || !held.some((each) => each.askId === askId)) return { byThread };
-    return { byThread: { ...byThread, [threadKey]: held.filter((each) => each.askId !== askId) } };
+    if (held === undefined || !held.some((each) => each.key === key)) return { byThread };
+    return { byThread: { ...byThread, [threadKey]: held.filter((each) => each.key !== key) } };
   });
 }
 
-const NONE_DOCKED: ReadonlyArray<DockedAsk> = [];
+const NONE_OFFERED: ReadonlyArray<ConversationAsk> = [];
 
-/** Everything a conversation's watches and cards hold open above the composer. */
-export function useDockedAsks(threadKey: string | null): ReadonlyArray<DockedAsk> {
-  return useDocked((state) =>
-    threadKey === null ? NONE_DOCKED : (state.byThread[threadKey] ?? NONE_DOCKED),
+/** Everything a conversation's watches and cards hold open for the person. */
+export function useOfferedAsks(threadKey: string | null): ReadonlyArray<ConversationAsk> {
+  return useOffered((state) =>
+    threadKey === null ? NONE_OFFERED : (state.byThread[threadKey] ?? NONE_OFFERED),
   );
 }

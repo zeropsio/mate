@@ -165,7 +165,7 @@ next: ZV524
 - ZV229 — Each standing takes its phrase key from HQ's reason and note, and a ready Draft keeps its phrase when the Change has newer work
 - ZV230 — Working, settled and unknown standings have no tone so a dropped change leaves the strip, and a missing HQ answer yields no row
 - ZV231 — The row keeps the exact presses in the order HQ offers them so Drop stays after the offered action
-- ZV232 — A visible standing counts in Waiting on you only when HQ says it waits on this reader, so two mergers can see the same presses and different counts
+- ZV232 — A visible standing counts in Needs you only when HQ says it waits on this reader, so two mergers can see the same presses and different counts
 - ZV236 — The review keeps the standing, versions and ordered presses HQ answered for its reader and pins Drop to the accepted version when a newer draft is visible; breaks: a colleague sees Merge, a conflicted version appears ready, or Drop sends the draft pin for an accepted change.
 - ZV237 — A reviewed version keeps the title and description it was accepted with after its draft moves; breaks: a version reads the unaccepted description.
 - ZV238 — HQ's missing-change answer clears the previously shown change; breaks: a revoked change keeps its presses.
@@ -238,7 +238,6 @@ next: ZV524
 - ZV331 — Accepting an already-built Draft uses HQ's check-only phrase and keeps Stop in the offered order; breaks: the composer calls a check a fresh build
 - ZV332 — A passed work build supplies no Accepted version and adds nothing to the Versions fold for any reader; breaks: the work build appears as version 1
 - ZV333 — The Mate's start question is visible to readers and only its owner can Answer; breaks: colleagues cannot see the question or are offered a press into the Mate's chat
-- ZV334 — The composer shows where a lease started only when it differs from main, built on a change or leaving out open changes, and only when HQ confirms the branch has no change; breaks: a start line appears while the change read is unavailable or after a Draft exists, or a plain start from main stays over the composer for the whole work
 - ZV335 — A numbered reference says Draft for the displayed draft and Change for the accepted row; breaks: a draft is called a change before Accept
 - ZV336 — HQ asks the merger to review an automated Mate's accepted task; breaks: the accepted task disappears from the merger's waiting list.
 - ZV337 — An automated Mate's accepted task stays quiet when HQ does not ask the reader; breaks: every teammate gets a merger's waiting row.
@@ -287,7 +286,6 @@ next: ZV524
 - ZV397 — A Codex call's tool item arguments are its input, as a Claude call's input is; breaks: a Codex Mate's open past HQ's limit shows no Open limit reached notice
 - ZV398 — A Draft a person dropped reads Dropped, as one its Mate dropped; breaks: the sheet of a Draft the person just dropped reads Change
 - ZV401 — A repository a person connected to GitHub, kept there or followed, is the application's code before any recipe names it, and the recipe's own repository never is; breaks: an application made without a recipe hides the repository its Mate works in, and the project page shows no Code row though GitHub is connected
-- ZV402 — The waiting list counts reader asks, offers Review for one change and Review all for several, and counts all rows when no one asks
 - ZV403 — The reader's move on a change is the press HQ names them for next, else, where the change asks them, the first press they may make that moves it on, never a review, a drop or Not now, and none where it asks someone else; breaks: a row tells a colleague to Accept it, or offers Drop it as the reader's next step
 - ZV432 — Application addresses use the phase names in ladder order with the reader's Mates first within each place.
 - ZV420 — An explicit hostname resolves only to the exact known application address.
@@ -349,7 +347,6 @@ next: ZV524
 - ZV489 — An Acceptance claims Preview only for the change and version HQ observes on this Mate
 - ZV490 — A mergeable accepted version away from its Preview keeps its merge standing and says where it no longer runs
 - ZV492 — A merged change names Stage only for a matching deploy to a Stage that follows main
-- ZV494 — A change's history lists only the steps that happened, oldest first: each version accepted, its merge, Stage taking it or not, and the release it went live in, each with the time and the person HQ recorded and no time where HQ recorded none; breaks: the history reads newest first, guesses a time, or tells a step that never happened
 - ZV495 — Under Last activity a project stands at the moment a Mate of it started coming up, before that Mate did any work, and falls back to its Mates' own work once that making failed; breaks: a project being made sinks below quieter ones until its Mate is set up
 - ZV496 — Under Last activity a Mate in no project stands among the Mates in no project at the moment its making started, before it did any work, and falls back once that making failed; breaks: a Mate being made outside any project stays below quieter ones until it is set up
 - ZV498 — A conversation with several leased checkouts opens a new terminal at the shared workspace when it has no launch folder or worktree.
@@ -357,7 +354,6 @@ next: ZV524
 - ZV502 — A change keeps the tag of its landed release after a newer one while HQ places the change live
 - ZV504 — A Mate keeps its own name while HQ and Zerops show different application names
 - ZV510 — The place words distinguish Stage at the live version from first production
-- ZV511 — Work headings and counts name the reader's asks and the release boundary
 - ZV512 — A Mate's menu uses the title and proved release tag of HQ's selected Work
 - ZV513 — An automated Mate offers no hand over; breaks: an organization admin is invited to give an automated Mate to a person
 - ZV514 — A change HQ did not merge carries the keep-work and remove-work recoveries HQ offers on its refusal, each naming every change HQ lists, and none where HQ offers none; breaks: the author has no way to recover the dropped work HQ named
@@ -369,4 +365,18 @@ next: ZV524
 - ZV520 — A change's move is held by the reader where it asks them, else by the first person HQ names next — the reader where it names them among others — else by its Mate while HQ names it or its Draft is in the making, and by nobody once merged, live or ended or while any merger or an Owner or Admin may move it; breaks: a row shows a colleague's face where the move is the reader's, or a merged change still shows someone holding it
 - ZV521 — An application's work goes on from Merged to Live while Mate delivers its production or HQ has not yet said, and ends at Merged where its production is deployed outside Mate or there is none; breaks: every open row draws a Live stop the Board has no lane for, or a line drops a stop at merge
 - ZV522 — A Mate's sign-in summary names agents with a current personal signer and omits token and relinking logins
+- ZV+11 — A Mate's app bar counts on the Board only the tasks nobody has taken; breaks: the Board's figure counts what waits on the person, or a task already taken into a Mate
+- ZV+12 — A task taken into a Mate and not started counts as its "+N" waiting its turn, never as In progress, while a started one with no Draft yet counts In progress once and its crew's question inks that stop; breaks: a waiting task inflates In progress, or a crew's question stays quiet on the pill
+- ZV+13 — A free crew puts no faces on a Mate's app bar, and its stack folds to whoever asks first; breaks: an idle crew's faces stand on the pill, or the folded stack hides the crewmate who asks
+- ZV+30 — Where no crew run is at work, a Mate's app bar stands the faces of its builders at work on their own pieces, each builder once and spinning while any of its pieces builds, and counts each piece in In progress; breaks: a builder asked directly works with no face on the pill, or a builder with two pieces stands twice
+- ZV+14 — A Mate's app bar lets its parts go in one order as its column narrows, drawing them closer before each, and only as far as the width needs; breaks: the project's name goes before the stops' names, or a wide column folds anything
+- ZV+16 — A work's row on a Mate's app bar opens its own Draft's site, and only once it answers; breaks: the press opens another Mate's Draft of the same change, or a site that does not answer yet
+- ZV+17 — A project's faces lead with its working Mate while that Mate's run start is unknown, and with the latest run start where one is known; breaks: an idle Mate with newer words leads over one at work
+- ZV+18 — A Mate's own question leads its project's faces only where it waits on the viewer, its crew's question always, and an automated Mate with no task never outranks another Mate's words; breaks: a colleague's Mate waiting on its person leads the reader's project, or a free automated Mate's last words lead
+- ZV+19 — While a release runs, a Mate's app bar shows the coming version, busy, where production's stood; otherwise the version production runs, calm; breaks: the chip keeps the old version through a release, or a version waiting to be released shows as coming
+- ZV+20 — The tasks waiting their turn on a Mate are those taken into it and not started, in the order they were taken, the order they start; breaks: the chat folds a later task above an earlier one, or one taken into another Mate
+- ZV+1 — The Board's Live lane offers the version production runs and every release before it, newest first, each with the changes it carried and production's marked, leaving out a release newer than production's, one HQ refused and one whose deploy failed; where nothing says which runs, every release that ran is offered; breaks: the reader picks a release that never reached production and reads its changes as live
+- ZV+2 — Roll back goes to the newest release older than the one production runs that may be rolled back to, and to none while nothing says which runs; breaks: a newer release, or a refused one, is offered as the way back
+- ZV+21 — A change reads as its Work's title: its linked task's title, else Setup files for the recipe's change, else its own; breaks: the Board names a work by its task while the pill, its card and its sheet name it by the change
+- ZV+22 — A Roll back may take production to every release older than the one it runs that may be rolled back to, newest first, and to none while nothing says which runs; breaks: the project's page offers Roll back to a release newer than production's, or before anything says which one runs
 - ZV523 — A Mate that can run without a personal sign-in shows its agent readiness when it has no signed-in agents

@@ -292,7 +292,7 @@ function Harness() {
       <Part title="SectionHeader, quiet">
         <Surface label="page section" width={640}>
           <SectionHeader size="panel" title="Places" />
-          <SectionHeader count={5} size="panel" title="Waiting on you" />
+          <SectionHeader count={5} size="panel" title="Needs you" />
           <SectionHeader
             action={<SectionAction>All history</SectionAction>}
             size="panel"

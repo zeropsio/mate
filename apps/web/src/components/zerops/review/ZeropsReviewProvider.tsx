@@ -3,7 +3,8 @@
  *
  * Mounted once, above the menu, the conversation, the composer and the pages, so every door
  * reaches the same review: a change, the next release, a roll back, a crew task. Two doors to
- * the same thing open the same review.
+ * the same thing open the same review. It holds the sheet's width, and tells the pages whether
+ * the sheet stands beside them (`useReviewRoom`), so they give it its room.
  */
 import {
   lazy,
@@ -21,14 +22,17 @@ import {
 import { XIcon } from "lucide-react";
 
 import { LeaveForGitContext } from "../gitBrowser/GitBrowserLink";
-import { ZeropsReviewDialog } from "./ZeropsReviewDialog";
+import { ReviewRoomContext } from "./WorkSheet";
+import { useReviewSheet, ZeropsReviewDialog } from "./ZeropsReviewDialog";
 import { Button } from "~/components/ui/button";
 import { Loading } from "~/components/ui/loading";
 import {
   ReviewContext,
   ReviewQueueContext,
+  ReviewShownContext,
   reviewTargetKey,
   type OpenReview,
+  type OpenReviewOptions,
   type ReviewQueueControl,
   type ReviewTarget,
 } from "~/zerops/review";
@@ -85,7 +89,8 @@ interface ShownReview {
   /** The changes reviewed together, where it was opened on several (`OpenReviewOptions.queue`). */
   readonly queue?: ReviewQueue | undefined;
   readonly version?: number | undefined;
-  readonly openFold?: "versions" | undefined;
+  readonly openFold?: OpenReviewOptions["openFold"];
+  readonly confirmDrop?: true | undefined;
 }
 
 export function ZeropsReviewProvider({ children }: { readonly children: ReactNode }) {
@@ -102,9 +107,17 @@ export function ZeropsReviewProvider({ children }: { readonly children: ReactNod
       const queue = options?.queue;
       if (
         target.kind === "change" &&
-        (options?.version !== undefined || options?.openFold !== undefined)
+        (options?.version !== undefined ||
+          options?.openFold !== undefined ||
+          options?.confirmDrop === true)
       )
-        return { target, from, version: options.version, openFold: options.openFold };
+        return {
+          target,
+          from,
+          version: options.version,
+          openFold: options.openFold,
+          confirmDrop: options.confirmDrop,
+        };
       if (queue !== undefined && queue.length > 0 && target.kind === "change") {
         return { target, from, queue: reviewQueueWith(reviewQueueStart(queue), { at: target }) };
       }
@@ -159,12 +172,16 @@ export function ZeropsReviewProvider({ children }: { readonly children: ReactNod
     setOpen(false);
   }, []);
 
+  const showing = open && shown !== null;
+  const sheet = useReviewSheet(showing);
   const titleId = useId();
   // The dialog stays mounted and only opens and closes: one that mounts already open is shown
   // without its entrance.
   return (
     <ReviewContext.Provider value={openReview}>
-      {children}
+      <ReviewShownContext value={showing ? reviewTargetKey(shown.target) : null}>
+        <ReviewRoomContext value={sheet.beside}>{children}</ReviewRoomContext>
+      </ReviewShownContext>
       <ZeropsReviewDialog
         from={shown?.from ?? null}
         labelledBy={titleId}
@@ -172,7 +189,8 @@ export function ZeropsReviewProvider({ children }: { readonly children: ReactNod
           setShown(null);
         }}
         onOpenChange={setOpen}
-        open={open && shown !== null}
+        open={showing}
+        sheet={sheet}
       >
         <ReviewQueueContext.Provider value={queueControl}>
           {shown === null ? null : <ReviewBody close={close} shown={shown} titleId={titleId} />}
@@ -199,6 +217,7 @@ function ReviewBody({
           <ZeropsChangeReview
             initialVersion={shown.version}
             openFold={shown.openFold}
+            confirmsDrop={shown.confirmDrop}
             onClose={close}
             target={target}
             titleId={titleId}
@@ -216,7 +235,12 @@ function ReviewBody({
     // browser leaves the dialog: it closes as the page goes.
     <LeaveForGitContext
       value={close}
-      key={JSON.stringify([reviewTargetKey(target), shown.version, shown.openFold])}
+      key={JSON.stringify([
+        reviewTargetKey(target),
+        shown.version,
+        shown.openFold,
+        shown.confirmDrop,
+      ])}
     >
       <div className="contents">
         <Suspense

@@ -5,7 +5,6 @@ next: CDS13
 - CDS3 — A setup read due in a hidden tab starts on the first return, once even if the tab hides and returns again
 - CDS4 — The tab-shown hook reports hidden and then shown during a short tab switch
 - CDS5 — A saved muted Mate list keeps its readable entries when one entry is invalid
-- CDS6 — An unreadable review dismissal leaves dismissals in other conversations in effect
 - CDS7 — An unreadable Mate identity leaves the other Mates' names and faces available on reload
 - CDS8 — An unreadable project fold leaves the other projects open or folded as the person left them
 - CDS9 — An unreadable comment mark leaves the other changes marked when another review is opened

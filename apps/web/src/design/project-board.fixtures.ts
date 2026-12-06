@@ -72,7 +72,7 @@ function board(
   ];
   return {
     kind: "evidence",
-    props: { groupId: appId, task: null, onTask: () => {} },
+    props: { groupId: appId, work: null, onWork: () => {} },
     route: { path: "/group/$groupId/board", entry: "/group/postcards/board" },
     evidence: projectEvidence({
       viewerId,
@@ -380,7 +380,6 @@ const readerBoard = {
         lanes: {
           queued: [queuedRow],
           progress: [],
-          waiting: [],
           review: [],
           merged: [],
           live: [],

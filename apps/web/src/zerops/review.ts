@@ -24,6 +24,8 @@ export type ReviewTarget =
       readonly groupId: string;
       readonly repository: string;
       readonly number: number;
+      /** How long its Mate's run worked to build it, where the conversation that opened it knows. */
+      readonly builtMs?: number | undefined;
     }
   /** What production would get from main: the next release. */
   | { readonly kind: "release"; readonly groupId: string }
@@ -39,9 +41,14 @@ export type ReviewTarget =
 export interface OpenReviewOptions {
   /** What was pressed: the review opens from it, and focus returns to it. */
   readonly from?: HTMLElement | null | undefined;
-  /** The change review can open directly on a version or its Versions fold. */
+  /**
+   * The change review can open directly on a version or its Versions fold, or on what changed:
+   * the description, its first file's diff and its checks (a work card's What changed).
+   */
   readonly version?: number | undefined;
-  readonly openFold?: "versions" | undefined;
+  readonly openFold?: "versions" | "what-changed" | undefined;
+  /** The change review opens on its Drop's confirmation (a work card's Drop). */
+  readonly confirmDrop?: true | undefined;
   /**
    * Several changes waiting for the same person, reviewed together in this order
    * (`reviewQueueOrder`): the review opens on `target` and steps through them.
@@ -80,6 +87,14 @@ export const ReviewQueueContext = createContext<ReviewQueueControl | null>(null)
 /** The open review's queue; none where it shows one thing. */
 export function useReviewQueue(): ReviewQueueControl | null {
   return useContext(ReviewQueueContext);
+}
+
+/** The key of what the open review shows (`reviewTargetKey`); none while it is closed. */
+export const ReviewShownContext = createContext<string | null>(null);
+
+/** Whether the open review shows this target: its card in the conversation folds while it does. */
+export function useReviewShows(target: ReviewTarget): boolean {
+  return useContext(ReviewShownContext) === reviewTargetKey(target);
 }
 
 /** One key per thing under review, so two doors to it open one review. */

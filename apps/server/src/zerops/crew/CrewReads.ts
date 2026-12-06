@@ -8,9 +8,9 @@
  * - **Topology** at Apply: the service's `zerops.yaml` (its crew ports) and
  *   whether its ssh environment reaches a database. The environment never
  *   leaves the service: the check runs there and prints one word.
- * - **Your tree**: its branch and HEAD (*Changes* diffs `<head>..crew/<handle>`).
+ * - **Your tree**: its branch and HEAD (*Changes* diffs `<head>..crew/<crew>-<handle>`).
  * - **A lane against your tree**: commits ahead, insertions and deletions
- *   (`HEAD...crew/<handle>`), whether the copy holds uncommitted work, and the
+ *   (`HEAD...crew/<crew>-<handle>`), whether the copy holds uncommitted work, and the
  *   lane's commits since its task started, for a new stint's seed.
  * - **Your tree**: its dirty paths (*Deliver*'s draft names them) and which
  *   landings went out: a landing commit whose patch is on a branch of the
@@ -27,7 +27,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
-import { laneBranch, laneDirectory } from "./crewLanes.ts";
+import { laneBranch, laneDirectory, type CrewSeat } from "./crewLanes.ts";
 import {
   CrewGitError,
   CrewShell,
@@ -103,38 +103,38 @@ export interface CrewReadsService {
   readonly reachesDatabase: (host: string) => Effect.Effect<boolean, CrewReadError>;
   /** Your tree's branch and HEAD. */
   readonly integration: (host: string) => Effect.Effect<Integration, CrewReadError>;
-  readonly laneStats: (host: string, handle: string) => Effect.Effect<LaneStats, CrewReadError>;
+  readonly laneStats: (host: string, seat: CrewSeat) => Effect.Effect<LaneStats, CrewReadError>;
   /** `git log --oneline` of the lane since `since`, newest first, at most 20. */
   readonly laneLog: (
     host: string,
-    handle: string,
+    seat: CrewSeat,
     since: string | null,
   ) => Effect.Effect<ReadonlyArray<string>, CrewReadError>;
   /** Your tree's uncommitted paths, relative to it. */
   readonly dirtyPaths: (host: string) => Effect.Effect<ReadonlyArray<string>, CrewReadError>;
   /**
    * Of the given landing commits, those it could read (`read`), and those whose patch a branch of
-   * the tree's origin holds (`shipped`): the commit itself, or one with the same patch (`git
-   * cherry`) on a branch whose tip is no older than the landing commit — a branch that took the
-   * patch moved since it was made — at most {@link SHIPPED_BRANCHES_MAX} of them, newest first.
-   * Landings are read in the order given while its budget lasts; one it did not reach, or that
-   * the remote timeout cut, is not read.
+   * the tree's origin holds (`shipped`), each with the newest such branch's name: the commit
+   * itself, or one with the same patch (`git cherry`) on a branch whose tip is no older than the
+   * landing commit — a branch that took the patch moved since it was made — at most
+   * {@link SHIPPED_BRANCHES_MAX} of them, newest first. Landings are read in the order given while
+   * its budget lasts; one it did not reach, or that the remote timeout cut, is not read.
    */
   readonly shipped: (
     host: string,
     commits: ReadonlyArray<string>,
   ) => Effect.Effect<
-    { readonly read: ReadonlySet<string>; readonly shipped: ReadonlySet<string> },
+    { readonly read: ReadonlySet<string>; readonly shipped: ReadonlyMap<string, string> },
     CrewReadError
   >;
   /** A crewmate's changes against your tree, optionally one path. */
   readonly diff: (
     host: string,
-    handle: string,
+    seat: CrewSeat,
     path: string | undefined,
   ) => Effect.Effect<string, CrewReadError>;
   /** A hash of the lockfiles in a lane, so a merge-in that moves one reruns setup. */
-  readonly lockfileHash: (host: string, handle: string) => Effect.Effect<string, CrewReadError>;
+  readonly lockfileHash: (host: string, seat: CrewSeat) => Effect.Effect<string, CrewReadError>;
   /**
    * A page of the app a writer runs from its copy, fetched on its own service from the app's port,
    * so it answers wherever the copy lives: a dev service or a pool's lease.
@@ -202,18 +202,18 @@ export const make = Effect.gen(function* () {
   const integration: CrewReadsService["integration"] = (host) =>
     read(host, "integration", INTEGRATION_SCRIPT).pipe(Effect.map(integrationOf));
 
-  const laneStats: CrewReadsService["laneStats"] = (host, handle) => {
-    const range = `HEAD...refs/heads/${laneBranch(handle)}`;
+  const laneStats: CrewReadsService["laneStats"] = (host, seat) => {
+    const range = `HEAD...refs/heads/${laneBranch(seat)}`;
     return read(
       host,
       "laneStats",
       INTEGRATION_SCRIPT +
-        `ahead=$(${git("integration", ["rev-list", "--count", `HEAD..refs/heads/${laneBranch(handle)}`])}) || exit 1\n` +
+        `ahead=$(${git("integration", ["rev-list", "--count", `HEAD..refs/heads/${laneBranch(seat)}`])}) || exit 1\n` +
         `printf 'ahead\\t%s\\n' "$ahead"\n` +
         `${git("integration", ["diff", "--numstat", range])} | awk '{ i += $1; d += $2 } END { printf "insertions\\t%d\\ndeletions\\t%d\\n", i, d }'\n` +
         `dirty=no\n` +
-        `if [ -d ${shellQuote(laneDirectory(handle))} ]; then\n` +
-        `  if ${git({ lane: handle }, ["rev-parse", "-q", "--verify", "MERGE_HEAD"])} >/dev/null || [ -n "$(${git({ lane: handle }, ["status", "--porcelain"])})" ]; then dirty=yes; fi\n` +
+        `if [ -d ${shellQuote(laneDirectory(seat))} ]; then\n` +
+        `  if ${git({ lane: seat }, ["rev-parse", "-q", "--verify", "MERGE_HEAD"])} >/dev/null || [ -n "$(${git({ lane: seat }, ["status", "--porcelain"])})" ]; then dirty=yes; fi\n` +
         `fi\n` +
         `printf 'dirty\\t%s\\n' "$dirty"\n`,
     ).pipe(
@@ -227,11 +227,11 @@ export const make = Effect.gen(function* () {
     );
   };
 
-  const laneLog: CrewReadsService["laneLog"] = (host, handle, since) =>
+  const laneLog: CrewReadsService["laneLog"] = (host, seat, since) =>
     read(
       host,
       "laneLog",
-      `${git({ lane: handle }, ["log", "--oneline", "-20", since === null ? "HEAD" : `${since}..HEAD`])} | sed 's/^/commit\t/'\n`,
+      `${git({ lane: seat }, ["log", "--oneline", "-20", since === null ? "HEAD" : `${since}..HEAD`])} | sed 's/^/commit\t/'\n`,
     ).pipe(Effect.map((out) => fieldsOf(out, "commit")));
 
   const dirtyPaths: CrewReadsService["dirtyPaths"] = (host) =>
@@ -243,7 +243,7 @@ export const make = Effect.gen(function* () {
 
   const shipped: CrewReadsService["shipped"] = (host, commits) => {
     const landings = commits.filter((commit) => COMMIT_ID.test(commit));
-    if (landings.length === 0) return Effect.succeed({ read: new Set(), shipped: new Set() });
+    if (landings.length === 0) return Effect.succeed({ read: new Set(), shipped: new Map() });
     const c = shellVariable("c");
     const ref = shellVariable("ref");
     const seconds = Duration.toSeconds(SHIPPED_BUDGET);
@@ -255,29 +255,37 @@ export const make = Effect.gen(function* () {
       `  [ "$(date +%s)" -lt "$deadline" ] || break\n` +
       // A commit the tree does not hold is not read: nothing is claimed of it.
       `  made=$(${git("integration", ["log", "-1", "--format=%ct", c])} 2>/dev/null) || continue\n` +
-      `  if [ -n "$(${git("integration", ["for-each-ref", "--count=1", "--contains", c, "refs/remotes/origin"])} 2>/dev/null)" ]; then\n` +
-      `    printf 'read\\t%s\\nshipped\\t%s\\n' "$c" "$c"; continue\n` +
+      // The newest branch holding the commit itself, never the origin's HEAD.
+      `  on=$(${git("integration", ["for-each-ref", "--sort=-committerdate", "--contains", c, "--format=%(refname)", "refs/remotes/origin"])} 2>/dev/null | grep -v '/HEAD$' | head -n 1)\n` +
+      `  if [ -n "$on" ]; then\n` +
+      `    printf 'read\\t%s\\nshipped\\t%s\\t%s\\n' "$c" "$c" "\${on#refs/remotes/origin/}"; continue\n` +
       `  fi\n` +
       `  verdict=no; whole=yes\n` +
       `  for ref in $(${git("integration", ["for-each-ref", "--sort=-committerdate", `--count=${SHIPPED_BRANCHES_MAX}`, "--format=%(committerdate:unix) %(refname)", "refs/remotes/origin"])} | awk -v made="$made" '$1 >= made && $2 !~ /\\/HEAD$/ { print $2 }'); do\n` +
       `    if [ "$(date +%s)" -ge "$deadline" ]; then whole=no; break; fi\n` +
       `    out=$(${git("integration", ["cherry", ref, c, shellVariable("c^")])} 2>/dev/null) || continue\n` +
-      `    case "$out" in "+"*) ;; *) verdict=yes; break ;; esac\n` +
+      `    case "$out" in "+"*) ;; *) verdict=yes; on=$ref; break ;; esac\n` +
       `  done\n` +
       `  [ "$whole" = yes ] || break\n` +
       `  printf 'read\\t%s\\n' "$c"\n` +
-      `  [ "$verdict" = no ] || printf 'shipped\\t%s\\n' "$c"\n` +
+      `  [ "$verdict" = no ] || printf 'shipped\\t%s\\t%s\\n' "$c" "\${on#refs/remotes/origin/}"\n` +
       `done\n`;
     // What it printed stands whatever its exit: a timeout keeps the landings read before it.
     return shell.run(host, script(body), { timeout: READ_TIMEOUT }).pipe(
       Effect.map((result) => {
         const out = fields(result.stdout);
-        return { read: new Set(fieldsOf(out, "read")), shipped: new Set(fieldsOf(out, "shipped")) };
+        const shipped = new Map<string, string>();
+        for (const value of fieldsOf(out, "shipped")) {
+          const tab = value.indexOf("\t");
+          if (tab > 0 && tab < value.length - 1)
+            shipped.set(value.slice(0, tab), value.slice(tab + 1));
+        }
+        return { read: new Set(fieldsOf(out, "read")), shipped };
       }),
     );
   };
 
-  const diff: CrewReadsService["diff"] = (host, handle, path) =>
+  const diff: CrewReadsService["diff"] = (host, seat, path) =>
     shell
       .run(
         host,
@@ -285,7 +293,7 @@ export const make = Effect.gen(function* () {
           "diff",
           "--stat",
           "--patch",
-          `HEAD...refs/heads/${laneBranch(handle)}`,
+          `HEAD...refs/heads/${laneBranch(seat)}`,
           ...(path === undefined ? [] : ["--", path]),
         ]),
         { timeout: READ_TIMEOUT },
@@ -299,12 +307,12 @@ export const make = Effect.gen(function* () {
         }),
       );
 
-  const lockfileHash: CrewReadsService["lockfileHash"] = (host, handle) =>
+  const lockfileHash: CrewReadsService["lockfileHash"] = (host, seat) =>
     read(
       host,
       "lockfileHash",
-      `[ -d ${shellQuote(laneDirectory(handle))} ] || { printf 'hash\\t\\n'; exit 0; }\n` +
-        `printf 'hash\\t%s\\n' "$(${git({ lane: handle }, ["ls-files", "-s", "--", ...LOCKFILE_PATHSPECS])} | cksum | cut -d' ' -f1)"\n`,
+      `[ -d ${shellQuote(laneDirectory(seat))} ] || { printf 'hash\\t\\n'; exit 0; }\n` +
+        `printf 'hash\\t%s\\n' "$(${git({ lane: seat }, ["ls-files", "-s", "--", ...LOCKFILE_PATHSPECS])} | cksum | cut -d' ' -f1)"\n`,
     ).pipe(Effect.map((out) => field(out, "hash") ?? ""));
 
   const openApp: CrewReadsService["openApp"] = (host, port, path) =>

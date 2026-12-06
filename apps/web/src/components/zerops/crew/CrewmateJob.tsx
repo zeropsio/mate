@@ -1,33 +1,25 @@
 /**
- * A crewmate's job, as a view of the Crew tab: who it is — its face, its
- * name, one of the Mate's crew or its lead — its job, what it does (Builds,
- * in its own copy of the Mate's code, or Reviews, changing nothing), and
- * under More its name and face, what it runs on, its service and its
- * commands. The handle is never shown: a new crewmate's comes from its name
- * (`crewHandleFor`) and stays once it stands. The two restart switches keep
- * their values in the crew home and leave the view.
+ * One crewmate, opened in the Crew tab in place of the crew's seats: its face and name with its
+ * ··· (Remove), then its seat (Leads · Builds · Reviews), its job, what it runs on (the agent, its
+ * model and its effort, in one control), and where it works — only for a builder, and only where
+ * the project has several places: Anywhere by default, or one place, which pins it there as that
+ * part's builder (its copy stays where it stands under Anywhere). A crewmate seated by a "+" starts from its name; one of the Mate's
+ * crewmates seated from another crew keeps who it is (its name, face and what it runs on) and gets
+ * its job in this crew, which its label names.
  *
- * One Save: a running crewmate picks up its new job with its next message, in a fresh
- * conversation (`jobSave` `nextTurn`); a changed login starts one now
- * (`fresh`). A crewmate added to a standing crew joins it at once (`apply`);
- * before the crew stands a save only writes its files. *Remove from the
- * crew* stands at the footer's far end. A login the viewer may not run is
- * not saved onto a crewmate (D6): Save waits, saying why.
+ * Edits apply as they are made: each is written to the crew home, and a crewmate of a standing
+ * crew picks it up with its next message (`jobSave`), a changed login in a fresh conversation
+ * (`fresh`); one added to a standing crew joins it at once (`apply`). The commands a builder's copy
+ * is set up, checked and run with stay in the crew home, written by the Mate. A login the viewer
+ * may not run is not saved onto a crewmate (D6): the edit is refused, saying why.
  */
-import { Text } from "~/components/ui/text";
 import type { CrewLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import {
-  CREW_JOB_WORDS,
-  CREW_MENU,
-  CREW_VIEW_WORDS,
-  crewBuildsLine,
+  CREW_WORDS,
+  CREWMATE_WORDS,
   crewLockWords,
-  crewMoreSummary,
-  crewRoleWord,
-  crewPoolOptionWord,
-  crewRemoveLine,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type { CrewDevHost, ServerProvider } from "@t3tools/contracts";
+import type { CrewDevHost, CrewMemberKind, ServerProvider } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import {
   CREW_HOME_FILE,
@@ -35,16 +27,31 @@ import {
   crewTints,
   withSharedDatabase,
   type CrewDefinition,
-  type CrewDefinitionIssue,
+  type CrewMemberSpec,
+  type MateCrewmate,
 } from "@t3tools/shared/crewHome";
-import { ChevronDownIcon } from "lucide-react";
-import { useState } from "react";
+import { ChevronLeftIcon, EllipsisIcon } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { PROVIDER_ICON_BY_PROVIDER } from "../../chat/providerIconUtils";
+import { Button } from "../../ui/button";
 import { Failure } from "../../ui/failure";
 import { Input } from "../../ui/input";
-import { Radio, RadioGroup } from "../../ui/radio-group";
-import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../../ui/select";
-import { ToggleGroup, ToggleGroupItem } from "../../ui/toggle-group";
+import {
+  Menu,
+  MenuGroup,
+  MenuItem,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "../../ui/menu";
+import { SelectButton } from "../../ui/select";
+import { Text } from "../../ui/text";
+import { Textarea } from "../../ui/textarea";
+import { Toggle, ToggleGroup } from "../../ui/toggle-group";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import {
   crewHandleFor,
   crewmateDraftOf,
@@ -54,516 +61,428 @@ import {
   type CrewmateDraft,
 } from "../../../zerops/crew/crewHome";
 import type { UseCrewCommand } from "../../../zerops/crew/useCrewCommand";
-import { useCrewHome, type CrewHomeRead } from "../../../zerops/crew/useCrewHome";
+import type { CrewHomeRead } from "../../../zerops/crew/useCrewHome";
 import { MateFace } from "../primitives";
 import {
   crewEffortOptions,
-  crewJobFootLine,
-  crewLoginLabel,
-  crewLoginNote,
   crewLoginOptions,
   crewModelOptions,
-  crewRewriteBlockers,
-  crewServiceHint,
-  crewWriterWithoutHost,
   crewmateSaveCommand,
-  freeTints,
 } from "./CrewEditors.logic";
-import { CrewChoice, CrewPress } from "./CrewParts";
-import {
-  CrewIssues,
-  CrewTextArea,
-  CrewView,
-  CrewViewField,
-  CrewViewFoot,
-  CrewViewReading,
-} from "./CrewView";
 
+/** The seat control's order, as the crew's picture draws its groups. */
+const SEATS: ReadonlyArray<CrewMemberKind> = ["lead", "writer", "reader"];
 /** The select's value for "the login's own default". */
-const LOGIN_DEFAULT = "default";
+const DEFAULT = "default";
+/** Works in's value for Anywhere: no hostname or pool name can be it. */
+const ANYWHERE = "*";
 
-interface CrewmateJobTarget {
-  /** The crewmate's handle; `null` adds one. */
+export interface CrewmateTarget {
+  /** The crewmate's handle; `null` seats someone new. */
   readonly handle: string | null;
-  /** Adding the lead. */
-  readonly lead: boolean;
+  /** The seat a new crewmate takes. */
+  readonly seat: CrewMemberKind;
+  /** The Mate's crewmate a new seat is given to, from its other crews; absent for someone new. */
+  readonly from?: MateCrewmate | undefined;
 }
 
-interface CrewmateJobProps {
-  readonly target: CrewmateJobTarget;
-  readonly commands: UseCrewCommand;
-  /** Handles the standing crew has: their handle is fixed and a save applies their job. */
-  readonly applied: ReadonlySet<string>;
-  /** The crew stands, even with nobody on it: a crewmate it lacks joins at Save. */
-  readonly crewApplied: boolean;
-  /** The Mate's coding agents; `undefined` while its config is not read. */
-  readonly providers: ReadonlyArray<ServerProvider> | undefined;
-  /** The dev services a copy may live on, with whether each reaches a database. */
-  readonly devHosts: ReadonlyArray<CrewDevHost>;
-  readonly pools: ReadonlyArray<string> | undefined;
-  readonly mateName: string;
-  readonly mateTint: MateTintId | undefined;
-  /** The crewmate's crew port on its service, when it has one. */
-  readonly crewPort: number | null;
-  readonly onClose: () => void;
-  /** *Remove from the crew*, for a crewmate of the standing crew. */
-  readonly onRemove: (handle: string) => void;
-  /** What a Save onto `login` meets for this viewer (D6); `null` where it is theirs. */
-  readonly saveLock?: (login: string) => CrewLock | null;
-}
-
-export function CrewmateJob(props: CrewmateJobProps) {
-  const home = useCrewHome(props.commands);
-  return (
-    <CrewView onBack={props.onClose}>
-      {home.definition === null ? (
-        <CrewViewReading error={props.commands.error} />
-      ) : (
-        <JobForm
-          {...props}
-          blockers={crewRewriteBlockers(home.issues)}
-          definition={home.definition}
-          save={home.save}
-        />
-      )}
-    </CrewView>
-  );
-}
-
-function JobForm({
+export function CrewmateJob({
   target,
+  definition,
+  save,
   commands,
+  crewName,
   applied,
   crewApplied,
   providers,
   devHosts,
   pools,
-  mateName,
   mateTint,
-  crewPort,
-  onClose,
-  onRemove,
   saveLock,
-  blockers,
-  definition,
-  save,
-}: CrewmateJobProps & {
-  readonly blockers: ReadonlyArray<CrewDefinitionIssue>;
+  mateHandles,
+  jobLabel,
+  onBack,
+  onOpened,
+  onRemove,
+}: {
+  readonly target: CrewmateTarget;
   readonly definition: CrewDefinition;
   readonly save: CrewHomeRead["save"];
+  readonly commands: UseCrewCommand;
+  readonly crewName: string;
+  /** Handles the standing crew has: a save applies their job. */
+  readonly applied: ReadonlySet<string>;
+  /** The crew stands: a crewmate it lacks joins at once. */
+  readonly crewApplied: boolean;
+  /** The Mate's coding agents; `undefined` while its config is not read. */
+  readonly providers: ReadonlyArray<ServerProvider> | undefined;
+  /** The dev services a builder's copy may live on, with whether each reaches a database. */
+  readonly devHosts: ReadonlyArray<CrewDevHost>;
+  readonly pools: ReadonlyArray<string> | undefined;
+  readonly mateTint: MateTintId | undefined;
+  /** What a save onto `login` meets for this viewer (D6); `null` where it is theirs. */
+  readonly saveLock: (login: string) => CrewLock | null;
+  /** Every handle the Mate's crewmates hold: someone new never takes another's. */
+  readonly mateHandles: ReadonlySet<string>;
+  /** The job's label: "Job", or "Job in Fix crew" for a crewmate who sits in several crews. */
+  readonly jobLabel: string;
+  readonly onBack: () => void;
+  /** A crewmate seated here now has a handle: the editor follows it. */
+  readonly onOpened: (handle: string) => void;
+  /** *Remove*, for a crewmate on the crew home. */
+  readonly onRemove: (handle: string) => void;
 }) {
   const before = definition.members.find((member) => member.handle === target.handle);
-  const lead = target.lead || before?.kind === "lead";
-  const tints = freeTints(definition, target.handle, mateTint);
-  const [draft, setDraft] = useState<CrewmateDraft>(() => {
-    if (before !== undefined) return crewmateDraftOf(before);
-    return { ...emptyCrewmateDraft(target.lead), tint: tints[0] };
-  });
-  const [more, setMore] = useState(false);
-  const set = <K extends keyof CrewmateDraft>(key: K, value: CrewmateDraft[K]) =>
-    setDraft((current) => ({ ...current, [key]: value }));
-
-  const isNew = before === undefined;
-  const isApplied = target.handle !== null && applied.has(target.handle);
-  const catalog = providers ?? [];
-  const logins = crewLoginOptions(catalog, lead);
-  const loginNote = crewLoginNote(logins, draft.login);
-  const models = crewModelOptions(catalog, draft.login);
-  const efforts = crewEffortOptions(catalog, draft.login, draft.model);
-  const loginChanged = before !== undefined && (before.login ?? "claudeAgent") !== draft.login;
-  const writes = !lead && !draft.readOnly;
-  const hostNames = devHosts.map((host) => host.host);
-  const hostChoices =
-    draft.host === "" || hostNames.includes(draft.host) ? hostNames : [...hostNames, draft.host];
-  const poolNames = pools ?? [];
-  const poolChoices =
-    draft.pool === "" || poolNames.includes(draft.pool) ? poolNames : [...poolNames, draft.pool];
-  // A builder with nowhere for its copy takes the one place there is: a new one, or one drafted
-  // before the services were read, and topology may arrive after its form opens.
-  if (writes && !draft.host && !draft.pool && hostNames.length + poolNames.length === 1) {
-    setDraft({
-      ...draft,
-      host: hostNames[0] ?? "",
-      pool: hostNames[0] === undefined ? poolNames[0]! : "",
-    });
-  }
-  const nameTaken = definition.members.some(
-    (member) =>
-      member.handle !== target.handle &&
-      member.displayName.trim().toLowerCase() === draft.displayName.trim().toLowerCase(),
+  const from = before === undefined ? target.from : undefined;
+  // Who it is, as the Mate's crewmates record it: what a spec of this crew does not show is kept.
+  const known: CrewMemberSpec | undefined =
+    before ??
+    (from === undefined
+      ? undefined
+      : {
+          ...from,
+          kind: target.seat,
+          readOnly: target.seat !== "writer",
+          restartAfterMerge: false,
+          afterLandRestart: false,
+          env: {},
+          migrations: [],
+          job: "",
+        });
+  const [draft, setDraft] = useState<CrewmateDraft>(() =>
+    known === undefined
+      ? { ...emptyCrewmateDraft(false), displayName: "", handle: "" }
+      : crewmateDraftOf(known),
   );
-  const noHost = crewWriterWithoutHost(writes, draft.host, draft.pool);
-  const lock = saveLock?.(draft.login) ?? null;
-  const ready =
-    draft.displayName.trim() !== "" &&
-    !nameTaken &&
-    !noHost &&
-    blockers.length === 0 &&
-    lock === null &&
-    !commands.pending;
-  // A crewmate its crew.yaml gives no tint wears the one every surface gives it (`crewTints`).
+  const [seat, setSeat] = useState<CrewMemberKind>(before?.kind ?? target.seat);
+  const [refused, setRefused] = useState<string | null>(null);
+  const catalog = providers ?? [];
+  const driver = agentDriver(catalog, draft.login);
+  const Mark = driver === undefined ? undefined : PROVIDER_ICON_BY_PROVIDER[driver];
+  const lead = seat === "lead";
+  const places = [...devHosts.map((host) => host.host), ...(pools ?? [])];
+  const anotherLead = definition.members.some(
+    (member) => member.kind === "lead" && member.handle !== target.handle,
+  );
   const tint =
     draft.tint ??
-    (target.handle === null
+    (before === undefined
       ? undefined
-      : crewTints(definition.members, mateTint).get(target.handle)) ??
+      : crewTints(definition.members, mateTint).get(before.handle)) ??
     "slate";
-  const runsOnLabel = crewLoginLabel(logins, draft.login);
-  // A builder with nowhere for its copy, or a name taken, opens More: that is where it is fixed.
-  const moreOpen =
-    more || (writes && noHost && devHosts.length + poolNames.length > 1) || (!isNew && nameTaken);
 
-  const submit = async () => {
-    if (!ready) return;
+  /** Writes the crewmate as `next` and applies it where the crew stands. */
+  const apply = async (next: CrewmateDraft, nextSeat: CrewMemberKind) => {
+    setRefused(null);
+    const lock = saveLock(next.login);
+    if (lock !== null) {
+      setRefused(crewLockWords(lock.ownership));
+      return;
+    }
     const handle =
-      before?.handle ??
-      crewHandleFor(draft.displayName, new Set(definition.members.map((member) => member.handle)));
-    const spec = crewmateSpecOf({ ...draft, handle }, lead, before);
-    // A builder on a service with a database shares it, as the setup writes one.
+      known?.handle ??
+      crewHandleFor(
+        next.displayName,
+        new Set([...mateHandles, ...definition.members.map((member) => member.handle)]),
+      );
+    const writes = nextSeat === "writer";
+    // A builder takes the one place there is, or the first of several until it is moved.
+    const placed =
+      writes && next.host === "" && next.pool === "" && places.length > 0
+        ? devHosts.length > 0
+          ? { ...next, host: devHosts[0]!.host }
+          : { ...next, pool: places[0]! }
+        : next;
+    const spec = crewmateSpecOf(
+      { ...placed, handle, readOnly: !writes },
+      nextSeat === "lead",
+      known,
+    );
     const databaseHosts = devHosts.flatMap((host) => (host.database === true ? [host.host] : []));
     const saved = await save(
-      withSharedDatabase(withMember(definition, target.handle, spec), databaseHosts),
+      withSharedDatabase(withMember(definition, before?.handle ?? null, spec), databaseHosts),
       [CREW_HOME_FILE, crewJobFile(spec.handle)],
     );
     if (!saved) return;
     const command = crewmateSaveCommand({
       handle: spec.handle,
-      onRoster: isApplied,
+      onRoster: applied.has(spec.handle),
       crewApplied,
-      loginChanged,
+      loginChanged: before !== undefined && (before.login ?? "claudeAgent") !== spec.login,
     });
-    if (command !== null && (await commands.send(command)) === null) return;
-    onClose();
+    if (command !== null) await commands.send(command);
+    if (before === undefined) onOpened(spec.handle);
   };
 
+  const change = (fields: Partial<CrewmateDraft>, nextSeat = seat) => {
+    const next = { ...draft, ...fields };
+    setDraft(next);
+    setSeat(nextSeat);
+    // A crewmate seated by a "+" is written once it has a name.
+    if (next.displayName.trim() !== "") void apply(next, nextSeat);
+  };
+
+  // One of the Mate's crewmates has its name already: it sits as soon as it is picked.
+  const seated = useRef(false);
+  useEffect(() => {
+    if (from === undefined || seated.current) return;
+    seated.current = true;
+    void apply(draft, seat);
+  });
+
   return (
-    <>
-      <div className="mt-3 flex items-center gap-3" data-crew-job-head>
-        <MateFace size={32} state="idle" tint={tint} />
-        <span className="flex min-w-0 flex-col">
-          <span className="truncate font-semibold text-emphasis">
-            {draft.displayName.trim() === ""
-              ? lead
-                ? CREW_JOB_WORDS.newLeadTitle
-                : CREW_JOB_WORDS.newTitle
-              : draft.displayName}
-          </span>
-          <span className="text-line leading-4.5 text-muted-foreground">
-            {crewRoleWord(mateName, lead ? "lead" : draft.readOnly ? "reader" : "writer")}
-          </span>
-        </span>
-      </div>
-      {isNew ? (
-        <CrewViewField gap={24} label={CREW_JOB_WORDS.name}>
-          <NameField draft={draft} nameTaken={nameTaken} set={set} />
-        </CrewViewField>
-      ) : null}
-      <CrewViewField gap={isNew ? 20 : 24} label={CREW_JOB_WORDS.job} line={CREW_JOB_WORDS.jobLine}>
-        <CrewTextArea
-          aria-label={CREW_JOB_WORDS.job}
-          lines={4}
-          onChange={(event) => set("job", event.target.value)}
-          value={draft.job}
-        />
-      </CrewViewField>
-      {lead ? null : (
-        <div className="mt-6 flex flex-col" data-crew-job-does>
-          <span className="font-medium text-body leading-5">{CREW_JOB_WORDS.does}</span>
-          <div className="mt-2.5">
-            <RadioGroup
-              aria-label={CREW_JOB_WORDS.does}
-              onValueChange={(value) => set("readOnly", value === "reviews")}
-              value={draft.readOnly ? "reviews" : "builds"}
-            >
-              <label className="flex cursor-pointer items-start gap-2.5">
-                <Radio className="mt-0.5" value="builds" />
-                <span className="flex flex-col">
-                  <span className="text-body">{CREW_JOB_WORDS.builds}</span>
-                  <span className="text-line leading-4.5 text-muted-foreground">
-                    {crewBuildsLine(mateName)}
-                  </span>
-                </span>
-              </label>
-              <label className="flex cursor-pointer items-start gap-2.5">
-                <Radio className="mt-0.5" value="reviews" />
-                <span className="flex flex-col">
-                  <span className="text-body">{CREW_JOB_WORDS.reviews}</span>
-                  <span className="text-line leading-4.5 text-muted-foreground">
-                    {CREW_JOB_WORDS.reviewsLine}
-                  </span>
-                </span>
-              </label>
-            </RadioGroup>
-          </div>
-        </div>
-      )}
-      <div className="mt-6">
-        <CrewChoice
-          end={
-            <ChevronDownIcon
-              aria-hidden="true"
-              className={moreOpen ? "size-4 rotate-180" : "size-4"}
-            />
-          }
-          line={
-            moreOpen
-              ? null
-              : crewMoreSummary({
-                  runsOn: runsOnLabel,
-                  place: writes ? draft.pool || draft.host || null : null,
-                  check: writes && draft.check.trim() !== "" ? draft.check.trim() : null,
-                  run: writes && draft.run.trim() !== "" ? draft.run.trim() : null,
-                })
-          }
+    <div className="flex min-h-0 flex-1 flex-col px-6 pt-4" data-crewmate-editor="">
+      <Tooltip>
+        <TooltipTrigger
           render={
-            <button
-              aria-expanded={moreOpen}
-              data-crew-job-more=""
-              onClick={() => setMore((open) => !open)}
-              type="button"
+            <Button
+              className="-ms-2.5 self-start"
+              onClick={onBack}
+              size="sm"
+              variant="ghost-muted"
             />
           }
-          title={CREW_JOB_WORDS.more}
-        />
-      </div>
-      {moreOpen ? (
-        <div className="flex flex-col" data-crew-job-more-open>
-          {isNew ? null : (
-            <CrewViewField label={CREW_JOB_WORDS.name}>
-              <NameField draft={draft} nameTaken={nameTaken} set={set} />
-            </CrewViewField>
+        >
+          <ChevronLeftIcon aria-hidden="true" />
+          {CREWMATE_WORDS.back(crewName)}
+        </TooltipTrigger>
+        <TooltipPopup>{CREWMATE_WORDS.backTip}</TooltipPopup>
+      </Tooltip>
+      <div className="mt-5 flex min-w-0 items-center gap-4">
+        <span className="relative shrink-0">
+          <MateFace size={56} state="idle" tint={tint} />
+          {Mark === undefined ? null : (
+            <span className="absolute -end-0.75 -bottom-0.75 grid size-5 place-items-center rounded-full bg-background text-foreground ring-1 ring-border">
+              <Mark aria-hidden="true" className="size-3 fill-current" />
+            </span>
           )}
-          {tints.length === 0 ? null : (
-            <CrewViewField label={CREW_JOB_WORDS.face}>
+        </span>
+        {known === undefined ? (
+          <Input
+            aria-label={CREWMATE_WORDS.name}
+            autoFocus
+            onBlur={(event) => change({ displayName: event.target.value })}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") change({ displayName: event.currentTarget.value });
+            }}
+            placeholder={CREWMATE_WORDS.namePlaceholder}
+            size="sm"
+          />
+        ) : (
+          <Text render={<h2 />} truncate variant="title">
+            {draft.displayName}
+          </Text>
+        )}
+        <span className="grow" />
+        {known === undefined ? null : (
+          <Menu>
+            <MenuTrigger
+              render={
+                <Button
+                  aria-label={CREWMATE_WORDS.menu}
+                  className="-me-1.5"
+                  size="icon-sm"
+                  variant="ghost"
+                />
+              }
+            >
+              <EllipsisIcon aria-hidden="true" />
+            </MenuTrigger>
+            <MenuPopup align="end" width="sm">
+              <MenuItem onClick={() => onRemove(known.handle)} variant="destructive">
+                {CREWMATE_WORDS.remove}
+              </MenuItem>
+            </MenuPopup>
+          </Menu>
+        )}
+      </div>
+      <div className="mt-8 grid min-w-0 gap-7">
+        <Field label={CREWMATE_WORDS.seat}>
+          <div className="flex">
+            <ToggleGroup
+              aria-label={CREWMATE_WORDS.seat}
+              onValueChange={(value) => {
+                const picked = SEATS.find((kind) => kind === value[0]);
+                if (picked !== undefined && picked !== seat) change({}, picked);
+              }}
+              value={[seat]}
+            >
+              {SEATS.map((kind) => (
+                <Toggle disabled={kind === "lead" && anotherLead} key={kind} value={kind}>
+                  {CREW_WORDS.seats[kind]}
+                </Toggle>
+              ))}
+            </ToggleGroup>
+          </div>
+        </Field>
+        <Field label={jobLabel}>
+          <Textarea
+            aria-label={jobLabel}
+            onBlur={() => change({})}
+            onChange={(event) => {
+              const [first = "", ...rest] = event.target.value.split("\n");
+              setDraft((current) => ({ ...current, job: first, howItWorks: rest.join("\n") }));
+            }}
+            size="tall"
+            placeholder={CREWMATE_WORDS.jobPlaceholder(
+              draft.displayName.trim() === "" ? CREW_WORDS.unnamed : draft.displayName,
+              crewName,
+            )}
+            value={draft.howItWorks === "" ? draft.job : `${draft.job}\n${draft.howItWorks}`}
+          />
+        </Field>
+        <Field label={CREWMATE_WORDS.runsOn}>
+          <RunsOn
+            catalog={catalog}
+            draft={draft}
+            lead={lead}
+            onChange={(fields) => change(fields)}
+          />
+        </Field>
+        {seat === "writer" && places.length > 1 ? (
+          <Field label={CREWMATE_WORDS.worksIn}>
+            <div className="flex">
               <ToggleGroup
-                aria-label={CREW_JOB_WORDS.face}
-                className="flex-wrap"
-                onValueChange={(picked) => {
-                  const tint = tints.find((option) => picked.includes(option));
-                  if (tint !== undefined) set("tint", tint);
+                aria-label={CREWMATE_WORDS.worksIn}
+                onValueChange={(value) => {
+                  const place = value[0];
+                  if (typeof place !== "string") return;
+                  // Anywhere keeps its copy where it stands; a place pins it there.
+                  if (place === ANYWHERE) return change({ pinned: false });
+                  change(
+                    devHosts.some((host) => host.host === place)
+                      ? { host: place, pool: "", pinned: true }
+                      : { host: "", pool: place, pinned: true },
+                  );
                 }}
-                size="lg"
-                value={draft.tint ? [draft.tint] : []}
-                variant="ghost"
+                value={[draft.pinned ? draft.pool || draft.host : ANYWHERE]}
               >
-                {tints.map((option) => (
-                  <ToggleGroupItem aria-label={option} key={option} value={option}>
-                    <MateFace size={24} state="idle" tint={option} />
-                  </ToggleGroupItem>
+                <Toggle value={ANYWHERE}>{CREWMATE_WORDS.anywhere}</Toggle>
+                {places.map((place) => (
+                  <Toggle key={place} value={place}>
+                    {place}
+                  </Toggle>
                 ))}
               </ToggleGroup>
-            </CrewViewField>
-          )}
-          {/* What it is told past its job: one place for the job, the row's words (run 2). */}
-          <CrewViewField label={CREW_JOB_WORDS.howItWorks} line={CREW_JOB_WORDS.howItWorksLine}>
-            <CrewTextArea
-              aria-label={CREW_JOB_WORDS.howItWorks}
-              lines={4}
-              onChange={(event) => set("howItWorks", event.target.value)}
-              value={draft.howItWorks}
-            />
-          </CrewViewField>
-          <CrewViewField label={CREW_JOB_WORDS.runsOn} line={loginNote}>
-            <div className="flex flex-col gap-2">
-              <Select
-                onValueChange={(value) => {
-                  if (typeof value !== "string") return;
-                  setDraft((current) => ({ ...current, login: value, model: null, effort: null }));
-                }}
-                value={draft.login}
-              >
-                <SelectTrigger aria-label={CREW_JOB_WORDS.login} size="sm">
-                  <SelectValue>{runsOnLabel}</SelectValue>
-                </SelectTrigger>
-                <SelectPopup>
-                  {logins.map((login) => (
-                    <SelectItem key={login.id} value={login.id}>
-                      {login.label}
-                    </SelectItem>
-                  ))}
-                </SelectPopup>
-              </Select>
-              <Select
-                onValueChange={(value) => {
-                  if (typeof value !== "string") return;
-                  setDraft((current) => ({
-                    ...current,
-                    model: value === LOGIN_DEFAULT ? null : value,
-                    effort: null,
-                  }));
-                }}
-                value={draft.model ?? LOGIN_DEFAULT}
-              >
-                <SelectTrigger aria-label={CREW_JOB_WORDS.model} size="sm">
-                  <SelectValue>
-                    {models.find((model) => model.slug === draft.model)?.name ??
-                      CREW_JOB_WORDS.loginDefault}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectPopup>
-                  <SelectItem value={LOGIN_DEFAULT}>{CREW_JOB_WORDS.loginDefault}</SelectItem>
-                  {models.map((model) => (
-                    <SelectItem key={model.slug} value={model.slug}>
-                      {model.name}
-                    </SelectItem>
-                  ))}
-                </SelectPopup>
-              </Select>
-              {efforts.length === 0 ? null : (
-                <Select
-                  onValueChange={(value) => {
-                    if (typeof value !== "string") return;
-                    set("effort", value === LOGIN_DEFAULT ? null : value);
-                  }}
-                  value={draft.effort ?? LOGIN_DEFAULT}
-                >
-                  <SelectTrigger aria-label={CREW_JOB_WORDS.effort} size="sm">
-                    <SelectValue>
-                      {efforts.find((effort) => effort.id === draft.effort)?.label ??
-                        CREW_JOB_WORDS.modelDefault}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectPopup>
-                    <SelectItem value={LOGIN_DEFAULT}>{CREW_JOB_WORDS.modelDefault}</SelectItem>
-                    {efforts.map((effort) => (
-                      <SelectItem key={effort.id} value={effort.id}>
-                        {effort.label}
-                      </SelectItem>
-                    ))}
-                  </SelectPopup>
-                </Select>
-              )}
             </div>
-          </CrewViewField>
-          {writes && (hostChoices.length !== 1 || poolChoices.length > 0 || noHost) ? (
-            <CrewViewField
-              label={CREW_JOB_WORDS.service}
-              line={crewServiceHint(devHosts, draft.host, crewPort, mateName, pools, draft.pool)}
-            >
-              <Select
-                onValueChange={(value) => {
-                  if (typeof value !== "string") return;
-                  const place = value.startsWith("pool:")
-                    ? { host: "", pool: value.slice(5) }
-                    : { host: value, pool: "" };
-                  setDraft((current) => ({ ...current, ...place }));
-                }}
-                value={draft.pool ? `pool:${draft.pool}` : draft.host}
-              >
-                <SelectTrigger aria-label={CREW_JOB_WORDS.service} size="sm">
-                  <SelectValue>
-                    {draft.pool ? crewPoolOptionWord(draft.pool) : draft.host}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectPopup>
-                  {hostChoices.map((host) => (
-                    <SelectItem key={host} value={host}>
-                      {host}
-                    </SelectItem>
-                  ))}
-                  {poolChoices.map((pool) => (
-                    <SelectItem key={`pool:${pool}`} value={`pool:${pool}`}>
-                      {crewPoolOptionWord(pool)}
-                    </SelectItem>
-                  ))}
-                </SelectPopup>
-              </Select>
-            </CrewViewField>
-          ) : null}
-          {writes ? (
-            <>
-              <CrewViewField label={CREW_JOB_WORDS.setup}>
-                <Input
-                  aria-label={CREW_JOB_WORDS.setup}
-                  font="mono"
-                  size="lg"
-                  onChange={(event) => set("setup", event.target.value)}
-                  placeholder="npm ci"
-                  value={draft.setup}
-                />
-              </CrewViewField>
-              <CrewViewField label={CREW_JOB_WORDS.check}>
-                <Input
-                  aria-label={CREW_JOB_WORDS.check}
-                  font="mono"
-                  size="lg"
-                  onChange={(event) => set("check", event.target.value)}
-                  placeholder="npm test"
-                  value={draft.check}
-                />
-              </CrewViewField>
-              <CrewViewField label={CREW_JOB_WORDS.run}>
-                <Input
-                  aria-label={CREW_JOB_WORDS.run}
-                  font="mono"
-                  size="lg"
-                  onChange={(event) => set("run", event.target.value)}
-                  placeholder="npm run dev -- --host 0.0.0.0 --port $CREW_PORT"
-                  value={draft.run}
-                />
-              </CrewViewField>
-            </>
-          ) : null}
-        </div>
-      ) : null}
-      <CrewViewFoot>
-        <CrewIssues issues={blockers} />
-        {commands.error === null ? null : (
-          <Failure cause={commands.error} role="alert" size="line" />
-        )}
-        <span className="text-line leading-4.5 text-muted-foreground">
-          {lock !== null
-            ? crewLockWords(lock.ownership)
-            : crewJobFootLine({ applied: isApplied, crewApplied, loginChanged })}
-        </span>
-        <span className="flex items-center gap-1.5">
-          <CrewPress
-            disabled={!ready}
-            label={!isApplied && crewApplied ? CREW_JOB_WORDS.add : CREW_VIEW_WORDS.save}
-            onPress={() => void submit()}
-            size="md"
-          />
-          <CrewPress label={CREW_VIEW_WORDS.cancel} onPress={onClose} size="md" variant="ghost" />
-          <span className="grow" />
-          {isApplied && target.handle !== null ? (
-            <CrewPress
-              label={CREW_MENU.removeFromCrew}
-              line={crewRemoveLine(mateName)}
-              onPress={() => {
-                if (target.handle !== null) onRemove(target.handle);
-              }}
-              size="md"
-              variant="destructive"
-            />
-          ) : null}
-        </span>
-      </CrewViewFoot>
-    </>
+          </Field>
+        ) : null}
+        {refused === null ? null : <Failure cause={refused} role="alert" size="line" />}
+      </div>
+    </div>
   );
 }
 
-function NameField({
-  draft,
-  nameTaken,
-  set,
-}: {
-  readonly draft: CrewmateDraft;
-  readonly nameTaken: boolean;
-  readonly set: <K extends keyof CrewmateDraft>(key: K, value: CrewmateDraft[K]) => void;
-}) {
+/** The agent a login runs, whose mark it wears; `undefined` for a login not read. */
+const agentDriver = (catalog: ReadonlyArray<ServerProvider>, login: string) =>
+  catalog.find((provider) => provider.instanceId === login)?.driver;
+
+function Field({ label, children }: { readonly label: string; readonly children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <Input
-        aria-label={CREW_JOB_WORDS.name}
-        size="lg"
-        onChange={(event) => set("displayName", event.target.value)}
-        value={draft.displayName}
-      />
-      {nameTaken ? (
-        <Text role="alert" variant="error">
-          {CREW_JOB_WORDS.nameTaken}
-        </Text>
-      ) : null}
+    <div className="grid min-w-0 gap-2">
+      <Text render={<span />} variant="heading">
+        {label}
+      </Text>
+      {children}
     </div>
+  );
+}
+
+/** What it runs on, as one control: the agent's mark and name, its model, its effort; one menu holds all three. */
+function RunsOn({
+  catalog,
+  draft,
+  lead,
+  onChange,
+}: {
+  readonly catalog: ReadonlyArray<ServerProvider>;
+  readonly draft: CrewmateDraft;
+  readonly lead: boolean;
+  readonly onChange: (fields: Partial<CrewmateDraft>) => void;
+}) {
+  const logins = crewLoginOptions(catalog, lead);
+  const models = crewModelOptions(catalog, draft.login);
+  const efforts = crewEffortOptions(catalog, draft.login, draft.model);
+  const login = logins.find((option) => option.id === draft.login);
+  const driver = agentDriver(catalog, draft.login);
+  const Mark = driver === undefined ? undefined : PROVIDER_ICON_BY_PROVIDER[driver];
+  const model = models.find((option) => option.slug === draft.model);
+  const effort = efforts.find((option) => option.id === draft.effort);
+  return (
+    <Menu>
+      <MenuTrigger render={<SelectButton aria-label={CREWMATE_WORDS.runsOnTip} />}>
+        <span className="flex min-w-0 items-center gap-2">
+          {Mark === undefined ? null : (
+            <Mark
+              aria-hidden="true"
+              className="size-4 shrink-0 fill-current text-foreground opacity-100"
+            />
+          )}
+          <span className="truncate font-medium">{login?.label ?? draft.login}</span>
+          {model === undefined ? null : <span className="truncate">{model.name}</span>}
+          {effort === undefined ? null : (
+            <span className="truncate text-muted-foreground">{effort.label}</span>
+          )}
+        </span>
+      </MenuTrigger>
+      <MenuPopup align="start" width="anchor">
+        <MenuGroup>
+          <MenuRadioGroup
+            onValueChange={(value) => {
+              if (typeof value === "string" && value !== draft.login) {
+                onChange({ login: value, model: null, effort: null });
+              }
+            }}
+            value={draft.login}
+          >
+            {logins.map((option) => (
+              <MenuRadioItem key={option.id} value={option.id}>
+                {option.label}
+              </MenuRadioItem>
+            ))}
+          </MenuRadioGroup>
+        </MenuGroup>
+        {models.length === 0 ? null : (
+          <>
+            <MenuSeparator />
+            <MenuGroup>
+              <MenuRadioGroup
+                onValueChange={(value) => {
+                  if (typeof value !== "string") return;
+                  onChange({ model: value === DEFAULT ? null : value, effort: null });
+                }}
+                value={draft.model ?? DEFAULT}
+              >
+                {models.map((option) => (
+                  <MenuRadioItem key={option.slug} value={option.slug}>
+                    {option.name}
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+            </MenuGroup>
+          </>
+        )}
+        {efforts.length === 0 ? null : (
+          <>
+            <MenuSeparator />
+            <MenuGroup>
+              <MenuRadioGroup
+                onValueChange={(value) => {
+                  if (typeof value !== "string") return;
+                  onChange({ effort: value === DEFAULT ? null : value });
+                }}
+                value={draft.effort ?? DEFAULT}
+              >
+                {efforts.map((option) => (
+                  <MenuRadioItem key={option.id} value={option.id}>
+                    {option.label}
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+            </MenuGroup>
+          </>
+        )}
+      </MenuPopup>
+    </Menu>
   );
 }

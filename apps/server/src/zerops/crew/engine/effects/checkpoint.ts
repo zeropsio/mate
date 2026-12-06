@@ -59,9 +59,9 @@ export const makeCheckpoint = Effect.gen(function* () {
   const shell = yield* CrewShell;
   const store = yield* CrewStore;
 
-  const police = (payload: CheckpointPayload, commit: LaneCommit) =>
+  const police = (row: EffectRow, payload: CheckpointPayload, commit: LaneCommit) =>
     commit._tag === "committed" || commit._tag === "unchanged"
-      ? integration.police(laneKey(payload.handle), payload.explained)
+      ? integration.police(laneKey(row, payload.handle), payload.explained)
       : Effect.succeed<ReadonlyArray<RefChange>>([]);
 
   const saved = (commit: LaneCommit, changes: ReadonlyArray<RefChange>): CheckpointValue => ({
@@ -75,18 +75,18 @@ export const makeCheckpoint = Effect.gen(function* () {
     Effect.gen(function* () {
       const payload = payloadOf<CheckpointPayload>(row);
       if (payload.checked === true) return Option.none<EffectOutcome>();
-      const key = laneKey(payload.handle);
+      const key = laneKey(row, payload.handle);
       yield* workspace.adopt(key, { operation: row.effectId });
       const lane = yield* store.requireLane(key.crew, key.handle);
-      const evidence = yield* readLane(shell, lane.host, payload.handle);
+      const evidence = yield* readLane(shell, lane.host, laneKey(row, payload.handle));
       if (!evidence.present || evidence.operation !== row.effectId) return Option.none();
       if (evidence.tip !== lane.recordedTip) return Option.none();
       const commit: LaneCommit = {
         _tag: "committed",
         tip: evidence.tip,
-        saved: yield* savedBy(shell, lane.host, payload.handle, evidence.tip),
+        saved: yield* savedBy(shell, lane.host, laneKey(row, payload.handle), evidence.tip),
       };
-      const value = saved(commit, yield* police(payload, commit));
+      const value = saved(commit, yield* police(row, payload, commit));
       return Option.some<EffectOutcome>({ kind: "ok", value });
     }).pipe(Effect.orElseSucceed(() => Option.none<EffectOutcome>()));
 
@@ -97,7 +97,7 @@ export const makeCheckpoint = Effect.gen(function* () {
       settled(
         Effect.gen(function* () {
           const payload = payloadOf<CheckpointPayload>(row);
-          const key = laneKey(payload.handle);
+          const key = laneKey(row, payload.handle);
           if (payload.checked === true) {
             const edits = yield* workspace.trackedEdits(key);
             return done({ _tag: "checked", edits } satisfies CheckpointValue);
@@ -108,7 +108,7 @@ export const makeCheckpoint = Effect.gen(function* () {
             maxBlobBytes: payload.maxBlobBytes,
             operation: row.effectId,
           });
-          return done(saved(commit, yield* police(payload, commit)));
+          return done(saved(commit, yield* police(row, payload, commit)));
         }),
       ),
   } satisfies EffectHandler;

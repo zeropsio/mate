@@ -13,7 +13,7 @@ import { expect, it, onTestFinished } from "vite-plus/test";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
 import { appWorkRecordId, hqAppWorkScope } from "../families/hqAppWork.ts";
-import { hqAppsScope, type HqAppValue } from "../families/hqNavigation.ts";
+import { hqAppFamily, hqAppsScope, type HqAppValue } from "../families/hqNavigation.ts";
 import type { ScopeKey } from "../model.ts";
 import type { Row } from "../reducer.ts";
 import { makeAccountStore, type AccountStore } from "../store.ts";
@@ -127,7 +127,17 @@ it("PJ204: Needs you follows navigation Work asks even when another Work has rev
       value: { kind: "row", value: current },
     },
   ]);
-  const items = [{ kind: "work", appId, projectId, sourceKey: "c:api:1", ask }];
+  const items = [
+    {
+      kind: "work",
+      appId,
+      projectId,
+      sourceKey: "c:api:1",
+      ask,
+      stand: { state: "making", goesLive: false },
+      card: { title: pulled.title, conversations: [] },
+    },
+  ];
   expect(read()).toEqual({ items, count: 1, byMate: { [projectId]: { items, count: 1 } } });
 });
 
@@ -275,15 +285,14 @@ it("PJ208: Needs you lists a Mate sign-in only for the person the sign-in waits 
   expect(read()).toEqual({ items: [], count: 0, byMate: {} });
 });
 
-// witness: packages/client-runtime/src/data/projections/needsYou.ts | if (release?.releaseAction !== undefined) → if (release?.releaseAction === "release")
-it("PJ209: Needs you lists the Work release offer for the first time an application goes live", () => {
+// witness: packages/client-runtime/src/data/projections/needsYou.ts | tag: board.failed.tag, → tag: board.failed.key,
+it("PJ209: Needs you never lists a ready release, and lists a failed release for the person who pressed Release", () => {
   const { store, read } = account();
-  const candidate = "candidate-A";
   const work = {
     phases: { making: [], checked: [], merged: [], live: [] },
     notStarted: [],
     release: {
-      candidate,
+      candidate: "candidate-A",
       gate: "closed",
       reason: "first-setup",
       carries: [],
@@ -293,7 +302,47 @@ it("PJ209: Needs you lists the Work release offer for the first time an applicat
     },
     live: null,
   } satisfies HqWork;
-  app(store, {});
+  const failed = "docs";
+  baseline(store, hqAppsScope(orgId), [
+    { family: "hqApp", id: appId, revision, value: { id: appId } },
+    {
+      family: "hqApp",
+      id: failed,
+      revision,
+      value: hqAppFamily.hq!.decode(
+        {
+          id: failed,
+          name: "Docs",
+          asks: {},
+          environments: [
+            {
+              id: "prod",
+              tier: "production",
+              name: "Production",
+              target: { kind: "zerops", projectId: "prod" },
+              sources: ["release"],
+              order: 1,
+              keyHeld: true,
+              keyInvalid: false,
+              jobs: [],
+              birth: null,
+              release: {
+                id: "rollout",
+                tag: "v1.0.0",
+                planned: true,
+                ended: true,
+                landed: false,
+                endedAt: at,
+                leftOut: [],
+                requestedBy: viewer,
+              },
+            },
+          ],
+        },
+        `app:${failed}`,
+      )!,
+    },
+  ]);
   baseline(store, hqAppWorkScope(orgId, appId), [
     {
       family: "hqAppWork",
@@ -302,11 +351,11 @@ it("PJ209: Needs you lists the Work release offer for the first time an applicat
       value: { kind: "summary", value: work },
     },
   ]);
-  expect(read().items).toEqual([]);
+  // The viewer may make the first release: it is offered to them, and still asks nothing.
   for (const input of membershipInputs("OWNER", true)) store.dispatch(input);
   expect(read()).toEqual({
     count: 1,
     byMate: {},
-    items: [{ kind: "release", appId, sourceKey: candidate, action: "put-live" }],
+    items: [{ kind: "release-failed", appId: failed, sourceKey: "release:v1.0.0", tag: "v1.0.0" }],
   });
 });

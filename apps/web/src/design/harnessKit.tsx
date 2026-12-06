@@ -1,7 +1,4 @@
-import {
-  mateStandingRows,
-  mateStandingStrip,
-} from "~/components/zerops/SidebarProjectReview.logic";
+import { mateStandingRows } from "~/components/zerops/SidebarProjectReview.logic";
 import type { HqPreview } from "@t3tools/shared/hqChanges";
 import type { MateFlowChange } from "@t3tools/client-runtime/zerops/projectFlow";
 import { changeWorkKey } from "@t3tools/client-runtime/data";
@@ -141,7 +138,6 @@ export function standingFixture(scenario: StandingScenario) {
     mateName,
     ownerName,
     rows,
-    strip: mateStandingStrip(rows, mateName),
   };
 }
 export function fixtureWorkAsks(

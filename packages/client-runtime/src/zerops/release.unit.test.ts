@@ -1,7 +1,15 @@
 import { expect, it } from "vite-plus/test";
 
 import type { ReleaseDeployFailure } from "./groupDeploys.ts";
-import { type FlowRelease, type ReleaseEntry, releaseRow, releaseRunBy } from "./release.ts";
+import {
+  rollBackTags,
+  rollBackTarget,
+  type FlowRelease,
+  type ReleaseEntry,
+  liveVersions,
+  releaseRow,
+  releaseRunBy,
+} from "./release.ts";
 
 const API = "1a2b3c4d".repeat(5);
 const WEB = "5e6f7a8b".repeat(5);
@@ -50,4 +58,104 @@ it("ZV145: A release row compares full commits, never short ones, names every fa
   });
   expect(row.standing).toBe("deploy-failed");
   expect(row.failedEntries).toEqual(full.entries);
+});
+
+// witness: packages/client-runtime/src/zerops/release.ts |   return ran.slice(Math.max(0, live)).map((release) => { →   return ran.map((release) => {
+it("ZV+1: The Board's Live lane offers the version production runs and every release before it, newest first, each with the changes it carried and production's marked, leaving out a release newer than production's, one HQ refused and one whose deploy failed; where nothing says which runs, every release that ran is offered; breaks: the reader picks a release that never reached production and reads its changes as live", () => {
+  const at = "2026-11-01T08:00:00Z";
+  const carried = (...numbers: ReadonlyArray<number>) => ({
+    ranges: [],
+    changes: numbers.map((number) => ({ repo: "shop", number, title: `#${String(number)}` })),
+    commitCount: numbers.length,
+    outsideCommitCount: 0,
+  });
+  const releases = [
+    { tag: "v0.5.0", verdict: "approved", standing: undefined, taggedAt: at, history: carried(73) },
+    { tag: "v0.4.3", verdict: "refused", standing: undefined, taggedAt: at },
+    {
+      tag: "v0.4.2",
+      verdict: "approved",
+      standing: "live",
+      taggedAt: at,
+      history: carried(70, 71),
+    },
+    { tag: "v0.4.1", verdict: "approved", standing: "deploy-failed", taggedAt: at },
+    { tag: "v0.4.0", verdict: "approved", standing: undefined, taggedAt: at, history: carried(60) },
+    { tag: "v0.3.9", verdict: "approved", standing: undefined, taggedAt: at },
+  ] as const;
+  const offered = (rows: Parameters<typeof liveVersions>[0]) =>
+    liveVersions(rows, Date.parse(at)).map(({ tag, live, carried }) => [
+      tag,
+      live,
+      carried?.map(({ number }) => number),
+    ]);
+  expect({
+    known: offered(releases),
+    unknown: offered(
+      releases.map((release) => ({
+        ...release,
+        standing: release.standing === "live" ? undefined : release.standing,
+      })),
+    ),
+  }).toEqual({
+    known: [
+      ["v0.4.2", true, [70, 71]],
+      ["v0.4.0", false, [60]],
+      ["v0.3.9", false, undefined],
+    ],
+    unknown: [
+      ["v0.5.0", false, [73]],
+      ["v0.4.2", false, [70, 71]],
+      ["v0.4.0", false, [60]],
+      ["v0.3.9", false, undefined],
+    ],
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/release.ts | return releases.slice(live + 1).flatMap((release) => (release.rollBack ? [release.tag] : [])); → return releases.flatMap((release) => (release.rollBack ? [release.tag] : []));
+it("ZV+2: Roll back goes to the newest release older than the one production runs that may be rolled back to, and to none while nothing says which runs; breaks: a newer release, or a refused one, is offered as the way back", () => {
+  const row = (tag: string, standing: "live" | "deploy-failed" | undefined, rollBack: boolean) => ({
+    tag,
+    standing,
+    rollBack,
+  });
+  const cases = [
+    [[row("v5", undefined, false), row("v4", "live", false), row("v3", undefined, true)], "v3"],
+    [[row("v5", undefined, true), row("v4", "live", false), row("v3", undefined, true)], "v3"],
+    [[row("v4", "live", false), row("v3", undefined, false), row("v2", undefined, true)], "v2"],
+    [[row("v4", "live", false), row("v3", "deploy-failed", false)], undefined],
+    [[row("v4", undefined, true), row("v3", undefined, true)], undefined],
+  ] as const;
+  for (const [releases, target] of cases)
+    expect([releases.map(({ tag }) => tag), rollBackTarget(releases)]).toEqual([
+      releases.map(({ tag }) => tag),
+      target,
+    ]);
+});
+
+// witness: packages/client-runtime/src/zerops/release.ts |   if (live === -1) return []; →   if (live === -1) return releases.map(({ tag }) => tag);
+it("ZV+22: A Roll back may take production to every release older than the one it runs that may be rolled back to, newest first, and to none while nothing says which runs; breaks: the project's page offers Roll back to a release newer than production's, or before anything says which one runs", () => {
+  const row = (tag: string, standing: "live" | "deploy-failed" | undefined, rollBack: boolean) => ({
+    tag,
+    standing,
+    rollBack,
+  });
+  const cases = [
+    [[row("v5", undefined, true), row("v4", "live", false), row("v3", undefined, true)], ["v3"]],
+    [
+      [
+        row("v4", "live", false),
+        row("v3", "deploy-failed", false),
+        row("v2", undefined, true),
+        row("v1", undefined, true),
+      ],
+      ["v2", "v1"],
+    ],
+    [[row("v4", undefined, true), row("v3", undefined, true)], []],
+  ] as const;
+  for (const [releases, tags] of cases)
+    expect([releases.map(({ tag }) => tag), rollBackTags(releases)]).toEqual([
+      releases.map(({ tag }) => tag),
+      tags,
+    ]);
 });

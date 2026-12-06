@@ -18,6 +18,8 @@ const SIZES = variantsOf<`${MateFaceSize}`>({
   "20": true,
   "24": true,
   "32": true,
+  "40": true,
+  "56": true,
   "64": true,
 });
 /** `own`: the tint's own silhouette (`MATE_SHAPE_OF_TINT`), as a Mate without a chosen one wears. */

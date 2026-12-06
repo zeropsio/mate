@@ -1,9 +1,7 @@
-import { EnvironmentId, HqEnvironmentId, ZeropsUserId } from "@t3tools/contracts";
+import { EnvironmentId, ZeropsUserId } from "@t3tools/contracts";
 import { acceptingPreviewBuild } from "@t3tools/client-runtime/zerops/__fixtures__/acceptingPreviewBuild";
 import { automaticChangeRecords } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
 import type { AppAddress } from "@t3tools/client-runtime/zerops";
-import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
-import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 import type { ComponentProps } from "react";
 
@@ -40,11 +38,11 @@ export const twoDraftReport = {
     notDone: [],
     planLeft: [],
     changes: DRAFTS.map(({ repo, number }) => ({ repository: repo, number })),
+    cards: DRAFTS.map(({ repo, number }) => ({ repository: repo, number })),
     crewTask: null,
     activity: [],
     later: {
       services: [],
-      changes: [],
       tasks: [],
       pages: [],
       views: [],
@@ -62,27 +60,13 @@ export const twoDraftReport = {
   onOpenImage: nothing,
 } satisfies ComponentProps<typeof TurnReport>;
 
-const askChange = {
-  ...DRAFTS[0]!,
-  standing: { draft: null, change: { kind: "mergeable" } },
-  may: ["review", "ask", "drop"],
-  asks: false,
-  next: { move: "merge", who: "mergers" },
-  mergeCandidates: ["ada"],
-} satisfies HqNavigationChange;
-
-export const askMergeReport = {
+/** A one-change result read by Dana, in Wren's conversation: the base the states below vary. */
+const readerReport = {
   ...twoDraftReport,
-  outcome: {
-    ...twoDraftReport.outcome,
-    key: "outcome:ask-to-merge",
-    turnKey: "ask-to-merge",
-    changes: [{ repository: askChange.repo, number: askChange.number }],
-  },
   facts: {
     changes: {
       groupId: "project",
-      rows: [askChange],
+      rows: [],
       reader: {
         mateName: "Wren",
         userId: "dana",
@@ -95,15 +79,16 @@ export const askMergeReport = {
 
 function previewBuildReport(key: string, change: HqNavigationChange) {
   return {
-    ...askMergeReport,
+    ...readerReport,
     outcome: {
-      ...askMergeReport.outcome,
+      ...readerReport.outcome,
       key: `outcome:${key}`,
       turnKey: key,
       changes: [{ repository: change.repo, number: change.number }],
+      cards: [{ repository: change.repo, number: change.number }],
     },
     facts: {
-      changes: { ...askMergeReport.facts.changes, rows: [change] },
+      changes: { ...readerReport.facts.changes, rows: [change] },
     },
   } satisfies ComponentProps<typeof TurnReport>;
 }
@@ -158,16 +143,17 @@ const acceptedNavigation = {
 } satisfies HqNavigationChange;
 
 export const acceptedBySettingReport = {
-  ...askMergeReport,
+  ...readerReport,
   outcome: {
-    ...askMergeReport.outcome,
+    ...readerReport.outcome,
     key: "outcome:accepted-by-setting",
     turnKey: "accepted-by-setting",
     changes: [{ repository: acceptedNavigation.repo, number: acceptedNavigation.number }],
+    cards: [{ repository: acceptedNavigation.repo, number: acceptedNavigation.number }],
   },
   facts: {
     changes: {
-      ...askMergeReport.facts.changes,
+      ...readerReport.facts.changes,
       rows: [acceptedNavigation],
       ended: [automaticAccept],
     },
@@ -210,139 +196,6 @@ export const mergedLiveReport = {
 } satisfies ComponentProps<typeof TurnReport>;
 
 /** A change a colleague merged after you accepted it twice: its card's line names them. */
-const { byRule: _byRule, ...personVersion } = automaticChangeRecords.merged.acceptedVersion;
-const kanbanTitle = "Build a simple Bun Kanban board";
-const kanbanVersions = [
-  {
-    ...personVersion,
-    number: 2,
-    title: kanbanTitle,
-    acceptedAt: minutesAgo(41),
-    acceptedBy: "dana",
-  },
-  {
-    ...personVersion,
-    number: 1,
-    title: kanbanTitle,
-    acceptedAt: minutesAgo(58),
-    acceptedBy: "dana",
-  },
-] as const;
-const kanbanMergedAt = minutesAgo(34);
-const kanbanChange = {
-  ...automaticChangeRecords.merged,
-  number: 2,
-  title: kanbanTitle,
-  standing: { draft: null, change: { kind: "merged", reason: "in Mate" } },
-  merge: { id: "merge-kanban", by: "ola", version: 2, via: "hq", state: "merged" },
-  mergedSha: "e".repeat(40),
-  mergedAt: kanbanMergedAt,
-  closedAt: kanbanMergedAt,
-  updatedAt: kanbanMergedAt,
-  acceptedVersion: kanbanVersions[0],
-  versions: kanbanVersions,
-} satisfies HqChange;
-const kanbanStageJob = {
-  id: "stage-kanban",
-  kind: "deploy",
-  service: "web",
-  sha: kanbanChange.mergedSha,
-  ref: kanbanChange.mergedSha,
-  state: "live",
-  cause: "merge",
-  reason: null,
-  appVersionId: null,
-  processId: null,
-  requestedBy: null,
-  at: minutesAgo(33),
-  endedAt: minutesAgo(31),
-  supersededBy: null,
-} as const satisfies HqJob;
-const kanbanEnvironments = [
-  { id: HqEnvironmentId.make("stage"), tier: "stage", sources: ["main"], jobs: [kanbanStageJob] },
-  {
-    id: HqEnvironmentId.make("production"),
-    tier: "production",
-    sources: "release",
-    jobs: [],
-    release: {
-      id: "rollout-v0.1.0",
-      tag: "v0.1.0",
-      planned: true,
-      ended: true,
-      landed: true,
-      endedAt: minutesAgo(12),
-      leftOut: [],
-    },
-  },
-] as const;
-export const mergedOnStageReport = {
-  ...mergedAutomaticallyReport,
-  outcome: {
-    ...mergedAutomaticallyReport.outcome,
-    key: "outcome:merged-stage",
-    turnKey: "merged-stage",
-    changes: [{ repository: kanbanChange.repo, number: kanbanChange.number }],
-  },
-  facts: {
-    changes: {
-      ...mergedAutomaticallyReport.facts.changes,
-      reader: {
-        ...mergedAutomaticallyReport.facts.changes.reader,
-        person: (id) => (id === "ola" ? "Ola M." : id === "ada" ? "Ada K." : undefined),
-      },
-      ended: [
-        {
-          ...kanbanChange,
-          work: {
-            key: `c:${kanbanChange.repo}:${kanbanChange.number}`,
-            state: "merged",
-            stands: { stage: true, release: "pending", reason: null, liveIn: null },
-          },
-        },
-      ],
-      placement: {
-        ladder: { mainStages: [kanbanEnvironments[0]], production: "mate" },
-        environments: kanbanEnvironments,
-      },
-    },
-  },
-} satisfies ComponentProps<typeof TurnReport>;
-
-/** The same change once its release is live in Production, the release it went out in named. */
-export const mergedLiveHistoryReport = {
-  ...mergedOnStageReport,
-  outcome: {
-    ...mergedOnStageReport.outcome,
-    key: "outcome:merged-live-history",
-    turnKey: "merged-live-history",
-  },
-  facts: {
-    changes: {
-      ...mergedOnStageReport.facts.changes,
-      ended: mergedOnStageReport.facts.changes.ended.map((change) => ({
-        ...change,
-        work: {
-          ...change.work,
-          state: "live",
-          stands: { ...change.work.stands, liveIn: "v0.1.0" },
-        },
-      })),
-      releasesEnded: [
-        {
-          key: "v0.1.0-live",
-          tag: "v0.1.0",
-          outcome: "live",
-          taggedAt: kanbanChange.updatedAt,
-          endedAt: kanbanChange.updatedAt,
-          cause: undefined,
-          stillRuns: undefined,
-        },
-      ],
-    },
-  },
-} satisfies ComponentProps<typeof TurnReport>;
-
 export const draftAddressUrl = "https://apppool-9abc-4001.prg1.example.app/contact";
 const draftHost = new URL(draftAddressUrl).hostname;
 export const contactDraftAddress: AppAddress = {

@@ -3,7 +3,7 @@
  * A release turn removes the entry and starts the declared server again ({@link backToTreeCommand}).
  */
 import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
-import { laneDirectory } from "./crewLanes.ts";
+import { laneDirectory, laneName, type CrewSeat } from "./crewLanes.ts";
 
 /** The declared dev server a claim stands a copy in for. */
 export interface DevServerShape {
@@ -14,28 +14,28 @@ export interface DevServerShape {
   readonly cwd: string;
 }
 
-/** The supervisor's name for a copy shown on dev; a handle fits its name rule behind the prefix. */
-export const showEntryName = (handle: string): string => `show-${handle}`;
+/** The supervisor's name for a copy shown on dev; a seat's name fits its name rule behind the prefix. */
+export const showEntryName = (seat: CrewSeat): string => `show-${laneName(seat)}`;
 
 /** Where the copy runs the dev server: the declared `cwd`, inside the copy. */
-export const copyWorkDir = (handle: string, devServer: DevServerShape): string =>
+export const copyWorkDir = (seat: CrewSeat, devServer: DevServerShape): string =>
   devServer.cwd === "." || devServer.cwd === ""
-    ? laneDirectory(handle)
-    : `${laneDirectory(handle)}/${devServer.cwd.replace(/^\.\//u, "")}`;
+    ? laneDirectory(seat)
+    : `${laneDirectory(seat)}/${devServer.cwd.replace(/^\.\//u, "")}`;
 
 const ctlLine = (args: ReadonlyArray<string>): string =>
   `zcp-devsup ctl --json ${args.map(shellQuote).join(" ")}`;
 
 /** On the dev service: the declared server stops, the copy runs in its place on its port. */
 export const showOnDevScript = (
-  handle: string,
+  seat: CrewSeat,
   devServer: DevServerShape,
-  workDir = copyWorkDir(handle, devServer),
+  workDir = copyWorkDir(seat, devServer),
 ): string =>
   `${ctlLine(["stop", devServer.name])} && ${ctlLine([
     "run",
     "--name",
-    showEntryName(handle),
+    showEntryName(seat),
     "--cwd",
     workDir,
     "--port",
@@ -45,17 +45,17 @@ export const showOnDevScript = (
   ])}`;
 
 /** On the dev service: the copy's entry goes, the declared server starts again. */
-export const backToTreeScript = (handle: string, devServer: DevServerShape): string =>
-  `${ctlLine(["rm", showEntryName(handle)])}; ${ctlLine(["start", devServer.name])}`;
+export const backToTreeScript = (seat: CrewSeat, devServer: DevServerShape): string =>
+  `${ctlLine(["rm", showEntryName(seat)])}; ${ctlLine(["start", devServer.name])}`;
 
 /** The claim turn's one command. */
 export const showOnDevCommand = (
   host: string,
-  handle: string,
+  seat: CrewSeat,
   devServer: DevServerShape,
-  workDir = copyWorkDir(handle, devServer),
-) => `ssh ${shellQuote(host)} ${shellQuote(showOnDevScript(handle, devServer, workDir))}`;
+  workDir = copyWorkDir(seat, devServer),
+) => `ssh ${shellQuote(host)} ${shellQuote(showOnDevScript(seat, devServer, workDir))}`;
 
 /** The release turn's one command. */
-export const backToTreeCommand = (host: string, handle: string, devServer: DevServerShape) =>
-  `ssh ${shellQuote(host)} ${shellQuote(backToTreeScript(handle, devServer))}`;
+export const backToTreeCommand = (host: string, seat: CrewSeat, devServer: DevServerShape) =>
+  `ssh ${shellQuote(host)} ${shellQuote(backToTreeScript(seat, devServer))}`;

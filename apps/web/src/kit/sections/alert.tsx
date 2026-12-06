@@ -25,6 +25,7 @@ const SURFACES = variantsOf<AlertSurface>({
   bare: true,
   tint: true,
   band: true,
+  block: true,
 });
 
 function AlertSpecimens() {
@@ -120,6 +121,23 @@ function AlertSpecimens() {
                     Ask Nova to resolve it
                   </Button>
                 </AlertAction>
+              </Alert>
+            </div>
+          </Specimen>
+          <Specimen label='surface="block" variant="error"' note="A step's block under its row">
+            <div className="w-full max-w-96">
+              <Alert surface="block" variant="error">
+                <div className="grid min-w-0 gap-2.5">
+                  <p className="m-0">api failed on the platform.</p>
+                  <div className="flex min-w-0 flex-wrap items-center gap-2 pt-0.5">
+                    <Button size="sm" variant="primary">
+                      Ask Lark to fix it
+                    </Button>
+                    <Button size="sm" variant="secondary">
+                      Roll back to v0.4.0
+                    </Button>
+                  </div>
+                </div>
               </Alert>
             </div>
           </Specimen>

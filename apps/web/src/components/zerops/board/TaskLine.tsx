@@ -274,7 +274,7 @@ export function TaskLeadMark({
   size,
   board,
 }: {
-  readonly row: Pick<BoardRow, "lane" | "status" | "holder" | "atWork"> | null;
+  readonly row: Pick<BoardRow, "lane" | "status" | "holder" | "atWork" | "asks"> | null;
   readonly face: BoardFace | undefined;
   readonly state: MateMarkState;
   /** Who has it, as its tooltip says it: "With your Lark". */

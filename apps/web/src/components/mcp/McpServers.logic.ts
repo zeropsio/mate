@@ -442,7 +442,7 @@ function rowRight(input: {
 }
 
 /**
- * Waiting on you · Ready · Not checked yet · Off, each with its rows in the server's order; empty
+ * Needs you · Ready · Not checked yet · Off, each with its rows in the server's order; empty
  * ones left out.
  */
 export function groupMcpRows(

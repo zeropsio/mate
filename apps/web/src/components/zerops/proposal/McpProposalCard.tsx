@@ -3,13 +3,13 @@
  * where it connects and how it signs in, the Mate's why in its words, adding then signing in as
  * numbered steps where it signs in when asked, each key the person types — masked, never in the
  * chat —, their own app's client ID and where it sends each agent back, which agents can't use it,
- * and the paste fallback when the browser can't come back. `full` in the conversation, `compact`
- * above the composer while the Mate waits on it. Props only: the container carries everything out.
+ * and the paste fallback when the browser can't come back, in the conversation. Props only: the
+ * container carries everything out.
  */
 import { CircleAlertIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 
-import { AskCard, AskFacts, AskFooter, AskSteps, type AskDensity } from "../../ask/AskCard";
+import { AskCard, AskFacts, AskFooter, AskSteps } from "../../ask/AskCard";
 import { AskSecretField } from "../../ask/AskSecret";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
@@ -24,13 +24,10 @@ import { Text } from "~/components/ui/text";
 
 interface McpProposalCardProps {
   readonly askId: string;
-  readonly density?: AskDensity;
   readonly view: McpProposalView;
   readonly face: McpAskFace;
   readonly progress?: ReturnType<typeof mcpProgress>;
   readonly signing?: McpSigning;
-  /** Compact: the asking Mate's face. */
-  readonly mateFace?: ReactNode;
   readonly refusal?: string | undefined;
   /** Adds it with the values the person typed, by field key. */
   readonly onAdd?: (values: Readonly<Record<string, string>>) => void;
@@ -43,7 +40,6 @@ interface McpProposalCardProps {
   readonly onChangeKey?: (values: Readonly<Record<string, string>>) => Promise<boolean>;
   /** Starts it again after a failure. */
   readonly onTryAgain?: () => void;
-  readonly onShowInConversation?: (() => void) | undefined;
 }
 
 const SIGN_IN_PASTE =
@@ -51,9 +47,6 @@ const SIGN_IN_PASTE =
 
 export function McpProposalCard(props: McpProposalCardProps) {
   const { view, face } = props;
-  const density = props.density ?? "full";
-  const full = density === "full";
-  const size = full ? "md" : "sm";
   const [values, setValues] = useState<Readonly<Record<string, string>>>({});
   const [landed, setLanded] = useState("");
   // "Change key" asks for the keys again, masked: a new one replaces the stored one.
@@ -111,19 +104,19 @@ export function McpProposalCard(props: McpProposalCardProps) {
 
   const action =
     face.action === "openAgain" && signing.phase === "mate" ? (
-      <Button onClick={() => props.onOpenAgain?.(signing.url)} size={size} variant="secondary">
+      <Button onClick={() => props.onOpenAgain?.(signing.url)} size="md" variant="secondary">
         Open it again
       </Button>
     ) : face.action === "signInAgain" ? (
-      <Button onClick={props.onSignIn} size={size} variant="secondary">
+      <Button onClick={props.onSignIn} size="md" variant="secondary">
         Sign in again
       </Button>
     ) : face.action === "changeKey" ? (
-      <Button onClick={() => setChanging(true)} size={size} variant="secondary">
+      <Button onClick={() => setChanging(true)} size="md" variant="secondary">
         Change key
       </Button>
     ) : face.action === "tryAgain" ? (
-      <Button onClick={props.onTryAgain} size={size} variant="secondary">
+      <Button onClick={props.onTryAgain} size="md" variant="secondary">
         Try again
       </Button>
     ) : undefined;
@@ -146,7 +139,7 @@ export function McpProposalCard(props: McpProposalCardProps) {
           field.hidden ? (
             <AskSecretField
               disabled={working || saving}
-              hint={full ? `${field.where} — it goes to the Mate, not the chat` : undefined}
+              hint={`${field.where} — it goes to the Mate, not the chat`}
               key={field.key}
               label={field.label}
               onEnter={press}
@@ -160,7 +153,7 @@ export function McpProposalCard(props: McpProposalCardProps) {
               variant="note"
               key={field.key}
             >
-              {full ? field.label : null}
+              {field.label}
               <Input
                 aria-label={field.label}
                 disabled={working}
@@ -168,7 +161,6 @@ export function McpProposalCard(props: McpProposalCardProps) {
                   const value = event.currentTarget.value;
                   setValues((current) => ({ ...current, [field.key]: value }));
                 }}
-                placeholder={full ? undefined : field.label}
                 size="sm"
                 spellCheck={false}
                 value={values[field.key] ?? ""}
@@ -196,7 +188,7 @@ export function McpProposalCard(props: McpProposalCardProps) {
   ) : null;
 
   // What it connects and how it signs in: behind Details in the conversation while it waits.
-  const details = full ? (
+  const details = (
     <>
       <AskFacts
         rows={[
@@ -213,8 +205,8 @@ export function McpProposalCard(props: McpProposalCardProps) {
         </Text>
       )}
     </>
-  ) : undefined;
-  const body = full ? (
+  );
+  const body = (
     <>
       {props.progress === null || props.progress === undefined ? null : (
         <AskSteps
@@ -246,31 +238,22 @@ export function McpProposalCard(props: McpProposalCardProps) {
       {paste}
       {props.refusal === undefined ? null : <Problem alert words={props.refusal} />}
     </>
-  ) : fields === null && paste === null && props.refusal === undefined ? undefined : (
-    <>
-      {fields}
-      {paste}
-      {props.refusal === undefined ? null : <Problem alert words={props.refusal} />}
-    </>
   );
 
   return (
     <div data-mcp-proposal={view.title}>
       <AskCard
         askId={props.askId}
-        density={density}
-        face={props.mateFace}
         footer={
           <AskFooter
             action={changing ? undefined : action}
             also={
               changing && !saving ? (
-                <Button onClick={() => setChanging(false)} size={size} variant="ghost">
+                <Button onClick={() => setChanging(false)} size="md" variant="ghost">
                   Cancel
                 </Button>
               ) : undefined
             }
-            density={density}
             main={footerMain}
             onNotNow={face.notNow && !changing ? props.onDecline : undefined}
             state={footerState}
@@ -278,8 +261,7 @@ export function McpProposalCard(props: McpProposalCardProps) {
         }
         details={details}
         kind="mcp"
-        note={full && changing ? undefined : note}
-        onShowInConversation={props.onShowInConversation}
+        note={changing ? undefined : note}
         state={footerState.kind}
         title={view.title}
         where={{ scope: "mate", detail: null }}

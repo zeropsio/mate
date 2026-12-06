@@ -11,7 +11,7 @@ import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { REVIEW_RELEASE_LABEL } from "~/zerops/review";
 import type { CardReady } from "../projects/projectCard.logic";
-import { nextReleaseTitle, nextReleaseView } from "../system";
+import { nextReleaseView, readyForProductionWords } from "../system";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { Text } from "~/components/ui/text";
 
@@ -40,7 +40,7 @@ export function PlaceNextRelease({
       <PlaceNextCard
         facts={[...(release.reason === undefined ? [] : [release.reason]), from, creates]}
         state="waiting"
-        title={nextReleaseTitle(ready?.changeCount)}
+        title={readyForProductionWords(release.carries)}
       >
         {children}
       </PlaceNextCard>

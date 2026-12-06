@@ -20,6 +20,7 @@ import {
   mateAsker,
   mateRowAskLine,
   mateRowView,
+  mateRowDotLabel,
   mateRowLife,
   mateRowSecond,
   mateRowTime,
@@ -360,4 +361,25 @@ it("MN169: A Mate's row read off the thread its page follows names a task's brie
     mate: { kind: "ask", text: "Berry: The build is green", by: undefined },
     typed: { kind: "ask", text: "Ship the fix", by: "You" },
   });
+});
+
+// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts |   return input.standing === undefined ? mateDotLabel(input.dot) : mateLineWords(input.standing); →   return mateDotLabel(input.dot);
+it("MN+4: A Mate's dot lit by its Work names that Work's step and title, a provider limit says so, and only a Mate that stopped itself says it stopped on an error; breaks: a Mate at work whose change failed a check is announced as stopped on an error", () => {
+  const standing = {
+    title: "Follow the system's dark mode",
+    word: "Build failed",
+    tone: "failed",
+    asks: false,
+  } as const;
+  expect([
+    mateRowDotLabel({ dot: "failed", standing, limit: false }),
+    mateRowDotLabel({ dot: "failed", standing: undefined, limit: false }),
+    mateRowDotLabel({ dot: "attention", standing: undefined, limit: true }),
+    mateRowDotLabel({ dot: undefined, standing, limit: false }),
+  ]).toEqual([
+    "Build failed · Follow the system's dark mode",
+    "Stopped on an error",
+    "Provider limit",
+    undefined,
+  ]);
 });

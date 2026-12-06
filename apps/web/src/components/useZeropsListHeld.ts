@@ -5,7 +5,7 @@ import { useLoadFill } from "~/lib/loadFills";
 export function useZeropsListHeld({ zeropsListLoading }: { zeropsListLoading: boolean }): boolean {
   // The menu's list and what waits on the viewer come in one frame as the menu first paints: the
   // list holds its loading rows until the menu's rows are drawn (`menuRowsAtom`), at HQ's first
-  // answer. A list painted first was pushed down 74 px when the Waiting on you row came, half a
+  // answer. A list painted first was pushed down 74 px when the Needs you row came, half a
   // second in. Once it stands, it never waits again.
   const [zeropsListStood, setZeropsListStood] = useState(!zeropsListLoading);
   useEffect(() => {

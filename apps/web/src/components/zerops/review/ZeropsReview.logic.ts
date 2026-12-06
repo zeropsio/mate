@@ -13,7 +13,6 @@ import {
   deployedVersion,
   displayChangeTitle,
   type Moved,
-  type ProductionRun,
   type ReviewPrimary,
   type ReleaseReplaces,
 } from "@t3tools/client-runtime/zerops";
@@ -247,22 +246,6 @@ export function commitFold(input: { readonly total: number; readonly all: boolea
     : { shown: input.total, rest: undefined };
 }
 
-/** How many of a long conversation's newest comments the dialog shows. */
-const DIALOG_REMARKS_SHOWN = 3;
-
-/**
- * How many of a change's comments are folded away (D4): none on its page; in the dialog, a quick
- * look, a long conversation shows its newest three and "Show N earlier" opens the rest.
- */
-export function remarkFold(input: {
-  readonly frame: ReviewFrame;
-  readonly total: number;
-  readonly all: boolean;
-}): { readonly hidden: number } {
-  const folds = input.frame === "dialog" && !input.all && input.total > DIALOG_REMARKS_SHOWN + 1;
-  return { hidden: folds ? input.total - DIALOG_REMARKS_SHOWN : 0 };
-}
-
 /** How many lines of one file's diff stand before "Show all N lines" opens the rest. */
 export const REVIEW_DIFF_LINES_SHOWN = 400;
 /** A file's diff longer than this is never drawn whole here. */
@@ -453,29 +436,6 @@ export function isField(target: EventTarget | null): boolean {
 // ---------------------------------------------------------------------------
 // The sheet: the line under the title and the footnote under the buttons
 // ---------------------------------------------------------------------------
-
-/**
- * The code production runs, per service, where it runs one whole commit of a repository it builds
- * from: what a person can read before a release replaces it. A service running nothing, or what no
- * commit names, has none; so has every service while what production runs is not known — as for a
- * production the grant withholds, which is never compared (`useProjectFlows`).
- */
-export function productionCode(input: {
-  readonly runs: ReadonlyMap<string, ProductionRun> | undefined;
-  /** The repository each production service builds from, by hostname. */
-  readonly repositories: ReadonlyMap<string, string> | undefined;
-}): ReadonlyArray<{ readonly service: string; readonly repository: string; readonly sha: string }> {
-  const { runs, repositories } = input;
-  if (runs === undefined || repositories === undefined) return [];
-  return [...runs]
-    .flatMap(([service, run]) => {
-      const repository = repositories.get(service);
-      return run.kind === "commit" && repository !== undefined
-        ? [{ service, repository, sha: run.sha }]
-        : [];
-    })
-    .toSorted((left, right) => left.service.localeCompare(right.service));
-}
 
 /**
  * What production ran as the release was offered: since when the release it replaces runs — that

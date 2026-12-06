@@ -9,7 +9,7 @@
  * Fixtures only, invented names. Nothing here ships — `design-minis.html` is not `index.html`,
  * and no route imports this module.
  */
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import type { CrewDigest, MateThreadKind } from "@t3tools/shared/mateLink";
 import { StrictMode, useEffect, useState } from "react";
@@ -22,7 +22,6 @@ import { MateFace } from "~/components/zerops/primitives";
 import "../index.css";
 
 const MENU_WIDTH = 435;
-const ENVIRONMENT = EnvironmentId.make("env-harness");
 
 const CREW: ReadonlyArray<readonly [string, MateTintId]> = [
   ["Ada", "violet"],
@@ -50,7 +49,7 @@ function crew(size: number, kinds: Readonly<Record<string, MateThreadKind>> = {}
     readyTasks: [],
     personLands: true,
   };
-  return { status: "applied", crew: digest, logins: {}, environmentId: ENVIRONMENT };
+  return { status: "applied", crew: digest };
 }
 
 interface Row {

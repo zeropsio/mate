@@ -182,7 +182,11 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
         set: {
           questions: {
             ...b.state.lead.questions,
-            [member.handle]: { text: input.question ?? input.summary, at: b.now },
+            [member.handle]: {
+              text: input.question ?? input.summary,
+              at: b.now,
+              ...(input.choices === undefined ? {} : { choices: input.choices }),
+            },
           },
         },
       });
@@ -210,6 +214,9 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
     status: input.status,
     summary: input.summary,
     question: input.question ?? null,
+    ...(input.status === "blocked" && input.choices !== undefined
+      ? { choices: input.choices }
+      : {}),
   };
   switch (input.status) {
     case "progress":

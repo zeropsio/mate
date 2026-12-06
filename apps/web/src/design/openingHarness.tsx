@@ -35,11 +35,12 @@ import {
   ConversationOpeningStage,
   ConversationOpeningWaits,
 } from "~/components/chat/ConversationOpeningStage";
-import { ConversationStripView } from "~/components/chat/ConversationStrip";
+import { AppBarView } from "~/components/chat/appBar/AppBar";
 import { TooltipProvider } from "~/components/ui/tooltip";
 import { Textarea } from "~/components/ui/textarea";
 import { MateEmptyStateView } from "~/components/zerops/ZeropsMateEmptyState";
 import "../index.css";
+import { harnessAppBar } from "./app-bar.fixtures";
 
 const HARNESS_ENVIRONMENT = EnvironmentId.make("environment-opening-harness");
 
@@ -120,23 +121,10 @@ function Harness() {
             className="flex h-14 items-center bg-toolbar px-6 text-toolbar-foreground"
             data-chat-header=""
           >
-            <ConversationStripView
-              mate={{
-                name: "Fen",
-                tint: "olive",
-                shape: "flower",
-                face: "idle",
-                open: true,
-                threadId: null,
-                tooltip: null,
-              }}
-              chats={null}
-              crew={null}
-              renameField={null}
-              renderCrewmateMenu={() => null}
-              onOpen={nothing}
-              onCloseChat={nothing}
-              onRename={null}
+            <AppBarView
+              {...harnessAppBar({
+                mate: { name: "Fen", tint: "olive", shape: "flower", state: "idle" },
+              })}
             />
           </header>
           <div className="relative flex min-h-0 flex-1 flex-col">

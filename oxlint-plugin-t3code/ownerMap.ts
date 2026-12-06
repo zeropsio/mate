@@ -55,9 +55,11 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "releaseFailureIsOver",
       "releaseStep",
       "releaseWord",
+      "rollBackTags",
+      "rollBackTarget",
     ],
     derive: ["releaseFailureOf", "releaseFailure"],
-    restricted: ["releaseFailureWords", "rollBackTarget"],
+    restricted: ["releaseFailureWords"],
     wireFields: ["rollBack"],
     wireTypes: [
       "CompareCommit",

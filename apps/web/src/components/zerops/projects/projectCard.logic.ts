@@ -51,9 +51,9 @@ import {
   waitLabel,
   type WaitingChange,
   type WaitingItem,
+  type WaitingMateItem,
   type WaitingKind,
   type WaitingMate,
-  type WaitingRelease,
   type WaitLabel,
 } from "~/zerops/waiting.logic";
 import { mergedChangeWords, type MergedChangeWhere } from "../system/ChangeRow.logic";
@@ -81,8 +81,7 @@ export type ProjectWait =
 /**
  * What waits on the viewer in one project, read off the one list (`useViewerWaits`) so the menu,
  * the overview card and the project page say the same: its Mates' asks first, the most urgent,
- * then their changes to review. Its release is `projectReleaseWait`: production's next release,
- * said where production is.
+ * then their changes to review. Its release is an offer, said where production is.
  */
 export function projectWaits(input: {
   readonly items: ReadonlyArray<WaitingItem>;
@@ -102,24 +101,8 @@ export function projectWaits(input: {
   return [...asks, ...reviews];
 }
 
-/** A project's release from Needs you. */
-export function projectReleaseWait(
-  items: ReadonlyArray<WaitingItem>,
-  groupId: string,
-  action?: WaitingRelease["action"],
-): WaitingRelease | undefined {
-  for (const item of items)
-    if (
-      item.kind === "release" &&
-      item.release.groupId === groupId &&
-      (action === undefined || item.release.action === action)
-    )
-      return item.release;
-  return undefined;
-}
-
 /** A project wait as the one list's item, for its words (`waitingPhrase`, `waitLabel`). */
-function waitingItemOf(wait: ProjectWait): WaitingItem {
+function waitingItemOf(wait: ProjectWait): WaitingMateItem {
   return wait.kind === "review"
     ? { kind: "change", key: wait.key, mate: wait.mate }
     : { kind: wait.ask, key: wait.key, mate: wait.mate };
@@ -127,7 +110,7 @@ function waitingItemOf(wait: ProjectWait): WaitingItem {
 
 /**
  * A wait in words, beside its verb: what waits, said from the Mate — "Juno asks: …", "Tess has a
- * plan for you to approve". The menu leads with the verb ("Answer Juno") because its rows carry no
+ * plan for you to accept". The menu leads with the verb ("Answer Juno") because its rows carry no
  * button; here the button says it (`waitLabel`, the one table), so the line does not repeat it.
  */
 export function projectWaitWords(wait: ProjectWait): {
@@ -140,13 +123,11 @@ export function projectWaitWords(wait: ProjectWait): {
   if (wait.kind === "review") {
     if (wait.change?.line !== undefined) return { text: `${name}: ${wait.change.line}`, verb };
     const work = reviewWork(wait.mate.reviewCounts);
-    // To a person who cannot merge there it is ready for their ask, never theirs to review.
-    const waits = wait.change?.ask === true ? "ready" : "to review";
     return {
       text: !work.single
-        ? `${work.words} from ${name} ${waits}`
+        ? `${work.words} from ${name} ready`
         : wait.change === undefined
-          ? `A ${work.words} from ${name} ${waits}`
+          ? `A ${work.words} from ${name} ready`
           : `${name}'s ${work.words}: ${wait.change.title}`,
       verb,
     };
@@ -160,7 +141,7 @@ export function projectWaitWords(wait: ProjectWait): {
         verb,
       };
     case "plan":
-      return { text: `${name} has a plan for you to approve`, verb };
+      return { text: `${name} has a plan for you to accept`, verb };
     case "failed":
       return { text: `${name} stopped on an error`, verb };
     case "sign-in":
@@ -431,11 +412,6 @@ export interface CardReady {
   readonly from: string | undefined;
   /** Production's last release failed: it still runs `from`. */
   readonly failed: boolean;
-  /**
-   * What it carries by name, newest first, where HQ read it: its changes' titles, and how many
-   * more than those. A release whose changes came by no task names them nowhere else on the Board.
-   */
-  readonly names?: { readonly subjects: ReadonlyArray<string>; readonly more: number } | undefined;
 }
 
 /**
@@ -488,7 +464,7 @@ export function productionBuilding<Building>(
  * and a second keeps the first.
  */
 export function releaseProductionRuns(
-  releases: ReadonlyArray<Pick<PanelRelease, "tag" | "standing">>,
+  releases: ReadonlyArray<Pick<FlowReleaseRow, "tag" | "standing">>,
   inFlight: string | undefined,
 ): string | undefined {
   return releases.find((release) => release.standing === "live" && release.tag !== inFlight)?.tag;
@@ -497,10 +473,10 @@ export function releaseProductionRuns(
 /**
  * What a Mate waiting on the viewer is lifted onto a card with, and its buttons — one, by the
  * menu's order (`waitingKindOf`): its error, its plan, then its question. A change waiting for
- * the viewer's review stands in Waiting on you, never as a lift.
+ * the viewer's review stands in Needs you, never as a lift.
  */
 export type MateLift =
-  /** Approve plan, and Change it… */
+  /** Accept, and Ask <Mate> to change it */
   | { readonly kind: "plan" }
   /** Answer… */
   | { readonly kind: "question" }
@@ -772,16 +748,13 @@ export function cardChanges(input: {
   return [...open, ...merged].slice(0, input.limit);
 }
 
-/** A release as production's panel reads it: newest first, as the flow lists them. */
-type PanelRelease = Pick<FlowReleaseRow, "tag" | "taggedAt" | "standing" | "rollBack">;
-
 /**
  * The changes the release production runs brought: the app's own, merged after the one before it
  * was made. The group's setup (its import files) is no change a release ships.
  */
 export function broughtBy(
   merged: ReadonlyArray<FlowPullRequest>,
-  releases: ReadonlyArray<PanelRelease>,
+  releases: ReadonlyArray<Pick<FlowReleaseRow, "tag" | "taggedAt" | "standing">>,
 ): ReadonlyArray<FlowPullRequest> {
   const at = releases.findIndex((release) => release.standing === "live");
   const live = releases[at];
@@ -794,11 +767,4 @@ export function broughtBy(
       pull.mergedAt <= live.taggedAt &&
       (before === undefined || pull.mergedAt > before.taggedAt),
   );
-}
-
-/** The release production goes back to: the newest one before what it runs that may be rolled back to. */
-export function rollBackTarget(releases: ReadonlyArray<PanelRelease>): string | undefined {
-  const at = releases.findIndex((release) => release.standing === "live");
-  if (at === -1) return undefined;
-  return releases.slice(at + 1).find((release) => release.rollBack)?.tag;
 }

@@ -123,7 +123,7 @@ export type CrewAppState = typeof CrewAppState.Type;
 export const CrewLandingMode = Schema.Literals(["person", "lead", "check"]);
 export type CrewLandingMode = typeof CrewLandingMode.Type;
 
-/** *Waiting on you* rows (PRD §4.3 item 4, §5.5). */
+/** *Needs you* rows (PRD §4.3 item 4, §5.5). */
 export const CrewAttentionKind = Schema.Literals([
   "question",
   "landing-wait",
@@ -168,7 +168,23 @@ export const CrewAttentionKind = Schema.Literals([
 ]);
 export type CrewAttentionKind = typeof CrewAttentionKind.Type;
 
-/** A crewmate's fixed handle: mentions, branch `crew/<handle>`, directory `.crew/<handle>` (PRD Δ11). */
+/**
+ * A crewmate's fixed handle: mentions, and with its crew's id its seat's branch
+ * `crew/<crew>-<handle>` and directory `.crew/<crew>-<handle>` (PRD Δ11).
+ */
 export const CREW_HANDLE_PATTERN = /^[a-z0-9-]{1,20}$/;
 export const CrewHandle = Schema.String.check(Schema.isPattern(CREW_HANDLE_PATTERN));
 export type CrewHandle = typeof CrewHandle.Type;
+
+/**
+ * A crew's fixed id, one of several crews of a Mate: its engine owner `crew/<id>`, its home
+ * `.mate/crew/<id>/` and its crewmates' conversations `crew-<id>-<handle>-<n>`, which it names up to
+ * its first dash, so it has none; at most 12 characters, so a seat's supervisor entry
+ * (`crew-<crew>-<handle>`) fits zcp's 40. A crew renamed keeps it.
+ */
+export const CREW_ID_PATTERN = /^[a-z0-9]{1,12}$/;
+export const CrewId = Schema.String.check(Schema.isPattern(CREW_ID_PATTERN));
+export type CrewId = typeof CrewId.Type;
+
+/** A Mate's first crew's id, and the crew a request naming no crew means. */
+export const FIRST_CREW_ID: CrewId = "main";

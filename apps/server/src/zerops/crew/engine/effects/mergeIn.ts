@@ -36,11 +36,11 @@ export const makeMergeIn = Effect.gen(function* () {
 
   const adopt = (row: EffectRow) =>
     Effect.gen(function* () {
-      const key = laneKey(payloadOf<MergeInPayload>(row).handle);
+      const key = laneKey(row, payloadOf<MergeInPayload>(row).handle);
       yield* workspace.adopt(key, { operation: row.effectId });
       const lane = yield* store.requireLane(key.crew, key.handle);
       if (lane.frozenSince !== null) return Option.none<EffectOutcome>();
-      const evidence = yield* readLane(shell, lane.host, key.handle);
+      const evidence = yield* readLane(shell, lane.host, key);
       if (!evidence.present || evidence.tip !== lane.recordedTip) return Option.none();
       if (evidence.operation === row.effectId && evidence.mergedFrom !== null) {
         const value: MergeInValue = {
@@ -68,7 +68,7 @@ export const makeMergeIn = Effect.gen(function* () {
     run: (row) =>
       settled(
         Effect.map(
-          integration.mergeIn(laneKey(payloadOf<MergeInPayload>(row).handle), row.effectId),
+          integration.mergeIn(laneKey(row, payloadOf<MergeInPayload>(row).handle), row.effectId),
           (outcome) => done(outcome satisfies MergeInValue),
         ),
       ),

@@ -34,7 +34,7 @@ import { useEngineLiveMessage } from "./useEngineLiveMessage";
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
 import { TimelineRowActivityCtx, TimelineRowCtx } from "./timelineContext";
 import { ANSWER_CARD, ANSWER_CARD_BODY, ANSWER_CARD_EDGE, TEXT_EDGE_OUT } from "./runTray";
-import { TaskQuestionCard, TaskUpNext } from "../zerops/MateTaskCard";
+import { TaskQuestionCard } from "../zerops/MateTaskCard";
 import { Separator } from "~/components/ui/separator";
 import { taskQuestionOf } from "@t3tools/shared/taskQuestion";
 import { type TurnId } from "@t3tools/contracts";
@@ -49,7 +49,7 @@ import { MateFace } from "../zerops/primitives";
 import { HelperFace } from "./RunMarks";
 import { MessageBubble } from "~/components/ui/message-bubble";
 import { PictureFrame } from "~/components/ui/picture-frame";
-import { AnswerReport } from "./TimelineWorkingRows";
+import { AnswerReport, AnswerWork } from "./TimelineWorkingRows";
 import type { OutcomeModel } from "./conversation.logic";
 import { wordsShowPicture } from "./runResult.logic";
 
@@ -269,18 +269,6 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
       : null;
   const held = row.receipt === "held";
 
-  // A task's brief waiting for its turn is not something the person typed here: a grey line on
-  // the text edge names it, and it becomes a heading once its turn starts.
-  if (row.waitingTask !== undefined) {
-    return (
-      <TaskUpNext
-        environmentId={ctx.activeThreadEnvironmentId}
-        task={row.waitingTask}
-        taskId={row.message.taskId ?? null}
-      />
-    );
-  }
-
   return (
     <>
       {/* Sent to be put on the Board: said over the bubble, on its side, so it never reads as an
@@ -448,10 +436,12 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             message={row.message}
             report={row.report ?? null}
             showMeta={row.showAssistantMeta}
-            // `part-words`: under what is not its run's line (a task's heading, a seam, a message).
-            speaks={row.gap === "part-words"}
+            // `part-words`: under what is not its run's line (a task's heading, a seam, a message);
+            // `turn`: opening a turn of their own, as under the lead's hand-out.
+            speaks={row.gap === "part-words" || row.gap === "turn"}
             headed={row.cardWords === true}
             underTask={row.underTask === true}
+            olderChapter={row.olderChapter === true}
             taskOutcomes={row.taskOutcomes ?? NO_OUTCOMES}
           />
         </ChapterTaskContext>
@@ -572,6 +562,7 @@ function MateProse({
   speaks = false,
   headed = false,
   underTask = false,
+  olderChapter = false,
   taskOutcomes = NO_OUTCOMES,
 }: {
   readonly message: ChatMessage;
@@ -584,6 +575,8 @@ function MateProse({
   readonly headed?: boolean;
   /** Its turn opens under its task's heading (`MessagesTimelineRow.underTask`). */
   readonly underTask?: boolean;
+  /** Its chapter is an older one (`MessagesTimelineRow.olderChapter`): its work cards fold. */
+  readonly olderChapter?: boolean;
   /** What became of the crew task its turn worked (`MessagesTimelineRow.taskOutcomes`). */
   readonly taskOutcomes?: ReadonlyArray<CrewTaskOutcome>;
 }) {
@@ -678,6 +671,15 @@ function MateProse({
           </Tooltip>
         </div>
       ) : null}
+      {/* The work its turn left: each change's card under the answer, a turn's room below it. */}
+      {report === null ? null : (
+        <AnswerWork
+          className={showMeta ? "mt-6" : "mt-12"}
+          folded={olderChapter}
+          outcome={report}
+          underTask={underTask}
+        />
+      )}
     </div>
   );
 }

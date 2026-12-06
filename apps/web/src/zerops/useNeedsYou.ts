@@ -24,18 +24,13 @@ export function useNeedsYou(): NeedsYouRead {
   return useAtomValue(useNeedsYouAtom());
 }
 
-/** First production setup opens from the project. The other app waits open on its Board. */
+/** What waits on the viewer in one application, opened on its Board. */
 export function useBoardNeedsYou(appId: string): ReadonlyArray<NeedsYouItem> {
   const source = useNeedsYouAtom();
   const atom = useMemo(
     () =>
       Atom.make((get) =>
-        get(source).items.filter(
-          (item) =>
-            "appId" in item &&
-            item.appId === appId &&
-            (item.kind !== "release" || item.action !== "put-live"),
-        ),
+        get(source).items.filter((item) => "appId" in item && item.appId === appId),
       ).pipe(Atom.withEquality(sameValue)),
     [appId, source],
   );

@@ -1,0 +1,22 @@
+import type { ComponentProps } from "react";
+
+import type { WorkSheetState } from "./reviewHarnessStates";
+import { processBlockStates } from "./process-block.fixtures";
+import type states from "./work-sheet.states";
+
+export type WorkSheetStateProps = ComponentProps<typeof WorkSheetState>;
+
+export const workSheetFixtures = {
+  "p4-draft-ready": { step: "p4-draft-ready" },
+  "p6-backlog-task": { step: "p6-backlog-task" },
+  "p9-backlog-task-sketch": { step: "p9-backlog-task-sketch" },
+  "p37-taken-with-crew": {
+    step: "p37-taken-with-crew",
+    // The same steps its card in the chat draws while a piece asks.
+    work: processBlockStates["p36-asks"],
+  },
+  "p41-piece-review": { step: "p41-piece-review" },
+  "p56-crew-draft-ready": { step: "p56-crew-draft-ready" },
+  "p57-crew-draft-wide": { step: "p57-crew-draft-wide" },
+  "p77-two-drafts-ready": { step: "p77-two-drafts-ready" },
+} satisfies Record<(typeof states.states)[number]["id"], WorkSheetStateProps>;

@@ -28,14 +28,17 @@ import { createRoot } from "react-dom/client";
 
 import { RightPanelTabs } from "~/components/RightPanelTabs";
 import { ServiceBrowserPanels } from "~/components/ServiceBrowserPanel";
-import { MateSitesMenu } from "~/components/chat/ChatHeaderLinks";
 import { Button } from "~/components/ui/button";
 import { BrowserSites } from "~/components/zerops/ZeropsBrowserSurface";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { addressTime } from "~/components/zerops/browserSites.logic";
 import { resolveRightPanelAvailability } from "~/rightPanelKinds";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 import "../index.css";
 import previewPage from "./browser-preview.htm?url&no-inline";
+
+/** Harness pages read moments on the default clock. */
+const harnessTime = addressTime(DEFAULT_CLIENT_SETTINGS.timestampFormat);
 
 const params = new URLSearchParams(location.search);
 const STATE = params.get("state") ?? "list";
@@ -162,7 +165,7 @@ const services: AppAddressesInput["services"] =
     ? { [projectId]: [{ name: previewService, status: "READY_TO_DEPLOY" }] }
     : {};
 const kitAddresses = (mates: AppAddressesInput["mates"]) =>
-  appAddresses({ places, mates, services, formatMoment: addressTime }).map((address) =>
+  appAddresses({ places, mates, services, formatMoment: harnessTime }).map((address) =>
     loopback ? address : { ...address, url: url(address.host.split(".")[0]!) },
   );
 const ADDRESSES = kitAddresses([mate]);
@@ -217,7 +220,6 @@ function Harness() {
               Read versions
             </Button>
           )}
-          <MateSitesMenu addresses={addresses} threadRef={THREAD_REF} />
         </div>
       </div>
       <RightPanelTabs

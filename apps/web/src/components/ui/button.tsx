@@ -71,6 +71,9 @@ const controlVariants = cva(
         /** A ghost in the secondary ink, the foreground's on hover: a quiet way back or aside under a primary press. */
         "ghost-muted":
           "[--control-icon-color:currentColor] border-transparent text-muted-foreground [:hover,[data-pressed],[data-popup-open]]:bg-item-hover [:hover,[data-pressed],[data-popup-open]]:text-foreground",
+        /** `ghost-muted` at the body's weight: an aside among a row's figures (a step's What changed). */
+        "ghost-aside":
+          "[--control-icon-color:currentColor] border-transparent font-normal text-muted-foreground [:hover,[data-pressed],[data-popup-open]]:bg-item-hover [:hover,[data-pressed],[data-popup-open]]:text-foreground",
         destructive:
           "border-destructive bg-destructive text-primary-foreground shadow-xs shadow-destructive/24 not-disabled:inset-shadow-[0_1px_--theme(--color-white/16%)] [:active,[data-pressed]]:inset-shadow-[0_1px_--theme(--color-black/8%)] [:disabled,:active,[data-pressed]]:shadow-none [:hover,[data-pressed]]:bg-destructive/90",
         link: "border-transparent text-primary underline-offset-4 [:hover,[data-pressed]]:underline",

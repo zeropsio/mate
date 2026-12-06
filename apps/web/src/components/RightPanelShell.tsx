@@ -30,7 +30,22 @@ const PREVIEW_PANEL_DEFAULT_WIDTH = 540;
  * fullscreen) the remaining 30% of the viewport minus the sidebar left the
  * sibling below its usable width and the composer overflowed.
  */
-const SIBLING_COLUMN_MIN_WIDTH = 360;
+export const SIBLING_COLUMN_MIN_WIDTH = 360;
+/**
+ * A panel opens no wider than leaves its sibling this much: the conversation the app bar, its
+ * cards and the composer are drawn for (at 1280 with the menu open the panel opens at its own
+ * minimum). A person may still drag it out to the sibling's minimum.
+ */
+const SIBLING_COLUMN_OPENING_WIDTH = 485;
+
+/** The width a panel nobody has resized opens at, in a row of `rowWidth`. */
+export function openingPanelWidth(preferred: number, rowWidth: number | undefined): number {
+  if (rowWidth === undefined) return preferred;
+  return Math.max(
+    PREVIEW_PANEL_MIN_WIDTH,
+    Math.min(preferred, Math.floor(rowWidth) - SIBLING_COLUMN_OPENING_WIDTH),
+  );
+}
 
 export function getPreviewPanelMaxWidth(viewportWidth: number, containerWidth?: number): number {
   const fractionCap = Math.floor(viewportWidth * PREVIEW_PANEL_MAX_WIDTH_FRACTION);
@@ -68,10 +83,10 @@ export function PreviewPanelShell(props: {
   const hostRef = useRef<HTMLDivElement | null>(null);
   // Only inline non-maximized mode applies `width`/`maxWidth`; skip the
   // container measurement (and its re-renders) everywhere else.
-  const maxWidth = useClampedMaxWidth(hostRef, isInline && !props.maximized);
+  const { maxWidth, rowWidth } = useClampedMaxWidth(hostRef, isInline && !props.maximized);
   const { width, handlers } = useResizableWidth({
     storageKey: props.widthStorageKey ?? PREVIEW_PANEL_WIDTH_STORAGE_KEY,
-    defaultWidth: props.defaultWidth ?? PREVIEW_PANEL_DEFAULT_WIDTH,
+    defaultWidth: openingPanelWidth(props.defaultWidth ?? PREVIEW_PANEL_DEFAULT_WIDTH, rowWidth),
     minWidth: PREVIEW_PANEL_MIN_WIDTH,
     maxWidth,
     edge: "left",
@@ -108,7 +123,10 @@ export function PreviewPanelShell(props: {
  * Row measurement only runs when `enabled`; modes without a resize handle
  * never apply the resulting width, so they skip the observer entirely.
  */
-function useClampedMaxWidth(hostRef: RefObject<HTMLDivElement | null>, enabled: boolean): number {
+function useClampedMaxWidth(
+  hostRef: RefObject<HTMLDivElement | null>,
+  enabled: boolean,
+): { readonly maxWidth: number; readonly rowWidth: number | undefined } {
   const [vw, setVw] = useState(() => (typeof window === "undefined" ? 1280 : window.innerWidth));
   const [containerWidth, setContainerWidth] = useState<number | undefined>(undefined);
   useEffect(() => {
@@ -147,5 +165,5 @@ function useClampedMaxWidth(hostRef: RefObject<HTMLDivElement | null>, enabled: 
       observer.disconnect();
     };
   }, [hostRef, enabled]);
-  return getPreviewPanelMaxWidth(vw, containerWidth);
+  return { maxWidth: getPreviewPanelMaxWidth(vw, containerWidth), rowWidth: containerWidth };
 }

@@ -1,4 +1,5 @@
 import { useNeedsYou } from "~/zerops/useNeedsYou";
+import { useReleaseOffers } from "~/zerops/useAppWork";
 import { ownerAtAdd } from "@t3tools/client-runtime/zerops/projectAccess";
 import { makeOrganizationRef } from "@t3tools/client-runtime/zerops/data";
 import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
@@ -207,7 +208,7 @@ import {
   type ProjectPageSlot,
   type ProjectsFlowGroup,
 } from "./projects/ZeropsProjectsFlow";
-import { projectReleaseWait, projectWaits } from "./projects/projectCard.logic";
+import { projectWaits } from "./projects/projectCard.logic";
 import { CardGroupMenu } from "./projects/CardGroupMenu";
 import {
   overviewKeeps,
@@ -1641,6 +1642,7 @@ export function ZeropsProjectsContent({
   // (`useViewerWaits`) — a Mate of theirs that asks, its changes for their review, its sign-in, a
   // release they may make — and theirs is what HQ records as theirs.
   const waiting = useViewerWaits({ text: true });
+  const releaseOffers = useReleaseOffers();
   const personFacts = useAtomValue(shownHqPersonFactsAtom);
   const filterFacts = useMemo(() => {
     const groupOf = new Map(
@@ -2452,12 +2454,9 @@ export function ZeropsProjectsContent({
         }
         renderProductionRun={({ group }) => <ProductionRun groupId={group.groupId} />}
         renderReleaseVerb={({ group }) =>
-          projectReleaseWait(waiting.items, group.groupId, "release") !== undefined ? (
+          releaseOffers.has(group.groupId) ? (
             <ZeropsReleaseVerb groupId={group.groupId} label={REVIEW_RELEASE_LABEL} />
           ) : undefined
-        }
-        releaseOnViewer={({ group }) =>
-          projectReleaseWait(waiting.items, group.groupId) !== undefined
         }
         placementNotice={placementNotice(
           placementStatus,

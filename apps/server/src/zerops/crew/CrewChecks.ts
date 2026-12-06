@@ -21,7 +21,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
-import { laneDirectory } from "./crewLanes.ts";
+import { laneDirectory, type CrewSeat } from "./crewLanes.ts";
 import { CrewShell, script, type CrewShellError } from "./CrewShell.ts";
 
 /** Both run at most ten minutes unless the crewmate says otherwise (CONCEPT §3.1). */
@@ -38,7 +38,7 @@ const LANE_MISSING_MARKER = "crew-check-lane-missing";
 
 export interface CheckInput {
   readonly host: string;
-  readonly lane: string;
+  readonly lane: CrewSeat;
   readonly kind: "setup" | "check";
   readonly command: string;
   readonly timeout?: Duration.Input | undefined;

@@ -16,6 +16,7 @@ import { matePose } from "../matePose.ts";
 import { crewShowsMoney, crewShowsPlan, type CrewMeter } from "./crewMeter.ts";
 import {
   CREW_COPIES_READYING,
+  CREW_PIECE_HISTORY_WORDS,
   crewSentBackWord,
   crewLeadCheckingWord,
   crewLeadAnsweringWord,
@@ -147,6 +148,59 @@ const REVIEW_WAIT: ReadonlySet<CrewAttention["kind"]> = new Set([
   "review-wait",
   "landing-wait",
 ]);
+/**
+ * A crew piece as its own sheet tells it: how long its builder took to build it, from its latest
+ * attempt's start to when it came to the person to accept (or, once in, to when it went in), and
+ * what happened to it, oldest first: who planned or gave it, its Accept into the plan, the
+ * question answered on it, built (while it waits to be accepted), added to its Mate's code. A
+ * moment with no time is not told.
+ */
+export function crewPieceStory(
+  task: CrewTask,
+  attention: ReadonlyArray<CrewAttention>,
+  names: {
+    readonly builder: string;
+    readonly lead: string | undefined;
+    readonly mate: string;
+    /** Who gave it, where a person did. */
+    readonly person: string;
+  },
+): {
+  readonly builtMs: number | undefined;
+  readonly history: ReadonlyArray<{ readonly words: string; readonly at: string }>;
+} {
+  const readyAt = attention.find(
+    (need) => need.taskId === task.id && REVIEW_WAIT.has(need.kind),
+  )?.at;
+  const builtAt = readyAt ?? task.landedAt ?? undefined;
+  const builtMs =
+    task.startedAt === undefined || builtAt === undefined
+      ? undefined
+      : Date.parse(builtAt) - Date.parse(task.startedAt);
+  const words = CREW_PIECE_HISTORY_WORDS;
+  const moments: ReadonlyArray<{ readonly words: string; readonly at: string | undefined }> = [
+    {
+      words:
+        task.source === "lead"
+          ? words.planned(names.lead ?? "the lead")
+          : words.given(names.person),
+      at: task.createdAt,
+    },
+    { words: words.accepted, at: task.acceptedAt },
+    { words: words.answered(names.builder), at: task.answered?.at },
+    { words: words.built(names.builder), at: readyAt },
+    { words: words.added(names.mate), at: task.landedAt ?? undefined },
+  ];
+  return {
+    builtMs: builtMs === undefined || builtMs < 0 ? undefined : builtMs,
+    history: moments
+      .flatMap((moment) =>
+        moment.at === undefined ? [] : [{ words: moment.words, at: moment.at }],
+      )
+      .sort((left, right) => Date.parse(left.at) - Date.parse(right.at)),
+  };
+}
+
 export const CREW_RUN_DEFAULT_LIMITS = {
   budgetUsd: null,
   timeLimitHours: 8,

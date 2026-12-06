@@ -1,7 +1,5 @@
-import { mateStandingRows, mateStandingStrip } from "./SidebarProjectReview.logic";
+import { mateStandingRows } from "./SidebarProjectReview.logic";
 import { expect, it } from "vite-plus/test";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { HqNavigationChange } from "@t3tools/shared/hqStream";
 import { ReleaseHistory } from "@t3tools/shared/hqRelease";
@@ -45,34 +43,9 @@ import {
 import { deriveMessagesTimelineRows } from "../chat/MessagesTimeline.logic";
 import { chatStandingRow } from "../chat/runResult.logic";
 import { overviewStandingRows } from "./projects/projectsPageRows";
-import { mateHeaderReview, menuStandingItem, reviewMarkOf } from "./SidebarProjectReview.logic";
-import { ProjectReviewMarks } from "./SidebarProjectReview";
-import { mateSitesRows } from "./SidebarProjectSites.logic";
+import { menuStandingItem } from "./SidebarProjectReview.logic";
 import { releaseOfferView } from "./proposal/productionAsk.logic";
 import { lineMarkOf } from "./system/projectLine.logic";
-
-// witness: apps/web/src/components/zerops/SidebarProjectReview.tsx | door={draft !== undefined} → door={false}
-it("MN277: A sidebar mark for one readable Draft opens its review sheet while the Mate works", () => {
-  const change = navigationStandingLiteral(3, "Add the contact page", L.working);
-  const item = menuStandingItem({
-    change,
-    among: [change],
-    groupId: "app",
-    by: undefined,
-    reader: { mateName: "Wren", person: () => undefined, clock: (at) => at },
-  });
-  expect(item?.target).toEqual({ kind: "change", groupId: "app", repository: "web", number: 3 });
-  const html = renderToStaticMarkup(
-    createElement(ProjectReviewMarks, {
-      groupId: "app",
-      projectName: "Sprig",
-      items: item === undefined ? [] : [item],
-      release: undefined,
-    }),
-  );
-  expect(html).toMatch(/<span[^>]+aria-label="View Draft #3 Add the contact page"/u);
-  expect(html).toContain("cursor-pointer");
-});
 
 // witness: packages/shared/src/hqRelease.ts | removed: Schema.optionalKey(Schema.Array(ReleaseHistoryChange)), →
 it("MN274: A completed rollback appears in the conversation of work that it removes", () => {
@@ -245,7 +218,6 @@ function menuItem(
     groupId,
     by: undefined,
     reader,
-    asks: change.asks === true,
   });
 }
 
@@ -400,8 +372,6 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
   const [overview] = overviewStandingRows([change], "mate", reader);
   const named = { ...reader, person: () => "Dana" };
   const standing = mateStandingRows([{ ...change, authorUserId: "dana" }], named);
-  const pill = mateHeaderReview(standing, reader.mateName);
-  const strip = mateStandingStrip(standing, reader.mateName);
   const menu = menuItem(change, [change])!;
   const yourApp = { preview: undefined, changes: [change], history: [detail] };
   const { sites } = mateAddressSites({
@@ -422,13 +392,8 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
     leases: [lease],
     yourApp,
   });
-  const site = mateSitesRows({
-    projectId: "mate",
-    name: "Wren",
-    owner: "Dana",
-    read: { sites, yourApp, routesRead: true, runs: undefined },
-  }).find((service) => service.url === lease.devServers![0]!.url);
-  const doors = [pill?.rows[0], strip?.lead, overview, menu.standingLine];
+  const site = sites.find((service) => service.url === lease.devServers![0]!.url);
+  const doors = [standing[0], overview, menu.standingLine];
   for (const door of doors) {
     expect(door).toMatchObject({ number: change.number, title: change.title, button: "View" });
   }
@@ -453,8 +418,6 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
       {},
     ),
   ).toMatchObject({ number: change.number, title: change.title, tone: "quiet", asks: false });
-  expect(reviewMarkOf([menu], reader.mateName).asks).toBe(false);
-  expect(strip).toMatchObject({ asking: [], button: "View" });
   expect(
     lineMarkOf(
       { pull: flowChange(detail, "https://hq.example"), tone: "off", standing: overview },

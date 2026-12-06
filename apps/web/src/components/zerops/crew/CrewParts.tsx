@@ -1,15 +1,7 @@
-/**
- * The Crew tab's small parts, shared by its column and its views: a press
- * with its line on hover, a blue word, a tooltip, the tab's ···, and a
- * change the tab watched arrive (`useArrived`) — never a first paint.
- */
-import { ChevronRightIcon, EllipsisIcon } from "lucide-react";
-import { useState, type ReactElement, type ReactNode } from "react";
+/** A crew's small parts: a press with its line on hover, a blue word, a tooltip. */
+import type { ReactElement } from "react";
 
 import { Button, InlineButton } from "../../ui/button";
-import { Card } from "../../ui/card";
-import { Row } from "../../ui/row";
-import { SectionHeader } from "../../ui/section";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 
 /**
@@ -96,81 +88,5 @@ export function CrewTextButton({
         {label}
       </InlineButton>
     </CrewTip>
-  );
-}
-
-/** The ···, the tab's and a row's. */
-export function CrewDots({ className }: { readonly className?: string }) {
-  return <EllipsisIcon aria-hidden="true" className={className ?? "size-4"} />;
-}
-
-/**
- * Whether `value` changed while the tab watched: `true` from the render the
- * change arrives in until the next change — never on the first paint, so a
- * reload or a remount draws what stands, still.
- */
-export function useArrived<T>(value: T): boolean {
-  const [seen, setSeen] = useState<{ readonly value: T; readonly arrived: boolean }>({
-    value,
-    arrived: false,
-  });
-  if (!Object.is(seen.value, value)) {
-    setSeen({ value, arrived: true });
-    return true;
-  }
-  return seen.arrived;
-}
-
-/** A heading over one of the tab's groups: the kit's section heading, one level under the tab's. */
-export function CrewHeading({ children }: { readonly children: ReactNode }) {
-  return (
-    <div className="px-4">
-      <SectionHeader level={3} title={children} />
-    </div>
-  );
-}
-
-/**
- * A choice in a view (Start with a lead and two builders, More): a quiet card, its edge at rest
- * and the fill only under the pointer; one that waits sits back, its reason under its title.
- * Without `render` it is the choice's place while what it started runs: still, its `end` a press.
- */
-export function CrewChoice({
-  lead,
-  title,
-  line,
-  end,
-  disabled = false,
-  render,
-}: {
-  readonly lead?: ReactNode;
-  readonly title: ReactNode;
-  readonly line?: ReactNode;
-  /** At the row's end: a chevron unless said otherwise. */
-  readonly end?: ReactNode;
-  readonly disabled?: boolean;
-  /** The press itself, with its handler and hooks; none while the choice runs. */
-  readonly render?: ReactElement;
-}) {
-  return (
-    // Dimmed while the choice cannot be made: the whole card steps back.
-    <div className={disabled ? "opacity-55" : undefined}>
-      <Card>
-        {render === undefined ? (
-          <Row lead={lead} line={line} lineWraps meta={end} title={title} />
-        ) : (
-          <Row
-            aria-disabled={disabled || undefined}
-            lead={lead}
-            line={line}
-            lineWraps
-            meta={end ?? <ChevronRightIcon aria-hidden="true" className="size-4" />}
-            pressable
-            render={render}
-            title={title}
-          />
-        )}
-      </Card>
-    </div>
   );
 }

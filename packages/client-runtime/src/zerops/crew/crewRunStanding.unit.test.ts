@@ -2,7 +2,7 @@ import type { CrewAttention, CrewRun, CrewTask } from "@t3tools/contracts";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
 import { expect, it } from "vite-plus/test";
 
-import { crewRunStanding, type CrewRunDetail } from "./crewRunStanding.ts";
+import { crewPieceStory, crewRunStanding, type CrewRunDetail } from "./crewRunStanding.ts";
 import { crewInCodeWord, formatCrewDuration } from "./phrases.ts";
 import { crewSnapshotFixture } from "./testing/fixtures.ts";
 
@@ -311,5 +311,46 @@ it("CA34: The card and head count the same pieces, carrying forward work added a
     queued.id,
     carried.id,
     answered.id,
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     (need) => need.taskId === task.id && REVIEW_WAIT.has(need.kind), →     (need) => REVIEW_WAIT.has(need.kind),
+it("CA+19: A piece's sheet times its Built from its latest attempt's start to when it came to be accepted, and tells its history oldest first from its own moments; breaks: another piece's wait to be accepted ends this one's Built, so it reads built before it was", () => {
+  const names = { builder: "Edda", lead: "Nell", mate: "Lark", person: "you" };
+  const piece = task(2, "review", {
+    source: "lead",
+    createdAt: at("14:03"),
+    acceptedAt: at("14:04"),
+    startedAt: at("14:05"),
+  });
+  const story = crewPieceStory(
+    piece,
+    [
+      need("review-wait", { id: "other", taskId: "piece-1", at: at("14:10") }),
+      need("review-wait", { id: "this", taskId: "piece-2", at: at("14:16") }),
+    ],
+    names,
+  );
+  const landed = crewPieceStory(
+    task(3, "landed", { source: "you", startedAt: at("09:03") }),
+    [],
+    names,
+  );
+  expect([story, landed]).toEqual([
+    {
+      builtMs: 11 * 60_000,
+      history: [
+        { words: "Planned by Nell", at: at("14:03") },
+        { words: "Accepted into the plan", at: at("14:04") },
+        { words: "Built by Edda", at: at("14:16") },
+      ],
+    },
+    {
+      builtMs: 60_000,
+      history: [
+        { words: "Given by you", at: at("09:02") },
+        { words: "Added to Lark's code", at: at("09:04") },
+      ],
+    },
   ]);
 });

@@ -1,7 +1,7 @@
 /**
  * Reviewing together: several changes waiting for the same person, read one after another in one
  * review. Each change is still reviewed on its own — its own diff, checks and Merge — the queue only
- * says where the person stands ("1 of 3"), steps to the next and the previous change, and after a
+ * says where the person stands ("1/3"), steps to the next and the previous change, and after a
  * merge moves on to the next one instead of leaving the person on a change that is done.
  *
  * A change another builds on comes before it; otherwise the oldest first (its number grows within
@@ -128,7 +128,7 @@ function kept(queue: ReviewQueue, open: ReadonlySet<string> | undefined) {
 }
 
 export interface ReviewQueueView {
-  /** "1 of 3"; once every change is done, what was done: "#7, #8 and #9 merged". */
+  /** "1/3"; once every change is done, what was done: "#7, #8 and #9 merged". */
   readonly words: string;
   readonly previous?: QueuedTarget | undefined;
   readonly next?: QueuedTarget | undefined;
@@ -144,9 +144,7 @@ export function reviewQueueView(
   const index = entries.findIndex((entry) => queuedKey(entry) === queue.at);
   const done = entries.length > 0 && entries.every((entry) => queue.done.has(queuedKey(entry)));
   return {
-    words: done
-      ? doneWords(entries, queue.done)
-      : `${String(index + 1)} of ${String(entries.length)}`,
+    words: done ? doneWords(entries, queue.done) : `${String(index + 1)}/${String(entries.length)}`,
     previous: index <= 0 ? undefined : entries[index - 1],
     next: index < 0 ? undefined : entries[index + 1],
     done,

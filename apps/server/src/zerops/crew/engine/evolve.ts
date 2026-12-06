@@ -109,9 +109,15 @@ const fold = (state: CrewState, event: CrewEvent): CrewState => {
           claims = without(claims, old.host);
         }
       }
+      // The crew was created by its first apply; a later one keeps that time.
+      const createdAt = state.applied === null ? event.at : state.applied.createdAt;
       return {
         ...state,
-        applied: { definition: event.definition, briefVersion: event.briefVersion },
+        applied: {
+          definition: event.definition,
+          briefVersion: event.briefVersion,
+          ...(createdAt === undefined ? {} : { createdAt }),
+        },
         order: event.members.map((member) => member.handle),
         members,
         ordinals,
@@ -132,6 +138,7 @@ const fold = (state: CrewState, event: CrewEvent): CrewState => {
         heldLandings: {},
         run: null,
         starting: null,
+        upNext: null,
         lead: EMPTY_LEAD,
         lastError: null,
       };
@@ -183,6 +190,8 @@ const fold = (state: CrewState, event: CrewEvent): CrewState => {
       return { ...state, holding: event.holding };
     case "RunStartUpdated":
       return { ...state, starting: event.starting };
+    case "UpNextUpdated":
+      return { ...state, upNext: event.upNext };
     case "RunStarted":
       return { ...state, run: event.run, starting: null };
     case "RunUpdated":

@@ -17,7 +17,7 @@ const STATES = variantsOf<MateMarkState>({
   waking: true,
   closed: true,
 });
-const SIZES: ReadonlyArray<MateFaceSize> = [16, 20, 24, 32, 64];
+const SIZES: ReadonlyArray<MateFaceSize> = [16, 20, 24, 32, 40, 56, 64];
 
 function MateFaceSpecimens() {
   return (

@@ -1432,7 +1432,7 @@ export function MateComingHeader({
   };
   /**
    * An existing Mate's conversation header, standing in until it connects: what the Mate is on
-   * (its menu row's subject), the header's menu and the panel toggles, each in its place and
+   * (its menu row's subject), a Chief's header menu and the panel toggles, each in its place and
    * inert, so the header stays as it is when the conversation takes over.
    */
   readonly standsIn?: { readonly subject: string | null } | null;
@@ -1450,7 +1450,7 @@ export function MateComingHeader({
             : "flex shrink-0 items-center justify-end gap-1 pr-9.25 sm:pr-14.25"
         }
       >
-        {standsIn === null ? null : (
+        {standsIn === null || mate.chief !== true ? null : (
           <Button aria-label="More header actions" inert size="icon-sm" variant="sidebar">
             <EllipsisIcon />
           </Button>

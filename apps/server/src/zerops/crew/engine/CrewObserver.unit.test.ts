@@ -4,6 +4,7 @@ import {
   ItemId,
   type EngineEvent,
   type ItemBody,
+  crewOwnerId,
 } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import { expect, it } from "@effect/vitest";
@@ -41,7 +42,7 @@ const header = (conversationId: ConversationId, seq: number) => ({
 });
 
 const crewWith = (cursors: Readonly<Record<string, number>>): CrewState => ({
-  ...initialCrewState(),
+  ...initialCrewState(crewOwnerId("main")),
   order: ["backend"],
   members: { backend: { handle: "backend", conversationId: BACKEND } as MemberRecord },
   cursors,

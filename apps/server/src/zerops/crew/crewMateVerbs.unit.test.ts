@@ -69,7 +69,15 @@ it("CM76: The Mate reads its crew's plan from the snapshot the crew's card draws
   newTask(w, "backend", "Endpoint");
   w.start("backend");
   newTask(w, "frontend", "Page", PERSON, [w.task(1).id]);
-  const view = { nowMs: w.now, epoch: 1, logins: {}, devHosts: {}, memory: {}, context: {} };
+  const view = {
+    crews: [],
+    nowMs: w.now,
+    epoch: 1,
+    logins: {},
+    devHosts: {},
+    memory: {},
+    context: {},
+  };
   const lines = crewPlanWords(crewSnapshotOf(w.state, view)).split("\n");
   expect([
     lines.find((line) => line.startsWith("- #1 ")),

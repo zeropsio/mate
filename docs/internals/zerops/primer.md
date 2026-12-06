@@ -40,7 +40,9 @@
 - A **persona** is a Mate's standing instructions for how its coding agents work and talk in its chats
   outside a crew. It starts from a **persona template**, Zerops's own or one an organization keeps in HQ,
   or is written by hand.
-- A **crew** is a Mate's standing group of coding agents. A **crewmate** is one member.
+- A **crew** is a standing group of a Mate's coding agents; a Mate may have several, and they work one
+  at a time: a task given to one while another works waits as its **Up next**. A **crewmate** is one
+  of the Mate's coding agents, with a **seat** in each crew it sits in.
 - A **writer** builds in its own **copy** of the code; a **reader** reviews without writing;
   a **lead** plans and reviews the crew's work without writing.
 - A **goal** is the crew's shared intent. A **job** is a crewmate's continuing purpose. A **piece**

@@ -80,7 +80,11 @@ function StepNumber({
 }: Omit<React.ComponentProps<"span">, "children"> & {
   /** The step's place in its list, from 1. */
   readonly n: number;
-  /** Drawn in the number's place while the step is to do. */
+  /**
+   * Drawn in the number's place while the step is to do, or in the "!" of `attention` and
+   * `failed`: a step's own number on the attention tint (the person's turn in a list of steps), a
+   * cross on the failed one.
+   */
   readonly icon?: ReactNode;
   readonly state?: StepNumberState;
   /** `sm`: 18 px, for steps said in a line of words. */
@@ -101,7 +105,7 @@ function StepNumber({
       ) : state === "busy" ? (
         <Spinner />
       ) : state === "failed" || state === "attention" ? (
-        "!"
+        (icon ?? "!")
       ) : (
         (icon ?? n)
       )}

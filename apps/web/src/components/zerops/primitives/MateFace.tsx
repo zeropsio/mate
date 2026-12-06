@@ -36,8 +36,11 @@ import {
 } from "./mateFaceMoment.logic";
 import type { MateFaceCue, MateMoment } from "~/zerops/mateMoments.logic";
 
-/** One scale with a person's disc (`PersonAvatar`), so a Mate beside a person stands as tall. */
-type MateFaceSize = 16 | 20 | 24 | 32 | 64;
+/**
+ * One scale with a person's disc (`PersonAvatar`), so a Mate beside a person stands as tall; 40 and
+ * 56 are a crewmate's alone, in a crew's seats and on its own page.
+ */
+type MateFaceSize = 16 | 20 | 24 | 32 | 40 | 56 | 64;
 
 const SIZE_CLASS: Record<MateFaceSize, string> = {
   /** In a line of text, where a status dot would be. */
@@ -48,12 +51,24 @@ const SIZE_CLASS: Record<MateFaceSize, string> = {
   24: "size-6",
   /** A row's lead beside two lines: its name and the line under it. */
   32: "size-8",
+  /** A seat in a crew's picture: its face over its name. */
+  40: "size-10",
+  /** A crewmate opened on its own page, beside its name. */
+  56: "size-14",
   /** Alone on a page, where there is no card yet to sit in. */
   64: "size-16",
 };
 
 /** Strokes stay legible at every size: they are set in pixels, not in the box. */
-const STROKE_PX: Record<MateFaceSize, number> = { 16: 1.25, 20: 1.5, 24: 1.75, 32: 2.25, 64: 3 };
+const STROKE_PX: Record<MateFaceSize, number> = {
+  16: 1.25,
+  20: 1.5,
+  24: 1.75,
+  32: 2.25,
+  40: 2.5,
+  56: 2.75,
+  64: 3,
+};
 
 const TINT_CLASS: Record<MateTintId, string> = {
   coral: "fill-[var(--zerops-mate-tint-coral)]",

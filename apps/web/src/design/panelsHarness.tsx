@@ -62,6 +62,7 @@ import { resolveDiffThemeName } from "~/lib/diffPresentation";
 import type { RepoState } from "~/components/zerops/gitMirror.logic";
 import { MatePanelColumn, type MatePanelProject } from "~/components/zerops/MatePanelPlaces";
 import { gitWorkRows, lineWork, mateLineInput } from "~/components/zerops/matePanels.logic";
+import { changeWorkKey } from "@t3tools/shared/hqWork";
 import { projectLine, type ProjectLineView } from "~/components/zerops/system";
 import { MateFace } from "~/components/zerops/primitives";
 import {
@@ -518,12 +519,23 @@ function harnessLine(scenario: Scenario): ProjectLineView | undefined {
         addresses: line.addresses,
       })),
   } as unknown as Pick<GroupFlow, "mates" | "production" | "stages" | "pullRequests">;
+  // What HQ says the release carries: every merged change of the fixtures not live yet.
+  const { next } = scenario.project;
+  const carried = new Set(
+    changes.flatMap((entry) =>
+      entry.open ||
+      entry.where === undefined ||
+      (entry.where.kind === "released" && entry.where.live)
+        ? []
+        : [changeWorkKey(entry.pull.repository, entry.pull.number)],
+    ),
+  );
   return projectLine({
     ...mateLineInput({
       flow,
       places,
       changes,
-      next: scenario.project.next,
+      next: next === null ? null : { ...next, release: { ...next.release, carried } },
       mate: { projectId: "p-dana", tint: "rose" },
       waiting: new Set(
         scenario.waits === true

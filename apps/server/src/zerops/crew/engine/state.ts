@@ -1,5 +1,5 @@
 /**
- * The crew owner's state on the Mate engine: one crew per Mate, folded from its own events
+ * One crew's state on the Mate engine (a Mate has several, each its own owner), folded from its own events
  * (`evolve.ts`), read by `decide.ts` and drawn by `project.ts`. Plain data, JSON all the way down:
  * the actor keeps it in memory and rebuilds it from the log.
  *
@@ -10,13 +10,14 @@
  */
 import {
   CREW_FINISHED_TASK_STATES,
-  CREW_OWNER_ID,
+  crewIdOfOwner,
   type ChatAttachment,
   type ConversationId,
   type CrewApplyChoice,
   type CrewCard,
   type CrewCheck,
   type CrewClaimState,
+  type CrewCommand,
   type CrewMemberKind,
   type CrewReview,
   type CrewRunOptions,
@@ -32,6 +33,7 @@ import {
 } from "@t3tools/contracts";
 import type { CrewDefinition } from "@t3tools/shared/crewHome";
 
+import type { CrewSeat } from "../crewLanes.ts";
 import type { TaskCounters } from "../crewMachines.ts";
 import type { CrewEffectPayload, CrewPieceHead, DeliverCommand } from "./command.ts";
 import type { DevServerShape } from "../crewShowOnDev.ts";
@@ -95,12 +97,16 @@ export interface SessionRecord {
 
 export type LaneState = "creating" | "setting-up" | "ready" | "failed" | "missing";
 
-/** A writer's copy of the code: its lane, `.crew/<handle>` on its dev service. */
+/** A writer's copy of the code: its lane, `.crew/<crew>-<handle>` on its dev service. */
 export interface LaneRecord {
   readonly branch: string;
   readonly state: LaneState;
   /** The setup command while `setting-up`; the reason while `failed`. */
   readonly detail: string | null;
+  /** When making it started: Apply, or *Rebuild copy*; a pool copy from asking for its lease. */
+  readonly startedAt?: number;
+  /** When it stood, made; absent until then, and on a copy that failed. */
+  readonly stoodAt?: number;
   /** Against your tree, as its last git effect read it. */
   readonly stats: {
     readonly ahead: number;
@@ -189,6 +195,15 @@ export interface TaskReport {
   readonly status: "done" | "blocked" | "progress";
   readonly summary: string;
   readonly question: string | null;
+  /** The answers its question offers to pick from; absent where it offers none. */
+  readonly choices?: ReadonlyArray<string>;
+}
+
+/** The last question asked on a piece, as the person answered it, and when. */
+export interface AnsweredQuestion {
+  readonly question: string;
+  readonly answer: string;
+  readonly at: number;
 }
 
 export interface TaskRecord {
@@ -218,6 +233,10 @@ export interface TaskRecord {
   readonly report: TaskReport | null;
   /** When its crewmate asked its open question. */
   readonly askedAt: number | null;
+  /** The last question the person answered on it. */
+  readonly answered?: AnsweredQuestion;
+  /** When the person accepted it into the plan; absent for a piece never proposed. */
+  readonly acceptedAt?: number;
   readonly review: CrewReview | null;
   /** The task this reader's task reviews: the lead's plan names it. */
   readonly reviews?: string;
@@ -240,9 +259,10 @@ export interface TaskRecord {
   readonly landedAt: number | null;
   /**
    * Whether its landing went out: its patch is on a branch of the copy's origin, as the Mate last
-   * read it (`CrewReads.shipped`), for the landing commit it read. Absent: never read.
+   * read it (`CrewReads.shipped`), for the landing commit it read, and the branch that holds it
+   * (`on`) where it went out. Absent: never read.
    */
-  readonly shipRead?: { readonly commit: string; readonly shipped: boolean };
+  readonly shipRead?: { readonly commit: string; readonly shipped: boolean; readonly on?: string };
   /** Admission refused to start it, in admission's words. */
   readonly cantStart: { readonly text: string; readonly at: number } | null;
   /** Standing `working` with no turn running: since when, and why its last turn ended. */
@@ -271,6 +291,11 @@ export interface TaskRecord {
   readonly checkpointing: boolean;
   /** The crew run it was created in. */
   readonly runId: string | null;
+  /**
+   * The Mate's main conversation, for a piece the person's message opened in a builder's own
+   * conversation while no run was on: once it lands, that conversation opens its Draft.
+   */
+  readonly handTo?: ConversationId;
   /** The turns its attempt was sent so far, for its WIP commits' subjects. */
   readonly turns?: { readonly attempt: number; readonly count: number };
 }
@@ -278,6 +303,8 @@ export interface TaskRecord {
 /** One attempt at a task: how and when it ended (open while `endedAt` is `null`), what it cost. */
 export interface AttemptRow {
   readonly attempt: number;
+  /** When the attempt started: the step that opened it. */
+  readonly startedAt: number;
   readonly ending: string | null;
   readonly endingDetail: string | null;
   readonly costUsd: number;
@@ -293,7 +320,14 @@ export const attemptRowsOf = (before: TaskRecord | undefined, after: TaskRecord)
   let rows = [...(after.attemptRows ?? [])];
   const attempt = after.counters.attempt;
   if (!rows.some((row) => row.attempt === attempt)) {
-    rows.push({ attempt, ending: null, endingDetail: null, costUsd: 0, endedAt: null });
+    rows.push({
+      attempt,
+      startedAt: after.updatedAt,
+      ending: null,
+      endingDetail: null,
+      costUsd: 0,
+      endedAt: null,
+    });
   }
   const at = rows.findIndex((row) => row.attempt === attempt);
   const row = rows[at]!;
@@ -372,6 +406,13 @@ export interface StartingRun {
   readonly goal: { readonly handle: string; readonly text: string } | null;
 }
 
+/** A start that waits for the Mate's other crews: who gave it, when, and what it starts with. */
+export interface UpNext {
+  readonly at: number;
+  readonly as: Principal;
+  readonly press: Extract<CrewCommand, { readonly _tag: "start" }>;
+}
+
 /** A wake the lead was given, by its key; the lead's next run serves it. */
 export interface LeadWake {
   readonly key: string;
@@ -389,7 +430,12 @@ export interface LeadRecord {
   /** Questions the lead passed on to the person. */
   readonly escalated: Readonly<Record<string, true>>;
   /** The lead's own questions for the person, by its handle. */
-  readonly questions: Readonly<Record<string, { readonly text: string; readonly at: number }>>;
+  readonly questions: Readonly<
+    Record<
+      string,
+      { readonly text: string; readonly at: number; readonly choices?: ReadonlyArray<string> }
+    >
+  >;
   /** Who last spoke to the lead, for a plan made outside a run. */
   readonly spokenBy: string | null;
   /**
@@ -509,7 +555,7 @@ export interface OperationFacts {
   readonly resumeState: CrewTaskState;
   readonly startedBy: string;
   readonly attempt: number;
-  /** A row of its own on *Waiting on you*; a failed check is its parked task's row. */
+  /** A row of its own on *Needs you*; a failed check is its parked task's row. */
   readonly row: boolean;
   /** The effect *Continue* asks again, as it was asked. */
   readonly redo?: { readonly kind: string };
@@ -524,6 +570,8 @@ export interface OperationFacts {
 export interface AppliedCrew {
   readonly definition: CrewDefinition;
   readonly briefVersion: number;
+  /** When it was first applied: the crew's creation. */
+  readonly createdAt?: number;
 }
 
 /**
@@ -540,9 +588,17 @@ export interface AppliedCrew {
  * task that closes with nothing to land ending answered or reviewed; 13 the landings a piece under
  * way hears of with its next turn (`landedMeanwhile`), where a run in no Draft lands (`run.lands`)
  * and the lead's next turn telling it (`lead.landsOn`); 14 where each landing of a run that did
- * not finish stands, in a pending report's card receipt (`runEnd.places`).
+ * not finish stands, in a pending report's card receipt (`runEnd.places`); 15 the answers a
+ * question offers (`report.choices`, `lead.questions[].choices`), when the person accepted a piece
+ * (`acceptedAt`), the last question answered on it (`answered`) and when each attempt started
+ * (`attemptRows[].startedAt`); 16 the crew's own id in its lanes (`crew/<crew>`, copies keyed
+ * `<crew>-<handle>`) and a start that waits while another crew works (`upNext`); 17 a seat pinned to
+ * its place (`applied.definition.members[].pinned`), the conversation a builder's own piece is
+ * handed to once it lands (`task.handTo`), when the crew was created (`applied.createdAt`) and when
+ * each copy's making started and when it stood (`lane.startedAt`, `lane.stoodAt`), and the branch a
+ * landing went out on (`shipRead.on`).
  */
-export const CREW_STATE_VERSION = 14;
+export const CREW_STATE_VERSION = 17;
 
 /**
  * What a noted error is about: a task, a host (its freeze or its claim) or the crew's members (a
@@ -569,6 +625,8 @@ export interface CrewState {
   readonly nextTaskNumber: number;
   readonly run: RunRecord | null;
   readonly starting: StartingRun | null;
+  /** A start given while another of the Mate's crews worked: it goes once none does. */
+  readonly upNext: UpNext | null;
   /** The conversation that set the crew up, whose queue waits while the crew starts. */
   readonly holding: ConversationId | null;
   readonly lead: LeadRecord;
@@ -615,7 +673,7 @@ export const EMPTY_LEAD: LeadRecord = {
   landsOn: null,
 };
 
-export const initialCrewState = (ownerId: ConversationId = CREW_OWNER_ID): CrewState => ({
+export const initialCrewState = (ownerId: ConversationId): CrewState => ({
   ownerId,
   headSeq: 0,
   applied: null,
@@ -626,6 +684,7 @@ export const initialCrewState = (ownerId: ConversationId = CREW_OWNER_ID): CrewS
   nextTaskNumber: 1,
   run: null,
   starting: null,
+  upNext: null,
   holding: null,
   lead: EMPTY_LEAD,
   claims: {},
@@ -788,6 +847,13 @@ export const runningRun = (state: CrewState): RunRecord | undefined =>
 export const runOn = (state: CrewState): RunRecord | undefined =>
   state.run?.state === "running" || state.run?.state === "paused" ? state.run : undefined;
 
+/**
+ * A builder's own piece, from the person's message while no run was on, that the Mate opens a
+ * Draft for once it lands: only while no run is on still, else that run lands and reports it.
+ */
+export const handsOver = (state: CrewState, task: TaskRecord): boolean =>
+  task.handTo !== undefined && runOn(state) === undefined;
+
 /** The lead takes the crew's questions first: a run is running and the crew has a lead. */
 export const leadAnswers = (state: CrewState): boolean =>
   runningRun(state) !== undefined && leadOf(state) !== undefined;
@@ -912,9 +978,27 @@ export const sessionBudgetUsd = (state: CrewState): number | null => {
   return Math.max(0, run.options.budgetUsd - run.spentUsd);
 };
 
+/** A crewmate's seat in this crew: its copy's names key by it (`crewLanes.ts`). */
+export const seatOf = (state: Pick<CrewState, "ownerId">, handle: string): CrewSeat => ({
+  crew: crewIdOfOwner(state.ownerId),
+  handle,
+});
+
 /** The conversation id a crewmate is named by at Apply; `n` rises when a removed handle returns. */
 export const crewmateConversationId = (crew: string, handle: string, n: number): string =>
   `crew-${crew}-${handle}-${n}`;
+
+/**
+ * Whether the crew works now: a run not stopped or finished (a paused one included), or one
+ * getting its Draft's code. A Mate's crews work one at a time.
+ */
+export const isAtWork = (state: Pick<CrewState, "run" | "starting">): boolean =>
+  state.starting !== null ||
+  (state.run !== null && state.run.state !== "stopped" && state.run.state !== "finished");
+
+/** The crew a crewmate's conversation is of (a crew id has no dash); none for another's. */
+export const crewOfConversation = (conversationId: string): string | undefined =>
+  conversationId.startsWith("crew-") ? conversationId.split("-")[1] : undefined;
 
 /** A question's key, once per asking. */
 export const questionKey = (task: Pick<TaskRecord, "id" | "askedAt">): string =>

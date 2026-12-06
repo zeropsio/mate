@@ -5,7 +5,7 @@
  * repository, over ssh, never against the sshfs mount and never through
  * `ChildProcessSpawner` or `vcs/**` (MG-2). A script runs with its cwd at the
  * repository's `remotePath`, so crew scripts name lanes relatively
- * (`.crew/<handle>`) and never spell `/var/www`.
+ * (`.crew/<crew>-<handle>`) and never spell `/var/www`.
  *
  * - **Verified hosts only.** A host resolves to a repository whose project and
  *   service ids were verified; the ids are re-checked in the same remote shell
@@ -34,7 +34,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as ProcessRunner from "../../processRunner.ts";
 import { ZeropsRepositorySource, type ZeropsRepository } from "../ZeropsRepositorySource.ts";
 import { identityGuard, shellQuote, sshArguments } from "../ZeropsWorkspaceAccess.ts";
-import { laneDirectory } from "./crewLanes.ts";
+import { laneDirectory, type CrewSeat } from "./crewLanes.ts";
 
 /** Crew ssh sessions per host (ARCHITECTURE §2); the git spawner keeps its own 4. */
 export const MAX_CREW_SESSIONS_PER_HOST = 3;
@@ -47,8 +47,8 @@ export type CrewScript = string & { readonly CrewScript: unique symbol };
 
 export const script = (text: string): CrewScript => text as CrewScript;
 
-/** Where a git command runs: the integration tree (`remotePath`) or a crewmate's lane. */
-export type GitAt = "integration" | { readonly lane: string };
+/** Where a git command runs: the integration tree (`remotePath`) or a seat's lane. */
+export type GitAt = "integration" | { readonly lane: CrewSeat };
 
 const GIT_CONFIG: ReadonlyArray<string> = [
   "-c",

@@ -23,6 +23,7 @@ import {
   type CrewCommandResult,
   type CrewFiles,
   type CrewSnapshot,
+  type CrewTaskHold,
   type CrewTaskPage,
   type CrewTaskPageInput,
 } from "@t3tools/contracts";
@@ -38,17 +39,23 @@ export interface CrewEngineService {
   readonly booted: Effect.Effect<void>;
   readonly drain: Effect.Effect<void>;
   readonly nextLoginReconciliation: Effect.Effect<void>;
-  /** The current snapshot at once, then one per change, coalesced. */
-  readonly snapshot: Stream.Stream<CrewSnapshot>;
+  /**
+   * A crew's current snapshot at once, then one per change, coalesced; with no crew named, the
+   * crew at work, else the Mate's first, following the work as it moves.
+   */
+  readonly snapshot: (crewId?: string) => Stream.Stream<CrewSnapshot>;
   readonly inventory?: {
-    readonly snapshot: Effect.Effect<CrewSnapshot>;
+    /** Every crew's snapshot now. */
+    readonly snapshot: Effect.Effect<ReadonlyArray<CrewSnapshot>>;
     /** Physical copy effects have settled, or the copy's holder has changed. */
     readonly changes: Stream.Stream<"refresh" | "writers">;
   };
+  /** The Board tasks the Mate's crews hold now and how (`heldBoardTasks`), read from their records. */
+  readonly heldTasks?: Effect.Effect<ReadonlyMap<string, CrewTaskHold>>;
   readonly updateFacts?: Effect.Effect<UpdateIdleFacts>;
   readonly updateChanges?: Stream.Stream<void>;
   readonly subscribeUpdateChanges?: SubscribeUpdateChanges;
-  readonly readFiles: Effect.Effect<CrewFiles, CrewCommandError>;
+  readonly readFiles: (crewId?: string) => Effect.Effect<CrewFiles, CrewCommandError>;
   readonly writeFiles: (
     files: CrewFiles,
     principal: TurnPrincipal,
@@ -72,11 +79,11 @@ export const inertCrewEngine: CrewEngineService = {
   booted: Effect.void,
   drain: Effect.void,
   nextLoginReconciliation: Effect.never,
-  snapshot: Stream.make(CREW_OFF_SNAPSHOT),
+  snapshot: () => Stream.make(CREW_OFF_SNAPSHOT),
   updateFacts: Effect.succeed({ idle: true, blockers: [] }),
   updateChanges: Stream.empty,
   subscribeUpdateChanges: Effect.succeed({ changes: Stream.empty }),
-  readFiles: unavailable,
+  readFiles: () => unavailable,
   writeFiles: () => unavailable,
   command: () => unavailable,
   taskPage: () => unavailable,

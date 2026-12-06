@@ -81,7 +81,7 @@ export interface JumpProject {
 }
 
 export interface JumpChange {
-  /** `repository#number`, as the menu keys the change's row. */
+  /** `repository#number`. */
   readonly key: string;
   readonly groupId: string;
   readonly repository: string;

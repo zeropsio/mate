@@ -15,7 +15,7 @@ import * as Effect from "effect/Effect";
 import type { EffectHandler } from "../../../../engine/outbox/EffectWorker.ts";
 import { CrewChecks, type CheckOutcome } from "../../CrewChecks.ts";
 import { CrewShell } from "../../CrewShell.ts";
-import { CREW_EFFECT_KINDS, done, payloadOf, readLane, settled } from "./shared.ts";
+import { CREW_EFFECT_KINDS, done, laneKey, payloadOf, readLane, settled } from "./shared.ts";
 
 export interface CheckPayload {
   readonly handle: string;
@@ -46,14 +46,14 @@ export const makeCheck = Effect.gen(function* () {
       settled(
         Effect.gen(function* () {
           const payload = payloadOf<CheckPayload>(row);
-          const copy = yield* readLane(shell, payload.host, payload.handle);
+          const copy = yield* readLane(shell, payload.host, laneKey(row, payload.handle));
           if (!copy.present) return done({ _tag: "lane-missing" } satisfies CheckValue);
           if (payload.tip !== undefined && copy.tip !== payload.tip) {
             return done({ _tag: "moved", tip: copy.tip } satisfies CheckValue);
           }
           const outcome = yield* checks.run({
             host: payload.host,
-            lane: payload.handle,
+            lane: laneKey(row, payload.handle),
             kind: payload.kind,
             command: payload.command,
             timeout: payload.timeoutMs,

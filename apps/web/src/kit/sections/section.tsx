@@ -117,6 +117,33 @@ export default defineKitSection({
           </Specimen>
         </SpecimenGrid>
       </SpecimenBlock>
+      <SpecimenBlock
+        note='A group of rows standing on a page (a Board lane) is labelled quietly too, its count a badge and its one small action right after it: size="group".'
+        title="Over a group on a page"
+      >
+        <SpecimenGrid size="lg">
+          <Specimen label='<SectionHeader size="group" count>' note="A lane">
+            <div className="w-full max-w-[28rem]">
+              <SectionHeader count={2} level={3} size="group" title="Backlog" />
+            </div>
+          </Specimen>
+          <Specimen label='<SectionHeader size="group" count action>' note="A lane and its offer">
+            <div className="w-full max-w-[28rem]">
+              <SectionHeader
+                action={
+                  <Button size="xs" variant="ghost">
+                    Release v0.4.2
+                  </Button>
+                }
+                count={3}
+                level={3}
+                size="group"
+                title="Merged"
+              />
+            </div>
+          </Specimen>
+        </SpecimenGrid>
+      </SpecimenBlock>
       <SpecimenBlock note="A header 8 px over the rows it names." title="Over its rows">
         <SpecimenGrid size="xl">
           <Specimen

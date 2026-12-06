@@ -30,8 +30,6 @@ import { sendAway, sendHeld } from "@t3tools/client-runtime/zerops/composer/foot
 import {
   compactRefusal,
   composerInputClosed,
-  composerTop,
-  type ComposerTopRow,
   composerTurnAsk,
   editorHolds,
   insertionRefused,
@@ -190,9 +188,6 @@ import { ComposerPrimaryActions } from "./ComposerPrimaryActions";
 import { ComposerAskFace, useComposerAskName } from "./ComposerAsk";
 import { ComposerPendingApprovalPanel } from "./ComposerPendingApprovalPanel";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
-import { ComposerVaultAskContainer, useOpenVaultAskId } from "../zerops/vault/VaultAskContainer";
-import { useAskCardsInView, useDockedAsks } from "../ask/askReveal";
-import { ComposerTopStack } from "./ComposerTopStack";
 import {
   ComposerAccessControl,
   ComposerModelChoices,
@@ -380,12 +375,6 @@ interface ChatComposerProps {
    * while the crew is unread. Absent in every other chat.
    */
   crewmateModel?: string | null | undefined;
-  /**
-   * The composer's top (C3): what waits on the person — this Mate's change,
-   * waiting for their review — as a section inside the composer, sharing its
-   * edges and corners, over what they write.
-   */
-  top?: ReactNode;
 
   // Session phase
   phase: SessionPhase;
@@ -547,7 +536,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     mentionMates,
     crewRunsOn,
     crewmateModel,
-    top,
     phase,
     isSendBusy,
     sendDisabledReason: externalSendDisabledReason,
@@ -1329,41 +1317,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const activePendingUserInput = pendingUserInputs[0] ?? null;
   const isChoiceOnlyPendingQuestion = composerWaits.openQuestion === "choice-only";
   const fieldCarriesDraft = promptFieldCarriesDraft(composerWaits);
-  // The ask the Mate's turn stopped on stands first; under it everything else that waits on the
-  // person, each in its place (`composerTop`): a value the Mate asked for and the asks its cards
-  // hold open, the crew's run, the Board proposals, and the changes nearest the editor. Each stands
-  // as long as it waits, whatever the conversation's scroll, lit while its card is in view.
+  // The ask the Mate's turn stopped on stands at the composer's top, one at a time. Everything else
+  // that waits on the person is answered on its card; the indicator over the composer counts it.
   const turnAsk = composerTurnAsk(composerWaits);
-  const openVaultAskId = useOpenVaultAskId(routeKind === "server" ? routeThreadRef : null);
-  const dockedAsks = useDockedAsks(routeKind === "server" ? scopedThreadKey(routeThreadRef) : null);
-  const cardsInView = useAskCardsInView(
-    useMemo(
-      () => [
-        ...(openVaultAskId === null ? [] : [openVaultAskId]),
-        ...dockedAsks.flatMap((docked) => docked.cards ?? [docked.askId]),
-      ],
-      [dockedAsks, openVaultAskId],
-    ),
-  );
-  const topRows = composerTop([
-    { key: "turn", place: "turn", waits: turnAsk !== null, cardInView: false },
-    {
-      key: `vault:${openVaultAskId ?? ""}`,
-      place: "ask",
-      waits: openVaultAskId !== null,
-      cardInView: openVaultAskId !== null && cardsInView.has(openVaultAskId),
-    },
-    ...dockedAsks.map((docked) => ({
-      key: docked.askId,
-      place: docked.place,
-      waits: true,
-      cardInView: (docked.cards ?? [docked.askId]).some((card) => cardsInView.has(card)),
-    })),
-    { key: "changes", place: "changes", waits: top != null, cardInView: false },
-  ]);
-  // What asks with a field of its own (the turn's ask, a value, a sign-in) closes the tasks drawer
-  // and the shoulder tabs while it waits; the rows that only lead to their cards do not.
-  const composerAsks = topRows.some(({ place }) => place === "turn" || place === "ask");
+  // The turn's ask closes the tasks drawer and the shoulder tabs while it waits.
+  const composerAsks = turnAsk !== null;
   // A phone's folded composer keeps the turn's ask in the drawer over its one line.
   const showComposerTopDrawer = isComposerCollapsedMobile && turnAsk !== null;
   const askFace = <ComposerAskFace environmentId={environmentId} />;
@@ -3077,33 +3035,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       onInterrupt={handleInterruptPrimaryAction}
     />
   );
-  // Each row's own form: the turn's ask in the composer's top unless the folded composer's drawer
-  // holds it; the changes as the strip (`top`), its presses the folded composer's own.
-  const rowOf = (row: ComposerTopRow): ReactNode => {
-    switch (row.place) {
-      case "turn":
-        return isComposerCollapsedMobile ? null : turnAsk === "question" ? (
-          <>
-            {askPanel}
-            <ComposerQuestionAttachments questionAttachments={props.questionAttachments} />
-          </>
-        ) : (
-          askPanel
-        );
-      case "changes":
-        return (
-          <div className="contents" data-chat-composer-collapsed-controls="true">
-            {top}
-          </div>
-        );
-      default:
-        return row.key === `vault:${openVaultAskId ?? ""}` ? (
-          <ComposerVaultAskContainer environmentId={environmentId} threadRef={routeThreadRef} />
-        ) : (
-          (dockedAsks.find((docked) => docked.askId === row.key)?.render() ?? null)
-        );
-    }
-  };
+  // The turn's ask in the composer's top, unless the folded composer's drawer holds it.
+  const askTop =
+    isComposerCollapsedMobile || turnAsk === null ? null : turnAsk === "question" ? (
+      <>
+        {askPanel}
+        <ComposerQuestionAttachments questionAttachments={props.questionAttachments} />
+      </>
+    ) : (
+      askPanel
+    );
 
   // Render
   // ------------------------------------------------------------------
@@ -3212,9 +3153,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 composerProviderState.composerSurfaceClassName,
               )}
             >
-              {/* On a phone a press takes focus before its click: the strip's presses are the
-                  folded composer's own, or its opening moved them from under the finger. */}
-              <ComposerTopStack rows={topRows.map((row) => ({ ...row, node: rowOf(row) }))} />
+              {askTop}
               {showCollapsedMobilePromptRow ? (
                 <ComposerFoldedPromptRow
                   words={collapsedPromptWords}
@@ -3375,8 +3314,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   data-chat-composer-footer="true"
                   className={cn(
                     // The toolbar (C4): one quiet control at the text's edge, the
-                    // send at the right, 6 over and 12 around, 8 between.
-                    "flex min-w-0 flex-nowrap items-center justify-between gap-2 overflow-visible pt-1.5 pe-3 pb-3 ps-3.5",
+                    // send at the right, 6 over and 12 around, 8 between. A size container: in a
+                    // 360 conversation the context meter keeps its pie and drops its words.
+                    "@container flex min-w-0 flex-nowrap items-center justify-between gap-2 overflow-visible pt-1.5 pe-3 pb-3 ps-3.5",
                     showMobilePendingAnswerActions && "hidden sm:flex",
                   )}
                 >

@@ -1,4 +1,5 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { type RuntimeSubagent } from "@t3tools/client-runtime/state/subagentRuntime";
 import { BotIcon, ListTodoIcon, SquareTerminalIcon } from "lucide-react";
 import { use } from "react";
@@ -31,7 +32,7 @@ import { TimelineRowCtx } from "./timelineContext";
 const AGENT_STATUS_WORD: Record<RuntimeSubagent["status"], string> = {
   pending: "Starting",
   running: "Working",
-  waiting: "Waiting for you",
+  waiting: NEEDS_YOU_WORD,
   idle: "Idle",
   completed: "Done",
   failed: "Failed",

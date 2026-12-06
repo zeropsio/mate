@@ -50,8 +50,8 @@ export function mirrorAskPlaces(key: string): ReadonlyArray<MirrorAskPlace> {
 }
 
 /**
- * The thread's open mirror asks as one string — a line each: its request and repository, oldest
- * first — so the conversation's watch draws nothing new for a change elsewhere in the thread.
+ * The thread's open mirror asks as one string — a line each: its request, repository and when it
+ * was asked, oldest first — so the conversation's watch draws nothing new for a change elsewhere in the thread.
  */
 export function mirrorOpenAsksKey(
   activities: ReadonlyArray<OrchestrationThreadActivity> | undefined,
@@ -60,7 +60,9 @@ export function mirrorOpenAsksKey(
     .flatMap((activity) => {
       if (activity.kind !== MIRROR_ASK_ACTIVITY_KIND) return [];
       const payload = activity.payload as MirrorAskActivityPayload;
-      return payload.state === "open" ? [`${payload.requestId}\t${payload.repo}`] : [];
+      return payload.state === "open"
+        ? [`${payload.requestId}\t${payload.repo}\t${activity.createdAt}`]
+        : [];
     })
     .join("\n");
 }
@@ -68,11 +70,11 @@ export function mirrorOpenAsksKey(
 /** The open asks back from their string. */
 export function mirrorOpenAsks(
   key: string,
-): ReadonlyArray<{ readonly requestId: string; readonly repo: string }> {
+): ReadonlyArray<{ readonly requestId: string; readonly repo: string; readonly askedAt: string }> {
   if (key === "") return [];
   return key.split("\n").map((line) => {
-    const [requestId = "", repo = ""] = line.split("\t");
-    return { requestId, repo };
+    const [requestId = "", repo = "", askedAt = ""] = line.split("\t");
+    return { requestId, repo, askedAt };
   });
 }
 

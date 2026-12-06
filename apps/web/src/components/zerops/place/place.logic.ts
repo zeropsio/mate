@@ -1,14 +1,9 @@
 /**
  * A place's page — a project's Stage or Production — as words: its title, the one status line
  * under it, the address it stands for, its services as one table (the code services HQ deploys
- * joined with everything else the platform runs there), who reaches it folded to faces, and the
- * release it rolls back to.
+ * joined with everything else the platform runs there), and who reaches it folded to faces.
  */
-import type {
-  FlowReleaseRow,
-  GroupEnvironmentTier,
-  GroupRowTone,
-} from "@t3tools/client-runtime/zerops";
+import type { GroupEnvironmentTier, GroupRowTone } from "@t3tools/client-runtime/zerops";
 import {
   NOTHING_DEPLOYED,
   type StopServiceRow,
@@ -126,11 +121,6 @@ export function placeServiceTable(input: {
   });
   const drawn = new Set(rows.map((row) => row.hostname));
   return { rows, slots: [...lacking].filter((hostname) => !drawn.has(hostname)) };
-}
-
-/** The release production rolls back to from its menu: the newest one *Roll back* is offered on. */
-export function rollBackTarget(releases: ReadonlyArray<FlowReleaseRow>): string | undefined {
-  return releases.find((release) => release.rollBack)?.tag;
 }
 
 const CHIP_LABEL: Record<GroupEnvironmentTier, ChipLabel> = { production: "prod", stage: "stage" };

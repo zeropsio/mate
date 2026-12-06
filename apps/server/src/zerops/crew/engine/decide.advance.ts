@@ -6,6 +6,7 @@
 import { type Principal } from "@t3tools/contracts";
 import { continueCard, fixCard, nudgeCard, resolveCard, reworkCard } from "./cards.ts";
 import {
+  handsOver,
   hostFrozen,
   isFree,
   membersInOrder,
@@ -134,6 +135,11 @@ export const advanceMember = (b: Builder, handle: string): void => {
   if (open === undefined) return pump(b, handle);
   if (open.landAs !== null && open.state === "ready") {
     land(b, open, open.landAs, "press-later");
+    return;
+  }
+  // A builder's own piece lands once ready while no run is on: its Draft is the Mate's next step.
+  if (open.state === "ready" && handsOver(b.state, open)) {
+    land(b, open, dispatchPrincipal(b.state, open), "run");
     return;
   }
   carryOn(b, b.state.members[handle]!, open);

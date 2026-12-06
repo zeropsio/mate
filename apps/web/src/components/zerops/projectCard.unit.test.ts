@@ -8,8 +8,8 @@ it("MN442: The Overview card calls a Draft a draft", () => {
   for (const [reviewCounts, words] of [
     [{ drafts: 1, changes: 0 }, "Raya's draft: Gift cards at checkout"],
     [{ drafts: 0, changes: 1 }, "Raya's change: Gift cards at checkout"],
-    [{ drafts: 2, changes: 0 }, "2 drafts from Raya to review"],
-    [{ drafts: 1, changes: 1 }, "1 draft and 1 change from Raya to review"],
+    [{ drafts: 2, changes: 0 }, "2 drafts from Raya ready"],
+    [{ drafts: 1, changes: 1 }, "1 draft and 1 change from Raya ready"],
   ] as const) {
     expect(
       projectWaitWords({

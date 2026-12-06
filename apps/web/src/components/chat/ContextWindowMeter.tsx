@@ -69,7 +69,7 @@ export function ContextWindowMeter(props: {
             {/* Before the pie: as its number grows it reaches into the room on its left, so the
                 pie and Send never move. */}
             {label === null ? null : (
-              <Text variant="meta" aria-hidden="true">
+              <Text className="@max-sm:hidden" variant="meta" aria-hidden="true">
                 {label}
               </Text>
             )}

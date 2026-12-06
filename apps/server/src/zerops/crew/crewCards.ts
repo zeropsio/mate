@@ -207,7 +207,38 @@ export const crewRunReport = (
 };
 
 /**
- * A delivery that never reached its conversation, for the person's *Waiting on you* row: what did
+ * The turn that hands a builder's own piece to its Mate once it landed: the Draft is the Mate's to
+ * open, at the landing, on a branch of its own; a crewmate opens no Draft.
+ */
+export const builderDraftAsk = (piece: {
+  readonly taskId: string;
+  readonly number: number;
+  readonly title: string;
+  readonly builder: string;
+  readonly place: string;
+  readonly commit: string;
+}): { readonly text: string; readonly card: CrewCard } => {
+  const why = `${piece.builder} built “${piece.title}” on ${piece.place}, and it landed as ${piece.commit.slice(0, 7)}. Open a Draft of its own for it.`;
+  return {
+    text:
+      `${CREW_REPORT_OPENER}\n${why} ` +
+      `Create a new branch at ${piece.commit} on ${JSON.stringify(piece.place)} and push it; that branch holds this work alone. ` +
+      `Then use zerops_workflow action="open-change" and then action="describe-change" for that branch and service. ` +
+      `${piece.builder} opens no Draft: the Draft is yours. Report the Draft link or the reason you could not open it.`,
+    card: {
+      kind: "draft",
+      taskId: piece.taskId,
+      number: piece.number,
+      title: piece.title,
+      why,
+      doneWhen: null,
+      links: [],
+    },
+  };
+};
+
+/**
+ * A delivery that never reached its conversation, for the person's *Needs you* row: what did
  * not arrive where, and what they can do. The row names the crewmate it was for, or the lead for
  * one the crew sent to no crewmate, so a crewmate's line says only what happened. Why it failed
  * stays with its effect, for diagnosis: a person reads none of it.
@@ -227,7 +258,9 @@ export const crewDeliveryFailed = (delivery: {
         : "The conversation that set up the crew wasn't told the crew is ready, so what you write there waits.";
     case "Send":
       if (delivery.handle === null) {
-        return "The run's report didn't reach the conversation that started it.";
+        return command.card?.kind === "draft"
+          ? "A builder's work didn't reach the conversation that opens its Draft."
+          : "The run's report didn't reach the conversation that started it.";
       }
       return command.principal.kind === "person"
         ? "Your message didn't reach it. Write it again in its chat."

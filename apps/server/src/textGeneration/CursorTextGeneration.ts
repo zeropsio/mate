@@ -15,7 +15,6 @@ import {
   buildBranchNamePrompt,
   buildCommitMessagePrompt,
   buildPrContentPrompt,
-  buildCrewProposalPrompt,
   buildThreadTitlePrompt,
 } from "./TextGenerationPrompts.ts";
 import {
@@ -53,8 +52,7 @@ export const makeCursorTextGeneration = Effect.fn("makeCursorTextGeneration")(fu
       | "generateCommitMessage"
       | "generatePrContent"
       | "generateBranchName"
-      | "generateThreadTitle"
-      | "generateCrewProposal";
+      | "generateThreadTitle";
     cwd: string;
     prompt: string;
     outputSchemaJson: S;
@@ -276,24 +274,10 @@ export const makeCursorTextGeneration = Effect.fn("makeCursorTextGeneration")(fu
       } satisfies TextGeneration.ThreadTitleGenerationResult;
     });
 
-  const generateCrewProposal: TextGeneration.TextGeneration["Service"]["generateCrewProposal"] =
-    Effect.fn("CursorTextGeneration.generateCrewProposal")(function* (input) {
-      const { prompt, outputSchema } = buildCrewProposalPrompt({ goal: input.goal });
-      return yield* runCursorJson({
-        operation: "generateCrewProposal",
-        cwd: input.cwd,
-        prompt,
-        outputSchemaJson: outputSchema,
-        modelSelection: input.modelSelection,
-        strictAsk: true,
-      });
-    });
-
   return {
     generateCommitMessage,
     generatePrContent,
     generateBranchName,
     generateThreadTitle,
-    generateCrewProposal,
   } satisfies TextGeneration.TextGeneration["Service"];
 });

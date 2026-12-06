@@ -5,7 +5,7 @@ import { Row } from "~/components/ui/row";
 
 import { definePlayground, jsxElement } from "../kitPlayground";
 
-const SIZES = ["xs", "sm", "md", "lg", "lg-line"] as const;
+const SIZES = ["xs", "sm", "touch", "md", "lg", "lg-line"] as const;
 
 export default definePlayground({
   section: "row",

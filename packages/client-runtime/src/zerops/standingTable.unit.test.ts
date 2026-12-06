@@ -192,7 +192,7 @@ it("ZV231: The row keeps the exact presses in the order HQ offers them so Drop s
 });
 
 // witness: packages/client-runtime/src/zerops/standingTable.ts | asks ? "asks" : "quiet" → asks ? "quiet" : "asks"
-it("ZV232: A visible standing counts in Waiting on you only when HQ says it waits on this reader, so two mergers can see the same presses and different counts", () => {
+it("ZV232: A visible standing counts in Needs you only when HQ says it waits on this reader, so two mergers can see the same presses and different counts", () => {
   for (const name of names) {
     if (withoutTone.has(name)) continue;
     const answer = standingLiterals[name];

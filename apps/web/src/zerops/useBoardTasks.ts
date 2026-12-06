@@ -1,4 +1,5 @@
 /** The Board's offers, Mate faces and conversation links. */
+import { taskWorkKey } from "@t3tools/shared/hqWork";
 import {
   boardOffers,
   hqMateOverviewAtom,
@@ -216,7 +217,7 @@ export function useOpenAskedTask() {
       void router.navigate({
         to: "/group/$groupId/board",
         params: { groupId: appId },
-        search: { task: task.taskId },
+        search: { work: taskWorkKey(task.taskId) },
       });
     },
     [placements, router],

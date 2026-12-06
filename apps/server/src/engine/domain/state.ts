@@ -60,9 +60,10 @@ export const KEPT_ENDED_RUNS = 16;
  * its turn (`folded`). 37 keeps on a run the gate's refusals its driver could not tell the
  * agent (`refused`). 38 keeps, on a queued crew report's card, where each landing of a run that
  * did not finish stands (`card.runEnd.places`). 39 drops a session's launch task and a run's
- * admitted follow-up task: the agent names a Draft's task itself.
+ * admitted follow-up task: the agent names a Draft's task itself. 40 knows the crew's card asking
+ * the Mate to open a Draft of a builder's own piece (`card.kind` "draft").
  */
-export const STATE_VERSION = 39;
+export const STATE_VERSION = 40;
 
 export interface RunRecord {
   readonly id: RunId;

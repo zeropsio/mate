@@ -39,6 +39,8 @@ import {
   AssistantTimelineRow,
 } from "./TimelineMessageRows";
 import { WorkingTimelineRow, OutcomeTimelineRow } from "./TimelineWorkingRows";
+import { BuilderPieceRow } from "./BuilderPieceRow";
+import { DraftlessWorkRow } from "./DraftlessWorkRow";
 import { WorkGroupSection } from "./TimelineWorkEntries";
 import type { MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
 import { isCrewRule, type CardSlice, type RowGap } from "./MessagesTimeline.logic";
@@ -52,7 +54,7 @@ import { TimelineRowCtx } from "./timelineContext";
 import { PauseBlock, StandUpAskLine } from "./ConversationRows";
 import { PersonaAsk } from "../persona/PersonaAsk";
 import { CrewSeamActivity } from "../zerops/crew/CrewTaskCard";
-import { MateTaskMessageRow } from "../zerops/MateTaskCard";
+import { MateTaskMessageRow, TaskUpNext } from "../zerops/MateTaskCard";
 import { MateAnswerWait, MateMessageRow, PanelMessageRow } from "../zerops/MateMessageRow";
 
 /**
@@ -82,6 +84,7 @@ const GAP_CLASS: Record<RowGap, string> = {
   chapter: "pt-12 sm:pt-16",
   "chapter-words": "pt-6 sm:pt-9",
   "chapter-run": "pt-2.5",
+  folded: "pt-2",
   "turn-seam": "pt-6 sm:pt-14",
 };
 
@@ -96,6 +99,7 @@ function rowInset(row: TimelineRow): string {
   if (row.kind === "message" && row.message.role === "user") return "";
   if (
     row.kind === "queued-message" ||
+    row.kind === "up-next" ||
     row.kind === "seam" ||
     isCrewRule(row) ||
     row.kind === "after-work" ||
@@ -449,6 +453,8 @@ function TimelineRowBody({ row }: { row: TimelineRow }) {
       {row.kind === "error" ? <ErrorTimelineRow row={row} /> : null}
       {row.kind === "pause" ? <PauseTimelineRow row={row} /> : null}
       {row.kind === "outcome" ? <OutcomeTimelineRow row={row} /> : null}
+      {row.kind === "draftless-work" ? <DraftlessWorkRow row={row} /> : null}
+      {row.kind === "builder-piece" ? <BuilderPieceRow row={row} /> : null}
       {row.kind === "page" ? <PageTimelineRow row={row} /> : null}
       {row.kind === "vault-request" ||
       row.kind === "origin-request" ||
@@ -469,6 +475,7 @@ function TimelineRowBody({ row }: { row: TimelineRow }) {
       )}
       {row.kind === "proposed-plan" ? <ProposedPlanTimelineRow row={row} /> : null}
       {row.kind === "queued-message" ? <QueuedMessageTimelineRow row={row} /> : null}
+      {row.kind === "up-next" ? <TaskUpNext task={row.task} threadRef={ctx.threadRef} /> : null}
     </>
   );
 }

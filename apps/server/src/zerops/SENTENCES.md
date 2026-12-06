@@ -18,3 +18,4 @@ next: RH19
 - RH16 — A later taken frame for a released task starts a fresh brief without stopping the delivered turn
 - RH17 — A legacy browser Send cannot duplicate a brief held by the Mate or revive a released take
 - RH18 — A taken task stop is acknowledged by its ID after the hold is released, and a replay is acknowledged without another release
+- RH+1 — A taken task one of the Mate's crews holds starts no turn: one a crew works is told started in the main conversation, one a crew has up next stays not started

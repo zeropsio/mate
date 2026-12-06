@@ -1,6 +1,5 @@
 import { MATE_SHAPE_OF_TINT, MATE_TINT_IDS } from "@t3tools/shared/brand";
 
-import { CrewSectionEmpty } from "~/components/zerops/crew/CrewSection";
 import { MateDetailFailure } from "~/components/zerops/MateDetailFailure";
 import { MateEmptyStateView } from "~/components/zerops/ZeropsMateEmptyState";
 
@@ -11,7 +10,7 @@ import { WREN, type BirthAge } from "../states/fixtures";
 import { StateFrame } from "../states/StateFrame";
 
 /** What a Mate's page waits on while there is nothing in it yet. */
-const STAGES = ["empty chat", "coming up", "not created", "details failed", "no crew"] as const;
+const STAGES = ["empty chat", "coming up", "not created", "details failed"] as const;
 const AGES = variantsOf<BirthAge>({ start: true, midway: true, "over-time": true });
 
 export default definePlayground({
@@ -41,56 +40,40 @@ export default definePlayground({
           <ArrivalStage age={age} key={age} mate={mate} />
         ) : stage === "not created" ? (
           <NotCreatedStage mate={mate} />
-        ) : stage === "details failed" ? (
+        ) : (
           <MateDetailFailure
             again={() => {}}
             mate={mate}
             message="Zerops did not answer within 20 seconds."
           />
-        ) : (
-          <CrewSectionEmpty
-            error={null}
-            lock={null}
-            mate={{ name, tint }}
-            onSetUp={() => {}}
-            onSignIn={() => {}}
-          />
         )}
       </StateFrame>
     );
   },
-  jsx: ({ stage, name, tint }) =>
+  jsx: ({ stage }) =>
     stage === "details failed"
       ? jsxElement("MateDetailFailure", {
           mate: jsxCode("mate"),
           message: "Zerops did not answer within 20 seconds.",
           again: jsxCode("again"),
         })
-      : stage === "no crew"
-        ? jsxElement("CrewSectionEmpty", {
-            mate: jsxCode(`{ name: "${name}", tint: "${tint}" }`),
-            lock: jsxCode("null"),
-            error: jsxCode("null"),
-            onSetUp: jsxCode("setUp"),
-            onSignIn: jsxCode("signIn"),
-          })
-        : jsxElement("MateEmptyStateView", {
-            mate: jsxCode("mate"),
-            coming:
-              stage === "coming up"
-                ? jsxCode('{ kind: "coming", sentence, below: <ComingBelow … /> }')
-                : stage === "not created"
-                  ? jsxCode('{ kind: "failed", sentence, below: <ComingBelow onTryAgain … /> }')
-                  : undefined,
-            phase: jsxCode("null"),
-            signIn: jsxCode("null"),
-            signInStanding: jsxCode("null"),
-            unknown: jsxCode("null"),
-          }),
+      : jsxElement("MateEmptyStateView", {
+          mate: jsxCode("mate"),
+          coming:
+            stage === "coming up"
+              ? jsxCode('{ kind: "coming", sentence, below: <ComingBelow … /> }')
+              : stage === "not created"
+                ? jsxCode('{ kind: "failed", sentence, below: <ComingBelow onTryAgain … /> }')
+                : undefined,
+          phase: jsxCode("null"),
+          signIn: jsxCode("null"),
+          signInStanding: jsxCode("null"),
+          unknown: jsxCode("null"),
+        }),
   usage: {
     do: [
       "Stand the Mate's face and one headline on its page while there is nothing in its chat yet.",
-      "Say under them what it waits on: its arrival's steps, a setup that stopped, a crew to set up.",
+      "Say under them what it waits on: its arrival's steps or a setup that stopped.",
       "Offer Try again and Remove where its setup stopped.",
     ],
     dont: [

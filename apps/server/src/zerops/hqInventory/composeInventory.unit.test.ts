@@ -134,7 +134,7 @@ it.effect(
             leases: leases.map((lease) => ({ conversationId, lease })),
           }),
         } as unknown as Pick<MateEngineService, "conversations" | "leases">;
-        return inventoryWritersOf(engine, Effect.succeed(undefined));
+        return inventoryWritersOf(engine, Effect.succeed([]));
       };
       const single = yield* writersFor(chatLeases.slice(0, 1));
       expect(composeInventory(observed(lease), single!).lines).toEqual([
@@ -176,7 +176,7 @@ it.effect(
             },
           ],
         } as unknown as CrewSnapshot;
-        return Effect.map(inventoryWritersOf(engine, Effect.succeed(snapshot)), (writers) =>
+        return Effect.map(inventoryWritersOf(engine, Effect.succeed([snapshot])), (writers) =>
           composeInventory(observed(crew), writers!).lines.map((line) => line.writes),
         );
       };

@@ -218,10 +218,8 @@ import {
   CrewFiles,
   CrewTaskPage,
   CrewTaskPageInput,
-  CrewProposal,
-  CrewProposalError,
-  CrewProposalInput,
 } from "./zeropsCrew.ts";
+import { CrewId } from "./zeropsCrewStates.ts";
 import {
   UsageLimitSourceError,
   ProviderConsumeResetCreditInput,
@@ -379,7 +377,6 @@ export const WS_METHODS = {
   zeropsCrewFilesPut: "zerops.crew.files.put",
   zeropsCrewCommand: "zerops.crew.command",
   zeropsCrewTaskPage: "zerops.crew.taskPage",
-  zeropsCrewPropose: "zerops.crew.propose",
   threadsFileWrites: "threads.fileWrites",
   threadsWrittenFile: "threads.writtenFile",
   engineGetArchivedShellSnapshot: "engine.getArchivedShellSnapshot",
@@ -1228,7 +1225,8 @@ const WsSubscribeZeropsDataConsoleRpc = Rpc.make(WS_METHODS.subscribeZeropsDataC
  * never opens ssh. `status: "off"` where crew mode is not on.
  */
 const WsSubscribeZeropsCrewRpc = Rpc.make(WS_METHODS.subscribeZeropsCrew, {
-  payload: Schema.Struct({}),
+  /** The crew it reads; absent: the Mate's first. */
+  payload: Schema.Struct({ crewId: Schema.optionalKey(CrewId) }),
   // Never fails to decode: a chunk that did would take the whole socket down.
   success: CrewFeedFrame,
   error: EnvironmentAuthorizationError,
@@ -1237,7 +1235,7 @@ const WsSubscribeZeropsCrewRpc = Rpc.make(WS_METHODS.subscribeZeropsCrew, {
 
 /** The crew home's files, for the editors (PRD §4.7). */
 const WsZeropsCrewFilesGetRpc = Rpc.make(WS_METHODS.zeropsCrewFilesGet, {
-  payload: Schema.Struct({}),
+  payload: Schema.Struct({ crewId: Schema.optionalKey(CrewId) }),
   success: CrewFiles,
   error: Schema.Union([CrewCommandError, EnvironmentAuthorizationError]),
 });
@@ -1259,16 +1257,6 @@ const WsZeropsCrewCommandRpc = Rpc.make(WS_METHODS.zeropsCrewCommand, {
  * A crewmate's finished work past the board, a page at a time (the engine's crew bounds its
  * board); a V1 server's board holds every task and pages nothing.
  */
-/**
- * *Let Fen suggest a crew*: a roster proposed from the goal by the Mate's own agent, once and
- * without tools, outside every conversation. Interrupting the request stops the agent.
- */
-const WsZeropsCrewProposeRpc = Rpc.make(WS_METHODS.zeropsCrewPropose, {
-  payload: CrewProposalInput,
-  success: CrewProposal,
-  error: Schema.Union([CrewProposalError, EnvironmentAuthorizationError]),
-});
-
 const WsZeropsCrewTaskPageRpc = Rpc.make(WS_METHODS.zeropsCrewTaskPage, {
   payload: CrewTaskPageInput,
   success: CrewTaskPage,
@@ -1513,7 +1501,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsZeropsCrewFilesPutRpc,
   WsZeropsCrewCommandRpc,
   WsZeropsCrewTaskPageRpc,
-  WsZeropsCrewProposeRpc,
   WsSubscribeEngineConversationRpc,
   WsSubscribeEngineRowsRpc,
   WsEngineReadEarlierRpc,

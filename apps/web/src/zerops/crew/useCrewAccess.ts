@@ -46,6 +46,14 @@ export function useCrewAccess(
   environmentId: EnvironmentId | null,
   snapshot: CrewSnapshot | null,
 ): CrewAccess {
+  const accessOf = useCrewAccessOf(environmentId);
+  return useMemo(() => accessOf(snapshot), [accessOf, snapshot]);
+}
+
+/** What this viewer may run or change on any of the Mate's crews, by its snapshot. */
+export function useCrewAccessOf(
+  environmentId: EnvironmentId | null,
+): (snapshot: CrewSnapshot | null) => CrewAccess {
   const agentAuth = useZeropsAgentAuth(environmentId);
   const configs = useAtomValue(environmentId === null ? NO_CONFIGS : environmentServerConfigsAtom);
   const config = environmentId === null ? undefined : configs.get(environmentId);
@@ -62,25 +70,26 @@ export function useCrewAccess(
   const providers = config?.providers;
   return useMemo(() => {
     const feed = zeropsAgentAuthView(agentAuth).snapshot;
-    return crewAccess({
-      snapshot,
-      defaultLogin,
-      readsAlong,
-      reading:
-        agentAuth === undefined || agentAuth.state === "unread" || agentAuth.state === "reading",
-      lockOf: (login) => {
-        const spent = resolveSpentLogin(login, feed, providers ?? []);
-        return crewLoginLock(
-          login,
-          spent === undefined
-            ? undefined
-            : {
-                agent: spent.agent,
-                authorizedBy: resolveAgentAuthorizer(spent.agent, viewerSubject),
-              },
-          viewerSubject,
-        );
-      },
-    });
-  }, [agentAuth, defaultLogin, providers, readsAlong, snapshot, viewerSubject]);
+    return (snapshot: CrewSnapshot | null) =>
+      crewAccess({
+        snapshot,
+        defaultLogin,
+        readsAlong,
+        reading:
+          agentAuth === undefined || agentAuth.state === "unread" || agentAuth.state === "reading",
+        lockOf: (login) => {
+          const spent = resolveSpentLogin(login, feed, providers ?? []);
+          return crewLoginLock(
+            login,
+            spent === undefined
+              ? undefined
+              : {
+                  agent: spent.agent,
+                  authorizedBy: resolveAgentAuthorizer(spent.agent, viewerSubject),
+                },
+            viewerSubject,
+          );
+        },
+      });
+  }, [agentAuth, defaultLogin, providers, readsAlong, viewerSubject]);
 }

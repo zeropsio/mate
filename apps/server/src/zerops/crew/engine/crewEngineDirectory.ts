@@ -19,6 +19,7 @@ import * as NodePath from "node:path";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import {
+  crewIdOfOwner,
   type ConversationId,
   type CrewCommandError,
   type Principal,
@@ -29,7 +30,6 @@ import { conversationOfThread, providerThreadOf } from "../../../engine/pump/Tur
 import type { ProviderInstanceAgent } from "../../../spi/providerInstances.ts";
 import type { ZeropsRepository } from "../../ZeropsRepositorySource.ts";
 import { crewLane } from "../CrewDefinition.ts";
-import { CREW_ID } from "../CrewHome.ts";
 import type { CrewMemoryService, CrewMemoryTask } from "../CrewMemory.ts";
 import { CREW_PAYLOAD_TIMEOUT_SECONDS, type GateContext, type GateTurn } from "../CrewPolicy.ts";
 import type { CrewPromptMember } from "../crewPrompt.ts";
@@ -51,6 +51,7 @@ import {
   openTaskOf,
   reviewedWorkOf,
   runOn,
+  seatOf,
   sessionBudgetUsd,
   tasksInOrder,
   type CrewState,
@@ -158,13 +159,17 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
           gate: {
             kind: "live",
             member: {
+              crew: crewIdOfOwner(state.ownerId),
               handle: member.handle,
               kind: member.kind,
               ...(app === null ? {} : { reviewsApp: app }),
               ...(reviewed === undefined || Option.isNone(reviewedRepository)
                 ? {}
                 : {
-                    reviewsCopy: crewLane(reviewedRepository.value, reviewed.owner.handle).mountDir,
+                    reviewsCopy: crewLane(
+                      reviewedRepository.value,
+                      seatOf(state, reviewed.owner.handle),
+                    ).mountDir,
                   }),
               ...(describes.length === 0 ? {} : { describes }),
               env: spec.env,
@@ -177,11 +182,12 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
       const repository =
         member.host === null ? Option.none() : yield* inputs.repositoryOf(member.host);
       if (Option.isNone(repository)) return undefined;
-      const lane = crewLane(repository.value, member.handle);
+      const lane = crewLane(repository.value, seatOf(state, member.handle));
       return {
         gate: {
           kind: "live",
           member: {
+            crew: crewIdOfOwner(state.ownerId),
             handle: member.handle,
             kind: "writer",
             lane,
@@ -218,7 +224,7 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
       const shaped = generation === current ? yield* gateFor(state, member) : undefined;
       const budget = sessionBudgetUsd(state);
       return Option.some({
-        crew: CREW_ID,
+        crew: crewIdOfOwner(state.ownerId),
         handle: member.handle,
         kind: member.kind,
         stint: generation,
@@ -351,7 +357,7 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
                 : ` Its piece reviews #${reviews.number}, @${reviews.writer}'s: read that work with crew_diff handle="${reviews.writer}".`),
           );
         }
-        const changes = yield* inputs.reads.diff(source.host, handle, input.path);
+        const changes = yield* inputs.reads.diff(source.host, seatOf(state, handle), input.path);
         return text(
           changes.trim() === "" ? `@${handle} has no changes against your tree.` : changes,
         );
