@@ -36,7 +36,7 @@ it("SNP1: The project address opens its named tab, defaults to Overview and keep
 });
 
 // witness: apps/web/src/components/settingsNext/settingsNext.logic.ts | allSites: places.some(({ dot }) => dot === "running"), → allSites: places.length > 0,
-it("SNP+1: The project header draws the viewer’s actions and live sites, and the tab marks reflect failing places, open access requests and stopped repository sync.", () => {
+it("SNP2: The project header draws the viewer’s actions and live sites, and the tab marks reflect failing places, open access requests and stopped repository sync.", () => {
   const roles = [
     ["OWNER", false, ["rename", "delete"]],
     ["ADMIN", false, ["rename", "delete"]],

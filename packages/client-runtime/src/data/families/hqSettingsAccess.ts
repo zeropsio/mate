@@ -5,7 +5,12 @@ import type { FamilySpec } from "./spec.ts";
 
 export interface AccessOffersKey {
   readonly orgId: string;
-  readonly projectId?: string;
+  readonly projectId: string;
+}
+
+interface ProjectAccessOffers {
+  readonly may: Pick<HqAccessOffers["may"], "addMember">;
+  readonly members: HqAccessOffers["members"];
 }
 
 export interface GitStageAccessKey {
@@ -30,7 +35,7 @@ export const gitStageAccessLink = (key: GitStageAccessKey): LinkKey =>
 
 declare module "../model.ts" {
   interface FamilyValues {
-    readonly hqAccessOffers: HqAccessOffers;
+    readonly hqAccessOffers: ProjectAccessOffers;
     readonly hqGitStageAccess: HqGitStageAccess;
   }
 }

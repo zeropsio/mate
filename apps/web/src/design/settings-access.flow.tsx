@@ -60,15 +60,14 @@ const table = {
   candidates: [],
 } satisfies Props["grants"];
 
-const noOffers = { may: { invite: false, addMember: false }, members: {} };
+const noOffers = { may: { addMember: false }, members: {} };
 const noWrite = async () => {};
 
 const base: Props = {
   access: {
-    organization: { state: "known", ...noOffers },
     projects: {
-      production: { state: "known", ...noOffers, projectId: "production" },
-      juniper: { state: "known", ...noOffers, projectId: "juniper" },
+      production: { state: "known", ...noOffers },
+      juniper: { state: "known", ...noOffers },
     },
     stages: { "git-stage": { state: "withheld" } },
   },
@@ -149,12 +148,10 @@ export default defineFlow<(typeof states.states)[number], Props, Props["grants"]
     "changing-grants": {
       ...base,
       access: {
-        organization: base.access.organization,
         projects: {
           production: {
             state: "known",
-            projectId: "production",
-            may: { invite: true, addMember: true },
+            may: { addMember: true },
             members: {
               lena: { changeGrant: false, addMember: false },
               rob: { changeGrant: false, addMember: true },
@@ -162,8 +159,7 @@ export default defineFlow<(typeof states.states)[number], Props, Props["grants"]
           },
           juniper: {
             state: "known",
-            projectId: "juniper",
-            may: { invite: true, addMember: false },
+            may: { addMember: false },
             members: {
               lena: { changeGrant: false, addMember: false },
               rob: { changeGrant: true, addMember: false },
@@ -180,7 +176,7 @@ export default defineFlow<(typeof states.states)[number], Props, Props["grants"]
     },
     reading: {
       ...base,
-      access: { organization: { state: "reading" }, projects: {}, stages: {} },
+      access: { projects: {}, stages: {} },
       grants: { kind: "reading" },
       requests: { state: "reading" },
       gitStages: [],

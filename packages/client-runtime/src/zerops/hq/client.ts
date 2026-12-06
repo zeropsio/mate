@@ -1212,7 +1212,7 @@ export interface HqApi {
     appId: string,
     signal?: AbortSignal,
   ) => Promise<ReadonlyArray<RepoGovernanceEntry>>;
-  readonly accessOffers: (projectId?: string, signal?: AbortSignal) => Promise<HqAccessOffers>;
+  readonly accessOffers: (projectId: string, signal?: AbortSignal) => Promise<HqAccessOffers>;
   readonly gitStageAccess: (
     appId: string,
     stageId: string,
@@ -3104,7 +3104,7 @@ export function makeHqApi(input: {
         await authorized("/api/access/offers", {
           ...detailReadInit(signal),
           method: "POST",
-          body: JSON.stringify(projectId === undefined ? {} : await withAccess({ projectId })),
+          body: JSON.stringify(await withAccess({ projectId })),
         }),
       ),
     gitStageAccess: async (appId, stageId, signal) =>

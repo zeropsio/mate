@@ -1,5 +1,3 @@
-import type { HqAccessOffers, HqGitStageAccess } from "@t3tools/contracts";
-
 import {
   accessOffersId,
   accessOffersLink,
@@ -25,9 +23,12 @@ type AccessRead<Fields extends object> =
   | { readonly state: "failed"; readonly words: string };
 
 export interface SettingsAccessRead {
-  readonly organization: AccessRead<HqAccessOffers>;
-  readonly projects: Readonly<Record<string, AccessRead<HqAccessOffers> | undefined>>;
-  readonly stages: Readonly<Record<string, AccessRead<HqGitStageAccess> | undefined>>;
+  readonly projects: Readonly<
+    Record<string, AccessRead<FamilyValues["hqAccessOffers"]> | undefined>
+  >;
+  readonly stages: Readonly<
+    Record<string, AccessRead<FamilyValues["hqGitStageAccess"]> | undefined>
+  >;
 }
 
 function accessRead<Family extends "hqAccessOffers" | "hqGitStageAccess">(
@@ -50,8 +51,8 @@ export const settingsAccess: Projection<SettingsAccessKey, SettingsAccessRead> =
   name: "settingsAccess",
   keyOf: (key) => JSON.stringify(key),
   derive: (read, { orgId, appId, projectIds, stageIds }) => {
-    const offers = (projectId?: string) => {
-      const key = projectId === undefined ? { orgId } : { orgId, projectId };
+    const offers = (projectId: string) => {
+      const key = { orgId, projectId };
       return accessRead(
         read,
         "hqAccessOffers",
@@ -61,7 +62,6 @@ export const settingsAccess: Projection<SettingsAccessKey, SettingsAccessRead> =
       );
     };
     return {
-      organization: offers(),
       projects: Object.fromEntries(projectIds.map((id) => [id, offers(id)])),
       stages: Object.fromEntries(
         stageIds.map((stageId) => {

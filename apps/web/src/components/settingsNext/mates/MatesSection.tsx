@@ -215,11 +215,7 @@ export function MatesSection({
     const back = (
       <MatesBack
         render={
-          <Link
-            to="/group/$groupId/settings"
-            params={{ groupId }}
-            search={{ tab: "mates" }}
-          />
+          <Link to="/group/$groupId/settings" params={{ groupId }} search={{ tab: "mates" }} />
         }
       />
     );

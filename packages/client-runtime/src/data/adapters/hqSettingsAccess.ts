@@ -27,7 +27,10 @@ export function makeSettingsAccess({
     id: accessOffersId(key),
     scope: accessOffersScope(key),
     link: accessOffersLink(key),
-    read: (signal) => api.accessOffers(key.projectId, signal),
+    read: async (signal) => {
+      const { may, members } = await api.accessOffers(key.projectId, signal);
+      return { may: { addMember: may.addMember }, members };
+    },
   });
   const stage = (key: GitStageAccessKey): SettingRead<"hqGitStageAccess"> => ({
     family: "hqGitStageAccess",
@@ -44,14 +47,12 @@ export function makeSettingsAccess({
       reads.againEvery("hqGitStageAccess", () => true);
     },
     demand: ({ orgId, appId, projectIds, stageIds }: SettingsAccessKey) => {
-      const organization = offers({ orgId });
       const projects = projectIds.map((projectId) => ({
         projectId,
         spec: offers({ orgId, projectId }),
       }));
       const stages = stageIds.map((stageId) => stage({ orgId, appId, stageId }));
       const releases = [
-        reads.demand(organization),
         ...projects.map(({ spec }) => reads.demand(spec)),
         ...stages.map((spec) => reads.demand(spec)),
       ];

@@ -53,7 +53,6 @@ import { AccessView } from "./AccessView";
 
 const UNREAD_ENVIRONMENTS = Atom.make<AppEnvironmentsRead>({ environments: undefined, unread: [] });
 const UNREAD_ACCESS = Atom.make<SettingsAccessRead>({
-  organization: { state: "reading" },
   projects: {},
   stages: {},
 });
