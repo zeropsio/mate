@@ -803,9 +803,9 @@ const taskItem = (row: BoardRow): BoardItem => ({ kind: "task", key: row.id, row
  * The Board as its page draws it: its lanes, each with its rows, a change and the task it became
  * one row, the task leaving the lane it stood in. Drafts lead In progress and accepted changes lead
  * In review; what waits on the reader stands in its stop's lane like any other. An ended lane
- * shows its latest few (`Board.shown`) until the reader opens it (`opened`); Merged and Live show
- * the ones that merged this week, never fewer than their latest few, and count the week's while
- * they hold earlier ones too. While the Board reads, each lane holds the rows navigation says will
+ * shows its latest few (`Board.shown`), the rest (`rest`) once the reader opens it (`opened`);
+ * Merged and Live show the ones that merged this week, never fewer than their latest few, and
+ * count the week's while they hold earlier ones too. While the Board reads, each lane holds the rows navigation says will
  * land, and the merged lane is unnamed: whether its tasks stand under Merged or Live is HQ's
  * positions answer.
  *
@@ -923,7 +923,10 @@ export function boardLanes(
             : items.length === 0
               ? undefined
               : String(items.length),
-        items: more && !opened.has(lane.id) ? items.slice(0, fold) : items,
+        items: more ? items.slice(0, fold) : items,
+        // Past its latest few, the rest, opened in place while the reader asked for them (`open`).
+        rest: more ? items.slice(fold) : [],
+        open: opened.has(lane.id),
         earlier: more && fold !== null ? items.length - fold : 0,
         weekly,
         placeholders,
@@ -1160,6 +1163,11 @@ export interface RowWord {
  * next, how long — said on the line's hover (`said`).
  */
 export interface RowLook {
+  /**
+   * Its line is drawn: not for work that ended without reaching main (Done), whose lead mark
+   * already says how it ended.
+   */
+  readonly track: boolean;
   readonly stops: WorkLineStops;
   readonly at: number;
   readonly tone: TaskLifeTone;
@@ -1171,6 +1179,9 @@ export interface RowLook {
   /** It waits on the reader: a crew count it draws stands out with it. */
   readonly yours: boolean;
 }
+
+/** A line that ends at Done, not at Merged or Live, is not drawn: its row's mark says how it ended. */
+const drawsTrack = (stops: WorkLineStops): boolean => stops.at(-1)?.id !== "ended";
 
 const capitalized = (said: string): string => said.charAt(0).toUpperCase() + said.slice(1);
 
@@ -1239,6 +1250,7 @@ export function rowLook(input: {
         : ({ text: change.need, tone: "attention" } as const);
     return {
       ...line,
+      track: drawsTrack(line.stops),
       ...changeInk(change.tone, item.work),
       // A failure nobody asks the reader to meet says its reason quietly; its stop wears the ink.
       word:
@@ -1282,6 +1294,7 @@ export function rowLook(input: {
         ? { text: life.words, tone: "failed" }
         : waitWord);
   return {
+    track: drawsTrack(life.stops),
     stops: life.stops,
     at: life.at,
     tone: life.tone,

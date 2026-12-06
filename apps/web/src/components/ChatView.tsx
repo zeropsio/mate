@@ -4113,7 +4113,10 @@ function ConversationView(props: ChatViewProps) {
       resumeCompactionPermanentlyDismissed ||
       nativeResumeCompactionDismissed ||
       pendingUserInputs.length > 0 ||
+      // From the person's send on, before the turn says it runs: never between the sent
+      // message and the work it starts.
       phase === "running" ||
+      isSendBusy ||
       !shouldOfferResumeCompaction({
         provider: selectedProvider,
         usedTokens: activeContextWindow.usedTokens,
@@ -4141,6 +4144,7 @@ function ConversationView(props: ChatViewProps) {
     compactDisabledReason,
     composerRef,
     dismissedResumeCompactionKeys,
+    isSendBusy,
     nativeResumeCompactionDismissed,
     nowMinute,
     pendingUserInputs.length,

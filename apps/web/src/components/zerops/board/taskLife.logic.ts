@@ -8,7 +8,7 @@
 import type { WorkState } from "@t3tools/client-runtime/zerops";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { boardWorkPlacement } from "@t3tools/client-runtime/zerops/work/boardWorkPlacement";
-import { workLine } from "@t3tools/client-runtime/zerops/work/workLadder";
+import { workLine, workLineTone } from "@t3tools/client-runtime/zerops/work/workLadder";
 import type { WorkStep } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { TaskStatus } from "~/zerops/taskStatus";
 import type { BoardRow } from "../projectAutomation/taskBoard.logic";
@@ -28,6 +28,9 @@ export function workSection(step: Pick<WorkStep, "state" | "cell" | "waits">): W
 /** Merged work whose release nothing reports: its line ends at Merged, with no Live ahead of it. */
 export const endsAtMerged = (status: TaskStatus): boolean =>
   status === "merged" || status === "final";
+
+/** A held task's words while the tasks it needs still run. */
+const WAITS_FOR_OTHERS = "Waits for other tasks";
 
 /** A stop's ink: grey at rest, blue at work or to look at, green landed, amber for the reader, red failed. */
 export type TaskLifeTone = "neutral" | "info" | "success" | "warning" | "danger";
@@ -146,7 +149,8 @@ const spentSoFar = (cost: string): string | null =>
 
 interface Standing {
   readonly words: string;
-  readonly tone: TaskLifeTone;
+  /** Its stop's ink; absent where its next move is a person's press (Ready to merge): a wait's ink. */
+  readonly tone?: TaskLifeTone;
   readonly fact: string | null;
   readonly pulse?: boolean;
   readonly yours?: boolean;
@@ -186,7 +190,7 @@ function standingOf(
       }
       const waiting = row.needs.filter((need) => need.state === "waiting");
       return {
-        words: "Waits for other tasks",
+        words: WAITS_FOR_OTHERS,
         tone: "neutral",
         fact:
           waiting.length === 0
@@ -221,7 +225,7 @@ function standingOf(
     }
     case "review":
       return row.linkedStanding === "checked"
-        ? { words: "Ready to merge", tone: "success", fact: change }
+        ? { words: "Ready to merge", fact: change }
         : { words: "Draft ready", tone: "info", fact: change };
     case "stopping":
       return { words: "Stopping", tone: "neutral", fact: null };
@@ -305,6 +309,15 @@ function standingOf(
   }
 }
 
+/**
+ * A plan's task as its card's row says it: while it waits for other tasks, what it waits for in
+ * the plan's own numbers (`after`, "After task 1") in place of the general words, so the row says
+ * its wait once; otherwise its life as it is.
+ */
+export function planTaskLife(life: TaskLife, after: string | null): TaskLife {
+  return after === null || life.words !== WAITS_FOR_OTHERS ? life : { ...life, words: after };
+}
+
 /** Where a proposal not on the Board stands: before its first stop. */
 const PROPOSAL_WORDS: Readonly<Record<TaskProposal, string>> = {
   asking: "Not on the Board yet",
@@ -334,10 +347,11 @@ export function taskLife(input: TaskLifeInput): TaskLife {
   }
   const standing = standingOf(row, input.holder, input.mood, input.stage);
   const crew = row.crew;
+  const line = workLine(row.work, input.goesLive !== false && !endsAtMerged(row.status));
   return {
-    ...workLine(row.work, input.goesLive !== false && !endsAtMerged(row.status)),
+    ...line,
     words: standing.words,
-    tone: standing.tone,
+    tone: standing.tone ?? workLineTone(line.at, { waits: true, failed: false }),
     pulse: standing.pulse === true,
     yours: standing.yours === true,
     waiting: standing.waiting === true,

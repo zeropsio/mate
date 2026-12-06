@@ -8,6 +8,7 @@ import { useRightPanelStore } from "../rightPanelStore";
 import { useOpenMate } from "../threadRoutes";
 import { useAccountOrgId } from "../zerops/accountData";
 import { RenderErrorBoundary } from "./RenderErrorBoundary";
+import { PanelGlideContext, usePanelGlideAnswer } from "./rightPanelGlide";
 import { Button } from "./ui/button";
 import { Failure } from "./ui/failure";
 
@@ -51,6 +52,8 @@ export function RightPanelBoundary({
 }) {
   const orgId = useAccountOrgId();
   const { projectId } = useOpenMate();
+  // The panel glides in and out only as the person opens and closes it in this conversation.
+  const glides = usePanelGlideAnswer(threadRef === null ? null : scopedThreadKey(threadRef));
   if (!open || threadRef === null) return null;
 
   const close = () => {
@@ -60,21 +63,23 @@ export function RightPanelBoundary({
   };
 
   return (
-    <RenderErrorBoundary
-      fallback={<RightPanelFailure onClose={close} />}
-      onError={(error) => {
-        if (!staleChunkRecovery.recover(error)) {
-          reportRenderFailure(orgId, {
-            surface: "right-panel",
-            projectId: projectId ?? undefined,
-            error,
-          });
-        }
-      }}
-      // Changing tabs clears a failure while keeping healthy tabs and their contents mounted.
-      resetKey={JSON.stringify([scopedThreadKey(threadRef), activeSurfaceId])}
-    >
-      <RightPanelContents render={render} threadRef={threadRef} />
-    </RenderErrorBoundary>
+    <PanelGlideContext value={glides}>
+      <RenderErrorBoundary
+        fallback={<RightPanelFailure onClose={close} />}
+        onError={(error) => {
+          if (!staleChunkRecovery.recover(error)) {
+            reportRenderFailure(orgId, {
+              surface: "right-panel",
+              projectId: projectId ?? undefined,
+              error,
+            });
+          }
+        }}
+        // Changing tabs clears a failure while keeping healthy tabs and their contents mounted.
+        resetKey={JSON.stringify([scopedThreadKey(threadRef), activeSurfaceId])}
+      >
+        <RightPanelContents render={render} threadRef={threadRef} />
+      </RenderErrorBoundary>
+    </PanelGlideContext>
   );
 }

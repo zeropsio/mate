@@ -38,6 +38,7 @@ import { ConversationWatchContext } from "../chat/conversationWatch";
 import { Badge } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
+import { Collapsible, CollapsiblePanel } from "../ui/collapsible";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Fact, Facts } from "../ui/facts";
 import { Spinner } from "../ui/spinner";
@@ -271,6 +272,7 @@ export function ConversationCard({
   end,
   told,
   onGround,
+  folded,
   children,
 }: {
   readonly cardRef?: Ref<HTMLDivElement> | undefined;
@@ -297,8 +299,14 @@ export function ConversationCard({
    * The title is the press a keyboard reaches; the ground lights under the pointer.
    */
   readonly onGround?: (() => void) | undefined;
+  /**
+   * What it holds folds shut (`true`) and open (`false`) under its title, its room easing in the
+   * kit's height transition; absent, it always stands.
+   */
+  readonly folded?: boolean | undefined;
   readonly children?: ReactNode;
 }) {
+  const holds = <div className="grid min-w-0 gap-2.5 ps-7 pt-3 empty:hidden">{children}</div>;
   return (
     <Card
       {...marks}
@@ -378,7 +386,13 @@ export function ConversationCard({
         </div>
         {/* What it holds stands under the title, on the title's edge: the kind's mark hangs alone
             in its column, so the box reads down one line. */}
-        <div className="grid min-w-0 gap-2.5 ps-7 pt-3 empty:hidden">{children}</div>
+        {folded === undefined ? (
+          holds
+        ) : (
+          <Collapsible open={!folded}>
+            <CollapsiblePanel>{holds}</CollapsiblePanel>
+          </Collapsible>
+        )}
       </div>
     </Card>
   );

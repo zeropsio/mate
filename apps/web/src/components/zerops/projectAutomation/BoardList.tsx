@@ -32,6 +32,7 @@ import { cn } from "~/lib/utils";
 
 import { Badge } from "../../ui/badge";
 import { Button, InlineButton } from "../../ui/button";
+import { Collapsible, CollapsiblePanel } from "../../ui/collapsible";
 import { Dot } from "../../ui/dot";
 import { Failure } from "../../ui/failure";
 import {
@@ -131,22 +132,24 @@ export function crewPress(
 /**
  * A piece of work's line (`RowLook`): the Board's lanes as its stops, lit at the lane it stands in,
  * all it could say on hover, a task's crew count after it, and at most one word beside it in its
- * ink.
+ * ink; work that ended (Done) draws no line, only its word.
  */
 function WorkLine({ look }: { readonly look: RowLook }) {
   const { word } = look;
   return (
     <span className="flex min-w-0 items-center gap-2.5">
       {/* Five stops' room whatever its length, so every meter and word starts on one edge. */}
-      <span className="flex w-27 shrink-0">
-        <Stops
-          at={look.at}
-          pulse={look.pulse}
-          said={look.said}
-          stops={look.stops.map((stop) => stop.name)}
-          tone={look.tone}
-        />
-      </span>
+      {look.track ? (
+        <span className="flex w-27 shrink-0">
+          <Stops
+            at={look.at}
+            pulse={look.pulse}
+            said={look.said}
+            stops={look.stops.map((stop) => stop.name)}
+            tone={look.tone}
+          />
+        </span>
+      ) : null}
       <CrewMeter life={look} />
       {word === null ? null : (
         <span
@@ -428,6 +431,9 @@ function BoardItemRow({
   readonly task?: string | undefined;
   readonly state?: string | undefined;
 }) {
+  // A title cut at the row's end says itself whole on the row's hover and focus.
+  const titleRef = useRef<HTMLSpanElement | null>(null);
+  const [whole, setWhole] = useState(false);
   return (
     <li
       className={ROW}
@@ -436,31 +442,46 @@ function BoardItemRow({
       data-zerops-task={task}
       role="none"
     >
-      <Row
-        aria-selected={picked}
-        className={PRESS}
-        columns
-        data-picked={picked ? "" : undefined}
-        data-press=""
-        onClick={(event: MouseEvent<HTMLElement>) => {
-          if (onOpen === undefined) return;
-          if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-          event.preventDefault();
-          onOpen(event.currentTarget);
+      <Tooltip
+        onOpenChange={(next) => {
+          const cut = titleRef.current;
+          setWhole(next && cut !== null && cut.scrollWidth > cut.clientWidth);
         }}
-        onFocus={option.onFocus}
-        picked={picked}
-        pressable={onOpen !== undefined}
-        render={<div />}
-        role="option"
-        tabIndex={option.tabIndex}
+        open={whole}
       >
-        <span className={LEAD}>{lead}</span>
-        <span className={ONE_LINE}>
-          <span className={TITLE}>{title}</span>
-          <span className={LINE_SLOT}>{line}</span>
-        </span>
-      </Row>
+        <TooltipTrigger
+          render={
+            <Row
+              aria-selected={picked}
+              className={PRESS}
+              columns
+              data-picked={picked ? "" : undefined}
+              data-press=""
+              onClick={(event: MouseEvent<HTMLElement>) => {
+                if (onOpen === undefined) return;
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+                event.preventDefault();
+                onOpen(event.currentTarget);
+              }}
+              onFocus={option.onFocus}
+              picked={picked}
+              pressable={onOpen !== undefined}
+              render={<div />}
+              role="option"
+              tabIndex={option.tabIndex}
+            >
+              <span className={LEAD}>{lead}</span>
+              <span className={ONE_LINE}>
+                <span className={TITLE} ref={titleRef}>
+                  {title}
+                </span>
+                <span className={LINE_SLOT}>{line}</span>
+              </span>
+            </Row>
+          }
+        />
+        <TooltipPopup align="start">{title}</TooltipPopup>
+      </Tooltip>
       {end === null ? null : <span className={SEAT}>{end}</span>}
     </li>
   );
@@ -840,7 +861,9 @@ export function BoardLanes({
     version,
   );
   const keyOf = (item: BoardItem) => item.key;
-  const shown = lanes.flatMap((lane) => lane.items.map(keyOf));
+  const shown = lanes.flatMap((lane) =>
+    [...lane.items, ...(lane.open ? lane.rest : [])].map(keyOf),
+  );
   const stop = activeTask(shown, cursor, selected);
   useLayoutEffect(() => {
     keys.current = { shown, stop };
@@ -959,6 +982,23 @@ export function BoardLanes({
                 {lane.items.map((item) => itemRow(item))}
               </ul>
             )}
+            {lane.rest.length === 0 ? null : (
+              // The rest, opened and shut in place: its room eases open and what stands under it
+              // moves with it. The grounds reach past the page's edge as the rows' above do.
+              <div className="-mx-3">
+                <Collapsible open={lane.open}>
+                  <CollapsiblePanel>
+                    <ul
+                      aria-labelledby={heading}
+                      className={cn(ROWS, "mx-0 pt-0.5")}
+                      role="listbox"
+                    >
+                      {lane.rest.map((item) => itemRow(item))}
+                    </ul>
+                  </CollapsiblePanel>
+                </Collapsible>
+              </div>
+            )}
             {lane.note === undefined ? null : (
               <Text className={LINE} render={<p />} variant="remark">
                 {lane.note}
@@ -971,7 +1011,7 @@ export function BoardLanes({
               // in the rows' line ink, so it reads as the list going on rather than a link of its own.
               <Text className={MORE} render={<div />} variant="remark">
                 <InlineButton
-                  aria-expanded={opened.has(lane.id)}
+                  aria-expanded={lane.open}
                   onClick={() => {
                     setOpened((was) => {
                       const next = new Set(was);
@@ -981,17 +1021,14 @@ export function BoardLanes({
                   }}
                   tone="muted"
                 >
-                  {opened.has(lane.id)
+                  {lane.open
                     ? "Show fewer"
                     : lane.weekly
                       ? `Show ${String(lane.earlier)} earlier`
                       : `Show all ${lane.count ?? ""}`}
                   <ChevronDownIcon
                     aria-hidden="true"
-                    className={cn(
-                      "transition-transform duration-150",
-                      opened.has(lane.id) && "rotate-180",
-                    )}
+                    className={cn("transition-transform duration-150", lane.open && "rotate-180")}
                   />
                 </InlineButton>
               </Text>
@@ -1043,17 +1080,19 @@ const LEAD = "col-start-1 row-start-1 me-3 grid size-6 place-items-center";
 /** The title, and its one line under it: a source's row. */
 const TEXT = "col-start-2 row-start-1 grid min-w-0";
 const TITLE =
-  "min-w-0 flex-1 truncate text-body leading-5 font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal";
+  "min-w-0 flex-auto truncate text-body leading-5 font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal";
 const META = "truncate text-line leading-4.5 text-muted-foreground tabular-nums";
 /**
  * A piece of work's row: its title, and its line beside it in a slot as wide on every row — its
  * longest line, a crew's count and its one word — so every line starts on one edge; narrower where
- * the Board is (a sheet open beside it), so titles keep their room (P9); on a phone, under the
- * title.
+ * the Board is (a sheet open beside it) (P9); on a phone, under the title. A title longer than its
+ * room takes the slot's unused part first (the slot yields down to what its line holds), and is
+ * cut only once the row has no room left.
  */
 const ONE_LINE =
   "col-start-2 row-start-1 flex min-w-0 items-center gap-4 max-sm:flex-col max-sm:items-stretch max-sm:gap-0.5";
-const LINE_SLOT = "flex h-5 w-80 min-w-0 shrink-0 items-center max-sm:w-auto sm:@max-3xl:w-56";
+const LINE_SLOT =
+  "flex h-5 w-80 min-w-max shrink-[1000] items-center max-sm:w-auto sm:@max-3xl:w-56";
 
 /** The row's end, inside its ground: the reader's press. */
 const SEAT = "z-1 col-start-3 row-start-1 ms-3 me-3 self-center justify-self-end";

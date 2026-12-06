@@ -19,6 +19,7 @@ import { ComposerFrame } from "../../ui/composer-frame";
 import { Text } from "../../ui/text";
 import { Textarea } from "../../ui/textarea";
 import { TaskLine, useTaskLife } from "./TaskLine";
+import { planTaskLife } from "./taskLife.logic";
 
 /** Where its putter's answer stands: sent, on its way, or refused in HQ's words. */
 export type BoardAnswerState =
@@ -33,6 +34,7 @@ export function BoardTaskRowView({
   question,
   answer,
   onOpen,
+  after = null,
 }: {
   readonly row: BoardRow;
   /** The face of the Mate that has it, where the reader's list holds it. */
@@ -43,8 +45,12 @@ export function BoardTaskRowView({
   readonly answer?: BoardAnswer | undefined;
   /** Opens the task beside the conversation; its title is that press. */
   readonly onOpen?: (() => void) | undefined;
+  /** What it waits for in its plan's own numbers ("After task 1"), said as its wait (`planTaskLife`). */
+  readonly after?: string | null;
 }) {
-  const { life, holder } = useTaskLife(row, face, null);
+  const told = useTaskLife(row, face, null);
+  const { holder } = told;
+  const life = planTaskLife(told.life, after);
   return (
     <div className="grid min-w-0 gap-2" data-board-task={row.id} data-board-task-lane={row.lane}>
       <div className="grid min-w-0 gap-0.5">

@@ -1,0 +1,142 @@
+/**
+ * The side panel coming and going beside the conversation as a motion, not a cut: opened, it
+ * slides in from the row's end while the column it takes the room from glides to its new place;
+ * closed, that column glides back over where it stood. Only transforms move, so nothing in the
+ * column (the conversation's list above all) lays out again while it glides, and a glide caught
+ * by the next one goes on from where it stands. Under reduced motion the panel fades in and the
+ * column stands at once.
+ */
+import { MOTION } from "@t3tools/shared/brand";
+import { createContext, use, useLayoutEffect, useRef, type RefObject } from "react";
+
+import { prefersReducedMotion } from "~/lib/reducedMotion";
+
+/**
+ * Whether the panel comes and goes here by the person's own press in the conversation on view —
+ * not with the page, nor as the conversation changes: its boundary's answer, current once the
+ * commit that mounts or unmounts the panel has settled (`usePanelGlideAnswer`).
+ */
+export const PanelGlideContext = createContext<RefObject<boolean> | null>(null);
+
+/**
+ * The boundary's answer (`PanelGlideContext`): the panel stands for the conversation it stood for
+ * at the last commit. The first commit, and the commit that changes the conversation, answer no.
+ */
+export function usePanelGlideAnswer(conversation: string | null): RefObject<boolean> {
+  const answer = useRef(false);
+  const last = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    answer.current = conversation !== null && last.current === conversation;
+    last.current = conversation;
+  });
+  return answer;
+}
+
+/** The glide each element is in, so the next one starts where it stands. */
+const glides = new WeakMap<Element, Animation>();
+
+/** How far along x an element stands now, its glide included. */
+function standsAt(element: HTMLElement): number {
+  const transform = getComputedStyle(element).transform;
+  return transform === "none" || transform === "" ? 0 : new DOMMatrixReadOnly(transform).m41;
+}
+
+/**
+ * Glides `element` from `from` px along x to where it stands; carried on (`carry`), from wherever
+ * a glide left it.
+ */
+function glide(element: HTMLElement, from: number, duration: number, carry = true): void {
+  const running = glides.get(element);
+  const start = from + (running === undefined || !carry ? 0 : standsAt(element));
+  running?.cancel();
+  if (Math.abs(start) < 0.5) return;
+  const animation = element.animate(
+    [{ transform: `translateX(${String(start)}px)` }, { transform: "none" }],
+    { duration, easing: MOTION.easing.inOut },
+  );
+  glides.set(element, animation);
+  animation.addEventListener("finish", () => {
+    if (glides.get(element) === animation) glides.delete(element);
+  });
+}
+
+/**
+ * The row's columns that give the panel its room (they grow into what the row has) and centre
+ * what they hold: each moves by half the room it gave or got back.
+ */
+function giversIn(row: Element, panel: Element | null): ReadonlyArray<HTMLElement> {
+  return [...row.children].filter(
+    (child): child is HTMLElement =>
+      child !== panel &&
+      child instanceof HTMLElement &&
+      getComputedStyle(child).flexGrow !== "0" &&
+      getComputedStyle(child).position !== "absolute",
+  );
+}
+
+/**
+ * While what it holds glides past its edges, the row clips them instead of scrolling to them:
+ * the panel's tab strip bringing its tab into view would scroll the row sideways under the glide.
+ */
+const clipping = new WeakMap<HTMLElement, number>();
+function clipWhile(row: Element, duration: number): void {
+  if (!(row instanceof HTMLElement)) return;
+  const held = clipping.get(row) ?? 0;
+  if (held === 0) row.style.overflow = "clip";
+  clipping.set(row, held + 1);
+  setTimeout(() => {
+    const left = (clipping.get(row) ?? 1) - 1;
+    clipping.set(row, left);
+    if (left === 0) row.style.overflow = "";
+  }, duration);
+}
+
+function glideIn(panel: HTMLElement, row: Element): void {
+  if (prefersReducedMotion()) {
+    panel.animate([{ opacity: 0 }, { opacity: 1 }], {
+      duration: MOTION.duration.base,
+      easing: MOTION.easing.out,
+    });
+    return;
+  }
+  const room = panel.getBoundingClientRect().width;
+  clipWhile(row, MOTION.duration.slow);
+  for (const column of giversIn(row, panel)) glide(column, room / 2, MOTION.duration.slow);
+  glide(panel, room, MOTION.duration.slow, false);
+}
+
+function glideOut(row: Element, room: number): void {
+  if (prefersReducedMotion()) return;
+  clipWhile(row, MOTION.duration.base);
+  for (const column of giversIn(row, null)) glide(column, -room / 2, MOTION.duration.base);
+}
+
+/**
+ * The panel's side (`PreviewPanelShell`, inline and not maximized): its mount glides it in, its
+ * unmount glides its row's columns back, each only where the boundary answers that the person
+ * opened or closed it here (`PanelGlideContext`).
+ */
+export function usePanelGlide(hostRef: RefObject<HTMLElement | null>, inline: boolean): void {
+  const here = use(PanelGlideContext);
+  const inlineRef = useRef(inline);
+  useLayoutEffect(() => {
+    inlineRef.current = inline;
+  });
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    const row = host?.parentElement ?? null;
+    if (here === null || host === null || row === null) return;
+    // After the commit, before the paint: the boundary has answered by then, and the panel has
+    // taken its clamped width.
+    queueMicrotask(() => {
+      if (here.current && inlineRef.current && host.isConnected) glideIn(host, row);
+    });
+    return () => {
+      // Still in the page: the room it leaves, read before it goes.
+      const room = inlineRef.current ? host.getBoundingClientRect().width : 0;
+      queueMicrotask(() => {
+        if (here.current && room > 0 && row.isConnected) glideOut(row, room);
+      });
+    };
+  }, [here, hostRef]);
+}

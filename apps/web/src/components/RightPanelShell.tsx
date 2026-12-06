@@ -11,6 +11,7 @@ import { useResizableWidth } from "~/hooks/useResizableWidth";
 import { cn } from "~/lib/utils";
 
 import { RightPanelResizeHandle } from "./RightPanelResizeHandle";
+import { usePanelGlide } from "./rightPanelGlide";
 
 export type PreviewPanelMode = "inline" | "sheet" | "sidebar" | "embedded";
 
@@ -84,6 +85,7 @@ export function PreviewPanelShell(props: {
   // Only inline non-maximized mode applies `width`/`maxWidth`; skip the
   // container measurement (and its re-renders) everywhere else.
   const { maxWidth, rowWidth } = useClampedMaxWidth(hostRef, isInline && !props.maximized);
+  usePanelGlide(hostRef, isInline && !props.maximized);
   const { width, handlers } = useResizableWidth({
     storageKey: props.widthStorageKey ?? PREVIEW_PANEL_WIDTH_STORAGE_KEY,
     defaultWidth: openingPanelWidth(props.defaultWidth ?? PREVIEW_PANEL_DEFAULT_WIDTH, rowWidth),

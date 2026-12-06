@@ -1220,13 +1220,9 @@ function standingMenu(state: "M-rows" | "M-app") {
     }),
     history: createMemoryHistory({ initialEntries: ["/"] }),
   }) as unknown as AppRouter;
-  const viewer = {
-    user: { id: "dana" },
-    activeOrganization: null,
-  } as unknown as ZeropsSessionValue;
   return (
     <Standins registry={registry}>
-      <ZeropsSessionContext value={viewer}>
+      <ZeropsSessionContext value={HARNESS_VIEWER}>
         <AccountDataContext value={account}>
           <RouterProvider router={router} />
         </AccountDataContext>
@@ -1234,6 +1230,12 @@ function standingMenu(state: "M-rows" | "M-app") {
     </Standins>
   );
 }
+
+/** The person reading, as the app's session names them: no organization chosen. */
+const HARNESS_VIEWER = {
+  user: { id: "dana" },
+  activeOrganization: null,
+} as unknown as ZeropsSessionValue;
 
 /** The fixture's reads and grant have no live account to ask. */
 function Standins({
@@ -1262,7 +1264,10 @@ if (host) {
         standingMenu(state)
       ) : (
         <Standins>
-          <RouterProvider router={router} />
+          {/* A run's report reads the viewer's projects (`TurnReport`), as the app's session gives them. */}
+          <ZeropsSessionContext value={HARNESS_VIEWER}>
+            <RouterProvider router={router} />
+          </ZeropsSessionContext>
         </Standins>
       )}
     </StrictMode>,

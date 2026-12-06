@@ -72,6 +72,7 @@ import { STOPS_TONE, UpNextRow } from "./process/WorkCard";
 import { useChangeMoment } from "../chat/runResultFacts";
 import type { UpNextTask } from "../chat/MessagesTimeline.logic";
 import { SpeakerTurn } from "../chat/SpeakerTurn";
+import { Collapsible, CollapsiblePanel } from "../ui/collapsible";
 import { MessageBubble } from "../ui/message-bubble";
 
 import { GitHubIcon } from "../Icons";
@@ -727,9 +728,10 @@ export function TaskChapterView({
         mark={<TaskMark />}
         title={task.title}
         more={brief === undefined ? undefined : <BriefFold brief={brief} />}
+        folded={brief === undefined ? undefined : !brief.open}
         told={false}
       >
-        {brief?.open === true ? (
+        {brief === undefined ? null : (
           <>
             {said === "" ? null : <TaskBrief attached={attached} text={said} />}
             {facts.length === 0 ? null : (
@@ -738,7 +740,7 @@ export function TaskChapterView({
               </Text>
             )}
           </>
-        ) : null}
+        )}
       </ConversationCard>
     </article>
   );
@@ -784,11 +786,16 @@ export function ChapterCaption({
           <span className="min-w-0 truncate ps-7">{words}</span>
         </Text>
       )}
-      {open && children !== null ? (
-        <div className={cn(TEXT_EDGE, "min-w-0 pt-3 pb-1")}>
-          <div className="grid min-w-0 gap-2 ps-7">{children}</div>
-        </div>
-      ) : null}
+      {children === null ? null : (
+        // The brief eases open and shut under the caption in the kit's height transition.
+        <Collapsible open={open}>
+          <CollapsiblePanel>
+            <div className={cn(TEXT_EDGE, "min-w-0 pt-3 pb-1")}>
+              <div className="grid min-w-0 gap-2 ps-7">{children}</div>
+            </div>
+          </CollapsiblePanel>
+        </Collapsible>
+      )}
     </>
   );
 }

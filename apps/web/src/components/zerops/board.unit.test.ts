@@ -705,7 +705,7 @@ const lifeOf = (
 const stopOf = (life: ReturnType<typeof taskLife>) =>
   life.at === -1 ? "none" : (life.stops[life.at]?.name ?? "none");
 
-// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |     ...workLine(row.work, input.goesLive !== false && !endsAtMerged(row.status)), →     ...workLine("making", input.goesLive !== false && !endsAtMerged(row.status)),
+// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |   const line = workLine(row.work, input.goesLive !== false && !endsAtMerged(row.status)); →   const line = workLine("making", input.goesLive !== false && !endsAtMerged(row.status));
 it("MN363: A Board task's line is the Board's lanes lit at the Work section HQ stands it in, on its row, card and panel alike — Backlog while queued or waiting for other tasks, In progress while a Mate has it or makes its Draft, Merged and Live as its change moves, Done where it ended without its code reaching main — and a proposal stands before its first stop; breaks: a task's line is lit at another lane than the one it stands in, or a finished task reads as stopped halfway", () => {
   const rows = lifeRows([
     task({ id: "q", state: "queued", position: 1, source: put }),
@@ -748,7 +748,7 @@ it("MN363: A Board task's line is the Board's lanes lit at the Work section HQ s
   });
 });
 
-// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |     ...workLine(row.work, input.goesLive !== false && !endsAtMerged(row.status)), →     ...workLine(row.work, input.goesLive !== false),
+// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |   const line = workLine(row.work, input.goesLive !== false && !endsAtMerged(row.status)); →   const line = workLine(row.work, input.goesLive !== false);
 it("MN364: A merged task's line ends at Merged where nothing says it goes live — HQ has not answered its release, or its application has no production Mate delivers to — and keeps Live ahead of it while it waits for the next release; breaks: a task whose release nobody reports stands one stop short of Live forever", () => {
   const merged = (released?: "waiting" | "live" | "final") => {
     const [row] = lifeRows([task({ id: "m", state: "merged", mate: sol })], released);

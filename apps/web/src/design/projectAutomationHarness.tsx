@@ -310,6 +310,17 @@ const SEARCH = task({
   spentUsd: 0.96,
   workedMs: 31 * 60_000,
 });
+/** A title longer than its row's room beside its line: it takes the line's unused room, then is cut. */
+const LONG_TITLE = task({
+  id: "32",
+  title:
+    "Let people filter the plant list by light, water and pet safety, and keep their filters for the next visit and every device they sign in on",
+  state: "working",
+  mate: by(BO),
+  startedAt: ago(25),
+  spentUsd: 0.41,
+  workedMs: 12 * 60_000,
+});
 const QUEUE: ReadonlyArray<HqAppTask> = [
   task({
     id: "44",
@@ -1412,11 +1423,12 @@ const STATES: ReadonlyArray<{
   },
   {
     id: "long",
-    title: "A long list: fourteen finished, five shown until the rest are opened",
+    title:
+      "A long list: fourteen finished, five shown until the rest are opened; a title longer than its row",
     view: (
       <Automation
         admin={ADMIN}
-        board={board([SEARCH, ...FOURTEEN], "$21.40 of $50")}
+        board={board([SEARCH, LONG_TITLE, ...FOURTEEN], "$21.40 of $50")}
         sources={SOURCES(0)}
       />
     ),

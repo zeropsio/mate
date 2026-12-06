@@ -1,10 +1,18 @@
 import { flushSync } from "react-dom";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
+import { travelProgress, travelTiming } from "./runMotion.logic";
 import type { TimelineRowSharedState } from "./timelineContext";
 
-/** How "Show work" and "Hide work" ease the work's room open or shut (K12). */
-const FOLD_EASE_MS = 220;
-export const FOLD_EASING = "cubic-bezier(0.23, 1, 0.32, 1)";
+/**
+ * How "Show work" and "Hide work" move the work's room (K12): as every change of a run's card
+ * travels (`travelTiming`), so a whole run's work opening never leaps most of its way in its first
+ * frame, as a strong ease-out over 220 ms did (450 of 600 px).
+ */
+function foldTiming(way: number): KeyframeAnimationOptions {
+  const { durationMs, steepness } = travelTiming(way);
+  const points = Array.from({ length: 17 }, (_, at) => travelProgress(at / 16, steepness));
+  return { duration: durationMs, easing: `linear(${points.join(", ")})` };
+}
 
 /** The room a run's work stands in under its line: its height and the gap over it. */
 export interface FeedRoom {
@@ -33,7 +41,10 @@ export function easeFeedHeight(feed: HTMLElement, from: FeedRoom): void {
   if (Math.abs(to.height + to.gap - from.height - from.gap) < 1 || prefersReducedMotion()) {
     return;
   }
-  feed.animate([feedFrame(from), feedFrame(to)], { duration: FOLD_EASE_MS, easing: FOLD_EASING });
+  feed.animate(
+    [feedFrame(from), feedFrame(to)],
+    foldTiming(to.height + to.gap - from.height - from.gap),
+  );
 }
 
 /**
@@ -42,8 +53,7 @@ export function easeFeedHeight(feed: HTMLElement, from: FeedRoom): void {
  */
 export function shutFeed(feed: HTMLElement, from: FeedRoom, done: () => void): Animation {
   const shut = feed.animate([feedFrame(from), feedFrame({ height: 0, gap: 0 })], {
-    duration: FOLD_EASE_MS,
-    easing: FOLD_EASING,
+    ...foldTiming(from.height + from.gap),
     fill: "forwards",
   });
   shut.onfinish = () => {

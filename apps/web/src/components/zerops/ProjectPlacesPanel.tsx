@@ -445,7 +445,8 @@ function PlaceLine({
         row.domain === undefined &&
         may.manageAddresses &&
         doors.onDomains !== undefined ? (
-          <Button onClick={() => doors.onDomains?.("add-domain")} size="xs" variant="ghost-muted">
+          // A press inside the row's line, in the link's ink, so it never reads as the row's status.
+          <Button onClick={() => doors.onDomains?.("add-domain")} size="xs" variant="link">
             {WORDS.putOnDomain}
           </Button>
         ) : null}

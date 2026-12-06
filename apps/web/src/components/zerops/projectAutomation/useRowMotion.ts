@@ -15,7 +15,12 @@ interface Stood {
   readonly columns: string;
   readonly state: string;
   readonly node: HTMLElement;
+  /** It stood in a lane's rest, which folds it away itself (`BoardLanes`): it leaves without a fade. */
+  readonly folded: boolean;
 }
+
+/** What folds a lane's rest open and shut: the kit's collapsible panel. */
+const FOLD = '[data-slot="collapsible-panel"]';
 
 /**
  * The Board's rows move instead of jumping, while the person watches: after every paint each row
@@ -56,6 +61,7 @@ export function useRowMotion(list: RefObject<HTMLElement | null>, ready: boolean
           node.dataset.zeropsRow === undefined ? "" : getComputedStyle(node).gridTemplateColumns,
         state: node.dataset.state ?? "",
         node,
+        folded: node.closest(FOLD) !== null,
       };
       now.set(key, here);
       if (!moves) continue;
@@ -78,10 +84,35 @@ export function useRowMotion(list: RefObject<HTMLElement | null>, ready: boolean
       if (before.state !== here.state) flash(node);
     }
     if (moves)
-      for (const [key, before] of stood.current) if (!now.has(key)) fadeWhereItStood(host, before);
+      for (const [key, before] of stood.current)
+        if (!now.has(key) && !before.folded) fadeWhereItStood(host, before);
     stood.current = now;
     primed.current = true;
   });
+  // A lane's rest folding open or shut moves what stands under it with no render of the list's:
+  // once it stands still, where everything stands is measured again, so the next change slides
+  // from there and not from where it stood before the fold.
+  useLayoutEffect(() => {
+    const host = list.current;
+    if (host === null || !ready) return;
+    const settled = (event: TransitionEvent) => {
+      if (!(event.target instanceof Element) || !event.target.matches(FOLD)) return;
+      const box = host.getBoundingClientRect();
+      stood.current = new Map(
+        [...stood.current].flatMap(([key, before]) => {
+          if (!before.node.isConnected) return [];
+          const rect = before.node.getBoundingClientRect();
+          return [[key, { ...before, top: rect.top - box.top, left: rect.left - box.left }]];
+        }),
+      );
+    };
+    host.addEventListener("transitionend", settled);
+    host.addEventListener("transitioncancel", settled);
+    return () => {
+      host.removeEventListener("transitionend", settled);
+      host.removeEventListener("transitioncancel", settled);
+    };
+  }, [list, ready]);
 }
 
 /** Lights a row's press once, in the picked ground, fading out. */

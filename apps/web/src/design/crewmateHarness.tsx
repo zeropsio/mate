@@ -25,7 +25,8 @@
  * notice the real `ZeropsReadOnlyConversationFooter`; the composer is a
  * stand-in in the composer's own glass shell.
  * `window.__crewmateHarness.go(id)` moves to a state from a script, so a
- * measurement can switch without a reload.
+ * measurement can switch without a reload; `.panel(open)` opens or closes the
+ * Crew tab as the person's press does, gliding (`rightPanelGlide`).
  *
  * Served by the dev server at `/design-crewmate.html`. Fixtures only: nothing
  * here ships, and no route imports this module.
@@ -57,6 +58,7 @@ import { createRoot } from "react-dom/client";
 import { Button } from "~/components/ui/button";
 import { AppBarView } from "~/components/chat/appBar/AppBar";
 import { RightPanelTabs } from "~/components/RightPanelTabs";
+import { PanelGlideContext, usePanelGlideAnswer } from "~/components/rightPanelGlide";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { CrewmateEmptyState } from "~/components/zerops/crew/CrewmateEmptyState";
 import { CrewPanelBody } from "~/components/zerops/crew/CrewPanel";
@@ -613,9 +615,12 @@ function Harness() {
   const [currentId, setCurrentId] = useState(
     () => STATES.find((each) => each.id === params.get("state"))?.id ?? "lead",
   );
+  const [panelOpen, setPanelOpen] = useState(PANEL);
+  const glides = usePanelGlideAnswer("crewmate-harness");
   useEffect(() => {
     (window as unknown as { __crewmateHarness: unknown }).__crewmateHarness = {
       go: (id: string) => setCurrentId(id),
+      panel: (open: boolean) => setPanelOpen(open),
       states: STATES.map((each) => each.id),
     };
   }, []);
@@ -653,7 +658,11 @@ function Harness() {
         </WorkspacePageHeader>
         <Pane current={current} key={current.id} />
       </main>
-      {PANEL ? <Panel /> : null}
+      {panelOpen ? (
+        <PanelGlideContext value={glides}>
+          <Panel />
+        </PanelGlideContext>
+      ) : null}
     </div>
   );
 }

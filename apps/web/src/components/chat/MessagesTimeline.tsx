@@ -102,7 +102,7 @@ import { useLastWordsClock } from "./useLastWordsClock";
 import { useTimelineProposals } from "./useTimelineProposals";
 import { useCrewRunEnds } from "./useCrewRunEnds";
 import { useEarlierTurnsAnchor } from "./useEarlierTurnsAnchor";
-import { useOpenedIntoView } from "./useOpenedIntoView";
+import { useOpensInPlace } from "./useOpensInPlace";
 import { useTaskCardReveal } from "./taskCardReveal";
 import { useAskReveal } from "../ask/askReveal";
 import { usePublishConversationCards } from "./conversationCards";
@@ -675,7 +675,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     rowsHeldKey,
     contentInsetEndAdjustment,
   });
-  const { followRoomRef, followingEndRef, outerFoldsRef } = motion;
+  const { outerFoldsRef } = motion;
   const { holdAnswer, onTurnLands, onAnswerLands, onFoldWork } = useAnswerLanding({
     listRef,
     motion,
@@ -742,14 +742,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   });
   usePublishConversationCards(routeThreadKey, rows, kept?.shown ?? true);
 
-  useOpenedIntoView(
-    timelineViewportElement,
-    listRef,
-    contentInsetEndAdjustment,
-    followRoomRef,
-    outerFoldsRef,
-    followingEndRef,
-  );
+  useOpensInPlace(timelineViewportElement, listRef, outerFoldsRef, onManualNavigation);
 
   // The conversation's task cards, by row, for the bar over its column (`taskBarCard`).
   const taskBar = useMemo(() => {

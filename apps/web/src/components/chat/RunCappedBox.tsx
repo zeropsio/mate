@@ -12,7 +12,7 @@ import { afterLayout } from "~/lib/afterLayout";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { watchCrossings } from "~/lib/restingIntersections";
 import { cn } from "~/lib/utils";
-import { FOLD_EASING } from "./runFeedFold";
+import { MOTION } from "@t3tools/shared/brand";
 import { wordsStood } from "./wordsLanding";
 import { followScrollTo } from "~/lib/followScroll";
 import { InSlotContext, useCarried } from "./runCardContext";
@@ -196,7 +196,7 @@ function LogBox({
     if (end - start < 1) return;
     box.animate([{ height: `${start}px` }, { height: `${end}px` }], {
       duration: OPEN_EASE_MS,
-      easing: FOLD_EASING,
+      easing: MOTION.easing.out,
     });
   }, [whole]);
   const tellCut = useEffectEvent((next: boolean) => onCut?.(next));
@@ -212,7 +212,7 @@ function LogBox({
     if (past < 1 || prefersReducedMotion()) return;
     content.animate([{ opacity: 0 }, { opacity: 1 }], {
       duration: HEAD_SETTLE_MS,
-      easing: FOLD_EASING,
+      easing: MOTION.easing.out,
     });
   });
   useLayoutEffect(() => settleAtHead(), []);

@@ -15,7 +15,6 @@ import { AskCard, AskFooter } from "../../ask/AskCard";
 import { NOT_NOW, type AskState } from "../../ask/ask.logic";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
-import { Skeleton } from "../../ui/skeleton";
 import { Text } from "../../ui/text";
 import { Textarea } from "../../ui/textarea";
 import { PUT_ON_BOARD } from "./BoardAskCard";
@@ -61,8 +60,9 @@ export function BoardPlanCardView({
   readonly onPut: () => void;
   readonly onNotNow: () => void;
   /**
-   * It is on the Board (its tasks' ids are known): a task the Board has not answered yet stands as
-   * its row's shape, so the row lands with no text swapped and no height changed.
+   * It is on the Board (its tasks' ids are known): its tasks stand as rows, a task the Board has
+   * not answered yet by the plan's title over its line's empty room, so the row lands with no text
+   * swapped and no height changed.
    */
   readonly put: boolean;
 }) {
@@ -73,6 +73,7 @@ export function BoardPlanCardView({
   const [editing, setEditing] = useState(false);
   const fields = editable && (editing || state.kind === "failed");
   const told = state.kind === "done" || state.kind === "notNow" || state.kind === "replaced";
+  const rows = told && put;
   const list = (form: "fields" | "read" | "rows") => (
     <ol className="m-0 grid min-w-0 list-none gap-2 p-0">
       {tasks.map((task, at) => (
@@ -105,17 +106,22 @@ export function BoardPlanCardView({
                 />
               </>
             ) : form === "rows" && task.task !== null ? (
-              <BoardTaskRowView {...task.task} />
-            ) : form === "rows" && put ? (
-              <span aria-hidden="true" className="flex min-h-7 items-center">
-                <Skeleton className="h-3.5 w-1/2" surface="card" />
-              </span>
+              <BoardTaskRowView {...task.task} after={task.after} />
+            ) : form === "rows" ? (
+              // Not read yet, or gone from the Board: its title from the plan at once, and the room
+              // of the line its life lands in, empty until the Board says where it stands.
+              <div className="grid min-w-0 gap-0.5">
+                <p className="m-0 min-w-0 truncate text-prose font-medium text-foreground">
+                  {task.title}
+                </p>
+                <span aria-hidden="true" className="h-5" />
+              </div>
             ) : (
               <p className="m-0 min-w-0 truncate text-prose font-medium text-foreground">
                 {task.title}
               </p>
             )}
-            {task.after === null ? null : (
+            {task.after === null || form === "rows" ? null : (
               <Text className="-mt-1" render={<p />} variant="voice">
                 {task.after}
               </Text>
@@ -167,12 +173,17 @@ export function BoardPlanCardView({
         state={state.kind}
         title={`Put this plan of ${String(tasks.length)} tasks on the Board`}
         where={{ scope: "project", detail: appName }}
-        why={{
-          who: mateName,
-          words: tasks.map((task, at) => `${at + 1} ${task.title}`).join(" · "),
-        }}
+        why={
+          // Once its tasks stand as rows, the rows say their titles.
+          rows
+            ? null
+            : {
+                who: mateName,
+                words: tasks.map((task, at) => `${at + 1} ${task.title}`).join(" · "),
+              }
+        }
       >
-        {fields ? list("fields") : told && put ? list("rows") : null}
+        {fields ? list("fields") : rows ? list("rows") : null}
       </AskCard>
     </div>
   );
