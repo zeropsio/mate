@@ -1,4 +1,4 @@
-export const automatedKey = { agent: "Claude Code", organization: "Acme" } as const;
+export const automatedKey = { organization: "Acme" } as const;
 
 const errorLine =
   "Payment Required: You have exhausted your budget. Please add funds to continue using the API.";

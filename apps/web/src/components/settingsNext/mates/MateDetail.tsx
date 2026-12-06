@@ -38,13 +38,14 @@ import { useZeropsContainers } from "~/zerops/zeropsContainers";
 
 import { ValuesDoor, ValuesVault } from "../values/ValuesVault";
 import {
+  AutomatedMateKeyLine,
   MatePageMenu,
   MatePlatformLink,
   MateSettingRow,
   MateSettingsSection,
   MatesView,
 } from "./MatesView";
-import { automatedMateKeyLine, matePageOffers, matePageReach, matePageRows } from "./mates.logic";
+import { matePageOffers, matePageReach, matePageRows } from "./mates.logic";
 import { useMateConfigurationReading } from "./useMateConfigurationReading";
 
 const PANEL_TITLES = { persona: "Persona", tools: "Tools" } as const;
@@ -171,7 +172,7 @@ export function MateDetail({
           <MateSettingRow
             key="organization-key"
             title="Organization key"
-            line={automatedMateKeyLine(automatedKey)}
+            line={<AutomatedMateKeyLine {...automatedKey} />}
             render={automationLink ? <Link to="/settings/automation" /> : undefined}
           />,
         ]

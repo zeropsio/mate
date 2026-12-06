@@ -7,6 +7,7 @@ import {
 import type { MateChip } from "~/components/settingsNext/mates/mates.logic";
 import {
   AddMateButton,
+  AutomatedMateKeyLine,
   MatePageMenu,
   MatePlatformLink,
   MateSettingRow,
@@ -44,7 +45,8 @@ const press = (label: string, variant: "secondary" | "primary" = "secondary") =>
 const restart = press("Restart");
 const add = <AddMateButton onSelect={noop} />;
 const automationLink = <AutomationSettingsLink render={<a href="/settings/automation" />} />;
-const keyLine = "Claude Code on Acme’s key";
+const keyLine = <AutomatedMateKeyLine {...automatedKey} />;
+const automatedRowLine = <>$12.40 this month · {keyLine}</>;
 const nav = <Button variant="bare" />;
 const back = <MatesBack render={<a href="?state=one" />} />;
 const act = (id: string, label: string) => ({ id, label, onSelect: noop });
@@ -249,7 +251,7 @@ export default defineFlow<
                 face: pax,
                 chip: running,
                 automated: true,
-                line: `$12.40 this month · ${keyLine}`,
+                line: automatedRowLine,
                 time: "12m",
                 state: "automated",
               })}
@@ -258,7 +260,7 @@ export default defineFlow<
                 face: { tint: "sand", state: "idle" },
                 chip: running,
                 automated: true,
-                line: `$12.40 this month · ${keyLine}`,
+                line: automatedRowLine,
                 time: "2h",
                 state: "automated",
               })}

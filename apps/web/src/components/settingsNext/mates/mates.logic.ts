@@ -5,6 +5,7 @@ import type { MateStopStanding } from "@t3tools/client-runtime/zerops/mateState"
 import { statusLabel } from "@t3tools/client-runtime/zerops/statusPresentation";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { HqCurrentWork, HqMateEntry } from "@t3tools/shared/hqStream";
+import { agentNameOf } from "@t3tools/shared/threadStatus";
 
 import { MATE_STOP_WORDS, type MateRowSecond } from "~/components/zerops/SidebarMateRow.logic";
 import type { ZeropsMenuSeparator } from "~/components/zerops/ZeropsProjectMenu";
@@ -82,12 +83,12 @@ export function settingsMateRowChip(chip: MateChip, automated: boolean): MateChi
   return !automated || chip.needsAttention === true ? chip : undefined;
 }
 
-interface AutomatedMateKey {
-  readonly agent: string;
+export interface AutomatedMateKey {
   readonly organization: string | undefined;
 }
 
-export function automatedMateKeyLine({ agent, organization }: AutomatedMateKey): string {
+export function automatedMateKeyLine({ organization }: AutomatedMateKey): string {
+  const agent = agentNameOf("opencode") ?? "opencode";
   return `${agent} on ${organization ?? "the organization"}’s key`;
 }
 

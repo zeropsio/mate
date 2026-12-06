@@ -30,7 +30,13 @@ import type { ZeropsMenuAction } from "~/components/zerops/ZeropsProjectMenu";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
 
-import { settingsMateRowChip, type MateChip, type matePageOffers } from "./mates.logic";
+import {
+  automatedMateKeyLine,
+  settingsMateRowChip,
+  type AutomatedMateKey,
+  type MateChip,
+  type matePageOffers,
+} from "./mates.logic";
 
 export type MateFaceReading = Pick<ComponentProps<typeof MateFace>, "tint" | "shape" | "state">;
 
@@ -47,7 +53,7 @@ export function SettingsMateRow({
   readonly face: MateFaceReading;
   readonly chip: MateChip;
   readonly automated?: boolean;
-  readonly line?: string | undefined;
+  readonly line?: ReactNode;
   readonly time?: string | undefined;
   readonly render: ReactElement;
 }) {
@@ -74,6 +80,10 @@ export function SettingsMateRow({
       }
     />
   );
+}
+
+export function AutomatedMateKeyLine(automatedKey: AutomatedMateKey) {
+  return automatedMateKeyLine(automatedKey);
 }
 
 export function MateSettingRow({

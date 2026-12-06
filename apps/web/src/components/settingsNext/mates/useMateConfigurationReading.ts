@@ -18,7 +18,6 @@ import { mateAgentSummary } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { mateStopStanding } from "@t3tools/client-runtime/zerops/mateState";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { readMateFace } from "@t3tools/shared/mateFaces";
-import { agentNameOf } from "@t3tools/shared/threadStatus";
 
 import {
   mateDeletionLine,
@@ -59,9 +58,7 @@ export function useMateConfigurationReading(
   const update = useEnvironment(environmentId ?? null)?.serverConfig?.environment.update;
   const version = update?.available === true ? "v" + update.installed : undefined;
   const signIn = useMateSignIn(projectId);
-  const automatedKey = isAutomatedMate(member)
-    ? { agent: agentNameOf("opencode") ?? "opencode", organization }
-    : undefined;
+  const automatedKey = isAutomatedMate(member) ? { organization } : undefined;
   const agents = mateAgentSummary(signIn);
   const name = identity?.name ?? member.placement?.name ?? "Mate";
   const placed = member.placement?.mate;

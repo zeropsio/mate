@@ -328,7 +328,6 @@ it("SNM6: A Mate whose work stopped shows a reason in its row, and an automated 
 
   const runningLine = settingsMateRowLine(running, row);
   expect(runningLine).toContain(row.spent);
-  expect(runningLine).toContain(row.automatedKey.agent);
   expect(runningLine).toContain(row.automatedKey.organization);
   expect(runningLine).not.toContain(row.owner);
   const failedLine = settingsMateRowLine(stopped, row);
