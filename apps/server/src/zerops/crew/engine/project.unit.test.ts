@@ -358,6 +358,23 @@ it("CD91: What shipped is read of at most a dev service's 20 newest landings not
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/shipReads.ts |     if (host === null || host === undefined) continue; →     if (host === null) continue;
+it("CD+12: A landing whose record names no host, as one folded from a log written before the engine kept landings' hosts, is not read for what shipped, and the dev services' other landings are read all the same; breaks: one old landing makes every read of what shipped fail, so a crew older than its landings' hosts never learns its work went out", () => {
+  const landed = (n: number, fields: Partial<TaskRecord> = {}) =>
+    task(`t-${n}`, n, {
+      state: "landed",
+      landedCommit: String(n).repeat(40),
+      landedHost: "appdev",
+      landedAt: AT - n * 60_000,
+      ...fields,
+    });
+  const { landedHost: _absent, ...old } = landed(1);
+  const toRead = landingsToRead(withTasks(applied(), [old as TaskRecord, landed(2)]), AT);
+  expect([...toRead].map(([host, tasks]) => [host, tasks.map((entry) => entry.number)])).toEqual([
+    ["appdev", [2]],
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | ...(ask === undefined ? {} : { ask }), →
 it("CD94: A run a crew run card's press starts names that card, in the engine and in the crew's snapshot; any other start names none; breaks: the card in the Mate's chat never learns its press started the crew, and offers Start again while the crew works", () => {
   const started = (ask?: string) => {

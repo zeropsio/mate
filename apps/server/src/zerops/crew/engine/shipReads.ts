@@ -25,7 +25,8 @@ export const landingsToRead = (
     if (task.shipRead?.commit === task.landedCommit && task.shipRead.shipped) continue;
     if (nowMs - task.landedAt > SHIP_READ_MAX_AGE_MS) continue;
     const host = task.landedHost;
-    if (host === null) continue;
+    // A landing folded from a log written before the engine kept its host names none, as absent.
+    if (host === null || host === undefined) continue;
     byHost.set(host, [...(byHost.get(host) ?? []), task]);
   }
   return new Map(
