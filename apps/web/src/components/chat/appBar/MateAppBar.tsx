@@ -330,7 +330,8 @@ export function MateAppBar({
     looseWork:
       standing.inventory?.rows.map((row) => ({
         key: row.key,
-        title: row.writer?.piece ?? row.branch,
+        branch: row.branch,
+        taskId: row.taskId,
       })) ?? NO_LOOSE_WORK,
     builderWork: pieces,
     crews: crewsInput,

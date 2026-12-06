@@ -148,7 +148,7 @@ export function MatePopover({
                           onClick={row.onOpen}
                           render={
                             <Button
-                              className="flex max-w-full min-w-0 justify-self-start after:absolute after:inset-0"
+                              className="flex max-w-full min-w-0 items-baseline justify-self-start after:absolute after:inset-0"
                               variant="bare"
                             />
                           }
@@ -158,6 +158,18 @@ export function MatePopover({
                       <Text render={<span />} truncate variant="heading">
                         {row.title}
                       </Text>
+                      {row.note === null ? null : (
+                        // The quiet fact gives way before the title does.
+                        <Text
+                          className="ms-2 shrink-[4]"
+                          render={<span />}
+                          translate="no"
+                          truncate
+                          variant="remark"
+                        >
+                          {row.note}
+                        </Text>
+                      )}
                     </TooltipTrigger>
                     <TooltipPopup side="bottom">{MATE_BAR_WORDS.showInConversation}</TooltipPopup>
                   </Tooltip>
@@ -311,81 +323,79 @@ export function CrewPopover({
   readonly onOpenCrew: ((crewId: string) => void) | undefined;
 }) {
   return (
-    <div className="@container/crews w-140 max-w-full">
-      <ul
-        aria-label={MATE_BAR_WORDS.crews(mateName)}
-        // Each row a subgrid: the crews' names line up whatever their faces. Narrow, a crew's task
-        // goes under its name and the rows keep one column of words.
-        className="grid grid-cols-[auto_minmax(0,1fr)_auto] py-0.5 @lg/crews:grid-cols-[auto_minmax(0,9rem)_minmax(0,1fr)_auto]"
-      >
-        {crews.map((crew) => {
-          const task = crewTaskOf(crew.doing);
-          const name = (
-            <Text render={<span />} truncate variant="heading">
-              {crew.name}
-            </Text>
-          );
-          return (
-            <li
-              className={cn(
-                "relative col-span-full grid min-h-11 grid-cols-subgrid items-center gap-3 rounded-control py-1 ps-1.5 pe-2",
-                onOpenCrew === undefined ? undefined : "pointer-fine:hover:bg-item-hover",
+    <ul
+      aria-label={MATE_BAR_WORDS.crews(mateName)}
+      // As wide as its rows need. Each row a subgrid: the crews' names line up whatever their
+      // faces, and what each does stands at the end. On a phone a crew's task goes under its name.
+      className="grid w-max max-w-full grid-cols-[auto_minmax(0,1fr)_auto] py-0.5 sm:grid-cols-[auto_auto_auto_auto]"
+    >
+      {crews.map((crew) => {
+        const task = crewTaskOf(crew.doing);
+        const name = (
+          <Text render={<span />} truncate variant="heading">
+            {crew.name}
+          </Text>
+        );
+        return (
+          <li
+            className={cn(
+              "relative col-span-full grid min-h-11 grid-cols-subgrid items-center gap-3 rounded-control py-1 ps-1.5 pe-2",
+              onOpenCrew === undefined ? undefined : "pointer-fine:hover:bg-item-hover",
+            )}
+            key={crew.id}
+          >
+            <span className="flex items-center gap-0.5">
+              {crew.seats.map((seat) => (
+                <SeatFace
+                  key={seat.handle}
+                  onOpen={() => onOpenSeat(seat.handle)}
+                  said={MATE_BAR_WORDS.crewmateSaid(seat.name, mateName, crew.name)}
+                  seat={seat}
+                />
+              ))}
+            </span>
+            <span className="grid max-w-48 min-w-0">
+              {onOpenCrew === undefined ? (
+                name
+              ) : (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <PopoverClose
+                        onClick={() => onOpenCrew(crew.id)}
+                        render={
+                          <Button
+                            className="flex max-w-full min-w-0 justify-self-start after:absolute after:inset-0"
+                            variant="bare"
+                          />
+                        }
+                      />
+                    }
+                  >
+                    {name}
+                  </TooltipTrigger>
+                  <TooltipPopup side="bottom">{crewOpenTip(crew.name)}</TooltipPopup>
+                </Tooltip>
               )}
-              key={crew.id}
-            >
-              <span className="flex items-center gap-0.5">
-                {crew.seats.map((seat) => (
-                  <SeatFace
-                    key={seat.handle}
-                    onOpen={() => onOpenSeat(seat.handle)}
-                    said={MATE_BAR_WORDS.crewmateSaid(seat.name, mateName, crew.name)}
-                    seat={seat}
-                  />
-                ))}
-              </span>
-              <span className="grid min-w-0">
-                {onOpenCrew === undefined ? (
-                  name
-                ) : (
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <PopoverClose
-                          onClick={() => onOpenCrew(crew.id)}
-                          render={
-                            <Button
-                              className="flex max-w-full min-w-0 justify-self-start after:absolute after:inset-0"
-                              variant="bare"
-                            />
-                          }
-                        />
-                      }
-                    >
-                      {name}
-                    </TooltipTrigger>
-                    <TooltipPopup side="bottom">{crewOpenTip(crew.name)}</TooltipPopup>
-                  </Tooltip>
-                )}
-                {task === null ? null : (
-                  <Text className="@lg/crews:hidden" render={<span />} truncate variant="note">
-                    {task}
-                  </Text>
-                )}
-              </span>
-              <span className="hidden min-w-0 @lg/crews:flex">
-                {task === null ? null : (
-                  <Text render={<span />} truncate variant="description">
-                    {task}
-                  </Text>
-                )}
-              </span>
-              <span className="flex justify-end">
-                <CrewDoingEnd doing={crew.doing} />
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
+              {task === null ? null : (
+                <Text className="sm:hidden" render={<span />} truncate variant="note">
+                  {task}
+                </Text>
+              )}
+            </span>
+            <span className="hidden max-w-96 min-w-0 sm:flex">
+              {task === null ? null : (
+                <Text render={<span />} truncate variant="description">
+                  {task}
+                </Text>
+              )}
+            </span>
+            <span className="flex justify-end">
+              <CrewDoingEnd doing={crew.doing} />
+            </span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

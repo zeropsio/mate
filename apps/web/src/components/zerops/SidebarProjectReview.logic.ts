@@ -220,6 +220,8 @@ interface MateWorkRow {
   readonly unsaved: number;
   readonly unpushed: number;
   readonly writer?: WorkWriter | undefined;
+  /** The Board task whose work it holds, as the Mate's inventory names it. */
+  readonly taskId?: string | undefined;
 }
 
 interface ChangeWriters {
@@ -293,6 +295,7 @@ export function mateWorkRows(
     )
     .map((line): MateWorkRow => {
       const { repo, host, branch, kind, unsaved, unpushed, writes } = line;
+      const taskId = line.holder?.taskId;
       return {
         key: JSON.stringify([repo, host, branch]),
         branch,
@@ -300,6 +303,7 @@ export function mateWorkRows(
         phraseKey: workPhrases[kind],
         unsaved,
         unpushed,
+        ...(taskId === undefined ? {} : { taskId }),
         ...(writes !== undefined
           ? {
               writer: {

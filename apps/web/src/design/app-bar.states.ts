@@ -6,7 +6,7 @@ export default {
     { id: "p1-calm", label: "Nothing in flight: no stops" },
     {
       id: "p1-loose",
-      label: "A started task and a branch with no Draft yet, in the Mate's popover",
+      label: "A started task with unpublished work, and work no task claims, in the Mate's popover",
     },
     { id: "p2-empty", label: "The Mate's popover with no work" },
     { id: "p3-crews-free", label: "Three crews, none at work: their faces at rest" },

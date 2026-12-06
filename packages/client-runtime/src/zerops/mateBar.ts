@@ -35,10 +35,12 @@ export type MateBarTask = Pick<
   "id" | "title" | "state" | "startedAt" | "taker" | "change"
 >;
 
-/** Work in the Mate's own copies that is no Draft yet: its branch, or the piece it writes. */
+/** Work in the Mate's own copies that is no Draft yet (the Mate's inventory). */
 export interface MateBarLooseWork {
   readonly key: string;
-  readonly title: string;
+  readonly branch: string;
+  /** The Board task whose work it is, where the inventory names one. */
+  readonly taskId?: string | undefined;
 }
 
 /** A crewmate's face on the pill and in the crews' popover, the lead first. */
@@ -137,6 +139,8 @@ export interface MateBarRow {
   readonly waits: boolean;
   /** The one word at its end: what it needs of the reader, or what it is while no Draft. */
   readonly word: string | null;
+  /** A quiet second fact after its title (a branch); `null`: none. */
+  readonly note: string | null;
   /** The crew or the builder building it, with its pieces in where a run's are counted. */
   readonly crew: {
     readonly name: string;
@@ -298,6 +302,7 @@ export function mateBar(input: MateBarInput): MateBar {
     const row = {
       key: keyOf(work.change),
       title: work.title,
+      note: null,
       stop: work.stop,
       open: { kind: "change", ...work.change },
     } as const;
@@ -311,19 +316,31 @@ export function mateBar(input: MateBarInput): MateBar {
     };
   });
   // A started task with no open work of its own yet is In progress by itself: its crew builds it.
-  const started = mine
-    .filter(
-      (task) =>
-        AT_WORK.has(task.state) &&
-        !nextOnItsMate(task) &&
-        !(works ?? []).some((work) => sameChange(task.change, work.change)),
-    )
-    .map((task): MateBarRow => {
-      const row = { key: `task:${task.id}`, title: task.title, stop: 1 } as const;
-      return task === runTask
-        ? runRow({ ...row, open: { kind: "crew-run" } }, false, null)
-        : { ...row, waits: false, word: null, crew: null, open: { kind: "task", taskId: task.id } };
-    });
+  const startedTasks = mine.filter(
+    (task) =>
+      AT_WORK.has(task.state) &&
+      !nextOnItsMate(task) &&
+      !(works ?? []).some((work) => sameChange(task.change, work.change)),
+  );
+  // Work in the Mate's copies the inventory names as a started task's is that task's row: one work.
+  const startedIds = new Set(startedTasks.map((task) => task.id));
+  const ofTask = (work: MateBarLooseWork) =>
+    work.taskId !== undefined && startedIds.has(work.taskId);
+  const unpublished = new Set(input.looseWork.filter(ofTask).map((work) => work.taskId));
+  const started = startedTasks.map((task): MateBarRow => {
+    const row = { key: `task:${task.id}`, title: task.title, note: null, stop: 1 } as const;
+    const state = unpublished.has(task.id) ? WORK_GROUP_WORDS.notDraftYet : null;
+    if (task !== runTask)
+      return {
+        ...row,
+        waits: false,
+        word: state,
+        crew: null,
+        open: { kind: "task", taskId: task.id },
+      };
+    const ran = runRow({ ...row, open: { kind: "crew-run" } }, false, null);
+    return { ...ran, word: ran.word ?? state };
+  });
   // The crew's run for no task of the Board's, or one whose task is not read: a row of its own.
   const runAlone =
     run === undefined || runDoing === null || runTask !== undefined
@@ -333,6 +350,7 @@ export function mateBar(input: MateBarInput): MateBar {
             {
               key: `crew:${runDoing.task.id ?? run.id}`,
               title: runDoing.task.title,
+              note: null,
               stop: 1,
               open: { kind: "crew-run" },
             },
@@ -346,6 +364,7 @@ export function mateBar(input: MateBarInput): MateBar {
           {
             key: `piece:${piece.task.id}`,
             title: piece.task.title,
+            note: null,
             stop: 1,
             waits: false,
             word: null,
@@ -355,15 +374,23 @@ export function mateBar(input: MateBarInput): MateBar {
         ]
       : [],
   );
-  const loose = input.looseWork.map((work): MateBarRow => ({
-    key: `loose:${work.key}`,
-    title: work.title,
-    stop: 1,
-    waits: false,
-    word: WORK_GROUP_WORDS.notDraftYet,
-    crew: null,
-    open: { kind: "code" },
-  }));
+  // Loose work no fact ties to a started task stands alone, named in words, its branch quiet.
+  const loose = input.looseWork.flatMap((work): ReadonlyArray<MateBarRow> =>
+    ofTask(work)
+      ? []
+      : [
+          {
+            key: `loose:${work.key}`,
+            title: MATE_BAR_WORDS.looseWork,
+            note: work.branch,
+            stop: 1,
+            waits: false,
+            word: WORK_GROUP_WORDS.notDraftYet,
+            crew: null,
+            open: { kind: "code" },
+          },
+        ],
+  );
   const untaken = (tasks ?? []).filter(
     (task) => UNTAKEN.has(task.state) && (task.taker ?? null) === null,
   );
@@ -483,6 +510,8 @@ export const MATE_BAR_WORDS = {
   openItsSite: "Open its site",
   editCrewmate: (name: string) => `Edit ${name}`,
   clearConversation: "Clear its conversation",
+  /** Work in the Mate's copies that no Draft holds and no started task claims. */
+  looseWork: "Work not in a Draft yet",
   /** The Mate's own start-over: its conversation archived, a fresh one in its place. */
   startFresh: "Archive and start fresh",
   showInConversation: "Show it in the conversation",

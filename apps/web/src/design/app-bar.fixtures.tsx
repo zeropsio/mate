@@ -119,6 +119,7 @@ const THREE_CREWS = crewsOf([FEATURE_AT_WORK, FIX_CREW, DOCS_CREW], "pax");
 const GIFT_ROW: MateBarRow = {
   key: "task:task-gift",
   title: GIFT_WRAP,
+  note: null,
   stop: 1,
   waits: true,
   word: "Needs you",
@@ -134,6 +135,7 @@ const draftRow = (
 ): MateBarRow => ({
   key: `plant-shop#${String(number)}`,
   title,
+  note: null,
   stop,
   waits: true,
   word,
@@ -188,22 +190,27 @@ const CREWS_FREE_BAR: MateBar = {
 /** P4: the reads not in yet: the pill stands, its counts wait. */
 const READING_BAR: MateBar = { ...QUIET_BAR, board: null, inProgress: null, inReview: null };
 
-/** P1: a started task before its Draft, and the Mate's own branch with no Draft yet. */
+/**
+ * P1: a started task whose work sits unpublished on the Mate's own branch (one row), and work on a
+ * branch no task claims, named in words with its branch quiet.
+ */
 const LOOSE_BAR: MateBar = {
   ...QUIET_BAR,
   inProgress: [
     {
       key: "task:task-pots",
       title: "Add pot sizes to plant cards",
+      note: null,
       stop: 1,
       waits: false,
-      word: null,
+      word: "Not a Draft yet",
       crew: null,
       open: { kind: "task", taskId: "task-pots" },
     },
     {
       key: "loose:fix-cart-total",
-      title: "fix-cart-total",
+      title: "Work not in a Draft yet",
+      note: "fix-cart-total",
       stop: 1,
       waits: false,
       word: "Not a Draft yet",
@@ -361,6 +368,7 @@ const partsCrew = (seats: ReadonlyArray<MateBarSeat>) =>
 const pieceRow = (id: string, title: string, builder: MateBarSeat): MateBarRow => ({
   key: `piece:${id}`,
   title,
+  note: null,
   stop: 1,
   waits: false,
   word: null,

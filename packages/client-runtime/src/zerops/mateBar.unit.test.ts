@@ -164,7 +164,7 @@ describe("mateBar", () => {
             need: "Accept",
           },
         ],
-        looseWork: [{ key: "shop/fix-cart", title: "fix-cart" }],
+        looseWork: [{ key: "shop/fix-cart", branch: "fix-cart" }],
         builderWork: [piece("sort"), piece("pot", { repo: "shop", number: 15 })],
       }),
     );
@@ -172,9 +172,29 @@ describe("mateBar", () => {
       ["wrap", undefined],
       ["sort", "pax"],
       ["pot size", "pax"],
-      ["fix-cart", undefined],
+      ["Work not in a Draft yet", undefined],
     ]);
     expect(bar.inReview).toEqual([]);
+  });
+
+  // witness: packages/client-runtime/src/zerops/mateBar.ts | work.taskId !== undefined && startedIds.has(work.taskId); → false;
+  it("ZV+4: Work in a Mate's copies that its inventory names as a started task's stands in that task's row, Not a Draft yet, and counts once; work no started task claims stands alone, named in words with its branch as a quiet fact; breaks: one task's work is counted and listed twice, or a row is titled with a machine branch", () => {
+    const started = (id: string) =>
+      task(id, { state: "working", taker: takenInto(LARK), startedAt: "t" });
+    const bar = mateBar(
+      input({
+        tasks: [started("wrap"), started("tips")],
+        looseWork: [
+          { key: "own", branch: "mate/k3v9q2x8m1c7w4z6p0r5ty", taskId: "wrap" },
+          { key: "other", branch: "fix-cart" },
+        ],
+      }),
+    );
+    expect(bar.inProgress?.map(({ title, word, note }) => [title, word, note])).toEqual([
+      ["wrap", "Not a Draft yet", null],
+      ["tips", null, null],
+      ["Work not in a Draft yet", "Not a Draft yet", "fix-cart"],
+    ]);
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts | const keep = all.find((seat) => seat.asks) ?? all[0]; → const keep = all[0];
