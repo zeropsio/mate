@@ -49,6 +49,9 @@ import { parse as parseYaml } from "yaml";
 
 const webTestRoot = "apps/web/test";
 const gateDefinition = "scripts/gate-changed.ts";
+const webBuildName = "build web client";
+const kitRenderName = "kit render";
+const kitRenderScript = "scripts/kit-render.ts";
 const sourceFile = /\.[cm]?[jt]sx?$/u;
 const packageManifest = (path: string) =>
   /(?:^|\/)(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/u.test(path);
@@ -1140,17 +1143,19 @@ const signalledStopGraceMs = 1_000;
 
 /**
  * These stages run alone, one after another in list order, once the concurrent stages pass:
+ * - `kit render` opens the output of `build web client`;
  * - `t1` uses the gate's admitted share to measure worker CPU without its own builds and typechecks;
  * - `unit witness replay` and `witness replay` rewrite each witness's owner source file in place
  *   while its tests run, and every other stage reads that source;
  * - the `related …` stages run Vitest in the packages `t1` runs it in,
  *   and Vitest writes each package's results cache (`node_modules/.vite/vitest`).
  * Every other stage reads the tree and writes only its own temporary directory or, for the two
- * builds, its own output (`apps/web/dist`, `apps/server/dist`, which no stage reads: the server
- * pack bundles sources, not the web client's output; the web build rewrites its route tree only
+ * builds, its own output (`apps/web/dist`, `apps/server/dist`; the server pack bundles sources,
+ * not the web client's output; the web build rewrites its route tree only
  * when it differs from the committed one, which fails the gate anyway), so they all run at once.
  */
 const exclusiveStage = (name: string) =>
+  name === kitRenderName ||
   name === "t1" ||
   name === "unit witness replay" ||
   name === "witness replay" ||
@@ -1329,7 +1334,7 @@ const buildStages: ReadonlyArray<{
 }> = [
   {
     packageName: "@t3tools/web",
-    stage: { name: "build web client", command: "vp", args: ["build"], cwd: "apps/web" },
+    stage: { name: webBuildName, command: "vp", args: ["build"], cwd: "apps/web" },
     deployed: true,
     readsAsRoute: (path) =>
       path.startsWith("apps/web/src/routes/") &&
@@ -1466,26 +1471,27 @@ export function stageInputSets(
         ...stage.args
           .filter((arg) => sourceFile.test(arg))
           .map((arg) => NodePath.posix.join(stage.cwd!, arg)),
+        ...(stage.name === webBuildName ? [kitRenderScript] : []),
         ...testReaders,
       ].filter((path) => present.has(path) || NodeFS.existsSync(NodePath.join(root, path))),
       universe,
     );
     const imported = new Set(closure.filter(testFile));
-    sets.set(
-      stage.name,
-      new Set(
-        [
-          ...packageFiles,
-          ...manifests,
-          ...closure,
-          ...(deployed && present.has(deployFile) ? [deployFile] : []),
-        ].filter(
-          (path) =>
-            !documentation(path) &&
-            (!testFile(path) || imported.has(path) || Boolean(readsAsRoute?.(path))),
-        ),
+    const inputs = new Set(
+      [
+        ...packageFiles,
+        ...manifests,
+        ...closure,
+        ...(deployed && present.has(deployFile) ? [deployFile] : []),
+      ].filter(
+        (path) =>
+          !documentation(path) &&
+          (!testFile(path) || imported.has(path) || Boolean(readsAsRoute?.(path))),
       ),
     );
+    sets.set(stage.name, inputs);
+    // Both stages must be rerun when the build or the sweep reads a changed input.
+    if (stage.name === webBuildName) sets.set(kitRenderName, inputs);
   }
   const cycleRoots = runtimeCycleReadRoots(root);
   sets.set(
@@ -1637,6 +1643,10 @@ const gateStageTable = {
     nodeCheck("generated theme tokens", "scripts/generate-theme-tokens.ts", ["--check"]),
   ],
   "doc-paths": (): GateStage[] => [nodeCheck("doc paths", "scripts/check-doc-paths.ts")],
+  "web-build": buildStage(webBuildName, (c): GateStage[] => [
+    deployedBuild(c.root, buildStages[0]!.stage),
+    nodeCheck(kitRenderName, kitRenderScript),
+  ]),
   t1: (): GateStage[] => {
     const stage = nodeCheck("t1", "scripts/t1.ts", ["--budget"]);
     const cores = process.env.MATE_TEST_JOBS;
@@ -1670,9 +1680,6 @@ const gateStageTable = {
         args: ["exec", "effect-tsgo", "tsrs", "--noEmit", "--incremental"],
         cwd: pkg.directory,
       })),
-  "web-build": buildStage("build web client", (c): GateStage[] => [
-    deployedBuild(c.root, buildStages[0]!.stage),
-  ]),
   "server-build": buildStage("pack server", (): GateStage[] => [buildStages[1]!.stage]),
   "workflow-schema": scopedStage("workflow schema", (c): GateStage[] => [
     {
@@ -1774,7 +1781,7 @@ export function selectGateSteps(
     readonly tests: boolean;
     /** The files each input-scoped stage reads (`stageInputSets`). */
     readonly inputs: StageInputSets;
-    /** `false` (`--no-build`) drops only the two builds: the landing's gate runs them. */
+    /** `false` (`--no-build`) leaves the builds and kit render to the landing's gate. */
     readonly build?: boolean;
     /**
      * `true` (`--landing`): the tree is a landing's numbered tip; the sentences stage applies the
@@ -1808,7 +1815,11 @@ export function selectGateSteps(
   };
   const steps = Object.values(gateStageTable).flatMap((make) => make(context));
   const buildsSelected = buildStages.filter(({ stage }) => touched.has(stage.name));
-  const buildsSkipped = build ? [] : buildsSelected.map(({ stage }) => stage.name);
+  const buildsSkipped = build
+    ? []
+    : buildsSelected.flatMap(({ stage }) =>
+        stage.name === webBuildName ? [webBuildName, kitRenderName] : [stage.name],
+      );
   if (!tests) return { steps, ownedUnits: [], buildsSkipped };
   // Explicit owned files avoid Vitest's manifest/lockfile fallback to full suites.
   const manifestPaths = new Set(paths.filter(packageManifest));
@@ -1961,7 +1972,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
       "Usage: node scripts/gate-changed.ts [--base origin/main] [--list] [--verbose] [--full] [--force] [--no-build] [--tests] [--landing] [--passed <commit>]\n" +
         "Default: lint, typecheck and build of the changed packages. Tests run only when the owner asks:\n" +
         "--tests adds changed-test witness replay and related units.\n" +
-        "--no-build leaves the builds (build web client, pack server) to the landing.\n" +
+        "--no-build leaves build web client, kit render and pack server to the landing.\n" +
         "--full reuses no passed stage, from the worktree receipt or the shared cache; the landing passes it.\n" +
         "--landing judges the tree as a landing's numbered tip: the sentences stage applies the landing rule\n" +
         "instead of the branch rule; only scripts/land.ts passes it, after judging each branch by the branch\n" +
@@ -2190,6 +2201,11 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
         )
         .map((step) => [step.name, { name: step.name, status: 0, durationMs: 0 }]),
     );
+    // A render reads the bundle from this run. Reuse the two successes together or rebuild it.
+    if (!reusable.has(webBuildName) || !reusable.has(kitRenderName)) {
+      reusable.delete(webBuildName);
+      reusable.delete(kitRenderName);
+    }
     if (shared)
       for (const step of steps) {
         const key = shareable(step.name) ? fingerprints[step.name] : undefined;
@@ -2286,7 +2302,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
         ),
       });
       const output = NodeFS.readFileSync(logPath, "utf8");
-      if (verbose) process.stdout.write(output);
+      if (verbose || step.name === kitRenderName) process.stdout.write(output);
       console.log(
         stageSummary(
           step.name,
@@ -2301,7 +2317,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
         if (line) console.log(line);
       }
       if (status !== 0) {
-        console.error(failureSummary(output, logPath));
+        if (step.name !== kitRenderName) console.error(failureSummary(output, logPath));
         red.push({ index, name: step.name, logPath });
       }
       return status;

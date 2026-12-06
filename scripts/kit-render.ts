@@ -1,0 +1,392 @@
+// @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalJsonInEffect:off globalTimers:off -- Host gate for a built web client.
+import * as NodeChildProcess from "node:child_process";
+import * as NodeFS from "node:fs";
+import * as NodeFSP from "node:fs/promises";
+import * as NodeHttp from "node:http";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import * as NodeTimersPromises from "node:timers/promises";
+import * as NodeURL from "node:url";
+
+const dist = NodePath.resolve(import.meta.dirname, "../apps/web/dist");
+const design = NodePath.resolve(import.meta.dirname, "../apps/web/src/design");
+const mountBudgetMs = 20_000;
+const pageCount = 4;
+const mimeTypes: Readonly<Record<string, string>> = {
+  ".css": "text/css",
+  ".html": "text/html",
+  ".ico": "image/x-icon",
+  ".js": "text/javascript",
+  ".json": "application/json",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".wasm": "application/wasm",
+  ".webp": "image/webp",
+  ".woff2": "font/woff2",
+};
+
+async function statePaths() {
+  const suffix = ".states.ts";
+  const files = (await NodeFSP.readdir(design)).filter((name) => name.endsWith(suffix)).sort();
+  const paths: string[] = [];
+  for (const file of files) {
+    const { default: flow } = (await import(
+      NodeURL.pathToFileURL(NodePath.join(design, file)).href
+    )) as {
+      default: { states: ReadonlyArray<{ id: string }> };
+    };
+    for (const { id } of flow.states) {
+      paths.push(`design-${file.slice(0, -suffix.length)}.html?state=${encodeURIComponent(id)}`);
+    }
+  }
+  if (paths.length === 0) throw new Error("No kit states were found.");
+  return paths;
+}
+
+function distServer() {
+  return NodeHttp.createServer(async (request, response) => {
+    let path: string;
+    try {
+      path = decodeURIComponent(new URL(request.url ?? "/", "http://127.0.0.1").pathname);
+    } catch {
+      response.writeHead(400).end();
+      return;
+    }
+    response.setHeader(
+      "Cache-Control",
+      path.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache",
+    );
+    response.setHeader("X-Content-Type-Options", "nosniff");
+    const file = NodePath.resolve(dist, `.${path}`);
+    const body = file.startsWith(dist + NodePath.sep)
+      ? await NodeFSP.readFile(file).catch(() => undefined)
+      : undefined;
+    if (body === undefined) {
+      response.writeHead(404).end();
+      return;
+    }
+    response.setHeader(
+      "Content-Type",
+      mimeTypes[NodePath.extname(file)] ?? "application/octet-stream",
+    );
+    response.end(body);
+  });
+}
+
+function until<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
+  const cancelled = Promise.withResolvers<never>();
+  const abort = () => cancelled.reject(signal.reason);
+  if (signal.aborted) abort();
+  else signal.addEventListener("abort", abort, { once: true });
+  return Promise.race([operation, cancelled.promise]).finally(() =>
+    signal.removeEventListener("abort", abort),
+  );
+}
+
+async function debuggerUrl(profile: string, signal: AbortSignal): Promise<string> {
+  const ready = Promise.withResolvers<string>();
+  const readPort = () => {
+    try {
+      const [port, path] = NodeFS.readFileSync(
+        NodePath.join(profile, "DevToolsActivePort"),
+        "utf8",
+      ).split(/\r?\n/u);
+      if (port && path?.startsWith("/devtools/browser/"))
+        ready.resolve(`ws://127.0.0.1:${port}${path}`);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") ready.reject(error);
+    }
+  };
+  // Subscribe before reading because Chrome can publish its port as soon as it starts.
+  const watcher = NodeFS.watch(profile, (_event, file) => {
+    if (file === "DevToolsActivePort" || file === null) readPort();
+  });
+  watcher.on("error", ready.reject);
+  try {
+    readPort();
+    return await until(ready.promise, signal);
+  } finally {
+    watcher.close();
+  }
+}
+
+interface RemoteValue {
+  type: string;
+  description?: string;
+  unserializableValue?: string;
+  value?: unknown;
+}
+
+type RuntimeEvent =
+  | { method: "Runtime.bindingCalled"; params: { name: string; payload: string } }
+  | { method: "Runtime.consoleAPICalled"; params: { type: string; args: RemoteValue[] } }
+  | {
+      method: "Runtime.exceptionThrown";
+      params: { exceptionDetails: { text: string; exception?: RemoteValue } };
+    };
+
+interface Reply {
+  id: number;
+  result?: unknown;
+  error?: { message: string };
+}
+
+class DevTools {
+  readonly socket: WebSocket;
+  readonly opened = Promise.withResolvers<void>();
+  readonly signal: AbortSignal;
+  private nextId = 0;
+  private readonly replies = new Map<number, (reply: Reply) => void>();
+  private readonly pages = new Map<string, (event: RuntimeEvent) => void>();
+
+  constructor(url: string, browser: AbortSignal) {
+    const connection = new AbortController();
+    this.signal = AbortSignal.any([browser, connection.signal]);
+    this.socket = new WebSocket(url);
+    this.socket.addEventListener("open", () => this.opened.resolve(), { once: true });
+    this.socket.addEventListener("error", () =>
+      connection.abort(new Error("Chrome DevTools WebSocket failed")),
+    );
+    this.socket.addEventListener("close", () =>
+      connection.abort(new Error("Chrome DevTools WebSocket closed")),
+    );
+    this.socket.addEventListener("message", ({ data }) => {
+      const message = JSON.parse(data as string) as Reply | (RuntimeEvent & { sessionId: string });
+      if ("id" in message) this.replies.get(message.id)?.(message);
+      else this.pages.get(message.sessionId)?.(message);
+    });
+  }
+
+  async send<Result = unknown>(
+    method: string,
+    params: Record<string, unknown> = {},
+    sessionId?: string,
+    signal = AbortSignal.any([this.signal, AbortSignal.timeout(mountBudgetMs)]),
+  ): Promise<Result> {
+    signal.throwIfAborted();
+    const id = ++this.nextId;
+    const reply = Promise.withResolvers<Reply>();
+    this.replies.set(id, reply.resolve);
+    try {
+      this.socket.send(JSON.stringify({ id, method, params, sessionId }));
+      const response = await until(reply.promise, signal);
+      if (response.error) throw new Error(`${method}: ${response.error.message}`);
+      return response.result as Result;
+    } finally {
+      this.replies.delete(id);
+    }
+  }
+
+  observe(sessionId: string, listener: (event: RuntimeEvent) => void) {
+    this.pages.set(sessionId, listener);
+    return () => this.pages.delete(sessionId);
+  }
+}
+
+const binding = "kitRender";
+const observer = `
+if (window === window.top) {
+  const report = globalThis.${binding};
+  report(location.href);
+  const observer = new MutationObserver(() => {
+    if (document.querySelector("[data-kit-state]")) {
+      observer.disconnect();
+      report("");
+    }
+  });
+  observer.observe(document, {
+    subtree: true, childList: true, attributes: true, attributeFilter: ["data-kit-state"]
+  });
+}
+`;
+
+async function newPage(devTools: DevTools): Promise<string> {
+  const { targetId } = await devTools.send<{ targetId: string }>("Target.createTarget", {
+    url: "about:blank",
+  });
+  const { sessionId } = await devTools.send<{ sessionId: string }>("Target.attachToTarget", {
+    targetId,
+    flatten: true,
+  });
+  await devTools.send("Runtime.enable", {}, sessionId);
+  await devTools.send(
+    "Runtime.addBinding",
+    { name: binding, executionContextName: binding },
+    sessionId,
+  );
+  await devTools.send(
+    "Page.addScriptToEvaluateOnNewDocument",
+    { source: observer, worldName: binding },
+    sessionId,
+  );
+  // Chrome only runs the new-document script on navigation with the Page domain enabled.
+  await devTools.send("Page.enable", {}, sessionId);
+  return sessionId;
+}
+
+const firstLine = (text: string) => text.split(/\r?\n/u, 1)[0] || "console.error";
+
+async function visit(
+  devTools: DevTools,
+  sessionId: string,
+  url: string,
+): Promise<string | undefined> {
+  const mounted = Promise.withResolvers<boolean>();
+  let firstError: string | undefined;
+  let currentDocument = false;
+  const leave = devTools.observe(sessionId, (event) => {
+    // The injected script runs before page scripts, so old-page events cannot count for this URL.
+    if (event.method === "Runtime.bindingCalled" && event.params.name === binding) {
+      if (event.params.payload) currentDocument = event.params.payload === url;
+      else if (currentDocument) mounted.resolve(true);
+    } else if (currentDocument && firstError === undefined) {
+      if (event.method === "Runtime.exceptionThrown") {
+        const { exception, text } = event.params.exceptionDetails;
+        firstError = firstLine(exception?.description ?? text);
+      } else if (event.method === "Runtime.consoleAPICalled" && event.params.type === "error") {
+        firstError = firstLine(
+          event.params.args
+            .map((arg) => arg.description ?? arg.unserializableValue ?? String(arg.value))
+            .join(" "),
+        );
+      }
+      if (firstError !== undefined) mounted.resolve(false);
+    }
+  });
+  const deadline = AbortSignal.timeout(mountBudgetMs);
+  const signal = AbortSignal.any([devTools.signal, deadline]);
+  try {
+    const { errorText } = await devTools.send<{ errorText?: string }>(
+      "Page.navigate",
+      { url },
+      sessionId,
+      signal,
+    );
+    if (errorText) return firstError ?? firstLine(errorText);
+    if (await until(mounted.promise, signal))
+      await NodeTimersPromises.setTimeout(200, undefined, { signal: devTools.signal });
+    return firstError;
+  } catch (error) {
+    if (deadline.aborted && error === deadline.reason)
+      return firstError ?? "did not mount within 20 s";
+    throw error;
+  } finally {
+    leave();
+  }
+}
+
+async function sweep(devTools: DevTools, origin: string, paths: string[]) {
+  const queue = paths.entries();
+  const errors = new Map<number, string>();
+  await Promise.all(
+    Array.from({ length: pageCount }, async () => {
+      const page = await newPage(devTools);
+      for (const [index, path] of queue) {
+        const error = await visit(devTools, page, `${origin}/${path}`);
+        if (error !== undefined) errors.set(index, error);
+      }
+    }),
+  );
+  return errors;
+}
+
+async function render(executable: string, origin: string, paths: string[]) {
+  const profile = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "mate-kit-render-"));
+  const browser = new AbortController();
+  const stop = () => browser.abort(new Error("Kit render interrupted"));
+  process.once("SIGINT", stop);
+  process.once("SIGTERM", stop);
+  process.once("SIGHUP", stop);
+  const chrome = NodeChildProcess.spawn(
+    executable,
+    [
+      `--user-data-dir=${profile}`,
+      "--remote-debugging-port=0",
+      "--headless=new",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--no-sandbox",
+      // The disposable profile starts without a macOS login keychain session.
+      "--use-mock-keychain",
+      "--disable-background-timer-throttling",
+      "--disable-renderer-backgrounding",
+      "--disable-backgrounding-occluded-windows",
+      "about:blank",
+    ],
+    { stdio: "ignore" },
+  );
+  chrome.once("error", (error) => browser.abort(error));
+  const closed = new Promise<void>((done) =>
+    chrome.once("close", (code, signal) => {
+      browser.abort(new Error(`Chrome exited (${signal ?? code})`));
+      done();
+    }),
+  );
+  let devTools: DevTools | undefined;
+  try {
+    const deadline = AbortSignal.timeout(10_000);
+    const startup = AbortSignal.any([browser.signal, deadline]);
+    try {
+      devTools = new DevTools(await debuggerUrl(profile, startup), browser.signal);
+      await until(devTools.opened.promise, AbortSignal.any([startup, devTools.signal]));
+    } catch (error) {
+      if (deadline.aborted && error === deadline.reason)
+        throw new Error("Chrome DevTools did not open within 10 s");
+      throw error;
+    }
+    return await sweep(devTools, origin, paths);
+  } finally {
+    const force = setTimeout(() => chrome.kill("SIGKILL"), 1_000);
+    if (devTools === undefined) chrome.kill();
+    else void devTools.send("Browser.close").catch(() => chrome.kill());
+    await closed;
+    clearTimeout(force);
+    devTools?.socket.close();
+    process.off("SIGINT", stop);
+    process.off("SIGTERM", stop);
+    process.off("SIGHUP", stop);
+    await NodeFSP.rm(profile, { recursive: true, force: true });
+  }
+}
+
+async function main() {
+  const started = performance.now();
+  const browserModule = NodePath.resolve(import.meta.dirname, "../apps/web/test/testBrowser.ts");
+  const { resolveTestBrowser } = (await import(NodeURL.pathToFileURL(browserModule).href)) as {
+    resolveTestBrowser(override: string | undefined): Promise<string>;
+  };
+  const executable = await resolveTestBrowser(process.env.MATE_CHROME_BIN);
+  const paths = await statePaths();
+  await NodeFSP.access(NodePath.join(dist, "design.html"));
+  const server = distServer();
+  try {
+    await new Promise<void>((listening, fail) => {
+      server.once("error", fail);
+      server.listen(0, "127.0.0.1", () => {
+        server.off("error", fail);
+        listening();
+      });
+    });
+    const address = server.address();
+    if (address === null || typeof address === "string") throw new Error("No kit render HTTP port");
+    const errors = await render(executable, `http://127.0.0.1:${address.port}`, paths);
+    for (const [index, path] of paths.entries()) {
+      const error = errors.get(index);
+      if (error !== undefined) console.error(`kit render: ${path}: ${error}`);
+    }
+    console.log(
+      `kit render · ${paths.length} states · ${((performance.now() - started) / 1000).toFixed(2)}s`,
+    );
+    if (errors.size > 0) process.exitCode = 1;
+  } finally {
+    server.close();
+    server.closeAllConnections();
+  }
+}
+
+try {
+  await main();
+} catch (error) {
+  console.error(`kit render: ${error instanceof Error ? error.message : String(error)}`);
+  process.exitCode = 1;
+}

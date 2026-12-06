@@ -59,6 +59,7 @@ it("GA3: a diff that changes a stage's definition selects that stage", () => {
         "runtime cycle ratchet",
         "resource monitor formatting",
         "build web client",
+        "kit render",
         "pack server",
         "typecheck scripts",
         "typecheck app",
@@ -66,9 +67,11 @@ it("GA3: a diff that changes a stage's definition selects that stage", () => {
     );
     expect(names).not.toContain("resource monitor tests");
     const noBuild = select(["scripts/gate-changed.ts"], false);
-    expect(noBuild.buildsSkipped).toEqual(["build web client", "pack server"]);
-    expect(noBuild.steps.map((stage) => stage.name)).toContain("owner map");
-    expect(noBuild.steps.map((stage) => stage.name)).not.toContain("pack server");
+    expect(noBuild.buildsSkipped).toEqual(["build web client", "kit render", "pack server"]);
+    const noBuildNames = noBuild.steps.map((stage) => stage.name);
+    expect(noBuildNames).toContain("owner map");
+    expect(noBuildNames).not.toContain("kit render");
+    expect(noBuildNames).not.toContain("pack server");
 
     const release = select(["scripts/release-smoke.ts"]).steps.map((stage) => stage.name);
     expect(release).toContain("release smoke");

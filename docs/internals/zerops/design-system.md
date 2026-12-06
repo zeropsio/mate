@@ -438,6 +438,7 @@ shows the change the moment it lands.
   lands with its key state in the same change. Open the state's address to see it. A press that records
   nothing, such as opening a confirmation or a menu, is looked at by opening that address and pressing it.
   What a press records is evidence. A place a person returns to belongs in the route's search.
+- **Every key state renders in the built bundle.** The landing gate opens every key state's address.
 - **Review draws the pinned offer.** The review flow covers change and release in the surface that
   sends the request. The caller keeps its receipt until the owning read catches up and retries an
   uncertain request with its original identity.
