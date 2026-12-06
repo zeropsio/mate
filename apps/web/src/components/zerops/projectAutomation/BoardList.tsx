@@ -17,6 +17,8 @@ import {
 import { ChevronDownIcon } from "lucide-react";
 
 import {
+  createContext,
+  use,
   useEffect,
   useId,
   useLayoutEffect,
@@ -130,17 +132,26 @@ export function crewPress(
 }
 
 /**
+ * Some row of the Board counts its crew's pieces (`boardLanes`' `crews`): every line keeps a
+ * count's room after its stops, and the line's slot is wider.
+ */
+const CrewRoom = createContext(false);
+
+/**
  * A piece of work's line (`RowLook`): the Board's lanes as its stops, lit at the lane it stands in,
  * all it could say on hover, a task's crew count after it, and at most one word beside it in its
  * ink; work that ended (Done) draws no line, only its word.
  */
 function WorkLine({ look }: { readonly look: RowLook }) {
   const { word } = look;
+  const crews = use(CrewRoom);
+  const meter = <CrewMeter life={look} />;
   return (
     <span className="flex min-w-0 items-center gap-2.5">
-      {/* Five stops' room whatever its length, so every meter and word starts on one edge. */}
-      {look.track ? (
-        <span className="flex w-27 shrink-0">
+      {/* Five stops' room whatever its length, and kept where no line is drawn, so every meter
+          and word starts on one edge. */}
+      <span className="flex w-27 shrink-0">
+        {look.track ? (
           <Stops
             at={look.at}
             pulse={look.pulse}
@@ -148,9 +159,9 @@ function WorkLine({ look }: { readonly look: RowLook }) {
             stops={look.stops.map((stop) => stop.name)}
             tone={look.tone}
           />
-        </span>
-      ) : null}
-      <CrewMeter life={look} />
+        ) : null}
+      </span>
+      {crews ? <span className="flex w-22 shrink-0">{meter}</span> : meter}
       {word === null ? null : (
         <span
           className={cn(
@@ -431,6 +442,7 @@ function BoardItemRow({
   readonly task?: string | undefined;
   readonly state?: string | undefined;
 }) {
+  const crews = use(CrewRoom);
   // A title cut at the row's end says itself whole on the row's hover and focus.
   const titleRef = useRef<HTMLSpanElement | null>(null);
   const [whole, setWhole] = useState(false);
@@ -475,7 +487,15 @@ function BoardItemRow({
                 <span className={TITLE} ref={titleRef}>
                   {title}
                 </span>
-                <span className={LINE_SLOT}>{line}</span>
+                <span
+                  className={cn(
+                    LINE_SLOT,
+                    crews && LINE_SLOT_WITH_CREWS,
+                    end !== null && LINE_SLOT_BY_PRESS,
+                  )}
+                >
+                  {line}
+                </span>
               </span>
             </Row>
           }
@@ -851,7 +871,7 @@ export function BoardLanes({
     versions.find((each) => each.live) ??
     versions[0];
   const version = useMemo(() => (live === undefined ? undefined : pickedVersion(live)), [live]);
-  const { lanes } = boardLanes(
+  const { lanes, crews } = boardLanes(
     read,
     changes?.sections,
     opened,
@@ -937,106 +957,108 @@ export function BoardLanes({
     if (read.state !== "failed") return null;
   }
   return (
-    <div className={LANES_CLASS} data-zerops-surface="project-automation-board" ref={list}>
-      {read.state === "failed" ? <ReadFailed board={board} words={read.words} /> : null}
-      {changes?.failure === undefined ? null : (
-        <div className={LINE}>
-          <Failure cause={changes.failure} role="alert" size="line" />
-        </div>
-      )}
-      {lanes.map((lane) => {
-        const heading = `${ids}-${lane.id}`;
-        return (
-          <section
-            aria-labelledby={heading}
-            className={LANE}
-            data-zerops-board={lane.name}
-            key={lane.id}
-          >
-            {lane.named ? (
-              <LaneHeading
-                action={
-                  lane.id === "merged" && board.release !== undefined ? (
-                    <ReleaseOfferPress offer={board.release} />
-                  ) : lane.id === "live" && version !== undefined ? (
-                    <LiveVersionPicker
-                      onPick={setPickedTag}
-                      picked={version.tag}
-                      versions={versions}
+    <CrewRoom value={crews}>
+      <div className={LANES_CLASS} data-zerops-surface="project-automation-board" ref={list}>
+        {read.state === "failed" ? <ReadFailed board={board} words={read.words} /> : null}
+        {changes?.failure === undefined ? null : (
+          <div className={LINE}>
+            <Failure cause={changes.failure} role="alert" size="line" />
+          </div>
+        )}
+        {lanes.map((lane) => {
+          const heading = `${ids}-${lane.id}`;
+          return (
+            <section
+              aria-labelledby={heading}
+              className={LANE}
+              data-zerops-board={lane.name}
+              key={lane.id}
+            >
+              {lane.named ? (
+                <LaneHeading
+                  action={
+                    lane.id === "merged" && board.release !== undefined ? (
+                      <ReleaseOfferPress offer={board.release} />
+                    ) : lane.id === "live" && version !== undefined ? (
+                      <LiveVersionPicker
+                        onPick={setPickedTag}
+                        picked={version.tag}
+                        versions={versions}
+                      />
+                    ) : undefined
+                  }
+                  count={lane.count}
+                  id={heading}
+                  name={lane.name}
+                />
+              ) : (
+                // The merged tasks' lane is named once HQ said where their changes stand: Merged or
+                // Live. Until then its heading holds its place unnamed.
+                <div aria-hidden="true" className={LANE_HEADING} id={heading}>
+                  <Skeleton className="my-1 h-3.5 w-28" surface="card" />
+                </div>
+              )}
+              {lane.items.length === 0 ? null : (
+                <ul aria-labelledby={heading} className={ROWS} role="listbox">
+                  {lane.items.map((item) => itemRow(item))}
+                </ul>
+              )}
+              {lane.rest.length === 0 ? null : (
+                // The rest, opened and shut in place: its room eases open and what stands under it
+                // moves with it. The grounds reach past the page's edge as the rows' above do.
+                <div className="-mx-3">
+                  <Collapsible open={lane.open}>
+                    <CollapsiblePanel>
+                      <ul
+                        aria-labelledby={heading}
+                        className={cn(ROWS, "mx-0 pt-0.5")}
+                        role="listbox"
+                      >
+                        {lane.rest.map((item) => itemRow(item))}
+                      </ul>
+                    </CollapsiblePanel>
+                  </Collapsible>
+                </div>
+              )}
+              {lane.note === undefined ? null : (
+                <Text className={LINE} render={<p />} variant="remark">
+                  {lane.note}
+                </Text>
+              )}
+              {lane.placeholders > 0 ? <Placeholders count={lane.placeholders} /> : null}
+              {lane.pendingMore ? <div aria-hidden="true" className={MORE} /> : null}
+              {lane.more ? (
+                // An ended lane past its latest few: opened in place, its words on the titles' edge
+                // in the rows' line ink, so it reads as the list going on rather than a link of its own.
+                <Text className={MORE} render={<div />} variant="remark">
+                  <InlineButton
+                    aria-expanded={lane.open}
+                    onClick={() => {
+                      setOpened((was) => {
+                        const next = new Set(was);
+                        if (!next.delete(lane.id)) next.add(lane.id);
+                        return next;
+                      });
+                    }}
+                    tone="muted"
+                  >
+                    {lane.open
+                      ? "Show fewer"
+                      : lane.weekly
+                        ? `Show ${String(lane.earlier)} earlier`
+                        : `Show all ${lane.count ?? ""}`}
+                    <ChevronDownIcon
+                      aria-hidden="true"
+                      className={cn("transition-transform duration-150", lane.open && "rotate-180")}
                     />
-                  ) : undefined
-                }
-                count={lane.count}
-                id={heading}
-                name={lane.name}
-              />
-            ) : (
-              // The merged tasks' lane is named once HQ said where their changes stand: Merged or
-              // Live. Until then its heading holds its place unnamed.
-              <div aria-hidden="true" className={LANE_HEADING} id={heading}>
-                <Skeleton className="my-1 h-3.5 w-28" surface="card" />
-              </div>
-            )}
-            {lane.items.length === 0 ? null : (
-              <ul aria-labelledby={heading} className={ROWS} role="listbox">
-                {lane.items.map((item) => itemRow(item))}
-              </ul>
-            )}
-            {lane.rest.length === 0 ? null : (
-              // The rest, opened and shut in place: its room eases open and what stands under it
-              // moves with it. The grounds reach past the page's edge as the rows' above do.
-              <div className="-mx-3">
-                <Collapsible open={lane.open}>
-                  <CollapsiblePanel>
-                    <ul
-                      aria-labelledby={heading}
-                      className={cn(ROWS, "mx-0 pt-0.5")}
-                      role="listbox"
-                    >
-                      {lane.rest.map((item) => itemRow(item))}
-                    </ul>
-                  </CollapsiblePanel>
-                </Collapsible>
-              </div>
-            )}
-            {lane.note === undefined ? null : (
-              <Text className={LINE} render={<p />} variant="remark">
-                {lane.note}
-              </Text>
-            )}
-            {lane.placeholders > 0 ? <Placeholders count={lane.placeholders} /> : null}
-            {lane.pendingMore ? <div aria-hidden="true" className={MORE} /> : null}
-            {lane.more ? (
-              // An ended lane past its latest few: opened in place, its words on the titles' edge
-              // in the rows' line ink, so it reads as the list going on rather than a link of its own.
-              <Text className={MORE} render={<div />} variant="remark">
-                <InlineButton
-                  aria-expanded={lane.open}
-                  onClick={() => {
-                    setOpened((was) => {
-                      const next = new Set(was);
-                      if (!next.delete(lane.id)) next.add(lane.id);
-                      return next;
-                    });
-                  }}
-                  tone="muted"
-                >
-                  {lane.open
-                    ? "Show fewer"
-                    : lane.weekly
-                      ? `Show ${String(lane.earlier)} earlier`
-                      : `Show all ${lane.count ?? ""}`}
-                  <ChevronDownIcon
-                    aria-hidden="true"
-                    className={cn("transition-transform duration-150", lane.open && "rotate-180")}
-                  />
-                </InlineButton>
-              </Text>
-            ) : null}
-          </section>
-        );
-      })}
-    </div>
+                  </InlineButton>
+                </Text>
+              ) : null}
+            </section>
+          );
+        })}
+      </div>
+    </CrewRoom>
   );
 }
 
@@ -1080,19 +1102,23 @@ const LEAD = "col-start-1 row-start-1 me-3 grid size-6 place-items-center";
 /** The title, and its one line under it: a source's row. */
 const TEXT = "col-start-2 row-start-1 grid min-w-0";
 const TITLE =
-  "min-w-0 flex-auto truncate text-body leading-5 font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal";
+  "min-w-0 flex-1 truncate text-body leading-5 font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal";
 const META = "truncate text-line leading-4.5 text-muted-foreground tabular-nums";
 /**
- * A piece of work's row: its title, and its line beside it in a slot as wide on every row — its
- * longest line, a crew's count and its one word — so every line starts on one edge; narrower where
- * the Board is (a sheet open beside it) (P9); on a phone, under the title. A title longer than its
- * room takes the slot's unused part first (the slot yields down to what its line holds), and is
- * cut only once the row has no room left.
+ * A piece of work's row: its title, and its line in a slot of one width at the row's end on every
+ * row of every lane — its longest line, a crew's count and its one word — so every line starts on
+ * one edge, whatever stands at the row's end; the title takes the rest and is cut only past it.
+ * Where the row ends with a press, the press stands over the slot's end and the line keeps clear of
+ * it (`LINE_SLOT_BY_PRESS`). Narrower where the Board is (a sheet open beside it) (P9); on a phone,
+ * the line under the title.
  */
 const ONE_LINE =
-  "col-start-2 row-start-1 flex min-w-0 items-center gap-4 max-sm:flex-col max-sm:items-stretch max-sm:gap-0.5";
-const LINE_SLOT =
-  "flex h-5 w-80 min-w-max shrink-[1000] items-center max-sm:w-auto sm:@max-3xl:w-56";
+  "col-start-2 col-end-4 row-start-1 flex min-w-0 items-center gap-4 max-sm:col-end-3 max-sm:flex-col max-sm:items-stretch max-sm:gap-0.5";
+const LINE_SLOT = "flex h-5 w-72 min-w-0 shrink-0 items-center max-sm:w-auto sm:@max-3xl:w-56";
+/** The slot where some row counts its crew's pieces: the count's room besides. */
+const LINE_SLOT_WITH_CREWS = "sm:w-80 sm:@max-3xl:w-72";
+/** The slot of a row whose press stands over its end: its line ends short of the press. */
+const LINE_SLOT_BY_PRESS = "sm:pe-26";
 
 /** The row's end, inside its ground: the reader's press. */
 const SEAT = "z-1 col-start-3 row-start-1 ms-3 me-3 self-center justify-self-end";

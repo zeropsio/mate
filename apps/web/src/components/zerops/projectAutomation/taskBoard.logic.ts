@@ -942,7 +942,14 @@ export function boardLanes(
       },
     ];
   });
-  return { lanes: listed };
+  // Some row counts its crew's pieces: every line keeps a count's room, so the words after the
+  // count stand on one edge on every row of the Board.
+  const crews = listed.some((lane) =>
+    [...lane.items, ...lane.rest].some(
+      (item) => item.kind === "task" && item.row.crew !== null && item.row.crew.total > 0,
+    ),
+  );
+  return { lanes: listed, crews };
 }
 
 /** The version the reader picked over Live, and the changes it carried (`liveVersions`). */
