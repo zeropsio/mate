@@ -92,9 +92,15 @@ function OverviewPlaceRow({
   readonly released: string | undefined;
 }) {
   const view = placeLineView(line);
-  const release = released ?? line.addressVersion?.release;
+  const running = line.addressVersion?.release;
+  const release = released ?? running;
   const active = release === undefined ? undefined : `runs ${release}`;
-  const words = [view.state, view.pill?.word, ...view.facts, ...view.addressLine.slice(1)]
+  const addressWords = view.addressLine.slice(1);
+  const versionWords =
+    release !== undefined && running !== undefined && running !== release
+      ? [release, `runs ${running}`, ...addressWords.filter((word) => word !== running)]
+      : addressWords;
+  const words = [view.state, view.pill?.word, ...view.facts, ...versionWords]
     .filter((word) => word !== undefined)
     .map((word) =>
       active !== undefined && (word === active || word.startsWith(`${active} · `))

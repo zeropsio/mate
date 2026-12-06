@@ -19,7 +19,7 @@ import {
   stopServices,
   zeropsProject,
 } from "./project-page.fixtures";
-import { NOW } from "./time.fixtures";
+import { minutesAgo, NOW } from "./time.fixtures";
 
 const appId = "wizzard";
 const name = "Wizzard";
@@ -409,11 +409,38 @@ function stoppedOverview() {
     name: "v2.3.9",
     label: "v2.3.9",
     branch: "main",
-    sha: sha,
+    sha,
     commit: sha.slice(0, 7),
     taggedBy: undefined,
   };
   const running = knownProjectFixture({ kind: "running" as const, activatedAt: liveAt, version });
+  const nextSha = "9c1e2a41f6a4c5229dc0d8bdad8ce94419f6b541";
+  const nextVersion = {
+    name: undefined,
+    label: nextSha.slice(0, 7),
+    branch: "main",
+    sha: nextSha,
+    commit: nextSha.slice(0, 7),
+    taggedBy: undefined,
+  };
+  const nextRelease = "v2.4.0";
+  const reportedAt = minutesAgo(1);
+  const deploy = {
+    id: "harbor-release-web",
+    kind: "deploy",
+    service: "web",
+    sha: nextSha,
+    state: "failed",
+    cause: "release",
+    ref: nextRelease,
+    reason: "The payments service stopped during startup.",
+    appVersionId: null,
+    processId: null,
+    requestedBy: "Ada",
+    at: reportedAt,
+    endedAt: reportedAt,
+    supersededBy: null,
+  } as const;
   const stops = [
     overviewStop(
       prod,
@@ -435,7 +462,7 @@ function stoppedOverview() {
         projectApp(id, name, {
           projectIds: [...mates.map((mate) => mate.project.id), prod, stage, eu],
           environments: [
-            projectFixtureEnvironment(prod, "production", "Production"),
+            projectFixtureEnvironment(prod, "production", "Production", 1, [deploy]),
             projectFixtureEnvironment(stage, "stage", "Stage", 1),
             projectFixtureEnvironment(eu, "stage", "Stage EU", 2),
           ],
@@ -456,7 +483,10 @@ function stoppedOverview() {
         { ...zeropsProject(eu, "Stage EU"), userRoles: [] },
       ],
       services: [
-        projectFixtureWeb(prod, "CONTAINER_FAILED"),
+        {
+          ...projectFixtureWeb(prod, "CONTAINER_FAILED"),
+          activeAppVersion: { id: sha, name: `${version.name} ${version.commit}`, source: "GIT" },
+        },
         projectFixtureWeb(stage),
         projectFixtureWeb(eu),
       ],
@@ -467,14 +497,44 @@ function stoppedOverview() {
       ],
       stopServices: {
         [prod]: stopServices(prod, running),
-        [stage]: stopServices(stage, running),
-        [eu]: stopServices(eu, running),
+        [stage]: stopServices(
+          stage,
+          knownProjectFixture({ kind: "running", activatedAt: liveAt, version: nextVersion }),
+        ),
+        [eu]: stopServices(
+          eu,
+          knownProjectFixture({ kind: "deploying", previous: null, version: nextVersion }),
+        ),
       },
       commits: [
         peopleEvidence(roleNames, granted),
         spendEvidence({ [prod]: 96.1, [stage]: 31.6, "harbor-juno": 56.5 }),
         projectDetail(id, [
-          { kind: "releases", value: [] },
+          {
+            kind: "releases",
+            value: [
+              {
+                tag: nextRelease,
+                sha: nextSha,
+                entries: [{ service: "web", sha: nextSha }],
+                by: "Ada",
+                at: reportedAt,
+                state: "approved",
+                reason: null,
+                rollbackOf: null,
+              },
+              {
+                tag: version.name,
+                sha,
+                entries: [{ service: "web", sha }],
+                by: "Ada",
+                at: liveAt,
+                state: "approved",
+                reason: null,
+                rollbackOf: null,
+              },
+            ],
+          },
           {
             kind: "repos",
             value: ["harbor-web", "harbor-api", "harbor-infra"].map((repo, at) => ({
@@ -594,7 +654,7 @@ function wizzard(search: SettingsSearch, reader = false): EvidenceFixture<HomePr
       services: [
         {
           ...projectFixtureWeb(production),
-          activeAppVersion: { id: sha, name: `${version.name} ${sha}`, source: "GIT" },
+          activeAppVersion: { id: sha, name: `${version.name} ${version.commit}`, source: "GIT" },
         },
       ],
       routings: [overviewAddress(production, [host])],

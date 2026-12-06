@@ -1,10 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { workReference, type NeedsYouItem } from "@t3tools/client-runtime/data";
-import { nameUnderApp, productionRelease } from "@t3tools/client-runtime/zerops";
+import { nameUnderApp } from "@t3tools/client-runtime/zerops";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { useMemo } from "react";
 
-import { projectMates } from "~/components/settingsNext/mates/mates.logic";
+import { isAutomatedMate, projectMates } from "~/components/settingsNext/mates/mates.logic";
 import {
   Overview,
   OverviewBoardButton,
@@ -100,10 +100,7 @@ function ProjectOverviewRead<T>({
       projectMates(tree.groups, groupId) ?? (tree.undrawn.includes(groupId) ? NO_MATES : undefined),
     [groupId, tree.groups, tree.undrawn],
   );
-  const mates = useMemo(
-    () => members?.filter((member) => member.placement?.mate?.automated !== true),
-    [members],
-  );
+  const mates = useMemo(() => members?.filter((member) => !isAutomatedMate(member)), [members]);
   const access = useOverviewAccess(groupId);
   const merging = useAppMergers(groupId);
   const addMate = useAddMate();
@@ -247,7 +244,7 @@ function ProjectOverviewRead<T>({
       };
       break;
   }
-  const released = productionRelease(flow)?.tag;
+  const released = flow?.productionRelease?.tag;
   const parts = useMemo(
     () => (groupFlow === undefined ? EMPTY_SPEND_PARTS : spendPartsOf(groupFlow)),
     [groupFlow],

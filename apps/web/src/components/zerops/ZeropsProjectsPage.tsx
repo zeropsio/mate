@@ -2636,7 +2636,7 @@ export function ZeropsProjectsContent({
   return (
     <>
       {/* Its head stands with the page's one wait (`overviewPaints`), never under it. */}
-      {/* A project's own page heads itself (`ProjectPageBody`). */}
+      {/* Project Settings supplies its own header. */}
       {painted && project === undefined ? (
         <ZeropsProjectsHeader
           newProject={newProjectDoor}
