@@ -1,9 +1,10 @@
 /**
  * A crew, as the Crew tab draws it: its name with its ··· (once it stands), its seats across the
  * width (`CrewSeats`), what each task holds on its own row, and one slot for its main press
- * (`crewSetupStep`): *Create crew* with Discard beside it before it stands; then the set-up's steps,
- * ending in *Give it a task* where a lead sits; while it works a task, that task and its meter;
- * while its task waits for the Mate's other crew, that task, Up next. *Remove crew* asks in the
+ * (`crewSetupStep`): *Create crew* with Discard beside it before it stands; then the set-up's steps
+ * until its copies stand; then, where a lead sits, *Give it a task* where its task will stand; while
+ * it works a task, that task and its meter; while its task waits for the Mate's other crew, that
+ * task, Up next. *Remove crew* asks in the
  * slot's place: Remove <crew>, with Keep it beside it. The row of values keeps its height while the
  * crew cannot hold them, so the slot never moves.
  *
@@ -44,6 +45,7 @@ import {
   MenuTrigger,
 } from "../../ui/menu";
 import { Meter } from "../../ui/meter";
+import { Spinner } from "../../ui/spinner";
 import { StopGlyph } from "../../ui/stops";
 import { Switch } from "../../ui/switch";
 import { Text } from "../../ui/text";
@@ -102,6 +104,12 @@ export interface CrewSlotProps {
   readonly onPutBack: (() => void) | null;
   /** The set-up's steps, drawn by the host (`ProcessBlock`). */
   readonly setup: ReactNode;
+  /** *Give it a task*: the Board's tasks it may be given, the one picked, and that it is on its way. */
+  readonly give: {
+    readonly tasks: ReadonlyArray<CrewGiveTask>;
+    readonly giving: boolean;
+    readonly onGive: (taskId: string) => void;
+  };
   /** The task the crew works and how far its pieces are. */
   readonly work: {
     readonly title: string | null;
@@ -369,7 +377,7 @@ function Picker<V extends number | "unlimited">({
   );
 }
 
-function Slot({ slot, busy, onCreate, onDiscard, onPutBack, setup, work }: CrewSlotProps) {
+function Slot({ slot, busy, onCreate, onDiscard, onPutBack, setup, give, work }: CrewSlotProps) {
   const press = useCrewNarrow() ? "md" : "lg";
   if (slot.kind === "create") {
     const create = (
@@ -400,6 +408,13 @@ function Slot({ slot, busy, onCreate, onDiscard, onPutBack, setup, work }: CrewS
     return (
       <div className="grid min-w-0" data-crew-slot="setup">
         {setup}
+      </div>
+    );
+  }
+  if (slot.kind === "give") {
+    return (
+      <div className="flex min-h-10 min-w-0 items-center" data-crew-slot="give">
+        <CrewGiveMenu busy={busy} size={press} {...give} />
       </div>
     );
   }
@@ -445,25 +460,35 @@ function Slot({ slot, busy, onCreate, onDiscard, onPutBack, setup, work }: CrewS
   );
 }
 
-/**
- * Give it a task's menu of the Board's untaken tasks under their stop's name, each led by its
- * glyph. The press that opens it is the set-up's own (`ProcessBlock`), so it opens beside that press.
- */
-export function CrewGiveMenu({
+/** Give it a task, and its menu of the Board's untaken tasks under their stop's name, each led by its glyph. */
+function CrewGiveMenu({
   tasks,
-  anchor,
-  onClose,
+  giving,
   onGive,
-}: {
-  readonly tasks: ReadonlyArray<CrewGiveTask>;
-  /** The press it opened from; `null` while it is closed. */
-  readonly anchor: Element | null;
-  readonly onClose: () => void;
-  readonly onGive: (taskId: string) => void;
+  busy,
+  size,
+}: CrewSlotProps["give"] & {
+  readonly busy: boolean;
+  readonly size: "md" | "lg";
 }) {
   return (
-    <Menu onOpenChange={(open) => (open ? undefined : onClose())} open={anchor !== null}>
-      <MenuPopup align="start" anchor={anchor} width="lg">
+    <Menu>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <MenuTrigger aria-busy={giving} disabled={busy} render={<Button size={size} />} />
+          }
+        >
+          {CREW_WORDS.give}
+          {giving ? (
+            <Spinner aria-hidden="true" role="presentation" />
+          ) : (
+            <ChevronDownIcon aria-hidden="true" />
+          )}
+        </TooltipTrigger>
+        <TooltipPopup>{CREW_WORDS.giveTip}</TooltipPopup>
+      </Tooltip>
+      <MenuPopup align="start" width="lg">
         {tasks.length === 0 ? (
           <MenuItem disabled>{CREW_WORDS.giveNone}</MenuItem>
         ) : (

@@ -327,7 +327,8 @@ export const CREW_RUN_PRESS = {
   startLine: "Opens the run's limits; Start there begins it.",
   stop: "Stop",
   stopStartLine: "Ends the start; nothing was built yet.",
-  finish: (left: number) => (left === 1 ? "Finish the piece…" : `Finish the ${left} pieces…`),
+  /** On a run that stopped or ended with pieces left: a new run on them, its limits picked first. */
+  finish: "Start again on what's left…",
   finishLine: "Starts the crew again on what is left; work in the builders' copies carries on.",
   accept: (pieces: number) => (pieces === 1 ? "Accept…" : `Accept ${pieces} pieces…`),
   acceptLine: "Opens the first piece's changes; each answer moves to the next.",
@@ -464,18 +465,23 @@ export function crewKeepGoingLine(
 }
 
 /** The tab's ···, a crewmate's ··· and its ⌄ on the conversation's line: each press. */
+/** Why Give it a task gave nothing, where no source answered in words of its own. */
+export const CREW_GIVE_REFUSED = {
+  taskGone: "That task is no longer on the Board for this Mate.",
+  boardUnwritable: "The Board can't be reached yet. Try again in a moment.",
+  noMain: (mate: string) =>
+    `${crewPossessive(mate)} main conversation hasn't loaded yet. Try again in a moment.`,
+} as const;
+
 /** A crew in the process block: its set-up's steps and what its presses do on click. */
 export const CREW_PROCESS_WORDS = {
   created: "Crew created",
   setUp: "Set up",
-  /** A set-up whose copies already stood: it was done at once. */
-  setUpAtOnce: "now",
   giveTask: "Give it a task",
   acceptPlanTip: "The crew starts building from this plan.",
   acceptPieceTip: (builder: string) =>
     `Adds this piece to the task's work. ${builder} moves to the next piece.`,
   changePieceTip: (builder: string) => `Write what to change. ${builder} keeps working on it.`,
-  giveTaskTip: "Pick a task on the Board for the crew.",
   /** A question the crew's lead asks the person, as its row in the process block. */
   leadAsks: (lead: string) => `${lead} asks`,
   /** The field a written answer goes in. */
@@ -935,6 +941,9 @@ export const CREW_WORDS = {
   createOff: "Add a builder first",
   discard: "Discard",
   discardTip: "Clears these seats. Nothing was made yet.",
+  /** A free crew's one press, where its task will stand: it opens the Board's tasks. */
+  give: CREW_PROCESS_WORDS.giveTask,
+  giveTip: "Pick a task on the Board for the crew.",
   /** The Board has nothing untaken this crew could be given. */
   giveNone: "Nothing on the Board to give",
   menu: "The crew's menu",
@@ -1642,6 +1651,10 @@ export function crewPendingOperationWord(
 }
 
 /* ------------------------------------------------------------ the crew on the conversation's line */
+
+/** How many of a run's pieces its card counts: "1 of 3 pieces", "0 of 1 piece". */
+export const crewPiecesCount = (inCode: number, total: number): string =>
+  `${String(inCode)} of ${String(total)} ${total === 1 ? "piece" : "pieces"}`;
 
 /** How far the crew's run is, on the Crew tab's head: "3 of 17 in Fen's code". */
 export const crewInCodeWord = (inCode: number, total: number, mateName: string): string =>

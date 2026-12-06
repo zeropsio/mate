@@ -41,13 +41,14 @@ it("CA44: A crew whose task waits for the Mate's other crew shows that task in i
   ).toEqual({ slot: { kind: "up-next", task: "Remember the last address" }, removable: false });
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewSetupStep.ts |   if (crew.ready && !crew.seats.some((seat) => seat.kind === "lead")) { →   if (false) {
-it("CA45: A created crew nobody leads shows its set-up while its copies are made and nothing in its slot once they stand, since each seat opens its builder's conversation; a crew with a lead keeps its set-up; breaks: a leaderless crew keeps a Give it a task it can never take, or hides a copy still being made", () => {
+// witness: packages/client-runtime/src/zerops/crew/crewSetupStep.ts |   return { slot: led ? { kind: "give" } : null, removable: true }; →   return { slot: led ? { kind: "setup" } : null, removable: true };
+it("CA45: A created crew shows its set-up while its copies are made and, once they stand, Give it a task in its slot where a lead sits and nothing where nobody leads, since each seat opens its builder's conversation; breaks: a leaderless crew keeps a Give it a task it can never take, a crew is given a task before its copies stand, or a free crew keeps its finished set-up", () => {
   const slot = (seats: CrewSetupInput["seats"], ready: boolean) =>
     crewSetupStep({ created: true, seats, atWork: false, ready }).slot;
   expect([
     slot([builder, builder], false),
     slot([builder, builder], true),
+    slot([lead, builder], false),
     slot([lead, builder], true),
-  ]).toEqual([{ kind: "setup" }, null, { kind: "setup" }]);
+  ]).toEqual([{ kind: "setup" }, null, { kind: "setup" }, { kind: "give" }]);
 });

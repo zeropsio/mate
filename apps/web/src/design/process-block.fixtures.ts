@@ -124,6 +124,21 @@ export const processBlockStates = {
     state: "failed",
     reason: "npm ci stopped: the lock file is missing.",
   }),
+  // Its builders' copies stood from another crew: a set-up that took no time names none.
+  "setup-stood": {
+    process: {
+      process: "crew-setup",
+      crew,
+      mate: lark,
+      created: { by: dana, at: at("09:12") },
+      builders: [
+        { mate: theo, state: "done", tookMs: 0 },
+        { mate: pax, state: "done", tookMs: 0 },
+      ],
+      next: "plan",
+    },
+    reader: readerAt("14:02"),
+  },
   planning: {
     process: { ...crewWork, at: "planning" },
     reader: crewNow,

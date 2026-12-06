@@ -9,7 +9,8 @@
  * builder open in place of the seats: P15; `&places=2` with two dev services: P17), `crewmate-new`
  * (a "+" seats a new builder), `starting` (created, the copies on their way: P18–P19),
  * `setup-failed` (one copy failed: P20), `idle` (the default: the crew ready for a task, P21) and
- * `working` (at work on a task: P25); the run's own states (`plan`, `needs`, `stuck`, `broken`,
+ * `working` (at work on a task: P25), `give-giving` (the idle crew's Give it a task on its way) and
+ * `give-refused` (the line a refused Give leaves under it); the run's own states (`plan`, `needs`, `stuck`, `broken`,
  * `paused`, `run-stopped`, `finished`, `outoftime`) draw the crew's chats beside it; `off` is a tab
  * kept open after crew mode went off.
  *
@@ -89,7 +90,10 @@ import { CrewRunCardView } from "~/components/ask/CrewRunCard";
 import { crewRunCard } from "~/components/ask/crewRunCard.logic";
 import { TEXT_EDGE } from "~/components/chat/runTray";
 import { crewGoalMarkdown } from "~/components/zerops/crew/CrewGoal.logic";
-import { CrewPanelBody } from "~/components/zerops/crew/CrewPanel";
+import { CrewPanelBody, CrewPanelFrame } from "~/components/zerops/crew/CrewPanel";
+import { CrewSection } from "~/components/zerops/crew/CrewSection";
+import { crewSeatsOf } from "~/components/zerops/crew/CrewSeats.logic";
+import { crewValuesOf } from "@t3tools/client-runtime/zerops/crew/crewValues";
 import { resolveRightPanelAvailability } from "~/rightPanelKinds";
 import { crewFilesAtom } from "~/zerops/crew/crewCommands";
 import { useCrewViewAskStore } from "~/zerops/crew/crewTab";
@@ -1282,11 +1286,15 @@ const HELD = [
 
 /** The crew-run card whose press started the reported run, by its key in the conversation. */
 const REPORT_ASK = "crew-run-navigation";
+/** The crew whose run is reported, by its id and by the name that heads its report. */
+const REPORT_CREW_ID = "navigation";
+const REPORT_CREW = "Navigation crew";
 
 /**
  * The crew's report in each way a run ends, as the Mate's conversation draws it: on the card's
- * line, with the crew's one line where the report arrived; `old` and `text` as reports recorded
- * before they named their card draw it.
+ * line, with the crew's one line where the report arrived; `given` as the report of a run Give it a
+ * task started draws it, under the crew's name; `old` and `text` as reports recorded before they
+ * named their card and their crew draw it.
  */
 const REPORTS: Readonly<
   Record<string, { readonly receipt: CrewRunEndReceipt } | { readonly text: string }>
@@ -1295,8 +1303,17 @@ const REPORTS: Readonly<
     receipt: {
       run: "run-1",
       ask: REPORT_ASK,
+      crew: REPORT_CREW_ID,
       end: { kind: "not-finished", holding: HELD },
       landed: [],
+    },
+  },
+  given: {
+    receipt: {
+      run: "run-2",
+      crew: REPORT_CREW_ID,
+      end: { kind: "draft", drafts: [{ ...BRANCH, number: 12 }], holding: [] },
+      landed: ADDED,
     },
   },
   old: { receipt: { end: { kind: "not-finished", holding: HELD }, landed: [] } },
@@ -1304,6 +1321,7 @@ const REPORTS: Readonly<
     receipt: {
       run: "run-1",
       ask: REPORT_ASK,
+      crew: REPORT_CREW_ID,
       end: { kind: "not-finished", holding: HELD.slice(3, 5) },
       landed: [...ADDED, "Skip link", "Search endpoint"],
       // Where a stopped run left each landing: handed to its Draft, waiting on a builder's own
@@ -1320,6 +1338,7 @@ const REPORTS: Readonly<
     receipt: {
       run: "run-1",
       ask: REPORT_ASK,
+      crew: REPORT_CREW_ID,
       end: { kind: "draft", drafts: [{ ...BRANCH, number: 12 }], holding: [] },
       landed: ADDED,
     },
@@ -1328,6 +1347,7 @@ const REPORTS: Readonly<
     receipt: {
       run: "run-1",
       ask: REPORT_ASK,
+      crew: REPORT_CREW_ID,
       end: { kind: "draft", drafts: [BRANCH], holding: [HELD[7]!, HELD[16]!] },
       landed: ADDED,
     },
@@ -1336,6 +1356,7 @@ const REPORTS: Readonly<
     receipt: {
       run: "run-1",
       ask: REPORT_ASK,
+      crew: REPORT_CREW_ID,
       end: {
         kind: "draft",
         drafts: [BRANCH, { host: "apidev", branch: "api/search", head: "d".repeat(40) }],
@@ -1345,7 +1366,13 @@ const REPORTS: Readonly<
     },
   },
   "read-only": {
-    receipt: { run: "run-1", ask: REPORT_ASK, end: { kind: "no-draft" }, landed: [] },
+    receipt: {
+      run: "run-1",
+      ask: REPORT_ASK,
+      crew: REPORT_CREW_ID,
+      end: { kind: "no-draft" },
+      landed: [],
+    },
   },
   text: {
     text: "The crew's run finished. Main navigation and Breadcrumbs are in Wren's code, on ui/navigation.",
@@ -1358,7 +1385,7 @@ const SHELLS: ReadonlyArray<EnvironmentThreadShell> = SEATS.map((seat) =>
   shellOf(seat, COLUMN.threads[seat.handle] ?? { ago: 60 }),
 );
 
-/** The second crew was created at 15:02, its one builder's copy already standing (P30's now). */
+/** The second crew was created at 15:02, its one builder's copy already standing: no time to name. */
 const FIX_CREATED_AT = todayAt(15, 2);
 const FIX_COPIES_MADE: Readonly<Record<string, CopyMade>> = {
   [SYSTEMS.handle]: { startedAt: FIX_CREATED_AT, stoodAt: FIX_CREATED_AT },
@@ -1591,6 +1618,58 @@ function Column() {
 }
 
 /**
+ * The idle crew's section on its own, as its host draws it while Give it a task is on its way, or
+ * once the engine refused its start: the host's own pending and failure, which no fixture crew
+ * reaches.
+ */
+const GIVE_STATES: Readonly<
+  Record<string, { readonly giving: boolean; readonly error: string | null }>
+> = {
+  "give-giving": { giving: true, error: null },
+  "give-refused": {
+    giving: false,
+    error:
+      "What the crew lands would go into Search in the header, since appdev is on that Draft. Ask Fen to move appdev off it first.",
+  },
+};
+
+function GiveColumn({ giving, error }: (typeof GIVE_STATES)[string]) {
+  return (
+    <CrewPanelFrame status="applied">
+      <div className="flex flex-col gap-10 px-4 pt-5 pb-6 @lg:px-6">
+        <CrewSection
+          error={error}
+          lock={null}
+          menu={{ removable: true, onRename: noop, onRemove: noop }}
+          name={DEFINITION.name}
+          onAdd={noop}
+          onSeat={noop}
+          reader={{ id: "dana", name: "Dana Novak", picture: null }}
+          seats={crewSeatsOf({
+            crewmates: SNAPSHOT.crewmates,
+            members: DEFINITION.members,
+            mateTint: FEN.tint,
+            providers: CREW_AGENTS,
+            atWork: false,
+          })}
+          slot={{
+            slot: { kind: "give" },
+            busy: giving,
+            onCreate: noop,
+            onDiscard: noop,
+            onPutBack: null,
+            setup: null,
+            give: { tasks: [], giving, onGive: noop },
+            work: null,
+          }}
+          values={{ values: crewValuesOf(null), showsMoney: false, onPick: noop }}
+        />
+      </div>
+    </CrewPanelFrame>
+  );
+}
+
+/**
  * The app's row: the left menu, the conversation's column, and the panel with
  * the Zerops and Crew tabs — which, maximized, takes the conversation's room.
  */
@@ -1635,11 +1714,15 @@ function Harness() {
                   title="Build the shop's navigation"
                 />
               </div>
-              <CrewReportAnchor faces={REPORT_FACES} mateName="Wren" />
+              <CrewReportAnchor crewName={REPORT_CREW} faces={REPORT_FACES} mateName="Wren" />
             </div>
           ) : (
             <CrewReportView
               {...report}
+              // A report recorded before reports named their crew is headed The crew.
+              crewName={
+                "receipt" in report && report.receipt.crew !== undefined ? REPORT_CREW : null
+              }
               faces={REPORT_FACES}
               mateName="Wren"
               onOpen={noop}
@@ -1703,7 +1786,7 @@ function Harness() {
       >
         <RightPanelPage kind="crew" mate="Fen">
           <RegistryContext value={TAB_REGISTRY}>
-            <Column />
+            {GIVE_STATES[STATE] === undefined ? <Column /> : <GiveColumn {...GIVE_STATES[STATE]} />}
           </RegistryContext>
         </RightPanelPage>
       </RightPanelTabs>

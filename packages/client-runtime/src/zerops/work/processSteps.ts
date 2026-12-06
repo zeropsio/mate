@@ -404,21 +404,19 @@ export type ProcessAct =
   | "release-again"
   | "open-log"
   | "open-release"
-  | "give-task"
   | "reconnect-github"
   | "rebuild-copy";
 
 /**
  * A press: what it does, its label and what happens on click. `primary` is the step's one filled
  * press, `secondary` beside it, `site` a secondary that opens a site, `quiet` a ghost, `more` a
- * quiet word with a chevron, `menu` a large filled press that opens a menu. `target` names the row
- * it acts on, `choice` an answer's choice.
+ * quiet word with a chevron. `target` names the row it acts on, `choice` an answer's choice.
  */
 export interface ProcessPress {
   readonly act: ProcessAct;
   readonly label: string;
   readonly tip?: string | undefined;
-  readonly look: "primary" | "secondary" | "site" | "quiet" | "more" | "menu";
+  readonly look: "primary" | "secondary" | "site" | "quiet" | "more";
   readonly target?: string | undefined;
   readonly choice?: string | undefined;
 }
@@ -1394,23 +1392,14 @@ function crewSetupSteps(
   const took = setup.builders.every(({ tookMs }) => tookMs !== undefined)
     ? setup.builders.reduce((sum, { tookMs }) => sum + (tookMs ?? 0), 0)
     : undefined;
+  // A task is given from the crew's own slot once its copies stand (`crewSetupStep`): here it
+  // is only the step to come.
   const next: ProcessStepView =
     setup.next === "plan" && setup.crew.lead !== undefined
       ? step("plan", "waiting", PROCESS_STEP.plan, { actor: mateActor(setup.crew.lead) })
-      : ready && by !== undefined && setup.crew.lead !== undefined
-        ? personsStep("give-task", CREW_PROCESS_WORDS.giveTask, by, reader, {
-            presses: [
-              {
-                act: "give-task",
-                label: CREW_PROCESS_WORDS.giveTask,
-                tip: CREW_PROCESS_WORDS.giveTaskTip,
-                look: "menu",
-              },
-            ],
-          })
-        : step("give-task", "waiting", CREW_PROCESS_WORDS.giveTask, {
-            actor: by === undefined ? undefined : personActor(by, reader),
-          });
+      : step("give-task", "waiting", CREW_PROCESS_WORDS.giveTask, {
+          actor: by === undefined ? undefined : personActor(by, reader),
+        });
   return [
     step("created", "done", CREW_PROCESS_WORDS.created, {
       actor: by === undefined ? undefined : personActor(by, reader),
@@ -1424,16 +1413,10 @@ function crewSetupSteps(
         actor: mateActor(setup.mate, ready || failed !== undefined ? "idle" : "working"),
         meter: failed !== undefined || ready ? undefined : { done, total: setup.builders.length },
         word: failed === undefined ? undefined : statusLabel("failed"),
-        // Every copy stands: one row, how long it took; until then a row per builder.
+        // Every copy stands: one row, how long it took; until then a row per builder. A time not
+        // recorded, or copies that already stood, say none: no word reads as when it happened.
         ...(ready && failed === undefined
-          ? {
-              time:
-                took === undefined
-                  ? undefined
-                  : took < 1000
-                    ? CREW_PROCESS_WORDS.setUpAtOnce
-                    : processTook(took),
-            }
+          ? { time: took === undefined || took < 1000 ? undefined : processTook(took) }
           : { rows }),
       },
     ),

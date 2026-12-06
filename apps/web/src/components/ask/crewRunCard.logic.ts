@@ -13,6 +13,7 @@ import {
   type CrewRunLimitPart,
   crewJobLine,
   crewLockWords,
+  crewPiecesCount,
   crewRoleTag,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type {
@@ -164,6 +165,8 @@ export interface CrewRunCard {
   readonly phase: CrewRunPhase;
   readonly phaseWords: string | null;
   readonly progressWords: string | null;
+  /** The crew's own name, beside its faces; `null` while its feed names none. */
+  readonly crewName: string | null;
   /** The crew, the lead first: each face in the mood of what it is at. */
   readonly roster: ReadonlyArray<CrewRunFace>;
   /** From the lead's planning on; `null` before a plan, or for a run only its report tells. */
@@ -280,6 +283,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
     phase,
     phaseWords,
     progressWords,
+    crewName: crew?.crew?.name ?? null,
     roster,
     progress: null,
     say: null,
@@ -384,7 +388,7 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
     const finish =
       finished && left > 0 && runs
         ? {
-            label: CREW_RUN_PRESS.finish(left),
+            label: CREW_RUN_PRESS.finish,
             does: CREW_RUN_PRESS.finishLine,
           }
         : null;
@@ -558,12 +562,19 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
 }
 
 /**
- * How far a run is, on one line: its pieces in the Mate's code against its pieces ("10/11", "in
- * Juno's code"), then the run's state in a word — "Finished", "Paused" — or, while it works, how
- * many pieces are being built. Before any piece, the state alone; `null` for a card with no run.
+ * How far a run is, on one line: its pieces in the Mate's code against its pieces ("10 of 11
+ * pieces", "in Juno's code"), then the run's state in a word — "Finished", "Paused" — or, while it
+ * works, how many pieces are being built. Before any piece, and on a run that stopped or ended with
+ * none in the Mate's code, the state alone: a count of nothing done says nothing a person needs.
+ * `null` for a card with no run.
  */
 export interface CrewRunProgressLine {
-  readonly meter: { readonly inCode: number; readonly total: number } | null;
+  readonly meter: {
+    readonly inCode: number;
+    readonly total: number;
+    /** What is counted: "1 of 3 pieces". */
+    readonly count: string;
+  } | null;
   /** Where the pieces counted are: "in Juno's code". */
   readonly place: string;
   readonly state: string | null;
@@ -573,8 +584,16 @@ export function crewRunProgressLine(card: CrewRunCard): CrewRunProgressLine | nu
   const progress = card.progress;
   if (progress === null) return null;
   const state = card.progressWords;
+  const over = card.phase === "stopped" || card.phase === "ended";
   return {
-    meter: progress.total === 0 ? null : { inCode: progress.inCode, total: progress.total },
+    meter:
+      progress.total === 0 || (over && progress.inCode === 0)
+        ? null
+        : {
+            inCode: progress.inCode,
+            total: progress.total,
+            count: crewPiecesCount(progress.inCode, progress.total),
+          },
     place: progress.place,
     state,
   };

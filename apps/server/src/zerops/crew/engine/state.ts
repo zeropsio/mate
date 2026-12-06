@@ -596,9 +596,9 @@ export interface AppliedCrew {
  * its place (`applied.definition.members[].pinned`), the conversation a builder's own piece is
  * handed to once it lands (`task.handTo`), when the crew was created (`applied.createdAt`) and when
  * each copy's making started and when it stood (`lane.startedAt`, `lane.stoodAt`), and the branch a
- * landing went out on (`shipRead.on`).
+ * landing went out on (`shipRead.on`); 18 the crew a run's report names (`runEnd.crew`).
  */
-export const CREW_STATE_VERSION = 17;
+export const CREW_STATE_VERSION = 18;
 
 /**
  * What a noted error is about: a task, a host (its freeze or its claim) or the crew's members (a

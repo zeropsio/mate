@@ -56,6 +56,7 @@ it("CM59: A task's card and a task carried into a new conversation reach the cre
 it("CM63: A run's report names every task that landed together, and every task that did not apart from them; breaks: the Mate ships, or reports as shipped, work that never landed", () => {
   const report = crewRunReport({
     run: "run-1",
+    crew: "main",
     ended: "finished",
     end: {
       kind: "draft",
@@ -85,7 +86,9 @@ it("CM64: The crew end card carries the run's end decision intact, including the
     { kind: "not-finished", holding },
   ];
   const rows = ends.map(
-    (end) => crewRunReport({ run: "run-1", ended: "finished", end, landed: [] }).card.runEnd?.end,
+    (end) =>
+      crewRunReport({ run: "run-1", crew: "main", ended: "finished", end, landed: [] }).card.runEnd
+        ?.end,
   );
   expect(rows).toEqual([
     {
@@ -119,6 +122,7 @@ it("CM65: The landing's final paragraph carries both crew trailers in the form H
 it("CM75: A stopped run's report says where each landing is: in its Draft, only on a builder's copy the Draft does not hold it from yet, or in a dev service's tree on its branch; breaks: the Mate tells the person stopped work is in the Draft while it sits on a builder's copy", () => {
   const report = crewRunReport({
     run: "run-1",
+    crew: "main",
     ended: "stopped",
     end: { kind: "not-finished", holding: [] },
     landed: ["Sign-in form", "Footer links", "Search"],

@@ -6,6 +6,7 @@
 import {
   CREW_NO_CODE_TASK_STATES,
   ConversationId,
+  crewIdOfOwner,
   type CrewCommand,
   type CrewLandedPlace,
   type CrewRunDraft,
@@ -447,7 +448,7 @@ const landsOf = (
     const draft = changes?.find((change) => change.state === "open" && change.branch === branch);
     if (branch === null || draft === undefined) continue;
     throw wrongState(
-      `${host} has ${draftTitle(draft, changes)}'s branch ${branch} checked out, and this run works in no Draft: what it lands would go into that Draft. Start the run in that Draft, or check out another branch on ${host}`,
+      `What the crew lands would go into ${draftTitle(draft, changes)}, since ${host} is on that Draft. Ask your Mate to move ${host} off it first`,
     );
   }
   return lands;
@@ -1519,6 +1520,7 @@ const reportRun = (
   const { text, card } = crewRunReport({
     run: run.id,
     ...(run.ask === undefined ? {} : { ask: run.ask }),
+    crew: crewIdOfOwner(b.state.ownerId),
     ended,
     end,
     landed,

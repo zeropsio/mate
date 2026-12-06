@@ -5,8 +5,8 @@
  *
  * The crew is its crew home as written until it stands, then the standing crew with anyone the
  * home lists that it lacks. Its slot follows `crewSetupStep`: *Create crew* writes each builder
- * onto its place and applies the home; the set-up's steps follow its copies; *Give it a task*
- * hands it a Board task (`useCrewGive`); while it works, that task and its meter; while its task
+ * onto its place and applies the home; the set-up's steps follow its copies; once they stand,
+ * *Give it a task* hands it a Board task (`useCrewGive`); while it works, that task and its meter; while its task
  * waits for the Mate's other crew, that task, Up next, and Put back (`useTaskPutBack`), which
  * returns it to the Board and drops it. A "+" seat offers the Mate's crewmates from
  * its other crews first. *Remove crew* asks in place, dimming whoever sits only here.
@@ -82,6 +82,7 @@ import { useTaskPutBack } from "../../../zerops/crew/useTaskPutBack";
 import { useMateAppId } from "../../../zerops/useTaskSession";
 import { Button } from "../../ui/button";
 import { crewDevHosts } from "./CrewEditors.logic";
+import { crewGiveRefusalWords } from "./CrewGive.logic";
 import { CREW_ORIGIN } from "./CrewRows.logic";
 import type { CrewSeatsReader } from "./CrewSeats";
 import { ProcessBlock } from "../process/ProcessBlock";
@@ -93,7 +94,7 @@ import {
   crewSeatsOf,
   crewSetupProcess,
 } from "./CrewSeats.logic";
-import { CrewGiveMenu, CrewSection } from "./CrewSection";
+import { CrewSection } from "./CrewSection";
 import { CrewmateJob } from "./CrewmateJob";
 
 interface CrewSectionHostProps {
@@ -169,10 +170,10 @@ export function CrewSectionHost({
   const putBack = useTaskPutBack(environmentId, appId);
   // Put back on the task up next is on its way: the slot's presses wait.
   const [puttingBack, setPuttingBack] = useState(false);
+  // Give it a task is on its way, through the crew's files, its start and HQ's take: its press says so.
+  const [giving, setGiving] = useState(false);
   const runTask = useCrewRunTask(environmentId, snapshot.run);
   const [failure, setFailure] = useState<string | null>(null);
-  // The press Give it a task's menu opened from; `null` while it is closed.
-  const [giveFrom, setGiveFrom] = useState<Element | null>(null);
   // The moment the set-up is read at: it shows no wait, so the tab's opening is enough.
   const [now] = useState(() => Date.now());
   const timestampFormat = useClientSettings((s) => s.timestampFormat);
@@ -209,7 +210,12 @@ export function CrewSectionHost({
   const view = asked === null || viewLock(asked) !== null ? null : asked;
   const changeLock = access.crew;
   const busy =
-    !current || commands.pending || editorCommands.pending || puttingBack || access.reading;
+    !current ||
+    commands.pending ||
+    editorCommands.pending ||
+    puttingBack ||
+    giving ||
+    access.reading;
 
   // Who sits where: the standing crew, then anyone its home lists that it lacks.
   const standing = new Set(snapshot.crewmates.map((row) => row.handle));
@@ -344,13 +350,15 @@ export function CrewSectionHost({
 
   const giveTask = async (taskId: string) => {
     setFailure(null);
+    setGiving(true);
     const start = crewStartOf(values, {
       hasLead,
       showsMoney,
       showsPlan: crewShowsPlan(meter),
     });
     const given = await give.give(taskId, start);
-    if (!given.given) setFailure(given.words ?? commands.error ?? null);
+    setGiving(false);
+    if (!given.given) setFailure(crewGiveRefusalWords(given.why, mateName));
   };
 
   // Put back on the task up next: the Board task goes back at HQ, then this crew drops it. It
@@ -407,8 +415,7 @@ export function CrewSectionHost({
   }
 
   const slot = step.slot;
-  // The set-up's presses, by what each does: Ask to fix and Rebuild name their builder, Give opens
-  // the menu.
+  // The set-up's presses, by what each does: Ask to fix and Rebuild name their builder.
   const onSetupPress = (press: ProcessPress) => {
     if (press.act === "ask-to-fix") {
       const row = snapshot.crewmates.find((crewmate) => crewmate.handle === press.target);
@@ -420,7 +427,6 @@ export function CrewSectionHost({
         CREW_ORIGIN.crewmate(press.target),
       );
     }
-    if (press.act === "give-task") setGiveFrom(document.activeElement);
   };
   const progress = atWork
     ? crewRunStanding(
@@ -531,23 +537,17 @@ export function CrewSectionHost({
                   onPutBack: upNextTask === undefined ? null : () => void putUpNextBack(upNextTask),
                   setup:
                     slot.kind === "setup" ? (
-                      <>
-                        <ProcessBlock
-                          onPress={onSetupPress}
-                          process={setup}
-                          reader={crewProcessReader(reader, now, timestampFormat)}
-                        />
-                        <CrewGiveMenu
-                          anchor={giveFrom}
-                          onClose={() => setGiveFrom(null)}
-                          onGive={(taskId) => {
-                            setGiveFrom(null);
-                            void giveTask(taskId);
-                          }}
-                          tasks={give.tasks}
-                        />
-                      </>
+                      <ProcessBlock
+                        onPress={onSetupPress}
+                        process={setup}
+                        reader={crewProcessReader(reader, now, timestampFormat)}
+                      />
                     ) : null,
+                  give: {
+                    tasks: give.tasks,
+                    giving,
+                    onGive: (taskId) => void giveTask(taskId),
+                  },
                   work:
                     slot.kind === "work"
                       ? {

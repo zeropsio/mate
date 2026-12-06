@@ -17,7 +17,7 @@ import {
   type ProcessStepView,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { CREW_PROCESS_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
-import { ChevronDownIcon, ChevronRightIcon, GlobeIcon } from "lucide-react";
+import { ChevronRightIcon, GlobeIcon } from "lucide-react";
 import { createContext, use, useId, useMemo, useState, type ReactNode } from "react";
 
 import { GitHubIcon } from "~/components/Icons";
@@ -47,7 +47,7 @@ export interface ProcessBlockProps {
 }
 
 /** What a press's look says it does: the work's own acts are the filled and outlined ones. */
-const ACTS: ReadonlySet<ProcessPress["look"]> = new Set(["primary", "secondary", "menu"]);
+const ACTS: ReadonlySet<ProcessPress["look"]> = new Set(["primary", "secondary"]);
 /** The block's `writing`, read by each press however deep the step that holds it. */
 const Writing = createContext(false);
 
@@ -92,7 +92,6 @@ const PRESS_LOOK = {
   site: { variant: "secondary", size: "sm" },
   quiet: { variant: "ghost", size: "md" },
   more: { variant: "ghost-aside", size: "xs" },
-  menu: { variant: "primary", size: "lg" },
 } as const;
 
 function Press({
@@ -108,7 +107,6 @@ function Press({
   const button = (
     <Button
       aria-describedby={press.tip === undefined ? undefined : tipId}
-      aria-haspopup={press.look === "menu" ? "menu" : undefined}
       disabled={writing && ACTS.has(press.look)}
       onClick={() => onPress?.(press)}
       size={look.size}
@@ -117,7 +115,6 @@ function Press({
       {press.look === "site" ? <GlobeIcon /> : null}
       {press.label}
       {press.look === "more" ? <ChevronRightIcon className="size-3.5" /> : null}
-      {press.look === "menu" ? <ChevronDownIcon aria-hidden="true" /> : null}
     </Button>
   );
   if (press.tip === undefined) return button;

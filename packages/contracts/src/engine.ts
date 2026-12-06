@@ -39,7 +39,7 @@ import { CrewRunId, CrewSeam, CrewTaskId } from "./zeropsCrew.ts";
 import { MATE_TASK_BODY_MAX, MateTaskMessage, MateTaskSource } from "./mateTask.ts";
 import { MateMessageFrom, MateMessageItem } from "./mateMessage.ts";
 import { MessageAbout } from "./messageAbout.ts";
-import { CREW_SESSION_REASONS, CrewHandle } from "./zeropsCrewStates.ts";
+import { CREW_SESSION_REASONS, CrewHandle, CrewId } from "./zeropsCrewStates.ts";
 
 // ── ids ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -524,13 +524,15 @@ export type CrewLandedPlace = typeof CrewLandedPlace.Type;
 /**
  * A run's end, as its report to the Mate that started it carries it. `run` and `ask` name the run
  * and the crew-run card whose press started it, so the card's line finds its own report; a report
- * recorded before they were carried has neither. `places` says where each landing of a run that
+ * recorded before they were carried has neither. `crew` names the crew whose run it was, which the
+ * report is headed by; a report recorded before it was carried names none. `places` says where each landing of a run that
  * did not finish stands, in `landed`'s order; a finished run's landings are in its Drafts, and a
  * report recorded before places were carried has none.
  */
 export const CrewRunEndReceipt = Schema.Struct({
   run: Schema.optionalKey(CrewRunId),
   ask: Schema.optionalKey(TrimmedNonEmptyString),
+  crew: Schema.optionalKey(CrewId),
   end: CrewRunEnd,
   landed: Schema.Array(Schema.String),
   places: Schema.optionalKey(

@@ -195,6 +195,23 @@ export function useCrewRunsIn(
   );
 }
 
+/**
+ * The feed a crew named by its id is read at: a Mate of one crew lists no crews, and its one feed
+ * names none (`""`), so a reader naming that crew joins the feed every surface reads rather than
+ * open a second. `null` (no crew named) reads `""` too.
+ */
+const crewFeedKeyAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.family((crewId: string) =>
+    Atom.make((get) =>
+      (get(crewValueAtom(environmentId)("")).snapshot?.crews.length ?? 0) === 0 ? "" : crewId,
+    ).pipe(Atom.withLabel("zerops:crew-feed-key")),
+  ),
+);
+
+export function useCrewFeedKey(environmentId: EnvironmentId, crewId: string | null): string {
+  return useAtomValue(crewFeedKeyAtom(environmentId)(crewId ?? ""));
+}
+
 export function useCrew(environmentId: EnvironmentId | null, crewId = ""): CrewRead {
   const value = useCrewValue(environmentId, crewId);
   const current = useAtomValue(

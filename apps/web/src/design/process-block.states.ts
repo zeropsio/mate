@@ -11,6 +11,7 @@ const crewSetup = [
   { id: "p12-setup-plan", label: "A crew sets up before its plan", shows: "crew-setup:plan" },
   { id: "p19-setup", label: "A crew sets up before a task", shows: "crew-setup:task" },
   { id: "p20-setup-failed", label: "A builder's set-up failed", shows: "crew-setup:task" },
+  { id: "setup-stood", label: "A crew whose copies already stood", shows: "crew-setup:plan" },
 ] as const;
 
 /** A crew's plan and its pieces. */

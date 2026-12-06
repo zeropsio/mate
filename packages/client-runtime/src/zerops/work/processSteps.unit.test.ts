@@ -245,27 +245,6 @@ it("WSA102: A failed release asks the person who pressed Release to release agai
   expect(bystander).toMatchObject({ kind: "step", mark: "failed", presses: [] });
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts | : ready && by !== undefined && setup.crew.lead !== undefined → : ready && by !== undefined
-it("WSA103: A crew whose copies stand offers its creator Give it a task only once it has a lead, and waits without a press until then; breaks: a crew with nobody to plan is handed a task", () => {
-  const setup = (lead: ProcessMate | undefined) =>
-    ({
-      process: "crew-setup",
-      crew: { name: "Feature crew", lead, builders: [theo, pax] },
-      mate: lark,
-      created: { by: dana },
-      builders: [
-        { mate: theo, state: "done" },
-        { mate: pax, state: "done" },
-      ],
-      next: "task",
-    }) as const;
-  const give = (lead: ProcessMate | undefined) =>
-    processSteps(setup(lead), reader(dana)).steps.find(({ key }) => key === "give-task");
-  const led = give(nell);
-  expect(led?.kind === "person" ? led.presses.map(({ act }) => act) : []).toEqual(["give-task"]);
-  expect(give(undefined)).toMatchObject({ kind: "step", mark: "waiting", presses: [] });
-});
-
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |         ...(ready && failed === undefined →         ...(false && failed === undefined
 it("WSA121: A crew's set-up shows a row per builder while its copies are made and folds to one row, the copies' time together, once every copy stands; breaks: a finished set-up keeps its builders' rows open, or names no time", () => {
   const setUp = (builders: CrewSetupProcess["builders"]) =>
@@ -294,6 +273,38 @@ it("WSA121: A crew's set-up shows a row per builder while its copies are made an
   ]);
   expect(stands).toMatchObject({ kind: "step", mark: "done", time: "2m 13s" });
   expect(stands?.kind === "step" ? stands.rows : []).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |           ? { time: took === undefined || took < 1000 ? undefined : processTook(took) } →           ? { time: took === undefined ? undefined : processTook(took) }
+it("WSA+6: A crew's set-up that stands names no time where a copy's time was not recorded or its copies already stood; breaks: a crew set up hours ago reads as set up now", () => {
+  const time = (builders: CrewSetupProcess["builders"]) => {
+    const step = processSteps(
+      {
+        process: "crew-setup",
+        crew: { name: "Feature crew", lead: nell, builders: [theo, pax] },
+        mate: lark,
+        created: { by: dana },
+        builders,
+        next: "task",
+      },
+      reader(dana),
+    ).steps.find(({ key }) => key === "set-up");
+    return step?.kind === "step" ? step.time : "no step";
+  };
+  expect([
+    time([
+      { mate: theo, state: "done", tookMs: 38_000 },
+      { mate: pax, state: "done" },
+    ]),
+    time([
+      { mate: theo, state: "done", tookMs: 0 },
+      { mate: pax, state: "done", tookMs: 0 },
+    ]),
+    time([
+      { mate: theo, state: "done", tookMs: 38_000 },
+      { mate: pax, state: "done", tookMs: 95_000 },
+    ]),
+  ]).toEqual([undefined, undefined, "2m 13s"]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |                         builder.gone === true →                         false

@@ -235,7 +235,7 @@ function ProgressLine({ card }: { readonly card: CrewRunCard }) {
       {meter === null ? null : (
         <span className="flex w-24 shrink-0">
           <Meter
-            label={`${meter.inCode} of ${meter.total} ${line.place}`}
+            label={`${meter.count} ${line.place}`}
             size="md"
             tone={
               meter.inCode === meter.total
@@ -251,7 +251,7 @@ function ProgressLine({ card }: { readonly card: CrewRunCard }) {
       <Text className="min-w-0 flex-1" render={<p />} truncate variant="remark">
         {meter === null ? null : (
           <>
-            <span className="text-foreground tabular-nums">{`${meter.inCode}/${meter.total}`}</span>
+            <span className="text-foreground tabular-nums">{meter.count}</span>
             {` ${line.place}`}
           </>
         )}
@@ -582,6 +582,11 @@ export function CrewRunCardView({
             </InlineButton>
           )}
           <Roster faces={rest} />
+          {card.crewName === null ? null : (
+            <Text className="min-w-0" render={<span />} truncate variant="remark">
+              {card.crewName}
+            </Text>
+          )}
         </span>
       }
       more={card.menu.length === 0 ? undefined : <More menu={card.menu} onMenu={onMenu} />}

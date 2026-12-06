@@ -2,8 +2,9 @@
  * The crew reports to the Mate that started its run. A report that names the card whose press
  * started the run is that card's to draw (`CrewRunCardView`): how the run ended, and where its
  * pieces are now behind its fold; in the conversation it stands as the crew's one line, the turn
- * the Mate's answer answers. A report recorded before reports named their card draws it all here:
- * how the run ended, first, as words with a tone; then where its pieces are now (`crewReportEnd`),
+ * the Mate's answer answers. A report that names no card (a run Give it a task started, or one
+ * recorded before reports named their card) draws it all here, as a card of the conversation under
+ * the crew's name, with Open crew run as its press: how the run ended, first, as words with a tone; then where its pieces are now (`crewReportEnd`),
  * each group under its count — added to the Mate's code, or, for a stopped run, each place its
  * landings stand in (and what takes them on from there), still with a crewmate (a row each, its
  * face and its pieces), open with nobody on it. A piece goes by its name, its whole title on hover
@@ -24,17 +25,22 @@ import { Fragment, use, useMemo, useState, type ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { openCrewTab } from "~/zerops/crew/crewTab";
-import { useCrew } from "~/zerops/crew/useCrew";
+import { useCrew, useCrewFeedKey } from "~/zerops/crew/useCrew";
 import { usePanelDraws } from "../chat/conversationWatch";
 import { SpeakerTurn } from "../chat/SpeakerTurn";
 import { TimelineRowCtx } from "../chat/timelineContext";
-import { InlineButton } from "../ui/button";
+import { TEXT_EDGE_OUT } from "../chat/runTray";
+import { Button, InlineButton } from "../ui/button";
 import { Dot, type DotTone } from "../ui/dot";
 import { Row } from "../ui/row";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MateFace } from "../zerops/primitives";
+import { ConversationCard } from "./AskCard";
 import { crewReportEnd, type CrewReportEnd, type CrewReportPiece } from "./crewReport.logic";
+
+/** A report's heading where it does not name its crew. */
+const CREW_REPORT_UNNAMED = "The crew";
 
 type CrewReportBody =
   | { readonly text: string; readonly receipt?: never }
@@ -51,18 +57,20 @@ export interface CrewReportFace {
 }
 
 /**
- * The Mate's crew as its reports and its run's card draw it: each crewmate's face and the chat its
- * name opens, and that chat opened; no chat to open where the conversation draws no Crew tab.
+ * The Mate's crew as its reports and its run's card draw it: its name, each crewmate's face and the
+ * chat its name opens, and that chat opened; no chat to open where the conversation draws no Crew tab.
  */
 export function useCrewReportFaces(
   environmentId: EnvironmentId,
   threadRef: ScopedThreadRef | null,
   crewId = "",
 ): {
+  /** `null` while its feed names no crew: not read yet, or a crew removed since. */
+  readonly crewName: string | null;
   readonly faces: ReadonlyArray<CrewReportFace>;
   readonly onOpenChat: ((chat: ThreadId) => void) | undefined;
 } {
-  const { view } = useCrew(environmentId, crewId);
+  const { view, snapshot } = useCrew(environmentId, crewId);
   const opensCrew = usePanelDraws({ kind: "crew" });
   const navigate = useNavigate();
   const faces = useMemo(
@@ -80,6 +88,7 @@ export function useCrewReportFaces(
   );
   const opens = threadRef !== null && opensCrew ? threadRef : null;
   return {
+    crewName: snapshot?.crew?.name ?? null,
     faces,
     onOpenChat:
       opens === null
@@ -95,19 +104,31 @@ export function useCrewReportFaces(
 export function CrewReport(body: CrewReportBody) {
   const { threadRef, activeThreadEnvironmentId, speaker } = use(TimelineRowCtx);
   const opensCrew = usePanelDraws({ kind: "crew" });
-  const { faces, onOpenChat } = useCrewReportFaces(activeThreadEnvironmentId, threadRef);
+  // The crew whose run it was, where the report names it; one recorded before names none.
+  const named = body.receipt?.crew ?? null;
+  const feed = useCrewFeedKey(activeThreadEnvironmentId, named);
+  const { crewName, faces, onOpenChat } = useCrewReportFaces(
+    activeThreadEnvironmentId,
+    threadRef,
+    feed,
+  );
+  const name = named === null ? null : crewName;
   const opens = threadRef !== null && opensCrew ? threadRef : null;
   // Its card says how the run ended and where its pieces are: here, the crew's turn alone.
   if (body.receipt?.ask !== undefined)
-    return <CrewReportAnchor faces={faces} mateName={speaker.name} />;
+    return <CrewReportAnchor crewName={name} faces={faces} mateName={speaker.name} />;
+  // A card of the conversation, on the column's edges as the crew's run card stands.
   return (
-    <CrewReportView
-      {...body}
-      faces={faces}
-      mateName={speaker.name}
-      onOpen={opens === null ? undefined : () => openCrewTab(opens)}
-      onOpenChat={onOpenChat}
-    />
+    <div className={TEXT_EDGE_OUT}>
+      <CrewReportView
+        {...body}
+        crewName={name}
+        faces={faces}
+        mateName={speaker.name}
+        onOpen={opens === null ? undefined : () => openCrewTab(opens)}
+        onOpenChat={onOpenChat}
+      />
+    </div>
   );
 }
 
@@ -116,9 +137,12 @@ export function CrewReport(body: CrewReportBody) {
  * answers. It says when the report came; how the run ended stays on the card alone.
  */
 export function CrewReportAnchor({
+  crewName,
   faces,
   mateName,
 }: {
+  /** The crew whose run it was; `null` where the report does not name it. */
+  readonly crewName: string | null;
   readonly faces: ReadonlyArray<CrewReportFace>;
   readonly mateName: string;
 }) {
@@ -127,19 +151,22 @@ export function CrewReportAnchor({
       <SpeakerTurn
         face={<CrewFaces faces={faces} />}
         meta={`reported back to ${mateName}`}
-        name="The crew"
+        name={crewName ?? CREW_REPORT_UNNAMED}
       />
     </div>
   );
 }
 
 export function CrewReportView({
+  crewName,
   mateName,
   faces,
   onOpen,
   onOpenChat,
   ...body
 }: CrewReportBody & {
+  /** The crew whose run it was; `null` where the report does not name it. */
+  readonly crewName: string | null;
   readonly mateName: string;
   readonly faces: ReadonlyArray<CrewReportFace>;
   /** The Crew tab, at the run; absent where there is none to open. */
@@ -147,27 +174,38 @@ export function CrewReportView({
   /** A crewmate's chat, by its name on its row; absent where there is none to open. */
   readonly onOpenChat?: ((chat: ThreadId) => void) | undefined;
 }) {
+  const name = crewName ?? CREW_REPORT_UNNAMED;
   return (
     <div data-conversation-event="crew-report">
-      <SpeakerTurn face={<CrewFaces faces={faces} />} name="The crew">
-        <div className="grid min-w-0 gap-5">
-          {body.receipt === undefined ? (
-            <p className="min-w-0 text-prose text-pretty text-foreground">{body.text}</p>
-          ) : (
-            <CrewReportEndView
-              end={crewReportEnd(body.receipt, mateName)}
-              faces={faces}
-              onOpenChat={onOpenChat}
-            />
-          )}
-          {onOpen === undefined ? null : (
+      <ConversationCard
+        end={
+          onOpen === undefined ? null : (
             // The way on, after what it reports: the run in the Crew tab.
-            <Text render={<p />} variant="description">
-              <InlineButton onClick={onOpen}>Open crew run</InlineButton>
-            </Text>
-          )}
-        </div>
-      </SpeakerTurn>
+            <Button onClick={onOpen} size="sm" variant="secondary">
+              Open crew run
+            </Button>
+          )
+        }
+        mark={<UsersIcon />}
+        marks={{ role: "group", "aria-label": name }}
+        title={
+          <span className="flex min-h-7 min-w-0 items-center gap-2">
+            <span className="min-w-0">{name}</span>
+            {faces.length === 0 ? null : <CrewFaces faces={faces} />}
+          </span>
+        }
+        told={false}
+      >
+        {body.receipt === undefined ? (
+          <p className="min-w-0 text-prose text-pretty text-foreground">{body.text}</p>
+        ) : (
+          <CrewReportEndView
+            end={crewReportEnd(body.receipt, mateName)}
+            faces={faces}
+            onOpenChat={onOpenChat}
+          />
+        )}
+      </ConversationCard>
     </div>
   );
 }
@@ -192,7 +230,7 @@ function CrewReportEndView({
   readonly onOpenChat?: ((chat: ThreadId) => void) | undefined;
 }) {
   return (
-    <div className="grid min-w-0 gap-5">
+    <div className="grid min-w-0 gap-3">
       <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <Dot tone={REPORT_TONE[end.tone]} />
         <Text variant="heading">{end.verdict}</Text>

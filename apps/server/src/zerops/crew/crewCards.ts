@@ -150,6 +150,7 @@ const landedWhere = (places: NonNullable<CrewRunEndReceipt["places"]>): Readonly
 export const crewRunReport = (
   run: CrewRunEndReceipt & {
     readonly run: string;
+    readonly crew: string;
     readonly ended: "finished" | "stopped";
   },
 ): { readonly text: string; readonly card: CrewCard } => {
@@ -198,6 +199,7 @@ export const crewRunReport = (
       runEnd: {
         run: run.run,
         ...(run.ask === undefined ? {} : { ask: run.ask }),
+        crew: run.crew,
         end,
         landed,
         ...(places === undefined ? {} : { places }),
