@@ -46,7 +46,7 @@ import {
   type TypedSecrets,
 } from "../operations/executors/hqTaskSources.ts";
 import { taskSourceWriteSetting, type TaskSourceWrite } from "../operations/hqTaskSources.ts";
-import { taskSourceWriteAction } from "../projections/hqTaskSources.ts";
+import { taskSourceWriteAction, taskWriteAnswer } from "../projections/hqTaskSources.ts";
 import { hqAwayAnswer, hqLinkOf } from "../projections/hqLink.ts";
 import type { ScopeKey } from "../model.ts";
 import { readsOfState, type AccountStore } from "../store.ts";
@@ -463,28 +463,33 @@ export function makeTaskSourceSettings(options: {
 
   /**
    * A write to a task on the Board whose answer is the task as it stands: that task, for the surface
-   * that pressed (a put's card answers its agent with the task's id; a take opens its conversation),
-   * or `null` where HQ refused or did not answer — its words are the write's action.
+   * that pressed (a put's card answers its agent with the task's id), or `null` where HQ refused or
+   * did not answer — its words are the write's action.
    */
   const taskWrite = async (
     key: AppSettingKey,
     change: Extract<
       TaskSourceWrite,
-      {
-        readonly kind:
-          | "task-put"
-          | "task-take"
-          | "task-release"
-          | "task-done"
-          | "task-need-drop"
-          | "task-edit";
-      }
+      { readonly kind: "task-put" | "task-done" | "task-need-drop" | "task-edit" }
     >,
   ): Promise<HqAppTask | null> => {
     const requestId = await write(key, change);
     const task = tasks.get(requestId) ?? null;
     tasks.delete(requestId);
     return task;
+  };
+
+  /**
+   * A write to a task whose press acts on how HQ answered it (`taskWriteAnswer`): a crew that
+   * holds the task lets it go only once HQ took it back, or refused to give it.
+   */
+  const taskAnswer = async (
+    key: AppSettingKey,
+    change: Extract<TaskSourceWrite, { readonly kind: "task-take" | "task-release" }>,
+  ) => {
+    const requestId = await write(key, change);
+    const answered = tasks.delete(requestId);
+    return taskWriteAnswer(readsOfState(store.state()).operation(requestId), answered);
   };
 
   return {
@@ -526,11 +531,12 @@ export function makeTaskSourceSettings(options: {
     /** Changes a person's put's title or brief: the task with its new words, or `null`. */
     editTask: (key: AppSettingKey, taskId: string, request: HqEditTaskRequest) =>
       taskWrite(key, { kind: "task-edit", taskId, request }),
-    /** Takes a queued task for one of the person's own Mates: the task taken, or `null`. */
+    /** Takes a queued task for one of the person's own Mates: how HQ answered. */
     takeTask: (key: AppSettingKey, taskId: string, mateProjectId: string) =>
-      taskWrite(key, { kind: "task-take", taskId, mateProjectId }),
+      taskAnswer(key, { kind: "task-take", taskId, mateProjectId }),
+    /** Puts a taken task back on the Board's queue: how HQ answered. */
     releaseTask: (key: AppSettingKey, taskId: string) =>
-      taskWrite(key, { kind: "task-release", taskId }),
+      taskAnswer(key, { kind: "task-release", taskId }),
     doneTask: (key: AppSettingKey, taskId: string) => taskWrite(key, { kind: "task-done", taskId }),
     /** Stops a task and returns this stop's receipt. */
     stopTask: async (key: AppSettingKey, taskId: string) => {

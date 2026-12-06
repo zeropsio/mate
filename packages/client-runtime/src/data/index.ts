@@ -515,6 +515,7 @@ export {
   appTaskWrites,
   taskSourceSetting,
   type TaskWriteAction,
+  type TaskWriteAnswer,
   type SettingValue,
   type TaskSourceSettingRead,
   type TaskSourceSettingValue,

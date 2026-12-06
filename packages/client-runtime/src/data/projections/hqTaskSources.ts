@@ -77,15 +77,42 @@ function writeAction(
   return action.kind === "done" && !shown ? { kind: "working", verb } : action;
 }
 
+/** A write whose answer never came: HQ may hold it. */
+const TASK_WRITE_UNRESOLVED =
+  "HQ may have taken this change. What it holds shows here once it is read again.";
+
 export function taskSourceWriteAction(record: OperationRecord | undefined): TaskWriteAction {
   if (record?.intent.kind !== "task-source") return { kind: "idle" };
   const verb = record.intent.write.kind;
   return actionOf(
     record,
     () => verb,
-    (verb === "task-message" ? record.uncertainBecause : undefined) ??
-      "HQ may have taken this change. What it holds shows here once it is read again.",
+    (verb === "task-message" ? record.uncertainBecause : undefined) ?? TASK_WRITE_UNRESOLVED,
   );
+}
+
+/**
+ * How HQ answered one write to a task, for the press that waits on it to act: done, refused in
+ * HQ's words, or not known (HQ may have taken it; what it holds shows once it is read again). A
+ * refusal is the only answer that says the write did not happen.
+ */
+export type TaskWriteAnswer =
+  | { readonly kind: "done" }
+  | { readonly kind: "refused"; readonly words: string }
+  | { readonly kind: "unknown"; readonly words: string };
+
+/** `answered`: HQ answered the write with its task. */
+export function taskWriteAnswer(
+  record: OperationRecord | undefined,
+  answered: boolean,
+): TaskWriteAnswer {
+  const action = taskSourceWriteAction(record);
+  if (answered || action.kind === "done") return { kind: "done" };
+  if (action.kind === "failed") return { kind: "refused", words: action.words };
+  return {
+    kind: "unknown",
+    words: action.kind === "unresolved" ? action.words : TASK_WRITE_UNRESOLVED,
+  };
 }
 
 const keyOfSetting = (key: TaskSourceSettingKey) =>

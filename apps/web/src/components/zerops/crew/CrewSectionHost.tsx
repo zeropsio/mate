@@ -161,7 +161,7 @@ export function CrewSectionHost({
   const editorCommands = useCrewCommand(environmentId, mate?.tint, crewId);
   const home = useCrewHome(editorCommands);
   const pools = useCrewPools(environmentId);
-  const give = useCrewGive(environmentId, commands);
+  const give = useCrewGive(environmentId, crewId, commands);
   const runTask = useCrewRunTask(environmentId, snapshot.run);
   const [failure, setFailure] = useState<string | null>(null);
   // The press Give it a task's menu opened from; `null` while it is closed.
@@ -341,7 +341,8 @@ export function CrewSectionHost({
       showsMoney,
       showsPlan: crewShowsPlan(meter),
     });
-    if (!(await give.give(taskId, start))) setFailure(commands.error ?? null);
+    const given = await give.give(taskId, start);
+    if (!given.given) setFailure(given.words ?? commands.error ?? null);
   };
 
   const askFix = (name: string, reason: string | null) => {

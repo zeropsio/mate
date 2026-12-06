@@ -18,6 +18,7 @@ import {
   type TaskSourceSettingValue,
   type TaskSourceWrite,
   type TaskWriteAction,
+  type TaskWriteAnswer,
 } from "@t3tools/client-runtime/data";
 import type {
   HqGithubApp,
@@ -284,8 +285,9 @@ export interface BoardTaskWrites {
   /** Changes a person's put's title or brief while no Mate works on it. */
   readonly edit: (taskId: string, request: HqEditTaskRequest) => Promise<HqAppTask | null>;
   /** Takes a queued task for one of the person's own Mates. */
-  readonly take: (taskId: string, mateProjectId: string) => Promise<HqAppTask | null>;
-  readonly release: (taskId: string) => Promise<HqAppTask | null>;
+  readonly take: (taskId: string, mateProjectId: string) => Promise<TaskWriteAnswer>;
+  /** Puts a taken task back on the Board's queue, for another. */
+  readonly release: (taskId: string) => Promise<TaskWriteAnswer>;
   readonly done: (taskId: string) => Promise<HqAppTask | null>;
 }
 

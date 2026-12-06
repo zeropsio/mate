@@ -1,11 +1,33 @@
 /**
  * Choices among a Mate's several crews: the id a new crew is written under, the crewmates a seat
- * may take from the Mate's other crews, the crew the Mate's card offers for a task, and which crews
- * the Crew tab stands in full, and the crews' runs a conversation draws as cards of their own.
+ * may take from the Mate's other crews, the crew the Mate's card offers for a task, which crews
+ * the Crew tab stands in full, how a crew holds a Board task, and the crews' runs a conversation
+ * draws as cards of their own.
  *
  * Pure: every fact arrives from the crews' snapshots and the Mate's crewmates.
  */
 import type { CrewSnapshot } from "@t3tools/contracts";
+
+import { crewRunActive } from "./crewRunStanding.ts";
+
+/**
+ * How a crew holds a Board task, as its snapshot says: its start waits up next for it, which
+ * *Put back* drops (`dropUpNext`), or its run that is on works it, which only its Stop ends;
+ * `null` where it holds none.
+ */
+export type CrewTaskHeld =
+  | { readonly kind: "up-next" }
+  | { readonly kind: "run"; readonly runId: string }
+  | null;
+
+export function crewHoldOf(
+  crew: Pick<CrewSnapshot, "upNext" | "run">,
+  taskId: string,
+): CrewTaskHeld {
+  if (crew.upNext?.from?.task === taskId) return { kind: "up-next" };
+  const run = crew.run;
+  return crewRunActive(run) && run.from?.task === taskId ? { kind: "run", runId: run.id } : null;
+}
 
 /** A crew as a choice among the Mate's crews reads it. */
 export interface CrewChoice {

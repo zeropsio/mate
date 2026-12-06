@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import {
+  crewHoldOf,
   crewSeatCandidates,
   crewTabFold,
   crewToUse,
@@ -8,6 +9,7 @@ import {
   type CrewChoice,
   type CrewInTab,
 } from "./crews.ts";
+import { crewSnapshotFixture } from "./testing/fixtures.ts";
 
 // witness: packages/client-runtime/src/zerops/crew/crews.ts | if (!taken.includes(id)) return id; → return id;
 it("CA+12: A new crew is written under the first crew<n> from 2 that no crew of the Mate holds; breaks: a new crew overwrites an existing crew's home", () => {
@@ -83,4 +85,27 @@ it("CA+20: The Crew tab stands in full the crew in view, the newest unless the p
     { full: ["feature", "fix", "draft"], folded: ["parts"] },
     { full: ["main"], folded: [] },
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crews.ts | return crewRunActive(run) && run.from?.task === taskId ? { kind: "run", runId: run.id } : null; → return crewRunActive(run) ? { kind: "run", runId: run.id } : null;
+it("CA+22: A crew holds a Board task up next while its start up next is for it, and by its run while that run is on and is for it; a run that ended, or a start or run for another task, holds nothing; breaks: undoing a refused Give stops another task's run, or Put back leaves a crew to start a task no longer on its Mate", () => {
+  const fixture = crewSnapshotFixture();
+  const working = crewSnapshotFixture({
+    run:
+      fixture.run === null ? null : { ...fixture.run, from: { conversationId: "c", task: "b-7" } },
+  });
+  const ended = crewSnapshotFixture({
+    run: working.run === null ? null : { ...working.run, state: "stopped" },
+  });
+  const waiting = crewSnapshotFixture({
+    run: null,
+    upNext: { at: "2026-12-06T09:00:00.000Z", from: { conversationId: "c", task: "b-9" } },
+  });
+  expect([
+    crewHoldOf(working, "b-7"),
+    crewHoldOf(working, "b-9"),
+    crewHoldOf(ended, "b-7"),
+    crewHoldOf(waiting, "b-9"),
+    crewHoldOf(waiting, "b-7"),
+  ]).toEqual([{ kind: "run", runId: "run-3" }, null, null, { kind: "up-next" }, null]);
 });
