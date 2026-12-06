@@ -90,15 +90,19 @@ export function PlacesSection({
     stageAvailable: environment.addable.stage && available,
     drafts: app.modes.rows,
   });
-  const addStage = offers.addStage ? (
-    <Button
-      render={<Link {...environmentSetUpLocation(groupId, "stage")} />}
-      size="sm"
-      variant="secondary"
-    >
-      Add a Stage
-    </Button>
-  ) : null;
+  const addStage = offers.addStage
+    ? {
+        action: (
+          <Button
+            render={<Link {...environmentSetUpLocation(groupId, "stage")} />}
+            size="sm"
+            variant="secondary"
+          >
+            Add a Stage
+          </Button>
+        ),
+      }
+    : undefined;
   const stage = mergedStageStanding(flow, undefined);
   const { withheldNotice } = useWithheldStops(undefined);
   const hidden = useHiddenEnvironments(groupId) ?? [];
@@ -295,14 +299,7 @@ export function PlacesSection({
       places={rows}
       read={application.groupRead}
       stageSetup={
-        offers.addStage || stageSetup?.tier === "stage"
-          ? {
-              line: offers.addStage
-                ? "A copy of Production to try changes on before they go live"
-                : (stageSetup?.text ?? ""),
-              action: addStage,
-            }
-          : undefined
+        addStage ?? (stageSetup?.tier === "stage" ? { reason: stageSetup.text } : undefined)
       }
       structure={structure}
     />

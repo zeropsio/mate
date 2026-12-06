@@ -37,7 +37,10 @@ export function PlacesView({
   readonly structure: boolean;
   readonly fixer?: PlaceInformationProps["fixer"];
   readonly drafts: ReactNode;
-  readonly stageSetup?: { readonly line: string; readonly action?: ReactNode } | undefined;
+  readonly stageSetup?:
+    | { readonly action: ReactNode; readonly reason?: never }
+    | { readonly action?: never; readonly reason: string }
+    | undefined;
   readonly actions?: (place: SettingsPlaceRow) => ReactNode;
   readonly information: ComponentType<PlaceInformationProps>;
 }) {
@@ -48,6 +51,9 @@ export function PlacesView({
     return <Failure cause="Couldn't read this project's places" size="line" />;
   }
   const hasStage = places.some(({ kind }) => kind === "stage");
+  const stageSlot = hasStage
+    ? { title: "Another Stage", line: "Keep another copy to try changes before they go live" }
+    : { title: "No Stage", line: "A copy of Production to try changes on before they go live" };
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-10" data-settings-places="">
       {places.map((row) => {
@@ -134,10 +140,10 @@ export function PlacesView({
           <Card data-settings-stage-slot="" size="rows" variant="slot">
             <Row
               control={stageSetup.action}
-              line={<Text variant="remark">{stageSetup.line}</Text>}
+              line={<Text variant="remark">{stageSetup.reason ?? stageSlot.line}</Text>}
               lineWraps
               size="sm"
-              title={<Text variant="heading">{hasStage ? "Another Stage" : "No Stage"}</Text>}
+              title={<Text variant="heading">{stageSlot.title}</Text>}
             />
           </Card>
         </section>

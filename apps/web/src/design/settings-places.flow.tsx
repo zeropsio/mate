@@ -266,7 +266,6 @@ const example = {
   information: PlaceInformationRows,
 } satisfies Omit<ComponentProps<typeof PlacesView>, "places">;
 const stageSetup = {
-  line: "A copy of Production to try changes on before they go live",
   action: (
     <Button size="sm" variant="secondary">
       Add a Stage
@@ -278,7 +277,7 @@ const harbor = {
   places: [failed, stage, stageEu],
   information: HarborInformation,
   fixer: { mate: "Juno", ask: never },
-  stageSetup: { ...stageSetup, line: "Keep another copy to try changes before they go live" },
+  stageSetup,
   drafts: (
     <PlacesDraftSettings
       {...draftSettings}
