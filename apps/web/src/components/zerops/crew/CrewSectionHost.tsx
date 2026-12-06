@@ -7,7 +7,8 @@
  * home lists that it lacks. Its slot follows `crewSetupStep`: *Create crew* writes each builder
  * onto its place and applies the home; the set-up's steps follow its copies; *Give it a task*
  * hands it a Board task (`useCrewGive`); while it works, that task and its meter; while its task
- * waits for the Mate's other crew, that task, Up next. A "+" seat offers the Mate's crewmates from
+ * waits for the Mate's other crew, that task, Up next, and Put back (`useTaskPutBack`), which
+ * returns it to the Board and drops it. A "+" seat offers the Mate's crewmates from
  * its other crews first. *Remove crew* asks in place, dimming whoever sits only here.
  *
  * Nothing that runs or changes the crew is offered to a viewer who may not run the logins it
@@ -77,6 +78,8 @@ import { useCrewHome } from "../../../zerops/crew/useCrewHome";
 import type { CrewMeterRead } from "../../../zerops/crew/useCrewMeter";
 import { useCrewPools } from "../../../zerops/crew/useCrewPools";
 import { useCrewRunTask } from "../../../zerops/crew/useCrewRunTask";
+import { useTaskPutBack } from "../../../zerops/crew/useTaskPutBack";
+import { useMateAppId } from "../../../zerops/useTaskSession";
 import { Button } from "../../ui/button";
 import { crewDevHosts } from "./CrewEditors.logic";
 import { CREW_ORIGIN } from "./CrewRows.logic";
@@ -162,6 +165,10 @@ export function CrewSectionHost({
   const home = useCrewHome(editorCommands);
   const pools = useCrewPools(environmentId);
   const give = useCrewGive(environmentId, crewId, commands);
+  const appId = useMateAppId(environmentId);
+  const putBack = useTaskPutBack(environmentId, appId);
+  // Put back on the task up next is on its way: the slot's presses wait.
+  const [puttingBack, setPuttingBack] = useState(false);
   const runTask = useCrewRunTask(environmentId, snapshot.run);
   const [failure, setFailure] = useState<string | null>(null);
   // The press Give it a task's menu opened from; `null` while it is closed.
@@ -201,7 +208,8 @@ export function CrewSectionHost({
     view.handle !== null ? access.crewmate(view.handle) : access.crew;
   const view = asked === null || viewLock(asked) !== null ? null : asked;
   const changeLock = access.crew;
-  const busy = !current || commands.pending || editorCommands.pending || access.reading;
+  const busy =
+    !current || commands.pending || editorCommands.pending || puttingBack || access.reading;
 
   // Who sits where: the standing crew, then anyone its home lists that it lacks.
   const standing = new Set(snapshot.crewmates.map((row) => row.handle));
@@ -343,6 +351,18 @@ export function CrewSectionHost({
     });
     const given = await give.give(taskId, start);
     if (!given.given) setFailure(given.words ?? commands.error ?? null);
+  };
+
+  // Put back on the task up next: the Board task goes back at HQ, then this crew drops it. It
+  // waits while the Mate's Board cannot be written yet.
+  const upNextTask = snapshot.upNext?.from?.task;
+  const putUpNextBack = async (taskId: string) => {
+    if (putBack === null) return;
+    setFailure(null);
+    setPuttingBack(true);
+    const failed = await putBack(taskId, crewId);
+    setPuttingBack(false);
+    if (failed !== null) setFailure(failed.words);
   };
 
   const askFix = (name: string, reason: string | null) => {
@@ -505,9 +525,10 @@ export function CrewSectionHost({
               ? null
               : {
                   slot,
-                  busy,
+                  busy: busy || (upNextTask !== undefined && putBack === null),
                   onCreate: () => void create(),
                   onDiscard: () => void discard(),
+                  onPutBack: upNextTask === undefined ? null : () => void putUpNextBack(upNextTask),
                   setup:
                     slot.kind === "setup" ? (
                       <>

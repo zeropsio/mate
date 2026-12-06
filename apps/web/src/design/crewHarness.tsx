@@ -1111,6 +1111,7 @@ const SEVERAL_CREWS: Readonly<
   "p30-two": { second: "created" },
   "p31-give": { second: "created" },
   "p32-given": { second: "up-next" },
+  "up-next-put-back": { second: "up-next" },
   "p34-crew-menu": { second: "created" },
   "p35-remove": { second: "created", opened: { removing: "fix" } },
 };
@@ -1384,7 +1385,16 @@ const FIX_SNAPSHOT: CrewSnapshot = {
   attention: [],
   landedNotDelivered: 0,
   ...(CREWS_STATE?.second === "up-next"
-    ? { upNext: { at: minutesAgo(1), task: "Remember the last address at checkout" } }
+    ? {
+        upNext: {
+          at: minutesAgo(1),
+          task: "Remember the last address at checkout",
+          // Given from the Board, it offers Put back.
+          ...(STATE === "up-next-put-back"
+            ? { from: { conversationId: "crew-harness-chat", task: "task-checkout-address" } }
+            : {}),
+        },
+      }
     : {}),
 };
 

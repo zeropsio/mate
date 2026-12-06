@@ -48,6 +48,7 @@ import { StopGlyph } from "../../ui/stops";
 import { Switch } from "../../ui/switch";
 import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
+import { TAKEN_TASK_PRESSES } from "../projectAutomation/taskBoard.logic";
 import { useCrewNarrow } from "./crewNarrow";
 import {
   CrewSeats,
@@ -97,6 +98,8 @@ export interface CrewSlotProps {
   readonly busy: boolean;
   readonly onCreate: () => void;
   readonly onDiscard: () => void;
+  /** Put back on the task up next; `null` where it names no Board task to put back. */
+  readonly onPutBack: (() => void) | null;
   /** The set-up's steps, drawn by the host (`ProcessBlock`). */
   readonly setup: ReactNode;
   /** The task the crew works and how far its pieces are. */
@@ -366,7 +369,7 @@ function Picker<V extends number | "unlimited">({
   );
 }
 
-function Slot({ slot, busy, onCreate, onDiscard, setup, work }: CrewSlotProps) {
+function Slot({ slot, busy, onCreate, onDiscard, onPutBack, setup, work }: CrewSlotProps) {
   const press = useCrewNarrow() ? "md" : "lg";
   if (slot.kind === "create") {
     const create = (
@@ -410,6 +413,17 @@ function Slot({ slot, busy, onCreate, onDiscard, setup, work }: CrewSlotProps) {
         <Text className="ms-auto shrink-0" render={<span />} variant="description">
           {WORK_CARD_WORDS.upNext}
         </Text>
+        {onPutBack === null ? null : (
+          <Button
+            aria-label={TAKEN_TASK_PRESSES.releaseName}
+            disabled={busy}
+            onClick={onPutBack}
+            size="md"
+            variant="ghost"
+          >
+            {TAKEN_TASK_PRESSES.release}
+          </Button>
+        )}
       </div>
     );
   }
