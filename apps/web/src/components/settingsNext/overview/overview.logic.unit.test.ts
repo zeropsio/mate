@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 import { overviewNextStep } from "./overview.logic";
 
 // witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | if (facts.failing) return viewer.canAskFixer ? "failing" : "none"; → if (facts.failing && !facts.releaseWaiting) return viewer.canAskFixer ? "failing" : "none";
-it("SNP+1: Project Overview offers the first next step in priority order only when the viewer can act on it.", () => {
+it("SNPA1: Project Overview offers the first next step in priority order only when the viewer can act on it.", () => {
   const calm = {
     failing: false,
     releaseWaiting: false,
