@@ -93,7 +93,7 @@ export interface CrewRunHere {
   readonly crewId: string;
   /** The Board task it works, whose chapter holds its card; `null` for a run for no task. */
   readonly taskId: string | null;
-  /** What it works: the crew's brief's title. */
+  /** The crew's brief's title: the card's name while its Board task is unread or for a run for none. */
   readonly title: string;
   /** When it started: where its card stands in a conversation with no chapter for its task. */
   readonly startedAt: string;

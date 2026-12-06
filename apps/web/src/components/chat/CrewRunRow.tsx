@@ -12,6 +12,7 @@ import { CrewRunCardView, useCrewRunNow } from "../ask/CrewRunCard";
 import { useCrewReportFaces } from "../ask/CrewReport";
 import { CrewWorkCard, useCrewWork } from "../ask/CrewWorkCard";
 import { SightedCard } from "../ask/SightedCard";
+import { useCrewTask } from "../../zerops/crew/useCrewRunTask";
 import { usePanelDraws } from "./conversationWatch";
 import { crewRunCardId } from "./conversationCards.logic";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
@@ -36,11 +37,13 @@ function CrewRunHere({
   readonly threadRef: ScopedThreadRef;
 }) {
   const { environmentId } = threadRef;
+  // Named as the pill and the Crew tab name the run: its Board task, else the crew's brief.
+  const title = useCrewTask(environmentId, run.taskId)?.title ?? run.title;
   const work = useCrewWork({
     threadRef,
     ask: null,
     crewId: run.crewId,
-    title: run.title,
+    title,
     place: inChapter ? "chapter" : "chat",
   });
   const { card, dialog, ...actions } = useCrewRunNow({
@@ -62,7 +65,7 @@ function CrewRunHere({
             card={card}
             faces={faces}
             onOpenChat={onOpenChat}
-            title={run.title}
+            title={title}
           />
         )}
       </SightedCard>

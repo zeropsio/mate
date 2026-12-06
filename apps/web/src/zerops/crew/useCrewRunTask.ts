@@ -20,7 +20,14 @@ export function useCrewRunTask(
   run: CrewRun | null,
 ): CrewRunTask | null {
   const on = crewRunActive(run);
-  const taskId = on ? (run.from?.task ?? null) : null;
+  return useCrewTask(environmentId, on ? (run.from?.task ?? null) : null);
+}
+
+/** The Board task `taskId` a crew's run is for, read as `useCrewRunTask` reads it; `null` for none. */
+export function useCrewTask(
+  environmentId: EnvironmentId,
+  taskId: string | null,
+): CrewRunTask | null {
   const appId = useMateAppId(environmentId);
   // The Board is read only for a run that names a task.
   const { record } = useTaskRecord(taskId === null ? null : appId, taskId);
