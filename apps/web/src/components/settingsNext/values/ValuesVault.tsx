@@ -24,7 +24,7 @@ import { vaultName } from "~/components/zerops/vault/vault.logic";
 import { showOf, usedByWords } from "~/components/zerops/vault/vaultGroups.logic";
 import { useIsMobile } from "~/hooks/useMediaQuery";
 
-import { valuesPanel, type ValuesPanel } from "./values.logic";
+import { valuesPanel, type ValuesPanel, type ValuesPanelKind } from "./values.logic";
 
 export function ValuesDoor({
   name,
@@ -36,27 +36,33 @@ export function ValuesDoor({
   readonly name: string;
   readonly title?: ReactNode;
   readonly line?: ReactNode;
-  readonly verb?: ValuesPanel["kind"];
+  readonly verb?: ValuesPanelKind;
   readonly children: ReactNode;
 }) {
   const phone = useIsMobile();
-  const action = verb === "edit" ? "Open values" : "View values";
-  return (
-    <Sheet>
-      <Row
-        control={
+  const action = verb === "pending" ? undefined : verb === "edit" ? "Open values" : "View values";
+  const row = (
+    <Row
+      control={
+        action === undefined ? undefined : (
           <SheetTrigger
             render={<Button aria-label={`${action} for ${name}`} size="sm" variant="secondary" />}
           >
             {action}
           </SheetTrigger>
-        }
-        controlStays
-        line={line}
-        lineWraps
-        size="sm"
-        title={title}
-      />
+        )
+      }
+      controlStays
+      line={line}
+      lineWraps
+      size="sm"
+      title={title}
+    />
+  );
+  if (action === undefined) return row;
+  return (
+    <Sheet>
+      {row}
       <SheetPopup
         className="max-w-xl max-md:h-[75dvh] max-md:max-w-none"
         side={phone ? "bottom" : "right"}

@@ -10,6 +10,7 @@ export default {
   area: "Settings",
   states: [
     { id: "wizzard", label: "Production on a Zerops address", shows: "running" },
+    { id: "wizzard-vault-reading", label: "An Owner's Vault arriving", shows: "running" },
     { id: "harbor-failing", label: "Production down beside two Stages", shows: "failing" },
     { id: "fresh", label: "Production is not live yet", shows: "not-deployed" },
     { id: "harbor-dns", label: "A place opens with its domain records", shows: "failing" },

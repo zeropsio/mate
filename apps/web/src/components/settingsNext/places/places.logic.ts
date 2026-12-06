@@ -8,7 +8,7 @@ import { fixProblemOf, placeStateWord } from "~/components/zerops/SidebarProduct
 import { placeLineView } from "~/components/zerops/system/PlaceLine.logic";
 import type { FixProblem } from "~/zerops/fixRequest";
 
-import type { ValuesPanel } from "../values/values.logic";
+import type { ValuesPanelKind } from "../values/values.logic";
 
 type PlaceStanding = Pick<StageLine, "text" | "tone" | "check"> & {
   readonly byline?: string | undefined;
@@ -147,7 +147,7 @@ export function placesOffers(input: {
     | {
         readonly state: SettingsPlaceState;
         readonly domainAvailable: boolean;
-        readonly vault: ValuesPanel["kind"] | undefined;
+        readonly vault: ValuesPanelKind | undefined;
         readonly fix?: { readonly mate: string; readonly problem: FixProblem } | undefined;
         readonly failedDeploy?: FailedDeploy | undefined;
       }

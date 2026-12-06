@@ -154,7 +154,8 @@ function PlaceAddress({
   readonly ips: PlaceIps | undefined;
 }) {
   const { host, url, domain } = entry;
-  const records = domain !== undefined && ips !== undefined ? recordsOf([domain], ips) : undefined;
+  const needsDns = domain?.face === "dns" || domain?.face === "elsewhere";
+  const records = needsDns && ips !== undefined ? recordsOf([domain], ips) : undefined;
   const address = (
     <Row
       control={<CopyButton label={host} value={url} />}

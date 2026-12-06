@@ -22,7 +22,7 @@ import type { FixProblem } from "~/zerops/fixRequest";
 import { usePlaceAddresses } from "~/zerops/ownDomain";
 
 import { gitPlaceReachLine, placeReachLine } from "../access/access.logic";
-import { valuesPanelKind, type ValuesPanel } from "../values/values.logic";
+import { valuesPanelKind, type ValuesPanelKind } from "../values/values.logic";
 import { ValuesDoor, ValuesVault } from "../values/ValuesVault";
 import { PlaceAddressRows } from "./PlaceAddressRows";
 import { placesOffers, type SettingsPlaceRow } from "./places.logic";
@@ -136,7 +136,7 @@ export function PlaceInformationRows({
   readonly onAddDomain?: (() => void) | undefined;
   readonly onRetryAddresses?: (() => void) | undefined;
   readonly vault?: {
-    readonly kind: ValuesPanel["kind"];
+    readonly kind: ValuesPanelKind;
     readonly line: string;
     readonly panel?: ReactNode;
   };

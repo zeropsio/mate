@@ -1,9 +1,9 @@
-import type { VaultScope } from "@t3tools/client-runtime/data";
+import { NOT_READ_VAULT, type VaultScope } from "@t3tools/client-runtime/data";
 import { expect, it } from "vite-plus/test";
 
 import type { VaultPanelBodyProps } from "~/components/zerops/vault/VaultPanel";
 
-import { valuesPanel } from "./values.logic";
+import { valuesPanel, valuesPanelKind } from "./values.logic";
 
 const shared: VaultScope = {
   ref: { kind: "shared" },
@@ -39,6 +39,14 @@ const editor: VaultPanelBodyProps = {
 it("SNV1: Settings offers vault edits only when the vault projection marks a scope editable.", () => {
   expect(valuesPanel(reader).kind).toBe("read");
   expect(valuesPanel(editor).kind).toBe("edit");
+});
+
+// witness: apps/web/src/components/settingsNext/values/values.logic.ts | return view.complete ? "read" : "pending"; → return "read";
+it("SNV+1: Settings offers View values only after a complete Vault read.", () => {
+  expect(valuesPanelKind(NOT_READ_VAULT)).toBe("pending");
+  expect(valuesPanelKind({ ...reader.view, complete: false })).toBe("pending");
+  expect(valuesPanelKind(reader.view)).toBe("read");
+  expect(valuesPanelKind({ ...editor.view, complete: false })).toBe("edit");
 });
 
 // witness: apps/web/src/components/settingsNext/values/values.logic.ts | return { kind: "edit", panel } as const; → return { kind: "edit", panel: input } as const;

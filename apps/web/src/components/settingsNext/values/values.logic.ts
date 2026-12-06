@@ -1,8 +1,11 @@
 import type { VaultView } from "@t3tools/client-runtime/data";
 import type { VaultPanelBodyProps } from "~/components/zerops/vault/VaultPanel";
 
-export function valuesPanelKind(view: VaultView) {
-  return view.scopes.some((scope) => scope.editable) ? "edit" : "read";
+export type ValuesPanelKind = "edit" | "read" | "pending";
+
+export function valuesPanelKind(view: VaultView): ValuesPanelKind {
+  if (view.scopes.some((scope) => scope.editable)) return "edit";
+  return view.complete ? "read" : "pending";
 }
 
 /** Project Vault gives us editability. Its reveal transport carries no offer for this viewer. */

@@ -225,14 +225,19 @@ const draftSettings = {
   },
 } satisfies Omit<ComponentProps<typeof PlacesDraftSettings>, "change">;
 
-function WeatherInformation(props: PlaceInformationProps) {
+function WeatherInformation({
+  vault = { kind: "edit", line: "No values yet" },
+  ...props
+}: PlaceInformationProps & {
+  readonly vault?: ComponentProps<typeof PlaceInformationRows>["vault"];
+}) {
   return (
     <PlaceInformationRows
       {...props}
       accessLine="Owners and Admins change it"
       addresses={weather}
       onAddDomain={never}
-      vault={{ kind: "edit", line: "No values yet" }}
+      vault={vault}
     />
   );
 }
@@ -272,6 +277,7 @@ const stageSetup = {
     </Button>
   ),
 };
+const wizzard = { ...example, places: [production], information: WeatherInformation, stageSetup };
 const harbor = {
   ...example,
   places: [failed, stage, stageEu],
@@ -319,7 +325,13 @@ export default defineFlow<
   view: PlacesFixture,
   frame: "page",
   states: {
-    wizzard: { ...example, places: [production], information: WeatherInformation, stageSetup },
+    wizzard,
+    "wizzard-vault-reading": {
+      ...wizzard,
+      information: (props) => (
+        <WeatherInformation {...props} vault={{ kind: "pending", line: "Reading values" }} />
+      ),
+    },
     "harbor-failing": harbor,
     fresh: {
       ...example,
