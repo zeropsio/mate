@@ -1,10 +1,13 @@
-import type { MenuGroup, MenuMate } from "@t3tools/client-runtime/data";
+import type { MenuGroup, MenuMate, SharedBirth } from "@t3tools/client-runtime/data";
 import { UNKNOWN_MATE_SIGN_IN } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { mateState, type MateViewerFacts } from "@t3tools/client-runtime/zerops/mateState";
 import { projectReach } from "@t3tools/shared/zeropsRoles";
 import { expect, it } from "vite-plus/test";
 
-import { mateMenuOffers } from "~/components/zerops/mateActions/mateMenu.logic";
+import {
+  mateBirthMenuOffers,
+  mateMenuOffers,
+} from "~/components/zerops/mateActions/mateMenu.logic";
 import { addMateDoor } from "~/zerops/addMateDoor";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 
@@ -84,16 +87,31 @@ it("SNM2: The Mates Settings address selects a Mate inside its named section.", 
   expect(settingsSearch({ section: "mates", mate: "theo" })).toEqual({});
 });
 
-// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | const addMate = addDoor === "offered"; → const addMate = addDoor === "off";
-it("SNM+1: The tab and Mate page show only the actions offered to the viewer at that stage of the Mate's life.", () => {
+// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | if (orgId !== undefined && actions.includes("continue-operation")) { → if (orgId !== undefined && actions.includes("end-operation")) {
+it("SNM3: The tab and Mate page show only the actions offered to the viewer at that stage of the Mate's life.", () => {
   const allowed = { kind: "allowed" } as const;
   const refused = { kind: "refused", reason: "The viewer cannot do this" } as const;
   const offering = { held: true, edit: allowed, detach: allowed, setUp: allowed } as const;
   const withholding = { held: true, edit: refused, detach: refused, setUp: refused } as const;
+  // An adopted Mate's setup waits for its maker after losing access to its project.
+  const birth = {
+    id: "birth-amos",
+    appId: "orchard",
+    appName: "Orchard",
+    face: "",
+    projectId: "amos",
+    importProcessId: null,
+    intent: undefined,
+    startedAt: 0,
+    adopted: true,
+    progress: { phase: "project-created", next: { kind: "wait", for: "hq" }, reason: null },
+    state: "waiting_for_maker",
+    failure: { step: "access", code: "access_lost", at: "2026-11-01T10:00:00Z", origin: "hq" },
+  } as const satisfies Omit<SharedBirth, "offers">;
   const roles = [
     { role: "OWNER", visibility: "open", offers: offering, handsOver: true, orgAdmin: true },
     { role: "ADMIN", visibility: "open", offers: offering, handsOver: true, orgAdmin: true },
-    // HQ offers its record to the Mate's owner, who doesn't administer the organization.
+    // The Mate's owner made the birth and can continue it.
     { role: "ADMIN", visibility: "open", offers: offering, handsOver: false, orgAdmin: false },
     {
       role: "BASIC_USER",
@@ -110,35 +128,43 @@ it("SNM+1: The tab and Mate page show only the actions offered to the viewer at 
       orgAdmin: false,
     },
   ] as const satisfies ReadonlyArray<MateViewerFacts & { readonly orgAdmin: boolean }>;
+  const comingOffers = [
+    ["delete"],
+    ["delete"],
+    ["continue", "delete"],
+    [],
+    [],
+  ] as const satisfies ReadonlyArray<SharedBirth["offers"]>;
   const lives = ["running", "stopped", "coming"] as const;
-  // Add, Add automated, Automation, Restart, Hand over, Move, Delete.
+  // Add, Add automated, Automation, Restart, Hand over, Move, Delete intent.
   const expected = [
     [
-      [true, true, true, true, true, true, true],
-      [true, true, true, false, true, true, true],
-      [true, true, true, false, false, false, true],
+      [true, true, true, true, true, true, "delete"],
+      [true, true, true, false, true, true, "delete"],
+      [true, true, true, false, false, false, "delete-birth"],
     ],
     [
-      [true, true, true, true, true, true, true],
-      [true, true, true, false, true, true, true],
-      [true, true, true, false, false, false, true],
+      [true, true, true, true, true, true, "delete"],
+      [true, true, true, false, true, true, "delete"],
+      [true, true, true, false, false, false, "delete-birth"],
     ],
     [
-      [true, false, false, true, false, true, true],
-      [true, false, false, false, false, true, true],
-      [true, false, false, false, false, false, true],
+      [true, false, false, true, false, true, "delete"],
+      [true, false, false, false, false, true, "delete"],
+      [true, false, false, false, false, false, "delete-birth"],
     ],
     [
-      [false, false, false, true, false, false, false],
-      [false, false, false, false, false, false, false],
-      [false, false, false, false, false, false, false],
+      [false, false, false, true, false, false, undefined],
+      [false, false, false, false, false, false, undefined],
+      [false, false, false, false, false, false, undefined],
     ],
     [
-      [false, false, false, false, false, false, false],
-      [false, false, false, false, false, false, false],
-      [false, false, false, false, false, false, false],
+      [false, false, false, false, false, false, undefined],
+      [false, false, false, false, false, false, undefined],
+      [false, false, false, false, false, false, undefined],
     ],
   ] as const;
+  const expectedComingRecovery = [[], [], ["continue-operation"], [], []] as const;
 
   roles.forEach((viewer, roleIndex) => {
     const canAdd = viewer.offers.edit.kind === "allowed";
@@ -162,23 +188,34 @@ it("SNM+1: The tab and Mate page show only the actions offered to the viewer at 
         },
         service: { id: "service", name: "zcp", status: stopped ? "STOPPED" : "ACTIVE" },
       };
-      const state = mateState({
-        candidate,
-        level: undefined,
-        arrival: life === "coming" ? "coming" : "none",
-        deletionGoing: false,
-        placementKnown: true,
-        viewer,
-      });
-      const { entries } = mateMenuOffers(
-        candidate,
-        { groupId: "orchard" },
-        { kind: "none" },
-        { open: [], candidates: [] },
-        null,
-        { orgId: "growers", state },
-      );
-      const page = matePageOffers(entries.filter((entry) => "intent" in entry));
+      const orgId = "growers";
+      const entries =
+        life === "coming"
+          ? mateBirthMenuOffers(
+              { ...birth, offers: comingOffers[roleIndex]! },
+              candidate,
+              null,
+              orgId,
+            )
+          : mateMenuOffers(
+              candidate,
+              { groupId: "orchard" },
+              { kind: "none" },
+              { open: [], candidates: [] },
+              null,
+              {
+                orgId,
+                state: mateState({
+                  candidate,
+                  level: undefined,
+                  arrival: "none",
+                  deletionGoing: false,
+                  placementKnown: true,
+                  viewer,
+                }),
+              },
+            ).entries.filter((entry) => "intent" in entry);
+      const page = matePageOffers(entries);
       expect([
         tab.addMate,
         tab.addAutomatedMate,
@@ -186,8 +223,11 @@ it("SNM+1: The tab and Mate page show only the actions offered to the viewer at 
         !!page.restart,
         !!page.handOver,
         !!page.move,
-        !!page.delete,
+        page.delete?.intent.kind,
       ]).toEqual(expected[roleIndex]![lifeIndex]);
+      if (life === "coming") {
+        expect(page.recovery.map(({ id }) => id)).toEqual(expectedComingRecovery[roleIndex]);
+      }
     });
   });
   expect(mateTabOffers("off", true)).toMatchObject({
@@ -201,7 +241,7 @@ it("SNM+1: The tab and Mate page show only the actions offered to the viewer at 
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | if (readyToTry) return { label: "Ready to try", tone: "warning", press: "try" }; → if (readyToTry) return { label: "Ready to try", tone: "warning" };
-it("SNM+2: The list and the Mate page share the state chip, and the page offers its matching action when reachable.", () => {
+it("SNM4: The list and the Mate page share the state chip, and the page offers its matching action when reachable.", () => {
   const base = {
     operation: undefined,
     stop: undefined,
