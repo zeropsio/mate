@@ -8,6 +8,10 @@ export default {
     { id: "p7-taken", label: "A taken task's card in its chapter" },
     { id: "p8-left", label: "Stopped before a Draft" },
     { id: "p46-draft", label: "A crew's work, its Draft ready" },
+    {
+      id: "crew-beside-own",
+      label: "A crew's run and the Mate's own Draft in one chapter: two cards",
+    },
     { id: "p52-draft", label: "A builder's piece, its Draft opened by the Mate (P52)" },
     { id: "p74-crew-asks", label: "A crew's piece asks, two tasks up next" },
     { id: "p76-folded", label: "Older chapters folded to one row" },

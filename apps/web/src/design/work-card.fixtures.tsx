@@ -225,6 +225,43 @@ export const workCardStates = {
       }),
     ],
   },
+  // The Mate worked a task that Dana also gave its crew: the chapter holds both, the Mate's own
+  // Draft and the crew's run, each its own card; the crew's plan waits on Dana's Accept, its ···
+  // holds Stop.
+  "crew-beside-own": {
+    rows: [
+      chapter("Show opening hours", "working", undefined, {
+        stop: 1,
+        word: "Ready to accept",
+        tone: "attention",
+        pulse: false,
+        waits: true,
+      }),
+      card("hours", {
+        place: "chapter",
+        title: "Show opening hours",
+        draft: 14,
+        process: { ...work, at: "draft", tookMs: 9 * 60_000, draft: 14 },
+      }),
+      card(
+        "hours-crew",
+        {
+          place: "chapter",
+          title: "Show opening hours",
+          process: {
+            ...work,
+            crew,
+            at: "plan",
+            pieces: [
+              { id: "hours-data", title: "Opening hours in the shop's settings", builder: theo },
+              { id: "hours-footer", title: "Opening hours in the footer", builder: pax },
+            ],
+          },
+        },
+        stop,
+      ),
+    ],
+  },
   // Pax built the pot size on the storefront; Lark opened #15 for it, Dana's to accept.
   "p52-draft": {
     rows: [
