@@ -417,7 +417,7 @@ export function OverviewCardMate({
         line={line}
         mark={mark}
         name={name}
-        onOpen={onOpen}
+        onOpen={quiet ? undefined : onOpen}
         reading={{ ...reading, lift: undefined }}
         spent={automated === undefined ? undefined : spent}
         time={stamp}

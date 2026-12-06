@@ -112,6 +112,7 @@ export function settingsPlaceRow(
         .filter(Boolean)
         .join(" · ")
     : undefined;
+  // Runtime gives the current outage. The failed deploy's time belongs to the deploy.
   const downWithFailedDeploy = fix?.chip.state === "down" && fix.failure?.kind === "deploy-failed";
   const standingText = standing?.text ?? line.words.join(" · ");
   const version = stage?.version?.label ?? input.version;

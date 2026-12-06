@@ -4,6 +4,7 @@ import {
 } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
 import { EnvironmentId, ThreadId, TurnId, type MateAttention } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
 import type { SettingsSearch } from "~/components/settingsNext/settingsNext.logic";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
@@ -134,6 +135,23 @@ const weatherDraft: HqChange = {
   may: ["review", "merge"],
   asks: true,
 };
+
+function navigationChange(change: HqChange): HqNavigationChange {
+  return {
+    repo: change.repo,
+    number: change.number,
+    mateProjectId: change.mateProjectId,
+    title: change.title,
+    state: change.state,
+    hasHead: change.head !== null,
+    updatedAt: change.updatedAt,
+    mergeability: change.mergeability,
+    standing: change.standing,
+    may: change.may,
+    asks: change.asks,
+  };
+}
+
 const detail = projectDetail(appId, [
   { kind: "repos", value: [{ name: "weather", mainHead: sha, updatedAt: liveAt, remote: null }] },
   { kind: "recipe", tier: "stage", value: { state: "absent" } },
@@ -491,18 +509,18 @@ function stoppedOverview() {
     ["Wren", "Check refunds", "Refunds are covered.", 16],
     ["Sage", "Add order receipts", "Receipts are ready.", 23],
   ] as const;
-  const workingMates = mateWork.map(([mate, title, reply, at]) => ({
+  const matesWithChanges = mateWork.map(([mate, title, reply, at]) => ({
     mate: overviewCandidate(`${id}-${mate.toLowerCase()}`, mate, id, name),
     title,
     reply,
     at,
   }));
   const mates = [
-    ...workingMates.map(({ mate }) => mate),
+    ...matesWithChanges.map(({ mate }) => mate),
     overviewCandidate(`${id}-nova`, "Nova", id, name),
     overviewCandidate(`${id}-kit`, "Kit", id, name),
   ];
-  const changes = workingMates.map(({ mate, title, at }, index): HqChange => ({
+  const changes = matesWithChanges.map(({ mate, title, at }, index): HqChange => ({
     ...weatherDraft,
     appId: id,
     repo: "harbor-web",
@@ -573,6 +591,7 @@ function stoppedOverview() {
             projectFixtureEnvironment(stage, "stage", "Stage", 1),
             projectFixtureEnvironment(eu, "stage", "Stage EU", 2),
           ],
+          changes: changes.map(navigationChange),
           mergers: { people: [], setBy: "Ada", setAt: liveAt },
         }),
       ],
@@ -616,7 +635,7 @@ function stoppedOverview() {
       commits: [
         peopleEvidence(roleNames, granted),
         spendEvidence({ [prod]: 96.1, [stage]: 31.6, "harbor-juno": 56.5 }),
-        ...workingMates.flatMap(({ mate, title, reply, at }) =>
+        ...matesWithChanges.flatMap(({ mate, title, reply, at }) =>
           overviewMateActivity(mate.project.id, title, reply, at),
         ),
         projectDetail(id, [
@@ -735,21 +754,7 @@ function wizzard(search: SettingsSearch, reader = false): EvidenceFixture<HomePr
           projectIds: [amos, production],
           environments: [projectFixtureEnvironment(production, "production", "Production")],
           asks: { [workKey]: { kind: "accept", since: liveAt } },
-          changes: [
-            {
-              repo: weatherDraft.repo,
-              number: weatherDraft.number,
-              mateProjectId: amos,
-              title: weatherDraft.title,
-              state: "open",
-              hasHead: true,
-              updatedAt: liveAt,
-              mergeability: "clean",
-              standing: weatherDraft.standing,
-              may: weatherDraft.may,
-              asks: weatherDraft.asks,
-            },
-          ],
+          changes: [navigationChange(weatherDraft)],
         }),
       ],
       placements: [amosPlacement],

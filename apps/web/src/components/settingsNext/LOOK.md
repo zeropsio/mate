@@ -5,8 +5,8 @@
   actions. Overview is picked and all five tab names fit on both widths. At narrower widths the
   inactive tabs fold to icons and the picked tab keeps its name.
 - `state=overview-harbor` shows “Production is down” and “Ask Juno to fix it”. Compare the three
-  Places rows with the Places tab. Production's red dot stands beside its outage and failed deploy,
-  with one address and “+3 more”. Stage EU has an amber dot, the branch once and the deploying
+  Places rows with the Places tab. Production shows “Down · the last deploy failed” with a red dot,
+  one address and “+3 more”. Stage EU has an amber dot, the branch once and the deploying
   commit. Each of the four Mate cards shows a change chip, activity and time. The three Code rows
   show the same state dots and wording as Code. Open goes to the Code tab. Check both widths.
 - `state=overview-fresh` shows “Add a Mate to start work here” as the only Add a Mate press, and
