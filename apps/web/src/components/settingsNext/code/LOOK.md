@@ -6,4 +6,10 @@
 - `state=syncing-and-diverged` shows the push and pause separately. Each row opens the GitHub repository.
 - `state=github-return` opens “Connect weather to GitHub” for the selected repository. Close it and check that it stays closed.
 - `state=reading` shows the waiting read. `state=empty` shows that the project has no code repository.
-- In a signed-in project, open Settings and choose Code. Compare the rows and their actions with the project's repository records after they arrive.
+- For a signed-in Look, open Settings → Code on a project with repositories. Use
+  `--wait '[data-zerops-surface="project-code"] ul > li'` at 1786 and 390 px. The section appears
+  during the HQ read. The selector waits for a repository record to render.
+- As an Owner or Admin, check that the description about where code is kept appears once under
+  Repositories. As a Developer or read-only member, check that the role sentence appears there
+  once. At both widths, compare the rendered rows, dots, state words and actions with the
+  project's repository records and the viewer's role. Check that the full rows fit at 390 px.
