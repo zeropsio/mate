@@ -432,9 +432,10 @@ shows the change the moment it lands.
   product function: where a surface cannot stand on the mount, the wiring it needs moves into a component the
   product renders, and the flow names that. A new surface lands with its flow.
 - **A key state is a named state of a flow:** each kind the surface's own decision returns, each reader whose
-  presses differ, and missing, partial, stale and refused evidence. It is one line of the flow's states
-  (`apps/web/src/design/<id>.states.ts`) and one fixture in the flow; when a brief names a screen key, that
-  key is its id. Its address is `/design-<id>.html?state=<state>` (`&theme=dark`). A state the product gains
+  presses differ, and missing, partial, stale and refused evidence. Each state has a fixture in the flow and
+  an object directly in the literal `states` array of `apps/web/src/design/<id>.states.ts` so review can read
+  its literal `id` from the commit. When a brief names a screen key, use it as the `id`.
+  Its address is `/design-<id>.html?state=<state>` (`&theme=dark`). A state the product gains
   lands with its key state in the same change. Open the state's address to see it. A press that records
   nothing, such as opening a confirmation or a menu, is looked at by opening that address and pressing it.
   What a press records is evidence. A place a person returns to belongs in the route's search.
