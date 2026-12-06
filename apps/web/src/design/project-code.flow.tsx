@@ -1,14 +1,27 @@
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { ComponentProps } from "react";
 
-import { CodeSection } from "~/components/settingsNext/code/CodeSection";
+import { SettingsNext } from "~/components/settingsNext/SettingsNext";
 
 import { defineFlow, type EvidenceFixture } from "./mount";
 import { diverged, synced, syncing, tokenRefused, weather } from "./project-code.fixtures";
 import states from "./project-code.states";
 import { projectApp, projectDetail, projectEvidence } from "./project-page.fixtures";
 
-type Props = ComponentProps<typeof CodeSection>;
+const settingsRoute = "/group/$groupId/settings";
+const wizzard = "wizzard";
+const wizzardName = "Wizzard";
+
+type Props = ComponentProps<typeof SettingsNext>;
+
+function CodeTabFrame(props: Props) {
+  return (
+    <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[435px_minmax(0,1fr)] max-md:grid-cols-1">
+      <div aria-hidden="true" className="bg-sidebar max-md:hidden" />
+      <SettingsNext {...props} />
+    </div>
+  );
+}
 
 function fixture(
   groupId: string,
@@ -18,7 +31,8 @@ function fixture(
 ): EvidenceFixture<Props> {
   return {
     kind: "evidence",
-    props: { groupId, projectName },
+    props: { groupId, search: { tab: "code" } },
+    route: { path: settingsRoute, entry: `/group/${groupId}/settings?tab=code` },
     evidence: projectEvidence({
       apps: [projectApp(groupId, projectName)],
       projects: [],
@@ -30,14 +44,14 @@ function fixture(
   };
 }
 
-const owner = fixture("wizzard", "Wizzard", [weather]);
+const owner = fixture(wizzard, wizzardName, [weather]);
 
 export default defineFlow(states, {
   frame: "page",
-  view: CodeSection,
+  view: CodeTabFrame,
   states: {
     "owner-not-on-github": owner,
-    developer: fixture("wizzard", "Wizzard", [weather], "developer"),
+    developer: fixture(wizzard, wizzardName, [weather], "developer"),
     "three-states": fixture("harbor", "Harbor shop", [
       synced,
       tokenRefused,
@@ -46,13 +60,13 @@ export default defineFlow(states, {
     "syncing-and-diverged": fixture("harbor", "Harbor shop", [syncing, diverged]),
     "github-return": {
       ...owner,
-      props: { ...owner.props, connectReturned: { repo: weather.name } },
+      props: { groupId: wizzard, search: { tab: "code", mirror: wizzard, repo: weather.name } },
       route: {
-        path: "/group/$groupId/settings",
-        entry: `/group/${owner.props.groupId}/settings?tab=code&mirror=${owner.props.groupId}&repo=${weather.name}`,
+        path: settingsRoute,
+        entry: `/group/${wizzard}/settings?tab=code&mirror=${wizzard}&repo=${weather.name}`,
       },
     },
-    reading: fixture("wizzard", "Wizzard", undefined),
-    empty: fixture("wizzard", "Wizzard", []),
+    reading: fixture(wizzard, wizzardName, undefined),
+    empty: fixture(wizzard, wizzardName, []),
   },
 });

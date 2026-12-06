@@ -1,11 +1,8 @@
 /** A project's code rows link to each repository and say the state of its remote. */
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
-import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
-import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { Link } from "@tanstack/react-router";
 import { ChevronRightIcon, GitBranchIcon } from "lucide-react";
-import { useState } from "react";
 import { GitHubIcon } from "~/components/Icons";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -14,62 +11,11 @@ import { Loading } from "~/components/ui/loading";
 import { RealName } from "~/components/ui/real-name";
 import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
-import { useGitMirrorApps } from "~/zerops/useGitMirrorApps";
-import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
-import { useNowMs } from "~/zerops/useNowMs";
-import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { GitBrowserLink, useGitLinkProps } from "../gitBrowser/GitBrowserLink";
-import {
-  mirrorAuthorityLine,
-  repoState,
-  type RepoPress,
-  type RepoStateApps,
-} from "../gitMirror.logic";
-import { FixButton, RepositoryConnectDialog, StateWords, stateSays } from "./RepositoryUpkeep";
+import { repoState, type RepoPress, type RepoStateApps } from "../gitMirror.logic";
+import { FixButton, StateWords, stateSays } from "./RepositoryUpkeep";
 import { useRepoPress } from "./repoPress";
 import { repositoryUpkeep } from "./repoUpkeep.logic";
-
-/** The section as the project page holds it: the first connection and links to repositories. */
-export function ProjectRepositories({
-  groupId,
-  groupName,
-  repos,
-}: {
-  readonly groupId: string;
-  readonly groupName: string;
-  readonly repos: ReadonlyArray<RepoListEntry> | undefined;
-}) {
-  const git = useGitTargetOperations(groupId);
-  const session = useZeropsSessionOptional();
-  const now = useNowMs();
-  const [connecting, setConnecting] = useState<string | null>(null);
-  const needsApps = (repos ?? []).some(
-    (entry) => entry.remote?.via === "app" && entry.remote.invalidSince !== null,
-  );
-  const mirror = useGitMirrorApps(needsApps);
-  const writes = hqOffer(git.can, HQ_REMOTE_WRITE_VERB);
-  return (
-    <>
-      <RepoRowsView
-        admin={viewerOffers(session).connectGithub}
-        apps={mirror.apps?.kind === "ready" ? mirror.apps : null}
-        authority={mirrorAuthorityLine(writes)}
-        now={now}
-        onConnect={setConnecting}
-        orgId={git.orgId}
-        orgName={session?.activeOrganization?.name}
-        project={groupId}
-        repos={repos}
-      />
-      <RepositoryConnectDialog
-        appId={groupId}
-        project={groupName}
-        repo={connecting}
-        onClose={() => setConnecting(null)}
-      />
-    </>
-  );
-}
 
 interface RepoRowsViewProps {
   readonly orgId: string | null;
