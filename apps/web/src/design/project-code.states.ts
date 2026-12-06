@@ -1,0 +1,15 @@
+import type { FlowStates } from "./mount";
+
+export default {
+  title: "Project Settings Code",
+  area: "Settings",
+  states: [
+    { id: "owner-not-on-github", label: "Owner with code kept in Mate" },
+    { id: "developer", label: "Developer with code kept in Mate" },
+    { id: "three-states", label: "In sync, token refused, and kept in Mate" },
+    { id: "syncing-and-diverged", label: "Pushing main and paused on diverged mains" },
+    { id: "github-return", label: "Returning from GitHub with a repository selected" },
+    { id: "reading", label: "Reading the project's repositories" },
+    { id: "empty", label: "No repositories" },
+  ],
+} as const satisfies FlowStates;
