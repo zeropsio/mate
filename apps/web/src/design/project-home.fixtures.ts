@@ -1,4 +1,5 @@
 import { EnvironmentId } from "@t3tools/contracts";
+import type { HqChange } from "@t3tools/shared/hqChanges";
 
 import type { SettingsSearch } from "~/components/settingsNext/settingsNext.logic";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
@@ -93,6 +94,39 @@ const live = stopServices(production, {
   freshness: { kind: "live" },
   value: { kind: "running", activatedAt: liveAt, version },
 });
+const weatherChange: HqChange = {
+  appId,
+  repo: "weather",
+  number: 2,
+  mateProjectId: amos,
+  title: "Give Weather Wizard a wizarding-school forecast",
+  body: "",
+  state: "merged",
+  head: sha,
+  mergedSha: sha,
+  landedHead: sha,
+  openedAt: liveAt,
+  mergedAt: liveAt,
+  closedAt: null,
+  updatedAt: liveAt,
+  mergeability: "already_merged",
+  behind: false,
+  comments: 0,
+};
+const weatherDraft: HqChange = {
+  ...weatherChange,
+  number: 3,
+  head: "a".repeat(40),
+  title: "Turn Weather Wizard into the Hillside Almanac",
+  state: "open",
+  mergedSha: null,
+  landedHead: null,
+  mergedAt: null,
+  mergeability: "clean",
+  standing: { draft: null, change: { kind: "mergeable" } },
+  may: ["review", "merge"],
+  asks: true,
+};
 const detail = projectDetail(appId, [
   { kind: "repos", value: [{ name: "weather", mainHead: sha, updatedAt: liveAt, remote: null }] },
   { kind: "recipe", tier: "stage", value: { state: "absent" } },
@@ -109,7 +143,22 @@ const detail = projectDetail(appId, [
 `,
     },
   },
-  { kind: "releases", value: [] },
+  { kind: "changes", value: [weatherDraft, weatherChange] },
+  {
+    kind: "releases",
+    value: [
+      {
+        tag: version.name,
+        sha,
+        entries: [{ service: "web", sha }],
+        by: "ada",
+        at: liveAt,
+        state: "approved",
+        reason: null,
+        rollbackOf: null,
+      },
+    ],
+  },
 ]);
 
 showHarnessPlaces(appId, name, [
@@ -296,6 +345,21 @@ function overviewFixture(
     ...facts,
     commits: [
       ...(facts.commits ?? []),
+      // Listings omit empty grant sets. Each project's own read says everyone it grants to.
+      ...(facts.projects ?? []).flatMap((project) =>
+        project.userRoles === undefined
+          ? []
+          : [
+              projectFixtureBaseline(`zerops:${projectFixtureOrg}:project:${project.id}`, [
+                {
+                  family: "project",
+                  id: project.id,
+                  value: project,
+                  revision: { kind: "zerops", version: null },
+                },
+              ]),
+            ],
+      ),
       ...candidates
         .filter((candidate) => candidate.group === "connected")
         .map((mate) =>
@@ -372,6 +436,7 @@ function stoppedOverview() {
             projectFixtureEnvironment(stage, "stage", "Stage", 1),
             projectFixtureEnvironment(eu, "stage", "Stage EU", 2),
           ],
+          mergers: { people: [], setBy: "Ada", setAt: liveAt },
         }),
       ],
       placements: mates.map((mate, at) => {
@@ -467,7 +532,7 @@ function wizzard(search: SettingsSearch, reader = false): EvidenceFixture<HomePr
     mine: !reader,
     entry: reader ? "watches" : "operates",
   });
-  const workKey = "c:weather:1";
+  const workKey = "c:weather:3";
   return overviewFixture(
     appId,
     {
@@ -489,7 +554,7 @@ function wizzard(search: SettingsSearch, reader = false): EvidenceFixture<HomePr
             work: {
               key: workKey,
               state: "ready",
-              title: "Test the new weather forecast",
+              title: weatherDraft.title,
               standing: null,
               liveTag: null,
               busy: [],
@@ -511,7 +576,7 @@ function wizzard(search: SettingsSearch, reader = false): EvidenceFixture<HomePr
       services: [projectFixtureWeb(production)],
       routings: [overviewAddress(production, [host])],
       stopServices: { [production]: live },
-      commits: [roster, detail, spendEvidence({ [production]: 2.76 })],
+      commits: [roster, detail, spendEvidence({ [production]: 0.26, [amos]: 2.5 })],
     },
     [
       overviewCandidate(amos, "Amos", appId, name),
@@ -530,5 +595,4 @@ export const projectHomeFixtures = {
   "mates-wizzard": wizzard({ tab: "mates" }),
   "access-wizzard": wizzard({ tab: "access" }),
   "code-wizzard": wizzard({ tab: "code" }),
-  "reader-wizzard": wizzard({}, true),
 };

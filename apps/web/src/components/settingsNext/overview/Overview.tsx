@@ -158,21 +158,22 @@ function NextStep({ step }: { readonly step: OverviewStep }) {
   return (
     <section aria-label="Next step" className="min-w-0" id="overview-next">
       <Card
-        className={cn("flex-row", HERO)}
         size="none"
         tone={Icon === null ? "failed" : undefined}
         variant={Icon === null ? "default" : "wash"}
       >
-        <span className={cn(HERO_ICON, Icon !== null && "text-accent")}>
-          {Icon === null ? <Dot tone="danger" /> : <Icon aria-hidden="true" className="size-5" />}
-        </span>
-        <div className={HERO_TEXT}>
-          <h3 className={HERO_TITLE}>{step.title}</h3>
-          <Text className={HERO_WHY} render={<p />} variant="description">
-            {step.line}
-          </Text>
+        <div className={HERO}>
+          <span className={cn(HERO_ICON, Icon !== null && "text-muted-foreground")}>
+            {Icon === null ? <Dot tone="danger" /> : <Icon aria-hidden="true" className="size-5" />}
+          </span>
+          <div className={HERO_TEXT}>
+            <h3 className={HERO_TITLE}>{step.title}</h3>
+            <Text className={HERO_WHY} render={<p />} variant="description">
+              {step.line}
+            </Text>
+          </div>
+          <div className="shrink-0 max-sm:col-start-2 max-sm:justify-self-end">{step.action}</div>
         </div>
-        <div className="shrink-0 max-sm:col-start-2 max-sm:justify-self-end">{step.action}</div>
       </Card>
     </section>
   );

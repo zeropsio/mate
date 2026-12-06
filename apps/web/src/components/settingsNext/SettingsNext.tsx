@@ -1,5 +1,4 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import type { CanonicalProjectFlow } from "@t3tools/client-runtime/data";
 import { CodeIcon, GlobeIcon, HouseIcon, ShieldIcon, UsersIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -186,12 +185,7 @@ export function SettingsNext({
           />
         ) : null}
         {tab === "code" ? (
-          <SettingsCodeTab
-            groupId={groupId}
-            projectName={groupName}
-            repos={repos}
-            search={search}
-          />
+          <SettingsCodeTab groupId={groupId} projectName={groupName} search={search} />
         ) : null}
       </div>
       {renaming && application.group !== undefined ? (
@@ -205,12 +199,10 @@ export function SettingsNext({
 function SettingsCodeTab({
   groupId,
   projectName,
-  repos,
   search,
 }: {
   readonly groupId: string;
   readonly projectName: string | undefined;
-  readonly repos: CanonicalProjectFlow["codeRepos"];
   readonly search: SettingsSearch;
 }) {
   const navigate = useNavigate();
@@ -239,7 +231,6 @@ function SettingsCodeTab({
       groupId={groupId}
       key={returned?.key}
       projectName={projectName}
-      repos={repos}
     />
   );
 }

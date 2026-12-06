@@ -2281,7 +2281,6 @@ export function ZeropsProjectsContent({
           return line?.notice === true ? line.words : undefined;
         }}
         page={project}
-        undrawn={groupTree.undrawn}
         isMate={(candidate) => hasMate(candidate) || stateOf(candidate).outsideHq}
         hqCard={<ZeropsHqCard />}
         openMate={mateOpenerOf}

@@ -86,16 +86,11 @@ export interface ProjectsFlowGroup<T> {
  */
 export interface ProjectPageSlot {
   readonly groupId: string;
-  /** The page's body, once the project is among the drawn ones. */
+  /** The page's body, with its shared card slots once the project is drawn. */
   readonly render: <T>(input: {
-    readonly entry: ProjectsFlowGroup<T>;
+    readonly entry: ProjectsFlowGroup<T> | undefined;
     readonly props: ZeropsProjectsFlowProps<T>;
   }) => ReactNode;
-  /**
-   * What the page says while the project is not among the drawn ones: `undrawn` where the tree
-   * leaves it out for good (`ZeropsProjectsFlowProps.undrawn`), else while it is read.
-   */
-  readonly unread: (undrawn: boolean) => ReactNode;
 }
 
 /** A wait on a project's card: what waits, its Mate's face, and what its verb does. */
@@ -290,8 +285,6 @@ export interface ZeropsProjectsFlowProps<T> {
   readonly openPlaceVault?: ((place: PlaceVault) => void) | undefined;
   /** One project's own page in place of the overview (`ProjectPageSlot`). */
   readonly page?: ProjectPageSlot | undefined;
-  /** The applications HQ knows that the tree leaves out (`MenuTree.undrawn`). */
-  readonly undrawn?: ReadonlyArray<string> | undefined;
 }
 
 /** What a container outside every project shows on the overview for: it needs the person. */
@@ -303,7 +296,7 @@ const CONTAINER_NEEDS_PERSON: ReadonlySet<ZeropsRowAction["kind"]> = new Set([
 ]);
 
 export function ZeropsProjectsFlow<T>(props: ZeropsProjectsFlowProps<T>) {
-  const { groups, ungrouped, focusGroup, page, undrawn } = props;
+  const { groups, ungrouped, focusGroup, page } = props;
   if (page !== undefined) {
     const entry = groups.find((candidate) => candidate.group.groupId === page.groupId);
     return (
@@ -313,9 +306,7 @@ export function ZeropsProjectsFlow<T>(props: ZeropsProjectsFlowProps<T>) {
         data-zerops-surface="projects-flow"
         role="region"
       >
-        {entry === undefined
-          ? page.unread(undrawn?.includes(page.groupId) === true)
-          : page.render({ entry, props })}
+        {page.render({ entry, props })}
       </div>
     );
   }

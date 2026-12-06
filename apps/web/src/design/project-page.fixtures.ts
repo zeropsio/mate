@@ -30,8 +30,6 @@ type DetailRecord =
   | (Extract<Detail, { kind: "recipe" }> & {
       readonly tier: "stage" | "production";
     });
-type Environment = NonNullable<App["environments"]>[number];
-
 export const projectFixtureOrg = "studio-fixture";
 const hqVersion = { kind: "hq", incarnation: "fixture", revision: 1 } as const;
 const zeropsVersion = { kind: "zerops", version: 1 } as const;
@@ -297,7 +295,6 @@ const stageVersion = {
 const productionVersion = { ...stageVersion, name: "v1.2.0", label: "v1.2.0" };
 const running = (version: typeof stageVersion | typeof productionVersion): Shown<Deployment> =>
   knownProjectFixture({ kind: "running", activatedAt: createdAt, version });
-const failedBuild = { processId: "web-build", reason: "The build command exited with code 1." };
 const stageRunning = running(stageVersion);
 const productionRunning = running(productionVersion);
 

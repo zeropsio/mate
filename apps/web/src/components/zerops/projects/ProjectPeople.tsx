@@ -86,10 +86,10 @@ import {
   type ProjectPeopleInput,
   type ProjectPerson,
 } from "./projectPeople.logic";
-import { accessTable, cellChange, columnPeople, type CellChoice } from "./accessTable.logic";
+import { accessTable, columnPeople } from "./accessTable.logic";
 import { AccessUnread, PlaceAccessSummary } from "./ProjectAccessTable";
 import { Card } from "~/components/ui/card";
-import { Button, InlineButton } from "../../ui/button";
+import { InlineButton } from "../../ui/button";
 import { Skeleton } from "../../ui/skeleton";
 import { PersonAvatarStack } from "../primitives";
 import { Text } from "~/components/ui/text";

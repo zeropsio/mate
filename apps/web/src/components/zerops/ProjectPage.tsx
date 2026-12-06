@@ -72,14 +72,6 @@ export function ProjectOverview({
           waits={waits}
         />
       ),
-      unread: () => (
-        <ProjectOverviewRead
-          application={application}
-          groupId={groupId}
-          readOnly={readOnly}
-          waits={waits}
-        />
-      ),
     }),
     [application, groupId, readOnly, waits],
   );
@@ -95,9 +87,9 @@ function ProjectOverviewRead<T>({
   waits,
 }: {
   readonly application: Application;
-  readonly entry?: ProjectsFlowGroup<T>;
+  readonly entry: ProjectsFlowGroup<T> | undefined;
   readonly groupId: string;
-  readonly props?: ZeropsProjectsFlowProps<T>;
+  readonly props: ZeropsProjectsFlowProps<T>;
   readonly readOnly: boolean;
   readonly waits: ReadonlyArray<NeedsYouItem>;
 }) {
@@ -297,7 +289,7 @@ function ProjectOverviewRead<T>({
               : undefined
           }
         >
-          {entry === undefined || props === undefined ? null : (
+          {entry === undefined ? null : (
             <OverviewMateRows
               entry={entry}
               keys={mates?.slice(0, MATES_SHOWN) ?? NO_MATES}
