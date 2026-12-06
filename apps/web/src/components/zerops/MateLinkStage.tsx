@@ -10,6 +10,7 @@ import { useClientSettings } from "~/hooks/useSettings";
  * stands asleep over its name with them, on one axis (`stageSpeaks`).
  */
 import { ConversationOpeningStage } from "../chat/ConversationOpeningStage";
+import { MateAppBarStandIn } from "../chat/appBar/MateAppBar";
 import { useConversationPanelStandIn } from "../chat/ConversationPanelStandIn";
 import { askAgainLabel } from "@t3tools/client-runtime/zerops/environments";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
@@ -131,10 +132,11 @@ function MateLinkStageOf({
   // Try now asks its Mate again, its exchange as well as its link, as the banner's does.
   const tryAgain = useTryMateAgain();
   // Where its conversation's panel was left open, the page splits now, as the conversation will.
+  const watching = useMateWatching(environmentId);
   const panel = useConversationPanelStandIn(
     threadKey,
     at.kind === "mate" && at.mate.chief === true,
-    useMateWatching(environmentId),
+    watching,
   );
   if (at.kind === "nobody" && failure === null) return <MateLinkWords voice={voice} />;
   // Before the directory names who lives here, the stage is the named one's with the face, the
@@ -150,6 +152,9 @@ function MateLinkStageOf({
   const header = (
     <>
       {mate === null ? null : <MateComingHeader besidePanel={panel !== null} mate={mate} />}
+      {known === null || known.chief === true ? null : (
+        <MateAppBarStandIn environmentId={environmentId} mate={known} watching={watching} />
+      )}
       {panel === null && opens ? <HeaderControlsStandIn /> : null}
     </>
   );

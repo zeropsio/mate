@@ -52,8 +52,8 @@ import { useZeropsThreadActivity } from "~/zerops/useZeropsAgentActivity";
 import { mateProjectPage, type ZeropsMateAt } from "~/zerops/mateIdentities";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { ZeropsProjectLink } from "../zerops/ZeropsProjectLink";
-import { ConversationOpeningWaits, ConversationOpeningYields } from "./ConversationOpeningStage";
-import { MateAppBar, type AppBarSidePanel } from "./appBar/MateAppBar";
+import { ConversationOpeningWaits } from "./ConversationOpeningStage";
+import { AppBarSeat, MateAppBar, type AppBarSidePanel } from "./appBar/MateAppBar";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "~/rightPanelLayout";
 import { MateFaceAsMark } from "../zerops/primitives";
@@ -602,27 +602,25 @@ export const ChatHeader = memo(function ChatHeader({
           // the conversation itself.
           <div aria-hidden="true" className="min-w-0 flex-1" />
         ) : lead === "strip" ? (
-          // The app bar: one pill over the conversation, centred on the header's whole width. It
-          // yields while an opening stage says the Mate, and its face takes the stage's face. Below
-          // md the menu's opener holds the corner, so the pill starts where the header's words do.
+          // The app bar: one pill over the conversation. It stands while an opening stage says the
+          // Mate (`MateAppBarStandIn` before the route places the conversation), and its face takes
+          // the stage's face.
           <>
-            <div className="pointer-events-none absolute inset-0 flex items-center max-md:ps-(--workspace-titlebar-content-left) md:items-start md:pt-3">
+            <AppBarSeat>
               {mate === undefined ? null : (
-                <ConversationOpeningYields>
-                  <MateAppBar
-                    key={activeThreadEnvironmentId}
-                    crewmateHandle={crewOrigin?.crewmate ?? null}
-                    environmentId={activeThreadEnvironmentId}
-                    mate={mate}
-                    onEditJob={onEditCrewmateJob}
-                    onStartFresh={startsFresh ? onStartFresh : null}
-                    sidePanel={sidePanel}
-                    threadId={isServerThread ? activeThreadId : null}
-                    watching={watching}
-                  />
-                </ConversationOpeningYields>
+                <MateAppBar
+                  key={activeThreadEnvironmentId}
+                  crewmateHandle={crewOrigin?.crewmate ?? null}
+                  environmentId={activeThreadEnvironmentId}
+                  mate={mate}
+                  onEditJob={onEditCrewmateJob}
+                  onStartFresh={startsFresh ? onStartFresh : null}
+                  sidePanel={sidePanel}
+                  threadId={isServerThread ? activeThreadId : null}
+                  watching={watching}
+                />
               )}
-            </div>
+            </AppBarSeat>
             {linkVoice.surface === "header" ? (
               // A link that is only reconnecting says so here, in the status's seat: no banner.
               <MateLinkMarker

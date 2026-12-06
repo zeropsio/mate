@@ -59,6 +59,57 @@ import { ConversationOpeningAvatar } from "../ConversationOpeningStage";
 import { AppBarView, type BarFace } from "./AppBar";
 import { CrewPopover, MatePopover, type MatePopoverRow } from "./AppBarPopovers";
 
+/**
+ * Where a Mate's pill stands in its header: centred on the header's whole width. Below md the
+ * menu's opener holds the corner, so the pill starts where the header's words do.
+ */
+export function AppBarSeat({ children }: { readonly children: ReactNode }) {
+  return (
+    <div className="pointer-events-none absolute inset-0 flex items-center max-md:ps-(--workspace-titlebar-content-left) md:items-start md:pt-3">
+      {children}
+    </div>
+  );
+}
+
+const NO_SIDE_PANEL: AppBarSidePanel = {
+  actions: [],
+  open: new Set(),
+  isOpen: false,
+  shortcut: null,
+};
+const noEdit = () => undefined;
+
+/**
+ * A Mate's pill while its conversation is on its way (`MateLinkStage`): what is known without the
+ * conversation stands from the first frame, held still until the conversation takes over.
+ */
+export function MateAppBarStandIn({
+  environmentId,
+  mate,
+  watching,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly mate: ZeropsMateIdentity;
+  readonly watching: boolean;
+}) {
+  return (
+    <AppBarSeat>
+      <span className="contents" inert>
+        <MateAppBar
+          crewmateHandle={null}
+          environmentId={environmentId}
+          mate={mate}
+          onEditJob={noEdit}
+          onStartFresh={null}
+          sidePanel={NO_SIDE_PANEL}
+          threadId={null}
+          watching={watching}
+        />
+      </span>
+    </AppBarSeat>
+  );
+}
+
 /** What the side panel press lists and whether the panel stands open (ChatView's). */
 export interface AppBarSidePanel {
   readonly actions: readonly SurfaceAction[];

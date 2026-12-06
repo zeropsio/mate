@@ -53,8 +53,6 @@ type StageSlot = OpeningProps & { readonly node: HTMLDivElement };
 type AvatarSlot = { readonly node: HTMLSpanElement; readonly face: ReactElement<MateFaceProps> };
 const Opening = createContext<{
   readonly stage: StageSlot | null;
-  /** The stage says the Mate itself now (`stageSaysMate`): the header holds its place unsaid. */
-  readonly saysMate: boolean;
   readonly setStage: (stage: StageSlot) => void;
   readonly setAvatar: (avatar: AvatarSlot) => void;
   readonly releaseStage: (node: HTMLDivElement) => void;
@@ -147,7 +145,6 @@ export function ConversationOpeningProvider({ children }: { readonly children: R
     completed.current = next === "complete";
     setPhase(next);
   }, []);
-  const saysMate = stageSaysMate(stage, phase);
   // Held only while the stage waits: from the moment the conversation is placed — the eyes'
   // opening and what is left of the hand-off after it — everything of it arrives.
   const wait: OpeningWait =
@@ -165,8 +162,8 @@ export function ConversationOpeningProvider({ children }: { readonly children: R
     return () => host.remove();
   }, [host, sourceNode]);
   const context = useMemo(
-    () => ({ stage, saysMate, setStage: registerStage, setAvatar, releaseStage }),
-    [stage, saysMate, registerStage, releaseStage],
+    () => ({ stage, setStage: registerStage, setAvatar, releaseStage }),
+    [stage, registerStage, releaseStage],
   );
   return (
     <Opening value={context}>
@@ -178,43 +175,6 @@ export function ConversationOpeningProvider({ children }: { readonly children: R
             host,
           )}
     </Opening>
-  );
-}
-
-/**
- * Whether the opening stage says the Mate itself — its name, or its face — in this phase: while it
- * waits and wakes. The owner's rule (2026-10-15): what a waiting view says leaves the header,
- * which holds its place with its controls; from the hand-off on, the header says it again.
- */
-export function stageSaysMate(
-  stage: Pick<OpeningProps, "name" | "mate" | "children"> | null,
-  phase: OpeningPhase,
-): boolean {
-  if (stage === null || (phase !== "waiting" && phase !== "wake")) return false;
-  // The link's own words (a restart, a Mate down, unavailable) are no opening: no hand-off is on
-  // its way, and the header keeps saying the Mate.
-  if (stage.children !== undefined) return false;
-  return Boolean(stage.name) || stage.mate !== null;
-}
-
-/**
- * What the header says of the Mate — its name, what it is on — held in its place, unseen and
- * unsaid, while the opening stage says the Mate (`stageSaysMate`), and arriving with the
- * conversation from the moment it is placed.
- */
-export function ConversationOpeningYields({ children }: { readonly children: ReactNode }) {
-  const says = use(Opening)?.saysMate === true;
-  const arrives = use(OpeningWaitContext) === "arrives";
-  return (
-    <span
-      aria-hidden={says || undefined}
-      className={cn(
-        "contents",
-        arrives ? "*:animate-arrive" : says && "*:pointer-events-none *:opacity-0",
-      )}
-    >
-      {children}
-    </span>
   );
 }
 
@@ -312,25 +272,19 @@ export const ConversationOpeningAvatar = gatedPortal(OpeningAvatar);
 
 function OpeningAvatar({ children }: { readonly children: ReactElement<MateFaceProps> }) {
   const opening = use(Opening);
+  const wait = use(OpeningWaitContext);
   const ref = useRef<HTMLSpanElement>(null);
   const setAvatar = opening?.setAvatar;
   useLayoutEffect(() => {
     if (ref.current !== null) setAvatar?.({ node: ref.current, face: children });
   }, [children, setAvatar]);
-  // While the conversation arrives, the header's own face fades in here with its name: the stage,
-  // fading where it stands, is leaving (inert, unsaid) and no longer the one that says the Mate.
-  // The stage's face then takes this slot in the commit the copy leaves it, so nothing lands
-  // after the fill, and nothing travels.
-  const arrives = use(OpeningWaitContext) === "arrives";
+  // The header's own face stands from the first frame, beside the stage's large one; once the
+  // opening completes, the stage's face takes this slot in the same commit (`OpeningSequence`),
+  // so the slot is never empty and nothing travels.
+  const landed = opening?.stage?.mate != null && wait === "";
   return (
-    <span
-      className={cn(
-        "relative block size-6 shrink-0",
-        arrives && "*:animate-arrive motion-reduce:*:animate-none",
-      )}
-      ref={ref}
-    >
-      {opening?.stage?.mate == null || arrives ? children : null}
+    <span className="relative block size-6 shrink-0" ref={ref}>
+      {landed ? null : children}
     </span>
   );
 }
