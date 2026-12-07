@@ -1,9 +1,18 @@
 import { expect, it } from "vite-plus/test";
 
 import { CrewWorld, OPTIONS, home, lead, reader, writer } from "./crewDecideFixture.ts";
+import type { CrewEvent } from "./events.ts";
+import { evolveCrew } from "./evolve.ts";
 import { crewSnapshotOf, nextCrewFrame, type CrewView } from "./project.ts";
 import { landingsToRead } from "./shipReads.ts";
-import type { CrewState, LaneRecord, MemberRecord, RunRecord, TaskRecord } from "./state.ts";
+import type {
+  AttemptRow,
+  CrewState,
+  LaneRecord,
+  MemberRecord,
+  RunRecord,
+  TaskRecord,
+} from "./state.ts";
 
 const AT = Date.parse("2026-09-27T10:00:00.000Z");
 /** How long a task stands unattended before it waits on you (`UNATTENDED_MS`). */
@@ -373,6 +382,69 @@ it("CD173: A landing whose record names no host, as one folded from a log writte
   expect([...toRead].map(([host, tasks]) => [host, tasks.map((entry) => entry.number)])).toEqual([
     ["appdev", [2]],
   ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/state.ts | if (Number.isFinite(row.startedAt)) return [row]; → return [row];
+it("CD181: A crew whose log was written before attempt rows kept their start folds every attempt row with the time of the step that opened it, so its board shows when the attempt started; breaks: the Mate exits at every boot on such a log, and its updates fall back to the old release", () => {
+  const begun = AT + 60_000;
+  const cut = AT + 120_000;
+  const state = withTasks(applied(), [task("t-1", 1)]);
+  const header = { v: 1, conversationId: state.ownerId, commandId: "c-1" };
+  // The rows an older Mate wrote: its cost update and its restart's ending, with no start.
+  const oldRows = (fields: Partial<AttemptRow>) => [
+    {
+      attempt: 1,
+      ending: null,
+      endingDetail: null,
+      costUsd: 0.42,
+      endedAt: null,
+      ...fields,
+    } as AttemptRow,
+  ];
+  const log: ReadonlyArray<CrewEvent> = [
+    {
+      ...header,
+      _tag: "TaskStepped",
+      seq: 1,
+      at: begun,
+      taskId: "t-1",
+      cause: "start",
+      from: "queued",
+      to: "working",
+      counters: { attempt: 1, reworks: 0, remerges: 0, requeues: 0, rotations: 0 },
+      set: { started: true },
+    },
+    {
+      ...header,
+      _tag: "TaskUpdated",
+      seq: 2,
+      at: cut,
+      taskId: "t-1",
+      set: { attemptRows: oldRows({}) },
+    },
+    {
+      ...header,
+      _tag: "TaskUpdated",
+      seq: 3,
+      at: cut,
+      taskId: "t-1",
+      set: {
+        attemptRows: oldRows({ ending: "interrupted", endingDetail: "checking", endedAt: cut }),
+      },
+    },
+  ];
+  const folded = log.reduce(evolveCrew, state);
+  expect(folded.tasks["t-1"]?.attemptRows).toEqual([
+    {
+      attempt: 1,
+      startedAt: begun,
+      ending: "interrupted",
+      endingDetail: "checking",
+      costUsd: 0.42,
+      endedAt: cut,
+    },
+  ]);
+  expect(crewSnapshotOf(folded, view()).board.tasks[0]?.startedAt).toBe("2026-09-27T10:01:00.000Z");
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | ...(ask === undefined ? {} : { ask }), →

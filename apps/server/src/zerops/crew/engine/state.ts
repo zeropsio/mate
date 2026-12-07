@@ -314,10 +314,18 @@ export interface AttemptRow {
 /**
  * A task's attempt rows after a change: a row for the attempt it started, closed when a turn left
  * it mid-way with an ending, open again when it goes on.
+ *
+ * A patch from a log written before rows kept their start (crew state 15) carries rows without
+ * one: each takes the start this fold gave its attempt when the step that opened it was folded. A
+ * row whose attempt the fold never opened counts as absent.
  */
 export const attemptRowsOf = (before: TaskRecord | undefined, after: TaskRecord): TaskRecord => {
   if (!after.started || after.counters.attempt === 0) return after;
-  let rows = [...(after.attemptRows ?? [])];
+  let rows = (after.attemptRows ?? []).flatMap((row) => {
+    if (Number.isFinite(row.startedAt)) return [row];
+    const opened = before?.attemptRows?.find((kept) => kept.attempt === row.attempt);
+    return opened === undefined ? [] : [{ ...row, startedAt: opened.startedAt }];
+  });
   const attempt = after.counters.attempt;
   if (!rows.some((row) => row.attempt === attempt)) {
     rows.push({
