@@ -306,8 +306,9 @@ function Stop({
       <span aria-hidden="true" className="group-data-fold-stop-names/pill:hidden">
         {name}
       </span>
-      {/* Its figure's slot is two figures wide whatever it holds: a count never moves the pill. */}
-      <span className="flex min-w-6.5 justify-center">
+      {/* Its figure's slot is two figures wide whatever it holds, so a count never moves the pill,
+          until the pill has no room for it (`pillFold`'s figure-slots). */}
+      <span className="flex min-w-6.5 justify-center group-data-fold-figure-slots/pill:min-w-0 group-data-fold-figure-slots/pill:empty:hidden">
         {shown > 0 ? (
           <Badge count tone={waits ? "warning" : "neutral"}>
             {shown}
@@ -315,7 +316,12 @@ function Stop({
         ) : null}
       </span>
       {queued > 0 ? (
-        <Badge aria-label={MATE_BAR_WORDS.queuedSaid(queued)} count hollow>
+        <Badge
+          aria-label={MATE_BAR_WORDS.queuedSaid(queued)}
+          className="group-data-fold-queued/pill:hidden"
+          count
+          hollow
+        >
           {`+${String(queued)}`}
         </Badge>
       ) : null}
@@ -498,11 +504,20 @@ export function AppBarView({
                   }
                 >
                   <span className="inline-flex h-10 min-w-10 items-center justify-center gap-0.75 rounded-full px-1 transition-colors group-data-fold-mate-name/pill:min-w-0 group-data-fold-mate-name/pill:px-0 duration-150 ease-out-strong pointer-fine:group-hover/part:bg-item-hover group-data-popup-open/part:bg-item-hover">
+                    {/* At 32, or at 20 where the pill has no room (its corner then the dot only). */}
                     <FaceCluster
+                      className="group-data-fold-cluster-small/pill:hidden"
                       corner={crews.cluster.corner}
                       faces={crews.cluster.faces}
                       ground="card"
                       size={32}
+                    />
+                    <FaceCluster
+                      className="hidden group-data-fold-cluster-small/pill:block"
+                      corner={crews.cluster.corner === "asks" ? "asks" : null}
+                      faces={crews.cluster.faces}
+                      ground="card"
+                      size={20}
                     />
                     {crews.cluster.more === 0 ? null : (
                       <Text

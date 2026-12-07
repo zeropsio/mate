@@ -1,7 +1,8 @@
 /**
  * What a Mate's app bar shows at a width: it gives up room in a fixed order, and only as far as it
  * must. At each step it first draws its parts closer together, then lets the next one go. Never
- * dropped: the Board's count, both stop figures, the taken tasks' "+N" and the Release count.
+ * dropped: the Board's count, both stop figures, the crews' cluster (a press at every width) and
+ * the Release count; the taken tasks' "+N" goes last of all.
  *
  * Pure: the bar measures its parts and draws this answer.
  */
@@ -22,6 +23,12 @@ export const PILL_FOLDS = [
   "mate-name",
   /** The version: the project shows as its mark. */
   "version",
+  /** The stops' two-figure slots: each figure takes its own width. */
+  "figure-slots",
+  /** The crews' cluster at 32: it draws at 20, its corner the needs-you dot only. */
+  "cluster-small",
+  /** The taken tasks' "+N" beside In progress. */
+  "queued",
 ] as const;
 
 export type PillFoldId = (typeof PILL_FOLDS)[number];
