@@ -445,7 +445,11 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
     label: "Main changed since the build",
     answer: B.mergeableMainMoved,
   },
-  { id: "B-mergeable-other", label: "Waiting for a merge", answer: B.mergeableAuthorMayAsk },
+  {
+    id: "B-mergeable-other",
+    label: "Checked, a merger merges it",
+    answer: B.mergeableAuthorMayAsk,
+  },
   {
     id: "B-asked-merger",
     label: "Already asked a merger",
@@ -459,7 +463,7 @@ export const CHANGE_KIT_STATES: ReadonlyArray<ChangeKitStateEntry> = [
     answer: B.mergeWaitsChecks,
   },
   { id: "B-merge-waits-review", label: "Waiting for a GitHub review", answer: B.mergeWaitsReview },
-  { id: "B-conflict", label: "Conflicts with main", answer: B.conflictAuthor },
+  { id: "B-conflict", label: "Clashes with main", answer: B.conflictAuthor },
   { id: "B-conflict-waiting", label: "Conflict notice waiting", answer: B.conflictWaiting },
   { id: "B-conflict-told", label: "Mate was told about the conflict", answer: B.conflictTold },
   {

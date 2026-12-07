@@ -15,7 +15,7 @@ import { expect, it } from "vite-plus/test";
 import { changeSheetVerdict, reviewRunTarget } from "./review/ZeropsChangeReview.logic";
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | const title = standingTitle(step, readerWords.draftLabel); → const title = readerWords.draftLabel ?? "Change";
-it("MN+1: Every HQ standing that once had its own phrase stands in one work cell, and the review sheet's title, the strip's word and the Mate row's title are that cell's word; breaks: the review sheet says Conflicts with main while the strip says clashes with main", () => {
+it("MN520: Every HQ standing that once had its own phrase stands in one work cell, and the review sheet's title, the strip's word and the Mate row's title are that cell's word; breaks: the review sheet says Conflicts with main while the strip says clashes with main", () => {
   const L = { ...S, ...readyNoteColleagueLiterals };
   type Name = {
     [K in keyof typeof L]: (typeof L)[K] extends { readonly standing: unknown } ? K : never;
