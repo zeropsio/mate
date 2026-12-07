@@ -94,7 +94,7 @@ const admitted = (connections: Connections.ZeropsConnections["Service"], frame: 
 
 // witness: apps/server/src/auth/RpcAuthorization.ts | admission.entry === "operates" && actingNow === "acts" ? "operates" : "reads"; → actingNow === "acts" ? "operates" : "reads";
 it.effect(
-  "AU+1: A connection's RPC is admitted by its door from its ticket's role and the conversation's standing: Zerops' Read-only view from Read-only, the container's reads, terminal and runs from Basic user, the conversation's and the Mate's own verbs only to whom HQ lets operate while they act; breaks: a Read-only colleague reads the container's files, a Basic-user colleague is refused the terminal Zerops gives them, or a colleague sends in the owner's conversation",
+  "AU22: A connection's RPC is admitted by its door from its ticket's role and the conversation's standing: Zerops' Read-only view from Read-only, the container's reads, terminal and runs from Basic user, the conversation's and the Mate's own verbs only to whom HQ lets operate while they act; breaks: a Read-only colleague reads the container's files, a Basic-user colleague is refused the terminal Zerops gives them, or a colleague sends in the owner's conversation",
   () =>
     Effect.gen(function* () {
       const connections = yield* registry;
@@ -142,7 +142,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsConnections.ts | connection.admission = consumed.admission; → connection.admission = connection.admission;
 it.effect(
-  "AU20: An explicit extension replaces admission and ends a stream behind the operate door when operation ends, while a ticket without standing keeps the current admission",
+  "AU20: An explicit extension replaces admission and ends each open stream whose door the new admission shuts, the operate door's when operation ends and the container's when the role drops to Read only, while a ticket without standing keeps the current admission",
   () =>
     Effect.gen(function* () {
       const connections = yield* registry;
@@ -163,18 +163,25 @@ it.effect(
       const access = Effect.map(connections.current(ticket), (current) => ({
         connection: Option.getOrUndefined(current),
       }));
-      const rpc = WsRpcGroup.requests.get(WS_METHODS.subscribeZeropsMacStream);
-      if (rpc === undefined) throw new Error("Mac stream RPC is missing");
-      const started = yield* Deferred.make<void>();
-      const macStream = yield* Effect.gen(function* () {
-        const authorize = yield* RpcScopeAuthorization;
-        const stream = Effect.andThen(Deferred.succeed(started, undefined), Effect.never);
-        return yield* Effect.exit(authorize(stream, metadata(rpc)));
-      }).pipe(
-        Effect.provide(rpcScopeAuthorizationLayer(access, Effect.succeed("acts"))),
-        Effect.forkChild,
-      );
-      yield* Deferred.await(started);
+      // A stream the connection holds open until authorization ends it.
+      const held = (method: string) =>
+        Effect.gen(function* () {
+          const rpc = WsRpcGroup.requests.get(method);
+          if (rpc === undefined) throw new Error(`${method} is missing`);
+          const started = yield* Deferred.make<void>();
+          const stream = yield* Effect.gen(function* () {
+            const authorize = yield* RpcScopeAuthorization;
+            const body = Effect.andThen(Deferred.succeed(started, undefined), Effect.never);
+            return yield* Effect.exit(authorize(body, metadata(rpc)));
+          }).pipe(
+            Effect.provide(rpcScopeAuthorizationLayer(access, Effect.succeed("acts"))),
+            Effect.forkChild,
+          );
+          yield* Deferred.await(started);
+          return stream;
+        });
+      const macStream = yield* held(WS_METHODS.subscribeZeropsMacStream);
+      const terminal = yield* held(WS_METHODS.subscribeTerminalEvents);
       yield* Effect.flatten(
         connections.ticket(
           {
@@ -193,6 +200,7 @@ it.effect(
         role: "ADMIN",
       });
       expect(refusal(yield* Fiber.join(macStream))).toBe(REFUSED);
+      expect(terminal.pollUnsafe()).toBeUndefined();
 
       yield* Effect.flatten(
         connections.ticket(
@@ -209,6 +217,20 @@ it.effect(
         entry: "watches",
         role: "ADMIN",
       });
+      yield* Effect.flatten(
+        connections.ticket(
+          {
+            ...ticketClaims,
+            type: "watch-ticket",
+            ticket: "read-only",
+            entry: "watches",
+            role: "READ_ONLY",
+          },
+          () => true,
+        ),
+      );
+      expect(Option.isSome(yield* connections.extend(connectionId, "read-only"))).toBe(true);
+      expect(refusal(yield* Fiber.join(terminal))).toBe(REFUSED);
       yield* Effect.flatten(
         connections.ticket(
           {

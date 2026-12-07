@@ -323,7 +323,7 @@ it("SH5: A role reaches a project as none, read, work or administer: an owner as
 });
 
 // witness: packages/shared/src/mateReach.ts | work: works, → work: reach !== "none",
-it("SH+1: A person's reach in a Mate opens read from Read only up, work and administer from Basic user up, and operate to the conversation's operator alone; breaks: a Read-only colleague opens the container's terminal, or a colleague's role lets them write in the owner's conversation", () => {
+it("SH52: A person's reach in a Mate opens read from Read only up, work and administer from Basic user up, and operate to the conversation's operator alone; breaks: a Read-only colleague opens the container's terminal, or a colleague's role lets them write in the owner's conversation", () => {
   // role, conversation → read, work, administer, operate
   const table = [
     ["READ_ONLY", "reads", [true, false, false, false]],

@@ -40,19 +40,12 @@ export interface ConnectionIdentity {
   readonly userId: ZeropsUserId;
   readonly sessionId: string;
   readonly admission: TicketAdmission;
-  /** Ends a stream that requires operating admission when this connection becomes a watcher. */
-  readonly operatingEnded: Effect.Effect<void> | undefined;
+  /**
+   * Completes once a later ticket gives the connection an admission that `admits` refuses, at
+   * once if its admission already does: what ends a stream its new admission no longer opens.
+   */
+  readonly admissionLost: (admits: (admission: TicketAdmission) => boolean) => Effect.Effect<void>;
 }
-
-interface OperatingPeriod {
-  readonly end: Deferred.Deferred<void>;
-  readonly ended: Effect.Effect<void>;
-}
-
-const newOperatingPeriod = (): OperatingPeriod => {
-  const end = Deferred.makeUnsafe<void>();
-  return { end, ended: Deferred.await(end) };
-};
 
 interface ConnectionInput {
   readonly connectionId: string;
@@ -61,11 +54,27 @@ interface ConnectionInput {
   readonly sessionId: string;
   /** What the last ticket that named an admission gave it: what authorization reads. */
   admission: TicketAdmission;
-  operatingPeriod: OperatingPeriod | undefined;
+  /** Completed, and replaced, each time a ticket replaces `admission`. */
+  admissionMoved: Deferred.Deferred<void>;
+  /** This connection's own `ConnectionIdentity.admissionLost`, the same on every read of it. */
+  readonly admissionLost: ConnectionIdentity["admissionLost"];
   /** When its grant runs out: the opening or last extending ticket's heard time plus its grant. */
   deadlineMs: number;
   readonly close: Effect.Effect<void>;
 }
+/**
+ * Waits until the connection's admission is one `admits` refuses. The admission and the signal of
+ * its next move are read in one step, so a move between them cannot be missed.
+ */
+const admissionLost = (
+  connection: ConnectionInput,
+  admits: (admission: TicketAdmission) => boolean,
+): Effect.Effect<void> =>
+  Effect.suspend(() =>
+    admits(connection.admission)
+      ? Effect.andThen(Deferred.await(connection.admissionMoved), admissionLost(connection, admits))
+      : Effect.void,
+  );
 /** Whose connections end: one HQ session's, or everyone's where the key was refused. */
 export type ConnectionSubject = { readonly session: string } | { readonly everyone: true };
 /**
@@ -183,7 +192,7 @@ export const make = Effect.gen(function* () {
     userId: connection.userId,
     sessionId: connection.sessionId,
     admission: connection.admission,
-    operatingEnded: connection.operatingPeriod?.ended,
+    admissionLost: connection.admissionLost,
   });
   const current = (id: string) =>
     Effect.sync(() => {
@@ -278,7 +287,8 @@ export const make = Effect.gen(function* () {
           userId,
           sessionId,
           admission,
-          operatingPeriod: admission.entry === "operates" ? newOperatingPeriod() : undefined,
+          admissionMoved: Deferred.makeUnsafe<void>(),
+          admissionLost: (admits) => admissionLost(connection, admits),
           deadlineMs: heardAtMs + grantSeconds * 1000,
           close,
         };
@@ -324,18 +334,14 @@ export const make = Effect.gen(function* () {
           yield* Effect.logInfo("connection extension refused", { connectionId, refused });
           return Option.none<number>();
         }
-        const previousOperatingPeriod = connection.operatingPeriod;
-        if (consumed.admission !== undefined) {
-          connection.admission = consumed.admission;
-          connection.operatingPeriod =
-            consumed.admission.entry === "operates"
-              ? (previousOperatingPeriod ?? newOperatingPeriod())
-              : undefined;
-        }
         connection.deadlineMs = deadlineMs;
-        if (connection.operatingPeriod === undefined && previousOperatingPeriod !== undefined)
-          yield* Deferred.succeed(previousOperatingPeriod.end, undefined);
-        if (consumed.admission !== undefined) yield* PubSub.publish(changed, undefined);
+        if (consumed.admission !== undefined) {
+          const moved = connection.admissionMoved;
+          connection.admission = consumed.admission;
+          connection.admissionMoved = Deferred.makeUnsafe<void>();
+          yield* Deferred.succeed(moved, undefined);
+          yield* PubSub.publish(changed, undefined);
+        }
         yield* rearm;
         yield* Effect.logInfo("connection extended", {
           connectionId,

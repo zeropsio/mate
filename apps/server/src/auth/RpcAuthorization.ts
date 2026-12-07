@@ -120,7 +120,8 @@ const RPC_REQUIRED_SCOPES = {
   // clicking/typing into it is a real action on the user's behalf — the same
   // authority as any other environment-mutating RPC.
   [WS_METHODS.subscribeZeropsBrowserStream]: AuthOrchestrationReadScope,
-  // The Mac's live view, the same pair: watching is a read, a click or typing operates.
+  // The Mac's live view: its stream holds the read scope, a click or typing operate. Its door is
+  // the operator's (`RPC_DOORS`): the Mac is the operator's own machine.
   [WS_METHODS.subscribeZeropsMacStream]: AuthOrchestrationReadScope,
   [WS_METHODS.zeropsMacInput]: AuthOrchestrationOperateScope,
   [WS_METHODS.zeropsMacForget]: AuthOrchestrationOperateScope,
@@ -156,7 +157,8 @@ const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.engineGetArchivedShellSnapshot]: AuthOrchestrationReadScope,
   [WS_METHODS.engineReadRun]: AuthOrchestrationReadScope,
   [WS_METHODS.engineReadDetail]: AuthOrchestrationReadScope,
-  // A height the person's own view laid a page out at: anyone who can read the page records it.
+  // A height the person's own view laid a page out at: the read scope. Its door is operate
+  // (`RPC_DOORS`): it writes to the Mate's conversation store.
   [WS_METHODS.engineRecordPageHeight]: AuthOrchestrationReadScope,
   [WS_METHODS.engineReceipt]: AuthOrchestrationReadScope,
   [WS_METHODS.engineSend]: AuthOrchestrationOperateScope,
@@ -429,7 +431,7 @@ export type RpcAccess =
  * Authorizes every RPC on one connection. A session outside Zerops is admitted by its scopes. A
  * Zerops connection is admitted by the RPC's door (`mateReach`) over its ticket's admission, where
  * the conversation is operated only while `acting` says its person acts in the Mate; a stream
- * behind the operate door ends when the connection stops operating.
+ * ends when a later ticket's admission shuts its door.
  */
 export const rpcScopeAuthorizationLayer = (
   access: RpcAccess | Effect.Effect<RpcAccess>,
@@ -447,7 +449,7 @@ export const rpcScopeAuthorizationLayer = (
       // A Zerops connection never carries a scope beyond a Mate client's (access, relay writes).
       if (connection === undefined || !Object.hasOwn(ZEROPS_SCOPE_DOORS, requiredScope))
         return Effect.fail(rpcAuthorizationError(requiredScope));
-      const { admission, operatingEnded } = connection;
+      const { admission } = connection;
       // Who acts in the Mate decides only the operate door of an operating ticket.
       const verdict: Effect.Effect<MateActing> =
         door === "operate" && admission.entry === "operates" ? acting : Effect.succeed("acts");
@@ -456,14 +458,20 @@ export const rpcScopeAuthorizationLayer = (
           admission.entry === "operates" && actingNow === "acts" ? "operates" : "reads";
         if (!mateReach({ conversation, role: admission.role })[door])
           return Effect.fail(rpcDoorError(door, requiredScope, actingNow));
-        return door === "operate" &&
-          operatingEnded !== undefined &&
-          RpcSchema.isStreamSchema(rpc.successSchema)
-          ? Effect.raceFirst(
-              effect,
-              Effect.andThen(operatingEnded, Effect.fail(rpcReadAlongError(requiredScope))),
-            )
-          : effect;
+        if (!RpcSchema.isStreamSchema(rpc.successSchema)) return effect;
+        // A stream ends once a later ticket gives the connection an admission its door refuses.
+        const opens = (next: TicketAdmission) =>
+          mateReach({
+            conversation: next.entry === "operates" ? "operates" : "reads",
+            role: next.role,
+          })[door];
+        return Effect.raceFirst(
+          effect,
+          Effect.andThen(
+            connection.admissionLost(opens),
+            Effect.fail(rpcDoorError(door, requiredScope, "reads-along")),
+          ),
+        );
       });
     });
   });

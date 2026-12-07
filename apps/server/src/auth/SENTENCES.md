@@ -1,4 +1,4 @@
-next: AU22
+next: AU23
 
 - AU1 — Inside a Zerops container the server offers only the Zerops ticket door and bearer access tokens, and counts as remote-reachable though it binds loopback
 - AU2 — Outside a Zerops container the server offers no bootstrap door, on loopback or beyond
@@ -17,5 +17,5 @@ next: AU22
 - AU16 — Inside Zerops an HTTP request is admitted on a ticket's connection only while that connection lives and loses access at the same sign-out or refusal that ends the socket; a cookie or upgrade credential is refused even when it names a live connection
 - AU17 — A session token is accepted only with the server's signature and before its expiry on the injected clock, and a websocket token only while its parent session lives
 - AU18 — A ticket the Mate heard on a link that has since ended, superseded or closed for any reason, opens and extends no connection, while connections it already opened keep their grant
-- AU20 — An explicit extension replaces admission and ends a stream behind the operate door when operation ends, while a ticket without standing keeps the current admission
-- AU+1 — A connection's RPC is admitted by its door from its ticket's role and the conversation's standing: Zerops' Read-only view from Read-only, the container's reads, terminal and runs from Basic user, the conversation's and the Mate's own verbs only to whom HQ lets operate while they act; breaks: a Read-only colleague reads the container's files, a Basic-user colleague is refused the terminal Zerops gives them, or a colleague sends in the owner's conversation
+- AU20 — An explicit extension replaces admission and ends each open stream whose door the new admission shuts, the operate door's when operation ends and the container's when the role drops to Read only, while a ticket without standing keeps the current admission
+- AU22 — A connection's RPC is admitted by its door from its ticket's role and the conversation's standing: Zerops' Read-only view from Read-only, the container's reads, terminal and runs from Basic user, the conversation's and the Mate's own verbs only to whom HQ lets operate while they act; breaks: a Read-only colleague reads the container's files, a Basic-user colleague is refused the terminal Zerops gives them, or a colleague sends in the owner's conversation
