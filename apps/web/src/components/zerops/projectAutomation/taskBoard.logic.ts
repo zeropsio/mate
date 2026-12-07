@@ -1466,7 +1466,7 @@ export function taskVerbs(input: {
       release: false,
       done: false,
       stop: false,
-      conversation: row.route !== null,
+      conversation: row.route !== null && row.lane !== "done",
     };
   const answersOnBoard = row.answer !== undefined && row.question !== null;
   const primary: TaskVerb | null =
@@ -1486,8 +1486,10 @@ export function taskVerbs(input: {
     release: offer.release,
     done: offer.done && primary !== "done",
     stop: offer.stop && row.status !== "stopping",
-    // Answer opens its conversation already where its Mate is answered there.
-    conversation: row.route !== null && !(primary === "answer" && !answersOnBoard),
+    // Answer opens its conversation already where its Mate is answered there; a task that ended
+    // has nothing going on to open.
+    conversation:
+      row.route !== null && row.lane !== "done" && !(primary === "answer" && !answersOnBoard),
   };
 }
 
