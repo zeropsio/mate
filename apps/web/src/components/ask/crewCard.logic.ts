@@ -4,13 +4,14 @@
  * the crew's work has its own card. These are its decisions; `CrewAsk.tsx` draws them.
  */
 import type { CrewLineUpSeat } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
+import { crewCardSeats } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import {
   CREW_WORDS,
   crewAloneWord,
   crewRefusalSentence,
   crewRunsOnLine,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type { CrewCommand, CrewLaneState, Crewmate, ServerProvider } from "@t3tools/contracts";
+import type { CrewCommand, Crewmate, ServerProvider } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import {
   type CrewDefinition,
@@ -71,15 +72,15 @@ export function crewCardStep(input: {
   return { kind: "told", words: "words" in asked ? asked.words : "" };
 }
 
-const making = (state: CrewLaneState | undefined): boolean =>
-  state === "creating" || state === "setting-up";
+/** The proposal card tells no crewmate's question: its crew's own cards do. */
+const NOBODY_ASKS: ReadonlySet<string> = new Set();
 
 /**
- * Who the card's line-up seats: the standing crew it offers, each at what it is at (its copy being
- * made, or a builder with a task while the crew works); else the crew it proposes, at rest, where a
+ * Who the proposal card's line-up seats: the standing crew it offers as the Crew tab's card seats
+ * it (`crewCardSeats`), each at what it is at; else the crew it proposes, at rest, where a
  * crewmate none of the Mate's crews seats (`mateHas`) is new to the Mate.
  */
-export function crewCardSeats(input: {
+export function crewProposalSeats(input: {
   /** The standing crew the card offers; `null` while it proposes one. */
   readonly standing: {
     readonly crewmates: ReadonlyArray<Crewmate>;
@@ -90,19 +91,13 @@ export function crewCardSeats(input: {
   readonly mateHas: ReadonlySet<string>;
 }): ReadonlyArray<CrewLineUpSeat> {
   const { standing } = input;
-  if (standing !== null) {
-    return standing.crewmates.map((row) => ({
-      handle: row.handle,
-      name: row.displayName,
-      tint: row.tint,
-      kind: row.kind,
-      state:
-        making(row.lane?.state) ||
-        (standing.atWork && row.kind === "writer" && row.openTaskId !== null)
-          ? "working"
-          : "idle",
-    }));
-  }
+  if (standing !== null)
+    return crewCardSeats({
+      crewmates: standing.crewmates,
+      members: [],
+      atWork: standing.atWork,
+      asks: NOBODY_ASKS,
+    });
   const tints = crewTints(input.members, input.mateTint);
   return input.members.map((member) => ({
     handle: member.handle,

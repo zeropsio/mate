@@ -12,7 +12,7 @@ import type { AskState } from "./ask.logic";
 import {
   crewCardHome,
   crewCardLine,
-  crewCardSeats,
+  crewProposalSeats,
   crewCardStart,
   crewCardStep,
   crewPressFailedWords,
@@ -324,9 +324,12 @@ it("AK+2: A crew card marks as new exactly the proposed crewmates none of the Ma
     mateTint: undefined,
   }).members;
   const isNew = (mateHas: ReadonlyArray<string>) =>
-    crewCardSeats({ standing: null, members, mateTint: undefined, mateHas: new Set(mateHas) }).map(
-      (seat) => [seat.handle, seat.note !== undefined],
-    );
+    crewProposalSeats({
+      standing: null,
+      members,
+      mateTint: undefined,
+      mateHas: new Set(mateHas),
+    }).map((seat) => [seat.handle, seat.note !== undefined]);
   expect(isNew(["ines"])).toEqual([
     ["ines", false],
     ["pax", true],

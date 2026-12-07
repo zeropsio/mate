@@ -47,7 +47,7 @@ import { CrewAskCardView } from "~/components/ask/CrewAsk";
 import {
   crewCardHome,
   crewCardJobs,
-  crewCardSeats,
+  crewProposalSeats,
   type CrewCardStep,
 } from "~/components/ask/crewCard.logic";
 import { ProcessBlock } from "~/components/zerops/process/ProcessBlock";
@@ -1211,7 +1211,7 @@ const CREW_TINT: Readonly<Record<string, MateTintId>> = {
   pax: "sky",
 };
 const crewSeats = (availability: CrewAskAvailability) =>
-  crewCardSeats({
+  crewProposalSeats({
     standing: null,
     members: crewHomeOf(availability).members.map((member) => ({
       ...member,

@@ -99,7 +99,7 @@ import {
   crewCardHome,
   crewCardJobs,
   crewCardLine,
-  crewCardSeats,
+  crewProposalSeats,
   crewCardStart,
   crewCardStep,
   crewPressFailedWords,
@@ -287,7 +287,7 @@ function CrewAskCard({
   const standingShown = step.kind === "use" || ours;
   // Every crewmate the Mate's crews seat: one the card proposes beyond them is new to the Mate.
   const seated = useMemo(() => crews.map((row) => row.crew.snapshot?.crewmates ?? []), [crews]);
-  const seats = crewCardSeats({
+  const seats = crewProposalSeats({
     standing:
       standingShown && snapshot !== null
         ? { crewmates: snapshot.crewmates, atWork: crewRunActive(snapshot.run ?? null) }
@@ -531,7 +531,7 @@ export function CrewAskCardView({
 }: {
   readonly mateName: string;
   readonly name: string;
-  /** Who the line-up seats (`crewCardSeats`). */
+  /** Who the line-up seats (`crewProposalSeats`). */
   readonly seats: ReadonlyArray<CrewLineUpSeat>;
   /** The person, who reviews while no crewmate does. */
   readonly you: CrewLineUpReader | null;
