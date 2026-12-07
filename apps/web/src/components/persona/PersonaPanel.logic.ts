@@ -11,6 +11,9 @@ import {
   MATE_PERSONA_NAME_MAX_LENGTH,
   type MatePersona,
   type MatePersonaTemplateRef,
+  type ServerPersonaPatch,
+  type ServerSettings,
+  type ServerSettingsPatch,
 } from "@t3tools/contracts";
 import {
   ORG_PERSONA_TEMPLATES_MAX,
@@ -401,6 +404,28 @@ export function savedTemplateLink(
       template: { source: "org", id: saving.id, revision: saving.revision },
     },
   };
+}
+
+/**
+ * The settings write that puts `persona` in use. A persona with no template reference is the
+ * Mate's own text, so it is kept as its written persona in the same write; a Mate whose settings
+ * carry no `writtenPersona` key has no such slot and takes the persona alone.
+ */
+export function personaSettingsWrite(
+  persona: MatePersona | null,
+  settings: ServerSettings | null,
+):
+  | { readonly patch: Pick<ServerSettingsPatch, "persona"> }
+  | { readonly personaPatch: typeof ServerPersonaPatch.Type } {
+  if (
+    persona === null ||
+    persona.template !== undefined ||
+    settings?.writtenPersona === undefined
+  ) {
+    return { patch: { persona } };
+  }
+  const written = { name: persona.name, instructions: persona.instructions };
+  return { personaPatch: { writtenPersona: written, persona: written } };
 }
 
 /** Whether the Mate shows the persona a write sent: the write is done only once it does. */

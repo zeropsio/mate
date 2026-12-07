@@ -25,3 +25,4 @@ next: CS25
 - CS23 — A call held by the tray stands as its count and names, then reads the tray's rule where a lone exception opens its helper and several exceptions open the call's group; breaks: the transcript duplicates live attention or directs people to the wrong helper
 - CS24 — A helper a helper started stands under its parent in the parent's call group while the call's record keeps the call's own count; breaks: a helper's helper reads as an unrelated call of its own or inflates the record
 - CS+1 — The composer list keeps the Mate's saved organization persona picked while the organization's templates are unread; breaks: the list opens with no persona picked until HQ answers
+- CS+2 — A hand-written persona put in use is kept as the Mate's written persona in the same write, and a template's copy leaves the written one alone; breaks: a later switch away and back restores an older text than the one last saved

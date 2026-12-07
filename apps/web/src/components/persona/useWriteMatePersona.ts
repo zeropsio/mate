@@ -5,7 +5,7 @@ import { useContext } from "react";
 
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { mateLeads, samePersona, type MateName } from "./PersonaPanel.logic";
+import { mateLeads, personaSettingsWrite, samePersona, type MateName } from "./PersonaPanel.logic";
 
 export type PersonaWrite = (persona: MatePersona | null) => Promise<string | null>;
 
@@ -20,7 +20,10 @@ export function useWriteMatePersona(environmentId: EnvironmentId, mate: MateName
     reportDefect: false,
   });
   return async (persona) => {
-    const result = await updateSettings({ environmentId, input: { patch: { persona } } });
+    const result = await updateSettings({
+      environmentId,
+      input: personaSettingsWrite(persona, registry.get(settings)),
+    });
     if (result._tag === "Failure") {
       const failure = squashAtomCommandFailure(result);
       return failure instanceof Error ? failure.message : `${mateLeads(mate)} did not answer.`;
