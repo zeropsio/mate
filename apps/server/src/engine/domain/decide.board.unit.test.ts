@@ -476,8 +476,8 @@ const chapterTaskIds = (effects: ReadonlyArray<EffectDraft>) =>
       (effect) => /\(id ([^)]+)\)/u.exec((effect.payload as { text: string }).text)?.[1] ?? null,
     );
 
-// witness: apps/server/src/engine/domain/decide.taskChange.ts | if (latest === undefined || other.ordinal > latest.ordinal) latest = other; → if (latest === undefined) latest = other;
-it("ED186: Each turn of a taken task's chapter tells the agent that task's id, from its brief's turn until another task's brief reaches the agent; a turn before the conversation's first Take, and every turn of the Mate's tasks conversation, names none; breaks: a Draft opened for unrelated work after a task's answer is linked to that task, or a Draft doing the task's work never names it", () => {
+// witness: apps/server/src/engine/domain/evolve.ts | { ...holding, chapter: chapterTask(holding, sent) } → { ...holding, chapter: sent.taskId === null ? null : chapterTask(holding, sent) }
+it("ED+1: Each turn of a taken task's chapter tells the agent that task's id, from its brief's turn until another task's brief reaches the agent, however many turns later; a turn before the conversation's first Take, and every turn of the Mate's tasks conversation, names none; breaks: a Draft opened for unrelated work after a task's answer is linked to that task, or a Draft doing the task's work, opened many turns after its brief, never names it", () => {
   const chat = ConversationId.make("ana-chat");
   const follow = (text: string): Command => ({ _tag: "Send", text });
   const conversation = atWork(chat, follow("Look at the menu."), [
@@ -494,15 +494,30 @@ it("ED186: Each turn of a taken task's chapter tells the agent that task's id, f
     follow("Open the Draft now."),
     ...started(chat, 5),
   ]);
+  // More turns than the conversation keeps ended runs: the brief's run has left the state.
+  const later = Array.from({ length: KEPT_ENDED_RUNS + 1 }, (_, index) => [
+    follow(`Go on with step ${String(index + 1)}.`),
+    ...started(chat, index + 3),
+    turnEnded(chat, index + 3),
+  ]).flat();
+  const long = atWork(chat, follow("Look at the menu."), [
+    take("task-7"),
+    turnEnded(chat, 1),
+    ...started(chat, 2),
+    turnEnded(chat, 2),
+    ...later,
+  ]);
   const tasks = atWork(ConversationId.make("tasks"), take("task-8"), [], {
     kind: "task",
     taskId: "task-8",
   });
   expect({
     conversation: chapterTaskIds(conversation.effects),
+    long: chapterTaskIds(long.effects).at(-1),
     tasks: chapterTaskIds(tasks.effects),
   }).toEqual({
     conversation: [null, "task-7", "task-7", "task-8", "task-8"],
+    long: "task-7",
     tasks: [null],
   });
 });

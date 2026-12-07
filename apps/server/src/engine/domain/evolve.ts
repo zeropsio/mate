@@ -18,6 +18,7 @@ import {
 
 import type { Envelope, EventDraft } from "./command.ts";
 import type { RunPreparedValue } from "./decide.effects.ts";
+import { chapterTask } from "./decide.taskChange.ts";
 import { answerHeard, asksAfter, outlivedBy } from "./mateAsks.ts";
 import {
   KEPT_ENDED_RUNS,
@@ -186,7 +187,11 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       const principal = state.runs[event.runId]?.principal;
       const holding: ConversationState =
         principal?.kind === "task" ? { ...state, sessionTask: principal.taskId } : state;
-      return withRun(withTurn(holding, event.runId, event.runId), event.runId, (run) => ({
+      // The task this send tells the agent is the conversation's chapter from now on.
+      const sent = state.runs[event.runId];
+      const chaptered: ConversationState =
+        sent === undefined ? holding : { ...holding, chapter: chapterTask(holding, sent) };
+      return withRun(withTurn(chaptered, event.runId, event.runId), event.runId, (run) => ({
         ...run,
         state: "sending",
         sessionId: event.sessionId,
