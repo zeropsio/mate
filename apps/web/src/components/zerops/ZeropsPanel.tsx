@@ -9,7 +9,7 @@ import { ScrollArea } from "~/components/ui/scroll-area";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { useCrew } from "~/zerops/crew/useCrew";
 import { useLeaseChats } from "~/zerops/useLeaseChats";
-import { usePlatformCapabilities } from "~/zerops/usePlatformCapabilities";
+import { useMateReadOnly } from "~/zerops/useMateReadOnly";
 import { useProjectTopology } from "~/zerops/useProjectTopology";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
 import { useZeropsMateCopies } from "~/zerops/useZeropsFeeds";
@@ -61,7 +61,8 @@ export function ZeropsPanel({
   const { identity: mateIdentity, mate } = useMateOnPanel(environmentId);
   const project = useMatePanelProject(environmentId);
   const mateProject = useZeropsEnvironmentProject(environmentId ?? null);
-  const { operate } = usePlatformCapabilities(environmentId ?? null);
+  // The one verdict on acting in this Mate: it folds in watching, and an unread role still offers.
+  const readOnly = useMateReadOnly(environmentId ?? null);
   const organization = useZeropsSessionOptional()?.activeOrganization;
   const currentServiceId = mateIdentity?.serviceId;
   const hasCurrentControlPlane =
@@ -87,7 +88,7 @@ export function ZeropsPanel({
         projectId={mateProject?.projectId}
         orgId={mateProject?.orgId}
         mateName={mateIdentity?.name ?? null}
-        writable={operate}
+        writable={!readOnly}
         embedded={hasCurrentControlPlane}
         signInDemanded={agentSignInDemanded}
         conversationAgentId={conversationAgentId}

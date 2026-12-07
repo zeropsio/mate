@@ -14,7 +14,7 @@ import {
 } from "./ZeropsAgentAuthCard.logic";
 
 // witness: apps/web/src/components/zerops/ZeropsAgentAuthCard.logic.ts | if (!writable) { → if (!writable && !canSignOut) {
-it("MN+1: Agent settings show a colleague's signer while giving only a writer the account replacement action, and only the selected standing sign-in becomes primary when needed.", () => {
+it("MN501: Agent settings show a colleague's signer while giving only a writer the account replacement action, and only the selected standing sign-in becomes primary when needed.", () => {
   const expert = agentRowStates.agents.find(({ agentId }) => agentId === "claude-code")!;
   const options = {
     viewer: agentViewer,

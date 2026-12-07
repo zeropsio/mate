@@ -204,6 +204,17 @@ const ACTION_WORDS = {
   "add-login": ["Add another login…", "ghost"],
 } as const;
 
+/**
+ * The verbs that act over a credential the agent already has: only these let the dialog offer
+ * another login. A first "Sign in" starts the sign-in at once.
+ */
+const OVER_A_CREDENTIAL: ReadonlySet<NonNullable<AgentRowView["action"]>> = new Set([
+  "sign-in-again",
+  "use-my-account",
+  "record-sign-in",
+  "switch-account",
+]);
+
 function AgentControl({
   agentId,
   action,
@@ -263,11 +274,7 @@ function AgentControl({
         onAddLogin();
         break;
       default:
-        actions.signIn(
-          agentId,
-          undefined,
-          action === "continue" || action === "retry-sign-in" ? undefined : addLogin,
-        );
+        actions.signIn(agentId, undefined, OVER_A_CREDENTIAL.has(action) ? addLogin : undefined);
     }
   };
   return (
