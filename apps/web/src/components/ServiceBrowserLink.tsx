@@ -66,12 +66,6 @@ function DestinationIndicator({
   );
 }
 
-/** For icon-only link buttons, whose children are supplied by Button. */
-export function ServiceBrowserLinkIndicator({ href }: { href: string }) {
-  const resolve = useContext(ServiceBrowserLinkContext);
-  return <DestinationIndicator preview={Boolean(resolve?.(href))} />;
-}
-
 /** How a link shows where it goes: a mark after its words, or the words alone to a reader. */
 type LinkIndicator = "glyph" | "words";
 

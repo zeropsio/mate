@@ -3,7 +3,6 @@ import { expect, it } from "vite-plus/test";
 
 import {
   agentOwnershipAllowsTurns,
-  agentOwnershipNeedsAttention,
   resolveAgentAuthorizer,
   resolveAgentOwnership,
   resolveOwnedAgentId,
@@ -57,12 +56,6 @@ it("ZV4: A turn runs only on the viewer's own login or one with no credential: s
   expect(agentOwnershipAllowsTurns("mine")).toBe(true);
   expect(agentOwnershipAllowsTurns("someone-else")).toBe(false);
   expect(agentOwnershipAllowsTurns("unrecorded")).toBe(false);
-});
-
-// witness: packages/client-runtime/src/zerops/agentOwnership.ts | return ownership === "someone-else"; → return ownership === "someone-else" || ownership === "unrecorded";
-it("ZV5: Only a login somebody else signed in asks for the viewer's attention; an unrecorded one does not", () => {
-  expect(agentOwnershipNeedsAttention("someone-else")).toBe(true);
-  expect(agentOwnershipNeedsAttention("unrecorded")).toBe(false);
 });
 
 // witness: packages/client-runtime/src/zerops/agentOwnership.ts | login.startedBy === viewer && → login.startedBy !== undefined &&

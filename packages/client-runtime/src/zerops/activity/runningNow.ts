@@ -226,16 +226,3 @@ export function runningLines(input: {
         left.id.localeCompare(right.id),
     );
 }
-
-/** A line as a sentence's part: `shop is deploying v0.1.60`, `Something is restarting`. */
-export function runningSentence(line: RunningLine): string {
-  return `${line.service ?? "A service"} ${line.doing}`;
-}
-
-/** A line for a row with room for a few words: `shop building`, `cache creating`, `shop waiting`. */
-export function runningShort(line: RunningLine): string {
-  const words = (
-    line.version === undefined ? line.words : line.words.replace(` ${line.version}`, "")
-  ).toLowerCase();
-  return line.service === undefined ? words : `${line.service} ${words}`;
-}

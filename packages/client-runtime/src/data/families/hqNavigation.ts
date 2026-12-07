@@ -43,7 +43,6 @@ const Viewer = Schema.Struct({
   firstSignedInAt: Schema.NullOr(Schema.String),
   founder: Schema.Boolean,
 });
-export type HqOrganizationViewer = typeof Viewer.Type;
 
 /** The Core the organization runs and the reader's first sign-in as HQ records it. */
 const Organization = Schema.Struct({ build: Schema.String, viewer: Viewer });

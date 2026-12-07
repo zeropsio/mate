@@ -199,19 +199,6 @@ export function useLoadFilled(region: FillRegion): boolean {
 }
 
 /**
- * Whether `region`'s first fill is still to come: something is mounted for it and has not stood
- * yet. What a page shows of the other region's facts (the header's Review, which the menu draws)
- * waits for exactly that long, and for nothing where no such region is on screen.
- */
-export function useLoadFillComes(region: FillRegion): boolean {
-  return useSyncExternalStore(
-    subscribe,
-    () => regions[region].holders.size > 0 && !regions[region].filled,
-    () => false,
-  );
-}
-
-/**
  * A fill's one motion: what came into a seat held for it fades in where it stands, once. Nothing
  * moves; under reduced motion it is simply there. Also a ref callback, for a part that only ever
  * mounts as an arrival.

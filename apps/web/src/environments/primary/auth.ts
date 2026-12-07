@@ -67,15 +67,6 @@ const isPrimaryEnvironmentRequestError = Schema.is(PrimaryEnvironmentRequestErro
 
 const isEnvironmentHttpCommonError = Schema.is(EnvironmentHttpCommonError);
 
-type ServerAuthGateState = Extract<
-  AuthGateState,
-  { readonly status: "authenticated" | "requires-auth" }
->;
-
-let bootstrapPromise: Promise<ServerAuthGateState> | null = null;
-/** Cached until a local credential exchange or reload; pairing in another tab requires a reload. */
-let resolvedServerAuthGateState: ServerAuthGateState | null = null;
-
 function peekPairingTokenFromUrl(): string | null {
   return getPairingTokenFromUrl(new URL(window.location.href));
 }
@@ -179,44 +170,4 @@ function isTransientBootstrapError(error: unknown): boolean {
   }
 
   return error instanceof DOMException && error.name === "AbortError";
-}
-
-async function bootstrapServerAuth(): Promise<ServerAuthGateState> {
-  const currentSession = await fetchSessionState();
-  if (currentSession.authenticated) {
-    return { status: "authenticated" };
-  }
-
-  return {
-    status: "requires-auth",
-    auth: currentSession.auth,
-  };
-}
-
-export async function resolveInitialServerAuthGateState(): Promise<ServerAuthGateState> {
-  if (resolvedServerAuthGateState !== null) {
-    return resolvedServerAuthGateState;
-  }
-
-  if (bootstrapPromise) {
-    return bootstrapPromise;
-  }
-
-  const nextPromise = bootstrapServerAuth();
-  bootstrapPromise = nextPromise;
-  return nextPromise
-    .then((result) => {
-      resolvedServerAuthGateState = result;
-      return result;
-    })
-    .finally(() => {
-      if (bootstrapPromise === nextPromise) {
-        bootstrapPromise = null;
-      }
-    });
-}
-
-export function __resetServerAuthBootstrapForTests() {
-  bootstrapPromise = null;
-  resolvedServerAuthGateState = null;
 }

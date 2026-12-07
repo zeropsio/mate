@@ -1,13 +1,11 @@
 /**
  * What every door to *Add stage* and *Add production* asks: which tiers HQ offers this person to
- * add to an application (`environmentOffersOf`), what the one question after a first merge may
- * offer (`questionFactsOf`), and the address of the Projects setup form.
+ * add to an application (`environmentOffersOf`), and the address of the Projects setup form.
  */
 import { useAtomValue } from "@effect/atom-react";
 import { NOT_READ_INVENTORY } from "@t3tools/client-runtime/data";
 import { useNavigate } from "@tanstack/react-router";
 import {
-  applicationEnvironments,
   listedEnvironmentsOf,
   type ApplicationEnvironmentFacts,
   type HeldEnvironment,
@@ -15,10 +13,7 @@ import {
 import { useCallback, useMemo } from "react";
 
 import { hqNavigationAtom } from "../state/zerops";
-import {
-  environmentOffersOf,
-  questionFactsOf,
-} from "@t3tools/client-runtime/zerops/addEnvironment";
+import { environmentOffersOf } from "@t3tools/client-runtime/zerops/addEnvironment";
 import { useHeldInventory } from "./inventoryContext";
 import { comingMember, menuTreeAtom } from "./menuRows";
 import type { ZeropsProjectFlow } from "./projectFlows";
@@ -99,44 +94,6 @@ export function useEnvironmentOffers(): (
       environmentOffersOf(navigation.structure?.apps.find((app) => app.id === groupId)?.can),
     [navigation],
   );
-}
-
-/**
- * What the one question after an application's first merge may offer: the one rule over what the
- * application holds in any state (`applicationEnvironments`).
- */
-export function useEnvironmentQuestionFacts(
-  groupId: string,
-  flow:
-    | Pick<
-        ZeropsProjectFlow,
-        "recipeRead" | "recipeTiers" | "environmentInputs" | "merged" | "pullRequests" | "outside"
-      >
-    | undefined,
-): ReturnType<typeof questionFactsOf> {
-  const factsOf = useApplicationEnvironmentFacts();
-  return useMemo(() => {
-    const facts = factsOf(
-      groupId,
-      flow === undefined
-        ? undefined
-        : {
-            environments: flow.environmentInputs,
-            recipeRead: flow.recipeRead,
-            recipeTiers: flow.recipeTiers,
-            merged: flow.merged,
-            pullRequests: flow.pullRequests,
-            outside: flow.outside,
-          },
-    );
-    return questionFactsOf({
-      offered: facts.offered ?? { stage: false, production: false },
-      recipeRead: facts.recipeRead,
-      recipeTiers: facts.recipeTiers,
-      held: applicationEnvironments(facts).held,
-      productionOutside: facts.productionOutside,
-    });
-  }, [factsOf, flow, groupId]);
 }
 
 /** Opens the creation form for a stage or a production of an application, on the projects page. */

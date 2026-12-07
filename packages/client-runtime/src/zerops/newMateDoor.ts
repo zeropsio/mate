@@ -20,7 +20,7 @@ export type NewMateRecipeRead = "loading" | "present" | "absent" | "unreadable";
 interface NewMateDoorMate {
   readonly projectId: string;
   readonly name: string;
-  /** Up, its agent waiting for the viewer's own sign-in (`useSignInWaits`): it sets nothing up yet. */
+  /** Up, its agent waiting for the viewer's own sign-in (`useAwaitsYourSignIn`): it sets nothing up yet. */
   readonly awaitsYourSignIn?: true;
   /** Its project holds no container and no birth is bringing one: it waits for its Set up. */
   readonly noContainer?: true;
@@ -190,7 +190,7 @@ export function newMateGate(input: {
 export function newMateDoorMates(input: {
   readonly environments: ReadonlyArray<{ readonly item: ZeropsCandidate }>;
   readonly pending: ReadonlyArray<ZeropsGroupPendingMember>;
-  /** Its agent waits for the viewer's own sign-in (`useSignInWaits`); none while not read. */
+  /** Its agent waits for the viewer's own sign-in (`useAwaitsYourSignIn`); none while not read. */
   readonly awaitsYourSignIn?: ((item: ZeropsCandidate) => boolean) | undefined;
   /** HQ holds an open birth on the project. */
   readonly birthOn: (projectId: string) => boolean;

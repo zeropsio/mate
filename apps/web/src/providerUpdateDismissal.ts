@@ -12,29 +12,6 @@ const providerUpdateDismissals = storedValue(
   { keys: [] },
 );
 
-export function isProviderUpdateNotificationDismissed(
-  dismissalKey: string | null | undefined,
-): boolean {
-  if (!dismissalKey) {
-    return false;
-  }
-  return providerUpdateDismissals.read().keys.includes(dismissalKey);
-}
-
-export function dismissProviderUpdateNotification(dismissalKey: string | null | undefined): void {
-  const trimmedKey = dismissalKey?.trim();
-  if (!trimmedKey) {
-    return;
-  }
-  const document = providerUpdateDismissals.read();
-  if (document.keys.includes(trimmedKey)) {
-    return;
-  }
-  providerUpdateDismissals.write({
-    keys: [...document.keys, trimmedKey],
-  });
-}
-
 export function useDismissedProviderUpdateNotificationKeys() {
   const [dismissals, setDismissals] = providerUpdateDismissals.useValue();
   const dismissedKeys = dismissals.keys;

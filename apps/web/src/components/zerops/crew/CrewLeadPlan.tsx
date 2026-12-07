@@ -4,7 +4,7 @@
  * the row; its chat has them already), a piece's row per task — what it is,
  * whose, what it waits for — then what Accept lets the crew do, said before
  * the button, and *Accept* and *Drop the plan*. A line's × leaves that task
- * out. To change the plan, you tell the lead (`CREW_COMPOSER_PLAN_PLACEHOLDER`).
+ * out. To change the plan, you tell the lead.
  *
  * Accept's commands for the run the crew is in are `crewPlanStart`'s: a
  * paused run goes on first, and the first run asks its limits in the dialog.

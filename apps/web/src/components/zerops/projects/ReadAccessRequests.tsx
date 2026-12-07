@@ -1,126 +1,15 @@
 /**
- * Read access asked and answered under who has access (`useReadAccessRequests`). A person sees, for
- * each place Zerops does not show them, *Ask for read access*, then that they asked. An organization
- * owner or admin sees each open request for a place here: *Grant read access* — or, once the person
- * reaches the place already, *Close as granted* — is one access change HQ runs (`readAccess`), which
- * gives that person read on that one place at Zerops where they lack it and ends the request;
- * *Decline* closes it. While HQ runs the viewer's grant, the person's request waits and the change is
- * said under the requests, with its *Continue* or *Delete* (`AccessOperationRow`); once HQ ended it
- * the list is read again.
+ * Read access asked for a place Zerops does not show the viewer (`useReadAccessRequests`):
+ * *Ask for read access*, then that they asked.
  */
 import { useAtomValue } from "@effect/atom-react";
-import type { AccessOperationRow as AccessOperation } from "@t3tools/client-runtime/data";
 import type { ReadAccessRequest } from "@t3tools/client-runtime/zerops/hq";
-import type { ReactNode } from "react";
 
 import { hqNavigationAtom } from "~/state/zerops";
-import { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
+import type { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
 
-import { AccessOperationRow } from "../../settings/AccessOperationRow";
 import { Button } from "../../ui/button";
-
-import { CELL_WORDS, type AccessTableView } from "./accessTable.logic";
-import { CARD_SECTION } from "./ProjectAccessChips";
-import { ReadAccessRequestActions } from "./ReadAccessRequestActions";
-import { Failure } from "~/components/ui/failure";
 import { Text } from "~/components/ui/text";
-import { SectionHeader } from "~/components/ui/section";
-
-export function ReadAccessRequests({
-  view,
-  orgId,
-  changes,
-  onContinue,
-  onDelete,
-}: {
-  readonly view: AccessTableView;
-  readonly orgId: string | null;
-  /** The viewer's access changes HQ runs, waits on or stopped (`accessOperations`). */
-  readonly changes: ReadonlyArray<AccessOperation>;
-  readonly onContinue?: (id: string) => Promise<void>;
-  readonly onDelete?: (id: string) => Promise<void>;
-}) {
-  const asks = useReadAccessRequests(view.kind === "table", changes);
-  const grants = changes.filter(({ kind }) => kind === "readAccess");
-  if (view.kind !== "table" || !asks.available || asks.read.state !== "known" || orgId === null)
-    return null;
-  const open = asks.read.requests;
-  const places = view.columns.filter(({ kind }) => kind !== "mate");
-  const said = Object.values(asks.troubles);
-  const nameOf = (userId: string | null) =>
-    userId === null
-      ? undefined
-      : (view.rows.find((row) => row.userId === userId)?.name ??
-        view.candidates.find((candidate) => candidate.userId === userId)?.name);
-
-  const lines = open.flatMap((request) => {
-    if (!request.may.grant && !request.may.decline) return [];
-    const place = places.find(({ projectId }) => projectId === request.projectId);
-    if (place === undefined) return [];
-    // A member who reaches none of the app is a candidate, not a row: still in the organization.
-    const row = view.rows.find(({ userId }) => userId === request.userId);
-    const candidate = view.candidates.find(({ userId }) => userId === request.userId);
-    const name = row?.name ?? candidate?.name;
-    const level =
-      row !== undefined
-        ? row.cells.find(({ projectId }) => projectId === place.projectId)?.level
-        : candidate !== undefined
-          ? place.unread
-            ? "unknown"
-            : "none"
-          : undefined;
-    // Read or more already (from the table, or given before): the ask is met.
-    const met = level === "read" || level === "basic" || level === "full" || level === "owner";
-    const pressing = asks.busy.has(request.id);
-    // The viewer's grant of this request runs, waits or stopped: said below, never pressed
-    // twice. Decline stays: HQ ends the grant with the request.
-    const granting = grants.some(
-      ({ userId, projectIds }) =>
-        userId === request.userId && projectIds?.includes(request.projectId) === true,
-    );
-    return [
-      <li className="flex flex-wrap items-center gap-2" key={request.id}>
-        <span className="text-body text-foreground">
-          {name ?? "Someone no longer in the organization"} asks for read access to {place.label}
-          {level === undefined || level === "none" ? "." : ` (has ${CELL_WORDS[level]} now).`}
-        </span>
-        <ReadAccessRequestActions
-          busy={pressing}
-          grantLabel={met ? "Close as granted" : "Grant read access"}
-          granting={granting}
-          onDecline={asks.decline}
-          onGrant={asks.grant}
-          request={request}
-        />
-      </li>,
-    ];
-  });
-  const personal = view.editable
-    ? []
-    : askLines(
-        places.filter(({ unread }) => unread),
-        open,
-        asks,
-      );
-
-  const ongoing = grants.flatMap((change) => {
-    const name = nameOf(change.userId);
-    return name === undefined
-      ? []
-      : [
-          <li className="flex flex-wrap items-baseline gap-x-2 text-body" key={change.id}>
-            <span className="text-foreground">{name}:</span>
-            <AccessOperationRow
-              operation={change}
-              {...(onContinue === undefined ? {} : { onContinue })}
-              {...(onDelete === undefined ? {} : { onDelete })}
-            />
-          </li>,
-        ];
-  });
-
-  return <ReadAccessSection lines={[...lines, ...personal, ...ongoing]} said={said} />;
-}
 
 /**
  * The group's stages and productions Zerops does not list to the viewer, by id and tier alone as
@@ -129,22 +18,6 @@ export function ReadAccessRequests({
 export function useHiddenEnvironments(groupId: string) {
   return useAtomValue(hqNavigationAtom).structure?.apps.find(({ id }) => id === groupId)
     ?.hiddenEnvironments;
-}
-
-/** One line per place Zerops does not show the viewer: *Ask for read access*, then that they asked. */
-function askLines(
-  places: ReadonlyArray<{ readonly projectId: string; readonly label: string }>,
-  open: ReadonlyArray<ReadAccessRequest>,
-  asks: Pick<ReturnType<typeof useReadAccessRequests>, "ask" | "busy">,
-): ReadonlyArray<ReactNode> {
-  return places.map((place) => (
-    <li className="flex flex-wrap items-center gap-2" key={place.projectId}>
-      <span className="text-body text-foreground">
-        {place.label}: Zerops doesn’t show you this place.
-      </span>
-      <ReadAccessAsk asks={asks} open={open} projectId={place.projectId} />
-    </li>
-  ));
 }
 
 export function ReadAccessAsk({
@@ -167,25 +40,5 @@ export function ReadAccessAsk({
     >
       Ask for read access
     </Button>
-  );
-}
-
-/** The asks and their troubles as a card's section under who has access. */
-function ReadAccessSection({
-  lines,
-  said,
-}: {
-  readonly lines: ReadonlyArray<ReactNode>;
-  readonly said: ReadonlyArray<string>;
-}) {
-  if (lines.length === 0 && said.length === 0) return null;
-  return (
-    <section aria-label="Read access" className={CARD_SECTION} data-zerops-surface="read-access">
-      <SectionHeader level={3} size="panel" title="Read access" />
-      <ul className="flex flex-col gap-2">{lines}</ul>
-      {said.map((line) => (
-        <Failure cause={line} key={line} role="alert" size="line" />
-      ))}
-    </section>
   );
 }

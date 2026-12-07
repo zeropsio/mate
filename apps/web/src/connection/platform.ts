@@ -11,13 +11,11 @@ import {
   ConnectionBlockedError,
   Connectivity,
   MatePresence,
-  type PlatformConnectionRegistration,
   Wakeups,
 } from "@t3tools/client-runtime/connection";
 import { EnvironmentRpcRequestObserver } from "@t3tools/client-runtime/rpc";
-import { AuthZeropsClientScopes, PRIMARY_LOCAL_ENVIRONMENT_ID } from "@t3tools/contracts";
+import { AuthZeropsClientScopes } from "@t3tools/contracts";
 import * as Context from "effect/Context";
-import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -25,12 +23,6 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
 import { APP_VERSION } from "../branding";
-import { resolveInitialServerAuthGateState } from "../environments/primary";
-import type { AuthGateState } from "../environments/primary/auth";
-import {
-  readPrimaryEnvironmentTarget,
-  type PrimaryEnvironmentTarget,
-} from "../environments/primary/target";
 import { isHostedStaticApp } from "../hostedPairing";
 import { browserPlatformSignals } from "../zerops/browserSignals";
 import {
@@ -194,87 +186,6 @@ const capabilitiesLayer = Layer.effectContext(
     );
   }),
 );
-
-interface CachedPlatformRegistration {
-  readonly signature: string;
-  readonly registration: PlatformConnectionRegistration;
-  readonly refreshAtEpochMs?: number;
-}
-
-type PrimaryEnvironmentTargetRead =
-  | {
-      readonly _tag: "Success";
-      readonly target: PrimaryEnvironmentTarget | null;
-    }
-  | {
-      readonly _tag: "Failure";
-      readonly cause: unknown;
-    };
-
-export function readPrimaryEnvironmentTargetResult(
-  readTarget: () => PrimaryEnvironmentTarget | null = readPrimaryEnvironmentTarget,
-): PrimaryEnvironmentTargetRead {
-  try {
-    return { _tag: "Success", target: readTarget() };
-  } catch (cause) {
-    return { _tag: "Failure", cause };
-  }
-}
-
-export function primaryRegistrationToRetainAfterTopologyRead(
-  previous: ReadonlyMap<string, CachedPlatformRegistration>,
-  topologyRead: PrimaryEnvironmentTargetRead,
-): CachedPlatformRegistration | undefined {
-  return topologyRead._tag === "Failure" ? previous.get(PRIMARY_LOCAL_ENVIRONMENT_ID) : undefined;
-}
-
-export function canReuseCachedPlatformRegistration(
-  cached: CachedPlatformRegistration,
-  signature: string,
-  nowEpochMs: number,
-): boolean {
-  return (
-    cached.signature === signature &&
-    (cached.refreshAtEpochMs === undefined || nowEpochMs < cached.refreshAtEpochMs)
-  );
-}
-
-/** A Zerops door authenticates its own origin with the bearer registration it mints. */
-export function primaryPlatformRegistrationStream(
-  gate: AuthGateState | null,
-  registrations: Stream.Stream<ReadonlyArray<PlatformConnectionRegistration>>,
-): Stream.Stream<ReadonlyArray<PlatformConnectionRegistration>> {
-  return gate !== null &&
-    gate.status === "requires-auth" &&
-    gate.auth.bootstrapMethods.includes("zerops-throwaway")
-    ? registrations.pipe(
-        Stream.map((current) =>
-          current.filter((registration) => registration._tag !== "PrimaryConnectionRegistration"),
-        ),
-      )
-    : registrations;
-}
-
-class PrimaryPlatformAuthGateReadError extends Data.TaggedError(
-  "PrimaryPlatformAuthGateReadError",
-)<{
-  readonly cause: unknown;
-}> {}
-
-export function readPrimaryPlatformAuthGate(
-  readGate: () => Promise<AuthGateState> = resolveInitialServerAuthGateState,
-): Effect.Effect<AuthGateState | null> {
-  return Effect.tryPromise({
-    try: readGate,
-    catch: (cause) => new PrimaryPlatformAuthGateReadError({ cause }),
-  }).pipe(
-    Effect.catch((error) =>
-      Effect.logWarning("Could not read the primary environment auth gate.", {
-        cause: error.cause,
-      }).pipe(Effect.as(null)),
-    ),
-  );
-}
 
 const platformConnectionSourceLayer = Layer.succeed(
   PlatformConnectionSource,

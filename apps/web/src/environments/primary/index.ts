@@ -5,12 +5,7 @@ export {
   writePrimaryEnvironmentDescriptor,
 } from "./context";
 
-export {
-  PrimaryEnvironmentRequestError,
-  resolveInitialServerAuthGateState,
-  takePairingTokenFromUrl,
-  __resetServerAuthBootstrapForTests,
-} from "./auth";
+export { PrimaryEnvironmentRequestError, takePairingTokenFromUrl } from "./auth";
 
 export { usePrimarySessionState } from "./sessionState";
 

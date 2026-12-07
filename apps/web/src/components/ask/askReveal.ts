@@ -370,18 +370,6 @@ const setOnScreen = (askId: string, side: CardSide | null) =>
     return cards[askId] === side ? { cards } : { cards: { ...cards, [askId]: side } };
   });
 
-/**
- * Which of these cards are in view in the conversation. A card scrolled away, or not drawn (its
- * row unloaded or set aside by the list), is not.
- */
-export function useAskCardsInView(askIds: ReadonlyArray<string>): ReadonlySet<string> {
-  // A string selects stably: the set is made again only when what is in view changed.
-  const key = useOnScreen((state) =>
-    askIds.filter((askId) => state.cards[askId] === "here").join("\n"),
-  );
-  return useMemo(() => new Set(key === "" ? [] : key.split("\n")), [key]);
-}
-
 /** Where each of these cards was last seen, by its id; a card never seen is absent. */
 export function useAskCardSides(askIds: ReadonlyArray<string>): Readonly<Record<string, CardSide>> {
   // A string selects stably: the record is made again only when a side changed.

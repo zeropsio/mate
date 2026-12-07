@@ -13,7 +13,6 @@ next: ZV556
 - ZV2 — A login with no sign-in on record, or read by a viewer nobody can name, is nobody's to run and never said to be somebody else's
 - ZV3 — A login with no credential held is nobody's, and a turn on it is not held back
 - ZV4 — A turn runs only on the viewer's own login or one with no credential: somebody else's login and an unrecorded one hold it
-- ZV5 — Only a login somebody else signed in asks for the viewer's attention; an unrecorded one does not
 - ZV6 — A sign-in the viewer started and that is still under way counts as theirs before the Mate records it; a colleague's under way does not
 - ZV7 — A finished, failed or cancelled sign-in vouches for nobody by itself: only the Mate's record names its signer then
 - ZV8 — A login's agent is read from its provider's driver, so a second Claude Code login spends Claude Code, and a provider Mate signs nobody in to spends none
@@ -27,9 +26,7 @@ next: ZV556
 - ZV16 — Releasing an application's production is offered only where HQ allows it: an application HQ has not said of is not offered it, and one HQ never named has no answer at all
 - ZV17 — A release is told as refused by HQ only where HQ refused it; HQ not having said yet is never told as HQ's refusal
 - ZV18 — Adding a stage or a production is offered only on HQ's allowed decision for that tier; a refused or unsaid tier offers nothing, and an application HQ has not said of has no offers yet
-- ZV19 — HQ's offer of a Git environment offers both a stage and a production without any recipe, its own Zerops offers kept beside it
-- ZV20 — A tier the application already holds in any state, a Mate that is also the stage included, is not offered again
-- ZV21 — Add production is never offered where production is said to be deployed outside Mate, whatever HQ and the recipe offer
+- ZV19 — HQ's offer of a Git environment offers both a stage and a production, its own Zerops offers kept beside it
 - ZV22 — A project takes another Mate while its recipe is being read or stands on main, an open change to it or not, and a project with no Mate yet takes its first without a recipe
 - ZV23 — A project whose recipe cannot be read takes no Mate, not even its first, and offers only to read it again, shown busy while that read runs
 - ZV24 — Without a recipe on main, a project whose Mates have one waiting in an open change takes no Mate and offers that change

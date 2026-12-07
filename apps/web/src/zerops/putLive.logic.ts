@@ -387,14 +387,6 @@ export function putLiveOf(operation: HqOperation | undefined): PutLiveStanding {
   }
 }
 
-/**
- * Whether the application's *Put it live* holds its release doors: production HQ is making is
- * released by that operation, so no door asks the person to release it meanwhile.
- */
-export function putLiveHoldsRelease(operation: HqOperation | undefined): boolean {
-  return hqOperationOf(operation, "put_live").kind === "going";
-}
-
 /** What production's line says of a *Put it live*: its title, and its step or why it stopped. */
 export function putLiveProgress(
   project: string,

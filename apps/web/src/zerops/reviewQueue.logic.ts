@@ -14,9 +14,6 @@
  */
 import type { ReviewTarget } from "~/zerops/review";
 
-/** The press that reviews several waiting changes one after another, in one review. */
-export const REVIEW_ALL_LABEL = "Review all";
-
 export type QueuedTarget = Extract<ReviewTarget, { readonly kind: "change" }>;
 
 /** What the person did to a queued change here: merged it, or asked the people who merge. */

@@ -493,11 +493,6 @@ export const CREW_PROCESS_WORDS = {
   finishRunTip: (mate: string) => `Ends the crew's run with every piece in. ${mate} opens a Draft.`,
 } as const;
 
-/* ------------------------------------------------------------ the composer */
-
-/** While a plan waits for Start, a message changes it. */
-export const CREW_COMPOSER_PLAN_PLACEHOLDER = "Tell the lead what to change…";
-
 /* ------------------------------------------------------------ a crew closed to you (D6) */
 
 /**
@@ -1162,12 +1157,6 @@ export const CREWMATE_WORDS = {
 } as const;
 
 /* ------------------------------------------------------------ no crew yet, setup */
-
-/**
- * *Set up a crew*, one press wherever it stands: the Crew tab's for a Mate
- * without a crew, and the Mate's own menu in the left menu.
- */
-export const CREW_SET_UP_WORD = "Set up a crew";
 
 export const CREW_SETUP_WORDS = {
   goal: "The goal",

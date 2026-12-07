@@ -34,8 +34,6 @@ export const PILL_FOLDS = [
   "queued",
 ] as const;
 
-export type PillFoldId = (typeof PILL_FOLDS)[number];
-
 /**
  * The pill's widths as measured at each step: index `folds` is the width with that many of
  * `PILL_FOLDS` let go, at its own spacing (`loose`) and drawn closer (`tight`). Each holds

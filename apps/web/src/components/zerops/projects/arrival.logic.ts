@@ -37,7 +37,7 @@ function projectsPhrase(apps: ReadonlyArray<ArrivalApp>): string {
   return apps.length > 2 ? `${first!.name} and ${apps.length - 1} more projects` : first!.name;
 }
 
-/** The reader's first sign-in as HQ records it (`HqOrganizationViewer`). */
+/** The reader's first sign-in as HQ records it (`HqOrganizationValue`'s viewer). */
 export interface ArrivalSignIn {
   readonly firstSignedInAt: string | null;
   /** They were HQ's first person: the one who set it up. */

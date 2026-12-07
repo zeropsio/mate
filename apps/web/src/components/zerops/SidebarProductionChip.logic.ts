@@ -1105,36 +1105,6 @@ export function fixProblemOf(input: {
   };
 }
 
-/** One part of a fix request's preview: words, or a log's lines in a code box. */
-type DraftPart =
-  | { readonly kind: "words"; readonly text: string }
-  | { readonly kind: "code"; readonly text: string };
-
-/**
- * The fix request (`fixRequestPrompt`) as its preview draws it before it is
- * written into the Mate's composer: its paragraphs, and a fenced log as the
- * lines it holds.
- */
-export function draftParts(prompt: string): ReadonlyArray<DraftPart> {
-  const parts: DraftPart[] = [];
-  for (const paragraph of prompt.split(/\n{2,}/u)) {
-    const fence = paragraph.indexOf("```");
-    if (fence === -1) {
-      if (paragraph.trim().length > 0) parts.push({ kind: "words", text: paragraph.trim() });
-      continue;
-    }
-    const head = paragraph.slice(0, fence).trim();
-    if (head.length > 0) parts.push({ kind: "words", text: head });
-    const body = paragraph
-      .slice(fence + 3)
-      .replace(/```\s*$/u, "")
-      .replace(/^\n/u, "")
-      .replace(/\n$/u, "");
-    parts.push({ kind: "code", text: body });
-  }
-  return parts;
-}
-
 /** Presentation mapping only: the shared standing remains the verdict. */
 function gitChip(label: ChipLabel, git: GitDelivery): ProductionChip {
   return {

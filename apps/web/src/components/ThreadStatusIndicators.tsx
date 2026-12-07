@@ -9,7 +9,7 @@ import { conversationCodeFolder } from "@t3tools/client-runtime/zerops";
 import type { ThreadLinkedPullRequest, VcsStatusResult } from "@t3tools/contracts";
 import { resolveThreadStatus, type ThreadStatus } from "@t3tools/shared/threadStatus";
 import { CloudIcon, GitPullRequestIcon, TerminalIcon } from "lucide-react";
-import { useMemo, type AnimationEvent, type MouseEventHandler, type ReactNode } from "react";
+import { useMemo, type AnimationEvent } from "react";
 import { useEnvironment, usePrimaryEnvironmentId } from "../state/environments";
 import { useProject } from "../state/entities";
 import { useEnvironmentQuery } from "../state/query";
@@ -20,7 +20,6 @@ import { resolveChangeRequestPresentation } from "../sourceControlPresentation";
 import { threadStatusPill, type ThreadStatusPill } from "@t3tools/client-runtime/data";
 import { THREAD_STATUS_TONE_CLASSES } from "./Sidebar.logic";
 import type { SidebarThreadSummary } from "../types";
-import { InlineButton } from "./ui/button";
 import { Dot } from "./ui/dot";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 import { Separator } from "~/components/ui/separator";
@@ -56,32 +55,6 @@ export function linkedPullRequestIndicator(
     tooltip: `PR #${linkedPullRequest.number}`,
     url: linkedPullRequest.url,
   };
-}
-
-export function LinkedPullRequestLink(props: {
-  readonly indicator: LinkedPullRequestIndicator;
-  readonly children?: ReactNode;
-  readonly onClick?: MouseEventHandler<HTMLAnchorElement>;
-}) {
-  return (
-    <span className="shrink-0 text-caption tabular-nums">
-      <InlineButton
-        tone="muted"
-        render={
-          <a
-            href={props.indicator.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={props.onClick}
-            aria-label={props.indicator.tooltip}
-          />
-        }
-      >
-        {props.children ?? props.indicator.label}
-      </InlineButton>
-    </span>
-  );
 }
 
 export function prStatusIndicator(

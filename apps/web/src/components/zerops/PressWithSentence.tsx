@@ -1,5 +1,4 @@
-import { changePressWords } from "@t3tools/client-runtime/zerops";
-import { useId, useState, type MouseEventHandler } from "react";
+import { useId, type MouseEventHandler } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -49,25 +48,5 @@ export function PressWithSentence({
       </span>
       <TooltipPopup>{sentence}</TooltipPopup>
     </Tooltip>
-  );
-}
-
-export function StopPreviewBuildPress({
-  send,
-}: {
-  readonly send: (() => Promise<void>) | undefined;
-}) {
-  const [stopping, setStopping] = useState(false);
-  return (
-    <PressWithSentence
-      {...changePressWords("stop")}
-      disabled={send === undefined || stopping}
-      onClick={() => {
-        if (send === undefined) return;
-        setStopping(true);
-        void send().finally(() => setStopping(false));
-      }}
-      size="sm"
-    />
   );
 }

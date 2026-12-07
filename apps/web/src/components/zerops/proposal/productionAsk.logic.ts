@@ -1,43 +1,11 @@
 /**
  * The release offer reads HQ's release plan, the flow's releases and HQ's decision record.
- * The release review also reads the planned service descriptions here.
  */
 import { productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { releaseEndedWords, type ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
-import { serviceTypeWords } from "@t3tools/client-runtime/zerops";
 
 import { type AskState, namesWords, notNowWords } from "../../ask/ask.logic";
 import type { ProposalDecision } from "~/zerops/proposalRecord";
-
-/**
- * What a service HQ's plan creates is, as a person reads it, from the settings the plan holds:
- * "Database · PostgreSQL 18, highly available". `null` where the plan names no type.
- */
-export function plannedServiceWords(settings: Readonly<Record<string, unknown>>): string | null {
-  const type = typeof settings.type === "string" ? settings.type.trim() : "";
-  if (type === "") return null;
-  const shape = plannedShapeWords(type, settings);
-  const words = serviceTypeWords(type);
-  return shape === undefined ? words : `${words}, ${shape}`;
-}
-
-/**
- * How a planned service runs, where its settings say: highly available (a `:ha` type or the legacy
- * `mode: HA`), one copy (a `:single` type, `NON_HA`, or one container at most), or the copies a
- * runtime starts on. Nothing where its settings leave it to Zerops.
- */
-function plannedShapeWords(
-  type: string,
-  settings: Readonly<Record<string, unknown>>,
-): string | undefined {
-  if (settings.mode === "HA" || /:ha(?:@|$)/u.test(type)) return "highly available";
-  if (settings.mode === "NON_HA" || /:single(?:@|$)/u.test(type)) return "one copy";
-  const least = typeof settings.minContainers === "number" ? settings.minContainers : undefined;
-  const most = typeof settings.maxContainers === "number" ? settings.maxContainers : undefined;
-  if (most === 1) return "one copy";
-  if (least === undefined || least < 2) return undefined;
-  return most === least ? `${least} copies` : `at least ${least} copies`;
-}
 
 /** "Release v0.1.6 to production". */
 export function releaseOfferTitle(suggestion: string): string {

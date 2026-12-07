@@ -13,9 +13,7 @@
  * per person it names, which HQ runs whatever becomes of this tab: a chip or row says it is saving
  * until HQ took the start and while that person's change runs, HQ's refusal of the start is said
  * under the people, and each changed person's change that waits or failed is said there with its
- * *Continue* or *Delete* (`AccessOperationRow`). Under the table, read access is asked for a place
- * Zerops does not show the viewer, and an owner or admin grants or declines it
- * (`ReadAccessRequests`).
+ * *Continue* or *Delete* (`AccessOperationRow`).
  */
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";

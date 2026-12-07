@@ -1,11 +1,5 @@
 import { Debouncer } from "@tanstack/react-pacer";
 
-export interface StateStorage<R = unknown> {
-  getItem: (name: string) => string | null | Promise<string | null>;
-  setItem: (name: string, value: string) => R;
-  removeItem: (name: string) => R;
-}
-
 interface DeferredStorage<TValue, TStored = string> {
   getItem: (name: string) => TStored | null | Promise<TStored | null>;
   setItem: (name: string, value: TValue) => void;

@@ -108,21 +108,6 @@ export type AccessTableView =
       readonly candidates: ReadonlyArray<AccessTableCandidate>;
     };
 
-/**
- * How many people work in the project: those who joined and hold more than Read access on one of
- * its places, so the ones who merge and release where nothing limits it. `null` until it is read.
- */
-export function buildersCount(view: AccessTableView): number | null {
-  if (view.kind !== "table") return null;
-  return view.rows.filter(
-    (row) =>
-      !row.pending &&
-      row.cells.some(
-        (cell) => cell.level === "owner" || cell.level === "full" || cell.level === "basic",
-      ),
-  ).length;
-}
-
 /** A cell's word: the chips' levels, *None* and *Owner*. */
 export const CELL_WORDS: Readonly<Record<CellLevel, string>> = {
   full: BADGE_WORDS.full,
@@ -169,27 +154,6 @@ export function cellChange(input: {
   const roleCode =
     choice === "default" || choice === defaultLevel(input.memberRole) ? null : GIVEN_ROLE[choice];
   return { clientUserId, projectId, roleCode };
-}
-
-/** *Same everywhere…*: one write per place the person may be changed on — never their own Mates. */
-export function everywhereChanges(input: {
-  readonly row: AccessRow;
-  readonly columns: ReadonlyArray<AccessColumn>;
-  readonly choice: CellChoice;
-}): ReadonlyArray<ProjectAccessChange> {
-  const { row, columns, choice } = input;
-  return row.cells.flatMap((cell, index) =>
-    cell.choices.length === 0 || columns[index] === undefined
-      ? []
-      : [
-          cellChange({
-            clientUserId: row.key,
-            memberRole: row.organizationRole,
-            projectId: cell.projectId,
-            choice,
-          }),
-        ],
-  );
 }
 
 const RANKS: ReadonlyArray<ZeropsOrgRole> = [

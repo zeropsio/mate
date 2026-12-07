@@ -1,55 +1,12 @@
 /**
- * What the one question after an application's first merge is told about its environments: which
- * of *Add stage* and *Add production* it may offer — the one rule every door asks
- * (`environmentAddable`) over HQ's offers.
+ * Which of *Add stage* and *Add production* HQ offers this person on an application.
  *
  * Pure: no network, no clock, no platform globals (rule R1).
  *
  * @module addEnvironment
  */
-import {
-  environmentAddable,
-  heldTiers,
-  type EnvironmentOffers,
-  type GroupEnvironmentTier,
-  type HeldEnvironment,
-} from "./groupEnvironments.ts";
+import type { EnvironmentOffers } from "./groupEnvironments.ts";
 import { hqOffer, type HqOffers } from "@t3tools/shared/hqOffers";
-
-export function questionFactsOf(input: {
-  /** The tiers HQ offers this person to add to the application (`add_stage` / `add_production`). */
-  readonly offered: EnvironmentOffers;
-  readonly recipeRead: boolean;
-  /** The tiers the recipe on `main` holds. */
-  readonly recipeTiers: ReadonlyArray<GroupEnvironmentTier>;
-  /**
-   * What the application holds, in any state, each once: HQ's environments, the projects the
-   * account made as a tier (a Mate that is also the stage is a stage), creations under way.
-   */
-  readonly held: ReadonlyArray<HeldEnvironment>;
-  /** Production is said to be deployed outside Mate: the question offers none here. */
-  readonly productionOutside?: boolean | undefined;
-}): {
-  /** A tier held in any state — held, half-made, being made — is not addable. */
-  readonly addable: { readonly stage: boolean; readonly production: boolean };
-} {
-  const held = heldTiers(input.held);
-  const ask = (tier: GroupEnvironmentTier) =>
-    environmentAddable({
-      tier,
-      recipeRead: input.recipeRead,
-      recipeTiers: input.recipeTiers,
-      offered: input.offered.zerops?.[tier] ?? input.offered[tier],
-      gitOffered: input.offered.git === true,
-      held,
-    });
-  return {
-    addable: {
-      stage: ask("stage"),
-      production: input.productionOutside !== true && ask("production"),
-    },
-  };
-}
 
 /**
  * The tiers HQ offers this person to add to an application (`add_stage` / `add_production`), from

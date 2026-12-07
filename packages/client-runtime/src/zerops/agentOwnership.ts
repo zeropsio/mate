@@ -101,30 +101,6 @@ export function resolveAgentOwnership(input: ZeropsAgentOwnershipInput): ZeropsA
 }
 
 /**
- * The one line the UI shows, or `undefined` when there is nothing worth
- * saying. `"mine"` states it quietly rather than staying silent — a row that
- * carries account actions (switch, sign out) needs to say whose login those
- * actions would touch. `"none"` has no credential to talk about at all.
- */
-export function agentOwnershipNotice(ownership: ZeropsAgentOwnership): string | undefined {
-  switch (ownership) {
-    case "someone-else":
-      return "Signed in by another project member — only they can run this agent.";
-    case "unrecorded":
-      return "This agent's sign-in was not recorded by Zerops Mate, so nobody can run it.";
-    case "mine":
-      return "Signed in by you.";
-    case "none":
-      return undefined;
-  }
-}
-
-/** Whether the notice deserves attention rather than a quiet aside. */
-export function agentOwnershipNeedsAttention(ownership: ZeropsAgentOwnership): boolean {
-  return ownership === "someone-else";
-}
-
-/**
  * Whether this viewer may start a turn on this agent (D6) — the same answer
  * the server reaches, so a composer that is open never meets a refusal and one
  * that is closed never hides a turn that would have worked.

@@ -64,7 +64,7 @@ export function ProjectMergingRow({
   };
   /** The project's repositories whose `main` is open on GitHub (`openMains`). */
   readonly open?: ReadonlyArray<OpenMain> | undefined;
-  /** How many people work in the project (`buildersCount`); none while it is not read. */
+  /** How many people work in the project; none while it is not read. */
   readonly builders?: number | null | undefined;
   readonly onManage: (from: HTMLElement) => void;
 }) {
