@@ -70,6 +70,29 @@ it("GA26: A new client file that copies more than 200 normalized tokens is refus
   ]);
 });
 
+// witness: scripts/check-owner-map.ts | isDesignStates && → !isDesignStates &&
+it("GA+1: Design state ids distinguish rows in the clone check so a new state can land alongside another flow", () => {
+  const states = (prefix: string) => {
+    const rows = Array.from(
+      { length: 16 },
+      (_, index) => `{ id: "${prefix}-${index}", label: "Ready", shows: "ready" },`,
+    );
+    return `export default { title: "Flow", area: "Settings", states: [${rows.join("\n")}] };`;
+  };
+  const addresses = "apps/web/src/design/addresses.states.ts";
+  const team = "apps/web/src/design/team.states.ts";
+  const sources = new Map([
+    [addresses, states("address")],
+    [team, states("person")],
+  ]);
+  expect(checkOwnerMap(inspectOwnerMap([], sources, []), empty, empty)).toEqual([]);
+
+  sources.set(team, states("address"));
+  expect(checkOwnerMap(inspectOwnerMap([], sources, []), empty, empty)).toEqual([
+    expect.stringContaining("Cross-file clone"),
+  ]);
+});
+
 // witness: scripts/check-owner-map.ts | if (finding.count > countFor(baseline[kind], key)) → if (finding.count >= countFor(baseline[kind], key))
 it("GA27: A ledgered clone keeps its allowance when one copy moves to another file", () => {
   const inspected = inspectOwnerMap([], copy, []);

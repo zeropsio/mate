@@ -24,6 +24,7 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
 - When removing duplicate client exports or clones, shrink `scripts/owner-map-baseline.json`.
   `node scripts/check-owner-map.ts --print-baseline` lists the current findings. The gate refuses
   added allowances and allowances that no longer correspond to a duplicate.
+  The clone check uses literal design state ids to distinguish rows in the kit's state manifests.
 
 - Unit files are `*.unit.test.ts` directly beside a `SENTENCES.md`. `scripts/check-sentences.ts`,
   always in the gate, holds the list's format, the mapping of ids to cases, witness lines and

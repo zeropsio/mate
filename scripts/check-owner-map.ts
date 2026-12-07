@@ -86,6 +86,7 @@ function tokenize(
 ): TokenFile {
   const ranges: Array<{ start: number; end: number; token?: Token }> = [...imports];
   const propertyNames = new Map<number, string>();
+  const isDesignStates = /^apps\/web\/src\/design\/[^/]+\.states\.ts$/u.test(path);
   const preserve = (key: Node) => {
     if (key.type === "Identifier" || key.type === "PrivateIdentifier")
       propertyNames.set(key.start, key.name);
@@ -96,7 +97,21 @@ function tokenize(
     if (!computed) preserve(key);
   };
   new Visitor({
-    Property: preserveKey,
+    Property(node) {
+      preserveKey(node);
+      const { key, value } = node;
+      // The design harness requires literal rows with the same shape. Their ids name distinct states.
+      if (
+        isDesignStates &&
+        !node.computed &&
+        key.type === "Identifier" &&
+        key.name === "id" &&
+        value.type === "Literal" &&
+        typeof value.value === "string"
+      ) {
+        ranges.push({ start: value.start, end: value.end, token: `state id ${value.value}` });
+      }
+    },
     PropertyDefinition: preserveKey,
     MethodDefinition: preserveKey,
     TSPropertySignature: preserveKey,
