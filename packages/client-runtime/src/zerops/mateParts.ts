@@ -260,7 +260,7 @@ export function mateParts(input: MatePartsInput): MateParts {
     ),
     ...leases.map((lease) => lease.pool),
   ]);
-  // Before any pool stands, a stand-in is still where the code runs (the Zerops panel's rule).
+  // Before any pool stands, a stand-in is still where the code runs.
   const holders = new Set(pools.size === 0 ? [] : (input.standIns ?? []));
   const routes = input.routes.filter(
     (route) =>

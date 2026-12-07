@@ -27,7 +27,6 @@ export function watcherDraws(surface: PanelTarget): boolean {
     case "mac":
     case "git":
     case "agents":
-    case "zerops":
     case "crew":
     case "mcp":
     case "vault":

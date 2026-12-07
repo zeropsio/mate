@@ -39,7 +39,6 @@ import {
 
 import { isElectron } from "~/env";
 import { ExpressMark } from "./express/ExpressMark";
-import { ZeropsMark } from "./ZeropsMark";
 import { resolveShortcutCommand, type ShortcutMatchContext } from "~/keybindings";
 import {
   launcherActions,
@@ -119,7 +118,6 @@ const SURFACE_DISABLED_REASONS = {
   terminal: "Opens from a project's chat",
   files: "Opens while a project is open",
   agents: "Opens from a chat",
-  zerops: "Opens from a chat",
   browser: "Opens from a Mate's chat",
   mac: "Opens from a Mate's chat",
   data: "Opens from a Mate's chat",
@@ -277,8 +275,6 @@ function surfaceLauncherIcon(kind: RightPanelLauncherKind): SurfaceLauncherIcon 
       return Files;
     case "agents":
       return Bot;
-    case "zerops":
-      return ZeropsMark;
     case "browser":
       return Globe;
     case "mac":
@@ -604,8 +600,6 @@ function surfaceTitle(
     case "agents":
       // One word for them everywhere: the card says "helpers" (run 11).
       return "Helpers";
-    case "zerops":
-      return "Zerops";
     case "browser": {
       if (!("service" in surface)) return "Browser";
       const address = addresses === undefined ? undefined : addressAtUrl(addresses, surface.url);
@@ -655,8 +649,6 @@ function SurfaceIcon({ surface, theme }: { surface: RightPanelSurface; theme: "l
       return <TerminalSquare className="size-3 shrink-0" />;
     case "agents":
       return <Bot className="size-3 shrink-0" />;
-    case "zerops":
-      return <ZeropsMark className="size-3 shrink-0" />;
     case "browser":
       return <Globe className="size-3 shrink-0" />;
     case "mac":

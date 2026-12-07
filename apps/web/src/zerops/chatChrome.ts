@@ -12,14 +12,10 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 interface ZeropsChatChrome {
   readonly threadRef: ScopedThreadRef | null;
   /**
-   * `"unavailable"` is gone: that was `zcp studio topology`'s `available:
-   * false`, a permanent fact only the container's own zcp binary could
-   * state. `useProjectTopology` has no equivalent — a project ref that never
-   * resolves and one still in flight look identical from here, and every
-   * mate environment is a Zerops project by construction
-   * (`docs/spec-mate.md` §9.3).
+   * Topology confirms the conversation's project. Until then its availability
+   * is unknown in this tab.
    */
-  readonly panel: "available" | "unknown";
+  readonly projectAvailability: "available" | "unknown";
   /**
    * The Zerops project's name, for the header and the draft headline. Read
    * from the topology whenever it has answered — a draft has an environment
@@ -40,21 +36,10 @@ export function resolveZeropsChatChrome(
   const topologyProjectName = input.topology
     ? nameUnderApp(input.topology.project.name, input.appName)
     : undefined;
-  const projectName = topologyProjectName ? topologyProjectName : null;
-
-  if (threadRef === null) {
-    return {
-      threadRef: null,
-      panel: "unknown",
-      projectName,
-    };
-  }
-
-  const panel = input.topology === undefined ? "unknown" : "available";
-
   return {
     threadRef,
-    panel,
-    projectName,
+    projectAvailability:
+      threadRef !== null && input.topology !== undefined ? "available" : "unknown",
+    projectName: topologyProjectName || null,
   };
 }

@@ -275,7 +275,6 @@ const groupsOf = (bar: MateBar): ReadonlyArray<MatePopoverGroup> => {
 const PAGES = surfaceActions({
   availability: {
     overview: "hidden",
-    zerops: "available",
     browser: "available",
     mac: "available",
     git: "available",
@@ -349,7 +348,7 @@ const stage = (
   panelMenu: (
     <SurfaceMenuItems
       actions={PAGES}
-      open={new Set(rest.panelOpen === true ? (["zerops", "crew"] as const) : [])}
+      open={new Set(rest.panelOpen === true ? (["browser", "crew"] as const) : [])}
     />
   ),
   onBoard: nothing,

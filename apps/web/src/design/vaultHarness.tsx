@@ -72,7 +72,6 @@ const TEN_TABS: RightPanelSurface[] = [
   },
   { id: "files", kind: "files" },
   { id: "git", kind: "git" },
-  { id: "zerops", kind: "zerops" },
   { id: "data", kind: "data" },
   { id: "mcp", kind: "mcp" },
   { id: "vault", kind: "vault" },
@@ -173,7 +172,7 @@ function Harness() {
           projectOpen: true,
           gitRepo: true,
           serverThread: true,
-          zeropsPanel: "available",
+          zeropsProject: "available",
           crewStatus: "applied",
         })}
         defaultWidth={540}
@@ -189,14 +188,7 @@ function Harness() {
         onCloseSurfacesToRight={noop}
         onCopyFilePath={noop}
         pendingSurfaceIds={new Set()}
-        surfaces={
-          MANY_TABS
-            ? TEN_TABS
-            : [
-                { id: "zerops", kind: "zerops" },
-                { id: "vault", kind: "vault" },
-              ]
-        }
+        surfaces={MANY_TABS ? TEN_TABS : [{ id: "vault", kind: "vault" }]}
         terminalLabelsById={new Map()}
         widthStorageKey="mate:design-vault:panel-width"
       >

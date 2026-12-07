@@ -15,7 +15,6 @@ import {
   resolveZeropsProviderAvailability,
   isZeropsInstanceRunnable,
 } from "@t3tools/client-runtime/data";
-import { agentIdForDriverKind, agentIdForProviderInstance } from "@t3tools/contracts";
 import { mateDiagnostics } from "@t3tools/client-runtime/zerops/diagnostics";
 import { useMateRepositories } from "../zerops/useMateRepositories";
 import { useThreadLeases } from "../zerops/useThreadLeases";
@@ -488,7 +487,6 @@ import {
   AgentsPanel,
   ZeropsBrowserSurface,
   ZeropsMacSurface,
-  CodeChanges,
   ZeropsGitSurface,
   ZeropsDataPanel,
   ZeropsChangeDetailPage,
@@ -498,7 +496,6 @@ import {
   McpPanel,
   ExpressPanel,
   PersonaPanel,
-  ZeropsPanel,
   VaultPanelContainer,
   FilePreviewPanel,
 } from "./ConversationLazyPanels";
@@ -2370,13 +2367,6 @@ function ConversationView(props: ChatViewProps) {
       ? Math.max(composerOverlayHeight, readAlongRoom.heldHeight)
       : (rememberedInset ?? Math.max(composerOverlayHeight, readAlongRoom.heldHeight));
 
-  // The agent the conversation runs on, where it is one the agents card signs in.
-  const conversationInstanceId =
-    activeProviderInstanceId ?? activeThread?.modelSelection.instanceId;
-  const conversationAgentId =
-    agentIdForDriverKind(
-      providerStatuses.find((provider) => provider.instanceId === conversationInstanceId)?.driver,
-    ) ?? agentIdForProviderInstance(conversationInstanceId);
   // An engine run that broke off says so on its card, as a V1 turn's error activity did.
   const shownThreadError =
     admission.explainsRefusal || engineCardsShowError(engineCards, visibleThreadError)
@@ -2920,7 +2910,6 @@ function ConversationView(props: ChatViewProps) {
   const {
     addFilesSurface,
     addAgentsSurface,
-    addZeropsSurface,
     addDataSurface,
     addGitSurface,
     addCodeChangesSurface,
@@ -3089,7 +3078,7 @@ function ConversationView(props: ChatViewProps) {
   );
   const composerPlaceholders = resolveComposerPlaceholders({
     whoLivesHere: whoLivesHereKind,
-    zeropsAvailable: zeropsChrome.panel === "available",
+    zeropsAvailable: zeropsChrome.projectAvailability === "available",
     chief: chiefConversation,
     ...(activeThreadTask === null
       ? {}
@@ -5534,7 +5523,7 @@ function ConversationView(props: ChatViewProps) {
     projectOpen: activeProject !== null,
     gitRepo: isGitRepo,
     serverThread: isServerThread,
-    zeropsPanel: zeropsChrome.panel,
+    zeropsProject: zeropsChrome.projectAvailability,
     crewStatus: crew.status,
     chief: chiefConversation,
     express: expressOn,
@@ -5558,9 +5547,6 @@ function ConversationView(props: ChatViewProps) {
         return;
       case "agents":
         addAgentsSurface();
-        return;
-      case "zerops":
-        addZeropsSurface();
         return;
       case "browser":
         addBrowserSurface();
@@ -5668,17 +5654,6 @@ function ConversationView(props: ChatViewProps) {
                     }
                   />
                 );
-              case "zerops":
-                return (
-                  <ZeropsPanel
-                    visible={rightPanelOpen}
-                    openAgentSignIn={zeropsSignInDialog.openFor}
-                    agentSignInDemanded={admission.attention !== null}
-                    conversationAgentId={conversationAgentId}
-                    runningToolLabel={zeropsThreadModel.running?.kicker}
-                    threadRef={zeropsChrome.threadRef}
-                  />
-                );
               case "browser":
                 return (
                   <ZeropsBrowserSurface
@@ -5719,10 +5694,7 @@ function ConversationView(props: ChatViewProps) {
                     );
                   });
               case "git":
-                // Outside a Zerops project, Code is what changed alone.
-                return rightPanelAvailability.zerops === "unavailable" ? (
-                  <CodeChanges composerDraftTarget={composerDraftTarget} key={activeThreadKey} />
-                ) : (
+                return (
                   <ZeropsGitSurface
                     composerDraftTarget={composerDraftTarget}
                     key={activeThreadKey}

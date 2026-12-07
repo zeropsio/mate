@@ -20,6 +20,7 @@ const threadKey = scopedThreadKey(ref);
 const storageKey = accountStorageKeyOf(owner, "t3code:right-panel-state:v3");
 const git = { id: "git", kind: "git" } as const;
 const work = { id: "work:g", kind: "work", groupId: "g" };
+const zerops = { id: "zerops", kind: "zerops" };
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
 let storage: ReturnType<typeof createMemoryStorage>;
 
@@ -63,8 +64,8 @@ it("RP11: Opening a Draft's site focuses the browser tab at that address beside 
 });
 
 // witness: apps/web/src/rightPanelStore.ts | const isOpen = panel.isOpen && surfaces.length > 0; → const isOpen = panel.isOpen;
-it("RP1: A saved Work tab is discarded and its empty conversation panel stays closed", () => {
-  expect(openWithPanel({ surfaces: [work], activeSurfaceId: work.id, isOpen: true })).toEqual({
+it("RP1: A retired saved tab is discarded and its empty conversation panel stays closed", () => {
+  expect(openWithPanel({ surfaces: [zerops], activeSurfaceId: zerops.id, isOpen: true })).toEqual({
     surfaces: [],
     activeSurfaceId: null,
     isOpen: false,
@@ -107,7 +108,6 @@ it("RP3: Unknown and malformed saved tabs are discarded while every readable tab
   const surfaces = [
     { id: "files", kind: "files" },
     { id: "agents", kind: "agents" },
-    { id: "zerops", kind: "zerops" },
     { id: "browser", kind: "browser" },
     { id: "service:app", kind: "browser", service: "app", url: "https://app.example" },
     { id: "mac", kind: "mac" },
@@ -142,6 +142,7 @@ it("RP3: Unknown and malformed saved tabs are discarded while every readable tab
   const panel = openWithPanel({
     surfaces: [
       { id: "future", kind: "future" },
+      zerops,
       { id: "change:g:app:3", kind: "change", groupId: "g", repository: "app" },
       { id: "change:g:app:4", kind: "change", groupId: "g", repository: "app", number: 5 },
       ...surfaces,

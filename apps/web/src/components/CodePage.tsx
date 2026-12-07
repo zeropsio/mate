@@ -418,7 +418,6 @@ export function CodePage({
         composerDraftTarget={composerDraftTarget}
         renderCodeViewHeader={() => (
           <div className="pb-2.5">
-            {/* The Zerops page's own column: the project's card stands where it does there. */}
             <MatePanelColumn>
               {top}
               <section

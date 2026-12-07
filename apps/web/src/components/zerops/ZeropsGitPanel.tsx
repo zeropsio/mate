@@ -1,8 +1,8 @@
 /**
  * The top of the Code page: where this Mate's work is, above what changed (`CodePage`).
  *
- * First the project, as the Zerops panel opens with it (`MateProjectCard`): its places and what
- * waits for production; under it the project's line as a picture for this Mate (`ProjectLine`):
+ * The project (`MateProjectCard`) shows its places and what waits for production. The line
+ * underneath (`ProjectLine`) shows this Mate's changes:
  * its changes as beads between the project's stations, work on disk that is no change yet among
  * them, everybody else's as a count; its corner leads to the project's page with the line in full.
  * Then per code repository it works in, under its service's hostname — a real name, in the face
@@ -108,10 +108,7 @@ export function ZeropsGitPanel({
   return (
     // Its sections stand in the page's column, spaced as the page spaces its own.
     <div className="contents" data-zerops-surface="git-panel">
-      {/* The project and where the work goes: the same card the Zerops panel opens with. */}
       {project === undefined ? null : (
-        // The card stands first, where the Zerops panel's does; the picture of this Mate's
-        // changes hugs it.
         <div className="flex min-w-0 flex-col gap-3">
           <MateProjectCard mateName={mateName} project={project} />
           <ProjectLine

@@ -571,7 +571,7 @@ function Panel() {
         projectOpen: true,
         gitRepo: true,
         serverThread: true,
-        zeropsPanel: "available",
+        zeropsProject: "available",
         crewStatus: "applied",
       })}
       defaultWidth={540}
@@ -587,10 +587,7 @@ function Panel() {
       onCloseSurfacesToRight={noop}
       onCopyFilePath={noop}
       pendingSurfaceIds={new Set()}
-      surfaces={[
-        { id: "zerops", kind: "zerops" },
-        { id: "crew", kind: "crew" },
-      ]}
+      surfaces={[{ id: "crew", kind: "crew" }]}
       terminalLabelsById={new Map()}
       widthStorageKey="mate:design-crewmate:panel-width"
     >

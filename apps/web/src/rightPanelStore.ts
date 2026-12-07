@@ -85,7 +85,6 @@ const TaskSurface = Schema.Struct({
 const SingletonSurface = Schema.Union([
   singleton("files"),
   singleton("agents"),
-  singleton("zerops"),
   singleton("browser"),
   singleton("mac"),
   singleton("data"),
@@ -205,8 +204,6 @@ const singletonSurface = (kind: SingletonSurfaceKind): typeof SingletonSurface.T
       return { id: "files", kind };
     case "agents":
       return { id: "agents", kind };
-    case "zerops":
-      return { id: "zerops", kind };
     case "browser":
       return { id: "browser", kind };
     case "mac":

@@ -88,7 +88,7 @@ export function ZeropsGitSurface({
 
   const project = useMatePanelProject(environmentId);
   const workRows = project?.workRows ?? EMPTY_APP_WORK.rows;
-  const { mate } = useMateOnPanel(environmentId);
+  const mate = useMateOnPanel(environmentId);
   const mateFace =
     mate === undefined ? undefined : (
       <MateFace shape={mate.shape} size={20} state={mate.face} tint={mate.tint} />

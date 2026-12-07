@@ -704,8 +704,6 @@ export const ChatHeader = memo(function ChatHeader({
                 : "pr-9.25 sm:pr-14.25",
           )}
         >
-          {/* The Mate's version and its update live with its body in the right
-            panel's Zerops view, not over the conversation. */}
           <Menu open={menuShown && actionsOpen} onOpenChange={setActionsOpen}>
             <MenuTrigger
               className={menuShown ? undefined : "hidden"}

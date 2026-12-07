@@ -2,8 +2,8 @@
  * Exhaustive right-panel availability, launcher copy, and page headers.
  *
  * Availability controls whether a kind can be launched; it never reconciles
- * persisted surfaces. In particular, Code and Zerops tabs remain visible when
- * a Git or topology answer arrives late or later becomes unavailable, and the
+ * persisted surfaces. In particular, Code tabs remain visible when a Git or
+ * topology answer arrives late or later becomes unavailable, and the
  * existing tab controls remain the way to close them. A `hidden` kind has no
  * launcher card at all: an `unavailable` one still draws a disabled card, and
  * that alone would say the surface exists.
@@ -20,7 +20,7 @@ export interface RightPanelAvailabilityInput {
   readonly projectOpen: boolean;
   readonly gitRepo: boolean | null;
   readonly serverThread: boolean;
-  readonly zeropsPanel: "available" | "unavailable" | "unknown";
+  readonly zeropsProject: "available" | "unavailable" | "unknown";
   /**
    * The crew feed's latest status (`useCrew`); `null` before it answers. The
    * feed's capability alone would only say the method exists (seam 21).
@@ -88,16 +88,6 @@ export const RIGHT_PANEL_KIND_META = {
     page: null,
     availability: (input) => (input.chief === true ? "available" : "hidden"),
   },
-  zerops: {
-    launcher: {
-      label: "Zerops",
-      description: "See the project's services.",
-      shortcut: "Z",
-      unavailableHint: "Available in a Zerops project.",
-    },
-    page: { title: "Zerops", line: () => "The project's services and what each one uses." },
-    availability: (input) => input.zeropsPanel,
-  },
   browser: {
     launcher: {
       label: "Browser",
@@ -108,7 +98,7 @@ export const RIGHT_PANEL_KIND_META = {
     // Its list of sites and an open site fill the panel, with no head over either (the owner,
     // 2026-10-18).
     page: null,
-    availability: (input) => input.zeropsPanel,
+    availability: (input) => input.zeropsProject,
   },
   mac: {
     launcher: {
@@ -118,7 +108,7 @@ export const RIGHT_PANEL_KIND_META = {
       unavailableHint: "Available in a Zerops project.",
     },
     page: { title: "Mac", line: (mate) => `The app ${mate} opened on your paired Mac.` },
-    availability: (input) => input.zeropsPanel,
+    availability: (input) => input.zeropsProject,
   },
   // Where the Mate's work is and what changed: its project and changes, then the diff.
   git: {
@@ -136,9 +126,9 @@ export const RIGHT_PANEL_KIND_META = {
     // The project's side needs a Zerops project; what changed needs only a repository: a Mate's
     // workspace is no repository of its own, but the services' checkouts below it are.
     availability: (input) =>
-      input.zeropsPanel === "available" || (input.serverThread && input.gitRepo === true)
+      input.zeropsProject === "available" || (input.serverThread && input.gitRepo === true)
         ? "available"
-        : input.zeropsPanel === "unknown" || (input.serverThread && input.gitRepo === null)
+        : input.zeropsProject === "unknown" || (input.serverThread && input.gitRepo === null)
           ? "unknown"
           : "unavailable",
   },
@@ -161,7 +151,7 @@ export const RIGHT_PANEL_KIND_META = {
     },
     page: null,
     availability: (input) =>
-      input.zeropsPanel === "available" &&
+      input.zeropsProject === "available" &&
       (input.crewStatus === "none" || input.crewStatus === "applied")
         ? "available"
         : "hidden",
@@ -190,7 +180,7 @@ export const RIGHT_PANEL_KIND_META = {
       unavailableHint: "Available in a Zerops project.",
     },
     page: { title: "Data", line: () => "The project's databases and storage." },
-    availability: (input) => input.zeropsPanel,
+    availability: (input) => input.zeropsProject,
   },
   vault: {
     launcher: {
@@ -200,7 +190,7 @@ export const RIGHT_PANEL_KIND_META = {
       unavailableHint: "Available in a Zerops project.",
     },
     page: { title: "Vault", line: () => "Settings and secrets your apps read." },
-    availability: (input) => input.zeropsPanel,
+    availability: (input) => input.zeropsProject,
   },
   terminal: {
     launcher: {

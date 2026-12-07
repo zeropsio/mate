@@ -1,15 +1,6 @@
 /**
- * A service, the one drawing of a service on a place's page and in a Mate's Zerops panel: a card of
- * its own — its name and what it is on top, one quiet line under them, its ··· at the right — and
- * its CPU, RAM and disk as three labelled bars, each against what the service holds.
- *
- * - `page` (the place's aside): what it is beside its name; under them what it runs (`facts`) or
- *   its ports.
- * - `panel` (a Mate's panel): its ports beside what it is, on the name's line; nothing under it but
- *   what the caller hands in.
- *
- * Read from `placeServiceRows(code, platform)`; a Mate's own services are
- * `placeServiceRows([], zeropsServiceRows)`.
+ * A service on a place's page, from `placeServiceRows(code, platform)`. The card shows the name
+ * and kind over what the service runs or its ports, with resource meters for compute services.
  */
 import type {
   ZeropsServiceMetric,
@@ -24,7 +15,6 @@ import { Card } from "~/components/ui/card";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { Meter } from "~/components/ui/meter";
 import { Skeleton } from "~/components/ui/skeleton";
-import { cn } from "~/lib/utils";
 import type { PlaceServiceRow } from "../place/place.logic";
 import { meterFill, meterReading, serviceRowState } from "./ServiceRow.logic";
 import { RealName } from "~/components/ui/real-name";
@@ -39,50 +29,33 @@ const METERS: ReadonlyArray<{ readonly id: "cores" | "memory" | "disk"; readonly
 
 /**
  * Props: `row` (`PlaceServiceRow`); `usageRead` (the platform's use is read: until then the meters
- * hold their room); `density` (default `page`); `facts` (the quiet line under the name, in place of
+ * hold their room); `facts` (the quiet line under the name, in place of
  * its ports: what it runs); `state` (drawn in place of the row's own state word, e.g. a job under
- * way); `actions` (before the ···: a service's address buttons, a database's Data); `menuItems`
+ * way); `menuItems`
  * (`MenuItem`s before *Open in Zerops* in its ···); `children` (under the meters: what is not calm —
  * a job's line, a deploy log). Renders an `<li>`: put it in a `ServiceList`.
  */
 export function ServiceRow({
   row,
   usageRead,
-  density = "page",
   facts,
   state,
-  actions,
   menuItems,
   children,
 }: {
   readonly row: PlaceServiceRow;
   readonly usageRead: boolean;
-  readonly density?: "page" | "panel";
   readonly facts?: ReactNode;
   readonly state?: ReactNode;
-  readonly actions?: ReactNode;
   readonly menuItems?: ReactNode;
   readonly children?: ReactNode;
 }) {
   const said = state === undefined ? <ServiceState row={row} /> : state;
-  const panel = density === "panel";
-  const kind = panel
-    ? [row.type, row.under].filter((part) => part !== undefined && part !== "").join(" · ")
-    : row.type;
-  const under = panel ? facts : (facts ?? row.under);
+  const kind = row.type;
+  const under = facts ?? row.under;
   return (
-    <Card
-      className="min-w-0"
-      data-zerops-place-service={row.hostname}
-      data-zerops-service-row={density}
-      render={<li />}
-    >
-      <div
-        className={cn(
-          "flex min-w-0 flex-col",
-          panel ? "gap-3 px-3.5 pt-3 pb-3.5" : "gap-3.5 px-4 pt-3.5 pb-4",
-        )}
-      >
+    <Card className="min-w-0" data-zerops-place-service={row.hostname} render={<li />}>
+      <div className="flex min-w-0 flex-col gap-3.5 px-4 pt-3.5 pb-4">
         <div className="flex min-w-0 items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-1">
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -102,7 +75,6 @@ export function ServiceRow({
             )}
           </div>
           <span className="-me-1.5 -mt-0.5 flex shrink-0 items-center gap-0.5">
-            {actions}
             <ServiceMenu menuItems={menuItems} row={row} />
           </span>
         </div>
@@ -173,16 +145,14 @@ function ServiceMenu({
 /**
  * A compute service's CPU, RAM and disk as three labelled bars side by side, each `used / limit
  * unit` over its bar, filled by use and amber once nearly full. Props: `row` (the platform's
- * `ZeropsServiceRow`); `usageRead`; `tone` (the bars' ink: `info`, or `ok` on a Mate's home).
+ * `ZeropsServiceRow`); `usageRead`.
  */
-export function ServiceMeters({
+function ServiceMeters({
   row,
   usageRead,
-  tone = "info",
 }: {
   readonly row: ZeropsServiceRow;
   readonly usageRead: boolean;
-  readonly tone?: "info" | "ok" | undefined;
 }) {
   return (
     <div
@@ -195,7 +165,6 @@ export function ServiceMeters({
           key={meter.id}
           label={meter.label}
           metric={row.metrics.find((metric) => metric.id === meter.id)}
-          tone={tone}
           usageRead={usageRead}
         />
       ))}
@@ -207,12 +176,10 @@ export function ServiceMeters({
 function ServiceMeter({
   label,
   metric,
-  tone,
   usageRead,
 }: {
   readonly label: string;
   readonly metric: ZeropsServiceMetric | undefined;
-  readonly tone: "info" | "ok";
   readonly usageRead: boolean;
 }) {
   const reading = meterReading(metric);
@@ -237,7 +204,7 @@ function ServiceMeter({
       </div>
       <Meter
         data-zerops-meter-high={fill?.high || undefined}
-        tone={fill?.high === true ? "warning" : tone === "ok" ? "success" : "info"}
+        tone={fill?.high === true ? "warning" : "info"}
         value={fill?.fraction ?? 0}
       />
     </div>

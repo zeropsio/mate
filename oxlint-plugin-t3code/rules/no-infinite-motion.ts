@@ -29,7 +29,6 @@ const INFINITE_ANIMATION_CLASSES = new Set([
   "animate-bounce",
 ]);
 export const PROTECTED_ROOTS = new Set([
-  "apps/web/src/components/zerops/ZeropsServiceMap.tsx",
   "apps/web/src/components/chat/AgentAdmissionExplanation.tsx",
   "apps/web/src/components/zerops/ZeropsOperationCard.tsx",
 ]);

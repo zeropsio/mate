@@ -13,9 +13,6 @@ export const ZeropsMacSurface = appLazy(() =>
     default: module.ZeropsMacSurface,
   })),
 );
-export const CodeChanges = appLazy(() =>
-  import("./CodeChanges").then((module) => ({ default: module.CodeChanges })),
-);
 export const ZeropsGitSurface = appLazy(() =>
   import("./zerops/ZeropsGitSurface").then((module) => ({ default: module.ZeropsGitSurface })),
 );
@@ -48,9 +45,6 @@ export const ExpressPanel = appLazy(() =>
 );
 export const PersonaPanel = appLazy(() =>
   import("./persona/PersonaPanel").then((module) => ({ default: module.PersonaPanel })),
-);
-export const ZeropsPanel = appLazy(() =>
-  import("./zerops/ZeropsPanel").then((module) => ({ default: module.ZeropsPanel })),
 );
 export const VaultPanelContainer = appLazy(() =>
   import("./zerops/vault/VaultPanelContainer").then((module) => ({

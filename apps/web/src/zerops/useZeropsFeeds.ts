@@ -9,13 +9,10 @@
  * `useZeropsTopology` is a PURE atom read, deliberately: it must never import
  * `useProjectTopology`, platform data transport, candidate loading, or `api.ts` — the
  * design-system rule a protected root's whole module graph must satisfy
- * (`t3code/protected-roots-render-only`,
- * and every file in this one is reachable from `ZeropsServiceMap.tsx` and
- * `ZeropsOperationCard.tsx`). It reads the project's topology atom, derived from the
+ * (`t3code/protected-roots-render-only`). It reads the project's topology atom, derived from the
  * account's runtime (`../state/zerops.ts`'s `projectTopologyAtom`), through the environment's
- * project (`useEnvironmentProjectRef`); `useProjectTopology` is where a non-protected host
- * (`ZeropsPanel.tsx`) demands it, and where a caller that needs liveness or
- * the last-read error reads it instead of through this thin view-only read.
+ * project (`useEnvironmentProjectRef`). A mounted reader uses `useProjectTopology` to hold that
+ * demand and read liveness and the last read error.
  */
 import { useDatabaseSession } from "./useDatabaseSession";
 

@@ -1,9 +1,8 @@
 /**
- * The project a Mate works in, as its Zerops and Git panels show it: the way to the project's page,
- * and the project's places as the pages draw them, each opening its own page (decision P6 of the
- * pages pass, 2026-11-09: the panels never mentioned production, stage or the project).
+ * The project a Mate works in, at the top of its Code page. The card links to the project's page
+ * and each place opens its own page.
  *
- * Presentational: the panels' containers read the project (`useMatePanelProject`).
+ * The Code surface reads the project with `useMatePanelProject`.
  */
 import type { GroupFlow } from "@t3tools/client-runtime/zerops";
 import { ChevronRightIcon } from "lucide-react";
@@ -19,14 +18,8 @@ import { Card } from "~/components/ui/card";
 import { Text } from "~/components/ui/text";
 
 /**
- * The column a Mate's Zerops and Code pages stand in, from the page's top: its gutters, its width
- * and the space between its sections. Both pages open with the project's card (`MateProjectCard`)
- * as this column's first child, so the card stands on the same pixels on both and a switch between
- * the two tabs moves nothing.
- *
- * It takes the panel's whole width, maximized too: the Code page's files run edge to edge under
- * it, and a column narrower than they are would stand off their left edge. (The Zerops page once
- * held a reading width of its own, which moved the card between the tabs in a maximized panel.)
+ * The Code page's column takes the panel's full width, including when maximized, so it aligns
+ * with the files below it.
  */
 export function MatePanelColumn({ children, ...props }: Omit<ComponentProps<"div">, "className">) {
   return (
@@ -76,7 +69,7 @@ function MatePlaces({ project }: { readonly project: MatePanelProject }) {
 }
 
 /**
- * The project a Mate works in, atop its Zerops and Git panels: a small overview card — whose
+ * The project a Mate works in, atop its Code page: a small overview card — whose
  * project and its name with the way to its page; its places, one compact line each (production
  * with its version and address, a stage or that there is none); and what goes to production next,
  * with *Review release* where one waits. A project nothing went live in yet says so in one line,

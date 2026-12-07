@@ -1,10 +1,6 @@
 import type { AppWorkRead } from "@t3tools/client-runtime/data";
 /**
- * What a Mate's Zerops and Git panels say about where its work stands and where it goes, in the
- * words the project's pages use (the pages pass, 2026-11-09: "Nothing is stopping it" and "No code
- * here yet" were the panel's own phrases).
- *
- * Pure: the panels' containers read, this words, the panels draw.
+ * Where a Mate's work stands and where it goes, in the same words on Code and the project's pages.
  */
 import {
   GIT_UNREADABLE_LINE,

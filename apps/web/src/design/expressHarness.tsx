@@ -41,7 +41,7 @@ function Harness() {
           projectOpen: true,
           gitRepo: true,
           serverThread: true,
-          zeropsPanel: "available",
+          zeropsProject: "available",
           crewStatus: "applied",
           express: true,
         })}

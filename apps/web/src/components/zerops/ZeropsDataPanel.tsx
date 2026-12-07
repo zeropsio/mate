@@ -104,7 +104,7 @@ interface OpenRow {
   readonly column?: string;
 }
 
-/** `ZeropsServiceTone` (the topology's tone) → `StatusDot`'s own tone id, same mapping `ZeropsServiceMap` uses. */
+/** Map the topology's service tone to `StatusDot`'s tone. */
 const STATUS_DOT_TONE: Record<
   ReturnType<typeof serviceStatusTone>,
   "busy" | "failed" | "ok" | "off"

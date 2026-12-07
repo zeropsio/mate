@@ -23,12 +23,12 @@ const project: RightPanelAvailabilityInput = {
   gitRepo: true,
   projectOpen: true,
   serverThread: true,
-  zeropsPanel: "available",
+  zeropsProject: "available",
   crewStatus: null,
 };
 const unreadableProject: RightPanelAvailabilityInput = {
   ...project,
-  get zeropsPanel(): never {
+  get zeropsProject(): never {
     throw new Error("The launcher failed looking up a page's availability");
   },
 };

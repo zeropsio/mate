@@ -373,15 +373,13 @@ function mapRow(
 ): ZeropsServiceRow {
   return {
     isControlPlane: false,
+    kind: "service",
     service: { serviceId: `svc-${hostname}`, hostname, type } as ZeropsServiceRow["service"],
-    tone: "ok",
     statusLabel: "Running",
     statusNeedsWord: false,
     typeLabel: type,
     typeShort,
-    title: hostname,
     ...(portLabel === undefined ? {} : { portLabel }),
-    meta: [],
     dashboardUrl: `https://app.zerops.io/service-stack/svc-${hostname}`,
     metrics:
       use === undefined
@@ -414,10 +412,7 @@ function mapRow(
     ...(use === undefined
       ? {}
       : { trends: { cores: day(0.06, 2), memory: day(0.3, 1), disk: day(0.2, 5) } }),
-    routes: [],
-    routesFolded: false,
-    production: [],
-  } as unknown as ZeropsServiceRow;
+  };
 }
 
 /**

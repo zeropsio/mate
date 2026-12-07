@@ -19,7 +19,6 @@ import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { Button } from "~/components/ui/button";
-import { MenuItem } from "~/components/ui/menu";
 import { PageHeader } from "~/components/ui/page-header";
 import { MateFace } from "~/components/zerops/primitives";
 import { pull } from "~/components/zerops/projects/flowTestFixtures";
@@ -201,14 +200,11 @@ function platformRow(
   return {
     isControlPlane: false,
     service: { serviceId: `svc-${hostname}`, hostname, type: "nodejs@24" },
-    tone: "ok",
     statusLabel: "Running",
     statusNeedsWord: false,
     typeLabel: type,
     typeShort: type,
-    title: hostname,
     ...(portLabel === undefined ? {} : { portLabel }),
-    meta: [],
     dashboardUrl: `https://app.zerops.io/service-stack/svc-${hostname}`,
     metrics: [
       { id: "cores", label: "CPU", value: "2", used: use.cores },
@@ -216,9 +212,6 @@ function platformRow(
       { id: "disk", label: "Disk", value: "5", used: use.disk, unit: "GB" },
     ],
     trends: { cores: day(0.06, 2), memory: day(0.3, 1), disk: day(0.2, 5) },
-    routes: [],
-    routesFolded: false,
-    production: [],
   } as unknown as ZeropsServiceRow;
 }
 const PLATFORM = [
@@ -534,24 +527,6 @@ function Harness() {
                 <ServiceRow key={row.hostname} row={row} usageRead />
               ))}
               <ServiceRow row={{ ...SERVICE_ROWS[0]!, hostname: "api" }} usageRead={false} />
-            </ServiceList>
-          </Surface>
-          <Surface label="panel (Mate panel), with actions" width={420}>
-            <ServiceList label="Juno's services">
-              {SERVICE_ROWS.slice(0, 2).map((row) => (
-                <ServiceRow
-                  actions={
-                    <Button size="sm" variant="ghost">
-                      :3000 ↗
-                    </Button>
-                  }
-                  density="panel"
-                  key={row.hostname}
-                  menuItems={<MenuItem onClick={() => acted.push("restart")}>Restart</MenuItem>}
-                  row={row}
-                  usageRead
-                />
-              ))}
             </ServiceList>
           </Surface>
         </div>

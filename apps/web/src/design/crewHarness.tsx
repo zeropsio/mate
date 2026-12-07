@@ -1558,8 +1558,8 @@ function Column() {
 }
 
 /**
- * The app's row: the left menu, the conversation's column, and the panel with
- * the Zerops and Crew tabs — which, maximized, takes the conversation's room.
+ * The app's row with the left menu, the conversation, and the Crew panel.
+ * The maximized panel takes the conversation's room.
  */
 function Harness() {
   if (STATE === "given-told") {
@@ -1683,7 +1683,7 @@ function Harness() {
           projectOpen: true,
           gitRepo: true,
           serverThread: true,
-          zeropsPanel: "available",
+          zeropsProject: "available",
           crewStatus: status,
         })}
         defaultWidth={PANEL}
@@ -1699,10 +1699,7 @@ function Harness() {
         onCloseSurfacesToRight={noop}
         onCopyFilePath={noop}
         pendingSurfaceIds={new Set()}
-        surfaces={[
-          { id: "zerops", kind: "zerops" },
-          { id: "crew", kind: "crew" },
-        ]}
+        surfaces={[{ id: "crew", kind: "crew" }]}
         terminalLabelsById={new Map()}
         widthStorageKey={`mate:design-crew:panel-width:${String(PANEL)}`}
       >
@@ -1828,7 +1825,7 @@ function TabPage() {
           projectOpen: true,
           gitRepo: true,
           serverThread: true,
-          zeropsPanel: "available",
+          zeropsProject: "available",
           crewStatus: TAB?.crews[0]?.snapshot.status === "none" ? "none" : "applied",
         })}
         defaultWidth={PANEL}

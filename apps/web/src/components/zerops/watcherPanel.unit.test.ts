@@ -40,7 +40,6 @@ const UNDRAWN: ReadonlyArray<RightPanelSurface> = [
   { id: "data:db", kind: "data", service: "db" },
   { id: "files", kind: "files" },
   { id: "agents", kind: "agents" },
-  { id: "zerops", kind: "zerops" },
   { id: "mac", kind: "mac" },
   { id: "git", kind: "git" },
   { id: "crew", kind: "crew" },

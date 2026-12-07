@@ -21,11 +21,6 @@ export function useRightPanelSurfaceOpeners({
     if (!activeThreadRef) return;
     useRightPanelStore.getState().open(activeThreadRef, "agents");
   }, [activeThreadRef]);
-  const addZeropsSurface = useCallback(() => {
-    if (!activeThreadRef) return;
-    useRightPanelStore.getState().open(activeThreadRef, "zerops");
-  }, [activeThreadRef]);
-
   const addDataSurface = useCallback(() => {
     if (!activeThreadRef) return;
     useRightPanelStore.getState().open(activeThreadRef, "data");
@@ -59,7 +54,6 @@ export function useRightPanelSurfaceOpeners({
   return {
     addFilesSurface,
     addAgentsSurface,
-    addZeropsSurface,
     addDataSurface,
     addGitSurface,
     addCodeChangesSurface,

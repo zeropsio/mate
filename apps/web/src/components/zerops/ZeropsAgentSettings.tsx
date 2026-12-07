@@ -9,7 +9,6 @@ import {
   isZeropsAgentId,
   type CrewSnapshot,
   type EnvironmentId,
-  type ZeropsAgentId,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
@@ -45,10 +44,8 @@ export function ZeropsAgentSettings({
   mateName = null,
   crew,
   writable,
-  embedded = false,
   section = false,
   signInDemanded = false,
-  conversationAgentId,
   openAgentSignIn,
 }: {
   readonly environmentId: EnvironmentId | null;
@@ -57,10 +54,8 @@ export function ZeropsAgentSettings({
   readonly mateName?: string | null;
   readonly crew: CrewSnapshot | null;
   readonly writable: boolean;
-  readonly embedded?: boolean;
   readonly section?: boolean;
   readonly signInDemanded?: boolean;
-  readonly conversationAgentId?: ZeropsAgentId | undefined;
   readonly openAgentSignIn: AgentSettingsActions["signIn"];
 }) {
   const auth = useZeropsAgentAuth(environmentId);
@@ -86,20 +81,17 @@ export function ZeropsAgentSettings({
   );
   const mainId = useAtomValue(
     projectId === undefined ? EMPTY : hqMateOverviewAtom(projectId),
-    (answer) =>
-      signInDemanded && conversationAgentId === undefined ? answer?.main?.id : undefined,
+    (answer) => (signInDemanded ? answer?.main?.id : undefined),
   );
   const main = useThreadShell(
     environmentId === null || mainId === undefined ? null : { environmentId, threadId: mainId },
   );
   const mainInstance = main?.modelSelection.instanceId;
   const preferred =
-    conversationAgentId ??
     agentIdForDriverKind(
       environment?.serverConfig?.providers.find(({ instanceId }) => instanceId === mainInstance)
         ?.driver,
-    ) ??
-    agentIdForProviderInstance(mainInstance);
+    ) ?? agentIdForProviderInstance(mainInstance);
   const activity = projectId === undefined ? EMPTY : mateActivityAtom(projectId);
   const limitedProvider = useAtomValue(activity, (answer) => answer?.limitProvider);
   const pausedUntil = useAtomValue(activity, (answer) => answer?.pausedUntil);
@@ -200,6 +192,6 @@ export function ZeropsAgentSettings({
       </>
     );
   }
-  const card = embedded ? content : <Card size="rows">{content}</Card>;
+  const card = <Card size="rows">{content}</Card>;
   return section ? <Section title="Agents">{card}</Section> : card;
 }

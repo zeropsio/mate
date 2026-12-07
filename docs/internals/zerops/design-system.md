@@ -79,7 +79,8 @@ One word for each thing:
 - A need is said by its act, in the attention ink: Accept, Merge, Answer, Fix, Enter value, Open a Draft, Release
   again, Create crew, Use crew. A failure is its glyph and its reason, never the need word.
 - A step is named by its act, in the past once done: Plan, Planned; Build, Built; Open a Draft, Draft opened.
-- **Side panel** — the app bar's last press; what it opens are pages.
+- **Side panel** — the app bar's last press opens pages for a conversation's work. The Mate's
+  settings page owns its version, computer, agents and workspace.
 - **PR #n** — only for the GitHub pull request a change is mirrored to, linked to it ("PR #2 on GitHub"); Mate's
   own object stays a **change**.
 - **release** — "Putting {version} live", "{service} gets {version}". No commit hash names a release.

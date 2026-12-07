@@ -1,4 +1,3 @@
-export { LivenessLine } from "./LivenessLine";
 export { MicroLabel } from "./MicroLabel";
 export { formatStepDuration, ProcessSteps } from "./ProcessSteps";
 export type {
