@@ -520,6 +520,10 @@
       "types": "./src/zerops/crew/builderWork.ts",
       "default": "./src/zerops/crew/builderWork.ts"
     },
+    "./zerops/crew/crewLineUp": {
+      "types": "./src/zerops/crew/crewLineUp.ts",
+      "default": "./src/zerops/crew/crewLineUp.ts"
+    },
     "./zerops/crew/phrases": {
       "types": "./src/zerops/crew/phrases.ts",
       "default": "./src/zerops/crew/phrases.ts"

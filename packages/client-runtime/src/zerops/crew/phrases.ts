@@ -1051,6 +1051,12 @@ export const crewHoursWord = (hours: number | "unlimited"): string =>
 /** A folded crew's row: "Open Feature crew". */
 export const crewOpenTip = (name: string): string => `Open ${name}`;
 
+/** A face in a crew's line-up: its name and its seat, "Theo · Builds". */
+export const crewSeatTip = (name: string, seat: string): string => `${name} · ${seat}`;
+
+/** The remove mark on a face while its crew is edited: "Remove Theo from the crew". */
+export const crewSeatRemoveTip = (name: string): string => `Remove ${name} from the crew`;
+
 /** A seat's tooltip while its copy of the code is being made. */
 export const crewCopyMakingTip = (name: string): string =>
   `${crewPossessive(name)} copy of the code is being made`;

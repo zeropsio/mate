@@ -1,0 +1,98 @@
+import { expect, it } from "vite-plus/test";
+
+import { crewCluster, crewLineUp, type CrewLineUpSeat } from "./crewLineUp.ts";
+
+const seat = (
+  handle: string,
+  kind: CrewLineUpSeat["kind"],
+  state: CrewLineUpSeat["state"] = "idle",
+): CrewLineUpSeat => ({ handle, name: handle, tint: "coral", kind, state });
+
+/** Who stands under each caption, by handle; the reader as "you", a ghost seat as "+". */
+const drawn = (lineUp: ReturnType<typeof crewLineUp>) =>
+  lineUp.groups.map((group) => [
+    group.caption,
+    ...group.faces.map((face) => face.handle),
+    ...(group.you === null ? [] : ["you"]),
+    ...(group.ghost === null ? [] : ["+"]),
+  ]);
+
+const YOU = { name: "Dana" };
+
+// witness: packages/client-runtime/src/zerops/crew/crewLineUp.ts |     const ghost = empty || (input.editing && kind !== "lead") ? CREW_WORDS.addSeat[kind] : null; →     const ghost = empty || input.editing ? CREW_WORDS.addSeat[kind] : null;
+it("CA+1: A crew's line-up stands each crewmate under its seat's caption in the order the work flows, the reader in Reviews only while nobody sits there, and a ghost seat wherever a seat is missing: being edited, Builds and Reviews always end in one and Leads only while nobody leads; more than six faces at 44 draw at 36; breaks: the reader stands beside a reviewer, an edited crew offers a second lead, or a crew of seven overflows its card at 44", () => {
+  const crew = [seat("theo", "writer"), seat("ines", "lead"), seat("pax", "writer")];
+  expect([
+    drawn(crewLineUp({ seats: crew, you: YOU, editing: false, size: 44 })),
+    drawn(
+      crewLineUp({ seats: [...crew, seat("mira", "reader")], you: YOU, editing: true, size: 44 }),
+    ),
+    drawn(crewLineUp({ seats: [seat("theo", "writer")], you: null, editing: false, size: 32 })),
+    crewLineUp({
+      seats: [...crew, seat("a", "writer"), seat("b", "writer")],
+      you: YOU,
+      editing: false,
+      size: 44,
+    }).size,
+    crewLineUp({
+      seats: [...crew, seat("a", "writer"), seat("b", "writer"), seat("c", "writer")],
+      you: YOU,
+      editing: false,
+      size: 44,
+    }).size,
+  ]).toEqual([
+    [
+      ["Leads", "ines"],
+      ["Builds", "theo", "pax"],
+      ["Reviews", "you"],
+    ],
+    [
+      ["Leads", "ines"],
+      ["Builds", "theo", "pax", "+"],
+      ["Reviews", "mira", "+"],
+    ],
+    [
+      ["Leads", "+"],
+      ["Builds", "theo"],
+      ["Reviews", "+"],
+    ],
+    44,
+    36,
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewLineUp.ts |     more: Math.max(0, once.size - CLUSTER_ROOM), →     more: Math.max(0, crewmates.length - CLUSTER_ROOM),
+it("CA+2: A Mate's cluster draws each crewmate once wherever it sits, in the given order whatever it is at, three faces at most and the count of the rest, its corner the needs-you dot over the spinner; breaks: a crewmate sitting in two crews takes two faces or counts twice, or the cluster reorders when a crewmate starts to ask", () => {
+  const crewmate = (handle: string, state: CrewLineUpSeat["state"] = "idle") => ({
+    handle,
+    tint: "sky" as const,
+    state,
+  });
+  const cluster = crewCluster([
+    crewmate("ines", "working"),
+    crewmate("theo"),
+    crewmate("ines"),
+    crewmate("mira", "asks"),
+    crewmate("pax"),
+    crewmate("theo", "working"),
+  ]);
+  expect([
+    cluster.faces.map((face) => [face.key, face.state]),
+    cluster.more,
+    cluster.corner,
+    crewCluster([crewmate("ines", "working")]).corner,
+    crewCluster([crewmate("ines")], { working: false, asks: true }).corner,
+    crewCluster([crewmate("ines")]).corner,
+  ]).toEqual([
+    [
+      ["ines", "working"],
+      ["theo", "working"],
+      ["mira", "needs"],
+    ],
+    1,
+    "asks",
+    "working",
+    "asks",
+    null,
+  ]);
+});
