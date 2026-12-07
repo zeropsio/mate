@@ -2230,8 +2230,11 @@ export function ZeropsProjectsContent({
     // the last row is never under it with the menu closed.
     <div className="space-y-6 pb-12">
       {listingNotice === null ? null : listingNotice.region === "placeholder" ? (
-        // Nothing read yet: the cards' shape, where they will stand.
-        <OverviewCardsStandIn />
+        // Nothing read yet: the cards' shape, where they will stand. A project's page has no
+        // cards: each of its sections stands in for itself.
+        project === undefined ? (
+          <OverviewCardsStandIn />
+        ) : null
       ) : listingNotice.region === "message" ? (
         <Failure action={listingAffordance} cause={listingNotice.message.text} />
       ) : // The list's freshness is the title's row's (`ZeropsProjectsHeader`), never a line here.
