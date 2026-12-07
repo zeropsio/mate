@@ -1130,14 +1130,14 @@ it("MN499: A failed task that made no change offers its putter Let its Mate try 
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardHead.logic.ts | current === undefined → true
-it("MN+1: The Board mounts the project's pill standing on the Board: with the project's current Mate where there is one, so its Mate part goes back to that Mate's conversation in one press, and without a Mate part where there is none; breaks: the Board has no way back to the Mate the person opened last, or lights the Mate instead of the Board", () => {
+it("MN502: The Board mounts the project's pill standing on the Board: with the project's current Mate where there is one, so its Mate part goes back to that Mate's conversation in one press, and without a Mate part where there is none; breaks: the Board has no way back to the Mate the person opened last, or lights the Mate instead of the Board", () => {
   const skye = { environmentId: "env-skye", mate: { name: "Skye", projectId: "p-skye" } };
   expect(boardHead(skye).bar).toEqual({ kind: "mate", here: "board", mate: skye });
   expect(boardHead(undefined).bar).toEqual({ kind: "project", here: "board" });
 });
 
 // witness: apps/web/src/components/zerops/system/Crumbs.logic.ts | : [overview, { label: here, to: undefined }]; → : [{ ...overview, to: undefined }];
-it("MN+2: The Board's trail is Overview, which opens, then Board, and names no project: the pill's project part is its way up; breaks: the Board offers the way to its project twice, or its trail ends at Overview", () => {
+it("MN503: The Board's trail is Overview, which opens, then Board, and names no project: the pill's project part is its way up; breaks: the Board offers the way to its project twice, or its trail ends at Overview", () => {
   expect(pageTrail(boardHead(undefined).trail)).toEqual([
     { label: "Overview", to: { kind: "overview" } },
     { label: "Board", to: undefined },

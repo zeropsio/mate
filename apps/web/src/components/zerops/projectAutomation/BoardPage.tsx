@@ -135,7 +135,6 @@ export function BoardPage({
   };
   return (
     <ZeropsHostedFrame
-      bar={false}
       pill={
         <AppBarSeat>
           {head.bar.kind === "mate" ? (

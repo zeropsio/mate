@@ -29,6 +29,36 @@ import { SidebarInset, useOptionalSidebar } from "../../ui/sidebar";
 import { WorkspacePageHeader } from "../../WorkspacePageHeader";
 import { PhoneBarContext } from "../system/PhoneBar";
 
+/**
+ * What stands above the page: the frame's own bar (`bar`, with its `breadcrumb` and `actions`), or
+ * a project's pill in the bar's place. A page gives one of the two, never both.
+ */
+type FrameTop =
+  | {
+      /** Shown in the bar inside the app shell, where the sidebar holds the brand. */
+      readonly breadcrumb?: ReactNode;
+      /** The bar's right side. */
+      readonly actions?: ReactNode;
+      /**
+       * `false` draws no bar: the landing states (sign-in, the pairing pages, the
+       * callback) are one composition in the middle of the page, and a bar above
+       * it would only hold the brand a second time. On the desktop the window
+       * still needs something to drag by, so a bare strip stays.
+       */
+      readonly bar?: boolean;
+      readonly pill?: undefined;
+    }
+  | {
+      readonly breadcrumb?: never;
+      readonly actions?: never;
+      readonly bar?: never;
+      /**
+       * A project's pill (`AppBarSeat`) in the bar's place, where it stands over a conversation:
+       * on a phone beside the menu's button, so the page's first line stays in the page under it.
+       */
+      readonly pill: ReactNode;
+    };
+
 export function ZeropsHostedFrame({
   breadcrumb,
   actions,
@@ -39,23 +69,7 @@ export function ZeropsHostedFrame({
   footer,
   width = "wide",
   children,
-}: {
-  /** Shown in the bar inside the app shell, where the sidebar holds the brand. */
-  readonly breadcrumb?: ReactNode;
-  /** The bar's right side. */
-  readonly actions?: ReactNode;
-  /**
-   * `false` draws no bar: the landing states (sign-in, the pairing pages, the
-   * callback) are one composition in the middle of the page, and a bar above
-   * it would only hold the brand a second time. On the desktop the window
-   * still needs something to drag by, so a bare strip stays.
-   */
-  readonly bar?: boolean;
-  /**
-   * A project's pill (`AppBarSeat`) in the bar's place, where it stands over a conversation: on a
-   * phone beside the menu's button, so the page's first line stays in the page under it.
-   */
-  readonly pill?: ReactNode;
+}: FrameTop & {
   /** A single card in the middle of the page (sign-in, the callback) rather than a page. */
   readonly centered?: boolean;
   /**
@@ -142,7 +156,7 @@ export function ZeropsHostedFrame({
             )}
           </div>
         ) : (
-          <PhoneBarContext value={phone && !bar && pill === undefined ? phoneBar : undefined}>
+          <PhoneBarContext value={phone && pill === undefined && !bar ? phoneBar : undefined}>
             <ScrollArea className="min-h-0 flex-1">
               {/* Under a phone's bar the page starts at once. */}
               <Page belowBar={phone} width={width}>
