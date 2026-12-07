@@ -806,19 +806,14 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
 }
 
-@utility dialog-glass {
-  background: color-mix(in srgb, var(--background) var(--glass-opacity), transparent);
-  -webkit-backdrop-filter: var(--glass-backdrop);
-  backdrop-filter: var(--glass-backdrop);
+/* A dialog's ground, solid as every popup's: nothing behind it shows through. */
+@utility dialog-surface {
+  background: var(--background);
   border-color: color-mix(in srgb, var(--contrast-foreground) 10%, transparent);
   box-shadow: var(--zerops-shadow-dialog);
 
   @variant dark {
     border-color: color-mix(in srgb, var(--foreground) 8%, transparent);
-  }
-
-  @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-    background: var(--popover) !important;
   }
 }
 
@@ -851,19 +846,11 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   background: color-mix(in srgb, var(--color-black) 75%, transparent);
 }
 
-@utility dropdown-glass {
-  background: color-mix(
-    in srgb,
-    var(--popover) 18%,
-    color-mix(in srgb, var(--popover) var(--glass-opacity), transparent)
-  );
-  -webkit-backdrop-filter: var(--glass-backdrop);
-  backdrop-filter: var(--glass-backdrop);
+/* The ground every popup stands on (a popover, a menu, a select's list, a toast, a tooltip over
+   the menu): solid, so the page under it never shows through (the owner, 2026-12-02). */
+@utility popup-surface {
+  background: var(--popover);
   border: 1px solid color-mix(in srgb, var(--contrast-foreground) 10%, transparent);
-
-  @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-    background: var(--popover) !important;
-  }
 }
 
 /* What scrolls under a top bar is gone before it reaches it: the band's first

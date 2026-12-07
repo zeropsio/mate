@@ -7,13 +7,13 @@ import { defineKitSection } from "../kitSection";
 import { Specimen, SpecimenBlock, SpecimenGrid, Specimens } from "../Specimen";
 import { specimenLabel } from "../specimenLabel";
 
-const VARIANTS = ["default", "rich", "glass", "code"] as const;
+const VARIANTS = ["default", "rich", "popup", "code"] as const;
 const SIDES = ["top", "right", "bottom", "left"] as const;
 
 const VARIANT_WORDS: Record<(typeof VARIANTS)[number], string> = {
   default: "Deploy main",
   rich: "The preview sleeps after an hour without visits and wakes on the next one, which takes a few seconds.",
-  glass: "Deploy main",
+  popup: "Deploy main",
   code: "zcli push --service-id storefront",
 };
 
