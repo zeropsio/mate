@@ -125,8 +125,21 @@ export function isKeepable(kind: "shell" | "asset", response: ResponseFacts, ori
   } catch {
     return false;
   }
-  const html = (response.contentType ?? "").toLowerCase().startsWith("text/html");
+  const html = isHtml(response.contentType);
   return kind === "shell" ? html : !html;
+}
+
+function isHtml(contentType: string | null): boolean {
+  return (contentType ?? "").toLowerCase().startsWith("text/html");
+}
+
+/**
+ * Whether the origin answered a bundle file with its page: the host's SPA fallback for a file it
+ * does not hold, sent under the bundle's year-long cache header, so the browser may keep it as the
+ * file (a deploy's old and new build answer side by side).
+ */
+export function isPageForAsset(response: Pick<ResponseFacts, "status" | "contentType">): boolean {
+  return response.status === 200 && isHtml(response.contentType);
 }
 
 /**

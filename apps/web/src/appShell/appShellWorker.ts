@@ -12,6 +12,7 @@ import {
   assetsToEvict,
   cachesToDelete,
   isKeepable,
+  isPageForAsset,
   outcomeOf,
   PRECACHE_CONCURRENCY,
   readShellFiles,
@@ -56,6 +57,17 @@ export function makeAppShellWorker(host: AppShellWorkerHost) {
   const shellKey = new URL(SHELL_CACHE_KEY_PATH, origin).href;
   const absolute = (path: string) => new URL(path, origin).href;
 
+  /**
+   * A bundle file from the origin through the browser's cache. An answer that is the page
+   * (`isPageForAsset`) is asked once more past that cache, so a page the browser kept as the file
+   * during a deploy is replaced by the file once the origin holds it.
+   */
+  const fetchAsset = async (request: Request | string, init?: RequestInit) => {
+    const response = await host.fetch(request, init);
+    if (!isPageForAsset(factsOf(response))) return response;
+    return host.fetch(request, { ...init, cache: "reload" });
+  };
+
   /** How keeping one bundle file ended: `no-room` when the cache refused to store it. */
   type FileOutcome = "kept" | "unavailable" | "no-room";
 
@@ -64,7 +76,7 @@ export function makeAppShellWorker(host: AppShellWorkerHost) {
     if ((await assets.match(url, { ignoreVary: true })) !== undefined) return "kept";
     let fetched: Response;
     try {
-      fetched = await host.fetch(url, { credentials: "same-origin" });
+      fetched = await fetchAsset(url, { credentials: "same-origin" });
     } catch {
       return "unavailable";
     }
@@ -183,7 +195,7 @@ export function makeAppShellWorker(host: AppShellWorkerHost) {
     const assets = await host.caches.open(ASSET_CACHE);
     const kept = await assets.match(request.url, { ignoreVary: true });
     if (kept !== undefined) return kept;
-    const response = await host.fetch(request);
+    const response = await fetchAsset(request);
     if (isKeepable("asset", factsOf(response), origin)) {
       keepAlive(outcomeOf(assets.put(request.url, storable(response.clone()))));
     }
