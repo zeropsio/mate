@@ -163,7 +163,13 @@ export function AccessView({
       )}
 
       <Section
-        count={people.kind === "ready" ? people.count : undefined}
+        count={
+          people.kind !== "ready"
+            ? undefined
+            : people.invited === 0
+              ? people.count
+              : `${String(people.count)} · ${String(people.invited)} invited`
+        }
         line={panel.readOnlyLine}
         title="People"
       >
@@ -174,7 +180,7 @@ export function AccessView({
         ) : people.roles.length === 0 ? null : (
           <Card size="rows">
             <List render={<ul />}>
-              {people.roles.map(({ role, title, line, people: members }) => (
+              {people.roles.map(({ role, title, line, joined, people: members }) => (
                 <Row
                   control={<PersonAvatarStack people={members} shown={4} />}
                   controlStays
@@ -183,7 +189,7 @@ export function AccessView({
                   lineWraps
                   render={<li />}
                   size="md"
-                  title={`${members.length} ${title}`}
+                  title={`${String(joined)} ${title}`}
                 />
               ))}
             </List>

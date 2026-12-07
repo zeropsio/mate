@@ -147,7 +147,7 @@ it("SNX8: Access caps the grant list and offers its changes to Owners and Admins
 });
 
 // witness: apps/web/src/components/settingsNext/access/access.logic.ts | return "owners-admins"; → return role === "OWNER" ? "owners-admins" : null;
-it("SNX9: People counts the role groups and the people reached by a grant once each.", () => {
+it("SNX9: People counts those who joined, in their role groups or reached by a grant, once each, and says the invited apart; breaks: the Access tab counts an invited person the project's Overview and the Team do not", () => {
   const panel = projectAccessPanel(owner.facts, actions);
   expect(panel.people.kind).toBe("ready");
   if (panel.people.kind !== "ready") return;
@@ -156,7 +156,11 @@ it("SNX9: People counts the role groups and the people reached by a grant once e
     ["BASIC_USER", 1],
   ]);
   expect(panel.people.grants.map(({ person }) => person.key)).toEqual(["horejsi-prsi"]);
-  expect(panel.people.count).toBe(17);
+  expect(panel.people.roles.map(({ role, joined }) => [role, joined])).toEqual([
+    ["owners-admins", 14],
+    ["BASIC_USER", 1],
+  ]);
+  expect([panel.people.count, panel.people.invited]).toEqual([16, 1]);
 });
 
 // witness: apps/web/src/components/settingsNext/access/access.logic.ts | readOnlyLine: canChange ? undefined : lineWithoutPresses, → readOnlyLine: mayOffer ? undefined : lineWithoutPresses,

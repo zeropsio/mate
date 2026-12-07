@@ -181,10 +181,18 @@ function accessPeople(
       },
     ];
   });
+  const joined = (people: ReadonlyArray<{ readonly pending?: boolean }>) =>
+    people.filter(({ pending }) => pending !== true).length;
+  const everyone = [
+    ...rolesShown.flatMap((row) => row.people),
+    ...granted.map((row) => row.person),
+  ];
   return {
     kind: "ready" as const,
-    count: rolesShown.reduce((count, row) => count + row.people.length, granted.length),
-    roles: rolesShown,
+    // People are those who joined; someone invited is said apart, as the organization's Team says.
+    count: joined(everyone),
+    invited: everyone.length - joined(everyone),
+    roles: rolesShown.map((row) => ({ ...row, joined: joined(row.people) })),
     grants: granted.slice(0, SHOWN_GRANTS),
     more: granted.slice(SHOWN_GRANTS),
     grantCount: granted.length,
