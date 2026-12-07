@@ -530,6 +530,8 @@ export interface WorkChangeFacts {
   readonly merging?: boolean | undefined;
   /** The Accepts HQ offers the reader on its Draft, where the reader read them (its sheet). */
   readonly accepts?: ReadonlyArray<ProcessAccept> | undefined;
+  /** HQ offers the reader Drop on it (`may`). */
+  readonly mayDrop?: boolean | undefined;
 }
 
 /**
@@ -564,6 +566,7 @@ export function changeWorkProcess(frame: WorkFrame, change: WorkChangeFacts): Wo
             tookMs: change.builtMs,
             draft: change.number,
             ...(change.accepts === undefined ? {} : { accepts: change.accepts }),
+            ...(change.mayDrop === true ? { mayDrop: true } : {}),
           };
     case "checked":
       // HQ calls a work checked from its Accept on: while its Preview check runs it stands at

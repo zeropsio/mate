@@ -1375,6 +1375,7 @@ export function ChangeReviewView({
           props.operation?.request?.action.press === "merge" ||
           change.standing?.change?.kind === "merging",
         accepts: draftAccepts(writes),
+        mayDrop: offeredDrop !== undefined,
         mergedAt: change.mergedAt,
         mergedOnGithub: change.merge?.via === "github",
         stage: workStage(change.work),

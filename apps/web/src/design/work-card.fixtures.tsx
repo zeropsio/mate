@@ -182,8 +182,23 @@ export const workCardStates = {
         place: "chat",
         title: footer,
         draft: 11,
-        process: { ...work, at: "draft", tookMs: 380_000, draft: 11 },
+        process: { ...work, at: "draft", tookMs: 380_000, draft: 11, mayDrop: true },
       }),
+    ],
+  },
+  // HQ offers this reader no Drop: the step's one quiet press asks Lark, and its ··· has no Drop.
+  "p3-draft-no-drop": {
+    rows: [
+      card(
+        "footer",
+        {
+          place: "chat",
+          title: footer,
+          draft: 11,
+          process: { ...work, at: "draft", tookMs: 380_000, draft: 11 },
+        },
+        [],
+      ),
     ],
   },
   "p7-taken": {

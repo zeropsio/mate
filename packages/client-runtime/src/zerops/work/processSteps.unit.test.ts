@@ -71,7 +71,29 @@ it("WSA97: A Draft ready to accept is its owner's step right after Built, with A
   expect(person.presses.filter(({ look }) => look === "primary").map(({ act }) => act)).toEqual([
     "accept-draft",
   ]);
-  expect(person.quiet?.act).toBe("ask-to-change");
+  expect(person.quiet?.[0]?.act).toBe("ask-to-change");
+});
+
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | ...(work.at === "draft" && work.mayDrop === true ? [dropPress("quiet")] : []), → ...(work.at === "draft" && work.mayDrop !== true ? [dropPress("quiet")] : []),
+it("WSA150: The reader's step on a Draft ends its quiet presses with Drop where HQ offers the reader Drop, after asking its Mate to change it, and a crew piece's step offers no Drop; breaks: the person looks among the step's answers for Drop and finds it only in the ··· menu, or is offered a Drop HQ refuses", () => {
+  const cases: ReadonlyArray<{
+    readonly input: Parameters<typeof processSteps>[0];
+    readonly quiet: ReadonlyArray<string>;
+  }> = [
+    { input: { ...draft, mayDrop: true }, quiet: ["ask-to-change", "drop"] },
+    { input: draft, quiet: ["ask-to-change"] },
+    {
+      input: { process: "piece", id: "wrap", builder: theo, owner: dana, at: "review" },
+      quiet: ["ask-to-change"],
+    },
+  ];
+  for (const { input, quiet } of cases) {
+    const person = processSteps(input, reader(dana)).steps.find((step) => step.kind === "person");
+    if (person?.kind !== "person") throw new Error("no person step");
+    expect(person.quiet?.map(({ act, look }) => [act, look])).toEqual(
+      quiet.map((act) => [act, "quiet"]),
+    );
+  }
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts | if (owner.id !== reader.person.id) → if (owner.id === reader.person.id)

@@ -220,8 +220,7 @@ function bodyItem(line: ProcessBodyLine, onPress: ProcessBlockProps["onPress"]):
         kind: "presses",
         key: line.key,
         presses: presses(line.presses, onPress),
-        quiet:
-          line.quiet === undefined ? undefined : <Press onPress={onPress} press={line.quiet} />,
+        quiet: presses(line.quiet ?? [], onPress),
       };
   }
 }
@@ -329,8 +328,7 @@ function blockItem(item: ProcessStepView, onPress: ProcessBlockProps["onPress"])
         cause: item.cause,
         rows: item.rows?.map((row) => subRow(row, onPress)),
         presses: presses(item.presses, onPress),
-        quiet:
-          item.quiet === undefined ? undefined : <Press onPress={onPress} press={item.quiet} />,
+        quiet: presses(item.quiet ?? [], onPress),
         onOpen: opens === undefined ? undefined : () => onPress?.(opens),
       };
     }

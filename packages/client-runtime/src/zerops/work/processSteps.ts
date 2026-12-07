@@ -189,6 +189,8 @@ type WorkMoment =
        * main press, a second (Accept and merge beside Accept) stands beside it. None: one Accept.
        */
       readonly accepts?: ReadonlyArray<ProcessAccept> | undefined;
+      /** HQ offers the reader Drop on it: the Accept step offers it last, quiet. */
+      readonly mayDrop?: true | undefined;
     }
   /** Accepted: its check runs. */
   | {
@@ -456,7 +458,7 @@ export type ProcessBodyLine =
       readonly kind: "presses";
       readonly key: string;
       readonly presses: ReadonlyArray<ProcessPress>;
-      readonly quiet?: ProcessPress | undefined;
+      readonly quiet?: ReadonlyArray<ProcessPress> | undefined;
     };
 
 export interface ProcessRow {
@@ -515,7 +517,8 @@ export type ProcessStepView =
       readonly cause?: string | undefined;
       readonly rows?: ReadonlyArray<ProcessRow> | undefined;
       readonly presses: ReadonlyArray<ProcessPress>;
-      readonly quiet?: ProcessPress | undefined;
+      /** Its quiet presses, in order, at the line's end after `presses`. */
+      readonly quiet?: ReadonlyArray<ProcessPress> | undefined;
       readonly opens?: ProcessPress | undefined;
     }
   | {
@@ -766,7 +769,7 @@ function pieceRow(
                       target: piece.id,
                     },
                   ],
-                  quiet: { act: "ask-to-change", ...change, look: "quiet", target: piece.id },
+                  quiet: [{ act: "ask-to-change", ...change, look: "quiet", target: piece.id }],
                 },
               ]
             : [],
@@ -954,9 +957,15 @@ function whoseStep(
   });
 }
 
+/** Drop, in the words every surface gives it, in the look its step gives it. */
+function dropPress(look: ProcessPress["look"]): ProcessPress {
+  const { label, sentence } = changePressWords("drop");
+  return { act: "drop", label, tip: sentence, look };
+}
+
 /**
  * The person's Accept on a Draft (and Accept and merge beside it where HQ offers both), its site
- * beside them, and asking `changer` to change it instead.
+ * beside them, and, quiet, asking `changer` to change it instead, then Drop where HQ offers it.
  */
 function acceptDraft(work: WorkProcess, reader: ProcessReader, changer: string) {
   const plain = changePressWords("accept");
@@ -971,7 +980,10 @@ function acceptDraft(work: WorkProcess, reader: ProcessReader, changer: string) 
   }));
   return personsStep("accept", accepts[0]?.label ?? plain.label, work.owner, reader, {
     presses: [...accepts, { act: "open-draft-site", ...PROCESS_PRESS.openDraftSite, look: "site" }],
-    quiet: { act: "ask-to-change", ...PROCESS_PRESS.askToChangeDraft(changer), look: "quiet" },
+    quiet: [
+      { act: "ask-to-change", ...PROCESS_PRESS.askToChangeDraft(changer), look: "quiet" },
+      ...(work.at === "draft" && work.mayDrop === true ? [dropPress("quiet")] : []),
+    ],
   });
 }
 
@@ -1140,8 +1152,7 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
             })
           : openDraft("running"),
       ];
-    case "left": {
-      const drop = changePressWords("drop");
+    case "left":
       return [
         ...planDone(work.plan),
         step("build", "stopped", PROCESS_STEP.build, {
@@ -1156,11 +1167,10 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
               ...PROCESS_PRESS.askToOpenDraft(work.mate.name),
               look: "primary",
             },
-            { act: "drop", label: drop.label, tip: drop.sentence, look: "secondary" },
+            dropPress("secondary"),
           ],
         }),
       ];
-    }
     case "draft":
       return [
         step("build", "done", PROCESS_STEP.built, {
@@ -1367,7 +1377,7 @@ function releaseSteps(
           tone: "failed",
           cause: fact.reason,
           presses: [{ act: "release-again", ...PROCESS_PRESS.releaseAgain, look: "primary" }],
-          quiet: { act: "ask-to-fix", ...fix, look: "quiet" },
+          quiet: [{ act: "ask-to-fix", ...fix, look: "quiet" }],
           opens: { act: "open-log", ...PROCESS_PRESS.openLog, look: "quiet", target: fact.id },
         };
       return step(fact.id, "failed", act, { figure: moves, word: statusLabel("failed") });
@@ -1510,13 +1520,15 @@ function pieceSteps(piece: PieceProcess, reader: ProcessReader): ReadonlyArray<P
         },
         { act: "open-piece-site", ...PROCESS_PRESS.openSite, look: "site", target: piece.id },
       ],
-      quiet: {
-        act: "ask-to-change",
-        label: WORK_PRESS_WORDS.change(piece.builder.name),
-        tip: CREW_PROCESS_WORDS.changePieceTip(piece.builder.name),
-        look: "quiet",
-        target: piece.id,
-      },
+      quiet: [
+        {
+          act: "ask-to-change",
+          label: WORK_PRESS_WORDS.change(piece.builder.name),
+          tip: CREW_PROCESS_WORDS.changePieceTip(piece.builder.name),
+          look: "quiet",
+          target: piece.id,
+        },
+      ],
     }),
   ];
 }

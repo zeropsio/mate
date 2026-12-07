@@ -8,6 +8,7 @@ export type WorkSheetStateProps = ComponentProps<typeof WorkSheetState>;
 
 export const workSheetFixtures = {
   "p4-draft-ready": { step: "p4-draft-ready" },
+  "p4-draft-ready-no-drop": { step: "p4-draft-ready-no-drop" },
   "p6-backlog-task": { step: "p6-backlog-task" },
   "p9-backlog-task-sketch": { step: "p9-backlog-task-sketch" },
   "p36-taken-on-the-board": { step: "p36-taken-on-the-board" },

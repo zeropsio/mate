@@ -239,7 +239,7 @@ type ProcessBodyItem =
       muted?: boolean;
     }>
   | Readonly<{
-      /** A line of presses: the main one first; `quiet` follows them. */
+      /** A line of presses: the main one first; `quiet`, its quiet ones in order, after them. */
       kind: "presses";
       key: string;
       presses: ReactNode;
@@ -283,8 +283,9 @@ type ProcessSubRow = Readonly<{
  * site) and a `word` in the failure ink; its rows under it. `person` is the person's step: their
  * avatar and its title ("You", or what went wrong) on the attention ground (`failed` on the
  * failure ground), what it is about (a `cause`, a plan's bare rows), then its presses: the main
- * one first and filled, a quiet one at the line's end. `link` is a quiet press under a finished
- * process to what comes after it (the release a merge goes out in), with its meter while that runs.
+ * one first and filled, its quiet ones together at the line's end, wrapping under them as one
+ * group. `link` is a quiet press under a finished process to what comes after it (the release a
+ * merge goes out in), with its meter while that runs.
  */
 type ProcessBlockItem =
   | Readonly<{
@@ -451,7 +452,9 @@ function BodyItems({ items }: { readonly items: ReadonlyArray<ProcessBodyItem> }
           <div className="flex min-w-0 flex-wrap items-center gap-2" key={item.key}>
             {item.presses}
             {item.quiet === undefined ? null : (
-              <span className="flex shrink-0 items-center">{item.quiet}</span>
+              <span className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
+                {item.quiet}
+              </span>
             )}
           </div>
         ),
@@ -641,7 +644,9 @@ function PersonStep({
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {item.presses}
         {item.quiet === undefined ? null : (
-          <span className="ms-auto flex shrink-0 items-center">{item.quiet}</span>
+          <span className="ms-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
+            {item.quiet}
+          </span>
         )}
       </div>
     </li>

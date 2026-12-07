@@ -616,6 +616,7 @@ function changeWork(
       ...(change.release === undefined ? {} : { release: change.release }),
       ...(change.live === undefined ? {} : { live: change.live }),
       ...(hold === undefined ? {} : { hold }),
+      mayDrop: presses.includes("drop"),
     },
   };
 }

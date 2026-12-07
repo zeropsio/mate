@@ -3129,6 +3129,7 @@ export function ReleaseDialogTry({
 /** The steps of the guide the work sheet answers, each one sheet as it stands over the page. */
 export type WorkSheetStep =
   | "p4-draft-ready"
+  | "p4-draft-ready-no-drop"
   | "p6-backlog-task"
   | "p9-backlog-task-sketch"
   | "p36-taken-on-the-board"
@@ -3530,6 +3531,11 @@ const SHEET_BUILT_MS = (6 * 60 + 20) * 1000;
 /** How long the crew took over the Draft, from its plan to its last piece (P56, P57). */
 const SHEET_CREW_BUILT_MS = 38 * 60 * 1000;
 const SHEET_READY = CHANGE_KIT_STATES.find((entry) => entry.id === "B-ready")!;
+/** The same Draft where HQ offers the reader no Drop. */
+const SHEET_READY_NO_DROP = {
+  ...SHEET_READY,
+  answer: { ...SHEET_READY.answer, may: SHEET_READY.answer.may.filter((may) => may !== "drop") },
+};
 const SHEET_ON_STAGE = CHANGE_KIT_STATES.find((entry) => entry.id === "B-merged-on-stage")!;
 const SHEET_LIVE = CHANGE_KIT_STATES.find((entry) => entry.id === "B-merged-live")!;
 const SHEET_SOL = { tint: "sky", shape: "squircle", state: "idle" } as const;
@@ -3573,6 +3579,13 @@ export function WorkSheetState({
         <ChangeKitState
           sheet={{ face: SHEET_LARK, builtMs: SHEET_BUILT_MS, work: FOOTER_WORK }}
           state={SHEET_READY}
+        />
+      );
+    case "p4-draft-ready-no-drop":
+      return (
+        <ChangeKitState
+          sheet={{ face: SHEET_LARK, builtMs: SHEET_BUILT_MS, work: FOOTER_WORK }}
+          state={SHEET_READY_NO_DROP}
         />
       );
     case "p56-crew-draft-ready":

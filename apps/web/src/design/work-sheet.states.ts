@@ -3,6 +3,7 @@ export default {
   area: "Work",
   states: [
     { id: "p4-draft-ready", label: "A Draft ready to accept, beside the conversation" },
+    { id: "p4-draft-ready-no-drop", label: "The same Draft, Drop not offered" },
     { id: "p6-backlog-task", label: "A Backlog task with its brief and Take" },
     { id: "p9-backlog-task-sketch", label: "A Backlog task with a longer brief" },
     { id: "p36-taken-on-the-board", label: "A task its Mate works on, opened from the Board" },

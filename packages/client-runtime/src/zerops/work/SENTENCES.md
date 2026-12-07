@@ -1,4 +1,4 @@
-next: WSA150
+next: WSA151
 
 - WSA144 — A work's sheet offers What changed once, as its own section: the steps it stands, drawn from the card's, carry no What changed press, and every other press stays; breaks: the sheet shows a What changed link a few lines above its What changed section
 - WSA2 — Every change keeps its own work row and shares its linked task's brief, with a separate row for each task that made no listed change
@@ -145,3 +145,4 @@ next: WSA150
 - WSA147 — A check HQ holds lists the parts that ran, and none where it was held before any part ran; breaks: a failed check stands over a waiting part named for the place the step already names
 - WSA148 — The reader's step is titled You where the surface's head already says where the work stands in the same words, and keeps those words where no head says them; breaks: a held change's card says "Can't merge" in its head and again as the title of the box under it
 - WSA149 — An accepted change whose Preview check still runs stands at its check from the Accept's own answer on, the check running with its meter and Merge still ahead, though HQ's Work already says checked; breaks: for the whole check, or for the instant before its build exists, the card reads Checked and a Merge that waits on a merger, as if someone else had to act
+- WSA150 — The reader's step on a Draft ends its quiet presses with Drop where HQ offers the reader Drop, after asking its Mate to change it, and a crew piece's step offers no Drop; breaks: the person looks among the step's answers for Drop and finds it only in the ··· menu, or is offered a Drop HQ refuses
