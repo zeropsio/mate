@@ -62,6 +62,7 @@ it("CS+1: The tray keeps a carried-over helper that ends at or after the turn st
   expect(dockFor(activities, true)?.helpers).toMatchObject({
     count: 2,
     done: true,
+    helperIds: ["new", "carried"],
     helperId: null,
     clock: { startedAt: at("09:07"), endedAt: at("09:12") },
   });

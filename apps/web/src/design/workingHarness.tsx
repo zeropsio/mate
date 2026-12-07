@@ -332,6 +332,7 @@ const BUSY_DOCK: DockModel = {
     cutOff: 0,
     done: false,
     names: ["List the top-level files", "Summarize the docs in one line"],
+    helperIds: ["h2", "h1"],
     helperId: null,
     rowId: "h2",
     clock: { startedAt: ago(40), endedAt: null },

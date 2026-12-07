@@ -40,6 +40,8 @@ export interface DockHelpersLine {
   readonly cutOff: number;
   readonly done: boolean;
   readonly names: ReadonlyArray<string>;
+  /** The helpers the line counts, newest first: the transcript's helper records read them. */
+  readonly helperIds: ReadonlyArray<string>;
   /** Null opens the Helpers list. */
   readonly helperId: string | null;
   /** The row to bring into view on the Helpers page. */
@@ -354,13 +356,22 @@ function dockHelpers(
       ...group.unphasedMembers,
     ]),
   ].filter((agent) => agent.completedAt === null || Date.parse(agent.completedAt) >= since);
+  if (!turnRuns && !agents.some((agent) => isActiveSubagentStatus(agent.status))) return null;
+  return helpersLineOf(agents, waitsOn, awaySince);
+}
+
+/**
+ * One line for a set of helpers: its counts, the naming rule (one helper that
+ * needs attention, else every helper while none does, else none) and the press
+ * it decides (the one named helper's card, else the Helpers list at `rowId`).
+ */
+export function helpersLineOf(
+  agents: ReadonlyArray<RuntimeSubagent>,
+  waitsOn: string | null,
+  awaySince: string | null,
+): DockHelpersLine | null {
   const first = agents[0];
-  if (
-    first === undefined ||
-    (!turnRuns && !agents.some((agent) => isActiveSubagentStatus(agent.status)))
-  ) {
-    return null;
-  }
+  if (first === undefined) return null;
   const ordered = agents.toSorted((a, b) =>
     (b.startedAt ?? b.firstSeenAt).localeCompare(a.startedAt ?? a.firstSeenAt),
   );
@@ -395,6 +406,7 @@ function dockHelpers(
     cutOff: cutOff.length,
     done,
     names: named.map(helperTitle),
+    helperIds: ordered.map((agent) => agent.id),
     helperId: named.length === 1 ? (named[0]?.id ?? null) : null,
     rowId: (noteworthy[0] ?? ordered[0] ?? first).id,
     clock,
