@@ -34,7 +34,7 @@ const ROLE_ROWS = [
   {
     role: "BASIC_USER",
     title: "Works on every project",
-    line: "Change places and Mates",
+    line: "Change places and Mates, not access",
   },
   {
     role: "READ_ONLY",

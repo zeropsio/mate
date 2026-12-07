@@ -146,7 +146,7 @@ it("SNX8: Access caps the grant list and offers its changes to Owners and Admins
 });
 
 // witness: apps/web/src/components/settingsNext/access/access.logic.ts | requests.state === "unread" || requests.state === "reading" → requests.state === "unread"
-it("SNX+1: Access waits for the request read and people together so existing requests cannot insert a card above a drawn roster.", () => {
+it("SNX11: Access waits for the request read and people together so existing requests cannot insert a card above a drawn roster.", () => {
   const { facts } = harbor;
   const cases = [
     {
