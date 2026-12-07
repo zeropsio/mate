@@ -8,7 +8,8 @@
  *   asks (its face wears `needs`), the failed dot where its set-up failed.
  * - A crewmate with a press is one press over face and name, lit on the item's hover ground; the
  *   reader ("You") is never a press. A ghost seat is the dashed ring of nobody's seat with a plus.
- * - A name wider than its face widens its room up to 72 px (56 at 32), then ends in "…".
+ * - A name wider than its face widens its room up to 72 px (56 at 32), then takes a second line
+ *   before it ends in "…": two crewmates' names never cut to the same few letters.
  * - Wider than its container, the Builds group wraps its faces onto a second line under its own
  *   caption: never clipped, never scaled.
  * - A face, the reader or a ghost seat coming or going glides in width as it fades, so its
@@ -66,7 +67,7 @@ interface Look {
   /** Under the caption, and between a face and its name. */
   readonly under: string;
   readonly named: string;
-  /** A face's room: its own width, widened by a long name up to 72 (56 at 32). */
+  /** A face's room: its own width, widened by a long name up to 72 (56 at 32); the name wraps in it. */
   readonly room: string;
   readonly caption: "label" | "small";
   readonly name: string;
@@ -353,7 +354,11 @@ function FaceSeat({
         <FaceCorner corner={face.corner} look={look} />
       </span>
       <span className="relative flex max-w-full min-w-0 items-center gap-0.5">
-        <span className={cn("min-w-0 truncate", look.name)}>{face.name}</span>
+        <span
+          className={cn("line-clamp-2 min-w-0 text-center text-balance wrap-anywhere", look.name)}
+        >
+          {face.name}
+        </span>
         {face.open ? (
           <ChevronDownIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
         ) : null}
