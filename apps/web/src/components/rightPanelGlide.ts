@@ -18,16 +18,37 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
  */
 export const PanelGlideContext = createContext<RefObject<boolean> | null>(null);
 
+/** Which conversation the boundary drew at a commit, and whether its panel stood open there. */
+export interface PanelStanding {
+  readonly conversation: string | null;
+  readonly open: boolean;
+}
+
 /**
- * The boundary's answer (`PanelGlideContext`): the panel stands for the conversation it stood for
- * at the last commit. The first commit, and the commit that changes the conversation, answer no.
+ * Whether the panel came or went between two commits by a press in the conversation on view: the
+ * same conversation, its panel opened or closed. A first commit, a commit that changes the
+ * conversation, and a commit read again (React running its effects once more) answer no, so a
+ * panel that stands open as its conversation opens is drawn in its place from the first frame.
  */
-export function usePanelGlideAnswer(conversation: string | null): RefObject<boolean> {
+export function panelGlides(before: PanelStanding | null, now: PanelStanding): boolean {
+  return (
+    now.conversation !== null &&
+    before?.conversation === now.conversation &&
+    before.open !== now.open
+  );
+}
+
+/** The boundary's answer (`PanelGlideContext`, `panelGlides`), current after each commit. */
+export function usePanelGlideAnswer(
+  conversation: string | null,
+  open: boolean,
+): RefObject<boolean> {
   const answer = useRef(false);
-  const last = useRef<string | null>(null);
+  const last = useRef<PanelStanding | null>(null);
   useLayoutEffect(() => {
-    answer.current = conversation !== null && last.current === conversation;
-    last.current = conversation;
+    const now = { conversation, open };
+    answer.current = panelGlides(last.current, now);
+    last.current = now;
   });
   return answer;
 }

@@ -53,7 +53,10 @@ export function RightPanelBoundary({
   const orgId = useAccountOrgId();
   const { projectId } = useOpenMate();
   // The panel glides in and out only as the person opens and closes it in this conversation.
-  const glides = usePanelGlideAnswer(threadRef === null ? null : scopedThreadKey(threadRef));
+  const glides = usePanelGlideAnswer(
+    threadRef === null ? null : scopedThreadKey(threadRef),
+    open && threadRef !== null,
+  );
   if (!open || threadRef === null) return null;
 
   const close = () => {

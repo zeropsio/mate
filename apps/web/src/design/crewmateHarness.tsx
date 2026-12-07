@@ -616,7 +616,7 @@ function Harness() {
     () => STATES.find((each) => each.id === params.get("state"))?.id ?? "lead",
   );
   const [panelOpen, setPanelOpen] = useState(PANEL);
-  const glides = usePanelGlideAnswer("crewmate-harness");
+  const glides = usePanelGlideAnswer("crewmate-harness", panelOpen);
   useEffect(() => {
     (window as unknown as { __crewmateHarness: unknown }).__crewmateHarness = {
       go: (id: string) => setCurrentId(id),
