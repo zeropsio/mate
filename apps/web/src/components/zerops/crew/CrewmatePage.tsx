@@ -86,7 +86,8 @@ export interface CrewmatePageProps {
 
 export function CrewmatePage(props: CrewmatePageProps) {
   const { model, crewName } = props;
-  const shownName = props.name.trim() === "" ? CREW_WORDS.unnamed : props.name;
+  const named = props.name.trim() === "" ? null : props.name;
+  const shownName = named ?? CREWMATE_WORDS.unnamed;
   return (
     <div className="flex min-h-0 flex-1 flex-col px-5 pt-4 pb-8" data-crewmate-editor="">
       <Tooltip>
@@ -179,7 +180,7 @@ export function CrewmatePage(props: CrewmatePageProps) {
         <Textarea
           onBlur={props.onJobDone}
           onChange={(event) => props.onJob(event.target.value)}
-          placeholder={CREWMATE_WORDS.jobPlaceholder(shownName, crewName)}
+          placeholder={CREWMATE_WORDS.jobPlaceholder(named, crewName)}
           size="tall"
           value={props.job}
         />

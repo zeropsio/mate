@@ -1074,7 +1074,11 @@ export const CREWMATE_WORDS = {
   /** Why Leads is off: "Ines leads this crew". */
   leadTaken: (name: string): string => `${name} leads this crew`,
   jobIn: (crewName: string): string => `Job in ${crewName}`,
-  jobPlaceholder: (name: string, crewName: string): string => `What ${name} does in ${crewName}.`,
+  /** The job's placeholder: "What Theo does in Guestbook crew."; nameless yet, "What it does …". */
+  jobPlaceholder: (name: string | null, crewName: string): string =>
+    `What ${name ?? "it"} does in ${crewName}.`,
+  /** Someone new before its name is typed, where a name must stand. */
+  unnamed: "New crewmate",
   worksIn: "Works in",
   worksInTip: "Where in the project it may work",
   anywhere: "Anywhere",
