@@ -53,10 +53,12 @@ One word for each thing:
 - **Mate** — a colleague, always by name; the organization-wide one is the Chief. "A Mate is a coding agent with a
   workspace of its own and one conversation you come back to." Never "the agent" for a Mate.
 - **coding agent** — Claude, Codex and the others, only where a Mate is signed in. Source: provider, agent. Say
-  "Sign {Mate} in with Claude or ChatGPT", or "Sign this Mate in"; never "Sign in an agent".
+  "Sign {Mate} in with Claude or ChatGPT", or "Sign this Mate in"; never "Sign in an agent". Every agent sign-in
+  uses the one sign-in modal (d_72287aaa).
 - **helpers** — a Mate's own sub-agents; on a crew they are crewmates.
 - **persona** — how a Mate works and talks in every chat: a name and instructions its coding agents follow.
-  It starts from a template, **from Zerops** or **{organization}'s**, or is written by hand.
+  It starts from a template, **from Zerops** or **{organization}'s**, or is written by hand. Persona is the chat's
+  own control beside the model picker, never in its menu (d_89187f1d).
 - **workspace** — a Mate's own place to build (the engine's dev service, `appdev`).
 - **Draft** — a private working revision and its working copy. A successful Accept ends the Draft for that revision.
 - **Preview** — a Mate's shareable address on its stage half (`appstage`). It shows the latest accepted version
@@ -81,6 +83,8 @@ One word for each thing:
 - A step is named by its act, in the past once done: Plan, Planned; Build, Built; Open a Draft, Draft opened.
 - **Side panel** — the app bar's last press opens pages for a conversation's work. The Mate's
   settings page owns its version, computer, agents and workspace.
+- **pill** — the app bar's navigation. The pill reads Mate · Board · Project · Release from every entry
+  (navigation N1-N6, accepted 2026-12-07 18:46 CET).
 - **PR #n** — only for the GitHub pull request a change is mirrored to, linked to it ("PR #2 on GitHub"); Mate's
   own object stays a **change**.
 - **release** — "Putting {version} live", "{service} gets {version}". No commit hash names a release.
