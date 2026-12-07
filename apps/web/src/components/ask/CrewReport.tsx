@@ -234,49 +234,24 @@ function CrewReportEndView({
       <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <Dot tone={REPORT_TONE[end.tone]} />
         <Text variant="heading">{end.verdict}</Text>
-        <Branches end={end} />
       </p>
       <CrewReportGroups end={end} faces={faces} onOpenChat={onOpenChat} />
     </div>
   );
 }
 
-/** Where the run's work was added: its branch, or each tree's by its host. */
-function Branches({ end }: { readonly end: CrewReportEnd }) {
-  return end.drafts.map(({ host, branch }) => (
-    <Text key={host} chip className="break-all" render={<code />} variant="code">
-      {end.drafts.length === 1 ? branch : `${host} · ${branch}`}
-    </Text>
-  ));
-}
-
-/**
- * Where an ended run's pieces are now, each group under its count; `branches` heads them with
- * where the work was added, for a verdict that does not stand beside it.
- */
+/** Where an ended run's pieces are now, each group under its count. */
 export function CrewReportGroups({
   end,
   faces,
   onOpenChat,
-  branches = false,
 }: {
   readonly end: CrewReportEnd;
   readonly faces: ReadonlyArray<CrewReportFace>;
   readonly onOpenChat?: ((chat: ThreadId) => void) | undefined;
-  readonly branches?: boolean;
 }) {
   return (
     <div className="grid min-w-0 gap-5">
-      {!branches || end.drafts.length === 0 ? null : (
-        <section className="grid min-w-0 gap-1.5">
-          <Text render={<h4 />} variant="label">
-            {end.drafts.length === 1 ? "Branch" : `Branches · ${end.drafts.length}`}
-          </Text>
-          <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <Branches end={end} />
-          </p>
-        </section>
-      )}
       {end.landed.map(({ heading, next, pieces }) => (
         <PieceGroup count={pieces.length} key={heading} label={heading} lines={[pieces]}>
           {(open, onOpen) => (

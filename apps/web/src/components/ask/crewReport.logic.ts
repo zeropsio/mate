@@ -6,7 +6,7 @@
  * the run's end receipt.
  */
 import { crewTaskName } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type { CrewRunDraft, CrewRunEndReceipt } from "@t3tools/contracts";
+import type { CrewRunEndReceipt } from "@t3tools/contracts";
 import { crewLandedGroups } from "@t3tools/shared/userAsk";
 
 /** A piece by the name its title leads with (up to the first ":"), and its whole title. */
@@ -34,9 +34,11 @@ export interface CrewReportHolder {
 export interface CrewReportEnd {
   /** `added`: in the Mate's code · `stopped`: it ended before it finished · `quiet`: the rest. */
   readonly tone: "added" | "stopped" | "quiet";
+  /**
+   * How it ended, in the product's words: where the work was added says the Mate's code, and each
+   * place by its name where it went to several; never a branch.
+   */
   readonly verdict: string;
-  /** Where the work was added: one branch, or each tree's, by its host. */
-  readonly drafts: ReadonlyArray<Pick<CrewRunDraft, "host" | "branch">>;
   /** By place, each in the order the receipt first names it. */
   readonly landed: ReadonlyArray<CrewReportLanded>;
   /** By crewmate, in the order the receipt first names each. */
@@ -50,6 +52,9 @@ export interface CrewReportEnd {
 export function crewReportPiece(title: string): CrewReportPiece {
   return { name: crewTaskName(title), title };
 }
+
+/** The places a run's work went to, as one list: "appdev and apidev". */
+const PLACES = new Intl.ListFormat("en-GB", { type: "conjunction" });
 
 export function crewReportEnd(receipt: CrewRunEndReceipt, mateName: string): CrewReportEnd {
   const { end, landed } = receipt;
@@ -78,7 +83,12 @@ export function crewReportEnd(receipt: CrewRunEndReceipt, mateName: string): Cre
           : crewLandedGroups(receipt.places);
   const [tone, verdict]: readonly [CrewReportEnd["tone"], string] =
     end.kind === "draft"
-      ? ["added", `Added to ${mateName}’s code`]
+      ? [
+          "added",
+          end.drafts.length === 1
+            ? `Added to ${mateName}’s code`
+            : `Added to ${mateName}’s code in ${PLACES.format(end.drafts.map(({ host }) => host))}`,
+        ]
       : end.kind === "no-draft"
         ? ["quiet", "Finished with no changes"]
         : end.kind === "not-finished"
@@ -87,7 +97,6 @@ export function crewReportEnd(receipt: CrewRunEndReceipt, mateName: string): Cre
   return {
     tone,
     verdict,
-    drafts: end.kind === "draft" ? end.drafts : [],
     landed: groups.map(({ heading, next, tasks }) => ({
       heading,
       next,
@@ -99,6 +108,6 @@ export function crewReportEnd(receipt: CrewRunEndReceipt, mateName: string): Cre
   };
 }
 
-/** Whether an ended run's report says more than its verdict: a branch, or any piece. */
+/** Whether an ended run's report says more than its verdict: any piece. */
 export const crewReportSaysMore = (end: CrewReportEnd): boolean =>
-  end.drafts.length > 0 || end.landed.length > 0 || end.held.length > 0 || end.open.length > 0;
+  end.landed.length > 0 || end.held.length > 0 || end.open.length > 0;

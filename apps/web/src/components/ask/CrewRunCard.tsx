@@ -506,7 +506,7 @@ function Fold({
         <CrewFold open={open}>
           <div className="grid min-w-0 pt-2">
             {card.fold === "report" && card.end !== null ? (
-              <CrewReportGroups branches end={card.end} faces={faces} onOpenChat={onOpenChat} />
+              <CrewReportGroups end={card.end} faces={faces} onOpenChat={onOpenChat} />
             ) : card.fold === "pieces" ? (
               <PieceList card={card} onPiece={onPiece} />
             ) : (
