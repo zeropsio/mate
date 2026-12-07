@@ -1127,18 +1127,24 @@ function ExistingMateComingPage({
   // What the Mate is on, as its menu row says it: its conversation's own once its conversations
   // are read, else HQ's last word of it.
   const standInSubject = liveActivity?.subject ?? toldActivity?.subject ?? null;
-  // Its app bar stands with the composer, as its conversation's header will draw it, for the Mate
-  // the directory names where the conversation opens: a switch from another conversation keeps a
-  // bar over the page from its first frame to the hand-over.
-  const watching = useMateWatching(environmentId);
+  // Its app bar stands with the composer, as its conversation's header will draw it: a switch from
+  // another conversation keeps a bar over the page from its first frame to the hand-over. Its
+  // environment is the one its link opens, and until the link is made (a first visit in this tab)
+  // the one the directory names for this project.
+  const barEnvironment = useMemo(() => {
+    if (environmentId !== null) return environmentId;
+    for (const [listed, named] of directory) if (named?.projectId === projectId) return listed;
+    return null;
+  }, [directory, environmentId, projectId]);
+  const watching = useMateWatching(barEnvironment);
   const barMate =
-    standsInComposer && environmentId !== null ? zeropsMateAt(directory, environmentId) : null;
+    standsInComposer && barEnvironment !== null ? zeropsMateAt(directory, barEnvironment) : null;
   const standInBar =
     barMate?.kind === "mate" &&
     barMate.mate.chief !== true &&
     !isChief &&
-    environmentId !== null ? (
-      <MateAppBarStandIn environmentId={environmentId} mate={barMate.mate} watching={watching} />
+    barEnvironment !== null ? (
+      <MateAppBarStandIn environmentId={barEnvironment} mate={barMate.mate} watching={watching} />
     ) : null;
 
   // A Mate whose key Zerops refused cannot connect until somebody hands it over (HQ's

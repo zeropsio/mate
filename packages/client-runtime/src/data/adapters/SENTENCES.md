@@ -1,4 +1,4 @@
-next: AD136
+next: AD137
 
 - AD128 — An inventory reread refreshes projects and services once on their open receiver and keeps demanded details live
 - AD129 — A project's membership pushes list a birth and let its owner's deletion end an unopened arrival, even before its first row is read
@@ -128,4 +128,4 @@ next: AD136
 - AD133 — An unknown RPC sends the Mate attention link through ordinary recovery
 - AD134 — An Accept becomes applied after all its HQ deliveries arrive, in either HTTP and stream order, with only the metadata read owned by the change stream
 - AD135 — A failed render sends one HQ report per page for its surface and first 200 characters of the error's first line. Repeated renders of the same failure would flood operator History
-- AD+1 — An application's tasks stay held when the last screen reading them lets them go: a screen that reads them again draws them at once while HQ answers afresh, and that answer replaces them in place
+- AD136 — An application's tasks stay held when the last screen reading them lets them go: a screen that reads them again draws them at once while HQ answers afresh, and that answer replaces them in place

@@ -53,7 +53,7 @@ it("CS12: A message sent while a notice stands at the conversation's end arrives
 });
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     if (next === undefined || next.kind === "notice" || idle(next)) drops.push(index); →     if (idle(next)) drops.push(index);
-it("CS+2: A line of time, a day's or a pause's, stands only before a row it dates: one whose entry drew no row, left last or with only the end's notices after it, is not drawn; breaks: a conversation ends in a date line with nothing under it", () => {
+it("CS14: A line of time, a day's or a pause's, stands only before a row it dates: one whose entry drew no row, left last or with only the end's notices after it, is not drawn; breaks: a conversation ends in a date line with nothing under it", () => {
   const day = (id: string): MessagesTimelineRow => ({
     kind: "seam",
     id: `seam:day:${id}`,
