@@ -27,7 +27,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useTheme } from "~/hooks/useTheme";
 import { isEditableFocused } from "~/lib/editableFocus";
 import { resolveDiffThemeName } from "~/lib/diffPresentation";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { agoWords } from "@t3tools/shared/timeWords";
 import { useGitBrowse } from "~/zerops/useGitBrowse";
 import { GitAtCommit, GitNotRead } from "./GitAtCommit";
 import type { GitBrowseSearch, GitRepoPageProps } from "./GitBrowseView";
@@ -98,7 +98,9 @@ function BlameRangeRow({
       {commit === undefined ? null : (
         <>
           <span className="w-16 shrink-0 truncate text-muted-foreground">
-            <GitWhen at={commit.authoredAt}>{formatRelativeTimeLabel(commit.authoredAt)}</GitWhen>
+            <GitWhen at={commit.authoredAt}>
+              {agoWords(commit.authoredAt, Date.now(), { style: "compact" })}
+            </GitWhen>
           </span>
           <span className="flex min-w-0 flex-1">
             <InlineButton

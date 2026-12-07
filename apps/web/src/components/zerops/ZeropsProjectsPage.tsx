@@ -143,7 +143,7 @@ import { stopLinkOf, ZeropsEnvironmentRow } from "./ZeropsEnvironmentRow";
 import { ZeropsHqCard } from "./ZeropsHqCard";
 import { ZeropsMateCard, ZeropsMateVerb } from "./ZeropsMateCard";
 import { cn, randomUUID } from "~/lib/utils";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { agoWords } from "@t3tools/shared/timeWords";
 import {
   useMateComingOf,
   useMateConversationsRead,
@@ -1189,7 +1189,10 @@ export function ZeropsProjectsContent({
 
   /** What an environment holds, phrased once for every row on the page. */
   const summaryOf = (candidate: ZeropsCandidatePresentation): React.ReactNode =>
-    environmentSummaryLine(candidate.services, formatRelativeTimeLabel);
+    environmentSummaryLine(
+      candidate.services,
+      (at) => agoWords(at, Date.now(), { style: "compact" }) ?? "",
+    );
 
   const deleteEntryFor = (candidate: ZeropsCandidatePresentation) => {
     const entry = mateActions
@@ -1895,7 +1898,7 @@ export function ZeropsProjectsContent({
         onSelect={select}
         shape={shape}
         snippet={subject ? live.snippet : undefined}
-        time={subject ? formatRelativeTimeLabel(live.at) : undefined}
+        time={subject ? agoWords(live.at, Date.now(), { style: "compact" }) : undefined}
         tint={tint}
       />
     );

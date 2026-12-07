@@ -21,7 +21,7 @@ import { useState, type ReactNode } from "react";
 import type { ComparedCommits } from "~/zerops/useReleaseComparisons";
 import { cn } from "~/lib/utils";
 import { useNowMs } from "~/zerops/useNowMs";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { agoWords } from "@t3tools/shared/timeWords";
 
 import { STATUS_BADGE_TONE } from "./primitives";
 import { ZeropsEnvironmentRow } from "./ZeropsEnvironmentRow";
@@ -361,7 +361,7 @@ function ReleaseRow({
             rollingBack && "opacity-0",
           )}
         >
-          {formatRelativeTimeLabel(release.taggedAt, now)}
+          {agoWords(release.taggedAt, now, { style: "compact" })}
         </span>
         {release.rollBack ? (
           // The way back takes the age's place where the row is pointed at or focused, and stays

@@ -1,5 +1,5 @@
 import { compactSidebarTimeLabel } from "../Sidebar.logic";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { agoWords } from "@t3tools/shared/timeWords";
 import { useNowMs } from "~/zerops/useNowMs";
 import { MateDot } from "./MateDot";
 
@@ -17,7 +17,10 @@ export function SidebarMateAge({
   readonly unseen?: boolean;
 }) {
   const nowMs = useNowMs();
-  const when = at === undefined ? "" : compactSidebarTimeLabel(formatRelativeTimeLabel(at, nowMs));
+  const when =
+    at === undefined
+      ? ""
+      : compactSidebarTimeLabel(agoWords(at, nowMs, { style: "compact" }) ?? "");
   return when.length === 0 ? null : (
     <span className={className} data-zerops-surface="sidebar-mate-time">
       {unseen ? <MateDot place="before" surface="sidebar-mate-unread" tone="unread" /> : null}

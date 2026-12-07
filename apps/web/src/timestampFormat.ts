@@ -1,5 +1,5 @@
 import { type TimestampFormat } from "@t3tools/contracts/settings";
-import { agoWords, compactAgoParts } from "@t3tools/shared/timeWords";
+import { compactAgoParts } from "@t3tools/shared/timeWords";
 
 function getTimestampFormatOptions(
   timestampFormat: TimestampFormat,
@@ -231,19 +231,6 @@ export function formatTimeRange(
   return formatter.formatRange(start, end).replaceAll("\u2009", " ");
 }
 
-/**
- * Format a relative time string from an ISO date.
- * Returns `{ value: "2h", suffix: "ago" }` or `{ value: "just now", suffix: null }`
- * so callers can style the numeric portion independently.
- */
-export function formatRelativeTime(isoDate: string, nowMs: number = Date.now()) {
-  return compactAgoParts(isoDate, nowMs) ?? null;
-}
-
-export function formatRelativeTimeLabel(isoDate: string, nowMs: number = Date.now()) {
-  return agoWords(isoDate, nowMs, { style: "compact" }) ?? "";
-}
-
 type RelativeTimeState =
   | { status: "missing" }
   | { status: "invalid" }
@@ -251,7 +238,7 @@ type RelativeTimeState =
 
 export function getRelativeTimeState(isoDate: string | null): RelativeTimeState {
   if (!isoDate) return { status: "missing" };
-  const relative = formatRelativeTime(isoDate);
+  const relative = compactAgoParts(isoDate, Date.now());
   if (!relative) return { status: "invalid" };
   return { status: "relative", ...relative };
 }

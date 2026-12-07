@@ -41,7 +41,7 @@ import { useState } from "react";
 
 import { cn } from "~/lib/utils";
 
-import { formatRelativeTimeLabel } from "../../../timestampFormat";
+import { agoWords } from "@t3tools/shared/timeWords";
 import { mateFaceFor } from "@t3tools/client-runtime/data";
 import type { ZeropsMateIdentity } from "../../../zerops/mateIdentities";
 import { useOpenReview } from "../../../zerops/review";
@@ -372,7 +372,9 @@ function CrewmateWork({
       <ul className="-mx-1.5 mt-1 flex flex-col">
         {shown.map((row) => {
           const when =
-            row.at === null ? "" : compactSidebarTimeLabel(formatRelativeTimeLabel(row.at));
+            row.at === null
+              ? ""
+              : compactSidebarTimeLabel(agoWords(row.at, Date.now(), { style: "compact" }) ?? "");
           // Its title, what became of it under it — whole, wrapping before it is ever cut —
           // and when, on its first line's right.
           return (

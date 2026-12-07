@@ -71,7 +71,7 @@ import { useEnvironmentAllowsWorktrees, useProjects } from "../../state/entities
 import { usePrimaryEnvironmentId } from "../../state/environments";
 import { useArchivedThreadSnapshots } from "../../lib/archivedThreadsState";
 import { buildThreadRouteParams } from "../../threadRoutes";
-import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { agoWords } from "@t3tools/shared/timeWords";
 import { EmptyState } from "../ui/empty";
 import { Loading } from "../ui/loading";
 import { Badge } from "../ui/badge";
@@ -2569,9 +2569,12 @@ export function ArchivedThreadsPanel() {
                 }
                 description={
                   <>
-                    Archived {formatRelativeTimeLabel(thread.archivedAt ?? thread.createdAt)}
+                    Archived{" "}
+                    {agoWords(thread.archivedAt ?? thread.createdAt, Date.now(), {
+                      style: "compact",
+                    })}
                     {" \u00b7 Created "}
-                    {formatRelativeTimeLabel(thread.createdAt)}
+                    {agoWords(thread.createdAt, Date.now(), { style: "compact" })}
                   </>
                 }
                 control={

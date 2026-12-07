@@ -8,7 +8,7 @@ import { Button } from "../ui/button";
 import { MateFace, STATUS_BADGE_TONE } from "./primitives";
 import { Dot } from "~/components/ui/dot";
 import { Row } from "~/components/ui/row";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { agoWords } from "@t3tools/shared/timeWords";
 import { useMateLook } from "~/zerops/useMateLook";
 
 /** The same projected change and review action in the overview and repository detail. */
@@ -40,7 +40,11 @@ export function ZeropsGitChangeRow({
           )}
         </span>
       }
-      meta={pull.updatedAt === undefined ? undefined : formatRelativeTimeLabel(pull.updatedAt)}
+      meta={
+        pull.updatedAt === undefined
+          ? undefined
+          : agoWords(pull.updatedAt, Date.now(), { style: "compact" })
+      }
       control={
         standing?.button === undefined ? undefined : (
           <Button

@@ -28,7 +28,8 @@ import * as Option from "effect/Option";
 import { cn } from "../../lib/utils";
 import { ensureLocalApi } from "../../localApi";
 import { resolveAndPersistPreferredEditor } from "../../editorPreferences";
-import { formatRelativeTimeLabel, getRelativeTimeState } from "../../timestampFormat";
+import { agoWords, elapsedWords } from "@t3tools/shared/timeWords";
+import { getRelativeTimeState } from "../../timestampFormat";
 import { useSecondsNowMs } from "../../zerops/useNowMs";
 import { collectionPresentation, useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
@@ -60,11 +61,6 @@ function formatCount(value: number): string {
   return NUMBER_FORMAT.format(value);
 }
 
-function formatDuration(value: number): string {
-  if (value < 1_000) return `${Math.round(value)} ms`;
-  return `${(value / 1_000).toFixed(value >= 10_000 ? 1 : 2)} s`;
-}
-
 function formatBytes(value: number): string {
   if (value < 1024) return `${value} B`;
   const units = ["KB", "MB", "GB"] as const;
@@ -79,7 +75,7 @@ function formatBytes(value: number): string {
 
 function formatRelative(value: DateTime.Utc | null): string {
   if (!value) return "No trace records";
-  return formatRelativeTimeLabel(DateTime.formatIso(value));
+  return agoWords(DateTime.formatIso(value), Date.now(), { style: "compact" }) ?? "";
 }
 
 function formatRelativeNoWrap(value: DateTime.Utc | null): string {
@@ -1073,7 +1069,14 @@ export function DiagnosticsSettingsPanel() {
           />
           <StatBlock
             label="Interval"
-            value={resourceData ? formatDuration(resourceData.sampleIntervalMs) : null}
+            value={
+              resourceData
+                ? elapsedWords(resourceData.sampleIntervalMs, {
+                    style: "compact",
+                    precision: "millisecond",
+                  })
+                : null
+            }
           />
           <StatBlock
             label="Processes"
@@ -1137,7 +1140,7 @@ export function DiagnosticsSettingsPanel() {
             value={data ? formatCount(data.slowSpanCount) : null}
             tooltip={
               data
-                ? `Spans with a duration of ${formatDuration(data.slowSpanThresholdMs)} or longer.`
+                ? `Spans with a duration of ${elapsedWords(data.slowSpanThresholdMs, { style: "compact", precision: "millisecond" })} or longer.`
                 : "Spans at or above the configured slow-span threshold."
             }
             tone={data && data.slowSpanCount > 0 ? "warning" : "default"}
@@ -1185,7 +1188,12 @@ export function DiagnosticsSettingsPanel() {
                   <ExpandableText text={failure.cause} />
                 </TableCell>
                 <TableCell>
-                  <Text variant="code">{formatDuration(failure.durationMs)}</Text>
+                  <Text variant="code">
+                    {elapsedWords(failure.durationMs, {
+                      style: "compact",
+                      precision: "millisecond",
+                    })}
+                  </Text>
                 </TableCell>
                 <TableCell tone="muted">
                   <Text variant="code">{formatRelativeNoWrap(failure.endedAt)}</Text>
@@ -1243,7 +1251,9 @@ export function DiagnosticsSettingsPanel() {
                   <span className="font-medium">{span.name}</span>
                 </TableCell>
                 <TableCell>
-                  <Text variant="code">{formatDuration(span.durationMs)}</Text>
+                  <Text variant="code">
+                    {elapsedWords(span.durationMs, { style: "compact", precision: "millisecond" })}
+                  </Text>
                 </TableCell>
                 <TableCell className="w-px" tone="muted">
                   <Text variant="code">{formatRelativeNoWrap(span.endedAt)}</Text>
@@ -1346,10 +1356,20 @@ export function DiagnosticsSettingsPanel() {
                   <Text variant="code">{formatCount(span.failureCount)}</Text>
                 </TableCell>
                 <TableCell>
-                  <Text variant="code">{formatDuration(span.averageDurationMs)}</Text>
+                  <Text variant="code">
+                    {elapsedWords(span.averageDurationMs, {
+                      style: "compact",
+                      precision: "millisecond",
+                    })}
+                  </Text>
                 </TableCell>
                 <TableCell>
-                  <Text variant="code">{formatDuration(span.maxDurationMs)}</Text>
+                  <Text variant="code">
+                    {elapsedWords(span.maxDurationMs, {
+                      style: "compact",
+                      precision: "millisecond",
+                    })}
+                  </Text>
                 </TableCell>
               </TableRow>
             ))}

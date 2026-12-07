@@ -12,7 +12,7 @@ import { Button } from "~/components/ui/button";
 import { Collapsible, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { EmptyState } from "~/components/ui/empty";
 import { Loading } from "~/components/ui/loading";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { agoWords } from "@t3tools/shared/timeWords";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { useAccountOrgId } from "~/zerops/accountData";
 import { useNowMs } from "~/zerops/useNowMs";
@@ -330,7 +330,7 @@ function ReleaseAge({ at }: { readonly at: string }) {
   const nowMs = useNowMs();
   return (
     <span className="text-line leading-5 whitespace-nowrap text-muted-foreground tabular-nums">
-      {formatRelativeTimeLabel(at, nowMs)}
+      {agoWords(at, nowMs, { style: "compact" })}
     </span>
   );
 }

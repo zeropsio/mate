@@ -21,7 +21,7 @@ import * as Arr from "effect/Array";
 import * as Result from "effect/Result";
 import { type ReactNode } from "react";
 import { getThreadSortTimestamp, sortThreads } from "../lib/threadSort";
-import { formatRelativeTimeLabel } from "../timestampFormat";
+import { agoWords } from "@t3tools/shared/timeWords";
 import { type Project, type SidebarThreadSummary, type Thread } from "../types";
 
 export const RECENT_THREAD_LIMIT = 12;
@@ -339,7 +339,9 @@ function hqChatActionItem(
       icon,
     },
     mateName === undefined ? {} : { description: mateName },
-    digest.completedAt === null ? {} : { timestamp: formatRelativeTimeLabel(digest.completedAt) },
+    digest.completedAt === null
+      ? {}
+      : { timestamp: agoWords(digest.completedAt, Date.now(), { style: "compact" }) },
     status ? { titleLeadingContent: status } : {},
     {
       run: async () => {
@@ -414,8 +416,10 @@ export function buildThreadActionItems<TThread extends BuildThreadActionItemsThr
         ],
         title: thread.title,
         description,
-        timestamp: formatRelativeTimeLabel(
+        timestamp: agoWords(
           thread.latestUserMessageAt ?? thread.updatedAt ?? thread.createdAt,
+          Date.now(),
+          { style: "compact" },
         ),
         searchRecency: getThreadSortTimestamp(thread, "updated_at"),
         icon: input.icon,

@@ -24,7 +24,7 @@ import { isEditableFocused } from "~/lib/editableFocus";
 import { useDebouncedValue } from "~/state/queries";
 import { useGitBrowseReads } from "~/zerops/useGitBrowse";
 import { GitWhen } from "./GitWhen";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { agoWords } from "@t3tools/shared/timeWords";
 import { GitReadStopped, type GitReadStop } from "./GitAtCommit";
 import { pickerSections, type PickerChange, type PickerRow } from "./GitRefPicker.logic";
 import { Text } from "~/components/ui/text";
@@ -199,7 +199,7 @@ export function GitRefPicker({
                             {" "}
                             ·{" "}
                             <GitWhen at={row.commit.committedAt}>
-                              {formatRelativeTimeLabel(row.commit.committedAt)}
+                              {agoWords(row.commit.committedAt, Date.now(), { style: "compact" })}
                             </GitWhen>
                           </>
                         )}

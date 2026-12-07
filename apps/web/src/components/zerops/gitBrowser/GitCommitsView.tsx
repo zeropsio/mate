@@ -13,7 +13,7 @@ import { appBasePath } from "~/basePath";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { EmptyState } from "~/components/ui/empty";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { agoWords } from "@t3tools/shared/timeWords";
 import { useGitBrowseReads } from "~/zerops/useGitBrowse";
 import { GitNoCommit, GitReadStopped } from "./GitAtCommit";
 import type { GitRepoAt } from "./GitBrowserLink";
@@ -84,7 +84,9 @@ export function CommitRow({
         <p className="truncate text-body text-foreground">{item.subject}</p>
         <Text className="flex min-w-0 flex-wrap items-center gap-x-2" render={<p />} variant="note">
           <span>{item.authorName}</span>
-          <GitWhen at={item.committedAt}>{formatRelativeTimeLabel(item.committedAt)}</GitWhen>
+          <GitWhen at={item.committedAt}>
+            {agoWords(item.committedAt, Date.now(), { style: "compact" })}
+          </GitWhen>
           {change === undefined ? null : (
             <InlineButton
               render={

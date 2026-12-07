@@ -11,7 +11,7 @@ import {
 import type { HqMateIdentity, KeptGitQuestionView } from "@t3tools/client-runtime/data";
 import { formatStorageBytes } from "@t3tools/client-runtime/zerops/gitBrowse/home";
 import { appBasePath } from "~/basePath";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { agoWords } from "@t3tools/shared/timeWords";
 import type { CodeStandingView } from "~/zerops/useCodeStandings";
 import { Badge } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
@@ -194,7 +194,7 @@ export function GitRepositoryRows({
               <Text variant="meta">
                 {repository.facts === undefined
                   ? undefined
-                  : formatRelativeTimeLabel(repository.facts.updatedAt)}
+                  : agoWords(repository.facts.updatedAt, Date.now(), { style: "compact" })}
               </Text>
               <span className="text-end">
                 <Text variant="meta">

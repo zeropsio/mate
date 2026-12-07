@@ -46,7 +46,7 @@ import { cn } from "../../lib/utils";
 import { ensureLocalApi } from "../../localApi";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { formatRelativeTime } from "../../timestampFormat";
+import { compactAgoParts } from "@t3tools/shared/timeWords";
 import { useSecondsNowMs } from "../../zerops/useNowMs";
 import { Skeleton } from "../ui/skeleton";
 import { Spinner } from "../ui/spinner";
@@ -227,7 +227,7 @@ function LastSampleLabel({ sampledAt }: { sampledAt: DateTime.Utc | null }) {
   if (!sampledAt) {
     return <span className="text-2xs text-muted-foreground/55">Waiting for sample</span>;
   }
-  const relative = formatRelativeTime(DateTime.formatIso(sampledAt), nowMs);
+  const relative = compactAgoParts(DateTime.formatIso(sampledAt), nowMs);
   if (!relative) {
     return <span className="text-2xs text-muted-foreground/55">Waiting for sample</span>;
   }

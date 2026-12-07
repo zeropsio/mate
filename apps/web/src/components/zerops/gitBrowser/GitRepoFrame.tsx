@@ -27,7 +27,7 @@ import { Fact, Facts } from "~/components/ui/facts";
 import { LogoTile } from "~/components/ui/logo-tile";
 import { SectionHeader } from "~/components/ui/section";
 import { Tab, TabLabel, TabPress, TabStrip, useTabFolded } from "~/components/ui/tab-strip";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { agoWords } from "@t3tools/shared/timeWords";
 import { GitTokenGuide } from "../GitTokenGuide";
 import { ZeropsGitCredentials } from "../ZeropsGitCredentials";
 import { GitArchiveButton, useGitArchive } from "./GitArchiveButton";
@@ -48,7 +48,7 @@ const mirrorLine = (mirror: NonNullable<GitHomeAbout["mirror"]>) =>
     ? `GitHub's main and Mate's main differ since ${mirror.divergedSince.slice(0, 10)}`
     : mirror.syncedAt === null
       ? "Not synced with GitHub yet"
-      : `Synced with GitHub ${formatRelativeTimeLabel(mirror.syncedAt)}`;
+      : `Synced with GitHub ${agoWords(mirror.syncedAt, Date.now(), { style: "compact" }) ?? ""}`;
 
 /** Facts supplied by the held home read; storage keeps its own existing control. */
 export function GitRepoFacts({
@@ -79,7 +79,9 @@ export function GitRepoFacts({
             </Text>
             <Facts>
               <Fact label="Updated">
-                <GitWhen at={about.updatedAt}>{formatRelativeTimeLabel(about.updatedAt)}</GitWhen>
+                <GitWhen at={about.updatedAt}>
+                  {agoWords(about.updatedAt, Date.now(), { style: "compact" })}
+                </GitWhen>
               </Fact>
               <Fact label="Branches">{about.branchCount}</Fact>
               <Fact label="Tags">{about.tagCount}</Fact>

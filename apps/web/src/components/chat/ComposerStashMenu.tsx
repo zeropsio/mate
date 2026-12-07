@@ -3,7 +3,7 @@ import { COMPOSER_ATTACHED_OUTLINE, COMPOSER_ATTACHED_RAISED } from "./composerA
 import { XIcon } from "lucide-react";
 import { memo, useEffect, useRef, useState } from "react";
 
-import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { agoWords } from "@t3tools/shared/timeWords";
 import { stripInlinePicturePlaceholders } from "../../lib/composerPictures";
 import { type PromptStashEntry } from "../../promptStashStore";
 import { Command, CommandGroup, CommandItem, CommandList } from "../ui/command";
@@ -181,7 +181,7 @@ export const ComposerStashMenu = memo(function ComposerStashMenu(props: {
                     </span>
                   ) : null}
                   <span className="shrink-0 text-secondary-label text-caption max-sm:hidden">
-                    {formatRelativeTimeLabel(entry.createdAt)}
+                    {agoWords(entry.createdAt, Date.now(), { style: "compact" })}
                   </span>
                   {/* The delete press shows on the row's hover or focus, always under a coarse pointer. */}
                   <span className="pointer-events-none flex shrink-0 opacity-0 transition-opacity pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 group-hover/stash:pointer-events-auto group-hover/stash:opacity-100 group-focus-within/stash:pointer-events-auto group-focus-within/stash:opacity-100">

@@ -8,7 +8,7 @@ import type { GitCommit } from "@t3tools/shared/hqGitBrowse/commit";
 import { useState, type MouseEvent } from "react";
 
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { agoWords } from "@t3tools/shared/timeWords";
 import { useGitBrowse, useGitBrowseReads } from "~/zerops/useGitBrowse";
 import { Button, InlineButton } from "../../ui/button";
 import { GitNoCommit, GitReadStopped } from "./GitAtCommit";
@@ -72,7 +72,9 @@ export function GitCommitSummary({
           <span>
             <span className="text-foreground">{commit.authorName}</span>
             {" · "}
-            <GitWhen at={commit.authoredAt}>{formatRelativeTimeLabel(commit.authoredAt)}</GitWhen>
+            <GitWhen at={commit.authoredAt}>
+              {agoWords(commit.authoredAt, Date.now(), { style: "compact" })}
+            </GitWhen>
           </span>
           {commit.committerName === commit.authorName ? null : (
             <span>
@@ -80,7 +82,7 @@ export function GitCommitSummary({
               <span className="text-foreground">{commit.committerName}</span>
               {" · "}
               <GitWhen at={commit.committedAt}>
-                {formatRelativeTimeLabel(commit.committedAt)}
+                {agoWords(commit.committedAt, Date.now(), { style: "compact" })}
               </GitWhen>
             </span>
           )}

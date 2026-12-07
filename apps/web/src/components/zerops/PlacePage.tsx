@@ -89,7 +89,7 @@ import { useCallback, useMemo, useState } from "react";
 
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 
-import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { agoWords } from "@t3tools/shared/timeWords";
 import { useFlowVerbs, type FlowVerbOutcome } from "~/zerops/flowVerbs";
 import {
   useFlowNavigation,
@@ -513,7 +513,7 @@ function ZeropsProjectStopDetailPage({
           routes,
           offers,
           nowMs,
-          age: formatRelativeTimeLabel,
+          age: (at) => agoWords(at, Date.now(), { style: "compact" }) ?? "",
           firstDeploy,
           notCreated: notCreated?.tag,
         });
@@ -564,7 +564,10 @@ function ZeropsProjectStopDetailPage({
   const view = stopView({ deployment, row: stop, nowMs });
   const live = flow.releases.find((entry) => entry.standing === "live");
   const releasingTag = flow.release.inFlight ?? (release.releasing ? release.tag : undefined);
-  const releasedAge = live?.taggedAt === undefined ? "" : formatRelativeTimeLabel(live.taggedAt);
+  const releasedAge =
+    live?.taggedAt === undefined
+      ? ""
+      : (agoWords(live.taggedAt, Date.now(), { style: "compact" }) ?? "");
   // One failed part is asked again from the verdict; several, each from its own row. None of a
   // release whose services were not created: HQ would deploy the part without them.
   const askedAgain = notCreated === undefined ? failedDeploys : NO_FAILED_DEPLOYS;
@@ -586,7 +589,10 @@ function ZeropsProjectStopDetailPage({
     untold: production ? flow.release.untold : NO_UNTOLD,
     release,
     releasedAge: releasedAge.length === 0 ? undefined : releasedAge,
-    since: view.activatedAt === null ? undefined : formatRelativeTimeLabel(view.activatedAt),
+    since:
+      view.activatedAt === null
+        ? undefined
+        : agoWords(view.activatedAt, Date.now(), { style: "compact" }),
     atMainHead: stage && sameCommit(view.version?.sha, mainHead),
     keyGap:
       declared === undefined

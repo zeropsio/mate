@@ -18,7 +18,7 @@ import { use, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { agoWords } from "@t3tools/shared/timeWords";
 import { pullRequestLinkWords, pullRequestName } from "~/zerops/automatedMate.logic";
 import { useNowMs } from "~/zerops/useNowMs";
 
@@ -98,7 +98,10 @@ export function ChangeAge({
   readonly className?: string;
 }) {
   const nowMs = useNowMs();
-  const when = at === undefined ? "" : compactSidebarTimeLabel(formatRelativeTimeLabel(at, nowMs));
+  const when =
+    at === undefined
+      ? ""
+      : compactSidebarTimeLabel(agoWords(at, nowMs, { style: "compact" }) ?? "");
   return when.length === 0 ? null : <span className={className}>{when}</span>;
 }
 

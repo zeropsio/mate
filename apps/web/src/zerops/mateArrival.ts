@@ -36,7 +36,7 @@ import { mateFaceFor } from "@t3tools/client-runtime/data";
 import { mateComingHeadlineClauses, type MateViewKind } from "./mateComing";
 import type { MateSetupRetryState, MateStandUpPhase } from "./mateStandUp";
 import { mateQuestion, type ZeropsMateIdentity } from "./mateIdentities";
-import { formatRelativeTimeLabel } from "../timestampFormat";
+import { agoWords } from "@t3tools/shared/timeWords";
 
 type Named = Pick<ZeropsMateIdentity, "name" | "project">;
 
@@ -583,8 +583,8 @@ export function arrivalLink(
   const words = known
     ? LINK_REFUSAL_WORDS[refusal.code]!(mate.name)
     : `HQ could not link ${mate.name}.`;
-  const ago = formatRelativeTimeLabel(refusal.at, input.nowMs);
-  const line = ago === "" ? words : `${words} ${ago[0]!.toUpperCase()}${ago.slice(1)}.`;
+  const ago = agoWords(refusal.at, input.nowMs, { style: "compact" });
+  const line = ago === undefined ? words : `${words} ${ago[0]!.toUpperCase()}${ago.slice(1)}.`;
   return {
     refused: {
       kind: "failed",
