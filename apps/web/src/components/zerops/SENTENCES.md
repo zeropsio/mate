@@ -1,4 +1,4 @@
-next: MN512
+next: MN513
 
 - MN504 — A project's places stand a Mate's open change once, at the stop HQ's Work gives it: a Draft tried on its Mate's Preview is In progress until it is checked; breaks: the menu says In review while the Mate's bar says In progress, or one change stands twice
 - MN505 — A Backlog task's Take lists under each of the reader's Mates only its crews that can be given a task now, is a plain press only for one Mate with none, and every crew it lists starts with the values its menu says, the crew that ran last's; breaks: Take offers a crew with no lead or at work, hides a free one, or a crew starts with values the menu did not say
@@ -217,7 +217,7 @@ next: MN512
 - MN258 — Hand over tells each person apart by their address and organization role under the name; breaks: two members of one name are two identical rows
 - MN259 — A watcher's panel draws a draft's address, a change and a site and no surface that reads the Mate's container; breaks: a watcher's press opens nothing, or a watcher is shown the container's files or terminal.
 - MN260 — Tabs a watcher cannot be shown stay stored and undrawn: the panel shows the first tab they can be shown, and stays closed without one; breaks: a panel opens on a tab a watcher may not see, or closing it loses the Mate's person's tabs.
-- MN+1 — Only the Chief draws Tools as a panel tab; breaks: an old Tools tab still opens beside a Mate conversation.
+- MN512 — Only the Chief draws Tools as a panel tab; breaks: an old Tools tab still opens beside a Mate conversation.
 - MN261 — The Board holds the author's ready Draft as theirs to review, in its own lane; an open row whose move is someone else's offers no press and names who moves next when its status has not said it; breaks: an open row invites the reader to a move that is someone else's, or leaves unsaid whose move it is
 - MN262 — A delivered check notice says only that the Mate was told; breaks: delivery promises a repair that never started
 - MN263 — A hand-over candidate's project grant is shown ahead of their organization role

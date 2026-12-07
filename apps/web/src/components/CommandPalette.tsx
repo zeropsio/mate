@@ -52,6 +52,7 @@ import {
   useProjects,
   useThreadShells,
 } from "../state/entities";
+import { useConversationToolsStore } from "../conversationToolsStore";
 import { useRightPanelStore } from "../rightPanelStore";
 import { zeropsMateAt } from "../zerops/mateIdentities";
 import { useMateWatching } from "../zerops/useMateReadOnly";
@@ -100,7 +101,6 @@ import { CommandPaletteContent } from "./CommandPaletteContent";
 import { CommandPaletteResults } from "./CommandPaletteResults";
 import { ProjectFavicon } from "./ProjectFavicon";
 import { ProjectFilePicker } from "./files/ProjectFilePicker";
-import { requestConversationTools } from "./mcp/conversationTools";
 import { ProjectContentSearchDialog } from "./search/ProjectContentSearchDialog";
 import {
   COMMAND_PALETTE_META_ICON_CLASS,
@@ -1059,7 +1059,12 @@ export function OpenCommandPaletteDialog(props: {
       searchTerms: ["tools", "mcp", "servers", "integrations"],
       title: "Open Tools",
       icon: <PlugIcon className={ITEM_ICON_CLASS} />,
-      run: async () => requestConversationTools(ref),
+      run: async () => {
+        const at = zeropsMateAt(zeropsMates, ref.environmentId);
+        useConversationToolsStore
+          .getState()
+          .open(ref, { chief: at.kind === "mate" && at.mate.chief === true });
+      },
     });
   }
 

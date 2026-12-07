@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { Button } from "../ui/button";
 import {
@@ -40,11 +40,6 @@ export function ToolSignInDialog(props: {
   const busy = flow.kind === "starting" || flow.kind === "finishing";
   const paste = flow.kind === "paste" || flow.kind === "finishing";
   const browser = flow.kind === "browser";
-  useEffect(() => {
-    if (!browser) return;
-    window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
-  }, [browser, refresh]);
 
   const start = async () => {
     const tab = window.open("", "_blank");

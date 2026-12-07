@@ -162,8 +162,8 @@ import {
   type RightPanelSurface,
   useRightPanelStore,
 } from "../rightPanelStore";
+import { useConversationToolsStore } from "../conversationToolsStore";
 import { watcherPanel } from "./zerops/watcherPanel.logic";
-import { onConversationTools } from "./mcp/conversationTools";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { RightPanelBoundary } from "./RightPanelBoundary";
 import { RightPanelTabs, surfaceActions } from "./RightPanelTabs";
@@ -1175,29 +1175,18 @@ function ConversationView(props: ChatViewProps) {
   const zeropsMates = useZeropsMateDirectory();
   const openingMate = zeropsMateAt(zeropsMates, environmentId);
   const chiefConversation = openingMate.kind === "mate" && openingMate.mate.chief === true;
-  const [toolsRequest, setToolsRequest] = useState<{
-    readonly threadKey: string;
-    readonly focus?: { readonly server: string };
-  } | null>(null);
-  if (toolsRequest !== null && toolsRequest.threadKey !== activeThreadKey) setToolsRequest(null);
-  const openConversationTools = useCallback(
-    (server?: string) => {
-      if (!activeThreadRef || activeThreadKey === null || watching) return;
-      setToolsRequest({
-        threadKey: activeThreadKey,
-        ...(server === undefined ? {} : { focus: { server } }),
-      });
-      if (chiefConversation) useRightPanelStore.getState().open(activeThreadRef, "mcp");
-    },
-    [activeThreadKey, activeThreadRef, chiefConversation, watching],
+  const toolsRequest = useConversationToolsStore((state) =>
+    state.request?.threadKey === activeThreadKey ? state.request : null,
   );
-  useEffect(
-    () =>
-      onConversationTools(({ threadKey, server }) => {
-        if (threadKey === activeThreadKey) openConversationTools(server);
-      }),
-    [activeThreadKey, openConversationTools],
-  );
+  const openConversationTools = useCallback(() => {
+    if (!activeThreadRef || watching) return;
+    useConversationToolsStore.getState().open(activeThreadRef, { chief: chiefConversation });
+  }, [activeThreadRef, chiefConversation, watching]);
+  // A Mate's Tools sheet belongs to the conversation it opened over: leaving it closes the sheet.
+  useEffect(() => {
+    if (activeThreadKey === null) return;
+    return () => useConversationToolsStore.getState().close(activeThreadKey);
+  }, [activeThreadKey]);
   const [timelineAnchor, setTimelineAnchor] = useState<{
     readonly threadKey: string | null;
     readonly messageId: MessageId | null;
@@ -6622,18 +6611,18 @@ function ConversationView(props: ChatViewProps) {
         threadRef={activeThreadRef}
       />
 
-      {!chiefConversation &&
-      !watching &&
-      toolsRequest !== null &&
-      toolsRequest.threadKey === activeThreadKey ? (
+      {!chiefConversation && !watching && toolsRequest !== null ? (
         <Suspense fallback={null}>
           <McpPanel
             conversation={conversationTools}
             environmentId={activeThread.environmentId}
             focus={toolsRequest.focus}
-            key={activeThreadKey}
+            key={toolsRequest.threadKey}
             mateName={pageMateName}
-            presentation={{ kind: "sheet", close: () => setToolsRequest(null) }}
+            presentation={{
+              kind: "sheet",
+              close: () => useConversationToolsStore.getState().close(toolsRequest.threadKey),
+            }}
             writable={conversationOffers.write}
           />
         </Suspense>

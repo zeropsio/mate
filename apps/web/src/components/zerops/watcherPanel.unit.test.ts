@@ -110,7 +110,7 @@ it("MN260: Tabs a watcher cannot be shown stay stored and undrawn: the panel sho
 });
 
 // witness: apps/web/src/components/zerops/watcherPanel.logic.ts | surface.kind !== "mcp" → true
-it("MN+1: Only the Chief draws Tools as a panel tab; breaks: an old Tools tab still opens beside a Mate conversation.", () => {
+it("MN512: Only the Chief draws Tools as a panel tab; breaks: an old Tools tab still opens beside a Mate conversation.", () => {
   const stored = state([TOOLS, FILE], TOOLS.id);
   expect(watcherPanel(stored, false).panel).toEqual(state([FILE], FILE.id));
   expect(watcherPanel(stored, false, true).panel).toBe(stored);

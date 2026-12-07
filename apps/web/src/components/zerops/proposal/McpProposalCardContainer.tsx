@@ -16,6 +16,7 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { use, useCallback, useEffect, useState, type ComponentProps } from "react";
 
+import { useConversationToolsStore } from "~/conversationToolsStore";
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
@@ -24,7 +25,6 @@ import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
 import { useProposalDecision } from "~/zerops/proposalRecord";
 import { noteMcp } from "~/zerops/mcpTurnNotes";
-import { requestConversationTools } from "../../mcp/conversationTools";
 import { useMcpServers } from "../../mcp/useMcpServers";
 import { AskCardSighted, offerAsk, withdrawAsk } from "../../ask/askReveal";
 import { McpProposalCard } from "./McpProposalCard";
@@ -109,7 +109,9 @@ export function McpProposalCardContainer(props: McpProposalHomeProps) {
   const home = useZeropsEnvironmentProject(environmentId);
   const handle = useProposalDecision(proposal.id, home?.projectId, proposal.kind);
   const stage = proposalStage(handle.decision, handle.runningHere);
-  const mateName = useKnownMate(environmentId)?.name ?? "Your Mate";
+  const mate = useKnownMate(environmentId);
+  const mateName = mate?.name ?? "Your Mate";
+  const chief = mate?.chief === true;
   const nameOf = usePersonNames(home?.orgId);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const threadKey = threadKeyOf(environmentId, props.threadId);
@@ -149,6 +151,7 @@ export function McpProposalCardContainer(props: McpProposalHomeProps) {
       {...props}
       handle={handle}
       homeKnown={home !== undefined}
+      chief={chief}
       mateName={mateName}
       stage={stage}
       threadKey={threadKey}
@@ -161,11 +164,12 @@ function LiveMcpProposal(
     readonly threadKey: string | null;
     readonly handle: ReturnType<typeof useProposalDecision>;
     readonly homeKnown: boolean;
+    readonly chief: boolean;
     readonly mateName: string;
     readonly stage: ReturnType<typeof proposalStage>;
   },
 ) {
-  const { proposal, environmentId, handle, stage, mateName } = props;
+  const { proposal, environmentId, handle, stage, mateName, chief } = props;
   const name = proposal.params.server.name;
   const mcp = useMcpServers({ environmentId, threadId: props.threadId ?? undefined });
   const { list, error } = mcp.state;
@@ -283,7 +287,9 @@ function LiveMcpProposal(
       onDecline={() => void decide(mine({ state: "declined", at: new Date().toISOString() }))}
       onSignIn={() => {
         if (props.threadId !== null) {
-          requestConversationTools(scopeThreadRef(environmentId, props.threadId), name);
+          useConversationToolsStore
+            .getState()
+            .open(scopeThreadRef(environmentId, props.threadId), { chief, server: name });
         }
       }}
       proposal={proposal}
