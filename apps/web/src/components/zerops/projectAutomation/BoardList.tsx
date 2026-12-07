@@ -146,28 +146,33 @@ const CrewRoom = createContext(false);
 export function WorkStateLine({ look, mark }: { readonly look: RowLook; readonly mark: boolean }) {
   const { word, phase, ink, number, reason } = look;
   return (
-    <span className="flex min-w-0 items-center gap-2" title={look.said}>
-      {mark && phase !== null ? (
-        <StopGlyph label={WORK_PHASE_WORDS[phase]} stop={phase} tone={ink} />
-      ) : null}
-      {number === null || phase === null ? null : (
-        <span className={cn("shrink-0 text-line tabular-nums", stopInk(phase, ink))}>{number}</span>
-      )}
-      <CrewMeter life={look} />
-      {word === null ? null : (
-        <span
-          className={cn(
-            META,
-            word.tone === "attention" && "font-medium text-status-attention-text",
-            word.tone === "failed" && "shrink-0 text-status-failed-text",
-          )}
-          role={word.tone === "failed" ? "alert" : undefined}
-        >
-          {word.text}
-        </span>
-      )}
-      {reason === null ? null : <span className={META}>{reason}</span>}
-    </span>
+    <Tooltip>
+      <TooltipTrigger render={<span className="flex min-w-0 items-center gap-2" />}>
+        {mark && phase !== null ? (
+          <StopGlyph label={WORK_PHASE_WORDS[phase]} stop={phase} tone={ink} />
+        ) : null}
+        {number === null || phase === null ? null : (
+          <span className={cn("shrink-0 text-line tabular-nums", stopInk(phase, ink))}>
+            {number}
+          </span>
+        )}
+        <CrewMeter life={look} />
+        {word === null ? null : (
+          <span
+            className={cn(
+              META,
+              word.tone === "attention" && "font-medium text-status-attention-text",
+              word.tone === "failed" && "shrink-0 text-status-failed-text",
+            )}
+            role={word.tone === "failed" ? "alert" : undefined}
+          >
+            {word.text}
+          </span>
+        )}
+        {reason === null ? null : <span className={META}>{reason}</span>}
+      </TooltipTrigger>
+      <TooltipPopup>{look.said}</TooltipPopup>
+    </Tooltip>
   );
 }
 

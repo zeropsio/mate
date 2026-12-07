@@ -2,13 +2,14 @@ import { HqWorkState, type HqWork } from "@t3tools/shared/hqWork";
 import * as Schema from "effect/Schema";
 
 import { ACCEPTANCE_MODE_WORDS } from "./standingTable.ts";
+import { statusLabel } from "./statusPresentation.ts";
 
 export const CHECKING_WORD = "Checking";
-export const WORK_ENDED_WORD = "Done";
+export const WORK_ENDED_WORD = statusLabel("done");
 export const BACKLOG_WORD = "Backlog";
 export const STOPPED_WORD = "Stopped";
 export const DROPPED_WORD = "Dropped";
-export const FAILED_WORD = "Failed";
+export const FAILED_WORD = statusLabel("failed");
 
 /** A change's ladder, in order. Backlog has a mark but does not light a stop. */
 export const STOP_WORDS = ["In progress", "In review", "Merged", "Live"] as const;

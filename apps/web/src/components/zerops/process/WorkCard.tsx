@@ -149,7 +149,11 @@ function Title({
           </InlineButton>
         </span>
       )}
-      {tag === undefined ? null : <Badge className={tagInk}>{tag}</Badge>}
+      {tag === undefined ? null : (
+        <Badge>
+          <span className={tagInk}>{tag}</span>
+        </Badge>
+      )}
     </Text>
   );
 }

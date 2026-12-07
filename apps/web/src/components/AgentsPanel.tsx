@@ -21,6 +21,7 @@ import {
   isTerminalSubagentStatus,
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
+import { statusLabel } from "@t3tools/client-runtime/zerops/statusPresentation";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type {
   EnvironmentId,
@@ -67,8 +68,8 @@ const STATUS_VISUALS: Record<RuntimeSubagent["status"], { tone: BadgeTone; label
   // Idle reads as settled (neutral, not sky): a resting Codex child looks done
   // unless resumed — live-test: sky idle dots read as stuck in-progress.
   idle: { tone: "neutral", label: "Idle · resumable" },
-  completed: { tone: "success", label: "Done" },
-  failed: { tone: "danger", label: "Failed" },
+  completed: { tone: "success", label: statusLabel("done") },
+  failed: { tone: "danger", label: statusLabel("failed") },
   cancelled: { tone: "neutral", label: "Stopped" },
   interrupted: { tone: "neutral", label: "Cut off" },
 };
@@ -112,8 +113,8 @@ const STATE_WORDS: Record<RuntimeSubagent["status"], string> = {
   running: "Working",
   waiting: NEEDS_YOU_WORD,
   idle: "Idle",
-  completed: "Done",
-  failed: "Failed",
+  completed: statusLabel("done"),
+  failed: statusLabel("failed"),
   cancelled: "Stopped",
   interrupted: "Cut off",
 };
