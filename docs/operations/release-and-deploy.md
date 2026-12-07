@@ -4,6 +4,10 @@ How mate reaches users. Each step names the file that owns its detail.
 
 - **CI.** Run suites beyond T1 and test machinery by manually dispatching CI or selecting the
   suites in a manifest as described in the [CI workflow](../../.github/workflows/ci.yml).
+  To measure warm Check Guards timings, use consecutive runs on the same ref with unchanged
+  dependency manifests, lockfile, workspace settings and patches. Let the first run finish before
+  starting the second so it can publish its caches. The dependency cache step reports the restore
+  outcome, and Reconcile guard exceptions reports the count of finding hits and misses.
 - **Landing.** `node scripts/land.ts` lands the commit checked out when it starts on `main`.
   Before it takes the landing lock, it fetches, rebases onto `origin/main`, checks the sentence delta and
   that the fetched mate-hq `main` contains `.mate-hq-ref`, numbers the branch's sentences and runs

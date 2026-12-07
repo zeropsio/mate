@@ -321,15 +321,30 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup Vite+ and install dependencies
+      - name: Cache installed guard dependencies
+        id: guard_dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            node_modules
+            apps/*/node_modules
+            infra/*/node_modules
+            oxlint-plugin-t3code/node_modules
+            packages/*/node_modules
+            scripts/node_modules
+          key: check-guards-node-modules-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', '**/package.json', 'patches/**') }}
+
+      - name: Setup Vite+
         uses: voidzero-dev/setup-vp@v1
         env:
-          PNPM_CONFIG_FROZEN_LOCKFILE: "true"
           PNPM_CONFIG_TRUST_LOCKFILE: "true"
         with:
           node-version-file: package.json
-          cache: true
-          run-install: true
+          cache: false
+          # The scripts run the guards. The CSS and import guards also resolve web dependencies.
+          run-install: >-
+            ${{ steps.guard_dependencies.outputs.cache-hit != 'true' &&
+                '{args: [--frozen-lockfile, --filter=@t3tools/monorepo, --filter=@t3tools/scripts..., --filter=@t3tools/web...]}' }}
 
       - name: Reject untracked package shells
         run: node scripts/gate-changed.ts --stage package-shells
@@ -342,6 +357,15 @@ jobs:
 
       - name: Check showcase scenes
         run: node scripts/gate-changed.ts --stage showcase
+
+      - name: Cache guard findings
+        uses: actions/cache@v4
+        with:
+          # The guard validates each finding's inputs and reconciles the current Git baseline.
+          path: ~/.cache/mate-guard
+          key: check-guards-findings-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            check-guards-findings-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}-
 
       - name: Reconcile guard exceptions
         run: node scripts/gate-changed.ts --stage guard-ledgers
