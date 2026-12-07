@@ -1518,6 +1518,7 @@ function ComposerStandIn({
           open={open}
           org={personaFixtures.default.org}
           persona={persona}
+          written={null}
           onOpenChange={setOpen}
           onOpenSheet={() => undefined}
           onPick={onPick}

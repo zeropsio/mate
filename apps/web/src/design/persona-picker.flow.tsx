@@ -9,7 +9,10 @@ import states from "./persona-picker.states";
 import { personaFixtures, teacherPersona } from "./persona.fixtures";
 
 type Picker = ComponentProps<typeof PersonaPicker>;
-type Fixture = Pick<Picker, "automated" | "available" | "org" | "pending" | "persona"> & {
+type Fixture = Pick<
+  Picker,
+  "automated" | "available" | "org" | "pending" | "persona" | "written"
+> & {
   readonly open?: boolean;
   readonly folded?: boolean;
 };
@@ -62,6 +65,7 @@ const empty = {
   available: true,
   org: personaFixtures.default.org,
   persona: null,
+  written: null,
 } satisfies Fixture;
 const inUse = { ...empty, persona: teacherPersona };
 const selectedOrg = personaFixtures.org.persona;
@@ -73,6 +77,11 @@ export default defineFlow(states, {
     none: empty,
     "in-use": inUse,
     list: { ...inUse, open: true },
+    "written-kept": {
+      ...inUse,
+      open: true,
+      written: { name: "Short and Czech", instructions: "Answer in Czech." },
+    },
     "phone-folded": { ...inUse, folded: true },
     "settings-unread": { ...empty, persona: undefined },
     switching: { ...empty, pending: { persona: teacherPersona } },

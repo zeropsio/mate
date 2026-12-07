@@ -26,3 +26,4 @@ next: CS25
 - CS24 — A helper a helper started stands under its parent in the parent's call group while the call's record keeps the call's own count; breaks: a helper's helper reads as an unrelated call of its own or inflates the record
 - CS+1 — The composer list keeps the Mate's saved organization persona picked while the organization's templates are unread; breaks: the list opens with no persona picked until HQ answers
 - CS+2 — A hand-written persona put in use is kept as the Mate's written persona in the same write, and a template's copy leaves the written one alone; breaks: a later switch away and back restores an older text than the one last saved
+- CS+3 — The composer list keeps the Mate's written persona as its own row while another is in use, and a switch away from a kept text asks nothing; breaks: a two-press switch asks first or the person's own text has no row to come back to

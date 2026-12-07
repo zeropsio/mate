@@ -5,6 +5,7 @@ export default {
     { id: "none", label: "No persona" },
     { id: "in-use", label: "Teacher in use" },
     { id: "list", label: "Choosing a persona" },
+    { id: "written-kept", label: "Own text kept beside Teacher" },
     { id: "phone-folded", label: "Folded phone composer" },
     { id: "settings-unread", label: "Reading the Mate's settings" },
     { id: "switching", label: "Switching persona" },

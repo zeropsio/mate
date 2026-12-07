@@ -1,4 +1,4 @@
-import type { MatePersona } from "@t3tools/contracts";
+import type { MatePersona, ServerSettings } from "@t3tools/contracts";
 import { PREMADE_PERSONA_TEMPLATES } from "@t3tools/shared/personaTemplates";
 
 import {
@@ -43,12 +43,20 @@ interface PersonaChoiceGroup {
 
 const NONE = { id: "none", persona: null } satisfies PersonaChoice;
 const ACTIVE = "in-use";
+const WRITTEN = "written";
 const MENU_ORG_LIMIT = 5;
 
-/** The saved persona supplies the checked row, including when its template can no longer be read. */
+/** The Mate's own written persona: `null` when none is written, absent on a Mate without the slot. */
+export type WrittenPersona = ServerSettings["writtenPersona"];
+
+/**
+ * The saved persona supplies the checked row, including when its template can no longer be read.
+ * The Mate's written persona stands as its own row while another persona is in use.
+ */
 export function personaChoices(
   mate: string,
   persona: MatePersona | null,
+  written: WrittenPersona,
   org: OrgPersonaTemplatesInput,
 ) {
   const groups = personaTemplateGroups(PREMADE_PERSONA_TEMPLATES, org, persona?.template);
@@ -79,8 +87,14 @@ export function personaChoices(
     return (a.persona?.name ?? NO_PERSONA).localeCompare(b.persona?.name ?? NO_PERSONA);
   });
   const list: PersonaChoiceGroup[] = [{ id: "none", title: "", choices: [NONE] }];
-  if (persona !== null && persona.template === undefined) {
-    list.push({ id: "written", title: PERSONA_WORDS.writtenFor(mate), choices: [active] });
+  const own =
+    persona !== null && persona.template === undefined
+      ? active
+      : written
+        ? { id: WRITTEN, persona: { name: written.name, instructions: written.instructions } }
+        : null;
+  if (own !== null) {
+    list.push({ id: "written", title: PERSONA_WORDS.writtenFor(mate), choices: [own] });
   }
   const orgNote = organization.note;
   if (orgChoices.length > 0 || (orgNote !== null && orgNote.kind !== "empty")) {
@@ -103,9 +117,10 @@ export function personaChoices(
   return {
     active,
     groups: list,
-    // Until the Mate has a slot for its own text, only a matching source can keep this text.
+    // A switch asks first only when no template and no written persona keeps the text in use.
     requiresConfirmation:
       persona !== null &&
+      !(written != null && samePersona(persona, written)) &&
       (templateInUse === undefined ||
         !samePersona(persona, personaFromTemplate(templateInUse.source, templateInUse.template))),
   };

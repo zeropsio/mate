@@ -38,12 +38,18 @@ import { Skeleton } from "../ui/skeleton";
 import { Spinner } from "../ui/spinner";
 import { Text } from "../ui/text";
 import { samePersona, type OrgPersonaTemplatesInput } from "./PersonaPanel.logic";
-import { NO_PERSONA, personaChoices, personaScope } from "./PersonaPicker.logic";
+import {
+  NO_PERSONA,
+  personaChoices,
+  personaScope,
+  type WrittenPersona,
+} from "./PersonaPicker.logic";
 
 interface PersonaPickerProps {
   readonly mate: string;
   readonly automated: boolean;
   readonly persona: MatePersona | null | undefined;
+  readonly written: WrittenPersona;
   readonly available: boolean;
   readonly pending?: { readonly persona: MatePersona | null } | undefined;
   readonly onPick: (persona: MatePersona | null) => void;
@@ -61,6 +67,7 @@ export function PersonaPicker({
   mate,
   automated,
   persona,
+  written,
   available,
   pending,
   open,
@@ -82,7 +89,8 @@ export function PersonaPicker({
     confirmation !== null && persona != null && samePersona(confirmation.before, persona)
       ? confirmation
       : null;
-  const choiceList = open && persona !== undefined ? personaChoices(mate, persona, org) : null;
+  const choiceList =
+    open && persona !== undefined ? personaChoices(mate, persona, written, org) : null;
   const canPick = available && pending === undefined && persona !== undefined;
   const label =
     persona === undefined ? "Persona" : (pending?.persona?.name ?? persona?.name ?? NO_PERSONA);

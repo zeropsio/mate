@@ -3065,6 +3065,10 @@ function ConversationView(props: ChatViewProps) {
     serverEnvironment.settingsValueAtom(environmentId),
     (settings) => settings?.persona,
   );
+  const writtenPersona = useAtomValue(
+    serverEnvironment.settingsValueAtom(environmentId),
+    (settings) => settings?.writtenPersona,
+  );
   const personaMate =
     admissionMate.kind === "mate" &&
     admissionMate.mate.chief !== true &&
@@ -3082,6 +3086,7 @@ function ConversationView(props: ChatViewProps) {
           mayChange: mayChangePersona,
           available: !activeEnvironmentUnavailable && mateAwayWords === null,
           persona,
+          written: writtenPersona,
         };
   const heroPersona = useMatePersona({
     environmentId,

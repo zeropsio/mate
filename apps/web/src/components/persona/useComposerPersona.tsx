@@ -4,7 +4,11 @@ import { useCallback, useState } from "react";
 
 import { Text } from "../ui/text";
 import { ConnectedPersonaPicker } from "./PersonaPicker";
-import { composerPersonaPresentation, NO_PERSONA } from "./PersonaPicker.logic";
+import {
+  composerPersonaPresentation,
+  NO_PERSONA,
+  type WrittenPersona,
+} from "./PersonaPicker.logic";
 import { openConversationPersonaSheet } from "./PersonaSheet";
 import { useWriteMatePersona } from "./useWriteMatePersona";
 
@@ -14,6 +18,7 @@ export interface ComposerPersonaInput {
   readonly mayChange: boolean;
   readonly available: boolean;
   readonly persona: MatePersona | null | undefined;
+  readonly written: WrittenPersona;
 }
 
 export function useComposerPersona(
@@ -43,6 +48,7 @@ export function useComposerPersona(
         mate={input.mate}
         automated={input.automated}
         persona={input.persona}
+        written={input.written}
         available={input.available}
         pending={pending}
         onOpenSheet={(group) =>
