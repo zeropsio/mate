@@ -280,19 +280,35 @@ function CrewStack({ bar }: { readonly bar: MateBar }) {
 
 /**
  * Holds a part out of the pill while it has nothing to say, then opens its room in place: the pill
- * widens smoothly around it rather than jumping.
+ * widens around it in one glide and its centre moves with it, rather than stepping. A part there
+ * on the pill's first frame stands at once. `tuck` takes back, while it is held out, the gap its row
+ * leaves before it; it stays the same at every fold, so measuring a fold never moves it.
  */
-function Reveal({ shown, children }: { readonly shown: boolean; readonly children: ReactNode }) {
+function Reveal({
+  shown,
+  tuck,
+  className,
+  children,
+}: {
+  readonly shown: boolean;
+  readonly tuck?: string;
+  readonly className?: string;
+  readonly children: ReactNode;
+}) {
   return (
     <span
       aria-hidden={shown ? undefined : true}
       className={cn(
-        "grid flex-none transition-[grid-template-columns,opacity] duration-200 ease-out-strong motion-reduce:transition-none",
-        shown ? "grid-cols-[1fr] opacity-100" : "grid-cols-[0fr] opacity-0",
+        "grid flex-none transition-[grid-template-columns,opacity,margin] duration-200 ease-out-strong motion-reduce:transition-none",
+        shown ? "grid-cols-[1fr] opacity-100" : cn("grid-cols-[0fr] opacity-0", tuck),
+        className,
       )}
       inert={!shown}
     >
-      <span className="flex min-w-0 overflow-hidden">{children}</span>
+      {/* Clipped while it opens, short of a focus ring around what it holds. */}
+      <span className="flex min-w-0 items-center overflow-clip [overflow-clip-margin:4px]">
+        {children}
+      </span>
     </span>
   );
 }
@@ -433,6 +449,7 @@ export function AppBarView({
   // The stops stand once either has something: a Mate with no work carries no names for nothing.
   const stopsShown = (inProgress?.length ?? 0) + (inReview?.length ?? 0) + bar.queued > 0;
   const release = bar.release;
+  const boardCount = bar.board ?? 0;
   // The chip: the coming version, busy, while a release runs (`barVersion`).
   const version = barVersion(bar);
 
@@ -497,35 +514,46 @@ export function AppBarView({
               </span>
             </PopoverTrigger>
           </Said>
-          {bar.crew === null ? null : (
-            <Popover defaultOpen={open === "crew"}>
-              <Said said={crewSaid}>
-                <PopoverTrigger
-                  render={
-                    <Button
-                      aria-label={crewSaid}
-                      className="group/part flex flex-none group-data-fold-mate-name/pill:-ms-4 group-data-fold-mate-name/pill:self-end group-data-fold-mate-name/pill:mb-1"
-                      shape="round"
-                      variant="bare"
-                    />
-                  }
-                >
-                  <span className="inline-flex h-7 items-center rounded-full ps-1.25 pe-1.75 pointer-fine:group-hover/part:bg-item-hover group-data-popup-open/part:bg-item-hover group-data-fold-mate-name/pill:h-5 group-data-fold-mate-name/pill:p-0">
-                    <CrewStack bar={bar} />
-                  </span>
-                </PopoverTrigger>
-              </Said>
-              <PopoverPopup
-                align="center"
-                collisionPadding={8}
-                initialFocus={keyboardOpens}
-                padding="compact"
-                sideOffset={12}
-              >
-                {crewPopover}
-              </PopoverPopup>
-            </Popover>
-          )}
+          {/* Folded, the crew's one face sits on the Mate's corner. */}
+          <span
+            className={cn(
+              "flex flex-none",
+              bar.crew !== null &&
+                "group-data-fold-mate-name/pill:-ms-4 group-data-fold-mate-name/pill:mb-1 group-data-fold-mate-name/pill:self-end",
+            )}
+          >
+            <Reveal shown={bar.crew !== null}>
+              {bar.crew === null ? null : (
+                <Popover defaultOpen={open === "crew"}>
+                  <Said said={crewSaid}>
+                    <PopoverTrigger
+                      render={
+                        <Button
+                          aria-label={crewSaid}
+                          className="group/part flex flex-none"
+                          shape="round"
+                          variant="bare"
+                        />
+                      }
+                    >
+                      <span className="inline-flex h-7 items-center rounded-full ps-1.25 pe-1.75 pointer-fine:group-hover/part:bg-item-hover group-data-popup-open/part:bg-item-hover group-data-fold-mate-name/pill:h-5 group-data-fold-mate-name/pill:p-0">
+                        <CrewStack bar={bar} />
+                      </span>
+                    </PopoverTrigger>
+                  </Said>
+                  <PopoverPopup
+                    align="center"
+                    collisionPadding={8}
+                    initialFocus={keyboardOpens}
+                    padding="compact"
+                    sideOffset={12}
+                  >
+                    {crewPopover}
+                  </PopoverPopup>
+                </Popover>
+              )}
+            </Reveal>
+          </span>
           <Reveal shown={stopsShown}>
             <PopoverTrigger render={<Button className={PRESS} shape="round" variant="bare" />}>
               <span
@@ -586,7 +614,7 @@ export function AppBarView({
           </MenuTrigger>
           {crewmateMenu}
         </Menu>
-        <Reveal shown={stopsShown}>
+        <Reveal shown={stopsShown} tuck="-ms-1.5">
           <span className="ps-1">{stopsFace}</span>
         </Reveal>
       </span>
@@ -602,11 +630,13 @@ export function AppBarView({
       >
         <ProjectMark faces={project.faces} more={project.more} name={project.name} />
         <span className="group-data-fold-project-name/pill:hidden">{project.name}</span>
-        {version === null ? null : (
-          <span className="flex items-center group-data-fold-version/pill:hidden">
-            <VersionChip coming={version.coming} version={version.tag} />
-          </span>
-        )}
+        <Reveal
+          className="group-data-fold-version/pill:hidden"
+          shown={version !== null}
+          tuck="-ms-2"
+        >
+          {version === null ? null : <VersionChip coming={version.coming} version={version.tag} />}
+        </Reveal>
       </span>
     );
   // The side panel's press: a menu under it, or on a phone a sheet of finger-sized rows.
@@ -656,7 +686,9 @@ export function AppBarView({
             >
               <SquareKanbanIcon aria-hidden="true" className="size-4 text-muted-foreground" />
               <span className="group-data-fold-board-word/pill:hidden">{MATE_BAR_WORDS.board}</span>
-              {bar.board !== null && bar.board > 0 ? <Badge count>{bar.board}</Badge> : null}
+              <Reveal shown={boardCount > 0} tuck="-ms-2">
+                {boardCount > 0 ? <Badge count>{boardCount}</Badge> : null}
+              </Reveal>
             </span>
           </Button>
         </Said>
@@ -682,11 +714,13 @@ export function AppBarView({
             )}
           </>
         )}
-        <ReleasePart
-          chipShown={project !== null && version !== null}
-          onRelease={onRelease}
-          release={release}
-        />
+        <Reveal shown={release.kind !== "none"} tuck="-ms-0.5">
+          <ReleasePart
+            chipShown={project !== null && version !== null}
+            onRelease={onRelease}
+            release={release}
+          />
+        </Reveal>
         <PartRule />
         {phone && panelSheet !== undefined ? (
           <Sheet onOpenChange={setSheetOpen} open={sheetOpen}>
