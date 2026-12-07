@@ -950,6 +950,9 @@ export function boardLanes(
     const fold =
       week === null || picked !== undefined ? null : weekly ? Math.max(week, RECENT_SHOWN) : week;
     const more = fold !== null && items.length > fold;
+    // HQ's read holds only the tasks that ended last, so Done's heading never counts its rows once
+    // it folds: it says how many ended this week, or nothing.
+    const endedThisWeek = lane.id === "done" && more ? countRecent(tasks, nowMs) : null;
     const predictedMore =
       read.state !== "reading"
         ? undefined
@@ -968,15 +971,18 @@ export function boardLanes(
         count:
           weekly && more && week !== null && week > 0
             ? `${String(week)} this week`
-            : items.length === 0
-              ? undefined
-              : String(items.length),
+            : endedThisWeek !== null
+              ? endedThisWeek > 0
+                ? `${String(endedThisWeek)} this week`
+                : undefined
+              : items.length === 0
+                ? undefined
+                : String(items.length),
         items: more ? rows.slice(0, fold) : rows,
         // Past its latest few, the rest, opened in place while the reader asked for them (`open`).
         rest: more ? rows.slice(fold) : [],
         open: opened.has(lane.id),
         earlier: more && fold !== null ? items.length - fold : 0,
-        weekly,
         placeholders,
         more,
         pendingMore: predictedMore === true,

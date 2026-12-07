@@ -567,6 +567,36 @@ it("MN343: A Merged or Live lane that merged nothing this week still shows its l
   });
 });
 
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |     const endedThisWeek = lane.id === "done" && more ? countRecent(tasks, nowMs) : null; →     const endedThisWeek = null;
+it("MN+3: A Done lane past its latest five says in its heading how many of its tasks ended this week, or no figure where none did, and offers the rest behind Show earlier; breaks: its heading counts the ended tasks the Board holds, a figure that stays the same however many tasks are marked done", () => {
+  const done = (ended: ReadonlyArray<string>) => {
+    const board = boardOf(
+      ended.map((endedAt, index) =>
+        task({ id: `d${String(index)}`, state: "done", mate: sol, endedAt }),
+      ),
+      NOW,
+      { appId: "shop" },
+    );
+    const lane = boardLanes({ state: "known", board }, undefined, new Set(), NOW).lanes.find(
+      ({ id }) => id === "done",
+    );
+    return { shown: lane?.items.length, count: lane?.count, earlier: lane?.earlier };
+  };
+  const earlier = Array.from(
+    { length: 8 },
+    (_, index) => `2026-11-0${String(index + 1)}T12:00:00Z`,
+  );
+  expect([
+    done(earlier),
+    done([...earlier.slice(0, 6), "2026-11-26T12:00:00Z", "2026-11-27T09:00:00Z"]),
+    done(earlier.slice(0, 3)),
+  ]).toEqual([
+    { shown: 5, count: undefined, earlier: 3 },
+    { shown: 5, count: "2 this week", earlier: 3 },
+    { shown: 3, count: "3", earlier: 0 },
+  ]);
+});
+
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return "merged"; → return "live";
 it("MN235: A merged task whose production says nothing more — a release with no recorded history decides it — stands under Merged and says Merged, never under Live; breaks: the Board claims a change runs in production when nobody knows, or a merge sits among the failed and stopped tasks in Done", () => {
   const { lanes } = boardOf([mergedTask("m", 9, "2026-11-27T11:00:00Z")], NOW, {

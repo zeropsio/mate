@@ -1086,11 +1086,7 @@ export function BoardLanes({
                     }}
                     tone="muted"
                   >
-                    {lane.open
-                      ? "Show fewer"
-                      : lane.weekly
-                        ? `Show ${String(lane.earlier)} earlier`
-                        : `Show all ${lane.count ?? ""}`}
+                    {lane.open ? "Show fewer" : `Show ${String(lane.earlier)} earlier`}
                     <ChevronDownIcon
                       aria-hidden="true"
                       className={cn("transition-transform duration-150", lane.open && "rotate-180")}
