@@ -1,4 +1,4 @@
-next: MN482
+next: MN485
 
 - MN480 — The notice that HQ's open limit is reached stands until one of the Mate's changes merges or is dropped after it, and a change that ended before it lifts nothing; breaks: the conversation still tells the person to make room after they merged one
 - MN479 — A place's line says a fact once: a word its address's line already says is not said again as the place's status; breaks: a production something else deploys reads Production · outside Mate · Outside Mate
@@ -281,6 +281,6 @@ next: MN482
 - MN477 — A crew's set-up says when the crew was created and how long each copy took, from when its making started to when it stood, as its Mate recorded them; a copy still being made, or a crew created before its Mate recorded times, has none; breaks: Crew created and Set up show no time, or a copy still being made reads as done in no time
 - MN478 — A builder's failed copy says why in its set-up: the engine's words for a copy that could not be made, and for a copy made before and gone since, that it is missing; breaks: Theo's failed copy opens an empty red box with only Ask to fix it
 - MN481 — Where every row of a lane that waits on the reader waits for the one press that frees them all, in one repository, the lane's heading says the cause and that press once and its rows drop the word; waits that differ, or a row that waits alone, keep their own words; breaks: changes GitHub's lost connection holds each end in the same word while the cause is said nowhere, or a different wait loses its word to the heading
-- MN+1 — A watcher is offered no page of the panel to open, neither by the panel's own + nor by the app bar's side panel press; breaks: a watcher's bar lists a dozen pages and none of them opens
-- MN+1 — A project's spend sums every project HQ places in it, its production, stages and Mates, and nothing while HQ has not named them; breaks: the Spend card says No spend, or part of the figure, before HQ names the project's places
-- MN+2 — A project's Overview counts nobody while HQ has not named its places, so the people its grants bring in are counted in the first count it shows; breaks: the Access card shows the organization's people by role, then takes them back
+- MN482 — A watcher is offered no page of the panel to open, neither by the panel's own + nor by the app bar's side panel press; breaks: a watcher's bar lists a dozen pages and none of them opens
+- MN483 — A project's spend sums every project HQ places in it, its production, stages and Mates, and nothing while HQ has not named them; breaks: the Spend card says No spend, or part of the figure, before HQ names the project's places
+- MN484 — A project's Overview counts nobody while HQ has not named its places, so the people its grants bring in are counted in the first count it shows; breaks: the Access card shows the organization's people by role, then takes them back

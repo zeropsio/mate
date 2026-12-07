@@ -1,4 +1,4 @@
-next: SNPA9
+next: SNPA11
 
 - SNPA1 — Project Overview offers the first next step in priority order only when the viewer can act on it.
 - SNPA2 — Overview shows a down place in the words and tone of its Places card head and keeps its first address.
@@ -8,5 +8,5 @@ next: SNPA9
 - SNPA6 — Overview shows a repository kept in Mate with the Code row's words and dot.
 - SNPA7 — Overview shows an in-sync repository with the Code row's words and dot.
 - SNPA8 — Overview shows a refused repository with the Code row's words and dot.
-- SNPA+1 — Project Overview offers no step below the release while HQ's release read is under way, so the step it shows is not replaced as the reads land.
-- SNPA+2 — Overview holds a place's address line while its addresses are read, and holds none once they are read or for a place that already shows one.
+- SNPA9 — Project Overview offers no step below the release while HQ's release read is under way, so the step it shows is not replaced as the reads land.
+- SNPA10 — Overview holds a place's address line while its addresses are read, and holds none once they are read or for a place that already shows one.

@@ -109,7 +109,7 @@ it("MN260: Tabs a watcher cannot be shown stay stored and undrawn: the panel sho
 });
 
 // witness: apps/web/src/components/zerops/watcherPanel.logic.ts |   return !watching; →   return true;
-it("MN+1: A watcher is offered no page of the panel to open, neither by the panel's own + nor by the app bar's side panel press; breaks: a watcher's bar lists a dozen pages and none of them opens", () => {
+it("MN482: A watcher is offered no page of the panel to open, neither by the panel's own + nor by the app bar's side panel press; breaks: a watcher's bar lists a dozen pages and none of them opens", () => {
   const empty: ThreadRightPanelState = { isOpen: false, activeSurfaceId: null, surfaces: [] };
   expect(panelLaunches(true)).toBe(false);
   expect(watcherPanel(empty, true).launcher).toBe(false);

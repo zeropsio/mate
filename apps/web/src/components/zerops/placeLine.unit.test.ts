@@ -23,6 +23,15 @@ it("MN479: A place's line says a fact once: a word its address's line already sa
   };
   const view = placeLineView(outside);
   expect([view.addressLine.slice(1), view.facts]).toEqual([["outside Mate"], []]);
+  // That it runs the version its line already shows is the same fact.
+  const live: PlaceLine = {
+    ...outside,
+    dot: "running",
+    words: ["runs v1.4.0"],
+    addressVersion: { ...outside.addressVersion!, line: ["Production", "v1.4.0", "2:31 PM"] },
+  };
+  expect(placeLineView(live).facts).toEqual([]);
+  expect(placeLineView({ ...live, words: ["runs v1.3.0"] }).facts).toEqual(["runs v1.3.0"]);
   // A status the address does not say stays.
   expect(placeLineView({ ...outside, words: ["Not released yet"] }).facts).toEqual([
     "Not released yet",

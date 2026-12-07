@@ -121,6 +121,11 @@ function productionChipEvidence(
 export const PRODUCTION_RELEASING = PLACE_STATE_WORDS.releasing;
 export const PRODUCTION_FAILED = PLACE_STATE_WORDS["release-failed"];
 
+/** What a place runs, as its status says it: the words a line that already shows the tag drops. */
+export function runsWords(tag: string): string {
+  return `runs ${tag}`;
+}
+
 /** The current release takes precedence over the version Production was serving before it. */
 export function productionStanding(input: ProductionStandingInput): ProductionStanding {
   const { outcome, production, requestedBy, failure } = input;
@@ -225,7 +230,7 @@ export function productionStanding(input: ProductionStandingInput): ProductionSt
       kind: "live",
       tag,
       offer: input.offer,
-      text: input.since === undefined ? `runs ${tag}` : `runs ${tag} · since ${input.since}`,
+      text: input.since === undefined ? runsWords(tag) : `${runsWords(tag)} · since ${input.since}`,
       at: outcome?.kind === "released" ? outcome.at : undefined,
       ...(input.lacksOwnDomain
         ? { domainLine: "On a Zerops address · Put it on your domain" }

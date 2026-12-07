@@ -49,7 +49,7 @@ it("MN446: Where a project's 30 days of spend went is said as production's compu
 });
 
 // witness: apps/web/src/components/zerops/projects/projectSpend.logic.ts | if (projects === undefined) return undefined; → if (projects === undefined) return { production: [], stages: [], mates: [] };
-it("MN+1: A project's spend sums every project HQ places in it, its production, stages and Mates, and nothing while HQ has not named them; breaks: the Spend card says No spend, or part of the figure, before HQ names the project's places", () => {
+it("MN483: A project's spend sums every project HQ places in it, its production, stages and Mates, and nothing while HQ has not named them; breaks: the Spend card says No spend, or part of the figure, before HQ names the project's places", () => {
   expect({
     unnamed: spendPartsOf(undefined),
     named: spendPartsOf([
@@ -65,7 +65,7 @@ it("MN+1: A project's spend sums every project HQ places in it, its production, 
 });
 
 // witness: apps/web/src/components/zerops/projects/accessTable.logic.ts | if (places === undefined) return { kind: "reading" } as const; → if (places === undefined) return overviewPeople({ ...base, places: [] });
-it("MN+2: A project's Overview counts nobody while HQ has not named its places, so the people its grants bring in are counted in the first count it shows; breaks: the Access card shows the organization's people by role, then takes them back", () => {
+it("MN484: A project's Overview counts nobody while HQ has not named its places, so the people its grants bring in are counted in the first count it shows; breaks: the Access card shows the organization's people by role, then takes them back", () => {
   const base = {
     members: {
       known: true,

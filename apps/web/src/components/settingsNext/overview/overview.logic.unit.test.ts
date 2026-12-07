@@ -50,7 +50,7 @@ it("SNPA1: Project Overview offers the first next step in priority order only wh
 });
 
 // witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | if (facts.releaseWaiting === undefined) return "reading"; → if (facts.releaseWaiting === undefined && facts.boardWaiting > 0) return "reading";
-it("SNPA+1: Project Overview offers no step below the release while HQ's release read is under way, so the step it shows is not replaced as the reads land.", () => {
+it("SNPA9: Project Overview offers no step below the release while HQ's release read is under way, so the step it shows is not replaced as the reads land.", () => {
   const owner = {
     readOnly: false,
     canAskFixer: true,
@@ -168,7 +168,7 @@ it("SNPA5: Overview shows a running place in the words and tone of its Places ca
 });
 
 // witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | addressRead: place.addresses.length === 0 && addressCount === undefined, → addressRead: addressCount === undefined,
-it("SNPA+2: Overview holds a place's address line while its addresses are read, and holds none once they are read or for a place that already shows one.", () => {
+it("SNPA10: Overview holds a place's address line while its addresses are read, and holds none once they are read or for a place that already shows one.", () => {
   const bare = settingsPlaceRow(running, { projectId: "platform-project" });
   const served = settingsPlaceRow(
     { ...running, addresses: [address] },

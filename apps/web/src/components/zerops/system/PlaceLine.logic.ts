@@ -9,7 +9,11 @@
  * Pure: no React.
  */
 import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
-import { environmentTitle, placeLineAddress } from "@t3tools/client-runtime/zerops/work/placeLine";
+import {
+  environmentTitle,
+  placeLineAddress,
+  runsWords,
+} from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { PlaceLine } from "../projects/projectCard.logic";
 import { PLACE_RUNNING_WORD } from "../SidebarProductionChip.logic";
 
@@ -37,8 +41,11 @@ export function placeLineView(line: PlaceLine): PlaceLineView {
   const title = environmentTitle(line.kind, line.name);
   const address = placeLineAddress(line);
   const addressLine = (address ?? line.addresses[0])?.line ?? line.addressVersion?.line ?? [];
-  // A fact the address's own line already says is not said again as the place's status.
-  const said = new Set(addressLine.slice(1).map((word) => word.toLowerCase()));
+  // A fact the address's own line already says is not said again as the place's status: the same
+  // word, or that the place runs the version the line shows.
+  const said = new Set(
+    addressLine.slice(1).flatMap((word) => [word.toLowerCase(), runsWords(word).toLowerCase()]),
+  );
   const [first, ...rest] = line.words.filter((word) => !said.has(word.toLowerCase()));
   const place = { title, address, addressLine };
   switch (line.dot) {
