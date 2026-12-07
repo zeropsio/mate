@@ -14,7 +14,7 @@ import {
 } from "./mateLead.logic";
 
 // witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | press: "retry-check", → press: "retry-update",
-it("SNM+1: Mate settings answers each update action in the version row with its own retry", () => {
+it("SNM22: Mate settings answers each update action in the version row with its own retry", () => {
   const idle = { state: { phase: "idle" }, justChecked: false, justUpdated: false } as const;
   const standing = mateVersionStanding({ ...idle, answer: mateCurrent });
   const live = { standing, link: "ready", hqVersion: "0.16.111", mayUpdate: true } as const;
@@ -107,7 +107,7 @@ it("SNM+1: Mate settings answers each update action in the version row with its 
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mateLead.logic.ts | if (last !== undefined) return { kind: "last", usage: last }; → if (last !== undefined) return { kind: "live", usage: last };
-it("SNM+2: The Computer row distinguishes a live sample, its last sample, waiting, Off, Not read and a failed read", () => {
+it("SNM23: The Computer row distinguishes a live sample, its last sample, waiting, Off, Not read and a failed read", () => {
   const reads = [
     mateComputerReading({ link: "ready", usage: mateComputer, failed: false }),
     mateComputerReading({ link: "waiting", last: mateComputer, failed: false }),

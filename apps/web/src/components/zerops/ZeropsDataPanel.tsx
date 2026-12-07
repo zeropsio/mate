@@ -78,6 +78,7 @@ import { ZeropsDataBreadcrumbs } from "./ZeropsDataBreadcrumbs";
 import { ZeropsDataRowDrawer } from "./ZeropsDataRowDrawer";
 import { ZeropsDataTable, type ZeropsDataTableSort } from "./ZeropsDataTable";
 import { ZeropsDataTree } from "./ZeropsDataTree";
+import { MateSettingsLink } from "../settingsNext/mates/MateSettingsLink";
 import { Badge } from "~/components/ui/badge";
 import { Loading } from "~/components/ui/loading";
 import { Spinner } from "~/components/ui/spinner";
@@ -311,6 +312,9 @@ export function ZeropsDataPanel({
             <Text render={<p />} variant="note">
               This Mate doesn't include the data console yet.
             </Text>
+            <div className="mt-3">
+              <MateSettingsLink environmentId={environmentId} />
+            </div>
           </Card>
         </div>
       </div>

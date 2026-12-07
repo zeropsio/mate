@@ -1,4 +1,4 @@
-next: SNM22
+next: SNM24
 
 - SNM1 — Project Settings renders the Mates HQ lists for that project in HQ order, including a Mate still being created.
 - SNM3 — The tab and Mate page show only the actions offered to the viewer at that stage of the Mate's life.
@@ -17,5 +17,5 @@ next: SNM22
 - SNM19 — A Mate waiting for the reader keeps that action ahead of pause, failure and change, and a colleague sees a wait without an attention mark.
 - SNM20 — A Mate is behind only when its recorded version sorts below a known version in the same project.
 - SNM21 — Only a Mate HQ lists without read access loses its settings door, line and owner, one not yet judged keeps them, and the viewer's own Mate omits the owner.
-- SNM+1 — Mate settings answers each update action in the version row with its own retry
-- SNM+2 — The Computer row distinguishes a live sample, its last sample, waiting, Off, Not read and a failed read
+- SNM22 — Mate settings answers each update action in the version row with its own retry
+- SNM23 — The Computer row distinguishes a live sample, its last sample, waiting, Off, Not read and a failed read
