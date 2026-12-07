@@ -169,7 +169,11 @@ export function WorkStateLine({ look, mark }: { readonly look: RowLook; readonly
             {word.text}
           </span>
         )}
-        {reason === null ? null : <span className={META}>{reason}</span>}
+        {reason === null ? null : (
+          <span className="line-clamp-2 min-w-0 text-line leading-4.5 wrap-anywhere text-muted-foreground">
+            {reason}
+          </span>
+        )}
       </TooltipTrigger>
       <TooltipPopup>{look.said}</TooltipPopup>
     </Tooltip>
@@ -484,19 +488,11 @@ function BoardItemRow({
               tabIndex={option.tabIndex}
             >
               <span className={LEAD}>{lead}</span>
-              <span className={ONE_LINE}>
+              <span className={cn(ONE_LINE, end !== null && "sm:col-end-3")}>
                 <span className={TITLE} ref={titleRef}>
                   {title}
                 </span>
-                <span
-                  className={cn(
-                    LINE_SLOT,
-                    crews && LINE_SLOT_WITH_CREWS,
-                    end !== null && LINE_SLOT_BY_PRESS,
-                  )}
-                >
-                  {line}
-                </span>
+                <span className={cn(LINE_SLOT, crews && LINE_SLOT_WITH_CREWS)}>{line}</span>
               </span>
             </Row>
           }
@@ -726,6 +722,7 @@ function RetryChangeTask({
   if (!conversation.write) return null;
   return (
     <Button
+      className="max-w-40 wrap-anywhere whitespace-normal"
       onClick={() =>
         askMateToFix(
           pull.mateProjectId,
@@ -1208,20 +1205,16 @@ const TITLE =
   "min-w-0 flex-1 truncate text-body leading-5 font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal";
 const META = "truncate text-line leading-4.5 text-muted-foreground tabular-nums";
 /**
- * A piece of work's row: its title, and its line in a slot of one width at the row's end on every
- * row of every lane — its longest line, a crew's count and its one word — so every line starts on
- * one edge, whatever stands at the row's end; the title takes the rest and is cut only past it.
- * Where the row ends with a press, the press stands over the slot's end and the line keeps clear of
- * it (`LINE_SLOT_BY_PRESS`). Narrower where the Board is (a sheet open beside it) (P9); on a phone,
- * the line under the title.
+ * A piece of work's title and metadata. The metadata keeps its slot within the available width.
+ * When the row has a press, the title and metadata end before its grid column. On a phone the
+ * metadata stands under the title.
  */
 const ONE_LINE =
   "col-start-2 col-end-4 row-start-1 flex min-w-0 items-center gap-4 max-sm:col-end-3 max-sm:flex-col max-sm:items-stretch max-sm:gap-0.5";
-const LINE_SLOT = "flex h-5 w-72 min-w-0 shrink-0 items-center max-sm:w-auto sm:@max-3xl:w-56";
+const LINE_SLOT =
+  "flex min-h-5 w-72 min-w-0 shrink-0 items-center max-sm:w-auto sm:max-w-[50%] sm:@max-3xl:w-56";
 /** The slot where some row counts its crew's pieces: the count's room besides. */
 const LINE_SLOT_WITH_CREWS = "sm:w-80 sm:@max-3xl:w-72";
-/** The slot of a row whose press stands over its end: its line ends short of the press. */
-const LINE_SLOT_BY_PRESS = "sm:pe-26";
 
 /** The row's end, inside its ground: the reader's press. */
 const SEAT = "z-1 col-start-3 row-start-1 ms-3 me-3 self-center justify-self-end";
