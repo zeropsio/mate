@@ -1,5 +1,6 @@
-import { Fragment, type ReactNode, type SVGProps } from "react";
+import { Fragment, useState, type CSSProperties, type ReactNode, type SVGProps } from "react";
 
+import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 import { Dot, type DotTone } from "./dot";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./tooltip";
@@ -8,15 +9,11 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "./tooltip";
 export type StopsTone = Exclude<DotTone, "current">;
 
 /** The track between two stops: walked, or still ahead. */
-function Track({ walked, labelled }: { readonly walked: boolean; readonly labelled: boolean }) {
+function Track({ walked }: { readonly walked: boolean }) {
   return (
     <span
       aria-hidden="true"
-      className={cn(
-        "h-px shrink-0",
-        labelled ? "mx-1 flex-1" : "w-3",
-        walked ? "bg-status-off" : "bg-foreground/15",
-      )}
+      className={cn("h-px w-3 shrink-0", walked ? "bg-status-off" : "bg-foreground/15")}
     />
   );
 }
@@ -76,36 +73,7 @@ function Stops({
   readonly className?: string | undefined;
 }) {
   if (labelled)
-    return (
-      <ol className={cn("m-0 flex min-w-0 list-none p-0", className)} data-slot="stops">
-        {stops.map((name, index) => (
-          <li
-            aria-current={index === at ? "step" : undefined}
-            className="grid min-w-0 flex-1 basis-0 gap-1.5"
-            key={name}
-          >
-            <span className="flex h-2 items-center">
-              <span className="flex size-2 shrink-0 items-center justify-center">
-                <Mark at={at} index={index} pulse={pulse} tone={tone} />
-              </span>
-              {index === stops.length - 1 ? null : <Track labelled walked={index < at} />}
-            </span>
-            <span
-              className={cn(
-                "truncate text-caption",
-                index !== at
-                  ? "text-muted-foreground"
-                  : tone === "warning"
-                    ? "font-medium text-status-attention-text"
-                    : "font-medium text-foreground",
-              )}
-            >
-              {name}
-            </span>
-          </li>
-        ))}
-      </ol>
-    );
+    return <LabelledStops at={at} className={className} pulse={pulse} stops={stops} tone={tone} />;
   const spoken = (
     <span
       className={cn(
@@ -118,7 +86,7 @@ function Stops({
   );
   const marks = stops.map((name, index) => (
     <Fragment key={name}>
-      {index === 0 ? null : <Track labelled={false} walked={index <= at} />}
+      {index === 0 ? null : <Track walked={index <= at} />}
       {said === undefined ? (
         <Tooltip>
           <TooltipTrigger
@@ -150,7 +118,7 @@ function Stops({
         {lead === undefined ? null : (
           <span className="flex items-center max-sm:hidden">
             {lead}
-            <Track labelled={false} walked />
+            <Track walked />
           </span>
         )}
         {said === undefined ? (
@@ -176,6 +144,161 @@ function Stops({
         </Tooltip>
       )}
     </span>
+  );
+}
+
+/** A stop that left the line: where it stood, of how many, while it fades. */
+interface GoneStop {
+  readonly name: string;
+  readonly index: number;
+  readonly of: number;
+}
+
+/**
+ * The stops a line no longer draws, kept while they fade where they stood, and those it gained
+ * since it was first drawn, which fade in. None kept where motion is reduced: nothing fades there.
+ */
+function useStopChanges(stops: ReadonlyArray<string>) {
+  const said = stops.join("\u0000");
+  const [seen, setSeen] = useState<{
+    readonly said: string;
+    readonly stops: ReadonlyArray<string>;
+    readonly gone: ReadonlyArray<GoneStop>;
+    readonly arrived: ReadonlySet<string>;
+  }>({ said, stops, gone: [], arrived: new Set() });
+  if (seen.said !== said) {
+    const kept = new Set(stops);
+    const left = prefersReducedMotion()
+      ? []
+      : [
+          ...seen.gone.filter((stop) => !kept.has(stop.name)),
+          ...seen.stops.flatMap((name, index) =>
+            kept.has(name) ? [] : [{ name, index, of: seen.stops.length }],
+          ),
+        ];
+    const before = new Set(seen.stops);
+    setSeen({
+      said,
+      stops,
+      gone: left,
+      arrived: new Set([...seen.arrived, ...stops.filter((name) => !before.has(name))]),
+    });
+  }
+  const faded = (name: string) => {
+    setSeen((now) => ({ ...now, gone: now.gone.filter((stop) => stop.name !== name) }));
+  };
+  return { gone: seen.gone, arrived: seen.arrived, faded };
+}
+
+/** Where a stop stands on a line of `of` stops: its share of the line's width from its start. */
+function placed(index: number, of: number): CSSProperties {
+  return { translate: `${String((index * 100) / of)}% 0` };
+}
+
+/** A walked track's fill and a stop's place glide, a stop that comes or goes fades. */
+const GLIDES =
+  "transition-[translate,opacity,width,scale] duration-200 ease-out-strong motion-reduce:transition-none";
+
+/**
+ * Every stop named under its mark (`Stops`' `labelled`), as one line whose stops share its width.
+ * When the stops or the one it stands at change, what stays glides to its new place: each stop,
+ * its track's length and walked fill, and the lit mark of where it stands; a stop that leaves fades
+ * where it stood and one that arrives fades in. All of it stands still where motion is reduced.
+ */
+function LabelledStops({
+  stops,
+  at,
+  tone,
+  pulse,
+  className,
+}: {
+  readonly stops: ReadonlyArray<string>;
+  readonly at: number;
+  readonly tone: StopsTone;
+  readonly pulse: boolean;
+  readonly className: string | undefined;
+}) {
+  const { gone, arrived, faded } = useStopChanges(stops);
+  const count = stops.length;
+  const stop = (name: string, index: number, of: number, leaving: boolean) => (
+    <li
+      aria-current={!leaving && index === at ? "step" : undefined}
+      aria-hidden={leaving ? true : undefined}
+      className={cn(
+        "col-start-1 row-start-1 grid min-w-0 gap-1.5",
+        GLIDES,
+        leaving ? "opacity-0" : arrived.has(name) && "starting:opacity-0",
+      )}
+      key={name}
+      onTransitionEnd={
+        leaving
+          ? (event) => {
+              if (event.target === event.currentTarget && event.propertyName === "opacity")
+                faded(name);
+            }
+          : undefined
+      }
+      style={placed(index, of)}
+    >
+      <span className="flex h-2 items-center">
+        <span className="flex size-2 shrink-0 items-center justify-center">
+          {index === at && !leaving ? null : index < at ? (
+            <Dot size="sm" tone="neutral" />
+          ) : (
+            <Dot hollow size="sm" tone="neutral" />
+          )}
+        </span>
+        {index === of - 1 ? null : (
+          // As long as its share of the line, short of the marks at its ends by 4 px each.
+          <span
+            aria-hidden="true"
+            className={cn("relative ms-1 h-px shrink-0 bg-foreground/15", GLIDES)}
+            style={{ width: `calc(${String(100 / of)}% - 16px)` }}
+          >
+            <span
+              className={cn(
+                "absolute inset-0 origin-left bg-status-off",
+                GLIDES,
+                index < at ? "scale-x-100" : "scale-x-0",
+              )}
+            />
+          </span>
+        )}
+      </span>
+      <span
+        className={cn(
+          "truncate text-caption",
+          index !== at || leaving
+            ? "text-muted-foreground"
+            : tone === "warning"
+              ? "font-medium text-status-attention-text"
+              : "font-medium text-foreground",
+        )}
+        style={{ width: `${String(100 / of)}%` }}
+      >
+        {name}
+      </span>
+    </li>
+  );
+  return (
+    <div className={cn("grid min-w-0", className)} data-slot="stops">
+      <ol className="col-start-1 row-start-1 m-0 grid min-w-0 list-none p-0">
+        {stops.map((name, index) => stop(name, index, count, false))}
+        {gone.map((each) => stop(each.name, each.index, each.of, true))}
+      </ol>
+      {at < 0 || at >= count ? null : (
+        // Where it stands, lit: one mark that glides from stop to stop.
+        <span
+          aria-hidden="true"
+          className={cn("pointer-events-none col-start-1 row-start-1 flex h-2", GLIDES)}
+          style={placed(at, count)}
+        >
+          <span className="flex size-2 items-center justify-center">
+            <Dot pulse={pulse} size="md" tone={tone} />
+          </span>
+        </span>
+      )}
+    </div>
   );
 }
 
