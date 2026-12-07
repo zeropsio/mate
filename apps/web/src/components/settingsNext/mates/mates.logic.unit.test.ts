@@ -618,7 +618,7 @@ it("SNM18: A Mates row says Not answering only once HQ's presence has the Mate a
 });
 
 // witness: packages/client-runtime/src/data/projections/mateStatus.ts | : WORK_STOPPED; → : "Needs attention";
-it("SNM+1: The same Mate state reads the same word on the left menu's row, the Mates row, the Mate's page and the projects screen's next step, for a stopped computer and for a run that broke off; breaks: one surface words the state its own way.", () => {
+it("SNM26: The same Mate state reads the same word on the left menu's row, the Mates row, the Mate's page and the projects screen's next step, for a stopped computer and for a run that broke off; breaks: one surface words the state its own way.", () => {
   const stopped = mateStateChip({ ...runningMate, stop: "stopped" });
   const menu = mateStopLine("stopped");
   const menuWords = menu?.kind === "stop" ? menu.text : undefined;

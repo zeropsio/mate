@@ -3,7 +3,6 @@ import { mateConversationOffers } from "@t3tools/client-runtime/zerops/mateAcces
 import { mateStateMark, type MateChip } from "@t3tools/client-runtime/data/mateStatus";
 import type { HqMateEntry } from "@t3tools/shared/hqStream";
 import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
-import { agentNameOf } from "@t3tools/shared/threadStatus";
 
 import type { ZeropsMenuSeparator } from "~/components/zerops/ZeropsProjectMenu";
 import type { AddMateDoor } from "~/zerops/addMateDoor";
@@ -119,15 +118,6 @@ export function matePageOffers<Action extends OfferedAction>(
           Number(left.id.startsWith("continue-")) - Number(right.id.startsWith("continue-")),
       ),
   };
-}
-
-export interface AutomatedMateKey {
-  readonly organization: string | undefined;
-}
-
-export function automatedMateKeyLine({ organization }: AutomatedMateKey): string {
-  const agent = agentNameOf("opencode") ?? "opencode";
-  return `${agent} on ${organization ?? "the organization"}’s key`;
 }
 
 /** Versions compared within this project, from HQ's own reported identities. */
