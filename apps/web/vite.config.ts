@@ -22,6 +22,7 @@ import {
   type Plugin,
 } from "vite-plus";
 import pkg from "./package.json" with { type: "json" };
+import { buildHasRoom, DESIGN_HARNESS_PASS } from "./scripts/designHarnessPass.ts";
 
 import { normalizeBasePath } from "@t3tools/shared/basePath";
 import { DEV_PROXIED_PATH_PREFIXES } from "@t3tools/shared/devProxy";
@@ -547,8 +548,6 @@ const ALFA_HQ_ORIGIN = "https://hq-10-8080.prg1.zerops.app";
  */
 const DESIGN_HARNESS_PAGE = "design/index.html";
 const configuredDesignHarness = process.env.VITE_DESIGN_HARNESS?.trim() || undefined;
-/** Set while a `beside` build runs its harness pass (`designHarnessBesidePlugin`). */
-const DESIGN_HARNESS_PASS = "MATE_DESIGN_HARNESS_PASS";
 const designHarnessPass = process.env[DESIGN_HARNESS_PASS] === "1";
 if (
   configuredDesignHarness !== undefined &&
@@ -634,7 +633,8 @@ function designHarnessPlugins({
 
 /**
  * The app owns the deploy directory. Build the harness in a temporary directory so the app can
- * empty its output as usual, then add the harness files once both builds have written them.
+ * empty its output as usual, then add the harness files once both builds have written them. Only
+ * where the builder has room for both passes at once (`buildHasRoom`).
  */
 function designHarnessBesidePlugin(): Plugin {
   let harness:
@@ -757,8 +757,8 @@ export default defineConfig(({ command, mode }) => {
   const unitTest = command === "serve" && mode === "test";
   const compiler = babel({
     // The build can run two passes at once. Give each pass two Babel workers, except where the
-    // builder says it has no room for a pool (`MATE_BUILD_WORKERS=0`).
-    parallel: command === "build" && process.env.MATE_BUILD_WORKERS !== "0" ? 2 : false,
+    // builder says it has no room (`buildHasRoom`).
+    parallel: command === "build" && buildHasRoom ? 2 : false,
     // Parse linked workspace sources outside the web root with the same options.
     parserOpts: { plugins: ["typescript", "jsx"] },
     // The sidebar regression reads the same compiled preference hook in its Node render test.
@@ -781,7 +781,10 @@ export default defineConfig(({ command, mode }) => {
             alone: designHarness === "alone" && !designHarnessPass,
             writesPage: harnessBuild,
           })),
-      ...(designHarness === "beside" && !harnessBuild ? [designHarnessBesidePlugin()] : []),
+      // Without room, the harness pass is a process of its own after this build (`build:harness`).
+      ...(designHarness === "beside" && !harnessBuild && buildHasRoom
+        ? [designHarnessBesidePlugin()]
+        : []),
       ...(base === "/" &&
       !harnessBuild &&
       ["app-shell", "retire"].includes(configuredAppShellWorker)

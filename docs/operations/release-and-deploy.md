@@ -78,8 +78,10 @@ How mate reaches users. Each step names the file that owns its detail.
   the variables `DEV_ENV_HOST` and `MATE_HQ_URL` (`zerops.yml`).
 - **Design harness.** Every `apps/web/design*.html` page over its fixtures, listed at `/design/`
   and in the kit at `/kit` as its flows: the dev server always serves it, and `prod`, `staging`,
-  `dev` and a Mate's `preview` build it in parallel with the app (`VITE_DESIGN_HARNESS=beside`).
-  Check both build timings in the Zerops log. The harness reads no account and calls no server.
+  `dev` and a Mate's `preview` build it beside the app (`VITE_DESIGN_HARNESS=beside`). On Zerops
+  that is a second build command after the app's (`build:harness`): its build container has 8 GB,
+  and the two passes in one process get the build killed (exit 137). A builder with room runs
+  them at once. The harness reads no account and calls no server.
   The `harness` setup builds the design pages as a standalone site (`VITE_DESIGN_HARNESS=alone`):
   a static place to look at states with no account and no Mate. Deploy that from a checkout with
   `zcli push -P <project id> -S <service id> --setup harness`; nothing deploys it by itself.
