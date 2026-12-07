@@ -377,34 +377,6 @@ function writingPress(action: ReturnType<typeof changeReviewWriteOffers>["writes
 type DecisionOffers = Omit<WorkStepDecision, "cell" | keyof ReturnType<typeof workCellText>>;
 type TextEvidence = Omit<Parameters<typeof workCellText>[1], "mate">;
 
-/** Word an app operation or a local receipt using the same cells as a Work row. */
-export function workOperationText(
-  kind: string,
-  report: {
-    readonly failed?: boolean;
-    readonly tag?: string | undefined;
-    readonly progress?: string | undefined;
-  },
-) {
-  const { failed, tag, progress } = report;
-  switch (kind) {
-    case "preview":
-      return workCellText(failed ? "D6" : "C1", { mate: "Mate", progress });
-    case "stage":
-      return workCellText(failed ? "M2" : "M1", { mate: "Mate" });
-    case "release":
-      return tag === undefined
-        ? undefined
-        : workCellText(failed ? "M14" : "M12", { mate: "Mate", tag, progress });
-    case "task":
-      return workCellText(failed ? "T7" : "T4", { mate: "Mate" });
-    case "merging":
-      return workCellText("C11", { mate: "Mate" });
-    default:
-      return undefined;
-  }
-}
-
 /** Work arranges the offers from the owning reads, against the standing those reads prove. */
 export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepReader): WorkStep {
   const detail = row.detail;

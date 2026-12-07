@@ -310,16 +310,6 @@ function basePresses(
   }
 }
 
-const ENDED_PHRASES: ReadonlySet<string> = new Set([
-  ...Object.values(mergedPhrases),
-  ...Object.values(droppedPhrases),
-]);
-
-/** Whether a row's phrase says its change ended: merged, or dropped in Mate or on GitHub. */
-export function standingEnded(row: Pick<StandingRow, "phraseKey"> | undefined): boolean {
-  return row?.phraseKey != null && ENDED_PHRASES.has(row.phraseKey);
-}
-
 /** The presses that are a reader's next move on a change: never a look, a drop or Not now. */
 const READER_MOVES = [
   "accept",

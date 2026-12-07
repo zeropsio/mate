@@ -5,7 +5,6 @@ import {
   type CrewRunEndReceipt,
   type CrewSnapshot,
   type CrewTask,
-  type CrewRunStarting,
   type Crewmate,
 } from "@t3tools/contracts";
 import { MATE_SHAPE_OF_TINT, MATE_TINT_IDS, type MateMarkState } from "@t3tools/shared/brand";
@@ -314,16 +313,6 @@ export function crewRunClockStart(run: CrewRun | null) {
   return run?.state === "running" ? run.countingFrom : null;
 }
 
-/** The current start or run identifies its card, wherever the conversation draws it. */
-export function crewRunCardKey(
-  crew: {
-    readonly run: Pick<CrewRun, "ask"> | null;
-    readonly starting?: Pick<CrewRunStarting, "ask"> | undefined;
-  } | null,
-): string | null {
-  return crew?.starting?.ask ?? crew?.run?.ask ?? null;
-}
-
 function startNote(snapshot: Pick<CrewSnapshot, "attention"> | null, ask: string | undefined) {
   return ask === undefined
     ? undefined
@@ -470,8 +459,6 @@ function copyStanding(mate: Pick<Crewmate, "lane">, mateName: string) {
     retry: lane?.state === "failed",
   };
 }
-
-export type CrewCopyStanding = ReturnType<typeof copyStanding>;
 
 export function crewSetupStanding(
   crewmates: ReadonlyArray<Pick<Crewmate, "handle" | "lane">>,
@@ -1272,8 +1259,6 @@ function overviewStanding({ overview, mine, current }: CrewRunOverview) {
 }
 
 export type CrewDetailedStanding = ReturnType<typeof detailedStanding>;
-export type CrewOverviewStanding = NonNullable<ReturnType<typeof overviewStanding>>;
-
 /** A run's standing comes from the Mate's detail. Its overview can only answer the menu's summary. */
 export function crewRunStanding(
   digest: CrewRunDetail,

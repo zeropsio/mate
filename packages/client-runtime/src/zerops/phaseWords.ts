@@ -721,9 +721,3 @@ export type WorkCellId = keyof typeof WORK_CELLS;
 export function workCellText(id: WorkCellId, evidence: CellEvidence): CellText {
   return WORK_CELLS[id](evidence);
 }
-
-/** Group heads use the cell's word before adding any person or run context. */
-export function workCellHeading(id: WorkCellId): string {
-  const { word } = workCellText(id, { mate: "" });
-  return word.trim().replace(/^./u, (first) => first.toUpperCase());
-}

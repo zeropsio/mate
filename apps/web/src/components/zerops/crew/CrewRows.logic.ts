@@ -19,7 +19,6 @@
  * Pure: the thread's facts are handed in (`CrewRowThread`), read by the one
  * status resolver where the tab draws.
  */
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   CREW_CARRY_ON_MESSAGE,
   CREW_ROW_VERBS,
@@ -43,7 +42,6 @@ import {
   crewOpenPieceWords,
   crewRowStanding,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
-import type { CrewAccess, CrewLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import type { CrewmateView, CrewView } from "@t3tools/client-runtime/zerops/projections/crew";
 import type {
   CrewAttention,
@@ -53,10 +51,7 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import type { MateMarkState } from "@t3tools/shared/brand";
-import { maskSecrets } from "@t3tools/shared/messagePreview";
-import { isCrewCard } from "@t3tools/shared/userAsk";
 
-import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import type { LiveStepWords } from "~/zerops/liveStep";
 
 /**
@@ -93,24 +88,6 @@ export const CREW_ROW_NO_THREAD: CrewRowThread = {
   liveStep: null,
   asked: null,
 };
-
-/** A crewmate's thread as its row reads it: its conversation's activity, read once per conversation. */
-export function crewRowThread(
-  shell: EnvironmentThreadShell | null,
-  activity: ZeropsAgentActivity | undefined,
-  liveStep: LiveStepWords | undefined,
-): CrewRowThread {
-  if (shell === null || activity === undefined) return CREW_ROW_NO_THREAD;
-  const preview = shell.latestUserMessagePreview?.text.trim();
-  return {
-    face: activity.face,
-    working: activity.face === "working",
-    at: shell.latestTurn === null && shell.latestUserMessageAt === null ? null : activity.at,
-    liveStep: liveStep ?? null,
-    asked:
-      preview === undefined || preview === "" || isCrewCard(preview) ? null : maskSecrets(preview),
-  };
-}
 
 /** A line's ink: the task in the second ink, the job and steps muted, a need in ink, broken in red. */
 export type CrewRowTone = "ink-2" | "muted" | "ink" | "failed";
@@ -514,33 +491,6 @@ export function crewNeedActions(
             yourself,
           ];
     }
-  }
-}
-
-/**
- * Whether a need's press is offered to this viewer (D6): nothing that runs or
- * changes what runs on a login they may not run. A command by its own reach;
- * an answer by its crewmate's; a review by its task's crewmate's, whose
- * presses add the work or hand it back; an ask for the Mate by the chat it
- * goes to; *Try it* only where it opens what already runs (`useCrewTry`).
- */
-export function crewActionOffered(
-  action: CrewRowAction,
-  access: Pick<CrewAccess, "command" | "reach">,
-  askLock: CrewLock | null,
-  tryOffered: boolean,
-): boolean {
-  switch (action.kind) {
-    case "command":
-      return access.command(action.command) === null;
-    case "answer":
-      return access.reach({ kind: "crewmates", handles: [action.handle] }) === null;
-    case "review":
-      return access.reach({ kind: "tasks", taskIds: [action.taskId] }) === null;
-    case "ask":
-      return askLock === null;
-    case "try":
-      return tryOffered;
   }
 }
 
