@@ -33,7 +33,7 @@ import {
   type ProjectGrantsRead,
 } from "@t3tools/client-runtime/data";
 import type { HqAccessChange } from "@t3tools/client-runtime/zerops/hq";
-import { projectReach, type RoleProjectKind } from "@t3tools/shared/zeropsRoles";
+import type { RoleProjectKind } from "@t3tools/shared/zeropsRoles";
 import type {
   ProjectAccessChange,
   ProjectGrant,
@@ -86,7 +86,7 @@ import {
   type ProjectPeopleInput,
   type ProjectPerson,
 } from "./projectPeople.logic";
-import { accessTable, columnPeople } from "./accessTable.logic";
+import { accessTable, columnPeople, overviewPeople } from "./accessTable.logic";
 import { AccessUnread, PlaceAccessSummary } from "./ProjectAccessTable";
 import { Card } from "~/components/ui/card";
 import { InlineButton } from "../../ui/button";
@@ -528,33 +528,14 @@ export function useProjectAccessFacts(groupId: string) {
   return { projects, hidden, base, clientId };
 }
 
-/** The Overview and Access tab read the same project grants. */
+/** The Overview and Access tab read the same project grants (`overviewPeople`). */
 export function useOverviewAccess(groupId: string) {
   const { projects, hidden, base } = useProjectAccessFacts(groupId);
-  return useMemo(() => {
-    const places = [...projects, ...hidden];
-    if (places.length === 0) {
-      const byRole = projectPeople({ ...base, projects: places, viewer: undefined });
-      if (byRole.kind !== "people") return byRole;
-      return {
-        kind: "people",
-        people: byRole.people
-          .filter(({ pending }) => !pending)
-          .map((person) => ({ ...person, byGrant: false })),
-      } as const;
-    }
-    const table = accessTable({ ...base, projects: places, viewer: undefined });
-    if (table.kind !== "table") return table;
-    return {
-      kind: "people",
-      people: table.rows
-        .filter(({ pending }) => !pending)
-        .map((person) => ({
-          ...person,
-          byGrant: projectReach(person.organizationRole) === "none",
-        })),
-    } as const;
-  }, [base, hidden, projects]);
+  const { loading } = useZeropsRegistry();
+  return useMemo(
+    () => overviewPeople({ ...base, places: loading ? undefined : [...projects, ...hidden] }),
+    [base, hidden, loading, projects],
+  );
 }
 
 export function OverviewAccessView({
@@ -578,7 +559,7 @@ export function OverviewAccessView({
     <Card size="md" className="min-w-0" data-zerops-surface="overview-access">
       {people === undefined ? (
         status === undefined ? (
-          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-8 w-full" surface="card" />
         ) : (
           <Text render={<p />} variant="remark">
             {status}

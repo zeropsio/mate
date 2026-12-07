@@ -28,6 +28,7 @@ import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine"
 import {
   BADGE_WORDS,
   isPending,
+  projectPeople,
   levelOf,
   mayHide,
   memberFace,
@@ -358,6 +359,41 @@ const levelsFor = (role: ZeropsOrgRole): ReadonlyArray<Exclude<CellChoice, "defa
  * A cell's choices: each level but the one the organization gives, then that default by its word,
  * what holds now checked.
  */
+/**
+ * Who reaches the project, for its Overview: each person once, marked where only a grant brings
+ * them in. `places` is `undefined` while HQ has not named the project's places: nobody is counted
+ * then, since the organization's roles alone would be a count their grants take back.
+ */
+export function overviewPeople(
+  input: Omit<ProjectPeopleInput, "projects"> & {
+    readonly places: ProjectPeopleInput["projects"] | undefined;
+  },
+) {
+  const { places, ...base } = input;
+  if (places === undefined) return { kind: "reading" } as const;
+  if (places.length === 0) {
+    const byRole = projectPeople({ ...base, projects: places, viewer: undefined });
+    if (byRole.kind !== "people") return byRole;
+    return {
+      kind: "people",
+      people: byRole.people
+        .filter(({ pending }) => !pending)
+        .map((person) => ({ ...person, byGrant: false })),
+    } as const;
+  }
+  const table = accessTable({ ...base, projects: places, viewer: undefined });
+  if (table.kind !== "table") return table;
+  return {
+    kind: "people",
+    people: table.rows
+      .filter(({ pending }) => !pending)
+      .map((person) => ({
+        ...person,
+        byGrant: projectReach(person.organizationRole) === "none",
+      })),
+  } as const;
+}
+
 export function cellChoices(role: ZeropsOrgRole, level: CellLevel): ReadonlyArray<CellChoiceEntry> {
   const base = defaultLevel(role);
   return [
