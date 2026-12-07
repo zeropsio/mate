@@ -25,6 +25,8 @@ import {
   taskVerbs,
 } from "./projectAutomation/taskBoard.logic.ts";
 import { poolMateMark, type RowPress } from "./projectAutomation/projectAutomation.logic.ts";
+import { takeMenu } from "./projectAutomation/takeMenu.logic.ts";
+import type { TakeCrew } from "../../zerops/crew/useBoardCrewGive.ts";
 import { boardAsksWaiting } from "./board/boardAsk.logic.ts";
 import { sheetFacts, taskLife } from "./board/taskLife.logic.ts";
 import { taskSession } from "../../zerops/taskSession.logic.ts";
@@ -1142,4 +1144,84 @@ it("MN503: The Board's trail is Overview, which opens, then Board, and names no 
     { label: "Overview", to: { kind: "overview" } },
     { label: "Board", to: undefined },
   ]);
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/takeMenu.logic.ts |   crew.current && crew.line.kind === "give" && crew.line.off === null; →   crew.current && crew.line.kind === "give";
+it("MN+1: A Backlog task's Take lists under each of the reader's Mates only its crews that can be given a task now, is a plain press only for one Mate with none, and every crew it lists starts with the values its menu says, the crew that ran last's; breaks: Take offers a crew with no lead or at work, hides a free one, or a crew starts with values the menu did not say", () => {
+  const crew = (
+    crewId: string,
+    line: TakeCrew["line"],
+    more: {
+      readonly ranAt?: string | null;
+      readonly current?: boolean;
+      readonly budget?: number;
+    } = {},
+  ): TakeCrew => ({
+    crewId,
+    name: `${crewId} crew`,
+    line,
+    current: more.current ?? true,
+    values: { budgetUsd: more.budget ?? 5, timeLimitHours: 4, asksFirst: true },
+    ranAt: more.ranAt ?? null,
+    showsMoney: true,
+    showsPlan: false,
+  });
+  const free = { kind: "give", off: null, need: null } as const;
+  const crews: Record<string, ReadonlyArray<TakeCrew>> = {
+    lark: [
+      crew("free", free, { ranAt: "2026-11-27T09:00:00Z", budget: 10 }),
+      crew("latest", free, { ranAt: "2026-11-27T11:00:00Z", budget: 20 }),
+      crew("lead-less", { kind: "give", off: "no-lead", need: null }),
+      crew("working", { kind: "work" }, { ranAt: "2026-11-27T11:30:00Z" }),
+      crew("up-next", { kind: "up-next", task: "Gift wrap", need: null }),
+      crew("setting-up", { kind: "setup", need: null }),
+      crew("broken", { kind: "setup-failed", handle: "theo", need: null }),
+      crew("stale", free, { current: false }),
+    ],
+    quill: [crew("busy", { kind: "work" })],
+  };
+  const menuOf = (takeInto: ReadonlyArray<string>) => {
+    const menu = takeMenu({
+      takeInto,
+      mateName: (projectId) => projectId,
+      crewsOf: (projectId) => crews[projectId],
+    });
+    return menu.kind === "press"
+      ? { press: menu.mate.projectId }
+      : {
+          mates: menu.mates.map((mate) => [
+            mate.projectId,
+            mate.crews.map((each) => [each.crewId, each.start.budgetUsd]),
+          ]),
+          budget: menu.mayUse?.values.budgetUsd ?? null,
+        };
+  };
+  expect({
+    quill: menuOf(["quill"]),
+    moss: menuOf(["moss"]),
+    lark: menuOf(["lark"]),
+    both: menuOf(["quill", "moss"]),
+  }).toEqual({
+    quill: { press: "quill" },
+    moss: { press: "moss" },
+    lark: {
+      mates: [
+        [
+          "lark",
+          [
+            ["free", 20],
+            ["latest", 20],
+          ],
+        ],
+      ],
+      budget: 20,
+    },
+    both: {
+      mates: [
+        ["quill", []],
+        ["moss", []],
+      ],
+      budget: null,
+    },
+  });
 });

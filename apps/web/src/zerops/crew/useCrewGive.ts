@@ -11,7 +11,15 @@
  * first, since the run's lead reads the brief as it starts.
  */
 import { crewHoldOf } from "@t3tools/client-runtime/zerops/crew/crews";
-import type { CrewCommand, CrewFiles, EnvironmentId } from "@t3tools/contracts";
+import type { BoardOffers } from "@t3tools/client-runtime/data";
+import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
+import type {
+  CrewCommand,
+  CrewFiles,
+  CrewSnapshot,
+  EnvironmentId,
+  ThreadId,
+} from "@t3tools/contracts";
 import {
   CREW_BRIEF_FILE,
   CREW_HOME_FILE,
@@ -23,12 +31,16 @@ import { useMemo } from "react";
 import { useMateOfEnvironment } from "../accountEnvironments";
 import { useBoardOffers, useMateMainConversation } from "../useBoardTasks";
 import { taskNotStarted } from "../taskStatus";
-import { useAppTaskSource, useBoardTaskWrites } from "../useTaskSourceSettings";
+import {
+  useAppTaskSource,
+  useBoardTaskWrites,
+  type BoardTaskWrites,
+} from "../useTaskSourceSettings";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useMateAppId } from "../useTaskSession";
 import { crewCommands } from "./crewCommands";
 import { withBrief } from "./crewHome";
-import type { CrewFailureCause, UseCrewCommand } from "./useCrewCommand";
+import type { CrewFailureCause, CrewRequests, UseCrewCommand } from "./useCrewCommand";
 
 /** Why a Give gave nothing: the source's own answer where one came, else what stood in the way. */
 export type CrewGiveRefusal =
@@ -63,39 +75,60 @@ export interface CrewGive {
 /** The crew home's files a Give writes: the brief, and the home that names its title. */
 const BRIEF_FILES: ReadonlySet<string> = new Set([CREW_HOME_FILE, CREW_BRIEF_FILE]);
 
-/** `crewId`: the crew `commands` reach, whose snapshot says what its start became. */
-export function useCrewGive(
-  environmentId: EnvironmentId,
-  crewId: string,
-  commands: UseCrewCommand,
-): CrewGive {
-  const appId = useMateAppId(environmentId);
-  const offers = useBoardOffers(appId);
-  const { setting } = useAppTaskSource("hqAppTasks", appId).read;
-  const writes = useBoardTaskWrites(appId);
-  const mateProjectId = useMateOfEnvironment(environmentId)?.projectId;
-  const main = useMateMainConversation(environmentId);
-  const runRead = useAtomCommand(crewCommands.snapshot, "zerops crew snapshot");
-  const held = setting.state === "known" ? setting.held : null;
-  const tasks = useMemo(
-    () =>
-      held === null || mateProjectId === undefined
-        ? []
-        : held.filter(
-            (task) =>
-              // HQ's offer alone is not enough: a task whose work already went out is no task to give.
-              taskNotStarted(task) &&
-              (offers?.tasks?.[task.id]?.takeInto ?? []).includes(mateProjectId),
-          ),
-    [held, mateProjectId, offers],
-  );
+/** A Board task as a Give reads it: whether it started, and the words its brief is written from. */
+type GivableTask = Parameters<typeof taskNotStarted>[0] & {
+  readonly id: string;
+  readonly title: string;
+  readonly brief?: string | null | undefined;
+};
+
+/** The Board's tasks a crew of the Mate in `mateProjectId` may be given, in the Board's order. */
+export function crewGivableTasks<Task extends GivableTask>(
+  held: ReadonlyArray<Task> | null,
+  offers: BoardOffers | undefined,
+  mateProjectId: string | undefined,
+): ReadonlyArray<Task> {
+  return held === null || mateProjectId === undefined
+    ? []
+    : held.filter(
+        (task) =>
+          // HQ's offer alone is not enough: a task whose work already went out is no task to give.
+          taskNotStarted(task) &&
+          (offers?.tasks?.[task.id]?.takeInto ?? []).includes(mateProjectId),
+      );
+}
+
+/** What a Give reads and writes through: the crew's requests, the Board and the Mate's main conversation. */
+export interface CrewGiveTo {
+  readonly environmentId: EnvironmentId;
+  readonly crewId: string;
+  readonly requests: CrewRequests;
+  /** `crewGivableTasks`. */
+  readonly tasks: ReadonlyArray<GivableTask>;
+  readonly writes: BoardTaskWrites | null;
+  readonly mateProjectId: string | undefined;
+  readonly main: ThreadId | undefined;
+  /** Reads the crew's snapshot at the press (`crewCommands.snapshot`). */
+  readonly readRun: (target: {
+    readonly environmentId: EnvironmentId;
+    readonly crewId: string;
+  }) => Promise<AtomCommandResult<CrewSnapshot, unknown>>;
+}
+
+/** Hands `taskId` to the crew with `start`'s values: every surface that gives a crew a task. */
+export async function giveCrewTask(
+  to: CrewGiveTo,
+  taskId: string,
+  start: Extract<CrewCommand, { readonly _tag: "start" }>,
+): Promise<CrewGiven> {
+  const { environmentId, crewId, requests: commands, writes, mateProjectId, main } = to;
   /**
    * HQ refused the take: the crew lets go of the task its Mate was never given. A start that went
    * at once is stopped, as the crew's snapshot reads its run; one that waits, or whose run the
    * snapshot does not show yet, has its Up next dropped, which the engine refuses for any other.
    */
-  const letGo = async (taskId: string) => {
-    const read = await runRead({ environmentId, crewId });
+  const letGo = async () => {
+    const read = await to.readRun({ environmentId, crewId });
     const held = read._tag === "Success" ? crewHoldOf(read.value, taskId) : null;
     await commands.send(
       held?.kind === "run"
@@ -112,42 +145,73 @@ export function useCrewGive(
       await commands.send({ _tag: "briefSave", apply: "nextTurn" });
     }
   };
-  const give: CrewGive["give"] = async (taskId, start) => {
-    const task = tasks.find((row) => row.id === taskId);
-    if (task === undefined) return refused({ kind: "task-gone" });
-    if (writes === null || mateProjectId === undefined)
-      return refused({ kind: "board-unwritable" });
-    // The crew's card stands in the main conversation; without one there is nowhere to hold it.
-    if (main === undefined) return refused({ kind: "no-main" });
-    const files = await commands.readFiles();
-    if (files === null) return crewRefused();
-    const definition = parseCrewHome("crew", files.files).definition;
-    if (definition === undefined) return refused({ kind: "home-unreadable" });
-    const brief = `${task.title}\n\n${task.brief ?? ""}`.trim();
-    const written = renderCrewHome(withBrief(definition, task.title, `${brief}\n`)).filter((file) =>
-      BRIEF_FILES.has(file.path),
-    );
-    if (!(await commands.writeFiles({ files: written }))) return crewRefused();
-    const from = { conversationId: main, task: taskId };
-    const started =
-      (await commands.send({ _tag: "briefSave", apply: "nextTurn" })) !== null &&
-      (await commands.send({ ...start, from, goal: task.title })) !== null;
-    if (!started) {
-      // Read before the restore's own requests replace it.
-      const failed = crewRefused();
-      await restore(files.files);
-      return failed;
-    }
-    const taken = await writes.take(taskId, mateProjectId);
-    if (taken.kind === "done") return { given: true };
-    // An answer that never came may still be a take: HQ may have given the Mate the task. The crew
-    // keeps it then, since a crew that let go would leave the Mate's main conversation to start a
-    // taken task too; what HQ holds shows once the Board is read again.
-    if (taken.kind === "refused") await letGo(taskId);
-    return refused({ kind: "board", words: taken.words });
-  };
+  const task = to.tasks.find((row) => row.id === taskId);
+  if (task === undefined) return refused({ kind: "task-gone" });
+  if (writes === null || mateProjectId === undefined) return refused({ kind: "board-unwritable" });
+  // The crew's card stands in the main conversation; without one there is nowhere to hold it.
+  if (main === undefined) return refused({ kind: "no-main" });
+  const files = await commands.readFiles();
+  if (files === null) return crewRefused();
+  const definition = parseCrewHome("crew", files.files).definition;
+  if (definition === undefined) return refused({ kind: "home-unreadable" });
+  const brief = `${task.title}\n\n${task.brief ?? ""}`.trim();
+  const written = renderCrewHome(withBrief(definition, task.title, `${brief}\n`)).filter((file) =>
+    BRIEF_FILES.has(file.path),
+  );
+  if (!(await commands.writeFiles({ files: written }))) return crewRefused();
+  const from = { conversationId: main, task: taskId };
+  const started =
+    (await commands.send({ _tag: "briefSave", apply: "nextTurn" })) !== null &&
+    (await commands.send({ ...start, from, goal: task.title })) !== null;
+  if (!started) {
+    // Read before the restore's own requests replace it.
+    const failed = crewRefused();
+    await restore(files.files);
+    return failed;
+  }
+  const taken = await writes.take(taskId, mateProjectId);
+  if (taken.kind === "done") return { given: true };
+  // An answer that never came may still be a take: HQ may have given the Mate the task. The crew
+  // keeps it then, since a crew that let go would leave the Mate's main conversation to start a
+  // taken task too; what HQ holds shows once the Board is read again.
+  if (taken.kind === "refused") await letGo();
+  return refused({ kind: "board", words: taken.words });
+}
+
+/** `crewId`: the crew `commands` reach, whose snapshot says what its start became. */
+export function useCrewGive(
+  environmentId: EnvironmentId,
+  crewId: string,
+  commands: UseCrewCommand,
+): CrewGive {
+  const appId = useMateAppId(environmentId);
+  const offers = useBoardOffers(appId);
+  const { setting } = useAppTaskSource("hqAppTasks", appId).read;
+  const writes = useBoardTaskWrites(appId);
+  const mateProjectId = useMateOfEnvironment(environmentId)?.projectId;
+  const main = useMateMainConversation(environmentId);
+  const readRun = useAtomCommand(crewCommands.snapshot, "zerops crew snapshot");
+  const held = setting.state === "known" ? setting.held : null;
+  const tasks = useMemo(
+    () => crewGivableTasks(held, offers, mateProjectId),
+    [held, mateProjectId, offers],
+  );
   return {
     tasks: tasks.map((task) => ({ id: task.id, title: task.title })),
-    give,
+    give: (taskId, start) =>
+      giveCrewTask(
+        {
+          environmentId,
+          crewId,
+          requests: commands,
+          tasks,
+          writes,
+          mateProjectId,
+          main,
+          readRun,
+        },
+        taskId,
+        start,
+      ),
   };
 }

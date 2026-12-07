@@ -376,3 +376,54 @@ export function useMateCrewSnapshots(projectIds: ReadonlyArray<string>) {
   }, [environments, sources]);
   return useAtomValue(snapshots);
 }
+
+/** A Mate's crews read from its own feeds, where a surface outside the Mate lists them. */
+export interface MateCrewsHeld {
+  readonly environmentId: EnvironmentId;
+  readonly crews: ReadonlyArray<{
+    readonly crewId: string;
+    readonly crew: Pick<CrewRead, "status" | "snapshot" | "current">;
+  }>;
+}
+
+const NO_CREWS_HELD = Atom.make((): ReadonlyMap<string, MateCrewsHeld> => new Map());
+
+/**
+ * The crews of each Mate in `projectIds` whose HQ overview says it has one, each from its own feed
+ * (`useCrewsOfMate`), by project. Only those Mates' environments are held, while this is shown.
+ */
+export function useMateCrewsHeld(
+  projectIds: ReadonlyArray<string>,
+): ReadonlyMap<string, MateCrewsHeld> {
+  const overviews = useMateCrews(projectIds);
+  const scope = JSON.stringify(
+    [...overviews].flatMap(([projectId, { crew, environmentId }]) =>
+      crew === null || environmentId === undefined ? [] : [[projectId, environmentId]],
+    ),
+  );
+  const environments = useAccountEnvironments();
+  const { sources, crews } = useMemo(() => {
+    const sources = JSON.parse(scope) as ReadonlyArray<readonly [string, EnvironmentId]>;
+    const crews =
+      sources.length === 0
+        ? NO_CREWS_HELD
+        : Atom.make(
+            (get): ReadonlyMap<string, MateCrewsHeld> =>
+              new Map(
+                sources.map(([projectId, environmentId]) => [
+                  projectId,
+                  { environmentId, crews: get(crewsOfMateAtom(environmentId)) },
+                ]),
+              ),
+          );
+    return { sources, crews };
+  }, [scope]);
+  useEffect(() => {
+    if (environments === null) return;
+    const releases = sources.map(([, environmentId]) => environments.hold(environmentId));
+    return () => {
+      for (const release of releases) release();
+    };
+  }, [environments, sources]);
+  return useAtomValue(crews);
+}

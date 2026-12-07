@@ -11,6 +11,7 @@ import type { OpenLineChange } from "../system/ProjectLineParts";
 import type { BoardChangeMateOf, BoardChangeOverview } from "./boardChanges.logic";
 import type { RowPress, SourceKind, SourceRow } from "./projectAutomation.logic";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
+import type { TakeMenu } from "./takeMenu.logic";
 import type {
   Board,
   BoardRow,
@@ -33,14 +34,16 @@ export interface Predicted extends PredictedBoard {
 export interface BoardVerbs {
   /** The task's verbs as the rules offer them (`boardOffers`); `undefined`: none known. */
   readonly offerOf: (taskId: string) => BoardTaskOffer | undefined;
-  /** A Mate of the reader's a Take may open in, by its project: its name. */
-  readonly mateName: (projectId: string) => string;
+  /** What the task's Take offers: the reader's Mates, and the crews of each that can take it (`takeMenu`). */
+  readonly takeMenuOf: (taskId: string) => TakeMenu;
   /** Where the task's press stands: its Stop asking, a write under way or refused (`taskRowPress`). */
   readonly pressOf: (taskId: string) => RowPress;
   readonly onAsk: (taskId: string) => void;
   readonly onKeep: () => void;
   readonly onStop: (taskId: string) => void;
   readonly onTake: (taskId: string, mateProjectId: string) => void;
+  /** Gives the task to one of the Mate's crews, as the Crew tab's *Give it a task* does. */
+  readonly onGive: (taskId: string, mateProjectId: string, crewId: string) => void;
   readonly onRelease: (taskId: string) => void;
   readonly onDone: (taskId: string) => void;
   /** Lets a failed standalone task's Mate try it again, on HQ's `retry` ask (`retryAppTask`). */

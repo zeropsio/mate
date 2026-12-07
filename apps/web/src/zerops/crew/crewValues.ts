@@ -5,6 +5,7 @@
  */
 import { crewValuesOf, type CrewValues } from "@t3tools/client-runtime/zerops/crew/crewValues";
 import type { CrewRun, EnvironmentId } from "@t3tools/contracts";
+import { useCallback } from "react";
 import { create } from "zustand";
 
 interface CrewValuesState {
@@ -30,4 +31,16 @@ export function useCrewValues(
   const picked = useCrewValuesStore((state) => state.picked.get(environmentId));
   const pick = useCrewValuesStore((state) => state.pick);
   return [{ ...crewValuesOf(lastRun), ...picked }, (values) => pick(environmentId, values)];
+}
+
+/** Any Mate's crew values, as `useCrewValues` reads them for one: where a surface lists many crews. */
+export function useCrewValuesOf(): (
+  environmentId: EnvironmentId,
+  lastRun: CrewRun | null,
+) => CrewValues {
+  const picked = useCrewValuesStore((state) => state.picked);
+  return useCallback(
+    (environmentId, lastRun) => ({ ...crewValuesOf(lastRun), ...picked.get(environmentId) }),
+    [picked],
+  );
 }

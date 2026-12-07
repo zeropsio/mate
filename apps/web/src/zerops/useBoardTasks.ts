@@ -6,7 +6,7 @@ import {
   mateTakenTasksAtom,
   type BoardOffers,
 } from "@t3tools/client-runtime/data";
-import { useAtomValue } from "@effect/atom-react";
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   assignCandidateMateTints,
@@ -21,7 +21,7 @@ import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { useRouter } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
-import { useCallback, useMemo } from "react";
+import { useCallback, useContext, useMemo } from "react";
 
 import { environmentShell } from "../state/shell";
 import { environmentThreadShells } from "../state/threads";
@@ -111,6 +111,17 @@ const mateMainAtom = Atom.family((environmentId: EnvironmentId) =>
 /** The Mate's main conversation once its list and shell have arrived. */
 export function useMateMainConversation(environmentId: EnvironmentId): ThreadId | undefined {
   return useAtomValue(mateMainAtom(environmentId), (found) => found?.main?.id);
+}
+
+/** Any Mate's main conversation as it stands at a press, for a press that names its Mate then. */
+export function useMateMainConversationOf(): (
+  environmentId: EnvironmentId,
+) => ThreadId | undefined {
+  const registry = useContext(RegistryContext);
+  return useCallback(
+    (environmentId) => registry.get(mateMainAtom(environmentId))?.main?.id,
+    [registry],
+  );
 }
 
 /**

@@ -1,6 +1,7 @@
 next: MN505
 
 - MN504 — A project's places stand a Mate's open change once, at the stop HQ's Work gives it: a Draft tried on its Mate's Preview is In progress until it is checked; breaks: the menu says In review while the Mate's bar says In progress, or one change stands twice
+- MN+1 — A Backlog task's Take lists under each of the reader's Mates only its crews that can be given a task now, is a plain press only for one Mate with none, and every crew it lists starts with the values its menu says, the crew that ran last's; breaks: Take offers a crew with no lead or at work, hides a free one, or a crew starts with values the menu did not say
 - MN501 — Agent settings show a colleague's signer while giving only a writer the account replacement action, and only the selected standing sign-in becomes primary when needed.
 - MN480 — The notice that HQ's open limit is reached stands until one of the Mate's changes merges or is dropped after it, and a change that ended before it lifts nothing; breaks: the conversation still tells the person to make room after they merged one
 - MN479 — A place's line says a fact once: a word its address's line already says is not said again as the place's status; breaks: a production something else deploys reads Production · outside Mate · Outside Mate

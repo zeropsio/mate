@@ -89,6 +89,8 @@ import {
 
 import type { TaskSession } from "~/zerops/taskSession.logic";
 import type { BoardFace } from "~/zerops/useBoardTasks";
+import type { TakeCrew } from "~/zerops/crew/useBoardCrewGive";
+import { takeMenu } from "~/components/zerops/projectAutomation/takeMenu.logic";
 import { isModeState, MergingHarness } from "./projectMergingFixtures";
 import "../index.css";
 import { PAGE_GROUP } from "~/components/zerops/project/pageLayout";
@@ -392,14 +394,48 @@ function offers(
     return board === undefined ? undefined : boardTaskOffer(who, board, mates);
   };
 }
+/** Lark's crews as Take reads them: two that can take a task, the second ran last; one at work. */
+const LARK_CREWS: ReadonlyArray<TakeCrew> = [
+  {
+    crewId: "guestbook",
+    name: "Guestbook crew",
+    line: { kind: "give", off: null, need: null },
+    current: true,
+    values: { budgetUsd: "unlimited", timeLimitHours: 8, asksFirst: true },
+    ranAt: ago(60 * 26),
+    showsMoney: true,
+    showsPlan: true,
+  },
+  {
+    crewId: "checkout",
+    name: "Checkout crew",
+    line: { kind: "give", off: null, need: null },
+    current: true,
+    values: { budgetUsd: 20, timeLimitHours: 4, asksFirst: true },
+    ranAt: ago(60 * 3),
+    showsMoney: true,
+    showsPlan: true,
+  },
+  {
+    crewId: "docs",
+    name: "Docs crew",
+    line: { kind: "work" },
+    current: true,
+    values: { budgetUsd: 10, timeLimitHours: 2, asksFirst: false },
+    ranAt: ago(20),
+    showsMoney: true,
+    showsPlan: true,
+  },
+];
 const VERBS: BoardVerbs = {
   offerOf: () => undefined,
-  mateName: (projectId) => OWN_MATES[projectId]?.name ?? "Your Mate",
+  takeMenuOf: () => ({ kind: "menu", mates: [], mayUse: null }),
   pressOf: () => ({ kind: "idle" }),
   onAsk: nothing,
   onKeep: nothing,
   onStop: nothing,
   onTake: nothing,
+  onGive: nothing,
   onRelease: nothing,
   onDone: nothing,
   onRetry: nothing,
@@ -441,8 +477,11 @@ function board(
     readonly waiting?: ReadonlySet<string>;
     /** Whether the shop's work goes on from Merged to Live: no production Mate delivers to. */
     readonly goesLive?: boolean;
+    /** Mara's Mates' crews, by project, as Take offers them: none by default. */
+    readonly crews?: Readonly<Record<string, ReadonlyArray<TakeCrew>>>;
   } = {},
 ): BoardView {
+  const offerOf = offers(tasks, more.role ?? "OWNER", more.mates);
   return {
     ...(more.release === undefined ? {} : { release: more.release }),
     read: {
@@ -488,7 +527,13 @@ function board(
     faceOf,
     verbs: {
       ...VERBS,
-      offerOf: offers(tasks, more.role ?? "OWNER", more.mates),
+      offerOf,
+      takeMenuOf: (taskId) =>
+        takeMenu({
+          takeInto: offerOf(taskId)?.takeInto ?? [],
+          mateName: (projectId) => OWN_MATES[projectId]?.name ?? "Your Mate",
+          crewsOf: (projectId) => more.crews?.[projectId],
+        }),
       pressOf: more.pressOf ?? VERBS.pressOf,
       wordsOf: more.wordsOf ?? VERBS.wordsOf,
     },
@@ -930,14 +975,23 @@ const releaseBoard = (released: boolean, release?: ReleaseOffer): BoardView => (
   versions: releaseVersions(released),
 });
 
-/** Opens Live's version picker once the page shows: the reader pressed it with the pointer. */
-function OpenVersions({ children }: { readonly children: ReactNode }) {
+/**
+ * Presses `trigger` once the page shows, as the reader would with the pointer: Live's version
+ * picker by default.
+ */
+function OpenVersions({
+  children,
+  trigger: selector = '[aria-label^="Live, "]',
+}: {
+  readonly children: ReactNode;
+  readonly trigger?: string;
+}) {
   // On the next frame, cancelled with the effect: StrictMode's second run would close it again.
   // A pointer's press, not `click()`: a press with no pointer opens it as the keyboard does, its
   // first row focused and that row's tooltip open.
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
-      const trigger = document.querySelector<HTMLElement>('[aria-label^="Live, "]');
+      const trigger = document.querySelector<HTMLElement>(selector);
       const press = { bubbles: true, cancelable: true, button: 0, detail: 1 } as const;
       const pointer = { ...press, pointerType: "mouse", isPrimary: true } as const;
       trigger?.dispatchEvent(new PointerEvent("pointerdown", pointer));
@@ -949,7 +1003,7 @@ function OpenVersions({ children }: { readonly children: ReactNode }) {
     return () => {
       cancelAnimationFrame(frame);
     };
-  }, []);
+  }, [selector]);
   return children;
 }
 const working = (...mates: ReadonlyArray<PoolMate>) => {
@@ -1212,6 +1266,37 @@ const STATES: ReadonlyArray<{
         board={board(BOARD_TASKS, "$9.12 of $50", { live: BOARD_LIVE })}
         sources={SOURCES(2)}
       />
+    ),
+  },
+  {
+    id: "take-press",
+    title: "Take on a Backlog task: Mara's one Mate it may go into, with no crew, takes it at once",
+    view: (
+      <Automation
+        admin={ADMIN}
+        board={board(BOARD_TASKS, "$9.12 of $50", {
+          live: BOARD_LIVE,
+          mates: MATES.filter((mate) => mate.projectId !== "p-quill"),
+        })}
+        sources={SOURCES(2)}
+      />
+    ),
+  },
+  {
+    id: "take-crews",
+    title:
+      "Take's menu: each of Mara's Mates, under Lark the two crews that can take a task (its third works), and what their task may use",
+    view: (
+      <OpenVersions trigger='[aria-label$="” into…"]'>
+        <Automation
+          admin={ADMIN}
+          board={board(BOARD_TASKS, "$9.12 of $50", {
+            live: BOARD_LIVE,
+            crews: { "p-lark": LARK_CREWS },
+          })}
+          sources={SOURCES(2)}
+        />
+      </OpenVersions>
     ),
   },
   ...(

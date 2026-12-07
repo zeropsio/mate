@@ -54,6 +54,7 @@ import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useBoardNeedsYou, workAsksOf } from "~/zerops/useNeedsYou";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { openCrewTab } from "~/zerops/crew/crewTab";
+import { useBoardCrewGive, useBoardTakeCrews } from "~/zerops/crew/useBoardCrewGive";
 import { useZeropsCandidates } from "~/zerops/useZeropsCandidates";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
@@ -88,6 +89,7 @@ import {
 } from "./projectAutomation.logic";
 import { AppChannelView, AppIntakeView, AppSchedulesView, AppWebhooksView } from "./sourceForms";
 import { SpendMeterLine } from "./SpendMeterLine";
+import { takeMenu, takeWriteOf } from "./takeMenu.logic";
 import {
   boardOf,
   boardRead,
@@ -423,6 +425,14 @@ function useTaskBoard(
   const faces = useMateFaces();
   const offers = useBoardOffers(groupId);
   const writes = useBoardTaskWrites(groupId);
+  // The reader's Mates a Take may open in, whose crews it offers: only those are held open.
+  const takeable = useMemo(
+    () =>
+      [...new Set(Object.values(offers?.tasks ?? {}).flatMap((offer) => offer.takeInto))].sort(),
+    [offers],
+  );
+  const takeCrews = useBoardTakeCrews(takeable);
+  const crewGive = useBoardCrewGive(groupId);
   const openConversation = useOpenTaskConversation();
   const takenConversations = useAtomValue(takenConversationsAtom);
   const [asking, setAsking] = useState<string | null>(null);
@@ -523,6 +533,13 @@ function useTaskBoard(
     () => new Map(pool.map((mate) => [mate.projectId, mate] as const)),
     [pool],
   );
+  const mateName = (projectId: string) => faces.get(projectId)?.name ?? "Your Mate";
+  const takeMenuOf = (taskId: string) =>
+    takeMenu({
+      takeInto: offers?.tasks?.[taskId]?.takeInto ?? [],
+      mateName,
+      crewsOf: (projectId) => takeCrews.get(projectId)?.crews,
+    });
   return {
     read:
       board !== null
@@ -549,12 +566,12 @@ function useTaskBoard(
         ? undefined
         : {
             offerOf: (taskId) => offers.tasks?.[taskId],
-            mateName: (projectId) => faces.get(projectId)?.name ?? "Your Mate",
+            takeMenuOf,
             pressOf: (taskId) =>
               taskRowPress({
                 taskId,
                 asking,
-                action: stops.stops[taskId],
+                action: takeWriteOf(crewGive.givingOf(taskId), stops.stops[taskId]),
               }),
             onAsk: (taskId) => {
               setAsking(taskId);
@@ -567,7 +584,24 @@ function useTaskBoard(
               stops.stop(taskId);
             },
             onTake: (taskId, mateProjectId) => {
+              crewGive.forget(taskId);
               void writes?.take(taskId, mateProjectId);
+            },
+            onGive: (taskId, mateProjectId, crewId) => {
+              const menu = takeMenuOf(taskId);
+              const crew =
+                menu.kind === "menu"
+                  ? menu.mates
+                      .find((mate) => mate.projectId === mateProjectId)
+                      ?.crews.find((each) => each.crewId === crewId)
+                  : undefined;
+              const environmentId = takeCrews.get(mateProjectId)?.environmentId;
+              if (crew === undefined || environmentId === undefined) return;
+              crewGive.give(
+                taskId,
+                { environmentId, crewId, mateProjectId, mateName: mateName(mateProjectId) },
+                crew.start,
+              );
             },
             onRelease: (taskId) => {
               void writes?.release(taskId);

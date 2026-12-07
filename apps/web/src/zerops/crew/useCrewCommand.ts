@@ -111,6 +111,64 @@ export interface UseCrewCommand {
 
 type RequestKey = CrewCommandTag | "filesGet" | "filesPut";
 
+/** A press as the Mate hears it: naming its crew (`""` names none), an Apply carrying the Mate's face. */
+function crewCommandInput(command: CrewCommand, crewId: string, mateTint?: MateTintId) {
+  const named = crewId === "" ? command : { ...command, crewId };
+  return named._tag === "apply" && mateTint !== undefined ? { ...named, mateTint } : named;
+}
+
+/** Files to write, naming their crew (`""` names none). */
+const crewFilesInput = (files: CrewFiles, crewId: string): CrewFiles =>
+  crewId === "" ? files : { ...files, crewId };
+
+/** One crew's requests, without the pending and shown failure a surface of that crew keeps. */
+export type CrewRequests = Pick<
+  UseCrewCommand,
+  "send" | "readFiles" | "writeFiles" | "lastFailure"
+>;
+
+/**
+ * Requests to any crew, named at the press rather than by the surface: where a press reaches
+ * crews of several Mates (the Board's Take). Each crew's requests keep their own last failure.
+ */
+export function useCrewRequests(): (environmentId: EnvironmentId, crewId: string) => CrewRequests {
+  const runCommand = useAtomCommand(crewCommands.command, "zerops crew command");
+  const runFilesGet = useAtomCommand(crewCommands.filesGet, "zerops crew files get");
+  const runFilesPut = useAtomCommand(crewCommands.filesPut, "zerops crew files put");
+  return useCallback(
+    (environmentId, crewId) => {
+      let last: CrewFailureCause | null = null;
+      const settle = <A>(result: AtomCommandResult<A, unknown>): A | null => {
+        if (result._tag === "Success") return result.value;
+        if (!isAtomCommandInterrupted(result)) {
+          last = crewFailureCauseOf(squashAtomCommandFailure(result));
+        }
+        return null;
+      };
+      return {
+        send: async (command) => {
+          last = null;
+          return settle(
+            await runCommand({ environmentId, input: crewCommandInput(command, crewId) }),
+          );
+        },
+        readFiles: async () => {
+          last = null;
+          return settle(await runFilesGet({ environmentId, crewId }));
+        },
+        writeFiles: async (files) => {
+          last = null;
+          const put = await runFilesPut({ environmentId, input: crewFilesInput(files, crewId) });
+          settle(put);
+          return put._tag === "Success";
+        },
+        lastFailure: () => last,
+      };
+    },
+    [runCommand, runFilesGet, runFilesPut],
+  );
+}
+
 /**
  * `mateTint`: the Mate's own face, which an Apply carries so no crewmate given a tint takes it.
  * `crewId`: the crew every press and file names; `""` the Mate's first crew.
@@ -169,9 +227,7 @@ export function useCrewCommand(
   const send = useCallback(
     async (command: CrewCommand, origin?: string) => {
       if (environmentId === null) return null;
-      const named = crewId === "" ? command : { ...command, crewId };
-      const input =
-        named._tag === "apply" && mateTint !== undefined ? { ...named, mateTint } : named;
+      const input = crewCommandInput(command, crewId, mateTint);
       const outcome = await track(
         command._tag,
         () => runCommand({ environmentId, input }),
@@ -193,7 +249,7 @@ export function useCrewCommand(
       if (environmentId === null) return false;
       const outcome = await track(
         "filesPut",
-        () => runFilesPut({ environmentId, input: crewId === "" ? files : { ...files, crewId } }),
+        () => runFilesPut({ environmentId, input: crewFilesInput(files, crewId) }),
         null,
       );
       return outcome.ok;

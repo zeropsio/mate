@@ -66,6 +66,7 @@ import { RunVersionDialog } from "~/components/zerops/RunVersionDialog";
 import type { BoardView } from "~/components/zerops/projectAutomation/boardView";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 import { boardOf } from "~/components/zerops/projectAutomation/taskBoard.logic";
+import { takeMenu } from "~/components/zerops/projectAutomation/takeMenu.logic";
 import {
   boardRows,
   TaskSheet,
@@ -3223,12 +3224,18 @@ function sheetBoard(task: HqAppTask, released?: ReleaseStanding): BoardView {
         dropNeed: false,
         words: task.state === "queued" ? "edit" : "none",
       }),
-      mateName: () => "Lark",
+      takeMenuOf: () =>
+        takeMenu({
+          takeInto: task.state === "queued" ? ["p-lark"] : [],
+          mateName: () => "Lark",
+          crewsOf: () => undefined,
+        }),
       pressOf: () => ({ kind: "idle" }),
       onAsk: noop,
       onKeep: noop,
       onStop: noop,
       onTake: noop,
+      onGive: noop,
       onRelease: noop,
       onDone: noop,
       onRetry: noop,

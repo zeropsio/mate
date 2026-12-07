@@ -1036,6 +1036,8 @@ export const CREW_WORDS = {
   noLimit: "No limit",
   asksFirst: "Asks first",
   asksFirstTip: "The lead asks you before it starts a plan",
+  /** *Asks first* off, where the values are said rather than set (the Board's Take). */
+  startsWithoutAsking: "Starts without asking",
 } as const;
 
 /** Create crew, off: "Add a lead first", "Add a lead and a builder first". */
