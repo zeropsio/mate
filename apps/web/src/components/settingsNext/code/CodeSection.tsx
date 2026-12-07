@@ -203,6 +203,7 @@ function CodeRow({
             )
           }
           controlStays
+          lineUnderControl
         />
       )}
     </li>

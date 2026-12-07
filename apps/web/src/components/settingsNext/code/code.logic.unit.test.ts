@@ -69,7 +69,7 @@ it("PCO2: Code distinguishes a pending repository read from a failed first read 
 });
 
 // witness: apps/web/src/components/settingsNext/code/CodeSection.tsx | externalHref={action.href} → externalHref="https://github.com/acme/harbor-api"
-it("PCO+1: A connected Code row opens its recorded GitHub remote from the whole row and shows the age of its recorded push.", async () => {
+it("PCO4: A connected Code row opens its recorded GitHub remote from the whole row and shows the age of its recorded push.", async () => {
   const actFlag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
     configurable: true,

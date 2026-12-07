@@ -137,6 +137,8 @@ interface RowLayoutProps
   readonly meta?: ReactNode;
   /** One muted line under the title; truncated unless `lineWraps`. */
   readonly line?: ReactNode;
+  /** Let the line reach beneath an end slot that stays beside the title, on a row without a lead. */
+  readonly lineUnderControl?: boolean;
   /** A setting's description: its whole sentence, wrapped. */
   readonly lineWraps?: boolean;
   /** A chart or meters below the title, in place of the muted line when present. */
@@ -186,6 +188,7 @@ function RowSlots({
   badges,
   meta,
   line,
+  lineUnderControl = false,
   lineWraps = false,
   reading,
   holdLine = false,
@@ -205,6 +208,7 @@ function RowSlots({
   const Body = hasReading ? "div" : "span";
   // A bar keeps its lead column with nothing in it, so its words stand in the card's grid.
   const hasLead = (lead !== undefined && lead !== null) || rowSize === "bar";
+  const lineExtends = lineUnderControl && hasEnd && !endWraps && !hasLead;
   const defaultProps = {
     className: cn(
       "[--row-head-height:--spacing(5)] [--row-line-height:--spacing(4)]",
@@ -213,6 +217,7 @@ function RowSlots({
       hasDetail || (rowSize === "lg" && !holdLine) ? "items-start" : "items-center",
       // A control that leaves the words less than 12rem goes under them, at the row's end.
       endWraps && "flex-wrap",
+      lineExtends && "@container",
       className,
     ),
     "data-slot": "row",
@@ -295,6 +300,7 @@ function RowSlots({
                 "min-w-0 text-muted-foreground leading-(--row-line-height)",
                 LINE_CLASS[rowSize],
                 lineWraps ? "max-w-xl" : "truncate",
+                lineExtends && "w-[100cqi]",
               )}
               data-slot="row-line"
             >
