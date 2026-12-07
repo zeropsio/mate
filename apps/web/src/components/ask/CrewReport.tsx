@@ -29,7 +29,6 @@ import { useCrew, useCrewFeedKey } from "~/zerops/crew/useCrew";
 import { usePanelDraws } from "../chat/conversationWatch";
 import { SpeakerTurn } from "../chat/SpeakerTurn";
 import { TimelineRowCtx } from "../chat/timelineContext";
-import { TEXT_EDGE_OUT } from "../chat/runTray";
 import { Button, InlineButton } from "../ui/button";
 import { Dot, type DotTone } from "../ui/dot";
 import { Row } from "../ui/row";
@@ -117,18 +116,17 @@ export function CrewReport(body: CrewReportBody) {
   // Its card says how the run ended and where its pieces are: here, the crew's turn alone.
   if (body.receipt?.ask !== undefined)
     return <CrewReportAnchor crewName={name} faces={faces} mateName={speaker.name} />;
-  // A card of the conversation, on the column's edges as the crew's run card stands.
+  // A card of the conversation; its row spans the column, so it stands on the column's edges as
+  // the crew's run card does.
   return (
-    <div className={TEXT_EDGE_OUT}>
-      <CrewReportView
-        {...body}
-        crewName={name}
-        faces={faces}
-        mateName={speaker.name}
-        onOpen={opens === null ? undefined : () => openCrewTab(opens)}
-        onOpenChat={onOpenChat}
-      />
-    </div>
+    <CrewReportView
+      {...body}
+      crewName={name}
+      faces={faces}
+      mateName={speaker.name}
+      onOpen={opens === null ? undefined : () => openCrewTab(opens)}
+      onOpenChat={onOpenChat}
+    />
   );
 }
 
