@@ -2701,6 +2701,9 @@ export function conversationWorkPlacement(
     turns.map((turn, index) => ({
       key: turn.key,
       changedFiles: changedFiles(turn),
+      // A task's brief, delivered, opens its chapter: the task's work begins in its turns.
+      opensTask:
+        turn.span.opener?.message.task !== undefined && turn.span.opener.message.queued !== true,
       left: left[index]!.map(turnChangeKey),
     })),
   );
