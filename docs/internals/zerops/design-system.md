@@ -463,6 +463,21 @@ shows the change the moment it lands.
   lands with its key state in the same change. Open the state's address to see it. A press that records
   nothing, such as opening a confirmation or a menu, is looked at by opening that address and pressing it.
   What a press records is evidence. A place a person returns to belongs in the route's search.
+- **What a thing is decides how it opens**, one way per kind, at every width:
+  - A list or one thing's page (values, addresses, tools, persona texts, task sources, a Mate, a
+    repository) is a sub-page in the page's column under its kept head, with its own address and a
+    trail back from the second level; a phone draws it full width with `‹ <parent>`.
+  - One setting with a small closed set of values (how drafts start, who merges) unfolds in place
+    under its row (⌄) and saves on choice.
+  - A quick choice while working (model, effort, access, ⋯, context) is a popover at its control,
+    a bottom menu on touch, and never navigates.
+  - An act that cannot be undone, or a short creation with one confirmation, is a modal dialog.
+  - Configuration opened from a conversation (a tool's sign-in, a vault ask, personas, `/mcp`) is a
+    sheet over the chat, holding the same component its sub-page draws.
+
+  A list never opens as a sheet or modal from a page's column, a popover never leads to a page, and
+  one choice never takes a modal.
+
 - **Every key state renders in the built bundle.** The landing gate opens every key state's address.
 - **Review draws the pinned offer.** The review flow covers change and release in the surface that
   sends the request. The caller keeps its receipt until the owning read catches up and retries an
