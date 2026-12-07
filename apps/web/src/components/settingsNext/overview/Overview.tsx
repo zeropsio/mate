@@ -7,7 +7,7 @@ import {
   PlusIcon,
   RocketIcon,
 } from "lucide-react";
-import type { ComponentType, ReactNode } from "react";
+import { useState, type ComponentType, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -27,7 +27,7 @@ import { cn } from "~/lib/utils";
 import type { overviewNextStep } from "./overview.logic";
 
 export type OverviewTab = "places" | "mates" | "access" | "code";
-type StepKind = Exclude<ReturnType<typeof overviewNextStep>, "none">;
+type StepKind = Exclude<ReturnType<typeof overviewNextStep>, "none" | "reading">;
 
 const stepIcons: Record<Exclude<StepKind, "failing">, ComponentType<{ className?: string }>> = {
   release: RocketIcon,
@@ -98,12 +98,14 @@ export function Overview({
   readonly spend: ReactNode;
   readonly code: ReactNode;
 }) {
+  // A step decided after the sections drew glides them down; one there from the first frame stands.
+  const [arrives] = useState(step === undefined);
   return (
     <div
       className={cn(PAGE_TAB_BODY, "@container/overview")}
       data-zerops-surface="project-overview"
     >
-      {step === undefined ? null : <NextStep step={step} />}
+      {step === undefined ? null : <NextStep arrives={arrives} step={step} />}
       <section aria-labelledby="overview-places" className="grid min-w-0 gap-2">
         <SectionHeader
           action={<OverviewLink groupId={groupId} tab="places" />}
@@ -158,28 +160,40 @@ export function Overview({
   );
 }
 
-function NextStep({ step }: { readonly step: OverviewStep }) {
+function NextStep({ arrives, step }: { readonly arrives: boolean; readonly step: OverviewStep }) {
   const Icon = step.kind === "failing" ? null : stepIcons[step.kind];
   return (
-    <section aria-label="Next step" className="min-w-0" id="overview-next">
-      <Card
-        size="none"
-        tone={Icon === null ? "failed" : undefined}
-        variant={Icon === null ? "default" : "wash"}
-      >
-        <div className={HERO}>
-          <span className={cn(HERO_ICON, Icon !== null && "text-muted-foreground")}>
-            {Icon === null ? <Dot tone="danger" /> : <Icon aria-hidden="true" className="size-5" />}
-          </span>
-          <div className={HERO_TEXT}>
-            <h3 className={HERO_TITLE}>{step.title}</h3>
-            <Text className={HERO_WHY} render={<p />} variant="description">
-              {step.line}
-            </Text>
+    // Arriving, it opens from nothing together with the gap under it (`PAGE_TAB_BODY`'s gap-8),
+    // which it carries itself.
+    <section
+      aria-label="Next step"
+      className={cn("min-w-0", arrives && "-mb-8 grid motion-safe:animate-card-arrive")}
+      id="overview-next"
+    >
+      <div className={cn(arrives && "min-h-0 overflow-clip pb-8 [overflow-clip-margin:4px]")}>
+        <Card
+          size="none"
+          tone={Icon === null ? "failed" : undefined}
+          variant={Icon === null ? "default" : "wash"}
+        >
+          <div className={HERO}>
+            <span className={cn(HERO_ICON, Icon !== null && "text-muted-foreground")}>
+              {Icon === null ? (
+                <Dot tone="danger" />
+              ) : (
+                <Icon aria-hidden="true" className="size-5" />
+              )}
+            </span>
+            <div className={HERO_TEXT}>
+              <h3 className={HERO_TITLE}>{step.title}</h3>
+              <Text className={HERO_WHY} render={<p />} variant="description">
+                {step.line}
+              </Text>
+            </div>
+            <div className="shrink-0 max-sm:col-start-2 max-sm:justify-self-end">{step.action}</div>
           </div>
-          <div className="shrink-0 max-sm:col-start-2 max-sm:justify-self-end">{step.action}</div>
-        </div>
-      </Card>
+        </Card>
+      </div>
     </section>
   );
 }

@@ -49,6 +49,29 @@ it("SNPA1: Project Overview offers the first next step in priority order only wh
   }
 });
 
+// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | if (facts.releaseWaiting === undefined) return "reading"; → if (facts.releaseWaiting === undefined && facts.boardWaiting > 0) return "reading";
+it("SNPA+1: Project Overview offers no step below the release while HQ's release read is under way, so the step it shows is not replaced as the reads land.", () => {
+  const owner = {
+    readOnly: false,
+    canAskFixer: true,
+    addMate: { kind: "offered" },
+    canPutLive: true,
+  } as const;
+  const reading = {
+    failing: false,
+    releaseWaiting: undefined,
+    changeReady: true,
+    boardWaiting: 0,
+    mateCount: 1,
+    notLive: false,
+  };
+  expect({
+    reading: overviewNextStep(reading, owner),
+    failing: overviewNextStep({ ...reading, failing: true }, owner),
+    answered: overviewNextStep({ ...reading, releaseWaiting: false }, owner),
+  }).toEqual({ reading: "reading", failing: "failing", answered: "ready" });
+});
+
 const address: AppAddress = {
   key: "web",
   host: "shop.example.test",

@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { workReference, type NeedsYouItem } from "@t3tools/client-runtime/data";
+import { appWorkIsReading, workReference, type NeedsYouItem } from "@t3tools/client-runtime/data";
 import { nameUnderApp } from "@t3tools/client-runtime/zerops";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { useMemo } from "react";
@@ -22,6 +22,7 @@ import { useOpenPutLive } from "~/zerops/putLive";
 import { useOpenReview } from "~/zerops/review";
 import { useEnvironmentOffers } from "~/zerops/useAddEnvironment";
 import { useAppMergers } from "~/zerops/useAppMergers";
+import { useAppWork } from "~/zerops/useAppWork";
 import { useEnvironmentCreationActivity } from "~/zerops/useEnvironmentCreation";
 import { useGitMirrorApps } from "~/zerops/useGitMirrorApps";
 import { useNowMs } from "~/zerops/useNowMs";
@@ -102,6 +103,7 @@ function ProjectOverviewRead<T>({
   const mates = useMemo(() => members?.filter((member) => !isAutomatedMate(member)), [members]);
   const mateCount = mates?.length;
   const access = useOverviewAccess(groupId);
+  const work = useAppWork(groupId);
   const merging = useAppMergers(groupId);
   const addMate = useAddMate();
   const addDoor = useAddMateDoor()(groupId);
@@ -144,7 +146,7 @@ function ProjectOverviewRead<T>({
   const type = overviewNextStep(
     {
       failing: failing !== undefined,
-      releaseWaiting: release.offered && !release.releasing,
+      releaseWaiting: appWorkIsReading(work) ? undefined : release.offered && !release.releasing,
       changeReady: change !== null,
       boardWaiting: waits.length,
       mateCount,

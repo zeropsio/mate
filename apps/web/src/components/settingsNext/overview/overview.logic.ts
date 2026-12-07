@@ -16,7 +16,8 @@ export function overviewPlaceLine(place: SettingsPlaceRow, addressCount: number 
 interface OverviewFacts {
   /** The place owner found a problem that can be asked about. */
   readonly failing: boolean;
-  readonly releaseWaiting: boolean;
+  /** Absent while HQ's release read has not answered: no step below it is offered meanwhile. */
+  readonly releaseWaiting: boolean | undefined;
   readonly changeReady: boolean;
   readonly boardWaiting: number;
   /** Absent while the Mates list is still arriving. */
@@ -31,10 +32,15 @@ interface OverviewViewer {
   readonly canPutLive: boolean;
 }
 
-/** A higher-priority step keeps its place even when the viewer has no press for it. */
+/**
+ * A higher-priority step keeps its place even when the viewer has no press for it, and one still
+ * being read holds the steps below it back (`reading`), so a step once shown is not replaced as
+ * the reads land.
+ */
 export function overviewNextStep(facts: OverviewFacts, viewer: OverviewViewer) {
   if (viewer.readOnly) return "none";
   if (facts.failing) return viewer.canAskFixer ? "failing" : "none";
+  if (facts.releaseWaiting === undefined) return "reading";
   if (facts.releaseWaiting) return "release";
   if (facts.changeReady) return "ready";
   if (facts.boardWaiting > 0) return "board";
