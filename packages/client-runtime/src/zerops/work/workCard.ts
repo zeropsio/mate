@@ -510,6 +510,8 @@ export interface WorkChangeFacts {
   readonly pullRequest?: ProcessPullRequest | undefined;
   /** Its Preview check, part by part. */
   readonly check: ReadonlyArray<ProcessCheckPart>;
+  /** Its Preview check is under way (`previewRuns`): HQ's Work is checked from its Accept on. */
+  readonly checkRuns?: boolean | undefined;
   /** Who merges it once checked. */
   readonly merger: ProcessWho;
   /** What HQ's Merge does here, where its delivery says more than the plain words (Stage follows). */
@@ -564,6 +566,16 @@ export function changeWorkProcess(frame: WorkFrame, change: WorkChangeFacts): Wo
             ...(change.accepts === undefined ? {} : { accepts: change.accepts }),
           };
     case "checked":
+      // HQ calls a work checked from its Accept on: while its Preview check runs it stands at
+      // the check, its Merge still ahead, never at a Merge that waits on someone.
+      if (change.checkRuns === true && change.hold === undefined && change.merging !== true)
+        return {
+          ...work,
+          at: "checking",
+          accepted,
+          check: change.check,
+          ...(change.pullRequest === undefined ? {} : { pullRequest: change.pullRequest }),
+        };
       return {
         ...work,
         at: "checked",
@@ -702,6 +714,11 @@ export function openedPullRequest(
   return pullRequest === undefined || pullRequest.state === "closed"
     ? undefined
     : { number: pullRequest.number };
+}
+
+/** Whether its Preview check is under way: its build queued or building. */
+export function previewRuns(build: HqChange["previewBuild"]): boolean {
+  return build?.state === "queued" || build?.state === "building";
 }
 
 /** Its Preview check part by part: each part's last step, done once its health check passed. */

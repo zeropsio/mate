@@ -26,6 +26,8 @@ import {
   changeWorkPeople,
   draftAccepts,
   type WorkCardInput,
+  previewCheck,
+  previewRuns,
 } from "./workCard.ts";
 import { changeWorkStep } from "./workStep.ts";
 
@@ -286,6 +288,46 @@ it("WSA126: A task's chapter stands where the change HQ links to it stands, as t
     const standing = chapterStanding(process, lane, reader(dana));
     expect([standing?.stop, standing?.word, standing?.tone]).toEqual(at);
   }
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |       if (change.checkRuns === true && change.hold === undefined && change.merging !== true) →       if (false)
+it("WSA+1: An accepted change whose Preview check still runs stands at its check, the check running with its meter and Merge still ahead, though HQ's Work already says checked; breaks: for the whole check the card reads Checked and a Merge that waits on a merger, as if someone else had to act", () => {
+  const moment = (build: Parameters<typeof previewRuns>[0]) => {
+    const process = changeWorkProcess(
+      { mate: lark, owner: dana },
+      {
+        number: 31,
+        work: "checked",
+        accepted: { by: dana, at: "2026-12-06T15:02:00Z" },
+        check: previewCheck(build),
+        checkRuns: previewRuns(build),
+        merger: { kind: "role", words: "a merger" },
+      },
+    );
+    if (process === null) throw new Error("no moment");
+    const steps = processSteps(process, reader(dana)).steps;
+    return [
+      process.at,
+      ...steps.map((item) => `${item.key}:${item.kind === "step" ? item.mark : item.kind}`),
+    ];
+  };
+  const build = {
+    id: "b",
+    repo: "shop",
+    number: 31,
+    head: "a".repeat(40),
+    origin: "accept",
+    at: "2026-12-06T15:02:00Z",
+  } as const;
+  expect([
+    moment({ ...build, state: "queued" }),
+    moment({ ...build, state: "building" }),
+    moment({ ...build, state: "passed" }),
+  ]).toEqual([
+    ["checking", "accepted:done", "check:running", "merge:waiting"],
+    ["checking", "accepted:done", "check:running", "merge:waiting"],
+    ["checked", "accepted:done", "check:done", "merge:waiting"],
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     : { number: pullRequest.number }; →     : undefined;

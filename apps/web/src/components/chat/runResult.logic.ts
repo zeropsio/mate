@@ -41,6 +41,7 @@ import {
   openedPullRequest,
   workStage,
   previewCheck,
+  previewRuns,
   workHold,
   type WorkChangeFacts,
 } from "@t3tools/client-runtime/zerops/work/workCard";
@@ -607,6 +608,7 @@ function changeWork(
       ...(accepted === undefined ? {} : { accepted }),
       ...(pullRequest === undefined ? {} : { pullRequest }),
       check: previewCheck(change.previewBuild),
+      checkRuns: previewRuns(change.previewBuild),
       merger,
       mergedAt: change.mergedAt,
       ...("merge" in change && change.merge?.via === "github" ? { mergedOnGithub: true } : {}),

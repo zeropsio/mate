@@ -51,6 +51,7 @@ import {
   workStage,
   changeWorkProcess,
   previewCheck,
+  previewRuns,
   previewCheckSteps,
   workHold,
   workStanding,
@@ -1353,6 +1354,7 @@ export function ChangeReviewView({
         accepted: changeAccepted(change, (id) => personOf(id, nameOf)),
         pullRequest: openedPullRequest(pr),
         check: previewCheck(change.previewBuild),
+        checkRuns: previewRuns(change.previewBuild),
         merger: people.merger,
         mergeSays: writes.find((action) => action.press === "merge")?.sentence,
         merging:
