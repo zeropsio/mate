@@ -6,6 +6,7 @@ export default {
     { id: "p2-asked", label: "A chat request once its Mate changes code" },
     { id: "p3-draft", label: "Its Draft, ready to accept or drop" },
     { id: "p3-draft-no-drop", label: "Its Draft, ready to accept, Drop not offered" },
+    { id: "held-beside-holder", label: "A Draft another Draft holds, beside its holder" },
     { id: "p7-taken", label: "A taken task's card in its chapter" },
     { id: "p8-left", label: "Stopped before a Draft" },
     { id: "p46-draft", label: "A crew's work, ready to accept" },

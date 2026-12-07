@@ -175,7 +175,33 @@ const githubDisconnected = (who: GithubHold["who"]) =>
 const draft = { ...work, at: "draft", site: "open-draft-site" } as const;
 const sortDraft: WorkProcess = { ...draft, tookMs: 380_000, draft: 13 };
 
+/**
+ * Lark combined Dana's phone work into one Draft, #25: HQ offers Dana its Accept, and none on #21,
+ * whose work #25 now holds.
+ */
+const phoneAccept = [{ act: "accept-draft", label: "Accept" }] as const;
+
 export const workCardStates = {
+  "held-beside-holder": {
+    rows: [
+      card("phone", {
+        place: "chat",
+        title: "Polish the shop on phones",
+        draft: 25,
+        process: { ...draft, tookMs: 21 * 60_000, draft: 25, accepts: phoneAccept, mayDrop: true },
+      }),
+      card(
+        "menu",
+        {
+          place: "chat",
+          title: "Fold the menu into one button on phones",
+          draft: 21,
+          process: { ...draft, tookMs: 6 * 60_000, draft: 21, accepts: [], heldBy: 25 },
+        },
+        [],
+      ),
+    ],
+  },
   "p2-asked": { rows: [card("footer", building(footer, 40_000), dropAsk)] },
   "p3-draft": {
     rows: [
