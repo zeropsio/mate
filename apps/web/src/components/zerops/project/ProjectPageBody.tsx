@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactElement, type ReactNode } from "react";
 
+import { mateSettingsLocation } from "~/components/settingsNext/mates/mates.logic";
 import { overviewPlaceLine } from "~/components/settingsNext/overview/overview.logic";
 import type { SettingsPlaceRow } from "~/components/settingsNext/places/places.logic";
 import { Dot } from "~/components/ui/dot";
@@ -224,7 +225,7 @@ export function OverviewMateRows<T>({
   listed,
 }: {
   readonly entry: ProjectsFlowGroup<T> | undefined;
-  readonly props: ZeropsProjectsFlowProps<T>;
+  readonly props: Pick<ZeropsProjectsFlowProps<T>, "renderMate" | "renderComingBirth">;
   readonly keys: ReadonlyArray<{ readonly key: string; readonly projectId: string | null }>;
   /** Whether the project listing has answered: a Mate it does not name yet is still read. */
   readonly listed: boolean;
@@ -234,13 +235,20 @@ export function OverviewMateRows<T>({
     const mate = mates.find((candidate) => candidate.mate.projectId === (projectId ?? key));
     if (mate === undefined || entry === undefined)
       return listed ? null : <MateCardStandIn key={key} />;
+    const press = <Link {...mateSettingsLocation(entry.group.groupId, key)} />;
     return mate.kind === "coming" ? (
-      <ComingMate birth={props.renderComingBirth?.(mate.mate.projectId)} key={key} mate={mate} />
+      <ComingMate
+        birth={props.renderComingBirth?.(mate.mate.projectId)}
+        key={key}
+        mate={mate}
+        press={press}
+      />
     ) : (
       <Fragment key={key}>
         {props.renderMate(mate.item, {
           layout: "page-card",
           parts: [],
+          press,
           quiet: true,
           review: mateOpenChange(entry.flow, mate.mate.projectId),
         })}
@@ -252,9 +260,11 @@ export function OverviewMateRows<T>({
 function ComingMate<T>({
   mate,
   birth,
+  press,
 }: {
   readonly mate: Extract<FlowMateEntry<T>, { kind: "coming" }>;
   readonly birth: ComingBirthRow | undefined;
+  readonly press: ReactElement;
 }) {
   return (
     <ComingMateCard
@@ -262,7 +272,7 @@ function ComingMate<T>({
       line={birth?.line ?? comingMateLine(mate.coming)}
       menu={birth?.menu}
       name={mate.mate.name}
-      onOpen={birth?.onOpen}
+      press={press}
       stopped={birth?.stopped ?? false}
     />
   );

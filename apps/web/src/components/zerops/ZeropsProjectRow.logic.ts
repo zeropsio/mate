@@ -642,11 +642,6 @@ export function mateLineHoldsVerb(action: ZeropsRowAction): boolean {
   return action.kind === "enable" || action.kind === "set-up-mate" || action.kind === "retry-probe";
 }
 
-/** What a press on a Mate's card opens: none where its line holds a verb, a button of its own. */
-export function mateCardPress<Open>(action: ZeropsRowAction, open: Open): Open | undefined {
-  return mateLineHoldsVerb(action) ? undefined : open;
-}
-
 /** Whether HQ offers the person a Mate on this plain project, and none is on its way there. */
 function plainSetUpOffered(
   input: ZeropsRowInput,

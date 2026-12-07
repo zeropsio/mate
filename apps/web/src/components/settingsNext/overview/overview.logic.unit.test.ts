@@ -6,12 +6,33 @@ import { expect, it } from "vite-plus/test";
 
 import { OverviewRepoRows } from "~/components/zerops/github/GithubRepoRows";
 import { repoState } from "~/components/zerops/gitMirror.logic";
+import { OverviewMateRows } from "~/components/zerops/project/ProjectPageBody";
+import { FRESH, type Item } from "~/components/zerops/projects/flowTestFixtures";
 import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
+import { legacyStateElement } from "~/design/mount";
 import { synced, tokenRefused, weather } from "~/design/project-code.fixtures";
 import { NOW } from "~/design/time.fixtures";
 import { codeRepoLine } from "../code/code.logic";
 import { settingsPlaceRow } from "../places/places.logic";
 import { overviewNextStep, overviewPlaceLine } from "./overview.logic";
+
+// witness: apps/web/src/components/zerops/project/ProjectPageBody.tsx | const press = <Link {...mateSettingsLocation(entry.group.groupId, key)} />; → const press = <Link {...mateSettingsLocation(entry.group.groupId, projectId ?? key)} />;
+it("SNPA+1: A Settings Overview Mate card opens that Mate's detail using its key.", () => {
+  const html = renderToStaticMarkup(
+    legacyStateElement(
+      createElement(OverviewMateRows<Item>, {
+        entry: FRESH,
+        keys: [{ key: "uma-birth", projectId: "uma-dev" }],
+        listed: true,
+        props: {
+          renderMate: (_item, options) => (options.layout === "page-card" ? options.press : null),
+        },
+      }),
+      { viewer: { user: null, activeOrganization: null } },
+    ),
+  );
+  expect(html).toContain('href="/group/bbb/settings?tab=mates&amp;mate=uma-birth"');
+});
 
 // witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | if (facts.failing) return viewer.canAskFixer ? "failing" : "none"; → if (facts.failing && !facts.releaseWaiting) return viewer.canAskFixer ? "failing" : "none";
 it("SNPA1: Project Overview offers the first next step in priority order only when the viewer can act on it.", () => {

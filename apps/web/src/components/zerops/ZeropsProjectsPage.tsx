@@ -128,7 +128,6 @@ import {
   deployWord,
   defaultAgentForRole,
   hasMate,
-  type FlowPullRequest,
   projectNameInApp,
   readZeropsMembership,
   type CanonicalEnvironmentRow as EnvironmentRow,
@@ -143,7 +142,6 @@ import {
   matePoseOf,
   viewerOwnsMate,
 } from "@t3tools/client-runtime/zerops";
-import type { MatePart } from "@t3tools/client-runtime/zerops/mateParts";
 import { invalidateZerops } from "~/zerops/accountInvalidations";
 
 import { MateFace, STATUS_BADGE_TONE } from "./primitives";
@@ -204,7 +202,7 @@ import { ZeropsReleaseVerb } from "./ZeropsReleaseVerb";
 import { environmentRoleLabel, environmentRoleTag, groupNameUnread } from "./ZeropsGroupTree.logic";
 import {
   ZeropsProjectsFlow,
-  type MateLayout,
+  type MateRenderOptions,
   type ProjectPageSlot,
   type ProjectsFlowGroup,
 } from "./projects/ZeropsProjectsFlow";
@@ -235,7 +233,6 @@ import {
   environmentSummaryLine,
   groupAddsOffered,
   mateCardHoldsMenu,
-  mateCardPress,
   mateLineHoldsVerb,
   mateRowCan,
   plainEvidenceOf,
@@ -1890,20 +1887,9 @@ export function ZeropsProjectsContent({
 
   const renderMate = (
     candidate: ZeropsCandidatePresentation,
-    {
-      layout,
-      parts,
-      review,
-      quiet,
-      spent,
-    }: {
-      readonly layout: MateLayout;
-      readonly parts: ReadonlyArray<MatePart>;
-      readonly review?: FlowPullRequest | undefined;
-      readonly quiet?: boolean | undefined;
-      readonly spent?: string | undefined;
-    },
+    options: MateRenderOptions,
   ): React.ReactNode => {
+    const { layout, parts, quiet } = options;
     const role = roleOf.get(candidate.project.id);
     const input = rowInput(candidate, role);
     const presentation = deriveZeropsRowPresentation(input);
@@ -1964,8 +1950,8 @@ export function ZeropsProjectsContent({
       return (
         <OverviewCardMate
           candidate={candidate}
-          card={layout === "page-card"}
-          change={layout === "page-card" ? review : undefined}
+          cardPress={layout === "page-card" ? options.press : undefined}
+          change={layout === "page-card" ? options.review : undefined}
           coming={input.coming}
           // A Mate whose container has something to say first says it: coming up, a failed
           // connect and its retry, an update under way.
@@ -1991,11 +1977,11 @@ export function ZeropsProjectsContent({
           signInAsked={
             layout === "row" ? signInAsked(waiting.items, candidate.project.id) : undefined
           }
-          onOpen={layout === "page-card" ? mateCardPress(action, select) : select}
+          onOpen={layout === "row" ? select : undefined}
           outsideHq={input.outsideHq === true}
           quiet={quiet === true}
           shape={shape}
-          spent={layout === "page-card" ? spent : undefined}
+          spent={layout === "page-card" ? options.spent : undefined}
           tint={tint}
         />
       );

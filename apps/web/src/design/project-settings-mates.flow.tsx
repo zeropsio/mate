@@ -165,11 +165,11 @@ const detail = {
   name: "Amos",
   back,
   face: amos,
-  line: "Jonah’s",
+  line: "#20 Show a heart button · Jonah accepts next · Jonah’s",
   chip: ready,
   actions: (
     <>
-      {press("Try it", "primary")}
+      {press("Open #20", "primary")}
       {press("Open conversation")}
       {restart}
     </>
@@ -342,11 +342,11 @@ export default defineFlow<
     }),
     "read-only": show({
       ...detail,
-      line: "Jonah’s · You can read",
+      line: detail.line + " · You can read",
       menu: undefined,
       actions: (
         <>
-          {press("Try it", "primary")}
+          {press("Open #20", "primary")}
           {press("Open conversation")}
         </>
       ),

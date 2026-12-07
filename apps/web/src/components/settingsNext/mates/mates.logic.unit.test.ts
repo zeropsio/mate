@@ -8,6 +8,7 @@ import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import { UNKNOWN_MATE_SIGN_IN } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { mateState, type MateViewerFacts } from "@t3tools/client-runtime/zerops/mateState";
 import { EnvironmentId } from "@t3tools/contracts";
+import type { HqCurrentWork } from "@t3tools/shared/hqStream";
 import { projectReach } from "@t3tools/shared/zeropsRoles";
 import { expect, it } from "vite-plus/test";
 
@@ -21,15 +22,46 @@ import { addMateDoor } from "~/zerops/addMateDoor";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 
 import {
+  mateChangeReview,
   matePageOffers,
   matePageReach,
   matePageRows,
+  mateReadyChange,
   mateStateChip,
   mateTabOffers,
   projectMates,
   settingsMateRowChip,
   settingsMateRowLine,
 } from "./mates.logic";
+
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | target: { kind: "change", groupId, repository: change.repo, number: change.number }, → target: { kind: "change", groupId, repository: change.repo, number: change.number + 1 },
+it("SNM+1: The Mate detail opens the selected Draft's change sheet and names the same change and its next actor.", () => {
+  const work = {
+    key: "c:app:20",
+    title: "Show a heart button",
+    state: "draft",
+    standing: { draft: { kind: "ready" }, change: null },
+    liveTag: null,
+    busy: [],
+    failed: [],
+  } satisfies HqCurrentWork;
+  const change = mateReadyChange(work)!;
+  const reader = { mateName: "Amos", userId: "viewer", person: () => "Jonah" };
+  const changes = [
+    { repo: "other", number: 20, next: { move: "describe", who: "mate" } },
+    { repo: "app", number: 20, next: { move: "accept", who: ["jonah"] } },
+  ] as const;
+  const target = { kind: "change", groupId: "orchard", repository: "app", number: 20 };
+
+  const named = mateChangeReview("orchard", change, changes, reader);
+  expect(named.target).toEqual(target);
+  expect(named.line).toContain("#20 Show a heart button");
+  expect(named.line).toContain("Jonah");
+
+  const beforeChangesArrive = mateChangeReview("orchard", change, undefined, reader);
+  expect(beforeChangesArrive.target).toEqual(target);
+  expect(beforeChangesArrive.line).toContain(work.title);
+});
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | group.id === groupId → group.id !== groupId
 it("SNM1: Project Settings renders the Mates HQ lists for that project in HQ order, including a Mate still being created.", () => {

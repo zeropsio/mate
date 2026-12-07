@@ -7,7 +7,6 @@ import {
   menuFaceOf,
   projectMoveOf,
   shownHqMateIdentitiesAtom,
-  workReference,
   type MenuMate,
 } from "@t3tools/client-runtime/data";
 import {
@@ -32,7 +31,7 @@ import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
 import { useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
 
-import { isAutomatedMate, mateStateChip } from "./mates.logic";
+import { isAutomatedMate, mateReadyChange, mateStateChip } from "./mates.logic";
 
 export function useMateConfigurationReading(
   member: MenuMate,
@@ -82,8 +81,7 @@ export function useMateConfigurationReading(
     mateHandOverLine(mateHandOverOf(operation)) ??
     mateMoveLine(projectMoveOf(operation), candidate?.project.name ?? name);
   const work = placed?.work;
-  const readyChange =
-    work?.standing?.draft?.kind === "ready" ? workReference(work.key).change : null;
+  const readyChange = mateReadyChange(work);
   const chip = mateStateChip({
     name,
     operation: inFlight,

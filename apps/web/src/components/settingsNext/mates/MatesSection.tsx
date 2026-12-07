@@ -35,6 +35,7 @@ import {
 } from "./MatesView";
 import {
   isAutomatedMate,
+  mateSettingsLocation,
   matePageOffers,
   mateTabOffers,
   projectMates,
@@ -255,13 +256,7 @@ export function MatesSection({
   }
 
   function row(member: MenuMate) {
-    const render = (
-      <Link
-        to="/group/$groupId/settings"
-        params={{ groupId }}
-        search={{ tab: "mates", mate: member.key }}
-      />
-    );
+    const render = <Link {...mateSettingsLocation(groupId, member.key)} />;
     if (member.birth !== null && member.placement?.mate == null) {
       return (
         <ComingMate

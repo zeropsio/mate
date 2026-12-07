@@ -44,7 +44,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { CircleAlertIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useClientSettings } from "~/hooks/useSettings";
@@ -114,7 +114,7 @@ export function OverviewCardMate({
   containerActions,
   onOpen,
   quiet = false,
-  card = false,
+  cardPress,
   spent,
   signInAsked,
 }: {
@@ -143,11 +143,9 @@ export function OverviewCardMate({
    */
   readonly quiet?: boolean;
   /**
-   * On its project's own page: the same reading as a card in the Mates grid (`MateCard`) — its
-   * face at 64 px, and its change's *Review* at the card's foot where the row has it at the
-   * change's end.
+   * On the Settings Overview, the press that opens the Mate's detail from its card.
    */
-  readonly card?: boolean;
+  readonly cardPress?: ReactElement | undefined;
   /** On its project's page, what it spent this month where it is automated: its card says it. */
   readonly spent?: string | undefined;
   /**
@@ -373,6 +371,7 @@ export function OverviewCardMate({
         threadId={question?.sourceKey}
       />
     );
+  const card = cardPress !== undefined;
   const faceDrawn = (
     <>
       <MateFace
@@ -407,7 +406,7 @@ export function OverviewCardMate({
       <CardMateSlot at={time.at} slot={time.slot} />
     </MateRowTime>
   );
-  if (card) {
+  if (cardPress !== undefined) {
     return (
       <MateCard
         actions={quiet ? null : containerActions}
@@ -424,7 +423,7 @@ export function OverviewCardMate({
         line={line}
         mark={mark}
         name={name}
-        onOpen={quiet ? undefined : onOpen}
+        press={cardPress}
         reading={{ ...reading, lift: undefined }}
         spent={automated === undefined ? undefined : spent}
         time={stamp}

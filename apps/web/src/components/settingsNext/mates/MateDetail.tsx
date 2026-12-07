@@ -1,13 +1,17 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
-import { hqMateOverviewAtom, mateGoing, type MenuMate } from "@t3tools/client-runtime/data";
+import {
+  hqMateOverviewAtom,
+  mateGoing,
+  shownHqAppChangesAtom,
+  type MenuMate,
+} from "@t3tools/client-runtime/data";
 import { readZeropsMembership } from "@t3tools/client-runtime/zerops";
 import {
   agentSignInStanding,
   zeropsAgentAuthView,
 } from "@t3tools/client-runtime/zerops/agentLogin";
 import { ZEROPS_AGENT_NAMES } from "@t3tools/client-runtime/zerops/agentSignIn";
-import { reviewAddresses } from "@t3tools/client-runtime/zerops/appAddresses";
 import { mateLoginSigner } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { isZeropsAgentId, type EnvironmentId } from "@t3tools/contracts";
 import { Suspense, useState, type ReactNode } from "react";
@@ -18,15 +22,12 @@ import { Loading } from "~/components/ui/loading";
 import { Sheet, SheetHeader, SheetPanel, SheetPopup, SheetTitle } from "~/components/ui/sheet";
 import { useMateActions } from "~/components/zerops/mateActions/useMateActions";
 import { usePlaceAccessPeople } from "~/components/zerops/projects/ProjectPeople";
-import { useApplicationAddresses } from "~/components/zerops/system/useApplicationAddresses";
-import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { useZeropsAgentSignInDialog } from "~/components/zerops/useZeropsAgentSignInDialog";
 import { ProjectVaultPanel, useProjectVault } from "~/components/zerops/vault/VaultPanelContainer";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { useMateScreenLease } from "~/zerops/accountEnvironments";
 import { useProjectServices } from "~/zerops/accountData";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
-import { useOpenAddress } from "~/zerops/openInMatePanel";
 import { useOpenReview } from "~/zerops/review";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { usePublicAccess } from "~/zerops/usePublicAccess";
@@ -35,6 +36,7 @@ import { useZeropsAgentAuth } from "~/zerops/useZeropsFeeds";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
 import { useZeropsContainers } from "~/zerops/zeropsContainers";
+import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
 import { ValuesDoor, ValuesVault } from "../values/ValuesVault";
 import {
@@ -45,48 +47,11 @@ import {
   MateSettingsSection,
   MatesView,
 } from "./MatesView";
-import { matePageOffers, matePageReach, matePageRows } from "./mates.logic";
+import { mateChangeReview, matePageOffers, matePageReach, matePageRows } from "./mates.logic";
 import { useMateConfigurationReading } from "./useMateConfigurationReading";
 
 const PANEL_TITLES = { persona: "Persona", tools: "Tools" } as const;
 type Panel = keyof typeof PANEL_TITLES;
-
-function TryMateWork({
-  groupId,
-  projectId,
-  change,
-}: {
-  readonly groupId: string;
-  readonly projectId: string;
-  readonly change: { readonly repo: string; readonly number: number };
-}) {
-  const openAddress = useOpenAddress();
-  const openReview = useOpenReview();
-  const application = useApplicationPlaces(groupId);
-  const { addresses } = useApplicationAddresses(groupId, application);
-  const { draft, previews } = reviewAddresses(
-    addresses,
-    { mateProjectId: projectId, ...change },
-    { draft: true },
-  );
-  const preview = draft ?? previews[0];
-  return (
-    <Button
-      size="sm"
-      variant="primary"
-      onClick={(event) => {
-        if (preview !== undefined) openAddress(groupId, preview.key, preview.url, null);
-        else
-          openReview(
-            { kind: "change", groupId, repository: change.repo, number: change.number },
-            { from: event.currentTarget },
-          );
-      }}
-    >
-      Try it
-    </Button>
-  );
-}
 
 export function MateDetail({
   member,
@@ -121,6 +86,19 @@ export function MateDetail({
   const offers = matePageOffers(entries);
   const reach = matePageReach(person?.entry, mateGoing(deletion), chip.press);
   const { writable } = reach;
+  const openReview = useOpenReview();
+  const changes = useAtomValue(shownHqAppChangesAtom, (apps) =>
+    reach.tryWork ? apps[groupId] : undefined,
+  );
+  const userId = useZeropsSessionOptional()?.user?.id;
+  const review =
+    reach.tryWork && readyChange !== null
+      ? mateChangeReview(groupId, readyChange, changes, {
+          userId,
+          person: personName,
+          mateName: name,
+        })
+      : null;
   const access = usePlaceAccessPeople({ projectId, kind: "mate", name });
   const people =
     access.view.kind === "table" && access.view.columns[0]?.unread === false
@@ -160,6 +138,7 @@ export function MateDetail({
   const lifecycle = offers.restart ?? offers.start;
   const reason = automatedKey === undefined ? undefined : chip.reportedError;
   const line = [
+    review?.line,
     reason ?? chip.stoppedReason ?? chip.detail,
     owner,
     rows.readOnlyLine ? "You can read" : undefined,
@@ -238,8 +217,14 @@ export function MateDetail({
       menu={<MatePageMenu name={name} offers={offers} />}
       actions={
         <>
-          {reach.tryWork && readyChange !== null && (
-            <TryMateWork groupId={groupId} projectId={projectId} change={readyChange} />
+          {review !== null && (
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={(event) => openReview(review.target, { from: event.currentTarget })}
+            >
+              Open #{review.target.number}
+            </Button>
           )}
           {reach.signIn && (
             <Button

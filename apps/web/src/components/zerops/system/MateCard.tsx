@@ -4,10 +4,9 @@
  * it last moved) and, at the line's end, the two doors every place has, worded as on a place's
  * line: Sites and Vault (`PlaceDoors`, `look="card"`). Its second line is what it says, cut where
  * it meets a change of its that waits for review: a state's label at the line's end, under the
- * doors, never a button; an automated Mate's, after them, what it spent this month. The whole card opens its
- * conversation: what the Mate asks is answered there and on the Board, so the card carries no
- * answer of its own. Only a verb its container needs (Start) takes a
- * line under its words.
+ * doors, never a button; an automated Mate's, after them, what it spent this month. The whole card
+ * opens the Mate's detail in Settings. Only a verb its container needs (Start) takes a line
+ * under its words.
  *
  * The owner, 2026-11-10: "why not have the sites and vault quick link also … and the review done
  * properly, if its even needed on top of some state indicator"; "dont think the mate card needs
@@ -69,7 +68,7 @@ function CompactCard({
   readonly end?: ReactNode;
   /** A verb only this card has, on a line under its words. */
   readonly verbs?: ReactNode;
-  readonly press?: ReactElement<{ className?: string; children?: ReactNode }> | undefined;
+  readonly press?: ReactElement | undefined;
   readonly surface: string;
 }) {
   const body = (
@@ -175,7 +174,8 @@ function changesWaitLine(count: number): string {
 }
 
 /**
- * Props: `MateRowProps` less its previews (they are behind its Sites door); `doors` (its
+ * Props: `MateRowProps` with a `press` in place of its conversation opener and its previews
+ * behind its Sites door; `doors` (its
  * `PlaceDoors`, `look="card"`); `changes` (its changes that wait for review, where its reading
  * does not already say so); `spent` (an automated Mate's spend this month, held whole at its line's
  * end); `actions` (a verb its container needs, never an answer).
@@ -187,13 +187,14 @@ export function MateCard({
   time,
   reading,
   line,
-  onOpen,
+  press,
   actions,
   mark,
   doors,
   changes,
   spent,
-}: Omit<MateRowProps, "parts"> & {
+}: Omit<MateRowProps, "parts" | "onOpen"> & {
+  readonly press: ReactElement;
   readonly doors?: ReactNode;
   readonly changes?: MateCardChanges | undefined;
   readonly spent?: string | undefined;
@@ -204,7 +205,7 @@ export function MateCard({
       <CompactCard
         end={drawn(doors) ? doors : null}
         face={face}
-        press={onOpen === undefined ? undefined : <Button onClick={onOpen} variant="bare" />}
+        press={press}
         stamp={time}
         surface="card-mate"
         title={
@@ -276,24 +277,23 @@ function MateLine({
 /**
  * A Mate still being created, as a card: its face asleep, its name, one statement of how far its
  * setup has got — amber where it stopped — and its ⋯ at its first line's end. The card opens the
- * birth's own page, which says why and who can continue.
+ * Mate's detail in Settings, which says why and who can continue.
  *
- * Props: `name`; `face` (`ComingMateFace`); `line`; `stopped`; `onOpen` (its own page; `undefined`
- * where it has none yet); `menu` (its ⋯).
+ * Props: `name`; `face` (`ComingMateFace`); `line`; `stopped`; `press`; `menu` (its ⋯).
  */
 export function ComingMateCard({
   name,
   face,
   line,
   stopped = false,
-  onOpen,
+  press,
   menu,
 }: {
   readonly name: string;
   readonly face: ReactNode;
   readonly line: string;
   readonly stopped?: boolean;
-  readonly onOpen?: (() => void) | undefined;
+  readonly press: ReactElement;
   readonly menu?: ReactNode;
 }) {
   return (
@@ -302,7 +302,7 @@ export function ComingMateCard({
       <CompactCard
         end={drawn(menu) ? menu : null}
         face={face}
-        press={onOpen === undefined ? undefined : <Button onClick={onOpen} variant="bare" />}
+        press={press}
         surface="mate-coming"
         title={name}
       >

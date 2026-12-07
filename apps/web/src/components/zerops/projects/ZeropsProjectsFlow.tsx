@@ -19,7 +19,7 @@ import type {
 } from "@t3tools/client-runtime/zerops";
 import type { MatePart } from "@t3tools/client-runtime/zerops/mateParts";
 import type { MateTintId } from "@t3tools/shared/brand";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import type { MateFaceSize } from "../primitives";
 import type { ProductionChip } from "../SidebarProductionChip.logic";
@@ -115,7 +115,20 @@ export interface ComingBirthRow {
 }
 
 /** How a Mate is drawn where a surface lists it (`ZeropsProjectsFlowProps.renderMate`). */
-export type MateLayout = "card" | "row" | "page-card";
+export type MateRenderOptions = {
+  readonly parts: ReadonlyArray<MatePart>;
+  /** The project's next step offers the Mate's verb. */
+  readonly quiet?: boolean | undefined;
+} & (
+  | { readonly layout: "card" | "row" }
+  | {
+      readonly layout: "page-card";
+      readonly press: ReactElement;
+      readonly review?: FlowPullRequest | undefined;
+      /** On its project's page, what an automated Mate spent this month (`automatedMateSpent`). */
+      readonly spent?: string | undefined;
+    }
+);
 
 export interface ZeropsProjectsFlowProps<T> {
   /** In the page's order. */
@@ -138,21 +151,7 @@ export interface ZeropsProjectsFlowProps<T> {
    * overview card (`MateRow`), or a `page-card` in the grid of its project's own page (`MateCard`)
    * — with its change waiting for review (`review`) where it has one.
    */
-  readonly renderMate: (
-    item: T,
-    options: {
-      readonly layout: MateLayout;
-      readonly parts: ReadonlyArray<MatePart>;
-      readonly review?: FlowPullRequest | undefined;
-      /**
-       * On a card whose Needs you says what this Mate waits on the viewer for: its row is
-       * never lifted and carries no verb of its own.
-       */
-      readonly quiet?: boolean | undefined;
-      /** On its project's page, what an automated Mate spent this month (`automatedMateSpent`). */
-      readonly spent?: string | undefined;
-    },
-  ) => ReactNode;
+  readonly renderMate: (item: T, options: MateRenderOptions) => ReactNode;
   /** A Mate's face, beside its name in a row. */
   readonly renderMateFace: (item: T, size: MateFaceSize) => ReactNode;
   /** A Mate's tint: the colour of its changes on the project's line. */

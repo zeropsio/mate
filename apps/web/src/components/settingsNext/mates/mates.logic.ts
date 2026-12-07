@@ -1,4 +1,5 @@
-import type { MenuGroup, MenuMate } from "@t3tools/client-runtime/data";
+import { workReference, type MenuGroup, type MenuMate } from "@t3tools/client-runtime/data";
+import { changeNextWords } from "@t3tools/client-runtime/zerops";
 import { mateConversationOffers } from "@t3tools/client-runtime/zerops/mateAccess";
 import type { MateSignInStanding } from "@t3tools/client-runtime/zerops/mateSignIn";
 import type { MateStopStanding } from "@t3tools/client-runtime/zerops/mateState";
@@ -20,6 +21,38 @@ export function projectMates(
   return groups
     .find((group) => group.id === groupId)
     ?.members.filter((member) => member.kind === "mate");
+}
+
+export function mateSettingsLocation(groupId: string, mate: string) {
+  return {
+    to: "/group/$groupId/settings",
+    params: { groupId },
+    search: { tab: "mates", mate },
+  } as const;
+}
+
+export function mateReadyChange(work: HqCurrentWork | null | undefined) {
+  if (work?.standing?.draft?.kind !== "ready") return null;
+  const change = workReference(work.key).change;
+  return change === null ? null : { ...change, title: work.title };
+}
+
+export function mateChangeReview(
+  groupId: string,
+  change: NonNullable<ReturnType<typeof mateReadyChange>>,
+  changes:
+    | ReadonlyArray<Parameters<typeof changeNextWords>[0] & { readonly number: number }>
+    | undefined,
+  reader: Parameters<typeof changeNextWords>[1],
+) {
+  const named = changes?.find(
+    ({ repo, number }) => repo === change.repo && number === change.number,
+  );
+  const next = named === undefined ? undefined : changeNextWords(named, reader);
+  return {
+    target: { kind: "change", groupId, repository: change.repo, number: change.number },
+    line: [`#${change.number} ${change.title}`, next].filter(Boolean).join(" · "),
+  } as const;
 }
 
 /** An open birth uses its plan until HQ places the Mate. */
