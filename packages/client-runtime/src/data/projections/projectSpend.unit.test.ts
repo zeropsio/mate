@@ -65,7 +65,7 @@ const computeRead = (...usd: ReadonlyArray<number>): ComputeSpendRead => ({
 });
 
 // witness: packages/client-runtime/src/data/projections/projectSpend.ts | { label: "Mates", usd: Math.max(0, series.totalUsd - productionUsd - stagesUsd) }, → { label: "Mates", usd: Math.max(0, series.totalUsd - productionUsd) },
-it("PJ+1: Where a project's 30 days of spend went is said as production's compute, the stages', and the Mates' with every model token, adding up to the figure, a part the project lacks unnamed and nothing while production's or the stages' compute is unread; breaks: the parts under the Spend chart add up to more or less than its figure, or name a stage the project does not have", () => {
+it("PJ224: Where a project's 30 days of spend went is said as production's compute, the stages', and the Mates' with every model token, adding up to the figure, a part the project lacks unnamed and nothing while production's or the stages' compute is unread; breaks: the parts under the Spend chart add up to more or less than its figure, or name a stage the project does not have", () => {
   const all = { production: ["prod"], stages: ["s1", "s2"], mates: ["m1"] };
   expect({
     every: spendSplit(all, computeRead(10, 4.1), computeRead(3, 3.2), { totalUsd: 32.25 }),
@@ -105,7 +105,7 @@ it("PJ+1: Where a project's 30 days of spend went is said as production's comput
 });
 
 // witness: packages/client-runtime/src/data/projections/projectSpend.ts | if (projects === undefined) return undefined; → if (projects === undefined) return { production: [], stages: [], mates: [] };
-it("PJ+2: A project's spend sums every project HQ places in it, its production, stages and Mates, and nothing while HQ has not named them; breaks: the Spend card says No spend, or part of the figure, before HQ names the project's places", () => {
+it("PJ225: A project's spend sums every project HQ places in it, its production, stages and Mates, and nothing while HQ has not named them; breaks: the Spend card says No spend, or part of the figure, before HQ names the project's places", () => {
   expect({
     unnamed: spendPartsOf(undefined),
     named: spendPartsOf([
@@ -121,7 +121,7 @@ it("PJ+2: A project's spend sums every project HQ places in it, its production, 
 });
 
 // witness: packages/client-runtime/src/data/projections/projectSpend.ts | reached: spentUsd >= budgetUsd, → reached: spentUsd > budgetUsd,
-it("PJ+3: The month's automated spend is said against its budget with the share of it spent, reached once the spend meets the budget, and alone where none is set; breaks: the Board's meter and Settings say the budget is not spent while HQ starts no task, or a set budget goes unnamed", () => {
+it("PJ226: The month's automated spend is said against its budget with the share of it spent, reached once the spend meets the budget, and alone where none is set; breaks: the Board's meter and Settings say the budget is not spent while HQ starts no task, or a set budget goes unnamed", () => {
   expect({
     under: monthSpend({ spentThisMonthUsd: 12.5, monthlyBudgetUsd: 50 }),
     met: monthSpend({ spentThisMonthUsd: 50, monthlyBudgetUsd: 50 }),
@@ -136,7 +136,7 @@ it("PJ+3: The month's automated spend is said against its budget with the share 
 });
 
 // witness: packages/client-runtime/src/data/projections/projectSpend.ts | const spent = formatUsd(spentUsd); → const spent = `$${spentUsd.toFixed(2)}`;
-it("PJ+4: A project's Overview and its Board's head say one spend of one period in the same figure, under a cent and in thousands too; breaks: the Board or Settings says $0.00 or $1234.50 where the Overview says <$0.01 or $1,234.50", () => {
+it("PJ227: A project's Overview and its Board's head say one spend of one period in the same figure, under a cent and in thousands too; breaks: the Board or Settings says $0.00 or $1234.50 where the Overview says <$0.01 or $1,234.50", () => {
   for (const usd of [0.004, 9.12, 1234.5]) {
     const overview = joinSpend({ days: ["2026-12-07"], usd: [usd] }, new Map(), "2026-12-07");
     const board = monthSpend({ spentThisMonthUsd: usd, monthlyBudgetUsd: 50 });

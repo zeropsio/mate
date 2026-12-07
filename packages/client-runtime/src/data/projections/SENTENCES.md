@@ -1,4 +1,4 @@
-next: PJ224
+next: PJ228
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -196,7 +196,7 @@ next: PJ224
 - PJ221 — Off a Mate page, the current Mate is the project's Mate whose conversation this person opened last, ahead of their only own Mate, never another project's; breaks: the Board loses the Mate the person came from (B01, B03), or a reader who read a colleague's Mate is sent to their own (B06)
 - PJ222 — A person who opened no conversation in the project has their only own Mate there as the current one, as the group's press opens it (M04); breaks: the Board of a project with one own Mate offers no way back to it
 - PJ223 — A person with no visit in the project and not exactly one own Mate there has no current Mate; breaks: a new device, a reader or a group of several Mates is handed a Mate nobody chose (B05, B06, P02)
-- PJ+1 — Where a project's 30 days of spend went is said as production's compute, the stages', and the Mates' with every model token, adding up to the figure, a part the project lacks unnamed and nothing while production's or the stages' compute is unread; breaks: the parts under the Spend chart add up to more or less than its figure, or name a stage the project does not have
-- PJ+2 — A project's spend sums every project HQ places in it, its production, stages and Mates, and nothing while HQ has not named them; breaks: the Spend card says No spend, or part of the figure, before HQ names the project's places
-- PJ+3 — The month's automated spend is said against its budget with the share of it spent, reached once the spend meets the budget, and alone where none is set; breaks: the Board's meter and Settings say the budget is not spent while HQ starts no task, or a set budget goes unnamed
-- PJ+4 — A project's Overview and its Board's head say one spend of one period in the same figure, under a cent and in thousands too; breaks: the Board or Settings says $0.00 or $1234.50 where the Overview says <$0.01 or $1,234.50
+- PJ224 — Where a project's 30 days of spend went is said as production's compute, the stages', and the Mates' with every model token, adding up to the figure, a part the project lacks unnamed and nothing while production's or the stages' compute is unread; breaks: the parts under the Spend chart add up to more or less than its figure, or name a stage the project does not have
+- PJ225 — A project's spend sums every project HQ places in it, its production, stages and Mates, and nothing while HQ has not named them; breaks: the Spend card says No spend, or part of the figure, before HQ names the project's places
+- PJ226 — The month's automated spend is said against its budget with the share of it spent, reached once the spend meets the budget, and alone where none is set; breaks: the Board's meter and Settings say the budget is not spent while HQ starts no task, or a set budget goes unnamed
+- PJ227 — A project's Overview and its Board's head say one spend of one period in the same figure, under a cent and in thousands too; breaks: the Board or Settings says $0.00 or $1234.50 where the Overview says <$0.01 or $1,234.50

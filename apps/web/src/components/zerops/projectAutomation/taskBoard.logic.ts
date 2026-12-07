@@ -1251,15 +1251,6 @@ export function refLead(
   return { kind: "glyph", glyph: "queued" };
 }
 
-/**
- * One part of a change's line, said one after another with " · " between them; a part that carries
- * a state that needs the reader wears its ink.
- */
-export interface LinePart {
-  readonly text: string;
-  readonly tone?: "attention" | "failed" | undefined;
-}
-
 /** Show a linked Work's Stage result, with failure ahead of progress or arrival. */
 export function taskStageWords(
   row: Pick<BoardRow, "changeKeys" | "onStage">,
