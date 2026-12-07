@@ -543,7 +543,7 @@ it("ZV437: A running host stays open while HQ reads the accepted version and onl
 });
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts | stage: STOP_WORDS[2], → stage: "Stage",
-it("ZV+1: A place row and an address group read the stop's ladder word; Stage reads Merged [d_db1637e1]", () => {
+it("ZV557: A place row and an address group read the stop's ladder word; Stage reads Merged [d_db1637e1]", () => {
   const addresses = appAddresses({
     places: [stage, production],
     mates: [wren],

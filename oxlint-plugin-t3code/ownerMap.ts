@@ -60,6 +60,16 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "HqTaskProgress",
       "HqWorkAsk",
     ],
+    words: [
+      "In progress",
+      "In review",
+      "Merged",
+      "Live",
+      "Draft",
+      "Preview",
+      "Stage",
+      "Production",
+    ],
   },
   {
     concept: "release failure",
