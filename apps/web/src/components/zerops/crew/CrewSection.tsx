@@ -398,9 +398,12 @@ function GivePress({ off, presses }: { readonly off: boolean; readonly presses: 
             </div>
           </div>
           <div className="flex flex-col gap-2">
-            <Text className="px-2" variant="label">
-              {WORK_PHASE_WORDS[0]}
-            </Text>
+            {/* Backlog heads only the tasks it holds: with none, the line stands alone. */}
+            {give.tasks.length === 0 ? null : (
+              <Text className="px-2" variant="label">
+                {WORK_PHASE_WORDS[0]}
+              </Text>
+            )}
             {give.tasks.length === 0 ? (
               <div className="flex flex-col items-start gap-1">
                 <Text className="px-2" variant="description">
