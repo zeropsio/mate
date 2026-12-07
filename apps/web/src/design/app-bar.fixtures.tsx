@@ -339,6 +339,7 @@ const stage = (
     <MatePopover
       groups={groupsOf(bar)}
       mateName={(rest.mate ?? LARK).name}
+      onSettings={nothing}
       onStartFresh={nothing}
     />
   ),
@@ -390,7 +391,9 @@ export function harnessAppBar({
     project,
     panelOpen: false,
     panelShortcut: "⌥⌘B",
-    matePopover: <MatePopover groups={[]} mateName={mate.name} onStartFresh={nothing} />,
+    matePopover: (
+      <MatePopover groups={[]} mateName={mate.name} onSettings={nothing} onStartFresh={nothing} />
+    ),
     crewPopover: null,
     panelMenu: <SurfaceMenuItems actions={PAGES} />,
     onBoard: nothing,

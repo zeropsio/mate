@@ -1,4 +1,4 @@
-next: SNM16
+next: SNM17
 
 - SNM1 — Project Settings renders the Mates HQ lists for that project in HQ order, including a Mate still being created.
 - SNM3 — The tab and Mate page show only the actions offered to the viewer at that stage of the Mate's life.
@@ -14,3 +14,4 @@ next: SNM16
 - SNM13 — A change ready to merge shows that phase across the Overview card, Mates row and Mate detail.
 - SNM14 — A merged change shows that it is in main across the Overview card, Mates row and Mate detail.
 - SNM15 — A Live change keeps its proved release tag and offers no Draft review even with an older ready standing.
+- SNM16 — Settings in a Mate's chat popover opens that Mate's page on its project's Mates tab, naming it by the key the project's Mates list gives it, its birth's id while it has one; breaks: Settings from the chat opens the Mates tab with no Mate on it.

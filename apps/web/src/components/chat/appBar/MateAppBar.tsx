@@ -4,6 +4,7 @@
  * `mateBar` for the answer, and wires each part's press; the project's part opens the project's
  * places (`ProjectPlacesPopover`). It decides nothing itself.
  */
+import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
@@ -38,6 +39,7 @@ import {
 } from "react";
 
 import { useCrewRunNow } from "~/components/ask/CrewRunCard";
+import { mateSettingsOf } from "~/components/settingsNext/mates/mates.logic";
 import { crewCopies } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { useCrewReader } from "~/components/zerops/crew/useCrewReader";
 import { useCrewTry } from "~/components/zerops/crew/useCrewTry";
@@ -69,6 +71,7 @@ import { crewFailureSentence } from "~/zerops/crew/useCrewCommand";
 import { useCrewRunTask } from "~/zerops/crew/useCrewRunTask";
 import { mateFace } from "~/zerops/mateFace.logic";
 import { mateProjectPage, type ZeropsMateIdentity } from "~/zerops/mateIdentities";
+import { menuTreeAtom } from "~/zerops/menuRows";
 import { useAppWork } from "~/zerops/useAppWork";
 import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useAppsEnvironments } from "~/zerops/projectFlows";
@@ -177,7 +180,8 @@ const changeOf = ({ open }: MateBarRow) =>
 
 /**
  * The Mate's popover as it opens: each work's row offers its Draft's site beside the chat where
- * that site answers (`workSiteOf`). The application's addresses are read only while it is open.
+ * that site answers (`workSiteOf`), and Settings opens the Mate's settings page. The application's
+ * addresses and the menu's Mates are read only while it is open.
  */
 function MateWorkPopover({
   groupId,
@@ -197,6 +201,8 @@ function MateWorkPopover({
   const application = useApplicationPlaces(groupId);
   const { addresses } = useApplicationAddresses(groupId, application);
   const openAddress = useOpenAddress();
+  const navigate = useNavigate();
+  const settings = mateSettingsOf(useAtomValue(menuTreeAtom).groups, groupId, mateProjectId);
   const sited = groups.map((group) => ({
     ...group,
     rows: group.rows.map((row) => {
@@ -207,7 +213,14 @@ function MateWorkPopover({
         : { ...row, onSite: () => openAddress(groupId, site.tab, site.url, threadRef) };
     }),
   }));
-  return <MatePopover groups={sited} mateName={mateName} onStartFresh={onStartFresh} />;
+  return (
+    <MatePopover
+      groups={sited}
+      mateName={mateName}
+      onSettings={settings === null ? null : () => void navigate(settings)}
+      onStartFresh={onStartFresh}
+    />
+  );
 }
 
 /**

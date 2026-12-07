@@ -34,6 +34,7 @@ import {
   matePageOffers,
   matePageReach,
   matePageRows,
+  mateSettingsOf,
   mateStateChip,
   mateTabOffers,
   projectMates,
@@ -219,6 +220,36 @@ it("SNM1: Project Settings renders the Mates HQ lists for that project in HQ ord
   ];
 
   expect(projectMates(groups, "orchard")).toEqual([coming, theo]);
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | return member === undefined ? null : mateSettingsLocation(groupId, member.key); → return member === undefined ? null : mateSettingsLocation(groupId, projectId);
+it("SNM16: Settings in a Mate's chat popover opens that Mate's page on its project's Mates tab, naming it by the key the project's Mates list gives it, its birth's id while it has one; breaks: Settings from the chat opens the Mates tab with no Mate on it.", () => {
+  const amos: MenuMate = {
+    kind: "mate",
+    key: "birth-amos",
+    projectId: "amos",
+    bornAt: "2026-11-01T10:00:00.000Z",
+    birth: null,
+    intent: undefined,
+    placement: null,
+    visibility: "open",
+  };
+  const groups: ReadonlyArray<MenuGroup> = [
+    {
+      id: "orchard",
+      name: "Orchard",
+      createdAt: undefined,
+      hiddenEnvironments: [],
+      members: [amos],
+    },
+  ];
+
+  expect(mateSettingsOf(groups, "orchard", "amos")).toEqual({
+    to: "/group/$groupId/settings",
+    params: { groupId: "orchard" },
+    search: { tab: "mates", mate: "birth-amos" },
+  });
+  expect(mateSettingsOf(groups, "orchard", "fern")).toBeNull();
 });
 
 // witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | if (orgId !== undefined && actions.includes("continue-operation")) { → if (orgId !== undefined && actions.includes("end-operation")) {

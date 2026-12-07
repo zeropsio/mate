@@ -5,9 +5,10 @@
  *   its count; each work is one row: the Mate's face (the builder's where one crewmate builds it
  *   alone), the title, the crew's faces and meter where a crew builds it, the phase mark and
  *   what it needs as one word at the row's end, and the open-in-panel press where a Draft's site
- *   answers. A row goes to its card, where the ask and its answers stand. Its last press, under a
- *   rule, archives the Mate's conversation and starts a fresh one, for its owner. With no work it
- *   is that press alone, the size of a menu.
+ *   answers. A row goes to its card, where the ask and its answers stand. Under a rule, its
+ *   presses: Settings opens the Mate's settings page, and the last archives the Mate's
+ *   conversation and starts a fresh one, for its owner. With no work it is those presses alone,
+ *   the size of a menu.
  * - The crews' popover: one block per crew in the order they were made, hairlines between them:
  *   its name, at its end the meter with figures, "Up next" or Setting up; under it its task while
  *   it has one; then its line-up at 32. A face opens that crewmate's conversation in that crew (its
@@ -30,6 +31,7 @@ import {
   ArrowUpRightIcon,
   ChevronRightIcon,
   PanelRightIcon,
+  SettingsIcon,
   UsersIcon,
 } from "lucide-react";
 import { Fragment } from "react";
@@ -105,14 +107,18 @@ function PiecesMeter({
 export function MatePopover({
   mateName,
   groups,
+  onSettings = null,
   onStartFresh = null,
 }: {
   readonly mateName: string;
   readonly groups: ReadonlyArray<MatePopoverGroup>;
+  /** Opens the Mate's settings page; `null` where its project's Mates do not list it. */
+  readonly onSettings?: (() => void) | null;
   readonly onStartFresh?: (() => void) | null;
 }) {
   const anySite = groups.some((group) => group.rows.some((row) => row.onSite !== null));
   const anyRow = groups.some((group) => group.rows.length > 0);
+  const anyPress = onSettings !== null || onStartFresh !== null;
   return (
     <div
       aria-label={MATE_BAR_WORDS.mateSaid(mateName)}
@@ -248,24 +254,33 @@ export function MatePopover({
           </section>
         );
       })}
-      {onStartFresh === null ? (
-        anyRow ? null : (
-          <Text className="px-2 py-1.5" render={<p />} variant="description">
-            {WORK_EMPTY_WORDS.draft}
-          </Text>
-        )
-      ) : (
+      {anyPress ? (
         <>
           {anyRow ? <Separator /> : null}
-          <PopoverClose
-            data-zerops-start-fresh
-            onClick={onStartFresh}
-            render={<Button className="justify-self-start" size="sm" variant="ghost" />}
-          >
-            <ArchiveIcon aria-hidden="true" />
-            {MATE_BAR_WORDS.startFresh}
-          </PopoverClose>
+          {onSettings === null ? null : (
+            <PopoverClose
+              onClick={onSettings}
+              render={<Button className="justify-self-start" size="sm" variant="ghost" />}
+            >
+              <SettingsIcon aria-hidden="true" />
+              {MATE_BAR_WORDS.settings}
+            </PopoverClose>
+          )}
+          {onStartFresh === null ? null : (
+            <PopoverClose
+              data-zerops-start-fresh
+              onClick={onStartFresh}
+              render={<Button className="justify-self-start" size="sm" variant="ghost" />}
+            >
+              <ArchiveIcon aria-hidden="true" />
+              {MATE_BAR_WORDS.startFresh}
+            </PopoverClose>
+          )}
         </>
+      ) : anyRow ? null : (
+        <Text className="px-2 py-1.5" render={<p />} variant="description">
+          {WORK_EMPTY_WORDS.draft}
+        </Text>
       )}
     </div>
   );

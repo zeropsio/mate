@@ -640,6 +640,8 @@ export const MATE_BAR_WORDS = {
   clearThisConversation: "Clear this conversation",
   /** Work in the Mate's copies that no Draft holds and no started task claims. */
   looseWork: "Work not in a Draft yet",
+  /** The Mate's settings page, under its project's Mates tab. */
+  settings: "Settings",
   /** The Mate's own start-over: its conversation archived, a fresh one in its place. */
   startFresh: "Archive and start fresh",
   showInConversation: "Show it in the conversation",
