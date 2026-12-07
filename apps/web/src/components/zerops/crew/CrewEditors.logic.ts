@@ -1,7 +1,8 @@
 /**
- * What the crewmate editor computes: *Runs on*'s logins, models and effort levels from the Mate's
- * provider catalog, and where a builder's copy may live. One Save applies at the crewmate's next
- * message (in a fresh conversation).
+ * What the crewmate's page computes: *Runs on*'s logins, models and effort levels from the Mate's
+ * provider catalog, where a builder's copy may live, what the page offers (`crewmatePage`), and
+ * what a save sends: at the crewmate's next message, in a fresh conversation where its login, seat
+ * or copy changed.
  *
  * The crew home's format is `@t3tools/shared/crewHome`'s, and the form ↔
  * definition adapter is `zerops/crew/crewHome.ts`.
@@ -12,11 +13,15 @@ import {
   type CrewCommand,
   type CrewDevHost,
   type CrewLogin,
+  type CrewMemberKind,
   type CrewSnapshot,
   type Crewmate,
+  type ProviderOptionDescriptor,
   type ServerProvider,
 } from "@t3tools/contracts";
+import type { CrewMemberSpec } from "@t3tools/shared/crewHome";
 import { isCrewLeaseAlias } from "../../../zerops/crew/crewHome";
+import { CREW_DEFAULT_LOGIN } from "./CrewSeats.logic";
 
 /** A login *Runs on* offers: whether its agent also hosts the crew tools. */
 interface CrewLoginOption extends CrewLogin {
@@ -92,22 +97,70 @@ const EFFORT_OPTION_IDS: ReadonlySet<string> = new Set([
   "variant",
 ]);
 
-/** A model's effort levels: the choices of its effort option. */
-export function crewEffortOptions(
+type SelectDescriptor = Extract<ProviderOptionDescriptor, { type: "select" }>;
+
+/** A model's effort option as the catalog describes it; `undefined` where the model has none. */
+const effortDescriptor = (
   providers: ReadonlyArray<ServerProvider>,
   loginId: string,
   modelSlug: string | null,
-): ReadonlyArray<{ readonly id: string; readonly label: string }> {
-  if (modelSlug === null) return [];
+): SelectDescriptor | undefined => {
+  if (modelSlug === null) return undefined;
   const model = providers
     .find((candidate) => candidate.instanceId === loginId)
     ?.models.find((candidate) => candidate.slug === modelSlug);
   const descriptor = model?.capabilities?.optionDescriptors?.find(
     (candidate) => candidate.type === "select" && EFFORT_OPTION_IDS.has(candidate.id),
   );
-  return descriptor?.type === "select"
-    ? descriptor.options.map((option) => ({ id: option.id, label: option.label }))
-    : [];
+  return descriptor?.type === "select" ? descriptor : undefined;
+};
+
+/** A model's effort levels: the choices of its effort option, its default marked. */
+export function crewEffortOptions(
+  providers: ReadonlyArray<ServerProvider>,
+  loginId: string,
+  modelSlug: string | null,
+): ReadonlyArray<{
+  readonly id: string;
+  readonly label: string;
+  readonly description: string | undefined;
+  readonly isDefault: boolean;
+}> {
+  return (effortDescriptor(providers, loginId, modelSlug)?.options ?? []).map((option) => ({
+    id: option.id,
+    label: option.label,
+    description: option.description,
+    isDefault: option.isDefault === true,
+  }));
+}
+
+/**
+ * What *Runs on* shows a crewmate on: its login, the model it runs (the login's default model
+ * while it names none), and that model's effort option set to the effort it runs at (the option's
+ * default while it names none), as the composer's control reads a model's options.
+ */
+export function crewRunsOnChoice(
+  providers: ReadonlyArray<ServerProvider>,
+  runsOn: { readonly login: string; readonly model: string | null; readonly effort: string | null },
+): {
+  readonly model: string;
+  readonly effort: string | null;
+  readonly descriptors: ReadonlyArray<ProviderOptionDescriptor>;
+} {
+  const models = providers.find((candidate) => candidate.instanceId === runsOn.login)?.models ?? [];
+  const model =
+    runsOn.model ?? models.find((candidate) => candidate.isDefault)?.slug ?? models[0]?.slug ?? "";
+  const descriptor = effortDescriptor(providers, runsOn.login, model === "" ? null : model);
+  const effort =
+    runsOn.effort ?? descriptor?.options.find((option) => option.isDefault)?.id ?? null;
+  return {
+    model,
+    effort,
+    descriptors:
+      descriptor === undefined
+        ? []
+        : [{ ...descriptor, ...(effort === null ? {} : { currentValue: effort }) }],
+  };
 }
 
 /**
@@ -131,23 +184,95 @@ export function crewDevHosts(
 }
 
 /**
+ * A save the crewmate cannot carry on its conversation through: its login, its seat or the dev
+ * service its copy lives on changed (the crew rules it began with say them), as the Mate judges it.
+ */
+type CrewmateRuns = Pick<CrewMemberSpec, "login" | "kind"> & {
+  readonly host?: string | undefined;
+};
+
+export const crewmateNeedsFresh = (
+  before: CrewmateRuns | undefined,
+  after: CrewmateRuns,
+): boolean =>
+  before !== undefined &&
+  ((before.login ?? CREW_DEFAULT_LOGIN) !== (after.login ?? CREW_DEFAULT_LOGIN) ||
+    before.kind !== after.kind ||
+    before.host !== after.host);
+
+/**
  * What a crewmate's Save sends once the crew home is written: a crewmate the crew has gets its job
- * at its next message (in a fresh conversation when its login changed); one it lacks joins by
+ * at its next message (in a fresh conversation where `crewmateNeedsFresh`); one it lacks joins by
  * Apply whenever the crew stands, the first one of an emptied crew too. Before the crew stands,
- * nothing: *Start the crew* applies it.
+ * nothing: *Create crew* applies it.
  */
 export function crewmateSaveCommand(input: {
   readonly handle: string;
   readonly onRoster: boolean;
   readonly crewApplied: boolean;
-  readonly loginChanged: boolean;
+  readonly fresh: boolean;
 }): CrewCommand | null {
   if (input.onRoster) {
     return {
       _tag: "jobSave",
       handle: input.handle,
-      apply: input.loginChanged ? "fresh" : "nextTurn",
+      apply: input.fresh ? "fresh" : "nextTurn",
     };
   }
   return input.crewApplied ? { _tag: "apply" } : null;
 }
+
+/** What the crewmate's page offers, by who it is and where it stands. */
+export interface CrewmatePageModel {
+  /** Someone new: its name field open, nothing written until *Add to <crew>*. */
+  readonly fresh: boolean;
+  /**
+   * *Open conversation*: `open` to the conversation it has in this crew, `off` before it has
+   * worked here; `null` for someone new, who has none to offer.
+   */
+  readonly conversation: "open" | "off" | null;
+  /** The ··· menu (Clear its conversation, Remove from <crew>), for one that sits already. */
+  readonly menu: { readonly clear: boolean } | null;
+  /** The seat control, for one that sits already: `leadTaken` names who leads, Leads then off. */
+  readonly seat: { readonly leadTaken: string | null } | null;
+  /** *Works in*: a builder, where the project has several places. */
+  readonly worksIn: boolean;
+  /** The persona chip: only where the Mate keeps a crewmate's persona. */
+  readonly persona: boolean;
+  /** *Add to <crew>*: on once someone new has a name; `null` for one that sits already. */
+  readonly add: boolean | null;
+}
+
+export function crewmatePage(input: {
+  /** Someone new, not on the crew home yet. */
+  readonly fresh: boolean;
+  /** The name as typed. */
+  readonly name: string;
+  readonly seat: CrewMemberKind;
+  /** Its conversation in this crew; `null` before its first turn here. */
+  readonly threadId: string | null;
+  /** The name of another crewmate who leads this crew; `null` while nobody else does. */
+  readonly otherLead: string | null;
+  /** The dev services and pools of the project a builder may work in. */
+  readonly places: number;
+  /** The Mate keeps a crewmate's persona (`crewPersonaKept`). */
+  readonly personaKept: boolean;
+}): CrewmatePageModel {
+  return {
+    fresh: input.fresh,
+    conversation: input.fresh ? null : input.threadId === null ? "off" : "open",
+    menu: input.fresh ? null : { clear: input.threadId !== null },
+    seat: input.fresh ? null : { leadTaken: input.otherLead },
+    worksIn: input.seat === "writer" && input.places > 1,
+    persona: input.personaKept,
+    add: input.fresh ? input.name.trim() !== "" : null,
+  };
+}
+
+/**
+ * Whether the Mate keeps a crewmate's persona: a Mate older than it omits the key from every
+ * crewmate it reports, and refuses it in `crewmates.yaml`. With no crewmate standing yet nothing
+ * says otherwise.
+ */
+export const crewPersonaKept = (crewmates: ReadonlyArray<Crewmate>): boolean =>
+  crewmates.length === 0 || crewmates.some((crewmate) => "persona" in crewmate);

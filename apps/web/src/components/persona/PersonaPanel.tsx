@@ -21,6 +21,7 @@ import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowLeftIcon,
   Building2Icon,
+  CheckIcon,
   DramaIcon,
   EllipsisIcon,
   PenLineIcon,
@@ -523,7 +524,10 @@ function FailureLine(props: { readonly message: string; readonly onRetry: () => 
 }
 
 /** A persona's or a template's mark: the lead of its row, quiet where nothing is chosen. */
-function PersonaMark(props: { readonly icon: LucideIcon; readonly quiet?: boolean | undefined }) {
+export function PersonaMark(props: {
+  readonly icon: LucideIcon;
+  readonly quiet?: boolean | undefined;
+}) {
   const Icon = props.icon;
   return (
     <Icon
@@ -808,18 +812,24 @@ function TemplateList(props: {
   );
 }
 
-/** A template to start from: pressing it opens the editor on its text. */
-function TemplateRow(props: {
+/**
+ * A template to start from: pressing it opens the editor on its text. In a list that picks one
+ * (`picks`: a crewmate's persona) the one in use carries a check at its end in place of In use.
+ */
+export function TemplateRow(props: {
   readonly row: PersonaTemplateRow;
   readonly disabled: boolean;
   readonly onOpen: () => void;
+  readonly picks?: boolean;
 }) {
   const { row } = props;
+  const inUse = row.current !== null;
   return (
     <Row
-      aria-current={row.current === null ? undefined : "true"}
+      aria-current={inUse ? "true" : undefined}
       aria-disabled={props.disabled || undefined}
-      badges={row.current === null ? null : <Badge>{PERSONA_PAGE_WORDS.inUseMark}</Badge>}
+      badges={inUse && props.picks !== true ? <Badge>{PERSONA_PAGE_WORDS.inUseMark}</Badge> : null}
+      meta={inUse && props.picks === true ? <CheckIcon aria-hidden="true" /> : null}
       data-persona-current={row.current ?? undefined}
       data-persona-template={row.key}
       lead={
@@ -884,7 +894,7 @@ function EditorHead(props: {
   );
 }
 
-function PersonaEditor(props: {
+export function PersonaEditor(props: {
   readonly initial: PersonaDraft;
   /** What an unchanged save writes: its template is left once the text changes. */
   readonly base: MatePersona | null;

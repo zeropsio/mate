@@ -44,7 +44,6 @@ import { crewStartOf } from "@t3tools/client-runtime/zerops/crew/crewValues";
 import {
   CREW_LOCK_ACTION,
   CREW_WORDS,
-  CREWMATE_WORDS,
   crewFixCopyAsk,
   crewLockWords,
   crewNamingTheMate,
@@ -144,8 +143,6 @@ interface CrewSectionHostProps {
   readonly setView: (view: CrewTabView | null) => void;
   /** The Mate has more than this crew: Cancel and Remove take this one's home away. */
   readonly several: boolean;
-  /** Handles seated in the Mate's other crews. */
-  readonly elsewhere: ReadonlySet<string>;
   /** The page's state of a standing crew's card: shown, edited, or asked to be removed. */
   readonly mode: Exclude<CrewCardMode, "new">;
   readonly onMode: (mode: Exclude<CrewCardMode, "new">) => void;
@@ -176,7 +173,6 @@ export function CrewSectionHost({
   tabView: asked,
   setView,
   several,
-  elsewhere,
   mode,
   onMode,
   held,
@@ -363,7 +359,7 @@ export function CrewSectionHost({
       handle: spec.handle,
       onRoster: false,
       crewApplied: created,
-      loginChanged: false,
+      fresh: false,
     });
     if (command !== null) await editorCommands.send(command);
   };
@@ -444,7 +440,6 @@ export function CrewSectionHost({
       view.from === undefined
         ? undefined
         : mateCrewmates?.find((crewmate) => crewmate.handle === view.from);
-    const shared = from !== undefined || (view.handle !== null && elsewhere.has(view.handle));
     return (
       <section className="flex flex-1 flex-col" data-zerops-crew>
         <div
@@ -458,7 +453,8 @@ export function CrewSectionHost({
             crewName={definition.name}
             definition={definition}
             devHosts={devHosts}
-            jobLabel={shared ? CREWMATE_WORDS.jobIn(definition.name) : CREWMATE_WORDS.job}
+            crewmates={created && snapshot !== null ? snapshot.crewmates : []}
+            environmentId={environmentId}
             key={view.handle ?? `new:${view.seat ?? "writer"}:${view.from ?? ""}`}
             mateHandles={new Set(mateCrewmates?.map((crewmate) => crewmate.handle))}
             mateTint={mate?.tint}

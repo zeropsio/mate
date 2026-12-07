@@ -247,12 +247,6 @@ export function CrewPanelBody({
   // A crewmate shown in place of the crews is of the crew it names, else the Mate's first.
   const crewmateAsked = asked?.kind === "crewmate" ? asked : null;
   const viewed = crewmateAsked === null ? null : (crewmateAsked.crew ?? first.crewId);
-  const elsewhereOf = (crewId: string) =>
-    new Set(
-      crews.flatMap((row) =>
-        row.crewId === crewId ? [] : (row.crew.snapshot?.crewmates ?? []).map((c) => c.handle),
-      ),
-    );
   const heldOf = (crewId: string) =>
     draft?.id === crewId
       ? {
@@ -267,7 +261,6 @@ export function CrewPanelBody({
       crewId={crewId}
       current={crew?.current ?? true}
       devHosts={devHosts}
-      elsewhere={elsewhereOf(crewId)}
       environmentId={environmentId}
       held={heldOf(crewId)}
       inView={asked?.kind === "crew" && asked.crew === crewId}

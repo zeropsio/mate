@@ -1080,23 +1080,37 @@ export const crewUseWord = (crewName: string): string => `Use ${crewName}`;
 export const crewFixCopyAsk = (name: string, reason: string | null): string =>
   `${crewPossessive(name)} copy of the code could not be set up${reason === null ? "." : `: ${reason}`} Fix the crew's set-up so it can be made, then make it again.`;
 
-/** The crewmate editor's fields. */
+/** The crewmate's page: its head, its two pickers, its job and seat, and a new one's foot. */
 export const CREWMATE_WORDS = {
   back: (crewName: string): string => crewName,
   backTip: "Back to the crew",
   menu: "The crewmate's menu",
-  remove: "Remove",
+  /** The face's press, and the name's. */
+  changeFace: "Change face",
+  rename: "Rename",
+  openConversation: "Open conversation",
+  /** Why Open conversation is off: "Pax hasn't worked in Guestbook crew yet". */
+  noConversation: (name: string, crewName: string): string =>
+    `${name} hasn't worked in ${crewName} yet`,
+  clear: CREW_MENU.clearConversation,
+  removeFrom: (crewName: string): string => `Remove from ${crewName}`,
   seat: "Seat",
-  job: "Job",
-  /** The job's label for a crewmate who sits in more than one crew: "Job in Fix crew". */
+  /** Why Leads is off: "Ines leads this crew". */
+  leadTaken: (name: string): string => `${name} leads this crew`,
   jobIn: (crewName: string): string => `Job in ${crewName}`,
   jobPlaceholder: (name: string, crewName: string): string => `What ${name} does in ${crewName}.`,
-  runsOn: "Runs on",
-  runsOnTip: "The agent, its model and its effort",
   worksIn: "Works in",
+  worksInTip: "Where in the project it may work",
   anywhere: "Anywhere",
   name: "Its name",
-  namePlaceholder: "A name",
+  namePlaceholder: "Its name",
+  persona: "Persona",
+  noPersona: "No persona",
+  personaNone: "None",
+  personaNoneLine: "It works its own way.",
+  writeOwn: "Write your own…",
+  add: (crewName: string): string => `Add to ${crewName}`,
+  cancel: "Cancel",
 } as const;
 
 /* ------------------------------------------------------------ no crew yet, setup */

@@ -183,6 +183,48 @@ function TraitsChoices({ traits }: { readonly traits: ComposerTraitsInput }) {
   );
 }
 
+/** The one menu's second column, beside the models; a narrow screen puts it under them. */
+const CHOICES_COLUMN =
+  "flex w-54 shrink-0 flex-col gap-2 overflow-y-auto border-border/70 border-l bg-muted/40 p-1.5 max-sm:w-full max-sm:border-t max-sm:border-l-0";
+
+/**
+ * The one menu's second column holding the model's effort alone: what a crewmate keeps of a
+ * model's choices (its access is the crew's). Nothing where the model offers no effort.
+ */
+export function ComposerEffortChoices(props: {
+  readonly label: string;
+  readonly options: ReadonlyArray<{
+    readonly id: string;
+    readonly label: string;
+    readonly description: string | undefined;
+    readonly isDefault: boolean;
+  }>;
+  readonly value: string | null;
+  readonly onValueChange: (id: string) => void;
+}) {
+  if (props.options.length === 0) return null;
+  return (
+    <div className={CHOICES_COLUMN} data-composer-model-choices="true">
+      <ChoiceGroup
+        label={props.label}
+        onValueChange={props.onValueChange}
+        value={props.value ?? ""}
+      >
+        {props.options.map((option) => (
+          <Choice
+            description={option.description}
+            isDefault={option.isDefault}
+            key={option.id}
+            value={option.id}
+          >
+            {option.label}
+          </Choice>
+        ))}
+      </ChoiceGroup>
+    </div>
+  );
+}
+
 /**
  * The one menu's second column: the effort and the model's other choices,
  * then the access, with the chosen access said in a sentence under it.
@@ -194,10 +236,7 @@ export const ComposerModelChoices = memo(function ComposerModelChoices(props: {
   readonly onRuntimeModeChange: (mode: RuntimeMode) => void;
 }) {
   return (
-    <div
-      className="flex w-54 shrink-0 flex-col gap-2 overflow-y-auto border-border/70 border-l bg-muted/40 p-1.5 max-sm:w-full max-sm:border-t max-sm:border-l-0"
-      data-composer-model-choices="true"
-    >
+    <div className={CHOICES_COLUMN} data-composer-model-choices="true">
       {props.traits === null ? null : <TraitsChoices traits={props.traits} />}
       <ChoiceGroup
         label="Access"

@@ -5,7 +5,8 @@
  * picker wherever a face is picked: *New Mate*, New project's first Mate, an account's first run,
  * and *Change face…* in a Mate's menus.
  *
- * The face beside what makes it; on a phone, over it. Each row is a radio group of swatches,
+ * The face beside what makes it; on a phone, over it. A crewmate's face is its colour alone: its
+ * shape follows the colour, so only the colours are offered (`onPickShape` absent). Each row is a radio group of swatches,
  * one Tab stop per row (the picked one), the arrow keys walking the row and picking as they go.
  * The picked one wears a ring of its tint a gap out, so nothing changes size.
  */
@@ -232,7 +233,8 @@ export function MateFacePicker({
   /** The face the picks make now. */
   readonly face: ZeropsMateFace;
   readonly onPickTint: (tint: MateTintId) => void;
-  readonly onPickShape: (shape: MateShapeId) => void;
+  /** Absent for a face whose shape follows its colour (a crewmate's): the colours alone. */
+  readonly onPickShape?: ((shape: MateShapeId) => void) | undefined;
 }) {
   return (
     <div className="flex items-center gap-6 max-sm:flex-col max-sm:gap-4">
@@ -248,16 +250,18 @@ export function MateFacePicker({
         >
           {tintMark}
         </PickerRow>
-        <PickerRow
-          label="Shape"
-          onPick={onPickShape}
-          optionStyle={() => tintStyle(face.tint)}
-          options={MATE_SHAPE_IDS}
-          value={face.shape}
-          words={SHAPE_WORDS}
-        >
-          {shapeMark}
-        </PickerRow>
+        {onPickShape === undefined ? null : (
+          <PickerRow
+            label="Shape"
+            onPick={onPickShape}
+            optionStyle={() => tintStyle(face.tint)}
+            options={MATE_SHAPE_IDS}
+            value={face.shape}
+            words={SHAPE_WORDS}
+          >
+            {shapeMark}
+          </PickerRow>
+        )}
       </div>
     </div>
   );
