@@ -208,7 +208,7 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: T
 const TAB_STRIP_GAP = 4;
 
 const tabVariants = cva(
-  "group/tab flex shrink-0 cursor-pointer items-center gap-1 rounded-control text-caption outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring has-[[data-slot=tab-press]:focus-visible]:ring-2 has-[[data-slot=tab-press]:focus-visible]:ring-ring",
+  "group/tab flex shrink-0 cursor-pointer items-center gap-1 rounded-control text-caption outline-none focus-visible:ring-2 focus-visible:ring-ring has-[[data-slot=tab-press]:focus-visible]:ring-2 has-[[data-slot=tab-press]:focus-visible]:ring-ring",
   {
     defaultVariants: { size: "sm" },
     variants: {
@@ -237,8 +237,8 @@ interface TabProps
 }
 
 /**
- * One tab: on the picked ground (`bg-item-picked`) while open, quiet otherwise, lit
- * (`bg-item-hover`) under the pointer. A page's own views (`size="md"`) are tabs too: a switch
+ * The picked ground (`bg-item-picked`) changes with the open view. Other tabs are quiet and light
+ * up (`bg-item-hover`) under the pointer. A page's own views (`size="md"`) are tabs too: a switch
  * between what one page shows (open changes or all of them, a filter) is a strip of `Tab`s.
  * `underline` gives the active tab a colored rule on the bar's ground.
  */

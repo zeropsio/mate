@@ -1,5 +1,6 @@
 # Project Settings Mates
 
+- Open a Mate card from the project Overview. The Mates tab takes the picked ground as the Mate's face and name appear. The Mates back link returns to the list.
 - Open `/group/<groupId>/settings?tab=mates` at desktop and 390 px in light. Personal rows show their state, owner and available agent facts. Only a Mate behind an available update shows its installed version. Automated rows show this month’s spend, the agent and whose key it uses. The spending remark links to Settings › Automation for Owners and Admins.
 - Open `/design-project-settings-mates.html` in `many-automated`. Pax and Edda each show $12.40 this month and Claude Code on Acme’s key. Neither running Mate has a chip. One sentence under the rows ends with the Automation link. In `one` at 390 px, the Automated Mates heading has no count. The one slot says “None yet · They take the Board’s Ready tasks by themselves.”
 - Open `move-stopped` at desktop and 390 px. The chip says Move stopped and the reason follows the owner in the agents slot. Open the row to `move-stopped-detail` and check for the same chip and reason and the Continue offer in the overflow.

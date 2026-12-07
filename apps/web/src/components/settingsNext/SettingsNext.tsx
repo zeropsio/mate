@@ -143,6 +143,7 @@ export function SettingsNext({
                     aria-current={id === tab ? "page" : undefined}
                     render={
                       <Link
+                        activeOptions={{ exact: true }}
                         params={{ groupId }}
                         search={id === "overview" ? {} : { tab: id }}
                         to="/group/$groupId/settings"
