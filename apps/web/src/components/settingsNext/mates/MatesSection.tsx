@@ -3,21 +3,16 @@ import { Link } from "@tanstack/react-router";
 import type { MenuMate } from "@t3tools/client-runtime/data";
 import { memo, type ReactElement } from "react";
 
-import { automatedMateSpent } from "~/components/zerops/project/projectPage.logic";
-import { useAutomatedSpend } from "~/components/zerops/projects/ProjectSpend";
 import { hqMateVersionsAtom } from "~/state/zerops";
 import { useAccountDataOptional } from "~/zerops/accountData";
 import { useAddMateDoor } from "~/zerops/addMateDoor";
 import { menuTreeAtom } from "~/zerops/menuRows";
-import { useAddAutomatedMates, useAddMate } from "~/zerops/newMate";
-import { useZeropsSessionOptional } from "~/zerops/sessionContext";
-import { usePlatformCapabilities } from "~/zerops/usePlatformCapabilities";
+import { useAddMate } from "~/zerops/newMate";
 import {
   useHeldZeropsDetailCandidates,
   type ZeropsCandidatePresentation,
 } from "~/zerops/useZeropsCandidates";
 
-import { AutomatedMates } from "./AutomatedMates";
 import { AddMateButton, MatesView, SettingsMateRow } from "./MatesView";
 import {
   isAutomatedMate,
@@ -34,31 +29,25 @@ const ExistingMateRow = memo(function ExistingMateRow({
   groupId,
   projectId,
   candidate,
-  spent,
   version,
 }: {
   readonly member: MenuMate;
   readonly groupId: string;
   readonly projectId: string;
   readonly candidate: ZeropsCandidatePresentation | undefined;
-  readonly spent: string | undefined;
   readonly version: string | undefined;
 }) {
-  const { name, face, automated, reading } = useSettingsMateRowReading(
-    member,
-    projectId,
-    candidate,
-  );
+  const { name, face, reading } = useSettingsMateRowReading(member, projectId, candidate);
   return (
     <SettingsMateRow
       name={name}
       face={reading.opens ? face : { ...face, state: "idle" }}
       line={reading.line}
-      facts={
-        automated
-          ? { kind: "automated", spent: reading.opens ? spent : undefined }
-          : { kind: "personal", owner: reading.owner, version: reading.opens ? version : undefined }
-      }
+      facts={{
+        kind: "personal",
+        owner: reading.owner,
+        version: reading.opens ? version : undefined,
+      }}
       render={reading.opens ? <Link {...mateSettingsLocation(groupId, member.key)} /> : undefined}
     />
   );
@@ -81,7 +70,7 @@ function ComingMateRow({
       name={name}
       face={face}
       line={row.line}
-      facts={automated ? { kind: "automated" } : { kind: "personal" }}
+      facts={{ kind: "personal" }}
       render={row.opens ? render : undefined}
     />
   );
@@ -94,14 +83,9 @@ export function MatesSection({ groupId }: { readonly groupId: string }) {
   const groupName = tree.groups.find((group) => group.id === groupId)?.name;
   const door = useAddMateDoor()(groupId);
   const retry = useAccountDataOptional()?.retry;
-  const { manageOrganization } = usePlatformCapabilities(null);
-  const organization = useZeropsSessionOptional()?.activeOrganization?.name;
   const addMate = useAddMate();
-  const addAutomatedMates = useAddAutomatedMates();
   const candidates = useHeldZeropsDetailCandidates();
-  const automated = members?.filter(isAutomatedMate) ?? [];
-  const offers = mateTabOffers(door.kind, manageOrganization, automated.length > 0);
-  const spent = useAutomatedSpend(groupId, automated.length > 0);
+  const offers = mateTabOffers(door.kind);
   const versions = useAtomValue(hqMateVersionsAtom);
   const behind = members === undefined ? undefined : projectMateVersionsBehind(members, versions);
   const add = offers.addMate && <AddMateButton onSelect={() => addMate(groupId)} />;
@@ -137,30 +121,11 @@ export function MatesSection({ groupId }: { readonly groupId: string }) {
         groupId={groupId}
         projectId={member.projectId}
         candidate={candidates.find((row) => row.project.id === member.projectId)}
-        spent={
-          spent !== undefined && isAutomatedMate(member)
-            ? automatedMateSpent(spent.get(member.projectId) ?? 0)
-            : undefined
-        }
         version={behind?.get(member.projectId)}
       />
     );
   }
+  // Automated Mates stay out of the default view (Settings r5).
   const personal = members.filter((member) => !isAutomatedMate(member));
-  return (
-    <MatesView
-      kind="list"
-      rows={personal.map(row)}
-      add={add}
-      automated={
-        offers.showAutomated && (
-          <AutomatedMates
-            rows={automated.map(row)}
-            add={offers.addAutomatedMate ? () => addAutomatedMates(groupId) : undefined}
-            organization={organization}
-          />
-        )
-      }
-    />
-  );
+  return <MatesView kind="list" rows={personal.map(row)} add={add} />;
 }

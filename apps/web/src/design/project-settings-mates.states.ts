@@ -6,10 +6,9 @@ export default {
   title: "Project Settings / Mates",
   area: "Settings",
   states: [
-    { shows: "list", id: "one", label: "One Mate, no automated Mates" },
-    { shows: "list", id: "many-automated", label: "Mates and automated Mates" },
+    { shows: "list", id: "one", label: "One Mate" },
+    { shows: "list", id: "many", label: "Several Mates" },
     { shows: "list", id: "move-stopped", label: "Mate whose move stopped" },
-    { shows: "list", id: "work-stopped", label: "Automated Mate whose work stopped" },
     { shows: "list", id: "reader", label: "Mates with read access" },
     { shows: "list", id: "empty", label: "Project without Mates" },
     { shows: "loading", id: "reading", label: "Mates arriving from HQ" },

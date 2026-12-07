@@ -74,17 +74,8 @@ export function isAutomatedMate(member: MenuMate): boolean {
   return (member.placement?.mate?.automated ?? member.intent?.automated) === true;
 }
 
-export function mateTabOffers(
-  addDoor: AddMateDoor["kind"],
-  managesOrganization: boolean,
-  hasAutomated = false,
-) {
-  const addMate = addDoor === "offered";
-  return {
-    addMate,
-    addAutomatedMate: managesOrganization && addMate,
-    showAutomated: hasAutomated || managesOrganization,
-  };
+export function mateTabOffers(addDoor: AddMateDoor["kind"]) {
+  return { addMate: addDoor === "offered" };
 }
 
 interface OfferedAction {

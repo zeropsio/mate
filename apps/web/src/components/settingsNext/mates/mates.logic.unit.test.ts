@@ -300,32 +300,32 @@ it("SNM3: The tab and Mate page show only the actions offered to the viewer at t
     [],
   ] as const satisfies ReadonlyArray<SharedBirth["offers"]>;
   const lives = ["running", "stopped", "coming"] as const;
-  // Add, Add automated, Restart, Hand over, Move, Delete intent.
+  // Add, Restart, Hand over, Move, Delete intent.
   const expected = [
     [
-      [true, true, true, true, true, "delete"],
-      [true, true, false, true, true, "delete"],
-      [true, true, false, false, false, "delete-birth"],
+      [true, true, true, true, "delete"],
+      [true, false, true, true, "delete"],
+      [true, false, false, false, "delete-birth"],
     ],
     [
-      [true, true, true, true, true, "delete"],
-      [true, true, false, true, true, "delete"],
-      [true, true, false, false, false, "delete-birth"],
+      [true, true, true, true, "delete"],
+      [true, false, true, true, "delete"],
+      [true, false, false, false, "delete-birth"],
     ],
     [
-      [true, false, true, false, true, "delete"],
-      [true, false, false, false, true, "delete"],
-      [true, false, false, false, false, "delete-birth"],
+      [true, true, false, true, "delete"],
+      [true, false, false, true, "delete"],
+      [true, false, false, false, "delete-birth"],
     ],
     [
-      [false, false, true, false, false, undefined],
-      [false, false, false, false, false, undefined],
-      [false, false, false, false, false, undefined],
+      [false, true, false, false, undefined],
+      [false, false, false, false, undefined],
+      [false, false, false, false, undefined],
     ],
     [
-      [false, false, false, false, false, undefined],
-      [false, false, false, false, false, undefined],
-      [false, false, false, false, false, undefined],
+      [false, false, false, false, undefined],
+      [false, false, false, false, undefined],
+      [false, false, false, false, undefined],
     ],
   ] as const;
   const expectedComingRecovery = [[], [], ["continue-operation"], [], []] as const;
@@ -337,7 +337,7 @@ it("SNM3: The tab and Mate page show only the actions offered to the viewer at t
       offer: canAdd ? allowed : refused,
       setUpOffered: false,
     });
-    const tab = mateTabOffers(add.kind, viewer.orgAdmin);
+    const tab = mateTabOffers(add.kind);
     lives.forEach((life, lifeIndex) => {
       const stopped = life === "stopped";
       const candidate: ZeropsCandidatePresentation = {
@@ -382,7 +382,6 @@ it("SNM3: The tab and Mate page show only the actions offered to the viewer at t
       const page = matePageOffers(entries);
       expect([
         tab.addMate,
-        tab.addAutomatedMate,
         !!page.restart,
         !!page.handOver,
         !!page.move,
@@ -393,12 +392,7 @@ it("SNM3: The tab and Mate page show only the actions offered to the viewer at t
       }
     });
   });
-  expect(mateTabOffers("off", true)).toMatchObject({
-    addMate: false,
-    addAutomatedMate: false,
-  });
-  expect(mateTabOffers("none", false, true).showAutomated).toBe(true);
-  expect(mateTabOffers("none", false).showAutomated).toBe(false);
+  expect(mateTabOffers("off")).toEqual({ addMate: false });
   expect(matePageOffers([{ id: "restart", disabled: true }]).restart?.disabled).toBe(true);
 });
 

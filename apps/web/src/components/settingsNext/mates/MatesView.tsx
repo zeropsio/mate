@@ -198,7 +198,6 @@ export type MatesViewProps =
       readonly kind: "list";
       readonly rows: ReadonlyArray<ReactNode>;
       readonly add?: ReactNode;
-      readonly automated?: ReactNode;
     }
   | { readonly kind: "loading"; readonly add?: ReactNode }
   | {
@@ -268,7 +267,6 @@ export function MatesView(props: MatesViewProps) {
             <MateRows kind="personal">{props.rows}</MateRows>
           )}
         </Section>
-        {props.automated}
       </div>
     );
   }

@@ -1,6 +1,5 @@
 import type { ComponentProps } from "react";
 
-import { AutomatedMates } from "~/components/settingsNext/mates/AutomatedMates";
 import { MateLeadCard } from "~/components/settingsNext/mates/MateLeadCard";
 import type { MateChip } from "@t3tools/client-runtime/data/mateStatus";
 import { MatePageLink } from "~/components/settingsNext/SettingsSubPage";
@@ -103,10 +102,6 @@ const amosRow = {
   line: mateListLines.ready,
 };
 const pax = { tint: "coral", state: "idle" } as const;
-const emptyAutomated = (
-  <AutomatedMates add={noop} rows={[]} organization={automatedKey.organization} />
-);
-
 function vault() {
   return (
     <MateSettingRow
@@ -260,8 +255,8 @@ export default defineFlow<
   ),
   frame: "page",
   states: {
-    one: show({ kind: "list", rows: [row(amosRow)], add, automated: emptyAutomated }),
-    "many-automated": show({
+    one: show({ kind: "list", rows: [row(amosRow)], add }),
+    many: show({
       kind: "list",
       rows: [
         row({
@@ -295,26 +290,6 @@ export default defineFlow<
         }),
       ],
       add,
-      automated: (
-        <AutomatedMates
-          add={noop}
-          organization={automatedKey.organization}
-          rows={[
-            row({
-              name: "Pax",
-              face: pax,
-              facts: { kind: "automated", spent: automatedSpend },
-              state: "automated",
-            }),
-            row({
-              name: "Edda",
-              face: { tint: "sand", state: "idle" },
-              facts: { kind: "automated", spent: automatedSpend },
-              state: "automated",
-            }),
-          ]}
-        />
-      ),
     }),
     "move-stopped": show({
       kind: "list",
@@ -326,28 +301,8 @@ export default defineFlow<
         }),
       ],
       add,
-      automated: emptyAutomated,
     }),
-    "work-stopped": show({
-      kind: "list",
-      rows: [row(amosRow)],
-      add,
-      automated: (
-        <AutomatedMates
-          add={noop}
-          organization={automatedKey.organization}
-          rows={[
-            row({
-              name: stoppedWork.name,
-              face: pax,
-              line: mateListLines.workStopped,
-              facts: { kind: "automated", spent: automatedSpend },
-              state: "work-stopped-detail",
-            }),
-          ]}
-        />
-      ),
-    }),
+
     reader: show({
       kind: "list",
       rows: [
@@ -448,7 +403,7 @@ export default defineFlow<
         computer: { kind: "waiting" },
       }),
     }),
-    empty: show({ kind: "list", rows: [], add, automated: emptyAutomated }),
+    empty: show({ kind: "list", rows: [], add }),
     reading: show({ kind: "loading", add }),
     "hq-unavailable": show({
       kind: "failure",
