@@ -20,6 +20,7 @@ import {
   crewStartRefused,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { crewStartOf } from "@t3tools/client-runtime/zerops/crew/crewValues";
+import { crewCardKind } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { mateCrewsCluster } from "@t3tools/client-runtime/zerops/mateBar";
 import type {
   CrewSetupProcess,
@@ -274,7 +275,13 @@ function CrewAskCard({
     mateName: mate?.name,
     copiesStand,
     notNow,
-    inCrewTab: follows !== null && crewTabShown,
+    // The Crew tab's own answer: Edit wrote this card's crew on the Mate, never made (`written`).
+    inCrewTab:
+      crewCardKind({
+        made: crew.status === "applied",
+        held: false,
+        seated: (follows?.members.length ?? 0) > 0,
+      }) === "written" && crewTabShown,
   });
   // The standing crew where it is this card's or the one offered; else the crew it proposes.
   const standingShown = step.kind === "use" || ours;
