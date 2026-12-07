@@ -160,7 +160,7 @@ export interface ZeropsReviewSurfaceProps {
   /** The rare ways, behind ⋯ in the top line; none where there is none. */
   readonly menu?: ReadonlyArray<ReviewMenuItem> | undefined;
   /**
-   * The page's trail — Overview / Tea Shop / #7 — over its title, on a page only: it heads the
+   * The page's trail — Overview / #7 — over its title, on a page only: it heads the
    * title, so it hugs it, and on a phone it is the frame's bar.
    */
   readonly trail?: ReactNode;

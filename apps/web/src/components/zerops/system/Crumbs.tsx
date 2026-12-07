@@ -1,6 +1,6 @@
 /**
- * A page's trail, outermost first — Overview / Tea Shop / Production — each step but the last a
- * press that opens the page it names (`pageTrail`).
+ * A page's trail, outermost first — Overview / Production — each step but the last a press that
+ * opens the page it names (`pageTrail`).
  */
 import { useNavigate } from "@tanstack/react-router";
 import { Fragment, useMemo } from "react";
@@ -21,35 +21,24 @@ export interface Crumb {
 }
 
 /**
- * A page's trail as crumbs, each step's press navigating to its page. Props as `pageTrail`:
- * `project` (`{ groupId, name }`, name `undefined` while unread; absent where the page's pill names
- * it) and `here` (the page's own name past the project; absent on the project's page).
+ * A page's trail as crumbs, each step's press navigating to its page. Props as `pageTrail`: `here`
+ * (the page's own name; `undefined` while unread).
  */
-export function usePageTrail(input: {
-  readonly project?: { readonly groupId: string; readonly name: string | undefined } | undefined;
-  readonly here?: string | undefined;
-}): ReadonlyArray<Crumb> {
+export function usePageTrail(input: { readonly here?: string | undefined }): ReadonlyArray<Crumb> {
   const navigate = useNavigate();
-  const groupId = input.project?.groupId;
-  const name = input.project?.name;
   const { here } = input;
   return useMemo(
     () =>
-      pageTrail({
-        project: groupId === undefined ? undefined : { groupId, name },
-        here,
-      }).map(({ label, to }) => ({
+      pageTrail({ here }).map(({ label, to }) => ({
         label,
         onClick:
           to === undefined
             ? undefined
             : () => {
-                void (to.kind === "overview"
-                  ? navigate({ to: "/zerops" })
-                  : navigate({ to: "/group/$groupId/settings", params: { groupId: to.groupId } }));
+                void navigate({ to: "/zerops" });
               },
       })),
-    [groupId, name, here, navigate],
+    [here, navigate],
   );
 }
 
