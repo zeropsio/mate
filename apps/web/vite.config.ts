@@ -1,7 +1,9 @@
 // @effect-diagnostics nodeBuiltinImport:off -- Vite config runs in Node before any Effect runtime exists.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import * as NodeWorkerThreads from "node:worker_threads";
 import * as NodeZlib from "node:zlib";
 
 import tailwindcss from "@tailwindcss/vite";
@@ -16,6 +18,7 @@ import {
   defineConfig,
   normalizePath,
   type Connect,
+  type InlineConfig,
   type Plugin,
 } from "vite-plus";
 import pkg from "./package.json" with { type: "json" };
@@ -539,10 +542,8 @@ const ALFA_HQ_ORIGIN = "https://hq-10-8080.prg1.zerops.app";
  * the app (every hosted setup in `zerops.yml`, production's included, for the kit's flows) or
  * `alone` in its place (`harness`). A build that names neither ships the app alone.
  *
- * Beside the app it is a second build into the same folder, once the app's is written: one build
- * of both pages splits every module the two share into a chunk of its own, and the app's startup
- * went from one script to 388. The app's files stay exactly what a build without the harness
- * writes.
+ * The app and harness build independently: one build of both pages split the app's startup into
+ * hundreds of scripts. Each build can run React Compiler on its own thread.
  */
 const DESIGN_HARNESS_PAGE = "design/index.html";
 const configuredDesignHarness = process.env.VITE_DESIGN_HARNESS?.trim() || undefined;
@@ -632,34 +633,83 @@ function designHarnessPlugins({
 }
 
 /**
- * The harness's pass of a `beside` build: once the app's files are written, this same config builds
- * the harness alone into the same folder, leaving the app's files and its service worker as they are.
+ * The app owns the deploy directory. Build the harness in a temporary directory so the app can
+ * empty its output as usual, then add the harness files once both builds have written them.
  */
 function designHarnessBesidePlugin(): Plugin {
-  let outDir = "";
-  let mode = "";
+  let harness:
+    | {
+        directory: string;
+        worker: NodeWorkerThreads.Worker;
+        completed: Promise<Error | undefined>;
+        appWritten: boolean;
+      }
+    | undefined;
   return {
     name: "mate:design-harness-beside",
     apply: "build",
-    configResolved(config) {
-      outDir = NodePath.resolve(config.root, config.build.outDir);
-      mode = config.mode;
+    buildStart() {
+      const { root, mode } = this.environment.config;
+      const directory = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "mate-design-harness-"));
+      try {
+        const worker = new NodeWorkerThreads.Worker(
+          NodePath.join(import.meta.dirname, "scripts/build-design-harness.ts"),
+          {
+            env: { ...process.env, [DESIGN_HARNESS_PASS]: "1" },
+            workerData: {
+              configFile: NodePath.join(import.meta.dirname, "vite.config.ts"),
+              root,
+              mode,
+              logLevel: "warn",
+              publicDir: false,
+              build: { outDir: directory, emptyOutDir: true, manifest: false },
+            } satisfies InlineConfig,
+          },
+        );
+        const completed = new Promise<Error | undefined>((resolve) => {
+          let failure: Error | undefined;
+          worker.once("error", (error) => {
+            failure = error;
+          });
+          worker.once("exit", (code) => {
+            resolve(
+              failure ??
+                (code === 0
+                  ? undefined
+                  : new Error(`Design harness build exited with code ${code}`)),
+            );
+          });
+        });
+        harness = { directory, worker, completed, appWritten: false };
+      } catch (error) {
+        NodeFS.rmSync(directory, { recursive: true, force: true });
+        throw error;
+      }
+    },
+    writeBundle() {
+      if (harness) harness.appWritten = true;
     },
     closeBundle: {
       order: "post",
       sequential: true,
       async handler() {
-        process.env[DESIGN_HARNESS_PASS] = "1";
+        const current = harness;
+        harness = undefined;
+        if (!current) return;
         try {
-          await viteBuild({
-            configFile: NodePath.join(import.meta.dirname, "vite.config.ts"),
-            mode,
-            logLevel: "warn",
-            publicDir: false,
-            build: { outDir, emptyOutDir: false, manifest: false },
+          if (!current.appWritten) {
+            await current.worker.terminate();
+            return;
+          }
+          const failure = await current.completed;
+          if (failure) throw failure;
+          const { root, build } = this.environment.config;
+          await NodeFS.promises.cp(current.directory, NodePath.resolve(root, build.outDir), {
+            recursive: true,
+            force: false,
           });
         } finally {
-          delete process.env[DESIGN_HARNESS_PASS];
+          await NodeFS.promises.rm(current.directory, { recursive: true, force: true });
         }
       },
     },
@@ -695,7 +745,8 @@ export default defineConfig(({ command, mode }) => {
         ? [appShellWorkerPlugin(configuredAppShellWorker), appShellFilesPlugin()]
         : []),
       ...(base === "/" ? [bootEntryPlugin()] : []),
-      tanstackRouter({ autoCodeSplitting: true }),
+      // The app build has generated the route tree before it starts the harness worker.
+      tanstackRouter({ autoCodeSplitting: true, enableRouteGeneration: !designHarnessPass }),
       ...(bundledDev ? [bundledDevRefreshGlobalsPlugin()] : []),
       react(),
       babel({

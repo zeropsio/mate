@@ -69,8 +69,9 @@ How mate reaches users. Each step names the file that owns its detail.
   **Deploy dev Mate** workflow (`.github/workflows/deploy-dev.yml`).
 - **Design harness.** Every `apps/web/design*.html` page over its fixtures, listed at `/design/`
   and in the kit at `/kit` as its flows: the dev server always serves it, and `prod`, `staging`,
-  `dev` and a Mate's `preview` build it beside the app (`VITE_DESIGN_HARNESS=beside`). It reads no
-  account and calls no server. The `harness` setup builds it alone, in place of the app (`VITE_DESIGN_HARNESS=alone`):
+  `dev` and a Mate's `preview` build it in parallel with the app (`VITE_DESIGN_HARNESS=beside`).
+  Check both build timings in the Zerops log. The harness reads no account and calls no server.
+  The `harness` setup builds the design pages as a standalone site (`VITE_DESIGN_HARNESS=alone`):
   a static place to look at states with no account and no Mate. Deploy that from a checkout with
   `zcli push -P <project id> -S <service id> --setup harness`; nothing deploys it by itself.
 - **Hosted client's service worker.** `prod` and `staging` build with

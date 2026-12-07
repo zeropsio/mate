@@ -48,10 +48,8 @@ zerops:
         # load and answers with the page it kept only offline. `retire` ships the worker that
         # removes it; never just delete this line (docs/operations/release-and-deploy.md).
         VITE_APP_SHELL_WORKER: app-shell
-        # The design harness beside the app (`vite.config.ts`): every
-        # `apps/web/design*.html` page over made-up data, the kit's flows at
-        # `/kit`. It reads no account and calls no server; the app's own entry
-        # does not grow.
+        # Build the design harness in parallel with the app and deploy both
+        # from dist. The kit at /kit links to the resulting /design-*.html pages.
         VITE_DESIGN_HARNESS: beside
         # `--filter` already leaves Electron out; this makes a stray install
         # of it cheap rather than a 100 MB download.
