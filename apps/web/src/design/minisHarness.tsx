@@ -1,8 +1,7 @@
 /**
- * The crew as mini Mates after its Mate's name (`SidebarCrewMinis`), in the left menu at 435 px:
- * crews of one, three and seven at work, one finished, one asking, at rest — and one row that
- * plays a crew's life on a loop (two at work, one finishes and cheers, one comes to ask and
- * turns out), for the motion.
+ * A Mate's crewmates as one cluster after its name (`SidebarCrewMinis`), in the left menu at
+ * 435 px: crews of one, three and seven at work, one finished, one asking, at rest — and one row
+ * that plays a crew's life on a loop (two at work, one finishes, one comes to ask), for the motion.
  *
  * Served by the dev server at `/design-minis.html` (`?theme=dark`). Open it at 1786 × 1000.
  *

@@ -259,7 +259,7 @@ it("CA30: A broken builder copy names that builder when the run has no earlier n
     personLands: true,
   } satisfies CrewDigest;
   const menu = crewRunStanding({ overview: digest, current: true, mine: true }, null);
-  expect(menu?.minis[1]?.mark).toBe("failed");
+  expect(menu?.seats[1]?.mark).toBe("failed");
   expect(menu?.need).toMatchObject({ kind: "ask", crewmate: builder.displayName });
 });
 

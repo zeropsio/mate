@@ -30,7 +30,7 @@ it("MN125: A crew's faces in the menu stand in one order, the lead first and the
       }),
       current: true,
       mine: true,
-    })?.minis.map((mini) => [mini.id, mini.state]);
+    })?.cluster.faces.map((face) => [face.key, face.state]);
   expect([facts([null, "working", "input"]), facts(["working", null, null])]).toEqual([
     [
       ["lead", "working"],
@@ -45,9 +45,9 @@ it("MN125: A crew's faces in the menu stand in one order, the lead first and the
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | moreNeeds: all.slice(minis.length).some((mate) => mate.state === "needs"), → moreNeeds: minis.some((mate) => mate.state === "needs"),
-it('MN126: A crewmate past the faces the menu draws whole that needs the viewer marks the "+N" it folds into, and one that does not leaves it plain; breaks: a crew\'s sixth crewmate asks the person something and nothing in the menu shows it', () => {
-  const facts = (asking: string) =>
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |       state: mate.state === "needs" ? "asks" : mate.state, →       state: mate.state === "needs" ? "idle" : mate.state,
+it('MN+6: A Mate\'s crew in the menu is one cluster of its crewmates, three faces and "+N" for the rest, its corner the needs-you dot while any of them needs the viewer, whether its face is drawn or folded into "+N"; breaks: a crew\'s sixth crewmate asks the person something and nothing in the menu shows it', () => {
+  const facts = (asking: string | null) =>
     crewRowFacts({
       crew: Schema.decodeUnknownSync(CrewDigest)({
         crewmates: ["lead", "ada", "bo", "cy", "dee", "eve"].map((handle) =>
@@ -59,38 +59,16 @@ it('MN126: A crewmate past the faces the menu draws whole that needs the viewer 
       }),
       current: true,
       mine: true,
-    });
-  expect([facts("eve"), facts("ada")].map((row) => [row?.more, row?.moreNeeds])).toEqual([
-    [2, true],
-    [2, false],
-  ]);
-});
-
-// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | const own = needsOf(mate.handle); → const own = needsOf(mate.handle).filter((need) => need.kind !== "ready-to-land");
-it("MN354: A crew's faces in the menu, read from HQ's digest, wear the faces and corner marks the Crew tab gives the same crewmates: finished pieces happy and amber, a question asking and amber, failing checks asking and red; breaks: four crewmates wait for the person's review while the menu shows them plain", () => {
-  const facts = crewRowFacts({
-    crew: Schema.decodeUnknownSync(CrewDigest)({
-      crewmates: [
-        crewmate("lead", true, null),
-        crewmate("backend", false, null),
-        crewmate("frontend", false, null),
-        crewmate("erik", false, null),
-      ],
-      attention: [
-        { id: "check-failed:task-12", kind: "check-failed", handle: "backend" },
-        { id: "ready-to-land:task-13", kind: "ready-to-land", handle: "frontend" },
-        { id: "question:task-14", kind: "question", handle: "erik" },
-      ],
-      readyTasks: [{ id: "task-13", owner: "frontend" }],
-      personLands: true,
-    }),
-    current: true,
-    mine: true,
-  });
-  expect(facts?.minis.map((mini) => ({ face: mini.face, mark: mini.mark }))).toEqual([
-    { face: "idle", mark: null },
-    { face: "needs", mark: "failed" },
-    { face: "done", mark: "attention" },
-    { face: "needs", mark: "attention" },
+    })?.cluster;
+  expect(
+    [facts("eve"), facts("ada"), facts(null)].map((row) => [
+      row?.faces.map((face) => face.key),
+      row?.more,
+      row?.corner,
+    ]),
+  ).toEqual([
+    [["lead", "ada", "bo"], 3, "asks"],
+    [["lead", "ada", "bo"], 3, "asks"],
+    [["lead", "ada", "bo"], 3, null],
   ]);
 });

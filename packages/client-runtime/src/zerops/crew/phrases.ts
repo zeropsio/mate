@@ -15,7 +15,6 @@
  * Pure: no clock, no I/O; every fact arrives from the crew snapshot.
  */
 import { AGENT_OWNERSHIP_RECOVERY_LABEL } from "../agentSignIn.ts";
-import { statusLabel } from "../statusWords.ts";
 import { crewShowsMoney, crewShowsPlan, type CrewMeter } from "./crewMeter.ts";
 import type {
   CrewAttention,
@@ -29,7 +28,6 @@ import type {
   CrewTask,
   Crewmate,
 } from "@t3tools/contracts";
-import type { MateThreadKind } from "@t3tools/shared/mateLink";
 import { quoteWords } from "@t3tools/shared/messagePreview";
 
 /* ------------------------------------------------------------ helpers */
@@ -1441,11 +1439,6 @@ export function crewLineNeedsWord(names: ReadonlyArray<string>): string {
   return `${first} and ${String(names.length - 1)} others need you`;
 }
 
-/** A crewmate's face on that line, as its tooltip and accessible name say it. */
-export function crewFaceWord(name: string, lead: boolean): string {
-  return lead ? `${name}, the lead` : name;
-}
-
 /**
  * …or whose finished pieces wait for your review: "Game systems' piece
  * waits for your review", "4 pieces wait for your review".
@@ -1457,33 +1450,7 @@ export function crewLineReadyWord(names: ReadonlyArray<string>): string {
   return `${String(names.length)} pieces wait for your review`;
 }
 
-/* ------------------------------------------------------------ the crew as mini faces */
-
-/**
- * What a crewmate's mini face after its Mate's name says it is doing, in its tooltip: its chat's
- * kind. Under a colleague's Mate (`mine` false) an ask waits on that Mate's owner, so it never
- * says "you". Nothing at rest.
- */
-export function crewMiniDoingWord(kind: MateThreadKind | null, mine: boolean): string | undefined {
-  switch (kind) {
-    case "working":
-    case "monitoring":
-      return "Working";
-    case "connecting":
-      return "Starting";
-    case "approval":
-      return mine ? "Asks for your approval" : "Asks for an approval";
-    case "input":
-      return mine ? "Asks you something" : "Asks a question";
-    case "planReady":
-      return mine ? "Has a plan for you" : "Has a plan";
-    case "failed":
-      return statusLabel("failed");
-    case "idle":
-    case null:
-      return undefined;
-  }
-}
+/* ------------------------------------------------------------ the crew in the menu */
 
 /** A crewmate the crew's waiting list names, when its chat itself asks nothing. */
 export const CREW_MINI_NEEDS_WORD = "Needs you";

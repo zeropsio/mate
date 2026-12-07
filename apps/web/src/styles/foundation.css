@@ -431,12 +431,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --animate-digit-to-above: digit-to-above var(--duration-quick) var(--ease-out-strong) forwards;
   --animate-digit-to-below: digit-to-below var(--duration-quick) var(--ease-out-strong) forwards;
   --animate-tagpop-arrive: tagpop-arrive var(--duration-base) var(--ease-out-strong);
-  /* A crew's minis on their Mate's row: each hops with its face's own turn on its staggered beat
-     (`--mate-face-phase`); a cheer when its work ends while watched, a turn-out when it comes to
-     need the person. A working Mate's clock's dot breathes, stepped. */
-  --animate-mini-march: mini-march 2.4s calc(var(--mate-face-phase, 0) * -0.18s) infinite;
-  --animate-mini-cheer: mini-cheer 900ms var(--ease-out-strong) both;
-  --animate-mini-turn: mini-turn 560ms var(--ease-out-strong) both;
+  /* A working Mate's clock's dot breathes, stepped. */
   --animate-clock-breathe: clock-breathe 2.4s steps(8, jump-none) infinite alternate;
   /* A project's spend, one hue per series (validated as a pair in both themes with the dataviz
      palette check): Zerops compute, and model tokens on the organization's key. */
@@ -672,28 +667,6 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     }
     100% {
       opacity: 1;
-    }
-  }
-  /* A crew mini at work: a 3 px hop in a few frames when its face's turn starts (55 %), then still;
-     stepped, so a menu of crews costs a handful of frames a beat. */
-  @keyframes mini-march {
-    0%,
-    55% {
-      transform: none;
-      animation-timing-function: steps(1, end);
-    }
-    56% {
-      transform: none;
-      animation-timing-function: steps(3, end);
-    }
-    60% {
-      transform: translateY(-3px);
-      animation-timing-function: steps(4, end);
-    }
-    66%,
-    100% {
-      transform: none;
-      animation-timing-function: steps(1, end);
     }
   }
   /* A working Mate's clock's dot, breathing slowly. */

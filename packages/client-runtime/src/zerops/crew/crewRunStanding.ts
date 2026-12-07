@@ -13,6 +13,7 @@ import type { CrewDigest } from "@t3tools/shared/mateLink";
 import { mateMarkStateForThreadStatus } from "@t3tools/shared/threadStatus";
 
 import { matePose } from "../matePose.ts";
+import { crewCluster } from "./crewLineUp.ts";
 import { crewShowsMoney, crewShowsPlan, type CrewMeter } from "./crewMeter.ts";
 import {
   CREW_BROKE_WORDS,
@@ -42,7 +43,6 @@ import {
   crewLineNeedsWord,
   crewLineReadyWord,
   crewJobLine,
-  crewMiniDoingWord,
   crewTaskName,
   crewNeedSentence,
   crewOnItsOwnWord,
@@ -1175,10 +1175,6 @@ function overviewStanding({ overview, mine, current }: CrewRunOverview) {
       face,
       state,
       mark,
-      doing: !current
-        ? undefined
-        : (crewMiniDoingWord(mate.threadKind, mine) ??
-          (state === "needs" ? CREW_MINI_NEEDS_WORD : undefined)),
     };
   });
   const all = [...seats].sort((left, right) => Number(right.lead) - Number(left.lead));
@@ -1216,7 +1212,15 @@ function overviewStanding({ overview, mine, current }: CrewRunOverview) {
               crewmate: nameOf(firstReady.owner),
               words: crewLineReadyWord(ready.map((task) => nameOf(task.owner))),
             };
-  const minis = all.length > 5 ? all.slice(0, 4) : all;
+  // The menu's cluster: the lead first, in the crew's order whatever each is at.
+  const cluster = crewCluster(
+    all.map((mate) => ({
+      handle: mate.id,
+      tint: mate.tint,
+      shape: mate.shape,
+      state: mate.state === "needs" ? "asks" : mate.state,
+    })),
+  );
   const seatById = new Map(seats.map((seat) => [seat.id, seat]));
   const fallback = all[0]!;
   const seatOf = (handle: string | null) =>
@@ -1241,9 +1245,7 @@ function overviewStanding({ overview, mine, current }: CrewRunOverview) {
       ];
   return {
     seats,
-    minis,
-    more: all.length - minis.length,
-    moreNeeds: all.slice(minis.length).some((mate) => mate.state === "needs"),
+    cluster,
     known: current,
     need,
     ready: reviews,

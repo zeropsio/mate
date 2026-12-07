@@ -1,8 +1,6 @@
-/** The menu's mini faces from a Mate's Crew standing. */
-import {
-  crewRunStanding,
-  type CrewOverviewStanding,
-} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+/** The menu's cluster of a Mate's crewmates, from its crews' standing. */
+import type { CrewCluster } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
+import { crewRunStanding } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import type { CrewStatus } from "@t3tools/contracts";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
 
@@ -24,14 +22,9 @@ export interface CrewRowRead {
   readonly mine: boolean;
 }
 
-export type CrewMini = CrewOverviewStanding["minis"][number];
-
 export interface CrewRowFacts {
-  /** Up to 4 shown whole, the rest as "+N" (5 or fewer: all whole). */
-  readonly minis: ReadonlyArray<CrewMini>;
-  readonly more: number;
-  /** A crewmate folded into "+N" needs the viewer: the "+N" wears the need's mark. */
-  readonly moreNeeds: boolean;
+  /** Its crewmates as one cluster: three faces, "+N" for the rest, its corner what needs the viewer. */
+  readonly cluster: CrewCluster;
   /**
    * Whether the states are read now: otherwise they stand at rest from memory, and a change is
    * no arrival to greet.
@@ -54,9 +47,7 @@ export function crewRowFacts(read: CrewRowRead): CrewRowFacts | undefined {
   const standing = crewRunStanding({ overview: crew, current, mine }, null);
   if (standing === undefined) return undefined;
   return {
-    minis: standing.minis,
-    more: standing.more,
-    moreNeeds: standing.moreNeeds,
+    cluster: standing.cluster,
     known: standing.known,
     asks: standing.need?.kind === "ask",
     words: standing.words,
