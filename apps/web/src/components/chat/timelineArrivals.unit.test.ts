@@ -6,6 +6,7 @@ import {
   deriveMessagesTimelineRows,
   endArrivals,
   historicalInsertions,
+  holdsPlace,
   idleSeamDrops,
   type MessagesTimelineRow,
 } from "./MessagesTimeline.logic";
@@ -76,4 +77,30 @@ it("CS14: A line of time, a day's or a pause's, stands only before a row it date
   expect(idleSeamDrops([day("a"), waits, day("b"), notice])).toEqual([2]);
   expect(idleSeamDrops([day("a"), day("b"), waits])).toEqual([0]);
   expect(idleSeamDrops([day("a"), waits])).toEqual([]);
+});
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |   return gap === -1 || drawn.findIndex((candidate) => candidate.id === row.id) > gap; →   return gap === -1 || drawn.findIndex((candidate) => candidate.id === row.id) < gap;
+it("CS+1: When earlier turns land above the conversation, the row that holds the reader's place is the first row in sight of the turns already read: never a day line, which moves to where its day begins, nor a row kept above where the earlier turns go, which joins its turn far above; breaks: the reader is thrown thousands of pixels, following a day line or a kept approval to where it now stands", () => {
+  const seam = (id: string, kind: "day" | "earlier"): MessagesTimelineRow => ({
+    kind: "seam",
+    id,
+    createdAt: at("09:00"),
+    seam: kind,
+  });
+  const row = (id: string): MessagesTimelineRow => ({
+    kind: "mate-wait",
+    id,
+    createdAt: at("09:01"),
+    awaited: [],
+  });
+  const kept = row("approval-kept");
+  const earlier = seam("seam:earlier", "earlier");
+  const day = seam("seam:day:2026-3-2", "day");
+  const read = row("read-first");
+  const below = row("read-second");
+  const drawn = [kept, earlier, day, read, below];
+  expect(
+    [kept, earlier, day, read, below].map((candidate) => holdsPlace(candidate, drawn)),
+  ).toEqual([false, false, false, true, true]);
+  expect([day, read].map((candidate) => holdsPlace(candidate, [day, read]))).toEqual([false, true]);
 });
