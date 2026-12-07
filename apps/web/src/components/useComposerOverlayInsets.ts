@@ -1,13 +1,31 @@
 import { type Dispatch, type SetStateAction, useLayoutEffect } from "react";
+import { flushSync } from "react-dom";
+
+/**
+ * The room under the conversation's end for what stands over it (`askRoomEnd`): the whole stack
+ * over the composer (`asking`: the indicator, a notice, an ask in the composer's top) past the
+ * composer's own inset and the band the end keeps clear anyway (`CONVERSATION_END_BAND`). The
+ * conversation's last card stands clear of the stack's real height, never twice its indicator.
+ */
+export function roomOverEnd(input: {
+  readonly asking: number;
+  readonly inset: number;
+  readonly band: number;
+}): number {
+  return input.asking > 0 ? Math.max(0, input.asking - input.inset - input.band) : 0;
+}
 
 /** The floating composer's measured height insets the conversation under it (`ConversationView`); a question it asks keeps the inset it had. */
 export function useComposerOverlayInsets({
   composerOverlayElement,
   setComposerAskingHeight,
+  setComposerAsks,
   setComposerElementHeight,
 }: {
   composerOverlayElement: HTMLDivElement | null;
   setComposerAskingHeight: Dispatch<SetStateAction<number>>;
+  /** Whether the composer's top holds the ask the Mate's turn stopped on. */
+  setComposerAsks: Dispatch<SetStateAction<boolean>>;
   setComposerElementHeight: Dispatch<SetStateAction<number>>;
 }) {
   useLayoutEffect(() => {
@@ -40,7 +58,9 @@ export function useComposerOverlayInsets({
       // A question or an approval the agent asks stands over the conversation's end, the inset held
       // as it was: opening it pushed the conversation up 250 px in one frame and its answer pulled
       // it back down (Milo's stress run). What it covers more is room the person scrolls into.
-      if (composerOverlayElement.querySelector("[data-chat-composer-asks]") !== null) {
+      const asks = composerOverlayElement.querySelector("[data-chat-composer-asks]") !== null;
+      setComposerAsks(asks);
+      if (asks) {
         setComposerAskingHeight(nextHeight);
         return;
       }
@@ -68,7 +88,9 @@ export function useComposerOverlayInsets({
     updateHeight();
     if (typeof ResizeObserver === "undefined") return;
 
-    const observer = new ResizeObserver(updateHeight);
+    // Drawn in the frame the stack moved: an ask growing out of the composer's top has the end
+    // carried by its room in the same frame (`roomOverEnd`), not the frame after (47 px under it).
+    const observer = new ResizeObserver(() => flushSync(updateHeight));
     observer.observe(composerOverlayElement);
     return () => observer.disconnect();
   }, [composerOverlayElement]);

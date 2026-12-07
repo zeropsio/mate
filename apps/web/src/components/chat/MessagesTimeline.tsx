@@ -230,10 +230,15 @@ interface MessagesTimelineProps {
   onAnchorReady: (messageId: MessageId, anchorIndex: number) => void;
   contentInsetEndAdjustment: number;
   /**
-   * What the agent asks over the composer covers of the conversation beyond the inset: room under
-   * its end the person scrolls into, never followed into, so the ask opening moves nothing.
+   * What stands over the conversation's end past the composer's inset (`roomOverEnd`): room under
+   * the end, which a view following the end goes up clear of.
    */
   askRoomEnd?: number;
+  /**
+   * The composer's top holds the turn's ask, which grows out of it (`ComposerAskArrival`): the room
+   * it opens is carried frame by frame as it grows, never glided after it.
+   */
+  askInComposer?: boolean;
   /**
    * Whether the timeline should keep pinning to the live edge as content
    * grows. Off while the user is reading history; LegendList's own
@@ -368,6 +373,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   onAnchorReady,
   contentInsetEndAdjustment,
   askRoomEnd = 0,
+  askInComposer = false,
   liveFollowEnabled,
   onIsAtEndChange,
   onPersonInput,
@@ -699,6 +705,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     followingEnd,
     listPlaced,
     askRoom,
+    askRoomEnd,
+    askInComposer,
     contentInsetEndAdjustment,
     timelineViewportElement,
     measuredRowsRef,

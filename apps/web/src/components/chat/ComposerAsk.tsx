@@ -3,7 +3,9 @@
  * plain agent's mark, and its name. The ask itself is the kit's compact density (`AskDock`).
  */
 import type { EnvironmentId } from "@t3tools/contracts";
+import type { ReactNode } from "react";
 
+import { cn } from "~/lib/utils";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 
 import { Badge } from "../ui/badge";
@@ -35,4 +37,30 @@ export function ComposerAskFace({ environmentId }: { readonly environmentId: Env
 /** Who asks, by name: the Mate living here, else the agent. */
 export function useComposerAskName(environmentId: EnvironmentId): string {
   return useKnownMate(environmentId)?.name ?? "The agent";
+}
+
+/**
+ * The ask the Mate's turn stopped on in the composer's top. Arriving while the conversation is
+ * shown, it grows out of the composer's top edge, the stack over it rising with it, and the
+ * conversation's end is carried up by its room frame by frame (`roomOverEnd`), so it never stands
+ * on the conversation's last card; standing when the conversation opens, or with reduced motion,
+ * it is placed. It goes at once, the conversation easing down after it.
+ */
+export function ComposerAskArrival({
+  arrives,
+  children,
+}: {
+  readonly arrives: boolean;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        "grid grid-rows-[1fr] transition-[grid-template-rows] duration-200 ease-out-strong motion-reduce:transition-none",
+        arrives && "starting:grid-rows-[0fr]",
+      )}
+    >
+      <div className="min-h-0 overflow-hidden">{children}</div>
+    </div>
+  );
 }

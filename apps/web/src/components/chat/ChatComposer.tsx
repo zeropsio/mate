@@ -185,7 +185,7 @@ import {
 } from "./ComposerCommandMenu";
 import { ComposerPendingApprovalActions } from "./ComposerPendingApprovalActions";
 import { ComposerPrimaryActions } from "./ComposerPrimaryActions";
-import { ComposerAskFace, useComposerAskName } from "./ComposerAsk";
+import { ComposerAskArrival, ComposerAskFace, useComposerAskName } from "./ComposerAsk";
 import { ComposerPendingApprovalPanel } from "./ComposerPendingApprovalPanel";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import {
@@ -3046,6 +3046,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       askPanel
     );
 
+  // An ask standing when the conversation is read is placed with it; one that comes while it is
+  // shown, read without one, arrives (`ComposerAskArrival`).
+  const [askAbsent, setAskAbsent] = useState({ in: activeThreadId, seen: false });
+  if (askAbsent.in !== activeThreadId) setAskAbsent({ in: activeThreadId, seen: false });
+  else if (!askAbsent.seen && askTop === null && !props.threadDetailLoading)
+    setAskAbsent({ in: activeThreadId, seen: true });
+  const askArrives = askAbsent.in === activeThreadId && askAbsent.seen;
+
   // Render
   // ------------------------------------------------------------------
   return (
@@ -3153,7 +3161,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 composerProviderState.composerSurfaceClassName,
               )}
             >
-              {askTop}
+              {askTop === null ? null : (
+                <ComposerAskArrival arrives={askArrives}>{askTop}</ComposerAskArrival>
+              )}
               {showCollapsedMobilePromptRow ? (
                 <ComposerFoldedPromptRow
                   words={collapsedPromptWords}

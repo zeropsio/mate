@@ -18,7 +18,8 @@
  * Mate that has done nothing yet, `?deploy=<from>,<to>` for a deploy running
  * alongside its run, and `?end=<ms>` for its run's end). `?earlier=1` opens Nova on
  * its newest turns alone, an approval asked in an earlier turn kept above them, and *Load
- * earlier turns* where those turns go.
+ * earlier turns* where those turns go. `?ask=<ms>` brings the Mate's question with choices into
+ * the composer's top under the indicator (`HarnessAskFooter`).
  * `window.__switchHarness
  * .switchTo("juno")` switches from a script, so a per-frame sampler can watch
  * a switch it started itself, `.say("mira", text)` lands a message at a
@@ -44,7 +45,9 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type Dispatch,
   type ReactNode,
+  type SetStateAction,
 } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -60,8 +63,16 @@ import {
 } from "@t3tools/client-runtime/data";
 import { engineRun, ORG } from "@t3tools/client-runtime/data/fixtures";
 import type { LegendListRef } from "@legendapp/list/react";
-import { EnvironmentId, MessageId, TurnId, type RunRecord } from "@t3tools/contracts";
+import {
+  ApprovalRequestId,
+  EnvironmentId,
+  MessageId,
+  TurnId,
+  type RunRecord,
+} from "@t3tools/contracts";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
+import type { ProcessMate } from "@t3tools/client-runtime/zerops/work/processSteps";
+import type { WaitSource } from "@t3tools/client-runtime/zerops/work/waitingCards";
 import {
   menuStandingLiterals,
   navigationOfOverviewLiteral,
@@ -84,6 +95,12 @@ import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { readTimelinePosition } from "~/components/chat/timelineScrollAnchoring";
 import type { TimelineEntry } from "~/session-logic";
 import { RegistryContext } from "@effect/atom-react";
+import { CONVERSATION_END_BAND } from "~/components/ask/askReveal";
+import { ComposerAskArrival } from "~/components/chat/ComposerAsk";
+import { ComposerPendingUserInputPanel } from "~/components/chat/ComposerPendingUserInputPanel";
+import { WaitingIndicator } from "~/components/chat/WaitingIndicator";
+import { MateFace } from "~/components/zerops/primitives";
+import { roomOverEnd, useComposerOverlayInsets } from "~/components/useComposerOverlayInsets";
 import { emptyInventoryRegistry } from "./harnessKit";
 import type { AppRouter } from "~/router";
 import { AccountDataContext, type AccountData } from "~/zerops/accountData";
@@ -1116,6 +1133,226 @@ function useHarnessThread(key: string) {
   };
 }
 
+/**
+ * `design-switch.html?ask=<ms>`: the conversation's foot as ChatView stacks it while the Mate's turn
+ * asks a question with choices: the indicator over the composer, the question in the composer's
+ * top. It comes `<ms>` after the page opens; Not now takes it away. The foot is measured as ChatView
+ * measures it (`useComposerOverlayInsets`) and the list keeps the stack's room (`roomOverEnd`).
+ *
+ * `__askHarness.ask(open)` brings or takes the question; `__askHarness.probe()` brings it, or takes
+ * it where it stands, and samples every painted frame for a second where the conversation's last
+ * row ends against the stack's top, and the indicator's bottom against the question's top.
+ */
+const ASK_PARAM = params.get("ask");
+/** When the question comes after the page opens (0: it stands as it opens); null outside `?ask=`. */
+const ASK_AFTER_MS = ASK_PARAM === null ? null : Number(ASK_PARAM) || 0;
+
+const ASK_EVENT = "switch-harness-ask";
+// `?ask=0`: it stands when the conversation opens, placed with it.
+let asking = ASK_AFTER_MS === 0;
+function ask(open: boolean) {
+  asking = open;
+  window.dispatchEvent(new Event(ASK_EVENT));
+}
+
+const QUESTION = {
+  requestId: ApprovalRequestId.make("ask-harness"),
+  createdAt: "2026-09-29T09:00:00.000Z",
+  questions: [
+    {
+      id: "disk",
+      header: "Disk space",
+      question: "The stage disk is 92% full and the next build needs 2 GB. How should I make room?",
+      options: [
+        { label: "Clear old builds", description: "Keeps the last three; frees about 3 GB" },
+        { label: "Raise the disk to 20 GB", description: "Costs a little more each month" },
+        { label: "Leave it for now", description: "The build fails until there is room" },
+      ],
+      multiSelect: false,
+    },
+  ],
+  dismissible: true,
+};
+
+const CONVERSATION = { id: "nova-main", main: true } as const;
+
+/** Two cards wait further up the conversation: the indicator is lit, its way up. */
+function waitsOn(mate: ProcessMate): ReadonlyArray<WaitSource<ProcessMate>> {
+  return [
+    {
+      key: "draft",
+      who: mate,
+      title: "Show opening hours in the footer",
+      need: "Accept",
+      since: "2026-09-29T08:10:00.000Z",
+      conversations: [CONVERSATION.id],
+    },
+    {
+      key: "value",
+      who: mate,
+      title: "Mail service key",
+      need: "Answer",
+      since: "2026-09-29T08:40:00.000Z",
+      conversations: [CONVERSATION.id],
+    },
+  ];
+}
+const SIDES = { draft: "above", value: "above" } as const;
+const ORDER = ["draft", "value"];
+
+const nothing = () => {};
+
+/** The composer's foot, as ChatView's footer stacks and measures it. */
+function HarnessAskFooter({
+  mate,
+  setAskingHeight,
+  setAsks,
+  setInset,
+}: {
+  readonly mate: ProcessMate;
+  readonly setAskingHeight: Dispatch<SetStateAction<number>>;
+  readonly setAsks: Dispatch<SetStateAction<boolean>>;
+  readonly setInset: Dispatch<SetStateAction<number>>;
+}) {
+  const [overlay, setOverlay] = useState<HTMLDivElement | null>(null);
+  const [open, setOpen] = useState(asking);
+  // As the composer: an ask arrives once the foot was drawn without one; else it is placed.
+  const [absentSeen, setAbsentSeen] = useState(!asking);
+  if (!open && !absentSeen) setAbsentSeen(true);
+  useEffect(() => {
+    const hear = () => setOpen(asking);
+    window.addEventListener(ASK_EVENT, hear);
+    const timer =
+      ASK_AFTER_MS === null || ASK_AFTER_MS === 0
+        ? null
+        : setTimeout(() => ask(true), ASK_AFTER_MS);
+    return () => {
+      window.removeEventListener(ASK_EVENT, hear);
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, []);
+  useComposerOverlayInsets({
+    composerOverlayElement: overlay,
+    setComposerAskingHeight: setAskingHeight,
+    setComposerAsks: setAsks,
+    setComposerElementHeight: setInset,
+  });
+  return (
+    <div
+      className="pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-7"
+      data-chat-composer-overlay="true"
+      ref={setOverlay}
+    >
+      <div className="w-full px-5 pb-4">
+        <div className="pointer-events-auto relative z-10" data-footer-parts="">
+          <div
+            className="pointer-events-none mx-auto w-full max-w-3xl pb-2 empty:hidden"
+            data-over-conversation=""
+          >
+            <WaitingIndicator
+              conversation={CONVERSATION}
+              onGo={nothing}
+              order={ORDER}
+              sides={SIDES}
+              waits={waitsOn(mate)}
+            />
+          </div>
+          <div className="relative" data-footer-composer="">
+            <div
+              className="chat-composer-glass-shell relative mx-auto w-full max-w-3xl"
+              data-slot="composer-shell"
+            >
+              <div className="chat-composer-glass-host relative z-10 w-full">
+                <div
+                  className="relative z-10 rounded-sheet p-px"
+                  data-chat-composer-main-surface="true"
+                >
+                  <div className="rounded-sheet" data-chat-composer-surface="true">
+                    {open ? (
+                      <ComposerAskArrival arrives={absentSeen}>
+                        <ComposerPendingUserInputPanel
+                          answers={{}}
+                          face={<MateFace size={24} state="needs" tint={mate.tint} />}
+                          onAdvance={nothing}
+                          onDismiss={() => ask(false)}
+                          onToggleOption={nothing}
+                          pendingUserInputs={[QUESTION]}
+                          questionIndex={0}
+                          respondingRequestIds={[]}
+                          who={mate.name}
+                        />
+                      </ComposerAskArrival>
+                    ) : null}
+                    <div className="h-27 px-4 pt-4 text-body text-placeholder">
+                      {`Ask ${mate.name} anything…`}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Brings the question, or takes it where it stands, and samples each painted frame for a second:
+ * `clear` is how far the last row's
+ * bottom stands above the stack's top (the indicator's, else the question's; below 0 the stack
+ * covers it), `gap` the indicator's bottom above the question's top (below 0 they overlap).
+ */
+async function probe() {
+  const list = shownList();
+  if (list === undefined) return null;
+  const frames: Array<{ t: number; clear: number; gap: number | null; scrollTop: number }> = [];
+  const start = performance.now();
+  await new Promise<void>((resolve) => {
+    // Read once the frame has painted: inside the frame's callback the ask's growth has stepped
+    // while what follows it (an observer, a render) has not run yet.
+    const painted = () => setTimeout(sample, 0);
+    const sample = () => {
+      const now = performance.now();
+      const rows = list.querySelectorAll<HTMLElement>("[data-timeline-row-id]");
+      const last = rows[rows.length - 1];
+      const chip = document.querySelector("[data-waiting-indicator] button");
+      const panel = document.querySelector("[data-chat-composer-asks]");
+      const shell = document.querySelector('[data-slot="composer-shell"]');
+      const top = (chip ?? panel ?? shell)?.getBoundingClientRect().top ?? 0;
+      frames.push({
+        t: Math.round(now - start),
+        clear: Math.round(top - (last?.getBoundingClientRect().bottom ?? top)),
+        gap:
+          chip === null || panel === null
+            ? null
+            : Math.round(panel.getBoundingClientRect().top - chip.getBoundingClientRect().bottom),
+        scrollTop: Math.round(list.scrollTop),
+      });
+      if (frames.length === 2) ask(!asking);
+      if (now - start > 1000) resolve();
+      else requestAnimationFrame(painted);
+    };
+    requestAnimationFrame(painted);
+  });
+  const clears = frames.map((frame) => frame.clear);
+  const scrolls = frames.map((frame) => frame.scrollTop);
+  return {
+    clearBefore: clears[0],
+    clearAfter: clears.at(-1),
+    clearMin: Math.min(...clears),
+    gaps: [...new Set(frames.flatMap((frame) => (frame.gap === null ? [] : [frame.gap])))],
+    // The view's steps, frame to frame: one glide moves one way.
+    steps: scrolls.flatMap((top, index) =>
+      index > 0 && top !== scrolls[index - 1] ? [top - scrolls[index - 1]!] : [],
+    ),
+    frames,
+  };
+}
+
+if (ASK_AFTER_MS !== null)
+  (window as unknown as { __askHarness: unknown }).__askHarness = { ask, probe };
+
 const COMPOSER_HEIGHT = 132;
 
 /** The person's last message, which a send keeps near the list's top (`?anchor=1`). */
@@ -1216,6 +1453,11 @@ function Pane({ threadKey }: { readonly threadKey: string }) {
     [entries, live, runningTurnId],
   );
   const loading = phase === "loading";
+  // `?ask=`: the foot ChatView stacks and measures, and the room the list keeps for it.
+  const [askingHeight, setAskingHeight] = useState(0);
+  const [asksInComposer, setAsksInComposer] = useState(false);
+  const [inset, setInset] = useState(COMPOSER_HEIGHT);
+  const asks = ASK_AFTER_MS !== null;
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="relative flex min-h-0 flex-1 flex-col">
@@ -1241,7 +1483,17 @@ function Pane({ threadKey }: { readonly threadKey: string }) {
             workspaceRoot: undefined,
             anchorMessageId: ANCHORED ? lastPersonMessage(entries) : null,
             onAnchorReady: () => undefined,
-            contentInsetEndAdjustment: COMPOSER_HEIGHT,
+            contentInsetEndAdjustment: asks ? inset + CONVERSATION_END_BAND : COMPOSER_HEIGHT,
+            ...(asks
+              ? {
+                  askRoomEnd: roomOverEnd({
+                    asking: askingHeight,
+                    inset,
+                    band: CONVERSATION_END_BAND,
+                  }),
+                  askInComposer: asksInComposer,
+                }
+              : {}),
             liveFollowEnabled,
             onIsAtEndChange,
             onPersonInput,
@@ -1257,28 +1509,37 @@ function Pane({ threadKey }: { readonly threadKey: string }) {
           }}
         />
       </div>
-      <div
-        className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-5 pt-2"
-        style={{ height: COMPOSER_HEIGHT }}
-      >
+      {asks ? (
+        <HarnessAskFooter
+          mate={{ id: thread.key, name: thread.name, tint: "sky" }}
+          setAskingHeight={setAskingHeight}
+          setAsks={setAsksInComposer}
+          setInset={setInset}
+        />
+      ) : (
         <div
-          className="mx-auto flex max-w-3xl items-end justify-end rounded-sheet border border-border bg-card p-3 shadow-sm"
-          style={{ height: COMPOSER_HEIGHT - 20 }}
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-5 pt-2"
+          style={{ height: COMPOSER_HEIGHT }}
         >
-          {SENDS ? (
-            <div className="pointer-events-auto">
-              <Button
-                data-harness-send
-                disabled={sent !== null || loading}
-                onClick={() => send(thread.key)}
-                size="sm"
-              >
-                Send
-              </Button>
-            </div>
-          ) : null}
+          <div
+            className="mx-auto flex max-w-3xl items-end justify-end rounded-sheet border border-border bg-card p-3 shadow-sm"
+            style={{ height: COMPOSER_HEIGHT - 20 }}
+          >
+            {SENDS ? (
+              <div className="pointer-events-auto">
+                <Button
+                  data-harness-send
+                  disabled={sent !== null || loading}
+                  onClick={() => send(thread.key)}
+                  size="sm"
+                >
+                  Send
+                </Button>
+              </div>
+            ) : null}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

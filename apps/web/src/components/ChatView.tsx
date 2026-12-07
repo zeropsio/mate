@@ -473,7 +473,7 @@ import { useProviderModelSelect } from "./useProviderModelSelect";
 import { useProjectScriptEditing } from "./useProjectScriptEditing";
 import { useActivePendingUserInputProgress } from "./useActivePendingUserInputProgress";
 import { LocalPreviewRelease, useAttachmentPreviewHandoff } from "./useAttachmentPreviewHandoff";
-import { useComposerOverlayInsets } from "./useComposerOverlayInsets";
+import { roomOverEnd, useComposerOverlayInsets } from "./useComposerOverlayInsets";
 import type { ThreadSyncPhase } from "../threadSync";
 import { useDelayedStatus } from "../hooks/useDelayedStatus";
 import { storedValue } from "~/lib/storedState";
@@ -945,14 +945,13 @@ function ConversationView(props: ChatViewProps) {
   const [composerElementHeight, setComposerElementHeight] = useState(0);
   // The whole overlay while the agent asks (a question or an approval over the composer), 0 else.
   const [composerAskingHeight, setComposerAskingHeight] = useState(0);
+  const [composerAsks, setComposerAsks] = useState(false);
   // What the composer covers of the list, as each conversation last had it
   // (`timelineInsets.ts`): a list shown in the press frame took the
   // conversation left's inset for that frame, and moved.
   const [composerOverlaySettledFor, setComposerOverlaySettledFor] = useState(routeThreadKey);
   const composerOverlayHeight = composerElementHeight;
   const [readAlongRoomState, setReadAlongRoom] = useState<ReadAlongRoom | null>(null);
-  const composerAskRoom =
-    composerAskingHeight > 0 ? Math.max(0, composerAskingHeight - composerOverlayHeight) : 0;
   // Its own is measured by the next frame.
   useLayoutEffect(() => {
     if (composerOverlaySettledFor === routeThreadKey) return;
@@ -974,6 +973,7 @@ function ConversationView(props: ChatViewProps) {
   useComposerOverlayInsets({
     composerOverlayElement,
     setComposerAskingHeight,
+    setComposerAsks,
     setComposerElementHeight,
   });
 
@@ -6060,7 +6060,15 @@ function ConversationView(props: ChatViewProps) {
                     onAnchorReady: onTimelineAnchorReady,
                     contentInsetEndAdjustment:
                       watching || zeropsArrivalHoldsComposer ? 0 : timelineInsetEnd + endBand,
-                    askRoomEnd: watching || zeropsArrivalHoldsComposer ? 0 : composerAskRoom,
+                    askRoomEnd:
+                      watching || zeropsArrivalHoldsComposer
+                        ? 0
+                        : roomOverEnd({
+                            asking: composerAskingHeight,
+                            inset: composerOverlayHeight,
+                            band: endBand,
+                          }),
+                    askInComposer: composerAsks,
                     liveFollowEnabled: timelineLiveFollowEnabled,
                     onIsAtEndChange,
                     onPersonInput: onTimelinePersonInput,
@@ -6209,6 +6217,28 @@ function ConversationView(props: ChatViewProps) {
                     </div>
                   ) : (
                     <>
+                      {indicatorShown && admissionMate.kind === "mate" ? (
+                        // The top of what stands over the conversation's end, 8 px over the next
+                        // part as each part there: never on an ask in the composer, and in the
+                        // room the end keeps for that stack. Only its pill takes the pointer; it
+                        // is held unseen with the composer.
+                        <div
+                          aria-hidden={zeropsArrivalHoldsComposer ? true : undefined}
+                          className={cn(
+                            "pointer-events-none mx-auto w-full max-w-3xl pb-2 transition-opacity duration-200 ease-out-strong empty:hidden",
+                            zeropsArrivalHoldsComposer && "opacity-0",
+                          )}
+                          data-over-conversation=""
+                          inert={zeropsArrivalHoldsComposer}
+                        >
+                          <ConversationWaitingIndicator
+                            mate={admissionMate.mate}
+                            mine={colleagueReadOnly === null && !watching}
+                            start={indicatorStart}
+                            threadRef={activeThreadRef}
+                          />
+                        </div>
+                      ) : null}
                       {noticesOverComposer ? (
                         // No conversation to hold them: they stand just above the composer, over
                         // the empty state, holding no room in the composer's frame.
@@ -6265,18 +6295,6 @@ function ConversationView(props: ChatViewProps) {
                           "chat-composer-glass-shell-with-context",
                       )}
                     >
-                      {indicatorShown && admissionMate.kind === "mate" ? (
-                        // Over the conversation's end, just above the composer: it never moves the
-                        // composer, and only its pill takes the pointer.
-                        <div className="pointer-events-none absolute inset-x-0 bottom-full z-20 mb-2">
-                          <ConversationWaitingIndicator
-                            mate={admissionMate.mate}
-                            mine={colleagueReadOnly === null && !watching}
-                            start={indicatorStart}
-                            threadRef={activeThreadRef}
-                          />
-                        </div>
-                      ) : null}
                       <div className="chat-composer-glass-host relative z-10 w-full">
                         <div ref={attachDraftHeroComposerAnchorRef} className="relative z-10">
                           <div data-over-conversation="">

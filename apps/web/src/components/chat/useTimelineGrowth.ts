@@ -17,6 +17,8 @@ export function useTimelineGrowth({
   followingEnd,
   listPlaced,
   askRoom,
+  askRoomEnd,
+  askInComposer,
   contentInsetEndAdjustment,
   timelineViewportElement,
   measuredRowsRef,
@@ -28,6 +30,10 @@ export function useTimelineGrowth({
   followingEnd: boolean;
   listPlaced: boolean;
   askRoom: number;
+  /** What stands over the conversation's end wants of its room (`roomOverEnd`). */
+  askRoomEnd: number;
+  /** The composer's top holds the turn's ask, growing out of it (`ComposerAskArrival`). */
+  askInComposer: boolean;
   contentInsetEndAdjustment: number;
   timelineViewportElement: HTMLDivElement | null;
   measuredRowsRef: RefObject<Map<string, MessagesTimelineRow>>;
@@ -66,10 +72,14 @@ export function useTimelineGrowth({
   }, [rowOrder]);
   // The history whose room the view was last taken along for: once per rows joining.
   const joinedHistoryRef = useRef(insertedHistory);
+  // The room the stack over the composer last wanted under the end.
+  const askRoomEndRef = useRef(askRoomEnd);
   // Rows arriving, and the viewport resizing, move the end too.
   useLayoutEffect(() => {
     const joining = joinedHistoryRef.current !== insertedHistory && insertedHistory.size > 0;
     joinedHistoryRef.current = insertedHistory;
+    const opened = askRoomEnd - askRoomEndRef.current;
+    askRoomEndRef.current = askRoomEnd;
     if (!followingEnd || rows.length === 0) return;
     // A commit can clamp the native range before later row measurements grow it again.
     endFollowRef.current?.observe();
@@ -81,6 +91,10 @@ export function useTimelineGrowth({
         );
     }
     if (!listPlaced) return;
+    // An ask growing out of the composer's top, frame by frame: the end is carried up by its room
+    // as it opens, so it never stands on the conversation's last card (a glide lagged it by
+    // 180 px). What else stands over the end comes at once, and the end glides clear of it.
+    if (askInComposer && opened > 0) followEnd(opened);
     // History joining before the tail — a landing or a release its application's flow names once
     // the conversation stands — moves the end by its room in the commit that brings it, and the
     // view goes with it before that frame paints. A row not drawn is never measured, so nothing
@@ -105,7 +119,9 @@ export function useTimelineGrowth({
     const frame = requestAnimationFrame(() => followEnd());
     return () => cancelAnimationFrame(frame);
   }, [
+    askInComposer,
     askRoom,
+    askRoomEnd,
     contentInsetEndAdjustment,
     followEnd,
     followingEnd,

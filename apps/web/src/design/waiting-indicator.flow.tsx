@@ -23,35 +23,34 @@ function WaitingIndicatorView({
 }: WaitingIndicatorFixture) {
   return (
     <div className={narrow ? NARROW : WIDE}>
-      <div className="flex min-h-0 flex-1 flex-col justify-end gap-4 overflow-hidden pb-13">
+      {/* The end's band over the composer (`CONVERSATION_END_BAND`) holds the indicator's row. */}
+      <div className="flex min-h-0 flex-1 flex-col justify-end gap-4 overflow-hidden pb-3">
         {rows.map(({ key, element }) => (
           <div key={key}>{element}</div>
         ))}
       </div>
-      <div className="relative">
-        <div className="absolute inset-x-0 bottom-full mb-2">
-          <WaitingIndicator
-            conversation={CONVERSATION}
-            defaultOpen={open}
-            onGo={nothing}
-            order={drawn ?? waits.map(({ key }) => key)}
-            sides={sides}
-            waits={waits}
-          />
-        </div>
-        <ComposerFrame className="w-full">
-          <Textarea
-            aria-label="Ask anything..."
-            className="flex-1"
-            placeholder="Ask anything..."
-            rows={2}
-            size="line"
-          />
-          <Button disabled shape="round" size="sm">
-            Send
-          </Button>
-        </ComposerFrame>
+      <div className="pb-2 empty:hidden">
+        <WaitingIndicator
+          conversation={CONVERSATION}
+          defaultOpen={open}
+          onGo={nothing}
+          order={drawn ?? waits.map(({ key }) => key)}
+          sides={sides}
+          waits={waits}
+        />
       </div>
+      <ComposerFrame className="w-full">
+        <Textarea
+          aria-label="Ask anything..."
+          className="flex-1"
+          placeholder="Ask anything..."
+          rows={2}
+          size="line"
+        />
+        <Button disabled shape="round" size="sm">
+          Send
+        </Button>
+      </ComposerFrame>
     </div>
   );
 }
