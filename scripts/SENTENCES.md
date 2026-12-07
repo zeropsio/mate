@@ -37,3 +37,4 @@ next: GA38
 - GA35 — A module other than an input's reader that reads the input is refused, whatever it calls its copy; breaks: a renamed address rule in a new file or in another owner passes the gate
 - GA36 — Every fact that was computed apart in several places names its raw inputs and their one reader; breaks: a duplicated fact loses its inputs and a copy under a new name passes the gate
 - GA37 — The owner map ledger admits new exceptions only for a name its base map does not hold yet; breaks: a new copy of a guarded input buys a ledger entry and passes
+- GA+1 — A whole's part checks its items with the sentences, touched files, owner map, typecheck and T1's cases of the units its change reaches; breaks: a part runs the landing's stages or misses a unit importing its change

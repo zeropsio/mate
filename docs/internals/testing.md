@@ -18,7 +18,9 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   and toolchain match. The landing runs its own T1 and witness replay. Other stages run when
   the diff touches their inputs: these include workflow schema, lockfile policy, release smoke,
   typecheck, the runtime cycle ratchet, the engine state shapes, the web build with kit render,
-  and the server pack. The web build takes the switches of the `prod` setup in `zerops.yml`, including
+  and the server pack. A part built to land with others as one whole runs `--item`: the sentence
+  check, its touched files, the owner map, typecheck of its packages and T1's cases of the units its
+  diff reaches (`t1.ts units`); the whole's landing runs the rest and T1 whole. The web build takes the switches of the `prod` setup in `zerops.yml`, including
   the service worker and the design harness, and fails if they are missing. CI runs its stages against
   a clean checkout.
 - When removing duplicate client exports or clones, shrink `scripts/owner-map-baseline.json`.

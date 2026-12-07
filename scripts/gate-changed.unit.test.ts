@@ -87,6 +87,48 @@ it("GA3: a diff that changes a stage's definition selects that stage", () => {
   }
 });
 
+// witness: scripts/gate-changed.ts | [...paths, ...(related?.select(paths) ?? [])] → [...paths]
+it("GA+1: A whole's part checks its items with the sentences, touched files, owner map, typecheck and T1's cases of the units its change reaches; breaks: a part runs the landing's stages or misses a unit importing its change", () => {
+  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "gate-item-"));
+  try {
+    for (const directory of ["scripts", "apps/app/src", "packages", "infra"])
+      NodeFS.mkdirSync(NodePath.join(root, directory), { recursive: true });
+    const write = (path: string, text: string) =>
+      NodeFS.writeFileSync(NodePath.join(root, path), text);
+    write("apps/app/package.json", JSON.stringify({ name: "app", scripts: { typecheck: "tsc" } }));
+    write("scripts/check-runtime-cycles.ts", "export {};");
+    write("apps/app/src/a.ts", "export const a = 1;");
+    write("apps/app/src/b.ts", "export const b = 1;");
+    write("apps/app/src/a.unit.test.ts", 'import { a } from "./a.ts";');
+    write("apps/app/src/b.unit.test.ts", 'import { b } from "./b.ts";');
+    write("apps/app/src/a.test.ts", 'import { a } from "./a.ts";');
+    const graph = buildGateGraph(root);
+    const paths = ["apps/app/src/a.ts"];
+    const selection = selectGateSteps(graph, {
+      comparison: "base",
+      existing: paths,
+      paths,
+      tests: false,
+      inputs: stageInputSets(root, paths, graph),
+      build: true,
+      item: { units: ["apps/app/src/a.unit.test.ts", "apps/app/src/b.unit.test.ts"] },
+    });
+    expect(selection.steps.map((stage) => stage.name)).toEqual([
+      "sentences",
+      "check touched files",
+      "typecheck app",
+      "t1 units",
+    ]);
+    expect(selection.steps.at(-1)?.args).toEqual([
+      "scripts/t1.ts",
+      "units",
+      "apps/app/src/a.unit.test.ts",
+    ]);
+  } finally {
+    NodeFS.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 // witness: scripts/gate-changed.ts | const deployedBuildSwitches = ["VITE_APP_SHELL_WORKER", "VITE_DESIGN_HARNESS"] as const; → const deployedBuildSwitches = ["VITE_APP_SHELL_WORKER"] as const;
 it("GA6: a diff touching a design harness page builds the web client with the harness beside it, as prod does", () => {
   const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "gate-harness-"));

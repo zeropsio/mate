@@ -42,6 +42,7 @@ import {
   type StageRun,
 } from "./gate-log.ts";
 import { kitRenderArguments } from "./kit-render.ts";
+import { readUnits } from "./check-sentences.ts";
 import { unitReplaySelection } from "./t1.ts";
 import { parseSync, Visitor } from "oxc-parser";
 import { transform as parseCss } from "lightningcss";
@@ -1155,8 +1156,10 @@ const signalledStopGraceMs = 1_000;
  * not the web client's output; the web build rewrites its route tree only
  * when it differs from the committed one, which fails the gate anyway), so they all run at once.
  */
+const t1UnitsName = "t1 units";
 const exclusiveStage = (name: string) =>
   name === "t1" ||
+  name === t1UnitsName ||
   name === "unit witness replay" ||
   name === "witness replay" ||
   name.startsWith("related ");
@@ -1739,6 +1742,11 @@ const gateStageTable = {
       : [],
 } satisfies Record<string, (context: StageContext) => GateStage[]>;
 type StageId = keyof typeof gateStageTable;
+/**
+ * `--item`: a whole's part checks its own items with these stages and `t1 units`; guard ledgers,
+ * runtime cycles, witness replay, builds, kit render and T1 whole stay with the landing gate.
+ */
+const itemStageIds: ReadonlyArray<StageId> = ["sentences", "files", "owner-map", "typecheck"];
 const requiredJobs = ["check", "check_types", "check_build", "check_guards", "t1"] as const;
 
 /** Every command in a required job must invoke one of the gate's own stages. */
@@ -1773,6 +1781,7 @@ export function selectGateSteps(
     build = true,
     landing = false,
     unitReplays = [],
+    item,
   }: {
     readonly comparison: string;
     readonly existing: ReadonlyArray<string>;
@@ -1791,6 +1800,11 @@ export function selectGateSteps(
     readonly landing?: boolean;
     /** Unit files whose witnesses the gate replays (`unitReplaySelection` in `t1.ts`). */
     readonly unitReplays?: ReadonlyArray<string>;
+    /**
+     * Present (`--item`): the item check of a whole's part (`itemStageIds`), with T1's cases of
+     * those of T1's unit files (`units`) that the diff changes or that import a changed file.
+     */
+    readonly item?: { readonly units: ReadonlyArray<string> };
   },
 ) {
   const { workspace, units, related } = graph;
@@ -1813,6 +1827,16 @@ export function selectGateSteps(
     build,
     tests,
   };
+  if (item) {
+    const t1Units = new Set(item.units);
+    const touchedUnits = [...new Set([...paths, ...(related?.select(paths) ?? [])])]
+      .filter((file) => t1Units.has(file))
+      .sort();
+    const steps = itemStageIds.flatMap((id) => gateStageTable[id](context));
+    if (touchedUnits.length)
+      steps.push(nodeCheck(t1UnitsName, "scripts/t1.ts", ["units", ...touchedUnits]));
+    return { steps, ownedUnits: [], buildsSkipped: [] };
+  }
   const steps = Object.values(gateStageTable).flatMap((make) => make(context));
   const buildsSelected = buildStages.filter(({ stage }) => touched.has(stage.name));
   const buildsSkipped = build
@@ -1969,10 +1993,12 @@ async function sinceGated(
 export async function runGate(root: string, args: ReadonlyArray<string>): Promise<number> {
   if (args.includes("--help")) {
     console.log(
-      "Usage: node scripts/gate-changed.ts [--base origin/main] [--list] [--verbose] [--full] [--force] [--no-build] [--tests] [--landing] [--passed <commit>]\n" +
+      "Usage: node scripts/gate-changed.ts [--base origin/main] [--list] [--verbose] [--full] [--force] [--no-build] [--item] [--tests] [--landing] [--passed <commit>]\n" +
         "Default: lint, typecheck and build of the changed packages. Tests run only when the owner asks:\n" +
         "--tests adds changed-test witness replay and related units.\n" +
         "--no-build leaves build web client, kit render and pack server to the landing.\n" +
+        "--item is a whole's part checking its items: sentences, touched files, owner map, typecheck of the\n" +
+        "touched packages and T1's cases of the units the diff touches; the landing gate checks the rest.\n" +
         "--full reuses no passed stage, from the worktree receipt or the shared cache; the landing passes it.\n" +
         "--landing judges the tree as a landing's numbered tip: the sentences stage applies the landing rule\n" +
         "instead of the branch rule; only scripts/land.ts passes it, after judging each branch by the branch\n" +
@@ -2052,6 +2078,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
       arg === "--full" ||
       arg === "--verbose" ||
       arg === "--no-build" ||
+      arg === "--item" ||
       arg === "--tests" ||
       arg === "--landing"
     )
@@ -2066,7 +2093,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
       passed = commit;
     } else {
       throw new Error(
-        "Usage: node scripts/gate-changed.ts [--base origin/main] [--list] [--verbose] [--full] [--force] [--no-build] [--tests] [--landing] [--passed <commit>]",
+        "Usage: node scripts/gate-changed.ts [--base origin/main] [--list] [--verbose] [--full] [--force] [--no-build] [--item] [--tests] [--landing] [--passed <commit>]",
       );
     }
   }
@@ -2074,6 +2101,11 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
   if (passed !== undefined && !args.includes("--full"))
     throw new Error(
       "--passed needs --full: the stages it leaves out ran in the landing's own gate",
+    );
+  const item = args.includes("--item");
+  if (item && (tests || passed !== undefined || args.includes("--landing")))
+    throw new Error(
+      "--item is a part's check: --tests, --landing and --passed belong to the landing",
     );
   const comparison = comparisonBase(root, base);
   const [lane, baseTree] = await Promise.all([
@@ -2106,11 +2138,16 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
     landing: args.includes("--landing"),
     // Every change against the base counts, a comment-only owner edit too.
     unitReplays: unitReplaySelection(root, paths),
+    ...(item ? { item: { units: readUnits(root).flatMap((unit) => unit.files) } } : {}),
   });
   const steps =
     passed === undefined ? selected : await sinceGated(root, passed, selected, { lane, graph });
   const selectionMs = Number(process.hrtime.bigint() - selectionStarted) / 1_000_000;
-  if (!tests)
+  if (item)
+    console.log(
+      `Item check: ${steps.map((step) => step.name).join(", ")}; the landing gate checks the rest.`,
+    );
+  else if (!tests)
     console.log(
       `Tests not selected: T1, lint, typecheck${build ? " and build" : ""} only (--tests runs them).`,
     );
@@ -2313,7 +2350,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
           step.args.filter((arg) => /\.[cm]?[jt]sx?$|\.md$/u.test(arg)).length,
         ),
       );
-      if (step.name === "t1" && !verbose) {
+      if ((step.name === "t1" || step.name === t1UnitsName) && !verbose) {
         const line = /^T1 \d+ cases .*$/mu.exec(output)?.[0];
         if (line) console.log(line);
       }

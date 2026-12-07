@@ -5,7 +5,7 @@ import * as NodePath from "node:path";
 
 export const documentation = (path: string) =>
   /^(?:docs|\.plans)\//u.test(path) || /\.md$/iu.test(path);
-export const worktreeTestStages = new Set(["t1", "unit witness replay"]);
+export const worktreeTestStages = new Set(["t1", "t1 units", "unit witness replay"]);
 
 /** Git supplies the mode and blob of each clean indexed file. */
 export function checkoutIndex(index: string, worktreeChanges: string) {

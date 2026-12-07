@@ -21,7 +21,9 @@ Read `CLAUDE.local.md` when present. In a linked worktree, use the main checkout
 4. Update the [owning docs](docs/engineering-rules.md#6-knowledge-and-secrets) with the change.
    Format Markdown tables with `vp fmt <file>` before committing.
 5. In every tier, run `node scripts/gate-changed.ts --no-build` to completion for the changed
-   packages, then commit. The landing runs the builds selected for the diff.
+   packages, then commit. A part built to land with others as one whole runs `--item` instead:
+   its sentences, touched files, owner map, typecheck and the units it reaches. The whole's
+   landing gate checks the rest.
 6. Land on `main` through `MATE_HQ_CHECKOUT=/path/to/mate-hq node scripts/land.ts` from the
    committed worktree. If you lack access to mate-hq or permission to land, submit a pull
    request following [CONTRIBUTING.md](CONTRIBUTING.md).

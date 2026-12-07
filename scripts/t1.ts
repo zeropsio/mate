@@ -5,6 +5,9 @@
  * gate and CI's `T1` job run it with `--budget` to enforce the worker CPU-time limit. The units
  * come from `check-sentences.ts`; nothing selects them.
  *
+ * `units <file>…` runs T1's cases of the given unit files the same way, without the budget: a
+ * whole's part checks the units its items touch (`gate-changed.ts --item`); its landing runs T1 whole.
+ *
  * `replay <base>` selects CI's unit files from `<base>..HEAD`. `replay-files <file>…` takes the
  * local gate's selection. `witness-replay.ts` owns each file's allowance (docs/internals/testing.md).
  */
@@ -43,10 +46,10 @@ function packageOf(root: string, file: string): string {
   return directory;
 }
 
-/** Runs every unit file and collects each package's test and timing results. */
-function runUnits(root: string) {
+/** Runs the unit files, every one by default, and collects each package's test and timing results. */
+function runUnits(root: string, unitFiles = readUnits(root).flatMap((unit) => unit.files)) {
   const packages = new Map<string, string[]>();
-  for (const file of readUnits(root).flatMap((unit) => unit.files)) {
+  for (const file of unitFiles) {
     const pkg = packageOf(root, file);
     packages.set(pkg, [...(packages.get(pkg) ?? []), NodePath.posix.relative(pkg, file)]);
   }
@@ -158,18 +161,19 @@ if (import.meta.main) {
     if (args[0] === "replay" && args.length === 2) process.exit(replayChanged(root, args[1]!));
     if (args[0] === "replay-files" && args.length > 1)
       process.exit(replayFiles(root, args.slice(1)));
-    if (args.length > 1 || (args.length === 1 && args[0] !== "--budget")) {
+    const selected = args[0] === "units" && args.length > 1 ? args.slice(1) : undefined;
+    if (!selected && (args.length > 1 || (args.length === 1 && args[0] !== "--budget"))) {
       console.error(
-        "Usage: node scripts/t1.ts [--budget] | replay <base sha> | replay-files <file>…",
+        "Usage: node scripts/t1.ts [--budget] | units <file>… | replay <base sha> | replay-files <file>…",
       );
       process.exit(1);
     }
     const started = process.hrtime.bigint();
-    const { cases, green, timings } = runUnits(root);
+    const { cases, green, timings } = runUnits(root, selected);
     const wallSeconds = Number(process.hrtime.bigint() - started) / 1e9;
     const { cpuSeconds, overBudget } = t1CpuBudget(timings, cpuBudgetSeconds);
     console.log(
-      `T1 ${cases} cases worker CPU (user + sys) ${cpuSeconds.toFixed(2)} s wall ${wallSeconds.toFixed(1)} s (budget ${cpuBudgetSeconds} CPU-s)`,
+      `T1 ${cases} cases worker CPU (user + sys) ${cpuSeconds.toFixed(2)} s wall ${wallSeconds.toFixed(1)} s ${selected ? `(${selected.length} unit files)` : `(budget ${cpuBudgetSeconds} CPU-s)`}`,
     );
     const over = args[0] === "--budget" && overBudget;
     if (over) console.error("T1 over budget");
