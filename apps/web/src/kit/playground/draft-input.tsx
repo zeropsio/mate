@@ -16,6 +16,7 @@ const SIZES = variantsOf<InputSize>({
   xl: true,
   hero: true,
   inline: true,
+  name: true,
 });
 
 /** The field beside the value it last committed, so a commit shows where it lands. */

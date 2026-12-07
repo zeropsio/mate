@@ -2,14 +2,18 @@ import { Input } from "~/components/ui/input";
 
 import { definePlayground, jsxElement } from "../kitPlayground";
 
-const SIZES = ["sm", "compact", "default", "lg", "xl", "hero"] as const;
+const SIZES = ["sm", "compact", "default", "lg", "xl", "hero", "name"] as const;
 
 export default definePlayground({
   section: "input",
   name: "Input",
   imports: 'import { Input } from "~/components/ui/input";',
   controls: {
-    size: { kind: "enum", options: SIZES, note: "hero for a page that is this one field" },
+    size: {
+      kind: "enum",
+      options: SIZES,
+      note: "hero for a page that is this one field; name for a name edited where it stands",
+    },
     font: { kind: "enum", options: ["default", "mono"], note: "mono for paths, commands, numbers" },
     type: { kind: "enum", options: ["text", "search", "password"], note: "password holds a key" },
     placeholder: { kind: "text" },

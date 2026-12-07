@@ -9,8 +9,10 @@ type InputProps = Omit<InputPrimitive.Props & React.RefAttributes<HTMLInputEleme
   /**
    * `inline`: the field is its line — the line's own type and height, no padding, as wide as its
    * words — drawn as a hairline ring; `unstyled` leaves the typed words alone, the caret the only sign.
+   * `name`: a name edited where it stands (a crew's on its card), the default field typed at the
+   * name's 16 px step, semibold, so the name keeps its type as it becomes a field.
    */
-  size?: "sm" | "compact" | "default" | "lg" | "xl" | "hero" | "inline" | number;
+  size?: "sm" | "compact" | "default" | "lg" | "xl" | "hero" | "inline" | "name" | number;
   /** Monospace with tabular digits, for paths, commands, colors and numbers. */
   font?: "default" | "mono";
   unstyled?: boolean;
@@ -106,6 +108,7 @@ function Input({
             size !== "inline" &&
             "relative inline-flex w-full rounded-control border border-input bg-field bg-clip-ground text-typed text-foreground shadow-xs/5 ring-ring/24 transition-shadow before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-control)-1px)] not-has-disabled:not-has-focus-visible:not-has-aria-invalid:before:shadow-edge has-focus-visible:has-aria-invalid:border-destructive/64 has-focus-visible:has-aria-invalid:ring-field-invalid has-aria-invalid:border-destructive/36 has-focus-visible:border-ring has-autofill:bg-field-autofill has-disabled:opacity-64 has-[:disabled,:focus-visible,[aria-invalid]]:shadow-none has-focus-visible:ring-[3px] sm:text-body",
           !unstyled && size === "compact" && "rounded-control",
+          !unstyled && size === "name" && "font-semibold sm:text-typed",
           font === "mono" && "font-mono tabular-nums",
           className,
         ) || undefined
