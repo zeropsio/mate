@@ -2028,6 +2028,7 @@ export async function runGate(root: string, args: ReadonlyArray<string>): Promis
         if (cache) NodeFS.rmSync(cache, { recursive: true, force: true });
       }
       if (result.error) console.error(result.error.message);
+      if (result.signal) console.error(`${stage.name}: killed by ${result.signal}`);
       if (result.status !== 0) return result.status ?? 1;
     }
     return 0;

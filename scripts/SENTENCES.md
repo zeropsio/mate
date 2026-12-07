@@ -1,4 +1,4 @@
-next: GA34
+next: GA35
 
 - GA1 — A required CI job cannot run a command outside the landing gate's stage table
 - GA2 — A landing numbers a branch's lane-local sentence from the list's next number without requiring a declared delta
@@ -33,3 +33,4 @@ next: GA34
 - GA31 — Both landing gates reserve the builder's four-core share through machine admission where the host has it, and run directly where it does not
 - GA32 — A rebase keeps both branches' edits to different exception rows and retains repeated findings
 - GA33 — Design state ids distinguish rows in the clone check so a new state can land alongside another flow
+- GA34 — A witness replay whose test worker dies names the witness, its case and the worker's signal; breaks: CI's replay ends red without naming a witness or why

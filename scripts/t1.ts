@@ -142,6 +142,8 @@ function replayFiles(root: string, files: string[]): number {
     stdio: "inherit",
   });
   if (result.error) console.error(`T1 replay: ${result.error.message}`);
+  if (result.signal)
+    console.error(`T1 replay: witness replay was killed by ${result.signal} before its summary`);
   return result.status ?? 1;
 }
 

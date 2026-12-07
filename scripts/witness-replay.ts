@@ -17,6 +17,7 @@ import {
 } from "./gate-changed.ts";
 import { parseWitness } from "./gate-input-scopes.ts";
 import { gateLogDirectory, removeGateLogs } from "./gate-log.ts";
+import { workerCpuMicroseconds } from "./lib/t1-budget.ts";
 import { replayAllowanceFailure, type ReplayTiming } from "./lib/witness-allowance.ts";
 
 const usage =
@@ -141,7 +142,16 @@ const ofCase = (results: ReadonlyArray<VitestCase>, replay: Replay) =>
     (result) => result.location?.line === replay.line || replay.titles.includes(result.title),
   );
 
-function outcome(report: VitestReport | undefined, replay: Replay): Outcome {
+function outcome(run: StageRun | undefined, replay: Replay): Outcome {
+  const seen = observed(run, replay);
+  // A dead worker leaves its case pending; the run's unhandled errors say why.
+  return seen.kind === "passed" || seen.kind === "assertion" || !run?.errors.length
+    ? seen
+    : { kind: seen.kind, message: `${seen.message}; ${run.errors.join("; ")}` };
+}
+
+function observed(run: StageRun | undefined, replay: Replay): Outcome {
+  const report = run?.report;
   if (!report) return { kind: "collection", message: "Vitest wrote no report" };
   const file = fileResult(report, replay.file);
   const results = ofCase(file?.assertionResults ?? [], replay);
@@ -161,6 +171,16 @@ function outcome(report: VitestReport | undefined, replay: Replay): Outcome {
     : { kind: "error", message: firstLine(messages[0] ?? "failed without a message") };
 }
 
+/**
+ * One test stage's Vitest JSON report (undefined when Vitest wrote none), the run's unhandled
+ * errors (a worker that died is one) and its workers' CPU.
+ */
+export interface StageRun {
+  readonly report: VitestReport | undefined;
+  readonly errors: ReadonlyArray<string>;
+  readonly workerCpuMs: number;
+}
+
 export type Verdict =
   | { readonly witnessed: true }
   | { readonly witnessed: false; readonly reason: string };
@@ -168,8 +188,8 @@ export type Verdict =
 /** Witnessed only when the case passes unmutated and its mutation fails it on an assertion. */
 export function judge(
   replay: Replay,
-  baseline: VitestReport | undefined,
-  mutated: VitestReport | undefined,
+  baseline: StageRun | undefined,
+  mutated: StageRun | undefined,
 ): Verdict {
   const before = outcome(baseline, replay);
   if (before.kind !== "passed")
@@ -184,8 +204,8 @@ export function judge(
   };
 }
 
-/** Runs one test stage with Vitest's JSON reporter; undefined when Vitest wrote no report. */
-export type Runner = (stage: GateStage) => Promise<VitestReport | undefined>;
+/** Runs one test stage with Vitest's JSON reporter. */
+export type Runner = (stage: GateStage) => Promise<StageRun>;
 
 export interface ReplayOptions {
   readonly workspace: ReadonlyArray<GatePackage>;
@@ -225,7 +245,7 @@ function restoreOwner(path: string, original: Buffer): void {
 }
 
 interface FileRun extends ReplayTiming {
-  readonly report: VitestReport | undefined;
+  readonly run: StageRun | undefined;
 }
 
 async function runFiles(
@@ -237,11 +257,11 @@ async function runFiles(
     const [stage] = testStages([file], options.workspace);
     const wallStarted = performance.now();
     const cpuStarted = process.cpuUsage();
-    const report = stage ? await options.run(stage) : undefined;
+    const run = stage ? await options.run(stage) : undefined;
     const { user, system } = process.cpuUsage(cpuStarted);
     runs.set(file, {
-      report,
-      cpuMs: (user + system) / 1000,
+      run,
+      cpuMs: (user + system) / 1000 + (run?.workerCpuMs ?? 0),
       wallMs: performance.now() - wallStarted,
     });
   }
@@ -373,11 +393,7 @@ export async function replayWitnesses(
     }
     for (const replay of pending) {
       if (failOverAllowance(replay, durationMs)) continue;
-      const verdict = judge(
-        replay,
-        baseline.get(replay.file)?.report,
-        mutated.get(replay.file)?.report,
-      );
+      const verdict = judge(replay, baseline.get(replay.file)?.run, mutated.get(replay.file)?.run);
       if (verdict.witnessed)
         options.print({
           file: replay.file,
@@ -391,8 +407,8 @@ export async function replayWitnesses(
     }
     if (!options.overlap) return;
     for (const file of job.files) {
-      const before = baseline.get(file)?.report;
-      const after = mutated.get(file)?.report;
+      const before = baseline.get(file)?.run?.report;
+      const after = mutated.get(file)?.run?.report;
       for (const result of after ? (fileResult(after, file)?.assertionResults ?? []) : []) {
         if (result.status !== "failed") continue;
         if (job.replays.some((replay) => replay.file === file && ofCase([result], replay).length))
@@ -447,6 +463,19 @@ export function selectReplays(
     });
 }
 
+/** An unhandled error's message with its causes', e.g. a pool error caused by a worker's signal. */
+function errorChain(error: unknown): string {
+  const messages: string[] = [];
+  const seen = new Set<unknown>();
+  for (let at = error; at !== undefined && at !== null && !seen.has(at);) {
+    seen.add(at);
+    const { message, cause } = at as { message?: unknown; cause?: unknown };
+    messages.push(typeof message === "string" ? firstLine(message) : String(at));
+    at = cause;
+  }
+  return messages.join(": ");
+}
+
 /**
  * Runs stages on one Vitest per package, started once: starting it was nearly all of a replay's
  * time. `changed` drops an owner's transform from every Vitest whenever the owner is written, so
@@ -454,6 +483,9 @@ export function selectReplays(
  */
 async function vitestRunner(root: string, logs: string) {
   const { createVitest } = await import("vite-plus/test/node");
+  // Each fork appends its CPU here, as in T1; forks inherit the variable when they start.
+  const cpuReport = NodePath.join(logs, "worker-cpu");
+  process.env.MATE_T1_CPU_REPORT = cpuReport;
   type Session = {
     readonly vitest: Awaited<ReturnType<typeof createVitest>>;
     readonly outputFile: string;
@@ -477,8 +509,15 @@ async function vitestRunner(root: string, logs: string) {
         includeTaskLocation: true,
         ...(stage.args.includes("--fileParallelism") ? { fileParallelism: true } : {}),
       },
-      // Include worker CPU in the runner's process sample, including for nested projects.
-      { test: { pool: "threads" } },
+      // T1's pool and worker environment, reaching nested projects too. Worker threads would
+      // share this process: a native addon a unit loads crashes it when its thread exits (SIGSEGV
+      // on Linux), and the replay dies before it can name a witness.
+      {
+        test: {
+          pool: "forks",
+          environment: NodePath.join(root, "scripts/t1-worker-environment.ts"),
+        },
+      },
       { stdout: log, stderr: log },
     );
     await vitest.init();
@@ -500,10 +539,16 @@ async function vitestRunner(root: string, logs: string) {
       files.has(spec.moduleId),
     );
     NodeFS.rmSync(outputFile, { force: true });
-    await vitest.runTestSpecifications(specifications, false);
-    return NodeFS.existsSync(outputFile)
-      ? decodeVitestReport(JSON.parse(NodeFS.readFileSync(outputFile, "utf8")))
-      : undefined;
+    NodeFS.rmSync(cpuReport, { force: true });
+    const { unhandledErrors } = await vitest.runTestSpecifications(specifications, false);
+    const workerCpu = NodeFS.existsSync(cpuReport) ? NodeFS.readFileSync(cpuReport, "utf8") : "";
+    return {
+      report: NodeFS.existsSync(outputFile)
+        ? decodeVitestReport(JSON.parse(NodeFS.readFileSync(outputFile, "utf8")))
+        : undefined,
+      errors: unhandledErrors.map(errorChain),
+      workerCpuMs: workerCpu ? workerCpuMicroseconds([workerCpu]) / 1000 : 0,
+    };
   };
   return {
     run,
