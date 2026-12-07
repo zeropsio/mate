@@ -66,6 +66,7 @@ const seat = (
   lead: false,
   working: false,
   asks: false,
+  chat: null,
   ...rest,
 });
 

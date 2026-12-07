@@ -11,9 +11,11 @@ import { crewPiecesCounted } from "@t3tools/client-runtime/zerops/crew/crewRunSt
 import { workLadder } from "@t3tools/client-runtime/zerops/work/workLadder";
 import {
   mateBar,
+  mateBarSeats,
   workSiteOf,
   type MateBarCrewInput,
   type MateBarRow,
+  type MateBarSeat,
   type MateBarWork,
 } from "@t3tools/client-runtime/zerops/mateBar";
 import { releaseMeterOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
@@ -299,17 +301,7 @@ export function MateAppBar({
             : held.upNext !== undefined
               ? { kind: "up-next", title: held.upNext.task ?? held.crew.briefTitle }
               : { kind: "free" },
-          seats: held.crewmates.map((crewmate) => {
-            const face = roster.find((row) => row.handle === crewmate.handle)?.state;
-            return {
-              handle: crewmate.handle,
-              name: crewmate.displayName,
-              tint: crewmate.tint,
-              lead: crewmate.kind === "lead",
-              working: face === "working" || face === "coming",
-              asks: face === "asks",
-            };
-          }),
+          seats: mateBarSeats(held.crewmates, roster),
         },
       ];
     });
@@ -381,13 +373,8 @@ export function MateAppBar({
       params: buildThreadRouteParams(scopeThreadRef(environmentId, id)),
     });
   };
-  // A crewmate's conversation, from whichever of the Mate's crews seats it.
-  const openCrewmate = (handle: string) =>
-    openThread(
-      crews
-        .flatMap(({ crew }) => crew.view?.crewmates ?? [])
-        .find((row) => row.crewmate.handle === handle)?.crewmate.currentThreadId,
-    );
+  // A crewmate's face in a crew's row: its conversation in that crew.
+  const openCrewmate = (seat: MateBarSeat) => openThread(seat.chat);
 
   // Each row goes where `mateBar` says it opens.
   const openRow = (row: MateBarRow) => {

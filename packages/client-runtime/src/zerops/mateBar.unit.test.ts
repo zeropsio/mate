@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 
+import { ThreadId } from "@t3tools/contracts";
+
 import {
   barVersion,
   mateBar,
+  mateBarSeats,
   upNextOnMate,
   workSiteOf,
   type MateBarCrewInput,
@@ -33,6 +36,7 @@ const seat = (handle: string, extra: Partial<MateBarSeat> = {}): MateBarSeat => 
   lead: false,
   working: false,
   asks: false,
+  chat: null,
   ...extra,
 });
 
@@ -149,7 +153,7 @@ describe("mateBar", () => {
     const piece = (id: string, draft?: { repo: string; number: number }) => ({
       crewName: "Parts crew",
       task: { id, state: "review" as const, title: id },
-      builder: { handle: "pax", displayName: "Pax", tint: "coral" as const },
+      builder: { handle: "pax", displayName: "Pax", tint: "coral" as const, currentThreadId: null },
       ...(draft === undefined ? {} : { draft }),
     });
     const bar = mateBar(
@@ -221,7 +225,7 @@ describe("mateBar", () => {
           {
             crewName: "Fix crew",
             task: { id: "sort", state: "working", title: "Sort orders" },
-            builder: { handle: "theo", displayName: "Theo", tint: "sky" },
+            builder: { handle: "theo", displayName: "Theo", tint: "sky", currentThreadId: null },
           },
         ],
         crews: [
@@ -242,6 +246,29 @@ describe("mateBar", () => {
       ["theo", true],
     ]);
     expect(busy.crew?.keep).toBe("pax");
+  });
+
+  // witness: packages/client-runtime/src/zerops/mateBar.ts |       chat: crewmate.currentThreadId, →       chat: null,
+  it("ZV+7: A crewmate's face in a crew's row of a Mate's crews opens its conversation in that crew, one per seat, so a crewmate seated in two crews opens two conversations; breaks: the lead's face in the third crew's row opens its conversation in the Mate's first crew", () => {
+    const lead = (chat: string) => ({
+      handle: "nell",
+      displayName: "Nell",
+      tint: "olive" as const,
+      kind: "lead" as const,
+      currentThreadId: ThreadId.make(chat),
+    });
+    const bar = mateBar(
+      input({
+        crews: [
+          crewOf("Fix crew", { kind: "free" }, mateBarSeats([lead("fix-nell")], [])),
+          crewOf("Docs crew", { kind: "free" }, mateBarSeats([lead("docs-nell")], [])),
+        ],
+      }),
+    );
+    expect(bar.crew?.crews.map(({ id, seats }) => [id, seats[0]?.chat])).toEqual([
+      ["Fix crew", "fix-nell"],
+      ["Docs crew", "docs-nell"],
+    ]);
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts | const whole = tasks !== null && works !== null && crews !== null; → const whole = true;

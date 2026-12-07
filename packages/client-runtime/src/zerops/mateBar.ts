@@ -7,7 +7,7 @@
  * Pure: the pill and its popovers draw this answer and compute none of it. A stop's count is the
  * number of its rows, and neither stands before the reads it comes from are whole.
  */
-import type { CrewTask, Crewmate } from "@t3tools/contracts";
+import type { CrewTask, Crewmate, ThreadId } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { nextOnItsMate, type HqAppTask } from "@t3tools/shared/hqIntake";
 
@@ -54,6 +54,11 @@ export interface MateBarSeat {
   readonly working: boolean;
   /** Something of it waits on the reader: its face wears the asking mood, and never folds away. */
   readonly asks: boolean;
+  /**
+   * Its conversation in the crew this face stands for: a crewmate seated in several crews talks in
+   * one conversation per seat. `null` before its first turn there.
+   */
+  readonly chat: ThreadId | null;
 }
 
 /** What one of the Mate's crews does now, in the Crew tab's terms. */
@@ -83,7 +88,7 @@ export interface MateBarCrewInput {
 export interface MateBarBuilderPiece {
   readonly crewName: string;
   readonly task: Pick<CrewTask, "id" | "state" | "title">;
-  readonly builder: Pick<Crewmate, "handle" | "displayName" | "tint">;
+  readonly builder: Pick<Crewmate, "handle" | "displayName" | "tint" | "currentThreadId">;
   /** The Mate's open Draft that carries it: that Draft's row wears the builder's face. */
   readonly draft?: { readonly repo: string; readonly number: number } | undefined;
 }
@@ -226,7 +231,33 @@ function builderPieceSeat({ task, builder }: MateBarBuilderPiece): MateBarSeat {
     lead: false,
     working: task.state === "working" || task.state === "checking",
     asks: false,
+    chat: builder.currentThreadId,
   };
+}
+
+/**
+ * A crew's crewmates as its faces, read from that crew's own feed: each wears the mood its run
+ * gives it (`moods`, by handle; none while the crew is not at work) and opens its conversation in
+ * this crew.
+ */
+export function mateBarSeats(
+  crewmates: ReadonlyArray<
+    Pick<Crewmate, "handle" | "displayName" | "tint" | "kind" | "currentThreadId">
+  >,
+  moods: ReadonlyArray<{ readonly handle: string; readonly state: string }>,
+): ReadonlyArray<MateBarSeat> {
+  return crewmates.map((crewmate) => {
+    const mood = moods.find((row) => row.handle === crewmate.handle)?.state;
+    return {
+      handle: crewmate.handle,
+      name: crewmate.displayName,
+      tint: crewmate.tint,
+      lead: crewmate.kind === "lead",
+      working: mood === "working" || mood === "coming",
+      asks: mood === "asks",
+      chat: crewmate.currentThreadId,
+    };
+  });
 }
 
 const sameChange = (

@@ -318,7 +318,8 @@ export function CrewPopover({
   readonly mateName: string;
   /** The Mate's crews, the one at work first (`mateBar`). */
   readonly crews: ReadonlyArray<MateBarCrew>;
-  readonly onOpenSeat: (handle: string) => void;
+  /** Opens a face's conversation in the crew of its row. */
+  readonly onOpenSeat: (seat: MateBarSeat) => void;
   /** Opens the Crew tab at a crew; `undefined` where this conversation's panel shows no Crew tab. */
   readonly onOpenCrew: ((crewId: string) => void) | undefined;
 }) {
@@ -348,7 +349,7 @@ export function CrewPopover({
               {crew.seats.map((seat) => (
                 <SeatFace
                   key={seat.handle}
-                  onOpen={() => onOpenSeat(seat.handle)}
+                  onOpen={() => onOpenSeat(seat)}
                   said={MATE_BAR_WORDS.crewmateSaid(seat.name, mateName, crew.name)}
                   seat={seat}
                 />
