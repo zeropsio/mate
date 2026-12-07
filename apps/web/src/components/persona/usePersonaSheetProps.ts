@@ -1,7 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import { mateFeedReadsAtom } from "@t3tools/client-runtime/data";
 import type { EnvironmentId } from "@t3tools/contracts";
+import { useRef } from "react";
 
+import { randomUUID } from "~/lib/utils";
 import { useEnvironment } from "~/state/environments";
 import { serverEnvironment } from "~/state/server";
 import { useOrgPersonaTemplates, usePersonaTemplateWriter } from "~/zerops/usePersonaTemplates";
@@ -40,6 +42,8 @@ export function usePersonaSheetProps({
     connection === "offline" ||
     connection === "error" ||
     (reading !== null && connection === "reconnecting");
+  // One template id per text being saved, so a second press after an unconfirmed save resends it.
+  const templateDraft = useRef<{ readonly text: string; readonly id: string } | null>(null);
   const templateNotice: TemplateSaveNotice | null = (() => {
     const operation = writer.write;
     switch (operation.stage) {
@@ -65,8 +69,17 @@ export function usePersonaSheetProps({
     onClose,
     onRetryMate: () => feeds?.retry({ family: "mateServerConfig", environmentId, input: {} }),
     onRetryOrg: org.retry,
-    onSaveAsTemplate: ({ name, instructions }) =>
-      writer.save({ revision: 0, name, instructions, description: "" }),
+    onSaveAsTemplate: ({ name, instructions }) => {
+      const text = JSON.stringify([name, instructions]);
+      if (templateDraft.current?.text !== text) templateDraft.current = { text, id: randomUUID() };
+      writer.save({
+        templateId: templateDraft.current.id,
+        revision: 0,
+        name,
+        instructions,
+        description: "",
+      });
+    },
     org,
     reading,
     startGroup: group,

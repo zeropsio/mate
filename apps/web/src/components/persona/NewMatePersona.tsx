@@ -1,6 +1,6 @@
 /**
  * The add-Mate dialog's persona: how the new Mate works with its person, from the templates its
- * Persona page offers. HQ keeps it with the stand-up ask and the Mate's server takes it at its
+ * Persona sheet offers. HQ keeps it with the stand-up ask and the Mate's server takes it at its
  * stand-up, so its first turn already works that way.
  */
 import type { MatePersona } from "@t3tools/contracts";
