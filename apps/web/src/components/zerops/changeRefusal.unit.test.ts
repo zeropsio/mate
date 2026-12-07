@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import { RequestId, TurnId } from "@t3tools/contracts";
 import {
+  limitedChangeConversation,
   refusedChangeConversation,
   settledAsksConversation,
   unresolvedChangeConversation,
@@ -223,4 +224,32 @@ it("MN293: An ask a Mate made in a turn (where its code lives, connecting a repo
     ...(timeline.boardAsks === undefined ? {} : { boardAsks: timeline.boardAsks }),
   }).flatMap((row) => (row.kind.endsWith("-request") ? [row.kind] : []));
   expect(asked).toEqual(["origin-request", "vault-request", "board-request"]);
+});
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |   if (press === null && drafts.endedAt > Date.parse(returnedAt ?? entry.createdAt)) return null; →   if (press === null && drafts.endedAt > Infinity) return null;
+it("MN+1: The notice that HQ's open limit is reached stands until one of the Mate's changes merges or is dropped after it, and a change that ended before it lifts nothing; breaks: the conversation still tells the person to make room after they merged one", () => {
+  const { timelineEntries } = limitedChangeConversation.props.timeline.timeline;
+  const input = {
+    isWorking: false,
+    activeTurnStartedAt: null,
+    mate: { name: "Nova", projectId: "design-nova" },
+  };
+  const limitNotices = (entries: typeof timelineEntries) =>
+    deriveMessagesTimelineRows({ ...input, timelineEntries: entries }).filter(
+      (row) => row.kind === "event" && row.event.type === "failed",
+    ).length;
+  const ended = (at: string): (typeof timelineEntries)[number] => ({
+    kind: "change-notice",
+    id: `ended:${at}`,
+    createdAt: at,
+    event: {
+      phraseKey: "merged",
+      key: `ended:${at}`,
+      at,
+      changeRef: { appId: "app-1", repo: "appdev", number: 3, title: "Work 3" },
+    },
+  });
+  expect(limitNotices(timelineEntries)).toBe(1);
+  expect(limitNotices([ended("2026-11-20T09:00:00.000Z"), ...timelineEntries])).toBe(1);
+  expect(limitNotices([...timelineEntries, ended("2026-11-20T10:00:00.000Z")])).toBe(0);
 });

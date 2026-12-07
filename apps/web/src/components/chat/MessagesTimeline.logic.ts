@@ -2122,7 +2122,12 @@ function isErrorEntry(entry: TimelineEntry): boolean {
 function changeRefusalRow(
   entry: TimelineEntry,
   mate: Pick<ZeropsMateIdentity, "name" | "projectId"> | undefined,
-  drafts: { readonly readyAt: number; readonly ended: ReadonlySet<string> },
+  drafts: {
+    readonly readyAt: number;
+    /** When one of the Mate's changes last merged or was dropped: room under HQ's open limit. */
+    readonly endedAt: number;
+    readonly ended: ReadonlySet<string>;
+  },
 ): MessagesTimelineRowBody | null {
   const refusal: ChangeRefusal | null | undefined =
     entry.kind === "operation"
@@ -2134,6 +2139,8 @@ function changeRefusalRow(
   const { title, cause, press } = changeRefusalNotice(refusal, mate?.name);
   const returnedAt = entry.kind === "operation" ? entry.operation.returnedAt : undefined;
   const work = refusal.work;
+  // The open limit holds until one of the Mate's changes merges or is dropped: then there is room.
+  if (press === null && drafts.endedAt > Date.parse(returnedAt ?? entry.createdAt)) return null;
   if (
     press !== null &&
     (drafts.readyAt > Date.parse(returnedAt ?? entry.createdAt) ||
@@ -3235,11 +3242,13 @@ export function deriveMessagesTimelineRows(input: {
     input.limit?.kind !== "limited";
   const waiting = input.timelineEntries.filter(waits);
   const entries = input.timelineEntries.filter((entry) => entry !== cut && !waits(entry));
-  const drafts = { readyAt: -Infinity, ended: new Set<string>() };
+  const drafts = { readyAt: -Infinity, endedAt: -Infinity, ended: new Set<string>() };
   for (const entry of entries) {
     if (entry.kind === "change-notice" && entry.event.phraseKey !== "commented") {
       const { appId, repo, number } = entry.event.changeRef;
       drafts.ended.add(`${appId}:${repo}#${number}`);
+      const at = Date.parse(entry.createdAt);
+      if (at > drafts.endedAt) drafts.endedAt = at;
     } else if (
       entry.kind === "generic-call" &&
       readyDraftOfCall({
