@@ -1171,13 +1171,25 @@ export type RecordItem =
       readonly entry: WorkLogEntry;
     };
 
+/** A notice's row (`notice`): it stands under the conversation's last turn and is never one. */
+const NOTICE_ROW = "notice:";
+
+/**
+ * Where the old tail, the conversation's last row but the notices under it, stands in the new
+ * order: -1 when it is gone. A message sent with a notice standing at the end comes in above that
+ * notice, and is the end's arrival all the same.
+ */
+function oldTailIn(previous: ReadonlyArray<string>, next: ReadonlyArray<string>): number {
+  const tail = previous.findLast((id) => !id.startsWith(NOTICE_ROW));
+  return tail === undefined ? -1 : next.indexOf(tail);
+}
+
 /** New rows before the previously painted tail are history joining, rather than a live arrival. */
 export function historicalInsertions(
   previous: ReadonlyArray<string>,
   next: ReadonlyArray<string>,
 ): ReadonlySet<string> {
-  const tail = previous.at(-1);
-  const end = tail === undefined ? -1 : next.indexOf(tail);
+  const end = oldTailIn(previous, next);
   const known = new Set(previous);
   return new Set(next.slice(0, Math.max(0, end)).filter((id) => !known.has(id)));
 }
@@ -1187,8 +1199,7 @@ export function endArrivals(
   previous: ReadonlyArray<string>,
   next: ReadonlyArray<string>,
 ): ReadonlySet<string> {
-  const tail = previous.at(-1);
-  const end = tail === undefined ? -1 : next.indexOf(tail);
+  const end = oldTailIn(previous, next);
   const known = new Set(previous);
   return new Set(next.slice(end + 1).filter((id) => !known.has(id)));
 }
@@ -4735,7 +4746,7 @@ export function deriveMessagesTimelineRows(input: {
   for (const noticeId of input.notices ?? []) {
     rows.push({
       kind: "notice",
-      id: `notice:${noticeId}`,
+      id: `${NOTICE_ROW}${noticeId}`,
       createdAt: rows.at(-1)?.createdAt ?? "",
       noticeId,
     });
