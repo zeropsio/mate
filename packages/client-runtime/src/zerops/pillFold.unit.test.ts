@@ -1,45 +1,38 @@
 import { expect, it } from "vite-plus/test";
 
-import { PILL_FOLDS, pillFold, type PillParts } from "./pillFold.ts";
+import { PILL_FOLDS, pillFold, type PillFold, type PillParts } from "./pillFold.ts";
 
-const parts: PillParts = {
-  full: 900,
-  tightens: 40,
-  frees: {
-    "stop-names": 140,
-    "project-name": 80,
-    "board-word": 44,
-    crew: 40,
-    "release-word": 56,
-    "mate-name": 40,
-    version: 50,
-    "figure-slots": 20,
-    "cluster-small": 14,
-    queued: 30,
-  },
-};
+/** The width the pill draws at an answer. */
+const drawn = (parts: PillParts, fold: PillFold) =>
+  (fold.tight ? parts.tight : parts.loose)[fold.folds] ?? 0;
 
-// witness: packages/client-runtime/src/zerops/pillFold.ts | if (parts.full - freed - parts.tightens <= width) return { folds, tight: true }; → if (parts.full - freed - parts.tightens <= width) return { folds: folds + 1, tight: false };
-it("ZV528: A Mate's app bar lets its parts go in one order as its column narrows, drawing them closer before each, and only as far as the width needs; past its version the stops' figures give up their two-figure slots, then the crews' cluster draws small, and last the taken tasks' \"+N\" goes; breaks: the project's name goes before the stops' names, a wide column folds anything, or a phone's pill spills its column while a fold is left", () => {
-  const table: ReadonlyArray<readonly [number, { folds: number; tight: boolean }]> = [
+// witness: packages/client-runtime/src/zerops/pillFold.ts | if ((parts.tight[folds] ?? 0) <= width) return { folds, tight: true }; → if ((parts.tight[folds] ?? 0) <= width) return { folds: folds + 1, tight: false };
+it("ZV+1: A Mate's app bar lets its words go first, in one order (the stops' names, the project's name, Board's word, the crews' \"+N\", Release's word, the Mate's name), then its version, the stops' two-figure slots, the cluster's size and last the taken tasks' \"+N\"; before each step it draws its parts closer at the width it measured closer at that step, and goes only as far as the width needs; breaks: the project's name goes before the stops' names, a wide column folds anything, or a pill drawn closer is taken to save at every step what it saves unfolded and spills its column", () => {
+  // A quiet Mate's pill: drawn closer it saves 54 unfolded but only 42 once its name has gone.
+  const parts: PillParts = {
+    loose: [460, 460, 385, 340, 340, 340, 271, 227, 227, 227, 227],
+    tight: [406, 406, 333, 290, 290, 290, 229, 163, 163, 163, 163],
+  };
+  const table: ReadonlyArray<readonly [number, PillFold]> = [
     [1200, { folds: 0, tight: false }],
-    [900, { folds: 0, tight: false }],
-    [870, { folds: 0, tight: true }],
-    [760, { folds: 1, tight: false }],
-    [730, { folds: 1, tight: true }],
-    [680, { folds: 2, tight: false }],
-    [560, { folds: 4, tight: true }],
-    [410, { folds: 7, tight: true }],
-    [390, { folds: 8, tight: true }],
-    [376, { folds: 9, tight: true }],
-    [346, { folds: 10, tight: true }],
-    [300, { folds: 10, tight: true }],
+    [460, { folds: 0, tight: false }],
+    [420, { folds: 0, tight: true }],
+    [400, { folds: 2, tight: false }],
+    [350, { folds: 2, tight: true }],
+    [220, { folds: 7, tight: true }],
   ];
   for (const [width, fold] of table) expect(pillFold(width, parts), String(width)).toEqual(fold);
-  expect(PILL_FOLDS.slice(PILL_FOLDS.indexOf("version"))).toEqual([
+  expect(PILL_FOLDS.slice(0, PILL_FOLDS.indexOf("cluster-small") + 1)).toEqual([
+    "stop-names",
+    "project-name",
+    "board-word",
+    "crew",
+    "release-word",
+    "mate-name",
     "version",
     "figure-slots",
     "cluster-small",
-    "queued",
   ]);
+  expect(PILL_FOLDS.at(-1)).toBe("queued");
 });
+

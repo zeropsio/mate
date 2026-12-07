@@ -203,9 +203,10 @@ function applyFold(pill: HTMLElement, fold: PillFold) {
 }
 
 /**
- * Measures the pill at each fold, then folds it as far as its column needs. The measuring runs on
- * the pill itself before paint, again whenever the column or the pill's own content changes size;
- * a pass ends on the answer it started from, so it never feeds itself.
+ * Measures the pill at each fold, at its own spacing and drawn closer, then folds it as far as its
+ * column needs. The measuring runs on the pill itself before paint, again whenever the column or the
+ * pill's own content changes size; a pass ends on the answer it started from, so it never feeds
+ * itself.
  */
 function usePillFold(
   wrap: RefObject<HTMLElement | null>,
@@ -216,21 +217,12 @@ function usePillFold(
     const root = pill.current;
     if (column === null || root === null) return;
     const measure = () => {
-      const widthAt = (folds: number, tight: boolean) => {
-        applyFold(root, { folds, tight });
-        return root.getBoundingClientRect().width;
-      };
-      const loose = Array.from({ length: PILL_FOLDS.length + 1 }, (_, folds) =>
-        widthAt(folds, false),
-      );
-      const full = loose[0] ?? 0;
-      const parts: PillParts = {
-        full,
-        tightens: full - widthAt(0, true),
-        frees: Object.fromEntries(
-          PILL_FOLDS.map((id, index) => [id, (loose[index] ?? 0) - (loose[index + 1] ?? 0)]),
-        ) as PillParts["frees"],
-      };
+      const widthsAt = (tight: boolean) =>
+        Array.from({ length: PILL_FOLDS.length + 1 }, (_, folds) => {
+          applyFold(root, { folds, tight });
+          return root.getBoundingClientRect().width;
+        });
+      const parts: PillParts = { loose: widthsAt(false), tight: widthsAt(true) };
       const edge = getComputedStyle(column);
       const room =
         column.clientWidth -

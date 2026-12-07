@@ -4,7 +4,7 @@
  * dropped: the Board's count, both stop figures, the crews' cluster (a press at every width) and
  * the Release count; the taken tasks' "+N" goes last of all.
  *
- * Pure: the bar measures its parts and draws this answer.
+ * Pure: the bar measures itself at every step and draws this answer.
  */
 
 /** What the pill lets go, in order: each step keeps every one before it. */
@@ -33,14 +33,14 @@ export const PILL_FOLDS = [
 
 export type PillFoldId = (typeof PILL_FOLDS)[number];
 
-/** The pill's widths, measured unfolded. */
+/**
+ * The pill's widths as measured at each step: index `folds` is the width with that many of
+ * `PILL_FOLDS` let go, at its own spacing (`loose`) and drawn closer (`tight`). Each holds
+ * `PILL_FOLDS.length + 1` widths.
+ */
 export interface PillParts {
-  /** The whole pill with nothing folded, at its own spacing. */
-  readonly full: number;
-  /** What its closer spacing frees. */
-  readonly tightens: number;
-  /** What letting each part go frees. */
-  readonly frees: Readonly<Record<PillFoldId, number>>;
+  readonly loose: ReadonlyArray<number>;
+  readonly tight: ReadonlyArray<number>;
 }
 
 export interface PillFold {
@@ -51,16 +51,9 @@ export interface PillFold {
 
 /** The fewest folds that fit `width`; past the last, everything folded. */
 export function pillFold(width: number, parts: PillParts): PillFold {
-  let freed = 0;
-  for (const [folds, frees] of [0, ...PILL_FOLDS.map((id) => parts.frees[id])].entries()) {
-    freed += frees;
-    if (parts.full - freed <= width) return { folds, tight: false };
-    if (parts.full - freed - parts.tightens <= width) return { folds, tight: true };
+  for (let folds = 0; folds <= PILL_FOLDS.length; folds += 1) {
+    if ((parts.loose[folds] ?? 0) <= width) return { folds, tight: false };
+    if ((parts.tight[folds] ?? 0) <= width) return { folds, tight: true };
   }
   return { folds: PILL_FOLDS.length, tight: true };
-}
-
-/** Whether a fold answer lets `part` go. */
-export function folded(fold: PillFold, part: PillFoldId): boolean {
-  return PILL_FOLDS.indexOf(part) < fold.folds;
 }
