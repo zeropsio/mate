@@ -1096,7 +1096,7 @@ const goldOrJade = (question: string): UserInputQuestion => ({
 });
 
 // witness: apps/server/src/provider/acp/AntigravityProtocol.ts | if (title?.trim().replace(/^(?:Running |Run )/u, "") !== "ask_question") return undefined; → if (title?.trim() !== "ask_question") return undefined;
-it('AP+1: An Antigravity question asked with its `ask_question` call reaches the person as that call\'s questions and choices, single or several, open to typed answers, its call drawn as the question tool, and the text agy prints for the waiting question is held back while the agent\'s words after the answer are shown; breaks: the person reads "[1] Gold [2] Jade" as prose under a "No result" row with nothing to press', () => {
+it('AP25: An Antigravity question asked with its `ask_question` call reaches the person as that call\'s questions and choices, single or several, open to typed answers, its call drawn as the question tool, and the text agy prints for the waiting question is held back while the agent\'s words after the answer are shown; breaks: the person reads "[1] Gold [2] Jade" as prose under a "No result" row with nothing to press', () => {
   const [asked, answered] = replayAskWire(askWire.recordings.answered.messages);
   expect(asked).toMatchObject({
     asked: [goldOrJade("Which do you choose?")],
@@ -1120,7 +1120,7 @@ it('AP+1: An Antigravity question asked with its `ask_question` call reaches the
 });
 
 // witness: apps/server/src/provider/acp/AntigravityProtocol.ts | .join("\n") → .join(", ")
-it("AP+2: The answer to an Antigravity `ask_question` is the next prompt's text: one question's chosen label or typed words alone, several choices each on its own line, several questions each followed by its answer, and nothing while a question has no answer; breaks: agy takes a joined or empty answer for the person's choice", () => {
+it("AP26: The answer to an Antigravity `ask_question` is the next prompt's text: one question's chosen label or typed words alone, several choices each on its own line, several questions each followed by its answer, and nothing while a question has no answer; breaks: agy takes a joined or empty answer for the person's choice", () => {
   const [asked, answered] = replayAskWire(askWire.recordings.answered.messages);
   expect(antigravityAskAnswer(asked!.asked!, { "0": "Jade" })).toBe(answered!.text);
   const one = [goldOrJade("Which metal?")];

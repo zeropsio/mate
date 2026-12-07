@@ -477,7 +477,7 @@ const chapterTaskIds = (effects: ReadonlyArray<EffectDraft>) =>
     );
 
 // witness: apps/server/src/engine/domain/evolve.ts | { ...holding, chapter: chapterTask(holding, sent) } → { ...holding, chapter: sent.taskId === null ? null : chapterTask(holding, sent) }
-it("ED+1: Each turn of a taken task's chapter tells the agent that task's id, from its brief's turn until another task's brief reaches the agent, however many turns later; a turn before the conversation's first Take, and every turn of the Mate's tasks conversation, names none; breaks: a Draft opened for unrelated work after a task's answer is linked to that task, or a Draft doing the task's work, opened many turns after its brief, never names it", () => {
+it("ED187: Each turn of a taken task's chapter tells the agent that task's id, from its brief's turn until another task's brief reaches the agent, however many turns later; a turn before the conversation's first Take, and every turn of the Mate's tasks conversation, names none; breaks: a Draft opened for unrelated work after a task's answer is linked to that task, or a Draft doing the task's work, opened many turns after its brief, never names it", () => {
   const chat = ConversationId.make("ana-chat");
   const follow = (text: string): Command => ({ _tag: "Send", text });
   const conversation = atWork(chat, follow("Look at the menu."), [
@@ -523,7 +523,7 @@ it("ED+1: Each turn of a taken task's chapter tells the agent that task's id, fr
 });
 
 // witness: apps/server/src/engine/domain/evolve.ts | return state.chapter?.id === event.taskId ? { ...state, chapter: null } : state; → return state;
-it("ED+2: A taken task HQ stops or puts back ends its chapter: later turns name no task until a task's brief, the same task's again included, reaches the agent, and a stop of a task other than the chapter's leaves the chapter as it is; breaks: the agent names on its Draft a task that is no longer its Mate's, and HQ refuses to open the Draft", () => {
+it("ED188: A taken task HQ stops or puts back ends its chapter: later turns name no task until a task's brief, the same task's again included, reaches the agent, and a stop of a task other than the chapter's leaves the chapter as it is; breaks: the agent names on its Draft a task that is no longer its Mate's, and HQ refuses to open the Draft", () => {
   const chat = ConversationId.make("ana-chat");
   const follow = (text: string): Command => ({ _tag: "Send", text });
   const release = (taskId: string, ordinal: number): Command => ({

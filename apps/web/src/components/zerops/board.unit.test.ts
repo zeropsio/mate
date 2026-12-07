@@ -414,7 +414,7 @@ it("MN250: A face in the Board's head shows its automated Mate free to take the 
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const change = task.change ?? task.changes?.at(-1) ?? null; → const change = task.pullRequest === null ? (task.change ?? task.changes?.at(-1) ?? null) : null;
-it("MN+1: A task's sheet says under its stops, in words, who holds it, opening its conversation, its change in Mate by the number its card tags, that change's pull request on GitHub as a link out, and who put it; a task that has only a pull request is linked by that alone, and one nobody took says who put it; breaks: a task GitHub mirrors names its pull request in place of its change in Mate, and its sheet is not its change's", () => {
+it("MN489: A task's sheet says under its stops, in words, who holds it, opening its conversation, its change in Mate by the number its card tags, that change's pull request on GitHub as a link out, and who put it; a task that has only a pull request is linked by that alone, and one nobody took says who put it; breaks: a task GitHub mirrors names its pull request in place of its change in Mate, and its sheet is not its change's", () => {
   const pr = { number: 386, url: "https://github.com/acme/shop/pull/386" };
   const source = { kind: "board" as const, putBy: "u-rhea", title: "Mirrored" };
   // Sol, a pool Mate, merged its change #20, which GitHub mirrors as PR #386; Rhea put the task.
@@ -446,7 +446,7 @@ it("MN+1: A task's sheet says under its stops, in words, who holds it, opening i
       holder: said.holder,
       change: said.change,
       pullRequest: said.pullRequest?.href ?? null,
-      put: said.from?.words === row.origin.full && row.origin.full.includes("Rhea"),
+      put: said.put?.words === row.origin.full && row.origin.full.includes("Rhea"),
     };
   };
   expect({ mirrored: facts("m"), prOnly: facts("p"), queued: facts("q") }).toEqual({
@@ -468,43 +468,25 @@ it("MN+1: A task's sheet says under its stops, in words, who holds it, opening i
   });
 });
 
-// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |       pullRequest: pullRequestLink(pullRequest), →       pullRequest: null,
-it("MN+2: A change's sheet with no task behind it says under its stops, in words, its Mate, its number, its pull request on GitHub as a link out where GitHub mirrors it, and who opened it, the reader as you; breaks: a change's pull request is reached only from its menu, or its author is a face with no name", () => {
+// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |       pullRequest: pullRequestLink(subject.pullRequest), →       pullRequest: null,
+it("MN490: A change's sheet with no task behind it says under its stops, in words, its Mate as whose it is, its number and its pull request on GitHub as a link out, and names no person beside them; breaks: a change's pull request is reached only from its menu, or the person whose Mate made it is said to have opened it", () => {
   const pr = { number: 386, url: "https://github.com/acme/shop/pull/386" };
-  // Dana reads the sheet.
-  const facts = (author: { readonly userId: string; readonly name: string | null } | null) => {
-    const said = sheetFacts(
-      { kind: "change", number: 20, pullRequest: pr, author, viewerId: "u-dana" },
+  // Dana reads the sheet; Lark is her Mate, or Rhea's, or a Mate nobody is named for.
+  const facts = (owner: string | null) =>
+    sheetFacts(
+      { kind: "change", number: 20, pullRequest: pr, owner },
       { mate: "Lark", crew: null },
     );
-    // Who opened it, by their mark, named in its words: the reader as you.
-    const { from } = said;
-    const opener =
-      from?.kind !== "person"
-        ? null
-        : from.words.includes(from.userId === "u-dana" ? "you" : from.name)
-          ? from.userId
-          : "unnamed";
-    return { ...said, from: opener };
-  };
-  expect({
-    colleague: facts({ userId: "u-rhea", name: "Rhea" }),
-    reader: facts({ userId: "u-dana", name: "Dana" }).from,
-    unsaid: facts(null),
-  }).toEqual({
-    colleague: {
-      holder: { kind: "mate", words: "Lark", opens: null },
-      change: "#20",
-      pullRequest: { label: "PR #386", href: pr.url },
-      from: "u-rhea",
-    },
-    reader: "u-dana",
-    unsaid: {
-      holder: { kind: "mate", words: "Lark", opens: null },
-      change: "#20",
-      pullRequest: { label: "PR #386", href: pr.url },
-      from: null,
-    },
+  const line = (holder: string) => ({
+    holder: { kind: "mate", words: holder, opens: null },
+    change: "#20",
+    pullRequest: { label: "PR #386", href: pr.url },
+    put: null,
+  });
+  expect({ reader: facts("you"), colleague: facts("Rhea"), unnamed: facts(null) }).toEqual({
+    reader: line("Your Lark"),
+    colleague: line("Rhea’s Lark"),
+    unnamed: line("Lark"),
   });
 });
 
@@ -663,7 +645,7 @@ it("MN343: A Merged or Live lane that merged nothing this week still shows its l
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |     const endedThisWeek = lane.id === "done" && more ? countRecent(tasks, nowMs) : null; →     const endedThisWeek = null;
-it("MN+3: A Done lane past its latest five says in its heading how many of its tasks ended this week, or no figure where none did, and offers the rest behind Show earlier; breaks: its heading counts the ended tasks the Board holds, a figure that stays the same however many tasks are marked done", () => {
+it("MN491: A Done lane past its latest five says in its heading how many of its tasks ended this week, or no figure where none did, and offers the rest behind Show earlier; breaks: its heading counts the ended tasks the Board holds, a figure that stays the same however many tasks are marked done", () => {
   const done = (ended: ReadonlyArray<string>) => {
     const board = boardOf(
       ended.map((endedAt, index) =>

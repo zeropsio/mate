@@ -19,5 +19,6 @@ export default {
     { id: "p57-crew-draft-wide", label: "The Draft opened wide, Now beside its files" },
     { id: "p77-two-drafts-ready", label: "Two Drafts ready at once, walked 1/2" },
     { id: "change-with-pull-request", label: "A merged change GitHub mirrors, no task behind it" },
+    { id: "merged-on-the-board", label: "A merged task picked from the Board's Merged lane" },
   ],
 } as const;

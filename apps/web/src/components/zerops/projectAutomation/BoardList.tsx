@@ -625,7 +625,7 @@ function TaskItem({
  * A change on the Board in the grammar of every row, one row with the task it became where the
  * Board holds it, titled by the task: its lead (`changeLead`: its Mate, the person who holds its
  * move, else its stop's glyph), its line and at most one word. Its number and where it stands in words wait on the
- * line's hover. Pressing the row opens its review.
+ * line's hover. Pressing the row opens its task's sheet where a task made it, else its review.
  */
 function ChangeItem({
   item,
@@ -649,8 +649,11 @@ function ChangeItem({
   const mood = useHolderMood(lead.kind === "mate" ? pull.mateProjectId : null, face).state;
   // A move that is the reader's puts its Mate's face in the needs mood, whatever its menu says.
   const state = lead.kind === "mate" && lead.state === "needs" ? "needs" : mood;
+  // The change a task became opens as that task's sheet, where the Board picks its tasks
+  // (`taskSheetChange` decides which sheet that is); a change no task made, as its own.
   const open = (from: HTMLElement) => {
-    changes.onOpenChange(pull, from);
+    if (task !== null && board.onPick !== undefined) board.onPick(task.id);
+    else changes.onOpenChange(pull, from);
   };
   const look = rowLook({ item, age: task?.age ?? item.age ?? "" });
   // Who leads it, in the words a task's lead says it in: its Mate as whose it is, or a person.

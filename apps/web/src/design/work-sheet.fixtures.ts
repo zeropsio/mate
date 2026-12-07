@@ -25,4 +25,5 @@ export const workSheetFixtures = {
   "p57-crew-draft-wide": { step: "p57-crew-draft-wide" },
   "p77-two-drafts-ready": { step: "p77-two-drafts-ready" },
   "change-with-pull-request": { step: "change-with-pull-request" },
+  "merged-on-the-board": { step: "merged-on-the-board" },
 } satisfies Record<(typeof states.states)[number]["id"], WorkSheetStateProps>;

@@ -1,4 +1,4 @@
-next: AP25
+next: AP27
 
 - AP1 — A provider's stderr excerpt shown on an error replaces the home directory with `~` and hides pairing links, bearer, basic and x-api-key credentials and secret keys, hyphenated project, service and Anthropic keys included
 - AP2 — Cursor starts with `--force` only under full access and with `--auto-review` only under auto; supervised and auto-accept-edits start it with neither
@@ -24,5 +24,5 @@ next: AP25
 - AP21 — Antigravity started with a temporary folder of its own has it as its TMPDIR over the server's, the rest of its environment unchanged
 - AP19 — A call whose permission ask was answered with one of the ask's own reject options ends declined, though its agent then reports it completed or failed; an allow, a cancelled ask and an option the ask never offered leave the call as its agent reports it
 - AP24 — A call its agent reports completed with an output that says it was rejected ends declined, even when no ask of the session named it; breaks: a refused Web Fetch shows as done
-- AP+1 — An Antigravity question asked with its `ask_question` call reaches the person as that call's questions and choices, single or several, open to typed answers, its call drawn as the question tool, and the text agy prints for the waiting question is held back while the agent's words after the answer are shown; breaks: the person reads "[1] Gold [2] Jade" as prose under a "No result" row with nothing to press
-- AP+2 — The answer to an Antigravity `ask_question` is the next prompt's text: one question's chosen label or typed words alone, several choices each on its own line, several questions each followed by its answer, and nothing while a question has no answer; breaks: agy takes a joined or empty answer for the person's choice
+- AP25 — An Antigravity question asked with its `ask_question` call reaches the person as that call's questions and choices, single or several, open to typed answers, its call drawn as the question tool, and the text agy prints for the waiting question is held back while the agent's words after the answer are shown; breaks: the person reads "[1] Gold [2] Jade" as prose under a "No result" row with nothing to press
+- AP26 — The answer to an Antigravity `ask_question` is the next prompt's text: one question's chosen label or typed words alone, several choices each on its own line, several questions each followed by its answer, and nothing while a question has no answer; breaks: agy takes a joined or empty answer for the person's choice

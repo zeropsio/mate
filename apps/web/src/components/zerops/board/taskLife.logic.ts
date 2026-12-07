@@ -147,7 +147,7 @@ const capital = (said: string): string => said.charAt(0).toUpperCase() + said.sl
 
 /**
  * What a piece of work's sheet says under its stops, in words, each fact a gap apart: who holds
- * it, its change in Mate, that change's pull request on GitHub, and where it came from.
+ * it, its change in Mate, that change's pull request on GitHub, and who put its task.
  */
 export interface SheetFacts {
   /**
@@ -164,19 +164,10 @@ export interface SheetFacts {
   /** Its pull request on GitHub, linked out; `null` where it has none. */
   readonly pullRequest: { readonly label: string; readonly href: string } | null;
   /**
-   * Where it came from, by its mark and in words: who put its task on the Board or the source it
-   * came from ("Put on board by Rhea"), else the person who opened a change no task made ("Opened
-   * by Dana"); `null` where nothing says.
+   * Who put its task on the Board, or the source it came from, by its mark and in words ("Put on
+   * board by Rhea"); `null` for a change no task made, whose Mate made it.
    */
-  readonly from:
-    | { readonly kind: "origin"; readonly origin: BoardOrigin; readonly words: string }
-    | {
-        readonly kind: "person";
-        readonly userId: string;
-        readonly name: string;
-        readonly words: string;
-      }
-    | null;
+  readonly put: { readonly origin: BoardOrigin; readonly words: string } | null;
 }
 
 /** A pull request on GitHub as every sheet links it out: GitHub's name for it, and its page. */
@@ -195,16 +186,17 @@ export type SheetSubject =
       readonly kind: "change";
       readonly number: number;
       readonly pullRequest: { readonly number: number; readonly url: string } | null;
-      /** Who opened it, by the name the reader's members know them by; `null`: unsaid. */
-      readonly author: { readonly userId: string; readonly name: string | null } | null;
-      /** The reader's Zerops user id: a change they opened says "you". */
-      readonly viewerId: string | undefined;
+      /**
+       * Whose Mate made it, by the name the reader's members know them by ("you": the reader);
+       * `null` where nobody is named, and its Mate is named alone.
+       */
+      readonly owner: string | null;
     };
 
 /**
  * A sheet's facts (`SheetFacts`), a task's and a change's alike, with the name its Mate's face goes
  * by (`mate`) and the crew that builds it (`crew`), where known. A task's change is its change in
- * Mate, its pull request beside it; a change no task made comes from the person who opened it.
+ * Mate, its pull request beside it; a change no task made is its Mate's, named as whose it is.
  */
 export function sheetFacts(
   subject: SheetSubject,
@@ -217,20 +209,15 @@ export function sheetFacts(
         ? { kind: "mate", words: capital(whose(holder, names.mate) ?? "its Mate"), opens }
         : { kind: "crew", words: names.crew, opens };
   if (subject.kind === "change") {
-    const { pullRequest, author } = subject;
+    const { owner } = subject;
     return {
-      holder: holding({ kind: "pool", name: null }, null),
+      holder: holding(
+        owner === null ? { kind: "pool", name: null } : { kind: "person", name: owner, mate: null },
+        null,
+      ),
       change: `#${String(subject.number)}`,
-      pullRequest: pullRequestLink(pullRequest),
-      from:
-        author === null
-          ? null
-          : {
-              kind: "person",
-              userId: author.userId,
-              name: author.name ?? "someone",
-              words: `Opened by ${author.userId === subject.viewerId ? "you" : (author.name ?? "someone")}`,
-            },
+      pullRequest: pullRequestLink(subject.pullRequest),
+      put: null,
     };
   }
   const { row } = subject;
@@ -238,7 +225,7 @@ export function sheetFacts(
     holder: holding(row.holder, row.route),
     change: row.change?.work === undefined ? null : row.change.said,
     pullRequest: row.pullRequest,
-    from: { kind: "origin", origin: row.origin, words: row.origin.full },
+    put: { origin: row.origin, words: row.origin.full },
   };
 }
 

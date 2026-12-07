@@ -1311,10 +1311,13 @@ export function ChangeReviewView({
     props.onSelect === undefined
       ? undefined
       : () => props.onSelect?.(reviewChangeVersion(undefined));
-  const author =
+  // Whose Mate made it: its author, as the reader's members name them; the reader is "you".
+  const owner =
     change.authorUserId == null
       ? null
-      : { userId: change.authorUserId, name: nameOf(change.authorUserId) ?? null };
+      : change.authorUserId === props.viewerId
+        ? "you"
+        : (nameOf(change.authorUserId) ?? null);
   const mergeOffered = writes.some((action) => action.press === "merge");
   const standingReader = {
     mateName,
@@ -1706,8 +1709,7 @@ export function ChangeReviewView({
                 kind: "change",
                 number: change.number,
                 pullRequest: pr ?? null,
-                author,
-                viewerId: props.viewerId,
+                owner,
               },
               { mate: mateName, crew: props.crew?.name ?? null },
             )}

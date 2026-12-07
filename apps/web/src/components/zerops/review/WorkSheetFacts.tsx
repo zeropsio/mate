@@ -2,7 +2,7 @@
  * A work sheet's facts under its stops, in words (`SheetFacts`), a task's sheet and a change's
  * alike: one line that wraps where the sheet is narrow, its facts a gap apart. Who holds it, its
  * face or its crew's before the name, which opens its conversation where it has one; its change's
- * tag; its pull request, out to GitHub; where it came from, by its mark.
+ * tag; its pull request, out to GitHub; who put its task, by their mark.
  */
 import type { ProcessCrew } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { ArrowUpRightIcon } from "lucide-react";
@@ -11,7 +11,7 @@ import { GitHubIcon } from "../../Icons";
 import { Badge } from "../../ui/badge";
 import { InlineButton } from "../../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
-import { MemberMark, PutMark } from "../board/TaskLine";
+import { PutMark } from "../board/TaskLine";
 import type { SheetFacts } from "../board/taskLife.logic";
 import { TAKEN_TASK_PRESSES } from "../projectAutomation/taskBoard.logic";
 import { MateFace } from "../primitives";
@@ -31,7 +31,7 @@ export function WorkSheetFacts({
   /** Opens its conversation in place (`SheetFacts.holder.opens`). */
   readonly onOpen?: ((route: string) => void) | undefined;
 }) {
-  const { holder, pullRequest, from } = facts;
+  const { holder, pullRequest, put } = facts;
   const opens = onOpen === undefined ? null : (holder?.opens ?? null);
   const mark =
     holder?.kind === "crew" && crew !== undefined ? (
@@ -85,16 +85,12 @@ export function WorkSheetFacts({
           <ArrowUpRightIcon aria-hidden="true" />
         </InlineButton>
       )}
-      {from === null ? null : (
+      {put === null ? null : (
         <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
           <span className="flex size-4 shrink-0">
-            {from.kind === "origin" ? (
-              <PutMark putBy={{ kind: "origin", origin: from.origin }} />
-            ) : (
-              <MemberMark named={from.name} userId={from.userId} />
-            )}
+            <PutMark putBy={{ kind: "origin", origin: put.origin }} />
           </span>
-          {from.words}
+          {put.words}
         </span>
       )}
     </div>

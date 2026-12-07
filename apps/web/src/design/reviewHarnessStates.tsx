@@ -75,6 +75,8 @@ import {
   type TaskSheetWork,
 } from "~/components/zerops/projectAutomation/TaskSheet";
 import type { ChangeSheetTask } from "~/components/zerops/review/ZeropsChangeReview";
+import { BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
+import { ProjectAutomationView } from "~/components/zerops/projectAutomation/ProjectAutomation";
 import {
   useWorkSheetWide,
   WORK_SHEET_CARD,
@@ -758,8 +760,11 @@ export function ChangeKitState({
         readonly work?: SheetWork | undefined;
         /** Its pull request on GitHub, where GitHub mirrors it. */
         readonly pullRequest?: { readonly number: number; readonly url: string } | undefined;
-        /** Drawn in a conversation's side panel, which closes it: no card, no Close of its own. */
-        readonly beside?: true | undefined;
+        /**
+         * Drawn inside what holds it (a conversation's side panel, the Board's page), which frames
+         * it: no card of its own, and the holder's Close, where it has one.
+         */
+        readonly held?: { readonly onClose?: (() => void) | undefined } | undefined;
       })
     | undefined;
 }) {
@@ -1042,7 +1047,11 @@ export function ChangeKitState({
       onViewBase={id === "B-blocked-base" ? setOpenedBase : noop}
       now={NOW}
       onClose={
-        showingBase ? () => setOpenedBase(undefined) : sheet?.beside === true ? undefined : noop
+        showingBase
+          ? () => setOpenedBase(undefined)
+          : sheet?.held === undefined
+            ? noop
+            : sheet.held.onClose
       }
       onOpenDraft={noop}
       onOpenPreview={noop}
@@ -1090,7 +1099,7 @@ export function ChangeKitState({
     <div data-kit-state={`change/${id}`}>
       {sheet === undefined ? (
         <Stage label={label}>{review}</Stage>
-      ) : sheet.beside === true ? (
+      ) : sheet.held !== undefined ? (
         review
       ) : (
         <HarnessSheetCard label={label} opensWide={sheet.wide}>
@@ -3132,7 +3141,8 @@ export type WorkSheetStep =
   | "p56-crew-draft-ready"
   | "p57-crew-draft-wide"
   | "p77-two-drafts-ready"
-  | "change-with-pull-request";
+  | "change-with-pull-request"
+  | "merged-on-the-board";
 
 const SHEET_LARK = { tint: "violet", shape: "gem", state: "idle" } as const;
 const SHEET_PEOPLE: Readonly<Record<string, string>> = { "u-dana": "Dana", "u-rhea": "Rhea" };
@@ -3462,12 +3472,56 @@ function BesideTask({
       <TaskSheetBesideView
         board={sheetBoard(task, released)}
         changeSheet={(_change, folds) => (
-          <ChangeKitState sheet={{ ...sheet, task: folds, beside: true }} state={state} />
+          <ChangeKitState sheet={{ ...sheet, task: folds, held: {} }} state={state} />
         )}
         taskId={task.id}
         taskSheet={TaskSheet}
       />
     </div>
+  );
+}
+
+/**
+ * The Board's page with a merged task picked from its Merged lane: the sheet it opens as, its
+ * change's, with the task's facts at its head (`TaskWorkSheet`), the same as beside a conversation.
+ */
+function BoardMergedTask() {
+  // Dana put it on the Board and took it into her Lark, whose change #20 merged.
+  const task = sheetTask({
+    id: "76",
+    state: "merged",
+    ...SHEET_MERGED,
+    mate: null,
+    taker: { kind: "person", userId: "u-dana", mateProjectId: "p-lark" },
+    takenAt: SHEET_MERGED.startedAt,
+    link: `${DEFAULT_HOSTED_APP_URL}/mate/p-lark`,
+    source: { kind: "board", putBy: "u-dana", title: SHEET_MERGED.title },
+  });
+  const [selected, setSelected] = useState<string | null>(task.id);
+  const board: BoardView = { ...sheetBoard(task), selected, onPick: setSelected };
+  const wide = useWorkSheetWide(selected);
+  return (
+    <BoardPageView
+      board={board}
+      changeSheet={(_change, folds, close) => (
+        <ChangeKitState
+          sheet={{
+            face: SHEET_LARK,
+            builtMs: SHEET_BUILT_MS,
+            work: { ...REVIEWS_WORK, mateName: "Lark" },
+            pullRequest: SHEET_MERGED.pullRequest,
+            task: folds,
+            held: { onClose: close },
+          }}
+          state={SHEET_ON_STAGE}
+        />
+      )}
+      list={<ProjectAutomationView board={board} />}
+      newTask={null}
+      onClose={() => setSelected(null)}
+      trail={null}
+      wide={wide}
+    />
   );
 }
 
@@ -3548,6 +3602,8 @@ export function WorkSheetState({
           state={SHEET_READY}
         />
       );
+    case "merged-on-the-board":
+      return <BoardMergedTask />;
     case "change-with-pull-request":
       // Sol's change #20, merged in Mate and on Stage, which GitHub mirrors as PR #386.
       return (

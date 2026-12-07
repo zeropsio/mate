@@ -291,7 +291,7 @@ it("WSA126: A task's chapter stands where the change HQ links to it stands, as t
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |       if (change.checkRuns === true && change.hold === undefined && change.merging !== true) →       if (false)
-it("WSA+1: An accepted change whose Preview check still runs stands at its check, the check running with its meter and Merge still ahead, though HQ's Work already says checked; breaks: for the whole check the card reads Checked and a Merge that waits on a merger, as if someone else had to act", () => {
+it("WSA149: An accepted change whose Preview check still runs stands at its check, the check running with its meter and Merge still ahead, though HQ's Work already says checked; breaks: for the whole check the card reads Checked and a Merge that waits on a merger, as if someone else had to act", () => {
   const moment = (build: Parameters<typeof previewRuns>[0]) => {
     const process = changeWorkProcess(
       { mate: lark, owner: dana },
