@@ -92,7 +92,7 @@ the person's desktop.
 - Client and server seams → "Seams" in `zeropsio/mate-hq:docs/architecture/client-data.md` and
   `zeropsio/mate-hq:docs/architecture/agent-runtime.md`. List the derived units with
   `node scripts/check-sentences.ts units`.
-- Concept owners → `oxlint-plugin-t3code/ownerMap.ts`.
+- Concept owners and the raw inputs only each concept's reader reads → `oxlint-plugin-t3code/ownerMap.ts`.
 - The zcp↔mate seam → `zeropsio/zcp:docs/spec-mate.md` §2.8.
 - Domain terms (Mate, HQ, application, environments, release, crew) → `docs/internals/zerops/primer.md`.
 - Runtime terms (thread, turn, decider, projector) → `docs/internals/glossary.md`.

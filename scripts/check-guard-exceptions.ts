@@ -233,6 +233,23 @@ const BORN_WITH_FINDINGS: ReadonlySet<string> = new Set([
   "owner-map",
 ]);
 
+// The owner map's finding kinds whose fingerprint is the mapped name itself.
+const OWNER_MAP_NAMED_KINDS: ReadonlySet<string> = new Set(["input", "derive-define", "word"]);
+
+/**
+ * A name the owner map gains (an input, an answer, a derivation, a word) arrives with the code that
+ * reads or defines it today: an exception for a name the base map does not hold is that name's
+ * seed. The next landing's base map holds the name, so from there its exceptions only shrink.
+ */
+export const ownerMapSeeds = (
+  entries: ReadonlyArray<ExceptionEntry>,
+  baseMap: string,
+): ReadonlyArray<ExceptionEntry> =>
+  entries.filter(
+    (entry) =>
+      OWNER_MAP_NAMED_KINDS.has(entry.kind) && !baseMap.includes(JSON.stringify(entry.fingerprint)),
+  );
+
 /** The ledger a guard born with findings holds in the working tree. */
 const firstLedger = (cwd: string, ruleName: string): ReadonlyArray<ExceptionEntry> =>
   loadExceptionLedger(ruleName, NodePath.join(cwd, "oxlint-plugin-t3code/exceptions")).entries;
@@ -464,6 +481,10 @@ export const loadRatchetBaseline = (cwd: string, base: string): RatchetBaseline 
         }
         NodeFS.writeFileSync(NodePath.join(directory, `${ruleName}.json`), content);
         const entries = loadExceptionLedger(ruleName, directory).entries;
+        if (ruleName === "owner-map") {
+          const baseMap = git(["show", `${revision}:oxlint-plugin-t3code/ownerMap.ts`]);
+          return [ruleName, [...entries, ...ownerMapSeeds(firstLedger(cwd, ruleName), baseMap)]];
+        }
         return [
           ruleName,
           ruleName === "no-failure-to-empty"

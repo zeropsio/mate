@@ -2,6 +2,7 @@ import { parseFindingMessage, type ExceptionEntry } from "@t3tools/oxlint-plugin
 import { createOwnerMapRule } from "@t3tools/oxlint-plugin-t3code/rules/owner-map";
 import { parseSync, visitorKeys } from "oxc-parser";
 import { expect, it } from "vite-plus/test";
+import { ownerMapSeeds } from "./check-guard-exceptions.ts";
 
 const webPath = "apps/web/src/components/ReleaseCard.tsx";
 const releaseCode = `
@@ -10,7 +11,7 @@ const releaseCode = `
   function releaseFailure() { return releaseFailureOf(release); }
   const mayRollBack = release.rollBack;
 `;
-const statusCode = `const label = <span>{"Plan " + "Ready"}</span>;`;
+const statusCode = `document.addEventListener("visibility" + "change", onShown);`;
 
 function findings(path: string, source: string, entries: ReadonlyArray<ExceptionEntry> = []) {
   const { program, errors } = parseSync("verdict.tsx", source);
@@ -49,29 +50,33 @@ it("GA22: A client that repeats a mapped verdict gets the owner and answer in th
     "derive-use",
     "derive-define",
     "derive-use",
-    "wire-field",
+    "input",
     "word",
   ]);
   for (const report of reports.slice(0, -1)) {
     expect(report?.summary).toContain("release failure");
     expect(report?.summary).toContain("projectFlow");
   }
-  expect(reports.at(-1)?.summary).toContain("thread status");
-  expect(reports.at(-1)?.summary).toContain("resolveThreadStatus");
+  expect(reports.at(-1)?.summary).toContain("tab shown");
+  expect(reports.at(-1)?.summary).toContain("isTabShown");
   expect(
     findings(webPath, `const crewRunStanding = () => null;`).map((report) => report?.kind),
   ).toEqual(["derive-define"]);
 });
 
 // witness: oxlint-plugin-t3code/rules/owner-map.ts | if (path === undefined || FIXTURE.test(path)) return {}; → if (path === undefined) return {};
-it("GA23: The owner map guard permits an owner's derivation, a data-layer field read, and synthetic test and design inputs", () => {
+it("GA23: The owner map guard permits an owner's derivation, its reader's input read, a family's decoding, and synthetic test and design inputs", () => {
+  const derivation = releaseCode.replace("const mayRollBack = release.rollBack;", "");
   expect(
-    findings("packages/client-runtime/src/data/projections/projectFlow.ts", releaseCode),
+    findings("packages/client-runtime/src/data/projections/projectFlow.ts", derivation),
   ).toEqual([]);
   expect(
-    findings("packages/client-runtime/src/data/adapters/releases.ts", "release.rollBack;"),
+    findings("packages/client-runtime/src/zerops/releaseFacts.ts", "release.rollBack;"),
   ).toEqual([]);
-  expect(findings("packages/shared/src/threadStatus.ts", statusCode)).toEqual([]);
+  expect(
+    findings("packages/client-runtime/src/data/families/service.ts", "row.subdomainAccess;"),
+  ).toEqual([]);
+  expect(findings("apps/web/src/zerops/tabVisibility.ts", statusCode)).toEqual([]);
   expect(
     findings("apps/web/src/components/ReleaseCard.test.tsx", releaseCode + statusCode),
   ).toEqual([]);
@@ -93,4 +98,65 @@ it("GA24: A ledgered owner map finding covers one occurrence and cannot hide ano
   expect(findings(webPath, `${source}\n${source}`, [entry])).toMatchObject([
     { kind: "derive-use", fingerprint: entry.fingerprint, ledgered: false },
   ]);
+});
+
+// witness: oxlint-plugin-t3code/rules/owner-map.ts | report(node, "input", read.input, read.row, read.input, [read.row.inputs.reader]); → report(node, "input", read.input, read.row, read.input, read.row.owner);
+it("GA35: A module other than an input's reader that reads the input is refused, whatever it calls its copy; breaks: a renamed address rule in a new file or in another owner passes the gate", () => {
+  const addressRule = {
+    path: "packages/client-runtime/src/data/projections/placeRows.ts",
+    source: `
+      function placeLive(service, read, id) {
+        const { subdomainAccess: on } = service;
+        const routing = read.fact("publicRouting", id);
+        return on || service.subdomainAccess === true || routing.kind === "known";
+      }
+    `,
+  };
+  const inputsOf = (path: string, source: string) =>
+    findings(path, source).map((report) => [report?.kind, report?.fingerprint]);
+  const expected = [
+    ["input", "service.subdomainAccess"],
+    ["input", "publicRouting"],
+    ["input", "service.subdomainAccess"],
+  ];
+  expect(inputsOf(addressRule.path, addressRule.source)).toEqual(expected);
+  const renamed = `
+    const stageShows = (stack, reads, routingId) => {
+      const { subdomainAccess: switchedOn } = stack;
+      const held = reads.fact("publicRouting", routingId);
+      return switchedOn || stack.subdomainAccess || held.kind === "known";
+    };
+  `;
+  expect(inputsOf("apps/web/src/components/settings/SettingsPlaces.logic.ts", renamed)).toEqual(
+    expected,
+  );
+  expect(
+    inputsOf("packages/client-runtime/src/zerops/appAddresses.ts", addressRule.source),
+  ).toEqual(expected);
+  expect(
+    findings("packages/client-runtime/src/data/projections/addresses.ts", addressRule.source),
+  ).toEqual([]);
+});
+
+// witness: scripts/check-guard-exceptions.ts | OWNER_MAP_NAMED_KINDS.has(entry.kind) && !baseMap.includes(JSON.stringify(entry.fingerprint)), → OWNER_MAP_NAMED_KINDS.has(entry.kind),
+it("GA37: The owner map ledger admits new exceptions only for a name its base map does not hold yet; breaks: a new copy of a guarded input buys a ledger entry and passes", () => {
+  const entry = (fingerprint: string, kind = "input"): ExceptionEntry => ({
+    path: "packages/client-runtime/src/data/projections/placeRows.ts",
+    kind,
+    fingerprint,
+    owner: "addresses and place names",
+    reason: "Existing read of a raw input outside its reader.",
+    expires: "never",
+  });
+  const baseMap = 'inputs: { reader: "addresses.ts", fields: ["service.subdomainAccess"] }';
+  expect(
+    ownerMapSeeds(
+      [
+        entry("service.subdomainAccess"),
+        entry("publicRouting"),
+        entry("call releaseFailureOf", "derive-use"),
+      ],
+      baseMap,
+    ),
+  ).toEqual([entry("publicRouting")]);
 });

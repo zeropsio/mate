@@ -1,4 +1,4 @@
-import type { OwnerRow } from "@t3tools/oxlint-plugin-t3code/ownerMap";
+import { OWNER_MAP, type OwnerRow } from "@t3tools/oxlint-plugin-t3code/ownerMap";
 import { expect, it } from "vite-plus/test";
 import { baselineOf, checkOwnerMap, inspectOwnerMap } from "./check-owner-map.ts";
 
@@ -128,11 +128,36 @@ it("GA29: A map row pointing to a missing owner path or export is refused", () =
       owner: [project],
       answer: ["Scope.settingsReadHost"],
       derive: ["makeReadHosts"],
+      inputs: { reader: place, fields: ["Settings.readHost"] },
     },
   ];
   const sources = new Map([[project, "export interface Scope { settingsReadHost: () => void; }"]]);
   expect(checkOwnerMap(inspectOwnerMap(rows, sources, []), empty, empty)).toEqual([
     `release target: missing owner ${place}`,
+    `settings readers: input reader ${place} is not one of its owners`,
     `settings readers: makeReadHosts is missing from exports of ${project}`,
   ]);
+});
+
+// witness: oxlint-plugin-t3code/ownerMap.ts |     inputs: { reader: `${RUNTIME}/teamRoles.ts`, fields: ["ClientUser.roleCode"] }, →
+it("GA36: Every fact that was computed apart in several places names its raw inputs and their one reader; breaks: a duplicated fact loses its inputs and a copy under a new name passes the gate", () => {
+  const facts = [
+    "addresses and place names",
+    "work state words",
+    "release failure",
+    "Stage standing",
+    "version labels",
+    "Mate status",
+    "waiting for you",
+    "role answers",
+    "crew run standing",
+    "spend",
+  ];
+  const guarded = OWNER_MAP.filter(
+    (row) =>
+      row.inputs !== undefined &&
+      row.owner.includes(row.inputs.reader) &&
+      [...(row.inputs.families ?? []), ...(row.inputs.fields ?? [])].length > 0,
+  ).map((row) => row.concept);
+  expect(facts.filter((fact) => !guarded.includes(fact))).toEqual([]);
 });

@@ -1,3 +1,16 @@
+/**
+ * The raw data a fact is derived from. A module that reads it derives the fact, whatever its own
+ * names are, so only the reader may read it.
+ */
+export interface OwnerInputs {
+  /** The one module that reads these inputs: one of the row's owners. */
+  readonly reader: string;
+  /** Data families read by `fact(family, id)` and family indexes read by `index(name, key)`. */
+  readonly families?: ReadonlyArray<string>;
+  /** Fields as `<record>.<field>`: a static read of `<field>` reads the input. */
+  readonly fields?: ReadonlyArray<string>;
+}
+
 export interface OwnerRow {
   readonly concept: string;
   readonly owner: readonly [string, ...string[]];
@@ -6,7 +19,7 @@ export interface OwnerRow {
   readonly derive: ReadonlyArray<string>;
   /** Legacy, private or external derivations the lint rule keeps out of consumers. */
   readonly restricted?: ReadonlyArray<string>;
-  readonly wireFields?: ReadonlyArray<string>;
+  readonly inputs?: OwnerInputs;
   readonly wireTypes?: ReadonlyArray<string>;
   readonly words?: ReadonlyArray<string>;
   readonly read?: string;
@@ -24,7 +37,16 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: ["workStep", "WORK_CELLS"],
     derive: [],
     restricted: ["standingRow", "phraseKey", "changeStatus", "standingWords", "TASK_STATUS_WORDS"],
-    wireFields: ["state", "adding", "mergeAsk"],
+    inputs: {
+      reader: `${RUNTIME}/work/workStep.ts`,
+      fields: [
+        "HqChange.state",
+        "HqChange.adding",
+        "HqChange.mergeAsk",
+        "HqChange.mergeRoute",
+        "HqChange.checksGivenUp",
+      ],
+    },
     wireTypes: [
       "ChangeLink",
       "ChangeMetadataResponse",
@@ -61,7 +83,10 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     ],
     derive: ["releaseFailureOf", "releaseFailure"],
     restricted: ["releaseFailureWords"],
-    wireFields: ["rollBack"],
+    inputs: {
+      reader: `${RUNTIME}/releaseFacts.ts`,
+      fields: ["ProjectFlowRow.rollBack", "ReleaseRollout.leftOut"],
+    },
     wireTypes: [
       "CompareCommit",
       "CompareResponse",
@@ -91,7 +116,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     ],
     answer: ["viewerOffers", "teamActions", "mateReach"],
     derive: ["roleAtLeast"],
-    wireFields: ["roleCode"],
+    inputs: { reader: `${RUNTIME}/teamRoles.ts`, fields: ["ClientUser.roleCode"] },
     wireTypes: ["HqMoveRefusals", "HqMoveTo"],
   },
   {
@@ -118,7 +143,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "zeropsLoginUnavailableReason",
     ],
     derive: ["signInIdentity"],
-    wireFields: ["signedInNow"],
+    inputs: { reader: `${PROJECTIONS}/mateSignIn.ts`, fields: ["OverviewLogins.signedInNow"] },
     wireTypes: ["OverviewLogins"],
   },
   {
@@ -197,6 +222,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     owner: [`${RUNTIME}/crew/crewRunStanding.ts`],
     answer: ["crewRunStanding"],
     derive: [],
+    inputs: { reader: `${RUNTIME}/crew/crewRunStanding.ts`, fields: ["CrewDigest.needsYou"] },
     wireTypes: ["CrewDigest"],
   },
   {
@@ -210,10 +236,19 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     concept: "addresses and place names",
-    owner: [`${RUNTIME}/appAddresses.ts`, `${RUNTIME}/work/placeLine.ts`],
+    owner: [
+      `${RUNTIME}/appAddresses.ts`,
+      `${RUNTIME}/work/placeLine.ts`,
+      `${PROJECTIONS}/addresses.ts`,
+    ],
     answer: ["appAddresses", "placeLine", "environmentTitle", "placeLineAddress", "putLiveAddress"],
     derive: [],
     restricted: ["placeTitle"],
+    inputs: {
+      reader: `${PROJECTIONS}/addresses.ts`,
+      families: ["publicRouting", "routingProject", "publicPortRouting", "portRoutingProject"],
+      fields: ["service.subdomainAccess"],
+    },
     wireTypes: [
       "HqEnvironmentTarget",
       "HqHiddenEnvironment",
@@ -243,7 +278,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "spendProjectIds",
       "tokenSpendByDay",
     ],
-    wireFields: ["spentThisMonthUsd", "monthlyBudgetUsd"],
+    inputs: {
+      reader: `${PROJECTIONS}/projectSpend.ts`,
+      fields: [
+        "UsageReportGroup.costUsdNanos",
+        "HqTaskLimitsView.spentThisMonthUsd",
+        "HqTaskLimitsView.monthlyBudgetUsd",
+      ],
+    },
     read: "`spendState`, `automatedSpendByMate` or `monthSpend` from `@t3tools/client-runtime/data`",
   },
   {
@@ -304,6 +346,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     ],
     derive: [],
     restricted: ["applicationStage"],
+    inputs: { reader: `${PROJECTIONS}/stageStanding.ts`, fields: ["HqChange.stands"] },
     wireTypes: ["HqDeployAnswer", "HqPreview", "HqPushNavigationJob", "StopBuildPin"],
   },
   {
@@ -368,22 +411,44 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     ],
     answer: ["resolveThreadStatus", "statusLabel", "awarenessPhaseStatusLabel"],
     derive: [],
+    inputs: {
+      reader: `${SHARED}/threadStatus.ts`,
+      fields: [
+        "OrchestrationSession.interruption",
+        "ThreadStatusFields.hasPendingApprovals",
+        "ThreadStatusFields.hasPendingUserInput",
+        "ThreadStatusFields.backgroundLiveness",
+        "ThreadStatusFields.hasActionableProposedPlan",
+      ],
+    },
     wireTypes: ["ThreadDigest"],
-    words: [
-      "Working",
-      "Connecting",
-      "Monitoring",
-      "Failed",
-      "Plan Ready",
-      "Done",
-      "Woke",
-      "Approval",
-      "Input",
-      "Pending Approval",
-      "Awaiting Input",
-      "Completed",
-      "Waiting",
-    ],
+  },
+  {
+    concept: "version labels",
+    owner: [`${RUNTIME}/versionName.ts`, `${PROJECTIONS}/stopWork.ts`],
+    answer: ["parseVersionName"],
+    derive: [],
+    inputs: { reader: `${PROJECTIONS}/stopWork.ts`, families: ["version", "active"] },
+  },
+  {
+    concept: "Mate status",
+    owner: [`${RUNTIME}/mateState.ts`],
+    answer: ["mateState"],
+    derive: [],
+    inputs: {
+      reader: `${RUNTIME}/mateState.ts`,
+      fields: ["MateFacts.deletionGoing", "MateFacts.placementKnown"],
+    },
+  },
+  {
+    concept: "waiting for you",
+    owner: [`${WEB}/zerops/waiting.logic.ts`],
+    answer: ["needsYouList", "waitingCountWords"],
+    derive: [],
+    inputs: {
+      reader: `${WEB}/zerops/waiting.logic.ts`,
+      fields: ["WaitingMate.signInNeed", "WaitingMate.reviewCounts"],
+    },
   },
 ];
 

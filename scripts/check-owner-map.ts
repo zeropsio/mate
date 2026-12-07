@@ -273,7 +273,19 @@ export function inspectOwnerMap(
   }
 
   const sharedOwners = new Map<string, ReadonlyArray<string>>();
+  // The lint rule finds an input by its field or family name: one row and one reader per name.
+  const inputRows = new Map<string, string>();
   for (const row of rows) {
+    const { reader, families = [], fields = [] } = row.inputs ?? { reader: row.owner[0] };
+    if (!row.owner.includes(reader))
+      mapProblems.push(`${row.concept}: input reader ${reader} is not one of its owners`);
+    for (const input of [...families, ...fields]) {
+      const name = input.slice(input.lastIndexOf(".") + 1);
+      const claimed = inputRows.get(name);
+      if (claimed !== undefined)
+        mapProblems.push(`${row.concept}: input ${input} is already read by ${claimed}`);
+      else inputRows.set(name, row.concept);
+    }
     const provided = new Set<string>();
     let missingOwner = false;
     for (const path of row.owner) {

@@ -1,4 +1,4 @@
-next: GA35
+next: GA38
 
 - GA1 — A required CI job cannot run a command outside the landing gate's stage table
 - GA2 — A landing numbers a branch's lane-local sentence from the list's next number without requiring a declared delta
@@ -22,7 +22,7 @@ next: GA35
 - GA20 — editing one indexed source runs T1 and unit witness replay again
 - GA21 — a changed lockfile or vp executable invalidates a shared guard result
 - GA22 — A client that repeats a mapped verdict gets the owner and answer in the lint finding
-- GA23 — The owner map guard permits an owner's derivation, a data-layer field read, and synthetic test and design inputs
+- GA23 — The owner map guard permits an owner's derivation, its reader's input read, a family's decoding, and synthetic test and design inputs
 - GA24 — A ledgered owner map finding covers one occurrence and cannot hide another occurrence in the same file
 - GA25 — A second cross-file definition of an exported client name is refused
 - GA26 — A new client file that copies more than 200 normalized tokens is refused
@@ -34,3 +34,6 @@ next: GA35
 - GA32 — A rebase keeps both branches' edits to different exception rows and retains repeated findings
 - GA33 — Design state ids distinguish rows in the clone check so a new state can land alongside another flow
 - GA34 — A witness replay whose test worker dies names the witness, its case and the worker's signal; breaks: CI's replay ends red without naming a witness or why
+- GA35 — A module other than an input's reader that reads the input is refused, whatever it calls its copy; breaks: a renamed address rule in a new file or in another owner passes the gate
+- GA36 — Every fact that was computed apart in several places names its raw inputs and their one reader; breaks: a duplicated fact loses its inputs and a copy under a new name passes the gate
+- GA37 — The owner map ledger admits new exceptions only for a name its base map does not hold yet; breaks: a new copy of a guarded input buys a ledger entry and passes

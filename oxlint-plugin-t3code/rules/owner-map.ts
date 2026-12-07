@@ -7,22 +7,36 @@ import {
   shouldReportLedgered,
   type ExceptionEntry,
 } from "../exceptions.ts";
-import { OWNER_MAP, type OwnerRow } from "../ownerMap.ts";
+import { OWNER_MAP, type OwnerInputs, type OwnerRow } from "../ownerMap.ts";
 import { getPropertyName, resolveVariable, unwrapExpression } from "../utils.ts";
 
 const RULE_NAME = "owner-map";
 const SOURCE_PATH = /(?:^|\/)((?:apps|packages|infra)\/[^/]+\/.+)$/u;
 const FIXTURE =
   /(?:^|\/)(?:design|__tests__|__fixtures__|testing)\/|\.(?:test|spec|bench|scenario)\.[cm]?[jt]sx?$/u;
-const DATA_PATH = "packages/client-runtime/src/data/";
+// The contracts define the records, the server and the relay write them and each family module
+// decodes its wire into them: inputs are guarded where the client reads them, past those sources.
+const INPUT_SOURCES =
+  /^(?:packages\/contracts|packages\/client-runtime\/src\/data\/families|apps\/server|infra)\//u;
+// The calls that read a data family's facts or one of its indexes by name.
+const FAMILY_READS = new Set(["fact", "index"]);
 
-type Kind = "derive-define" | "derive-use" | "wire-type" | "wire-field" | "word";
+type Kind = "derive-define" | "derive-use" | "wire-type" | "input" | "word";
 
 const rowsBy = (names: (row: OwnerRow) => ReadonlyArray<string>) =>
   new Map(OWNER_MAP.flatMap((row) => names(row).map((name) => [name, row] as const)));
 const answers = rowsBy((row) => row.answer.map((name) => name.slice(name.lastIndexOf(".") + 1)));
 const derivations = rowsBy((row) => [...row.derive, ...(row.restricted ?? [])]);
-const fields = rowsBy((row) => row.wireFields ?? []);
+const inputsBy = (names: (inputs: OwnerInputs) => ReadonlyArray<string> | undefined) =>
+  new Map(
+    OWNER_MAP.flatMap((row) =>
+      (row.inputs === undefined ? [] : (names(row.inputs) ?? [])).map(
+        (input) => [input.slice(input.lastIndexOf(".") + 1), { row, input }] as const,
+      ),
+    ),
+  );
+const fields = inputsBy((inputs) => inputs.fields);
+const families = inputsBy((inputs) => inputs.families);
 const words = rowsBy((row) => row.words ?? []);
 const wireTypes = rowsBy((row) => row.wireTypes ?? []);
 
@@ -104,13 +118,16 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
   return {
     meta: {
       type: "problem",
-      docs: { description: "Domain verdicts are derived by the owners in the owner map." },
+      docs: {
+        description:
+          "Domain verdicts are derived by the owners in the owner map, from inputs only their reader reads.",
+      },
     },
     create(context) {
       const path = SOURCE_PATH.exec(context.filename.replaceAll("\\", "/"))?.[1];
       if (path === undefined || FIXTURE.test(path)) return {};
       const inApp = path.startsWith("apps/");
-      const inData = path.startsWith(DATA_PATH);
+      const inSource = INPUT_SOURCES.test(path);
       const remaining = new Map(ledgerByPath.get(path));
       const aliasedDerivations = new Set<string>();
       const includeLedgered = shouldReportLedgered();
@@ -123,14 +140,16 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
         name: string,
         row: OwnerRow,
         fingerprint: string,
+        allowed: ReadonlyArray<string> = row.owner,
       ) => {
-        if (row.owner.includes(path)) return;
+        if (allowed.includes(path)) return;
         const key = `${kind}:${fingerprint}`;
         const count = remaining.get(key) ?? 0;
         const ledgered = count > 0;
         if (ledgered) remaining.set(key, count - 1);
         if (ledgered && !includeLedgered) return;
         const answer = row.read ?? row.answer.map((item) => `\`${item}\``).join(" or ");
+        const owner = kind === "input" ? `read only by ${row.inputs?.reader}` : row.owner[0];
         context.report({
           node,
           message: formatFindingMessage(
@@ -138,7 +157,7 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
               ruleName: RULE_NAME,
               kind,
               fingerprint,
-              summary: `\`${name}\` belongs to ${row.concept} (${row.owner[0]}). Read ${answer}.`,
+              summary: `\`${name}\` belongs to ${row.concept} (${owner}). Read ${answer}.`,
               ledgered,
             },
             { suggestException: false },
@@ -204,11 +223,15 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
           ) ?? false
         );
       };
+      // An input is its raw data, whatever the reading code calls it: only the row's reader reads it.
+      const readInput = (node: ESTree.Node, read: { row: OwnerRow; input: string } | undefined) => {
+        if (inSource || read?.row.inputs === undefined) return;
+        report(node, "input", read.input, read.row, read.input, [read.row.inputs.reader]);
+      };
       const readField = (node: ESTree.Node, field: string | undefined, change: () => boolean) => {
-        if (inData || field === undefined) return;
-        const row = fields.get(field);
-        if (row === undefined || ((field === "state" || field === "adding") && !change())) return;
-        report(node, "wire-field", field, row, textOf(node));
+        if (field === undefined) return;
+        if ((field === "state" || field === "adding") && !change()) return;
+        readInput(node, fields.get(field));
       };
 
       return {
@@ -261,6 +284,14 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
             if (imported?.type === "ImportSpecifier")
               name = Option.getOrUndefined(getPropertyName(imported.imported));
           }
+          if (
+            callee.type === "MemberExpression" &&
+            FAMILY_READS.has(name ?? "") &&
+            node.arguments[0] !== undefined
+          ) {
+            const family = staticWord(node.arguments[0]);
+            if (family !== undefined) readInput(node, families.get(family));
+          }
           if (name === undefined) return;
           const row = derivations.get(name);
           if (row !== undefined) report(node, "derive-use", name, row, `call ${textOf(callee)}`);
@@ -286,7 +317,6 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
           );
         },
         ObjectPattern(node) {
-          if (inData) return;
           const parent = node.parent;
           const readsChangePattern = () =>
             typedChange(node) ||
