@@ -37,10 +37,10 @@ import {
 import type { MateFaceCue, MateMoment } from "~/zerops/mateMoments.logic";
 
 /**
- * One scale with a person's disc (`PersonAvatar`), so a Mate beside a person stands as tall; 40 and
- * 56 are a crewmate's alone, in a crew's seats and on its own page.
+ * One scale with a person's disc (`PersonAvatar`), so a Mate beside a person stands as tall; 36, 40,
+ * 44 and 56 are a crewmate's alone: in a crew's line-up and on its own page.
  */
-type MateFaceSize = 16 | 20 | 24 | 32 | 40 | 56 | 64;
+type MateFaceSize = 16 | 20 | 24 | 32 | 36 | 40 | 44 | 56 | 64;
 
 const SIZE_CLASS: Record<MateFaceSize, string> = {
   /** In a line of text, where a status dot would be. */
@@ -51,8 +51,12 @@ const SIZE_CLASS: Record<MateFaceSize, string> = {
   24: "size-6",
   /** A row's lead beside two lines: its name and the line under it. */
   32: "size-8",
+  /** A crew's line-up of seven or more, its face over its name. */
+  36: "size-9",
   /** A seat in a crew's picture: its face over its name. */
   40: "size-10",
+  /** A crew's line-up: its face over its name. */
+  44: "size-11",
   /** A crewmate opened on its own page, beside its name. */
   56: "size-14",
   /** Alone on a page, where there is no card yet to sit in. */
@@ -65,7 +69,9 @@ const STROKE_PX: Record<MateFaceSize, number> = {
   20: 1.5,
   24: 1.75,
   32: 2.25,
+  36: 2.4,
   40: 2.5,
+  44: 2.6,
   56: 2.75,
   64: 3,
 };

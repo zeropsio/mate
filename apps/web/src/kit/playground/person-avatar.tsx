@@ -10,6 +10,8 @@ const SIZES = variantsOf<`${PersonAvatarSize}`>({
   "20": true,
   "24": true,
   "32": true,
+  "36": true,
+  "44": true,
   "64": true,
 });
 

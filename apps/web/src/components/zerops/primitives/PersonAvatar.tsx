@@ -8,15 +8,18 @@ import { personMark } from "./person.logic";
 /**
  * One scale with a Mate's face (`MateFace`), so a person beside a Mate stands as tall. Each size
  * has its place: 16 in a line of text and an `xs` row, 20 in an `sm` row, 24 beside a one-line name
- * (a table's cell, a stack on a card), 32 an `md` row's lead, 64 alone on a person's own page.
+ * (a table's cell, a stack on a card), 32 an `md` row's lead, 36 and 44 among a crew's faces in its
+ * line-up, 64 alone on a person's own page.
  */
-type PersonAvatarSize = 16 | 20 | 24 | 32 | 64;
+type PersonAvatarSize = 16 | 20 | 24 | 32 | 36 | 44 | 64;
 
 const SIZE_CLASS: Record<PersonAvatarSize, string> = {
   16: "size-4 text-4xs",
   20: "size-5 text-3xs",
   24: "size-6 text-2xs",
   32: "size-8 text-body",
+  36: "size-9 text-body",
+  44: "size-11 text-typed",
   64: "size-16 text-display",
 };
 
@@ -60,6 +63,8 @@ const NOBODY_STROKE: Record<PersonAvatarSize, number> = {
   20: 1.2,
   24: 1.17,
   32: 1.13,
+  36: 1.07,
+  44: 0.96,
   64: 0.75,
 };
 

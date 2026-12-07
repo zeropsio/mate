@@ -18,7 +18,9 @@ const SIZES = variantsOf<`${MateFaceSize}`>({
   "20": true,
   "24": true,
   "32": true,
+  "36": true,
   "40": true,
+  "44": true,
   "56": true,
   "64": true,
 });
