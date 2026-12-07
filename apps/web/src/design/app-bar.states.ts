@@ -43,6 +43,8 @@ export default {
     { id: "p105-390-mate", label: "At 390, the Mate's popover" },
     { id: "p106-360-mate", label: "At 360, the Mate's popover" },
     { id: "p107-320-mate", label: "At 320, the Mate's popover" },
+    { id: "p108-360-crews", label: "At 360, the crews' popover" },
+    { id: "p109-320-crews", label: "At 320, the crews' popover" },
     { id: "p66-releasing", label: "Releasing v0.4.2, its meter at 2/3" },
     { id: "p98-failed", label: "A release failed" },
     { id: "p84-panel-sheet", label: "On a phone: the side panel sheet (open at 390 wide)" },

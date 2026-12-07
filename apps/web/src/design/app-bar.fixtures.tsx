@@ -679,6 +679,8 @@ export const appBarFixtures = {
   "p105-390-mate": stage(390, BAR, { open: "mate" }),
   "p106-360-mate": stage(PHONE, BAR, { open: "mate" }),
   "p107-320-mate": stage(320, BAR, { open: "mate" }),
+  "p108-360-crews": stage(PHONE, BAR, { open: "crew" }),
+  "p109-320-crews": stage(320, BAR, { open: "crew" }),
   "p100-1280": stage(AT_1280, BAR),
   "p101-tab": stage(WITH_TAB, BAR, { panelOpen: true }),
   "p102-360": stage(PHONE, BAR, { panelOpen: true }),

@@ -483,10 +483,7 @@ export function AppBarView({
         )}
         {/* The crews' cluster, and in a crewmate's conversation its chip in the same place: the
             bar's one change of width, gliding. */}
-        <Reveal
-          className={cn(CHIP_GLIDE, "group-data-fold-mate-name/pill:hidden")}
-          shown={own && crews !== null}
-        >
+        <Reveal className={CHIP_GLIDE} shown={own && crews !== null}>
           {crews === null ? null : (
             <Popover defaultOpen={own && open === "crew"}>
               <Said said={crewsSaid}>
@@ -494,13 +491,13 @@ export function AppBarView({
                   render={
                     <Button
                       aria-label={crewsSaid}
-                      className="group/part ms-0.5 me-1 flex flex-none"
+                      className="group/part ms-0.5 me-1 flex flex-none group-data-fold-mate-name/pill:mx-0"
                       shape="round"
                       variant="bare"
                     />
                   }
                 >
-                  <span className="inline-flex h-10 min-w-10 items-center justify-center gap-0.75 rounded-full px-1 transition-colors duration-150 ease-out-strong pointer-fine:group-hover/part:bg-item-hover group-data-popup-open/part:bg-item-hover">
+                  <span className="inline-flex h-10 min-w-10 items-center justify-center gap-0.75 rounded-full px-1 transition-colors group-data-fold-mate-name/pill:min-w-0 group-data-fold-mate-name/pill:px-0 duration-150 ease-out-strong pointer-fine:group-hover/part:bg-item-hover group-data-popup-open/part:bg-item-hover">
                     <FaceCluster
                       corner={crews.cluster.corner}
                       faces={crews.cluster.faces}

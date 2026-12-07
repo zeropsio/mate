@@ -18,7 +18,7 @@ export const PILL_FOLDS = [
   "crew",
   /** Release's word: its mark and count stay. */
   "release-word",
-  /** The Mate's name and the crews' cluster: its face stays; a crewmate's chip keeps its face. */
+  /** The Mate's name: its face and the crews' cluster stay; a crewmate's chip keeps its face. */
   "mate-name",
   /** The version: the project shows as its mark. */
   "version",
