@@ -467,14 +467,3 @@ shows the change the moment it lands.
   too; never beside product code.
 - **Check the look at its key state's address** in the light appearance before landing and repeat it
   in the dark appearance only when the change touches a colour, a token or a theme-sensitive style.
-
-### Sidebar project and Mate rows
-
-- The Mate settings gear opens the project’s Mates tab at the HQ member key. The project-page
-  control stays on every project row. A readable single-Mate project has both controls.
-- The second-line controls appear on hover or keyboard focus with a fine pointer. On touch
-  the settings controls stay visible with 44 px hit targets and 8 px between doors. Stop stands
-  16 px from the first door. Sites stays on fine pointers. The kit's `Row lineInSubgrid` keeps
-  the independently pressable controls beside the row button and leaves the title its full width.
-- Alt+Up and Alt+Down move the focused project by one neighbor and save the order as Custom.
-  A stopped local creation opens its reason and the recovery actions allowed by `creationEnds`.

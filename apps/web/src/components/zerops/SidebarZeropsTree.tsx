@@ -2860,8 +2860,8 @@ function KeyedGroupRowWords<T extends RosterCandidate>(
  * yours)"): one row — its Mates' faces together, the project's name, its tags, and its lead's line
  * — whose press opens its Mates under it, and the viewer's one Mate with them where exactly one is
  * theirs; another press folds them, the conversation staying open. Folded around the open
- * conversation it wears the list's band. Its verbs — the globe, the project's ··· — take the
- * time's place under the pointer, as a Mate's do.
+ * conversation it wears the list's band. Its marks — the globe, the project page — end its second
+ * line under the pointer, as a Mate's do.
  */
 function ProjectGroupRow<T extends RosterCandidate>({
   groupId,
@@ -3253,9 +3253,8 @@ function useMateRowState<T extends RosterCandidate>({
 }) {
   const name = projectNameInApp(candidate.project);
   // Its state (`mateState`): on its way off Zerops, as HQ's navigation shows its deletion to every
-  // device (`mateDeletionOf`), it says so in its last line, offers no menu and does not open, until
-  // HQ releases it; a failed one says so there; outside HQ it says so. The row reads only its
-  // state: its verbs are its menu's.
+  // device (`mateDeletionOf`), it says so in its last line, shows no Stop or settings mark and does
+  // not open, until HQ releases it; a failed one says so there; outside HQ it says so.
   const deletion = mateDeletionOfProject(candidate.project);
   const placedKnown = useAtomValue(hqPlacementKnownAtom);
   const { deleting, outsideHq } = mateState({
