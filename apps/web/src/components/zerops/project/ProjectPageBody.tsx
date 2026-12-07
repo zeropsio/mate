@@ -7,8 +7,10 @@ import type { SettingsPlaceRow } from "~/components/settingsNext/places/places.l
 import { Dot } from "~/components/ui/dot";
 import { InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
+import { Loading } from "~/components/ui/loading";
 import { RealName } from "~/components/ui/real-name";
 import { Row } from "~/components/ui/row";
+import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
 import { ComingMateFace, matesOf, type FlowMateEntry } from "../projects/flowSteps";
 import { mateOpenChange } from "../projects/projectCard.logic";
@@ -18,7 +20,7 @@ import type {
   ProjectsFlowGroup,
   ZeropsProjectsFlowProps,
 } from "../projects/ZeropsProjectsFlow";
-import { AddMateCard, ComingMateCard, MateCards } from "../system/MateCard";
+import { AddMateCard, ComingMateCard, MateCardStandIn, MateCards } from "../system/MateCard";
 
 export function OverviewPlaces({
   addressCounts,
@@ -31,6 +33,15 @@ export function OverviewPlaces({
   readonly places: ReadonlyArray<SettingsPlaceRow>;
   readonly read: "reading" | "known" | "unavailable";
 }) {
+  if (read === "reading" && places.length === 0) {
+    return (
+      <Card data-zerops-surface="overview-places" size="rows">
+        <Loading label="Places" shape="rows">
+          <PlaceRowStandIn />
+        </Loading>
+      </Card>
+    );
+  }
   if (read === "unavailable" || places.length === 0) {
     return (
       <Card data-zerops-surface="overview-places" size="sm" variant="slot">
@@ -45,7 +56,7 @@ export function OverviewPlaces({
           </div>
         ) : (
           <Text render={<p />} variant="remark">
-            {read === "reading" ? "Reading places…" : "Places are unavailable."}
+            Places are unavailable.
           </Text>
         )}
       </Card>
@@ -59,7 +70,7 @@ export function OverviewPlaces({
     >
       {places.map((place) => (
         <OverviewPlaceRow
-          addressCount={place.id === undefined ? undefined : addressCounts.get(place.id)}
+          addressCount={place.id === undefined ? 0 : addressCounts.get(place.id)}
           key={place.id ?? place.kind}
           groupId={groupId}
           place={place}
@@ -74,11 +85,12 @@ function OverviewPlaceRow({
   groupId,
   place,
 }: {
+  /** `undefined` while the place's addresses are read: their line is held. */
   readonly addressCount: number | undefined;
   readonly groupId: string;
   readonly place: SettingsPlaceRow;
 }) {
-  const { address, more, text, tone } = overviewPlaceLine(place, addressCount);
+  const { address, addressRead, more, text, tone } = overviewPlaceLine(place, addressCount);
   return (
     <div className="min-w-0 border-border [&+&]:border-t">
       <Row
@@ -100,7 +112,9 @@ function OverviewPlaceRow({
         size="sm"
         title={place.title}
       />
-      {address === undefined ? null : (
+      {addressRead ? (
+        <AddressLineStandIn />
+      ) : address === undefined ? null : (
         <div className="-mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2 px-3 pb-2.5 ps-11">
           <InlineButton
             className="min-w-0 max-w-full text-caption"
@@ -113,6 +127,38 @@ function OverviewPlaceRow({
           {more > 0 ? <Text variant="meta">+{more} more</Text> : null}
         </div>
       )}
+    </div>
+  );
+}
+
+/** A place's row while the project's places are read: its dot, name, line and address. */
+function PlaceRowStandIn() {
+  return (
+    <div className="min-w-0">
+      <Row
+        lead={<Skeleton className="size-2" shape="pill" surface="card" />}
+        line={
+          <span className="flex h-4 items-center">
+            <Skeleton className="h-2.5 w-40" surface="card" />
+          </span>
+        }
+        size="sm"
+        title={
+          <span className="flex h-5 items-center">
+            <Skeleton className="h-3 w-24" surface="card" />
+          </span>
+        }
+      />
+      <AddressLineStandIn />
+    </div>
+  );
+}
+
+/** A place's address line while it is read. */
+function AddressLineStandIn() {
+  return (
+    <div aria-hidden="true" className="-mt-0.5 flex h-6.5 min-w-0 items-center px-3 pb-2.5 ps-11">
+      <Skeleton className="h-2.5 w-36" surface="card" />
     </div>
   );
 }
@@ -141,11 +187,6 @@ export function OverviewMateCards({
   }
   return (
     <>
-      {count === undefined ? (
-        <Text render={<p />} variant="remark">
-          Reading Mates…
-        </Text>
-      ) : null}
       {count === 0 && onAdd === undefined ? (
         <Card size="sm" variant="slot">
           <div className="grid gap-1">
@@ -161,7 +202,7 @@ export function OverviewMateCards({
         </Card>
       ) : null}
       <MateCards>
-        {children}
+        {count === undefined ? <MateCardStandIn /> : children}
         {onAdd === undefined ? null : (
           <AddMateCard
             alone={false}
@@ -175,19 +216,24 @@ export function OverviewMateCards({
   );
 }
 
+/** Each Mate HQ names, as its card; a card still being read while the project's row is. */
 export function OverviewMateRows<T>({
   entry,
   props,
   keys,
+  listed,
 }: {
-  readonly entry: ProjectsFlowGroup<T>;
+  readonly entry: ProjectsFlowGroup<T> | undefined;
   readonly props: ZeropsProjectsFlowProps<T>;
   readonly keys: ReadonlyArray<{ readonly key: string; readonly projectId: string | null }>;
+  /** Whether the project listing has answered: a Mate it does not name yet is still read. */
+  readonly listed: boolean;
 }) {
-  const mates = matesOf(entry);
+  const mates = entry === undefined ? [] : matesOf(entry);
   return keys.map(({ key, projectId }) => {
     const mate = mates.find((candidate) => candidate.mate.projectId === (projectId ?? key));
-    if (mate === undefined) return null;
+    if (mate === undefined || entry === undefined)
+      return listed ? null : <MateCardStandIn key={key} />;
     return mate.kind === "coming" ? (
       <ComingMate birth={props.renderComingBirth?.(mate.mate.projectId)} key={key} mate={mate} />
     ) : (

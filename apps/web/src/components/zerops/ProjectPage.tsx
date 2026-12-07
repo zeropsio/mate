@@ -283,13 +283,12 @@ function ProjectOverviewRead<T>({
           }
           unavailable={mateCount === undefined && application.groupRead === "unavailable"}
         >
-          {entry === undefined ? null : (
-            <OverviewMateRows
-              entry={entry}
-              keys={mates?.slice(0, MATES_SHOWN) ?? NO_MATES}
-              props={props}
-            />
-          )}
+          <OverviewMateRows
+            entry={entry}
+            keys={mates?.slice(0, MATES_SHOWN) ?? NO_MATES}
+            listed={application.listed}
+            props={props}
+          />
         </OverviewMateCards>
       }
       places={

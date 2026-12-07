@@ -8,3 +8,4 @@ next: SNPA9
 - SNPA6 — Overview shows a repository kept in Mate with the Code row's words and dot.
 - SNPA7 — Overview shows an in-sync repository with the Code row's words and dot.
 - SNPA8 — Overview shows a refused repository with the Code row's words and dot.
+- SNPA+2 — Overview holds a place's address line while its addresses are read, and holds none once they are read or for a place that already shows one.

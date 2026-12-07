@@ -6,6 +6,7 @@ import { List } from "~/components/ui/list";
 import { Loading } from "~/components/ui/loading";
 import { RealName } from "~/components/ui/real-name";
 import { Row } from "~/components/ui/row";
+import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
 import { repoState, type RepoStateApps } from "../gitMirror.logic";
 
@@ -37,7 +38,21 @@ export function OverviewRepoRows({
   return (
     <Card size="rows" data-zerops-surface="overview-code">
       {listed.kind === "reading" ? (
-        <Loading className="mx-2" count={2} label="Repositories" shape="rows" />
+        <Loading label="Repositories" shape="rows">
+          <Row
+            line={
+              <span className="flex h-4 items-center">
+                <Skeleton className="h-2.5 w-40" surface="card" />
+              </span>
+            }
+            size="sm"
+            title={
+              <span className="flex h-5 items-center">
+                <Skeleton className="h-3 w-24" surface="card" />
+              </span>
+            }
+          />
+        </Loading>
       ) : (
         <List className="grid divide-y divide-border" render={<ul />}>
           {listed.entries.map((entry) => (

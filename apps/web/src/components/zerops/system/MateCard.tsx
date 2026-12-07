@@ -20,6 +20,7 @@ import { cloneElement, type ComponentProps, type ReactElement, type ReactNode } 
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
+import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
 
@@ -131,6 +132,32 @@ function CompactCard({
         )}
       </div>
     </Card>
+  );
+}
+
+/**
+ * A card still being read, in a card's room: its face and its two lines as reading lines, so the
+ * grid holds the height the card takes when it lands.
+ */
+export function MateCardStandIn() {
+  return (
+    <li aria-hidden="true" className="grid">
+      <Card variant="well">
+        <div className={cn(CARD_GRID, CARD_ROOM, "pe-2.5")}>
+          <Skeleton
+            className="col-start-1 row-span-2 size-10 self-center"
+            shape="pill"
+            surface="card"
+          />
+          <span className="col-start-2 row-start-1 flex h-5 items-center">
+            <Skeleton className="h-3 w-24" surface="card" />
+          </span>
+          <span className="col-start-2 row-start-2 flex h-4.5 items-center">
+            <Skeleton className="h-3 w-48 max-w-full" surface="card" />
+          </span>
+        </div>
+      </Card>
+    </li>
   );
 }
 

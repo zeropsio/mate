@@ -2,11 +2,13 @@ import type { AddMateDoor } from "~/zerops/addMateDoor";
 
 import type { SettingsPlaceRow } from "../places/places.logic";
 
+/** `addressCount` is `undefined` while the place's addresses are read: their line is held. */
 export function overviewPlaceLine(place: SettingsPlaceRow, addressCount: number | undefined) {
   return {
     text: place.text,
     tone: place.tone,
     address: place.addresses[0],
+    addressRead: place.addresses.length === 0 && addressCount === undefined,
     more: Math.max(place.addresses.length - 1, (addressCount ?? 0) - 1, 0),
   };
 }

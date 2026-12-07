@@ -90,6 +90,7 @@ it("SNPA2: Overview shows a down place in the words and tone of its Places card 
     text: place.text,
     tone: "danger",
     address,
+    addressRead: false,
     more: 3,
   });
 });
@@ -141,6 +142,22 @@ it("SNPA4: Overview shows a deploying place in the words and tone of its Places 
 it("SNPA5: Overview shows a running place in the words and tone of its Places card head.", () => {
   const place = settingsPlaceRow(running, { projectId: "platform-project", version: "v2.3.9" });
   expect(overviewPlaceLine(place, undefined)).toMatchObject({ text: place.text, tone: "success" });
+});
+
+// witness: apps/web/src/components/settingsNext/overview/overview.logic.ts | addressRead: place.addresses.length === 0 && addressCount === undefined, → addressRead: addressCount === undefined,
+it("SNPA+2: Overview holds a place's address line while its addresses are read, and holds none once they are read or for a place that already shows one.", () => {
+  const bare = settingsPlaceRow(running, { projectId: "platform-project" });
+  const served = settingsPlaceRow(
+    { ...running, addresses: [address] },
+    {
+      projectId: "platform-project",
+    },
+  );
+  expect({
+    reading: overviewPlaceLine(bare, undefined).addressRead,
+    none: overviewPlaceLine(bare, 0).addressRead,
+    shown: overviewPlaceLine(served, undefined).addressRead,
+  }).toEqual({ reading: true, none: false, shown: false });
 });
 
 const repoContext = { apps: null, orgName: undefined, now: NOW };

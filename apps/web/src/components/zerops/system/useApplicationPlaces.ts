@@ -37,8 +37,13 @@ export interface ApplicationPlaces {
   readonly groupName: string | undefined;
   /** Production first, then each stage: each a `PlaceLine`'s `line`. Empty while unread. */
   readonly places: ReadonlyArray<PlaceLine>;
-  /** Public hosts by place, including additional domains on the same service. */
+  /**
+   * Public hosts by place, including additional domains on the same service; a place the
+   * project listing has not answered for yet is absent: its addresses are still being read.
+   */
   readonly addressCounts: ReadonlyMap<string, number>;
+  /** Whether the organization's project listing has answered: what it names of Mates is read. */
+  readonly listed: boolean;
   /** When Production took the version it serves. */
   readonly productionSince: string | undefined;
   readonly productionChip: ProductionChip | undefined;
@@ -61,7 +66,9 @@ export interface ApplicationPlaces {
 /** The application's place lines, next release, flow reads and Work rows. */
 export function useApplicationPlaces(groupId: string): ApplicationPlaces {
   const { listing } = useZeropsCandidates();
-  const candidates = useMemo(() => heldCandidates(listing).rows, [listing]);
+  const held = useMemo(() => heldCandidates(listing), [listing]);
+  const candidates = held.rows;
+  const listed = held.complete;
   const inventory = useProjectsInventory(candidates, useProjectOrderOptions());
   const groups = useMemo(
     () => inventory.groups.filter(({ group }) => group.groupId === groupId),
@@ -89,12 +96,13 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
   const addressCounts = useMemo(
     () =>
       new Map(
-        Array.from(entry?.stops ?? [], ([id, stop]) => [
-          id,
-          new Set(stop.item?.routes?.map(({ host }) => host)).size,
-        ]),
+        Array.from(entry?.stops ?? []).flatMap(([id, stop]) =>
+          stop.item === undefined && !listed
+            ? []
+            : [[id, new Set(stop.item?.routes?.map(({ host }) => host)).size] as const],
+        ),
       ),
-    [entry],
+    [entry, listed],
   );
   const ready = entry === undefined ? undefined : cardReady(entry.flow);
   const onStage = stageCoversRelease(read);
@@ -108,6 +116,7 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
     groupName: entry?.group.name,
     places,
     addressCounts,
+    listed,
     productionSince: facts?.productionSince,
     productionChip: facts?.chip,
     stageChips: facts?.stageChips ?? NO_CHIPS,
