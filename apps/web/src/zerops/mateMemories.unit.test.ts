@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 import { createMemoryStorage } from "../lib/storage";
 import { accountStorageKeyOf, closeAccountLifetime, openAccountLifetime } from "./accountLifetime";
 import { readToldAddressKeys, rememberToldAddressKeys } from "./addressTurnMemory";
-import { changeSeenKey, markChangeSeen } from "./changeSeen";
 import { createAccountProjectFoldsStore, projectFolded } from "./collapsedProjects";
 import { invitedNames, markWelcomed, rememberInvitedName, wasWelcomed } from "./invitationMemory";
 import { readMateMemory, rememberedMateOf, writeMateMemory } from "./mateIdentityMemory";
@@ -74,21 +73,6 @@ it("CDS8: An unreadable project fold leaves the other projects open or folded as
   expect([...folds.closed]).toEqual(["archive"]);
   expect(projectFolded(folds, "shop")).toBe(false);
   expect(projectFolded(folds, "archive")).toBe(true);
-});
-
-// witness: apps/web/src/zerops/changeSeen.ts | ForwardCompatibleRecord(Schema.String) → Schema.Record(Schema.String, Schema.String)
-it("CDS9: An unreadable comment mark leaves the other changes marked when another review is opened", () => {
-  const key = "mate:change-seen";
-  const at = "2026-12-01T10:00:00Z";
-  const later = "2026-12-01T11:00:00Z";
-  const first = changeSeenKey("shop", "site", 1);
-  const broken = changeSeenKey("shop", "site", 2);
-  const newest = changeSeenKey("shop", "site", 3);
-  save(key, { [first]: at, [broken]: 42 });
-
-  markChangeSeen(newest, later);
-
-  expect(saved(key)).toEqual({ [first]: at, [newest]: later });
 });
 
 // witness: apps/web/src/zerops/addressTurnMemory.ts | ForwardCompatibleArray(Schema.String) → Schema.Array(Schema.String)

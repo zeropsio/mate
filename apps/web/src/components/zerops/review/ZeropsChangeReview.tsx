@@ -93,7 +93,6 @@ import { useOfficialHq } from "~/zerops/accountHq";
 import { useAccountDataOptional, useProjectServices } from "~/zerops/accountData";
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
 import { useChangeReviewPress } from "~/zerops/changeActs";
-import { changeSeenKey, markChangeSeen } from "~/zerops/changeSeen";
 import { mateChatsWorkingAtom } from "~/zerops/mateActivityAtoms";
 import { useOpenAddressForMates, useOpenDraftSite } from "~/zerops/openInMatePanel";
 import { useAppsEnvironments, useMatePreview } from "~/zerops/projectFlows";
@@ -370,12 +369,6 @@ function AdmittedChangeReview({
   // HQ chooses the working discussion until the reader explicitly selects a version.
   const comments = useChangeDiscussion({ ...link, ...(version === undefined ? {} : { version }) });
   const offers = useChangeOffers()(change.appId);
-  const lastCommentAt = change.lastComment?.at;
-  useEffect(() => {
-    if (lastCommentAt !== undefined) {
-      markChangeSeen(changeSeenKey(change.appId, change.repo, change.number), lastCommentAt);
-    }
-  }, [change.appId, change.number, change.repo, lastCommentAt]);
 
   const ref = look.version?.headRef ?? look.head ?? undefined;
   const files = useReviewFiles(detail, look);

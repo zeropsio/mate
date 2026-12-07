@@ -7,7 +7,6 @@ next: CDS16
 - CDS5 — A saved muted Mate list keeps its readable entries when one entry is invalid
 - CDS7 — An unreadable Mate identity leaves the other Mates' names and faces available on reload
 - CDS8 — An unreadable project fold leaves the other projects open or folded as the person left them
-- CDS9 — An unreadable comment mark leaves the other changes marked when another review is opened
 - CDS10 — An unreadable address digest leaves the conversation's other remembered addresses available for its next note
 - CDS11 — An unreadable invitation name leaves the names of other invitees available
 - CDS12 — An unreadable welcome entry leaves other organizations marked as already welcomed
