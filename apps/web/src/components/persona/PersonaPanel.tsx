@@ -188,6 +188,8 @@ function usePersonaEcho(shown: MatePersona | null, mate: MateName) {
 export function PersonaPanel(props: {
   readonly environmentId: EnvironmentId;
   readonly mate: MateName;
+  /** Choosing and editing it are its operator's (`mateReach`): anyone else reads it. */
+  readonly writable: boolean;
 }) {
   const { environmentId, mate } = props;
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
@@ -300,6 +302,7 @@ export function PersonaPanel(props: {
       orgSave={orgSave}
       persona={persona}
       settingsLoaded={settings !== null}
+      writable={props.writable}
       write={write}
     />
   );
@@ -336,6 +339,7 @@ export function PersonaPanelBody(
     readonly onReadOrgAgain: () => void;
     /** Owners' and Admins' way to the organization's templates in Settings. */
     readonly onManageTemplates: () => void;
+    readonly writable: boolean;
   },
 ) {
   const { mate, persona, settingsLoaded, org } = props;
@@ -415,6 +419,16 @@ export function PersonaPanelBody(
               <Spinner size="sm" tone="muted" />
             </span>
           </RightPanelPageEdge>
+        </div>
+      </ScrollArea>
+    );
+  }
+
+  if (!props.writable) {
+    return (
+      <ScrollArea className="h-full">
+        <div className="flex w-full max-w-3xl flex-col px-4 pt-3 pb-8" data-persona-panel="read">
+          <ReadPersona mate={mate} persona={persona} summary={model.persona} />
         </div>
       </ScrollArea>
     );
@@ -581,6 +595,39 @@ function CurrentPersona(props: {
       </Card>
     );
   return <PersonaCard {...props} persona={persona} summary={summary} />;
+}
+
+/** The persona the Mate follows, for a person who reads it: its name, source and text, no verb. */
+function ReadPersona(props: {
+  readonly mate: MateName;
+  readonly persona: MatePersona | null;
+  readonly summary: PersonaSummary | null;
+}) {
+  const { mate, persona, summary } = props;
+  return (
+    <Card data-persona-current variant="flat">
+      {summary === null || persona === null ? (
+        <Row
+          lead={<PersonaMark icon={DramaIcon} quiet />}
+          line={PERSONA_PAGE_WORDS.noneLine(mate)}
+          size="sm"
+          title={PERSONA_PAGE_WORDS.none}
+        />
+      ) : (
+        <>
+          <Row
+            lead={<PersonaMark icon={personaIcon(persona.template)} />}
+            line={<span data-persona-origin>{summary.origin}</span>}
+            size="sm"
+            title={summary.name}
+          />
+          <div className="ps-11 pe-3 pb-3">
+            <FoldedText key={summary.instructions} text={summary.instructions} />
+          </div>
+        </>
+      )}
+    </Card>
+  );
 }
 
 /** The persona the Mate follows: its name and source, its text, and what can be done with it. */

@@ -4,6 +4,7 @@
  * in their places and inert, its surface waiting with the one look the conversation's panel waits
  * with (`Loading`, its room held), so nothing moves when the conversation takes over.
  */
+import type { MateReach } from "@t3tools/shared/mateReach";
 import type { ReactNode } from "react";
 
 import { useMediaQuery } from "~/hooks/useMediaQuery";
@@ -13,7 +14,7 @@ import { useRightPanelStore, type ThreadRightPanelState } from "~/rightPanelStor
 
 import { RightPanelTabs } from "../RightPanelTabs";
 import { Loading } from "../ui/loading";
-import { watcherPanel } from "../zerops/watcherPanel.logic";
+import { conversationPanel, panelDraws } from "../zerops/panelDoors.logic";
 import { conversationPanelStandIn } from "./conversationPanelStandIn.logic";
 import { PanelLayoutControls, RightPanelMaximizeControl } from "./PanelLayoutControls";
 
@@ -29,12 +30,12 @@ const nothing = () => undefined;
 export function useConversationPanelStandIn(
   threadKey: string | undefined,
   chief: boolean,
-  watching: boolean,
+  reach: MateReach,
 ): ReactNode {
   const stored = useRightPanelStore((state) =>
     threadKey === undefined ? CLOSED : (state.byThreadKey[threadKey] ?? CLOSED),
   );
-  const { panel, launcher, toggle } = watcherPanel(stored, watching, chief);
+  const { panel, launcher, toggle } = conversationPanel(stored, reach, chief);
   const sheet = useMediaQuery(RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY);
   const standIn = conversationPanelStandIn({ panel, sheet, chief });
   if (standIn === null || threadKey === undefined) return null;
@@ -53,7 +54,7 @@ export function useConversationPanelStandIn(
           rightPanelAvailable={toggle}
           rightPanelOpen
           rightPanelShortcutLabel={null}
-          terminalAvailable={!watching}
+          terminalAvailable={panelDraws({ kind: "terminal" }, reach)}
           terminalOpen={false}
           terminalShortcutLabel={null}
         />

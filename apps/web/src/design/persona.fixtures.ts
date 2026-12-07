@@ -72,6 +72,7 @@ const unchosen = {
   onReadOrgAgain: ignore,
   onSaveAsOrg: ignore,
   write: async () => null,
+  writable: true,
 } satisfies PersonaPanelProps;
 
 const stale = { ...org, failure: "HQ stopped answering." };
@@ -98,6 +99,7 @@ export const personaFixtures = {
     },
   },
   custom: { ...unchosen, persona: custom },
+  read: { ...unchosen, persona: custom, writable: false },
   "org-stale": { ...unchosen, org: stale },
   "org-empty": { ...unchosen, org: { ...org, templates: [] } },
   "org-loading": { ...unchosen, org: { ...org, state: "loading", templates: [] } },

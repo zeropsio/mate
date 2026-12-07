@@ -1,5 +1,5 @@
 import type { MenuGroup, MenuMate, MenuTree } from "@t3tools/client-runtime/data";
-import { mateConversationOffers } from "@t3tools/client-runtime/zerops/mateAccess";
+import { mateConversationOffers, mateDoors } from "@t3tools/client-runtime/zerops/mateAccess";
 import { mateStateMark, type MateChip } from "@t3tools/client-runtime/data/mateStatus";
 import type { HqMateEntry } from "@t3tools/shared/hqStream";
 import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
@@ -178,14 +178,25 @@ function automatedFailureLine(error: string, reason: string | undefined): string
     : "Open the Mate’s page for the reported error";
 }
 
-export function matePageReach(entry: HqMateEntry | undefined, going: boolean) {
-  const reach = mateConversationOffers(entry);
+/**
+ * What a Mate's page offers the person, by the Mate's doors (`mateDoors`) from HQ's entry and their
+ * project role: its rows to whoever it opens for, Start, Restart and Update to whom Zerops gives
+ * Full access, the Mate's own verbs (agent sign-in, Persona, Tools) to its operator alone.
+ */
+export function matePageReach(
+  entry: HqMateEntry | undefined,
+  role: string | undefined,
+  going: boolean,
+) {
+  const conversation = mateConversationOffers(entry);
+  const doors = mateDoors(entry, role);
   return {
-    openConversation: reach.read && !going,
-    canOperate: reach.write,
-    writable: reach.write && !going,
-    readOnly: reach.read && !reach.write,
-    live: reach.live && !going,
+    openConversation: conversation.read && !going,
+    power: doors.work,
+    update: doors.administer,
+    writable: doors.operate && !going,
+    readOnly: conversation.read && !doors.operate,
+    live: conversation.live && !going,
   };
 }
 

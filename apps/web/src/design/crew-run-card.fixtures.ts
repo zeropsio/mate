@@ -490,7 +490,7 @@ export const CREW_RUN_CARD_STATES = {
         row("ready-to-land", PIECES[n - 1]![1], `piece-${n}`, "09:08"),
       ),
     }),
-    // A colleague reading along has no Crew tab beside the conversation (`watcherDraws`): its marks
+    // A colleague reading along stops nothing; this page has no conversation panel, so its marks
     // are named on hover and open nothing.
     { viewer: COLLEAGUE },
   ),

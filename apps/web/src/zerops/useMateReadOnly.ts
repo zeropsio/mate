@@ -1,6 +1,10 @@
 /** Conversation permission is read from admission; signers never establish client permission. */
 import { readsAlong } from "@t3tools/client-runtime/data";
-import { mateConversationOffers } from "@t3tools/client-runtime/zerops/mateAccess";
+import {
+  mateConversationOffers,
+  mateDoors,
+  OWN_MATE_REACH,
+} from "@t3tools/client-runtime/zerops/mateAccess";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { HqMateEntry } from "@t3tools/shared/hqStream";
 import { useEnvironmentMateEntry } from "../state/session";
@@ -26,7 +30,6 @@ function useMateReadAccess(environmentId: EnvironmentId | null) {
   const watching = offers.read && !offers.write;
   return {
     watching,
-    administer: capabilities.administer,
     readOnly:
       watching ||
       readsAlong({
@@ -51,10 +54,13 @@ export function useMateReadOnly(environmentId: EnvironmentId | null): boolean {
 }
 
 /**
- * Whether the viewer may update this Mate: unless they only read along in it, or as an admin of
- * its project, as its server rules too.
+ * What the viewer reaches in this Mate, by door (`mateDoors`): HQ's entry, from the live
+ * connection or else the person facts, and their project role from the person facts. A connection
+ * HQ admits nobody to is the person's own.
  */
-export function useMayUpdateMate(environmentId: EnvironmentId | null): boolean {
-  const { watching, readOnly, administer } = useMateReadAccess(environmentId);
-  return !watching && (!readOnly || administer);
+export function useMateReach(environmentId: EnvironmentId | null) {
+  const project = useEnvironmentProjectRef(environmentId);
+  const person = useHqProjectPerson(project?.projectId ?? "");
+  const entry = useEnvironmentMateEntry(environmentId) ?? person?.entry;
+  return entry === undefined ? OWN_MATE_REACH : mateDoors(entry, person?.role);
 }

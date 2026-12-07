@@ -7,6 +7,7 @@ export default {
     { id: "older", label: "Older revision", shows: "ready" },
     { id: "org", label: "Org copy", shows: "ready" },
     { id: "custom", label: "Written by hand", shows: "ready" },
+    { id: "read", label: "A colleague reads it", shows: "ready" },
     { id: "org-stale", label: "Templates stale", shows: "ready" },
     { id: "org-empty", label: "No org templates", shows: "ready" },
     { id: "org-loading", label: "Templates loading", shows: "ready" },

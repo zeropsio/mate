@@ -566,26 +566,43 @@ it("SNM21: Only a Mate HQ lists without read access loses its settings door, lin
   );
 });
 
-// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | writable: reach.write && !going, → writable: reach.read && !going,
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | writable: doors.operate && !going, → writable: doors.read && !going,
 it("SNM8: A watcher can open the Mate's conversation without being offered write controls, and those controls and the conversation are disabled during deletion.", () => {
-  expect(matePageReach("watches", false)).toEqual({
+  expect(matePageReach("watches", "ADMIN", false)).toMatchObject({
     openConversation: true,
-    canOperate: false,
     writable: false,
     readOnly: true,
     live: true,
   });
-  expect(matePageReach("operates", false)).toMatchObject({
+  expect(matePageReach("operates", "BASIC_USER", false)).toMatchObject({
     openConversation: true,
-    canOperate: true,
     writable: true,
-  });
-  expect(matePageReach("operates", true)).toEqual({
-    openConversation: false,
-    canOperate: true,
-    writable: false,
     readOnly: false,
+  });
+  expect(matePageReach("operates", "BASIC_USER", true)).toMatchObject({
+    openConversation: false,
+    writable: false,
     live: false,
+  });
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts |     power: doors.work, →     power: doors.read,
+it("SNM+1: A Mate's page gives a Basic-user colleague Start, Restart and Update, which Zerops gives them, and a Read-only colleague neither; both read its rows and neither is offered the operator's verbs; breaks: a Basic-user colleague is left without the Restart Zerops gives them, or a Read-only colleague is offered Update", () => {
+  expect(matePageReach("watches", "BASIC_USER", false)).toEqual({
+    openConversation: true,
+    power: true,
+    update: true,
+    writable: false,
+    readOnly: true,
+    live: true,
+  });
+  expect(matePageReach("watches", "READ_ONLY", false)).toEqual({
+    openConversation: true,
+    power: false,
+    update: false,
+    writable: false,
+    readOnly: true,
+    live: true,
   });
 });
 

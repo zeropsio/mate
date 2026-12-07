@@ -1,5 +1,5 @@
 import { usePlatformCapabilities } from "../zerops/usePlatformCapabilities";
-import { useMateConversationOffers } from "../zerops/useMateReadOnly";
+import { useMateConversationOffers, useMateReach } from "../zerops/useMateReadOnly";
 import { useBranchAdvice } from "./useBranchAdvice";
 import { isUsageLimitError } from "@t3tools/client-runtime/data";
 import { zeropsCommands } from "../state/zeropsCommands";
@@ -162,7 +162,8 @@ import {
   useRightPanelStore,
 } from "../rightPanelStore";
 import { useConversationToolsStore } from "../conversationToolsStore";
-import { watcherPanel } from "./zerops/watcherPanel.logic";
+import { conversationPanel, panelAvailability, panelDraws } from "./zerops/panelDoors.logic";
+import { ConversationReachContext } from "./chat/conversationWatch";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { RightPanelBoundary } from "./RightPanelBoundary";
 import { RightPanelTabs, surfaceActions } from "./RightPanelTabs";
@@ -615,6 +616,8 @@ function ConversationView(props: ChatViewProps) {
   const admissionPeople = useHqProjectPerson(admissionProject?.projectId ?? "");
   const conversationOffers = useMateConversationOffers(environmentId, admissionPeople?.entry);
   const watching = conversationOffers.read && !conversationOffers.write;
+  const reach = useMateReach(environmentId);
+  const terminalOpens = panelDraws({ kind: "terminal" }, reach);
   const draftId = routeKind === "draft" ? props.draftId : null;
   const threadSyncPhase = routeKind === "server" ? (props.threadSyncPhase ?? null) : null;
   // Opening a running thread resyncs for a few frames. Show the sync pill only
@@ -1176,9 +1179,9 @@ function ConversationView(props: ChatViewProps) {
     state.request?.threadKey === activeThreadKey ? state.request : null,
   );
   const openConversationTools = useCallback(() => {
-    if (!activeThreadRef || watching) return;
+    if (!activeThreadRef || !panelDraws({ kind: "mcp" }, reach)) return;
     useConversationToolsStore.getState().open(activeThreadRef, { chief: chiefConversation });
-  }, [activeThreadRef, chiefConversation, watching]);
+  }, [activeThreadRef, chiefConversation, reach]);
   // A Mate's Tools sheet belongs to the conversation it opened over: leaving it closes the sheet.
   useEffect(() => {
     if (activeThreadKey === null) return;
@@ -1196,8 +1199,8 @@ function ConversationView(props: ChatViewProps) {
     selectThreadRightPanelState(state.byThreadKey, activeThreadRef),
   );
   const drawnRightPanel = useMemo(
-    () => watcherPanel(storedRightPanel, watching, chiefConversation),
-    [storedRightPanel, watching, chiefConversation],
+    () => conversationPanel(storedRightPanel, reach, chiefConversation),
+    [storedRightPanel, reach, chiefConversation],
   );
   const rightPanelState = drawnRightPanel.panel;
   const rightPanelOpen = rightPanelState.isOpen;
@@ -5495,7 +5498,7 @@ function ConversationView(props: ChatViewProps) {
   const rightPanelCoversHeader = shouldUseRightPanelSheet && isMobileViewport;
   const panelToggleControls = (
     <PanelLayoutControls
-      terminalAvailable={!watching && activeProject !== null}
+      terminalAvailable={terminalOpens && activeProject !== null}
       terminalOpen={terminalUiState.terminalOpen}
       terminalShortcutLabel={shortcutLabelForCommand(keybindings, "terminal.toggle")}
       rightPanelAvailable={drawnRightPanel.toggle && activeProject !== null}
@@ -5519,15 +5522,19 @@ function ConversationView(props: ChatViewProps) {
       panelToggleControls={panelToggleControls}
     />
   );
-  const rightPanelAvailability = resolveRightPanelAvailability({
-    projectOpen: activeProject !== null,
-    gitRepo: isGitRepo,
-    serverThread: isServerThread,
-    zeropsProject: zeropsChrome.projectAvailability,
-    crewStatus: crew.status,
-    chief: chiefConversation,
-    express: expressOn,
-  });
+  // The "+" and the app bar's side panel press offer only the pages the person's reach opens.
+  const rightPanelAvailability = panelAvailability(
+    resolveRightPanelAvailability({
+      projectOpen: activeProject !== null,
+      gitRepo: isGitRepo,
+      serverThread: isServerThread,
+      zeropsProject: zeropsChrome.projectAvailability,
+      crewStatus: crew.status,
+      chief: chiefConversation,
+      express: expressOn,
+    }),
+    reach,
+  );
   const conversationTools = isServerThread
     ? {
         threadId: activeThread.id,
@@ -5647,6 +5654,7 @@ function ConversationView(props: ChatViewProps) {
                     threadId={threadRef.threadId}
                     waitingOn={helpersWaitOn}
                     onAnswer={
+                      conversationOffers.write &&
                       helpersWaitOn === null &&
                       (activePendingApproval !== null || activePendingUserInput !== null)
                         ? focusHelperAsk
@@ -5754,6 +5762,7 @@ function ConversationView(props: ChatViewProps) {
                     environmentId={threadRef.environmentId}
                     key={threadRef.environmentId}
                     mate={pageMateName ?? null}
+                    writable={conversationOffers.write}
                   />
                 );
               case "overview":
@@ -5977,7 +5986,7 @@ function ConversationView(props: ChatViewProps) {
             rightPanelOpen={rightPanelOpen && !rightPanelCoversHeader}
             terminalOpen={terminalUiState.terminalOpen}
             onToggleTerminal={
-              !watching && activeProject !== null ? toggleTerminalVisibility : undefined
+              terminalOpens && activeProject !== null ? toggleTerminalVisibility : undefined
             }
             onNewThreadInProject={handleNewThreadInActiveProject}
             onMarkUnread={completedAt ? markConversationUnread : undefined}
@@ -6024,7 +6033,9 @@ function ConversationView(props: ChatViewProps) {
                     agentPanelModel,
                     helperGroups,
                     helpersWaitOn,
-                    onOpenAgents: watching ? undefined : addAgentsSurface,
+                    onOpenAgents: panelDraws({ kind: "agents" }, reach)
+                      ? addAgentsSurface
+                      : undefined,
                     working: dockModel,
                     afterTurnWork: activeBackgroundLiveness,
                     endNotice,
@@ -6555,7 +6566,7 @@ function ConversationView(props: ChatViewProps) {
         {/* end horizontal flex container */}
 
         {mountedTerminalThreadRefs
-          .filter(({ threadRef }) => !watching || threadRef.environmentId !== environmentId)
+          .filter(({ threadRef }) => terminalOpens || threadRef.environmentId !== environmentId)
           .map(({ key: mountedThreadKey, threadRef: mountedThreadRef }) => (
             <PersistentThreadTerminalDrawer
               key={mountedThreadKey}
@@ -6583,7 +6594,7 @@ function ConversationView(props: ChatViewProps) {
         threadRef={activeThreadRef}
       />
 
-      {!chiefConversation && !watching && toolsRequest !== null ? (
+      {!chiefConversation && toolsRequest !== null ? (
         <Suspense fallback={null}>
           <McpPanel
             conversation={conversationTools}
@@ -6610,14 +6621,16 @@ function ConversationView(props: ChatViewProps) {
     </ServiceBrowserScope>
   );
   return (
-    <ExpressHistoryContext value={expressHistory}>
-      <PictureAskContext value={pictureAskScope}>
-        <CrewAskSignInContext value={zeropsSignInDialog.openFor}>
-          <ScheduleAskContext value={scheduleAsksSetAside}>
-            <LocalPreviewRelease value={releaseLocalPreview}>{page}</LocalPreviewRelease>
-          </ScheduleAskContext>
-        </CrewAskSignInContext>
-      </PictureAskContext>
-    </ExpressHistoryContext>
+    <ConversationReachContext value={reach}>
+      <ExpressHistoryContext value={expressHistory}>
+        <PictureAskContext value={pictureAskScope}>
+          <CrewAskSignInContext value={zeropsSignInDialog.openFor}>
+            <ScheduleAskContext value={scheduleAsksSetAside}>
+              <LocalPreviewRelease value={releaseLocalPreview}>{page}</LocalPreviewRelease>
+            </ScheduleAskContext>
+          </CrewAskSignInContext>
+        </PictureAskContext>
+      </ExpressHistoryContext>
+    </ConversationReachContext>
   );
 }

@@ -315,6 +315,11 @@ export const HqPersonFacts = Schema.Struct({
   waitsOnViewer: Schema.Boolean,
   /** What the viewer's ticket into a Mate on the project would meet, from their held standing. */
   entry: HqMateEntry,
+  /**
+   * The viewer's effective Zerops role on the project, from the same held standing as `entry`, as
+   * the platform spells it (`asOrgRole` normalises it); absent with `entry: none`.
+   */
+  role: Schema.optionalKey(Schema.String),
   /** Today's overview does not prove result identities: unknown until source attention arrives. */
   unseen: Schema.NullOr(Schema.Int),
   /** The project is a Chief: the viewer's own, or another person's. */

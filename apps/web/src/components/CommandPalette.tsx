@@ -55,7 +55,7 @@ import {
 import { useConversationToolsStore } from "../conversationToolsStore";
 import { useRightPanelStore } from "../rightPanelStore";
 import { zeropsMateAt } from "../zerops/mateIdentities";
-import { useMateWatching } from "../zerops/useMateReadOnly";
+import { useMateReach } from "../zerops/useMateReadOnly";
 import { zeropsMatesAtom } from "../zerops/useZeropsMates";
 import { useThreadSearch } from "../state/queries";
 import {
@@ -117,7 +117,7 @@ import { useSidebarJump } from "./zerops/sidebarJump";
 import { useHqMatesRead } from "../zerops/useHqMatesRead";
 import { useZeropsSessionOptional } from "../zerops/ZeropsSessionProvider";
 import { candidateListingAtom } from "../zerops/useZeropsCandidates";
-import { panelDraws } from "./zerops/watcherPanel.logic";
+import { panelDraws } from "./zerops/panelDoors.logic";
 import { slashKeyOpensJumpBox } from "./zerops/jumpSlash";
 import { primaryServerKeybindingsAtom, primaryServerProvidersAtom } from "../state/server";
 import { deriveProviderInstanceEntries, type ProviderInstanceEntry } from "../providerInstances";
@@ -213,7 +213,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
   const routeThreadRef = routeTarget?.kind === "server" ? routeTarget.threadRef : null;
   const filesDrawn = panelDraws(
     { kind: "file" },
-    useMateWatching(routeThreadRef?.environmentId ?? null),
+    useMateReach(routeThreadRef?.environmentId ?? null),
   );
   const terminalOpen = useTerminalUiStateStore((state) =>
     routeThreadRef
@@ -619,7 +619,7 @@ export function OpenCommandPaletteDialog(props: {
   const activeThreadId = activeThread?.id;
   const currentProjectEnvironmentId =
     activeThread?.environmentId ?? activeDraftThread?.environmentId ?? null;
-  const watching = useMateWatching(currentProjectEnvironmentId);
+  const reach = useMateReach(currentProjectEnvironmentId);
   const currentProjectId = activeThread?.projectId ?? activeDraftThread?.projectId ?? null;
   const openProjectFromSearch = useMemo(
     () => async (project: (typeof projects)[number]) => {
@@ -962,7 +962,7 @@ export function OpenCommandPaletteDialog(props: {
     });
   }
 
-  if (panelDraws({ kind: "file" }, watching)) {
+  if (panelDraws({ kind: "file" }, reach)) {
     actionItems.push({
       kind: "action",
       value: "action:open-file-picker",
@@ -1048,7 +1048,7 @@ export function OpenCommandPaletteDialog(props: {
   });
 
   const toolsThread = activeThread ?? activeDraftThread;
-  if (toolsThread !== null && toolsThread !== undefined && !watching) {
+  if (toolsThread !== null && toolsThread !== undefined && panelDraws({ kind: "mcp" }, reach)) {
     const ref = scopeThreadRef(
       toolsThread.environmentId,
       "id" in toolsThread ? toolsThread.id : toolsThread.threadId,
@@ -1074,7 +1074,7 @@ export function OpenCommandPaletteDialog(props: {
     activeThread &&
     personaMate?.kind === "mate" &&
     personaMate.mate.chief !== true &&
-    panelDraws({ kind: "persona" }, watching)
+    panelDraws({ kind: "persona" }, reach)
   ) {
     const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
     const mateName = personaMate.mate.name;

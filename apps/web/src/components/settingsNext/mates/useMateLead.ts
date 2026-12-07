@@ -9,7 +9,6 @@ import type { ZeropsMenuAction } from "~/components/zerops/ZeropsProjectMenu";
 import { requestConfirmDialog } from "~/confirmDialog";
 import { useEnvironment } from "~/state/environments";
 import { mateUpdateQuestion, NEWEST_MATE_VERSION } from "~/zerops/mateUpdate";
-import { useMayUpdateMate } from "~/zerops/useMateReadOnly";
 import { useMateUpdate } from "~/zerops/useMateUpdate";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 import { useProjectTopology } from "~/zerops/useProjectTopology";
@@ -42,6 +41,7 @@ export function useMateLead({
   recoveryReason,
   mayConnect,
   operates,
+  mayUpdate,
   headHasPrimary,
 }: {
   readonly projectId: string;
@@ -59,13 +59,14 @@ export function useMateLead({
   readonly recoveryReason: string | undefined;
   readonly mayConnect: boolean;
   readonly operates: boolean;
+  /** Its page's word on Update (`matePageReach`). */
+  readonly mayUpdate: boolean;
   readonly headHasPrimary: boolean;
 }) {
   const environment = useEnvironment(environmentId);
   const server =
     environment?.connection.phase === "connected" ? environment.serverConfig?.environment : null;
   const update = useMateUpdate(environmentId, server ?? null);
-  const canWrite = useMayUpdateMate(environmentId);
   const { read: canOpenComputer } = useProjectCapabilities(projectId);
   const topology = useProjectTopology(environmentId, { metrics: mayConnect ? "current" : false });
   // A stopped operation waits on End or Continue: nothing will read the Mate until then.
@@ -122,7 +123,7 @@ export function useMateLead({
     failure: matePowerFailure(projectChange, restart),
     recoveryReason,
     mayUpdate:
-      canWrite && (server == null ? operates : checkPress ? checkSupported : updateSupported),
+      mayUpdate && (server == null ? operates : checkPress ? checkSupported : updateSupported),
     compact: !mayConnect,
   });
 

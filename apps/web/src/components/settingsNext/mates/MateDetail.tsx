@@ -103,10 +103,10 @@ export function MateDetail({
       ? []
       : actions.actionsFor(candidate, readZeropsMembership(candidate.project)).entries;
   const offers = matePageOffers(entries);
-  const reach = matePageReach(person?.entry, mateGoing(deletion));
+  const reach = matePageReach(person?.entry, person?.role, mateGoing(deletion));
   const { writable } = reach;
-  const controlsEnvironment = writable ? environmentId : undefined;
-  const vaultOrganization = writable ? orgId : null;
+  // Its live rows read the Mate for whoever it opens for; its verbs stay `writable`'s.
+  const controlsEnvironment = reach.live ? environmentId : undefined;
   useMateScreenLease(reach.live ? projectId : null);
   const openMate = useOpenMate();
   const { muted, toggle } = useMutedMates();
@@ -133,10 +133,11 @@ export function MateDetail({
     metrics: connected ? "current" : false,
   });
   const copies = useZeropsMateCopies(controlsEnvironment ?? null);
-  const platformAccess = useProjectCapabilities(writable ? projectId : undefined).read;
+  // The person's own Zerops session reads the project: what Zerops shows their role, the page shows.
+  const platformAccess = useProjectCapabilities(reach.live ? projectId : undefined).read;
   const publicAccess = usePublicAccess(platformAccess ? projectId : undefined);
   const openAddresses = useAddressesSheet((state) => state.open);
-  const vault = useProjectVault(platformAccess && vaultOrganization !== null ? projectId : null);
+  const vault = useProjectVault(platformAccess && orgId !== null ? projectId : null);
   const phone = useMediaQuery("max-sm");
   const [panel, setPanel] = useState<MateConfigurationPanel | null>(null);
 
@@ -170,6 +171,7 @@ export function MateDetail({
     recoveryReason,
     mayConnect: person?.entry !== "read_only" && person?.entry !== "none",
     operates: person?.entry === "operates",
+    mayUpdate: reach.update,
     headHasPrimary:
       start ||
       standing.kind === "needs-sign-in" ||
@@ -200,7 +202,7 @@ export function MateDetail({
         reach.openConversation ? () => openMate(candidate ?? { projectId }) : undefined
       }
       power={
-        reach.canOperate
+        reach.power
           ? {
               label: start ? "Start" : "Restart…",
               onSelect: lifecycle?.disabled ? undefined : lifecycle?.onSelect,
@@ -227,7 +229,11 @@ export function MateDetail({
                   </SheetHeader>
                   <SheetPanel>
                     <Suspense fallback={<Loading shape="lines" label="Reading Persona" />}>
-                      <PersonaPanel environmentId={controlsEnvironment} mate={name} />
+                      <PersonaPanel
+                        environmentId={controlsEnvironment}
+                        mate={name}
+                        writable={writable}
+                      />
                     </Suspense>
                   </SheetPanel>
                 </>
@@ -285,7 +291,7 @@ export function MateDetail({
           )
         }
         workspace={
-          writable && (
+          reach.live && (
             <MateWorkspace
               name={name}
               platformUrl={platformAccess ? identity?.projectUrl : undefined}
@@ -317,7 +323,7 @@ export function MateDetail({
               }
               vault={
                 platformAccess &&
-                vaultOrganization !== null && (
+                orgId !== null && (
                   <ValuesSheet
                     name={name}
                     verb={valuesPanelKind(vault)}
@@ -332,7 +338,7 @@ export function MateDetail({
                     <ProjectVaultPanel
                       actor="mate"
                       body={ValuesVault}
-                      project={{ orgId: vaultOrganization, projectId }}
+                      project={{ orgId, projectId }}
                       who={{ kind: "mate", name, tint: face.tint, shape: face.shape }}
                       onWritten={(change) => recordVaultWrite(projectId, change)}
                     />

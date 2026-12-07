@@ -20,7 +20,7 @@ import type { ReactNode } from "react";
 import { useMateDetailRead, useTryMateAgain } from "~/zerops/accountEnvironments";
 import { MateDetailFailure } from "./MateDetailFailure";
 
-import { useMateWatching } from "~/zerops/useMateReadOnly";
+import { useMateReach, useMateWatching } from "~/zerops/useMateReadOnly";
 import { useMateVoice } from "~/zerops/mateVoiceContext";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { useThreadDetail } from "~/state/entities";
@@ -133,10 +133,11 @@ function MateLinkStageOf({
   const tryAgain = useTryMateAgain();
   // Where its conversation's panel was left open, the page splits now, as the conversation will.
   const watching = useMateWatching(environmentId);
+  const reach = useMateReach(environmentId);
   const panel = useConversationPanelStandIn(
     threadKey,
     at.kind === "mate" && at.mate.chief === true,
-    watching,
+    reach,
   );
   if (at.kind === "nobody" && failure === null) return <MateLinkWords voice={voice} />;
   // Before the directory names who lives here, the stage is the named one's with the face, the

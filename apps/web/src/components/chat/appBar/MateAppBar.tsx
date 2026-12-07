@@ -45,7 +45,6 @@ import { crewCopies } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { useCrewReviewer } from "~/components/zerops/crew/useCrewReader";
 import { useCrewTry } from "~/components/zerops/crew/useCrewTry";
 import { ProjectPlacesPopover } from "~/components/zerops/ProjectPlaces";
-import { panelLaunches } from "~/components/zerops/watcherPanel.logic";
 import { useProjectMarkFaces } from "~/components/zerops/useProjectMarkFaces";
 import { useApplicationAddresses } from "~/components/zerops/system/useApplicationAddresses";
 import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
@@ -54,7 +53,7 @@ import {
   useZeropsMateStanding,
   type MateStandingLine,
 } from "~/components/zerops/SidebarProjectReview.logic";
-import { panelDraws } from "~/components/zerops/watcherPanel.logic";
+import { panelDraws, panelLaunches } from "~/components/zerops/panelDoors.logic";
 import { useReleaseOffer } from "~/components/zerops/ZeropsReleaseVerb";
 import {
   SurfaceMenuItems,
@@ -79,7 +78,7 @@ import { useAppsEnvironments } from "~/zerops/projectFlows";
 import { useMateMainConversation, useOpenAskedTask } from "~/zerops/useBoardTasks";
 import { useMateFaceFacts } from "~/zerops/useMateFace";
 import { useMateHeaderCues } from "~/zerops/useMateMoments";
-import { useMateWatching } from "~/zerops/useMateReadOnly";
+import { useMateReach, useMateWatching } from "~/zerops/useMateReadOnly";
 import { useOpenReview } from "~/zerops/review";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { useOpenAddress } from "~/zerops/openInMatePanel";
@@ -509,7 +508,8 @@ export function MateAppBar({
   );
 
   const threadRef = threadId === null ? null : scopeThreadRef(environmentId, threadId);
-  const opensCrewTab = panelDraws({ kind: "crew" }, watching);
+  const reach = useMateReach(environmentId);
+  const opensCrewTab = panelDraws({ kind: "crew" }, reach);
   const run = useCrewRunNow({ environmentId, threadRef, opensTab: opensCrewTab });
   const mainThread = useMateMainConversation(environmentId);
   const openMate = useOpenMate();
@@ -753,7 +753,7 @@ export function MateAppBar({
         onProject={projectParts.onProject}
         onRelease={projectParts.onRelease}
         panelMenu={
-          sidePanel !== null && panelLaunches(watching) ? (
+          sidePanel !== null && panelLaunches(reach) ? (
             <SurfaceMenuItems actions={sidePanel.actions} open={sidePanel.open} />
           ) : null
         }

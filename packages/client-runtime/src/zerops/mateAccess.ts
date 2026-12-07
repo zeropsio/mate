@@ -4,8 +4,9 @@
  * may do to it is `mateState`'s; provider ownership is separate.
  */
 
-import { effectiveRole, type ZeropsOrgRole } from "@t3tools/shared/zeropsRoles";
+import { asOrgRole, effectiveRole, type ZeropsOrgRole } from "@t3tools/shared/zeropsRoles";
 import type { HqMateEntry } from "@t3tools/shared/hqStream";
+import { type MateConversation, mateReach, type MateReach } from "@t3tools/shared/mateReach";
 import type { HqPlacement } from "./hq/placement.ts";
 
 /** As much of a project as this decision needs. */
@@ -52,6 +53,37 @@ export function mateConversationOffers(entry: HqMateEntry | undefined) {
       return CLOSED_CONVERSATION;
   }
 }
+
+const REACHES = new Map<string, MateReach>();
+
+function reachOf(conversation: MateConversation, role: string | undefined): MateReach {
+  const key = `${conversation}:${role ?? ""}`;
+  const known = REACHES.get(key);
+  if (known !== undefined) return known;
+  const reach = mateReach({ conversation, role: asOrgRole(role) });
+  REACHES.set(key, reach);
+  return reach;
+}
+
+/**
+ * What the person reaches in a Mate, by door (`mateReach`), from HQ's entry and their project role
+ * in the person facts: the Mate's gate reads the same rule from the same two answers. Until the
+ * role arrives the entry's own floor stands: HQ lets operate only Basic user and above, and lets
+ * watch only a project reader. An entry that opens no conversation reaches no door.
+ */
+export function mateDoors(entry: HqMateEntry | undefined, role: string | undefined): MateReach {
+  switch (entry) {
+    case "operates":
+      return reachOf("operates", role ?? "BASIC_USER");
+    case "watches":
+      return reachOf("reads", role ?? "READ_ONLY");
+    default:
+      return reachOf("reads", undefined);
+  }
+}
+
+/** Every door: a connection HQ admits nobody to (a local or desktop server) is its person's own. */
+export const OWN_MATE_REACH: MateReach = reachOf("operates", "OWNER");
 
 /**
  * HQ's verdict on a Mate for the person (`person.entry`). `unknown` while

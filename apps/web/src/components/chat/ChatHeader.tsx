@@ -65,7 +65,7 @@ import {
 } from "../WorkspaceBreadcrumb";
 import { cn } from "~/lib/utils";
 import { useMateReadOnly } from "~/zerops/useMateReadOnly";
-import { panelDraws } from "../zerops/watcherPanel.logic";
+import { usePanelDraws } from "./conversationWatch";
 import { useIsMobile, useMediaQuery } from "~/hooks/useMediaQuery";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 
@@ -321,6 +321,7 @@ export const ChatHeader = memo(function ChatHeader({
   // no rename, no archive, no new session, no commit from here.
   const crewOrigin = activeThreadShell?.crew ?? null;
   const mateReadOnly = useMateReadOnly(activeThreadEnvironmentId);
+  const overviewDraws = usePanelDraws({ kind: "overview" });
   // A Mate's chat is headed by what the Mate is on in it — the subject its
   // row shows for the main chat (`agentActivity.ts`): the last task as the
   // person put it, not the chat's title, which names its first task forever.
@@ -743,7 +744,7 @@ export const ChatHeader = memo(function ChatHeader({
               aria-hidden={conversationLoading ? true : undefined}
               className={conversationLoading ? "invisible contents" : "contents"}
             >
-              {mate.chief === true && panelDraws({ kind: "overview" }, watching) ? (
+              {mate.chief === true && overviewDraws ? (
                 // A Chief's way out is its organization: the overview's cards beside it.
                 <ChiefOverviewButton threadRef={activeThreadRef} />
               ) : projectPage?.kind === "none" ? (
