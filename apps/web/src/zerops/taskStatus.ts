@@ -125,6 +125,19 @@ export function recordStatus(task: Pick<HqAppTask, "state">): TaskStatus {
 }
 
 /**
+ * Whether nobody has started a task, as the Board files it: by HQ's verdict on its work where HQ
+ * gives one (a task never taken whose linked change went out is live, not waiting), else by its
+ * own record. Only such a task is one to give a crew.
+ */
+export function taskNotStarted(
+  task: Pick<HqAppTask, "state"> & {
+    readonly work?: Pick<NonNullable<HqAppTask["work"]>, "state"> | undefined;
+  },
+): boolean {
+  return taskWorkStep(recordStatus(task), task.work?.state).state === "notStarted";
+}
+
+/**
  * A merged task's status once HQ said where its change stands (`taskReleaseStanding`): live in a
  * production, waiting for a release, final where its application has no production Mate delivers
  * to, or merged with nothing more said. `undefined` while HQ has

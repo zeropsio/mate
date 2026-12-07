@@ -22,6 +22,7 @@ import { useMemo } from "react";
 
 import { useMateOfEnvironment } from "../accountEnvironments";
 import { useBoardOffers, useMateMainConversation } from "../useBoardTasks";
+import { taskNotStarted } from "../taskStatus";
 import { useAppTaskSource, useBoardTaskWrites } from "../useTaskSourceSettings";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useMateAppId } from "../useTaskSession";
@@ -80,7 +81,12 @@ export function useCrewGive(
     () =>
       held === null || mateProjectId === undefined
         ? []
-        : held.filter((task) => (offers?.tasks?.[task.id]?.takeInto ?? []).includes(mateProjectId)),
+        : held.filter(
+            (task) =>
+              // HQ's offer alone is not enough: a task whose work already went out is no task to give.
+              taskNotStarted(task) &&
+              (offers?.tasks?.[task.id]?.takeInto ?? []).includes(mateProjectId),
+          ),
     [held, mateProjectId, offers],
   );
   /**

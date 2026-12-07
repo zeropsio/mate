@@ -1,4 +1,4 @@
-next: MN488
+next: MN489
 
 - MN480 — The notice that HQ's open limit is reached stands until one of the Mate's changes merges or is dropped after it, and a change that ended before it lifts nothing; breaks: the conversation still tells the person to make room after they merged one
 - MN479 — A place's line says a fact once: a word its address's line already says is not said again as the place's status; breaks: a production something else deploys reads Production · outside Mate · Outside Mate
@@ -287,3 +287,4 @@ next: MN488
 - MN485 — Needs you stands the changes of one project that one press frees together as one row in the place of the first, opening to them without their own need word, and counts that press once; a change alone, a change of another project or repository, and a change another press frees keep their own rows; breaks: four changes GitHub's lost connection holds say Reconnect GitHub four times and count four
 - MN486 — Needs you stands every Mate to sign in again after the work rows, in their order, standing open where three or fewer and all folded behind their line where more, each counted as its own press, while a Mate's first sign-in keeps its place among the work rows; breaks: twelve stale sign-ins bury the work, or a Mate being set up waits folded behind them
 - MN487 — The overview's Needs you tab leads with the projects where work waits on the viewer and follows them with those where only Mates to sign in again wait, each in the order the page gives them, while All and Mine keep their order; breaks: four projects whose only need is a stale sign-in lead the tab and the project with Accepts and Fixes waits off-screen
+- MN488 — Give it a task offers a crew only the Board's tasks nobody has started, as the Board files them (HQ's verdict on a task's work, else its own record), whatever HQ still offers to take; breaks: a task whose change is already live in production stands in the crew's menu under Backlog
