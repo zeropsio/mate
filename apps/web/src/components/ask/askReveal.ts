@@ -56,15 +56,24 @@ interface EarlierTurns {
 }
 
 /**
- * The conversation's side: the row that holds the asked card, scrolled to by `scrollTo` (the
- * list's own way there, so it stops following its end), then the card rung and focus in its first
- * control. A row the list does not hold yet is its sheet, or is read back to through its earlier
+ * How the conversation's list brings a row in (`MessagesTimeline`'s `revealRow`), and stops
+ * following its end: a glide to its `head` (a task's card heads its row), a glide to its `foot`
+ * standing clear over the composer (a card that waits ends its row), a `jump` at once to just
+ * short of that for a row the list has not drawn (where it stands is known only once drawn, and
+ * the card glides the rest: `ARRIVAL_GLIDE`), or none, the card whole in view `here`.
+ */
+export type RowReveal = "head" | "foot" | "jump" | "here";
+
+/**
+ * The conversation's side: the row that holds the asked card brought in by `scrollTo` (the list's
+ * own way, so it stops following its end), then the card brought whole into view, rung and focus
+ * in its first control. A row the list does not hold yet is its sheet, or is read back to through its earlier
  * turns (`revealStep`). Only the list shown takes a reveal, and one naming a conversation only that
  * conversation's once it is placed; one it holds when it stops showing ends there.
  */
 export function useAskReveal(
   rows: ReadonlyArray<MessagesTimelineRow>,
-  scrollTo: (index: number) => Promise<void> | undefined,
+  scrollTo: (index: number, way: RowReveal) => Promise<void> | undefined,
   earlier: EarlierTurns | null,
   list: { readonly shown: boolean; readonly placed: boolean; readonly conversation: string },
 ): void {
@@ -102,21 +111,7 @@ export function useAskReveal(
     switch (step.kind) {
       case "show": {
         settle();
-        const rowId = rows[step.index]?.id;
-        void Promise.resolve(scrollTo(step.index)).then(() => {
-          const row =
-            rowId === undefined
-              ? null
-              : document.querySelector<HTMLElement>(
-                  `[data-timeline-row-id="${CSS.escape(rowId)}"]`,
-                );
-          // Its card in the row.
-          const card =
-            row?.querySelector<HTMLElement>(
-              `[data-ask-density="full"][data-ask-id="${CSS.escape(target.askId)}"]`,
-            ) ?? row?.querySelector<HTMLElement>('[data-ask-density="full"]');
-          if (card != null) ringAsk(card);
-        });
+        void revealCard(scrollTo, step.index, rows[step.index]?.id, target.askId);
         return;
       }
       case "elsewhere":
@@ -180,12 +175,67 @@ function useDeadline(): readonly [number, (ms: number) => void] {
   return [woke, set] as const;
 }
 
+/** How long a row the list jumped to may take to draw its card before the reveal ends unrung. */
+const CARD_DRAWN_MS = 1_000;
+
+/**
+ * One way to the card: the view glides to a row the list has drawn, or jumps near one it has not
+ * and glides the rest once the card is drawn, and stays where the card shows whole; it ends with
+ * the card whole in view.
+ */
+async function revealCard(
+  scrollTo: (index: number, way: RowReveal) => Promise<void> | undefined,
+  index: number,
+  rowId: string | undefined,
+  askId: string,
+): Promise<void> {
+  if (rowId === undefined) return;
+  const drawn = cardIn(rowId, askId);
+  await scrollTo(index, drawn === null ? "jump" : wholeInView(drawn) ? "here" : "foot");
+  const card = drawn?.isConnected === true ? drawn : await cardDrawn(rowId, askId);
+  if (card !== null) ringAsk(card, drawn === null ? "end" : "nearest");
+}
+
+/** The asked card in its row as drawn, else the row's first card. */
+function cardIn(rowId: string, askId: string): HTMLElement | null {
+  const row = document.querySelector<HTMLElement>(`[data-timeline-row-id="${CSS.escape(rowId)}"]`);
+  return (
+    row?.querySelector<HTMLElement>(
+      `[data-ask-density="full"][data-ask-id="${CSS.escape(askId)}"]`,
+    ) ??
+    row?.querySelector<HTMLElement>('[data-ask-density="full"]') ??
+    null
+  );
+}
+
+/**
+ * The card once its row draws it: watched in the page's mutations, until `CARD_DRAWN_MS` passed
+ * (a row the list never drew: nothing to ring).
+ */
+function cardDrawn(rowId: string, askId: string): Promise<HTMLElement | null> {
+  const found = cardIn(rowId, askId);
+  if (found !== null) return Promise.resolve(found);
+  return new Promise((resolve) => {
+    const done = (card: HTMLElement | null) => {
+      observer.disconnect();
+      clearTimeout(timer);
+      resolve(card);
+    };
+    const observer = new MutationObserver(() => {
+      const card = cardIn(rowId, askId);
+      if (card !== null) done(card);
+    });
+    const timer = setTimeout(() => done(null), CARD_DRAWN_MS);
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+}
+
 /**
  * An ask brought whole into view (`bringWhole`), rung once (`data-zerops-flash`), and focus in what
  * it asks with.
  */
-function ringAsk(ask: HTMLElement): void {
-  bringWhole(ask, prefersReducedMotion() ? "auto" : "smooth");
+function ringAsk(ask: HTMLElement, block: "nearest" | "end"): void {
+  bringWhole(ask, prefersReducedMotion() ? "auto" : "smooth", block);
   ask.removeAttribute("data-zerops-flash");
   // Read, so a second press rings again.
   void ask.offsetWidth;
@@ -202,7 +252,12 @@ function ringAsk(ask: HTMLElement): void {
 }
 
 /** The way back to the end's room over the composer's band, where it stands (`ScrollToEndButton`). */
-const WAY_BACK_ROOM = 52;
+export const WAY_BACK_ROOM = 52;
+/**
+ * How far short of its card's place a jump lands, on the side it came from, for the card to glide
+ * the rest: the jump and the glide read as one arrival.
+ */
+export const ARRIVAL_GLIDE = 96;
 /** The room a row scrolled to keeps under the conversation's top (`MessagesTimeline`'s `viewOffset`). */
 const TOP_ROOM = 24;
 
@@ -217,21 +272,43 @@ function scrollerOf(node: HTMLElement): HTMLElement | null {
 }
 
 /**
- * A card brought whole into the view: its foot clear of the composer, its band (the indicator) and
- * the way back to the end, its head under the view's top. A card taller than that room shows from
- * its head.
+ * The room a card shows in, in the window's terms: from under the view's top to over the
+ * composer, its band (the indicator) and the way back to the end; and how far the view runs on
+ * under that floor.
  */
-function bringWhole(ask: HTMLElement, behavior: ScrollBehavior): void {
+function roomOf(ask: HTMLElement): {
+  readonly top: number;
+  readonly floor: number;
+  readonly under: number;
+} {
   const window = ask.ownerDocument.defaultView;
-  const scroller = scrollerOf(ask);
   const covered = coveredBelow(ask);
-  const box = scroller?.getBoundingClientRect() ?? { top: 0, bottom: window?.innerHeight ?? 0 };
+  const box = scrollerOf(ask)?.getBoundingClientRect() ?? {
+    top: 0,
+    bottom: window?.innerHeight ?? 0,
+  };
   // The composer covers the window's foot; the list may end above it, or run under it.
   const floor = (window?.innerHeight ?? box.bottom) - covered - (covered > 0 ? WAY_BACK_ROOM : 0);
-  const below = Math.max(0, Math.round(box.bottom - floor));
-  ask.style.scrollMargin = `${String(TOP_ROOM)}px 0 ${String(below)}px`;
-  const tall = ask.getBoundingClientRect().height > floor - box.top - TOP_ROOM;
-  ask.scrollIntoView({ block: tall ? "start" : "nearest", behavior });
+  return { top: box.top + TOP_ROOM, floor, under: Math.max(0, Math.round(box.bottom - floor)) };
+}
+
+/** Whether the card shows whole in the view's room, to a pixel (a card brought there rests on its edge). */
+function wholeInView(ask: HTMLElement): boolean {
+  const { top, floor } = roomOf(ask);
+  const card = ask.getBoundingClientRect();
+  return card.top >= top - 1 && card.bottom <= floor + 1;
+}
+
+/**
+ * A card brought whole into the view's room (`roomOf`): by the least way (`nearest`), or to its
+ * foot's place over the composer (`end`: the rest of a jump's way). A card taller than the room
+ * shows from its head.
+ */
+function bringWhole(ask: HTMLElement, behavior: ScrollBehavior, block: "nearest" | "end"): void {
+  const { top, floor, under } = roomOf(ask);
+  ask.style.scrollMargin = `${String(TOP_ROOM)}px 0 ${String(under)}px`;
+  const tall = ask.getBoundingClientRect().height > floor - top;
+  ask.scrollIntoView({ block: tall ? "start" : block, behavior });
 }
 
 /** How long a focus the reveal gave is kept from the list's own reordering. */

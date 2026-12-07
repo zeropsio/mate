@@ -9,6 +9,7 @@ import {
   unresolvedChangeConversation,
   watchedConversation,
 } from "./conversation.fixtures";
+import { revealConversation } from "./ask-reveal.fixtures";
 import states from "./conversation.states";
 import { defineFlow } from "./mount";
 
@@ -24,6 +25,8 @@ export default defineFlow(states, {
     "asks-open": openAskConversation,
     "asks-settled": settledAsksConversation,
     "asks-watched": watchedAsksConversation,
+    "reveal-far": revealConversation(3, 60),
+    "reveal-near": revealConversation(3, 5),
     "change-limit": limitedChangeConversation,
     "change-refused": refusedChangeConversation,
     "change-unresolved": unresolvedChangeConversation,

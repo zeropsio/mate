@@ -144,13 +144,13 @@ export const pictureAnswerConversation: ComponentProps<typeof ConversationTransc
   },
 };
 
-const turnId = TurnId.make("open-inventory-draft");
+export const turnId = TurnId.make("open-inventory-draft");
 const orgId = "design-org";
-const appId = "inventory";
+export const appId = "inventory";
 const projectId = "design-nova";
 const serviceId = "design-service";
 const mateKey = `${projectId}:${serviceId}`;
-const thread = { environmentId, threadId: ThreadId.make("inventory-draft") };
+export const thread = { environmentId, threadId: ThreadId.make("inventory-draft") };
 const user = { id: ZeropsUserId.make("design-author"), email: "author@example.test" };
 const activeOrganization = {
   id: orgId,
@@ -160,7 +160,7 @@ const activeOrganization = {
   canCreateProjects: true,
 };
 const project = { id: projectId, name: "Inventory - Nova", clientId: orgId, status: "ACTIVE" };
-const change: HqNavigationChange = {
+export const change: HqNavigationChange = {
   number: 8,
   title: "Hide sold-out products",
   repo: "storefront",
@@ -241,14 +241,20 @@ const overLimit = openCall(
     recovery: { tool: "zerops_workflow", action: "status" },
   },
 );
-const opened = openCall("opened-draft", change.updatedAt, { service: "apppool-8" }, "completed", {
-  service: "apppool-8",
-  branch,
-  pullRequest: change.number,
-  pullRequestUrl: `https://hq.example.test/changes/${appId}/${change.repo}/${change.number}`,
-  created: true,
-});
-const ask: ChatMessage = {
+export const opened = openCall(
+  "opened-draft",
+  change.updatedAt,
+  { service: "apppool-8" },
+  "completed",
+  {
+    service: "apppool-8",
+    branch,
+    pullRequest: change.number,
+    pullRequestUrl: `https://hq.example.test/changes/${appId}/${change.repo}/${change.number}`,
+    created: true,
+  },
+);
+export const ask: ChatMessage = {
   id: MessageId.make("handover-ask"),
   role: "user",
   text: "Can you open the inventory filter change for review?",
@@ -267,7 +273,7 @@ const answer: ChatMessage = {
   streaming: false,
 };
 
-function draftConversation(
+export function draftConversation(
   calls: ReadonlyArray<OrchestrationThreadActivity>,
   recovered: boolean,
 ): EvidenceFixture<ComponentProps<typeof ConversationTranscript>> {

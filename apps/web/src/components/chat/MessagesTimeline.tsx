@@ -104,7 +104,7 @@ import { useCrewRunEnds } from "./useCrewRunEnds";
 import { useEarlierTurnsAnchor } from "./useEarlierTurnsAnchor";
 import { useOpensInPlace } from "./useOpensInPlace";
 import { useTaskCardReveal } from "./taskCardReveal";
-import { useAskReveal } from "../ask/askReveal";
+import { ARRIVAL_GLIDE, type RowReveal, useAskReveal, WAY_BACK_ROOM } from "../ask/askReveal";
 import { usePublishConversationCards } from "./conversationCards";
 import {
   setTaskBarCard,
@@ -731,14 +731,27 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   // The Board's Open its conversation lands at the task's card (`?task=`). The indicator's list
   // and a waiting Mate's status reveal an ask's card, reading back to where it stands.
   const revealRow = useCallback(
-    (index: number) => {
+    (index: number, way: RowReveal = "head") => {
       onManualNavigation();
       notePersonSession({ type: "input", at: performance.now() });
       letEarlierAnchorGo();
-      return listRef.current?.scrollToIndex({
+      const list = listRef.current;
+      if (list === null || way === "here") return undefined;
+      const glides = !prefersReducedMotion();
+      if (way === "head") return list.scrollToIndex({ index, animated: glides, viewOffset: 24 });
+      // Its foot over the composer's band and the way back to the end (`contentInsetEndAdjustment`);
+      // a jump lands short of it by the glide that ends the way, on the side the view comes from.
+      const short =
+        way === "foot" || !glides
+          ? 0
+          : index < list.getState().start
+            ? ARRIVAL_GLIDE
+            : -ARRIVAL_GLIDE;
+      return list.scrollToIndex({
         index,
-        animated: !prefersReducedMotion(),
-        viewOffset: 24,
+        animated: way === "foot" && glides,
+        viewPosition: 1,
+        viewOffset: -(WAY_BACK_ROOM + short),
       });
     },
     [letEarlierAnchorGo, listRef, notePersonSession, onManualNavigation],
