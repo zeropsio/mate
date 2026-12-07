@@ -1827,7 +1827,7 @@ function LineHeader({
       {...harnessAppBar({
         mate: { name: "Fen", tint: "amber", state: "idle" },
         crewmate: seat === undefined ? null : { name: seat.name, tint: seat.tint, state: "idle" },
-        onBack: () => onOpen("fen"),
+        onMate: () => onOpen("fen"),
       })}
     />
   );

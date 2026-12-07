@@ -27,6 +27,7 @@ export default {
     { id: "p121-one-crew", label: "Opal with one crew: the bar as wide as with three" },
     { id: "p122-figure-12", label: "In progress 12: the bar as wide as with 1" },
     { id: "p123-no-release", label: "Opal with nothing to release" },
+    { id: "p124-no-mate", label: "No current Mate, on the project's page: nothing shifts" },
     {
       id: "p36-capsule",
       label: "Pax asks: the chapter's capsule under the pill",

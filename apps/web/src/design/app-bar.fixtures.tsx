@@ -332,6 +332,7 @@ const stage = (
   column,
   bar,
   mate: LARK,
+  here: rest.crewmate == null ? "mate" : null,
   project: SHOP,
   panelOpen: false,
   panelShortcut: "⌥⌘B",
@@ -353,7 +354,7 @@ const stage = (
   onBoard: nothing,
   onProject: nothing,
   onRelease: nothing,
-  onBack: nothing,
+  onMate: nothing,
   ...rest,
 });
 
@@ -374,7 +375,7 @@ export function harnessAppBar({
   crewmate = null,
   bar = QUIET_BAR,
   project = null,
-  onBack = nothing,
+  onMate = nothing,
 }: {
   readonly mate: BarFace;
   /** The crewmate whose conversation it is; its chip says its name. */
@@ -382,11 +383,12 @@ export function harnessAppBar({
   /** What the pill says; at rest by default. */
   readonly bar?: MateBar;
   readonly project?: AppBarViewProps["project"];
-  readonly onBack?: () => void;
+  readonly onMate?: () => void;
 }): AppBarViewProps {
   return {
     bar,
     mate,
+    here: crewmate === null ? "mate" : null,
     crewmate: crewmate === null ? null : { ...crewmate, said: crewmate.name },
     project,
     panelOpen: false,
@@ -397,7 +399,7 @@ export function harnessAppBar({
     crewPopover: null,
     panelMenu: <SurfaceMenuItems actions={PAGES} />,
     onBoard: nothing,
-    onBack,
+    onMate,
   };
 }
 
@@ -640,6 +642,8 @@ export const appBarFixtures = {
     })),
   }),
   "p123-no-release": opalStage({ ...OPAL_BAR, release: { kind: "none" } }),
+  // On the project's page with no current Mate: Board, the project and Release in their places.
+  "p124-no-mate": stage(WIDE, BAR, { mate: null, here: "project", panelMenu: null }),
   "p80-parts": stage(WIDE, BAR),
   "p72-mate": stage(WIDE, CALM_BAR, { open: "mate" }),
   "p114-both-stops": stage(WIDE, BOTH_STOPS_BAR),

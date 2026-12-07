@@ -1,11 +1,13 @@
 /**
- * The app bar: one pill over a Mate's conversation. Board with the tasks nobody has taken | the
- * Mate, its crews' cluster and its two stops | the project with the version production runs, and
- * Release while merged changes wait | the side panel press. Each part is a press that opens what
- * it names. As its column narrows it gives up room in one order (`pillFold`), and what it drops
- * stays in the parts' tooltips.
+ * The app bar: one pill over a project's surface. The Mate, its crews' cluster and its two stops |
+ * Board with the tasks nobody has taken | the project with the version production runs, and
+ * Release while merged changes wait | in a conversation, the side panel press (`pillParts`). The
+ * part the person stands on is lit and unfolds what it holds; every other part goes where it
+ * names. As its column narrows it gives up room in one order (`pillFold`), and what it drops stays
+ * in the parts' tooltips.
  *
- * It draws `mateBar`'s answer and decides nothing; its popovers' contents come in as slots.
+ * It draws `mateBar`'s and `pillParts`' answers and decides nothing; its popovers' contents come in
+ * as slots.
  */
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { WORK_PHASE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -17,6 +19,11 @@ import {
   type PillParts,
 } from "@t3tools/client-runtime/zerops/pillFold";
 import {
+  pillParts,
+  type PillHere,
+  type PillLevelPart,
+} from "@t3tools/client-runtime/zerops/pillParts";
+import {
   ChevronDownIcon,
   GripIcon,
   RocketIcon,
@@ -24,6 +31,7 @@ import {
   TriangleAlertIcon,
 } from "lucide-react";
 import {
+  Fragment,
   type ReactElement,
   type ReactNode,
   type RefObject,
@@ -68,10 +76,13 @@ export type AppBarOpen = "mate" | "crew" | "panel" | "panel-tip";
 
 export interface AppBarViewProps {
   readonly bar: MateBar;
-  readonly mate: BarFace;
+  /** The current Mate; without one its part is absent and the others keep their places. */
+  readonly mate: BarFace | null;
+  /** The level the person stands on: its part is lit and unfolds; every other part goes. */
+  readonly here: PillHere;
   /**
    * In a crewmate's conversation, the crewmate: its chip stands in the cluster's place and opens
-   * the crews' popover, and the Mate's face and name are the way back (`onBack`).
+   * the crews' popover, and the Mate's face and name go to its own conversation (`onMate`).
    */
   readonly crewmate?: (BarFace & { readonly said: string }) | null | undefined;
   /**
@@ -98,15 +109,15 @@ export interface AppBarViewProps {
   readonly panelMenu: ReactNode | null;
   /** The same pages on a phone, as a sheet's rows; `close` shuts the sheet as one opens. */
   readonly panelSheet?: ((close: () => void) => ReactNode) | undefined;
-  /**
-   * Hangs what the project's part opens around its press (the project popover); without it, the
-   * press goes to the project's page (`onProject`).
-   */
+  /** Hangs the project's places around its press where the person stands on the project. */
   readonly projectPopover?: ((press: ReactElement, face: ReactNode) => ReactNode) | undefined;
+  /** Goes to the Board. */
   readonly onBoard: () => void;
+  /** Goes to the project's page. */
   readonly onProject?: (() => void) | undefined;
   readonly onRelease?: ((from: HTMLElement) => void) | undefined;
-  readonly onBack?: (() => void) | undefined;
+  /** Goes to the Mate's own conversation. */
+  readonly onMate?: (() => void) | undefined;
   readonly open?: AppBarOpen | undefined;
   /**
    * Holds the Mate's own face where a conversation's opening hands its face over
@@ -131,6 +142,9 @@ const PART_BOX =
 
 /** A part's look: its box on the item's hover ground, under the pointer and while it is open. */
 const PART = `${PART_BOX} transition-colors duration-150 ease-out-strong pointer-fine:group-hover/part:bg-item-hover group-data-popup-open/part:bg-item-hover`;
+
+/** The part the person stands on: on the item's hover ground at rest. */
+const HERE = "bg-item-hover";
 
 /**
  * The Mate's part is two presses around its crew's, and one ground: it lights whole under either
@@ -351,6 +365,7 @@ export function VersionChip({
 export function AppBarView({
   bar,
   mate,
+  here,
   crewmate = null,
   project,
   panelOpen,
@@ -363,7 +378,7 @@ export function AppBarView({
   onBoard,
   onProject,
   onRelease,
-  onBack,
+  onMate,
   open,
   mateFaceSlot,
 }: AppBarViewProps) {
@@ -375,7 +390,8 @@ export function AppBarView({
   const [sheetOpen, setSheetOpen] = useState(open === "panel");
   usePillFold(wrap, pill);
   const crews = bar.crew;
-  const crewsSaid = crews === null ? "" : MATE_BAR_WORDS.crewsSaid(mate.name, crews.names);
+  const crewsSaid =
+    mate === null || crews === null ? "" : MATE_BAR_WORDS.crewsSaid(mate.name, crews.names);
   const inProgress = bar.inProgress;
   const inReview = bar.inReview;
   // The stops stand once either has something: a Mate with no work carries no names for nothing.
@@ -384,6 +400,12 @@ export function AppBarView({
   const boardCount = bar.board ?? 0;
   // The chip: the coming version, busy, while a release runs (`barVersion`).
   const version = barVersion(bar);
+  const parts = pillParts({
+    here,
+    mate: mate !== null,
+    project: project !== null,
+    panel: panelMenu !== null,
+  });
 
   const stopsFace = (
     <span className="ms-1 inline-flex items-center gap-2 group-data-tight/pill:ms-0 group-data-tight/pill:gap-1.5">
@@ -420,10 +442,9 @@ export function AppBarView({
     />
   );
 
-  // The Mate's own conversation: its face and name open its work. A crewmate's: they are the way
-  // back, and the crewmate's chip stands where the crews' cluster stood.
+  // The crewmate's chip stands where the crews' cluster stood, in a crewmate's conversation.
   const own = crewmate === null;
-  const mateLook = (
+  const mateLook = (current: BarFace) => (
     <span
       className={cn(
         PART_BOX,
@@ -434,7 +455,9 @@ export function AppBarView({
             "pe-2.5 transition-colors duration-150 ease-out-strong pointer-fine:group-hover/part:bg-item-hover group-data-tight/pill:pe-2",
       )}
     >
-      {own && mateFaceSlot !== undefined ? mateFaceSlot(mateFace(24, mate)) : mateFace(24, mate)}
+      {own && mateFaceSlot !== undefined
+        ? mateFaceSlot(mateFace(24, current))
+        : mateFace(24, current)}
       <span
         className={cn(
           "text-typed font-semibold group-data-fold-mate-name/pill:hidden",
@@ -442,7 +465,7 @@ export function AppBarView({
           own && crews === null && !stopsShown && "me-2.5 group-data-tight/pill:me-1.5",
         )}
       >
-        {mate.name}
+        {current.name}
       </span>
     </span>
   );
@@ -458,32 +481,32 @@ export function AppBarView({
     </PopoverPopup>
   );
 
-  const matePart = (
-    <Popover onOpenChange={setMateOpen} open={own && mateOpen}>
-      <span
-        className={cn(MATE_GROUND, own && mateOpen && "bg-item-hover")}
-        data-app-bar-mate=""
-        ref={mateSegment}
-      >
-        {own ? (
-          <Said said={MATE_BAR_WORDS.mateSaid(mate.name)}>
+  // Where the person stands on the Mate, its face and name open its work; elsewhere, and in a
+  // crewmate's conversation, they go to the Mate's own conversation.
+  const matePart = (current: BarFace, part: PillLevelPart) => (
+    <Popover onOpenChange={setMateOpen} open={part.press === "unfold" && mateOpen}>
+      <span className={cn(MATE_GROUND, part.here && HERE)} data-app-bar-mate="" ref={mateSegment}>
+        {part.press === "unfold" ? (
+          <Said said={MATE_BAR_WORDS.mateSaid(current.name)}>
             <PopoverTrigger
+              aria-current={part.here ? "page" : undefined}
               data-app-bar-mate-press=""
               render={<Button className={PRESS} shape="round" variant="bare" />}
             >
-              {mateLook}
+              {mateLook(current)}
             </PopoverTrigger>
           </Said>
         ) : (
-          <Said said={MATE_BAR_WORDS.back(mate.name)}>
+          <Said said={MATE_BAR_WORDS.back(current.name)}>
             <Button
-              aria-label={MATE_BAR_WORDS.back(mate.name)}
+              aria-label={MATE_BAR_WORDS.back(current.name)}
               className={PRESS}
-              onClick={onBack}
+              data-app-bar-mate-press={own ? "" : undefined}
+              onClick={onMate}
               shape="round"
               variant="bare"
             >
-              {mateLook}
+              {mateLook(current)}
             </Button>
           </Said>
         )}
@@ -566,7 +589,7 @@ export function AppBarView({
           )}
         </Reveal>
         <Reveal shown={stopsShown}>
-          {own ? (
+          {part.press === "unfold" ? (
             <PopoverTrigger
               data-app-bar-mate-press=""
               render={<Button className={PRESS} shape="round" variant="bare" />}
@@ -591,23 +614,25 @@ export function AppBarView({
     </Popover>
   );
 
-  const projectFace =
-    project === null ? null : (
+  const projectPart = (current: NonNullable<AppBarViewProps["project"]>, part: PillLevelPart) => {
+    const said = MATE_BAR_WORDS.projectSaid(current.name, version);
+    const face = (
       <span
         className={cn(
           PART,
           "gap-2 ps-3.5 pe-2.5 group-data-tight/pill:ps-2 group-data-tight/pill:pe-1.5 group-data-tight/pill:group-data-fold-version/pill:ps-1.5 group-data-tight/pill:group-data-fold-version/pill:pe-1",
+          part.here && HERE,
         )}
       >
         {/* The project's mark where its version gives way: it stands for the name. */}
         <ProjectMark
           className="hidden group-data-fold-version/pill:block"
-          faces={project.faces}
-          more={project.more}
-          name={project.name}
+          faces={current.faces}
+          more={current.more}
+          name={current.name}
           size={16}
         />
-        <span className="group-data-fold-project-name/pill:hidden">{project.name}</span>
+        <span className="group-data-fold-project-name/pill:hidden">{current.name}</span>
         <Reveal
           className="group-data-fold-version/pill:hidden"
           shown={version !== null}
@@ -617,6 +642,59 @@ export function AppBarView({
         </Reveal>
       </span>
     );
+    // Where the person stands on the project, its press unfolds its places.
+    if (part.press === "unfold" && projectPopover !== undefined) {
+      return projectPopover(
+        <Button
+          aria-current={part.here ? "page" : undefined}
+          aria-label={said}
+          className={PRESS}
+          shape="round"
+          variant="bare"
+        />,
+        face,
+      );
+    }
+    return (
+      <Said said={said}>
+        <Button
+          aria-current={part.here ? "page" : undefined}
+          aria-label={said}
+          className={PRESS}
+          onClick={part.press === "go" ? onProject : undefined}
+          shape="round"
+          variant="bare"
+        >
+          {face}
+        </Button>
+      </Said>
+    );
+  };
+  const boardPart = (part: PillLevelPart) => (
+    <Said said={MATE_BAR_WORDS.boardSaid(bar.board ?? 0)}>
+      <Button
+        aria-current={part.here ? "page" : undefined}
+        className={PRESS}
+        onClick={part.press === "go" ? onBoard : undefined}
+        shape="round"
+        variant="bare"
+      >
+        <span
+          className={cn(
+            PART,
+            "group-data-tight/pill:group-data-fold-version/pill:ps-2 group-data-tight/pill:group-data-fold-version/pill:pe-1.5",
+            part.here && HERE,
+          )}
+        >
+          <SquareKanbanIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+          <span className="group-data-fold-board-word/pill:hidden">{MATE_BAR_WORDS.board}</span>
+          <Reveal shown={boardCount > 0} tuck="-ms-2">
+            {boardCount > 0 ? <Badge count>{boardCount}</Badge> : null}
+          </Reveal>
+        </span>
+      </Button>
+    </Said>
+  );
   // The side panel's press: a menu under it, or on a phone a sheet of finger-sized rows.
   const panelPress = (
     <Button
@@ -630,16 +708,59 @@ export function AppBarView({
       variant="ghost-muted"
     />
   );
-
-  const projectTrigger =
-    project === null ? null : (
-      <Button
-        aria-label={MATE_BAR_WORDS.projectSaid(project.name, version)}
-        className={PRESS}
-        shape="round"
-        variant="bare"
-      />
+  const panelPart =
+    panelMenu === null ? null : phone && panelSheet !== undefined ? (
+      <Sheet onOpenChange={setSheetOpen} open={sheetOpen}>
+        <SheetTrigger render={panelPress}>
+          <GripIcon aria-hidden="true" />
+        </SheetTrigger>
+        <SheetPopup
+          aria-label={MATE_BAR_WORDS.sidePanel}
+          grab
+          initialFocus={keyboardOpens}
+          showCloseButton={false}
+          side="bottom"
+        >
+          {panelSheet(() => setSheetOpen(false))}
+        </SheetPopup>
+      </Sheet>
+    ) : (
+      <Menu defaultOpen={open === "panel"}>
+        <Said said={MATE_BAR_WORDS.sidePanel} shortcut={panelShortcut} shown={open === "panel-tip"}>
+          <MenuTrigger render={panelPress}>
+            <GripIcon aria-hidden="true" />
+          </MenuTrigger>
+        </Said>
+        <MenuPopup align="end" sideOffset={12}>
+          {panelMenu}
+        </MenuPopup>
+      </Menu>
     );
+
+  // Each part as `pillParts` orders it, a hairline before every part but the first; Release
+  // follows the project's version without one.
+  const partOf = (part: (typeof parts)[number]): ReactNode => {
+    switch (part.id) {
+      case "mate":
+        return mate === null ? null : matePart(mate, part);
+      case "board":
+        return boardPart(part);
+      case "project":
+        return project === null ? null : projectPart(project, part);
+      case "release":
+        return (
+          <Reveal shown={release.kind !== "none"} tuck="-ms-0.5">
+            <ReleasePart
+              chipShown={project !== null && version !== null}
+              onRelease={onRelease}
+              release={release}
+            />
+          </Reveal>
+        );
+      case "panel":
+        return panelPart;
+    }
+  };
 
   return (
     <div
@@ -648,89 +769,22 @@ export function AppBarView({
       ref={wrap}
     >
       <div
-        aria-label={MATE_BAR_WORDS.mateSaid(mate.name)}
+        aria-label={
+          mate === null
+            ? (project?.name ?? MATE_BAR_WORDS.board)
+            : MATE_BAR_WORDS.mateSaid(mate.name)
+        }
         className={PILL}
         data-app-bar=""
         ref={pill}
         role="toolbar"
       >
-        <Said said={MATE_BAR_WORDS.boardSaid(bar.board ?? 0)}>
-          <Button className={PRESS} onClick={onBoard} shape="round" variant="bare">
-            <span
-              className={cn(
-                PART,
-                "group-data-tight/pill:group-data-fold-version/pill:ps-2 group-data-tight/pill:group-data-fold-version/pill:pe-1.5",
-              )}
-            >
-              <SquareKanbanIcon aria-hidden="true" className="size-4 text-muted-foreground" />
-              <span className="group-data-fold-board-word/pill:hidden">{MATE_BAR_WORDS.board}</span>
-              <Reveal shown={boardCount > 0} tuck="-ms-2">
-                {boardCount > 0 ? <Badge count>{boardCount}</Badge> : null}
-              </Reveal>
-            </span>
-          </Button>
-        </Said>
-        <PartRule />
-        {matePart}
-        {project === null || projectTrigger === null ? null : (
-          <>
-            <PartRule />
-            {projectPopover === undefined ? (
-              <Said said={MATE_BAR_WORDS.projectSaid(project.name, version)}>
-                <Button
-                  aria-label={MATE_BAR_WORDS.projectSaid(project.name, version)}
-                  className={PRESS}
-                  onClick={onProject}
-                  shape="round"
-                  variant="bare"
-                >
-                  {projectFace}
-                </Button>
-              </Said>
-            ) : (
-              projectPopover(projectTrigger, projectFace)
-            )}
-          </>
-        )}
-        <Reveal shown={release.kind !== "none"} tuck="-ms-0.5">
-          <ReleasePart
-            chipShown={project !== null && version !== null}
-            onRelease={onRelease}
-            release={release}
-          />
-        </Reveal>
-        {panelMenu === null ? null : <PartRule />}
-        {panelMenu === null ? null : phone && panelSheet !== undefined ? (
-          <Sheet onOpenChange={setSheetOpen} open={sheetOpen}>
-            <SheetTrigger render={panelPress}>
-              <GripIcon aria-hidden="true" />
-            </SheetTrigger>
-            <SheetPopup
-              aria-label={MATE_BAR_WORDS.sidePanel}
-              grab
-              initialFocus={keyboardOpens}
-              showCloseButton={false}
-              side="bottom"
-            >
-              {panelSheet(() => setSheetOpen(false))}
-            </SheetPopup>
-          </Sheet>
-        ) : (
-          <Menu defaultOpen={open === "panel"}>
-            <Said
-              said={MATE_BAR_WORDS.sidePanel}
-              shortcut={panelShortcut}
-              shown={open === "panel-tip"}
-            >
-              <MenuTrigger render={panelPress}>
-                <GripIcon aria-hidden="true" />
-              </MenuTrigger>
-            </Said>
-            <MenuPopup align="end" sideOffset={12}>
-              {panelMenu}
-            </MenuPopup>
-          </Menu>
-        )}
+        {parts.map((part, index) => (
+          <Fragment key={part.id}>
+            {index === 0 || part.id === "release" ? null : <PartRule />}
+            {partOf(part)}
+          </Fragment>
+        ))}
       </div>
     </div>
   );

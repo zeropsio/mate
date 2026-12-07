@@ -12,7 +12,7 @@ function AppBarStage({ column, capsule, ...bar }: AppBarStageProps) {
   return (
     <div className="mx-auto flex min-h-0 flex-1 flex-col pt-3" style={{ width: column }}>
       <div className="flex justify-center">
-        <AppBarView key={bar.mate.name} {...bar} />
+        <AppBarView key={bar.mate?.name} {...bar} />
       </div>
       {/* The column under the header, where the chapter's capsule is pinned. */}
       <div className="relative min-h-0 flex-1">{capsule}</div>

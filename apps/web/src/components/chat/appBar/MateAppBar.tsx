@@ -612,10 +612,16 @@ export function MateAppBar({
           )
         }
         mateFaceSlot={openingSlot}
-        onBack={() => openThread(mainThread)}
+        // In its own conversation the person stands on the Mate; a crewmate's goes back to it.
+        here={crewmateFace === null ? "mate" : null}
+        onMate={() => openThread(mainThread)}
         onBoard={() => {
           if (groupId === null) return;
           void navigate({ to: "/group/$groupId/board", params: { groupId } });
+        }}
+        onProject={() => {
+          if (groupId === null) return;
+          void navigate({ to: "/group/$groupId/settings", params: { groupId } });
         }}
         onRelease={offer.onReview}
         panelMenu={
