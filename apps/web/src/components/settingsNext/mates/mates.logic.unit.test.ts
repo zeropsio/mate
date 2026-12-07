@@ -487,7 +487,7 @@ it("SNM6: A Mate whose work stopped shows a reason in its row, and an automated 
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | if (needsInput) { → if (needsInput && !paused) {
-it("SNM+1: A Mate waiting for the reader keeps that action ahead of pause, failure and change, and a colleague sees a wait without an attention mark.", () => {
+it("SNM19: A Mate waiting for the reader keeps that action ahead of pause, failure and change, and a colleague sees a wait without an attention mark.", () => {
   const waiting = { ...runningMate, needsInput: true, waitsOnViewer: true };
   const line = mateStateChip(waiting).row;
   expect(line?.mark).toEqual({ kind: "dot", tone: "warning" });
@@ -509,7 +509,7 @@ it("SNM+1: A Mate waiting for the reader keeps that action ahead of pause, failu
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | compareSemverVersions(version, latest) < 0 → compareSemverVersions(version, latest) <= 0
-it("SNM+2: A Mate is behind only when its recorded version sorts below a known version in the same project.", () => {
+it("SNM20: A Mate is behind only when its recorded version sorts below a known version in the same project.", () => {
   const members: ReadonlyArray<MenuMate> = ["wren", "rw", "auto", "dispo", "pax"].map(
     (projectId) => ({
       kind: "mate",
@@ -534,8 +534,8 @@ it("SNM+2: A Mate is behind only when its recorded version sorts below a known v
   expect(projectMateVersionsBehind(members, { wren: "0.16.9" }).size).toBe(0);
 });
 
-// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | const opens = visibility === "open"; → const opens = visibility !== "unknown";
-it("SNM+3: Only a readable Mate has a settings door or an owner's line, and the viewer's own Mate omits the owner.", () => {
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | const opens = visibility !== "listed"; → const opens = visibility === "open";
+it("SNM21: Only a Mate HQ lists without read access loses its settings door, line and owner, one not yet judged keeps them, and the viewer's own Mate omits the owner.", () => {
   const chip = mateStateChip({ ...runningMate, connection: "not-answering" });
   const person = {
     mine: false,
@@ -557,11 +557,9 @@ it("SNM+3: Only a readable Mate has a settings door or an owner's line, and the 
     line: { text: expect.any(String) },
   });
   expect(listed.line).not.toEqual(chip.row);
-  expect(settingsMateRowReading(chip, "unknown", person, false)).toEqual({
-    opens: false,
-    owner: undefined,
-    line: undefined,
-  });
+  expect(settingsMateRowReading(chip, "unknown", person, false)).toEqual(
+    settingsMateRowReading(chip, "open", person, false),
+  );
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | writable: reach.write && !going, → writable: reach.read && !going,

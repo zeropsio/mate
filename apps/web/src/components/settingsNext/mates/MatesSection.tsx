@@ -78,16 +78,13 @@ function ComingMateRow({
   readonly groupName: string | undefined;
   readonly render: ReactElement;
 }) {
-  const { name, face, chip, line, birthId } = useComingMateReading(member, groupName);
+  const { name, face, chip, line } = useComingMateReading(member, groupName);
   const automated = isAutomatedMate(member);
   const rowChip: MateChip =
     chip.needsAttention === true
       ? { ...chip, row: { text: line ?? chip.label, mark: { kind: "dot", tone: "danger" } } }
       : { ...chip, row: { text: chip.label } };
-  // An admitted birth has a setup page before it has a project access verdict.
-  const visibility =
-    member.visibility === "unknown" && birthId !== undefined ? "open" : member.visibility;
-  const row = settingsMateRowReading(rowChip, visibility, undefined, automated);
+  const row = settingsMateRowReading(rowChip, member.visibility, undefined, automated);
   return (
     <SettingsMateRow
       name={name}
