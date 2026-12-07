@@ -108,20 +108,6 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
             Stream.runForEach(() => offer),
             Effect.forkChild,
           );
-          if (policy !== undefined)
-            yield* policy.changes.pipe(
-              Stream.changesWith(
-                (left, right) =>
-                  left._tag === right._tag &&
-                  (Option.isNone(left) ||
-                    (Option.isSome(right) &&
-                      left.value.orgId === right.value.orgId &&
-                      left.value.revision === right.value.revision &&
-                      left.value.enabled === right.value.enabled)),
-              ),
-              Stream.runForEach(() => offer),
-              Effect.forkChild,
-            );
           yield* Effect.acquireRelease(
             terminals.subscribe(() => offer),
             (unsubscribe) => Effect.sync(unsubscribe),
@@ -131,11 +117,11 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
             Effect.provideService(TerminalManager, terminals),
           );
           return yield* drainMateUpdate({
-            // An automatic ask is refused only by a held policy that says off: holding none is no
-            // organisation's word, and a Mate that never heard one is the one that must update itself.
+            // An automatic ask goes only on HQ's word now that the organisation allows it: HQ
+            // silent postpones it.
             allowed: input.automatic
-              ? (policy?.verify ?? Effect.succeedNone).pipe(
-                  Effect.map((value) => Option.isNone(value) || value.value.enabled),
+              ? (policy?.ask ?? Effect.succeedNone).pipe(
+                  Effect.map((value) => Option.isSome(value) && value.value.enabled),
                 )
               : Effect.succeed(true),
             hold: engineDrain.hold,

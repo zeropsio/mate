@@ -156,6 +156,7 @@ import {
   zeropsUserIdOf,
 } from "@t3tools/contracts";
 import { MateAutoUpdatePolicy } from "./MateAutoUpdatePolicy.ts";
+import type { HqAutoUpdatePolicy } from "@t3tools/shared/mateAutoUpdatePolicy";
 import type { UsageLink } from "../usage/UsageLink.ts";
 import { makeUsageCapture } from "../usage/UsageCapture.ts";
 
@@ -294,6 +295,7 @@ interface InventorySource {
 }
 
 interface ZeropsHqLinkOptions {
+  /** Where the update drain asks HQ's policy: this link installs its ask from its first state. */
   readonly autoUpdatePolicy?: Pick<MateAutoUpdatePolicy["Service"], "open">;
   readonly health?: Stream.Stream<MateHealth>;
   readonly usage?: UsageLink;
@@ -795,24 +797,18 @@ export const makeZeropsHqLink = (
         ? yield* options.messages.open(send, SubscriptionRef.get(state))
         : undefined;
       let requestSerial = 0;
-      const policyRequests = new Map<string, Deferred.Deferred<void>>();
-      // The answer reaches the holder in frame order, beside the state frames, so the later one wins.
+      const policyRequests = new Map<string, Deferred.Deferred<HqAutoUpdatePolicy>>();
+      // HQ's policy asked now; none with no answer within the bound.
       const askPolicy = Effect.gen(function* () {
         const requestId = String(++requestSerial);
-        const answer = yield* Deferred.make<void>();
+        const answer = yield* Deferred.make<HqAutoUpdatePolicy>();
         policyRequests.set(requestId, answer);
         return yield* send({ type: "auto-update-policy", requestId }).pipe(
           Effect.andThen(Deferred.await(answer)),
-          Effect.timeoutOrElse({
-            duration: HQ_AUTO_UPDATE_VERIFY_BUDGET,
-            orElse: () => Effect.void,
-          }),
+          Effect.timeoutOption(HQ_AUTO_UPDATE_ASK_BUDGET),
           Effect.ensuring(Effect.sync(() => policyRequests.delete(requestId))),
         );
       });
-      const autoUpdatePolicy = options.autoUpdatePolicy
-        ? yield* options.autoUpdatePolicy.open(askPolicy)
-        : undefined;
 
       const answered = yield* Deferred.make<void>();
       // HQ counts nothing the Mate says before it admitted the key with its first state.
@@ -894,9 +890,7 @@ export const makeZeropsHqLink = (
             const answer = policyRequests.get(frame.requestId);
             return answer === undefined
               ? Effect.void
-              : (autoUpdatePolicy?.receive(Option.some(frame.policy)) ?? Effect.void).pipe(
-                  Effect.andThen(Deferred.succeed(answer, undefined)),
-                );
+              : Effect.asVoid(Deferred.succeed(answer, frame.policy));
           }
           case "ping":
             return send({ type: "pong" }).pipe(Effect.andThen(usage?.ping ?? Effect.void));
@@ -918,9 +912,6 @@ export const makeZeropsHqLink = (
               Effect.andThen(options.automation?.heard(frame.mate) ?? Effect.void),
               Effect.andThen(messages?.standingChanged ?? Effect.void),
               Effect.andThen(options.chief?.(frame.mate.chief?.projectId ?? null) ?? Effect.void),
-              Effect.andThen(
-                autoUpdatePolicy?.receive(Option.fromUndefinedOr(frame.autoUpdate)) ?? Effect.void,
-              ),
               Effect.andThen(Deferred.succeed(answered, undefined)),
               Effect.andThen(usage?.state(frame) ?? Effect.void),
             );
@@ -1069,11 +1060,22 @@ export const makeZeropsHqLink = (
                 : [onceAnswered(Deferred.await(seeded).pipe(Effect.andThen(messages.run)))]),
               keyRefusals,
               carrying,
+              // The update drain asks this link's HQ from its first state until it ends.
+              ...(options.autoUpdatePolicy === undefined
+                ? []
+                : [
+                    onceAnswered(
+                      Effect.acquireUseRelease(
+                        options.autoUpdatePolicy.open(askPolicy),
+                        () => Effect.never,
+                        (uninstall) => uninstall,
+                      ),
+                    ),
+                  ]),
             ],
             { concurrency: "unbounded" },
           ).pipe(Effect.as(undefined)),
         ).pipe(
-          Effect.ensuring(autoUpdatePolicy?.close ?? Effect.void),
           Effect.ensuring(
             Effect.sync(() => {
               if (reportTo === send) reportTo = undefined;
@@ -1225,8 +1227,8 @@ const LINK_STABLE_MS = 30_000;
  * when the Mate has not answered it.
  */
 export const HQ_TASK_HOLD = Duration.seconds(30);
-/** How long the fresh policy question waits; past it the holder decides on the last policy heard. */
-const HQ_AUTO_UPDATE_VERIFY_BUDGET = Duration.seconds(5);
+/** How long the policy question waits; past it the update is postponed. */
+const HQ_AUTO_UPDATE_ASK_BUDGET = Duration.seconds(5);
 
 /**
  * The link inside a Zerops container; elsewhere, none: the Mate is never linked. The overview is of the project at the workspace root (the threads the
