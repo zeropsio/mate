@@ -4,6 +4,7 @@ export default {
   states: [
     { id: "p80-parts", label: "The pill, part by part" },
     { id: "p1-calm", label: "Nothing in flight: no stops" },
+    { id: "p114-both-stops", label: "Work at both stops, In progress waiting on the reader" },
     {
       id: "p1-loose",
       label: "A started task with unpublished work, and work no task claims, in the Mate's popover",

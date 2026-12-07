@@ -182,6 +182,12 @@ const AT_REST_BAR: MateBar = {
   crew: crewsOf([{ ...FEATURE_AT_WORK, seats: AT_REST(FEATURE_AT_WORK.seats) }], "nell"),
 };
 
+/** P114: work at both stops; the crew's task waits on the person, the Draft in review on nobody. */
+const BOTH_STOPS_BAR: MateBar = {
+  ...CALM_BAR,
+  inReview: [{ ...TIPS_ROW, waits: false, word: null }],
+};
+
 /** P3: three crews, none at work: their faces stand at rest. */
 const CREWS_FREE_BAR: MateBar = {
   ...QUIET_BAR,
@@ -479,6 +485,7 @@ export const appBarFixtures = {
   "p1-calm": stage(WIDE, QUIET_BAR),
   "p80-parts": stage(WIDE, BAR),
   "p72-mate": stage(WIDE, CALM_BAR, { open: "mate" }),
+  "p114-both-stops": stage(WIDE, BOTH_STOPS_BAR),
   "p78-mate": stage(WIDE, BAR, { open: "mate" }),
   "p81-panel-menu": stage(WIDE, BAR, { open: "panel" }),
   "p82-panel-tip": stage(WIDE, BAR, { open: "panel-tip" }),
