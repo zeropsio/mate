@@ -41,6 +41,8 @@ export interface MateBarLooseWork {
   readonly branch: string;
   /** The Board task whose work it is, where the inventory names one. */
   readonly taskId?: string | undefined;
+  /** A crew's own copy or branch (`isCrewWork`): the crew tells it, it is no row of the Mate's. */
+  readonly crew?: boolean | undefined;
 }
 
 /** A crewmate's face on the pill and in the crews' popover, the lead first. */
@@ -405,9 +407,10 @@ export function mateBar(input: MateBarInput): MateBar {
         ]
       : [],
   );
-  // Loose work no fact ties to a started task stands alone, named in words, its branch quiet.
+  // Loose work no fact ties to a started task stands alone, named in words, its branch quiet. A
+  // crew's own copies and branches are the crew's to tell: they are no work of the Mate's.
   const loose = input.looseWork.flatMap((work): ReadonlyArray<MateBarRow> =>
-    ofTask(work)
+    ofTask(work) || work.crew === true
       ? []
       : [
           {

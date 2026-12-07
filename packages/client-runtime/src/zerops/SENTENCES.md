@@ -1,4 +1,4 @@
-next: ZV545
+next: ZV546
 
 - ZV414 — Build steps use the release dialog labels and keep the failed service and its reason together
 - ZV415 — A merged change's Stage reads the newest matching deploy per stage service and keeps any failure's reason
@@ -385,3 +385,4 @@ next: ZV545
 - ZV523 — A Mate that can run without a personal sign-in shows its agent readiness when it has no signed-in agents
 - ZV543 — A change's sheet is titled by the Board task HQ links it to, and by its own or its accepted version's title only without one; breaks: the sheet names the work by its Draft's title beside its card naming the task
 - ZV544 — A crewmate's face in a crew's row of a Mate's crews opens its conversation in that crew, one per seat, so a crewmate seated in two crews opens two conversations; breaks: the lead's face in the third crew's row opens its conversation in the Mate's first crew
+- ZV545 — A crew's own copies of the code and the branches it keeps, a finished run's leftovers included, never stand as its Mate's work not in a Draft yet, while a started task they belong to still says so; breaks: the Mate's work lists a row per crew branch and counts each as work in progress

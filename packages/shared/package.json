@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./crewBranches": {
+      "types": "./src/crewBranches.ts",
+      "import": "./src/crewBranches.ts"
+    },
     "./gitTokenGuide": {
       "types": "./src/gitTokenGuide.ts",
       "import": "./src/gitTokenGuide.ts"

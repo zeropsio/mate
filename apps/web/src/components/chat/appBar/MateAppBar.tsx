@@ -326,6 +326,7 @@ export function MateAppBar({
         key: row.key,
         branch: row.branch,
         taskId: row.taskId,
+        crew: row.crew,
       })) ?? NO_LOOSE_WORK,
     builderWork: pieces,
     crews: crewsInput,

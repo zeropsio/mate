@@ -217,6 +217,7 @@ export {
 export {
   chatDraftlessWork,
   draftChatWorking,
+  isCrewWork,
   isUnattachedWork,
   type MateWorkLine,
 } from "./mateWork.ts";

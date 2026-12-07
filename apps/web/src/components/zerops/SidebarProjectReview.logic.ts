@@ -20,7 +20,7 @@ import { useAppWork } from "~/zerops/useAppWork";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 
 import type { HqMateWork } from "@t3tools/shared/hqStream";
-import { isUnattachedWork } from "@t3tools/client-runtime/zerops";
+import { isCrewWork, isUnattachedWork } from "@t3tools/client-runtime/zerops";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import {
   changePressWords,
@@ -221,6 +221,8 @@ interface MateWorkRow {
   readonly writer?: WorkWriter | undefined;
   /** The Board task whose work it holds, as the Mate's inventory names it. */
   readonly taskId?: string | undefined;
+  /** A crew's own copy or branch (`isCrewWork`). */
+  readonly crew?: true | undefined;
 }
 
 interface ChangeWriters {
@@ -303,6 +305,7 @@ export function mateWorkRows(
         unsaved,
         unpushed,
         ...(taskId === undefined ? {} : { taskId }),
+        ...(isCrewWork(line) ? { crew: true as const } : {}),
         ...(writes !== undefined
           ? {
               writer: {

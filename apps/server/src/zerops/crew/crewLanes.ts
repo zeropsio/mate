@@ -3,6 +3,7 @@
  * several crews of its Mate, and each seat has a copy of its own, so every name here is keyed by
  * the crew and the handle together; a crew's id has no dash, so `<crew>-<handle>` names one seat.
  */
+import { CREW_LANE_BRANCH_PREFIX, CREW_LEASE_BRANCH_PREFIX } from "@t3tools/shared/crewBranches";
 
 /** A crewmate in one crew. */
 export interface CrewSeat {
@@ -17,10 +18,11 @@ export const laneName = (seat: CrewSeat): string => `${seat.crew}-${seat.handle}
 export const laneDirectory = (seat: CrewSeat): string => `.crew/${laneName(seat)}`;
 
 /** A lane's branch. */
-export const laneBranch = (seat: CrewSeat): string => `crew/${laneName(seat)}`;
+export const laneBranch = (seat: CrewSeat): string => `${CREW_LANE_BRANCH_PREFIX}${laneName(seat)}`;
 
 /** The integration tree zcp leases for this writer. */
-export const leaseBranch = (seat: CrewSeat): string => `crewtree/${laneName(seat)}`;
+export const leaseBranch = (seat: CrewSeat): string =>
+  `${CREW_LEASE_BRANCH_PREFIX}${laneName(seat)}`;
 
 /** The seat a lane row of the store names: its crew and its crewmate (`CrewLaneRow`). */
 export const seatOfLane = (row: { readonly crew: string; readonly lane: string }): CrewSeat => ({

@@ -13,6 +13,7 @@ import {
   type MateBarSeat,
   type MateBarTask,
 } from "./mateBar.ts";
+import { isCrewWork, type MateWorkLine } from "./mateWork.ts";
 
 const LARK = "lark-project";
 
@@ -197,6 +198,48 @@ describe("mateBar", () => {
     expect(bar.inProgress?.map(({ title, word, note }) => [title, word, note])).toEqual([
       ["wrap", "Not a Draft yet", null],
       ["tips", null, null],
+      ["Work not in a Draft yet", null, "fix-cart"],
+    ]);
+  });
+
+  // witness: packages/client-runtime/src/zerops/mateBar.ts | ofTask(work) || work.crew === true → ofTask(work)
+  it("ZV545: A crew's own copies of the code and the branches it keeps, a finished run's leftovers included, never stand as its Mate's work not in a Draft yet, while a started task they belong to still says so; breaks: the Mate's work lists a row per crew branch and counts each as work in progress", () => {
+    const line = (branch: string, kind: MateWorkLine["kind"], holder?: MateWorkLine["holder"]) =>
+      ({
+        repo: "shop",
+        host: "appdev",
+        branch,
+        head: "a".repeat(40),
+        kind,
+        unsaved: 0,
+        unpushed: 2,
+        at: "2026-12-07T10:00:00Z",
+        ...(holder === undefined ? {} : { holder }),
+      }) satisfies MateWorkLine;
+    const lines = [
+      line("fix-cart", "branch"),
+      line("crew/main-nell", "crew-copy", { crewmate: { handle: "nell", name: "Nell" } }),
+      line("crewtree/main-nell", "lease", { crewmate: { handle: "nell", name: "Nell" } }),
+      line("helper/search", "helper"),
+      // What a finished run left behind: plain branches under the crew's names.
+      line("crew/pax", "branch"),
+      line("crewtree/pax", "branch"),
+      line("crew/main-theo", "crew-copy", { taskId: "wrap" }),
+    ];
+    expect(lines.map(isCrewWork)).toEqual([false, true, true, true, true, true, true]);
+    const bar = mateBar(
+      input({
+        tasks: [task("wrap", { state: "working", taker: takenInto(LARK), startedAt: "t" })],
+        looseWork: lines.map((work) => ({
+          key: work.branch,
+          branch: work.branch,
+          taskId: work.holder?.taskId,
+          crew: isCrewWork(work),
+        })),
+      }),
+    );
+    expect(bar.inProgress?.map(({ title, word, note }) => [title, word, note])).toEqual([
+      ["wrap", "Not a Draft yet", null],
       ["Work not in a Draft yet", null, "fix-cart"],
     ]);
   });
