@@ -29,6 +29,8 @@ zerops:
         ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
         PUPPETEER_SKIP_DOWNLOAD: "1"
         CI: "1"
+        # The build container kills a build that compiles in a worker pool (exit 137).
+        MATE_BUILD_WORKERS: "0"
     run:
       base: alpine/static@1.0
       routing:

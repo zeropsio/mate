@@ -756,8 +756,9 @@ export default defineConfig(({ command, mode }) => {
   const compilerPreset = reactCompilerPreset();
   const unitTest = command === "serve" && mode === "test";
   const compiler = babel({
-    // The build can run two passes at once. Give each pass two Babel workers.
-    parallel: command === "build" ? 2 : false,
+    // The build can run two passes at once. Give each pass two Babel workers, except where the
+    // builder says it has no room for a pool (`MATE_BUILD_WORKERS=0`).
+    parallel: command === "build" && process.env.MATE_BUILD_WORKERS !== "0" ? 2 : false,
     // Parse linked workspace sources outside the web root with the same options.
     parserOpts: { plugins: ["typescript", "jsx"] },
     // The sidebar regression reads the same compiled preference hook in its Node render test.
