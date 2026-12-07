@@ -11,6 +11,7 @@ import {
   type MateBirthRead,
 } from "@t3tools/client-runtime/data";
 import { ConversationOpeningWaits } from "../chat/ConversationOpeningStage";
+import { MateAppBarStandIn } from "../chat/appBar/MateAppBar";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import {
@@ -144,7 +145,7 @@ import {
   type ArrivalSubstep,
   arrivalOffer,
 } from "~/zerops/mateArrival";
-import { useMateConversationOffers } from "~/zerops/useMateReadOnly";
+import { useMateConversationOffers, useMateWatching } from "~/zerops/useMateReadOnly";
 import { zeropsMateOwnerOf } from "~/zerops/useZeropsMateOwners";
 import { MATE_STAND_UP_RETRY_LABEL } from "~/zerops/mateStandUp";
 import { useCreations } from "~/zerops/creations";
@@ -1126,6 +1127,19 @@ function ExistingMateComingPage({
   // What the Mate is on, as its menu row says it: its conversation's own once its conversations
   // are read, else HQ's last word of it.
   const standInSubject = liveActivity?.subject ?? toldActivity?.subject ?? null;
+  // Its app bar stands with the composer, as its conversation's header will draw it, for the Mate
+  // the directory names where the conversation opens: a switch from another conversation keeps a
+  // bar over the page from its first frame to the hand-over.
+  const watching = useMateWatching(environmentId);
+  const barMate =
+    standsInComposer && environmentId !== null ? zeropsMateAt(directory, environmentId) : null;
+  const standInBar =
+    barMate?.kind === "mate" &&
+    barMate.mate.chief !== true &&
+    !isChief &&
+    environmentId !== null ? (
+      <MateAppBarStandIn environmentId={environmentId} mate={barMate.mate} watching={watching} />
+    ) : null;
 
   // A Mate whose key Zerops refused cannot connect until somebody hands it over (HQ's
   // `keyRefused`): its page says so, its hand-over the primary action for an owner or admin of the
@@ -1324,17 +1338,20 @@ function ExistingMateComingPage({
           ) : null
         }
         header={
-          <MateComingHeader
-            arriving={shown !== undefined && opening.kind === "link"}
-            mate={{
-              ...mate,
-              name: chiefRegistration === null ? mate.name : (project?.name ?? mate.name),
-              projectUrl: projectUnavailable ? undefined : mate.projectUrl,
-              connected: stageAwake,
-              chief: isChief,
-            }}
-            standsIn={standsInComposer ? { subject: standInSubject } : null}
-          />
+          <>
+            <MateComingHeader
+              arriving={shown !== undefined && opening.kind === "link"}
+              mate={{
+                ...mate,
+                name: chiefRegistration === null ? mate.name : (project?.name ?? mate.name),
+                projectUrl: projectUnavailable ? undefined : mate.projectUrl,
+                connected: stageAwake,
+                chief: isChief,
+              }}
+              standsIn={standsInComposer ? { subject: standInSubject } : null}
+            />
+            {chiefRegistration === null && keyRefusedView === null ? standInBar : null}
+          </>
         }
       >
         {chiefRegistration ?? keyRefusedView ?? (
