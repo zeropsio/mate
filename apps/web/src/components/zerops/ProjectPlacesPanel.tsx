@@ -53,6 +53,7 @@ import { Button } from "../ui/button";
 import { Alert } from "../ui/alert";
 import { Badge } from "../ui/badge";
 import { Chip } from "../ui/chip";
+import { Collapsible, CollapsiblePanel } from "../ui/collapsible";
 import { Dot } from "../ui/dot";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Meter } from "../ui/meter";
@@ -269,15 +270,34 @@ function PlaceEntry({ row, context }: { readonly row: PlaceRow; readonly context
           <AddressRows addresses={row.addresses} context={context} row={row} />
         </Inside>
       ) : null}
-      {opened && row.state !== "down" ? (
-        <Inside>
-          {row.more > 0 ? (
-            <AddressRows addresses={row.addresses} context={context} row={row} />
-          ) : null}
-          {row.holds.length === 0 ? null : <Changes changes={row.holds} faces={context.faces} />}
-        </Inside>
-      ) : null}
+      {row.state === "down" ? null : (
+        <Fold open={opened}>
+          <Inside>
+            {row.more > 0 ? (
+              <AddressRows addresses={row.addresses} context={context} row={row} />
+            ) : null}
+            {row.holds.length === 0 ? null : <Changes changes={row.holds} faces={context.faces} />}
+          </Inside>
+        </Fold>
+      )}
     </>
+  );
+}
+
+/**
+ * What a row's chevron opens and closes: clipped in from its top and back (the kit's collapsible,
+ * as every fold), the popup's height following; drawn only while open. Shut, it is no row of the
+ * list, and the rows' 2 px gap above it opens and closes inside it.
+ */
+function Fold({ open, children }: { readonly open: boolean; readonly children: ReactNode }) {
+  return (
+    <div className="col-span-full -mt-0.5 min-w-0 [&:not(:has([data-slot=collapsible-panel]))]:hidden">
+      <Collapsible open={open}>
+        <CollapsiblePanel>
+          <div className="pt-0.5">{children}</div>
+        </CollapsiblePanel>
+      </Collapsible>
+    </div>
   );
 }
 
@@ -885,8 +905,8 @@ function Others({
         </span>
         <span />
       </Row>
-      {opened ? (
-        <div className="col-span-full grid grid-cols-[40px_auto_minmax(0,1fr)_24px_32px] gap-y-0.5">
+      <Fold open={opened}>
+        <div className="grid grid-cols-[40px_auto_minmax(0,1fr)_24px_32px] gap-y-0.5">
           {others.rows.map((row) => {
             const face = row.mate === undefined ? undefined : context.faces.get(row.mate.projectId);
             return (
@@ -906,7 +926,7 @@ function Others({
             );
           })}
         </div>
-      ) : null}
+      </Fold>
     </>
   );
 }
