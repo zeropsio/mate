@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { useMateActions } from "~/components/zerops/mateActions/useMateActions";
 import { automatedMateSpent } from "~/components/zerops/project/projectPage.logic";
 import { useAutomatedSpend } from "~/components/zerops/projects/ProjectSpend";
-import { PageTrail } from "~/components/zerops/system";
+import { PageTrail, usePageTrail } from "~/components/zerops/system";
 import { useEnvironmentLinks } from "~/routes/-environmentTargets";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { newProjectView } from "~/zerops/newProjectBirth";
@@ -42,10 +42,11 @@ export function MateSettingsPage({
   const organization = useZeropsSessionOptional()?.activeOrganization?.name;
   // The project's name and its Board stand in the page's pill; the trail keeps only Overview and
   // the Mates it came from (navigation I8).
+  const overview = usePageTrail({});
   const trail = (
     <PageTrail
       trail={[
-        { label: "Overview", onClick: () => void navigate({ to: "/zerops" }) },
+        ...overview,
         {
           label: "Mates",
           onClick: () =>

@@ -42,7 +42,7 @@ function pill(page: HTMLElement) {
 }
 
 // witness: apps/web/src/components/settingsNext/SettingsNext.tsx | page="project" → page="place"
-it("SNP+1: The project page stands the project's pill over its tabs, the project lit and the project's current Mate in it.", async () => {
+it("SNP3: The project page stands the project's pill over its tabs, the project lit and the project's current Mate in it.", async () => {
   for (const state of ["overview-wizzard", "mates-wizzard", "code-wizzard"]) {
     expect(await drawn(state, pill)).toEqual({
       mate: expect.stringContaining("Amos"),
@@ -52,7 +52,7 @@ it("SNP+1: The project page stands the project's pill over its tabs, the project
 });
 
 // witness: apps/web/src/components/settingsNext/SettingsNext.tsx | mateRoute={search.mate} → mateRoute={undefined}
-it("SNP+2: On a Mate's settings page the pill names that Mate, not the project's otherwise current one.", async () => {
+it("SNP4: On a Mate's settings page the pill names that Mate, not the project's otherwise current one.", async () => {
   const overview = await drawn("overview-harbor", pill);
   const finch = await drawn("mate-harbor", pill);
   expect(overview.mate).toContain("Juno");
@@ -62,7 +62,7 @@ it("SNP+2: On a Mate's settings page the pill names that Mate, not the project's
 });
 
 // witness: apps/web/src/components/settingsNext/SettingsNext.tsx | const trail = usePageTrail({}); → const trail = usePageTrail({ here: groupName });
-it("SNP+3: The project page's header and trail repeat no press the pill holds: no Board press, and the trail stops at Overview.", async () => {
+it("SNP5: The project page's header and trail repeat no press the pill holds: no Board press, and the trail stops at Overview.", async () => {
   const page = await drawn("overview-wizzard", (container) => {
     const surface = container.querySelector('[data-zerops-surface="project-settings-next"]');
     return {
@@ -74,8 +74,8 @@ it("SNP+3: The project page's header and trail repeat no press the pill holds: n
   expect(page).toEqual({ boardLinks: 0, steps: 1, projectStep: null });
 });
 
-// witness: apps/web/src/components/settingsNext/mates/MateSettingsPage.tsx | { label: "Overview", onClick: () => void navigate({ to: "/zerops" }) }, → { label: "Overview", onClick: () => void navigate({ to: "/zerops" }) }, { label: projectName ?? "" },
-it("SNP+4: On a Mate's settings page the trail names no project: Overview, then Mates.", async () => {
+// witness: apps/web/src/components/settingsNext/mates/MateSettingsPage.tsx | ...overview, → ...overview, { label: projectName ?? "" },
+it("SNP6: On a Mate's settings page the trail names no project: Overview, then Mates.", async () => {
   const steps = await drawn("mate-harbor", (container) =>
     [...container.querySelectorAll('[aria-label="Breadcrumb"] li:not([aria-hidden])')].map(
       (step) => step.textContent,
