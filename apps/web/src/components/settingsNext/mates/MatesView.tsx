@@ -1,8 +1,7 @@
-import { ChevronRightIcon, EllipsisIcon, PlusIcon } from "lucide-react";
+import { ChevronRightIcon, EllipsisIcon } from "lucide-react";
 import { Fragment, type ComponentProps, type ReactElement, type ReactNode } from "react";
 
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
+import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Dot } from "~/components/ui/dot";
 import { Failure } from "~/components/ui/failure";
@@ -13,73 +12,144 @@ import { PageHeader } from "~/components/ui/page-header";
 import { Row } from "~/components/ui/row";
 import { Section } from "~/components/ui/section";
 import { Skeleton } from "~/components/ui/skeleton";
+import { stopInk } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { MateAutomatedMark } from "~/components/zerops/MateAutomatedMark";
 import type { ZeropsMenuAction } from "~/components/zerops/ZeropsProjectMenu";
+import { ChangeGlyph } from "~/components/zerops/board/ChangeGlyph";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
+import { cn } from "~/lib/utils";
 
 import {
   matePageHeading,
-  settingsMateRowChip,
-  settingsMateRowLine,
   type MateChip,
+  type MateListLine,
   type matePageOffers,
-  type SettingsMateRowFacts,
 } from "./mates.logic";
 
 export type MateFaceReading = Pick<ComponentProps<typeof MateFace>, "tint" | "shape" | "state">;
 
+type MateListKind = "personal" | "automated";
+type MateRowFacts =
+  | {
+      readonly kind: "personal";
+      readonly owner?: string | undefined;
+      readonly version?: string | undefined;
+    }
+  | { readonly kind: "automated"; readonly spent?: string | undefined };
+
+function MateRowMark({ mark }: { readonly mark: NonNullable<MateListLine["mark"]> }) {
+  if (mark.kind === "dot") {
+    return mark.tone === "neutral" ? <Dot hollow size="sm" /> : <Dot size="sm" tone={mark.tone} />;
+  }
+  return (
+    <ChangeGlyph
+      state={mark.dropped ? "dropped" : mark.stop === 3 || mark.stop === 4 ? "merged" : "open"}
+      className={cn(
+        "size-3.5",
+        mark.stop === null ? "text-muted-foreground" : stopInk(mark.stop, mark.tone),
+      )}
+    />
+  );
+}
+
 export function SettingsMateRow({
   name,
   face,
-  chip,
-  automated = false,
   line,
-  time,
+  facts,
   render,
 }: {
   readonly name: string;
   readonly face: MateFaceReading;
-  readonly chip: MateChip;
-  readonly automated?: boolean;
-  readonly line?: string | SettingsMateRowFacts | undefined;
-  readonly time?: string | undefined;
-  readonly render: ReactElement;
+  readonly line?: MateListLine | undefined;
+  readonly facts: MateRowFacts;
+  readonly render?: ReactElement | undefined;
 }) {
-  const visibleChip = settingsMateRowChip(chip, automated);
-  const rowLine = typeof line === "object" ? settingsMateRowLine(chip, line) : line;
+  const personal = facts.kind === "personal";
+  const fact = personal ? facts.owner : facts.spent;
+  const hasLine = line !== undefined || fact !== undefined;
   return (
     <Row
-      size="lg"
+      columns
       render={render}
-      pressable
-      lead={<MateFace {...face} size={32} />}
-      title={
-        <Text className="break-words" variant="heading">
-          {name}
+      pressable={render !== undefined}
+      className="h-14 grid-rows-2 items-center @2xl:h-12 @2xl:grid-rows-1"
+      data-slot="settings-mate-row"
+    >
+      <span className="col-start-1 row-span-2 row-start-1 @2xl:row-span-1">
+        <MateFace {...face} size={32} />
+      </span>
+      <Text
+        variant="heading"
+        truncate
+        className={cn("col-start-2 row-start-1 @2xl:row-span-1", !hasLine && "row-span-2")}
+      >
+        {name}
+      </Text>
+      {hasLine && (
+        <Text
+          variant="remark"
+          className="col-start-2 row-start-2 flex min-w-0 items-center gap-1.5 @2xl:col-start-3 @2xl:row-start-1"
+          data-slot="settings-mate-line"
+        >
+          {line?.mark && <MateRowMark mark={line.mark} />}
+          <span className="truncate">
+            {line?.text}
+            {fact && (
+              <span className="@2xl:hidden">
+                {line && " · "}
+                {fact}
+              </span>
+            )}
+          </span>
         </Text>
-      }
-      badges={visibleChip && <Badge tone={visibleChip.tone}>{visibleChip.label}</Badge>}
-      line={
-        typeof rowLine === "object" ? (
-          <>
-            {rowLine.beforeAgents && `${rowLine.beforeAgents} · `}
-            <Loading className="inline-block align-middle" label="Reading agents" shape="line" />
-            {rowLine.version && ` · ${rowLine.version}`}
-          </>
-        ) : (
-          rowLine
-        )
-      }
-      lineWraps
-      meta={
-        <span className="flex items-center gap-2 sm:gap-4">
-          {time && <Text variant="meta">{time}</Text>}
-          <ChevronRightIcon aria-hidden="true" className="size-4" />
-        </span>
-      }
-    />
+      )}
+      {fact && (
+        <Text variant="remark" truncate className="col-start-4 row-start-1 hidden @2xl:block">
+          {fact}
+        </Text>
+      )}
+      {personal && facts.version && (
+        <Text variant="meta" truncate className="col-start-5 row-start-1 hidden @2xl:block">
+          {facts.version}
+        </Text>
+      )}
+      {render && (
+        <ChevronRightIcon
+          aria-hidden="true"
+          className={cn(
+            "col-start-3 row-start-1 size-4 text-muted-foreground @2xl:row-span-1",
+            !hasLine && "row-span-2",
+            personal ? "@2xl:col-start-6" : "@2xl:col-start-5",
+          )}
+        />
+      )}
+    </Row>
+  );
+}
+
+export function MateRows({
+  kind,
+  children,
+}: {
+  readonly kind: MateListKind;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Card size="rows">
+      <div
+        className={cn(
+          "grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_1rem] gap-x-3 [--row-pad-x:--spacing(2.5)] [--row-pad-y:--spacing(2)]",
+          kind === "personal"
+            ? "@2xl:grid-cols-[2rem_minmax(0,1fr)_minmax(0,2fr)_minmax(0,8rem)_minmax(0,6rem)_1rem]"
+            : "@2xl:grid-cols-[2rem_minmax(0,1fr)_minmax(0,2fr)_minmax(0,9rem)_1rem]",
+        )}
+      >
+        {children}
+      </div>
+    </Card>
   );
 }
 
@@ -131,13 +201,17 @@ export function MateSettingsSection({
 export type MatesViewProps =
   | {
       readonly kind: "list";
-      readonly count: number;
-      readonly rows: ReactNode;
+      readonly rows: ReadonlyArray<ReactNode>;
       readonly add?: ReactNode;
       readonly automated?: ReactNode;
     }
-  | { readonly kind: "loading" }
-  | { readonly kind: "failure"; readonly cause: string }
+  | { readonly kind: "loading"; readonly add?: ReactNode }
+  | {
+      readonly kind: "failure";
+      readonly cause: string;
+      readonly add?: ReactNode;
+      readonly retry?: (() => void) | undefined;
+    }
   | { readonly kind: "mate-loading"; readonly trail: ReactNode }
   | {
       readonly kind: "mate-unavailable";
@@ -170,30 +244,35 @@ export type MatesViewProps =
 export function MatesView(props: MatesViewProps) {
   if (props.kind === "loading") {
     return (
-      <Section title="Mates">
+      <Section title="Mates" action={props.add}>
         <Loading shape="rows" label="Reading Mates" />
       </Section>
     );
   }
   if (props.kind === "failure") {
     return (
-      <Section title="Mates">
-        <Failure size="line" cause={props.cause} />
+      <Section title="Mates" action={props.add}>
+        <Failure
+          size="line"
+          cause={props.cause}
+          action={props.retry && <InlineButton onClick={props.retry}>Try again</InlineButton>}
+        />
       </Section>
     );
   }
   if (props.kind === "list") {
     return (
-      <div className={PAGE_TAB_BODY}>
-        <Section title="Mates" count={props.count} action={props.add} actionWraps>
-          {props.count === 0 ? (
+      <div className={PAGE_TAB_BODY} data-slot="settings-mates-list">
+        <Section className="@container" title="Mates" action={props.add}>
+          {props.rows.length === 0 ? (
             <Card variant="slot" size="rows">
-              <MateSettingRow title="No Mates in this project yet." />
+              <MateSettingRow
+                title="No Mates yet"
+                line="A Mate works in its own workspace and shows you drafts"
+              />
             </Card>
           ) : (
-            <Card size="rows">
-              <List>{props.rows}</List>
-            </Card>
+            <MateRows kind="personal">{props.rows}</MateRows>
           )}
         </Section>
         {props.automated}
@@ -355,7 +434,7 @@ function MatePageMenu({
 export function AddMateButton({ onSelect }: { readonly onSelect: () => void }) {
   return (
     <Button size="sm" variant="secondary" onClick={onSelect}>
-      <PlusIcon aria-hidden="true" /> Add a Mate
+      Add a Mate…
     </Button>
   );
 }

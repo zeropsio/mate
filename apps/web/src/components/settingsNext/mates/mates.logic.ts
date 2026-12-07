@@ -1,13 +1,16 @@
 import type { MenuGroup, MenuMate, MenuTree } from "@t3tools/client-runtime/data";
 import type { currentWorkLine } from "@t3tools/client-runtime/zerops";
 import { mateConversationOffers } from "@t3tools/client-runtime/zerops/mateAccess";
-import {
-  mateAgentSummary,
-  type MateSignInStanding,
-} from "@t3tools/client-runtime/zerops/mateSignIn";
+import type { MateSignInStanding } from "@t3tools/client-runtime/zerops/mateSignIn";
 import type { MateStopStanding } from "@t3tools/client-runtime/zerops/mateState";
+import {
+  DROPPED_WORD,
+  showsWorkNumber,
+  type WorkStop,
+} from "@t3tools/client-runtime/zerops/phaseWords";
 import { statusLabel } from "@t3tools/client-runtime/zerops/statusPresentation";
 import type { HqCurrentWork, HqMateEntry } from "@t3tools/shared/hqStream";
+import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
 import { agentNameOf } from "@t3tools/shared/threadStatus";
 
 import { MATE_STOP_WORDS, type MateRowSecond } from "~/components/zerops/SidebarMateRow.logic";
@@ -90,7 +93,6 @@ export function mateTabOffers(
   return {
     addMate,
     addAutomatedMate: managesOrganization && addMate,
-    automationLink: managesOrganization,
     showAutomated: hasAutomated || managesOrganization,
   };
 }
@@ -134,7 +136,23 @@ export type MateChip = {
   readonly needsAttention?: true;
   readonly stoppedReason?: string;
   readonly reportedError?: string;
+  /** The Mates list's one ranked line; absent while the Mate is calm with no change. */
+  readonly row?: MateListLine;
 };
+
+type MateListMark =
+  | { readonly kind: "dot"; readonly tone: "warning" | "danger" | "neutral" }
+  | {
+      readonly kind: "change";
+      readonly stop: WorkStop | null;
+      readonly tone: "own" | "attention" | "failed";
+      readonly dropped: boolean;
+    };
+
+export interface MateListLine {
+  readonly text: string;
+  readonly mark?: MateListMark;
+}
 
 export type MateConnection = "connecting" | "not-answering" | "online" | "updating";
 
@@ -166,10 +184,6 @@ export function mateConnection({
   return offlineSince === undefined && connected ? "online" : "connecting";
 }
 
-export function settingsMateRowChip(chip: MateChip, automated: boolean): MateChip | undefined {
-  return !automated || chip.needsAttention === true ? chip : undefined;
-}
-
 export interface AutomatedMateKey {
   readonly organization: string | undefined;
 }
@@ -179,41 +193,63 @@ export function automatedMateKeyLine({ organization }: AutomatedMateKey): string
   return `${agent} on ${organization ?? "the organization"}’s key`;
 }
 
-export interface SettingsMateRowFacts {
-  readonly spent?: string | undefined;
-  readonly owner?: string | undefined;
-  readonly signIn: MateSignInStanding;
-  readonly version?: string | undefined;
-  readonly automatedKey?: AutomatedMateKey | undefined;
+/** Versions compared within this project, from HQ's own reported identities. */
+export function projectMateVersionsBehind(
+  members: ReadonlyArray<MenuMate>,
+  versions: Readonly<Record<string, string | undefined>>,
+): ReadonlyMap<string, string> {
+  const known = new Map<string, string>();
+  let latest: string | undefined;
+  for (const { projectId } of members) {
+    if (projectId === null) continue;
+    const version = versions[projectId];
+    if (version === undefined || parseSemver(version) === null) continue;
+    known.set(projectId, version);
+    if (latest === undefined || compareSemverVersions(version, latest) > 0) latest = version;
+  }
+  if (latest === undefined) return known;
+  return new Map([...known].filter(([, version]) => compareSemverVersions(version, latest) < 0));
 }
 
-export function settingsMateRowLine(
+export function settingsMateRowReading(
   chip: MateChip,
-  { spent, owner, signIn, version, automatedKey }: SettingsMateRowFacts,
-): string | { readonly beforeAgents: string; readonly version: string | undefined } | undefined {
-  const reason =
-    automatedKey !== undefined && chip.reportedError !== undefined
-      ? automatedFailureLine(chip.reportedError, chip.stoppedReason)
-      : chip.stoppedReason;
-  const beforeAgents = [
-    chip.changeLine ?? chip.detail,
-    spent,
-    automatedKey === undefined || reason !== undefined ? owner : undefined,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  if (reason === undefined && automatedKey === undefined && signIn.kind === "unknown") {
-    return { beforeAgents, version };
+  visibility: MenuMate["visibility"],
+  owner:
+    | {
+        readonly mine: boolean | undefined;
+        readonly owner: { readonly called: string } | null;
+      }
+    | undefined,
+  automated: boolean,
+) {
+  const opens = visibility === "open";
+  if (!opens) {
+    return {
+      opens,
+      line: visibility === "listed" ? { text: "You have no access to it" } : undefined,
+      owner: undefined,
+    };
   }
-  const agents =
-    reason ??
-    (automatedKey === undefined ? mateAgentSummary(signIn) : automatedMateKeyLine(automatedKey));
-  return [beforeAgents, agents, version].filter(Boolean).join(" · ") || undefined;
+  const reason =
+    automated && chip.reportedError !== undefined
+      ? automatedFailureLine(chip.reportedError, chip.stoppedReason)
+      : undefined;
+  return {
+    opens,
+    line:
+      reason === undefined || chip.row === undefined
+        ? chip.row
+        : { ...chip.row, text: `${chip.label} · ${reason}` },
+    owner:
+      !automated && owner?.mine === false && owner.owner !== null
+        ? `${owner.owner.called}’s`
+        : undefined,
+  };
 }
 
 function automatedFailureLine(error: string, reason: string | undefined): string {
   if (automatedMateOutOfCredit(error)) {
-    return "Stopped: the model account is out of credit";
+    return "out of credit";
   }
   return reason !== undefined && reason !== error
     ? reason
@@ -231,8 +267,17 @@ export function matePageReach(entry: HqMateEntry | undefined, going: boolean) {
   };
 }
 
+/** The attention mark of a Mate's state, the same on its page's head and its Mates row. */
+function mateStateMark({ kind, tone }: MateChip) {
+  return kind === "stopped"
+    ? "neutral"
+    : tone === "warning" || tone === "danger"
+      ? tone
+      : undefined;
+}
+
 export function matePageHeading(chip: MateChip, owner: string | undefined, readOnly: boolean) {
-  const { kind, tone, label } = chip;
+  const { kind, label } = chip;
   return {
     line: [
       label,
@@ -241,8 +286,7 @@ export function matePageHeading(chip: MateChip, owner: string | undefined, readO
     ]
       .filter(Boolean)
       .join(" · "),
-    mark:
-      kind === "stopped" ? "neutral" : tone === "warning" || tone === "danger" ? tone : undefined,
+    mark: mateStateMark(chip),
     primary:
       kind === "needs-you"
         ? "conversation"
@@ -272,6 +316,51 @@ const WORK_FAILURE_WORDS: Record<HqCurrentWork["failed"][number], string> = {
   release: "Release failed",
   task: "Task failed",
 };
+
+/** A state that is not calm: the list's line is its word, its reason, and its page's mark. */
+function mateNotice(chip: MateChip, line?: string): MateChip {
+  const reason = chip.stoppedReason ?? chip.detail;
+  const mark = mateStateMark(chip);
+  return {
+    ...chip,
+    row: {
+      text: line ?? (reason === undefined ? chip.label : `${chip.label} · ${reason}`),
+      ...(mark !== undefined && { mark: { kind: "dot", tone: mark } }),
+    },
+  };
+}
+
+function mateChangeChip(
+  work: NonNullable<ReturnType<typeof currentWorkLine>>,
+  number: number,
+  waitsOnViewer: boolean,
+): MateChip {
+  const failed = work.tone === "failed";
+  const busy = work.tone === "busy";
+  const waits = work.asks && !busy;
+  const { stop } = work;
+  const text =
+    stop === 1 && work.tone === "quiet" && !work.readyDraft && !waits
+      ? `Working on #${number}`
+      : showsWorkNumber(stop)
+        ? `#${number} ${work.phase}`
+        : work.phase.charAt(0).toUpperCase() + work.phase.slice(1);
+  return {
+    label: work.phase,
+    tone: failed ? "danger" : busy ? "info" : waits || work.readyDraft ? "warning" : "neutral",
+    changeLine: `#${number} ${work.title}`,
+    row: {
+      text,
+      mark: {
+        kind: "change",
+        stop,
+        tone: failed ? "failed" : waits && waitsOnViewer ? "attention" : "own",
+        dropped: work.phase === DROPPED_WORD,
+      },
+    },
+    ...((failed || waits) && { needsAttention: true }),
+  };
+}
 
 export function mateStateChip({
   name,
@@ -307,60 +396,71 @@ export function mateStateChip({
   readonly workFailures?: HqCurrentWork["failed"] | undefined;
 }): MateChip {
   if (operation?.kind === "move-stopped") {
-    return {
-      label: "Move stopped",
-      tone: "warning",
-      powerDisabled: true,
-      needsAttention: true,
-      stoppedReason: operation.text,
-    };
+    return mateNotice(
+      {
+        label: "Move stopped",
+        tone: "warning",
+        powerDisabled: true,
+        needsAttention: true,
+        stoppedReason: operation.text,
+      },
+      operation.text.replace(/^Moving stopped: /u, "Move stopped: "),
+    );
   }
   if (operation !== undefined && "text" in operation) {
     const label = OPERATION_LABELS[operation.kind];
     if (label !== undefined) {
       const failed = operation.kind.endsWith("-failed");
-      return {
-        label,
-        tone: failed ? "danger" : "info",
-        ...(operation.kind === "restart-failed" && { kind: "restart-failed" }),
-        ...(!failed && operation.kind !== "moved" && { powerDisabled: true }),
-        ...(failed && { needsAttention: true }),
-        ...(operation.text !== label && { detail: operation.text }),
-      };
+      return mateNotice(
+        {
+          label,
+          tone: failed ? "danger" : "info",
+          ...(operation.kind === "restart-failed" && { kind: "restart-failed" }),
+          ...(!failed && operation.kind !== "moved" && { powerDisabled: true }),
+          ...(failed && { needsAttention: true }),
+          ...(operation.text !== label && { detail: operation.text }),
+        },
+        operation.text,
+      );
     }
   }
   if (stop !== undefined) {
-    return {
+    return mateNotice({
       label: MATE_STOP_WORDS[stop],
       tone: "neutral",
       ...(stop === "stopped" ? { kind: "stopped", needsAttention: true } : { powerDisabled: true }),
-    };
+    });
   }
   if (connection === "updating") return { label: "Updating…", tone: "info", powerDisabled: true };
   if (connection === "connecting") return { label: "Connecting…", tone: "info" };
   if (connection === "not-answering") {
-    return { label: "Not answering", kind: "not-answering", tone: "warning", needsAttention: true };
+    return mateNotice({
+      label: "Not answering",
+      kind: "not-answering",
+      tone: "warning",
+      needsAttention: true,
+    });
   }
-  if (signIn.kind === "signing-in") return { label: "Signing in", tone: "info" };
+  if (signIn.kind === "signing-in") return mateNotice({ label: "Signing in", tone: "info" });
   if (signIn.kind === "needs-sign-in") {
-    return { label: "Needs sign-in", tone: "warning" };
+    return mateNotice({ label: "Needs sign-in", tone: "warning" });
   }
   if (needsInput) {
     return waitsOnViewer
-      ? { label: "Needs you", kind: "needs-you", tone: "warning", needsAttention: true }
-      : {
+      ? mateNotice({ label: "Needs you", kind: "needs-you", tone: "warning", needsAttention: true })
+      : mateNotice({
           label: owner === undefined ? "Waiting for an answer" : `Waits on ${owner}`,
           kind: "waits-on",
           tone: "neutral",
           needsAttention: true,
-        };
+        });
   }
   if (paused) {
-    return {
+    return mateNotice({
       label: pauseTime === undefined ? "Paused" : `Paused until ${pauseTime}`,
       tone: "warning",
       needsAttention: true,
-    };
+    });
   }
   if (
     work !== undefined &&
@@ -369,15 +469,7 @@ export function mateStateChip({
     work.number !== undefined &&
     (failedRun === undefined || work.readyDraft)
   ) {
-    const failed = work.tone === "failed";
-    const busy = work.tone === "busy";
-    const waits = work.asks && !busy;
-    return {
-      label: work.phase,
-      tone: failed ? "danger" : busy ? "info" : waits || work.readyDraft ? "warning" : "neutral",
-      changeLine: `#${work.number} ${work.title}`,
-      ...((failed || waits) && { needsAttention: true }),
-    };
+    return mateChangeChip(work, work.number, waitsOnViewer === true);
   }
   if (failedRun !== undefined || (workFailures?.length ?? 0) > 0) {
     const reportedError = failedRun?.errorLine;
@@ -385,13 +477,13 @@ export function mateStateChip({
       ? mateFailureWords(reportedError, undefined, name)
       : workFailures?.map((failure) => WORK_FAILURE_WORDS[failure]).join(" · ") ||
         "No reason reported";
-    return {
+    return mateNotice({
       label: "Work stopped",
       tone: "danger",
       needsAttention: true,
       stoppedReason,
       ...(reportedError && { reportedError }),
-    };
+    });
   }
   if (working) return { label: statusLabel("working"), tone: "info" };
   return running ? { label: "Running", tone: "success" } : { label: "Reading", tone: "neutral" };

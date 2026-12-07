@@ -1,10 +1,7 @@
 import type { ComponentProps } from "react";
 
 import { SettingsPlatformLink } from "~/components/settingsNext/SettingsPlatformLink";
-import {
-  AutomatedMates,
-  AutomationSettingsLink,
-} from "~/components/settingsNext/mates/AutomatedMates";
+import { AutomatedMates } from "~/components/settingsNext/mates/AutomatedMates";
 import type { MateChip } from "~/components/settingsNext/mates/mates.logic";
 import {
   AddMateButton,
@@ -33,20 +30,15 @@ import {
   agentColleague,
   agentRowStates,
   agentViewer,
-  amosAgents,
   automatedKey,
-  automatedMateRow,
+  automatedSpend,
   mateAgents,
+  mateListLines,
   stoppedWork,
 } from "./project-settings-mates.fixtures";
 import states from "./project-settings-mates.states";
 
 const amos: MateFaceReading = { tint: "rose", state: "idle" };
-const ready = {
-  label: "ready to accept",
-  tone: "warning",
-  changeLine: "#20 Show a heart button",
-} as const satisfies MateChip;
 const running: MateChip = { label: "Running", tone: "success" };
 const signIn: MateChip = { label: "Needs sign-in", tone: "warning" };
 const coming: MateChip = { label: "Being made", tone: "info" };
@@ -63,7 +55,6 @@ const press = (label: string) => (
 );
 const restart = { label: "Restart…", onSelect: noop } as const;
 const add = <AddMateButton onSelect={noop} />;
-const automationLink = <AutomationSettingsLink render={<a href="/settings/automation" />} />;
 const agentActions: AgentSettingsActions = {
   available: true,
   signIn: noop,
@@ -94,28 +85,33 @@ const offers = {
 } as const;
 
 function row({
+  facts = { kind: "personal" },
   state = "mate-page",
   ...props
-}: Omit<ComponentProps<typeof SettingsMateRow>, "render"> & { readonly state?: string }) {
-  return <SettingsMateRow {...props} render={<a href={`?state=${state}`} />} />;
+}: Omit<ComponentProps<typeof SettingsMateRow>, "render" | "facts"> & {
+  readonly facts?: ComponentProps<typeof SettingsMateRow>["facts"];
+  readonly state?: string | null;
+}) {
+  return state === null ? (
+    <SettingsMateRow {...props} key={props.name} facts={facts} />
+  ) : (
+    <SettingsMateRow
+      {...props}
+      key={props.name}
+      facts={facts}
+      render={<a href={`?state=${state}`} />}
+    />
+  );
 }
 
 const amosRow = {
   name: "Amos",
   face: amos,
-  chip: ready,
-  line: amosAgents,
-  time: "2d",
+  line: mateListLines.ready,
 };
 const pax = { tint: "coral", state: "idle" } as const;
 const emptyAutomated = (
-  <AutomatedMates
-    count={0}
-    add={noop}
-    rows={null}
-    organization={automatedKey.organization}
-    automationLink={automationLink}
-  />
+  <AutomatedMates add={noop} rows={[]} organization={automatedKey.organization} />
 );
 
 function vault(name: string, tint: MateFaceReading["tint"]) {
@@ -154,7 +150,7 @@ function Sections({
           <Card size="rows">
             <AgentSettingsRow
               agentId="opencode"
-              line={`${automatedKey.organization}’s API key · ${automatedMateRow.spent}`}
+              line={`${automatedKey.organization}’s API key · ${automatedSpend}`}
             />
           </Card>
         ) : (
@@ -221,126 +217,107 @@ export default defineFlow<
   ),
   frame: "page",
   states: {
-    one: show({ kind: "list", count: 1, rows: row(amosRow), add, automated: emptyAutomated }),
-    "reading-agents": show({
-      kind: "list",
-      count: 1,
-      rows: row({ ...amosRow, line: { ...amosAgents, signIn: { kind: "unknown" } } }),
-      add,
-      automated: emptyAutomated,
-    }),
+    one: show({ kind: "list", rows: [row(amosRow)], add, automated: emptyAutomated }),
     "many-automated": show({
       kind: "list",
-      count: 5,
-      rows: (
-        <>
-          {row({
-            name: "Juno",
-            face: { tint: "sky", state: "idle" },
-            chip: { label: "Needs you", tone: "warning" },
-            line: "Yours · Claude Code signed in",
-            time: "now",
-          })}
-          {row({
-            name: "Finch",
-            face: { tint: "amber", state: "idle" },
-            chip: { label: "Working", tone: "info" },
-            line: "Alex’s · Agent ready without sign-in",
-            time: "4m",
-          })}
-          {row({
-            name: "Lark",
-            face: { tint: "violet", state: "idle" },
-            chip: ready,
-            line: "Jan’s · Codex signed in · v0.16.477",
-            time: "1h",
-          })}
-          {row({
-            name: "Wren",
-            face: { tint: "olive", state: "idle" },
-            chip: signIn,
-            line: "Pat’s · v0.16.470",
-            time: "3d",
-            state: "sign-in-needed",
-          })}
-          {row({
-            name: "Orin",
-            face: { tint: "slate", state: "waking" },
-            chip: coming,
-            line: "Creating its workspace",
-            time: "now",
-            state: "coming",
-          })}
-        </>
-      ),
+      rows: [
+        row({
+          name: "Wren",
+          face: { tint: "olive", state: "closed" },
+          line: mateListLines.offline,
+        }),
+        row(amosRow),
+        row({
+          name: "Juno",
+          face: { tint: "sky", state: "idle" },
+          line: mateListLines.needsYou,
+        }),
+        row({
+          name: "Finch",
+          face: { tint: "amber", state: "idle" },
+          line: mateListLines.working,
+          facts: { kind: "personal", owner: "Jonah’s", version: "0.16.470" },
+        }),
+        row({
+          name: "Lark",
+          face: { tint: "violet", state: "idle" },
+          line: mateListLines.waitsOnOwner,
+          facts: { kind: "personal", owner: "Jan’s" },
+        }),
+        row({
+          name: "Orin",
+          face: { tint: "slate", state: "waking" },
+          line: { text: "Being made" },
+          state: "coming",
+        }),
+      ],
       add,
       automated: (
         <AutomatedMates
-          count={2}
           add={noop}
           organization={automatedKey.organization}
-          automationLink={automationLink}
-          rows={
-            <>
-              {row({
-                name: "Pax",
-                face: pax,
-                chip: running,
-                automated: true,
-                line: automatedMateRow,
-                time: "12m",
-                state: "automated",
-              })}
-              {row({
-                name: "Edda",
-                face: { tint: "sand", state: "idle" },
-                chip: running,
-                automated: true,
-                line: automatedMateRow,
-                time: "2h",
-                state: "automated",
-              })}
-            </>
-          }
+          rows={[
+            row({
+              name: "Pax",
+              face: pax,
+              facts: { kind: "automated", spent: automatedSpend },
+              state: "automated",
+            }),
+            row({
+              name: "Edda",
+              face: { tint: "sand", state: "idle" },
+              facts: { kind: "automated", spent: automatedSpend },
+              state: "automated",
+            }),
+          ]}
         />
       ),
     }),
     "move-stopped": show({
       kind: "list",
-      count: 1,
-      rows: row({
-        ...amosRow,
-        chip: moveStopped,
-        line: `Yours · ${moveStopped.stoppedReason}`,
-        state: "move-stopped-detail",
-      }),
+      rows: [
+        row({
+          ...amosRow,
+          line: mateListLines.moveStopped,
+          state: "move-stopped-detail",
+        }),
+      ],
       add,
       automated: emptyAutomated,
     }),
     "work-stopped": show({
       kind: "list",
-      count: 1,
-      rows: row(amosRow),
+      rows: [row(amosRow)],
       add,
       automated: (
         <AutomatedMates
-          count={1}
           add={noop}
           organization={automatedKey.organization}
-          automationLink={automationLink}
-          rows={row({
-            name: stoppedWork.name,
-            face: pax,
-            chip: stoppedWork.chip,
-            automated: true,
-            line: stoppedWork.rowLine,
-            time: "12m",
-            state: "work-stopped-detail",
-          })}
+          rows={[
+            row({
+              name: stoppedWork.name,
+              face: pax,
+              line: mateListLines.workStopped,
+              facts: { kind: "automated", spent: automatedSpend },
+              state: "work-stopped-detail",
+            }),
+          ]}
         />
       ),
     }),
-    reader: show({ kind: "list", count: 1, rows: row({ ...amosRow, state: "read-only" }) }),
+    reader: show({
+      kind: "list",
+      rows: [
+        row({ ...amosRow, state: "read-only" }),
+        row({
+          name: "Wren",
+          face: { tint: "olive", state: "idle" },
+          line: mateListLines.listed,
+          state: null,
+        }),
+        row({ name: "Finch", face: { tint: "amber", state: "idle" } }),
+      ],
+    }),
     "mate-page": show(detail),
     "agent-states": show({
       ...detail,
@@ -414,9 +391,14 @@ export default defineFlow<
       power: { ...restart, onSelect: undefined },
       operationLine: "Creating its workspace",
     }),
-    empty: show({ kind: "list", count: 0, rows: null, add, automated: emptyAutomated }),
-    reading: show({ kind: "loading" }),
-    "hq-unavailable": show({ kind: "failure", cause: "HQ couldn’t read the Mates list." }),
+    empty: show({ kind: "list", rows: [], add, automated: emptyAutomated }),
+    reading: show({ kind: "loading", add }),
+    "hq-unavailable": show({
+      kind: "failure",
+      cause: "HQ couldn’t read the Mates list.",
+      retry: noop,
+      add,
+    }),
     "mate-loading": show({ kind: "mate-loading", trail }),
     "mate-missing": show({
       kind: "mate-unavailable",

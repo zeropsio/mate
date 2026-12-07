@@ -4,6 +4,8 @@ import {
   type ZeropsAgentAuthSnapshot,
 } from "@t3tools/contracts";
 
+import type { MateListLine } from "~/components/settingsNext/mates/mates.logic";
+
 import { fixtureNow } from "./mount";
 
 export const automatedKey = { organization: "Acme" } as const;
@@ -63,17 +65,30 @@ export const agentRowStates: ZeropsAgentAuthSnapshot = {
   ],
 };
 
-export const amosAgents = {
-  owner: "Jonah’s",
-  signIn: { kind: "signed-in", viewerCanRun: false, signedInAgents: ["codex"] },
-} as const;
+export const automatedSpend = "$12.40 this month";
 
-export const automatedMateRow = {
-  spent: "$12.40 this month",
-  owner: "Yours",
-  signIn: { kind: "without-sign-in", agentReady: false, signedInAgents: [] },
-  automatedKey,
-} as const;
+export const mateListLines = {
+  ready: {
+    text: "#20 ready to merge",
+    mark: { kind: "change", stop: 2, tone: "own", dropped: false },
+  },
+  working: {
+    text: "Working on #21",
+    mark: { kind: "change", stop: 1, tone: "own", dropped: false },
+  },
+  offline: { text: "Not answering", mark: { kind: "dot", tone: "warning" } },
+  needsYou: { text: "Needs you", mark: { kind: "dot", tone: "warning" } },
+  waitsOnOwner: { text: "Waits on Jan" },
+  listed: { text: "You have no access to it" },
+  moveStopped: {
+    text: "Move stopped: your Zerops sign-in ran out",
+    mark: { kind: "dot", tone: "warning" },
+  },
+  workStopped: {
+    text: "Work stopped · out of credit",
+    mark: { kind: "dot", tone: "danger" },
+  },
+} as const satisfies Record<string, MateListLine>;
 
 const errorLine =
   "Payment Required: You have exhausted your budget. Please add funds to continue using the API.";
@@ -81,7 +96,5 @@ const errorLine =
 export const stoppedWork = {
   name: "Pax",
   errorLine,
-  row: automatedMateRow,
   chip: { label: "Work stopped", tone: "danger", needsAttention: true, stoppedReason: errorLine },
-  rowLine: `${automatedMateRow.spent} · ${automatedMateRow.owner} · Stopped: the model account is out of credit`,
 } as const;

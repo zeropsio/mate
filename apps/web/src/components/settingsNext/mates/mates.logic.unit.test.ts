@@ -5,7 +5,6 @@ import {
   type SharedBirth,
 } from "@t3tools/client-runtime/data";
 import { currentWorkLine } from "@t3tools/client-runtime/zerops";
-import { ZEROPS_AGENT_NAMES } from "@t3tools/client-runtime/zerops/agentSignIn";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import { UNKNOWN_MATE_SIGN_IN } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { mateState, type MateViewerFacts } from "@t3tools/client-runtime/zerops/mateState";
@@ -22,9 +21,7 @@ import {
 } from "~/components/zerops/mateActions/mateMenu.logic";
 import { mateMoveLine } from "~/components/zerops/SidebarMateRow.logic";
 import { MateCard } from "~/components/zerops/system/MateCard";
-import { stateElement } from "~/design/mount";
-import { amosAgents, stoppedWork } from "~/design/project-settings-mates.fixtures";
-import mates from "~/design/project-settings-mates.flow";
+import { stoppedWork } from "~/design/project-settings-mates.fixtures";
 import { addMateDoor } from "~/zerops/addMateDoor";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 
@@ -37,9 +34,9 @@ import {
   mateSettingsTarget,
   mateStateChip,
   mateTabOffers,
+  projectMateVersionsBehind,
   projectMates,
-  settingsMateRowChip,
-  settingsMateRowLine,
+  settingsMateRowReading,
 } from "./mates.logic";
 import { SettingsMateRow } from "./MatesView";
 
@@ -85,25 +82,25 @@ function expectMatePhase(
     createElement(SettingsMateRow, {
       name,
       face,
-      chip,
       render: press,
-      line: { signIn: runningMate.signIn },
+      line: chip.row,
+      facts: { kind: "personal" },
     }),
   ];
   const surfaceTexts = surfaces.map((surface) =>
     renderToStaticMarkup(surface).replace(/<[^>]+>/gu, ""),
   );
-  for (const text of surfaceTexts) expect(text).toContain(expected);
+  for (const text of surfaceTexts) expect(text.toLowerCase()).toContain(expected);
   return { surfaceTexts, oldMessage };
 }
 
 // witness: apps/web/src/components/zerops/system/MateCard.tsx | const said = chip.changeLine ?? line ?? reading.text; → const said = line ?? reading.text;
 it("SNM11: A ready Draft names HQ's selected change on the Overview card and Mates row.", () => {
   const { surfaceTexts, oldMessage } = expectMatePhase(readyDraft, "ready to accept");
-  for (const text of surfaceTexts) {
-    expect(text).toContain("#20 Show a heart button");
-    expect(text).not.toContain(oldMessage);
-  }
+  const [overview, list] = surfaceTexts;
+  expect(overview).toContain("#20 Show a heart button");
+  expect(list).toContain("#20");
+  expect(overview).not.toContain(oldMessage);
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | label: work.phase, → label: busy ? "Working" : work.phase,
@@ -299,32 +296,32 @@ it("SNM3: The tab and Mate page show only the actions offered to the viewer at t
     [],
   ] as const satisfies ReadonlyArray<SharedBirth["offers"]>;
   const lives = ["running", "stopped", "coming"] as const;
-  // Add, Add automated, Automation, Restart, Hand over, Move, Delete intent.
+  // Add, Add automated, Restart, Hand over, Move, Delete intent.
   const expected = [
     [
-      [true, true, true, true, true, true, "delete"],
-      [true, true, true, false, true, true, "delete"],
-      [true, true, true, false, false, false, "delete-birth"],
+      [true, true, true, true, true, "delete"],
+      [true, true, false, true, true, "delete"],
+      [true, true, false, false, false, "delete-birth"],
     ],
     [
-      [true, true, true, true, true, true, "delete"],
-      [true, true, true, false, true, true, "delete"],
-      [true, true, true, false, false, false, "delete-birth"],
+      [true, true, true, true, true, "delete"],
+      [true, true, false, true, true, "delete"],
+      [true, true, false, false, false, "delete-birth"],
     ],
     [
-      [true, false, false, true, false, true, "delete"],
-      [true, false, false, false, false, true, "delete"],
-      [true, false, false, false, false, false, "delete-birth"],
+      [true, false, true, false, true, "delete"],
+      [true, false, false, false, true, "delete"],
+      [true, false, false, false, false, "delete-birth"],
     ],
     [
-      [false, false, false, true, false, false, undefined],
-      [false, false, false, false, false, false, undefined],
-      [false, false, false, false, false, false, undefined],
+      [false, false, true, false, false, undefined],
+      [false, false, false, false, false, undefined],
+      [false, false, false, false, false, undefined],
     ],
     [
-      [false, false, false, false, false, false, undefined],
-      [false, false, false, false, false, false, undefined],
-      [false, false, false, false, false, false, undefined],
+      [false, false, false, false, false, undefined],
+      [false, false, false, false, false, undefined],
+      [false, false, false, false, false, undefined],
     ],
   ] as const;
   const expectedComingRecovery = [[], [], ["continue-operation"], [], []] as const;
@@ -382,7 +379,6 @@ it("SNM3: The tab and Mate page show only the actions offered to the viewer at t
       expect([
         tab.addMate,
         tab.addAutomatedMate,
-        tab.automationLink,
         !!page.restart,
         !!page.handOver,
         !!page.move,
@@ -396,7 +392,6 @@ it("SNM3: The tab and Mate page show only the actions offered to the viewer at t
   expect(mateTabOffers("off", true)).toMatchObject({
     addMate: false,
     addAutomatedMate: false,
-    automationLink: true,
   });
   expect(mateTabOffers("none", false, true).showAutomated).toBe(true);
   expect(mateTabOffers("none", false).showAutomated).toBe(false);
@@ -466,17 +461,8 @@ it("SNM5: A project move waiting for Continue shows a stopped state and its reas
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | automatedFailureLine(chip.reportedError, chip.stoppedReason) → chip.stoppedReason
 it("SNM6: A Mate whose work stopped shows a reason in its row, and an automated Mate keeps the reported model error on its page.", () => {
-  const { name, errorLine, row } = stoppedWork;
-  const base = {
-    name,
-    operation: undefined,
-    stop: undefined,
-    running: true,
-    signIn: UNKNOWN_MATE_SIGN_IN,
-    working: false,
-    needsInput: false,
-  } as const;
-  const running = mateStateChip(base);
+  const { name, errorLine } = stoppedWork;
+  const base = { ...runningMate, name };
   const stopped = mateStateChip({ ...base, failedRun: { errorLine }, workFailures: ["task"] });
   const stoppedAtStage = mateStateChip({ ...base, workFailures: ["stage"] });
   const unexpectedError = mateStateChip({
@@ -485,16 +471,13 @@ it("SNM6: A Mate whose work stopped shows a reason in its row, and an automated 
   });
   const stoppedWithNoDetail = mateStateChip({ ...base, failedRun: { errorLine: undefined } });
 
-  const runningLine = settingsMateRowLine(running, row);
-  expect(runningLine).toContain(row.spent);
-  expect(runningLine).toContain(row.automatedKey.organization);
-  expect(runningLine).not.toContain(row.owner);
-  const failedLine = settingsMateRowLine(stopped, row);
-  expect(failedLine).toContain(row.spent);
-  expect(failedLine).toContain(row.owner);
-  expect(failedLine).not.toContain(errorLine);
-  expect(failedLine).not.toBe(settingsMateRowLine(unexpectedError, row));
-  expect(settingsMateRowLine(stopped, amosAgents)).toContain(errorLine);
+  const failedLine = settingsMateRowReading(stopped, "open", undefined, true).line;
+  expect(failedLine).toMatchObject({ mark: { kind: "dot", tone: "danger" } });
+  expect(failedLine?.text).not.toContain(errorLine);
+  expect(failedLine).not.toEqual(
+    settingsMateRowReading(unexpectedError, "open", undefined, true).line,
+  );
+  expect(settingsMateRowReading(stopped, "open", undefined, false).line?.text).toContain(errorLine);
   expect(stopped).toMatchObject({ tone: "danger", reportedError: errorLine });
   expect(stoppedAtStage).toMatchObject({ tone: "danger", stoppedReason: expect.any(String) });
   expect(stoppedWithNoDetail).toMatchObject({
@@ -503,49 +486,82 @@ it("SNM6: A Mate whose work stopped shows a reason in its row, and an automated 
   });
 });
 
-// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | signIn.kind === "unknown" → signIn.kind === "signed-in"
-it("SNM10: A Mate row marks its agents as reading until their read answers and then shows the reported agents.", () => {
-  const [, pending] = renderToStaticMarkup(stateElement(mates, "reading-agents")).split(
-    'data-slot="row-line">',
-  );
-  const [, answered] = renderToStaticMarkup(stateElement(mates, "one")).split(
-    'data-slot="row-line">',
-  );
-  expect(pending).toContain(amosAgents.owner);
-  expect(pending).toContain('aria-busy="true"');
-  expect(answered).toContain(amosAgents.owner);
-  expect(answered).toContain(ZEROPS_AGENT_NAMES[amosAgents.signIn.signedInAgents[0]]);
-  expect(answered).not.toContain('aria-busy="true"');
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | if (needsInput) { → if (needsInput && !paused) {
+it("SNM+1: A Mate waiting for the reader keeps that action ahead of pause, failure and change, and a colleague sees a wait without an attention mark.", () => {
+  const waiting = { ...runningMate, needsInput: true, waitsOnViewer: true };
+  const line = mateStateChip(waiting).row;
+  expect(line?.mark).toEqual({ kind: "dot", tone: "warning" });
+  const withOtherStanding = {
+    ...waiting,
+    paused: true,
+    failedRun: { errorLine: undefined },
+    work: currentWorkLine({ work: readyDraft }, [], {}),
+  } as const;
+  expect(mateStateChip(withOtherStanding).row).toEqual(line);
+  const owner = "Jonah";
+  const colleague = mateStateChip({ ...withOtherStanding, waitsOnViewer: false, owner }).row;
+  expect(colleague?.text).toContain(owner);
+  expect(colleague?.mark).toBeUndefined();
+  expect(mateStateChip({ ...waiting, stop: "stopped" }).row?.mark).toEqual({
+    kind: "dot",
+    tone: "neutral",
+  });
 });
 
-// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | !automated || chip.needsAttention === true → !automated || chip.needsAttention !== true
-it("SNM7: Automated Mate rows show a state chip only when work waits or has stopped or failed.", () => {
-  const running = {
-    name: "Pax",
-    operation: undefined,
-    stop: undefined,
-    running: true,
-    signIn: UNKNOWN_MATE_SIGN_IN,
-    working: false,
-    needsInput: false,
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | compareSemverVersions(version, latest) < 0 → compareSemverVersions(version, latest) <= 0
+it("SNM+2: A Mate is behind only when its recorded version sorts below a known version in the same project.", () => {
+  const members: ReadonlyArray<MenuMate> = ["wren", "rw", "auto", "dispo", "pax"].map(
+    (projectId) => ({
+      kind: "mate",
+      key: projectId,
+      projectId,
+      bornAt: undefined,
+      birth: null,
+      intent: undefined,
+      placement: null,
+      visibility: "open",
+    }),
+  );
+  expect(
+    projectMateVersionsBehind(members, {
+      wren: "0.16.9",
+      rw: "0.16.10",
+      auto: "v0.16.10",
+      dispo: "unread",
+      otherProject: "9.0.0",
+    }),
+  ).toEqual(new Map([["wren", "0.16.9"]]));
+  expect(projectMateVersionsBehind(members, { wren: "0.16.9" }).size).toBe(0);
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | const opens = visibility === "open"; → const opens = visibility !== "unknown";
+it("SNM+3: Only a readable Mate has a settings door or an owner's line, and the viewer's own Mate omits the owner.", () => {
+  const chip = mateStateChip({ ...runningMate, connection: "not-answering" });
+  const person = {
+    mine: false,
+    owner: { called: "Jonah" },
   } as const;
-  const states = [
-    { state: {}, shown: false },
-    { state: { running: false }, shown: false },
-    { state: { working: true }, shown: false },
-    { state: { work: currentWorkLine({ work: readyDraft }, [], {}) }, shown: false },
-    { state: { paused: true }, shown: true },
-    { state: { needsInput: true }, shown: true },
-    { state: { stop: "stopped" }, shown: true },
-    { state: { stop: "starting" }, shown: false },
-    { state: { failedRun: { errorLine: undefined } }, shown: true },
-    { state: { workFailures: ["task"] }, shown: true },
-  ] as const;
-  for (const { state, shown } of states) {
-    const chip = mateStateChip({ ...running, ...state });
-    expect(settingsMateRowChip(chip, true)).toEqual(shown ? chip : undefined);
-    expect(settingsMateRowChip(chip, false)).toEqual(chip);
-  }
+  expect(settingsMateRowReading(chip, "open", person, false)).toMatchObject({
+    opens: true,
+    owner: expect.stringContaining(person.owner.called),
+    line: chip.row,
+  });
+  expect(
+    settingsMateRowReading(chip, "open", { ...person, mine: true }, false).owner,
+  ).toBeUndefined();
+  expect(settingsMateRowReading(chip, "open", person, true).owner).toBeUndefined();
+  const listed = settingsMateRowReading(chip, "listed", person, false);
+  expect(listed).toMatchObject({
+    opens: false,
+    owner: undefined,
+    line: { text: expect.any(String) },
+  });
+  expect(listed.line).not.toEqual(chip.row);
+  expect(settingsMateRowReading(chip, "unknown", person, false)).toEqual({
+    opens: false,
+    owner: undefined,
+    line: undefined,
+  });
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | writable: reach.write && !going, → writable: reach.read && !going,

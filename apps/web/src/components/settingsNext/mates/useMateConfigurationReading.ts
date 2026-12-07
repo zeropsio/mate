@@ -29,7 +29,6 @@ import {
   mateProjectChangeLine,
   mateRestartLine,
 } from "~/components/zerops/SidebarMateRow.logic";
-import { useEnvironment } from "~/state/environments";
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatUpcomingTimestamp } from "~/timestampFormat";
 import { useAccountOrgId } from "~/zerops/accountData";
@@ -166,7 +165,6 @@ export function useMateConfigurationReading(
   const identity = useAtomValue(shownHqMateIdentitiesAtom, (identities) => identities[projectId]);
   const activity = mateActivityAtom(projectId);
   const state = useAtomValue(activity, menuFaceOf);
-  const at = useAtomValue(activity, (reading) => reading?.at) ?? member.bornAt;
   const pausedUntil = useAtomValue(activity, (reading) => reading?.pausedUntil);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const pauseTime =
@@ -183,8 +181,6 @@ export function useMateConfigurationReading(
     offlineSince,
     settling: offlineSince !== undefined && mateAwaySettling(offlineSince, awayNow),
   });
-  const update = useEnvironment(environmentId ?? null)?.serverConfig?.environment.update;
-  const version = update?.available === true ? "v" + update.installed : undefined;
   const signIn = useMateSignIn(projectId);
   const automatedKey = isAutomatedMate(member) ? { organization } : undefined;
   const name = identity?.name ?? member.placement?.name ?? "Mate";
@@ -201,18 +197,14 @@ export function useMateConfigurationReading(
     pauseTime,
     page,
   });
-  const owner = person?.mine ? "Yours" : person?.owner ? person.owner.called + "’s" : undefined;
   return {
     orgId,
     identity,
     name,
     face,
     person,
-    owner,
-    version,
     signIn,
     automatedKey,
-    at,
     chip,
     deletion,
   };
