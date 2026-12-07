@@ -30,6 +30,7 @@ import { projectReadRequests } from "./access/access.logic";
 import { rememberSeen } from "~/components/zerops/github/githubConnect.logic";
 
 import { CodeSection } from "./code/CodeSection";
+import { MateSettingsPage } from "./mates/MateSettingsPage";
 import { MatesSection } from "./mates/MatesSection";
 import { PlacesSection } from "./places/PlacesSection";
 import {
@@ -50,6 +51,24 @@ const TABS = {
 const TAB_ITEMS = settingsTabs.map((id) => ({ id, label: TABS[id].label }));
 
 export function SettingsNext({
+  groupId,
+  search,
+}: {
+  readonly groupId: string;
+  readonly search: SettingsSearch;
+}) {
+  return (
+    <ZeropsHostedFrame bar={false} width="page">
+      {search.mate === undefined ? (
+        <ProjectSettings groupId={groupId} search={search} />
+      ) : (
+        <MateSettingsPage groupId={groupId} key={search.mate} mateKey={search.mate} />
+      )}
+    </ZeropsHostedFrame>
+  );
+}
+
+function ProjectSettings({
   groupId,
   search,
 }: {
@@ -104,7 +123,7 @@ export function SettingsNext({
     onClick: () => void navigate({ to: "/zerops", search: {} }),
   };
   return (
-    <ZeropsHostedFrame bar={false} width="page">
+    <>
       <div className="grid min-w-0 gap-4" data-zerops-surface="project-settings-next">
         <PageHeader
           actions={
@@ -186,13 +205,7 @@ export function SettingsNext({
             projectName={groupName}
           />
         ) : null}
-        {tab === "mates" ? (
-          <MatesSection
-            groupId={groupId}
-            mateKey={search.mate}
-            projectReadOnly={header.readOnlyTag}
-          />
-        ) : null}
+        {tab === "mates" ? <MatesSection groupId={groupId} /> : null}
         {tab === "access" ? (
           <AccessSection
             accessChanges={accessChanges}
@@ -213,7 +226,7 @@ export function SettingsNext({
       {renaming && application.group !== undefined ? (
         <ZeropsRenameProjectDialog group={application.group} onClose={() => setRenaming(false)} />
       ) : null}
-    </ZeropsHostedFrame>
+    </>
   );
 }
 

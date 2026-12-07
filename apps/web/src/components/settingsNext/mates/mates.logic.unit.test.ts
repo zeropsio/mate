@@ -9,7 +9,6 @@ import { ZEROPS_AGENT_NAMES } from "@t3tools/client-runtime/zerops/agentSignIn";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import { UNKNOWN_MATE_SIGN_IN } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { mateState, type MateViewerFacts } from "@t3tools/client-runtime/zerops/mateState";
-import { EnvironmentId } from "@t3tools/contracts";
 import type { HqCurrentWork } from "@t3tools/shared/hqStream";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import { projectReach } from "@t3tools/shared/zeropsRoles";
@@ -30,18 +29,18 @@ import { addMateDoor } from "~/zerops/addMateDoor";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 
 import {
-  mateChangeReview,
+  matePageHeading,
   matePageOffers,
   matePageReach,
-  matePageRows,
   mateSettingsOf,
+  mateSettingsTarget,
   mateStateChip,
   mateTabOffers,
   projectMates,
   settingsMateRowChip,
   settingsMateRowLine,
 } from "./mates.logic";
-import { MatesView, SettingsMateRow } from "./MatesView";
+import { SettingsMateRow } from "./MatesView";
 
 const readyDraft = {
   key: "c:app:20",
@@ -89,24 +88,16 @@ function expectMatePhase(
       render: press,
       line: { signIn: runningMate.signIn },
     }),
-    createElement(MatesView, {
-      kind: "detail",
-      name,
-      face,
-      chip,
-      back: null,
-      line: chip.change?.line,
-    }),
   ];
   const surfaceTexts = surfaces.map((surface) =>
     renderToStaticMarkup(surface).replace(/<[^>]+>/gu, ""),
   );
   for (const text of surfaceTexts) expect(text).toContain(expected);
-  return { chip, surfaceTexts, oldMessage };
+  return { surfaceTexts, oldMessage };
 }
 
-// witness: apps/web/src/components/zerops/system/MateCard.tsx | const said = chip.change?.line ?? line ?? reading.text; → const said = line ?? reading.text;
-it("SNM11: A ready Draft names HQ's selected change across the Overview card, Mates row and Mate detail.", () => {
+// witness: apps/web/src/components/zerops/system/MateCard.tsx | const said = chip.changeLine ?? line ?? reading.text; → const said = line ?? reading.text;
+it("SNM11: A ready Draft names HQ's selected change on the Overview card and Mates row.", () => {
   const { surfaceTexts, oldMessage } = expectMatePhase(readyDraft, "ready to accept");
   for (const text of surfaceTexts) {
     expect(text).toContain("#20 Show a heart button");
@@ -115,7 +106,7 @@ it("SNM11: A ready Draft names HQ's selected change across the Overview card, Ma
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | label: work.phase, → label: busy ? "Working" : work.phase,
-it("SNM12: A change being checked shows that phase across the Overview card, Mates row and Mate detail.", () => {
+it("SNM12: A change being checked shows that phase on the Overview card and Mates row.", () => {
   expectMatePhase(
     { ...readyDraft, standing: { draft: { kind: "accepting", reason: "building" }, change: null } },
     "checking",
@@ -123,7 +114,7 @@ it("SNM12: A change being checked shows that phase across the Overview card, Mat
 });
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts | return standing.summary ?? workWordWithoutTurn(standing.word); → return workWordWithoutTurn(standing.word);
-it("SNM13: A change ready to merge shows that phase across the Overview card, Mates row and Mate detail.", () => {
+it("SNM13: A change ready to merge shows that phase on the Overview card and Mates row.", () => {
   expectMatePhase(
     { ...readyDraft, state: "checked", standing: { draft: null, change: { kind: "mergeable" } } },
     "ready to merge",
@@ -132,44 +123,16 @@ it("SNM13: A change ready to merge shows that phase across the Overview card, Ma
 });
 
 // witness: packages/client-runtime/src/zerops/mateLine.ts | phase: workPhase({ word, summary }), → phase: row.state === "merged" ? "" : workPhase({ word, summary }),
-it("SNM14: A merged change shows that it is in main across the Overview card, Mates row and Mate detail.", () => {
+it("SNM14: A merged change shows that it is in main on the Overview card and Mates row.", () => {
   expectMatePhase({ ...readyDraft, state: "merged", standing: null }, "in main");
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts | if (state === "live") return live(); → if (state === "live" && draft == null) return live();
-it("SNM15: A Live change keeps its proved release tag and offers no Draft review even with an older ready standing.", () => {
-  const { chip } = expectMatePhase(
-    { ...readyDraft, state: "live", liveTag: "v1.2.0" },
-    "live in v1.2.0",
-  );
-  expect(chip.press).toBeUndefined();
+it("SNM15: A Live change keeps its proved release tag even with an older ready standing.", () => {
+  expectMatePhase({ ...readyDraft, state: "live", liveTag: "v1.2.0" }, "live in v1.2.0");
 });
 
-// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | target: { kind: "change", groupId, repository: change.repo, number: change.number }, → target: { kind: "change", groupId, repository: change.repo, number: change.number + 1 },
-it("SNM9: The Mate detail opens the selected Draft's change sheet and names the same change and its next actor.", () => {
-  const { change } = mateStateChip({
-    ...runningMate,
-    work: currentWorkLine({ work: readyDraft }, [], {}),
-  });
-  if (change === undefined) throw new Error("Expected the selected Draft");
-  const reader = { mateName: "Amos", userId: "viewer", person: () => "Jonah" };
-  const changes = [
-    { repo: "other", number: 20, next: { move: "describe", who: "mate" } },
-    { repo: "app", number: 20, next: { move: "accept", who: ["jonah"] } },
-  ] as const;
-  const target = { kind: "change", groupId: "orchard", repository: "app", number: 20 };
-
-  const named = mateChangeReview("orchard", change, changes, reader);
-  expect(named.target).toEqual(target);
-  expect(named.line).toContain("#20 Show a heart button");
-  expect(named.line).toContain("Jonah");
-
-  const beforeChangesArrive = mateChangeReview("orchard", change, undefined, reader);
-  expect(beforeChangesArrive.target).toEqual(target);
-  expect(beforeChangesArrive.line).toContain(readyDraft.title);
-});
-
-// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | group.id === groupId → group.id !== groupId
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | .find((group) => group.id === groupId) → .find((group) => group.id !== groupId)
 it("SNM1: Project Settings renders the Mates HQ lists for that project in HQ order, including a Mate still being created.", () => {
   const theo: MenuMate = {
     kind: "mate",
@@ -250,6 +213,40 @@ it("SNM16: Settings in a Mate's chat popover opens that Mate's page on its proje
     search: { tab: "mates", mate: "birth-amos" },
   });
   expect(mateSettingsOf(groups, "orchard", "fern")).toBeNull();
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | if (member.visibility === "listed") { → if (member.visibility === "listed" && group.id === groupId) {
+it("SNM+1: A saved Mate settings link follows a move only when the Mate opens for that viewer in its new project.", () => {
+  const member: MenuMate = {
+    kind: "mate",
+    key: "amos",
+    projectId: "amos",
+    bornAt: undefined,
+    birth: null,
+    intent: undefined,
+    placement: { mate: {}, appId: "garden" },
+    visibility: "open",
+  };
+  const tree = (visibility: MenuMate["visibility"]) =>
+    ({
+      state: "known",
+      groups: [
+        {
+          id: "garden",
+          name: "Garden",
+          createdAt: undefined,
+          hiddenEnvironments: [],
+          members: [{ ...member, visibility }],
+        },
+      ],
+    }) as const;
+  expect(mateSettingsTarget(tree("open"), "orchard", member.key)).toEqual({
+    kind: "moved",
+    groupId: "garden",
+  });
+  expect(mateSettingsTarget(tree("listed"), "orchard", member.key)).toEqual({ kind: "missing" });
+  expect(mateSettingsTarget(tree("listed"), "garden", member.key)).toEqual({ kind: "no-access" });
+  expect(mateSettingsTarget(tree("unknown"), "orchard", member.key)).toEqual({ kind: "loading" });
 });
 
 // witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | if (orgId !== undefined && actions.includes("continue-operation")) { → if (orgId !== undefined && actions.includes("end-operation")) {
@@ -402,34 +399,35 @@ it("SNM3: The tab and Mate page show only the actions offered to the viewer at t
   });
   expect(mateTabOffers("none", false, true).showAutomated).toBe(true);
   expect(mateTabOffers("none", false).showAutomated).toBe(false);
-  expect(matePageOffers([{ id: "restart", disabled: true }]).restart).toBeUndefined();
+  expect(matePageOffers([{ id: "restart", disabled: true }]).restart?.disabled).toBe(true);
 });
 
-// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | ...(work.readyDraft && { press: "open-change" }), → ...(work.readyDraft && { press: "sign-in" }),
-it("SNM4: A personal Mate's list and page share the state chip, and the page offers its matching action when reachable.", () => {
-  const base = {
-    ...runningMate,
-    work: currentWorkLine({ work: readyDraft }, [], {}),
-  } as const;
-  expect(mateStateChip(base).press).toBe("open-change");
-  expect(mateStateChip({ ...base, stop: "stopped" }).press).toBeUndefined();
-  const signIn = {
-    kind: "needs-sign-in",
-    canSignIn: true,
-    waitsOnViewer: true,
-    need: "first-sign-in",
-    line: "Waiting for your sign-in",
-  } as const;
-  expect(mateStateChip({ ...base, signIn }).press).toBe("sign-in");
-  expect(mateStateChip({ ...base, signIn: { ...signIn, canSignIn: false } }).press).toBeUndefined();
-  expect(matePageReach("watches", false, "open-change")).toMatchObject({
-    openConversation: true,
-    reviewChange: true,
-    writable: false,
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | return waitsOnViewer → return !waitsOnViewer
+it("SNM4: The Mate head gives the answerer's input request the conversation action and gives a colleague the named wait without that emphasis.", () => {
+  const input = { ...runningMate, needsInput: true, owner: "Jonah" };
+  const yours = mateStateChip({ ...input, waitsOnViewer: true });
+  const colleague = mateStateChip({ ...input, waitsOnViewer: false });
+  expect(yours.kind).toBe("needs-you");
+  expect(matePageHeading(yours, undefined, false)).toMatchObject({
+    primary: "conversation",
+    mark: "warning",
   });
-  expect(matePageReach("watches", false, "sign-in").signIn).toBe(false);
-  expect(matePageReach("operates", false, "sign-in").signIn).toBe(true);
-  expect(matePageReach("operates", true, "open-change").openConversation).toBe(false);
+  const readOnly = matePageHeading(colleague, input.owner, true);
+  expect(colleague.kind).toBe("waits-on");
+  expect(readOnly.primary).toBeUndefined();
+  expect(readOnly.mark).toBeUndefined();
+  expect(readOnly.line.split(input.owner)).toHaveLength(2);
+  const connecting = mateStateChip({ ...input, connection: "connecting" });
+  expect(matePageHeading(connecting, undefined, false).primary).toBeUndefined();
+  const away = mateStateChip({ ...input, connection: "not-answering" });
+  expect(matePageHeading(away, undefined, false).primary).toBe("power");
+  const updating = mateStateChip({ ...input, connection: "not-answering", updating: true });
+  expect(updating.powerDisabled).toBe(true);
+  const stopped = mateStateChip({ ...input, stop: "stopped", connection: "not-answering" });
+  expect(matePageHeading(stopped, undefined, false)).toMatchObject({
+    primary: "power",
+    mark: "neutral",
+  });
 });
 
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | kind: "move-stopped", → kind: "moving",
@@ -549,43 +547,25 @@ it("SNM7: Automated Mate rows show a state chip only when work waits or has stop
   }
 });
 
-// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | reach.writable ? environmentId : undefined → environmentId
-it("SNM8: A Mate's settings offer write controls to its operator and show known Access facts to a reader, with one read-only line across both headers.", () => {
-  const environmentId = EnvironmentId.make("amos");
-  const orgId = "studio";
-  const reading = {
-    environmentId,
-    orgId,
-    accessOffered: true,
-    people: 16,
-    owner: "Jonah",
-  } as const;
-  const states = [
-    { entry: "operates", projectReadOnly: false, writable: true, readOnlyLine: false },
-    { entry: "watches", projectReadOnly: false, writable: false, readOnlyLine: true },
-    { entry: "watches", projectReadOnly: true, writable: false, readOnlyLine: false },
-    { entry: "read_only", projectReadOnly: true, writable: false, readOnlyLine: false },
-  ] as const;
-  for (const { entry, projectReadOnly, writable, readOnlyLine } of states) {
-    const rows = matePageRows(matePageReach(entry, false, undefined), {
-      ...reading,
-      projectReadOnly,
-    });
-    expect(rows).toMatchObject({
-      controlsEnvironment: writable ? environmentId : undefined,
-      vaultOrganization: writable ? orgId : null,
-      showAccess: true,
-      openAccess: writable,
-      readOnlyLine,
-    });
-    expect(rows.accessLine).toContain(String(reading.people));
-    expect(rows.accessLine).toContain(reading.owner);
-  }
-  const withoutFacts = { ...reading, projectReadOnly: false, people: undefined, owner: undefined };
-  expect(matePageRows(matePageReach("watches", false, undefined), withoutFacts).showAccess).toBe(
-    false,
-  );
-  expect(matePageRows(matePageReach("operates", false, undefined), withoutFacts).showAccess).toBe(
-    true,
-  );
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | writable: reach.write && !going, → writable: reach.read && !going,
+it("SNM8: A watcher can open the Mate's conversation without being offered write controls, and those controls and the conversation are disabled during deletion.", () => {
+  expect(matePageReach("watches", false)).toEqual({
+    openConversation: true,
+    canOperate: false,
+    writable: false,
+    readOnly: true,
+    live: true,
+  });
+  expect(matePageReach("operates", false)).toMatchObject({
+    openConversation: true,
+    canOperate: true,
+    writable: true,
+  });
+  expect(matePageReach("operates", true)).toEqual({
+    openConversation: false,
+    canOperate: true,
+    writable: false,
+    readOnly: false,
+    live: false,
+  });
 });

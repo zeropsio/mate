@@ -1,5 +1,5 @@
-import type { MenuGroup, MenuMate } from "@t3tools/client-runtime/data";
-import { changeNextWords, type currentWorkLine } from "@t3tools/client-runtime/zerops";
+import type { MenuGroup, MenuMate, MenuTree } from "@t3tools/client-runtime/data";
+import type { currentWorkLine } from "@t3tools/client-runtime/zerops";
 import { mateConversationOffers } from "@t3tools/client-runtime/zerops/mateAccess";
 import {
   mateAgentSummary,
@@ -7,7 +7,6 @@ import {
 } from "@t3tools/client-runtime/zerops/mateSignIn";
 import type { MateStopStanding } from "@t3tools/client-runtime/zerops/mateState";
 import { statusLabel } from "@t3tools/client-runtime/zerops/statusPresentation";
-import type { EnvironmentId } from "@t3tools/contracts";
 import type { HqCurrentWork, HqMateEntry } from "@t3tools/shared/hqStream";
 import { agentNameOf } from "@t3tools/shared/threadStatus";
 
@@ -49,28 +48,32 @@ export function mateSettingsOf(
   return member === undefined ? null : mateSettingsLocation(groupId, member.key);
 }
 
-interface SettingsMateChange {
-  readonly repo: string;
-  readonly number: number;
-  readonly line: string;
-}
-
-export function mateChangeReview(
+/** A saved link follows a Mate whose current application HQ names to this reader. */
+export function mateSettingsTarget(
+  tree: Pick<MenuTree, "state" | "groups">,
   groupId: string,
-  change: SettingsMateChange,
-  changes:
-    | ReadonlyArray<Parameters<typeof changeNextWords>[0] & { readonly number: number }>
-    | undefined,
-  reader: Parameters<typeof changeNextWords>[1],
+  key: string,
 ) {
-  const named = changes?.find(
-    ({ repo, number }) => repo === change.repo && number === change.number,
-  );
-  const next = named === undefined ? undefined : changeNextWords(named, reader);
-  return {
-    target: { kind: "change", groupId, repository: change.repo, number: change.number },
-    line: [change.line, next].filter(Boolean).join(" · "),
-  } as const;
+  if (tree.state === "loading") return { kind: "loading" } as const;
+  if (tree.state !== "known") return { kind: "unavailable" } as const;
+  for (const group of tree.groups) {
+    const member = group.members.find(
+      (row): row is MenuMate => row.kind === "mate" && row.key === key,
+    );
+    if (member === undefined) continue;
+    if (member.visibility === "listed") {
+      return { kind: group.id === groupId ? "no-access" : "missing" } as const;
+    }
+    const coming = member.birth !== null && member.placement?.mate == null;
+    if (!coming && member.visibility === "unknown") return { kind: "loading" } as const;
+    if (group.id !== groupId) return { kind: "moved", groupId: group.id } as const;
+    if (coming) return { kind: "coming", member } as const;
+    if (member.projectId !== null && member.placement?.mate != null) {
+      return { kind: "mate", member, projectId: member.projectId } as const;
+    }
+    break;
+  }
+  return { kind: "missing" } as const;
 }
 
 /** An open birth uses its plan until HQ places the Mate. */
@@ -101,21 +104,22 @@ interface OfferedAction {
 export function matePageOffers<Action extends OfferedAction>(
   entries: ReadonlyArray<Action | ZeropsMenuSeparator>,
 ) {
-  const offered = entries.filter(
-    (entry): entry is Action => !("separator" in entry) && !entry.disabled,
-  );
-  const action = (id: string) => offered.find((entry) => entry.id === id);
+  const actions = entries.filter((entry): entry is Action => !("separator" in entry));
+  const action = (id: string) => actions.find((entry) => entry.id === id);
+  const offered = (id: string) => actions.find((entry) => entry.id === id && !entry.disabled);
   return {
     restart: action("restart"),
     start: action("start"),
-    rename: action("rename-agent"),
-    face: action("face"),
-    access: action("access"),
-    handOver: action("assign"),
-    move: action("move"),
-    delete: action("delete"),
-    recovery: offered.filter(
-      (entry) => entry.id.startsWith("continue-") || entry.id.startsWith("end-"),
+    rename: offered("rename-agent"),
+    face: offered("face"),
+    stop: offered("stop"),
+    handOver: offered("assign"),
+    access: offered("access"),
+    move: offered("move"),
+    delete: offered("delete"),
+    recovery: actions.filter(
+      (entry) =>
+        !entry.disabled && (entry.id.startsWith("continue-") || entry.id.startsWith("end-")),
     ),
   };
 }
@@ -123,13 +127,16 @@ export function matePageOffers<Action extends OfferedAction>(
 export type MateChip = {
   readonly label: string;
   readonly tone: "neutral" | "info" | "success" | "warning" | "danger";
-  readonly press?: "open-change" | "sign-in";
-  readonly change?: SettingsMateChange;
+  readonly kind?: "needs-you" | "waits-on" | "stopped" | "not-answering" | "restart-failed";
+  readonly powerDisabled?: true;
+  readonly changeLine?: string;
   readonly detail?: string;
   readonly needsAttention?: true;
   readonly stoppedReason?: string;
   readonly reportedError?: string;
 };
+
+export type MateConnection = "connecting" | "not-answering" | "online";
 
 export function settingsMateRowChip(chip: MateChip, automated: boolean): MateChip | undefined {
   return !automated || chip.needsAttention === true ? chip : undefined;
@@ -161,7 +168,7 @@ export function settingsMateRowLine(
       ? automatedFailureLine(chip.reportedError, chip.stoppedReason)
       : chip.stoppedReason;
   const beforeAgents = [
-    chip.change?.line ?? chip.detail,
+    chip.changeLine ?? chip.detail,
     spent,
     automatedKey === undefined || reason !== undefined ? owner : undefined,
   ]
@@ -185,58 +192,36 @@ function automatedFailureLine(error: string, reason: string | undefined): string
     : "Open the Mate’s page for the reported error";
 }
 
-export function matePageReach(
-  entry: HqMateEntry | undefined,
-  going: boolean,
-  press: MateChip["press"],
-) {
+export function matePageReach(entry: HqMateEntry | undefined, going: boolean) {
   const reach = mateConversationOffers(entry);
-  const openConversation = reach.read && !going;
-  const writable = reach.write && !going;
   return {
-    openConversation,
-    writable,
+    openConversation: reach.read && !going,
+    canOperate: reach.write,
+    writable: reach.write && !going,
     readOnly: reach.read && !reach.write,
     live: reach.live && !going,
-    reviewChange: openConversation && press === "open-change",
-    signIn: writable && press === "sign-in",
   };
 }
 
-export function matePageRows(
-  reach: ReturnType<typeof matePageReach>,
-  {
-    environmentId,
-    orgId,
-    projectReadOnly,
-    accessOffered,
-    people,
-    owner,
-  }: {
-    readonly environmentId: EnvironmentId | undefined;
-    readonly orgId: string | null;
-    readonly projectReadOnly: boolean;
-    readonly accessOffered: boolean;
-    readonly people: number | undefined;
-    readonly owner: string | undefined;
-  },
-) {
-  const accessLine =
-    [
-      people === undefined ? undefined : `${people} ${people === 1 ? "person" : "people"}`,
-      owner === undefined ? undefined : `${owner} can write`,
+export function matePageHeading(chip: MateChip, owner: string | undefined, readOnly: boolean) {
+  const { kind, tone, label } = chip;
+  return {
+    line: [
+      label,
+      owner !== undefined && kind !== "waits-on" ? `${owner}’s` : undefined,
+      readOnly ? "you can read" : undefined,
     ]
       .filter(Boolean)
-      .join(" · ") || undefined;
-  const openAccess = reach.writable && accessOffered;
-  return {
-    controlsEnvironment: reach.writable ? environmentId : undefined,
-    vaultOrganization: reach.writable ? orgId : null,
-    showAccess: openAccess || accessLine !== undefined,
-    openAccess,
-    accessLine,
-    readOnlyLine: reach.readOnly && !projectReadOnly,
-  };
+      .join(" · "),
+    mark:
+      kind === "stopped" ? "neutral" : tone === "warning" || tone === "danger" ? tone : undefined,
+    primary:
+      kind === "needs-you"
+        ? "conversation"
+        : kind === "stopped" || kind === "not-answering" || kind === "restart-failed"
+          ? "power"
+          : undefined,
+  } as const;
 }
 
 const OPERATION_LABELS: Partial<Record<MateRowSecond["kind"], string>> = {
@@ -264,24 +249,34 @@ export function mateStateChip({
   name,
   operation,
   stop,
+  updating,
+  connection,
   running,
   signIn,
   work,
   working,
   needsInput,
+  waitsOnViewer,
+  owner,
   paused,
+  pauseTime,
   failedRun,
   workFailures,
 }: {
   readonly name: string;
   readonly operation: MateRowSecond | undefined;
   readonly stop: MateStopStanding | undefined;
+  readonly updating?: boolean | undefined;
+  readonly connection?: MateConnection | undefined;
   readonly running: boolean;
   readonly signIn: MateSignInStanding;
   readonly work?: ReturnType<typeof currentWorkLine>;
   readonly working: boolean;
   readonly needsInput: boolean;
+  readonly waitsOnViewer?: boolean | undefined;
+  readonly owner?: string | undefined;
   readonly paused?: boolean | undefined;
+  readonly pauseTime?: string | undefined;
   readonly failedRun?: { readonly errorLine: string | undefined } | undefined;
   readonly workFailures?: HqCurrentWork["failed"] | undefined;
 }): MateChip {
@@ -289,6 +284,7 @@ export function mateStateChip({
     return {
       label: "Move stopped",
       tone: "warning",
+      powerDisabled: true,
       needsAttention: true,
       stoppedReason: operation.text,
     };
@@ -300,6 +296,8 @@ export function mateStateChip({
       return {
         label,
         tone: failed ? "danger" : "info",
+        ...(operation.kind === "restart-failed" && { kind: "restart-failed" }),
+        ...(!failed && operation.kind !== "moved" && { powerDisabled: true }),
         ...(failed && { needsAttention: true }),
         ...(operation.text !== label && { detail: operation.text }),
       };
@@ -309,15 +307,35 @@ export function mateStateChip({
     return {
       label: MATE_STOP_WORDS[stop],
       tone: "neutral",
-      ...(stop === "stopped" && { needsAttention: true }),
+      ...(stop === "stopped" ? { kind: "stopped", needsAttention: true } : { powerDisabled: true }),
     };
+  }
+  if (updating) return { label: "Updating…", tone: "info", powerDisabled: true };
+  if (connection === "connecting") return { label: "Connecting…", tone: "info" };
+  if (connection === "not-answering") {
+    return { label: "Not answering", kind: "not-answering", tone: "warning", needsAttention: true };
   }
   if (signIn.kind === "signing-in") return { label: "Signing in", tone: "info" };
   if (signIn.kind === "needs-sign-in") {
-    return { label: "Sign in", tone: "warning", ...(signIn.canSignIn && { press: "sign-in" }) };
+    return { label: "Needs sign-in", tone: "warning" };
   }
-  if (needsInput) return { label: "Needs you", tone: "warning", needsAttention: true };
-  if (paused) return { label: "Paused", tone: "warning", needsAttention: true };
+  if (needsInput) {
+    return waitsOnViewer
+      ? { label: "Needs you", kind: "needs-you", tone: "warning", needsAttention: true }
+      : {
+          label: owner === undefined ? "Waiting for an answer" : `Waits on ${owner}`,
+          kind: "waits-on",
+          tone: "neutral",
+          needsAttention: true,
+        };
+  }
+  if (paused) {
+    return {
+      label: pauseTime === undefined ? "Paused" : `Paused until ${pauseTime}`,
+      tone: "warning",
+      needsAttention: true,
+    };
+  }
   if (
     work !== undefined &&
     work.phase !== "" &&
@@ -331,8 +349,7 @@ export function mateStateChip({
     return {
       label: work.phase,
       tone: failed ? "danger" : busy ? "info" : waits || work.readyDraft ? "warning" : "neutral",
-      change: { repo: work.repo, number: work.number, line: `#${work.number} ${work.title}` },
-      ...(work.readyDraft && { press: "open-change" }),
+      changeLine: `#${work.number} ${work.title}`,
       ...((failed || waits) && { needsAttention: true }),
     };
   }

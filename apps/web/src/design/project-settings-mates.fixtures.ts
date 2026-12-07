@@ -84,5 +84,4 @@ export const stoppedWork = {
   row: automatedMateRow,
   chip: { label: "Work stopped", tone: "danger", needsAttention: true, stoppedReason: errorLine },
   rowLine: `${automatedMateRow.spent} · ${automatedMateRow.owner} · Stopped: the model account is out of credit`,
-  detailLine: `${errorLine} · ${automatedMateRow.owner}`,
 } as const;

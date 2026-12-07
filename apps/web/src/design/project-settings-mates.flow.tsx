@@ -8,10 +8,8 @@ import {
 import type { MateChip } from "~/components/settingsNext/mates/mates.logic";
 import {
   AddMateButton,
-  MatePageMenu,
   MateSettingRow,
   MateSettingsSection,
-  MatesBack,
   MatesView,
   SettingsMateRow,
   type MateFaceReading,
@@ -28,6 +26,7 @@ import {
   ZeropsAgentAuthCard,
   type AgentSettingsActions,
 } from "~/components/zerops/ZeropsAgentAuthCard";
+import { Crumbs } from "~/components/zerops/system/Crumbs";
 
 import { defineFlow } from "./mount";
 import {
@@ -46,24 +45,23 @@ const amos: MateFaceReading = { tint: "rose", state: "idle" };
 const ready = {
   label: "ready to accept",
   tone: "warning",
-  press: "open-change",
-  change: { repo: "app", number: 20, line: "#20 Show a heart button" },
+  changeLine: "#20 Show a heart button",
 } as const satisfies MateChip;
 const running: MateChip = { label: "Running", tone: "success" };
-const signIn: MateChip = { label: "Sign in", tone: "warning", press: "sign-in" };
-const coming: MateChip = { label: "Setting up", tone: "info" };
+const signIn: MateChip = { label: "Needs sign-in", tone: "warning" };
+const coming: MateChip = { label: "Being made", tone: "info" };
 const moveStopped = {
   label: "Move stopped",
   tone: "warning",
   stoppedReason: "Moving stopped: your Zerops sign-in ran out",
 } satisfies MateChip;
 const noop = () => {};
-const press = (label: string, variant: "secondary" | "primary" = "secondary") => (
-  <Button size="sm" variant={variant}>
+const press = (label: string) => (
+  <Button size="sm" variant="secondary">
     {label}
   </Button>
 );
-const restart = press("Restart");
+const restart = { label: "Restart…", onSelect: noop } as const;
 const add = <AddMateButton onSelect={noop} />;
 const automationLink = <AutomationSettingsLink render={<a href="/settings/automation" />} />;
 const agentActions: AgentSettingsActions = {
@@ -75,20 +73,25 @@ const agentActions: AgentSettingsActions = {
 };
 const agentName = (id: string) => (id === agentColleague ? "Jonah" : undefined);
 const nav = <Button variant="bare" render={<a href="?state=mate-page" />} />;
-const back = <MatesBack render={<a href="?state=one" />} />;
-const act = (id: string, label: string) => ({ id, label, onSelect: noop });
-const menu = (
-  <MatePageMenu
-    name="Amos"
-    offers={{
-      rename: act("rename-agent", "Rename Mate"),
-      face: act("face", "Change face"),
-      move: act("move", "Move"),
-      delete: act("delete", "Delete"),
-      recovery: [],
-    }}
+const trail = (
+  <Crumbs
+    trail={[
+      { label: "Projects", onClick: noop },
+      { label: "Orchard", onClick: noop },
+      { label: "Mates", onClick: noop },
+    ]}
   />
 );
+const act = (id: string, label: string) => ({ id, label, onSelect: noop });
+const offers = {
+  rename: act("rename-agent", "Rename Mate"),
+  face: act("face", "Change face"),
+  mute: act("mute", "Mute notifications"),
+  stop: act("stop", "Stop"),
+  handOver: act("assign", "Hand over this Mate"),
+  move: act("move", "Move"),
+  delete: { ...act("delete", "Delete"), variant: "destructive" },
+} as const;
 
 function row({
   state = "mate-page",
@@ -186,10 +189,7 @@ function Sections({
         />
       </MateSettingsSection>
       <MateSettingsSection title={`Who reaches ${name}`}>
-        <MateSettingRow title="Project access" line="16 people · Jonah can write" link={door} />
-        {!reader && !automated && (
-          <MateSettingRow title="Ownership" control={press("Hand over…")} />
-        )}
+        <MateSettingRow title="Project access" line="16 people" link={door} />
       </MateSettingsSection>
     </>
   );
@@ -198,18 +198,12 @@ function Sections({
 const detail = {
   kind: "detail",
   name: "Amos",
-  back,
+  trail,
   face: amos,
-  line: "#20 Show a heart button · Jonah accepts next · Jonah’s",
-  chip: ready,
-  actions: (
-    <>
-      {press("Open #20", "primary")}
-      {press("Open conversation")}
-      {restart}
-    </>
-  ),
-  menu,
+  chip: running,
+  openConversation: noop,
+  power: restart,
+  offers,
   children: <Sections />,
 } as const satisfies MatesViewProps;
 
@@ -370,62 +364,104 @@ export default defineFlow<
         </Section>
       ),
     }),
-    "ready-to-merge": show({
+    working: show({
       ...detail,
-      chip: { change: ready.change, label: "ready to merge", tone: "warning" },
-      line: "#20 Show a heart button · Jonah’s",
-      actions: press("Open conversation"),
+      chip: { label: "Working", tone: "info" },
     }),
-    live: show({
+    "needs-you": show({
       ...detail,
-      chip: { change: ready.change, label: "live in v1.2.0", tone: "neutral" },
-      line: "#20 Show a heart button · Jonah’s",
-      actions: press("Open conversation"),
+      chip: { label: "Needs you", kind: "needs-you", tone: "warning" },
+    }),
+    "waits-on": show({
+      ...detail,
+      chip: { label: "Waits on Jonah", kind: "waits-on", tone: "neutral" },
+      owner: "Jonah",
+      readOnly: true,
+      power: undefined,
+      offers: { mute: offers.mute },
+      children: <Sections reader />,
+    }),
+    updating: show({
+      ...detail,
+      chip: { label: "Updating…", tone: "info", powerDisabled: true },
+    }),
+    connecting: show({
+      ...detail,
+      chip: { label: "Connecting…", tone: "info" },
+    }),
+    "not-answering": show({
+      ...detail,
+      chip: { label: "Not answering", kind: "not-answering", tone: "warning" },
+    }),
+    paused: show({
+      ...detail,
+      chip: { label: "Paused until 15:00", tone: "warning" },
+    }),
+    deleting: show({
+      ...detail,
+      chip: { label: "Deleting…", tone: "info", powerDisabled: true },
+      openConversation: undefined,
+      offers: {},
+      children: undefined,
     }),
     coming: show({
       kind: "detail",
       name: "Orin",
-      back,
+      trail,
       face: { tint: "slate", state: "waking" },
       chip: coming,
-      line: "Creating its workspace",
-      actions: press("View setup"),
+      openConversation: noop,
+      power: { ...restart, onSelect: undefined },
+      operationLine: "Creating its workspace",
     }),
     empty: show({ kind: "list", count: 0, rows: null, add, automated: emptyAutomated }),
     reading: show({ kind: "loading" }),
     "hq-unavailable": show({ kind: "failure", cause: "HQ couldn’t read the Mates list." }),
+    "mate-loading": show({ kind: "mate-loading", trail }),
+    "mate-missing": show({
+      kind: "mate-unavailable",
+      title: "This Mate is not here",
+      line: "It was deleted, or moved to a project you do not reach",
+      trail,
+    }),
+    "mate-no-access": show({
+      kind: "mate-unavailable",
+      title: "You have no access to this Mate",
+      line: "An Owner or Admin of Orchard can give it to you",
+      trail,
+    }),
+    "mate-unavailable": show({
+      kind: "mate-unavailable",
+      title: "Mate settings are unavailable",
+      cause: "HQ couldn’t read the Mates list.",
+      trail,
+    }),
     restarting: show({
       ...detail,
-      chip: { label: "Restarting…", tone: "info" },
-      actions: press("Open conversation"),
+      chip: { label: "Restarting…", tone: "info", powerDisabled: true },
     }),
     "restart-failed": show({
       ...detail,
-      chip: { label: "Restart failed", tone: "danger" },
-      actions: restart,
+      chip: { label: "Restart failed", kind: "restart-failed", tone: "danger" },
       trouble: "Zerops couldn’t restart Amos’s container.",
     }),
     stopped: show({
       ...detail,
-      chip: { label: "Stopped", tone: "neutral" },
-      actions: press("Start"),
+      chip: { label: "Stopped", kind: "stopped", tone: "neutral" },
+      power: { label: "Start", onSelect: noop },
+      offers: { ...offers, stop: undefined },
     }),
     "sign-in-needed": show({
       ...detail,
       chip: signIn,
-      actions: press("Open conversation"),
       children: <Sections needsSignIn />,
     }),
     "read-only": show({
       ...detail,
-      line: detail.line + " · You can read the conversation",
-      menu: undefined,
-      actions: (
-        <>
-          {press("Open #20", "primary")}
-          {press("Open conversation")}
-        </>
-      ),
+      owner: "Jonah",
+      readOnly: true,
+      power: undefined,
+      offers: { mute: offers.mute },
       children: <Sections reader />,
     }),
     automated: show({
@@ -433,66 +469,38 @@ export default defineFlow<
       name: "Pax",
       face: pax,
       chip: running,
-      line: undefined,
-      menu: undefined,
-      actions: (
-        <>
-          {press("Open conversation")}
-          {restart}
-        </>
-      ),
+      automated: true,
+      offers: { ...offers, handOver: undefined },
       children: <Sections name="Pax" automated />,
     }),
     "deletion-stopped": show({
       ...detail,
-      chip: { label: "Deleting stopped", tone: "danger" },
-      line: "Sign in again to continue",
-      actions: undefined,
-      menu: (
-        <MatePageMenu
-          name="Amos"
-          offers={{
-            rename: undefined,
-            face: undefined,
-            move: undefined,
-            delete: undefined,
-            recovery: [
-              act("continue-operation", "Continue deletion"),
-              act("end-deletion", "End deletion"),
-            ],
-          }}
-        />
-      ),
+      chip: { label: "Delete failed", tone: "danger" },
+      operationLine: "Sign in again to continue",
+      openConversation: undefined,
+      power: { ...restart, onSelect: undefined },
+      offers: {},
+      recovery: [
+        act("end-deletion", "End deletion"),
+        act("continue-operation", "Continue deletion"),
+      ],
       children: undefined,
     }),
     "move-stopped-detail": show({
       ...detail,
-      back: <MatesBack render={<a href="?state=move-stopped" />} />,
-      chip: moveStopped,
-      line: `${moveStopped.stoppedReason} · Yours`,
-      actions: press("Open conversation"),
-      menu: (
-        <MatePageMenu
-          name="Amos"
-          offers={{
-            rename: undefined,
-            face: undefined,
-            move: undefined,
-            delete: undefined,
-            recovery: [act("continue-move", "Continue")],
-          }}
-        />
-      ),
+      chip: { ...moveStopped, powerDisabled: true },
+      operationLine: moveStopped.stoppedReason,
+      offers: { mute: offers.mute },
+      recovery: [act("end-move", "End move"), act("continue-move", "Continue")],
     }),
     "work-stopped-detail": show({
       ...detail,
-      back: <MatesBack render={<a href="?state=work-stopped" />} />,
       name: stoppedWork.name,
       face: pax,
       chip: stoppedWork.chip,
-      line: stoppedWork.detailLine,
-      actions: press("Open conversation"),
-      menu: undefined,
+      automated: true,
+      operationLine: stoppedWork.errorLine,
+      offers: { ...offers, handOver: undefined },
       children: <Sections name={stoppedWork.name} automated />,
     }),
   },

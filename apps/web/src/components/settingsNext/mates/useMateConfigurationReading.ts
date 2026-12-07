@@ -30,20 +30,54 @@ import {
   mateRestartLine,
 } from "~/components/zerops/SidebarMateRow.logic";
 import { useEnvironment } from "~/state/environments";
+import { useClientSettings } from "~/hooks/useSettings";
+import { formatUpcomingTimestamp } from "~/timestampFormat";
 import { useAccountOrgId } from "~/zerops/accountData";
+import { mateAwaySettling } from "~/zerops/lastKnownMate.logic";
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
+import { comingMember } from "~/zerops/menuRows";
+import { sharedBirthPresentation, useSharedBirths } from "~/zerops/sharedBirths";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
+import { useMateUpdating } from "~/zerops/useMateMoments";
+import {
+  useMateAwayNow,
+  useMateLinkedInHq,
+  useMateOfflineSince,
+} from "~/zerops/useMenuMateReadings";
 import { useHqProjectPerson, usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 
-import { isAutomatedMate, mateStateChip } from "./mates.logic";
+import { isAutomatedMate, mateStateChip, type MateChip, type MateConnection } from "./mates.logic";
 
-/** Overview, the Mates row and the detail share the account's selected Work and Mate state. */
+type ConfigurationStatus = {
+  readonly connection: MateConnection | undefined;
+  readonly updating: boolean;
+  readonly pauseTime: string | undefined;
+  readonly statusOnly: boolean;
+};
+
+export function useComingMateReading(member: MenuMate, groupName: string | undefined) {
+  const birth = useSharedBirths().find((reading) => reading.id === member.key);
+  const reading = birth === undefined ? undefined : sharedBirthPresentation(birth);
+  const shown = comingMember(member, groupName);
+  const face = {
+    tint: shown.face?.tint ?? "slate",
+    shape: shown.face?.shape,
+    state: reading?.stopped ? "closed" : "waking",
+  } as const;
+  const chip: MateChip = reading?.stopped
+    ? { label: "Setup stopped", tone: "danger", needsAttention: true }
+    : { label: "Being made", tone: "info" };
+  return { name: shown.name, face, chip, line: reading?.row, birthId: birth?.id };
+}
+
+/** The page shows the Mate's state. Overview and the Mates row also name its selected Work. */
 export function useSettingsMateState(
   projectId: string,
   candidate: ZeropsCandidate | undefined,
   name: string,
   signIn: MateSignInStanding,
+  configuration?: ConfigurationStatus,
 ) {
   const placement = useAtomValue(
     shownHqMateDirectoryAtom,
@@ -51,20 +85,24 @@ export function useSettingsMateState(
   );
   const appId = placement?.appId;
   const current = placement?.mate?.work;
+  const showsWork = configuration?.statusOnly !== true && current != null;
   const changes = useAtomValue(shownHqAppChangesAtom, (apps) =>
-    appId == null || current == null ? undefined : apps[appId],
+    appId == null || !showsWork ? undefined : apps[appId],
   );
   const asks = useAtomValue(shownHqMenuNavigationAtom, ({ structure }) =>
-    current == null ? undefined : structure?.apps.find(({ id }) => id === appId)?.asks,
+    !showsWork ? undefined : structure?.apps.find(({ id }) => id === appId)?.asks,
   );
   const userId = useZeropsSessionOptional()?.user?.id;
   const person = usePersonNames(useAccountOrgId() ?? undefined);
-  const work = currentWorkLine(placement?.mate, changes, asks, {
-    mateName: name,
-    projectId,
-    userId,
-    person,
-  });
+  const work = !showsWork
+    ? undefined
+    : currentWorkLine(placement?.mate, changes, asks, {
+        mateName: name,
+        projectId,
+        userId,
+        person,
+      });
+  const personFacts = useHqProjectPerson(projectId);
   const activity = mateActivityAtom(projectId);
   const activityKind = useAtomValue(activity, (reading) => reading?.kind);
   const paused = useAtomValue(
@@ -91,16 +129,23 @@ export function useSettingsMateState(
     name,
     operation: inFlight,
     stop: candidate === undefined ? undefined : mateStopStanding(candidate),
-    running: candidate !== undefined && candidateContainerRuns(candidate),
+    running:
+      configuration?.connection === "online" ||
+      (candidate !== undefined && candidateContainerRuns(candidate)),
+    connection: configuration?.connection,
+    updating: configuration?.updating,
+    pauseTime: configuration?.pauseTime,
     signIn,
     work,
     working: activityKind === "working",
     needsInput: activityKind === "input" || activityKind === "approval",
+    waitsOnViewer: personFacts?.waitsOnViewer,
+    owner: personFacts?.owner?.called,
     paused,
     failedRun: activityKind === "failed" ? { errorLine } : undefined,
     workFailures: current?.failed,
   });
-  return { chip, deletion };
+  return { chip, deletion, person: personFacts };
 }
 
 export function useMateConfigurationReading(
@@ -109,13 +154,31 @@ export function useMateConfigurationReading(
   candidate: ZeropsCandidate | undefined,
   environmentId: EnvironmentId | undefined,
   organization: string | undefined,
+  { statusOnly = false }: { readonly statusOnly?: boolean } = {},
 ) {
   const orgId = useAccountOrgId();
   const identity = useAtomValue(shownHqMateIdentitiesAtom, (identities) => identities[projectId]);
   const activity = mateActivityAtom(projectId);
   const state = useAtomValue(activity, menuFaceOf);
   const at = useAtomValue(activity, (reading) => reading?.at) ?? member.bornAt;
-  const person = useHqProjectPerson(projectId);
+  const pausedUntil = useAtomValue(activity, (reading) => reading?.pausedUntil);
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const pauseTime =
+    pausedUntil === undefined ? undefined : formatUpcomingTimestamp(pausedUntil, timestampFormat);
+  const offlineSince = useMateOfflineSince(projectId, candidate?.key);
+  const awayNow = useMateAwayNow(offlineSince);
+  const connected = useMateLinkedInHq(projectId) || candidate?.group === "connected";
+  const connection =
+    member.visibility !== "open"
+      ? undefined
+      : offlineSince === undefined
+        ? connected
+          ? "online"
+          : "connecting"
+        : mateAwaySettling(offlineSince, awayNow)
+          ? "connecting"
+          : "not-answering";
+  const updating = useMateUpdating(environmentId ?? null);
   const update = useEnvironment(environmentId ?? null)?.serverConfig?.environment.update;
   const version = update?.available === true ? "v" + update.installed : undefined;
   const signIn = useMateSignIn(projectId);
@@ -129,8 +192,13 @@ export function useMateConfigurationReading(
     shape: identity?.shape ?? namedFace?.shape,
     state,
   } as const;
+  const { chip, deletion, person } = useSettingsMateState(projectId, candidate, name, signIn, {
+    connection,
+    updating,
+    pauseTime,
+    statusOnly,
+  });
   const owner = person?.mine ? "Yours" : person?.owner ? person.owner.called + "’s" : undefined;
-  const { chip, deletion } = useSettingsMateState(projectId, candidate, name, signIn);
   return {
     orgId,
     identity,

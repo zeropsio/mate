@@ -1,30 +1,26 @@
-import { ChevronLeftIcon, ChevronRightIcon, EllipsisIcon, PlusIcon } from "lucide-react";
-import type { ComponentProps, ReactElement, ReactNode } from "react";
+import { ChevronRightIcon, EllipsisIcon, PlusIcon } from "lucide-react";
+import { Fragment, type ComponentProps, type ReactElement, type ReactNode } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
+import { Dot } from "~/components/ui/dot";
 import { Failure } from "~/components/ui/failure";
 import { List } from "~/components/ui/list";
-import {
-  Menu,
-  MenuItem,
-  MenuPopup,
-  MenuSeparator,
-  MenuSub,
-  MenuSubPopup,
-  MenuSubTrigger,
-  MenuTrigger,
-} from "~/components/ui/menu";
+import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "~/components/ui/menu";
 import { Loading } from "~/components/ui/loading";
+import { PageHeader } from "~/components/ui/page-header";
 import { Row } from "~/components/ui/row";
-import { Section, SectionHeader } from "~/components/ui/section";
+import { Section } from "~/components/ui/section";
+import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
+import { MateAutomatedMark } from "~/components/zerops/MateAutomatedMark";
 import type { ZeropsMenuAction } from "~/components/zerops/ZeropsProjectMenu";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
 
 import {
+  matePageHeading,
   settingsMateRowChip,
   settingsMateRowLine,
   type MateChip,
@@ -141,16 +137,31 @@ export type MatesViewProps =
       readonly automated?: ReactNode;
     }
   | { readonly kind: "loading" }
-  | { readonly kind: "failure"; readonly cause: string; readonly back?: ReactNode }
+  | { readonly kind: "failure"; readonly cause: string }
+  | { readonly kind: "mate-loading"; readonly trail: ReactNode }
+  | {
+      readonly kind: "mate-unavailable";
+      readonly trail: ReactNode;
+      readonly title: string;
+      readonly line?: string | undefined;
+      readonly cause?: string | undefined;
+    }
   | {
       readonly kind: "detail";
-      readonly back: ReactNode;
+      readonly trail: ReactNode;
       readonly name: string;
       readonly face: MateFaceReading;
       readonly chip: MateChip;
-      readonly line?: string | undefined;
-      readonly actions?: ReactNode;
-      readonly menu?: ReactNode;
+      readonly owner?: string | undefined;
+      readonly readOnly?: boolean;
+      readonly automated?: boolean;
+      readonly openConversation?: (() => void) | undefined;
+      readonly power?:
+        | { readonly label: "Start" | "Restart…"; readonly onSelect: (() => void) | undefined }
+        | undefined;
+      readonly offers?: MateMenuOffers;
+      readonly recovery?: ReadonlyArray<ZeropsMenuAction>;
+      readonly operationLine?: string | undefined;
       readonly trouble?: string | null | undefined;
       readonly children?: ReactNode;
       readonly dialogs?: ReactNode;
@@ -167,7 +178,6 @@ export function MatesView(props: MatesViewProps) {
   if (props.kind === "failure") {
     return (
       <Section title="Mates">
-        {props.back}
         <Failure size="line" cause={props.cause} />
       </Section>
     );
@@ -190,88 +200,153 @@ export function MatesView(props: MatesViewProps) {
       </div>
     );
   }
+  if (props.kind === "mate-loading") {
+    return (
+      <PageHeader
+        aria-busy="true"
+        trail={props.trail}
+        stackActionsOnPhone
+        lead={<Skeleton className="size-10" shape="pill" />}
+        title={<Skeleton className="block h-4 w-24" />}
+        line={
+          <span className="flex h-5 items-center">
+            <Skeleton className="h-3 w-16" />
+          </span>
+        }
+        actions={<Skeleton className="h-7 w-66" />}
+      />
+    );
+  }
+  if (props.kind === "mate-unavailable") {
+    return (
+      <div className={PAGE_TAB_BODY}>
+        <PageHeader trail={props.trail} title={props.title} line={props.line} placeholder />
+        {props.cause && <Failure size="line" cause={props.cause} />}
+      </div>
+    );
+  }
+  const { chip, power, openConversation, operationLine, recovery } = props;
+  const head = matePageHeading(
+    chip,
+    props.automated ? undefined : props.owner,
+    props.readOnly === true,
+  );
   return (
     <div className={PAGE_TAB_BODY}>
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
-        {props.back}
-        <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            <MateFace {...props.face} size={64} />
-            <SectionHeader
-              className="min-w-0"
-              title={<span className="min-w-0 break-words text-emphasis">{props.name}</span>}
-              count={<Badge tone={props.chip.tone}>{props.chip.label}</Badge>}
-              line={props.line}
-            />
-          </div>
-          {props.menu && <div className="order-1">{props.menu}</div>}
-          {props.actions && (
-            <div className="flex flex-wrap items-center gap-2 max-sm:order-2 max-sm:w-full">
-              {props.actions}
-            </div>
-          )}
+      <PageHeader
+        trail={props.trail}
+        stackActionsOnPhone
+        lead={<MateFace {...props.face} size={40} />}
+        title={props.name}
+        tag={props.automated && <MateAutomatedMark />}
+        line={
+          <span className="flex min-w-0 items-center gap-1.5">
+            {head.mark === "neutral" ? <Dot hollow /> : head.mark && <Dot tone={head.mark} />}
+            <span className="truncate">{head.line}</span>
+          </span>
+        }
+        actions={
+          <>
+            <Button
+              size="sm"
+              variant={head.primary === "conversation" ? "primary" : "secondary"}
+              disabled={openConversation === undefined}
+              onClick={openConversation}
+            >
+              Open conversation
+            </Button>
+            {power !== undefined && (
+              <Button
+                className="w-21"
+                size="sm"
+                variant={head.primary === "power" ? "primary" : "secondary"}
+                disabled={chip.powerDisabled === true || power.onSelect === undefined}
+                onClick={power.onSelect}
+              >
+                {power.label}
+              </Button>
+            )}
+            <MatePageMenu name={props.name} offers={props.offers} />
+          </>
+        }
+      />
+      {props.trouble && <Failure size="line" cause={props.trouble} />}
+      {(operationLine || (recovery?.length ?? 0) > 0) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {operationLine && <Text variant="meta">{operationLine}</Text>}
+          {recovery?.map((action) => (
+            <Button key={action.id} size="sm" variant="secondary" onClick={action.onSelect}>
+              {action.label}
+            </Button>
+          ))}
         </div>
-        {props.trouble && <Failure size="line" cause={props.trouble} />}
-      </div>
+      )}
       {props.children}
       {props.dialogs}
     </div>
   );
 }
 
-export function MatesBack({ render }: { readonly render: ReactElement }) {
-  return (
-    <Button className="justify-self-start" variant="ghost-muted" size="xs" render={render}>
-      <ChevronLeftIcon aria-hidden="true" /> Mates
-    </Button>
-  );
-}
+type MateMenuOffers = Partial<
+  Pick<
+    ReturnType<typeof matePageOffers<ZeropsMenuAction>>,
+    "rename" | "face" | "stop" | "handOver" | "move" | "delete"
+  >
+> & { readonly mute?: ZeropsMenuAction | undefined };
 
-type MateMenuOffers = Pick<
-  ReturnType<typeof matePageOffers<ZeropsMenuAction>>,
-  "rename" | "face" | "recovery" | "move" | "delete"
->;
-
-export function MatePageMenu({
+function MatePageMenu({
   name,
   offers,
 }: {
   readonly name: string;
-  readonly offers: MateMenuOffers;
+  readonly offers: MateMenuOffers | undefined;
 }) {
-  const { rename, face, recovery, move, delete: remove } = offers;
-  if (!rename && !face && !move && !remove && recovery.length === 0) return null;
+  const { rename, face, mute, stop, handOver, move, delete: remove } = offers ?? {};
+  const identity = [
+    rename && { ...rename, label: "Rename…" },
+    face && { ...face, label: "Change face…" },
+    mute,
+  ];
+  const lifecycle = [
+    stop && { ...stop, label: "Stop…" },
+    handOver && { ...handOver, label: "Hand over…" },
+    move && { ...move, label: "Move to another project…" },
+  ];
+  const groups = [
+    { id: "identity", actions: identity },
+    { id: "lifecycle", actions: lifecycle },
+    { id: "delete", actions: [remove && { ...remove, label: "Delete…" }] },
+  ].filter(({ actions }) => actions.some(Boolean));
+  const trigger = <Button size="icon-sm" variant="secondary" aria-label={`Actions for ${name}`} />;
+  const icon = <EllipsisIcon aria-hidden="true" />;
+  if (groups.length === 0) {
+    return (
+      <Button size="icon-sm" variant="secondary" aria-label={`Actions for ${name}`} disabled>
+        {icon}
+      </Button>
+    );
+  }
   return (
     <Menu>
-      <MenuTrigger
-        render={<Button size="icon-sm" variant="secondary" aria-label={`Actions for ${name}`} />}
-      >
-        <EllipsisIcon aria-hidden="true" />
-      </MenuTrigger>
+      <MenuTrigger render={trigger}>{icon}</MenuTrigger>
       <MenuPopup align="end">
-        {(rename || face) && (
-          <MenuSub>
-            <MenuSubTrigger>Change name and face</MenuSubTrigger>
-            <MenuSubPopup>
-              {rename && <MenuItem onClick={rename.onSelect}>{rename.label}</MenuItem>}
-              {face && <MenuItem onClick={face.onSelect}>{face.label}</MenuItem>}
-            </MenuSubPopup>
-          </MenuSub>
-        )}
-        {move && <MenuItem onClick={move.onSelect}>Move to another project</MenuItem>}
-        {recovery.map((action) => (
-          <MenuItem key={action.id} variant={action.variant ?? "default"} onClick={action.onSelect}>
-            {action.label}
-          </MenuItem>
+        {groups.map(({ id, actions }, index) => (
+          <Fragment key={id}>
+            {index > 0 && <MenuSeparator />}
+            {actions.map(
+              (action) =>
+                action && (
+                  <MenuItem
+                    key={action.id}
+                    variant={action.variant ?? "default"}
+                    onClick={action.onSelect}
+                  >
+                    {action.label}
+                  </MenuItem>
+                ),
+            )}
+          </Fragment>
         ))}
-        {remove && (
-          <>
-            {(rename || face || move || recovery.length > 0) && <MenuSeparator />}
-            <MenuItem variant="destructive" onClick={remove.onSelect}>
-              Delete…
-            </MenuItem>
-          </>
-        )}
       </MenuPopup>
     </Menu>
   );

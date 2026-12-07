@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
-import { mateGoing, shownHqAppChangesAtom, type MenuMate } from "@t3tools/client-runtime/data";
+import { hqMateOverviewAtom, mateGoing, type MenuMate } from "@t3tools/client-runtime/data";
 import { readZeropsMembership } from "@t3tools/client-runtime/zerops";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Suspense, useState, type ReactNode } from "react";
@@ -23,19 +23,18 @@ import { useProjectServices } from "~/zerops/accountData";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
 import { automatedMateOutOfCredit } from "~/zerops/automatedMate.logic";
 import { useCrew } from "~/zerops/crew/useCrew";
-import { useOpenReview } from "~/zerops/review";
+import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
+import { useMutedMates } from "~/zerops/mutedMates";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { usePublicAccess } from "~/zerops/usePublicAccess";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
-import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
 import { useZeropsContainers } from "~/zerops/zeropsContainers";
-import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
 import { SettingsPlatformLink } from "../SettingsPlatformLink";
 import { ValuesDoor, ValuesVault } from "../values/ValuesVault";
-import { MatePageMenu, MateSettingRow, MateSettingsSection, MatesView } from "./MatesView";
-import { mateChangeReview, matePageOffers, matePageReach, matePageRows } from "./mates.logic";
+import { MateSettingRow, MateSettingsSection, MatesView } from "./MatesView";
+import { matePageOffers, matePageReach } from "./mates.logic";
 import { useMateConfigurationReading } from "./useMateConfigurationReading";
 
 const PANEL_TITLES = { persona: "Persona", tools: "Tools" } as const;
@@ -45,26 +44,35 @@ export function MateDetail({
   member,
   projectId,
   groupId,
-  back,
+  trail,
   candidate,
   environmentId,
   organization,
-  projectReadOnly,
   spent,
 }: {
   readonly member: MenuMate;
   readonly projectId: string;
   readonly groupId: string;
-  readonly back: ReactNode;
+  readonly trail: ReactNode;
   readonly candidate: ZeropsCandidatePresentation | undefined;
   readonly environmentId: EnvironmentId | undefined;
   readonly organization: string | undefined;
-  readonly projectReadOnly: boolean;
   readonly spent: string | undefined;
 }) {
-  const { identity, name, face, person, owner, orgId, chip, automatedKey, deletion } =
-    useMateConfigurationReading(member, projectId, candidate, environmentId, organization);
-  const personName = usePersonNames(orgId ?? undefined);
+  const activity = mateActivityAtom(projectId);
+  const {
+    identity,
+    name,
+    face,
+    person,
+    orgId,
+    chip,
+    automatedKey,
+    deletion,
+    signIn: standing,
+  } = useMateConfigurationReading(member, projectId, candidate, environmentId, organization, {
+    statusOnly: true,
+  });
   const { serverVersions, levels } = useZeropsContainers();
   const actions = useMateActions({ serverVersions, levels });
   const entries =
@@ -72,37 +80,33 @@ export function MateDetail({
       ? []
       : actions.actionsFor(candidate, readZeropsMembership(candidate.project)).entries;
   const offers = matePageOffers(entries);
-  const reach = matePageReach(person?.entry, mateGoing(deletion), chip.press);
+  const reach = matePageReach(person?.entry, mateGoing(deletion));
   const { writable } = reach;
-  const openReview = useOpenReview();
-  const changes = useAtomValue(shownHqAppChangesAtom, (apps) =>
-    reach.reviewChange ? apps[groupId] : undefined,
-  );
-  const userId = useZeropsSessionOptional()?.user?.id;
-  const review =
-    reach.reviewChange && chip.change !== undefined
-      ? mateChangeReview(groupId, chip.change, changes, {
-          userId,
-          person: personName,
-          mateName: name,
-        })
-      : null;
+  const controlsEnvironment = writable ? environmentId : undefined;
+  const vaultOrganization = writable ? orgId : null;
   const access = usePlaceAccessPeople({ projectId, kind: "mate", name });
   const people =
     access.view.kind === "table" && access.view.columns[0]?.unread === false
       ? access.summary?.people.filter(({ pending }) => !pending).length
       : undefined;
-  const rows = matePageRows(reach, {
-    environmentId,
-    orgId,
-    projectReadOnly,
-    accessOffered: offers.access !== undefined,
-    people,
-    owner: person?.owner?.called,
-  });
-  const { controlsEnvironment, vaultOrganization } = rows;
+  const openAccess = writable && offers.access !== undefined;
   useMateScreenLease(reach.live ? projectId : null);
   const openMate = useOpenMate();
+  const { muted, toggle } = useMutedMates();
+  const overview = hqMateOverviewAtom(projectId);
+  const mainEnvironment = useAtomValue(overview, (answer) =>
+    answer?.main ? answer.identity?.environmentId : undefined,
+  );
+  const threadId = useAtomValue(activity, (reading) => reading?.threadId);
+  const muteEnvironment = mainEnvironment ?? (threadId !== undefined ? environmentId : undefined);
+  const mute =
+    muteEnvironment !== undefined && reach.openConversation
+      ? {
+          id: "mute",
+          label: muted.includes(muteEnvironment) ? "Unmute notifications" : "Mute notifications",
+          onSelect: () => toggle(muteEnvironment),
+        }
+      : undefined;
   const agentEnvironment = automatedKey === undefined ? (controlsEnvironment ?? null) : null;
   const crew = useCrew(agentEnvironment);
   const signIn = useZeropsAgentSignInDialog(agentEnvironment);
@@ -116,16 +120,9 @@ export function MateDetail({
   const phone = useMediaQuery("max-sm");
   const [panel, setPanel] = useState<Panel | null>(null);
 
-  const lifecycle = offers.restart ?? offers.start;
+  const start = chip.kind === "stopped" || offers.start !== undefined;
+  const lifecycle = start ? offers.start : offers.restart;
   const reason = automatedKey === undefined ? undefined : chip.reportedError;
-  const line = [
-    review?.line ?? chip.change?.line,
-    reason ?? chip.stoppedReason ?? chip.detail,
-    owner,
-    rows.readOnlyLine ? "You can read the conversation" : undefined,
-  ]
-    .filter(Boolean)
-    .join(" · ");
   const addressLine =
     publicAccess.state === "ready" ? `${publicAccess.routes.length} open to the web` : undefined;
   const addressDoor =
@@ -147,40 +144,27 @@ export function MateDetail({
   return (
     <MatesView
       kind="detail"
-      back={back}
+      trail={trail}
       name={name}
       face={face}
       chip={chip}
-      line={line || undefined}
-      menu={<MatePageMenu name={name} offers={offers} />}
-      actions={
-        <>
-          {review !== null && (
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={(event) => openReview(review.target, { from: event.currentTarget })}
-            >
-              Open #{review.target.number}
-            </Button>
-          )}
-          {reach.signIn && agentEnvironment === null && (
-            <Button size="sm" variant="primary" onClick={() => openMate({ projectId })}>
-              Sign in
-            </Button>
-          )}
-          {reach.openConversation && (
-            <Button size="sm" variant="secondary" onClick={() => openMate({ projectId })}>
-              Open conversation
-            </Button>
-          )}
-          {lifecycle && (
-            <Button size="sm" variant="secondary" onClick={lifecycle.onSelect}>
-              {lifecycle.label}
-            </Button>
-          )}
-        </>
+      owner={person?.mine ? undefined : person?.owner?.called}
+      readOnly={reach.readOnly}
+      automated={automatedKey !== undefined}
+      offers={{ ...offers, mute }}
+      openConversation={
+        reach.openConversation ? () => openMate(candidate ?? { projectId }) : undefined
       }
+      power={
+        reach.canOperate
+          ? {
+              label: start ? "Start" : "Restart…",
+              onSelect: lifecycle?.disabled ? undefined : lifecycle?.onSelect,
+            }
+          : undefined
+      }
+      operationLine={reason ?? chip.stoppedReason ?? chip.detail}
+      recovery={offers.recovery}
       trouble={actions.trouble}
       dialogs={
         <>
@@ -231,7 +215,7 @@ export function MateDetail({
           openAgentSignIn={signIn.openFor}
           orgId={orgId ?? undefined}
           projectId={projectId}
-          signInDemanded={reach.signIn}
+          signInDemanded={standing.kind === "needs-sign-in" && standing.canSignIn}
           writable={writable}
           section
         >
@@ -312,39 +296,23 @@ export function MateDetail({
           )}
         </MateSettingsSection>
       )}
-      {(rows.showAccess || offers.handOver) && (
-        <MateSettingsSection title={"Who reaches " + name}>
-          {rows.showAccess && (
-            <MateSettingRow
-              title="Project access"
-              line={rows.accessLine}
-              link={
-                rows.openAccess ? (
-                  <Link
-                    to="/group/$groupId/settings"
-                    params={{ groupId }}
-                    search={{ tab: "access" }}
-                  />
-                ) : undefined
-              }
-            />
-          )}
-          {offers.handOver && (
-            <MateSettingRow
-              title="Ownership"
-              control={
-                <Button
-                  aria-haspopup="dialog"
-                  aria-label={offers.handOver.label}
-                  onClick={offers.handOver.onSelect}
-                  size="sm"
-                  variant="secondary"
-                >
-                  Hand over…
-                </Button>
-              }
-            />
-          )}
+      {(openAccess || people !== undefined) && (
+        <MateSettingsSection title={`Who reaches ${name}`}>
+          <MateSettingRow
+            title="Project access"
+            line={
+              people === undefined ? undefined : `${people} ${people === 1 ? "person" : "people"}`
+            }
+            link={
+              openAccess ? (
+                <Link
+                  to="/group/$groupId/settings"
+                  params={{ groupId }}
+                  search={{ tab: "access" }}
+                />
+              ) : undefined
+            }
+          />
         </MateSettingsSection>
       )}
     </MatesView>

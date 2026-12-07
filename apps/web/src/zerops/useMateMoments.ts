@@ -81,6 +81,10 @@ const restartSaidAtom = Atom.family((key: TargetKey) =>
   Atom.make((get) => mateRestartSaid(get(shownMateLinksAtom).containers, key)),
 );
 
+/** Whether the Mate's link says its update is running. */
+export const useMateUpdating = (environmentId: EnvironmentId | null): boolean =>
+  useAtomValue(mateLinkAtom(environmentId), (link) => link.updating);
+
 /** Whether a Mate's row and card say it is restarting (`mateRestartSaid`). */
 export const useMateRestartSaid = (key: TargetKey): boolean => useAtomValue(restartSaidAtom(key));
 

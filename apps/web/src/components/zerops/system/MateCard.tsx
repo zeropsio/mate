@@ -185,7 +185,7 @@ export function MateCard({
   readonly chip: MateChip;
   readonly spent?: string | undefined;
 }) {
-  const said = chip.change?.line ?? line ?? reading.text;
+  const said = chip.changeLine ?? line ?? reading.text;
   return (
     <li className="grid">
       <CompactCard
@@ -207,7 +207,7 @@ export function MateCard({
         </MateLine>
         <span className="-my-px ms-auto me-0.5 flex flex-none self-center ps-1.5">
           <Badge data-zerops-surface="card-mate-state" tone={chip.tone}>
-            {chip.change === undefined ? null : <ChangeGlyph />}
+            {chip.changeLine === undefined ? null : <ChangeGlyph />}
             {chip.label}
           </Badge>
         </span>
