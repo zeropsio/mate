@@ -73,6 +73,7 @@ import {
   type PermissionCall,
 } from "./zeropsPermissions.vectors.ts";
 import { organizationOffers, placementOffers } from "./zeropsOffers.ts";
+import { mateReach } from "./mateReach.ts";
 import { mayCreateProjects, projectReach } from "./zeropsRoles.ts";
 
 const AT = "2026-10-03T10:00:00.000Z";
@@ -319,6 +320,28 @@ it("SH5: A role reaches a project as none, read, work or administer: an owner as
     [undefined, "none"],
   ] as const;
   for (const [role, reach] of table) expect(projectReach(role), String(role)).toBe(reach);
+});
+
+// witness: packages/shared/src/mateReach.ts | work: works, → work: reach !== "none",
+it("SH+1: A person's reach in a Mate opens read from Read only up, work and administer from Basic user up, and operate to the conversation's operator alone; breaks: a Read-only colleague opens the container's terminal, or a colleague's role lets them write in the owner's conversation", () => {
+  // role, conversation → read, work, administer, operate
+  const table = [
+    ["READ_ONLY", "reads", [true, false, false, false]],
+    ["READ_ONLY", "operates", [true, false, false, true]],
+    ["BASIC_USER", "reads", [true, true, true, false]],
+    ["BASIC_USER", "operates", [true, true, true, true]],
+    ["ADMIN", "reads", [true, true, true, false]],
+    ["ADMIN", "operates", [true, true, true, true]],
+    ["OWNER", "reads", [true, true, true, false]],
+    ["OWNER", "operates", [true, true, true, true]],
+  ] as const;
+  for (const [role, conversation, [read, work, administer, operate]] of table)
+    expect(mateReach({ conversation, role }), `${role} ${conversation}`).toEqual({
+      read,
+      work,
+      administer,
+      operate,
+    });
 });
 
 /** A vectors grid: its header, and each `<role> <status>` row's remaining cells. */

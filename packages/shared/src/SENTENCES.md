@@ -50,3 +50,4 @@ next: SH52
 - SH49 — A sentence age switches from days to weeks at two full weeks
 - SH50 — crewmates.yaml keeps a crewmate's persona, its template reference included, from one save to the next read; breaks: saving a crew drops the persona the person gave a crewmate
 - SH51 — A crewmate of the Mate read from crewmates.yaml carries its persona, its template reference included, so a seat in another crew keeps it; breaks: seating a crewmate in a second crew writes its record back without its persona
+- SH+1 — A person's reach in a Mate opens read from Read only up, work and administer from Basic user up, and operate to the conversation's operator alone; breaks: a Read-only colleague opens the container's terminal, or a colleague's role lets them write in the owner's conversation

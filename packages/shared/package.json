@@ -111,6 +111,10 @@
       "types": "./src/zeropsRoles.ts",
       "import": "./src/zeropsRoles.ts"
     },
+    "./mateReach": {
+      "types": "./src/mateReach.ts",
+      "import": "./src/mateReach.ts"
+    },
     "./zeropsPermissions": {
       "types": "./src/zeropsPermissions.ts",
       "import": "./src/zeropsPermissions.ts"
