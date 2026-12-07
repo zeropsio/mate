@@ -195,7 +195,6 @@ export function OverviewMateRows<T>({
           layout: "page-card",
           parts: [],
           press,
-          quiet: true,
         })}
       </Fragment>
     );

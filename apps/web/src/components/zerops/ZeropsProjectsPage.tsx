@@ -1796,7 +1796,7 @@ export function ZeropsProjectsContent({
     candidate: ZeropsCandidatePresentation,
     options: MateRenderOptions,
   ): React.ReactNode => {
-    const { layout, parts, quiet } = options;
+    const { layout, parts } = options;
     const role = roleOf.get(candidate.project.id);
     const input = rowInput(candidate, role);
     const presentation = deriveZeropsRowPresentation(input);
@@ -1873,7 +1873,7 @@ export function ZeropsProjectsContent({
           }
           onOpen={layout === "row" ? select : undefined}
           outsideHq={input.outsideHq === true}
-          quiet={quiet === true}
+          quiet={layout === "row" && options.quiet === true}
           shape={shape}
           tint={tint}
         />

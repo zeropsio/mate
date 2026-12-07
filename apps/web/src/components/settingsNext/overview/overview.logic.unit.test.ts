@@ -204,7 +204,7 @@ function overviewCode(...repos: RepoListEntry[]) {
 }
 
 // witness: apps/web/src/components/zerops/github/GithubRepoRows.tsx | Number(right.problem) - Number(left.problem) → Number(left.problem) - Number(right.problem)
-it("SNPA+3: The Overview Code door names a repository whose sync stopped before the healthy ones.", () => {
+it("SNPA15: The Overview Code door names a repository whose sync stopped before the healthy ones.", () => {
   const html = overviewCode(weather, synced, tokenRefused);
   expect(html).toContain('data-slot="dot" data-tone="danger"');
   expect(html).toContain("harbor-api");
@@ -239,7 +239,7 @@ it("SNPA14: One Overview Code row lists the repositories and opens the same proj
 });
 
 // witness: apps/web/src/components/settingsNext/overview/Overview.tsx | search={{ work }} → search={{}}
-it("SNPA+1: An Overview step opens the named task or change sheet on its project's Board.", () => {
+it("SNPA16: An Overview step opens the named task or change sheet on its project's Board.", () => {
   for (const wait of [waitingTask, readyChange]) {
     const html = inProject(
       createElement(OpenOverviewWork, { groupId, work: wait.sourceKey, children: "Open work" }),

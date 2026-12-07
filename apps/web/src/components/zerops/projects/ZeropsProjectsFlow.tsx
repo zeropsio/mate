@@ -117,10 +117,13 @@ export interface ComingBirthRow {
 /** How a Mate is drawn where a surface lists it (`ZeropsProjectsFlowProps.renderMate`). */
 export type MateRenderOptions = {
   readonly parts: ReadonlyArray<MatePart>;
-  /** The project's next step offers the Mate's verb. */
-  readonly quiet?: boolean | undefined;
 } & (
-  | { readonly layout: "card" | "row" }
+  | { readonly layout: "card" }
+  | {
+      readonly layout: "row";
+      /** The row says only what the Mate is doing and when: no write and no standing rows. */
+      readonly quiet?: boolean | undefined;
+    }
   | {
       readonly layout: "page-card";
       readonly press: ReactElement;

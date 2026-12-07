@@ -132,7 +132,8 @@ export function OverviewCardMate({
   readonly containerActions: ReactNode;
   readonly onOpen: (() => void) | undefined;
   /**
-   * Its card keeps its activity, time and change mark while the Overview's step offers the action.
+   * On the projects list's row: it says only what the Mate is doing and when, as its menu row
+   * does, with no write and no standing rows. The Overview's card does not read it.
    */
   readonly quiet?: boolean;
   /**
