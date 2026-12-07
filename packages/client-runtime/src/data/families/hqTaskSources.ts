@@ -166,10 +166,18 @@ export const webhookRevealScope = (key: AppSettingKey): ScopeKey =>
 const detail = <F extends TaskSourceSetting | "hqTaskSourceRequest" | "hqWebhookReveal">(
   family: F,
   suffix: string,
+  released?: "kept",
 ): FamilySpec<F> => ({
   family,
   authority: "hq",
-  scope: { source: "hq", suffix, leaving: "removed", demand: "detail", mode: "once" },
+  scope: {
+    source: "hq",
+    suffix,
+    leaving: "removed",
+    demand: "detail",
+    mode: "once",
+    ...(released === undefined ? {} : { released }),
+  },
 });
 
 export const hqSlackFamily = detail("hqSlack", SUFFIX.hqSlack);
@@ -183,7 +191,11 @@ export const hqAppSlackFamily = detail("hqAppSlack", SUFFIX.hqAppSlack);
 export const hqAppDiscordFamily = detail("hqAppDiscord", SUFFIX.hqAppDiscord);
 export const hqAppWebhooksFamily = detail("hqAppWebhooks", SUFFIX.hqAppWebhooks);
 export const hqAppSchedulesFamily = detail("hqAppSchedules", SUFFIX.hqAppSchedules);
-export const hqAppTasksFamily = detail("hqAppTasks", SUFFIX.hqAppTasks);
+/**
+ * Kept through a release: a conversation opened again, or its bar drawn for its next Mate of the
+ * same application, draws the Board it read on its first frame while it reads it again.
+ */
+export const hqAppTasksFamily = detail("hqAppTasks", SUFFIX.hqAppTasks, "kept");
 export const hqAppNamedTasksFamily = detail("hqAppNamedTasks", SUFFIX.hqAppNamedTasks);
 export const hqTaskSourceRequestFamily = detail("hqTaskSourceRequest", "task-source-request");
 export const hqWebhookRevealFamily = detail("hqWebhookReveal", "webhook-reveal");

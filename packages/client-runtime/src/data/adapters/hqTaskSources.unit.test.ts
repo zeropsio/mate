@@ -176,3 +176,43 @@ it("AD120: A Take receipt replaces its queued task on the Board, preserving need
     store.close();
   }
 });
+
+// witness: packages/client-runtime/src/data/families/hqTaskSources.ts | export const hqAppTasksFamily = detail("hqAppTasks", SUFFIX.hqAppTasks, "kept"); → export const hqAppTasksFamily = detail("hqAppTasks", SUFFIX.hqAppTasks);
+it("AD+1: An application's tasks stay held when the last screen reading them lets them go: a screen that reads them again draws them at once while HQ answers afresh, and that answer replaces them in place", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const first = [task("a", "queued", 1)];
+  const fresh = [task("a", "queued", 1), task("b", "queued", 2)];
+  const again = Promise.withResolvers<ReadonlyArray<HqAppTask>>();
+  const asked = Promise.withResolvers<void>();
+  let read = () => Promise.resolve<ReadonlyArray<HqAppTask>>(first);
+  const sources = makeTaskSourceSettings({
+    store,
+    api: hqOf({ appTasks: () => read() }),
+    makeId: () => "v5",
+  });
+  const board = () => {
+    const fact = readsOfState(store.state()).fact("hqAppTasks", '["v1","v2"]');
+    return fact.kind === "known" ? fact.value : null;
+  };
+  try {
+    const release = sources.demandApp("hqAppTasks", APP);
+    await until(store, () => board() !== null);
+    release();
+    expect(board()).toEqual(first);
+
+    read = () => {
+      asked.resolve();
+      return again.promise;
+    };
+    const releaseAgain = sources.demandApp("hqAppTasks", APP);
+    await asked.promise;
+    expect(board()).toEqual(first);
+    again.resolve(fresh);
+    await until(store, () => board()?.length === 2);
+    expect(board()).toEqual(fresh);
+    releaseAgain();
+  } finally {
+    sources.close();
+    store.close();
+  }
+});
