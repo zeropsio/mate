@@ -74,7 +74,7 @@ it("AD123: A call's browser evidence belongs to its own call and its newest revi
   }
 });
 
-// witness: packages/client-runtime/src/data/adapters/mateBrowserFrame.ts | signal({ kind: "fault", fault, jitter: 0 }, now); → signal({ kind: "parent-lost" }, now);
+// witness: packages/client-runtime/src/data/adapters/mateFrameStream.ts | signal({ kind: "fault", fault, jitter: 0 }, now); → signal({ kind: "parent-lost" }, now);
 it("AD40: A refusal withholds a retained browser frame without claiming it was deleted", () => {
   const r = rig();
   r.sink.event(identified(1));
