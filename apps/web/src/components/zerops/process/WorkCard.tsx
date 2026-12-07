@@ -21,7 +21,7 @@ import {
 } from "@t3tools/client-runtime/zerops/work/workCard";
 import { STOP_WORDS, WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { EllipsisIcon, RocketIcon } from "lucide-react";
-import { useMemo, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Button, InlineButton } from "~/components/ui/button";
@@ -103,20 +103,15 @@ function MoreMenu({ items }: { readonly items: ReadonlyArray<WorkCardMenuItem> }
   );
 }
 
-/**
- * The card's title, a press where it opens the work's sheet, with `#N` beside it, and the crew whose
- * work it is after them, quiet: it gives up its room before the title does.
- */
+/** The card's title, a press where it opens the work's sheet, with `#N` beside it. */
 function Title({
   title,
   tag,
-  crewName,
   onOpen,
   wraps = false,
 }: {
   readonly title: string;
   readonly tag?: string | undefined;
-  readonly crewName?: string | undefined;
   readonly onOpen?: (() => void) | undefined;
   /** It wraps to as many lines as it needs, rather than ending in an ellipsis. */
   readonly wraps?: boolean;
@@ -126,7 +121,7 @@ function Title({
       {title}
     </span>
   );
-  const heading = (
+  return (
     <Text className="flex min-w-0 items-center gap-2" render={<h3 />} variant="headline">
       {onOpen === undefined ? (
         words
@@ -141,14 +136,88 @@ function Title({
       {tag === undefined ? null : <Badge>{tag}</Badge>}
     </Text>
   );
-  if (crewName === undefined) return heading;
+}
+
+/** Whether `element`'s text runs past the lines it is clamped to, as it is laid out now. */
+function useClamped(element: HTMLElement | null): boolean {
+  const [clamped, setClamped] = useState(false);
+  useLayoutEffect(() => {
+    if (element === null) return;
+    const measure = () => setClamped(element.scrollHeight > element.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return clamped;
+}
+
+/**
+ * A card's title as its head stands it: on up to two balanced lines, then an ellipsis with the
+ * whole title on hover; `#N` after its last word, and the crew whose work it is after that, whole,
+ * in the quiet ink, going to the next line as a word does. A press over it opens the work's sheet.
+ */
+function HeadTitle({
+  title,
+  tag,
+  crewName,
+  onOpen,
+}: {
+  readonly title: string;
+  readonly tag?: string | undefined;
+  readonly crewName?: string | undefined;
+  readonly onOpen?: (() => void) | undefined;
+}) {
+  const [element, setElement] = useState<HTMLHeadingElement | null>(null);
+  const clamped = useClamped(element);
+  const heading = (
+    <Text className="line-clamp-2" render={<h3 ref={setElement} />} variant="headline">
+      <span
+        className={
+          onOpen === undefined
+            ? undefined
+            : "decoration-current/40 underline-offset-3 [@media(hover:hover)]:group-hover:underline"
+        }
+      >
+        {title}
+      </span>
+      {tag === undefined ? null : (
+        <>
+          {" "}
+          <Badge>{tag}</Badge>
+        </>
+      )}
+      {crewName === undefined ? null : (
+        <>
+          {" "}
+          <span className="font-normal whitespace-nowrap text-muted-foreground">{`· ${crewName}`}</span>
+        </>
+      )}
+    </Text>
+  );
   return (
-    <div className="flex min-w-0 items-center gap-2">
-      {heading}
-      <Text className="min-w-12 shrink-[999]" render={<span />} truncate variant="remark">
-        {crewName}
-      </Text>
-    </div>
+    <Tooltip disabled={!clamped}>
+      <div className="group relative min-w-0">
+        {onOpen === undefined ? (
+          <TooltipTrigger render={heading} />
+        ) : (
+          <>
+            {heading}
+            <TooltipTrigger
+              render={
+                <Button
+                  aria-label={title}
+                  className="absolute inset-0"
+                  onClick={onOpen}
+                  variant="bare"
+                />
+              }
+            />
+          </>
+        )}
+      </div>
+      <TooltipPopup className="max-w-sm">{title}</TooltipPopup>
+    </Tooltip>
   );
 }
 
@@ -166,15 +235,16 @@ function HeadRow({
   readonly tall?: boolean;
 }) {
   return (
+    // A card's title may take two lines: its lead and its end stand on its first.
     <div
       className={cn(
-        "grid min-w-0 grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-2",
-        tall ? "min-h-7" : "min-h-6",
+        "grid min-w-0 grid-cols-[20px_minmax(0,1fr)_auto] gap-x-2",
+        tall ? "min-h-7 items-center" : "min-h-6 items-start",
       )}
     >
       <span className="flex h-6 items-center justify-center">{lead}</span>
       <div className="min-w-0">{title}</div>
-      <div className="flex min-w-0 items-center justify-end gap-1.5">{end}</div>
+      <div className="flex min-h-6 min-w-0 items-center justify-end gap-1.5">{end}</div>
     </div>
   );
 }
@@ -222,7 +292,7 @@ export function WorkCard({
           }
           lead={<Lead lead={head.lead} />}
           title={
-            <Title crewName={head.crewName} onOpen={onOpen} tag={head.tag} title={head.title} />
+            <HeadTitle crewName={head.crewName} onOpen={onOpen} tag={head.tag} title={head.title} />
           }
         />
         <ProcessBlock

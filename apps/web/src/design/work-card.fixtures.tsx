@@ -416,11 +416,16 @@ export const workCardStates = {
         {
           ...crewBuilding({ ...fee, state: "running" }),
           place: "chat",
-          title:
-            "Let shoppers wrap each plant on its own, add a card with a message and pick the paper",
+          title: "Let readers mark a book as finished and keep that list for a month",
         },
         stop,
       ),
+      card("draft", {
+        place: "chat",
+        title: "Let readers mark a book as finished and keep that list for a month",
+        draft: 12,
+        process: { ...work, crew, at: "draft", tookMs: 38 * 60_000, draft: 12 },
+      }),
     ],
   },
 } satisfies Record<string, WorkCardColumn>;

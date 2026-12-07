@@ -154,7 +154,7 @@ it("CA40: A run paused, at its limit, stopped or ended is no moment of the task'
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     inCode === total && →     inCode > 0 &&
-it("CA+3: A running run with every piece in its Mate's code and nothing asked is built and waits for its finish: its lead's, with the person's Finish behind ··· as the way out, or with no lead the person's own step; one with a piece still to come builds on; breaks: Build spins with every piece in and nothing on the card ends the run", () => {
+it("CA56: A running run with every piece in its Mate's code and nothing asked is built and waits for its finish: its lead's, with the person's Finish behind ··· as the way out, or with no lead the person's own step; one with a piece still to come builds on; breaks: Build spins with every piece in and nothing on the card ends the run", () => {
   const may = { stop: true, finish: true };
   const led = crewWorkProcess(facts([task("t1", "landed"), task("t2", "landed")]));
   const building = crewWorkProcess(facts([task("t1", "landed"), task("t2", "working")]));
@@ -252,7 +252,7 @@ it("CA43: The plan stands from when the person accepted it, a piece's last answe
 });
 
 // witness: packages/client-runtime/src/zerops/crew/phrases.ts |       return { word: CREW_BROKE_WORDS[kind], detail: said(row.text) }; →       return { word: CREW_BROKE_WORDS["check-failed"], detail: said(row.text) };
-it("CA+2: A stopped piece's row says what happened, a failed check only where its check failed and a builder whose turn ended without a report stopped mid-way, and its box says why without saying it again; breaks: a builder that stopped mid-way reads Check failed though no check ran", () => {
+it("CA58: A stopped piece's row says what happened, a failed check only where its check failed and a builder whose turn ended without a report stopped mid-way, and its box says why without saying it again; breaks: a builder that stopped mid-way reads Check failed though no check ran", () => {
   const stopped = (row: CrewAttention) => {
     const work = crewWorkProcess(facts([task("t1", "rework")], [row]));
     const piece = work?.at === "building" ? work.pieces?.[0] : undefined;

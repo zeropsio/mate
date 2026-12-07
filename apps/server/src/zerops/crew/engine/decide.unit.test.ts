@@ -771,7 +771,7 @@ const later = (w: CrewWorld) => {
 };
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |   if (pieces.some((piece) => piece.kind !== "landed" && piece.kind !== "read-only")) { →   if (pieces.every((piece) => piece.kind !== "landed" && piece.kind !== "read-only")) {
-it("CD+2: A run whose pieces the person accepts wakes its free lead to finish it once every piece it planned has landed, and not while a piece is still to be built; breaks: after its last piece lands the run stays on forever and the Mate never opens its Draft", () => {
+it("CD176: A run whose pieces the person accepts wakes its free lead to finish it once every piece it planned has landed, and not while a piece is still to be built; breaks: after its last piece lands the run stays on forever and the Mate never opens its Draft", () => {
   const w = personAccepts("HUD", "Score");
   builtAndLanded(w, 1);
   later(w);
@@ -781,7 +781,7 @@ it("CD+2: A run whose pieces the person accepts wakes its free lead to finish it
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |     key: `finish:${run.id}:${pieces.length}`, →     key: `finish:${run.id}`,
-it("CD+3: A lead that ended its finish turn without finishing is not woken for that moment again, and is woken again once more work it planned has landed; breaks: the lead is woken every two minutes while it holds the run open, or never again after its plan grew", () => {
+it("CD177: A lead that ended its finish turn without finishing is not woken for that moment again, and is woken again once more work it planned has landed; breaks: the lead is woken every two minutes while it holds the run open, or never again after its plan grew", () => {
   const w = personAccepts("HUD");
   builtAndLanded(w, 1);
   w.run("lead");
@@ -795,7 +795,7 @@ it("CD+3: A lead that ended its finish turn without finishing is not woken for t
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts |     allLanded(state)?.key, →     undefined,
-it("CD+4: The lead's wake to finish a run whose work all landed is never sent while the run is paused, comes again when it resumes, and again after a restart while the run still waits for its finish; breaks: a restart leaves a finished crew's run on forever", () => {
+it("CD178: The lead's wake to finish a run whose work all landed is never sent while the run is paused, comes again when it resumes, and again after a restart while the run still waits for its finish; breaks: a restart leaves a finished crew's run on forever", () => {
   const w = personAccepts("HUD");
   builtAndLanded(w, 1);
   w.run("lead");

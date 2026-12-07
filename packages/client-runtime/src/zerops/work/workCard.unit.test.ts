@@ -626,7 +626,7 @@ it("WSA142: Only HQ's offer or its naming makes the reader a checked change's me
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |   const shown = options.sheet === true ? sheetSteps(named) : named; →   const shown = named;
-it("WSA+1: A work's sheet offers What changed once, as its own section: the steps it stands, drawn from the card's, carry no What changed press, and every other press stays; breaks: the sheet shows a What changed link a few lines above its What changed section", () => {
+it("WSA144: A work's sheet offers What changed once, as its own section: the steps it stands, drawn from the card's, carry no What changed press, and every other press stays; breaks: the sheet shows a What changed link a few lines above its What changed section", () => {
   const process = changeWorkProcess(
     { mate: lark, owner: dana },
     {
@@ -646,7 +646,7 @@ it("WSA+1: A work's sheet offers What changed once, as its own section: the step
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |       crewName: chat ? crewName : undefined, →       crewName: undefined,
-it("WSA+9: A crew's work card names its crew after its title while the crew plans and builds, and on its Draft; a chapter whose card is titled by the crew's name names it once; breaks: on a Mate whose three crews share one lead, the card under that lead's face says nothing of which crew is at work", () => {
+it("WSA145: A crew's work card names its crew after its title while the crew plans and builds, and on its Draft; a chapter whose card is titled by the crew's name names it once; breaks: on a Mate whose three crews share one lead, the card under that lead's face says nothing of which crew is at work", () => {
   const crew = { name: "Night crew", lead: lark, builders: [] };
   const building: WorkProcess = { process: "work", mate: lark, owner: dana, crew, at: "planning" };
   const head = (place: WorkCardInput["place"], process: WorkProcess, number?: number) => {

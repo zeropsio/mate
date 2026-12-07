@@ -249,7 +249,7 @@ describe("mateBar", () => {
   });
 
   // witness: packages/client-runtime/src/zerops/mateBar.ts |       chat: crewmate.currentThreadId, →       chat: null,
-  it("ZV+7: A crewmate's face in a crew's row of a Mate's crews opens its conversation in that crew, one per seat, so a crewmate seated in two crews opens two conversations; breaks: the lead's face in the third crew's row opens its conversation in the Mate's first crew", () => {
+  it("ZV544: A crewmate's face in a crew's row of a Mate's crews opens its conversation in that crew, one per seat, so a crewmate seated in two crews opens two conversations; breaks: the lead's face in the third crew's row opens its conversation in the Mate's first crew", () => {
     const lead = (chat: string) => ({
       handle: "nell",
       displayName: "Nell",
