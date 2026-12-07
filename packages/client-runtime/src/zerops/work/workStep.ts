@@ -301,6 +301,14 @@ type NamedChangeWork = Pick<HqChange, "repo" | "number"> &
     readonly work?: (HqWorkVerdict & WorkStepRow) | undefined;
   };
 
+/**
+ * A Draft another Draft holds (HQ's `heldBy`: its work was combined into that one) is told by its
+ * holder: it stands as no row, wait or count of its own, wherever the Mate's work is counted.
+ */
+export function toldByItsHolder(change: Pick<HqChange, "heldBy" | "standing">): boolean {
+  return change.heldBy !== undefined && change.standing?.draft != null;
+}
+
 /** Project a named change, using its Work verdict whenever that read is present. */
 export function changeWorkStep(change: NamedChangeWork, app: WorkStepApp, reader: WorkStepReader) {
   const { work, repo, number } = change;

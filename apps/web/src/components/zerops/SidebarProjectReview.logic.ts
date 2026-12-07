@@ -30,7 +30,11 @@ import {
   displayChangeTitle,
   workChangeTone,
 } from "@t3tools/client-runtime/zerops";
-import { workNeedWord, type WorkStep } from "@t3tools/client-runtime/zerops/work/workStep";
+import {
+  toldByItsHolder,
+  workNeedWord,
+  type WorkStep,
+} from "@t3tools/client-runtime/zerops/work/workStep";
 import type { MateFlowChange } from "@t3tools/client-runtime/zerops/projectFlow";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
@@ -135,7 +139,7 @@ export function mateStandingRows(
   workAsks?: ReadonlyMap<string, HqWorkAsk>,
 ): ReadonlyArray<MateStandingLine> {
   const lines = changes.flatMap((change) => {
-    if (change.heldBy !== undefined && change.standing?.draft != null) return [];
+    if (toldByItsHolder(change)) return [];
     const row = changeStandingLine(change, reader, { previews });
     if (row?.workKind === undefined) return [];
     const { step, status, title, presses, review } = row;

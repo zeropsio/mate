@@ -388,3 +388,29 @@ it("PJ217: Needs you is whole only once HQ's placements and applications and eac
   seedHqNavigation(store, orgId, { person, structure, mates: { [projectId]: { presence } } });
   expect(whole()).toBe(true);
 });
+
+// witness: packages/client-runtime/src/data/projections/needsYou.ts |         if (told !== undefined && toldByItsHolder(told)) continue; →         if (told === null) continue;
+it("PJ+1: A Draft another Draft holds waits only through its holder: Needs you lists the holder's ask alone, so the indicator above the composer and the menu count it once, as the pill does; breaks: the indicator says In progress 4 while the pill says 3", () => {
+  const { store, read } = account();
+  const draft = {
+    repo: "api",
+    mateProjectId: projectId,
+    state: "open",
+    standing: { draft: { kind: "ready" }, change: null },
+    asks: true,
+    may: ["review", "accept"],
+    hasHead: true,
+    updatedAt: at,
+  } as const;
+  app(store, {
+    asks: {
+      "c:api:1": { kind: "accept", since: at },
+      "c:api:2": { kind: "accept", since: at },
+    },
+    changes: [
+      { ...draft, number: 1, title: "Combined draft" },
+      { ...draft, number: 2, title: "Held draft", heldBy: 1 },
+    ],
+  });
+  expect(read().items.map(({ sourceKey }) => sourceKey)).toEqual(["c:api:1"]);
+});

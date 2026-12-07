@@ -14,7 +14,7 @@ import { applicationChangeStandings } from "./SidebarProjectReview.logic";
 
 const reader = { mateName: "Wren", person: () => undefined, clock: () => "" };
 
-// witness: apps/web/src/components/zerops/SidebarProjectReview.logic.ts | if (change.heldBy !== undefined && change.standing?.draft != null) return []; → if (change.heldBy !== undefined && change.standing?.draft == null) return [];
+// witness: packages/client-runtime/src/zerops/work/workStep.ts | return change.heldBy !== undefined && change.standing?.draft != null; → return change.heldBy !== undefined && change.standing?.draft == null;
 it("MN441: A combination counts as one draft in its Mate's standing even when HQ lists all four held drafts; breaks: the standing counts five drafts for one review", () => {
   const { combinedChildren, combinedDraft } = baseStandingLiterals;
   const changes = [...combinedChildren, combinedDraft];

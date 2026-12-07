@@ -1,9 +1,10 @@
 import type { MateAttentionQuestion, ZeropsUserId } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
-import type { HqWorkAsk, HqWorkState } from "@t3tools/shared/hqWork";
+import { workReference, type HqWorkAsk, type HqWorkState } from "@t3tools/shared/hqWork";
 import { crewTaskReviewable } from "../../zerops/crew/crewAccess.ts";
 import { crewRunStanding } from "../../zerops/crew/crewRunStanding.ts";
 import { mateSignInNeeded, type MateSignInStanding } from "../../zerops/mateSignIn.ts";
+import { toldByItsHolder } from "../../zerops/work/workStep.ts";
 import { appWorkRecordId } from "../families/hqAppWork.ts";
 import { hqAppsScope, placementsScope } from "../families/hqNavigation.ts";
 import type { ScopeKey } from "../model.ts";
@@ -210,8 +211,18 @@ export const needsYou: Projection<string, NeedsYouRead> = {
       const app = fact.value;
       const asks = Object.entries(app.asks ?? {});
       const seen = new Set(asks.map(([key]) => key));
-      for (const [sourceKey, ask] of asks)
+      for (const [sourceKey, ask] of asks) {
+        const change = workReference(sourceKey).change;
+        const told =
+          change === null
+            ? undefined
+            : app.changes?.find(
+                (each) => each.repo === change.repo && each.number === change.number,
+              );
+        // A Draft another Draft holds waits on nobody: its holder's own ask tells it.
+        if (told !== undefined && toldByItsHolder(told)) continue;
         items.push({ kind: "work", appId, sourceKey, ask, ...workOf(appId, sourceKey) });
+      }
 
       const board = boardWaitsOf(app, appId, viewer);
       for (const [waits, need] of [
