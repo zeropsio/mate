@@ -6,6 +6,7 @@
  * answer: the surfaces only lay it out; who leads it is the Board's row's lead (`rowLead`).
  */
 import type { WorkState } from "@t3tools/client-runtime/zerops";
+import { crewPiecesCounted } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { boardWorkPlacement } from "@t3tools/client-runtime/zerops/work/boardWorkPlacement";
 import { workLine, workLineTone } from "@t3tools/client-runtime/zerops/work/workLadder";
@@ -356,6 +357,6 @@ export function taskLife(input: TaskLifeInput): TaskLife {
     yours: standing.yours === true,
     waiting: standing.waiting === true,
     fact: standing.fact,
-    crew: crew === null || crew.total === 0 ? null : { done: crew.done, total: crew.total },
+    crew: crew === null ? null : crewPiecesCounted(crew.done, crew.total),
   };
 }

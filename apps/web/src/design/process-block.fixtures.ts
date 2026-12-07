@@ -52,7 +52,6 @@ function building(
       ...crewWork,
       at: "building",
       plan: { at: at("14:04") },
-      tookMs: 0,
       pieces,
       needs,
     },
@@ -198,6 +197,8 @@ export const processBlockStates = {
     { ...total, state: "running", questions: [feeAnswered] },
     { ...tests, state: "queued" },
   ]),
+  // A run of one piece: its row says where it is, Build counts nothing.
+  "one-piece": building([{ ...wrap, state: "running" }]),
   "p40-piece-accept": building([
     { ...wrap, state: "running" },
     { ...slip, state: "review", since: at("14:34") },

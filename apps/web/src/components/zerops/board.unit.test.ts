@@ -874,7 +874,7 @@ it("MN366: A task says its Mate is at work, its stop breathing, only while that 
   });
 });
 
-// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |     crew: crew === null || crew.total === 0 ? null : { done: crew.done, total: crew.total }, →     crew: crew === null ? null : { done: crew.done, total: crew.total },
+// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |     crew: crew === null ? null : crewPiecesCounted(crew.done, crew.total), →     crew: crew === null ? null : { done: crew.done, total: crew.total },
 it("MN367: A task's crew is counted on its line only where its Mate told HQ how many pieces it has: none without a word, none for a crew with no piece yet; breaks: a task shows an empty 0/0 meter, or a meter for a crew nobody reported", () => {
   const progress = (done: number, total: number) => ({
     state: "working" as const,

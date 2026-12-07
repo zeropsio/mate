@@ -2,7 +2,12 @@ import type { CrewAttention, CrewRun, CrewTask } from "@t3tools/contracts";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
 import { expect, it } from "vite-plus/test";
 
-import { crewPieceStory, crewRunStanding, type CrewRunDetail } from "./crewRunStanding.ts";
+import {
+  crewPieceStory,
+  crewPiecesCounted,
+  crewRunStanding,
+  type CrewRunDetail,
+} from "./crewRunStanding.ts";
 import { crewInCodeWord, formatCrewDuration } from "./phrases.ts";
 import { crewSnapshotFixture } from "./testing/fixtures.ts";
 
@@ -353,4 +358,15 @@ it("CA52: A piece's sheet times its Built from its latest attempt's start to whe
       ],
     },
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |   return total > 1 ? { done, total } : null; →   return total > 0 ? { done, total } : null;
+it("CA+1: A run's pieces are counted only where it has more than one: a run of one piece, building or in, and a run with none have no count; breaks: a run of one piece shows an empty meter and 0/1 beside its building piece, then a full one and 1/1", () => {
+  expect([
+    crewPiecesCounted(0, 1),
+    crewPiecesCounted(1, 1),
+    crewPiecesCounted(0, 0),
+    crewPiecesCounted(0, 2),
+    crewPiecesCounted(3, 3),
+  ]).toEqual([null, null, null, { done: 0, total: 2 }, { done: 3, total: 3 }]);
 });

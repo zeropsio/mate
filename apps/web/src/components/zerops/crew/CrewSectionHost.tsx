@@ -26,6 +26,7 @@ import type {
   CrewLoginLock,
 } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import {
+  crewPiecesCounted,
   crewRunActive,
   crewRunStanding,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
@@ -552,8 +553,10 @@ export function CrewSectionHost({
                     slot.kind === "work"
                       ? {
                           title: runTask?.title ?? snapshot.crew?.briefTitle ?? null,
-                          done: progress?.inCode ?? 0,
-                          total: progress?.total ?? 0,
+                          count:
+                            progress == null
+                              ? null
+                              : crewPiecesCounted(progress.inCode, progress.total),
                         }
                       : null,
                 }

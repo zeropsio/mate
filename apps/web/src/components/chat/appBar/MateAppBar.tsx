@@ -7,6 +7,7 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops";
 import { builderPieces } from "@t3tools/client-runtime/zerops/crew/builderWork";
+import { crewPiecesCounted } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { workLadder } from "@t3tools/client-runtime/zerops/work/workLadder";
 import {
   mateBar,
@@ -293,7 +294,7 @@ export function MateAppBar({
                 meter:
                   card?.progress == null
                     ? null
-                    : { done: card.progress.inCode, total: card.progress.total },
+                    : crewPiecesCounted(card.progress.inCode, card.progress.total),
               }
             : held.upNext !== undefined
               ? { kind: "up-next", title: held.upNext.task ?? held.crew.briefTitle }

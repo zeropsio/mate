@@ -110,11 +110,10 @@ export interface CrewSlotProps {
     readonly giving: boolean;
     readonly onGive: (taskId: string) => void;
   };
-  /** The task the crew works and how far its pieces are. */
+  /** The task the crew works and how far its pieces are, where its run counts them. */
   readonly work: {
     readonly title: string | null;
-    readonly done: number;
-    readonly total: number;
+    readonly count: { readonly done: number; readonly total: number } | null;
   } | null;
 }
 
@@ -448,12 +447,12 @@ function Slot({ slot, busy, onCreate, onDiscard, onPutBack, setup, give, work }:
       <Text render={<span />} truncate variant="heading">
         {work?.title ?? ""}
       </Text>
-      {work === null || work.total === 0 ? null : (
+      {work?.count == null ? null : (
         <span className="ms-auto flex shrink-0 items-center gap-2 text-line tabular-nums">
           <span className="w-14">
-            <Meter tone="primary" value={work.done / work.total} />
+            <Meter tone="primary" value={work.count.done / work.count.total} />
           </span>
-          {`${work.done}/${work.total}`}
+          {`${work.count.done}/${work.count.total}`}
         </span>
       )}
     </div>

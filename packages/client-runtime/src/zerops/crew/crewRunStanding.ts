@@ -95,6 +95,20 @@ export interface CrewRunDetail {
   readonly boardAction?: (need: CrewAttention) => "review" | "answer" | "ask" | null;
 }
 
+/**
+ * A run's count of its pieces in its Mate's code, where a count says something: a run of more
+ * than one piece. A run of one piece has none, its piece's own mark and word say where it is: an
+ * empty meter and "0/1" beside a building piece, or a full one beside a piece in, say nothing more.
+ * Every surface that counts a run's pieces reads it: the work card's Build, the run's card, the
+ * Crew tab's task, the Board's row, the pill's popover.
+ */
+export function crewPiecesCounted(
+  done: number,
+  total: number,
+): { readonly done: number; readonly total: number } | null {
+  return total > 1 ? { done, total } : null;
+}
+
 export interface CrewRunOverview {
   readonly overview: CrewDigest;
   readonly mine: boolean;

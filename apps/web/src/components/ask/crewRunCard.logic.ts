@@ -3,6 +3,7 @@ import type { CrewLockOwnership } from "@t3tools/client-runtime/zerops/crew/crew
 import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import {
   crewRunPieceWords,
+  crewPiecesCounted,
   crewRunStanding,
   type CrewDetailedStanding,
   type CrewRunPhase,
@@ -564,9 +565,9 @@ export function crewRunCard(input: CrewRunCardInput): CrewRunCard | null {
 /**
  * How far a run is, on one line: its pieces in the Mate's code against its pieces ("10 of 11
  * pieces", "in Juno's code"), then the run's state in a word — "Finished", "Paused" — or, while it
- * works, how many pieces are being built. Before any piece, and on a run that stopped or ended with
- * none in the Mate's code, the state alone: a count of nothing done says nothing a person needs.
- * `null` for a card with no run.
+ * works, how many pieces are being built. A run of one piece (`crewPiecesCounted`), and one that
+ * stopped or ended with none in the Mate's code, the state alone: a count of nothing done says
+ * nothing a person needs. `null` for a card with no run, or nothing to say.
  */
 export interface CrewRunProgressLine {
   readonly meter: {
@@ -585,18 +586,17 @@ export function crewRunProgressLine(card: CrewRunCard): CrewRunProgressLine | nu
   if (progress === null) return null;
   const state = card.progressWords;
   const over = card.phase === "stopped" || card.phase === "ended";
-  return {
-    meter:
-      progress.total === 0 || (over && progress.inCode === 0)
-        ? null
-        : {
-            inCode: progress.inCode,
-            total: progress.total,
-            count: crewPiecesCount(progress.inCode, progress.total),
-          },
-    place: progress.place,
-    state,
-  };
+  const counted = crewPiecesCounted(progress.inCode, progress.total);
+  const meter =
+    counted === null || (over && counted.done === 0)
+      ? null
+      : {
+          inCode: counted.done,
+          total: counted.total,
+          count: crewPiecesCount(counted.done, counted.total),
+        };
+  if (meter === null && state === null) return null;
+  return { meter, place: progress.place, state };
 }
 
 /**

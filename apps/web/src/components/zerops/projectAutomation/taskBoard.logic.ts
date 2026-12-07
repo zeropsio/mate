@@ -10,6 +10,7 @@ import {
   workWordWithoutTurn,
   WORK_ENDED_WORD,
 } from "@t3tools/client-runtime/zerops/phaseWords";
+import { crewPiecesCounted } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { taskWorkStep } from "@t3tools/client-runtime/zerops/work/taskWork";
 import type { WorkStep } from "@t3tools/client-runtime/zerops/work/workStep";
 /**
@@ -946,7 +947,10 @@ export function boardLanes(
   // count stand on one edge on every row of the Board.
   const crews = listed.some((lane) =>
     [...lane.items, ...lane.rest].some(
-      (item) => item.kind === "task" && item.row.crew !== null && item.row.crew.total > 0,
+      (item) =>
+        item.kind === "task" &&
+        item.row.crew !== null &&
+        crewPiecesCounted(item.row.crew.done, item.row.crew.total) !== null,
     ),
   );
   return { lanes: listed, crews };

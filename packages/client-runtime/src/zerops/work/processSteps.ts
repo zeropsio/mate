@@ -14,6 +14,7 @@ import { elapsedWords } from "@t3tools/shared/timeWords";
 
 import { changePressWords } from "../applicationLadder.ts";
 import { statusLabel } from "../statusPresentation.ts";
+import { crewPiecesCounted } from "../crew/crewRunStanding.ts";
 import { CREW_PROCESS_WORDS, CREW_ROW_VERBS, crewRowVerbLine } from "../crew/phrases.ts";
 import {
   PLACE_WORDS,
@@ -1041,11 +1042,10 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
     tookMs?: number,
   ) => {
     const { rows, waits } = buildRows(pieces, needs);
+    const meter = crewPiecesCounted(doneCount(pieces), pieces.length);
     return step("build", waits ? "yours" : "running", PROCESS_STEP.build, {
       actor: builder,
-      ...(pieces.length > 0
-        ? { meter: { done: doneCount(pieces), total: pieces.length } }
-        : { time: processTook(tookMs) }),
+      ...(meter === null ? { time: processTook(tookMs) } : { meter }),
       rows: rows.length === 0 ? undefined : rows,
     });
   };
