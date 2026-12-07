@@ -136,26 +136,30 @@ export type MateChip = {
   readonly reportedError?: string;
 };
 
-export type MateConnection = "connecting" | "not-answering" | "online";
+export type MateConnection = "connecting" | "not-answering" | "online" | "updating";
 
 /**
- * The Mate's page reads its link as this tab sees it: "Connecting…" until linked and within an
- * absence's grace. A list row says only an absence past its grace, from HQ's presence (the caller
- * passes that `offlineSince` for a row), so a row never trades its Work for "Connecting…".
+ * The Mate's page reads its link as this tab sees it: "Updating…" while this tab's link says so,
+ * "Connecting…" until linked and within an absence's grace. A list row says only an absence past its
+ * grace, from HQ's presence (the caller passes that `offlineSince` for a row): a tab-only fact on a
+ * list would show on some rows and not others, so a row never trades its Work for either word.
  */
 export function mateConnection({
   page,
   open,
   connected,
+  updating,
   offlineSince,
   settling,
 }: {
   readonly page: boolean;
   readonly open: boolean;
   readonly connected: boolean;
+  readonly updating: boolean;
   readonly offlineSince: string | undefined;
   readonly settling: boolean;
 }): MateConnection | undefined {
+  if (page && updating) return "updating";
   if (!open) return undefined;
   if (offlineSince !== undefined && !settling) return "not-answering";
   if (!page) return undefined;
@@ -273,7 +277,6 @@ export function mateStateChip({
   name,
   operation,
   stop,
-  updating,
   connection,
   running,
   signIn,
@@ -290,7 +293,6 @@ export function mateStateChip({
   readonly name: string;
   readonly operation: MateRowSecond | undefined;
   readonly stop: MateStopStanding | undefined;
-  readonly updating?: boolean | undefined;
   readonly connection?: MateConnection | undefined;
   readonly running: boolean;
   readonly signIn: MateSignInStanding;
@@ -334,7 +336,7 @@ export function mateStateChip({
       ...(stop === "stopped" ? { kind: "stopped", needsAttention: true } : { powerDisabled: true }),
     };
   }
-  if (updating) return { label: "Updating…", tone: "info", powerDisabled: true };
+  if (connection === "updating") return { label: "Updating…", tone: "info", powerDisabled: true };
   if (connection === "connecting") return { label: "Connecting…", tone: "info" };
   if (connection === "not-answering") {
     return { label: "Not answering", kind: "not-answering", tone: "warning", needsAttention: true };

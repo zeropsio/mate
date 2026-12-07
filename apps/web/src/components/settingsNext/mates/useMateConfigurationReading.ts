@@ -58,7 +58,6 @@ import {
 
 type ConfigurationStatus = {
   readonly connection: MateConnection | undefined;
-  readonly updating: boolean;
   readonly pauseTime: string | undefined;
   /** The Mate's own page: its state alone, and its link as this tab sees it. */
   readonly page: boolean;
@@ -141,7 +140,6 @@ export function useSettingsMateState(
       configuration?.connection === "online" ||
       (candidate !== undefined && candidateContainerRuns(candidate)),
     connection: configuration?.connection,
-    updating: configuration?.updating,
     pauseTime: configuration?.pauseTime,
     signIn,
     work,
@@ -181,10 +179,10 @@ export function useMateConfigurationReading(
     page,
     open: member.visibility === "open",
     connected: useMateLinkedInHq(projectId) || candidate?.group === "connected",
+    updating: useMateUpdating(environmentId ?? null),
     offlineSince,
     settling: offlineSince !== undefined && mateAwaySettling(offlineSince, awayNow),
   });
-  const updating = useMateUpdating(environmentId ?? null);
   const update = useEnvironment(environmentId ?? null)?.serverConfig?.environment.update;
   const version = update?.available === true ? "v" + update.installed : undefined;
   const signIn = useMateSignIn(projectId);
@@ -200,7 +198,6 @@ export function useMateConfigurationReading(
   } as const;
   const { chip, deletion, person } = useSettingsMateState(projectId, candidate, name, signIn, {
     connection,
-    updating,
     pauseTime,
     page,
   });

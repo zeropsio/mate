@@ -422,7 +422,7 @@ it("SNM4: The Mate head gives the answerer's input request the conversation acti
   expect(matePageHeading(connecting, undefined, false).primary).toBeUndefined();
   const away = mateStateChip({ ...input, connection: "not-answering" });
   expect(matePageHeading(away, undefined, false).primary).toBe("power");
-  const updating = mateStateChip({ ...input, connection: "not-answering", updating: true });
+  const updating = mateStateChip({ ...input, connection: "updating" });
   expect(updating.powerDisabled).toBe(true);
   const stopped = mateStateChip({ ...input, stop: "stopped", connection: "not-answering" });
   expect(matePageHeading(stopped, undefined, false)).toMatchObject({
@@ -572,9 +572,15 @@ it("SNM8: A watcher can open the Mate's conversation without being offered write
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | if (!page) return undefined; → if (!page && connected) return undefined;
-it("SNM+2: A Mates row says Not answering only once HQ's presence has the Mate away past its grace, and never Connecting…, which the Mate's own page says until it is linked; breaks: a running Mate not yet linked reads Connecting… on its row instead of its Work.", () => {
+it("SNM+2: A Mates row says Not answering only once HQ's presence has the Mate away past its grace, and never Connecting… or Updating…, which the Mate's own page says from this tab's link; breaks: a Mate this tab is not yet linked to, or sees updating, reads Connecting… or Updating… on its row instead of its Work.", () => {
   const away = "2026-12-01T10:00:00.000Z";
-  const reading = { open: true, connected: false, offlineSince: undefined, settling: false };
+  const reading = {
+    open: true,
+    connected: false,
+    updating: false,
+    offlineSince: undefined,
+    settling: false,
+  };
   expect(mateConnection({ ...reading, page: false })).toBeUndefined();
   expect(
     mateConnection({ ...reading, page: false, offlineSince: away, settling: true }),
@@ -584,5 +590,11 @@ it("SNM+2: A Mates row says Not answering only once HQ's presence has the Mate a
   expect(mateConnection({ ...reading, page: true, connected: true })).toBe("online");
   expect(mateConnection({ ...reading, page: true, offlineSince: away, settling: true })).toBe(
     "connecting",
+  );
+  expect(mateConnection({ ...reading, page: false, connected: true, updating: true })).toBe(
+    undefined,
+  );
+  expect(mateConnection({ ...reading, page: true, connected: true, updating: true })).toBe(
+    "updating",
   );
 });
