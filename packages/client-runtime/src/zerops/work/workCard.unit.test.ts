@@ -653,11 +653,7 @@ it("WSA137: Where HQ offers a Draft's reader both Accept and Accept and merge, t
       check: [],
       merger: { kind: "person", person: dana },
       site: "open-draft-site",
-      accepts: draftAccepts([
-        { press: "accept-merge", label: "Accept and merge" },
-        { press: "open-preview", label: "Open Preview" },
-        { press: "accept", label: "Accept only" },
-      ]),
+      accepts: draftAccepts(["accept-merge", "drop", "accept"], {}),
     },
   );
   if (process === null) throw new Error("no moment");

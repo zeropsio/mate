@@ -1370,7 +1370,16 @@ export function ChangeReviewView({
         merging:
           props.operation?.request?.action.press === "merge" ||
           change.standing?.change?.kind === "merging",
-        accepts: draftAccepts(writes),
+        accepts: draftAccepts(
+          writes.map(({ press }) => press),
+          {
+            ...props.delivery?.ladder,
+            repo: change.repo,
+            mergeRoute: change.mergeRoute,
+            mateName,
+          },
+        ),
+        heldBy: change.heldBy,
         site: draftSiteAct(draftPress !== undefined, previewLinks.length > 0),
         mayDrop: offeredDrop !== undefined,
         mergedAt: change.mergedAt,

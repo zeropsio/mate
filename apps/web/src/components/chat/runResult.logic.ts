@@ -39,6 +39,7 @@ import {
   carryingRelease,
   changeAccepted,
   changeWorkPeople,
+  draftAccepts,
   openedPullRequest,
   workStage,
   previewCheck,
@@ -576,6 +577,7 @@ function changeWork(
   { presses, step }: Pick<ChangeStandingLine, "presses" | "step">,
   reader: StandingReader,
   builtMs: number | undefined,
+  ladder: ChangePlacement["ladder"],
 ): ChangeWork {
   // Where its work stands is the Work step's (`workStep`), read once.
   const work = step.state;
@@ -618,6 +620,13 @@ function changeWork(
       ...(change.release === undefined ? {} : { release: change.release }),
       ...(change.live === undefined ? {} : { live: change.live }),
       ...(hold === undefined ? {} : { hold }),
+      // The card holds one Accept: the first HQ offers the reader, none where it offers none.
+      accepts: draftAccepts(presses, {
+        ...ladder,
+        repo: change.repo,
+        ...(change.mergeRoute === undefined ? {} : { mergeRoute: change.mergeRoute }),
+      }).slice(0, 1),
+      ...(change.heldBy === undefined ? {} : { heldBy: change.heldBy }),
       mayDrop: presses.includes("drop"),
     },
   };
@@ -671,7 +680,7 @@ export function chatStandingRow(
       status,
       link: { appId: groupId, repo: repository, number },
       work: {
-        ...changeWork(change, line, reader, builtMs),
+        ...changeWork(change, line, reader, builtMs, placement?.ladder),
         goesLive: workGoesLive(placement?.ladder),
       },
     },

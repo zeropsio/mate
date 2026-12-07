@@ -1,7 +1,11 @@
-import type { HqChange } from "@t3tools/shared/hqChanges";
+import type { HqChange, HqChangePress } from "@t3tools/shared/hqChanges";
 import type { HqWorkRow, HqWorkVerdict } from "@t3tools/shared/hqWork";
 
-import { changePressWords, type ApplicationLadder } from "../applicationLadder.ts";
+import {
+  changePressWords,
+  type ApplicationLadder,
+  type PressContext,
+} from "../applicationLadder.ts";
 import { changeReviewActions } from "../changeAct.ts";
 import type { ChangeReviewLook } from "../draftLook.ts";
 
@@ -39,26 +43,42 @@ export function changeReviewWriteOffers(
   },
 ) {
   const writes = changeReviewActions(change, look).filter((action) => action.press !== "review");
-  const firstAccept = writes.find(
-    ({ press }) => press === "accept" || press === "accept-merge",
-  )?.press;
+  const firstAccept = firstAcceptOf(writes.map(({ press }) => press));
   return {
     firstAccept,
     writes: writes.map((action) => ({
-      ...changePressWords(
-        action.press === "accept" && firstAccept === "accept-merge" ? "accept-only" : action.press,
-        {
-          ...ladder,
-          repo: change.repo,
-          mergeRoute: change.mergeRoute,
-          mateName,
-          mergerName:
-            action.write.kind === "ask-version-merge"
-              ? (nameOf(action.write.userId) ?? "a teammate")
-              : undefined,
-        },
-      ),
+      ...offeredPressWords(action.press, firstAccept, {
+        ...ladder,
+        repo: change.repo,
+        mergeRoute: change.mergeRoute,
+        mateName,
+        mergerName:
+          action.write.kind === "ask-version-merge"
+            ? (nameOf(action.write.userId) ?? "a teammate")
+            : undefined,
+      }),
       ...action,
     })),
   };
+}
+
+/** The first Accept HQ offers among its presses, Accept or Accept and merge, in HQ's order. */
+export function firstAcceptOf(
+  presses: ReadonlyArray<HqChangePress>,
+): "accept" | "accept-merge" | undefined {
+  return presses.find(
+    (press): press is "accept" | "accept-merge" => press === "accept" || press === "accept-merge",
+  );
+}
+
+/** A press HQ offers in its words; Accept beside an Accept and merge HQ puts first is Accept only. */
+export function offeredPressWords(
+  press: HqChangePress,
+  firstAccept: "accept" | "accept-merge" | undefined,
+  context: PressContext,
+) {
+  return changePressWords(
+    press === "accept" && firstAccept === "accept-merge" ? "accept-only" : press,
+    context,
+  );
 }

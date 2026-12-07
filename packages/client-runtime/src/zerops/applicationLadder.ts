@@ -64,7 +64,9 @@ type DescribedPress =
   | "merge-after-preview"
   | "release";
 
-type PressContext = Partial<Pick<ApplicationLadder, "mainStages" | "githubRepos">> & {
+export type PressContext = Partial<Pick<ApplicationLadder, "githubRepos">> & {
+  /** The Stage environments a merge feeds: Merge's words say Stage follows where there is one. */
+  readonly mainStages?: ReadonlyArray<unknown> | undefined;
   readonly mateName?: string | undefined;
   readonly mergerName?: string | undefined;
   readonly repo?: string | undefined;

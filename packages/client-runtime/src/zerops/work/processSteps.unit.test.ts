@@ -74,7 +74,7 @@ it("WSA97: A Draft ready to accept is its owner's step right after Built, with A
   expect(person.quiet?.[0]?.act).toBe("ask-to-change");
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts | ...(work.at === "draft" && work.mayDrop === true ? [dropPress("quiet")] : []), → ...(work.at === "draft" && work.mayDrop !== true ? [dropPress("quiet")] : []),
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | ...(work.mayDrop === true ? [dropPress("quiet")] : []), → ...(work.mayDrop !== true ? [dropPress("quiet")] : []),
 it("WSA150: The reader's step on a Draft ends its quiet presses with Drop where HQ offers the reader Drop, after asking its Mate to change it, and a crew piece's step offers no Drop; breaks: the person looks among the step's answers for Drop and finds it only in the ··· menu, or is offered a Drop HQ refuses", () => {
   const cases: ReadonlyArray<{
     readonly input: Parameters<typeof processSteps>[0];
@@ -96,7 +96,7 @@ it("WSA150: The reader's step on a Draft ends its quiet presses with Drop where 
   }
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts | if (owner.id !== reader.person.id) → if (owner.id === reader.person.id)
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | const owns = work.owner.id === reader.person.id; → const owns = work.owner.id !== reader.person.id;
 it("WSA98: Someone else's Draft is a waiting step naming who it waits on, with no press; breaks: a colleague is offered Accept on work that is not theirs", () => {
   const { steps } = processSteps(draft, reader(rhea));
   const last = steps.at(-1);

@@ -7,10 +7,12 @@
  * A chat request becomes a work only once its Mate changes code (`chatWorkCard`): talk makes no
  * card. A change HQ reports stands at the moment its facts say (`changeWorkProcess`).
  */
-import type { HqChange, HqChangeNext } from "@t3tools/shared/hqChanges";
+import type { HqChange, HqChangeNext, HqChangePress } from "@t3tools/shared/hqChanges";
 import type { HqWork, HqWorkAsk, HqWorkState } from "@t3tools/shared/hqWork";
 
+import type { PressContext } from "../applicationLadder.ts";
 import { changeNextActor, ROLE_ACTORS } from "../changeStatus.ts";
+import { firstAcceptOf, offeredPressWords } from "./changeReviewOffers.ts";
 import { chatDraftlessWork, type MateWorkLine } from "../mateWork.ts";
 import type { StandingReader } from "../standingReader.ts";
 import { WORK_ASK_PRESSES, type WorkStep } from "./workStep.ts";
@@ -28,6 +30,8 @@ import {
 } from "../phaseWords.ts";
 import { BUILD_PHASE_WORDS } from "../buildWords.ts";
 import {
+  draftAcceptor,
+  heldDraftWords,
   processSteps,
   type ProcessAccept,
   type ProcessCheckPart,
@@ -186,10 +190,20 @@ export function workStanding(process: WorkProcess, reader: ProcessReader): WorkS
         : standing(1, WORK_PHASE_WORDS[1], "busy", { pulse: true });
     case "left":
       return yours(NEEDS_YOU_WORD);
-    case "draft":
-      return mine
-        ? standing(1, WORK_CARD_WORDS.readyToAccept, "attention", { waits: true })
-        : standing(1, WORK_CARD_WORDS.waitsOn(process.owner.name), "busy");
+    case "draft": {
+      // Its word is its Accept step's: whose it is is `draftAcceptor`'s, read once.
+      const acceptor = draftAcceptor(process, reader);
+      switch (acceptor.kind) {
+        case "reader":
+          return standing(1, WORK_CARD_WORDS.readyToAccept, "attention", { waits: true });
+        case "person":
+          return standing(1, WORK_CARD_WORDS.waitsOn(acceptor.person.name), "busy");
+        case "held":
+          return standing(1, heldDraftWords(acceptor.by), "busy");
+        case "nobody":
+          return standing(1, WORK_PHASE_WORDS[1], "busy");
+      }
+    }
     case "checking":
     case "checked":
       if (process.hold !== undefined) {
@@ -532,8 +546,10 @@ export interface WorkChangeFacts {
   readonly hold?: ProcessHold | undefined;
   /** Its merge is under way, pressed or HQ's, before main holds it. */
   readonly merging?: boolean | undefined;
-  /** The Accepts HQ offers the reader on its Draft, where the reader read them (its sheet). */
+  /** The Accepts HQ offers the reader on its Draft (`draftAccepts`), where its host read them. */
   readonly accepts?: ReadonlyArray<ProcessAccept> | undefined;
+  /** The Draft that holds it (HQ's `heldBy`): its work was combined into that one. */
+  readonly heldBy?: number | undefined;
   /** The offer to open its site during Accept, once it serves at an address. */
   readonly site?: Extract<WorkProcess, { at: "draft" }>["site"];
   /** HQ offers the reader Drop on it (`may`). */
@@ -572,6 +588,7 @@ export function changeWorkProcess(frame: WorkFrame, change: WorkChangeFacts): Wo
             tookMs: change.builtMs,
             draft: change.number,
             ...(change.accepts === undefined ? {} : { accepts: change.accepts }),
+            ...(change.heldBy === undefined ? {} : { heldBy: change.heldBy }),
             ...(change.site === undefined ? {} : { site: change.site }),
             ...(change.mayDrop === true ? { mayDrop: true } : {}),
           };
@@ -629,17 +646,24 @@ export function mergePressed(process: WorkProcess, press: string | undefined): W
   return press === "merge" && process.at === "checked" ? { ...process, merging: true } : process;
 }
 
-/** The Accepts HQ offers on a Draft among a change's writes, in HQ's order and their words. */
+/**
+ * The Accepts HQ offers the reader on a Draft, among the presses it offers them, in HQ's order and
+ * in the words every surface gives them (`offeredPressWords`): the one reading of the offers for a
+ * work's card and its sheet.
+ */
 export function draftAccepts(
-  writes: ReadonlyArray<{
-    readonly press: string;
-    readonly label: string;
-    readonly sentence?: string | undefined;
-  }>,
+  presses: ReadonlyArray<HqChangePress>,
+  context: PressContext,
 ): ReadonlyArray<ProcessAccept> {
-  return writes.flatMap(({ press, label, sentence }): ReadonlyArray<ProcessAccept> =>
+  const first = firstAcceptOf(presses);
+  return presses.flatMap((press): ReadonlyArray<ProcessAccept> =>
     press === "accept" || press === "accept-merge"
-      ? [{ act: press === "accept" ? "accept-draft" : "accept-merge", label, sentence }]
+      ? [
+          {
+            act: press === "accept" ? "accept-draft" : "accept-merge",
+            ...offeredPressWords(press, first, context),
+          },
+        ]
       : [],
   );
 }

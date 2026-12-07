@@ -13,6 +13,7 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { elapsedWords } from "@t3tools/shared/timeWords";
 
 import { changePressWords } from "../applicationLadder.ts";
+import { baseNote, baseNoteSummary } from "../baseNote.ts";
 import { statusLabel } from "../statusPresentation.ts";
 import { crewPiecesCounted } from "../crew/crewRunStanding.ts";
 import { CREW_PROCESS_WORDS, CREW_ROW_VERBS, crewRowVerbLine } from "../crew/phrases.ts";
@@ -185,10 +186,13 @@ type WorkMoment =
       readonly tookMs?: number | undefined;
       readonly draft: number;
       /**
-       * The Accepts HQ offers the reader, in its order, in their words: the first is the step's
-       * main press, a second (Accept and merge beside Accept) stands beside it. None: one Accept.
+       * The Accepts HQ offers the reader, where its host read them, in HQ's order and their words:
+       * the first is the step's main press, a second (Accept and merge beside Accept) stands
+       * beside it. Empty: HQ offers the reader none. Not read: one Accept, its owner's.
        */
       readonly accepts?: ReadonlyArray<ProcessAccept> | undefined;
+      /** The Draft that holds it (HQ's `heldBy`): its work was combined into that one. */
+      readonly heldBy?: number | undefined;
       /** The press for the site that serves this work, once its address is known. */
       readonly site?: DraftSiteAct | undefined;
       /** HQ offers the reader Drop on it: the Accept step offers it last, quiet. */
@@ -974,36 +978,78 @@ export function draftSiteAct(hasDraft: boolean, hasPreview: boolean): DraftSiteA
   return undefined;
 }
 
+type DraftWork = Extract<WorkProcess, { readonly at: "draft" }>;
+
 /**
- * The person's Accept on a Draft (and Accept and merge beside it where HQ offers both), its site
- * beside them, and, quiet, asking `changer` to change it instead, then Drop where HQ offers it.
+ * Who takes a Draft's Accept. Where its host read what HQ offers the reader (`accepts` given),
+ * only HQ's offer makes it the reader's, whoever authored the work; without one it is its owner's
+ * where that is someone else, its holder's where another Draft holds it (`held`), else nobody's.
+ * Where its host read no offers, its owner's, with one plain Accept.
  */
-function acceptDraft(work: WorkProcess, reader: ProcessReader, changer: string) {
-  const plain = changePressWords("accept");
-  const offered: ReadonlyArray<ProcessAccept> = (work.at === "draft"
-    ? work.accepts
-    : undefined) ?? [{ act: "accept-draft", label: plain.label, sentence: plain.sentence }];
-  const accepts = offered.slice(0, 2).map((accept, index): ProcessPress => ({
+export type DraftAcceptor =
+  | { readonly kind: "reader"; readonly accepts: ReadonlyArray<ProcessAccept> }
+  | { readonly kind: "person"; readonly person: ProcessPerson }
+  | { readonly kind: "held"; readonly by: number }
+  | { readonly kind: "nobody" };
+
+export function draftAcceptor(work: DraftWork, reader: ProcessReader): DraftAcceptor {
+  const owns = work.owner.id === reader.person.id;
+  if (work.accepts === undefined) {
+    const plain = changePressWords("accept");
+    return owns
+      ? {
+          kind: "reader",
+          accepts: [{ act: "accept-draft", label: plain.label, sentence: plain.sentence }],
+        }
+      : { kind: "person", person: work.owner };
+  }
+  if (work.accepts.length > 0) return { kind: "reader", accepts: work.accepts };
+  if (work.heldBy !== undefined) return { kind: "held", by: work.heldBy };
+  return owns ? { kind: "nobody" } : { kind: "person", person: work.owner };
+}
+
+/** A Draft another Draft holds, in the words its relation has everywhere (`baseNote`). */
+export const heldDraftWords = (by: number): string => baseNoteSummary(baseNote({ heldBy: by }));
+
+/**
+ * The Accept step on a Draft, by who takes it (`draftAcceptor`): the reader's block with HQ's
+ * Accepts (Accept and merge beside Accept where HQ offers both), its site beside them and, quiet,
+ * asking `changer` to change it, then Drop where HQ offers it; anyone else's a waiting row naming
+ * them; a held Draft's a waiting row that says its holder; nobody's a waiting row naming nobody.
+ */
+function acceptDraft(work: DraftWork, reader: ProcessReader, changer: string): ProcessStepView {
+  const acceptor = draftAcceptor(work, reader);
+  const plain = changePressWords("accept").label;
+  switch (acceptor.kind) {
+    case "person":
+      return step("accept", "waiting", plain, {
+        actor: personActor(acceptor.person, reader),
+      });
+    case "held":
+      return step("accept", "waiting", heldDraftWords(acceptor.by));
+    case "nobody":
+      return step("accept", "waiting", plain);
+    case "reader":
+      break;
+  }
+  const accepts = acceptor.accepts.slice(0, 2).map((accept, index): ProcessPress => ({
     act: accept.act,
     label: accept.label,
     tip: accept.sentence,
     look: index === 0 ? "primary" : "secondary",
   }));
-  const acceptLabel = accepts[0]?.label ?? plain.label;
-  const acceptor = work.at === "draft" && work.accepts?.length ? reader.person : work.owner;
-  const site = work.at === "draft" ? work.site : undefined;
-  if (site !== undefined) {
+  if (work.site !== undefined) {
     accepts.push({
-      act: site,
-      ...(site === "open-draft-site" ? PROCESS_PRESS.openDraftSite : PROCESS_PRESS.openSite),
+      act: work.site,
+      ...(work.site === "open-draft-site" ? PROCESS_PRESS.openDraftSite : PROCESS_PRESS.openSite),
       look: "site",
     });
   }
-  return personsStep("accept", acceptLabel, acceptor, reader, {
+  return personsStep("accept", accepts[0]?.label ?? plain, reader.person, reader, {
     presses: accepts,
     quiet: [
       { act: "ask-to-change", ...PROCESS_PRESS.askToChangeDraft(changer), look: "quiet" },
-      ...(work.at === "draft" && work.mayDrop === true ? [dropPress("quiet")] : []),
+      ...(work.mayDrop === true ? [dropPress("quiet")] : []),
     ],
   });
 }
