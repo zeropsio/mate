@@ -3077,17 +3077,30 @@ function ConversationView(props: ChatViewProps) {
       : null;
   // Choosing and writing it are its operator's (`mateReach`): anyone else reads it.
   const mayChangePersona = reach.operate;
-  const composerPersona: ComposerPersonaInput | undefined =
-    personaMate === null
-      ? undefined
-      : {
-          mate: personaMate.name,
-          automated: personaMate.automated === true,
-          mayChange: mayChangePersona,
-          available: !activeEnvironmentUnavailable && mateAwayWords === null,
-          persona,
-          written: writtenPersona,
-        };
+  const personaMateName = personaMate?.name ?? null;
+  const personaMateAutomated = personaMate?.automated === true;
+  const personaAvailable = !activeEnvironmentUnavailable && mateAwayWords === null;
+  const composerPersona = useMemo<ComposerPersonaInput | undefined>(
+    () =>
+      personaMateName === null
+        ? undefined
+        : {
+            mate: personaMateName,
+            automated: personaMateAutomated,
+            mayChange: mayChangePersona,
+            available: personaAvailable,
+            persona,
+            written: writtenPersona,
+          },
+    [
+      personaMateName,
+      personaMateAutomated,
+      mayChangePersona,
+      personaAvailable,
+      persona,
+      writtenPersona,
+    ],
+  );
   const heroPersona = useMatePersona({
     environmentId,
     threadRef: routeThreadRef,

@@ -1,5 +1,8 @@
 import { RegistryContext } from "@effect/atom-react";
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, MatePersona, ServerSettings } from "@t3tools/contracts";
 import { useContext } from "react";
 
@@ -24,6 +27,7 @@ export function useWriteMatePersona(environmentId: EnvironmentId, mate: MateName
       environmentId,
       input: personaSettingsWrite(persona, registry.get(settings)),
     });
+    if (isAtomCommandInterrupted(result)) return null;
     if (result._tag === "Failure") {
       const failure = squashAtomCommandFailure(result);
       return failure instanceof Error ? failure.message : `${mateLeads(mate)} did not answer.`;

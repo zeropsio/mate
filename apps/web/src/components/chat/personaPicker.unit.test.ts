@@ -5,7 +5,7 @@ import { personaSettingsWrite } from "../persona/PersonaPanel.logic";
 import { personaChoices } from "../persona/PersonaPicker.logic";
 
 // witness: apps/web/src/components/persona/PersonaPicker.logic.ts | if (persona?.template?.source === "org" && templateInUse === undefined) { → if (persona?.template?.source === "org" && templateInUse === undefined && org.state === "ready") {
-it("CS+1: The composer list keeps the Mate's saved organization persona picked while the organization's templates are unread; breaks: the list opens with no persona picked until HQ answers", () => {
+it("CS25: The composer list keeps the Mate's saved organization persona picked while the organization's templates are unread; breaks: the list opens with no persona picked until HQ answers", () => {
   const saved = {
     name: "House style",
     instructions: "Prefer short answers and include a reproduction.",
@@ -25,7 +25,7 @@ it("CS+1: The composer list keeps the Mate's saved organization persona picked w
 });
 
 // witness: apps/web/src/components/persona/PersonaPanel.logic.ts | persona.template !== undefined || → false ||
-it("CS+2: A hand-written persona put in use is kept as the Mate's written persona in the same write, and a template's copy leaves the written one alone; breaks: a later switch away and back restores an older text than the one last saved", () => {
+it("CS26: A hand-written persona put in use is kept as the Mate's written persona in the same write, and a template's copy leaves the written one alone; breaks: a later switch away and back restores an older text than the one last saved", () => {
   const own = { name: "Short and Czech", instructions: "Answer in Czech." } satisfies MatePersona;
   const copy = {
     ...own,
@@ -43,7 +43,7 @@ it("CS+2: A hand-written persona put in use is kept as the Mate's written person
 });
 
 // witness: apps/web/src/components/persona/PersonaPicker.logic.ts | !(written != null && samePersona(persona, written)) && → true &&
-it("CS+3: The composer list keeps the Mate's written persona as its own row while another is in use, and a switch away from a kept text asks nothing; breaks: a two-press switch asks first or the person's own text has no row to come back to", () => {
+it("CS27: The composer list keeps the Mate's written persona as its own row while another is in use, and a switch away from a kept text asks nothing; breaks: a two-press switch asks first or the person's own text has no row to come back to", () => {
   const own = { name: "Short and Czech", instructions: "Answer in Czech." } satisfies MatePersona;
   const teacher = {
     name: "Teacher",
