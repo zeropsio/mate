@@ -459,11 +459,6 @@ shows the change the moment it lands.
   nothing, such as opening a confirmation or a menu, is looked at by opening that address and pressing it.
   What a press records is evidence. A place a person returns to belongs in the route's search.
 - **Every key state renders in the built bundle.** The landing gate opens every key state's address.
-- **Tools follows its opening.** The Mate's settings opens a sheet with its tool configuration. The
-  same sheet opens from a conversation's sign-in ask, standalone `/mcp`, or command palette. That
-  opening includes the conversation agent's state and sign-in, and the conversation's proposals.
-  The Chief uses the same component in its panel. The Mate's Workspace holds the authorization to
-  observe stage and production.
 - **Review draws the pinned offer.** The review flow covers change and release in the surface that
   sends the request. The caller keeps its receipt until the owning read catches up and retries an
   uncertain request with its original identity.

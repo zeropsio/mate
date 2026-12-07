@@ -1,9 +1,9 @@
 /**
- * The MCP tab's list of servers, read from the Mate and changed through it.
+ * A Mate's tool list, read from the Mate and changed through it.
  *
- * Read when the tab opens and when the conversation's run key changes. A successful
+ * Read when the Tools view opens and when the conversation's run key changes. A successful
  * action that returns the list supplies its new value. The last answer per Mate and
- * conversation is remembered for the session, so reopening the tab can show it while
+ * conversation is remembered for the session, so reopening Tools can show it while
  * the current read runs.
  */
 import { RegistryContext, useAtomValue } from "@effect/atom-react";

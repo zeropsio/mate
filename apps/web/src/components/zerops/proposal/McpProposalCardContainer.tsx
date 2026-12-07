@@ -94,6 +94,8 @@ interface McpProposalHomeProps {
   /** The conversation's agent: whose state the card carries, and who signs in. */
   readonly driver: string | null;
   readonly inTools?: boolean;
+  /** The Tools view could not read the Mate: the card holds its actions. */
+  readonly disabled?: boolean;
   /** When the Mate proposed it, where its conversation says: the indicator orders it by it. */
   readonly askedAt?: string | undefined;
 }
@@ -257,6 +259,7 @@ function LiveMcpProposal(
       agents={list?.agents ?? []}
       approveBlocked={approveBlocked}
       busy={busy}
+      disabled={props.disabled}
       inTools={props.inTools}
       mateName={mateName}
       onAdd={(values) => void add(values)}

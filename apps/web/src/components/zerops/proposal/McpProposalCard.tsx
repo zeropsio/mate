@@ -24,6 +24,8 @@ interface McpProposalCardProps {
   readonly face: McpAskFace;
   readonly progress?: ReturnType<typeof mcpProgress>;
   readonly inTools?: boolean | undefined;
+  /** Holds every action that reaches the Mate while its tool list cannot be read. */
+  readonly disabled?: boolean | undefined;
   readonly refusal?: string | undefined;
   /** Adds it with the values the person typed, by field key. */
   readonly onAdd?: (values: Readonly<Record<string, string>>) => void;
@@ -54,6 +56,7 @@ export function McpProposalCard(props: McpProposalCardProps) {
     provide?.fields.every((field) => field.optional || (values[field.key] ?? "").trim() !== "") ??
     true;
   const working = face.state.kind === "working";
+  const held = watching || working || props.disabled === true;
 
   const saveKey = async () => {
     if (!typed || saving) return;
@@ -66,7 +69,7 @@ export function McpProposalCard(props: McpProposalCardProps) {
     }
   };
   const press = () => {
-    if (watching || working) return;
+    if (held) return;
     if (changing) {
       void saveKey();
       return;
@@ -80,21 +83,28 @@ export function McpProposalCard(props: McpProposalCardProps) {
         return;
     }
   };
-  const disabled = face.main?.does === "add" && ((approve?.blocked ?? null) !== null || !typed);
+  const disabled =
+    props.disabled === true ||
+    (face.main?.does === "add" && ((approve?.blocked ?? null) !== null || !typed));
   const note =
     face.main?.does === "add" ? (approve?.blocked ?? undefined) : (face.note ?? undefined);
 
   const action =
     face.action === "signInAgain" ? (
-      <Button onClick={props.onSignIn} size="md" variant="secondary">
+      <Button onClick={props.onSignIn} disabled={props.disabled} size="md" variant="secondary">
         Sign in again
       </Button>
     ) : face.action === "changeKey" ? (
-      <Button onClick={() => setChanging(true)} size="md" variant="secondary">
+      <Button
+        onClick={() => setChanging(true)}
+        disabled={props.disabled}
+        size="md"
+        variant="secondary"
+      >
         Change key
       </Button>
     ) : face.action === "tryAgain" ? (
-      <Button onClick={props.onTryAgain} size="md" variant="secondary">
+      <Button onClick={props.onTryAgain} disabled={props.disabled} size="md" variant="secondary">
         Try again
       </Button>
     ) : undefined;
@@ -105,7 +115,7 @@ export function McpProposalCard(props: McpProposalCardProps) {
       : { kind: "waiting" }
     : face.state;
   const footerMain = changing
-    ? { label: "Save the key", onPress: press, disabled: !typed }
+    ? { label: "Save the key", onPress: press, disabled: !typed || props.disabled === true }
     : face.main === null
       ? null
       : {
@@ -120,7 +130,7 @@ export function McpProposalCard(props: McpProposalCardProps) {
       : provide.fields.map((field) =>
           field.hidden ? (
             <AskSecretField
-              disabled={watching || working || saving}
+              disabled={held || saving}
               hint={`${field.where} — it goes to the Mate, not the chat`}
               key={field.key}
               label={field.label}
@@ -138,7 +148,7 @@ export function McpProposalCard(props: McpProposalCardProps) {
               {field.label}
               <Input
                 aria-label={field.label}
-                disabled={watching || working}
+                disabled={held}
                 onChange={(event) => {
                   const value = event.currentTarget.value;
                   setValues((current) => ({ ...current, [field.key]: value }));

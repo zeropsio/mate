@@ -167,11 +167,10 @@ export function McpPanel(props: {
                     ? "Couldn’t add it"
                     : (mateName ?? "The Mate") + " proposes it",
               card: (
-                <ConversationWatchContext
-                  value={!props.writable || offline || state.error !== null}
-                >
+                <ConversationWatchContext value={!props.writable}>
                   <AskCardSighted value={false}>
                     <McpProposalCardContainer
+                      disabled={offline || state.error !== null}
                       driver={conversation.driver}
                       environmentId={props.environmentId}
                       inTools

@@ -478,7 +478,7 @@ export function useReportAskOnScreen(askId: string) {
 
 /**
  * Whether the cards drawn here are the conversation's own, whose place against the view the
- * indicator reads: a copy drawn elsewhere (the MCP tab's proposals) says nothing of it.
+ * indicator reads: a copy drawn elsewhere (the proposals in Tools) says nothing of it.
  */
 export const AskCardSighted = createContext(true);
 
