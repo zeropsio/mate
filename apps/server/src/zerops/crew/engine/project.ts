@@ -423,6 +423,7 @@ const toCrewmate = (
     login: view.logins[member.handle] ?? { id: member.login, label: member.login },
     model: member.model,
     effort: member.effort,
+    persona: seat?.persona ?? null,
     readOnly,
     host: readOnly ? null : member.host,
     ...(part === undefined ? {} : { part }),

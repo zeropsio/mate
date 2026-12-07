@@ -598,9 +598,10 @@ export interface AppliedCrew {
  * handed to once it lands (`task.handTo`), when the crew was created (`applied.createdAt`) and when
  * each copy's making started and when it stood (`lane.startedAt`, `lane.stoodAt`), and the branch a
  * landing went out on (`shipRead.on`); 18 the crew a run's report names (`runEnd.crew`); 19 the
- * lead's wake to finish a run whose planned work all landed (`lead.serving.kind` "finish").
+ * lead's wake to finish a run whose planned work all landed (`lead.serving.kind` "finish"); 20 a
+ * crewmate's persona (`applied.definition.members[].persona`).
  */
-export const CREW_STATE_VERSION = 19;
+export const CREW_STATE_VERSION = 20;
 
 /**
  * What a noted error is about: a task, a host (its freeze or its claim) or the crew's members (a

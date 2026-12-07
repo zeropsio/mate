@@ -6,6 +6,7 @@
  * over from the crewmate as it was, and dropped with its copy of the code when
  * it becomes read only.
  */
+import type { MatePersona } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import { parseBrief, type CrewDefinition, type CrewMemberSpec } from "@t3tools/shared/crewHome";
 
@@ -29,6 +30,8 @@ export interface CrewmateDraft {
   readonly model: string | null;
   /** `null`: the model's default. */
   readonly effort: string | null;
+  /** How it works and talks, said after its job; `null`: none. */
+  readonly persona: MatePersona | null;
   readonly readOnly: boolean;
   readonly host: string;
   readonly pool: string;
@@ -50,6 +53,7 @@ export const emptyCrewmateDraft = (lead: boolean): CrewmateDraft => ({
   login: DEFAULT_LOGIN,
   model: null,
   effort: null,
+  persona: null,
   readOnly: lead,
   host: "",
   pool: "",
@@ -88,6 +92,7 @@ export const crewmateDraftOf = (member: CrewMemberSpec): CrewmateDraft => ({
   login: member.login ?? DEFAULT_LOGIN,
   model: member.model ?? null,
   effort: member.effort ?? null,
+  persona: member.persona ?? null,
   readOnly: member.readOnly,
   host: member.host && !member.pool && !isCrewLeaseAlias(member.host) ? member.host : "",
   pool: member.pool ?? "",
@@ -132,6 +137,7 @@ export function crewmateSpecOf(
     login: draft.login,
     ...(draft.model === null ? {} : { model: draft.model }),
     ...(draft.effort === null ? {} : { effort: draft.effort }),
+    ...(draft.persona === null ? {} : { persona: draft.persona }),
     env: writes ? (before?.env ?? {}) : {},
     ...(writes && pool === undefined && before?.database !== undefined
       ? { database: before.database }

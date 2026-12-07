@@ -239,6 +239,7 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
           briefVersion: applied.briefVersion,
           job: spec.job,
           jobVersion: member.jobVersion,
+          ...(spec.persona === undefined ? {} : { persona: spec.persona }),
           memory: hostsCrewTools,
           crewTools: hostsCrewTools,
         },

@@ -3,15 +3,16 @@
  * conversation is behind them (PRD §5.6).
  *
  * A crewmate's system prompt is the crew rules, the brief at version N and its
- * job at version M. Both integers live in the crew tables, not in the files;
- * every saved change to the brief bumps N and marks every crewmate pending,
- * every saved change to one job bumps that job's M and marks one. Each stint
+ * job at version M, its persona with the job. Both integers live in the crew
+ * tables, not in the files; every saved change to the brief bumps N and marks
+ * every crewmate pending, every saved change to one job or one persona bumps
+ * that job's M and marks one. Each stint
  * records the versions its session started with, so "pending" is simply
  * recorded < current.
  *
  * @module crewVersions
  */
-import type { CrewDefinition } from "@t3tools/shared/crewHome";
+import type { CrewDefinition, CrewMemberSpec } from "@t3tools/shared/crewHome";
 
 export interface PromptVersions {
   readonly brief: number;
@@ -40,6 +41,10 @@ export interface CrewSave {
    */
   readonly freshOnly: ReadonlyArray<string>;
 }
+
+/** Its persona is said with its job, so a changed one is a changed job. */
+const samePersona = (a: CrewMemberSpec["persona"], b: CrewMemberSpec["persona"]): boolean =>
+  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 const briefChanged = (previous: CrewDefinition, next: CrewDefinition): boolean =>
   previous.brief.title !== next.brief.title || previous.brief.text !== next.brief.text;
@@ -76,7 +81,7 @@ export const versionsAfterSave = (
       jobs[member.handle] = 1;
       continue;
     }
-    const bumpJob = old.job !== member.job;
+    const bumpJob = old.job !== member.job || !samePersona(old.persona, member.persona);
     jobs[member.handle] = bumpJob ? version + 1 : version;
     if (old.login !== member.login || old.kind !== member.kind || old.host !== member.host) {
       freshOnly.push(member.handle);

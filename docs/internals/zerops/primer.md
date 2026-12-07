@@ -36,9 +36,9 @@
   the person a hand-over names; a registered Chief's is its registered person. Only HQ keeps it. The
   Mate and the web read it from HQ (`ownerUserId`), never from the Zerops `OWNER` override or a
   login's signer; the Mate only reports its sign-ins (`lastSignedInAt`).
-- A **persona** is a Mate's standing instructions for how its coding agents work and talk in its chats
-  outside a crew. It starts from a **persona template**, Zerops's own or one an organization keeps in HQ,
-  or is written by hand.
+- A **persona** is standing instructions for how a coding agent works and talks: a Mate's, in its
+  chats outside a crew, or a crewmate's own, in that crewmate's conversation. It starts from a
+  **persona template**, Zerops's own or one an organization keeps in HQ, or is written by hand.
 - A **crew** is a standing group of a Mate's coding agents; a Mate may have several, and they work one
   at a time: a task given to one while another works waits as its **Up next**. A **crewmate** is one
   of the Mate's coding agents, with a **seat** in each crew it sits in.

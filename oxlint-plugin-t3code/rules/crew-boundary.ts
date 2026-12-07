@@ -33,6 +33,8 @@ const CREW_ALLOWED_OUTSIDE: ReadonlySet<string> = new Set([
   "apps/server/src/config.ts",
   "apps/server/src/processRunner.ts",
   "apps/server/src/orchestration/Services/MessageAttachments.ts",
+  // The persona's wrapper: a crewmate's persona is said in the words the Mate's own is.
+  "apps/server/src/personaInstructions.ts",
   "apps/server/src/spi/claudeThreadProfile.ts",
   "apps/server/src/spi/providerInstances.ts",
   "apps/server/src/spi/threadToolPolicy.ts",

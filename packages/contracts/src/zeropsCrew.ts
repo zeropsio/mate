@@ -34,6 +34,7 @@ import {
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
 import { ChatAttachment } from "./orchestration.ts";
+import { MatePersona } from "./settings.ts";
 import { ZeropsAgentId } from "./zerops.ts";
 import {
   CrewAppState,
@@ -229,6 +230,11 @@ export const Crewmate = Schema.Struct({
   model: Schema.NullOr(TrimmedNonEmptyString),
   /** `null`: the login's default effort. */
   effort: Schema.NullOr(TrimmedNonEmptyString),
+  /**
+   * How it works and talks, said after its job (`crewmates.yaml`); `null`: none. Absent from a Mate
+   * that keeps no persona for a crewmate.
+   */
+  persona: Schema.optionalKey(Schema.NullOr(MatePersona)),
   /** Always `kind !== "writer"`. */
   readOnly: Schema.Boolean,
   /** The dev service its copy lives on; `null` for a read-only crewmate. */

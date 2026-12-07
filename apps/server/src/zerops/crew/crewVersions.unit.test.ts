@@ -35,7 +35,7 @@ const crew = (
 const saved = crew([member("backend"), member("frontend")]);
 const versions = { brief: 4, jobs: { backend: 2, frontend: 7 } };
 
-// witness: apps/server/src/zerops/crew/crewVersions.ts | const bumpJob = old.job !== member.job; → const bumpJob = old.job === member.job;
+// witness: apps/server/src/zerops/crew/crewVersions.ts | const bumpJob = old.job !== member.job || → const bumpJob = old.job === member.job ||
 it("CM26: A saved brief or brief title bumps the brief's version and marks every crewmate behind; a saved job bumps only that crewmate's job version and marks only it; model, effort and display name bump nothing", () => {
   const save = (next: CrewDefinition) => versionsAfterSave(saved, versions, next);
   const unchanged = { versions, pending: [], freshOnly: [] };
@@ -60,6 +60,30 @@ it("CM26: A saved brief or brief title bumps the brief's version and marks every
       ]),
     ),
   ).toEqual(unchanged);
+});
+
+// witness: apps/server/src/zerops/crew/crewVersions.ts | const bumpJob = old.job !== member.job || !samePersona(old.persona, member.persona); → const bumpJob = old.job !== member.job;
+it("CM+3: A saved persona, given, changed or taken away, bumps only that crewmate's job version and marks only it, as a saved job does; breaks: a crewmate goes on in the conversation it started with the persona it had", () => {
+  const careful = { name: "Careful engineer", instructions: "Work in small steps." };
+  const withPersona = crew([member("backend", { persona: careful }), member("frontend")]);
+  const changed = {
+    ...careful,
+    template: { source: "premade" as const, id: "careful", revision: 2 },
+  };
+  const bumped = {
+    versions: { brief: 4, jobs: { backend: 3, frontend: 7 } },
+    pending: ["backend"],
+    freshOnly: [],
+  };
+  expect([
+    versionsAfterSave(saved, versions, withPersona),
+    versionsAfterSave(
+      withPersona,
+      versions,
+      crew([member("backend", { persona: changed }), member("frontend")]),
+    ),
+    versionsAfterSave(withPersona, versions, saved),
+  ]).toEqual([bumped, bumped, bumped]);
 });
 
 // witness: apps/server/src/zerops/crew/crewVersions.ts | old.login !== member.login || old.kind !== member.kind → old.kind !== member.kind

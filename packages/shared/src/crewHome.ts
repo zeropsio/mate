@@ -38,6 +38,10 @@
  *     effort: high                  # unset = the login's default
  *     context: 200000               # context window, 100,000–1,000,000
  *     rotateAfter: 3                # compactions before a fresh conversation; 0 = never
+ *     persona:                      # unset = none; the Mate's own persona shape (MatePersona)
+ *       name: Careful engineer      # 1–40 characters
+ *       instructions: …             # 1–3,000 characters, said after its job
+ *       template: { source: premade, id: careful, revision: 2 }   # the template it came from
  * ```
  *
  * ### crew.yaml
@@ -92,7 +96,12 @@ import {
   CREW_ID_PATTERN,
   type CrewHandle,
   type CrewMemberKind,
+  MATE_PERSONA_INSTRUCTIONS_MAX_LENGTH,
+  MATE_PERSONA_NAME_MAX_LENGTH,
+  MatePersona,
 } from "@t3tools/contracts";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 import { MATE_TINT_IDS, type MateTintId } from "./brand.ts";
@@ -155,6 +164,8 @@ export interface CrewMemberSpec {
   readonly migrations: ReadonlyArray<string>;
   readonly context?: number;
   readonly rotateAfter?: number;
+  /** How it works and talks, said after its job; absent: none. */
+  readonly persona?: MatePersona;
   readonly job: string;
 }
 
@@ -229,7 +240,10 @@ const CREWMATE_FIELDS = new Set([
   "effort",
   "context",
   "rotateAfter",
+  "persona",
 ]);
+/** A crewmate's persona's fields: the Mate's own persona's. */
+const PERSONA_FIELDS = new Set(["name", "instructions", "template"]);
 const CREW_FIELDS = new Set(["name", "briefTitle", "ask", "members"]);
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/u;
 
@@ -349,6 +363,42 @@ const readInteger = (
   if (value === undefined || value === null) return undefined;
   if (typeof value === "number" && Number.isInteger(value) && value >= 0) return value;
   issues.push({ code: "field-type", path, handle, message: `${field} must be a whole number.` });
+  return undefined;
+};
+
+const decodePersona = Schema.decodeUnknownOption(MatePersona);
+
+/** A crewmate's persona as `crewmates.yaml` writes it, within the Mate's own persona's limits. */
+const readPersona = (
+  source: Record<string, unknown>,
+  path: string,
+  issues: Issues,
+  handle: string,
+): MatePersona | undefined => {
+  const value = source.persona;
+  if (value === undefined || value === null) return undefined;
+  if (isRecord(value)) {
+    for (const field of Object.keys(value)) {
+      if (!PERSONA_FIELDS.has(field)) {
+        issues.push({
+          code: "field-unknown",
+          path,
+          handle,
+          message: `Unknown field persona.${field}.`,
+        });
+      }
+    }
+  }
+  const persona = decodePersona(value);
+  if (Option.isSome(persona)) return persona.value;
+  issues.push({
+    code: "field-type",
+    path,
+    handle,
+    message:
+      `persona must have a name of at most ${MATE_PERSONA_NAME_MAX_LENGTH} characters ` +
+      `and instructions of at most ${MATE_PERSONA_INSTRUCTIONS_MAX_LENGTH}.`,
+  });
   return undefined;
 };
 
@@ -571,6 +621,7 @@ const parseMember = (
     database: database === "shared" ? ("shared" as const) : undefined,
     context,
     rotateAfter: readInteger(who, "rotateAfter", whoPath, issues, handle),
+    persona: readPersona(who, whoPath, issues, handle),
   };
   return {
     handle,
@@ -598,6 +649,7 @@ const crewmateRecord = (member: CrewMemberSpec): Record<string, unknown> =>
       effort: member.effort,
       context: member.context,
       rotateAfter: member.rotateAfter,
+      persona: member.persona,
     }).filter(([, value]) => value !== undefined),
   );
 
@@ -855,7 +907,15 @@ const parseCrewmates = (
 /** A crewmate of the Mate as `crewmates.yaml` records it: who it is, in whichever crews it sits. */
 export type MateCrewmate = Pick<
   CrewMemberSpec,
-  "handle" | "displayName" | "tint" | "login" | "model" | "effort" | "context" | "rotateAfter"
+  | "handle"
+  | "displayName"
+  | "tint"
+  | "login"
+  | "model"
+  | "effort"
+  | "context"
+  | "rotateAfter"
+  | "persona"
 >;
 
 /**
@@ -880,6 +940,7 @@ export const mateCrewmates = (files: ReadonlyArray<CrewHomeFile>): ReadonlyArray
       effort: readString(who, "effort", CREWMATES_FILE, issues, handle),
       context: readInteger(who, "context", CREWMATES_FILE, issues, handle),
       rotateAfter: readInteger(who, "rotateAfter", CREWMATES_FILE, issues, handle),
+      persona: readPersona(who, CREWMATES_FILE, issues, handle),
     };
     return [
       {

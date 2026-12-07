@@ -79,3 +79,6 @@ next: CM80
 - CM77 — The lead's turn to describe its run's Draft names the describe-change call on the Mate's copy at the Draft's head with `shoot`, the pages zcp pictures where the Draft runs, since the lead has no browser; breaks: the lead is refused a description for want of a picture it has no way to take
 - CM78 — A crew's write adds its crewmates to the Mate's one crewmates file and keeps those the Mate's other crews seat
 - CM79 — A crewmate seated in two crews of a Mate has a copy per seat: its directory, branch, lease, app and show-on-dev entries differ by crew, and every entry fits zcp's 40 characters
+- CM+1 — A crewmate's persona is said in its prompt after its job; breaks: a crewmate never hears the persona the person gave it
+- CM+2 — A crewmate with no persona is told nothing of one: its prompt ends with its job; breaks: a crewmate without a persona is told of one that no longer applies
+- CM+3 — A saved persona, given, changed or taken away, bumps only that crewmate's job version and marks only it, as a saved job does; breaks: a crewmate goes on in the conversation it started with the persona it had

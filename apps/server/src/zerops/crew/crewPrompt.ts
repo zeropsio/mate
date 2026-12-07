@@ -3,7 +3,7 @@
  * which the Claude adapter appends to `systemPrompt.append` (PRD §5.6).
  *
  * In order: the crew rules, the brief at version N, the crewmate's job at
- * version M. Nothing else — not the roster (PRD Δ7: adding or renaming a
+ * version M and its persona, which is versioned with the job. Nothing else — not the roster (PRD Δ7: adding or renaming a
  * crewmate would otherwise invalidate every prompt), not pieces (they arrive as
  * cards), not memory (the state packet carries it). The rules name only what
  * is fixed after Apply — the handle, the kind, the copy, a pool copy's app
@@ -17,7 +17,10 @@
  *
  * @module crewPrompt
  */
+import type { MatePersona } from "@t3tools/contracts";
 import type { CrewBrief } from "@t3tools/shared/crewHome";
+
+import { personaInstructions } from "../../personaInstructions.ts";
 
 import type { CrewLane } from "./CrewDefinition.ts";
 import { CREW_PAYLOAD_TIMEOUT_SECONDS } from "./CrewPolicy.ts";
@@ -41,6 +44,8 @@ export interface CrewPromptInput {
   readonly briefVersion: number;
   readonly job: string;
   readonly jobVersion: number;
+  /** Said after the job; absent: the crewmate has none, and nothing is said. */
+  readonly persona?: MatePersona;
   /** Phase C: the crewmate keeps memory through `crew_memory`. */
   readonly memory: boolean;
   /**
@@ -174,5 +179,6 @@ export const crewSessionContext = (input: CrewPromptInput): string => {
     "",
     input.job.trim(),
     "",
+    ...(input.persona === undefined ? [] : [personaInstructions(input.persona), ""]),
   ].join("\n");
 };

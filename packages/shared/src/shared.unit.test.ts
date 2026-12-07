@@ -11,6 +11,7 @@ import { expect, it } from "vite-plus/test";
 import { projectThreadAwareness } from "./agentAwareness.ts";
 import {
   crewTints,
+  mateCrewmates,
   parseCrewHome,
   renderCrewHome,
   validateCrewTopology,
@@ -809,6 +810,46 @@ it("SH15: A crewmate its crew home gives no tint wears the first of the crew's t
     ["lead", "coral"],
     ["builds", "sky"],
     ["reviews", "olive"],
+  ]);
+});
+
+const CAREFUL = {
+  name: "Careful engineer",
+  instructions: "Work in small steps.\nSay what you checked.",
+  template: { source: "premade" as const, id: "careful", revision: 2 },
+};
+
+/** A crew of one reviewer who carries the careful persona. */
+const personaCrew = {
+  crew: "guestbook",
+  name: "Guestbook crew",
+  brief: { title: "Guestbook", text: "Ship the guestbook.", doneWhen: [] },
+  members: [
+    {
+      handle: "theo",
+      displayName: "Theo",
+      kind: "reader" as const,
+      readOnly: true,
+      restartAfterMerge: false,
+      afterLandRestart: false,
+      env: {},
+      migrations: [],
+      persona: CAREFUL,
+      job: "Review every change.\n",
+    },
+  ],
+};
+
+// witness: packages/shared/src/crewHome.ts | persona: member.persona, → persona: undefined,
+it("SH+1: crewmates.yaml keeps a crewmate's persona, its template reference included, from one save to the next read; breaks: saving a crew drops the persona the person gave a crewmate", () => {
+  const read = parseCrewHome("guestbook", renderCrewHome(personaCrew));
+  expect([read.issues, read.definition?.members[0]?.persona]).toEqual([[], CAREFUL]);
+});
+
+// witness: packages/shared/src/crewHome.ts | persona: readPersona(who, CREWMATES_FILE, issues, handle), → persona: undefined,
+it("SH+2: A crewmate of the Mate read from crewmates.yaml carries its persona, its template reference included, so a seat in another crew keeps it; breaks: seating a crewmate in a second crew writes its record back without its persona", () => {
+  expect(mateCrewmates(renderCrewHome(personaCrew)).map((crewmate) => crewmate.persona)).toEqual([
+    CAREFUL,
   ]);
 });
 
