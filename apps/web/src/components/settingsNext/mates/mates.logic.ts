@@ -137,7 +137,6 @@ export type MateChip = {
   readonly tone: "neutral" | "info" | "success" | "warning" | "danger";
   readonly kind?: "needs-you" | "waits-on" | "stopped" | "not-answering" | "restart-failed";
   readonly powerDisabled?: true;
-  readonly changeLine?: string;
   readonly detail?: string;
   readonly needsAttention?: true;
   readonly stoppedReason?: string;
@@ -356,7 +355,6 @@ function mateChangeChip(
   return {
     label: work.phase,
     tone: failed ? "danger" : busy ? "info" : waits || work.readyDraft ? "warning" : "neutral",
-    changeLine: `#${number} ${work.title}`,
     row: {
       text,
       mark: {

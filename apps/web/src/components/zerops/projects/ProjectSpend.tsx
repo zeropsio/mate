@@ -1,8 +1,8 @@
 /**
- * A project's spend over the last 30 days, a row of its page's side column: the figure, what it is
- * a day, and a bar a day. Each day stacks compute (Zerops) under model tokens (the organization's
- * key); a bar's tooltip says the day's split. Settings keeps the Usage door available when the
- * report cannot be read and offers a retry for an unavailable read.
+ * A project's spend over the last 30 days, its Overview door (`ProjectSpendRowView`): the total, a
+ * monochrome bar a day whose tooltip splits the day into compute (Zerops) and model tokens (the
+ * organization's key), and the 30 days split into production, stages and Mates. The door opens
+ * Usage for the project; an unavailable read says so and offers a retry in its place.
  */
 import {
   agentUsage,
