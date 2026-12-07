@@ -173,3 +173,18 @@ each break is caught once, at the cheapest level that can see it.
   documentation.
 - **Credentials** are never printed, echoed, committed or pasted, and never read out of a file by a
   shell command.
+
+## 7. Pipelines work for everyone
+
+Several people build Mate, each with their own workflow, and a Mate develops Mate inside Mate. A
+repository's CI on GitHub, its Zerops build (`zerops.yml`), its landing and its release run the
+same for every contributor: a person, an agent on a laptop, the board, or a Mate in its container.
+
+- **No step assumes its runner.** No step needs a particular machine, path, secret store, tool,
+  branch name or the board. A host's extra (a queue, a build pool, a RAM disk) is optional: without
+  it the step runs the same.
+- **What a contributor provides is written down.** Every environment variable, checkout, tool,
+  repository secret or variable a step needs is named in the repository's docs at that step.
+- **A build change is proven on every builder.** A change to a build or its settings passes in CI,
+  on a laptop and on the hosted Zerops builder (a `zcli push` of an affected setup to a service of
+  your own) before it lands.
