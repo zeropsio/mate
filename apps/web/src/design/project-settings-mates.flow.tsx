@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 
+import { SettingsPlatformLink } from "~/components/settingsNext/SettingsPlatformLink";
 import {
   AutomatedMates,
   AutomationSettingsLink,
@@ -9,7 +10,6 @@ import {
   AddMateButton,
   AutomatedMateKeyLine,
   MatePageMenu,
-  MatePlatformLink,
   MateSettingRow,
   MateSettingsSection,
   MatesBack,
@@ -47,7 +47,7 @@ const add = <AddMateButton onSelect={noop} />;
 const automationLink = <AutomationSettingsLink render={<a href="/settings/automation" />} />;
 const keyLine = <AutomatedMateKeyLine {...automatedKey} />;
 const automatedRowLine = <>$12.40 this month · {keyLine}</>;
-const nav = <Button variant="bare" />;
+const nav = <Button variant="bare" render={<a href="?state=mate-page" />} />;
 const back = <MatesBack render={<a href="?state=one" />} />;
 const act = (id: string, label: string) => ({ id, label, onSelect: noop });
 const menu = (
@@ -121,7 +121,7 @@ function Sections({
     <>
       <MateSettingsSection title="Agents">
         {automated ? (
-          <MateSettingRow title="Organization key" line={keyLine} render={door} />
+          <MateSettingRow title="Organization key" line={keyLine} link={door} />
         ) : (
           <>
             <MateSettingRow
@@ -133,28 +133,34 @@ function Sections({
               line="Not signed in"
               control={!reader && press("Sign in")}
             />
-            {!reader && <MateSettingRow title="Models and usage" render={door} />}
+            {!reader && <MateSettingRow title="Models and usage in Settings" link={door} />}
           </>
         )}
       </MateSettingsSection>
       {!reader && (
         <MateSettingsSection title="How it works">
-          <MateSettingRow title="Persona" line="Default" render={door} />
-          <MateSettingRow title="Tools" line="3 MCP servers" render={door} />
+          <MateSettingRow title="Persona" line="Default" control={press("Open")} />
+          <MateSettingRow title="Tools" line="3 MCP servers" control={press("Open")} />
           {vault(name, automated ? pax.tint : amos.tint)}
         </MateSettingsSection>
       )}
       <MateSettingsSection title="Workspace">
-        <MateSettingRow title="Addresses" line="2 open to the web" render={door} />
+        <MateSettingRow
+          title="Addresses"
+          line="2 open to the web"
+          control={reader ? undefined : press("Open")}
+        />
         <MateSettingRow
           title="Zerops"
           line="2 services"
-          control={!reader && <MatePlatformLink href="?state=mate-page" />}
+          control={reader ? undefined : <SettingsPlatformLink href="?state=mate-page" />}
         />
       </MateSettingsSection>
       <MateSettingsSection title={`Who reaches ${name}`}>
-        <MateSettingRow title="Access" line="16 people · Jonah can write" render={door} />
-        {!reader && !automated && <MateSettingRow title="Hand over" render={door} />}
+        <MateSettingRow title="Project access" line="16 people · Jonah can write" link={door} />
+        {!reader && !automated && (
+          <MateSettingRow title="Ownership" control={press("Hand over…")} />
+        )}
       </MateSettingsSection>
     </>
   );
@@ -342,7 +348,7 @@ export default defineFlow<
     }),
     "read-only": show({
       ...detail,
-      line: detail.line + " · You can read",
+      line: detail.line + " · You can read the conversation",
       menu: undefined,
       actions: (
         <>

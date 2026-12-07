@@ -1,7 +1,14 @@
 import { changePressWords, type ApplicationLadder } from "@t3tools/client-runtime/zerops";
 
 import { Button } from "~/components/ui/button";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
+import {
+  Dialog,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+  DialogTrigger,
+} from "~/components/ui/dialog";
 import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
 import { Row } from "~/components/ui/row";
@@ -46,13 +53,13 @@ export function PlacesDraftSettings({
     <Row
       control={
         canChange ? (
-          <CollapsibleTrigger
+          <DialogTrigger
             render={
               <Button aria-label="Change how your drafts start" size="sm" variant="secondary" />
             }
           >
             Change
-          </CollapsibleTrigger>
+          </DialogTrigger>
         ) : undefined
       }
       controlStays
@@ -64,10 +71,13 @@ export function PlacesDraftSettings({
   );
   if (!canChange) return row;
   return (
-    <Collapsible>
+    <Dialog>
       {row}
-      <CollapsiblePanel>
-        <div className="px-3 pb-3">
+      <DialogPopup>
+        <DialogHeader>
+          <DialogTitle>Draft settings</DialogTitle>
+        </DialogHeader>
+        <DialogPanel>
           <ProjectDraftModes
             controls={app.modes.controls}
             ladder={ladder}
@@ -75,8 +85,8 @@ export function PlacesDraftSettings({
             modes={settings.rows}
             nameOf={nameOf}
           />
-        </div>
-      </CollapsiblePanel>
-    </Collapsible>
+        </DialogPanel>
+      </DialogPopup>
+    </Dialog>
   );
 }

@@ -6,6 +6,7 @@ import {
   type VaultView,
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
+import { ArrowUpRightIcon } from "lucide-react";
 import { useEffect, useMemo, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -169,7 +170,7 @@ export function PlaceInformationRows({
               size="sm"
               variant="ghost"
             >
-              See the failed deploy
+              Open the failed check <ArrowUpRightIcon aria-hidden="true" />
             </Button>
           ) : (
             <Button

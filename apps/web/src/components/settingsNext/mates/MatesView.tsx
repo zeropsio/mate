@@ -1,10 +1,4 @@
-import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  EllipsisIcon,
-  ExternalLinkIcon,
-  PlusIcon,
-} from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, EllipsisIcon, PlusIcon } from "lucide-react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 
 import { Badge } from "~/components/ui/badge";
@@ -89,12 +83,12 @@ export function AutomatedMateKeyLine(automatedKey: AutomatedMateKey) {
 export function MateSettingRow({
   title,
   line,
-  render,
+  link,
   control,
 }: {
   readonly title: string;
   readonly line?: ReactNode;
-  readonly render?: ReactElement | undefined;
+  readonly link?: ReactElement | undefined;
   readonly control?: ReactNode;
 }) {
   return (
@@ -104,8 +98,8 @@ export function MateSettingRow({
       line={line}
       lineWraps
       control={control}
-      {...(render && {
-        render,
+      {...(link && {
+        render: link,
         pressable: true,
         meta: <ChevronRightIcon aria-hidden="true" className="size-4" />,
       })}
@@ -222,18 +216,6 @@ export function MatesBack({ render }: { readonly render: ReactElement }) {
   return (
     <Button className="justify-self-start" variant="ghost-muted" size="xs" render={render}>
       <ChevronLeftIcon aria-hidden="true" /> Mates
-    </Button>
-  );
-}
-
-export function MatePlatformLink({ href }: { readonly href: string }) {
-  return (
-    <Button
-      size="xs"
-      variant="ghost-muted"
-      render={<a href={href} target="_blank" rel="noreferrer" aria-label="Open in Platform" />}
-    >
-      Open <ExternalLinkIcon aria-hidden="true" />
     </Button>
   );
 }

@@ -8,10 +8,11 @@ import { Dot } from "~/components/ui/dot";
 import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
 import { Row } from "~/components/ui/row";
-import { SectionHeader, SectionLink } from "~/components/ui/section";
+import { SectionHeader } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
 import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
 
+import { SettingsPlatformLink } from "../SettingsPlatformLink";
 import type { PlaceInformationProps } from "./PlaceInformation";
 import type { SettingsPlaceRow } from "./places.logic";
 
@@ -71,13 +72,7 @@ export function PlacesView({
             <SectionHeader
               action={
                 row.projectId === undefined ? undefined : (
-                  <SectionLink
-                    render={
-                      <a href={zeropsProjectUrl(row.projectId)} rel="noreferrer" target="_blank" />
-                    }
-                  >
-                    Zerops <ArrowUpRightIcon aria-hidden="true" />
-                  </SectionLink>
+                  <SettingsPlatformLink href={zeropsProjectUrl(row.projectId)} />
                 )
               }
               count={row.platform}

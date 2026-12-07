@@ -90,7 +90,7 @@ export function SettingsNext({
     rename: { id: "rename", label: "Rename", onSelect: () => setRenaming(true) },
     delete: {
       id: "delete",
-      label: "Delete",
+      label: "Delete…",
       variant: "destructive",
       onSelect: () =>
         void navigate({

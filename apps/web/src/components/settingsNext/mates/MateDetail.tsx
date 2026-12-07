@@ -38,11 +38,11 @@ import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
 import { useZeropsContainers } from "~/zerops/zeropsContainers";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
+import { SettingsPlatformLink } from "../SettingsPlatformLink";
 import { ValuesDoor, ValuesVault } from "../values/ValuesVault";
 import {
   AutomatedMateKeyLine,
   MatePageMenu,
-  MatePlatformLink,
   MateSettingRow,
   MateSettingsSection,
   MatesView,
@@ -141,7 +141,7 @@ export function MateDetail({
     review?.line,
     reason ?? chip.stoppedReason ?? chip.detail,
     owner,
-    rows.readOnlyLine ? "You can read" : undefined,
+    rows.readOnlyLine ? "You can read the conversation" : undefined,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -152,7 +152,7 @@ export function MateDetail({
             key="organization-key"
             title="Organization key"
             line={<AutomatedMateKeyLine {...automatedKey} />}
-            render={automationLink ? <Link to="/settings/automation" /> : undefined}
+            link={automationLink ? <Link to="/settings/automation" /> : undefined}
           />,
         ]
       : agents !== undefined
@@ -200,11 +200,19 @@ export function MateDetail({
     publicAccess.state === "ready" ? `${publicAccess.routes.length} open to the web` : undefined;
   const addressDoor =
     writable && orgId !== null ? (
-      <Button variant="bare" onClick={() => openAddresses({ orgId, groupId, projectId })} />
+      <Button
+        aria-haspopup="dialog"
+        aria-label="Open addresses"
+        onClick={() => openAddresses({ orgId, groupId, projectId })}
+        size="sm"
+        variant="secondary"
+      >
+        Open
+      </Button>
     ) : undefined;
   const platformDoor =
     writable && identity?.projectUrl !== undefined ? (
-      <MatePlatformLink href={identity.projectUrl} />
+      <SettingsPlatformLink href={identity.projectUrl} />
     ) : undefined;
   return (
     <MatesView
@@ -298,8 +306,8 @@ export function MateDetail({
           {agentRows}
           {automatedKey === undefined && controlsEnvironment !== undefined && (
             <MateSettingRow
-              title="Models and usage"
-              render={
+              title="Models and usage in Settings"
+              link={
                 <Link to="/settings/providers" search={{ environmentId: controlsEnvironment }} />
               }
             />
@@ -313,7 +321,17 @@ export function MateDetail({
               <MateSettingRow
                 key={id}
                 title={PANEL_TITLES[id]}
-                render={<Button variant="bare" onClick={() => setPanel(id)} />}
+                control={
+                  <Button
+                    aria-haspopup="dialog"
+                    aria-label={`Open ${PANEL_TITLES[id]}`}
+                    onClick={() => setPanel(id)}
+                    size="sm"
+                    variant="secondary"
+                  >
+                    Open
+                  </Button>
+                }
               />
             ))}
           {vaultOrganization !== null && (
@@ -338,7 +356,7 @@ export function MateDetail({
       {(addressLine !== undefined || addressDoor || services !== undefined || platformDoor) && (
         <MateSettingsSection title="Workspace">
           {(addressLine !== undefined || addressDoor) && (
-            <MateSettingRow title="Addresses" line={addressLine} render={addressDoor} />
+            <MateSettingRow title="Addresses" line={addressLine} control={addressDoor} />
           )}
           {(services !== undefined || platformDoor) && (
             <MateSettingRow
@@ -357,9 +375,9 @@ export function MateDetail({
         <MateSettingsSection title={"Who reaches " + name}>
           {rows.showAccess && (
             <MateSettingRow
-              title="Access"
+              title="Project access"
               line={rows.accessLine}
-              render={
+              link={
                 rows.openAccess ? (
                   <Link
                     to="/group/$groupId/settings"
@@ -372,8 +390,18 @@ export function MateDetail({
           )}
           {offers.handOver && (
             <MateSettingRow
-              title="Hand over"
-              render={<Button variant="bare" onClick={offers.handOver.onSelect} />}
+              title="Ownership"
+              control={
+                <Button
+                  aria-haspopup="dialog"
+                  aria-label={offers.handOver.label}
+                  onClick={offers.handOver.onSelect}
+                  size="sm"
+                  variant="secondary"
+                >
+                  Hand over…
+                </Button>
+              }
             />
           )}
         </MateSettingsSection>
