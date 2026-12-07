@@ -15,6 +15,7 @@ import {
   type RuntimeTaskStatus,
   type ThreadId,
   type TurnCompletedPayload,
+  type UserInputQuestion,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -73,14 +74,18 @@ import {
 } from "../acp/AntigravityAcpSupport.ts";
 import {
   antigravityApprovalOptions,
+  antigravityAskAnswer,
   antigravitySubagentOutput,
+  antigravityWaitingQuestions,
   classifyAntigravitySubagentToolCall,
   extractAntigravityUserInputQuestion,
+  isAntigravityAskPrint,
   isAntigravityOpenCommand,
   isAntigravitySubagentReplayStart,
   isAntigravityUserInputRequest,
   makeAntigravityUserInputResponse,
   normalizeAntigravityToolCall,
+  noteAntigravityAsk,
   sanitizeAntigravityToolPayload,
   selectAntigravityPermissionOptionId,
 } from "../acp/AntigravityProtocol.ts";
@@ -167,13 +172,27 @@ interface PendingApproval {
   }>;
 }
 
-interface PendingQuestion {
-  readonly request: NativePermission;
-  readonly response: Deferred.Deferred<{
-    readonly answers: ProviderUserInputAnswers;
-    readonly result: NativePermissionResponse;
-  }>;
-}
+/**
+ * A question waiting on the person: one agy asks through the permission method, answered with
+ * an option, or one its `ask_question` call asks, answered by the next prompt's text (none when
+ * the question is called off).
+ */
+type PendingQuestion =
+  | {
+      readonly _tag: "permission";
+      readonly request: NativePermission;
+      readonly response: Deferred.Deferred<{
+        readonly answers: ProviderUserInputAnswers;
+        readonly result: NativePermissionResponse;
+      }>;
+    }
+  | {
+      readonly _tag: "ask";
+      readonly questions: ReadonlyArray<UserInputQuestion>;
+      readonly response: Deferred.Deferred<
+        { readonly answers: ProviderUserInputAnswers; readonly text: string } | undefined
+      >;
+    };
 
 interface OpenCommand {
   readonly toolCall: AcpToolCallState;
@@ -235,6 +254,12 @@ interface SessionContext {
   readonly commandLock: Semaphore.Semaphore;
   readonly approvals: Map<ApprovalRequestId, PendingApproval>;
   readonly questions: Map<ApprovalRequestId, PendingQuestion>;
+  /** A crewmate's thread: its asks are the crew's, never raised to a person here. */
+  readonly profiled: boolean;
+  /** agy's `ask_question` calls the running prompt left waiting on an answer, by call. */
+  readonly asks: Map<string, ReadonlyArray<Omit<UserInputQuestion, "id">>>;
+  /** The agent's text item that only prints a waiting question: the person's card says it. */
+  askPrint: string | undefined;
   readonly commands: Map<string, OpenCommand>;
   /** Keep only IDs after settlement or MCP exclusion so merged late updates cannot change identity. */
   readonly subagents: Map<string, OpenSubagent | "finished" | "mcp">;
@@ -422,10 +447,12 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
       });
     }
     for (const pending of context.questions.values()) {
-      yield* Deferred.succeed(pending.response, {
-        answers: {},
-        result: { outcome: { outcome: "cancelled" } },
-      });
+      if (pending._tag === "ask") yield* Deferred.succeed(pending.response, undefined);
+      else
+        yield* Deferred.succeed(pending.response, {
+          answers: {},
+          result: { outcome: { outcome: "cancelled" } },
+        });
     }
   });
 
@@ -538,7 +565,7 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
         answers: ProviderUserInputAnswers;
         result: NativePermissionResponse;
       }>();
-      context.questions.set(requestId, { request, response });
+      context.questions.set(requestId, { _tag: "permission", request, response });
       return yield* Effect.gen(function* () {
         yield* emit({
           type: "user-input.requested",
@@ -642,6 +669,15 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
         return;
       case "AssistantItemStarted":
       case "AssistantItemCompleted":
+        // agy's print of a waiting question: the question's card says it.
+        if (event._tag === "AssistantItemStarted" && isAntigravityAskPrint(context.asks)) {
+          context.askPrint = event.itemId;
+          return;
+        }
+        if (event.itemId === context.askPrint) {
+          if (event._tag === "AssistantItemCompleted") context.askPrint = undefined;
+          return;
+        }
         yield* emit(
           makeAcpAssistantItemEvent({
             stamp: yield* stamp,
@@ -655,6 +691,7 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
         return;
       case "ThoughtDelta":
       case "ContentDelta":
+        if (event._tag === "ContentDelta" && isAntigravityAskPrint(context.asks)) return;
         yield* emit(
           makeAcpContentDeltaEvent({
             stamp: yield* stamp,
@@ -687,6 +724,9 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
         let wakes = false;
         yield* context.commandLock.withPermit(
           Effect.gen(function* () {
+            // Only a person's prompt waits on its asks; a crew's and agy's own reply never do.
+            if (!context.profiled && context.selfTurn === undefined && context.activeTurnId)
+              noteAntigravityAsk(context.asks, event.toolCall);
             const toolCall = normalizeAntigravityToolCall(event.toolCall);
             const tracked = context.subagents.get(toolCall.toolCallId);
             if (tracked === "finished") return;
@@ -986,6 +1026,9 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
             commandLock: yield* Semaphore.make(1),
             approvals: new Map(),
             questions: new Map(),
+            profiled: profileSetup !== undefined,
+            asks: new Map(),
+            askPrint: undefined,
             commands: new Map(),
             subagents: new Map(),
             turns: [],
@@ -1324,6 +1367,87 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
       yield* armSelfTurnEnd(context, self);
     });
 
+  /** The send's turn is still running and still this send's: no Stop, steer or exit came since. */
+  const isCurrentTurn = (context: SessionContext, turn: TurnIntent) =>
+    !turn.settled && !context.stopped && context.generation === turn.generation;
+
+  /**
+   * Sends a prompt of the active turn and returns once agy has it; the caller holds the prompt
+   * lock. The asks start empty: they are the ones this prompt leaves waiting.
+   */
+  const dispatchPrompt = (
+    context: SessionContext,
+    prompt: Parameters<Runtime["prompt"]>[0]["prompt"],
+  ) =>
+    Effect.gen(function* () {
+      context.asks.clear();
+      context.askPrint = undefined;
+      const dispatched = yield* Deferred.make<void>();
+      const fiber = yield* context.runtime
+        .prompt({ prompt }, { dispatched })
+        .pipe(Effect.forkIn(context.scope));
+      context.promptFiber = fiber;
+      // Fiber.join can skip a scope-close waiter when the child is interrupted.
+      // Unwrap the Exit after Fiber.await returns.
+      yield* Effect.raceFirst(
+        Deferred.await(dispatched),
+        Fiber.await(fiber).pipe(
+          Effect.flatMap((exit) => exit),
+          Effect.asVoid,
+        ),
+      );
+      return fiber;
+    });
+
+  /**
+   * Raises the questions agy's prompt left waiting, as a native question is raised, and waits
+   * for the person: the text agy takes as their answer, or none once the question is called off
+   * (a Stop, a send that takes the turn over, the session's end).
+   */
+  const askPerson = (
+    context: SessionContext,
+    turn: TurnIntent,
+    questions: ReadonlyArray<UserInputQuestion>,
+  ) =>
+    Effect.gen(function* () {
+      const requestId = ApprovalRequestId.make(yield* randomId);
+      const runtimeRequestId = RuntimeRequestId.make(requestId);
+      const response = yield* Deferred.make<
+        { readonly answers: ProviderUserInputAnswers; readonly text: string } | undefined
+      >();
+      // Under the prompt lock, where a Stop or a steering send calls every question off.
+      const asked = yield* context.promptLock.withPermit(
+        Effect.sync(() => {
+          if (!isCurrentTurn(context, turn)) return false;
+          context.questions.set(requestId, { _tag: "ask", questions, response });
+          return true;
+        }),
+      );
+      if (!asked) return undefined;
+      return yield* Effect.gen(function* () {
+        yield* emit({
+          type: "user-input.requested",
+          ...(yield* stamp),
+          provider: PROVIDER,
+          threadId: context.threadId,
+          turnId: turn.turnId,
+          requestId: runtimeRequestId,
+          payload: { questions },
+        });
+        const answer = yield* Deferred.await(response);
+        yield* emit({
+          type: "user-input.resolved",
+          ...(yield* stamp),
+          provider: PROVIDER,
+          threadId: context.threadId,
+          turnId: turn.turnId,
+          requestId: runtimeRequestId,
+          payload: { answers: answer?.answers ?? {} },
+        });
+        return answer?.text;
+      }).pipe(Effect.ensuring(Effect.sync(() => context.questions.delete(requestId))));
+    });
+
   const sendTurn: Adapter["sendTurn"] = Effect.fn("AntigravityAdapter.sendTurn")(function* (input) {
     const context = yield* requireSession(input.threadId);
     if (input.modelSelection && input.modelSelection.instanceId !== options.instanceId) {
@@ -1448,55 +1572,60 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
             ...(model ? { model } : {}),
             updatedAt: yield* nowIso,
           };
-          const dispatched = yield* Deferred.make<void>();
-          const fiber = yield* context.runtime
-            .prompt(
-              {
-                prompt: [
-                  ...prompt,
-                  {
-                    type: "text",
-                    text: [buildRuntimeInstructions({ harness: "Antigravity", model }), persona]
-                      .filter(Boolean)
-                      .join("\n"),
-                  },
-                  ...(turnProfile.instructions
-                    ? [{ type: "text" as const, text: turnProfile.instructions }]
-                    : []),
-                ],
-              },
-              { dispatched },
-            )
-            .pipe(Effect.forkIn(context.scope));
-          context.promptFiber = fiber;
-          // Fiber.join can skip a scope-close waiter when the child is interrupted.
-          // Unwrap the Exit after Fiber.await returns.
-          yield* Effect.raceFirst(
-            Deferred.await(dispatched),
-            Fiber.await(fiber).pipe(
-              Effect.flatMap((exit) => exit),
-              Effect.asVoid,
-            ),
-          );
+          const fiber = yield* dispatchPrompt(context, [
+            ...prompt,
+            {
+              type: "text",
+              text: [buildRuntimeInstructions({ harness: "Antigravity", model }), persona]
+                .filter(Boolean)
+                .join("\n"),
+            },
+            ...(turnProfile.instructions
+              ? [{ type: "text" as const, text: turnProfile.instructions }]
+              : []),
+          ]);
           return { turn, fiber };
         }),
       );
-      const result = yield* Fiber.await(launch.fiber).pipe(Effect.flatMap((exit) => exit));
-      yield* context.runtime.drainEvents;
-      if (context.stopped) {
-        return yield* new ProviderAdapterSessionClosedError({
-          provider: PROVIDER,
-          threadId: input.threadId,
-        });
+      const closed = () =>
+        new ProviderAdapterSessionClosedError({ provider: PROVIDER, threadId: input.threadId });
+      let fiber = launch.fiber;
+      let stopReason: EffectAcpSchema.PromptResponse["stopReason"];
+      // A prompt agy ends with a question waiting does not end the turn: the person's answer is
+      // its next prompt, and the turn ends with the first prompt that leaves none waiting.
+      while (true) {
+        const result = yield* Fiber.await(fiber).pipe(Effect.flatMap((exit) => exit));
+        yield* context.runtime.drainEvents;
+        if (context.stopped) return yield* closed();
+        const record = context.turns.find((turn) => turn.id === launch.turn.turnId);
+        if (record) record.items.push(result);
+        else context.turns.push({ id: launch.turn.turnId, items: [result] });
+        stopReason = result.stopReason;
+        const questions =
+          stopReason === "cancelled" ? undefined : antigravityWaitingQuestions(context.asks);
+        if (questions === undefined) break;
+        const answer = yield* askPerson(context, launch.turn, questions);
+        if (context.stopped) return yield* closed();
+        if (answer === undefined) {
+          stopReason = "cancelled";
+          break;
+        }
+        const next = yield* context.promptLock.withPermit(
+          Effect.suspend(() =>
+            isCurrentTurn(context, launch.turn)
+              ? dispatchPrompt(context, [{ type: "text", text: answer }])
+              : Effect.undefined,
+          ),
+        );
+        // Taken over by a send that steered into the turn: that send ends it.
+        if (next === undefined) break;
+        fiber = next;
       }
-      const record = context.turns.find((turn) => turn.id === launch.turn.turnId);
-      if (record) record.items.push(result);
-      else context.turns.push({ id: launch.turn.turnId, items: [result] });
       yield* context.promptLock.withPermit(
         finishTurn(launch.turn, {
-          state: result.stopReason === "cancelled" ? "cancelled" : "completed",
-          stopReason: result.stopReason,
-          ...acpTerminalReason(result.stopReason),
+          state: stopReason === "cancelled" ? "cancelled" : "completed",
+          stopReason,
+          ...acpTerminalReason(stopReason),
         }),
       );
       return {
@@ -1654,6 +1783,18 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
           method: "session/request_permission",
           detail: "This question is no longer pending.",
         });
+      }
+      if (pending._tag === "ask") {
+        const text = antigravityAskAnswer(pending.questions, answers);
+        if (text === undefined) {
+          return yield* new ProviderAdapterValidationError({
+            provider: PROVIDER,
+            operation: "respondToUserInput",
+            issue: "Answer each of Antigravity's questions before sending.",
+          });
+        }
+        yield* Deferred.succeed(pending.response, { answers, text });
+        return;
       }
       const result = makeAntigravityUserInputResponse(pending.request, answers);
       if (!result) {

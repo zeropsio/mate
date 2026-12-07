@@ -1,7 +1,16 @@
 import { expect, it } from "@effect/vitest";
-import { ProviderDriverKind, RuntimeRequestId, TurnId } from "@t3tools/contracts";
+import {
+  ProviderDriverKind,
+  RuntimeRequestId,
+  TurnId,
+  type UserInputQuestion,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import type * as EffectAcpSchema from "effect-acp/compat";
+import * as AcpWireSchema from "effect-acp/schema-v1";
+
+import askWire from "../testFixtures/antigravityAskQuestionWire.json" with { type: "json" };
 
 import {
   makeAcpRequestOpenedEvent,
@@ -16,11 +25,15 @@ import {
 import { sanitizeAcpStderrExcerpt } from "./AcpStderr.ts";
 import {
   antigravityApprovalOptions,
+  antigravityAskAnswer,
+  antigravityWaitingQuestions,
   extractAntigravityUserInputQuestion,
+  isAntigravityAskPrint,
   isAntigravityUserInputRequest,
   makeAntigravityUserInputResponse,
   normalizeAntigravitySessionUpdate,
   normalizeAntigravityToolCall,
+  noteAntigravityAsk,
   sanitizeAntigravityToolPayload,
   selectAntigravityPermissionOptionId,
 } from "./AntigravityProtocol.ts";
@@ -1017,4 +1030,112 @@ it("AP24: A call its agent reports completed with an output that says it was rej
     rawPayload: {},
   });
   expect(event.type === "item.completed" ? event.payload.status : event.type).toBe("declined");
+});
+
+const decodeV1Notification = Schema.decodeUnknownSync(AcpWireSchema.SessionNotification);
+/** agy speaks ACP v1; the client passes these updates of v1 on to the runtime unchanged. */
+const decodeWireNotification = (params: unknown) =>
+  decodeV1Notification(params) as unknown as EffectAcpSchema.SessionNotification;
+
+interface AskWirePrompt {
+  readonly text: string;
+  /** The tool calls' names, as the conversation draws them. */
+  readonly calls: Array<string | undefined>;
+  readonly shown: Array<string>;
+  readonly printed: Array<string>;
+  asked?: ReadonlyArray<UserInputQuestion> | undefined;
+}
+
+/** A recorded agy exchange, prompt by prompt, through the adapter's own reading of each update. */
+const replayAskWire = (
+  messages: ReadonlyArray<{ readonly from: string; readonly message: unknown }>,
+) => {
+  const waiting = new Map<string, ReadonlyArray<Omit<UserInputQuestion, "id">>>();
+  const prompts: Array<AskWirePrompt> = [];
+  for (const { from, message } of messages) {
+    const { method, params, result } = message as {
+      method?: string;
+      params?: { prompt?: ReadonlyArray<{ text: string }> };
+      result?: unknown;
+    };
+    if (from === "client" && method === "session/prompt") {
+      const text = params?.prompt?.map((block) => block.text).join("") ?? "";
+      prompts.push({ text, calls: [], shown: [], printed: [] });
+      continue;
+    }
+    const prompt = prompts.at(-1)!;
+    if (result !== undefined) {
+      prompt.asked = antigravityWaitingQuestions(waiting);
+      continue;
+    }
+    if (method !== "session/update") continue;
+    const notification = normalizeAntigravitySessionUpdate(decodeWireNotification(params));
+    for (const event of parseSessionUpdateEvent(notification).events) {
+      if (event._tag === "ToolCallUpdated") {
+        noteAntigravityAsk(waiting, event.toolCall);
+        prompt.calls.push(normalizeAntigravityToolCall(event.toolCall).title);
+      }
+      if (event._tag === "ContentDelta") {
+        (isAntigravityAskPrint(waiting) ? prompt.printed : prompt.shown).push(event.text);
+      }
+    }
+  }
+  return prompts;
+};
+
+const goldOrJade = (question: string): UserInputQuestion => ({
+  id: "0",
+  header: "Question",
+  question,
+  multiSelect: false,
+  allowCustomAnswer: true,
+  options: [
+    { label: "Gold", description: "" },
+    { label: "Jade", description: "" },
+  ],
+});
+
+// witness: apps/server/src/provider/acp/AntigravityProtocol.ts | if (title?.trim().replace(/^(?:Running |Run )/u, "") !== "ask_question") return undefined; → if (title?.trim() !== "ask_question") return undefined;
+it('AP+1: An Antigravity question asked with its `ask_question` call reaches the person as that call\'s questions and choices, single or several, open to typed answers, its call drawn as the question tool, and the text agy prints for the waiting question is held back while the agent\'s words after the answer are shown; breaks: the person reads "[1] Gold [2] Jade" as prose under a "No result" row with nothing to press', () => {
+  const [asked, answered] = replayAskWire(askWire.recordings.answered.messages);
+  expect(asked).toMatchObject({
+    asked: [goldOrJade("Which do you choose?")],
+    printed: ["\nWhich do you choose?\n- [1] Gold\n- [2] Jade\n"],
+    shown: [],
+    calls: ["AskUserQuestion", "AskUserQuestion"],
+  });
+  expect(answered).toMatchObject({
+    text: "Jade",
+    calls: ["AskUserQuestion"],
+    printed: [],
+    shown: ["Jade"],
+  });
+  expect(answered?.asked).toBeUndefined();
+  const [skipping] = replayAskWire(askWire.recordings.skipPermissions.messages);
+  expect(skipping).toMatchObject({
+    asked: [goldOrJade("Which option do you choose?")],
+    printed: ["\nWhich option do you choose?\n- [1] Gold\n- [2] Jade\n"],
+    shown: [],
+  });
+});
+
+// witness: apps/server/src/provider/acp/AntigravityProtocol.ts | .join("\n") → .join(", ")
+it("AP+2: The answer to an Antigravity `ask_question` is the next prompt's text: one question's chosen label or typed words alone, several choices each on its own line, several questions each followed by its answer, and nothing while a question has no answer; breaks: agy takes a joined or empty answer for the person's choice", () => {
+  const [asked, answered] = replayAskWire(askWire.recordings.answered.messages);
+  expect(antigravityAskAnswer(asked!.asked!, { "0": "Jade" })).toBe(answered!.text);
+  const one = [goldOrJade("Which metal?")];
+  expect(antigravityAskAnswer(one, { "0": "  Neither: teal, please \n" })).toBe(
+    "Neither: teal, please",
+  );
+  const several: ReadonlyArray<UserInputQuestion> = [
+    { ...goldOrJade("Which metals?"), multiSelect: true },
+    { ...goldOrJade("Which size?"), id: "1", options: [{ label: "Large", description: "" }] },
+  ];
+  expect(antigravityAskAnswer(several, { "0": ["Gold", "Jade"], "1": "Large" })).toBe(
+    "Which metals?\nGold\nJade\n\nWhich size?\nLarge",
+  );
+  expect(antigravityAskAnswer(several, { "0": ["Gold"] })).toBeUndefined();
+  expect(antigravityAskAnswer(several, { "0": [], "1": "Large" })).toBeUndefined();
+  expect(antigravityAskAnswer(one, { "0": "   " })).toBeUndefined();
+  expect(antigravityAskAnswer(one, { "0": 3 })).toBeUndefined();
 });

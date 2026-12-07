@@ -1,0 +1,492 @@
+{
+  "capturedWith": {
+    "cli": "agy 1.5.25 (Antigravity ACP Server), its default model",
+    "protocol": "ACP v1 over stdio"
+  },
+  "origin": "A probe client speaking ACP to `agy acp --gemini-dir <isolated copy>` in an empty folder: initialize, session/new, then session/prompt asking for one multiple-choice question through its question tool; with an answer, a second session/prompt whose text is the answer. Every JSON-RPC line both ways was logged; listed here from the first session/prompt on. The probe logged a message chunk by its content alone: each is set back in its session/update notification.",
+  "recordings": {
+    "answered": {
+      "steps": "agy acp, default permissions; first prompt as above; second prompt \"Jade\", the label of the chosen option",
+      "messages": [
+        {
+          "from": "client",
+          "message": {
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "session/prompt",
+            "params": {
+              "sessionId": "399d1ef8-f77a-47ba-9d21-0743212bd634",
+              "prompt": [
+                {
+                  "type": "text",
+                  "text": "Do not read or write any file and run no command. Ask me exactly one multiple-choice question with two choices, Gold and Jade, using your tool for asking the user a question (not plain text). After I answer, reply with the one word I chose and stop."
+                }
+              ]
+            }
+          }
+        },
+        {
+          "from": "agent",
+          "message": {
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+              "sessionId": "399d1ef8-f77a-47ba-9d21-0743212bd634",
+              "update": {
+                "sessionUpdate": "usage_update",
+                "used": 0,
+                "size": 1048576
+              }
+            }
+          }
+        },
+        {
+          "from": "agent",
+          "message": {
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+              "sessionId": "399d1ef8-f77a-47ba-9d21-0743212bd634",
+              "update": {
+                "sessionUpdate": "session_info_update",
+                "title": "Gold Or Jade Choice"
+              }
+            }
+          }
+        },
+        {
+          "from": "agent",
+          "message": {
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+              "sessionId": "399d1ef8-f77a-47ba-9d21-0743212bd634",
+              "update": {
+                "sessionUpdate": "agent_thought_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "Request restricts execution to a single question with binary choices, Gold and Jade, avoiding any file or command operations. Proceeding to formulate the prompt matching these specified constraints.\n\n"
+                }
+              }
+            }
+          }
+        },
+        {
+          "from": "agent",
+          "message": {
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+              "sessionId": "399d1ef8-f77a-47ba-9d21-0743212bd634",
+              "update": {
+                "sessionUpdate": "usage_update",
+                "used": 9525,
+                "size": 1048576
+              }
+            }
+          }
+        },
+        {
+          "from": "agent",
+          "message": {
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+              "sessionId": "399d1ef8-f77a-47ba-9d21-0743212bd634",
+              "update": {
+                "sessionUpdate": "tool_call",
+                "toolCallId": "call_11552481581066338600",
+                "name": "ask_question",
+                "args": {
+                  "questions": [
+                    {
+                      "is_multi_select": false,
+                      "options": ["Gold", "Jade"],
+                      "question": "Which do you choose?"
+                    }
+                  ]
+                },
+                "status": "in_progress",
+                "kind": "other",
+                "title": "Run ask_question",
+                "rawInput": {
+                  "questions": [
+                    {
+                      "is_multi_select": false,
+                      "options": ["Gold", "Jade"],
+                      "question": "Which do you choose?"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "from": "agent",
+          "message": {
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+              "sessionId": "399d1ef8-f77a-47ba-9d21-0743212bd634",
+              "update": {
+                "sessionUpdate": "tool_call_update",
+                "toolCallId": "call_11552481581066338600",
+                "name": "ask_question",
+                "args": {
+                  "questions": [
+                    {
+                      "is_multi_select": false,
+                      "options": ["Gold", "Jade"],
+                      "question": "Which do you choose?"
+                    }
+                  ]
+                },
+                "status": "pending",
+                "kind": "other",
+                "title": "Run ask_question",
+                "rawInput": {
+                  "questions": [
+                    {
+                      "is_multi_select": false,
+                      "options": ["Gold", "Jade"],
+                      "question": "Which do you choose?"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "from": "agent",
+          "message": {
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+              "sessionId": "399d1ef8-f77a-47ba-9d21-0743212bd634",
+              "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "\nWhich do you choose?\n- [1] Gold\n- [2] Jade\n"
+                }
+              }
+            }
+          }
+        },
+        {
+          "from": "agent",
+          "message": {
+            "jsonrpc": "2.0",
+            "result": {
+              "stopReason": "end_turn",
+              "usage": {
+                "inputTokens": 9272,
+                "outputTokens": 253,
+                "cachedReadTokens": 0,
+                "cachedWriteTokens": 0,
+                "thoughtTokens": 209,
+                "totalTokens": 9525
+              }
+            },
+            "id": 3
+          }
+        },
+        {
+          "from": "client",
+          "message": {
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "session/prompt",
+            "params": {
+              "sessionId": "399d1ef8-f77a-47ba-9d21-0743212bd634",
+              "prompt": [
+                {
+                  "type": "text",
+                  "text": "Jade"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "from": "agent",
+          "message": {
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+              "sessionId": "399d1ef8-f77a-47ba-9d21-0743212bd634",
+              "update": {
+                "sessionUpdate": "tool_call_update",
+                "toolCallId": "call_11552481581066338600",
+                "name": "ask_question",
+                "args": {
+                  "questions": [
+                    {
+                      "is_multi_select": false,
+                      "options": ["Gold", "Jade"],
+                      "question": "Which do you choose?"
+                    }
+                  ]
+                },
+                "status": "completed",
+                "kind": "other",
+                "title": "Run ask_question",
+                "rawInput": {
+                  "questions": [
+                    {
+                      "is_multi_select": false,
+                      "options": ["Gold", "Jade"],
+                      "question": "Which do you choose?"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "from": "agent",
+          "message": {
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+              "sessionId": "399d1ef8-f77a-47ba-9d21-0743212bd634",
+              "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "Jade"
+                }
+              }
+            }
+          }
+        },
+        {
+          "from": "agent",
+          "message": {
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+              "sessionId": "399d1ef8-f77a-47ba-9d21-0743212bd634",
+              "update": {
+                "sessionUpdate": "usage_update",
+                "used": 9586,
+                "size": 1048576
+              }
+            }
+          }
+        },
+        {
+          "from": "agent",
+          "message": {
+            "jsonrpc": "2.0",
+            "result": {
+              "stopReason": "end_turn",
+              "usage": {
+                "inputTokens": 2334,
+                "outputTokens": 37,
+                "cachedReadTokens": 7215,
+                "cachedWriteTokens": 0,
+                "thoughtTokens": 35,
+                "totalTokens": 9586
+              }
+            },
+            "id": 4
+          }
+        }
+      ]
+    },
+    "skipPermissions": {
+      "steps": "agy acp --dangerously-skip-permissions; first prompt as above; no second prompt",
+      "messages": [
+        {
+          "from": "client",
+          "message": {
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "session/prompt",
+            "params": {
+              "sessionId": "e12d5450-9844-49e1-a448-e5e5c6c7f396",
+              "prompt": [
+                {
+                  "type": "text",
+                  "text": "Do not read or write any file and run no command. Ask me exactly one multiple-choice question with two choices, Gold and Jade, using your tool for asking the user a question (not plain text). After I answer, reply with the one word I chose and stop."
+                }
+              ]
+            }
+          }
+        },
+        {
+          "from": "agent",
+          "message": {
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+              "sessionId": "e12d5450-9844-49e1-a448-e5e5c6c7f396",
+              "update": {
+                "sessionUpdate": "usage_update",
+                "used": 0,
+                "size": 1048576
+              }
+            }
+          }
+        },
+        {
+          "from": "agent",
+          "message": {
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+              "sessionId": "e12d5450-9844-49e1-a448-e5e5c6c7f396",
+              "update": {
+                "sessionUpdate": "session_info_update",
+                "title": "Gold or Jade Choice"
+              }
+            }
+          }
+        },
+        {
+          "from": "agent",
+          "message": {
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+              "sessionId": "e12d5450-9844-49e1-a448-e5e5c6c7f396",
+              "update": {
+                "sessionUpdate": "agent_thought_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "Parameters dictate querying the user with a forced choice between two specific options while bypassing standard execution steps. Initiating the prompt sequence using the designated query mechanism to capture the selection.\n\n"
+                }
+              }
+            }
+          }
+        },
+        {
+          "from": "agent",
+          "message": {
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+              "sessionId": "e12d5450-9844-49e1-a448-e5e5c6c7f396",
+              "update": {
+                "sessionUpdate": "usage_update",
+                "used": 9537,
+                "size": 1048576
+              }
+            }
+          }
+        },
+        {
+          "from": "agent",
+          "message": {
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+              "sessionId": "e12d5450-9844-49e1-a448-e5e5c6c7f396",
+              "update": {
+                "sessionUpdate": "tool_call",
+                "toolCallId": "call_3940532519672479856",
+                "name": "ask_question",
+                "args": {
+                  "questions": [
+                    {
+                      "is_multi_select": false,
+                      "options": ["Gold", "Jade"],
+                      "question": "Which option do you choose?"
+                    }
+                  ]
+                },
+                "status": "in_progress",
+                "kind": "other",
+                "title": "Run ask_question",
+                "rawInput": {
+                  "questions": [
+                    {
+                      "is_multi_select": false,
+                      "options": ["Gold", "Jade"],
+                      "question": "Which option do you choose?"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "from": "agent",
+          "message": {
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+              "sessionId": "e12d5450-9844-49e1-a448-e5e5c6c7f396",
+              "update": {
+                "sessionUpdate": "tool_call_update",
+                "toolCallId": "call_3940532519672479856",
+                "name": "ask_question",
+                "args": {
+                  "questions": [
+                    {
+                      "is_multi_select": false,
+                      "options": ["Gold", "Jade"],
+                      "question": "Which option do you choose?"
+                    }
+                  ]
+                },
+                "status": "pending",
+                "kind": "other",
+                "title": "Run ask_question",
+                "rawInput": {
+                  "questions": [
+                    {
+                      "is_multi_select": false,
+                      "options": ["Gold", "Jade"],
+                      "question": "Which option do you choose?"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "from": "agent",
+          "message": {
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+              "sessionId": "e12d5450-9844-49e1-a448-e5e5c6c7f396",
+              "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {
+                  "type": "text",
+                  "text": "\nWhich option do you choose?\n- [1] Gold\n- [2] Jade\n"
+                }
+              }
+            }
+          }
+        },
+        {
+          "from": "agent",
+          "message": {
+            "jsonrpc": "2.0",
+            "result": {
+              "stopReason": "end_turn",
+              "usage": {
+                "inputTokens": 9275,
+                "outputTokens": 262,
+                "cachedReadTokens": 0,
+                "cachedWriteTokens": 0,
+                "thoughtTokens": 217,
+                "totalTokens": 9537
+              }
+            },
+            "id": 3
+          }
+        }
+      ]
+    }
+  }
+}

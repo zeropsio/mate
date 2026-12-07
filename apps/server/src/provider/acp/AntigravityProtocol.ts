@@ -116,11 +116,13 @@ function copyBoundedText(text: string): string {
   return Buffer.from(text, "utf16le").toString("utf16le");
 }
 
+/** The start of a question's words or a choice's label, cut to the limit. */
+function boundStart(text: string, limit: number): string {
+  return text.length > limit ? copyBoundedText(`${text.slice(0, limit - 3)}...`) : text;
+}
+
 function questionLabel(option: EffectAcpSchema.PermissionOption): string {
-  const label = option.name.trim() || option.optionId;
-  return label.length > QUESTION_LABEL_LIMIT
-    ? copyBoundedText(`${label.slice(0, QUESTION_LABEL_LIMIT - 3)}...`)
-    : label;
+  return boundStart(option.name.trim() || option.optionId, QUESTION_LABEL_LIMIT);
 }
 
 export function extractAntigravityUserInputQuestion(
@@ -140,10 +142,7 @@ export function extractAntigravityUserInputQuestion(
   return {
     id: request.toolCall.toolCallId,
     header: "Question",
-    question:
-      question.length > TOOL_TEXT_LIMIT
-        ? copyBoundedText(`${question.slice(0, TOOL_TEXT_LIMIT - 3)}...`)
-        : question,
+    question: boundStart(question, TOOL_TEXT_LIMIT),
     multiSelect: false,
     allowCustomAnswer: false,
     options: request.options.map((option) => ({
@@ -174,6 +173,116 @@ export function makeAntigravityUserInputResponse(
   const matchingLabels = request.options.filter((option) => questionLabel(option) === value);
   const option = matchingLabels.length === 1 ? matchingLabels[0] : undefined;
   return option ? { outcome: { outcome: "selected", optionId: option.optionId } } : undefined;
+}
+
+const AskQuestionInput = Schema.Struct({
+  questions: Schema.Array(
+    Schema.Struct({
+      question: Schema.String,
+      options: Schema.optional(Schema.Array(Schema.String)),
+      is_multi_select: Schema.optional(Schema.Boolean),
+    }),
+  ),
+});
+const decodeAskQuestionInput = Schema.decodeUnknownOption(AskQuestionInput);
+
+/** The one name every driver's question tool goes by (`spi/toolCall.ts` reads it from the title). */
+const QUESTION_TOOL = "AskUserQuestion";
+
+/**
+ * agy asks with a tool of its own, `ask_question` (titled `Run ask_question`, its questions in
+ * `rawInput`, measured on agy 1.5.25): the questions such a call asks, without ids, else
+ * undefined. Free answers are allowed, since the answer is the next prompt's text.
+ */
+function antigravityAskQuestions(
+  toolCall: AcpToolCallState,
+): ReadonlyArray<Omit<UserInputQuestion, "id">> | undefined {
+  const title = typeof toolCall.data.title === "string" ? toolCall.data.title : toolCall.title;
+  if (title?.trim().replace(/^(?:Running |Run )/u, "") !== "ask_question") return undefined;
+  const input = Option.getOrUndefined(decodeAskQuestionInput(toolCall.data.rawInput));
+  const questions = (input?.questions ?? []).flatMap((entry) => {
+    const question = entry.question.trim();
+    if (!question) return [];
+    const labels = new Set(
+      (entry.options ?? []).flatMap((option) => {
+        const label = option.trim();
+        return label ? [boundStart(label, QUESTION_LABEL_LIMIT)] : [];
+      }),
+    );
+    return [
+      {
+        header: "Question",
+        question: boundStart(question, TOOL_TEXT_LIMIT),
+        multiSelect: entry.is_multi_select === true,
+        allowCustomAnswer: true,
+        options: [...labels].map((label) => ({ label, description: "" })),
+      },
+    ];
+  });
+  return questions.length > 0 ? questions : undefined;
+}
+
+/**
+ * Notes an update of agy's `ask_question` call in the asks waiting in the running prompt: agy
+ * leaves the call pending, prints the question as the agent's text and ends the prompt; the next
+ * prompt's text answers it and completes the call.
+ */
+export function noteAntigravityAsk(
+  waiting: Map<string, ReadonlyArray<Omit<UserInputQuestion, "id">>>,
+  toolCall: AcpToolCallState,
+): void {
+  const questions = antigravityAskQuestions(toolCall);
+  if (questions === undefined) return;
+  if (toolCall.status === "pending") waiting.set(toolCall.toolCallId, questions);
+  else waiting.delete(toolCall.toolCallId);
+}
+
+/**
+ * The agent's words while a question waits are agy's print of it: its model waits on the call's
+ * answer and says nothing until the next prompt brings it.
+ */
+export const isAntigravityAskPrint = (
+  waiting: ReadonlyMap<string, ReadonlyArray<Omit<UserInputQuestion, "id">>>,
+): boolean => waiting.size > 0;
+
+/** The questions waiting when the prompt ended, numbered as one request, else undefined. */
+export function antigravityWaitingQuestions(
+  waiting: ReadonlyMap<string, ReadonlyArray<Omit<UserInputQuestion, "id">>>,
+): ReadonlyArray<UserInputQuestion> | undefined {
+  const questions = [...waiting.values()].flat();
+  return questions.length > 0
+    ? questions.map((question, index) => ({ ...question, id: String(index) }))
+    : undefined;
+}
+
+/** What the person said to one question: their words, or each choice on its own line. */
+function saidTo(answer: unknown): string | undefined {
+  const said =
+    typeof answer === "string"
+      ? answer.trim()
+      : Array.isArray(answer) && answer.every((chosen) => typeof chosen === "string")
+        ? answer
+            .map((chosen: string) => chosen.trim())
+            .filter(Boolean)
+            .join("\n")
+        : "";
+  return said || undefined;
+}
+
+/**
+ * The text agy takes as the answer, sent as the next prompt: one question's answer alone (a
+ * choice by its label, as agy reads it), several questions each followed by its answer.
+ * Undefined while any question has none, so the question stays open.
+ */
+export function antigravityAskAnswer(
+  questions: ReadonlyArray<UserInputQuestion>,
+  answers: ProviderUserInputAnswers,
+): string | undefined {
+  const said = questions.map((question) => saidTo(answers[question.id]));
+  if (said.length === 0 || said.some((entry) => entry === undefined)) return undefined;
+  return questions.length === 1
+    ? said[0]
+    : questions.map((question, index) => `${question.question}\n${said[index]}`).join("\n\n");
 }
 
 function boundText(text: string, limit = TOOL_TEXT_LIMIT): string {
@@ -323,6 +432,9 @@ export function normalizeAntigravityToolCall(toolCall: AcpToolCallState): AcpToo
   if (command !== undefined) data.command = command;
   if (cwd !== undefined) data.cwd = cwd;
   if (imagePath !== undefined) data.imagePath = imagePath;
+  // agy's question tool goes by every driver's name for it, so its call is drawn as the question.
+  const asks = antigravityAskQuestions(toolCall) !== undefined;
+  if (asks) data.title = QUESTION_TOOL;
   if (kind === "execute") {
     data.item = {
       ...(Predicate.isObject(data.item) ? data.item : {}),
@@ -336,7 +448,11 @@ export function normalizeAntigravityToolCall(toolCall: AcpToolCallState): AcpToo
     ...toolCall,
     ...(kind !== undefined ? { kind } : {}),
     ...(command !== undefined ? { command } : {}),
-    ...(toolCall.title !== undefined ? { title: boundText(toolCall.title) } : {}),
+    ...(asks
+      ? { title: QUESTION_TOOL }
+      : toolCall.title !== undefined
+        ? { title: boundText(toolCall.title) }
+        : {}),
     ...(command !== undefined
       ? { detail: command }
       : toolCall.detail !== undefined
