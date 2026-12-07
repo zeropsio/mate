@@ -14,6 +14,8 @@
 
 import { onlyOwnMate } from "@t3tools/client-runtime/data";
 
+import { movedBefore } from "../../zerops/projectOrderPreference";
+
 /** What a project is in the menu: one Mate's row, a group of Mates, or the project alone. */
 type ProjectRowKind = "solo" | "group" | "bare";
 
@@ -151,16 +153,34 @@ export function projectRowKey(input: {
   }
 }
 
-/** Only Alt plus a vertical arrow moves the focused project. */
-export function projectReorderKey(event: {
-  readonly key: string;
-  readonly altKey: boolean;
-  readonly ctrlKey: boolean;
-  readonly metaKey: boolean;
-  readonly shiftKey: boolean;
-}): "up" | "down" | undefined {
-  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return undefined;
-  if (event.key === "ArrowUp") return "up";
-  if (event.key === "ArrowDown") return "down";
-  return undefined;
+/**
+ * What a key on a project's row does to the project order: Alt+Shift+↑ or ↓ moves it one place
+ * among `onScreen` and makes the order *Custom*; any other key, or a move past either end, leaves
+ * the order as it is. Plain ⌥↓ stays the walk to the next Mate that waits (`waitingNextKey`), on
+ * a project's row too.
+ */
+export function projectKeyMove(
+  event: {
+    readonly key: string;
+    readonly altKey: boolean;
+    readonly ctrlKey: boolean;
+    readonly metaKey: boolean;
+    readonly shiftKey: boolean;
+  },
+  onScreen: ReadonlyArray<string>,
+  groupId: string,
+): { readonly order: "custom"; readonly customOrder: ReadonlyArray<string> } | undefined {
+  if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return undefined;
+  const at = onScreen.indexOf(groupId);
+  if (at === -1) return undefined;
+  // The neighbour it lands in front of: one place up, or one place down (`null`: last).
+  let before: string | null;
+  if (event.key === "ArrowUp") {
+    if (at === 0) return undefined;
+    before = onScreen[at - 1] ?? null;
+  } else if (event.key === "ArrowDown") {
+    if (at === onScreen.length - 1) return undefined;
+    before = onScreen[at + 2] ?? null;
+  } else return undefined;
+  return { order: "custom", customOrder: movedBefore(onScreen, groupId, before) };
 }

@@ -561,3 +561,19 @@ export function needsYouRow(item: WaitingItem): NeedsYouRow & { readonly word: s
       };
   }
 }
+
+/**
+ * ⌥↓, anywhere but a field being typed in: the walk to the next Mate that waits. With Shift it is
+ * a project's move (`projectKeyMove`), never this walk.
+ */
+export function waitingNextKey(event: {
+  readonly key: string;
+  readonly altKey: boolean;
+  readonly ctrlKey: boolean;
+  readonly metaKey: boolean;
+  readonly shiftKey: boolean;
+}): boolean {
+  return (
+    event.altKey && !event.shiftKey && !event.metaKey && !event.ctrlKey && event.key === "ArrowDown"
+  );
+}

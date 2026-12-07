@@ -272,7 +272,7 @@ import {
   groupMateOrder,
   groupRowPress,
   heldOrder,
-  projectReorderKey,
+  projectKeyMove,
   projectRowKey,
   projectRowKind,
   viewerMates,
@@ -349,7 +349,7 @@ import {
   type JumpStop,
   type SidebarJumpIndex,
 } from "./JumpBox.logic";
-import { keyboardTarget, movedAnnouncement, useProjectReorder } from "./SidebarProjectReorder";
+import { movedAnnouncement, useProjectReorder } from "./SidebarProjectReorder";
 import {
   groupFlowInputOf,
   groupMemberFactsOf,
@@ -874,7 +874,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   // Same preference the projects screen's sort control and the account menu
   // write (`projectOrderPreference.ts`) — read here too so the surfaces stay
   // in step without either one owning the other. In *Custom* the headings
-  // can be dragged. Alt+arrows move the focused project in any order.
+  // can be dragged. Alt+Shift+arrows move the focused project in any order.
   const projectOrder = useProjectOrder();
   // Only the Mates HQ says wait on the viewer wait on them (`waitsOnViewer`).
   const waitsOnViewer = useWaitsOnViewer();
@@ -2239,15 +2239,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     projectOrder.choose("custom", next);
     reorder.announce(movedAnnouncement(name, next.indexOf(groupId) + 1, next.length));
   };
-  const moveByKey = (groupId: string, name: string, direction: "up" | "down") => {
-    const before = keyboardTarget(onScreen, groupId, direction);
-    if (before === undefined) return;
-    moveProject(groupId, before, name);
-    // The project moves in the DOM, and a moved node can drop its focus.
-    requestAnimationFrame(() => {
-      focusProjectRow(groupId);
-    });
-  };
 
   // The selected Mate's row wears the band, or its group when folded.
   let bandKey: string | null | undefined = selectedMate;
@@ -2387,17 +2378,28 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       onPointerEnter={holdOrder.hold}
       onPointerLeave={holdOrder.release}
       onKeyDown={(event) => {
-        const direction = projectReorderKey(event);
-        if (direction === undefined || !(event.target instanceof HTMLElement)) return;
+        if (!(event.target instanceof HTMLElement)) return;
         const row = event.target;
         if (!row.hasAttribute("data-zerops-row")) return;
         const groupId = row.closest<HTMLElement>("[data-zerops-project-row]")?.dataset
           .zeropsProjectRow;
         if (groupId === undefined) return;
         const group = groups.find(({ group }) => group.groupId === groupId)?.group;
-        if (group === undefined) return;
+        const move = projectKeyMove(event, onScreen, groupId);
+        if (group === undefined || move === undefined) return;
         event.preventDefault();
-        moveByKey(groupId, group.name, direction);
+        projectOrder.choose(move.order, move.customOrder);
+        reorder.announce(
+          movedAnnouncement(
+            group.name,
+            move.customOrder.indexOf(groupId) + 1,
+            move.customOrder.length,
+          ),
+        );
+        // The project moves in the DOM, and a moved node can drop its focus.
+        requestAnimationFrame(() => {
+          focusProjectRow(groupId);
+        });
       }}
       ref={treeRef}
     >
@@ -2927,7 +2929,7 @@ function ProjectGroupRow<T extends RosterCandidate>({
           const button = {
             "aria-current": current ? ("true" as const) : undefined,
             "aria-expanded": open,
-            "aria-keyshortcuts": "Alt+ArrowUp Alt+ArrowDown",
+            "aria-keyshortcuts": "Alt+Shift+ArrowUp Alt+Shift+ArrowDown",
             "data-zerops-row": "",
             "data-zerops-surface": "sidebar-project",
             onClick: () => {
@@ -3069,7 +3071,7 @@ function ProjectBareRow({
           pressable="band"
           render={
             <button
-              aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+              aria-keyshortcuts="Alt+Shift+ArrowUp Alt+Shift+ArrowDown"
               data-zerops-row=""
               data-zerops-surface="sidebar-project"
               onClick={() => {
@@ -3656,7 +3658,9 @@ function MateRowView<T extends RosterCandidate>({
                 .join(", ")
         }
         aria-disabled={!mayOpen || undefined}
-        aria-keyshortcuts={projectGroupId === undefined ? undefined : "Alt+ArrowUp Alt+ArrowDown"}
+        aria-keyshortcuts={
+          projectGroupId === undefined ? undefined : "Alt+Shift+ArrowUp Alt+Shift+ArrowDown"
+        }
         data-zerops-row=""
         data-zerops-surface="sidebar-mate"
         // Resting on it, focusing or touching it warms its conversation, so

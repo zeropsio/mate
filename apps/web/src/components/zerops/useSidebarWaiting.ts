@@ -31,6 +31,7 @@ import { useWaitsOnViewer } from "~/zerops/useZeropsMateOwners";
 import {
   needsYouList,
   waitingKindOf,
+  waitingNextKey,
   waitingProjectId,
   type WaitingCrewNeed,
   type WaitingItem,
@@ -293,8 +294,7 @@ export function useWaitingNext(input: {
   useEffect(() => {
     if (!enabled) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || !event.altKey || event.metaKey || event.ctrlKey) return;
-      if (event.key !== "ArrowDown" || typedIntoField(event.target)) return;
+      if (event.defaultPrevented || !waitingNextKey(event) || typedIntoField(event.target)) return;
       event.preventDefault();
       next();
     };

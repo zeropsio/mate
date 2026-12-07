@@ -7,7 +7,7 @@
  * deciding — and a small copy of the name follows the pointer. The drop is
  * the only moment anything moves.
  *
- * Alt+Up and Alt+Down move the focused project from any order. Every move is
+ * Alt+Shift+Up and Alt+Shift+Down move the focused project from any order. Every move is
  * said out loud for a screen reader.
  */
 import {
@@ -41,19 +41,6 @@ export function dropTarget(
 ): string | null {
   const hit = sections.find((section) => pointerY < section.top + section.height / 2);
   return hit === undefined ? null : hit.groupId;
-}
-
-/** The project a keyboard move lands in front of: one place up, or one place down. */
-export function keyboardTarget(
-  visible: ReadonlyArray<string>,
-  groupId: string,
-  direction: "up" | "down",
-): string | null | undefined {
-  const at = visible.indexOf(groupId);
-  if (at === -1) return undefined;
-  if (direction === "up") return at === 0 ? undefined : visible[at - 1];
-  if (at === visible.length - 1) return undefined;
-  return visible[at + 2] ?? null;
 }
 
 /** "Notes moved to 2 of 5." — what a move says, to whoever cannot see it. */
