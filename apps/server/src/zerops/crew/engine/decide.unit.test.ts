@@ -734,6 +734,85 @@ it("CD152: The person's answer to a crewmate's question during a run reaches the
   expect(words).toEqual([false, true, false]);
 });
 
+/** The lead plans pieces for its writer, as the live check's crew did; the person accepts them. */
+const planned = (w: CrewWorld, ...titles: ReadonlyArray<string>) => {
+  w.tool("lead", {
+    tool: "propose",
+    plan: titles.map((title) => ({ owner: "backend", title, brief: `${title}.` })),
+  });
+  const [first, ...rest] = Object.values(w.state.tasks)
+    .filter((task) => task.state === "proposed")
+    .map((task) => task.id);
+  w.press({ _tag: "planAccept", taskIds: [first!, ...rest] });
+};
+
+/** A led crew's run whose pieces the person accepts: its lead reviews nothing. */
+const personAccepts = (...titles: ReadonlyArray<string>) => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...OPTIONS }, OTHER);
+  w.quiet();
+  planned(w, ...titles);
+  return w;
+};
+
+/** The writer's next piece built and accepted by the person: it lands. */
+const builtAndLanded = (w: CrewWorld, number: number) => {
+  w.quiet();
+  w.start("backend");
+  finish(w, "backend");
+  landIt(w, number);
+};
+
+/** Some time passes and the crew takes an input: whatever waited on the lead's spacing may go. */
+const later = (w: CrewWorld) => {
+  w.advance(LEAD_WAKE_SPACING_MS + 1);
+  w.tell({ _tag: "Gauge", login: "claudeAgent", usagePercent: 10 });
+};
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   if (pieces.some((piece) => piece.kind !== "landed" && piece.kind !== "read-only")) { →   if (pieces.every((piece) => piece.kind !== "landed" && piece.kind !== "read-only")) {
+it("CD+2: A run whose pieces the person accepts wakes its free lead to finish it once every piece it planned has landed, and not while a piece is still to be built; breaks: after its last piece lands the run stays on forever and the Mate never opens its Draft", () => {
+  const w = personAccepts("HUD", "Score");
+  builtAndLanded(w, 1);
+  later(w);
+  const open = w.turns("lead").length;
+  builtAndLanded(w, 2);
+  expect([open, w.turns("lead").length, w.state.lead.serving?.kind]).toEqual([0, 1, "finish"]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |     key: `finish:${run.id}:${pieces.length}`, →     key: `finish:${run.id}`,
+it("CD+3: A lead that ended its finish turn without finishing is not woken for that moment again, and is woken again once more work it planned has landed; breaks: the lead is woken every two minutes while it holds the run open, or never again after its plan grew", () => {
+  const w = personAccepts("HUD");
+  builtAndLanded(w, 1);
+  w.run("lead");
+  planned(w, "Score");
+  w.end("lead");
+  later(w);
+  const planning = w.turns("lead").length;
+  builtAndLanded(w, 2);
+  later(w);
+  expect([planning, w.turns("lead").length]).toEqual([1, 2]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |     allLanded(state)?.key, →     undefined,
+it("CD+4: The lead's wake to finish a run whose work all landed is never sent while the run is paused, comes again when it resumes, and again after a restart while the run still waits for its finish; breaks: a restart leaves a finished crew's run on forever", () => {
+  const w = personAccepts("HUD");
+  builtAndLanded(w, 1);
+  w.run("lead");
+  w.press({ _tag: "pause", runId: w.state.run!.id });
+  w.quiet();
+  w.end("lead", { kind: "stopped", by: PERSON });
+  later(w);
+  const paused = w.turns("lead").length;
+  w.press({ _tag: "resume", runId: w.state.run!.id });
+  const resumed = w.turns("lead").length;
+  w.run("lead");
+  w.end("lead");
+  restarted(w);
+  later(w);
+  expect([paused, resumed, w.turns("lead").length]).toEqual([1, 2, 3]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.turns.ts | review: task.review?.verdict === "accept" ? null : task.review → review: task.review
 it("CD16: A task back from rework is reviewed afresh, its earlier accept gone", () => {
   const w = new CrewWorld();
@@ -2415,7 +2494,7 @@ it("CD124: A piece added while no run is on that depends on work landed on anoth
   expect([w.turns("frontend"), waits()]).toEqual([["task"], []]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 18; → export const CREW_STATE_VERSION = 1;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 19; → export const CREW_STATE_VERSION = 1;
 it.effect(
   "CD106: A crew whose snapshot was written before a run could wait for its Draft starts its next run as any other; breaks: after an update a crew that stood refuses every Start",
   () =>
@@ -2454,7 +2533,7 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 18; → export const CREW_STATE_VERSION = 4;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 19; → export const CREW_STATE_VERSION = 4;
 it.effect(
   "CD120: A crew whose snapshot was written before a run's report named its run and its card refolds that snapshot from its events, so a report still waiting to reach the Mate's conversation names both; breaks: the report waiting at an update arrives without them, and the card's line never finds how its run ended",
   () =>
@@ -2954,7 +3033,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 18; → export const CREW_STATE_VERSION = 3;
+// witness: apps/server/src/zerops/crew/engine/state.ts | export const CREW_STATE_VERSION = 19; → export const CREW_STATE_VERSION = 3;
 it.effect(
   "CD119: A crew whose snapshot was written before a run could name its Board task is folded again from its record, so the run it holds is the one its record started, for its task; breaks: after an update the crew trusts a snapshot without the task and its run tells HQ nothing",
   () =>

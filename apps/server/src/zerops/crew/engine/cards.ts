@@ -215,6 +215,26 @@ export const questionCard = (task: TaskRecord, question: string): SentCard => ({
   }),
 });
 
+/**
+ * The lead's wake once every piece of its run has landed and nothing waits: only its finish ends
+ * the run, and with it the Mate's step after the crew.
+ */
+export const finishCard = (landed: ReadonlyArray<string>): SentCard => {
+  const title = "Everything planned has landed";
+  const why =
+    landed.length === 0
+      ? "Every piece of the run is done."
+      : `Landed: ${landed.map((name) => `“${name}”`).join(", ")}.`;
+  return {
+    text: lines(title, [
+      why,
+      "If the brief is met, finish the run with crew_finish: the Mate that started it then gets " +
+        "the landed work together. If the brief still needs work, plan it with crew_propose instead.",
+    ]),
+    card: { kind: "message", taskId: null, number: null, title, why, doneWhen: null, links: [] },
+  };
+};
+
 /** An answer to a crewmate's question: the lead's reply, or the person's. */
 export const answerCard = (task: TaskRecord, from: string | null, answer: string): SentCard => ({
   text: lines(

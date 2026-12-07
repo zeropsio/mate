@@ -413,17 +413,18 @@ export interface UpNext {
   readonly press: Extract<CrewCommand, { readonly _tag: "start" }>;
 }
 
-/** A wake the lead was given, by its key; the lead's next run serves it. */
-export interface LeadWake {
-  readonly key: string;
-  readonly kind: "review" | "question";
-  readonly taskId: string;
-}
+/**
+ * A wake the lead was given, by its key; the lead's next run serves it: a piece to review, a
+ * crewmate's question, or the run's planned work all landed (`finish`), which is about no task.
+ */
+export type LeadWake =
+  | { readonly key: string; readonly kind: "review" | "question"; readonly taskId: string }
+  | { readonly key: string; readonly kind: "finish"; readonly taskId: null };
 
 export interface LeadRecord {
   /** The engine's last wake of the lead; a person's Start or Resume clears it. */
   readonly lastWakeAt: number | null;
-  /** Reviews and questions the lead was woken for. */
+  /** Reviews, questions and moments of all work landed the lead was woken for. */
   readonly woken: Readonly<Record<string, true>>;
   /** The wake the lead's running (or next) turn serves. */
   readonly serving: LeadWake | null;
@@ -596,9 +597,10 @@ export interface AppliedCrew {
  * its place (`applied.definition.members[].pinned`), the conversation a builder's own piece is
  * handed to once it lands (`task.handTo`), when the crew was created (`applied.createdAt`) and when
  * each copy's making started and when it stood (`lane.startedAt`, `lane.stoodAt`), and the branch a
- * landing went out on (`shipRead.on`); 18 the crew a run's report names (`runEnd.crew`).
+ * landing went out on (`shipRead.on`); 18 the crew a run's report names (`runEnd.crew`); 19 the
+ * lead's wake to finish a run whose planned work all landed (`lead.serving.kind` "finish").
  */
-export const CREW_STATE_VERSION = 18;
+export const CREW_STATE_VERSION = 19;
 
 /**
  * What a noted error is about: a task, a host (its freeze or its claim) or the crew's members (a

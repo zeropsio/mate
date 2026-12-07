@@ -33,7 +33,14 @@ import {
   type TreeHandBackAnswer,
 } from "../crewDraft.ts";
 import { runTransition } from "../crewMachines.ts";
-import { answerCard, describeCard, questionCard, reviewCard, type SentCard } from "./cards.ts";
+import {
+  answerCard,
+  describeCard,
+  finishCard,
+  questionCard,
+  reviewCard,
+  type SentCard,
+} from "./cards.ts";
 import {
   type CrewEffectPayload,
   type CrewEffectValues,
@@ -81,6 +88,34 @@ export const LEAD_WAKES_MAX = 30;
 export const LEAD_WAKE_SPACING_MS = 2 * 60_000;
 const HOUR_MS = 3_600_000;
 
+/**
+ * The running run's moment of all planned work landed, by its key, with the titles that landed:
+ * each of its pieces landed or read, as its finish counts them (`decidePieceEnd`), none proposed
+ * or still open, no question of the lead's waiting on the person, no hand-back under way and no
+ * landing still on its way into the run's Draft (whose description the lead is asked for first,
+ * `mateCopyFollowed`). A later landing makes another moment. `undefined` while the run is in no
+ * such moment.
+ */
+const INTO_DRAFT: ReadonlySet<string> = new Set(["crew.tree.handBack", "crew.draft.copy"]);
+
+const allLanded = (
+  state: CrewState,
+): { readonly key: string; readonly landed: ReadonlyArray<string> } | undefined => {
+  const run = runningRun(state);
+  if (run === undefined || run.handBack != null) return undefined;
+  if (Object.keys(state.lead.questions).length > 0) return undefined;
+  if (Object.values(state.effects).some((effect) => INTO_DRAFT.has(effect.kind))) return undefined;
+  const pieces = pieceTasks(state, run);
+  if (pieces.length === 0) return undefined;
+  if (pieces.some((piece) => piece.kind !== "landed" && piece.kind !== "read-only")) {
+    return undefined;
+  }
+  return {
+    key: `finish:${run.id}:${pieces.length}`,
+    landed: pieces.flatMap((piece) => (piece.kind === "landed" ? [piece.task] : [])),
+  };
+};
+
 const nextWake = (state: CrewState): { wake: LeadWake; card: SentCard } | undefined => {
   for (const task of tasksInOrder(state)) {
     if (
@@ -108,12 +143,15 @@ const nextWake = (state: CrewState): { wake: LeadWake; card: SentCard } | undefi
       };
     }
   }
-  return undefined;
+  const done = allLanded(state);
+  if (done === undefined || state.lead.woken[done.key] !== undefined) return undefined;
+  return { wake: { key: done.key, kind: "finish", taskId: null }, card: finishCard(done.landed) };
 };
 
 /**
- * Wakes a free lead for the next review or question, in a running run, at most 30 times; the
- * engine's own wakes stand two minutes apart (a person's Start or Resume wakes it at once).
+ * Wakes a free lead for the next review or question, or once per moment its run's planned work all
+ * landed (`allLanded`), in a running run, at most 30 times; the engine's own wakes stand two
+ * minutes apart (a person's Start or Resume wakes it at once).
  */
 export const wakeLead = (b: Builder): void => {
   const lead = leadOf(b.state);
@@ -141,28 +179,31 @@ export const wakeLead = (b: Builder): void => {
 
 /**
  * The wakes a run takes up again when it starts, resumes or goes on after a restart: each review,
- * and each question the lead has not passed on to the person, that the lead was woken for and no
- * running turn of the lead's serves — a pause, a stop or a restart cut that turn off, or it ended
- * without an answer.
+ * each question the lead has not passed on to the person, and the moment its planned work all
+ * landed, that the lead was woken for and no running turn of the lead's serves — a pause, a stop
+ * or a restart cut that turn off, or it ended without an answer or a finish.
  */
 export const leadWakesToRenew = (state: CrewState): ReadonlyArray<string> => {
   const lead = leadOf(state);
   if (lead === undefined) return [];
   const serving = isWorking(state, lead.handle) ? state.lead.serving?.key : undefined;
-  return tasksInOrder(state).flatMap((task) => {
-    const key =
+  return [
+    ...tasksInOrder(state).map((task) =>
       task.state === "review"
         ? reviewKey(task)
         : task.state === "blocked"
           ? questionKey(task)
-          : undefined;
-    return key !== undefined &&
-      state.lead.woken[key] !== undefined &&
-      state.lead.escalated[key] === undefined &&
-      key !== serving
+          : undefined,
+    ),
+    allLanded(state)?.key,
+  ].flatMap((key) =>
+    key !== undefined &&
+    state.lead.woken[key] !== undefined &&
+    state.lead.escalated[key] === undefined &&
+    key !== serving
       ? [key]
-      : [];
-  });
+      : [],
+  );
 };
 
 export const renewLeadWakes = (b: Builder): void => {
