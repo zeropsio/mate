@@ -1,6 +1,7 @@
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
+import { hqAppDetailScope } from "../families/hqAppDetail.ts";
 import { makeAccountStore, readsOfState } from "../store.ts";
 import { hqDetailTarget } from "./hqDetailTarget.ts";
 
@@ -77,4 +78,28 @@ it("PJ179: Observe metadata is read for a placed Mate and withheld for a stage o
   expect(target("mate", "before-stage", "before")).toBeNull();
   expect(target("mate", "before-personal", "before")).toBeNull();
   expect(target("mate", "before-mate", "before")).toEqual({ orgId: "before", id: "before-mate" });
+});
+
+// witness: packages/client-runtime/src/data/projections/hqDetailTarget.ts | read.coverage(hqAppDetailScope(shownOrgId, id)) !== "unknown" → false
+it("PJ+1: An application's detail reads open once HQ answered its own detail on the selected organisation's stream, before HQ's navigation lists it, and another organisation's answer opens nothing; breaks: a cold Board's tasks are asked only after HQ's slow first navigation frame", () => {
+  const { store, target } = account();
+  expect(target("app", "cold-app", "cold")).toBeNull();
+  store.dispatch({
+    kind: "baseline-commit",
+    scope: hqAppDetailScope("cold", "cold-app"),
+    generation: 0,
+    via: "hq-stream",
+    members: ["cold-app/changes"],
+    rows: [
+      {
+        family: "hqAppDetail",
+        id: "cold-app/changes",
+        value: { kind: "changes", value: [] },
+        revision: { kind: "hq", incarnation: "i", revision: 1 },
+      },
+    ],
+  });
+  expect(target("app", "cold-app", "cold")).toEqual({ orgId: "cold", id: "cold-app" });
+  expect(target("app", "cold-app", "other")).toBeNull();
+  expect(target("app", "cold-app", "cold", "other")).toBeNull();
 });
