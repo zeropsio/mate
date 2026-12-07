@@ -6,6 +6,8 @@ import {
   deriveMessagesTimelineRows,
   endArrivals,
   historicalInsertions,
+  idleSeamDrops,
+  type MessagesTimelineRow,
 } from "./MessagesTimeline.logic";
 
 const at = (time: string) => `2026-03-02T${time}:00.000Z`;
@@ -48,4 +50,30 @@ it("CS12: A message sent while a notice stands at the conversation's end arrives
     history: [...historicalInsertions(before, after)],
     arrivals: [...endArrivals(before, after)],
   }).toEqual({ history: [], arrivals: ["sent"] });
+});
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     if (next === undefined || next.kind === "notice" || idle(next)) drops.push(index); →     if (idle(next)) drops.push(index);
+it("CS+2: A line of time, a day's or a pause's, stands only before a row it dates: one whose entry drew no row, left last or with only the end's notices after it, is not drawn; breaks: a conversation ends in a date line with nothing under it", () => {
+  const day = (id: string): MessagesTimelineRow => ({
+    kind: "seam",
+    id: `seam:day:${id}`,
+    createdAt: at("09:00"),
+    seam: "day",
+  });
+  const waits: MessagesTimelineRow = {
+    kind: "mate-wait",
+    id: "mate-wait",
+    createdAt: at("09:01"),
+    awaited: [],
+  };
+  const notice: MessagesTimelineRow = {
+    kind: "notice",
+    id: "notice:branch-changed",
+    createdAt: at("09:02"),
+    noticeId: "branch-changed",
+  };
+  expect(idleSeamDrops([day("a"), waits, day("b")])).toEqual([2]);
+  expect(idleSeamDrops([day("a"), waits, day("b"), notice])).toEqual([2]);
+  expect(idleSeamDrops([day("a"), day("b"), waits])).toEqual([0]);
+  expect(idleSeamDrops([day("a"), waits])).toEqual([]);
 });

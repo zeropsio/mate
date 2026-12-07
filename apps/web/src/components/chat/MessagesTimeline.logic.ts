@@ -2826,6 +2826,23 @@ function isBareLine(row: MessagesTimelineRow): boolean {
 }
 
 /**
+ * The day's and the pause's lines that date nothing: one left last (or with only the end's notices
+ * after it) because the entry it was drawn for drew no row, and one right before another such
+ * line. A line of time stands only before a row it dates.
+ */
+export function idleSeamDrops(rows: ReadonlyArray<MessagesTimelineRow>): ReadonlyArray<number> {
+  const idle = (row: MessagesTimelineRow | undefined) =>
+    row?.kind === "seam" && (row.seam === "day" || row.seam === "gap");
+  const drops: number[] = [];
+  for (const [index, row] of rows.entries()) {
+    if (!idle(row)) continue;
+    const next = rows[index + 1];
+    if (next === undefined || next.kind === "notice" || idle(next)) drops.push(index);
+  }
+  return drops;
+}
+
+/**
  * The rows a stack of bare lines drops: lines nothing stands between say what the last of each
  * kind says. A crewmate's earlier conversations come in as restarts with nothing drawn between
  * them, and they stood as a ladder of the same line — "Nov 6", "It started afresh" three times, a
@@ -4748,7 +4765,12 @@ export function deriveMessagesTimelineRows(input: {
       noticeId,
     });
   }
-  const drops = new Set([...bareLineDrops(rows), ...foldFailureRows(rows), ...foldCrewNotes(rows)]);
+  const drops = new Set([
+    ...bareLineDrops(rows),
+    ...foldFailureRows(rows),
+    ...foldCrewNotes(rows),
+    ...idleSeamDrops(rows),
+  ]);
   if (drops.size > 0) {
     const before = (index: number) => [...drops].filter((dropped) => dropped < index).length;
     for (const [at, [start, end]] of cardRanges.entries()) {
