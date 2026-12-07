@@ -3,11 +3,14 @@ import { applicationLadder, flowChange } from "@t3tools/client-runtime/zerops";
 import {
   navigationStandingLiteral,
   overviewStandingLiterals as literals,
+  standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { expect, it } from "vite-plus/test";
 
+import { workNeedWord } from "@t3tools/client-runtime/zerops/work/workStep";
+import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import { overviewSections, type BoardChangeRow } from "./projectAutomation/boardChanges.logic";
 import type { BoardView } from "./projectAutomation/boardView";
 import {
@@ -519,5 +522,55 @@ it("MN473: A change on the Board leads with its Mate, in the needs mood where it
     role: { kind: "seat", words: "Waits for a merger" },
     merged: { kind: "glyph", glyph: "merged" },
     live: { kind: "glyph", glyph: "live" },
+  });
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   const shared = waiting.every( →   const shared = waiting.some(
+it("MN+2: Where every row of a lane that waits on the reader waits for the one press that frees them all, in one repository, the lane's heading says the cause and that press once and its rows drop the word; waits that differ, or a row that waits alone, keep their own words; breaks: changes GitHub's lost connection holds each end in the same word while the cause is said nowhere, or a different wait loses its word to the heading", () => {
+  const [, accepted] = literals.author;
+  const held = { ...accepted, ...standingLiterals.blockedGitHubDisconnected };
+  const lane = (asks: ReadonlyArray<readonly [number, HqWorkAsk["kind"]]>) => {
+    const changes = asks.map(([number, kind]) =>
+      kind === "reconnect"
+        ? { ...held, number }
+        : { ...accepted, ...standingLiterals.mergeableAuthor, number },
+    );
+    const sections = overviewSections({
+      changes: changes.map((change) => flowChange(withWork(change), "https://hq.example")),
+      workAsks: new Map(
+        asks.map(([number, kind]) => [
+          changeWorkKey(accepted.repo, number),
+          { kind, since: accepted.updatedAt },
+        ]),
+      ),
+      mateOf: () => ({ name: "Mate", mine: true }),
+      reader: { userId: "dana", person: () => undefined, clock: (at) => at },
+    });
+    const board = { state: "known", board: boardOf([], 0, {}) } as const;
+    const review = boardLanes(board, sections, new Set()).lanes.find(({ id }) => id === "review");
+    return {
+      hold: review?.hold === undefined ? null : review.hold.repo,
+      words: (review?.items ?? []).map((item) =>
+        item.kind === "change" ? (rowLook({ item, age: "" }).word?.text ?? null) : null,
+      ),
+    };
+  };
+  const reconnect = workNeedWord("reconnect");
+  expect({
+    same: lane([
+      [41, "reconnect"],
+      [42, "reconnect"],
+      [43, "reconnect"],
+    ]),
+    mixed: lane([
+      [41, "merge"],
+      [42, "reconnect"],
+      [43, "reconnect"],
+    ]).words.toSorted(),
+    alone: lane([[41, "reconnect"]]),
+  }).toEqual({
+    same: { hold: accepted.repo, words: [null, null, null] },
+    mixed: [reconnect, reconnect, workNeedWord("merge")].toSorted(),
+    alone: { hold: null, words: [reconnect] },
   });
 });

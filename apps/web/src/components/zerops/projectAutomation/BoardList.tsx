@@ -76,6 +76,7 @@ import {
   type BoardRow,
   type BoardStages,
   type Lane,
+  type LaneHold,
   type RowLead,
   type RowLook,
   type TaskVerb,
@@ -718,6 +719,35 @@ function ReleaseOfferPress({ offer }: { readonly offer: ReleaseOffer }) {
 }
 
 /**
+ * What holds every waiting row of a lane, said once beside its count (`laneHold`): the cause in its
+ * few words and the one press that frees them all.
+ */
+function LaneHoldPress({
+  hold,
+  changes,
+}: {
+  readonly hold: LaneHold;
+  readonly changes: BoardChangesView;
+}) {
+  return (
+    <span className="flex items-center gap-2">
+      <Text render={<span />} variant="remark">
+        {hold.cause}
+      </Text>
+      <Button
+        onClick={() => {
+          changes.onReconnectGithub(hold.repo);
+        }}
+        size="xs"
+        variant="secondary"
+      >
+        {hold.press}
+      </Button>
+    </span>
+  );
+}
+
+/**
  * Live's version, beside its count: the one whose changes the lane holds, opening the versions
  * production ran, newest first, each with how many changes it carried; production's own is marked,
  * and each says when it was released on hover.
@@ -981,7 +1011,9 @@ export function BoardLanes({
               {lane.named ? (
                 <LaneHeading
                   action={
-                    lane.id === "merged" && board.release !== undefined ? (
+                    lane.hold !== undefined && changes !== undefined ? (
+                      <LaneHoldPress changes={changes} hold={lane.hold} />
+                    ) : lane.id === "merged" && board.release !== undefined ? (
                       <ReleaseOfferPress offer={board.release} />
                     ) : lane.id === "live" && version !== undefined ? (
                       <LiveVersionPicker

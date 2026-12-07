@@ -19,6 +19,7 @@ import {
 } from "react";
 
 import { liveVersions } from "@t3tools/client-runtime/zerops";
+import { useNavigate } from "@tanstack/react-router";
 import { changeWorkKey, taskWorkKey, workReference } from "@t3tools/shared/hqWork";
 
 import { useProjectFlows } from "~/zerops/projectFlows";
@@ -29,6 +30,7 @@ import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { PageHeader } from "../../ui/page-header";
 import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
 import { PageTrail, usePageTrail } from "../system";
+import { githubConnectLocation } from "../gitMirror.logic";
 import { useGroupName } from "../ZeropsGroupDetail";
 import { useReleaseOffer } from "../ZeropsReleaseVerb";
 import type { BoardChangesView, BoardView } from "./boardView";
@@ -70,6 +72,7 @@ export function BoardPage({
   );
   const detail = useHqAppDetail(groupId);
   const openReview = useOpenReview();
+  const navigate = useNavigate();
   const { sections, stages, mateOf, goesLive } = useAppChanges(
     groupId,
     detail,
@@ -109,6 +112,7 @@ export function BoardPage({
     mateOf,
     onOpenChange: ({ repository, number }, from) =>
       openReview({ kind: "change", groupId, repository, number }, { from }),
+    onReconnectGithub: (repo) => void navigate(githubConnectLocation(groupId, repo)),
   };
   return (
     <ZeropsHostedFrame bar={false} width="full">

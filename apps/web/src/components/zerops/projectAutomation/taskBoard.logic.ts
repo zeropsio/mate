@@ -12,7 +12,11 @@ import {
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { crewPiecesCounted } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { taskWorkStep } from "@t3tools/client-runtime/zerops/work/taskWork";
-import { workNeedWord, type WorkStep } from "@t3tools/client-runtime/zerops/work/workStep";
+import {
+  WORK_ASK_PRESSES,
+  workNeedWord,
+  type WorkStep,
+} from "@t3tools/client-runtime/zerops/work/workStep";
 /**
  * An application's Board, in words: its lanes, one per stop of the work — Backlog, In progress,
  * In review, Merged and Live — then Done for what ended any other way. What waits on the reader
@@ -774,6 +778,46 @@ export interface BoardChangeItem {
   readonly goesLive: boolean;
   readonly age?: string;
   readonly stage?: ChangeStatus | undefined;
+  /** Its lane's heading says what it waits for (`laneHold`): its row does not say it again. */
+  readonly heldByLane?: true;
+}
+
+/**
+ * What holds every row of a lane that waits on the reader, where each waits for the one cause one
+ * press frees for all of them (GitHub's lost connection): the cause in its few words, the press,
+ * and the repository it frees.
+ */
+export interface LaneHold {
+  readonly cause: string;
+  readonly press: string;
+  readonly repo: string;
+}
+
+/** A row waits on someone: a change whose ask is the reader's, or a task that asks or is held. */
+const waitsOnSomeone = (item: BoardItem): boolean =>
+  item.kind === "change"
+    ? item.change.button !== undefined && item.change.need !== undefined
+    : item.row.question !== null || item.row.broken.length > 0;
+
+/**
+ * The hold a lane's heading says once (`LaneHold`): where two or more of its rows wait and every
+ * one of them is a change asking the reader for the same press that frees them all, in one
+ * repository. Waits that differ, or a row that waits alone, say their own words on their rows.
+ */
+export function laneHold(items: ReadonlyArray<BoardItem>): LaneHold | undefined {
+  const waiting = items.filter(waitsOnSomeone);
+  const [first] = waiting;
+  if (waiting.length < 2 || first?.kind !== "change" || first.change.need === undefined)
+    return undefined;
+  const need = first.change.need;
+  const repo = first.change.pull.repository;
+  const ask = WORK_ASK_PRESSES[need];
+  if (!("cause" in ask)) return undefined;
+  const shared = waiting.every(
+    (item) =>
+      item.kind === "change" && item.change.need === need && item.change.pull.repository === repo,
+  );
+  return shared ? { cause: ask.cause, press: ask.label(), repo } : undefined;
 }
 
 export type BoardStages = ReadonlyMap<string, ChangeStatus>;
@@ -889,6 +933,15 @@ export function boardLanes(
     const items = [...changes, ...tasksInLane].filter(
       (item) => picked === undefined || carriedBy(picked, item),
     );
+    const hold = laneHold(items);
+    const rows =
+      hold === undefined
+        ? items
+        : items.map((item) =>
+            item.kind === "change" && waitsOnSomeone(item)
+              ? { ...item, heldByLane: true as const }
+              : item,
+          );
     const placeholders = read.state === "reading" ? read.predicted[lane.id] : 0;
     if (items.length === 0 && placeholders === 0 && picked === undefined) return [];
     const weekly = picked === undefined && (lane.id === "merged" || lane.id === "live");
@@ -924,15 +977,16 @@ export function boardLanes(
             : items.length === 0
               ? undefined
               : String(items.length),
-        items: more ? items.slice(0, fold) : items,
+        items: more ? rows.slice(0, fold) : rows,
         // Past its latest few, the rest, opened in place while the reader asked for them (`open`).
-        rest: more ? items.slice(fold) : [],
+        rest: more ? rows.slice(fold) : [],
         open: opened.has(lane.id),
         earlier: more && fold !== null ? items.length - fold : 0,
         weekly,
         placeholders,
         more,
         pendingMore: predictedMore === true,
+        ...(hold === undefined ? {} : { hold }),
         ...(picked === undefined
           ? {}
           : picked.carried === undefined
@@ -1243,7 +1297,7 @@ export function rowLook(input: {
         /** The row ends with a press of the reader's: it says what waits on them. */
         readonly pressed: boolean;
       }
-    | Pick<BoardChangeItem, "kind" | "change" | "work" | "goesLive" | "stage">;
+    | Pick<BoardChangeItem, "kind" | "change" | "work" | "goesLive" | "stage" | "heldByLane">;
   /** Merged, its changes' Stage build in a line's words (`taskStageWords`); none: not said. */
   readonly stage?: { readonly words: string; readonly failed: boolean } | null | undefined;
   readonly age: string;
@@ -1264,11 +1318,14 @@ export function rowLook(input: {
       track: drawsTrack(line.stops),
       ...changeInk(change.tone, item.work),
       // A failure nobody asks the reader to meet says its reason quietly; its stop wears the ink.
+      // Where its lane's heading says what holds it and the press (`laneHold`), it says neither.
       word:
-        asked ??
-        (change.tone === "failed"
-          ? { text: capitalized(workWordWithoutTurn(status.word)), tone: "quiet" }
-          : null),
+        item.heldByLane === true
+          ? null
+          : (asked ??
+            (change.tone === "failed"
+              ? { text: capitalized(workWordWithoutTurn(status.word)), tone: "quiet" }
+              : null)),
       crew: null,
       yours: change.button !== undefined,
       said: saidOnce([

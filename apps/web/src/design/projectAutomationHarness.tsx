@@ -1710,6 +1710,43 @@ const WAITING_CHANGES: BoardChangesView = {
     return face === undefined ? undefined : { name: face.name, tint: face.tint, shape: face.shape };
   },
   onOpenChange: nothing,
+  onReconnectGithub: nothing,
+};
+
+/**
+ * Four checked changes GitHub's lost connection holds, each asking Mara to reconnect it — the
+ * review lane says the cause and its one press once, its rows do not — beside a Draft that asks
+ * her own Accept in its lane.
+ */
+const githubHeld = (number: number, title: string, mateProjectId: string, who: string) => ({
+  ...waitingChange(number, title, mateProjectId, who, "preview", "can’t merge", undefined, true),
+  need: "reconnect" as const,
+});
+const HELD_CHANGES: BoardChangesView = {
+  ...WAITING_CHANGES,
+  sections: {
+    inProgress: [
+      {
+        ...waitingChange(
+          64,
+          "Mark plants that are safe for pets",
+          "p-lark",
+          "You",
+          "draft",
+          "ready",
+          undefined,
+        ),
+        need: "accept",
+      },
+    ],
+    inReview: [
+      githubHeld(52, "Remember the basket between visits", "p-quill", "You"),
+      githubHeld(53, "Show the delivery day before paying", "p-lark", "You"),
+      githubHeld(57, "Let buyers add a card message", SOL.projectId, "Sol"),
+      githubHeld(58, "Group pots by size on the shop page", "p-quill", "You"),
+    ],
+    merged: [],
+  },
 };
 
 /** One change waiting for the reader, the merge of `WAITING_CHANGES`, beside the Mates' questions. */
@@ -1886,6 +1923,7 @@ const GRAMMAR_CHANGES: BoardChangesView = {
     return face === undefined ? undefined : { name: face.name, tint: face.tint, shape: face.shape };
   },
   onOpenChange: nothing,
+  onReconnectGithub: nothing,
 };
 /** The tasks of the Board in one grammar: one in every lane but the merged ones, which are changes. */
 const GRAMMAR_TASKS: ReadonlyArray<HqAppTask> = [
@@ -1993,6 +2031,23 @@ const PAGE_STATES: ReadonlyArray<{
       <BoardPageAt
         admin={ADMIN}
         changes={WAITING_CHANGES}
+        open={null}
+        view={board(
+          BOARD_TASKS.filter((each) => each.state !== "waiting"),
+          "$9.12 of $50",
+          { live: BOARD_LIVE },
+        )}
+      />
+    ),
+  },
+  {
+    id: "page-held-github",
+    title:
+      "The Board's page, four checked changes GitHub's lost connection holds: their lane says it once with Reconnect GitHub",
+    view: (
+      <BoardPageAt
+        admin={ADMIN}
+        changes={HELD_CHANGES}
         open={null}
         view={board(
           BOARD_TASKS.filter((each) => each.state !== "waiting"),
