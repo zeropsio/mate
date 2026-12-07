@@ -682,6 +682,7 @@ export function carryingRelease(
  * Who accepted a change and when: its accepted version's (no one drawn for a rule's accept or one
  * HQ names nobody for), or, while its Accept's check runs and HQ holds no accepted version yet, the
  * start of that check's build, by nobody named: HQ does not say who pressed Accept until then.
+ * Nobody once HQ says new work stands since that Accept: the Draft waits for its Accept again.
  */
 export function changeAccepted(
   change: {
@@ -695,10 +696,14 @@ export function changeAccepted(
     readonly previewBuild?:
       | Pick<NonNullable<HqChange["previewBuild"]>, "origin" | "at">
       | undefined;
-    readonly standing: { readonly draft: { readonly kind: string } | null };
+    readonly standing: {
+      readonly draft: { readonly kind: string } | null;
+      readonly change?: { readonly kind: string } | null | undefined;
+    };
   },
   personOf: (userId: string) => ProcessPerson,
 ): { readonly by?: ProcessPerson | undefined; readonly at: string } | undefined {
+  if (change.standing.change?.kind === "newer-work") return undefined;
   const version = change.acceptedVersion;
   if (version !== undefined)
     return version.acceptedBy === undefined || version.byRule === true

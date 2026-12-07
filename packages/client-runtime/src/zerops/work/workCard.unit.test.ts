@@ -436,6 +436,31 @@ it("WSA117: While the check its Accept started runs, the Accepted row names nobo
   ]).toEqual([{ at: "2026-01-15T08:15:00.000Z" }, { by: dana, at: "2026-01-15T08:20:00.000Z" }]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |   if (change.standing.change?.kind === "newer-work") return undefined; →   if (false) return undefined;
+it("WSA151: A Draft its Mate added work to after its Accept stands at its Accept again, the earlier Accept drawn on no step; breaks: the card keeps the earlier Accept as done and a check nobody started as running, with only Stop to press", () => {
+  const person = (id: string): ProcessPerson => ({ id, name: id === "dana" ? "Dana" : id });
+  const accepted = changeAccepted(
+    {
+      acceptedVersion: { acceptedBy: "dana", acceptedAt: "2026-01-15T08:20:00.000Z" },
+      standing: { draft: { kind: "ready" }, change: { kind: "newer-work" } },
+    },
+    person,
+  );
+  expect(accepted).toBeUndefined();
+  expect(
+    changeWorkProcess(
+      { mate: lark, owner: dana },
+      {
+        number: 12,
+        work: "making",
+        accepted,
+        check: previewCheck(undefined),
+        merger: { kind: "role", words: "a merger" },
+      },
+    )?.at,
+  ).toBe("draft");
+});
+
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     if (reached.some((step) => step.state === "failed")) { →     if (reached.every((step) => step.state === "failed")) {
 it("WSA135: A Draft's sheet lists its check by the phases its build reported, in Zerops' order, each in the worst state any part reached it, a failed one with that part's reason, and one queued Build while nothing is reported yet; breaks: a phase one part failed reads passed because another part passed it", () => {
   const build = (
