@@ -1,4 +1,4 @@
-next: SNM10
+next: SNM11
 
 - SNM1 — Project Settings renders the Mates HQ lists for that project in HQ order, including a Mate still being created.
 - SNM3 — The tab and Mate page show only the actions offered to the viewer at that stage of the Mate's life.
@@ -8,3 +8,4 @@ next: SNM10
 - SNM7 — Automated Mate rows show a state chip only when work waits or has stopped or failed.
 - SNM8 — A Mate's settings offer write controls to its operator and show known Access facts to a reader, with one read-only line across both headers.
 - SNM9 — The Mate detail opens the selected Draft's change sheet and names the same change and its next actor.
+- SNM10 — A Mate row marks its agents as reading until their read answers and then shows the reported agents.

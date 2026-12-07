@@ -4,12 +4,14 @@ import {
   type MenuMate,
   type SharedBirth,
 } from "@t3tools/client-runtime/data";
+import { ZEROPS_AGENT_NAMES } from "@t3tools/client-runtime/zerops/agentSignIn";
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import { UNKNOWN_MATE_SIGN_IN } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { mateState, type MateViewerFacts } from "@t3tools/client-runtime/zerops/mateState";
 import { EnvironmentId } from "@t3tools/contracts";
 import type { HqCurrentWork } from "@t3tools/shared/hqStream";
 import { projectReach } from "@t3tools/shared/zeropsRoles";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -17,7 +19,9 @@ import {
   mateMenuOffers,
 } from "~/components/zerops/mateActions/mateMenu.logic";
 import { mateMoveLine } from "~/components/zerops/SidebarMateRow.logic";
-import { stoppedWork } from "~/design/project-settings-mates.fixtures";
+import { stateElement } from "~/design/mount";
+import { amosAgents, stoppedWork } from "~/design/project-settings-mates.fixtures";
+import mates from "~/design/project-settings-mates.flow";
 import { addMateDoor } from "~/zerops/addMateDoor";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 
@@ -367,13 +371,28 @@ it("SNM6: A Mate whose work stopped shows a reason in its row, and an automated 
   expect(failedLine).toContain(row.owner);
   expect(failedLine).not.toContain(errorLine);
   expect(failedLine).not.toBe(settingsMateRowLine(unexpectedError, row));
-  expect(settingsMateRowLine(stopped, { agents: "Codex" })).toContain(errorLine);
+  expect(settingsMateRowLine(stopped, amosAgents)).toContain(errorLine);
   expect(stopped).toMatchObject({ tone: "danger", reportedError: errorLine });
   expect(stoppedAtStage).toMatchObject({ tone: "danger", stoppedReason: expect.any(String) });
   expect(stoppedWithNoDetail).toMatchObject({
     tone: "danger",
     stoppedReason: expect.any(String),
   });
+});
+
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | signIn.kind === "unknown" → signIn.kind === "signed-in"
+it("SNM10: A Mate row marks its agents as reading until their read answers and then shows the reported agents.", () => {
+  const [, pending] = renderToStaticMarkup(stateElement(mates, "reading-agents")).split(
+    'data-slot="row-line">',
+  );
+  const [, answered] = renderToStaticMarkup(stateElement(mates, "one")).split(
+    'data-slot="row-line">',
+  );
+  expect(pending).toContain(amosAgents.owner);
+  expect(pending).toContain('aria-busy="true"');
+  expect(answered).toContain(amosAgents.owner);
+  expect(answered).toContain(ZEROPS_AGENT_NAMES[amosAgents.signIn.signedInAgents[0]]);
+  expect(answered).not.toContain('aria-busy="true"');
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | !automated || chip.needsAttention === true → !automated || chip.needsAttention !== true

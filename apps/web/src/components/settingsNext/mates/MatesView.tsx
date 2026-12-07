@@ -27,9 +27,11 @@ import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
 import {
   automatedMateKeyLine,
   settingsMateRowChip,
+  settingsMateRowLine,
   type AutomatedMateKey,
   type MateChip,
   type matePageOffers,
+  type SettingsMateRowFacts,
 } from "./mates.logic";
 
 export type MateFaceReading = Pick<ComponentProps<typeof MateFace>, "tint" | "shape" | "state">;
@@ -47,11 +49,12 @@ export function SettingsMateRow({
   readonly face: MateFaceReading;
   readonly chip: MateChip;
   readonly automated?: boolean;
-  readonly line?: ReactNode;
+  readonly line?: string | SettingsMateRowFacts | undefined;
   readonly time?: string | undefined;
   readonly render: ReactElement;
 }) {
   const visibleChip = settingsMateRowChip(chip, automated);
+  const rowLine = typeof line === "object" ? settingsMateRowLine(chip, line) : line;
   return (
     <Row
       size="lg"
@@ -64,7 +67,17 @@ export function SettingsMateRow({
         </Text>
       }
       badges={visibleChip && <Badge tone={visibleChip.tone}>{visibleChip.label}</Badge>}
-      line={line}
+      line={
+        typeof rowLine === "object" ? (
+          <>
+            {rowLine.beforeAgents && `${rowLine.beforeAgents} · `}
+            <Loading className="inline-block align-middle" label="Reading agents" shape="line" />
+            {rowLine.version && ` · ${rowLine.version}`}
+          </>
+        ) : (
+          rowLine
+        )
+      }
       lineWraps
       meta={
         <span className="flex items-center gap-2 sm:gap-4">

@@ -23,7 +23,12 @@ import { Button } from "~/components/ui/button";
 import { Page } from "~/components/ui/page";
 
 import { defineFlow } from "./mount";
-import { automatedKey, stoppedWork } from "./project-settings-mates.fixtures";
+import {
+  amosAgents,
+  automatedKey,
+  automatedMateRow,
+  stoppedWork,
+} from "./project-settings-mates.fixtures";
 import states from "./project-settings-mates.states";
 
 const amos: MateFaceReading = { tint: "rose", state: "idle" };
@@ -46,7 +51,6 @@ const restart = press("Restart");
 const add = <AddMateButton onSelect={noop} />;
 const automationLink = <AutomationSettingsLink render={<a href="/settings/automation" />} />;
 const keyLine = <AutomatedMateKeyLine {...automatedKey} />;
-const automatedRowLine = <>$12.40 this month · {keyLine}</>;
 const nav = <Button variant="bare" render={<a href="?state=mate-page" />} />;
 const back = <MatesBack render={<a href="?state=one" />} />;
 const act = (id: string, label: string) => ({ id, label, onSelect: noop });
@@ -74,7 +78,7 @@ const amosRow = {
   name: "Amos",
   face: amos,
   chip: ready,
-  line: "Jonah’s · Codex signed in",
+  line: amosAgents,
   time: "2d",
 };
 const pax = { tint: "coral", state: "idle" } as const;
@@ -199,6 +203,13 @@ export default defineFlow<
   frame: "page",
   states: {
     one: show({ kind: "list", count: 1, rows: row(amosRow), add, automated: emptyAutomated }),
+    "reading-agents": show({
+      kind: "list",
+      count: 1,
+      rows: row({ ...amosRow, line: { ...amosAgents, signIn: { kind: "unknown" } } }),
+      add,
+      automated: emptyAutomated,
+    }),
     "many-automated": show({
       kind: "list",
       count: 5,
@@ -257,7 +268,7 @@ export default defineFlow<
                 face: pax,
                 chip: running,
                 automated: true,
-                line: automatedRowLine,
+                line: automatedMateRow,
                 time: "12m",
                 state: "automated",
               })}
@@ -266,7 +277,7 @@ export default defineFlow<
                 face: { tint: "sand", state: "idle" },
                 chip: running,
                 automated: true,
-                line: automatedRowLine,
+                line: automatedMateRow,
                 time: "2h",
                 state: "automated",
               })}

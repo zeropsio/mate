@@ -3,6 +3,7 @@ export default {
   area: "Settings",
   states: [
     { id: "one", label: "One Mate, no automated Mates", shows: "list" },
+    { id: "reading-agents", label: "A Mate’s agents are arriving", shows: "list" },
     { id: "many-automated", label: "Mates and automated Mates", shows: "list" },
     { id: "move-stopped", label: "Mate whose move stopped", shows: "list" },
     { id: "work-stopped", label: "Automated Mate whose work stopped", shows: "list" },

@@ -1,7 +1,10 @@
 import { workReference, type MenuGroup, type MenuMate } from "@t3tools/client-runtime/data";
 import { changeNextWords } from "@t3tools/client-runtime/zerops";
 import { mateConversationOffers } from "@t3tools/client-runtime/zerops/mateAccess";
-import type { MateSignInStanding } from "@t3tools/client-runtime/zerops/mateSignIn";
+import {
+  mateAgentSummary,
+  type MateSignInStanding,
+} from "@t3tools/client-runtime/zerops/mateSignIn";
 import type { MateStopStanding } from "@t3tools/client-runtime/zerops/mateState";
 import { statusLabel } from "@t3tools/client-runtime/zerops/statusPresentation";
 import type { EnvironmentId } from "@t3tools/contracts";
@@ -125,37 +128,36 @@ export function automatedMateKeyLine({ organization }: AutomatedMateKey): string
   return `${agent} on ${organization ?? "the organization"}’s key`;
 }
 
+export interface SettingsMateRowFacts {
+  readonly spent?: string | undefined;
+  readonly owner?: string | undefined;
+  readonly signIn: MateSignInStanding;
+  readonly version?: string | undefined;
+  readonly automatedKey?: AutomatedMateKey | undefined;
+}
+
 export function settingsMateRowLine(
   chip: MateChip,
-  {
-    spent,
-    owner,
-    agents,
-    version,
-    automatedKey,
-  }: {
-    readonly spent?: string | undefined;
-    readonly owner?: string | undefined;
-    readonly agents?: string | undefined;
-    readonly version?: string | undefined;
-    readonly automatedKey?: AutomatedMateKey | undefined;
-  },
-): string | undefined {
+  { spent, owner, signIn, version, automatedKey }: SettingsMateRowFacts,
+): string | { readonly beforeAgents: string; readonly version: string | undefined } | undefined {
   const reason =
     automatedKey !== undefined && chip.reportedError !== undefined
       ? automatedFailureLine(chip.reportedError, chip.stoppedReason)
       : chip.stoppedReason;
-  return (
-    [
-      chip.detail,
-      spent,
-      automatedKey === undefined || reason !== undefined ? owner : undefined,
-      reason ?? (automatedKey === undefined ? agents : automatedMateKeyLine(automatedKey)),
-      version,
-    ]
-      .filter(Boolean)
-      .join(" · ") || undefined
-  );
+  const beforeAgents = [
+    chip.detail,
+    spent,
+    automatedKey === undefined || reason !== undefined ? owner : undefined,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  if (reason === undefined && automatedKey === undefined && signIn.kind === "unknown") {
+    return { beforeAgents, version };
+  }
+  const agents =
+    reason ??
+    (automatedKey === undefined ? mateAgentSummary(signIn) : automatedMateKeyLine(automatedKey));
+  return [beforeAgents, agents, version].filter(Boolean).join(" · ") || undefined;
 }
 
 function automatedFailureLine(error: string, reason: string | undefined): string {
