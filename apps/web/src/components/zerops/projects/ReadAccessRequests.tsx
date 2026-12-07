@@ -6,13 +6,11 @@
  * gives that person read on that one place at Zerops where they lack it and ends the request;
  * *Decline* closes it. While HQ runs the viewer's grant, the person's request waits and the change is
  * said under the requests, with its *Continue* or *Delete* (`AccessOperationRow`); once HQ ended it
- * the list is read again. A person who reaches none of the project's stages and productions sees the
- * same asks on its page (`HiddenEnvironmentAsks`).
+ * the list is read again.
  */
 import { useAtomValue } from "@effect/atom-react";
 import type { AccessOperationRow as AccessOperation } from "@t3tools/client-runtime/data";
 import type { ReadAccessRequest } from "@t3tools/client-runtime/zerops/hq";
-import type { HqHiddenEnvironment } from "@t3tools/shared/hqStream";
 import type { ReactNode } from "react";
 
 import { hqNavigationAtom } from "~/state/zerops";
@@ -20,7 +18,6 @@ import { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
 
 import { AccessOperationRow } from "../../settings/AccessOperationRow";
 import { Button } from "../../ui/button";
-import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 
 import { CELL_WORDS, type AccessTableView } from "./accessTable.logic";
 import { CARD_SECTION } from "./ProjectAccessChips";
@@ -126,30 +123,6 @@ export function ReadAccessRequests({
 }
 
 /**
- * The same asks in the main column of the drawn project page of a person who reaches none of its
- * stages and productions (`accessAsksOf`): `hidden` is all HQ names of it.
- */
-export function HiddenEnvironmentAsks({
-  hidden,
-}: {
-  readonly hidden: ReadonlyArray<HqHiddenEnvironment>;
-}) {
-  const asks = useReadAccessRequests(hidden.length > 0);
-  if (hidden.length === 0 || !asks.available || asks.read.state !== "known") return null;
-  return (
-    <ReadAccessSection
-      lines={askLines(
-        hidden.map(({ id, tier }) => ({ projectId: id, label: environmentTitle(tier, "") })),
-        asks.read.requests,
-        asks,
-      )}
-      page
-      said={Object.values(asks.troubles)}
-    />
-  );
-}
-
-/**
  * The group's stages and productions Zerops does not list to the viewer, by id and tier alone as
  * HQ names them (`hiddenEnvironments`); `undefined` where the viewer reaches every place.
  */
@@ -197,40 +170,22 @@ export function ReadAccessAsk({
   );
 }
 
-/** `page`: the page's own section in the project page's main column; else a card's under who has access. */
+/** The asks and their troubles as a card's section under who has access. */
 function ReadAccessSection({
   lines,
   said,
-  page = false,
 }: {
   readonly lines: ReadonlyArray<ReactNode>;
   readonly said: ReadonlyArray<string>;
-  readonly page?: boolean;
 }) {
   if (lines.length === 0 && said.length === 0) return null;
-  const body = (
-    <>
+  return (
+    <section aria-label="Read access" className={CARD_SECTION} data-zerops-surface="read-access">
+      <SectionHeader level={3} size="panel" title="Read access" />
       <ul className="flex flex-col gap-2">{lines}</ul>
       {said.map((line) => (
         <Failure cause={line} key={line} role="alert" size="line" />
       ))}
-    </>
-  );
-  if (page)
-    return (
-      <section
-        aria-labelledby="pp-read-access"
-        className="grid min-w-0 gap-2"
-        data-zerops-surface="read-access"
-      >
-        <SectionHeader id="pp-read-access" title="Read access" />
-        {body}
-      </section>
-    );
-  return (
-    <section aria-label="Read access" className={CARD_SECTION} data-zerops-surface="read-access">
-      <SectionHeader level={3} size="panel" title="Read access" />
-      {body}
     </section>
   );
 }

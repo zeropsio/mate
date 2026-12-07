@@ -120,6 +120,7 @@ export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: st
             ...row,
             state: "other" as const,
             text: "Setup isn't finished",
+            tone: "warning" as const,
             version: undefined,
             since: undefined,
             previewHost: undefined,
