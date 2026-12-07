@@ -116,6 +116,7 @@ export function OverviewCardMate({
   quiet = false,
   card = false,
   spent,
+  signInAsked,
 }: {
   readonly candidate: CandidateRow;
   readonly name: string;
@@ -149,6 +150,11 @@ export function OverviewCardMate({
   readonly card?: boolean;
   /** On its project's page, what it spent this month where it is automated: its card says it. */
   readonly spent?: string | undefined;
+  /**
+   * Whether its card's Needs you asks its sign-in with its press (`signInAsked`): its line then
+   * says its own last words. Absent where no such box stands over it: its own standing decides.
+   */
+  readonly signInAsked?: boolean | undefined;
 }) {
   const projectId = candidate.project.id;
   const waits = useMateNeedsYou(projectId);
@@ -238,7 +244,8 @@ export function OverviewCardMate({
   const seat = mateOwnerSeat(owner, people?.owned);
   const waitingForSignIn = mateSignInNeeded(signInStanding);
   const waitsOnViewer =
-    waitingForSignIn && signInStanding.waitsOnViewer && candidate.group === "connected";
+    signInAsked ??
+    (waitingForSignIn && signInStanding.waitsOnViewer && candidate.group === "connected");
   const signInLine = mateSignInLine(signInStanding, view.ask !== undefined);
   // A Mate with no container read has nothing to sign in, and says nothing of it.
   const containerless = candidate.service === undefined;

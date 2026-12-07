@@ -101,6 +101,16 @@ export function projectWaits(input: {
   return [...asks, ...reviews];
 }
 
+/**
+ * Whether a Mate's sign-in stands among what waits on the viewer, so its project's card asks it in
+ * Needs you with its press (`projectWaits`): the Mate's own row then says nothing of it.
+ */
+export function signInAsked(items: ReadonlyArray<WaitingItem>, projectId: string): boolean {
+  return items.some(
+    (item) => isMateWait(item) && item.kind === "sign-in" && item.mate.projectId === projectId,
+  );
+}
+
 /** A project wait as the one list's item, for its words (`waitingPhrase`, `waitLabel`). */
 function waitingItemOf(wait: ProjectWait): WaitingMateItem {
   return wait.kind === "review"

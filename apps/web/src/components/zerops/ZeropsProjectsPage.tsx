@@ -208,7 +208,7 @@ import {
   type ProjectPageSlot,
   type ProjectsFlowGroup,
 } from "./projects/ZeropsProjectsFlow";
-import { projectWaits } from "./projects/projectCard.logic";
+import { projectWaits, signInAsked } from "./projects/projectCard.logic";
 import { CardGroupMenu } from "./projects/CardGroupMenu";
 import {
   overviewKeeps,
@@ -1983,6 +1983,10 @@ export function ZeropsProjectsContent({
           parts={parts}
           key={candidate.key}
           name={name}
+          // On its project's card the Needs you box asks the sign-in the viewer owes.
+          signInAsked={
+            layout === "row" ? signInAsked(waiting.items, candidate.project.id) : undefined
+          }
           onOpen={layout === "page-card" ? mateCardPress(action, select) : select}
           outsideHq={input.outsideHq === true}
           quiet={quiet === true}
