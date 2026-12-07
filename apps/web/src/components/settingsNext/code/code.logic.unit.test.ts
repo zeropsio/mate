@@ -1,8 +1,13 @@
+// @vitest-environment happy-dom
+
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { expect, it } from "vite-plus/test";
 
 import { repoState } from "~/components/zerops/gitMirror.logic";
+import { stateElement } from "~/design/mount";
 import {
   diverged,
   gitStageAccess,
@@ -11,6 +16,7 @@ import {
   tokenRefused,
   weather,
 } from "~/design/project-code.fixtures";
+import projectCode from "~/design/project-code.flow";
 import { NOW } from "~/design/time.fixtures";
 
 import { codePress, codeReaders, codeRepositories } from "./code.logic";
@@ -49,16 +55,45 @@ it("PCO1: Code offers Connect or Reconnect only to Owners and Admins, with a Git
   }
 });
 
-// witness: apps/web/src/components/settingsNext/code/code.logic.ts | if (groupRead === "unavailable") return { kind: "unavailable" }; → if (groupRead === "unavailable") return { kind: "reading" };
-it("PCO2: Code distinguishes a repository read in progress, an unavailable project, and the repositories HQ has listed.", () => {
+// witness: apps/web/src/components/settingsNext/code/code.logic.ts | if (groupRead === "unavailable" || detailFailed) return { kind: "unavailable" }; → if (groupRead === "unavailable") return { kind: "unavailable" };
+it("PCO2: Code distinguishes a pending repository read from a failed first read and keeps the repositories HQ already listed.", () => {
   expect(codeRepositories("reading", undefined)).toEqual({ kind: "reading" });
   expect(codeRepositories("known", undefined)).toEqual({ kind: "reading" });
   expect(codeRepositories("unavailable", undefined)).toEqual({ kind: "unavailable" });
+  expect(codeRepositories("known", undefined, true)).toEqual({ kind: "unavailable" });
   expect(codeRepositories("known", [])).toEqual({ kind: "rows", entries: [] });
-  expect(codeRepositories("known", [{ ...weather, name: RECIPE_REPO }, weather])).toEqual({
+  expect(codeRepositories("known", [{ ...weather, name: RECIPE_REPO }, weather], true)).toEqual({
     kind: "rows",
     entries: [weather],
   });
+});
+
+// witness: apps/web/src/components/settingsNext/code/CodeSection.tsx | externalHref={action.href} → externalHref="https://github.com/acme/harbor-api"
+it("PCO+1: A connected Code row opens its recorded GitHub remote from the whole row and shows the age of its recorded push.", async () => {
+  const actFlag = Object.getOwnPropertyDescriptor(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+  Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
+    configurable: true,
+    value: true,
+  });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  try {
+    await act(() => root.render(stateElement(projectCode, "three-states")));
+    const links = container.querySelectorAll<HTMLAnchorElement>(
+      '[data-zerops-surface="project-code"] li > a',
+    );
+    expect(links).toHaveLength(1);
+    const link = links[0];
+    expect(link?.getAttribute("href")).toBe("https://github.com/acme/harbor-web");
+    expect(link?.target).toBe("_blank");
+    expect(link?.textContent).toContain("4 minutes ago");
+    expect(link?.querySelector("button")).toBeNull();
+  } finally {
+    await act(() => root.unmount());
+    container.remove();
+    if (actFlag) Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", actFlag);
+    else Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+  }
 });
 
 // witness: apps/web/src/components/settingsNext/code/code.logic.ts | ? { kind: "public" } → ? { kind: "unlisted", reason: "internal" }

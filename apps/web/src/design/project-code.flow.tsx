@@ -145,7 +145,7 @@ export default defineFlow(states, {
   view: CodeTabFrame,
   states: {
     "owner-not-on-github": owner,
-    developer: fixture(wizzard, wizzardName, [weather], { developer: true }),
+    developer: fixture(wizzard, wizzardName, [weather, synced], { developer: true }),
     "three-states": fixture(harbor, harborName, [
       synced,
       tokenRefused,

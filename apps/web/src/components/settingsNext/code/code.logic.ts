@@ -1,7 +1,6 @@
 import type { CanonicalProjectFlow, SettingsAccessRead } from "@t3tools/client-runtime/data";
 import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 
-import type { DotTone } from "~/components/ui/dot";
 import type { RepoState } from "~/components/zerops/gitMirror.logic";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 
@@ -13,10 +12,12 @@ type CodeRepositories =
 export function codeRepositories(
   groupRead: ApplicationPlaces["groupRead"],
   repos: CanonicalProjectFlow["codeRepos"],
+  detailFailed = false,
 ): CodeRepositories {
-  if (groupRead === "unavailable") return { kind: "unavailable" };
-  if (repos === undefined) return { kind: "reading" };
-  return { kind: "rows", entries: repos.filter(({ name }) => name !== RECIPE_REPO) };
+  if (repos !== undefined)
+    return { kind: "rows", entries: repos.filter(({ name }) => name !== RECIPE_REPO) };
+  if (groupRead === "unavailable" || detailFailed) return { kind: "unavailable" };
+  return { kind: "reading" };
 }
 
 type StageReads = SettingsAccessRead["stages"];
@@ -69,23 +70,18 @@ export function codeReaderLine(answer: ReaderAnswer | undefined): string | undef
   }
 }
 
-const dotTone = {
-  quiet: "neutral",
-  busy: "info",
-  ok: "success",
-  warn: "warning",
-  bad: "danger",
-} as const satisfies Record<RepoState["tone"], DotTone>;
-
 export function codeRepoLine(state: RepoState) {
+  const destination = state.destination?.label;
   return {
-    tone: dotTone[state.tone],
-    destination: state.destination?.label,
+    tone: state.tone === "warn" ? "warning" : state.tone === "bad" ? "danger" : undefined,
+    destination,
     text:
-      state.tone === "quiet" && state.destination === null
-        ? "Kept in Mate · not on GitHub"
-        : state.line,
-  };
+      state.tone === "ok"
+        ? state.syncDetail
+        : state.tone === "quiet" && destination === undefined
+          ? "Kept in Mate"
+          : state.line,
+  } as const;
 }
 
 type CodePress =

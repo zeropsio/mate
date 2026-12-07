@@ -1,22 +1,19 @@
 import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
-import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
 import { readUsagePagePreferences } from "~/components/usage/usagePagePreferences";
 import { OverviewRepoRows } from "~/components/zerops/github/GithubRepoRows";
-import { repoState } from "~/components/zerops/gitMirror.logic";
 import { OverviewMateRows } from "~/components/zerops/project/ProjectPageBody";
 import { FRESH, type Item } from "~/components/zerops/projects/flowTestFixtures";
 import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
 import { OverviewAccessView } from "~/components/zerops/projects/ProjectPeople";
 import { legacyStateElement } from "~/design/mount";
-import { synced, tokenRefused, weather } from "~/design/project-code.fixtures";
+import { synced, weather } from "~/design/project-code.fixtures";
 import { projectHomeFixtures } from "~/design/project-home.fixtures";
 import { NOW } from "~/design/time.fixtures";
 import { validateUsageSearch } from "~/routes/-usageSearch";
-import { codeRepoLine } from "../code/code.logic";
 import { settingsPlaceRow } from "../places/places.logic";
 import { Overview } from "./Overview";
 import { overviewNextStep, overviewPlaceLine } from "./overview.logic";
@@ -214,33 +211,6 @@ const {
   evidence,
 } = projectHomeFixtures["overview-wizzard"];
 const repoContext = { apps: null, orgName: undefined, now: NOW };
-
-function repoOnOverview(entry: RepoListEntry) {
-  const html = renderToStaticMarkup(
-    legacyStateElement(
-      createElement(OverviewRepoRows, { ...repoContext, groupId, repos: [entry], read: "known" }),
-      evidence,
-    ),
-  );
-  const answer = codeRepoLine(repoState(entry, repoContext));
-  expect(html).toContain(answer.text);
-  return html;
-}
-
-// witness: apps/web/src/components/settingsNext/code/code.logic.ts | quiet: "neutral" → quiet: "warning"
-it("SNPA6: Overview shows a repository kept in Mate with the Code row's words and dot.", () => {
-  expect(repoOnOverview(weather)).toContain('data-tone="neutral"');
-});
-
-// witness: apps/web/src/components/settingsNext/code/code.logic.ts | ok: "success" → ok: "neutral"
-it("SNPA7: Overview shows an in-sync repository with the Code row's words and dot.", () => {
-  expect(repoOnOverview(synced)).toContain('data-tone="success"');
-});
-
-// witness: apps/web/src/components/settingsNext/code/code.logic.ts | bad: "danger" → bad: "warning"
-it("SNPA8: Overview shows a refused repository with the Code row's words and dot.", () => {
-  expect(repoOnOverview(tokenRefused)).toContain('data-tone="danger"');
-});
 
 // witness: apps/web/src/components/zerops/projects/ProjectPeople.tsx | <Link params={{ groupId }} search={{ tab: "access" }} to="/group/$groupId/settings" /> → <Link params={{ groupId }} search={{ tab: "places" }} to="/group/$groupId/settings" />
 it("SNPA12: The Overview Access card body opens the same project's Access tab.", () => {

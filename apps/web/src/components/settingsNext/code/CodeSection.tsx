@@ -7,27 +7,29 @@ import {
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
 import { Atom } from "effect/reactivity";
-import { ArrowUpRightIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { EmptyState } from "~/components/ui/empty";
+import { Failure } from "~/components/ui/failure";
 import { List } from "~/components/ui/list";
 import { Loading } from "~/components/ui/loading";
-import { RealName } from "~/components/ui/real-name";
+import { MiddleTruncate } from "~/components/ui/middle-truncate";
 import { Row } from "~/components/ui/row";
 import { Section } from "~/components/ui/section";
+import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { GitMirrorDialog } from "~/components/zerops/GitMirrorDialog";
 import { repoState } from "~/components/zerops/gitMirror.logic";
 import { useRepoPress } from "~/components/zerops/github/repoPress";
 import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
-import { useProjection } from "~/zerops/accountData";
+import { useAccountDataOptional, useProjection } from "~/zerops/accountData";
 import { useSettingsReadHost } from "~/zerops/accountSettingsReads";
 import { useGitMirrorApps } from "~/zerops/useGitMirrorApps";
 import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
+import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
@@ -54,8 +56,11 @@ export function CodeSection({
   const { orgId } = git;
   const canConnect = mayManageGithub && hqOffer(git.can, HQ_REMOTE_WRITE_VERB).kind === "allowed";
   const { flow, groupRead } = application;
-  const read = codeRepositories(groupRead, flow?.codeRepos ?? flow?.repos);
+  const { failure } = useHeldHqAppDetail(groupId);
+  const retry = useAccountDataOptional()?.retry;
+  const read = codeRepositories(groupRead, flow?.codeRepos ?? flow?.repos, failure !== null);
   const repos = read.kind === "rows" ? read.entries : undefined;
+  const empty = repos?.length === 0;
   const stageIds =
     flow?.stageEnvironments
       .filter(({ target }) => target.kind === "git")
@@ -88,25 +93,30 @@ export function CodeSection({
     <div className={PAGE_TAB_BODY}>
       <Section
         aria-label="Repositories"
-        count={repos !== undefined && repos.length > 1 ? repos.length : undefined}
+        className="w-full max-w-180"
         data-zerops-surface="project-code"
-        line={
-          mayManageGithub
-            ? "Where this project's code is kept, and whether GitHub holds a copy."
-            : "Only an Owner or Admin of the organization connects code to GitHub"
-        }
         size="page"
         title="Repositories"
       >
-        <Card size="rows" variant={read.kind === "unavailable" ? "slot" : undefined}>
+        <Card size="rows" variant={read.kind === "unavailable" || empty ? "slot" : undefined}>
           {read.kind === "unavailable" ? (
-            <EmptyState size="row">Repositories are unavailable.</EmptyState>
+            <Row
+              control={
+                retry === undefined ? null : (
+                  <Button onClick={retry} size="sm" variant="secondary">
+                    Try again
+                  </Button>
+                )
+              }
+              controlStays
+              title={<Failure cause="Repositories are unavailable." size="line" />}
+            />
           ) : read.kind === "reading" ? (
             <Loading count={3} label="Repositories" shape="rows" />
-          ) : read.entries.length === 0 ? (
+          ) : empty ? (
             <EmptyState size="row">No code repository yet.</EmptyState>
           ) : (
-            <List className="grid min-w-0" render={<ul />}>
+            <List className="grid min-w-0" render={<ul />} rule={null}>
               {read.entries.map((entry) => (
                 <CodeRow
                   canConnect={canConnect}
@@ -156,39 +166,45 @@ function CodeRow({
   const held = useRepoPress(orgId, groupId, entry.name, entry);
   const press =
     held.kind !== "working" ? null : held.press.kind === "connect" ? "connecting" : "disconnecting";
-  const state = repoState(entry, { ...context, press });
+  const state = repoState(entry, context);
   const action = codePress(state, canConnect);
+  const row = {
+    line: (
+      <CodeRepoStatus
+        readersLine={readersLine}
+        state={press === null ? state : repoState(entry, { ...context, press })}
+      />
+    ),
+    title: (
+      <Text render={<span />} variant="code">
+        <MiddleTruncate value={entry.name} />
+      </Text>
+    ),
+  };
   return (
-    <Row
-      control={
-        action === null ? null : action.kind === "open" ? (
-          <Button
-            render={<a href={action.href} rel="noreferrer" target="_blank" />}
-            size="sm"
-            variant="ghost-muted"
-          >
-            Open on GitHub <ArrowUpRightIcon aria-hidden="true" />
-          </Button>
-        ) : (
-          <Button onClick={() => onConnect(entry.name)} size="sm" variant="secondary">
-            {action.kind === "connect" ? "Connect to GitHub" : "Reconnect"}
-          </Button>
-        )
-      }
-      line={
-        <>
-          <CodeRepoStatus state={state} />
-          {readersLine === undefined ? null : ` · ${readersLine}`}
-        </>
-      }
-      lineWraps
-      render={<li />}
-      size="md"
-      title={
-        <Text render={<span />} variant="code">
-          <RealName>{entry.name}</RealName>
-        </Text>
-      }
-    />
+    <li>
+      {action?.kind === "open" ? (
+        <Row {...row} externalHref={action.href} />
+      ) : (
+        <Row
+          {...row}
+          control={
+            action === null ? null : (
+              <Button
+                className="w-40"
+                disabled={press !== null}
+                onClick={() => onConnect(entry.name)}
+                size="sm"
+                variant="secondary"
+              >
+                {press === null ? null : <Spinner aria-hidden="true" />}
+                {action.kind === "connect" ? "Connect to GitHub…" : "Reconnect…"}
+              </Button>
+            )
+          }
+          controlStays
+        />
+      )}
+    </li>
   );
 }

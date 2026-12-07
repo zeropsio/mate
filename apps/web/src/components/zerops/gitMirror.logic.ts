@@ -84,6 +84,8 @@ export interface RepoState {
   /** Where its code goes; `null` while it goes nowhere. */
   readonly destination: { readonly label: string; readonly href: string } | null;
   readonly line: string;
+  /** The recorded push and any upcoming token expiry, for rows whose calm state is implicit. */
+  readonly syncDetail?: string | undefined;
   /** `busy`: a press is on its way; `ok`, `warn`, `bad`: the mark beside the line; `quiet`: none. */
   readonly tone: "ok" | "warn" | "bad" | "busy" | "quiet";
   readonly fix: RepoFix;
@@ -120,9 +122,14 @@ export function repoState(
   const { remote, follows } = repo;
   const { apps, now, press = null } = context;
   const org = context.orgName ?? "The organization";
+  if (press === "connecting")
+    return {
+      destination: remote == null ? null : remoteDestination(remote.url),
+      line: "Connecting…",
+      tone: "busy",
+      fix: null,
+    };
   if (remote == null) {
-    if (press === "connecting")
-      return { destination: null, line: "Connecting…", tone: "busy", fix: null };
     if (follows !== undefined)
       return {
         destination: remoteDestination(follows),
@@ -204,17 +211,22 @@ export function repoState(
     };
   const synced = remoteSyncedAt(repo);
   if (synced === null) return { destination, line: "Pushing main…", tone: "busy", fix: null };
-  if (remote.expiresAt != null && Date.parse(remote.expiresAt) - now <= TWO_WEEKS)
+  const age = agoWords(synced, now, { style: "sentence" });
+  const pushed = age === undefined ? undefined : `pushed ${age}`;
+  if (remote.expiresAt != null && Date.parse(remote.expiresAt) - now <= TWO_WEEKS) {
+    const expiry = `with a token that expires ${shortDay(remote.expiresAt)}`;
     return {
       destination,
-      line: `In sync · with a token that expires ${shortDay(remote.expiresAt)}`,
+      line: `In sync · ${expiry}`,
+      syncDetail: pushed === undefined ? expiry : `${pushed} · ${expiry}`,
       tone: "ok",
       fix: "replace-token",
     };
-  const pushed = agoWords(synced, now, { style: "sentence" });
+  }
   return {
     destination,
-    line: pushed === undefined ? "In sync" : `In sync · pushed ${pushed}`,
+    line: pushed === undefined ? "In sync" : `In sync · ${pushed}`,
+    syncDetail: pushed,
     tone: "ok",
     fix: null,
   };

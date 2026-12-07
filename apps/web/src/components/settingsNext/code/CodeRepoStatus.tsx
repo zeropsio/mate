@@ -3,18 +3,24 @@ import { RealName } from "~/components/ui/real-name";
 import type { RepoState } from "~/components/zerops/gitMirror.logic";
 import { codeRepoLine } from "./code.logic";
 
-export function CodeRepoStatus({ state }: { readonly state: RepoState }) {
+export function CodeRepoStatus({
+  state,
+  readersLine,
+}: {
+  readonly state: RepoState;
+  readonly readersLine?: string | undefined;
+}) {
   const { tone, destination, text } = codeRepoLine(state);
+  const details = [text, readersLine].filter((part) => part !== undefined).join(" · ");
   return (
     <>
-      <Dot className="me-1.5 align-middle" tone={tone} />
+      {tone === undefined ? null : <Dot className="me-1.5 align-middle" tone={tone} />}
+      {tone !== undefined && destination !== undefined ? "Out of sync with " : null}
       {destination === undefined ? null : (
-        <>
-          <RealName className="wrap-anywhere">{destination}</RealName>
-          {" · "}
-        </>
+        <RealName className="wrap-anywhere">{destination}</RealName>
       )}
-      {text}
+      {destination !== undefined && details !== "" ? " · " : null}
+      {details}
     </>
   );
 }

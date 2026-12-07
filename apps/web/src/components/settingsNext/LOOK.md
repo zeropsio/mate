@@ -8,7 +8,8 @@
   Places rows with the Places tab. Production shows “Down · the last deploy failed” with a red dot,
   one address and “+3 more”. Stage EU has an amber dot, the branch once and the deploying
   commit. Each of the four Mate cards shows a change chip, activity and time. The three Code rows
-  show the same state dots and wording as Code. Open goes to the Code tab. Check both widths.
+  show the same repository summaries as Code, with a dot on the repository that needs attention.
+  Open goes to the Code tab. Check both widths.
 - `state=overview-fresh` shows “Add a Mate to start work here” as the only Add a Mate press, and
   “No Mates yet” alone under Mates.
   `state=overview-reader` adds “You can read this project” and drops the project actions. It has no

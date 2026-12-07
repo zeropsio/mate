@@ -5,7 +5,7 @@ export default {
   area: "Settings",
   states: [
     { id: "owner-not-on-github", label: "Owner with code kept in Mate" },
-    { id: "developer", label: "Developer with code kept in Mate" },
+    { id: "developer", label: "Developer reading local and connected repositories" },
     { id: "three-states", label: "In sync, token refused, and kept in Mate" },
     { id: "syncing-and-diverged", label: "Pushing main and paused on diverged mains" },
     { id: "github-return", label: "Returning from GitHub with a repository selected" },
