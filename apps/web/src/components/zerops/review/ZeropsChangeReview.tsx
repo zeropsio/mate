@@ -81,7 +81,6 @@ import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
-import { Badge } from "~/components/ui/badge";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Text } from "~/components/ui/text";
 import { PressWithSentence } from "../PressWithSentence";
@@ -92,7 +91,6 @@ import { buildThreadRouteParams, resolveThreadRouteRef } from "~/threadRoutes";
 import { useOfficialHq } from "~/zerops/accountHq";
 import { useAccountDataOptional, useProjectServices } from "~/zerops/accountData";
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
-import { pullRequestName } from "~/zerops/automatedMate.logic";
 import { useChangeReviewPress } from "~/zerops/changeActs";
 import { changeSeenKey, markChangeSeen } from "~/zerops/changeSeen";
 import { mateChatsWorkingAtom } from "~/zerops/mateActivityAtoms";
@@ -130,7 +128,7 @@ import {
   type GitRepoAt,
 } from "../gitBrowser/GitBrowserLink";
 import { RunVersionDialog, RunVersionOpen } from "../RunVersionDialog";
-import { MateFace, PersonAvatar, ProcessSteps, type ProcessSubRow } from "../primitives";
+import { ProcessSteps, type ProcessSubRow } from "../primitives";
 import { RunningClock } from "../system/RunningLine";
 import { ProcessBlock } from "../process/ProcessBlock";
 import { WorkSheet } from "./WorkSheet";
@@ -159,7 +157,9 @@ import {
   type RelatedChange,
 } from "./ZeropsChangeReview.logic";
 import type { ReviewFrame } from "./ZeropsReview.logic";
-import { useReviewWide, WorkSheetChecksPassed, WorkSheetCrew } from "./WorkSheet";
+import { useReviewWide, WorkSheetChecksPassed } from "./WorkSheet";
+import { WorkSheetFacts } from "./WorkSheetFacts";
+import { sheetFacts } from "../board/taskLife.logic";
 import { useReviewHold } from "./ZeropsReviewDialog";
 import {
   ReviewFailed,
@@ -177,17 +177,24 @@ type ChangeTarget = Extract<ReviewTarget, { readonly kind: "change" }>;
 type WriteAction = Extract<ReviewAction, { readonly write: unknown }>;
 const QUEUE_BEAT_MS = 1200;
 
+/** What a change's sheet holds of the task it opens as: its facts under the stops, its folds. */
+export interface ChangeSheetTask {
+  readonly facts: ReactNode;
+  readonly folds: ReactNode;
+}
+
 interface ChangeReviewProps {
   readonly target: ChangeTarget;
   readonly frame?: ReviewFrame;
   readonly trail?: ReactNode;
   readonly titleId: string | undefined;
-  readonly onClose: () => void;
+  /** Its head's Close, and what leaves it as a press opens elsewhere; absent where its holder closes it. */
+  readonly onClose?: (() => void) | undefined;
   readonly back?: ReviewButton | undefined;
   readonly initialVersion?: number | undefined;
   readonly openFold?: "versions" | "what-changed" | undefined;
-  /** Its task's folds after its own, where its sheet is opened as the task's. */
-  readonly task?: ReactNode;
+  /** Its task's facts in its head and folds after its own, where its sheet is opened as the task's. */
+  readonly task?: ChangeSheetTask | undefined;
   /** It opens on its Drop's confirmation. */
   readonly confirmsDrop?: true | undefined;
 }
@@ -531,18 +538,18 @@ function AdmittedChangeReview({
         const draftSite = { service: site.tab, url: site.url };
         const opening = draftOpening((surface) => panelDraws(surface, watching), target, draftSite);
         if (opening === undefined) return;
-        props.onClose();
+        props.onClose?.();
         openDraft(opening, draftSite);
       }}
       onOpenPreview={(address) => {
-        props.onClose();
+        props.onClose?.();
         openAddress(change.appId, [change.mateProjectId], address.key, address.url);
       }}
       onOpenRun={
         runRef === undefined
           ? undefined
           : () => {
-              props.onClose();
+              props.onClose?.();
               void router.navigate({
                 to: "/$environmentId/$threadId",
                 params: buildThreadRouteParams(runRef),
@@ -622,7 +629,7 @@ function useReviewVersionRuns({
   readonly mateName: string;
   readonly nameOf: (id: string) => string | undefined;
   readonly address: string | undefined;
-  readonly onOpenPanel: () => void;
+  readonly onOpenPanel: (() => void) | undefined;
 }) {
   const { environmentId, supported, runs } = source;
   const commands = useRunVersionCommands();
@@ -1083,8 +1090,8 @@ export interface ChangeReviewViewProps {
   readonly live?: WorkChangeFacts["live"];
   /** How long its Mate's run worked to build it, where the conversation that opened it knows. */
   readonly builtMs?: number | undefined;
-  /** Its task's folds after its own: Pieces, Brief, History. */
-  readonly task?: ReactNode;
+  /** Its task's facts in its head and folds after its own (Pieces, Brief, History). */
+  readonly task?: ChangeSheetTask | undefined;
   /** "Ask ‹Mate› to change it", "Ask ‹Mate› to open a Draft": the caller's. */
   readonly onAskChange?: ((press: ProcessPress) => void) | undefined;
   readonly hqAddress?: string | undefined;
@@ -1141,7 +1148,8 @@ export interface ChangeReviewViewProps {
   readonly onBehind?: (() => void) | undefined;
   readonly onRetry?: (() => void) | undefined;
   readonly onRetryCommits?: (() => void) | undefined;
-  readonly onClose: () => void;
+  /** Its head's Close, and what leaves it as a press opens elsewhere; absent where its holder closes it. */
+  readonly onClose?: (() => void) | undefined;
   readonly back?: ReviewButton | undefined;
 }
 
@@ -1303,7 +1311,10 @@ export function ChangeReviewView({
     props.onSelect === undefined
       ? undefined
       : () => props.onSelect?.(reviewChangeVersion(undefined));
-  const author = change.authorUserId == null ? undefined : personOf(change.authorUserId, nameOf);
+  const author =
+    change.authorUserId == null
+      ? null
+      : { userId: change.authorUserId, name: nameOf(change.authorUserId) ?? null };
   const mergeOffered = writes.some((action) => action.press === "merge");
   const standingReader = {
     mateName,
@@ -1402,7 +1413,7 @@ export function ChangeReviewView({
       // The hold's Reconnect GitHub goes where the sheet's own Reconnect GitHub goes.
       case "reconnect-github":
         if (reconnect === undefined) return;
-        props.onClose();
+        props.onClose?.();
         void navigate(reconnect);
         return;
       default:
@@ -1633,8 +1644,8 @@ export function ChangeReviewView({
       )}
     </>
   );
-  const menu = [
-    ...(offeredDrop === undefined
+  const menu =
+    offeredDrop === undefined
       ? []
       : [
           {
@@ -1643,18 +1654,7 @@ export function ChangeReviewView({
             destructive: true,
             onPress: () => setConfirmation(offeredDrop),
           },
-        ]),
-    ...(pr === undefined
-      ? []
-      : [
-          {
-            label: `${pullRequestName(pr)} on GitHub`,
-            onPress: () => {
-              window.open(pr.url, "_blank", "noreferrer");
-            },
-          },
-        ]),
-  ];
+        ];
   const filesSection = (
     <ReviewSection
       title="Files"
@@ -1697,21 +1697,22 @@ export function ChangeReviewView({
       trail={props.trail}
       frame={frame === "page" ? "page" : wide ? "wide" : "sheet"}
       holders={
-        <>
-          {props.face === undefined ? null : (
-            <MateFace
-              shape={props.face.shape}
-              size={20}
-              state={props.face.state ?? "idle"}
-              tint={props.face.tint}
-            />
-          )}
-          {props.crew === undefined ? null : <WorkSheetCrew crew={props.crew} />}
-          <Badge>#{change.number}</Badge>
-          {author === undefined ? null : (
-            <PersonAvatar name={author.name} picture={author.picture} size={16} />
-          )}
-        </>
+        props.task?.facts ?? (
+          <WorkSheetFacts
+            crew={props.crew}
+            face={props.face}
+            facts={sheetFacts(
+              {
+                kind: "change",
+                number: change.number,
+                pullRequest: pr ?? null,
+                author,
+                viewerId: props.viewerId,
+              },
+              { mate: mateName, crew: props.crew?.name ?? null },
+            )}
+          />
+        )
       }
       line={line}
       menu={menu}
@@ -1816,7 +1817,7 @@ export function ChangeReviewView({
           }}
         />
       )}
-      {props.task}
+      {props.task?.folds}
     </WorkSheet>
   );
 }

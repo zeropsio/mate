@@ -103,7 +103,13 @@ function SourceMark({ kind }: { readonly kind: BoardOrigin["kind"] }) {
  * A person's face, by their user id: as the member list names them, else by the name the Board
  * says (its letter); nobody's seat while neither names them.
  */
-function PersonMark({ userId, named }: { readonly userId: string; readonly named: string | null }) {
+export function MemberMark({
+  userId,
+  named,
+}: {
+  readonly userId: string;
+  readonly named: string | null;
+}) {
   const person = usePersonFace(userId);
   if (person !== null)
     return <PersonAvatar name={person.name} picture={person.picture} size={16} />;
@@ -119,14 +125,14 @@ export function PutMark({ putBy }: { readonly putBy: TaskPutBy }) {
   return putBy.kind === "mate" ? (
     <MateFace shape={putBy.face.shape} size={16} state="idle" tint={putBy.face.tint} />
   ) : putBy.origin.putter !== null ? (
-    <PersonMark named={putBy.origin.putBy} userId={putBy.origin.putter} />
+    <MemberMark named={putBy.origin.putBy} userId={putBy.origin.putter} />
   ) : (
     <SourceMark kind={putBy.origin.kind} />
   );
 }
 
 /** Who put it, as a 16 px mark at the start of its line, named on hover. */
-export function PutByMark({ putBy }: { readonly putBy: TaskPutBy }) {
+function PutByMark({ putBy }: { readonly putBy: TaskPutBy }) {
   return (
     <Tooltip>
       <TooltipTrigger

@@ -440,13 +440,13 @@ it("MN+1: A task's sheet says under its stops, in words, who holds it, opening i
   const facts = (id: string) => {
     const row = rows.get(id);
     if (row === undefined) throw new Error(`Missing task ${id}`);
-    const said = sheetFacts(row, { mate: null, crew: null });
+    const said = sheetFacts({ kind: "task", row }, { mate: null, crew: null });
     return {
       work: row.change?.work ?? null,
       holder: said.holder,
       change: said.change,
       pullRequest: said.pullRequest?.href ?? null,
-      put: said.put === row.origin.full && said.put.includes("Rhea"),
+      put: said.from?.words === row.origin.full && row.origin.full.includes("Rhea"),
     };
   };
   expect({ mirrored: facts("m"), prOnly: facts("p"), queued: facts("q") }).toEqual({
@@ -465,6 +465,46 @@ it("MN+1: A task's sheet says under its stops, in words, who holds it, opening i
       put: true,
     },
     queued: { work: null, holder: null, change: null, pullRequest: null, put: true },
+  });
+});
+
+// witness: apps/web/src/components/zerops/board/taskLife.logic.ts |       pullRequest: pullRequestLink(pullRequest), →       pullRequest: null,
+it("MN+2: A change's sheet with no task behind it says under its stops, in words, its Mate, its number, its pull request on GitHub as a link out where GitHub mirrors it, and who opened it, the reader as you; breaks: a change's pull request is reached only from its menu, or its author is a face with no name", () => {
+  const pr = { number: 386, url: "https://github.com/acme/shop/pull/386" };
+  // Dana reads the sheet.
+  const facts = (author: { readonly userId: string; readonly name: string | null } | null) => {
+    const said = sheetFacts(
+      { kind: "change", number: 20, pullRequest: pr, author, viewerId: "u-dana" },
+      { mate: "Lark", crew: null },
+    );
+    // Who opened it, by their mark, named in its words: the reader as you.
+    const { from } = said;
+    const opener =
+      from?.kind !== "person"
+        ? null
+        : from.words.includes(from.userId === "u-dana" ? "you" : from.name)
+          ? from.userId
+          : "unnamed";
+    return { ...said, from: opener };
+  };
+  expect({
+    colleague: facts({ userId: "u-rhea", name: "Rhea" }),
+    reader: facts({ userId: "u-dana", name: "Dana" }).from,
+    unsaid: facts(null),
+  }).toEqual({
+    colleague: {
+      holder: { kind: "mate", words: "Lark", opens: null },
+      change: "#20",
+      pullRequest: { label: "PR #386", href: pr.url },
+      from: "u-rhea",
+    },
+    reader: "u-dana",
+    unsaid: {
+      holder: { kind: "mate", words: "Lark", opens: null },
+      change: "#20",
+      pullRequest: { label: "PR #386", href: pr.url },
+      from: null,
+    },
   });
 });
 

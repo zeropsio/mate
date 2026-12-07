@@ -24,16 +24,19 @@ import type {
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { PROCESS_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { BOARD_BRIEF_MAX, BOARD_TITLE_MAX, type HqEditTaskRequest } from "@t3tools/shared/hqIntake";
-import type { MateMarkState } from "@t3tools/shared/brand";
-import { ArrowUpRightIcon, EllipsisIcon, SquareKanbanIcon } from "lucide-react";
-import { useState, type ComponentProps, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { EllipsisIcon, SquareKanbanIcon } from "lucide-react";
+import {
+  useState,
+  type ComponentProps,
+  type ComponentType,
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+} from "react";
 
 import { useRightPanelStore } from "~/rightPanelStore";
-import type { BoardFace } from "~/zerops/useBoardTasks";
 
-import { GitHubIcon } from "../../Icons";
-import { Badge } from "../../ui/badge";
-import { Button, InlineButton } from "../../ui/button";
+import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
 import { EmptyState } from "../../ui/empty";
 import { Fact, Facts } from "../../ui/facts";
@@ -45,19 +48,14 @@ import { Row } from "../../ui/row";
 import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
 import { Textarea } from "../../ui/textarea";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { BoardTaskQuestion } from "../board/BoardTaskRow";
-import { PutMark, useTaskLife } from "../board/TaskLine";
-import { sheetFacts, type SheetFacts } from "../board/taskLife.logic";
+import { useHolderMood, useTaskLife } from "../board/TaskLine";
+import { sheetFacts } from "../board/taskLife.logic";
 import { ProcessBlock } from "../process/ProcessBlock";
 import { ReviewSection, useReviewFold } from "../review/ZeropsReviewSurface";
-import {
-  useReviewWide,
-  WorkSheet,
-  WorkSheetCrewFaces,
-  WorkSheetHistory,
-  WorkSheetReveal,
-} from "../review/WorkSheet";
+import { useReviewWide, WorkSheet, WorkSheetHistory, WorkSheetReveal } from "../review/WorkSheet";
+import { WorkSheetFacts } from "../review/WorkSheetFacts";
+import { type ChangeSheetTask, ZeropsChangeReview } from "../review/ZeropsChangeReview";
 import { MateFace } from "../primitives";
 import { TaskBrief } from "../TaskBrief";
 import type { BoardVerbs, BoardView } from "./boardView";
@@ -70,11 +68,11 @@ import {
   refLead,
   taskVerbs,
   type BoardNeed,
-  type BoardOrigin,
   type BoardRow,
   type BoardTaskRef,
   TAKEN_TASK_PRESSES,
   LANES,
+  taskSheetChange,
   type TaskVerb,
   type WordsPress,
 } from "./taskBoard.logic";
@@ -123,11 +121,7 @@ export function TaskSheet({
   const press = words.kind === "editing" ? RESTS : (verbs?.pressOf(row.id) ?? RESTS);
   const offer = verbs?.offerOf(row.id);
   const can = taskVerbs({ row, offer, press });
-  const {
-    life,
-    state: faceState,
-    holder,
-  } = useTaskLife(row, face, null, undefined, board.goesLive);
+  const { life, holder } = useTaskLife(row, face, null, undefined, board.goesLive);
   const asker = holder ?? "Its Mate";
   const question = row.asks === null ? null : row.question;
   const editing = words.kind === "editing" && verbs !== undefined && offer?.words === "edit";
@@ -257,16 +251,7 @@ export function TaskSheet({
       frame={wide?.wide === true ? "wide" : "sheet"}
       onExpand={wide?.toggle}
       headingRef={headingRef}
-      holders={
-        <TaskFacts
-          crew={crew}
-          face={face}
-          facts={sheetFacts(row, { mate: face?.name ?? null, crew: crew?.name ?? null })}
-          faceState={faceState}
-          onOpen={board.onOpen}
-          origin={row.origin}
-        />
-      }
+      holders={<TaskSheetFacts board={board} crew={crew} row={row} />}
       line={{
         stops: life.stops.map((stop) => stop.name),
         at: life.at,
@@ -472,16 +457,67 @@ export function TaskWorkFolds({
   );
 }
 
-/**
- * A task beside the conversation that names it (the side panel's `task` tab): its sheet over the
- * Board's own read (`useAppBoard`). A task the Board no longer holds says so; the tab closes it.
- */
 /** A task's sheet in the product: its Now read from its Mate's conversation (`useTaskSheetWork`). */
 export function LiveTaskSheet(props: Omit<ComponentProps<typeof TaskSheet>, "work">) {
   const work = useTaskSheetWork(props.row, faceOfRow(props.row, props.board));
   return <TaskSheet {...props} work={work} />;
 }
 
+/** A change in Mate, as the sheet it is: its repository and number. */
+export interface BoardChangeRef {
+  readonly repo: string;
+  readonly number: number;
+}
+
+/**
+ * A change in Mate as its sheet, with the task's facts and folds where it opens as a task's; its
+ * Close, where its holder has one.
+ */
+export type ChangeSheet = (
+  change: BoardChangeRef,
+  task: ChangeSheetTask | undefined,
+  onClose: (() => void) | undefined,
+) => ReactNode;
+
+/**
+ * The one sheet a Board task opens as, on the Board's page and beside a conversation alike
+ * (`taskSheetChange`): its change's sheet with the task's facts and folds in it, where it made a
+ * change in Mate and the page draws changes (`changeSheet`); else its own (`taskSheet`).
+ */
+export function TaskWorkSheet({
+  row,
+  board,
+  rows,
+  onClose,
+  headingRef,
+  changeSheet,
+  taskSheet: TaskSheetView = LiveTaskSheet,
+}: Omit<ComponentProps<typeof TaskSheet>, "work"> & {
+  /** Absent where the page cannot read changes (a harness): the task's own sheet stands for it. */
+  readonly changeSheet?: ChangeSheet | undefined;
+  /** A task's own sheet: the product's reads its Now (`LiveTaskSheet`); a harness draws it bare. */
+  readonly taskSheet?: ComponentType<Omit<ComponentProps<typeof TaskSheet>, "work">> | undefined;
+}) {
+  const change = taskSheetChange(row);
+  if (change !== undefined && changeSheet !== undefined)
+    return changeSheet(
+      change,
+      {
+        facts: <TaskSheetFacts board={board} row={row} />,
+        folds: <TaskWorkFolds board={board} row={row} rows={rows} />,
+      },
+      onClose,
+    );
+  return (
+    <TaskSheetView board={board} headingRef={headingRef} onClose={onClose} row={row} rows={rows} />
+  );
+}
+
+/**
+ * A task beside the conversation that names it (the side panel's `task` tab): the sheet it opens as
+ * (`TaskWorkSheet`) over the Board's own read (`useAppBoard`), its change's read as every change's
+ * sheet reads it. A task the Board no longer holds says so; the tab closes it.
+ */
 export function TaskSheetBeside({
   groupId,
   taskId,
@@ -493,16 +529,52 @@ export function TaskSheetBeside({
   readonly threadRef: ScopedThreadRef;
 }) {
   const { board } = useAppBoard(groupId);
-  const view: BoardView = {
-    ...board,
-    selected: taskId,
-    onPick: (id) => {
-      useRightPanelStore.getState().openTask(threadRef, { groupId, taskId: id });
-    },
-  };
+  return (
+    <TaskSheetBesideView
+      board={{
+        ...board,
+        onPick: (id) => {
+          useRightPanelStore.getState().openTask(threadRef, { groupId, taskId: id });
+        },
+      }}
+      changeSheet={(change, task) => (
+        <ZeropsChangeReview
+          target={{ kind: "change", groupId, repository: change.repo, number: change.number }}
+          task={task}
+          titleId={undefined}
+        />
+      )}
+      taskId={taskId}
+    />
+  );
+}
+
+/** A task beside a conversation, drawn from the Board's read and the way its change's sheet is read. */
+export function TaskSheetBesideView({
+  board,
+  taskId,
+  changeSheet,
+  taskSheet,
+}: {
+  readonly board: BoardView;
+  readonly taskId: string;
+  readonly changeSheet?: ChangeSheet | undefined;
+  readonly taskSheet?: ComponentType<Omit<ComponentProps<typeof TaskSheet>, "work">> | undefined;
+}) {
+  const view: BoardView = { ...board, selected: taskId };
   const rows = boardRows(view);
   const row = rows.get(taskId);
-  if (row !== undefined) return <LiveTaskSheet board={view} key={row.id} row={row} rows={rows} />;
+  if (row !== undefined)
+    return (
+      <TaskWorkSheet
+        board={view}
+        changeSheet={changeSheet}
+        key={row.id}
+        row={row}
+        rows={rows}
+        taskSheet={taskSheet}
+      />
+    );
   const { read } = view;
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col" data-zerops-surface="task-beside">
@@ -615,81 +687,32 @@ function Part({
 }
 
 /**
- * Its facts under the stops, in words, one line that wraps where the sheet is narrow
- * (`SheetFacts`): who holds it, its face or its crew's before the name, which opens its
- * conversation; its change's tag; its pull request, out to GitHub; who put it, by their mark.
+ * A task's facts under its sheet's stops (`WorkSheetFacts`): its own sheet's, and its change's
+ * where that is the sheet it opens as (`TaskWorkSheet`). Its Mate's face wears the mood the
+ * reader's menu draws it in.
  */
-function TaskFacts({
-  facts,
-  face,
-  faceState,
+export function TaskSheetFacts({
+  row,
+  board,
   crew,
-  origin,
-  onOpen,
 }: {
-  readonly facts: SheetFacts;
-  readonly face: BoardFace | undefined;
-  readonly faceState: MateMarkState;
-  readonly crew: ProcessCrew | undefined;
-  readonly origin: BoardOrigin;
-  readonly onOpen: (route: string) => void;
+  readonly row: BoardRow;
+  readonly board: BoardView;
+  /** The crew that builds it, where its host knows its steps. */
+  readonly crew?: ProcessCrew | undefined;
 }) {
-  const { holder, pullRequest } = facts;
-  const opens = holder?.opens ?? null;
-  const holderMark =
-    holder?.kind === "crew" && crew !== undefined ? (
-      <WorkSheetCrewFaces crew={crew} />
-    ) : (
-      <MateFace shape={face?.shape} size={20} state={faceState} tint={face?.tint ?? "slate"} />
-    );
+  const face = faceOfRow(row, board);
+  const { state } = useHolderMood(row.holder?.projectId ?? null, face);
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 text-line leading-5">
-      {holder === null ? null : opens === null ? (
-        <span className="flex min-w-0 items-center gap-1.5 font-medium text-foreground">
-          {holderMark}
-          {holder.words}
-        </span>
-      ) : (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <InlineButton
-                onClick={(event) => {
-                  // A modified press opens it where the browser would; a plain one, in place.
-                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0)
-                    return;
-                  event.preventDefault();
-                  onOpen(opens);
-                }}
-                render={<a href={opens} />}
-                tone="plain"
-              />
-            }
-          >
-            <span className="me-1 flex">{holderMark}</span>
-            {holder.words}
-          </TooltipTrigger>
-          <TooltipPopup>{TAKEN_TASK_PRESSES.conversation}</TooltipPopup>
-        </Tooltip>
+    <WorkSheetFacts
+      crew={crew}
+      face={face === undefined ? undefined : { ...face, state }}
+      facts={sheetFacts(
+        { kind: "task", row },
+        { mate: face?.name ?? null, crew: crew?.name ?? null },
       )}
-      {facts.change === null ? null : <Badge>{facts.change}</Badge>}
-      {pullRequest === null ? null : (
-        <InlineButton
-          render={<a href={pullRequest.href} rel="noreferrer" target="_blank" />}
-          tone="plain"
-        >
-          <GitHubIcon aria-hidden="true" className="me-0.5" />
-          {pullRequest.label}
-          <ArrowUpRightIcon aria-hidden="true" />
-        </InlineButton>
-      )}
-      <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
-        <span className="flex size-4 shrink-0">
-          <PutMark putBy={{ kind: "origin", origin }} />
-        </span>
-        {facts.put}
-      </span>
-    </div>
+      onOpen={board.onOpen}
+    />
   );
 }
 

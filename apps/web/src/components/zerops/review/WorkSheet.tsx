@@ -129,18 +129,6 @@ export function WorkSheetCrewFaces({ crew }: { readonly crew: ProcessCrew }) {
   );
 }
 
-/** A crew among the sheet's holders: its faces, its name on hover. */
-export function WorkSheetCrew({ crew }: { readonly crew: ProcessCrew }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<span className="flex shrink-0" />}>
-        <WorkSheetCrewFaces crew={crew} />
-      </TooltipTrigger>
-      <TooltipPopup>{crew.name}</TooltipPopup>
-    </Tooltip>
-  );
-}
-
 /** Every check passed: its mark and how many, where the Checks fold counts them. */
 export function WorkSheetChecksPassed({ count }: { readonly count: number }) {
   return (

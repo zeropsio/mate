@@ -12,7 +12,8 @@ import { boardWorkPlacement } from "@t3tools/client-runtime/zerops/work/boardWor
 import { workLine, workLineTone } from "@t3tools/client-runtime/zerops/work/workLadder";
 import type { WorkStep } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { TaskStatus } from "~/zerops/taskStatus";
-import type { BoardRow } from "../projectAutomation/taskBoard.logic";
+import { pullRequestName } from "~/zerops/automatedMate.logic";
+import type { BoardOrigin, BoardRow } from "../projectAutomation/taskBoard.logic";
 
 /** A stop of a piece of work's line: what it is, and its name, its lane's heading. */
 export type WorkLineStops = ReturnType<typeof workLine>["stops"];
@@ -145,8 +146,8 @@ export function holderWords(holder: NamedHolder | null, name: string | null): st
 const capital = (said: string): string => said.charAt(0).toUpperCase() + said.slice(1);
 
 /**
- * What a task's sheet says under its stops, in words, each fact a gap apart: who holds it, its
- * change in Mate, that change's pull request on GitHub, and who put it.
+ * What a piece of work's sheet says under its stops, in words, each fact a gap apart: who holds
+ * it, its change in Mate, that change's pull request on GitHub, and where it came from.
  */
 export interface SheetFacts {
   /**
@@ -161,34 +162,83 @@ export interface SheetFacts {
   /** Its change in Mate, as its card tags it ("#20"); `null` where it made none. */
   readonly change: string | null;
   /** Its pull request on GitHub, linked out; `null` where it has none. */
-  readonly pullRequest: BoardRow["pullRequest"];
-  /** Who put it, or the source it came from, in full. */
-  readonly put: string;
+  readonly pullRequest: { readonly label: string; readonly href: string } | null;
+  /**
+   * Where it came from, by its mark and in words: who put its task on the Board or the source it
+   * came from ("Put on board by Rhea"), else the person who opened a change no task made ("Opened
+   * by Dana"); `null` where nothing says.
+   */
+  readonly from:
+    | { readonly kind: "origin"; readonly origin: BoardOrigin; readonly words: string }
+    | {
+        readonly kind: "person";
+        readonly userId: string;
+        readonly name: string;
+        readonly words: string;
+      }
+    | null;
 }
 
+/** A pull request on GitHub as every sheet links it out: GitHub's name for it, and its page. */
+export const pullRequestLink = (
+  pullRequest: { readonly number: number; readonly url: string } | null,
+): SheetFacts["pullRequest"] =>
+  pullRequest === null ? null : { label: pullRequestName(pullRequest), href: pullRequest.url };
+
+/** The work a sheet is of: a Board task, by its row, or a change in Mate no task made. */
+export type SheetSubject =
+  | {
+      readonly kind: "task";
+      readonly row: Pick<BoardRow, "holder" | "change" | "pullRequest" | "origin" | "route">;
+    }
+  | {
+      readonly kind: "change";
+      readonly number: number;
+      readonly pullRequest: { readonly number: number; readonly url: string } | null;
+      /** Who opened it, by the name the reader's members know them by; `null`: unsaid. */
+      readonly author: { readonly userId: string; readonly name: string | null } | null;
+      /** The reader's Zerops user id: a change they opened says "you". */
+      readonly viewerId: string | undefined;
+    };
+
 /**
- * A task's facts as its sheet says them (`SheetFacts`), from its row, with the name its Mate's face
- * goes by (`mate`) and the crew that builds it (`crew`), where known.
+ * A sheet's facts (`SheetFacts`), a task's and a change's alike, with the name its Mate's face goes
+ * by (`mate`) and the crew that builds it (`crew`), where known. A task's change is its change in
+ * Mate, its pull request beside it; a change no task made comes from the person who opened it.
  */
 export function sheetFacts(
-  row: Pick<BoardRow, "holder" | "change" | "pullRequest" | "origin" | "route">,
+  subject: SheetSubject,
   names: { readonly mate: string | null; readonly crew: string | null },
 ): SheetFacts {
-  const { holder } = row;
+  const holding = (holder: NamedHolder | null, opens: string | null): SheetFacts["holder"] =>
+    holder === null
+      ? null
+      : names.crew === null
+        ? { kind: "mate", words: capital(whose(holder, names.mate) ?? "its Mate"), opens }
+        : { kind: "crew", words: names.crew, opens };
+  if (subject.kind === "change") {
+    const { pullRequest, author } = subject;
+    return {
+      holder: holding({ kind: "pool", name: null }, null),
+      change: `#${String(subject.number)}`,
+      pullRequest: pullRequestLink(pullRequest),
+      from:
+        author === null
+          ? null
+          : {
+              kind: "person",
+              userId: author.userId,
+              name: author.name ?? "someone",
+              words: `Opened by ${author.userId === subject.viewerId ? "you" : (author.name ?? "someone")}`,
+            },
+    };
+  }
+  const { row } = subject;
   return {
-    holder:
-      holder === null
-        ? null
-        : names.crew === null
-          ? {
-              kind: "mate",
-              words: capital(whose(holder, names.mate) ?? "its Mate"),
-              opens: row.route,
-            }
-          : { kind: "crew", words: names.crew, opens: row.route },
+    holder: holding(row.holder, row.route),
     change: row.change?.work === undefined ? null : row.change.said,
     pullRequest: row.pullRequest,
-    put: row.origin.full,
+    from: { kind: "origin", origin: row.origin, words: row.origin.full },
   };
 }
 

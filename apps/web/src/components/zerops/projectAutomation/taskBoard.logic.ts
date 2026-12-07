@@ -77,7 +77,9 @@ import type { BoardView } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
 import {
   endsAtMerged,
+  pullRequestLink,
   workSection,
+  type SheetFacts,
   type TaskLife,
   type TaskLifeTone,
   type WorkLineStops,
@@ -274,7 +276,7 @@ export interface BoardRow {
     readonly work?: { readonly repo: string; readonly number: number } | undefined;
   } | null;
   /** Its change's pull request on GitHub, where GitHub mirrors it ("PR #386"); `null`: none. */
-  readonly pullRequest: { readonly label: string; readonly href: string } | null;
+  readonly pullRequest: SheetFacts["pullRequest"];
   /** Why it failed or stopped, as its Mate or the person who stopped it said; `null`: not said. */
   readonly why: string | null;
   /** What its Mate asks, while it waits on a person's answer; `null`: it asks nothing. */
@@ -384,6 +386,15 @@ export function taskConversationRoute(
 }
 
 /**
+ * The change in Mate a Board task's sheet is, wherever it opens — the Board's page, beside a
+ * conversation: one piece of work, one sheet, its change's with the task's facts and folds; none,
+ * where it made no change in Mate, and its own sheet stands.
+ */
+export const taskSheetChange = (
+  row: Pick<BoardRow, "change">,
+): { readonly repo: string; readonly number: number } | undefined => row.change?.work;
+
+/**
  * A task's work, as the Board links it: its change in Mate, else the latest change a person's Mate
  * linked to the task it took, else its pull request on GitHub where it has nothing else. A pull
  * request HQ names beside a change is that change's on GitHub (`pullRequestLink`), never its work.
@@ -404,12 +415,6 @@ function changeLink(task: HqAppTask, context: BoardContext): BoardRow["change"] 
     work: { repo: change.repo, number: change.number },
   };
 }
-
-/** A task's pull request on GitHub, as its sheet links it out. */
-const pullRequestLink = (task: HqAppTask): BoardRow["pullRequest"] =>
-  task.pullRequest === null
-    ? null
-    : { label: pullRequestName(task.pullRequest), href: task.pullRequest.url };
 
 /**
  * Whether HQ holds a Mate on its last task's open change: only a Mate older than HQ's change per
@@ -748,7 +753,7 @@ export function boardOf(
       atWork,
       answered,
       change,
-      pullRequest: pullRequestLink(task),
+      pullRequest: pullRequestLink(task.pullRequest),
       ...(changeKeys.length === 0 ? {} : { changeKeys }),
       ...(status === "unreleased" && context.onStage?.(task) === true ? { onStage: true } : {}),
       why: task.state === "failed" || task.state === "stopped" ? task.detail : null,

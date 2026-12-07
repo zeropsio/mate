@@ -69,9 +69,12 @@ import { boardOf } from "~/components/zerops/projectAutomation/taskBoard.logic";
 import {
   boardRows,
   TaskSheet,
+  TaskSheetBesideView,
+  TaskSheetFacts,
   TaskWorkFolds,
   type TaskSheetWork,
 } from "~/components/zerops/projectAutomation/TaskSheet";
+import type { ChangeSheetTask } from "~/components/zerops/review/ZeropsChangeReview";
 import {
   useWorkSheetWide,
   WORK_SHEET_CARD,
@@ -753,6 +756,10 @@ export function ChangeKitState({
         readonly wide?: boolean;
         /** The work the sheet's step draws, in place of the kit's colours change. */
         readonly work?: SheetWork | undefined;
+        /** Its pull request on GitHub, where GitHub mirrors it. */
+        readonly pullRequest?: { readonly number: number; readonly url: string } | undefined;
+        /** Drawn in a conversation's side panel, which closes it: no card, no Close of its own. */
+        readonly beside?: true | undefined;
       })
     | undefined;
 }) {
@@ -806,17 +813,19 @@ export function ChangeKitState({
         ? "Use the same colours in the web app and in email."
         : "Add contact details to the footer.";
   const pullRequest =
-    id === "B-merge-waits-review"
-      ? { ...KIT_PR, checks: "passing" as const }
-      : id === "B-merge-waits-unread"
-        ? KIT_PR_UNREAD
-        : id === "B-sending" ||
-            id === "B-github-wait" ||
-            id === "B-merge-waits" ||
-            id === "B-drop-change" ||
-            previewReplaced
-          ? KIT_PR
-          : undefined;
+    sheet?.pullRequest !== undefined
+      ? { ...sheet.pullRequest, state: "merged" as const }
+      : id === "B-merge-waits-review"
+        ? { ...KIT_PR, checks: "passing" as const }
+        : id === "B-merge-waits-unread"
+          ? KIT_PR_UNREAD
+          : id === "B-sending" ||
+              id === "B-github-wait" ||
+              id === "B-merge-waits" ||
+              id === "B-drop-change" ||
+              previewReplaced
+            ? KIT_PR
+            : undefined;
   const build = cutover
     ? { ...cutoverPreviewBuild, ...KIT_LINK, head: HEAD }
     : (work?.build ?? kitPreviewBuild(id));
@@ -880,7 +889,11 @@ export function ChangeKitState({
       ...(previewReplaced ? { without: [KIT_LINK.number + 1] } : {}),
       ...(build === undefined ? {} : { previewBuild: build }),
       versions: hasVersion || work?.versions !== undefined ? versions : [],
-      ...(pullRequest === undefined ? {} : { pullRequest, mergeRoute: { via: "github" } as const }),
+      ...(pullRequest === undefined ? {} : { pullRequest }),
+      // The kit's pull requests merge on GitHub; a sheet's mirrors a change merged in Mate.
+      ...(pullRequest === undefined || sheet?.pullRequest !== undefined
+        ? {}
+        : { mergeRoute: { via: "github" } as const }),
       ...(id === "B-ready-github" ? { mergeRoute: { via: "github" } as const } : {}),
       ...(id === "B-mergeable-other" ? { mergeCandidates: ["u-ada", "u-sam"] } : {}),
       ...(id === "B-asked-merger"
@@ -1028,7 +1041,9 @@ export function ChangeKitState({
       onAskMate={answer?.title === undefined ? undefined : () => undefined}
       onViewBase={id === "B-blocked-base" ? setOpenedBase : noop}
       now={NOW}
-      onClose={showingBase ? () => setOpenedBase(undefined) : noop}
+      onClose={
+        showingBase ? () => setOpenedBase(undefined) : sheet?.beside === true ? undefined : noop
+      }
       onOpenDraft={noop}
       onOpenPreview={noop}
       onReadAgain={noop}
@@ -1075,6 +1090,8 @@ export function ChangeKitState({
     <div data-kit-state={`change/${id}`}>
       {sheet === undefined ? (
         <Stage label={label}>{review}</Stage>
+      ) : sheet.beside === true ? (
+        review
       ) : (
         <HarnessSheetCard label={label} opensWide={sheet.wide}>
           {review}
@@ -3114,7 +3131,8 @@ export type WorkSheetStep =
   | "p41-piece-review"
   | "p56-crew-draft-ready"
   | "p57-crew-draft-wide"
-  | "p77-two-drafts-ready";
+  | "p77-two-drafts-ready"
+  | "change-with-pull-request";
 
 const SHEET_LARK = { tint: "violet", shape: "gem", state: "idle" } as const;
 const SHEET_PEOPLE: Readonly<Record<string, string>> = { "u-dana": "Dana", "u-rhea": "Rhea" };
@@ -3408,13 +3426,48 @@ const WRAP_TASK = sheetTask({
   ],
 });
 
-/** The task's own folds under its Draft's: Pieces, Brief, History. */
-function WrapTaskFolds() {
+/** The task as its Draft's sheet holds it: its facts under the stops, its own folds after. */
+function wrapTask(): ChangeSheetTask | undefined {
   const board = sheetBoard(WRAP_TASK);
   const rows = boardRows(board);
   const row = rows.get(WRAP_TASK.id);
-  return row === undefined ? null : (
-    <TaskWorkFolds board={board} pieces={SHEET_PIECES} row={row} rows={rows} />
+  return row === undefined
+    ? undefined
+    : {
+        facts: <TaskSheetFacts board={board} crew={SHEET_CREW} row={row} />,
+        folds: <TaskWorkFolds board={board} pieces={SHEET_PIECES} row={row} rows={rows} />,
+      };
+}
+
+/**
+ * A task opened beside a conversation, in the side panel's width: the sheet it opens as, its
+ * change's (`ChangeKitState` at `state`, drawing `work`) with the task's facts and folds.
+ */
+function BesideTask({
+  task,
+  state,
+  sheet,
+  released,
+}: {
+  readonly task: HqAppTask;
+  readonly state: ChangeKitStateEntry;
+  readonly sheet: Pick<ChangeReviewViewProps, "face" | "builtMs"> & {
+    readonly work: SheetWork;
+    readonly pullRequest?: { readonly number: number; readonly url: string } | undefined;
+  };
+  readonly released?: ReleaseStanding | undefined;
+}) {
+  return (
+    <div className="ms-auto flex h-dvh w-110 min-w-0 flex-col overflow-hidden border-s border-rule bg-background">
+      <TaskSheetBesideView
+        board={sheetBoard(task, released)}
+        changeSheet={(_change, folds) => (
+          <ChangeKitState sheet={{ ...sheet, task: folds, beside: true }} state={state} />
+        )}
+        taskId={task.id}
+        taskSheet={TaskSheet}
+      />
+    </div>
   );
 }
 
@@ -3423,6 +3476,30 @@ const SHEET_BUILT_MS = (6 * 60 + 20) * 1000;
 /** How long the crew took over the Draft, from its plan to its last piece (P56, P57). */
 const SHEET_CREW_BUILT_MS = 38 * 60 * 1000;
 const SHEET_READY = CHANGE_KIT_STATES.find((entry) => entry.id === "B-ready")!;
+const SHEET_ON_STAGE = CHANGE_KIT_STATES.find((entry) => entry.id === "B-merged-on-stage")!;
+const SHEET_LIVE = CHANGE_KIT_STATES.find((entry) => entry.id === "B-merged-live")!;
+const SHEET_SOL = { tint: "sky", shape: "squircle", state: "idle" } as const;
+
+const REVIEWS_DIFF = [
+  "diff --git a/web/src/plant/Reviews.tsx b/web/src/plant/Reviews.tsx",
+  "--- a/web/src/plant/Reviews.tsx",
+  "+++ b/web/src/plant/Reviews.tsx",
+  "@@ -12,7 +12,7 @@ export function Reviews({ plant }: Props) {",
+  "-  const reviews = plant.reviews;",
+  "+  const reviews = plant.reviews.toSorted(newestFirst);",
+  "   return <ReviewList reviews={reviews} />;",
+].join("\n");
+
+/** Sol's change #20: a plant's reviews, newest first. */
+const REVIEWS_WORK: SheetWork = {
+  title: SHEET_MERGED.title,
+  body: SHEET_MERGED.result,
+  number: 20,
+  mateName: "Sol",
+  files: hqFiles(REVIEWS_DIFF, [["web/src/plant/Reviews.tsx", 1, 1]]),
+  build: sheetBuild(20, ["web"]),
+  versions: 1,
+};
 
 /**
  * One step's sheet at its own place over the page: a change's Draft (beside, wide, walked with
@@ -3452,7 +3529,7 @@ export function WorkSheetState({
             crew: SHEET_CREW,
             builtMs: SHEET_CREW_BUILT_MS,
             work: WRAP_WORK,
-            task: <WrapTaskFolds />,
+            task: wrapTask(),
           }}
           state={SHEET_READY}
         />
@@ -3466,9 +3543,22 @@ export function WorkSheetState({
             builtMs: SHEET_CREW_BUILT_MS,
             wide: true,
             work: WRAP_WORK,
-            task: <WrapTaskFolds />,
+            task: wrapTask(),
           }}
           state={SHEET_READY}
+        />
+      );
+    case "change-with-pull-request":
+      // Sol's change #20, merged in Mate and on Stage, which GitHub mirrors as PR #386.
+      return (
+        <ChangeKitState
+          sheet={{
+            face: SHEET_SOL,
+            builtMs: SHEET_BUILT_MS,
+            work: REVIEWS_WORK,
+            pullRequest: SHEET_MERGED.pullRequest,
+          }}
+          state={SHEET_ON_STAGE}
         />
       );
     case "p77-two-drafts-ready":
@@ -3540,29 +3630,49 @@ export function WorkSheetState({
         />
       );
     case "taken-with-draft":
-      // Dana's Lark is making its Draft #14 for the task she took.
+      // Dana took the task into her Lark, whose Draft #11 waits for her Accept.
       return (
-        <SheetTask
+        <BesideTask
+          sheet={{ face: SHEET_LARK, builtMs: SHEET_BUILT_MS, work: FOOTER_WORK }}
+          state={SHEET_READY}
           task={sheetTask({
             id: "73",
-            title: "Let shoppers save a plant for later",
-            state: "taken",
-            brief: "Add a heart to every plant that keeps it in a Saved list for the shopper.",
+            title: FOOTER_WORK.title,
+            state: "review",
+            brief: "Tidy the footer: group its links and drop the ones that lead nowhere.",
             mate: { projectId: "p-lark", name: "Lark" },
             startedAt: minutesAgo(12),
             takenAt: minutesAgo(12),
             taker: { kind: "person", userId: "u-dana", mateProjectId: "p-lark" },
             link: `${DEFAULT_HOSTED_APP_URL}/mate/p-lark`,
-            change: { repo: "shop", number: 14 },
+            change: { repo: "shop", number: FOOTER_WORK.number },
           })}
         />
       );
     case "merged-with-pull-request":
-      return <SheetTask task={sheetTask({ id: "74", state: "merged", ...SHEET_MERGED })} />;
+      return (
+        <BesideTask
+          sheet={{
+            face: SHEET_SOL,
+            builtMs: SHEET_BUILT_MS,
+            work: REVIEWS_WORK,
+            pullRequest: SHEET_MERGED.pullRequest,
+          }}
+          state={SHEET_ON_STAGE}
+          task={sheetTask({ id: "74", state: "merged", ...SHEET_MERGED })}
+        />
+      );
     case "live-with-pull-request":
       return (
-        <SheetTask
+        <BesideTask
           released="live"
+          sheet={{
+            face: SHEET_SOL,
+            builtMs: SHEET_BUILT_MS,
+            work: REVIEWS_WORK,
+            pullRequest: SHEET_MERGED.pullRequest,
+          }}
+          state={SHEET_LIVE}
           task={sheetTask({ id: "74", state: "merged", ...SHEET_MERGED })}
         />
       );

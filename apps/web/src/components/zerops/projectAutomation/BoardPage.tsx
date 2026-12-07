@@ -3,7 +3,7 @@
  * the pool under them where an automated Mate works it (`PoolLine`), then the whole
  * Board (`ProjectAutomation`). The work picked in `?work=<Work key>` (HQ's: `t:<task>`, or
  * `c:<repo>:<n>` once it made a change in Mate) opens in its one sheet over the page (`WorkSheet`), which never moves for it:
- * the task's own before any change, the change's with the task's folds after, so a link or reload
+ * the task's own before any change, the change's with the task's facts and folds, so a link or reload
  * restores it. The page stands in the project page's column, centred at its width, so its trail and
  * title stay where the project page's were. Esc closes the sheet and gives the keyboard back to
  * its row.
@@ -38,7 +38,15 @@ import { NewBoardTask } from "./NewBoardTask";
 import { ProjectAutomation, PoolLine, PoolLineHeld, useAppBoard } from "./ProjectAutomation";
 import { useWorkSheetWide, WorkSheetCard, type ReviewWide } from "../review/WorkSheet";
 import { ZeropsChangeReview } from "../review/ZeropsChangeReview";
-import { boardRows, LiveTaskSheet, TaskSheet, TaskWorkFolds } from "./TaskSheet";
+import {
+  boardRows,
+  LiveTaskSheet,
+  TaskSheet,
+  TaskWorkSheet,
+  type BoardChangeRef,
+  type ChangeSheet,
+} from "./TaskSheet";
+import { taskSheetChange } from "./taskBoard.logic";
 import { useAppChanges } from "./useAppChanges";
 
 /** The page's column: the project page's (`Page`'s `page` width less its gutters). */
@@ -90,15 +98,16 @@ export function BoardPage({
       ? null
       : ([...rows.values()].find(
           (row) =>
-            row.change?.work?.repo === picked.change?.repo &&
-            row.change?.work?.number === picked.change?.number,
+            taskSheetChange(row)?.repo === picked.change?.repo &&
+            taskSheetChange(row)?.number === picked.change?.number,
         )?.id ?? null));
   const view: BoardView = {
     ...board,
     selected: task,
     // A task's key until it made a change in Mate; that change's from then on (HQ's Work key).
     onPick: (id) => {
-      const made = rows.get(id)?.change?.work;
+      const row = rows.get(id);
+      const made = row === undefined ? undefined : taskSheetChange(row);
       onWork(made === undefined ? taskWorkKey(id) : changeWorkKey(made.repo, made.number));
     },
     goesLive,
@@ -144,11 +153,11 @@ export function BoardPage({
           <NewBoardTask appId={groupId} key={groupId} />
         }
         change={task === null && picked?.change != null ? picked.change : undefined}
-        changeSheet={(change, folds, close) => (
+        changeSheet={(change, task, close) => (
           <ZeropsChangeReview
             onClose={close}
             target={{ kind: "change", groupId, repository: change.repo, number: change.number }}
-            task={folds}
+            task={task}
             titleId={undefined}
           />
         )}
@@ -160,12 +169,6 @@ export function BoardPage({
       />
     </ZeropsHostedFrame>
   );
-}
-
-/** A change in Mate, as the sheet it is: its repository and number. */
-export interface BoardChangeRef {
-  readonly repo: string;
-  readonly number: number;
 }
 
 /** The page drawn: its head, the list, and the picked work's sheet over it. */
@@ -192,12 +195,10 @@ export function BoardPageView({
   /** A change picked that no task on the Board made. */
   readonly change?: BoardChangeRef | undefined;
   /**
-   * A change in Mate as its sheet, with its task's folds where a task made it; absent where the
-   * page cannot read changes (a harness), so a task's own sheet stands for it.
+   * A change in Mate as its sheet, with its task's facts and folds where a task made it; absent
+   * where the page cannot read changes (a harness), so a task's own sheet stands for it.
    */
-  readonly changeSheet?:
-    | ((change: BoardChangeRef, task: ReactNode, onClose: () => void) => ReactNode)
-    | undefined;
+  readonly changeSheet?: ChangeSheet | undefined;
   /** A task's own sheet: the product's reads its Now (`LiveTaskSheet`); a harness draws it bare. */
   readonly taskSheet?: ComponentType<Omit<ComponentProps<typeof TaskSheet>, "work">> | undefined;
   /** The sheet's width, its page's. */
@@ -220,25 +221,27 @@ export function BoardPageView({
     });
   };
   useRevealPicked(body, row?.id);
-  const made = row?.change?.work ?? change;
+  // The task's sheet is the one it opens as (`TaskWorkSheet`); a change no task made, its own.
+  const made = row === undefined ? change : taskSheetChange(row);
+  const sheetKey = made === undefined ? row?.id : `c:${made.repo}:${String(made.number)}`;
   const sheet =
-    made !== undefined && changeSheet !== undefined ? (
-      <WorkSheetCard
-        key={`c:${made.repo}:${String(made.number)}`}
-        label={row?.title ?? "Change"}
-        wide={wide}
-      >
-        {changeSheet(
-          made,
-          row === undefined ? undefined : <TaskWorkFolds board={board} row={row} rows={rows} />,
-          close,
-        )}
+    row !== undefined ? (
+      <WorkSheetCard key={sheetKey} label={row.title} wide={wide}>
+        <TaskWorkSheet
+          board={board}
+          changeSheet={changeSheet}
+          headingRef={heading}
+          onClose={close}
+          row={row}
+          rows={rows}
+          taskSheet={TaskSheetView}
+        />
       </WorkSheetCard>
-    ) : row === undefined ? null : (
-      <WorkSheetCard key={row.id} label={row.title} wide={wide}>
-        <TaskSheetView board={board} headingRef={heading} onClose={close} row={row} rows={rows} />
+    ) : change !== undefined && changeSheet !== undefined ? (
+      <WorkSheetCard key={sheetKey} label="Change" wide={wide}>
+        {changeSheet(change, undefined, close)}
       </WorkSheetCard>
-    );
+    ) : null;
   useLayoutEffect(() => {
     heading.current?.focus({ preventScroll: true });
   }, [row?.id]);
