@@ -1,8 +1,8 @@
 /**
- * A Mate's app bar over its conversation: reads what each part says from its one owner (HQ's
- * tasks and application work, the Mate's standing, its crew's run, the release offer), asks
- * `mateBar` for the answer, and wires each part's press; the project's part opens the project's
- * places (`ProjectPlacesPopover`). It decides nothing itself.
+ * A project's app bar: reads what each part says from its one owner (HQ's tasks and application
+ * work, the Mate's standing, its crew's run, the release offer), asks `mateBar` for the answer,
+ * and wires each part's press as `pillParts` answers for where the person stands (`here`). With a
+ * current Mate it is `MateAppBar`; without one, `ProjectAppBar`. It decides nothing itself.
  */
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -27,6 +27,7 @@ import {
   type MateBarWork,
 } from "@t3tools/client-runtime/zerops/mateBar";
 import { releaseMeterOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
+import type { PillHere } from "@t3tools/client-runtime/zerops/pillParts";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -306,35 +307,21 @@ function barStop(line: MateStandingLine): 1 | 2 | null {
   return current === "working-on" ? 1 : current === "checked" ? 2 : null;
 }
 
-export function MateAppBar({
-  environmentId,
-  threadId,
-  mate,
-  crewmateHandle,
-  watching,
-  sidePanel,
-  onStartFresh,
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly threadId: ThreadId | null;
-  readonly mate: ZeropsMateIdentity;
-  /** The crewmate whose conversation this is; `null` in the Mate's own. */
-  readonly crewmateHandle: string | null;
-  readonly watching: boolean;
-  readonly sidePanel: AppBarSidePanel;
-  /** Archive the Mate's conversation and start a fresh one; `null` where this person may not. */
-  readonly onStartFresh: (() => void) | null;
-}) {
+/**
+ * What the project's own parts read and where they go, with or without a Mate: the Board's tasks,
+ * the live version and the release offer, and the presses to the Board, the project's page, its
+ * places and the release's review.
+ */
+function useProjectParts(
+  groupId: string | null,
+  projectName: string | null,
+  ownMate: string | undefined,
+) {
   const navigate = useNavigate();
-  const openReview = useOpenReview();
-  const page = mateProjectPage(mate);
-  const groupId = page.kind === "page" ? page.groupId : null;
-  const projectName = page.kind === "page" ? (page.projectName ?? null) : null;
-  const faceFacts = useMateFaceFacts(environmentId, mate);
   const tasksRead = useAppTaskSource("hqAppTasks", groupId).read.setting;
   // No application, nothing to read: its stops count nothing.
   const tasks = groupId === null ? NO_TASKS : tasksRead.state === "known" ? tasksRead.held : null;
-  const work = useAppWork(groupId);
+  const answer = useAppWork(groupId).answer;
   const offer = useReleaseOffer(groupId ?? "");
   const environments = useAppsEnvironments(
     useMemo(() => (groupId === null ? [] : [groupId]), [groupId]),
@@ -345,6 +332,126 @@ export function MateAppBar({
   const failed = useBoardWaits(groupId ?? undefined).items.some(
     (item) => item.kind === "release-failed",
   );
+  const projectPopover = useMemo(
+    () =>
+      groupId === null || projectName === null
+        ? undefined
+        : (press: ReactElement, face: ReactNode) => (
+            <ProjectPlacesPopover
+              align="center"
+              groupId={groupId}
+              ownMate={ownMate}
+              projectName={projectName}
+              surface="app-bar-project"
+              trigger={press}
+            >
+              {face}
+            </ProjectPlacesPopover>
+          ),
+    [groupId, ownMate, projectName],
+  );
+  return {
+    tasks,
+    live: answer?.live?.tag ?? null,
+    release: {
+      offered: offer.offered,
+      releasing: offer.releasing,
+      failed,
+      carries: answer?.release.carries?.length ?? 0,
+      tag: offer.inFlight ?? offer.tag ?? null,
+      progress: releaseMeterOf(production?.jobs ?? [], offer.inFlight ?? null),
+    },
+    projectPopover,
+    onBoard: () => {
+      if (groupId === null) return;
+      void navigate({ to: "/group/$groupId/board", params: { groupId } });
+    },
+    onProject: () => {
+      if (groupId === null) return;
+      void navigate({ to: "/group/$groupId/settings", params: { groupId } });
+    },
+    onRelease: offer.onReview,
+  };
+}
+
+/**
+ * A project's app bar with no current Mate (a reader, a link from elsewhere, a new device): the
+ * Board, the project and Release in their places, and no Mate's part.
+ */
+export function ProjectAppBar({
+  groupId,
+  projectName,
+  here,
+}: {
+  readonly groupId: string;
+  readonly projectName: string | null;
+  readonly here: PillHere;
+}) {
+  const parts = useProjectParts(groupId, projectName, undefined);
+  const mark = useProjectMarkFaces(groupId);
+  const bar = mateBar({
+    mateProjectId: "",
+    tasks: parts.tasks,
+    works: [],
+    looseWork: NO_LOOSE_WORK,
+    builderWork: [],
+    crews: [],
+    live: parts.live,
+    release: parts.release,
+  });
+  return (
+    <AppBarView
+      bar={bar}
+      crewPopover={null}
+      here={here}
+      mate={null}
+      matePopover={null}
+      onBoard={parts.onBoard}
+      onProject={parts.onProject}
+      onRelease={parts.onRelease}
+      panelMenu={null}
+      panelOpen={false}
+      project={projectName === null ? null : { name: projectName, ...mark }}
+      projectPopover={parts.projectPopover}
+    />
+  );
+}
+
+export function MateAppBar({
+  environmentId,
+  threadId,
+  mate,
+  crewmateHandle,
+  watching,
+  here = "mate",
+  sidePanel = null,
+  onStartFresh,
+}: {
+  readonly environmentId: EnvironmentId;
+  /** The conversation the bar stands over; off a chat, the Mate's main conversation. */
+  readonly threadId: ThreadId | null;
+  readonly mate: ZeropsMateIdentity;
+  /** The crewmate whose conversation this is; `null` in the Mate's own. */
+  readonly crewmateHandle: string | null;
+  readonly watching: boolean;
+  /**
+   * Where the person stands: the Mate in its conversation (the default), the Board or the project
+   * elsewhere. In a crewmate's conversation the person stands on none of the three.
+   */
+  readonly here?: PillHere;
+  /** The side panel's pages; without them (off a conversation) no side panel press stands. */
+  readonly sidePanel?: AppBarSidePanel | null;
+  /** Archive the Mate's conversation and start a fresh one; `null` where this person may not. */
+  readonly onStartFresh: (() => void) | null;
+}) {
+  const navigate = useNavigate();
+  const openReview = useOpenReview();
+  const page = mateProjectPage(mate);
+  const groupId = page.kind === "page" ? page.groupId : null;
+  const projectName = page.kind === "page" ? (page.projectName ?? null) : null;
+  const faceFacts = useMateFaceFacts(environmentId, mate);
+  const projectParts = useProjectParts(groupId, projectName, mate.projectId);
+  const tasks = projectParts.tasks;
   const standing = useZeropsMateStanding(mate, "pill");
   const { snapshot } = useCrew(environmentId);
   const reader = useCrewReader();
@@ -419,7 +526,6 @@ export function MateAppBar({
       ];
     });
   }, [card, crewAtWork, crews, runTask, snapshot?.crewId]);
-  const answer = work.answer;
   const bar = mateBar({
     mateProjectId: mate.projectId ?? "",
     tasks,
@@ -443,15 +549,8 @@ export function MateAppBar({
       })) ?? NO_LOOSE_WORK,
     builderWork: pieces,
     crews: crewsInput,
-    live: answer?.live?.tag ?? null,
-    release: {
-      offered: offer.offered,
-      releasing: offer.releasing,
-      failed,
-      carries: answer?.release.carries?.length ?? 0,
-      tag: offer.inFlight ?? offer.tag ?? null,
-      progress: releaseMeterOf(production?.jobs ?? [], offer.inFlight ?? null),
-    },
+    live: projectParts.live,
+    release: projectParts.release,
   });
 
   const face = mateFace(faceFacts);
@@ -543,30 +642,13 @@ export function MateAppBar({
     { stop: 1 as const, rows: (bar.inProgress ?? []).map(rowOf) },
     { stop: 2 as const, rows: (bar.inReview ?? []).map(rowOf) },
   ];
-  const mateProjectId = mate.projectId;
-  const projectPopover = useMemo(
-    () =>
-      groupId === null || projectName === null
-        ? undefined
-        : (press: ReactElement, face: ReactNode) => (
-            <ProjectPlacesPopover
-              align="center"
-              groupId={groupId}
-              ownMate={mateProjectId}
-              projectName={projectName}
-              surface="app-bar-project"
-              trigger={press}
-            >
-              {face}
-            </ProjectPlacesPopover>
-          ),
-    [groupId, mateProjectId, projectName],
-  );
-  const { actions: panelActions, open: panelOpenKinds } = sidePanel;
+  const panelActions = sidePanel?.actions;
+  const panelOpenKinds = sidePanel?.open;
   const panelSheet = useCallback(
-    (close: () => void) => (
-      <SurfaceSheetRows actions={panelActions} onPicked={close} open={panelOpenKinds} />
-    ),
+    (close: () => void) =>
+      panelActions === undefined ? null : (
+        <SurfaceSheetRows actions={panelActions} onPicked={close} open={panelOpenKinds} />
+      ),
     [panelActions, panelOpenKinds],
   );
 
@@ -612,28 +694,23 @@ export function MateAppBar({
           )
         }
         mateFaceSlot={openingSlot}
-        // In its own conversation the person stands on the Mate; a crewmate's goes back to it.
-        here={crewmateFace === null ? "mate" : null}
+        // In a crewmate's conversation the person stands on none of the three: the Mate's part
+        // goes back to its own conversation.
+        here={crewmateFace === null ? here : null}
         onMate={() => openThread(mainThread)}
-        onBoard={() => {
-          if (groupId === null) return;
-          void navigate({ to: "/group/$groupId/board", params: { groupId } });
-        }}
-        onProject={() => {
-          if (groupId === null) return;
-          void navigate({ to: "/group/$groupId/settings", params: { groupId } });
-        }}
-        onRelease={offer.onReview}
+        onBoard={projectParts.onBoard}
+        onProject={projectParts.onProject}
+        onRelease={projectParts.onRelease}
         panelMenu={
-          panelLaunches(watching) ? (
+          sidePanel !== null && panelLaunches(watching) ? (
             <SurfaceMenuItems actions={sidePanel.actions} open={sidePanel.open} />
           ) : null
         }
         panelSheet={panelSheet}
-        panelOpen={sidePanel.isOpen}
-        panelShortcut={sidePanel.shortcut}
+        panelOpen={sidePanel?.isOpen ?? false}
+        panelShortcut={sidePanel?.shortcut}
         project={projectName === null ? null : { name: projectName, ...mark }}
-        projectPopover={projectPopover}
+        projectPopover={projectParts.projectPopover}
       />
       {run.dialog}
     </>
