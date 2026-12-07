@@ -587,7 +587,7 @@ it("SNM8: A watcher can open the Mate's conversation without being offered write
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts |     power: doors.work, →     power: doors.read,
-it("SNM+1: A Mate's page gives a Basic-user colleague Start, Restart and Update, which Zerops gives them, and a Read-only colleague neither; both read its rows and neither is offered the operator's verbs; breaks: a Basic-user colleague is left without the Restart Zerops gives them, or a Read-only colleague is offered Update", () => {
+it("SNM27: A Mate's page gives a Basic-user colleague Start, Restart and Update, which Zerops gives them, and a Read-only colleague neither; both read its rows and neither is offered the operator's verbs; breaks: a Basic-user colleague is left without the Restart Zerops gives them, or a Read-only colleague is offered Update", () => {
   expect(matePageReach("watches", "BASIC_USER", false)).toEqual({
     openConversation: true,
     power: true,

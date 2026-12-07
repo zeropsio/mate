@@ -36,6 +36,8 @@ export default {
     { id: "p81-panel-menu", label: "The side panel menu" },
     { id: "p82-panel-tip", label: "The side panel press, hovered" },
     { id: "p83-panel-open", label: "The side panel menu, panel open" },
+    { id: "p125-read-only-menu", label: "A Read-only colleague's side panel menu" },
+    { id: "p126-basic-user-menu", label: "A Basic-user colleague's side panel menu" },
     { id: "p100-1280", label: "At 1280" },
     { id: "p101-tab", label: "At 1280, the Crew tab open" },
     { id: "p102-360", label: "At 360, a crew at work" },

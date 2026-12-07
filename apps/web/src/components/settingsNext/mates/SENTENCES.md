@@ -1,4 +1,4 @@
-next: SNM27
+next: SNM28
 
 - SNM1 — Project Settings renders the Mates HQ lists for that project in HQ order, including a Mate still being created.
 - SNM3 — The tab and Mate page show only the actions offered to the viewer at that stage of the Mate's life.
@@ -22,4 +22,4 @@ next: SNM27
 - SNM24 — The Workspace keeps the last named services when their list read fails, with a retry instead of healthy service links, while a usage failure alone leaves the list available.
 - SNM25 — The Tools summary names enabled tools the Mate's person added, excluding built-in, repository and disabled tools.
 - SNM26 — The same Mate state reads the same word on the left menu's row, the Mates row, the Mate's page and the projects screen's next step, for a stopped computer and for a run that broke off; breaks: one surface words the state its own way.
-- SNM+1 — A Mate's page gives a Basic-user colleague Start, Restart and Update, which Zerops gives them, and a Read-only colleague neither; both read its rows and neither is offered the operator's verbs; breaks: a Basic-user colleague is left without the Restart Zerops gives them, or a Read-only colleague is offered Update
+- SNM27 — A Mate's page gives a Basic-user colleague Start, Restart and Update, which Zerops gives them, and a Read-only colleague neither; both read its rows and neither is offered the operator's verbs; breaks: a Basic-user colleague is left without the Restart Zerops gives them, or a Read-only colleague is offered Update

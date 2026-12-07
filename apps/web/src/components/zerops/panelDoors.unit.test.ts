@@ -71,7 +71,7 @@ const offered = (reach: typeof READ_ONLY) =>
   ).map(({ kind }) => kind);
 
 // witness: apps/web/src/components/zerops/panelDoors.logic.ts |   files: "work", →   files: "read",
-it("MN+1: The panel offers a colleague every page their project role opens and no other, by the panel's + and the app bar's side panel press alike; breaks: a Basic-user colleague's bar ends at the project, or a Read-only colleague is offered Files", () => {
+it("MN515: The panel offers a colleague every page their project role opens and no other, by the panel's + and the app bar's side panel press alike; breaks: a Basic-user colleague's bar ends at the project, or a Read-only colleague is offered Files", () => {
   expect(panelLaunches(READ_ONLY)).toBe(true);
   expect(panelLaunches(BASIC_USER)).toBe(true);
   expect(offered(READ_ONLY)).toEqual(["browser", "agents", "crew", "vault", "persona"]);
@@ -90,7 +90,7 @@ it("MN+1: The panel offers a colleague every page their project role opens and n
 });
 
 // witness: apps/web/src/components/zerops/panelDoors.logic.ts | surfaces[0] ?? null → null
-it("MN+2: Tabs a colleague's role does not open stay stored and undrawn: the panel shows the first tab their role opens, and a Basic-user colleague is shown the terminal; breaks: a Read-only colleague's panel opens on the container's terminal, or closing it loses the Mate's person's tabs", () => {
+it("MN516: Tabs a colleague's role does not open stay stored and undrawn: the panel shows the first tab their role opens, and a Basic-user colleague is shown the terminal; breaks: a Read-only colleague's panel opens on the container's terminal, or closing it loses the Mate's person's tabs", () => {
   const stored = state([TERMINAL, FILE, PERSONA, CHANGE], TERMINAL.id);
   expect(conversationPanel(stored, BASIC_USER).panel).toEqual(
     state([TERMINAL, FILE, PERSONA, CHANGE], TERMINAL.id),
@@ -100,7 +100,7 @@ it("MN+2: Tabs a colleague's role does not open stay stored and undrawn: the pan
 });
 
 // witness: apps/web/src/components/zerops/panelDoors.logic.ts |   draft: "work", →   draft: "read",
-it("MN+3: A press on a Draft opens the Draft's preview for a Basic-user colleague and its address for a Read-only one, whose role starts nothing in the container; breaks: a Read-only colleague's press starts the preview the Mate refuses", () => {
+it("MN517: A press on a Draft opens the Draft's preview for a Basic-user colleague and its address for a Read-only one, whose role starts nothing in the container; breaks: a Read-only colleague's press starts the preview the Mate refuses", () => {
   const change = { groupId: "app", repository: "site", number: 7 };
   const site = draftSite(PARTS, { url: `${server.url}/menu?x=1` });
   expect(draftOpening((surface) => panelDraws(surface, BASIC_USER), change, site)).toEqual({

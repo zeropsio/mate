@@ -1,4 +1,4 @@
-next: MN515
+next: MN518
 
 - MN504 — A project's places stand a Mate's open change once, at the stop HQ's Work gives it: a Draft tried on its Mate's Preview is In progress until it is checked; breaks: the menu says In review while the Mate's bar says In progress, or one change stands twice
 - MN505 — A Backlog task's Take lists under each of the reader's Mates only its crews that can be given a task now, is a plain press only for one Mate with none, and every crew it lists starts with the values its menu says, the crew that ran last's; breaks: Take offers a crew with no lead or at work, hides a free one, or a crew starts with values the menu did not say
@@ -303,6 +303,6 @@ next: MN515
 - MN503 — The Board's trail is Overview, which opens, then Board, and names no project: the pill's project part is its way up; breaks: the Board offers the way to its project twice, or its trail ends at Overview
 - MN511 — Every Zerops web service has one Addresses switch and shows each of its published hosts only while the switch is on; breaks: turning off a service leaves links for its ports open in the sheet
 - MN514 — Under Mine, Alt+Shift+Up and Alt+Shift+Down move a project past the drawn neighbour and leave every project Mine hides at its place in the Custom order; breaks: a move under Mine writes only the drawn projects and Everyone loses the hidden ones' arrangement
-- MN+1 — The panel offers a colleague every page their project role opens and no other, by the panel's + and the app bar's side panel press alike; breaks: a Basic-user colleague's bar ends at the project, or a Read-only colleague is offered Files
-- MN+2 — Tabs a colleague's role does not open stay stored and undrawn: the panel shows the first tab their role opens, and a Basic-user colleague is shown the terminal; breaks: a Read-only colleague's panel opens on the container's terminal, or closing it loses the Mate's person's tabs
-- MN+3 — A press on a Draft opens the Draft's preview for a Basic-user colleague and its address for a Read-only one, whose role starts nothing in the container; breaks: a Read-only colleague's press starts the preview the Mate refuses
+- MN515 — The panel offers a colleague every page their project role opens and no other, by the panel's + and the app bar's side panel press alike; breaks: a Basic-user colleague's bar ends at the project, or a Read-only colleague is offered Files
+- MN516 — Tabs a colleague's role does not open stay stored and undrawn: the panel shows the first tab their role opens, and a Basic-user colleague is shown the terminal; breaks: a Read-only colleague's panel opens on the container's terminal, or closing it loses the Mate's person's tabs
+- MN517 — A press on a Draft opens the Draft's preview for a Basic-user colleague and its address for a Read-only one, whose role starts nothing in the container; breaks: a Read-only colleague's press starts the preview the Mate refuses

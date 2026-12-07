@@ -297,6 +297,50 @@ const PAGES = surfaceActions({
   onAddTerminal: nothing,
 });
 
+/** The pages a colleague watching the Mate is offered by their project role (`PANEL_DOORS`). */
+const COLLEAGUE_PAGES = {
+  READ_ONLY: { browser: "available", agents: "available", crew: "available", vault: "available" },
+  BASIC_USER: {
+    browser: "available",
+    git: "available",
+    agents: "available",
+    crew: "available",
+    files: "available",
+    data: "available",
+    vault: "available",
+    terminal: "available",
+  },
+} as const;
+
+/** Every page hidden but Persona, which every role reads. */
+const NO_PAGE = {
+  overview: "hidden",
+  browser: "hidden",
+  mac: "hidden",
+  git: "hidden",
+  agents: "hidden",
+  crew: "hidden",
+  files: "hidden",
+  file: "hidden",
+  data: "hidden",
+  vault: "hidden",
+  terminal: "hidden",
+  mcp: "hidden",
+  persona: "available",
+  express: "hidden",
+  change: "hidden",
+  draft: "hidden",
+  task: "hidden",
+} as const;
+
+const colleaguePages = (role: keyof typeof COLLEAGUE_PAGES) =>
+  surfaceActions({
+    availability: { ...NO_PAGE, ...COLLEAGUE_PAGES[role] },
+    liveAgentCount: 0,
+    onAdd: nothing,
+    onAddTerminal: nothing,
+  });
+
 /** The reader, standing in Reviews where nobody sits there. */
 const DANA = { name: "Dana", picture: null };
 
@@ -687,6 +731,14 @@ export const appBarFixtures = {
   "p81-panel-menu": stage(WIDE, BAR, { open: "panel" }),
   "p82-panel-tip": stage(WIDE, BAR, { open: "panel-tip" }),
   "p83-panel-open": stage(812, AT_REST_BAR, { open: "panel", panelOpen: true }),
+  "p125-read-only-menu": stage(WIDE, BAR, {
+    open: "panel",
+    panelMenu: <SurfaceMenuItems actions={colleaguePages("READ_ONLY")} />,
+  }),
+  "p126-basic-user-menu": stage(WIDE, BAR, {
+    open: "panel",
+    panelMenu: <SurfaceMenuItems actions={colleaguePages("BASIC_USER")} />,
+  }),
   "p36-capsule": {
     ...stage(WIDE, CALM_BAR),
     capsule: (
