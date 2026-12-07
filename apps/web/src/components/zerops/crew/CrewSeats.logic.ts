@@ -35,10 +35,6 @@ const builderCopy = (row: Crewmate): "running" | "done" | "failed" => {
       : "done";
 };
 
-/** Every builder's copy of the code stands. */
-export const crewCopiesStand = (crewmates: ReadonlyArray<Crewmate>): boolean =>
-  crewmates.every((row) => row.kind !== "writer" || builderCopy(row) === "done");
-
 export function crewSeatsOf(input: {
   /** The standing crew; empty before it stands. */
   readonly crewmates: ReadonlyArray<Crewmate>;
@@ -86,23 +82,6 @@ export function crewSeatsOf(input: {
         part: partOf(member.handle),
       })),
   ];
-}
-
-/**
- * What a seat opens: in a crew nobody leads, a standing builder's seat opens its own conversation,
- * where the person works with it directly; any other seat opens its crewmate's page.
- */
-export function crewSeatOpens(
-  seat: Pick<CrewSeat, "key" | "kind">,
-  seats: ReadonlyArray<Pick<CrewSeat, "kind">>,
-  crewmates: ReadonlyArray<Pick<Crewmate, "handle" | "currentThreadId">>,
-):
-  | { readonly kind: "conversation"; readonly threadId: NonNullable<Crewmate["currentThreadId"]> }
-  | { readonly kind: "crewmate" } {
-  const threadId = crewmates.find((row) => row.handle === seat.key)?.currentThreadId ?? null;
-  return seat.kind === "writer" && threadId !== null && !seats.some((row) => row.kind === "lead")
-    ? { kind: "conversation", threadId }
-    : { kind: "crewmate" };
 }
 
 const processMate = (row: Crewmate): ProcessMate => ({

@@ -6,9 +6,14 @@
  * over from the crewmate as it was, and dropped with its copy of the code when
  * it becomes read only.
  */
-import type { MatePersona } from "@t3tools/contracts";
+import type { CrewMemberKind, MatePersona } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
-import { parseBrief, type CrewDefinition, type CrewMemberSpec } from "@t3tools/shared/crewHome";
+import {
+  parseBrief,
+  type CrewDefinition,
+  type CrewMemberSpec,
+  type MateCrewmate,
+} from "@t3tools/shared/crewHome";
 
 /** The login a crewmate runs on unless its *Runs on* names another (the Mate's default). */
 const DEFAULT_LOGIN = "claudeAgent";
@@ -147,6 +152,40 @@ export function crewmateSpecOf(
     ...(before?.rotateAfter === undefined ? {} : { rotateAfter: before.rotateAfter }),
     job: jobOf(draft.job, draft.howItWorks),
   };
+}
+
+/**
+ * One of the Mate's crewmates seated from a ghost seat's menu: who it is (its name, face, what it
+ * runs on), as the Mate's crewmates record it, in `seat`, with no job in this crew yet. A builder
+ * takes the first place there is until it is moved, as its page places one.
+ */
+export function crewmateSeated(
+  from: MateCrewmate,
+  seat: CrewMemberKind,
+  places: { readonly devHosts: ReadonlyArray<string>; readonly pools: ReadonlyArray<string> },
+): CrewMemberSpec {
+  const writes = seat === "writer";
+  const known: CrewMemberSpec = {
+    ...from,
+    kind: seat,
+    readOnly: !writes,
+    restartAfterMerge: false,
+    afterLandRestart: false,
+    env: {},
+    migrations: [],
+    job: "",
+  };
+  const draft = crewmateDraftOf(known);
+  const [host] = places.devHosts;
+  const [pool] = places.pools;
+  const placed = !writes
+    ? draft
+    : host !== undefined
+      ? { ...draft, host }
+      : pool !== undefined
+        ? { ...draft, pool }
+        : draft;
+  return crewmateSpecOf({ ...placed, readOnly: !writes }, seat === "lead", known);
 }
 
 /** The definition with one crewmate replaced (by its handle before the edit) or, for `null`, added. */

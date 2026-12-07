@@ -4,20 +4,19 @@
  * another), the panel at its default 540 beside the conversation, or
  * maximized over it with `?max=1`.
  *
- * One `?state=` per step of the final prototype (P13–P25), Fen's crew on Mossgate: `none` (a
- * new crew, nobody seated: P13), `draft` (the crew seated, not created: P14), `crewmate` (a
- * builder open in place of the seats: P15; `&places=2` with two dev services: P17), `crewmate-new`
- * (a "+" seats a new builder), `starting` (created, the copies on their way: P18–P19),
- * `setup-failed` (one copy failed: P20), `idle` (the default: the crew ready for a task, P21) and
- * `working` (at work on a task: P25), `give-giving` (the idle crew's Give it a task on its way) and
- * `give-refused` (the line a refused Give leaves under it); the run's own states (`plan`, `needs`, `stuck`, `broken`,
- * `paused`, `run-stopped`, `finished`, `outoftime`) draw the crew's chats beside it; `off` is a tab
- * kept open after crew mode went off.
+ * The page of crews, one state per crop of the board (`crew-tab.fixtures.ts`, Opal's crews):
+ * `three`, `six`, `work`, `give`, `edit`, `seat-menu`, `remove`, `new-empty`, `new-filled`,
+ * `created`, `empty`, and `states`, the sheet of a card's harder cases.
+ *
+ * Fen's crew on Mossgate draws the crew's chats beside the tab: `crewmate` (a builder open in place
+ * of the crews; `&places=2` with two dev services), `crewmate-new` (a ghost seat's New crewmate…),
+ * `idle` (the default) and the run's own states (`plan`, `working`, `needs`, `stuck`, `broken`,
+ * `paused`, `run-stopped`, `finished`, `outoftime`); `off` is a tab kept open after crew mode went
+ * off.
  *
  * The crew is on a plan (`&meter=` `metered`, `mixed` or `unknown` for the
  * others). `&panel=811` draws the panel at another width. `&from=card` has the run
- * started from a card in a Board task's chapter, in Draft #11. The board's menus (`RowMenu`, `CrewMenu`) are `idle`
- * with its ··· pressed. `?theme=dark` for the dark theme.
+ * started from a card in a Board task's chapter, in Draft #11. `?theme=dark` for the dark theme.
  *
  * `&viewer=other` draws every state for a viewer who may not run the crew's
  * agent — signed in by another project member (D6) — so each can be put
@@ -77,7 +76,7 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { StrictMode } from "react";
+import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { RegistryContext } from "@effect/atom-react";
 import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
@@ -85,6 +84,7 @@ import { AtomRegistry } from "effect/reactivity";
 
 import { RightPanelPage } from "~/components/RightPanelPage";
 import { RightPanelTabs } from "~/components/RightPanelTabs";
+import { Text } from "~/components/ui/text";
 import { CrewReportAnchor, CrewReportView } from "~/components/ask/CrewReport";
 import { CrewRunCardView } from "~/components/ask/CrewRunCard";
 import { crewRunCard, crewRunNow } from "~/components/ask/crewRunCard.logic";
@@ -92,7 +92,13 @@ import { TEXT_EDGE } from "~/components/chat/runTray";
 import { crewGoalMarkdown } from "~/components/zerops/crew/CrewGoal.logic";
 import { CrewPanelBody, CrewPanelFrame } from "~/components/zerops/crew/CrewPanel";
 import { CrewSection } from "~/components/zerops/crew/CrewSection";
-import { crewSeatsOf } from "~/components/zerops/crew/CrewSeats.logic";
+import {
+  crewTabLine,
+  crewCardSeats,
+  crewCopies,
+} from "@t3tools/client-runtime/zerops/crew/crewTabLine";
+import { crewLineUp } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
+import { crewNeedsByHandle } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { crewValuesOf } from "@t3tools/client-runtime/zerops/crew/crewValues";
 import { resolveRightPanelAvailability } from "~/rightPanelKinds";
 import { crewFilesAtom } from "~/zerops/crew/crewCommands";
@@ -111,6 +117,14 @@ import "../index.css";
 import { PARTS_PILLS } from "./app-bar.fixtures";
 import { CREW_AGENTS } from "./crew-logins.fixtures";
 import { CREW_RUN_CARD_STATES } from "./crew-run-card.fixtures";
+import {
+  CREW_TAB_STATES,
+  GIVE_CREWS,
+  GIVE_TASKS,
+  OPAL,
+  STATE_SHEET,
+  type TabCrew,
+} from "./crew-tab.fixtures";
 import { CrewChat, crewCardFence } from "./crewHarnessChats";
 import { emptyInventoryRegistry } from "./harnessKit";
 
@@ -120,6 +134,11 @@ const writerPlace = pooled ? { pool: "tinypool" } : { host: "appdev" };
 /** Two dev services: nothing places a builder by itself, so the person picks each one's. */
 const SEVERAL = params.get("places") === "2";
 const STATE = params.get("state") ?? "idle";
+/** A state of the page of crews (`crew-tab.fixtures.ts`): Opal's crews in place of Fen's. */
+const TAB = CREW_TAB_STATES[STATE];
+const TAB_CREWS = TAB?.crews;
+/** The page's states the cards draw alone: Give it a task pressed, and the sheet of cases. */
+const TAB_VIEW = STATE === "give" || STATE === "states";
 /**
  * A crewmate per part (P47–P52): Lark's Parts crew, a builder pinned to each part of the plant
  * shop and nobody leading — `p47-parts` the crew with Lark's two free crews folded under it,
@@ -158,9 +177,12 @@ const lockOf = (login: string): CrewLock | null =>
 
 const ENVIRONMENT = EnvironmentId.make("environment-crew-harness");
 const PROJECT = ProjectId.make("project-crew-harness");
-const FEN = PARTS
-  ? { name: "Lark", tint: "violet" as MateTintId }
-  : { name: "Fen", tint: "amber" as MateTintId };
+const FEN =
+  TAB !== undefined || TAB_VIEW
+    ? OPAL
+    : PARTS
+      ? { name: "Lark", tint: "violet" as MateTintId }
+      : { name: "Fen", tint: "amber" as MateTintId };
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 const YESTERDAY = minutesAgo(26 * 60);
@@ -855,28 +877,6 @@ const STATES: Readonly<Record<string, CrewState>> = {
     },
     notShipped: 1,
   },
-  starting: {
-    tasks: [],
-    run: null,
-    attention: [],
-    threads: AT_REST(1),
-    notShipped: 0,
-    lanes: {
-      [SERVER.handle]: { state: "setting-up" },
-      [SYSTEMS.handle]: { state: "creating" },
-      [CLIENTS.handle]: { state: "creating" },
-    },
-  },
-  "setup-failed": {
-    tasks: [],
-    run: null,
-    attention: [],
-    threads: AT_REST(1),
-    notShipped: 0,
-    lanes: {
-      [CLIENTS.handle]: { state: "failed", detail: "npm ci stopped: the lock file is missing." },
-    },
-  },
   broken: {
     tasks: [
       ...LANDED,
@@ -1091,36 +1091,6 @@ function snapshotOf(state: CrewState): CrewSnapshot {
 
 /* ------------------------------------------------------------ the crew home */
 
-/* ------------------------------------------------------------ several crews (P22–P35) */
-
-/**
- * A second crew beside Fen's crew at work, by the step it shows: none yet (P25), just added (P26),
- * its lead seated from the first crew (P27, P28), filled with a builder from the first crew and a
- * reviewer of its own (P29), created (P30, P31, P34), its task Up next (P32), and asked to go (P35).
- */
-type SecondCrew = "none" | "draft" | "seated" | "filled" | "created" | "up-next";
-const SEVERAL_CREWS: Readonly<
-  Record<
-    string,
-    {
-      readonly second: SecondCrew;
-      readonly opened?: { readonly draft?: string; readonly removing?: string };
-    }
-  >
-> = {
-  "p25-stacked": { second: "none" },
-  "p26-new": { second: "draft", opened: { draft: "crew2" } },
-  "p27-seat": { second: "seated" },
-  "p28-pick": { second: "seated" },
-  "p29-filled": { second: "filled" },
-  "p30-two": { second: "created" },
-  "p31-give": { second: "created" },
-  "p32-given": { second: "up-next" },
-  "up-next-put-back": { second: "up-next" },
-  "p34-crew-menu": { second: "created" },
-  "p35-remove": { second: "created", opened: { removing: "fix" } },
-};
-const CREWS_STATE = SEVERAL_CREWS[STATE];
 const VALE: Seat = {
   handle: "vale",
   displayName: "Vale",
@@ -1128,10 +1098,6 @@ const VALE: Seat = {
   kind: "reader",
   job: "Reviews every fix before it goes in.",
 };
-const FIX_SEATS: ReadonlyArray<Seat> =
-  CREWS_STATE?.second === "seated"
-    ? [LEAD]
-    : [LEAD, { ...CLIENTS, job: "Fixes in the order e-mails, each with its test." }, VALE];
 
 /** Where a builder works: pinned to its part in the plant shop, else the Mate's one place. */
 const pinnedPlace = (handle: string): Pick<CrewMemberSpec, "host" | "pool" | "pinned"> => {
@@ -1177,29 +1143,8 @@ const DEFINITION: CrewDefinition = (() => {
   };
 })();
 
-const FIX_DEFINITION: CrewDefinition = {
-  crew: "fix",
-  name: "Fix crew",
-  brief: DEFINITION.brief,
-  members: FIX_SEATS.map(memberOf),
-};
-
-/** `none` has nobody in the crew home yet; every other state the crew as Fen set it up. */
-const HOME: CrewFiles = { files: STATE === "none" ? [] : renderCrewHome(DEFINITION) };
-
-/** The second crew's home is written once it has a name; the Mate's crewmates are every crew's. */
-const FIX_WRITTEN = CREWS_STATE !== undefined && !["none", "draft"].includes(CREWS_STATE.second);
-const MATE_CREWMATES = (() => {
-  const of = (definition: CrewDefinition) =>
-    renderCrewHome(definition).find((file) => file.path === CREWMATES_FILE)?.content ?? "";
-  return FIX_WRITTEN ? mergeCrewmates(of(DEFINITION), of(FIX_DEFINITION)) : of(DEFINITION);
-})();
-const withMateCrewmates = (files: ReadonlyArray<CrewHomeFile>): CrewFiles => ({
-  files: [
-    ...files.filter((file) => file.path !== CREWMATES_FILE),
-    { path: CREWMATES_FILE, content: MATE_CREWMATES },
-  ],
-});
+/** The crew as Fen set it up. */
+const HOME: CrewFiles = { files: renderCrewHome(DEFINITION) };
 /**
  * P47: Lark's other crews, made before the Parts crew and free, so the tab folds them under it —
  * Nell leading Theo, Pax and Edda, and Nell leading Edda with Vale reviewing.
@@ -1226,15 +1171,47 @@ const FOLDED: ReadonlyArray<{ readonly definition: CrewDefinition; readonly seat
   : [];
 
 /** Each crew's files as the Crew tab reads them, by crew id. */
-const CREW_FILES: ReadonlyArray<readonly [string, CrewFiles]> = [
-  ["", HOME],
-  ["main", CREWS_STATE === undefined ? HOME : withMateCrewmates(HOME.files)],
-  ["fix", withMateCrewmates(FIX_WRITTEN ? renderCrewHome(FIX_DEFINITION) : [])],
-  ["crew2", withMateCrewmates([])],
-  ...FOLDED.map(
-    ({ definition }) => [definition.crew, { files: renderCrewHome(definition) }] as const,
-  ),
-];
+const CREW_FILES: ReadonlyArray<readonly [string, CrewFiles]> = TAB_CREWS
+  ? crewTabFiles(TAB_CREWS, ["crew2"])
+  : [
+      ["", HOME],
+      ["main", HOME],
+      ...FOLDED.map(
+        ({ definition }) => [definition.crew, { files: renderCrewHome(definition) }] as const,
+      ),
+    ];
+
+/**
+ * Each crew's files as the tab reads them, by crew id: its home, and the Mate's crewmates of every
+ * crew, as a crew's files carry them (a new crew's too, before anything of it is written).
+ */
+function crewTabFiles(
+  crews: ReadonlyArray<TabCrew>,
+  extra: ReadonlyArray<string>,
+): ReadonlyArray<readonly [string, CrewFiles]> {
+  const crewmatesOf = (home: CrewDefinition) =>
+    renderCrewHome(home).find((file) => file.path === CREWMATES_FILE)?.content ?? "";
+  const mates = crews
+    .filter(({ home }) => home.members.length > 0)
+    .map(({ home }) => crewmatesOf(home))
+    .reduce((all, next) => (all === "" ? next : mergeCrewmates(all, next)), "");
+  const withMates = (files: ReadonlyArray<CrewHomeFile>): CrewFiles => ({
+    files: [
+      ...files.filter((file) => file.path !== CREWMATES_FILE),
+      ...(mates === "" ? [] : [{ path: CREWMATES_FILE, content: mates }]),
+    ],
+  });
+  return [
+    ...crews.map(
+      ({ snapshot, home }) =>
+        [
+          snapshot.crewId,
+          withMates(home.members.length === 0 ? [] : renderCrewHome(home)),
+        ] as const,
+    ),
+    ...extra.map((crewId) => [crewId, withMates([])] as const),
+  ];
+}
 
 /* ------------------------------------------------------------ the tab */
 
@@ -1393,54 +1370,25 @@ const TOLD_FACES = (TOLD.input.crew?.crewmates ?? []).map((crewmate) => ({
   chat: null,
 }));
 
-const COLUMN = STATES[STATE] ?? (CREWS_STATE === undefined ? STATES.idle! : STATES.working!);
+const COLUMN = STATES[STATE] ?? STATES.idle!;
 const SNAPSHOT = snapshotOf(COLUMN);
 const SHELLS: ReadonlyArray<EnvironmentThreadShell> = SEATS.map((seat) =>
   shellOf(seat, COLUMN.threads[seat.handle] ?? { ago: 60 }),
 );
 
-/** The second crew was created at 15:02, its one builder's copy already standing: no time to name. */
-const FIX_CREATED_AT = todayAt(15, 2);
-const FIX_COPIES_MADE: Readonly<Record<string, CopyMade>> = {
-  [SYSTEMS.handle]: { startedAt: FIX_CREATED_AT, stoodAt: FIX_CREATED_AT },
-};
-
-/** The second crew's snapshot: nobody standing until it is created, then its seats at rest. */
-const FIX_CREATED = CREWS_STATE?.second === "created" || CREWS_STATE?.second === "up-next";
-const FIX_SNAPSHOT: CrewSnapshot = {
-  ...SNAPSHOT,
-  crewId: "fix",
-  status: FIX_CREATED ? "applied" : "none",
-  crew: FIX_CREATED
-    ? {
-        name: FIX_DEFINITION.name,
-        briefTitle: GOAL.title,
-        briefVersion: 1,
-        briefExcerpt: "",
-        createdAt: FIX_CREATED_AT,
-      }
-    : null,
-  crewmates: FIX_CREATED ? FIX_SEATS.map((seat) => crewmateOf(seat, [], {}, FIX_COPIES_MADE)) : [],
-  board: { tasks: [] },
-  run: null,
-  attention: [],
-  landedNotDelivered: 0,
-  ...(CREWS_STATE?.second === "up-next"
-    ? {
-        upNext: {
-          at: minutesAgo(1),
-          task: "Remember the last address at checkout",
-          // Given from the Board, it offers Put back.
-          ...(STATE === "up-next-put-back"
-            ? { from: { conversationId: "crew-harness-chat", task: "task-checkout-address" } }
-            : {}),
-        },
-      }
-    : {}),
-};
-
-/** The Mate's crews as the tab stacks them: Fen's crew at work, and the second where it is written. */
+/** The Mate's crews as the tab stacks them: a page state's, else Fen's crew after any folded ones. */
 function crewsRead(): ReadonlyArray<CrewOfMate> {
+  if (TAB_CREWS !== undefined) {
+    return TAB_CREWS.map(({ snapshot }) => ({
+      crewId: snapshot.crewId,
+      crew: {
+        status: snapshot.status,
+        snapshot,
+        view: snapshot.status === "applied" ? deriveCrewView(snapshot, [], readCrewThread) : null,
+        current: true,
+      },
+    }));
+  }
   const main = { crewId: "main", crew: crewRead() };
   if (FOLDED.length > 0) {
     return [
@@ -1473,19 +1421,7 @@ function crewsRead(): ReadonlyArray<CrewOfMate> {
       main,
     ];
   }
-  if (!FIX_WRITTEN) return [main];
-  return [
-    main,
-    {
-      crewId: "fix",
-      crew: {
-        status: FIX_SNAPSHOT.status,
-        snapshot: FIX_SNAPSHOT,
-        view: FIX_CREATED ? deriveCrewView(FIX_SNAPSHOT, [], readCrewThread) : null,
-        current: true,
-      },
-    },
-  ];
+  return [main];
 }
 
 const NONE: CrewSnapshot = {
@@ -1501,7 +1437,7 @@ const NONE: CrewSnapshot = {
 };
 
 /** The crew before it is created: its crew home alone. */
-const UNCREATED = new Set(["none", "draft", "crewmate", "crewmate-new"]);
+const UNCREATED = new Set(["crewmate", "crewmate-new"]);
 
 function crewRead(): CrewRead {
   if (STATE === "off") return { status: "off", snapshot: null, view: null, current: false };
@@ -1517,16 +1453,6 @@ if (STATE === "crewmate") {
   useCrewViewAskStore
     .getState()
     .ask(ENVIRONMENT, { kind: "crewmate", handle: pooled ? null : SYSTEMS.handle });
-}
-// P28: Edda, one of the Mate's crewmates, picked for a seat in the second crew.
-if (STATE === "p28-pick") {
-  useCrewViewAskStore.getState().ask(ENVIRONMENT, {
-    kind: "crewmate",
-    handle: null,
-    seat: "writer",
-    crew: "fix",
-    from: CLIENTS.handle,
-  });
 }
 // P48: Pax's page, its Works in pinned to the storefront.
 if (STATE === "p48-pin") {
@@ -1624,62 +1550,10 @@ function Column() {
       mate={FEN}
       onAskMate={async () => null}
       onSignIn={noop}
-      {...(CREWS_STATE?.opened === undefined ? {} : { opened: CREWS_STATE.opened })}
+      {...(TAB?.opened === undefined ? {} : { opened: TAB.opened })}
       providers={CREW_AGENTS}
       reader={{ id: "dana", name: "Dana Novak", picture: null }}
     />
-  );
-}
-
-/**
- * The idle crew's section on its own, as its host draws it while Give it a task is on its way, or
- * once the engine refused its start: the host's own pending and failure, which no fixture crew
- * reaches.
- */
-const GIVE_STATES: Readonly<
-  Record<string, { readonly giving: boolean; readonly error: string | null }>
-> = {
-  "give-giving": { giving: true, error: null },
-  "give-refused": {
-    giving: false,
-    error:
-      "What the crew lands would go into Search in the header, since appdev is on that Draft. Ask Fen to move appdev off it first.",
-  },
-};
-
-function GiveColumn({ giving, error }: (typeof GIVE_STATES)[string]) {
-  return (
-    <CrewPanelFrame status="applied">
-      <div className="flex flex-col gap-10 px-4 pt-5 pb-6 @lg:px-6">
-        <CrewSection
-          error={error}
-          lock={null}
-          menu={{ removable: true, onRename: noop, onRemove: noop }}
-          name={DEFINITION.name}
-          onAdd={noop}
-          onSeat={noop}
-          reader={{ id: "dana", name: "Dana Novak", picture: null }}
-          seats={crewSeatsOf({
-            crewmates: SNAPSHOT.crewmates,
-            members: DEFINITION.members,
-            mateTint: FEN.tint,
-            providers: CREW_AGENTS,
-            atWork: false,
-          })}
-          slot={{
-            slot: { kind: "give" },
-            busy: giving,
-            onCreate: noop,
-            onDiscard: noop,
-            onPutBack: null,
-            setup: null,
-            give: { tasks: [], giving, onGive: noop },
-            work: null,
-          }}
-          values={{ values: crewValuesOf(null), showsMoney: false, onPick: noop }}
-        />
-      </div>
-    </CrewPanelFrame>
   );
 }
 
@@ -1779,6 +1653,8 @@ function Harness() {
       </div>
     );
   }
+  if (STATE === "states") return <StateSheet />;
+  if (TAB !== undefined || TAB_VIEW) return <TabPage />;
   const status = STATE === "off" ? "off" : UNCREATED.has(STATE) ? "none" : "applied";
   return (
     <div className="flex h-screen bg-background text-foreground">
@@ -1832,10 +1708,180 @@ function Harness() {
       >
         <RightPanelPage kind="crew" mate="Fen">
           <RegistryContext value={TAB_REGISTRY}>
-            {GIVE_STATES[STATE] === undefined ? <Column /> : <GiveColumn {...GIVE_STATES[STATE]} />}
+            <Column />
           </RegistryContext>
         </RightPanelPage>
       </RightPanelTabs>
+    </div>
+  );
+}
+
+/** The reader's avatar stands in Reviews while no crewmate does. */
+const DANA = { id: "dana", name: "Dana Novak", picture: null };
+
+/**
+ * One crew's card as its host draws it, drawn alone: its line and its faces from the same logic,
+ * every press a no-op; on `give`, Give it a task offers the Board's backlog.
+ */
+function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolean }) {
+  const { snapshot } = crew;
+  const atWork = snapshot.run !== null && snapshot.run.state === "running";
+  const seats = crewCardSeats({
+    crewmates: snapshot.crewmates,
+    members: [],
+    atWork,
+    asks: new Set(
+      [...crewNeedsByHandle(snapshot.attention, snapshot.crewmates).keys()].flatMap((handle) =>
+        handle === null ? [] : [handle],
+      ),
+    ),
+  });
+  const line = crewTabLine({
+    mode: "shown",
+    seats,
+    atWork,
+    upNext: snapshot.upNext === undefined ? undefined : (snapshot.upNext.task ?? null),
+    copies: crewCopies(snapshot.crewmates),
+  });
+  const pieces = snapshot.board.tasks;
+  return (
+    <div data-crew-id={snapshot.crewId}>
+      <CrewSection
+        error={null}
+        ghostMenu={undefined}
+        line={line}
+        lineUp={crewLineUp({ seats, you: DANA, editing: false, size: 44 })}
+        lock={null}
+        name={snapshot.crew?.name ?? ""}
+        onFace={noop}
+        onName={noop}
+        onRemoveFace={undefined}
+        presses={{
+          busy: false,
+          mateName: OPAL.name,
+          give: {
+            limits: { values: crewValuesOf(null), showsMoney: true, onPick: noop },
+            tasks: give ? GIVE_TASKS : [],
+            giving: false,
+            onGive: noop,
+            onOpenBoard: noop,
+          },
+          work: atWork
+            ? {
+                title: snapshot.crew?.briefTitle ?? "",
+                count: {
+                  done: pieces.filter((piece) => piece.state === "landed").length,
+                  total: pieces.length,
+                },
+                onOpen: noop,
+              }
+            : null,
+          onPutBack: snapshot.upNext === undefined ? null : noop,
+          onFix: noop,
+          onEdit: noop,
+          onDone: noop,
+          onRemoveCrew: noop,
+          onRemove: noop,
+          onKeep: noop,
+          onCreate: noop,
+          onCancel: noop,
+        }}
+      />
+    </div>
+  );
+}
+
+/**
+ * Presses a control once the page is drawn, as a person does: a popover or a menu stands open. The
+ * press waits for the next frame, which strict mode's first, cancelled run never reaches.
+ */
+function usePressOnce(selector: string | undefined) {
+  useEffect(() => {
+    if (selector === undefined) return;
+    const frame = requestAnimationFrame(() => {
+      const target = document.querySelector<HTMLElement>(selector);
+      if (target === null) return;
+      const press = { bubbles: true, cancelable: true, button: 0, pointerId: 1, isPrimary: true };
+      const pointer = { ...press, pointerType: "mouse", view: window };
+      target.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, buttons: 1 }));
+      target.dispatchEvent(new MouseEvent("mousedown", { ...pointer, buttons: 1 }));
+      target.dispatchEvent(new PointerEvent("pointerup", pointer));
+      target.dispatchEvent(new MouseEvent("mouseup", pointer));
+      target.dispatchEvent(new MouseEvent("click", pointer));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [selector]);
+}
+
+/** The page of crews in the panel beside an empty conversation, as the board's crops frame it. */
+function TabPage() {
+  usePressOnce(
+    STATE === "give" ? '[data-crew-id="guestbook"] [data-crew-line="give"] button' : TAB?.press,
+  );
+  return (
+    <div className="flex h-screen bg-background text-foreground">
+      <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
+      <div className="min-w-0 flex-1" />
+      <RightPanelTabs
+        activeSurfaceId="crew"
+        availability={resolveRightPanelAvailability({
+          projectOpen: true,
+          gitRepo: true,
+          serverThread: true,
+          zeropsPanel: "available",
+          crewStatus: TAB?.crews[0]?.snapshot.status === "none" ? "none" : "applied",
+        })}
+        defaultWidth={PANEL}
+        liveAgentCount={0}
+        maximized={MAXIMIZED}
+        mode="inline"
+        onActivate={noop}
+        onAdd={noop}
+        onAddTerminal={noop}
+        onCloseAllSurfaces={noop}
+        onCloseOtherSurfaces={noop}
+        onCloseSurface={noop}
+        onCloseSurfacesToRight={noop}
+        onCopyFilePath={noop}
+        pendingSurfaceIds={new Set()}
+        surfaces={[{ id: "crew", kind: "crew" }]}
+        terminalLabelsById={new Map()}
+        widthStorageKey={`mate:design-crew:panel-width:${String(PANEL)}`}
+      >
+        <RightPanelPage kind="crew" mate={OPAL.name}>
+          <RegistryContext value={TAB_REGISTRY}>
+            {TAB === undefined ? (
+              <CrewPanelFrame status="applied">
+                <div className="flex flex-col gap-4 px-5 pt-4 pb-6">
+                  {GIVE_CREWS.map((crew, index) => (
+                    <TabCard crew={crew} give={index === 0} key={crew.snapshot.crewId} />
+                  ))}
+                </div>
+              </CrewPanelFrame>
+            ) : (
+              <Column />
+            )}
+          </RegistryContext>
+        </RightPanelPage>
+      </RightPanelTabs>
+    </div>
+  );
+}
+
+/** `states`: a card's harder cases side by side, each under its caption. */
+function StateSheet() {
+  return (
+    <div className="grid min-h-screen place-items-center bg-background p-10 text-foreground">
+      <div className="grid grid-cols-3 gap-x-10 gap-y-12" data-kit-state="crew/states">
+        {STATE_SHEET.map(({ caption, crew }) => (
+          <div className="flex w-125 flex-col gap-2" key={caption}>
+            <Text variant="label">{caption}</Text>
+            <RegistryContext value={TAB_REGISTRY}>
+              <TabCard crew={crew} give={false} />
+            </RegistryContext>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

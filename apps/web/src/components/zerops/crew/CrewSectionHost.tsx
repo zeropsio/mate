@@ -1,40 +1,46 @@
 /**
- * One of the Crew tab's crews: the crew (`CrewSection`) or, in place of the crews, one of its
+ * One of the Crew tab's crews: its card (`CrewSection`) or, in place of the crews, one of its
  * crewmates (`CrewmateJob`; the panel's `useCrewView`: a crewmate's menu on the conversation's line
  * asks for one too), and the commands and confirmations behind every press, all at this crew.
  *
- * The crew is its crew home as written until it stands, then the standing crew with anyone the
- * home lists that it lacks. Its slot follows `crewSetupStep`: *Create crew* writes each builder
- * onto its place and applies the home; the set-up's steps follow its copies; once they stand,
- * *Give it a task* hands it a Board task (`useCrewGive`); while it works, that task and its meter; while its task
- * waits for the Mate's other crew, that task, Up next, and Put back (`useTaskPutBack`), which
- * returns it to the Board and drops it. A "+" seat offers the Mate's crewmates from
- * its other crews first. *Remove crew* asks in place, dimming whoever sits only here.
+ * A standing crew's line follows `crewTabLine`: *Give it a task* hands it a Board task
+ * (`useCrewGive`); while it works, its task and its meter; while its task waits for the Mate's other
+ * crew, that task, Up next, and Put back (`useTaskPutBack`); while its copies are made, Setting up;
+ * a copy that could not be made, *Ask <Mate> to fix it*. Edited, its changes go in as they are
+ * made: a renamed crew, a crewmate seated from a ghost seat's menu or taken off by its remove mark
+ * is written to its home and applied.
+ *
+ * A crew not created yet is a new crew's card: the page's own (`held`), of which nothing is written
+ * until *Create crew*, or one whose home the Mate's proposal wrote. *Create crew* writes its whole
+ * home, each builder placed, and applies it; Cancel leaves nothing. A Mate with no crew at all has
+ * one ghost card, No crew yet, with New crew.
  *
  * Nothing that runs or changes the crew is offered to a viewer who may not run the logins it
- * reaches (`crewAccess`, D6): the seats stand without their "+", and the slot says why, with the
- * one way out.
+ * reaches (`crewAccess`, D6): its line says why, with the one way out, and it offers no Edit.
  */
+import {
+  crewCardKind,
+  crewTabLine,
+  crewCardSeats,
+  crewCopies,
+  type CrewCardMode,
+} from "@t3tools/client-runtime/zerops/crew/crewTabLine";
+import { crewLineUp } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import {
   crewMetered,
   crewShowsMoney,
   crewShowsPlan,
 } from "@t3tools/client-runtime/zerops/crew/crewMeter";
-import type {
-  CrewAccess,
-  CrewLock,
-  CrewLoginLock,
-} from "@t3tools/client-runtime/zerops/crew/crewAccess";
+import type { CrewAccess, CrewLoginLock } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import {
+  crewNeedsByHandle,
   crewPiecesCounted,
   crewRunActive,
   crewRunStanding,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
-import { crewSetupStep } from "@t3tools/client-runtime/zerops/crew/crewSetupStep";
 import { crewSeatCandidates } from "@t3tools/client-runtime/zerops/crew/crews";
 import { crewmatesOfMate } from "@t3tools/client-runtime/data";
 import { crewStartOf } from "@t3tools/client-runtime/zerops/crew/crewValues";
-import type { ProcessPress } from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
   CREW_LOCK_ACTION,
   CREW_WORDS,
@@ -47,31 +53,35 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { CrewView } from "@t3tools/client-runtime/zerops/projections/crew";
-import type {
-  CrewMemberKind,
-  CrewSnapshot,
-  EnvironmentId,
-  ServerProvider,
+import {
+  ThreadId,
+  type CrewDevHost,
+  type CrewMemberKind,
+  type CrewSnapshot,
+  type EnvironmentId,
+  type ServerProvider,
 } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import {
   CREW_HOME_FILE,
+  crewJobFile,
+  crewTints,
   renderCrewHome,
   withBuildersPlaced,
+  withSharedDatabase,
   type CrewDefinition,
 } from "@t3tools/shared/crewHome";
 import { crewFromTemplate } from "@t3tools/shared/crewTemplates";
 import { useNavigate } from "@tanstack/react-router";
-import { LockIcon } from "lucide-react";
-import { useState } from "react";
-
-import { useClientSettings } from "../../../hooks/useSettings";
+import { LockIcon, PlusIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { buildThreadRouteParams } from "../../../threadRoutes";
 
 import { requestConfirmDialog } from "../../../confirmDialog";
 import type { CrewTabView } from "../../../zerops/crew/crewTab";
+import { crewmateSeated, withMember } from "../../../zerops/crew/crewHome";
 import { useCrewValues } from "../../../zerops/crew/crewValues";
 import { useCrewCommand } from "../../../zerops/crew/useCrewCommand";
 import { useCrewGive } from "../../../zerops/crew/useCrewGive";
@@ -80,29 +90,33 @@ import type { CrewMeterRead } from "../../../zerops/crew/useCrewMeter";
 import { useCrewPools } from "../../../zerops/crew/useCrewPools";
 import { useCrewRunTask } from "../../../zerops/crew/useCrewRunTask";
 import { useTaskPutBack } from "../../../zerops/crew/useTaskPutBack";
+import { useOpenAskedTask } from "../../../zerops/useBoardTasks";
 import { useMateAppId } from "../../../zerops/useTaskSession";
 import { Button } from "../../ui/button";
-import { crewDevHosts } from "./CrewEditors.logic";
+import { Card } from "../../ui/card";
+import { MenuItem, MenuPopup, MenuSeparator } from "../../ui/menu";
+import { MateFace } from "../primitives";
+import { CrewLineUp } from "../primitives";
+import { crewmateSaveCommand } from "./CrewEditors.logic";
 import { crewGiveRefusalWords } from "./CrewGive.logic";
 import { CREW_ORIGIN } from "./CrewRows.logic";
-import type { CrewSeatsReader } from "./CrewSeats";
-import { ProcessBlock } from "../process/ProcessBlock";
-import {
-  CREW_DEFAULT_LOGIN,
-  crewCopiesStand,
-  crewProcessReader,
-  crewSeatOpens,
-  crewSeatsOf,
-  crewSetupProcess,
-} from "./CrewSeats.logic";
+import { CREW_DEFAULT_LOGIN } from "./CrewSeats.logic";
 import { CrewSection } from "./CrewSection";
 import { CrewmateJob } from "./CrewmateJob";
+import type { CrewReader } from "./useCrewReader";
+
+/** A new crew the page holds: nothing of it is written until *Create crew*. */
+export interface CrewHeld {
+  readonly definition: CrewDefinition | null;
+  readonly onChange: (definition: CrewDefinition) => void;
+}
 
 interface CrewSectionHostProps {
   readonly environmentId: EnvironmentId;
   /** The crew this host draws and every press reaches. */
   readonly crewId: string;
-  readonly snapshot: CrewSnapshot;
+  /** Its feed; `null` for a new crew the page holds, which the Mate does not list yet. */
+  readonly snapshot: CrewSnapshot | null;
   /** `null` while no crew stands. */
   readonly view: CrewView<EnvironmentThreadShell> | null;
   /** The snapshot is current: a press acts on what is shown. */
@@ -112,7 +126,7 @@ interface CrewSectionHostProps {
     | { readonly name: string; readonly tint: MateTintId; readonly shape?: MateShapeId }
     | undefined;
   /** The person, who reviews while no crewmate does. */
-  readonly reader: CrewSeatsReader | null;
+  readonly reader: CrewReader | null;
   /** Sends a request to the Mate and answers with any refusal from the conversation. */
   readonly onAskMate: (draft: string) => Promise<string | null>;
   /** The Mate's coding agents; `undefined` while its config is not read. */
@@ -123,20 +137,26 @@ interface CrewSectionHostProps {
   readonly onSignIn: (lock: CrewLoginLock) => void;
   /** What the run costs: money only where the crew's logins are metered, else its plan's usage. */
   readonly cost: CrewMeterRead;
+  /** Where the Mate's builders can work: its dev services, as any of its crews reads them. */
+  readonly devHosts: ReadonlyArray<CrewDevHost>;
   /** The crewmate shown in place of the crews, when it is this crew's; `null` draws the crew. */
   readonly tabView: CrewTabView | null;
   readonly setView: (view: CrewTabView | null) => void;
-  /** The Mate has more than this crew: Discard and Remove take this one's home away. */
+  /** The Mate has more than this crew: Cancel and Remove take this one's home away. */
   readonly several: boolean;
-  /** Just added by New crew: its name opens edited in place. */
-  readonly naming: boolean;
-  /** Handles seated in the Mate's other crews: they stay when this crew goes. */
+  /** Handles seated in the Mate's other crews. */
   readonly elsewhere: ReadonlySet<string>;
-  /** Remove crew asks in place, until Keep it or the removal. */
-  readonly removing: boolean;
-  readonly onRemoving: (asks: boolean) => void;
-  /** The crew went: removed, or discarded before it stood. */
+  /** The page's state of a standing crew's card: shown, edited, or asked to be removed. */
+  readonly mode: Exclude<CrewCardMode, "new">;
+  readonly onMode: (mode: Exclude<CrewCardMode, "new">) => void;
+  /** A new crew the page holds; `null` for a crew whose home the Mate has. */
+  readonly held: CrewHeld | null;
+  /** No crew yet: New crew adds one card in the editing state. */
+  readonly onNew: (() => void) | null;
+  /** The crew went: removed, or a new one cancelled. */
   readonly onGone: () => void;
+  /** The app bar asked for this crew: its card is brought into view. */
+  readonly inView: boolean;
 }
 
 export function CrewSectionHost({
@@ -152,14 +172,17 @@ export function CrewSectionHost({
   access,
   onSignIn,
   cost,
+  devHosts,
   tabView: asked,
   setView,
   several,
-  naming,
   elsewhere,
-  removing,
-  onRemoving,
+  mode,
+  onMode,
+  held,
+  onNew,
   onGone,
+  inView,
 }: CrewSectionHostProps) {
   const navigate = useNavigate();
   const commands = useCrewCommand(environmentId, mate?.tint, crewId);
@@ -168,21 +191,23 @@ export function CrewSectionHost({
   const pools = useCrewPools(environmentId);
   const give = useCrewGive(environmentId, crewId, commands);
   const appId = useMateAppId(environmentId);
+  const openTask = useOpenAskedTask();
   const putBack = useTaskPutBack(environmentId, appId);
-  // Put back on the task up next is on its way: the slot's presses wait.
+  // Put back on the task up next is on its way: the line's presses wait.
   const [puttingBack, setPuttingBack] = useState(false);
   // Give it a task is on its way, through the crew's files, its start and HQ's take: its press says so.
   const [giving, setGiving] = useState(false);
-  const runTask = useCrewRunTask(environmentId, snapshot.run);
+  const run = snapshot?.run ?? null;
+  const runTask = useCrewRunTask(environmentId, run);
   const [failure, setFailure] = useState<string | null>(null);
-  // The moment the set-up is read at: it shows no wait, so the tab's opening is enough.
-  const [now] = useState(() => Date.now());
-  const timestampFormat = useClientSettings((s) => s.timestampFormat);
+  const [values, pick] = useCrewValues(environmentId, run);
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (inView) card.current?.scrollIntoView({ block: "nearest" });
+  }, [inView]);
   const mateName = mate?.name ?? "the Mate";
   const created = crew !== null;
-  const run = snapshot.run;
   const atWork = crewRunActive(run);
-  const devHosts = crewDevHosts(snapshot);
   const places = {
     devHosts: devHosts.map((host) => host.host),
     databaseHosts: devHosts.flatMap((host) => (host.database === true ? [host.host] : [])),
@@ -197,19 +222,37 @@ export function CrewSectionHost({
     }),
     name: CREW_WORDS.unnamed,
   };
-  const definition = home.definition ?? emptyHome;
-  // A crew home not written yet is written whole; after that, only the files a change touches.
-  const save = (next: CrewDefinition, paths: ReadonlyArray<string>) =>
-    home.save(
+  const kind = crewCardKind({
+    made: created,
+    held: held !== null,
+    seated: (home.definition?.members.length ?? 0) > 0,
+  });
+  const fresh = kind === "held" && held !== null;
+  // A new crew the page holds starts with nobody and no name: its field asks for one.
+  const definition = fresh
+    ? (held.definition ?? { ...emptyHome, name: "" })
+    : (home.definition ?? emptyHome);
+  /**
+   * Writes `next`'s files among `paths`: into the page's own state for a new crew it holds; a crew
+   * home not written yet is written whole, after that only the files a change touches.
+   */
+  const save = async (next: CrewDefinition, paths: ReadonlyArray<string>) => {
+    if (fresh) {
+      held.onChange(next);
+      return true;
+    }
+    return home.save(
       next,
       home.definition === null ? renderCrewHome(next).map((file) => file.path) : paths,
     );
+  };
 
   // A view that changes the crew opens only for one who may change what it changes.
-  const viewLock = (view: CrewTabView): CrewLock | null =>
+  const viewLock = (view: CrewTabView) =>
     view.handle !== null ? access.crewmate(view.handle) : access.crew;
   const view = asked === null || viewLock(asked) !== null ? null : asked;
   const changeLock = access.crew;
+  const locked = changeLock !== null;
   const busy =
     !current ||
     commands.pending ||
@@ -218,108 +261,122 @@ export function CrewSectionHost({
     giving ||
     access.reading;
 
-  // Who sits where: the standing crew, then anyone its home lists that it lacks.
-  const standing = new Set(snapshot.crewmates.map((row) => row.handle));
-  const seats = crewSeatsOf({
-    crewmates: created ? snapshot.crewmates : [],
-    members: definition.members,
-    mateTint: mate?.tint,
-    providers,
+  const standing = new Set(snapshot?.crewmates.map((row) => row.handle));
+  const tints = crewTints(definition.members, mate?.tint);
+  const seats = crewCardSeats({
+    crewmates: created && snapshot !== null ? snapshot.crewmates : [],
+    members: definition.members.map((member) => ({
+      handle: member.handle,
+      displayName: member.displayName,
+      kind: member.kind,
+      tint: member.tint ?? tints.get(member.handle) ?? "slate",
+    })),
     atWork,
+    asks: new Set(
+      created && snapshot !== null
+        ? [...crewNeedsByHandle(snapshot.attention, snapshot.crewmates).keys()].flatMap((handle) =>
+            handle === null ? [] : [handle],
+          )
+        : [],
+    ),
   });
-  const hasLead = seats.some((seat) => seat.kind === "lead");
-  const locked = changeLock !== null;
-  const setup = crewSetupProcess({
-    name: definition.name,
-    createdAt: snapshot.crew?.createdAt,
-    crewmates: snapshot.crewmates,
-    mate: { id: environmentId, name: mateName, tint: mate?.tint ?? "slate", shape: mate?.shape },
-    // The crew runs on one person's sign-ins: only they could have created it.
-    by:
-      reader === null || locked
-        ? undefined
-        : { id: reader.id, name: reader.name, picture: reader.picture },
-    next: "task",
-  });
-  const step = crewSetupStep({
-    created,
+  const editing = !created || mode !== "shown";
+  const line = crewTabLine({
+    mode: created ? mode : "new",
     seats,
     atWork,
-    ready: crewCopiesStand(snapshot.crewmates),
-    ...(snapshot.upNext === undefined ? {} : { upNext: snapshot.upNext.task ?? null }),
+    upNext: snapshot?.upNext === undefined ? undefined : (snapshot.upNext.task ?? null),
+    copies: crewCopies(created && snapshot !== null ? snapshot.crewmates : []),
   });
-  // The Mate's crewmates, from every crew: a "+" offers those this crew does not seat yet.
-  // `null` until the files are read: a "+" then seats someone new only.
+  const hasLead = seats.some((seat) => seat.kind === "lead");
+  // The Mate's crewmates, from every crew: a ghost seat offers those this crew does not seat yet.
+  // `null` until the files are read: a ghost seat then offers someone new only.
   const mateCrewmates = crewmatesOfMate(editorCommands.files);
   const candidates =
     mateCrewmates === null
-      ? undefined
+      ? []
       : crewSeatCandidates(
           mateCrewmates,
           definition.members.map((member) => member.handle),
-        ).map((crewmate) => ({
-          handle: crewmate.handle,
-          name: crewmate.displayName,
-          tint: crewmate.tint ?? "slate",
-        }));
+        );
 
   const logins = seats.map(
     (seat) =>
-      snapshot.crewmates.find((row) => row.handle === seat.key)?.login.id ??
-      definition.members.find((member) => member.handle === seat.key)?.login ??
+      snapshot?.crewmates.find((row) => row.handle === seat.handle)?.login.id ??
+      definition.members.find((member) => member.handle === seat.handle)?.login ??
       CREW_DEFAULT_LOGIN,
   );
   const meter = created ? cost.meter : crewMetered(logins, providers);
   const showsMoney = crewShowsMoney(meter);
-  const [values, pick] = useCrewValues(environmentId, run);
 
-  const create = async () => {
+  /** Create crew: its whole home, each builder placed, then the Mate applies it. */
+  const create = async (name: string) => {
     setFailure(null);
-    const placed = withBuildersPlaced(definition, places);
-    const saved = placed === home.definition || (await save(placed, [CREW_HOME_FILE]));
+    const placed = withBuildersPlaced(
+      { ...definition, name: name.trim() === "" ? CREW_WORDS.unnamed : name.trim() },
+      places,
+    );
+    const saved = await home.save(
+      placed,
+      renderCrewHome(placed).map((file) => file.path),
+    );
     if (saved) await commands.send({ _tag: "apply" }, CREW_ORIGIN.run);
   };
 
   /**
-   * Discard: a crew among others goes with its home, one never written simply goes; a Mate's only
-   * crew goes back to nobody.
+   * Cancel: a new crew the page holds simply goes; one whose home is written on the Mate and was
+   * never made goes with its home (Remove crew, which the Mate takes for a crew never made).
    */
-  const discard = async () => {
+  const cancel = async () => {
     setFailure(null);
-    if (several && home.definition === null) return onGone();
-    if (several) {
-      if ((await commands.send({ _tag: "removeCrew" }, CREW_ORIGIN.run)) !== null) onGone();
-      return;
-    }
-    await save(
-      emptyHome,
-      renderCrewHome(emptyHome).map((file) => file.path),
-    );
-  };
-
-  const rename = async (name: string) => {
-    if (await save({ ...definition, name }, [CREW_HOME_FILE])) {
-      if (created) await commands.send({ _tag: "apply" }, CREW_ORIGIN.run);
-    }
-  };
-
-  /** Remove <crew>, answered in place: the crew and its home go, its crewmates stay the Mate's. */
-  const removeCrew = async () => {
-    if (!created && home.definition === null) return onGone();
+    if (fresh) return onGone();
     if ((await commands.send({ _tag: "removeCrew" }, CREW_ORIGIN.run)) === null) return;
-    onRemoving(false);
     if (several) onGone();
     else await home.reload();
   };
 
+  const rename = async (name: string) => {
+    if ((await save({ ...definition, name }, [CREW_HOME_FILE])) && created) {
+      await commands.send({ _tag: "apply" }, CREW_ORIGIN.run);
+    }
+  };
+
+  /** Remove crew, answered on its line: the crew and its home go, its crewmates stay the Mate's. */
+  const removeCrew = async () => {
+    if ((await commands.send({ _tag: "removeCrew" }, CREW_ORIGIN.run)) === null) return;
+    onMode("shown");
+    if (several) onGone();
+    else await home.reload();
+  };
+
+  /** A ghost seat's pick: one of the Mate's crewmates sits in `seat` at once. */
+  const seat = async (kind: CrewMemberKind, handle: string) => {
+    const from = mateCrewmates?.find((crewmate) => crewmate.handle === handle);
+    if (from === undefined) return;
+    setFailure(null);
+    const spec = crewmateSeated(from, kind, places);
+    const lock = access.login(spec.login ?? CREW_DEFAULT_LOGIN);
+    if (lock !== null) return setFailure(crewLockWords(lock.ownership));
+    const next = withSharedDatabase(withMember(definition, null, spec), places.databaseHosts);
+    if (!(await save(next, [CREW_HOME_FILE, crewJobFile(spec.handle)]))) return;
+    const command = crewmateSaveCommand({
+      handle: spec.handle,
+      onRoster: false,
+      crewApplied: created,
+      loginChanged: false,
+    });
+    if (command !== null) await editorCommands.send(command);
+  };
+
   /**
-   * Remove (PRD §5.6): one the crew home lists but the crew lacks leaves the home; a copy whose
-   * work all went in goes with it; one with work not in the Mate's code is kept and the removal
-   * refused, and only then is dropping that work offered.
+   * A crewmate taken off (PRD §5.6): one the crew home lists but the crew lacks leaves the home; a
+   * copy whose work all went in goes with it; one with work not in the Mate's code is kept and the
+   * removal refused, and only then is dropping that work offered. Its page's Remove asks first;
+   * a remove mark on the edited card does not.
    */
-  const remove = async (handle: string) => {
-    const name = seats.find((seat) => seat.key === handle)?.name ?? "";
-    if (!(await requestConfirmDialog(crewRemoveConfirm(name)))) return;
+  const remove = async (handle: string, ask: boolean) => {
+    const name = seats.find((row) => row.handle === handle)?.name ?? "";
+    if (ask && !(await requestConfirmDialog(crewRemoveConfirm(name)))) return;
     if (!created || !standing.has(handle)) {
       const saved = await save(
         { ...definition, members: definition.members.filter((member) => member.handle !== handle) },
@@ -364,7 +421,7 @@ export function CrewSectionHost({
 
   // Put back on the task up next: the Board task goes back at HQ, then this crew drops it. It
   // waits while the Mate's Board cannot be written yet.
-  const upNextTask = snapshot.upNext?.from?.task;
+  const upNextTask = snapshot?.upNext?.from?.task;
   const putUpNextBack = async (taskId: string) => {
     if (putBack === null) return;
     setFailure(null);
@@ -374,8 +431,12 @@ export function CrewSectionHost({
     if (failed !== null) setFailure(failed.words);
   };
 
-  const askFix = (name: string, reason: string | null) => {
-    void onAskMate(crewFixCopyAsk(name, reason)).then(setFailure);
+  /** Ask <Mate> to fix it: the builder whose copy failed, and why, go to the Mate. */
+  const askFix = () => {
+    if (line.kind !== "setup-failed") return;
+    const row = snapshot?.crewmates.find((crewmate) => crewmate.handle === line.handle);
+    if (row === undefined) return;
+    void onAskMate(crewFixCopyAsk(row.displayName, row.lane?.detail ?? null)).then(setFailure);
   };
 
   if (view !== null) {
@@ -403,7 +464,7 @@ export function CrewSectionHost({
             mateTint={mate?.tint}
             onBack={() => setView(null)}
             onOpened={(handle) => setView({ kind: "crewmate", handle, crew: crewId })}
-            onRemove={(handle) => void remove(handle)}
+            onRemove={(handle) => void remove(handle, true)}
             pools={pools}
             providers={providers}
             save={save}
@@ -415,164 +476,158 @@ export function CrewSectionHost({
     );
   }
 
-  const slot = step.slot;
-  // The set-up's presses, by what each does: Ask to fix and Rebuild name their builder.
-  const onSetupPress = (press: ProcessPress) => {
-    if (press.act === "ask-to-fix") {
-      const row = snapshot.crewmates.find((crewmate) => crewmate.handle === press.target);
-      if (row !== undefined) askFix(row.displayName, row.lane?.detail ?? null);
-    }
-    if (press.act === "rebuild-copy" && press.target !== undefined) {
-      void commands.send(
-        { _tag: "rebuildCopy", handle: press.target },
-        CREW_ORIGIN.crewmate(press.target),
-      );
-    }
-  };
-  const progress = atWork
-    ? crewRunStanding(
-        {
-          snapshot,
-          mateName,
-          nowMs: 0,
-          working: new Set<string>(),
-          meter: cost.meter,
-          acts: false,
-          canFix: () => false,
-        },
-        run,
-      ).progress
-    : null;
+  // A crew not made, nobody seated in its home and not one the page holds: no crew yet.
+  if (kind === "none") {
+    return onNew === null ? null : <NoCrewYet onNew={onNew} />;
+  }
+
+  const progress =
+    atWork && snapshot !== null
+      ? crewRunStanding(
+          {
+            snapshot,
+            mateName,
+            nowMs: 0,
+            working: new Set<string>(),
+            meter: cost.meter,
+            acts: false,
+            canFix: () => false,
+          },
+          run,
+        ).progress
+      : null;
   const lastError =
     failure ??
     commands.errorAt(CREW_ORIGIN.run) ??
-    (snapshot.lastError === null ? null : crewNamingTheMate(snapshot.lastError, mateName));
+    (snapshot?.lastError == null ? null : crewNamingTheMate(snapshot.lastError, mateName));
+  const workFrom = run?.from;
+  const workTask = workFrom?.task;
+
+  /** A ghost seat's menu: the Mate's crewmates not in this crew, then someone new. */
+  const seatMenu = (kind: CrewMemberKind) => (
+    <MenuPopup align="start" width="sm">
+      {candidates.map((crewmate) => (
+        <MenuItem key={crewmate.handle} onClick={() => void seat(kind, crewmate.handle)}>
+          <MateFace
+            size={20}
+            state="idle"
+            tint={crewmate.tint ?? tints.get(crewmate.handle) ?? "slate"}
+          />
+          {crewmate.displayName}
+        </MenuItem>
+      ))}
+      {candidates.length === 0 ? null : <MenuSeparator />}
+      <MenuItem
+        onClick={() => setView({ kind: "crewmate", handle: null, seat: kind, crew: crewId })}
+      >
+        <PlusIcon aria-hidden="true" />
+        {CREW_WORDS.newCrewmate}
+      </MenuItem>
+    </MenuPopup>
+  );
 
   return (
-    <section data-crew-id={crewId} data-zerops-crew>
-      <div
-        className="motion-safe:animate-crew-view-back"
-        data-crew-screen="crew"
-        data-crew-step={slot?.kind ?? "none"}
-      >
-        <CrewSection
-          error={lastError}
-          lock={
-            changeLock === null
-              ? null
-              : {
-                  words: crewLockWords(changeLock.ownership),
-                  press:
-                    changeLock.ownership === "reads-along" ? null : (
-                      <Button onClick={() => onSignIn(changeLock)} size="md" variant="secondary">
-                        {CREW_LOCK_ACTION}
-                      </Button>
-                    ),
-                  icon: <LockIcon aria-hidden="true" />,
-                }
-          }
-          menu={
-            (!created && !several) || locked
-              ? null
-              : {
-                  removable: step.removable,
-                  onRename: (name) => void rename(name),
-                  onRemove: () => onRemoving(true),
-                }
-          }
-          name={definition.name}
-          naming={naming}
-          onAdd={
-            locked
-              ? undefined
-              : (kind: CrewMemberKind) =>
-                  setView({ kind: "crewmate", handle: null, seat: kind, crew: crewId })
-          }
-          candidates={candidates}
-          onPick={
-            locked
-              ? undefined
-              : (kind, handle) =>
-                  setView({
-                    kind: "crewmate",
-                    handle: null,
-                    seat: kind,
-                    crew: crewId,
-                    from: handle,
-                  })
-          }
-          onSeat={(key) => {
-            const seat = seats.find((row) => row.key === key);
-            const opens =
-              seat === undefined || !created
-                ? ({ kind: "crewmate" } as const)
-                : crewSeatOpens(seat, seats, snapshot.crewmates);
-            if (opens.kind === "conversation") {
-              void navigate({
-                to: "/$environmentId/$threadId",
-                params: buildThreadRouteParams(scopeThreadRef(environmentId, opens.threadId)),
-              });
-            } else if (!locked) setView({ kind: "crewmate", handle: key, crew: crewId });
-          }}
-          reader={reader}
-          removal={
-            removing
+    <div
+      className="motion-safe:animate-crew-view-back"
+      data-crew-id={crewId}
+      data-crew-screen="crew"
+      data-zerops-crew
+      ref={card}
+    >
+      <CrewSection
+        error={lastError}
+        ghostMenu={locked ? undefined : seatMenu}
+        line={line}
+        lineUp={crewLineUp({ seats, you: reader, editing, size: 44 })}
+        lock={
+          changeLock === null
+            ? null
+            : {
+                words: crewLockWords(changeLock.ownership),
+                press:
+                  changeLock.ownership === "reads-along" ? null : (
+                    <Button onClick={() => onSignIn(changeLock)} size="sm" variant="secondary">
+                      {CREW_LOCK_ACTION}
+                    </Button>
+                  ),
+                icon: <LockIcon aria-hidden="true" />,
+              }
+        }
+        name={definition.name}
+        onFace={
+          locked ? undefined : (handle) => setView({ kind: "crewmate", handle, crew: crewId })
+        }
+        onName={(name) => void rename(name)}
+        onRemoveFace={locked ? undefined : (handle) => void remove(handle, false)}
+        presses={{
+          busy: busy || (upNextTask !== undefined && putBack === null),
+          mateName,
+          give: {
+            limits: { values, showsMoney, onPick: pick },
+            tasks: give.tasks,
+            giving,
+            onGive: (taskId) => void giveTask(taskId),
+            onOpenBoard:
+              appId === null
+                ? null
+                : () => void navigate({ to: "/group/$groupId/board", params: { groupId: appId } }),
+          },
+          work:
+            line.kind === "work"
               ? {
-                  busy,
-                  onRemove: () => void removeCrew(),
-                  onKeep: () => onRemoving(false),
+                  title: runTask?.title ?? snapshot?.crew?.briefTitle ?? "",
+                  count:
+                    progress == null ? null : crewPiecesCounted(progress.inCode, progress.total),
+                  onOpen:
+                    workTask !== undefined && appId !== null
+                      ? () => openTask({ taskId: workTask, appId })
+                      : workFrom === undefined
+                        ? null
+                        : () =>
+                            void navigate({
+                              to: "/$environmentId/$threadId",
+                              params: buildThreadRouteParams(
+                                scopeThreadRef(
+                                  environmentId,
+                                  ThreadId.make(workFrom.conversationId),
+                                ),
+                              ),
+                            }),
                 }
-              : null
-          }
-          seats={
-            removing ? seats.map((seat) => ({ ...seat, leaving: !elsewhere.has(seat.key) })) : seats
-          }
-          slot={
-            locked || slot === null
-              ? null
-              : {
-                  slot,
-                  busy: busy || (upNextTask !== undefined && putBack === null),
-                  onCreate: () => void create(),
-                  onDiscard: () => void discard(),
-                  onPutBack: upNextTask === undefined ? null : () => void putUpNextBack(upNextTask),
-                  setup:
-                    slot.kind === "setup" ? (
-                      <ProcessBlock
-                        onPress={onSetupPress}
-                        process={setup}
-                        reader={crewProcessReader(reader, now, timestampFormat)}
-                      />
-                    ) : null,
-                  give: {
-                    tasks: give.tasks,
-                    giving,
-                    onGive: (taskId) => void giveTask(taskId),
-                  },
-                  work:
-                    slot.kind === "work"
-                      ? {
-                          title: runTask?.title ?? snapshot.crew?.briefTitle ?? null,
-                          count:
-                            progress == null
-                              ? null
-                              : crewPiecesCounted(progress.inCode, progress.total),
-                        }
-                      : null,
-                }
-          }
-          values={
-            // The values a task holds mean something once a lead and a builder sit.
-            !hasLead || !seats.some((seat) => seat.kind === "writer")
-              ? null
-              : {
-                  values,
-                  showsMoney,
-                  onPick: locked ? null : pick,
-                }
-          }
+              : null,
+          onPutBack: upNextTask === undefined ? null : () => void putUpNextBack(upNextTask),
+          onFix: askFix,
+          onEdit: () => onMode("editing"),
+          onDone: () => onMode("shown"),
+          onRemoveCrew: () => onMode("removing"),
+          onRemove: () => void removeCrew(),
+          onKeep: () => onMode("editing"),
+          onCreate: (name) => void create(name),
+          onCancel: () => void cancel(),
+        }}
+      />
+    </div>
+  );
+}
+
+/** No crew yet: one ghost card where the first will stand, its seats empty, and New crew. */
+function NoCrewYet({ onNew }: { readonly onNew: () => void }) {
+  return (
+    <Card data-crew-card="none" size="md" variant="slot">
+      <div className="flex min-w-0 flex-col">
+        <span className="flex h-7 items-center font-semibold text-muted-foreground text-typed">
+          {CREW_WORDS.noCrew}
+        </span>
+        <div className="mt-1.5 flex h-7 items-center">
+          <Button onClick={onNew} size="sm">
+            {CREW_WORDS.newCrew}
+          </Button>
+        </div>
+        <CrewLineUp
+          className="mt-4"
+          lineUp={crewLineUp({ seats: [], you: null, editing: false, size: 44 })}
         />
       </div>
-    </section>
+    </Card>
   );
 }

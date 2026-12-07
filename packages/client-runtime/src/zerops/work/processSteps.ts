@@ -1476,7 +1476,7 @@ function crewSetupSteps(
   const took = setup.builders.every(({ tookMs }) => tookMs !== undefined)
     ? setup.builders.reduce((sum, { tookMs }) => sum + (tookMs ?? 0), 0)
     : undefined;
-  // A task is given from the crew's own slot once its copies stand (`crewSetupStep`): here it
+  // A task is given from the crew's own card once its copies stand (`crewTabLine`): here it
   // is only the step to come.
   const next: ProcessStepView =
     setup.next === "plan" && setup.crew.lead !== undefined

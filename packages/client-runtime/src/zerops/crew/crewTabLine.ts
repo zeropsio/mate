@@ -1,0 +1,162 @@
+/**
+ * A crew's card on the Crew tab, as the card draws its facts: the one line under its name, and what
+ * each face's corner says.
+ *
+ * The line is one line in every state, so the card keeps its height: free, *Give it a task* (off
+ * while nobody leads); at work, its task and its meter; its task waiting while another of the
+ * Mate's crews works, that task, Up next; its builders' copies being made, Setting up; a copy that
+ * could not be made, *Ask <Mate> to fix it*. Being edited it holds *Remove crew* (off while the crew
+ * has a task) and Done; *Remove crew* asks on that same line; a new crew holds *Create crew*, off
+ * until a lead and a builder sit.
+ *
+ * Pure: every fact arrives from the crew's snapshot, its home and the page's own state.
+ */
+import type { CrewMemberKind, Crewmate } from "@t3tools/contracts";
+import type { MateTintId } from "@t3tools/shared/brand";
+
+import type { CrewFaceState, CrewLineUpSeat } from "./crewLineUp.ts";
+
+/**
+ * Which crew a card is: `made` (the Mate applied it), `written` (its home is on the Mate and seats
+ * someone, never made: a proposal's Edit wrote it, or an older tab did), the page's own new crew
+ * (`held`, nothing of it written), or `none` (nothing to draw: no crew yet).
+ */
+export type CrewCardKind = "made" | "written" | "held" | "none";
+
+export function crewCardKind(crew: {
+  /** The Mate applied it. */
+  readonly made: boolean;
+  /** The page holds it as a new crew of its own. */
+  readonly held: boolean;
+  /** Its home on the Mate seats someone. */
+  readonly seated: boolean;
+}): CrewCardKind {
+  if (crew.made) return "made";
+  if (crew.held) return "held";
+  return crew.seated ? "written" : "none";
+}
+
+/** What the page is doing with the card: showing it, editing it, asking to remove it, or a new crew. */
+export type CrewCardMode = "shown" | "editing" | "removing" | "new";
+
+/** Where the crew's builders' copies of the code stand. */
+export type CrewCopies =
+  | { readonly kind: "stand" }
+  | { readonly kind: "making" }
+  /** The first builder whose copy could not be made, or is gone since. */
+  | { readonly kind: "failed"; readonly handle: string };
+
+/** The seats a new crew still lacks before it can be created. */
+export type CrewMissingSeat = Extract<CrewMemberKind, "lead" | "writer">;
+
+/** The card's line under its name. */
+export type CrewTabLine =
+  /** Free: *Give it a task*; `off` says why it cannot be pressed (nobody leads). */
+  | { readonly kind: "give"; readonly off: "no-lead" | null }
+  /** At work: its task and its meter. */
+  | { readonly kind: "work" }
+  /** Its task waits while another of the Mate's crews works (`null`: untitled). */
+  | { readonly kind: "up-next"; readonly task: string | null }
+  /** Its builders' copies are being made. */
+  | { readonly kind: "setup" }
+  /** A builder's copy could not be made: the Mate is asked to fix it. */
+  | { readonly kind: "setup-failed"; readonly handle: string }
+  /** Being edited: *Remove crew* (off while the crew has a task) and Done. */
+  | { readonly kind: "edit"; readonly removable: boolean }
+  /** *Remove crew* asks: Remove, or Keep it. */
+  | { readonly kind: "remove" }
+  /** A new crew: *Create crew*, off while a seat it needs is empty (`missing`). */
+  | { readonly kind: "create"; readonly missing: ReadonlyArray<CrewMissingSeat> };
+
+export interface CrewTabLineInput {
+  readonly mode: CrewCardMode;
+  /** Who sits, by seat. */
+  readonly seats: ReadonlyArray<{ readonly kind: CrewMemberKind }>;
+  /** A run is on, working a task. */
+  readonly atWork: boolean;
+  /** The task given while another crew worked, `undefined` when none waits (`null`: untitled). */
+  readonly upNext?: string | null | undefined;
+  readonly copies: CrewCopies;
+}
+
+export function crewTabLine(card: CrewTabLineInput): CrewTabLine {
+  const sits = (kind: CrewMemberKind) => card.seats.some((seat) => seat.kind === kind);
+  if (card.mode === "new") {
+    const needed: ReadonlyArray<CrewMissingSeat> = ["lead", "writer"];
+    return { kind: "create", missing: needed.filter((kind) => !sits(kind)) };
+  }
+  // A crew with a task, at work or up next, is never removed: its task would be left half done.
+  const removable = !card.atWork && card.upNext === undefined;
+  if (card.mode === "removing" && removable) return { kind: "remove" };
+  if (card.mode !== "shown") return { kind: "edit", removable };
+  if (card.atWork) return { kind: "work" };
+  if (card.upNext !== undefined) return { kind: "up-next", task: card.upNext };
+  if (card.copies.kind === "failed") return { kind: "setup-failed", handle: card.copies.handle };
+  if (card.copies.kind === "making") return { kind: "setup" };
+  return { kind: "give", off: sits("lead") ? null : "no-lead" };
+}
+
+type CopyRow = Pick<Crewmate, "handle" | "kind" | "lane">;
+
+const making = (row: CopyRow): boolean =>
+  row.lane === null || row.lane.state === "creating" || row.lane.state === "setting-up";
+const failed = (row: CopyRow): boolean =>
+  row.lane?.state === "failed" || row.lane?.state === "missing";
+
+/** Where the builders' copies stand: the first failed one, else any still being made, else all stand. */
+export function crewCopies(crewmates: ReadonlyArray<CopyRow>): CrewCopies {
+  const builders = crewmates.filter((row) => row.kind === "writer");
+  const broken = builders.find(failed);
+  if (broken !== undefined) return { kind: "failed", handle: broken.handle };
+  return builders.some(making) ? { kind: "making" } : { kind: "stand" };
+}
+
+/** A crewmate the crew home seats that the standing crew does not have yet. */
+export interface CrewCardMember {
+  readonly handle: string;
+  readonly displayName: string;
+  readonly kind: CrewMemberKind;
+  readonly tint: MateTintId;
+}
+
+/**
+ * The card's faces, each in its seat: the standing crew in its order, then whoever its home seats
+ * that it lacks. A face's corner is state only: the needs-you dot while something of it waits on
+ * the reader (`asks`), else the failed mark where its copy could not be made or is gone, else the
+ * spinner while its copy is being made or, at work, while it holds a piece.
+ */
+export function crewCardSeats(input: {
+  readonly crewmates: ReadonlyArray<
+    Pick<Crewmate, "handle" | "displayName" | "tint" | "kind" | "lane" | "openTaskId">
+  >;
+  readonly members: ReadonlyArray<CrewCardMember>;
+  readonly atWork: boolean;
+  /** The crewmates something waits on the reader for. */
+  readonly asks: ReadonlySet<string>;
+}): ReadonlyArray<CrewLineUpSeat> {
+  const standing = new Set(input.crewmates.map((row) => row.handle));
+  const stateOf = (row: (typeof input.crewmates)[number]): CrewFaceState => {
+    if (input.asks.has(row.handle)) return "asks";
+    if (row.kind !== "writer") return "idle";
+    if (failed(row)) return "failed";
+    return making(row) || (input.atWork && row.openTaskId !== null) ? "working" : "idle";
+  };
+  return [
+    ...input.crewmates.map((row): CrewLineUpSeat => ({
+      handle: row.handle,
+      name: row.displayName,
+      tint: row.tint,
+      kind: row.kind,
+      state: stateOf(row),
+    })),
+    ...input.members
+      .filter((member) => !standing.has(member.handle))
+      .map((member): CrewLineUpSeat => ({
+        handle: member.handle,
+        name: member.displayName,
+        tint: member.tint,
+        kind: member.kind,
+        state: "idle",
+      })),
+  ];
+}

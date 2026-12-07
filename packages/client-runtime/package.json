@@ -540,9 +540,9 @@
       "types": "./src/zerops/crew/crewMeter.ts",
       "default": "./src/zerops/crew/crewMeter.ts"
     },
-    "./zerops/crew/crewSetupStep": {
-      "types": "./src/zerops/crew/crewSetupStep.ts",
-      "default": "./src/zerops/crew/crewSetupStep.ts"
+    "./zerops/crew/crewTabLine": {
+      "types": "./src/zerops/crew/crewTabLine.ts",
+      "default": "./src/zerops/crew/crewTabLine.ts"
     },
     "./zerops/crew/crews": {
       "types": "./src/zerops/crew/crews.ts",

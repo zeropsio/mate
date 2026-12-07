@@ -1,8 +1,7 @@
 /**
  * Choices among a Mate's several crews: the id a new crew is written under, the crewmates a seat
- * may take from the Mate's other crews, the crew the Mate's card offers for a task, which crews
- * the Crew tab stands in full, how a crew holds a Board task, and the crews' runs a conversation
- * draws as cards of their own.
+ * may take from the Mate's other crews, the crew the Mate's card offers for a task, how a crew
+ * holds a Board task, and the crews' runs a conversation draws as cards of their own.
  *
  * Pure: every fact arrives from the crews' snapshots and the Mate's crewmates.
  */
@@ -70,41 +69,6 @@ export function crewSeatCandidates<C extends { readonly handle: string }>(
 export function crewToUse(crews: ReadonlyArray<CrewChoice>): string | null {
   const takers = crews.filter((crew) => crew.hasLead && !crew.upNext);
   return (takers.find((crew) => !crew.atWork) ?? takers[0])?.id ?? null;
-}
-
-/** A crew as the Crew tab's fold reads it. */
-export interface CrewInTab {
-  readonly id: string;
-  /** *Create crew* was pressed and the Mate applied it. */
-  readonly created: boolean;
-  /** Every builder's copy of the code stands. */
-  readonly ready: boolean;
-  /** Its run is on, working a task. */
-  readonly atWork: boolean;
-  /** A task waits for it while another crew works. */
-  readonly upNext: boolean;
-}
-
-/** The crews the Crew tab stands in full, and those it folds to one row each, in the Mate's order. */
-export interface CrewTabFold {
-  readonly full: ReadonlyArray<string>;
-  readonly folded: ReadonlyArray<string>;
-}
-
-/**
- * Which of a Mate's crews the Crew tab stands in full: the crew in view (the one the person opened,
- * else the newest), and every crew that is not free — not created yet, its copies not standing, at
- * work, or with a task up next. Each other crew is free, and folds under them to one row that opens
- * it. Crews arrive in the order they were made.
- */
-export function crewTabFold(crews: ReadonlyArray<CrewInTab>, inView: string | null): CrewTabFold {
-  const viewed = crews.some((crew) => crew.id === inView) ? inView : (crews.at(-1)?.id ?? null);
-  const folds = (crew: CrewInTab) =>
-    crew.id !== viewed && crew.created && crew.ready && !crew.atWork && !crew.upNext;
-  return {
-    full: crews.filter((crew) => !folds(crew)).map((crew) => crew.id),
-    folded: crews.filter(folds).map((crew) => crew.id),
-  };
 }
 
 /** A crew's run as the conversation it reports to draws it: a card of its own. */

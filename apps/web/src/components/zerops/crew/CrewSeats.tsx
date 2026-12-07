@@ -4,7 +4,7 @@
  * is its face over its name, its agent's mark at the face's corner — the kit's spinner there while
  * its copy of the code is made. With nobody in Reviews a finished piece comes to the person, so
  * their own avatar sits there. Where the crew can be changed each group ends in a "+" seat (Leads
- * only while it has no lead), and a seat opens its crewmate (`crewSeatOpens`). A builder pinned to
+ * only while it has no lead), and a seat opens its crewmate. A builder pinned to
  * one place carries that part's name under its own. Where the Mate has crewmates this crew
  * does not seat, the "+" is a menu of them, then New crewmate; a crewmate may sit in several crews.
  * While Remove crew asks, a crewmate who sits only in this crew is dimmed: it leaves with it.

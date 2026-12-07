@@ -1002,35 +1002,47 @@ export const CREW_WORDS = {
   youTip: "With nobody in Reviews, a finished piece comes to you",
   create: "Create crew",
   createTip: "Makes a working copy for each builder. About a minute.",
-  createOff: "Add a builder first",
-  discard: "Discard",
-  discardTip: "Clears these seats. Nothing was made yet.",
+  /** A new crew's Cancel: nothing of it was written. */
+  cancel: "Cancel",
   /** A free crew's one press, where its task will stand: it opens the Board's tasks. */
   give: CREW_PROCESS_WORDS.giveTask,
-  giveTip: "Pick a task on the Board for the crew.",
+  /** Give it a task, off: a crew nobody leads cannot plan a task. */
+  giveOff: "Add a lead first",
+  /** The group of Give it a task's popover that holds what each task holds. */
+  giveLimits: "This task may use",
   /** The Board has nothing untaken this crew could be given. */
   giveNone: "Nothing on the Board to give",
-  menu: "The crew's menu",
-  rename: "Rename",
-  renameField: "Its name",
+  openBoard: "Open the Board",
+  /** A standing crew's builders' copies are being made. */
+  settingUp: "Setting up",
+  /** The crew's name, edited in place. */
+  nameField: "Its name",
+  namePlaceholder: "Crew's name",
+  edit: "Edit",
   removeCrew: "Remove crew",
-  removeCrewOff: "A crew at work cannot be removed",
-  /** Remove crew's question, asked in the crew's slot: Keep it answers no. */
+  removeCrewOff: "A crew with a task cannot be removed",
+  /** Remove crew's question, asked on the crew's line: Remove, or Keep it. */
+  removeAsk: "Remove this crew?",
+  remove: "Remove",
   keepIt: "Keep it",
   /** The press after the last crew that adds another. */
   newCrew: "New crew",
-  newCrewTip: "Another crew of this Mate's. Its crews work one at a time.",
+  /** The Crew tab of a Mate with no crew. */
+  noCrew: "No crew yet",
   /** A crew folded under the one in view: it has no task. */
   free: "Free",
-  /** A "+" seat's menu: someone the Mate has no crewmate for yet. */
-  newCrewmate: "New crewmate",
-  edit: "Edit",
+  /** A ghost seat's menu: someone the Mate has no crewmate for yet. */
+  newCrewmate: "New crewmate…",
   createdRow: "Created",
   /** What each task holds, as the values row says it. */
   noLimit: "No limit",
   asksFirst: "Asks first",
   asksFirstTip: "The lead asks you before it starts a plan",
 } as const;
+
+/** Create crew, off: "Add a lead first", "Add a lead and a builder first". */
+export const crewCreateOff = (missing: ReadonlyArray<"lead" | "writer">): string =>
+  `Add ${missing.map((kind) => (kind === "lead" ? "a lead" : "a builder")).join(" and ")} first`;
 
 /** "Up to $20 on each task"; "No spend limit on each task". */
 export const crewBudgetTip = (budget: number | "unlimited"): string =>
@@ -1060,9 +1072,6 @@ export const crewSeatRemoveTip = (name: string): string => `Remove ${name} from 
 /** A seat's tooltip while its copy of the code is being made. */
 export const crewCopyMakingTip = (name: string): string =>
   `${crewPossessive(name)} copy of the code is being made`;
-
-/** Remove crew's question in the crew's slot: "Remove Fix crew". */
-export const crewRemoveNamed = (crewName: string): string => `Remove ${crewName}`;
 
 /** The proposal's press for a crew that already stands: "Use Feature crew". */
 export const crewUseWord = (crewName: string): string => `Use ${crewName}`;

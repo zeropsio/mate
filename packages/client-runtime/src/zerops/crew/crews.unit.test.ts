@@ -1,14 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import {
-  crewHoldOf,
-  crewSeatCandidates,
-  crewTabFold,
-  crewToUse,
-  newCrewId,
-  type CrewChoice,
-  type CrewInTab,
-} from "./crews.ts";
+import { crewHoldOf, crewSeatCandidates, crewToUse, newCrewId, type CrewChoice } from "./crews.ts";
 import { crewSnapshotFixture } from "./testing/fixtures.ts";
 
 // witness: packages/client-runtime/src/zerops/crew/crews.ts | if (!taken.includes(id)) return id; → return id;
@@ -49,42 +41,6 @@ it("CA48: The Mate's card offers the first free crew with a lead for a task, els
     crewToUse([crew("feature", { atWork: true }), crew("fix", { hasLead: false })]),
     crewToUse([crew("feature", { atWork: true, upNext: true }), crew("fix", { upNext: true })]),
   ]).toEqual(["fix", "feature", null]);
-});
-
-const free = (id: string, fields: Partial<CrewInTab> = {}): CrewInTab => ({
-  id,
-  created: true,
-  ready: true,
-  atWork: false,
-  upNext: false,
-  ...fields,
-});
-
-// witness: packages/client-runtime/src/zerops/crew/crews.ts | crew.id !== viewed && crew.created && crew.ready && !crew.atWork && !crew.upNext; → crew.id !== viewed && crew.created && crew.ready && !crew.upNext;
-it("CA53: The Crew tab stands in full the crew in view, the newest unless the person opened another, and every crew not yet free (being made, its copies not standing, at work or with a task up next); every other crew folds to one row, each in the order made; breaks: a crew at work or being set up hides in a folded row, or the crew the person opened stays folded", () => {
-  expect([
-    crewTabFold([free("feature"), free("fix"), free("parts")], null),
-    crewTabFold([free("feature"), free("fix"), free("parts")], "fix"),
-    crewTabFold([free("feature"), free("fix"), free("parts")], "gone"),
-    crewTabFold([free("feature", { atWork: true }), free("fix")], null),
-    crewTabFold(
-      [
-        free("feature", { upNext: true }),
-        free("fix", { ready: false }),
-        free("draft", { created: false, ready: false }),
-        free("parts"),
-      ],
-      "draft",
-    ),
-    crewTabFold([free("main")], null),
-  ]).toEqual([
-    { full: ["parts"], folded: ["feature", "fix"] },
-    { full: ["fix"], folded: ["feature", "parts"] },
-    { full: ["parts"], folded: ["feature", "fix"] },
-    { full: ["feature", "fix"], folded: [] },
-    { full: ["feature", "fix", "draft"], folded: ["parts"] },
-    { full: ["main"], folded: [] },
-  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crews.ts | return crewRunActive(run) && run.from?.task === taskId ? { kind: "run", runId: run.id } : null; → return crewRunActive(run) ? { kind: "run", runId: run.id } : null;
