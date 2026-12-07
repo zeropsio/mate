@@ -80,45 +80,54 @@ function transcript(
   helpers: DockHelpersLine,
   isWorking: boolean,
   afterJobs: DockModel["afterJobs"] = null,
-): ComponentProps<typeof ConversationTranscript> {
+): {
+  readonly kind: "route";
+  readonly route: { readonly path: "/conversation"; readonly entry: "/conversation" };
+  readonly props: ComponentProps<typeof ConversationTranscript>;
+} {
   const watching = helpers.waitsOn !== null;
+  // The transcript reads the conversation route's search, so each state mounts on that route.
   return {
-    timeline: {
-      ...watchedConversation.timeline,
+    kind: "route",
+    route: { path: "/conversation", entry: "/conversation" },
+    props: {
       timeline: {
-        ...watchedConversation.timeline.timeline,
-        watching,
-        onOpenAgents: () => undefined,
-        timelineEntries: isWorking ? entries.slice(0, 1) : entries,
-        latestTurn: {
-          turnId,
-          state: isWorking ? "running" : "completed",
-          startedAt: turnStartedAt,
-          completedAt: isWorking ? null : answerAt,
-        },
-        isWorking,
-        activeTurnStartedAt: isWorking ? turnStartedAt : null,
-        runningTurnId: isWorking ? turnId : null,
-        afterTurnWork: afterJobs === null ? null : "working",
-        working: {
-          operations: [],
-          helpers,
-          tasks: isWorking ? tasks : null,
-          background: null,
-          afterJobs,
-          pause: null,
+        ...watchedConversation.timeline,
+        timeline: {
+          ...watchedConversation.timeline.timeline,
+          watching,
+          onOpenAgents: () => undefined,
+          timelineEntries: isWorking ? entries.slice(0, 1) : entries,
+          latestTurn: {
+            turnId,
+            state: isWorking ? "running" : "completed",
+            startedAt: turnStartedAt,
+            completedAt: isWorking ? null : answerAt,
+          },
+          isWorking,
+          activeTurnStartedAt: isWorking ? turnStartedAt : null,
+          runningTurnId: isWorking ? turnId : null,
+          afterTurnWork: afterJobs === null ? null : "working",
+          working: {
+            operations: [],
+            helpers,
+            tasks: isWorking ? tasks : null,
+            background: null,
+            afterJobs,
+            pause: null,
+          },
         },
       },
+      watcher: watching
+        ? {
+            environmentId: thread.environmentId,
+            mateName: "Amos",
+            ownerName: helpers.waitsOn ?? undefined,
+            pendingApprovals: [],
+            pendingUserInputs: [],
+          }
+        : undefined,
     },
-    watcher: watching
-      ? {
-          environmentId: thread.environmentId,
-          mateName: "Amos",
-          ownerName: helpers.waitsOn ?? undefined,
-          pendingApprovals: [],
-          pendingUserInputs: [],
-        }
-      : undefined,
   };
 }
 
