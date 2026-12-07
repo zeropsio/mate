@@ -28,7 +28,6 @@ import {
   mcpProposalView,
   type McpProposal,
   type McpProposalStatus,
-  type McpSigning,
 } from "~/components/zerops/proposal/mcpProposal.logic";
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -105,7 +104,6 @@ const MCP_CARDS: ReadonlyArray<{
   readonly id: string;
   readonly proposal: McpProposal;
   readonly status: McpProposalStatus;
-  readonly signing?: McpSigning;
 }> = [
   { id: "sentry-proposed", proposal: SENTRY, status: { kind: "proposed" } },
   {
@@ -143,18 +141,6 @@ const MCP_CARDS: ReadonlyArray<{
   },
   { id: "linear-sign-in", proposal: LINEAR, status: { kind: "needs-sign-in", agent: "Claude" } },
   {
-    id: "linear-signing",
-    proposal: LINEAR,
-    status: { kind: "needs-sign-in", agent: "Claude" },
-    signing: { phase: "mate", url: "https://linear.app/oauth/authorize" },
-  },
-  {
-    id: "linear-paste",
-    proposal: LINEAR,
-    status: { kind: "needs-sign-in", agent: "Codex" },
-    signing: { phase: "paste", url: "https://linear.app/oauth/authorize", finishing: false },
-  },
-  {
     id: "linear-connected",
     proposal: LINEAR,
     status: { kind: "connected", tools: 23, agents: ["Claude", "Codex"] },
@@ -175,12 +161,10 @@ const MCP_AGENTS = [
 ];
 
 function McpCard(card: (typeof MCP_CARDS)[number]) {
-  const signing = card.signing ?? { phase: "idle" as const };
   const view = mcpProposalView({
     proposal: card.proposal,
     mateName: "Juno",
     status: card.status,
-    signing,
     approveBlocked: undefined,
     agents: MCP_AGENTS,
   });
@@ -191,7 +175,6 @@ function McpCard(card: (typeof MCP_CARDS)[number]) {
       face={mcpAskFace({
         view,
         status: card.status,
-        signing,
         busy: false,
         title: card.proposal.params.server.title,
         signsIn: auth === "oauth" || auth === "oauth-app",
@@ -203,15 +186,12 @@ function McpCard(card: (typeof MCP_CARDS)[number]) {
       onChangeKey={async () => true}
       onTryAgain={() => undefined}
       onDecline={() => undefined}
-      onFinishSignIn={() => undefined}
-      onOpenAgain={() => undefined}
       onSignIn={() => undefined}
       progress={mcpProgress(
         card.proposal,
         card.status,
         card.status.kind === "needs-sign-in" ? card.status.agent : null,
       )}
-      signing={signing}
       view={view}
     />
   );

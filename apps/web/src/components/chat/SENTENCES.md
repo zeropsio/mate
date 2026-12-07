@@ -1,7 +1,7 @@
 next: CS25
 
 - CS1 — A standalone usage command opens the usage panel while the conversation is busy; breaks: the composer silently refuses access to usage during a send.
-- CS2 — A standalone MCP command opens the MCP panel even without turn admission; breaks: the person cannot reach MCP while their Mate waits to sign in.
+- CS2 — A standalone MCP command opens the conversation’s Tools even without turn admission; breaks: the person cannot reach their tools while their Mate waits to sign in.
 - CS3 — A Codex feedback command with a session sends its reason as feedback during a run; breaks: private feedback goes to the conversation instead.
 - CS4 — A queued replay leaves an unanswered question untouched; breaks: the replay advances the person's question without their answer.
 - CS5 — A follow-up set to queue enters the Mate's queue while a turn is running; breaks: new work goes into the running turn instead of waiting.

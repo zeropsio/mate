@@ -1,16 +1,3 @@
-/**
- * The Tools tab: what this Mate's coding agents can use right now and, where something doesn't
- * work, why and what to do. Rows group by what needs the person — Needs you (the Mate's
- * proposals, a sign-in, a key, a failure to try again), Ready, Off — and every row has the same
- * four columns: a neutral tile, the name and its meta line, a right column holding either the one
- * thing to do or the state, and the chevron. An open row lines its facts up in one label column
- * and keeps maintenance quiet at its foot: one outlined action, a quiet Turn off or on, and Remove
- * alone at the right edge. "Add a tool" in the head opens the same card the Mate proposes with.
- *
- * `McpPanelBody` draws the Tools surface. `McpPanel` supplies the Mate's reads and commands.
- */
-import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
-import { Failure } from "~/components/ui/failure";
 import {
   mcpAgentCannot,
   type EnvironmentId,
@@ -18,105 +5,76 @@ import {
   type ProviderDriverKind,
   type ThreadId,
 } from "@t3tools/contracts";
-import { ChevronRightIcon } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { ChevronDownIcon } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
+import { useEnvironment } from "~/state/environments";
 import { useProposalDecisions } from "~/zerops/proposalRecord";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 
 import { AskCard, AskFooter } from "../ask/AskCard";
-import { PROVIDER_ICON_BY_PROVIDER } from "../chat/providerIconUtils";
-import { RightPanelPageEdge } from "../RightPanelPage";
+import { AskCardSighted } from "../ask/askReveal";
+import { ConversationWatchContext } from "../chat/conversationWatch";
 import { Badge } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
+import { Card } from "../ui/card";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
+import { Failure } from "../ui/failure";
+import { Fact, Facts } from "../ui/facts";
 import { Input } from "../ui/input";
-import { LogoTile } from "../ui/logo-tile";
+import { Loading } from "../ui/loading";
+import { PageHeader } from "../ui/page-header";
+import { Row } from "../ui/row";
 import { ScrollArea } from "../ui/scroll-area";
+import {
+  Sheet,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetPanel,
+  SheetPopup,
+  SheetTitle,
+} from "../ui/sheet";
 import { Spinner } from "../ui/spinner";
+import { Switch } from "../ui/switch";
+import { Text } from "../ui/text";
 import { Textarea } from "../ui/textarea";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { STATUS_BADGE_TONE } from "../zerops/primitives";
 import { McpProposalCardContainer } from "../zerops/proposal/McpProposalCardContainer";
-import { AskCardSighted } from "../ask/askReveal";
 import type { McpProposal } from "../zerops/proposal/mcpProposal.logic";
 import {
   agentDisplayName,
   BLANK_SIGN_IN,
   buildMcpRows,
-  groupMcpRows,
-  MCP_SECRET_MASK,
   mcpAppRedirects,
   mcpRunKey,
   mcpEditSecrets,
-  type McpEditSecrets,
   mcpSecretsFormText,
-  openSignInPage,
   mcpSignInStart,
-  mcpTileInitials,
   mcpWhere,
   readMcpAddForm,
   readMcpSecretsForm,
   readMcpSignInEdit,
   type McpAddForm,
   type McpAddFormErrors,
-  type McpRowGroup,
+  type McpEditSecrets,
   type McpServerRow,
   type McpSignInChoice,
   type McpSignInFields,
   type McpTabState,
 } from "./McpServers.logic";
-import { ObserveLine } from "./ObserveCredentialControl";
+import { ToolSignInDialog } from "./ToolSignInDialog";
 import {
   useMcpServers,
   type McpAction,
   type McpActionResult,
   type McpSignInResult,
 } from "./useMcpServers";
-import { Text } from "~/components/ui/text";
-import { Card } from "~/components/ui/card";
-import { List } from "~/components/ui/list";
-import { Fact, Facts } from "~/components/ui/facts";
 
 const MCP_WORDS = {
-  builtIn: "Built in",
-  readFailed: "Couldn't read the tools.",
-  tryAgain: "Try again",
-  none: "No tools yet.",
-  addTool: "Add a tool",
-  groups: {
-    waiting: NEEDS_YOU_WORD,
-    ready: "Ready",
-    unchecked: "Not checked yet",
-    off: "Off",
-  } satisfies Record<McpRowGroup, string>,
-  proposedBy: (mate: string) => `Proposed by ${mate}`,
-  review: "Review",
-  reads: "Reads",
-  changes: "Changes",
-  tools: "Tools",
-  noTools: "None reported yet",
-  more: (count: number) => `+ ${String(count)} more`,
-  error: "Error",
-  runs: "Runs",
-  connectsTo: "Connects to",
-  signsIn: "Signs in",
-  whenAsked: "In the browser, when the server asks",
-  comesWith: "Comes with",
-  everyMate: "every Mate (zcp)",
-  observes: "Stage, prod",
-  keptIn: "Kept in",
-  fromRepo: "this repo's .mcp.json; edit it there",
-  agents: "Agents",
-  reconnect: "Reconnect",
-  signIn: "Sign in",
-  signInAgain: "Sign in again",
-  signOut: "Sign out",
-  edit: "Edit",
-  editEnv: "Edit environment",
-  editHeaders: "Edit sign-in and headers",
   signInHow: "How does it sign in?",
   signInNone: "None",
   signInKey: "API key",
@@ -133,23 +91,14 @@ const MCP_WORDS = {
   clientSecretHint: "optional",
   clientSecretKeepHint: "Leave empty to keep the stored one.",
   redirects: "Register these redirect addresses in your app:",
-  editHint: "Leave •••••• to keep a value; take a line out to drop it.",
+  editEnv: "Edit environment",
+  editHeaders: "Edit sign-in and headers",
+  editHint: "Leave •••••• to keep a value. Take a line out to drop it.",
   save: "Save",
-  signInMate: "Finish signing in on the page that opened. This row updates when you come back.",
-  signInOpenAgain: "Open it again",
-  signInPaste:
-    "After you sign in, the browser lands on a page that doesn't load. Copy that page's address and paste it here.",
-  signInPastePlaceholder: "http://localhost:…/callback?code=…",
-  signInFinish: "Finish",
-  turnOff: "Turn off",
-  turnOn: "Turn on",
-  remove: "Remove",
-  removeAsk: (name: string) => `Remove ${name} for every coding agent?`,
-  keep: "Keep",
-  addTitle: (mate: string) => `Add a tool for ${mate}`,
+  addTitle: (mate: string) => "Add a tool for " + mate,
   addLine: "An MCP server, by address or command",
-  addPress: (mate: string) => `Add for ${mate}`,
-  addNote: (mate: string) => `Goes to ${mate}'s agents, not the chat`,
+  addPress: (mate: string) => "Add for " + mate,
+  addNote: (mate: string) => "Goes to " + mate + "’s agents",
   where: "Where it connects",
   wherePlaceholder: "https://mcp.example.com/mcp or npx -y some-mcp-server",
   name: "Name",
@@ -161,649 +110,602 @@ const MCP_WORDS = {
   cancel: "Cancel",
 } as const;
 
-/** One of the Mate's proposals still waiting on the person, with the card that answers it. */
 interface McpProposalRow {
   readonly id: string;
   readonly name: string;
-  readonly reason: string | null;
-  /** Mounts with the open row, so its reads stay scoped to that disclosure. */
+  readonly line: string;
   readonly card: ReactNode;
+}
+
+type ToolsPresentation =
+  | { readonly kind: "sheet"; readonly close: () => void }
+  | { readonly kind: "panel" };
+
+interface ConversationTools {
+  readonly threadId: ThreadId;
+  readonly driver: ProviderDriverKind | null;
+  readonly proposals: ReadonlyArray<McpProposal>;
+  readonly run: Parameters<typeof mcpRunKey>[0];
 }
 
 export function McpPanel(props: {
   readonly environmentId: EnvironmentId;
-  readonly threadId: ThreadId | undefined;
-  /** The agent the open conversation runs on: whose state each row carries. */
-  readonly driver: ProviderDriverKind | null;
-  /** The conversation's MCP proposals; the tab lists the ones HQ knows are still open. */
-  readonly proposals?: ReadonlyArray<McpProposal>;
-  /** The conversation's session phase and latest turn: the list is read again as they change. */
-  readonly run?: Parameters<typeof mcpRunKey>[0];
+  readonly presentation: ToolsPresentation;
+  readonly conversation?: ConversationTools | undefined;
+  readonly mateName?: string | undefined;
+  readonly writable: boolean;
+  readonly focus?: { readonly server: string } | undefined;
 }) {
+  const { conversation } = props;
   const { state, refresh, act, signIn } = useMcpServers({
     environmentId: props.environmentId,
-    threadId: props.threadId,
-    ...(props.run === undefined ? {} : { runKey: mcpRunKey(props.run) }),
+    threadId: conversation?.threadId,
+    ...(conversation === undefined ? {} : { runKey: mcpRunKey(conversation.run) }),
   });
-  const mateName = useKnownMate(props.environmentId)?.name;
-  const all = props.proposals ?? [];
+  const knownMate = useKnownMate(props.environmentId);
+  const mateName = props.mateName ?? knownMate?.name;
+  const connection = useEnvironment(props.environmentId)?.connection.phase;
+  const offline =
+    connection === "offline" || connection === "reconnecting" || connection === "error";
+  const all = conversation?.proposals ?? [];
   const decided = useProposalDecisions(all.map((proposal) => proposal.id));
-  const proposals = all.flatMap((proposal): McpProposalRow[] => {
-    const entry = decided(proposal.id);
-    if (!entry.known || entry.decision !== undefined) return [];
-    return [
-      {
-        id: proposal.id,
-        name: proposal.params.server.name,
-        reason: proposal.reason ?? proposal.summary,
-        // A copy of the conversation's card: where it stands says nothing of that card.
-        card: (
-          <AskCardSighted value={false}>
-            <McpProposalCardContainer
-              driver={props.driver}
-              environmentId={props.environmentId}
-              proposal={proposal}
-              threadId={props.threadId ?? null}
-            />
-          </AskCardSighted>
-        ),
-      },
-    ];
-  });
+  const proposals =
+    conversation === undefined
+      ? []
+      : all.flatMap((proposal): McpProposalRow[] => {
+          const entry = decided(proposal.id);
+          const stage = entry.decision?.state;
+          if (!entry.known || stage === "done" || stage === "declined") return [];
+          return [
+            {
+              id: proposal.id,
+              name: proposal.params.server.name,
+              line:
+                stage === "running"
+                  ? "Adding…"
+                  : stage === "failed"
+                    ? "Couldn’t add it"
+                    : (mateName ?? "The Mate") + " proposes it",
+              card: (
+                <ConversationWatchContext
+                  value={!props.writable || offline || state.error !== null}
+                >
+                  <AskCardSighted value={false}>
+                    <McpProposalCardContainer
+                      driver={conversation.driver}
+                      environmentId={props.environmentId}
+                      inTools
+                      proposal={proposal}
+                      threadId={conversation.threadId}
+                    />
+                  </AskCardSighted>
+                </ConversationWatchContext>
+              ),
+            },
+          ];
+        });
   return (
     <McpPanelBody
       act={act}
-      driver={props.driver}
+      driver={conversation?.driver ?? null}
+      focus={props.focus}
       mateName={mateName}
-      observe={<ObserveLine environmentId={props.environmentId} />}
+      offline={offline}
       onRetry={refresh}
+      presentation={props.presentation}
       proposals={proposals}
       signIn={signIn}
       state={state}
+      writable={props.writable}
     />
   );
 }
 
+/** The same tool rows and forms appear in the Mate’s sheet and the Chief’s panel. */
 export function McpPanelBody(props: {
   readonly state: McpTabState;
+  readonly presentation: ToolsPresentation;
+  /** Null for configuration reads and while the conversation has no agent. */
   readonly driver: ProviderDriverKind | null;
+  readonly writable: boolean;
+  readonly offline?: boolean | undefined;
   readonly act: (action: McpAction) => Promise<McpActionResult>;
   readonly signIn: (name: string) => Promise<McpSignInResult>;
   readonly onRetry: () => void;
   readonly mateName?: string | undefined;
-  /** Whose Zerops permissions the built-in row observes stage and production with. */
-  readonly observe?: ReactNode;
   readonly proposals?: ReadonlyArray<McpProposalRow> | undefined;
+  readonly focus?: { readonly server: string } | undefined;
 }) {
-  const { state, driver, act, observe } = props;
+  const { state, driver, writable, focus, presentation } = props;
   const mate = props.mateName ?? "this Mate";
+  const title = props.mateName === undefined ? "Tools" : mate + "’s tools";
+  const line =
+    driver === null ? undefined : "As " + agentDisplayName(driver) + " in this conversation";
+  const phone = useMediaQuery("max-sm");
   const rows = useMemo(
-    () => (state.list === null ? [] : buildMcpRows(state.list, driver)),
-    [driver, state.list],
+    () => (state.list === null ? [] : buildMcpRows(state.list, driver, writable)),
+    [driver, state.list, writable],
   );
-  const listed = new Set(rows.map((row) => row.name.toLowerCase()));
-  const proposals = (props.proposals ?? []).filter(
-    (proposal) => !listed.has(proposal.name.toLowerCase()),
-  );
-  const groups = groupMcpRows(rows);
-  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
-  const [adding, setAdding] = useState(false);
-  const toggleOpen = (name: string, next: boolean) =>
-    setOpen((current) => {
-      const copy = new Set(current);
-      if (next) copy.add(name);
-      else copy.delete(name);
-      return copy;
+  const [disclosed, setDisclosed] = useState({
+    focus,
+    names: new Set(focus === undefined ? [] : [focus.server]),
+  });
+  if (disclosed.focus !== focus) {
+    setDisclosed({
+      focus,
+      names: focus === undefined ? disclosed.names : new Set([...disclosed.names, focus.server]),
     });
-  const waiting = groups.find((group) => group.id === "waiting")?.rows ?? [];
-  const shown: ReadonlyArray<{ readonly id: McpRowGroup; readonly count: number }> = [
-    { id: "waiting" as const, count: proposals.length + waiting.length },
-    ...groups
-      .filter((group) => group.id !== "waiting")
-      .map((group) => ({ id: group.id, count: group.rows.length })),
-  ].filter((group) => group.count > 0);
-
-  return (
-    <ScrollArea className="h-full">
-      <div
-        className="flex min-h-full w-full max-w-3xl flex-col gap-6 px-4 pt-3 pb-8"
-        data-mcp-panel
-      >
-        {/* The spinner's place beside the head's action is kept: its coming and going moves nothing. */}
-        <RightPanelPageEdge>
-          <span className="flex items-center gap-2">
-            <span className="flex size-4 items-center justify-center" data-mcp-busy={state.busy}>
-              {state.busy ? <Spinner size="sm" tone="muted" /> : null}
-            </span>
-            {state.list === null ? null : (
-              <Button
-                disabled={adding}
-                onClick={() => setAdding(true)}
-                size="sm"
-                variant="secondary"
-              >
-                {MCP_WORDS.addTool}
-              </Button>
-            )}
-          </span>
-        </RightPanelPageEdge>
-
-        {state.error === null ? null : (
-          <Failure
-            action={<InlineButton onClick={props.onRetry}>{MCP_WORDS.tryAgain}</InlineButton>}
-            cause={MCP_WORDS.readFailed}
-            details={state.error}
-            role="alert"
-            size="line"
-          />
-        )}
-
-        {adding && state.list !== null ? (
+  }
+  const disclose = (name: string, open: boolean) => {
+    setDisclosed((previous) => {
+      const names = new Set(previous.names);
+      if (open) names.add(name);
+      else names.delete(name);
+      return { ...previous, names };
+    });
+  };
+  const [adding, setAdding] = useState(false);
+  const [signing, setSigning] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const unavailable = props.offline === true || state.error !== null;
+  const act = async (action: McpAction) => {
+    setFailure(null);
+    const answer = await props.act(action);
+    if (!answer.ok) setFailure(answer.message);
+    return answer;
+  };
+  const action = writable ? (
+    <Button
+      disabled={adding || unavailable || state.list === null}
+      onClick={() => setAdding(true)}
+      size="sm"
+      variant="secondary"
+    >
+      Add a tool…
+    </Button>
+  ) : null;
+  const tryAgain = <InlineButton onClick={props.onRetry}>Try again</InlineButton>;
+  const listed = new Set(rows.map((row) => row.name.toLowerCase()));
+  const proposals = (props.proposals ?? []).filter((item) => !listed.has(item.name.toLowerCase()));
+  const footer =
+    state.list === null ? null : props.offline ? (
+      <Badge dot tone="warning">
+        {mate} is not answering
+      </Badge>
+    ) : state.error !== null ? (
+      <Failure
+        action={tryAgain}
+        cause="Couldn’t read the tools."
+        details={state.error}
+        role="alert"
+        size="line"
+      />
+    ) : failure !== null ? (
+      <Text role="alert" variant="error">
+        {failure}
+      </Text>
+    ) : null;
+  const { list } = state;
+  const body =
+    list === null ? (
+      state.error === null && !props.offline ? (
+        <Card size="rows" variant="flat">
+          <Loading label="Tools" shape="rows" count={3} />
+        </Card>
+      ) : (
+        <Failure
+          action={props.offline ? undefined : tryAgain}
+          cause={props.offline ? mate + " is not answering" : "Couldn’t read the tools."}
+          details={state.error ?? undefined}
+          role="alert"
+          size="line"
+        />
+      )
+    ) : (
+      <div className="flex flex-col gap-3">
+        {adding && writable ? (
           <McpAddCard
             act={act}
-            agents={state.list.agents}
-            existing={state.list.servers.map((entry) => entry.name)}
+            agents={list.agents}
+            disabled={unavailable}
+            existing={list.servers.map((entry) => entry.name)}
             mate={mate}
             onClose={() => setAdding(false)}
             onAdded={(name) => {
               setAdding(false);
-              toggleOpen(name, true);
+              disclose(name, true);
             }}
           />
         ) : null}
-
-        {state.list !== null && rows.length === 0 && proposals.length === 0 ? (
-          <p className="text-line leading-4.5 text-muted-foreground">{MCP_WORDS.none}</p>
+        {rows.length > 0 || proposals.length > 0 ? (
+          <Card className="gap-1" render={<ul />} size="rows" variant="flat">
+            {rows.map((row) => (
+              <ToolRow
+                act={act}
+                agents={list.agents}
+                disabled={unavailable}
+                focus={focus?.server === row.name ? focus : undefined}
+                key={row.name}
+                onOpenChange={(open) => disclose(row.name, open)}
+                onSignIn={() => setSigning(row.name)}
+                open={disclosed.names.has(row.name)}
+                row={row}
+              />
+            ))}
+            {proposals.map((proposal) => {
+              const id = "proposal:" + proposal.id;
+              const open = disclosed.names.has(id);
+              return (
+                <li data-mcp-proposal={proposal.id} key={id}>
+                  <Collapsible onOpenChange={(next) => disclose(id, next)} open={open}>
+                    <ToolRowHead
+                      name={proposal.name}
+                      line={open ? null : proposal.line}
+                      open={open}
+                    />
+                    <CollapsiblePanel>
+                      <div className="mx-3 pb-3">{proposal.card}</div>
+                    </CollapsiblePanel>
+                  </Collapsible>
+                </li>
+              );
+            })}
+          </Card>
         ) : null}
-
-        {shown.map((group) => (
-          <section className="flex flex-col gap-2" data-mcp-group={group.id} key={group.id}>
-            <Text className="flex items-center gap-2" render={<h3 />} variant="label">
-              {MCP_WORDS.groups[group.id]}
-              <span className="tabular-nums" data-mcp-group-count>
-                {group.count}
-              </span>
-            </Text>
-            <Card className="overflow-hidden">
-              <List className="flex flex-col" render={<ul />}>
-                {group.id === "waiting"
-                  ? proposals.map((proposal) => (
-                      <ProposalRowView
-                        key={`proposal:${proposal.id}`}
-                        mate={mate}
-                        onOpenChange={(next) => toggleOpen(`proposal:${proposal.id}`, next)}
-                        open={open.has(`proposal:${proposal.id}`)}
-                        proposal={proposal}
-                      />
-                    ))
-                  : null}
-                {(groups.find((found) => found.id === group.id)?.rows ?? []).map((row) => (
-                  <ToolRow
-                    act={act}
-                    agents={state.list?.agents ?? []}
-                    key={row.name}
-                    observe={row.managed ? observe : undefined}
-                    onOpenChange={(next) => toggleOpen(row.name, next)}
-                    onRefresh={props.onRetry}
-                    open={open.has(row.name)}
-                    row={row}
-                    signIn={props.signIn}
-                  />
-                ))}
-              </List>
-            </Card>
-          </section>
-        ))}
+        {!rows.some((row) => row.origin === "mate") ? (
+          <Card variant="slot">
+            <Row
+              title="None added"
+              line={"A tool gives " + mate + "’s agents a service to work with"}
+              size="sm"
+              lineWraps
+            />
+          </Card>
+        ) : null}
       </div>
-    </ScrollArea>
+    );
+  const signingTool = rows.find((row) => row.name === signing);
+  const signInOpen = signingTool !== undefined && signingTool.signIn !== "out" && writable;
+  if (signing !== null && list !== null && !signInOpen) setSigning(null);
+  const signInDialog = !signInOpen ? null : (
+    <ToolSignInDialog
+      act={props.act}
+      close={() => setSigning(null)}
+      disabled={unavailable}
+      key={signingTool.name}
+      name={signingTool.name}
+      refresh={props.onRetry}
+      signIn={props.signIn}
+    />
   );
-}
 
-// ── A row ────────────────────────────────────────────────────────────
-
-/** The neutral tile: colour belongs to state, never to what a tool is. */
-function Tile({ letters }: { readonly letters: string }) {
-  return <LogoTile>{letters}</LogoTile>;
-}
-
-/** Each installed agent as its own icon with a dot for its state; the words in its tooltip. */
-function AgentMarks({ marks }: { readonly marks: McpServerRow["marks"] }) {
-  return (
-    <span className="relative flex shrink-0 items-center gap-2" data-mcp-agents>
-      {marks.map((mark) => {
-        const Icon = PROVIDER_ICON_BY_PROVIDER[mark.driver] ?? null;
-        return (
-          <Tooltip key={mark.driver}>
-            <TooltipTrigger
-              render={
-                <span
-                  aria-label={mark.label}
-                  className="inline-flex items-center gap-1"
-                  data-mcp-agent={mark.driver}
-                  data-mcp-agent-tone={mark.tone}
-                  role="img"
-                />
-              }
-            >
-              {Icon === null ? (
-                <span className="text-caption">{agentDisplayName(mark.driver)}</span>
-              ) : (
-                <Icon aria-hidden className="size-3.5" />
-              )}
-              <Badge aria-label={mark.label} dot tone={STATUS_BADGE_TONE[mark.tone]} />
-            </TooltipTrigger>
-            <TooltipPopup>{mark.label}</TooltipPopup>
-          </Tooltip>
-        );
-      })}
-    </span>
-  );
-}
-
-/**
- * The row's four columns. The whole row opens it (the trigger lies under its content); only the
- * right column's action and the agent marks' tooltips stand above it.
- */
-function RowHead(props: {
-  readonly label: string;
-  readonly open: boolean;
-  readonly tile: ReactNode;
-  readonly title: ReactNode;
-  readonly meta: ReactNode;
-  readonly right: ReactNode;
-}) {
-  return (
-    <div
-      className={cn(
-        "group/tool relative grid grid-cols-[32px_minmax(0,1fr)_auto_14px] items-center gap-x-3 px-3 py-2.5 transition-colors duration-150 hover:bg-item-hover",
-        props.open && "bg-item-hover",
-      )}
-    >
-      <CollapsibleTrigger
-        aria-label={props.label}
-        className="absolute inset-0 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-      />
-      {props.tile}
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="flex h-5 min-w-0 items-center gap-2">{props.title}</span>
-        <Text className="flex h-4.5 min-w-0 items-center gap-2" variant="meta">
-          {props.meta}
-        </Text>
-      </span>
-      <span className="relative flex min-w-22 items-center justify-end" data-mcp-right>
-        {props.right}
-      </span>
-      <ChevronRightIcon
-        aria-hidden="true"
-        className={cn(
-          "size-3.5 text-muted-foreground transition-transform duration-150",
-          props.open && "rotate-90",
+  if (presentation.kind === "panel") {
+    return (
+      <div
+        aria-busy={state.busy}
+        className="relative flex h-full min-h-0 min-w-0 flex-col"
+        data-mcp-panel
+      >
+        <PageHeader actions={action} line={line} size="panel" title={title} />
+        <ScrollArea className="min-h-0 flex-1">
+          <div className={cn("px-4 pt-1 pb-5", footer !== null && "pb-16")}>{body}</div>
+        </ScrollArea>
+        {footer === null ? null : (
+          <SheetFooter className="absolute inset-x-0 bottom-0 sm:justify-start">
+            {footer}
+          </SheetFooter>
         )}
-      />
-    </div>
-  );
-}
-
-function ProposalRowView(props: {
-  readonly proposal: McpProposalRow;
-  readonly mate: string;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-}) {
-  const { proposal } = props;
+        {signInDialog}
+      </div>
+    );
+  }
   return (
-    <li data-mcp-proposal={proposal.id}>
-      <Collapsible onOpenChange={props.onOpenChange} open={props.open}>
-        <RowHead
-          label={`${proposal.name}: ${MCP_WORDS.proposedBy(props.mate)}`}
-          meta={<span className="truncate">{proposal.reason}</span>}
-          open={props.open}
-          right={
-            props.open ? null : (
-              <Button onClick={() => props.onOpenChange(true)} size="sm" variant="primary">
-                {MCP_WORDS.review}
-              </Button>
-            )
-          }
-          tile={<Tile letters={mcpTileInitials(proposal.name, false)} />}
-          title={
-            <>
-              <span className="min-w-0 truncate font-medium text-body">{proposal.name}</span>
-              <Badge>{MCP_WORDS.proposedBy(props.mate)}</Badge>
-            </>
-          }
-        />
-        <CollapsiblePanel>
-          {/* Content ends where the head's right column does: padding, chevron and gap (12 + 14 + 12). */}
-          <div className="pt-1 pr-9.5 pb-4 pl-13">{proposal.card}</div>
-        </CollapsiblePanel>
-      </Collapsible>
-    </li>
+    <Sheet
+      open
+      onOpenChange={(open) => {
+        if (!open) presentation.close();
+      }}
+    >
+      <SheetPopup
+        aria-busy={state.busy}
+        data-mcp-panel
+        grab={phone}
+        side={phone ? "bottom" : "right"}
+      >
+        <SheetHeader>
+          <div className="flex min-h-7 min-w-0 items-center justify-between gap-2 pe-8">
+            <SheetTitle className="min-w-0">
+              <span className="block truncate">{title}</span>
+            </SheetTitle>
+            {action}
+          </div>
+          {line === undefined ? null : <SheetDescription>{line}</SheetDescription>}
+        </SheetHeader>
+        <SheetPanel>{body}</SheetPanel>
+        {footer === null ? null : (
+          <SheetFooter className="shrink-0 sm:justify-start">{footer}</SheetFooter>
+        )}
+        {signInDialog}
+      </SheetPopup>
+    </Sheet>
   );
 }
 
-interface Signing {
-  readonly flow: string;
-  readonly url: string;
-  readonly landing: "mate" | "paste";
+function ToolNotice({ notice }: { readonly notice: NonNullable<McpServerRow["notice"]> }) {
+  switch (notice.kind) {
+    case "off":
+      return (
+        <Badge dot hollow>
+          Off
+        </Badge>
+      );
+    case "auth":
+      return (
+        <Badge dot tone="warning">
+          Needs a sign-in
+        </Badge>
+      );
+    case "failed":
+      return (
+        <Badge className="max-w-full" dot tone="danger">
+          <span className="truncate">Failed: {notice.reason}</span>
+        </Badge>
+      );
+    case "connecting":
+      return (
+        <Badge dot tone="info">
+          Connecting…
+        </Badge>
+      );
+  }
 }
 
-type Pending = "reconnect" | "toggle" | "remove" | "signIn" | "signOut" | "finish" | "save";
+function ToolRowHead(props: {
+  readonly name: string;
+  readonly open: boolean;
+  readonly kind?: string | undefined;
+  readonly line?: ReactNode;
+}) {
+  return (
+    <CollapsibleTrigger
+      render={
+        <Row
+          badges={props.kind && <Text variant="meta">{props.kind}</Text>}
+          className="min-h-14 items-center"
+          meta={
+            <ChevronDownIcon
+              aria-hidden="true"
+              className={cn(
+                "size-4 transition-transform motion-reduce:transition-none",
+                props.open && "rotate-180",
+              )}
+            />
+          }
+          pressable
+          render={<button type="button" />}
+          size="sm"
+          title={props.name}
+          line={props.line}
+        />
+      }
+    />
+  );
+}
+
+type ToolWork =
+  | "idle"
+  | "confirm-off"
+  | "confirm-remove"
+  | "turning-on"
+  | "turning-off"
+  | "removing"
+  | "reconnecting"
+  | "signing-out";
 
 function ToolRow(props: {
   readonly row: McpServerRow;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-  readonly act: (action: McpAction) => Promise<McpActionResult>;
-  readonly signIn: (name: string) => Promise<McpSignInResult>;
-  readonly onRefresh: () => void;
   readonly agents: ReadonlyArray<ProviderDriverKind>;
-  readonly observe?: ReactNode;
+  readonly open: boolean;
+  readonly disabled: boolean;
+  readonly focus?: { readonly server: string } | undefined;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly onSignIn: () => void;
+  readonly act: (action: McpAction) => Promise<McpActionResult>;
 }) {
-  const { act, row } = props;
-  const [pending, setPending] = useState<Pending | null>(null);
-  const [armed, setArmed] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-  const [startedSigning, setSigning] = useState<Signing | null>(null);
-  const [landed, setLanded] = useState("");
-  const [editing, setEditing] = useState<string | null>(null);
-  const [editError, setEditError] = useState<string | null>(null);
-  const remote = row.config.kind === "url";
-  const signInStart = useMemo(() => mcpSignInStart(row), [row]);
-  const [signInFields, setSignInFields] = useState<McpSignInFields>(signInStart);
-  // A sign-in under way shows only while the agent still waits for one.
-  const signing = row.actions.signIn === null ? null : startedSigning;
-
-  const run = async (which: Pending, action: McpAction) => {
-    setPending(which);
-    setFailure(null);
-    const result = await act(action);
-    setPending(null);
-    setArmed(false);
-    if (!result.ok) setFailure(result.message);
+  const { row, act, disabled, focus } = props;
+  const element = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (focus !== undefined) element.current?.scrollIntoView({ block: "nearest" });
+  }, [focus]);
+  const [work, setWork] = useState<ToolWork>("idle");
+  const [editing, setEditing] = useState<"settings" | "key" | null>(null);
+  const busy = work !== "idle" && work !== "confirm-off" && work !== "confirm-remove";
+  const held = disabled || busy || editing !== null;
+  const run = async (next: ToolWork, action: McpAction) => {
+    setWork(next);
+    await act(action);
+    setWork("idle");
   };
-
-  const startSignIn = async () => {
-    // Opened in the press itself, so no popup blocker stands in the way; pointed at the
-    // provider's page once the Mate answers, with no way back to this window.
-    const tab = window.open("", "_blank");
-    if (tab !== null) tab.opener = null;
-    props.onOpenChange(true);
-    setPending("signIn");
-    setFailure(null);
-    const result = await props.signIn(row.name);
-    setPending(null);
-    if (!result.ok || result.signIn.kind === "signed-in") {
-      tab?.close();
-      if (result.ok) props.onRefresh();
-      else setFailure(result.message);
-      return;
-    }
-    const { flow, url, landing } = result.signIn;
-    const refused = openSignInPage(tab, url);
-    if (refused !== null) {
-      setFailure(refused);
-      return;
-    }
-    setLanded("");
-    setSigning({ flow, url, landing });
-  };
-
-  const openEdit = (choice?: McpSignInChoice) => {
-    props.onOpenChange(true);
-    setEditError(null);
-    setSignInFields(choice === undefined ? signInStart : { ...signInStart, choice });
-    setEditing(mcpSecretsFormText(row.secrets.kind, row.secrets.names));
-  };
-
-  const finishSignIn = async (current: Signing) => {
-    setPending("finish");
-    setFailure(null);
-    const result = await act({
-      kind: "finishSignIn",
+  const toggle = (enabled: boolean) =>
+    void run(enabled ? "turning-on" : "turning-off", {
+      kind: "setEnabled",
       name: row.name,
-      flow: current.flow,
-      landed: landed.trim(),
+      enabled,
     });
-    setPending(null);
-    if (result.ok) setSigning(null);
-    else setFailure(result.message);
-  };
-
-  const saveEdit = async (text: string) => {
-    const read = readMcpSecretsForm(row.secrets.kind, text);
-    if (!read.ok) {
-      setEditError(read.error);
-      return;
-    }
-    const signIn = remote
-      ? readMcpSignInEdit(signInStart, signInFields)
-      : { ok: true as const, auth: undefined };
-    if (!signIn.ok) {
-      setEditError(signIn.error);
-      return;
-    }
-    setPending("save");
-    setEditError(null);
-    const edited: McpEditSecrets = remote ? mcpEditSecrets(read, signInStart, signInFields) : read;
-    const { values, keep, renamed } = edited;
-    const result = await act({
-      kind: "update",
-      name: row.name,
-      values,
-      keep,
-      ...(renamed !== undefined ? { renamed } : {}),
-      ...(signIn.auth !== undefined ? { auth: signIn.auth } : {}),
-    });
-    setPending(null);
-    if (result.ok) setEditing(null);
-    else setEditError(result.message);
-  };
-
-  const { right } = row;
-  const rightColumn =
-    right.kind === "state" ? (
-      <Badge dot tone={STATUS_BADGE_TONE[right.tone]}>
-        <Text variant="meta" data-mcp-state-words>
-          {right.words}
-        </Text>
-      </Badge>
-    ) : (
-      <Button
-        disabled={pending !== null}
-        onClick={() => {
-          if (right.action === "signIn") void startSignIn();
-          else if (right.action === "addKey") openEdit("header");
-          else void run("reconnect", { kind: "reconnect", name: row.name });
-        }}
-        size="sm"
-        variant="primary"
-      >
-        {pending === "signIn" || (right.action === "tryAgain" && pending === "reconnect") ? (
-          <Spinner size="xs" />
-        ) : null}
-        {right.label}
-      </Button>
-    );
-
-  // The meta line: the agents as marks, then the one thing the right column can't say.
-  const metaWords =
-    row.cannot.length > 0
-      ? row.cannot.length === 1
-        ? row.cannot[0]
-        : row.cannot.join(" ")
-      : right.kind === "action" && right.action !== "tryAgain" && right.action !== "addKey"
-        ? null
-        : (row.note?.text ?? null);
-
+  const turning = work === "turning-on" || work === "turning-off";
+  const kind =
+    row.origin === "builtin"
+      ? "Built in"
+      : row.origin === "repo"
+        ? "From the repository"
+        : undefined;
   return (
-    <li data-mcp-group={row.group} data-mcp-server={row.name} data-mcp-state={row.state}>
-      <Collapsible onOpenChange={props.onOpenChange} open={props.open}>
-        <RowHead
-          label={`${row.name}: ${right.kind === "state" ? right.words : right.label}`}
-          meta={
-            <>
-              {row.marks.length > 0 ? <AgentMarks marks={row.marks} /> : null}
-              {metaWords === null ? null : (
-                <span
-                  className={cn(
-                    "min-w-0 truncate",
-                    row.note?.kind === "error" &&
-                      row.cannot.length === 0 &&
-                      "text-status-failed-text",
-                  )}
-                  data-mcp-note={row.note?.kind}
-                >
-                  {metaWords}
-                </span>
-              )}
-            </>
-          }
+    <li data-mcp-server={row.name} data-mcp-status={row.notice?.kind ?? "calm"} ref={element}>
+      <Collapsible
+        open={props.open}
+        onOpenChange={(open) => {
+          if (!open && (work === "confirm-off" || work === "confirm-remove")) setWork("idle");
+          props.onOpenChange(open);
+        }}
+      >
+        <ToolRowHead
+          kind={kind}
+          name={row.origin === "builtin" && row.name === "zerops" ? "Zerops" : row.name}
           open={props.open}
-          right={rightColumn}
-          tile={<Tile letters={row.initials} />}
-          title={
-            <>
-              <span
-                className={cn(
-                  "min-w-0 shrink truncate font-medium text-body",
-                  row.state === "disabled" && "text-muted-foreground",
-                )}
-              >
-                {row.name}
-              </span>
-              <Text className="min-w-0 shrink-[2]" truncate variant="note">
-                {row.runs}
-              </Text>
-              {row.managed ? <Badge className="shrink-0">{MCP_WORDS.builtIn}</Badge> : null}
-            </>
-          }
+          line={props.open || row.notice === null ? null : <ToolNotice notice={row.notice} />}
         />
         <CollapsiblePanel>
-          {/* Content ends where the head's right column does: padding, chevron and gap (12 + 14 + 12). */}
-          <div className="flex flex-col gap-3 pt-2 pr-9.5 pb-3 pl-13" data-mcp-details={row.name}>
-            <ToolFacts
-              observe={props.observe}
-              onSignOut={() => void run("signOut", { kind: "signOut", name: row.name })}
-              pending={pending}
-              row={row}
-            />
-
-            {signing === null ? null : signing.landing === "mate" ? (
-              <Text render={<p />} variant="note" data-mcp-signing="mate">
-                {MCP_WORDS.signInMate}{" "}
-                <InlineButton onClick={() => void openSignInPage(null, signing.url)} tone="muted">
-                  {MCP_WORDS.signInOpenAgain}
-                </InlineButton>
-              </Text>
-            ) : (
-              <form
-                className="flex flex-col gap-1.5"
-                data-mcp-signing="paste"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void finishSignIn(signing);
-                }}
-              >
-                <Text variant="note">{MCP_WORDS.signInPaste}</Text>
-                <div className="flex items-center gap-2">
-                  <div className="min-w-0 flex-1">
-                    <Input
-                      aria-label={MCP_WORDS.signInPaste}
-                      autoComplete="off"
-                      nativeInput
-                      onChange={(event) => setLanded(event.target.value)}
-                      placeholder={MCP_WORDS.signInPastePlaceholder}
-                      size="sm"
-                      spellCheck={false}
-                      value={landed}
-                    />
-                  </div>
+          <div className="flex flex-col gap-1 px-2 pb-3 sm:px-3" data-mcp-details={row.name}>
+            {row.notice !== null && row.notice.kind !== "off" && row.notice.kind !== "auth" ? (
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-3 py-1">
+                <Text className="min-w-0 break-words" variant="note">
+                  {row.notice.kind === "failed" ? row.notice.reason : "Connecting…"}
+                </Text>
+                {row.reconnect ? (
                   <Button
-                    disabled={pending !== null || landed.trim() === ""}
-                    size="sm"
-                    type="submit"
-                    variant="secondary"
-                  >
-                    {pending === "finish" ? <Spinner size="xs" /> : null}
-                    {MCP_WORDS.signInFinish}
-                  </Button>
-                </div>
-              </form>
-            )}
-
-            {editing === null ? null : (
-              <form
-                className="flex flex-col gap-3"
-                data-mcp-editing
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void saveEdit(editing);
-                }}
-              >
-                {remote ? (
-                  <SignInFields
-                    editing
-                    fields={signInFields}
-                    onChange={setSignInFields}
-                    redirects={mcpAppRedirects(props.agents)}
-                  />
-                ) : null}
-                <FieldLine
-                  error={undefined}
-                  hint={row.secrets.kind === "env" ? MCP_WORDS.envHint : MCP_WORDS.headersHint}
-                  label={row.secrets.kind === "env" ? MCP_WORDS.env : MCP_WORDS.headers}
-                >
-                  <Textarea
-                    aria-label={
-                      row.secrets.kind === "env" ? MCP_WORDS.editEnv : MCP_WORDS.editHeaders
-                    }
-                    autoCapitalize="off"
-                    autoComplete="off"
-                    onChange={(event) => setEditing(event.target.value)}
-                    rows={3}
-                    size="sm"
-                    spellCheck={false}
-                    value={editing}
-                  />
-                </FieldLine>
-                <Text variant="note">{MCP_WORDS.editHint}</Text>
-                {editError === null ? null : (
-                  <Text variant="error" role="alert">
-                    {editError}
-                  </Text>
-                )}
-                <div className="flex items-center gap-2">
-                  <Button disabled={pending !== null} size="sm" type="submit" variant="primary">
-                    {pending === "save" ? <Spinner size="xs" /> : null}
-                    {MCP_WORDS.save}
-                  </Button>
-                  <Button
-                    disabled={pending !== null}
-                    onClick={() => setEditing(null)}
+                    disabled={held}
+                    onClick={() => void run("reconnecting", { kind: "reconnect", name: row.name })}
                     size="sm"
                     variant="ghost"
                   >
-                    {MCP_WORDS.cancel}
+                    {work === "reconnecting" ? <Spinner size="xs" /> : null}
+                    Try again
                   </Button>
-                </div>
-              </form>
-            )}
-
-            <ToolFoot
-              armed={armed}
-              editing={editing !== null}
-              onArm={setArmed}
-              onEdit={() => openEdit()}
-              pending={pending}
-              row={row}
-              run={run}
+                ) : null}
+              </div>
+            ) : null}
+            {row.signIn !== null || row.addKey ? (
+              <Row
+                controlStays
+                size="sm"
+                title="Sign-in"
+                control={
+                  <Button
+                    disabled={held}
+                    onClick={() => {
+                      if (row.addKey) setEditing("key");
+                      else if (row.signIn === "in") props.onSignIn();
+                      else void run("signing-out", { kind: "signOut", name: row.name });
+                    }}
+                    size="sm"
+                    variant="ghost"
+                  >
+                    {work === "signing-out" ? <Spinner size="xs" /> : null}
+                    {row.addKey ? "Add key" : row.signIn === "in" ? "Sign in" : "Sign out"}
+                  </Button>
+                }
+              />
+            ) : row.notice?.kind === "auth" ? (
+              <Text className="px-3 py-1" render={<p />} variant="note">
+                Needs a sign-in
+              </Text>
+            ) : null}
+            {row.origin === "mate" ? (
+              <Row
+                className="min-h-14 items-center"
+                controlStays
+                size="sm"
+                title="Use it"
+                line={
+                  turning ? (work === "turning-on" ? "Turning on…" : "Turning off…") : undefined
+                }
+                control={
+                  <Switch
+                    aria-label={"Use " + row.name}
+                    checked={turning ? work === "turning-on" : row.enabled}
+                    disabled={held || !row.configurable || work === "confirm-remove"}
+                    onCheckedChange={(enabled) => {
+                      if (enabled) toggle(true);
+                      else setWork("confirm-off");
+                    }}
+                  />
+                }
+              />
+            ) : null}
+            <Row
+              controlStays
+              size="sm"
+              title="Connects to"
+              lineWraps
+              line={
+                <Text className="break-all" variant="code">
+                  {row.config.kind === "url" ? row.config.url : row.config.line}
+                </Text>
+              }
+              control={
+                row.configurable ? (
+                  <Button
+                    disabled={held}
+                    onClick={() => setEditing("settings")}
+                    size="sm"
+                    variant="ghost"
+                  >
+                    Edit…
+                  </Button>
+                ) : undefined
+              }
             />
-            {failure === null ? null : (
-              <Text render={<p />} variant="error" role="alert">
-                {failure}
+            {row.agentsLine === null ? null : (
+              <Text className="px-3" render={<p />} variant="note">
+                {row.agentsLine}
               </Text>
             )}
+            {row.cannot.map((reason) => (
+              <Text className="px-3" key={reason} render={<p />} variant="note">
+                {reason}
+              </Text>
+            ))}
+            {kind === undefined ? null : (
+              <Text className="px-3" render={<p />} variant="note">
+                {row.origin === "builtin" ? "Comes with every Mate" : "Kept in the repository"}
+              </Text>
+            )}
+            {row.tools.length > 0 ? <ToolFacts tools={row.tools} /> : null}
+            {editing === null || !row.configurable ? null : (
+              <ToolEditor
+                act={act}
+                agents={props.agents}
+                close={() => setEditing(null)}
+                disabled={disabled}
+                forKey={editing === "key"}
+                row={row}
+              />
+            )}
+            {row.configurable && (work === "confirm-off" || work === "confirm-remove") ? (
+              <div className="flex flex-wrap items-center gap-2 px-3 pt-1">
+                <Text variant="note">
+                  {work === "confirm-off"
+                    ? "Stop using " + row.name + " in this Mate?"
+                    : "Remove " + row.name + " from this Mate?"}
+                </Text>
+                <Button
+                  disabled={disabled || editing !== null}
+                  onClick={() => {
+                    if (work === "confirm-off") toggle(false);
+                    else void run("removing", { kind: "remove", name: row.name });
+                  }}
+                  size="sm"
+                  variant={work === "confirm-off" ? "secondary" : "destructive"}
+                >
+                  {work === "confirm-off" ? "Confirm" : "Remove"}
+                </Button>
+                <Button onClick={() => setWork("idle")} size="sm" variant="ghost">
+                  Cancel
+                </Button>
+              </div>
+            ) : row.configurable && editing === null ? (
+              <div className="px-3 pt-1">
+                <Button
+                  disabled={held}
+                  onClick={() => setWork("confirm-remove")}
+                  size="sm"
+                  variant="destructive-ghost"
+                >
+                  {work === "removing" ? <Spinner size="xs" /> : null}
+                  Remove…
+                </Button>
+              </div>
+            ) : null}
           </div>
         </CollapsiblePanel>
       </Collapsible>
@@ -811,222 +713,141 @@ function ToolRow(props: {
   );
 }
 
-/** One label column down every open row, so values line up across the tab. */
-const TOOLS_SHOWN = 6;
-
-/** A tool's name, its description on hover where the server gave one. */
-function ToolNames({ tools }: { readonly tools: ReadonlyArray<McpServerRow["tools"][number]> }) {
+function ToolFacts({ tools }: { readonly tools: McpServerRow["tools"] }) {
   const [all, setAll] = useState(false);
-  const names = tools;
-  const shown = all ? tools : tools.slice(0, TOOLS_SHOWN);
+  const shown = all ? tools : tools.slice(0, 6);
+  const groups = [
+    { mark: "reads", label: "Reads" },
+    { mark: "changes", label: "Changes" },
+    { mark: null, label: "Tools" },
+  ] as const;
   return (
-    <span className="flex flex-wrap items-center gap-1" data-mcp-tools>
-      {shown.map((tool) => {
-        const chip = (
-          <span className="rounded-control border border-border px-1.5 font-mono text-caption leading-5">
-            {tool.name}
-          </span>
-        );
-        return tool.description === null ? (
-          <span key={tool.name}>{chip}</span>
-        ) : (
-          <Tooltip key={tool.name}>
-            <TooltipTrigger render={<span />}>{chip}</TooltipTrigger>
-            <TooltipPopup variant="rich">{tool.description}</TooltipPopup>
-          </Tooltip>
-        );
-      })}
-      {names.length > shown.length ? (
+    <div className="px-3">
+      <Facts>
+        {groups.map(({ mark, label }) => {
+          const names = shown.filter((tool) => tool.mark === mark);
+          return names.length === 0 ? null : (
+            <Fact key={label} label={label}>
+              <span className="flex flex-wrap items-center gap-1">
+                {names.map((tool) =>
+                  tool.description === null ? (
+                    <Badge key={tool.name}>{tool.name}</Badge>
+                  ) : (
+                    <Tooltip key={tool.name}>
+                      <TooltipTrigger render={<span />}>
+                        <Badge>{tool.name}</Badge>
+                      </TooltipTrigger>
+                      <TooltipPopup variant="rich">{tool.description}</TooltipPopup>
+                    </Tooltip>
+                  ),
+                )}
+              </span>
+            </Fact>
+          );
+        })}
+      </Facts>
+      {tools.length > shown.length ? (
         <InlineButton onClick={() => setAll(true)} tone="muted">
-          {MCP_WORDS.more(names.length - shown.length)}
+          {tools.length - shown.length} more
         </InlineButton>
       ) : null}
-    </span>
+    </div>
   );
 }
 
-function ToolFacts(props: {
+function ToolEditor(props: {
   readonly row: McpServerRow;
-  readonly observe?: ReactNode;
-  readonly pending: Pending | null;
-  readonly onSignOut: () => void;
+  readonly agents: ReadonlyArray<ProviderDriverKind>;
+  readonly close: () => void;
+  readonly forKey: boolean;
+  readonly disabled: boolean;
+  readonly act: (action: McpAction) => Promise<McpActionResult>;
 }) {
   const { row } = props;
-  const reads = row.tools.filter((tool) => tool.mark === "reads");
-  const changes = row.tools.filter((tool) => tool.mark === "changes");
-  const unmarked = row.tools.filter((tool) => tool.mark === null);
-  const error = row.note?.kind === "error" ? row.note.text : null;
-  return (
-    <Facts data-mcp-facts>
-      {reads.length > 0 ? (
-        <Fact label={MCP_WORDS.reads}>
-          <ToolNames tools={reads} />
-        </Fact>
-      ) : null}
-      {changes.length > 0 ? (
-        <Fact label={MCP_WORDS.changes}>
-          <ToolNames tools={changes} />
-        </Fact>
-      ) : null}
-      {unmarked.length > 0 || row.tools.length === 0 ? (
-        <Fact label={MCP_WORDS.tools}>
-          {unmarked.length > 0 ? (
-            <ToolNames tools={unmarked} />
-          ) : (
-            <span className="text-muted-foreground">{MCP_WORDS.noTools}</span>
-          )}
-        </Fact>
-      ) : null}
-      {error === null ? null : (
-        <Fact label={MCP_WORDS.error}>
-          <span className="whitespace-pre-wrap break-words font-mono text-status-failed-text">
-            {error}
-          </span>
-        </Fact>
-      )}
-      {row.managed && props.observe !== undefined ? (
-        <Fact label={MCP_WORDS.observes}>{props.observe}</Fact>
-      ) : null}
-      <Fact label={row.config.kind === "command" ? MCP_WORDS.runs : MCP_WORDS.connectsTo}>
-        <Text className="break-all" variant="code">
-          {row.config.kind === "command" ? row.config.line : row.config.url}
-        </Text>
-      </Fact>
-      {row.signInLabel === null && !row.actions.signOut ? null : (
-        <Fact label={MCP_WORDS.signsIn}>
-          <span data-mcp-sign-in-label>{row.signInLabel ?? MCP_WORDS.whenAsked}</span>
-          {row.actions.signOut ? (
-            <>
-              {" · "}
-              <InlineButton disabled={props.pending !== null} onClick={props.onSignOut}>
-                {MCP_WORDS.signOut}
-              </InlineButton>
-            </>
-          ) : null}
-        </Fact>
-      )}
-      {row.secrets.names.length === 0 ? null : (
-        <Fact label={row.secrets.kind === "env" ? MCP_WORDS.env : MCP_WORDS.headers}>
-          <span className="flex flex-col" data-mcp-secrets>
-            {row.secrets.names.map((name) => (
-              <Text className="flex min-w-0 gap-2" variant="code" key={name}>
-                <span className="min-w-0 truncate">{name}</span>
-                <span className="shrink-0 text-muted-foreground">{MCP_SECRET_MASK}</span>
-              </Text>
-            ))}
-          </span>
-        </Fact>
-      )}
-      {row.agentsLine === null ? null : (
-        <Fact label={MCP_WORDS.agents}>
-          <span data-mcp-agents-line>{row.agentsLine}</span>
-        </Fact>
-      )}
-      {row.managed ? <Fact label={MCP_WORDS.comesWith}>{MCP_WORDS.everyMate}</Fact> : null}
-      {row.origin === "repo" ? <Fact label={MCP_WORDS.keptIn}>{MCP_WORDS.fromRepo}</Fact> : null}
-    </Facts>
+  const remote = row.config.kind === "url";
+  const start = mcpSignInStart(row);
+  const [fields, setFields] = useState<McpSignInFields>(() =>
+    props.forKey ? { ...start, choice: "header" } : start,
   );
-}
-
-/**
- * The open row's quiet foot: one outlined action (the fix, Reconnect or Turn on), quiet
- * presses after it, and Remove alone at the right edge. Removing asks once, in place.
- */
-function ToolFoot(props: {
-  readonly row: McpServerRow;
-  readonly pending: Pending | null;
-  readonly armed: boolean;
-  readonly editing: boolean;
-  readonly onArm: (armed: boolean) => void;
-  readonly onEdit: () => void;
-  readonly run: (which: Pending, action: McpAction) => Promise<void>;
-}) {
-  const { row, pending } = props;
-  const busy = pending !== null;
-  const spin = (which: Pending) => (pending === which ? <Spinner size="xs" /> : null);
-  if (props.armed) {
-    return (
-      <div className="flex min-h-7 flex-wrap items-center gap-2" data-mcp-actions>
-        <span className="text-caption">{MCP_WORDS.removeAsk(row.name)}</span>
-        <Button
-          disabled={busy}
-          onClick={() => void props.run("remove", { kind: "remove", name: row.name })}
+  const [text, setText] = useState(() => mcpSecretsFormText(row.secrets.kind, row.secrets.names));
+  const [error, setError] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    const read = readMcpSecretsForm(row.secrets.kind, text);
+    if (!read.ok) {
+      setError(read.error);
+      return;
+    }
+    const signIn = remote
+      ? readMcpSignInEdit(start, fields)
+      : { ok: true as const, auth: undefined };
+    if (!signIn.ok) {
+      setError(signIn.error);
+      return;
+    }
+    setSaving(true);
+    setError(undefined);
+    const secrets: McpEditSecrets = remote ? mcpEditSecrets(read, start, fields) : read;
+    const answer = await props.act({
+      kind: "update",
+      name: row.name,
+      values: secrets.values,
+      keep: secrets.keep,
+      ...(secrets.renamed === undefined ? {} : { renamed: secrets.renamed }),
+      ...(signIn.auth === undefined ? {} : { auth: signIn.auth }),
+    });
+    setSaving(false);
+    if (answer.ok) props.close();
+  };
+  return (
+    <form
+      className="flex flex-col gap-3 px-3 py-2"
+      data-mcp-editing
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!props.disabled && !saving) void save();
+      }}
+    >
+      {remote ? (
+        <SignInFields
+          editing
+          fields={fields}
+          onChange={setFields}
+          redirects={mcpAppRedirects(props.agents)}
+        />
+      ) : null}
+      <FieldLine
+        error={undefined}
+        hint={row.secrets.kind === "env" ? MCP_WORDS.envHint : MCP_WORDS.headersHint}
+        label={row.secrets.kind === "env" ? MCP_WORDS.env : MCP_WORDS.headers}
+      >
+        <Textarea
+          aria-label={row.secrets.kind === "env" ? MCP_WORDS.editEnv : MCP_WORDS.editHeaders}
+          autoCapitalize="off"
+          autoComplete="off"
+          onChange={(event) => setText(event.target.value)}
+          rows={3}
           size="sm"
-          variant="destructive"
-        >
-          {spin("remove")}
-          {MCP_WORDS.remove}
+          spellCheck={false}
+          value={text}
+        />
+      </FieldLine>
+      <Text variant="note">{MCP_WORDS.editHint}</Text>
+      {error === undefined ? null : (
+        <Text variant="error" role="alert">
+          {error}
+        </Text>
+      )}
+      <div className="flex items-center gap-2">
+        <Button disabled={props.disabled || saving} size="sm" type="submit">
+          {saving ? <Spinner size="xs" /> : null}
+          {MCP_WORDS.save}
         </Button>
-        <Button disabled={busy} onClick={() => props.onArm(false)} size="sm" variant="ghost">
-          {MCP_WORDS.keep}
+        <Button disabled={saving} onClick={props.close} size="sm" variant="ghost">
+          {MCP_WORDS.cancel}
         </Button>
       </div>
-    );
-  }
-  const off = row.actions.toggle === "on";
-  const editable = row.secrets.editable && !props.editing;
-  const editLabel = row.secrets.kind === "env" ? MCP_WORDS.editEnv : MCP_WORDS.editHeaders;
-  const outlined = off ? "turnOn" : row.actions.reconnect ? "reconnect" : editable ? "edit" : null;
-  return (
-    <div className="flex min-h-7 flex-wrap items-center gap-2" data-mcp-actions>
-      {outlined === "turnOn" ? (
-        <Button
-          disabled={busy}
-          onClick={() =>
-            void props.run("toggle", { kind: "setEnabled", name: row.name, enabled: true })
-          }
-          size="sm"
-          variant="secondary"
-        >
-          {spin("toggle")}
-          {MCP_WORDS.turnOn}
-        </Button>
-      ) : outlined === "reconnect" ? (
-        <Button
-          disabled={busy}
-          onClick={() => void props.run("reconnect", { kind: "reconnect", name: row.name })}
-          size="sm"
-          variant="secondary"
-        >
-          {spin("reconnect")}
-          {MCP_WORDS.reconnect}
-        </Button>
-      ) : outlined === "edit" ? (
-        <Button disabled={busy} onClick={props.onEdit} size="sm" variant="secondary">
-          {editLabel}
-        </Button>
-      ) : null}
-      {editable && outlined !== "edit" ? (
-        <Button disabled={busy} onClick={props.onEdit} size="sm" variant="ghost">
-          {MCP_WORDS.edit}
-        </Button>
-      ) : null}
-      {row.actions.toggle === "off" ? (
-        <Button
-          disabled={busy}
-          onClick={() =>
-            void props.run("toggle", { kind: "setEnabled", name: row.name, enabled: false })
-          }
-          size="sm"
-          variant="ghost"
-        >
-          {spin("toggle")}
-          {MCP_WORDS.turnOff}
-        </Button>
-      ) : null}
-      {row.actions.remove ? (
-        <span className="ms-auto">
-          <Button
-            disabled={busy}
-            onClick={() => props.onArm(true)}
-            size="sm"
-            variant="destructive-ghost"
-          >
-            {MCP_WORDS.remove}
-          </Button>
-        </span>
-      ) : null}
-    </div>
+    </form>
   );
 }
 
@@ -1179,6 +1000,7 @@ const BLANK_FORM: McpAddForm = {
  * up are named before it is added, from the same table the Mate's list reads.
  */
 function McpAddCard(props: {
+  readonly disabled: boolean;
   readonly existing: ReadonlyArray<string>;
   readonly agents: ReadonlyArray<ProviderDriverKind>;
   readonly mate: string;
@@ -1189,7 +1011,6 @@ function McpAddCard(props: {
   const [where, setWhere] = useState("");
   const [form, setForm] = useState<McpAddForm>(BLANK_FORM);
   const [errors, setErrors] = useState<McpAddFormErrors>({});
-  const [failure, setFailure] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const reach = mcpWhere(where);
   const full: McpAddForm = { ...form, ...reach.form };
@@ -1209,21 +1030,17 @@ function McpAddCard(props: {
     });
   };
   const submit = async () => {
+    if (pending || props.disabled) return;
     if (!read.ok) {
       setErrors(read.errors);
       return;
     }
     setErrors({});
-    setFailure(null);
     setPending(true);
     const input: McpServerAddInput = read.input;
     const result = await props.act({ kind: "add", input });
     setPending(false);
-    if (!result.ok) {
-      setFailure(result.message);
-      return;
-    }
-    props.onAdded(input.name);
+    if (result.ok) props.onAdded(input.name);
   };
   const filled = form.name.trim() !== "" && where.trim() !== "";
   return (
@@ -1246,14 +1063,10 @@ function McpAddCard(props: {
             main={{
               label: MCP_WORDS.addPress(props.mate),
               onPress: () => void submit(),
-              disabled: !filled,
+              disabled: !filled || props.disabled,
             }}
             state={
-              failure !== null
-                ? { kind: "waiting" }
-                : pending
-                  ? { kind: "working", words: "Adding…", pressed: "main" }
-                  : { kind: "waiting" }
+              pending ? { kind: "working", words: "Adding…", pressed: "main" } : { kind: "waiting" }
             }
           />
         }
@@ -1322,11 +1135,6 @@ function McpAddCard(props: {
         {cannot.length === 0 ? null : (
           <Text render={<p />} variant="note" data-mcp-add-cannot>
             {cannot.join(" ")}
-          </Text>
-        )}
-        {failure === null ? null : (
-          <Text render={<p />} variant="error" role="alert">
-            {failure}
           </Text>
         )}
       </AskCard>

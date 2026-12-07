@@ -42,13 +42,6 @@ export type McpProposalStatus =
   | { readonly kind: "failed"; readonly words: string; readonly agent: string }
   | { readonly kind: "off" };
 
-/** A sign-in the card started: the page it opened, and whether the person pastes where it landed. */
-export type McpSigning =
-  | { readonly phase: "idle" }
-  | { readonly phase: "starting" }
-  | { readonly phase: "mate"; readonly url: string }
-  | { readonly phase: "paste"; readonly url: string; readonly finishing: boolean };
-
 /** One value the person types: a key (hidden), or their own app's client ID (shown). */
 export interface McpProposalField {
   readonly key: string;
@@ -65,13 +58,7 @@ export type McpProposalStep =
       readonly kind: "provide";
       readonly fields: ReadonlyArray<McpProposalField>;
     }
-  | { readonly kind: "approve"; readonly label: string; readonly blocked: string | null }
-  | {
-      readonly kind: "connect";
-      readonly label: string;
-      readonly agent: string;
-      readonly signing: McpSigning;
-    };
+  | { readonly kind: "approve"; readonly label: string; readonly blocked: string | null };
 
 export interface McpProposalOutcome {
   readonly tone: "working" | "done" | "attention" | "failed" | "quiet";
@@ -350,7 +337,6 @@ export function mcpProposalView(input: {
   readonly proposal: McpProposal;
   readonly mateName: string;
   readonly status: McpProposalStatus;
-  readonly signing: McpSigning;
   /** Why Add cannot run yet (HQ, the list being read); absent when it can. */
   readonly approveBlocked: string | undefined;
   /** The agents installed in the Mate, as its server list says: who the server is written for. */
@@ -368,9 +354,6 @@ export function mcpProposalView(input: {
       label: `Add ${server.title}`,
       blocked: mcpUnsupported(proposal, mateName, agents) ?? input.approveBlocked ?? null,
     });
-  }
-  if (status.kind === "needs-sign-in") {
-    steps.push({ kind: "connect", label: "Sign in", agent: status.agent, signing: input.signing });
   }
   return {
     title: `Set up ${server.title} for ${mateName}`,
@@ -510,36 +493,25 @@ export function mcpTurnNote(proposal: McpProposal, list: McpServersList): string
 // The proposal on the ask card
 // ---------------------------------------------------------------------------
 
-/** What the card says while the person finishes a sign-in on the provider's page. */
-export const MCP_SIGN_IN_ELSEWHERE = "Finish signing in on the page that opened.";
-
 /** The presses an MCP ask offers in its state, beside the state's words. */
 export interface McpAskFace {
   readonly state: AskState;
   /** The main press and what it does; a working press keeps its place, held. */
-  readonly main: { readonly label: string; readonly does: "add" | "signIn" | "finish" } | null;
+  readonly main: { readonly label: string; readonly does: "add" | "signIn" } | null;
   /** Not now, while the proposal is undecided. */
   readonly notNow: boolean;
-  /**
-   * The one press beside a line: open the sign-in page again; after a failure the way forward —
-   * sign in again (OAuth), change the key it was added with, or try again.
-   */
-  readonly action: "openAgain" | "signInAgain" | "changeKey" | "tryAgain" | null;
+  /** The next press after a failure. */
+  readonly action: "signInAgain" | "changeKey" | "tryAgain" | null;
   /** A quiet note after the presses ("as Claude"). */
   readonly note: string | null;
 }
 
 /**
- * The card's state from where the server stands (`mcpProposalStatus`: HQ's decision, then the
- * Mate's server list) and the sign-in this card started: undecided with Add and Not now, adding,
- * waiting for a sign-in with Sign in — then the provider's page, or the paste fallback with
- * Finish —, connected or added, failed in the server's words, Not now with who and when, or a
- * line for what took its place.
+ * The card follows HQ's decision and the Mate's server list. Sign in takes the person to Tools.
  */
 export function mcpAskFace(input: {
   readonly view: McpProposalView;
   readonly status: McpProposalStatus;
-  readonly signing: McpSigning;
   /** An Add pressed here, still on its way. */
   readonly busy: boolean;
   readonly title: string;
@@ -551,7 +523,7 @@ export function mcpAskFace(input: {
   readonly by: string | null;
   readonly at: string | null;
 }): McpAskFace {
-  const { status, signing, title } = input;
+  const { status, title } = input;
   const failedAction = input.signsIn ? "signInAgain" : input.keyed ? "changeKey" : "tryAgain";
   const add = { label: `Add ${title}`, does: "add" } as const;
   const none = { main: null, notNow: false, action: null, note: null } as const;
@@ -570,37 +542,13 @@ export function mcpAskFace(input: {
     case "reading":
     case "connecting":
       return { ...none, state: { kind: "working", words, pressed: null } };
-    case "needs-sign-in": {
-      const note = `as ${status.agent}`;
-      const signIn = { label: `Sign in to ${title}`, does: "signIn" } as const;
-      switch (signing.phase) {
-        case "idle":
-          return { ...none, main: signIn, note, state: { kind: "waiting" } };
-        case "starting":
-          return {
-            ...none,
-            main: signIn,
-            state: { kind: "working", words: "Signing in…", pressed: "main" },
-          };
-        case "mate":
-          return {
-            ...none,
-            action: "openAgain",
-            state: { kind: "working", words: MCP_SIGN_IN_ELSEWHERE, pressed: null },
-          };
-        case "paste": {
-          const finish = { label: "Finish", does: "finish" } as const;
-          return signing.finishing
-            ? {
-                ...none,
-                main: finish,
-                state: { kind: "working", words: "Finishing…", pressed: "main" },
-              }
-            : { ...none, main: finish, state: { kind: "waiting" } };
-        }
-      }
-      break;
-    }
+    case "needs-sign-in":
+      return {
+        ...none,
+        main: { label: `Sign in to ${title}`, does: "signIn" },
+        note: `as ${status.agent}`,
+        state: { kind: "waiting" },
+      };
     case "connected":
     case "set-up":
     case "already":
@@ -620,7 +568,6 @@ export function mcpAskFace(input: {
     case "off":
       return { ...none, state: { kind: "replaced", words } };
   }
-  return { ...none, state: { kind: "waiting" } };
 }
 
 /**

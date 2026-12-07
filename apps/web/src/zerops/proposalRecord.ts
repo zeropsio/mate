@@ -433,8 +433,7 @@ export function useProposalDecisionsRead(ids: ReadonlyArray<string>): void {
 }
 
 /**
- * What HQ holds of several proposals, read in one call: the Tools tab lists the ones still open
- * and known to be (`known`), so it never offers a proposal HQ has already decided.
+ * What HQ holds of several proposals, read in one call, so Tools reflects each known decision.
  */
 export function useProposalDecisions(
   ids: ReadonlyArray<string>,

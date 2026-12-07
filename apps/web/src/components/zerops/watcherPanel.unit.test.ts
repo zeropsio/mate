@@ -27,6 +27,7 @@ const FILE: RightPanelSurface = {
   revealLine: null,
   revealRequestId: 0,
 };
+const TOOLS: RightPanelSurface = { id: "mcp", kind: "mcp" };
 const DRAWN: ReadonlyArray<RightPanelSurface> = [
   CHANGE,
   { id: "service:app", kind: "browser", service: "app", url: "https://app.example" },
@@ -43,7 +44,7 @@ const UNDRAWN: ReadonlyArray<RightPanelSurface> = [
   { id: "mac", kind: "mac" },
   { id: "git", kind: "git" },
   { id: "crew", kind: "crew" },
-  { id: "mcp", kind: "mcp" },
+  TOOLS,
   { id: "persona", kind: "persona" },
   { id: "express", kind: "express" },
   { id: "vault", kind: "vault" },
@@ -106,6 +107,13 @@ it("MN260: Tabs a watcher cannot be shown stay stored and undrawn: the panel sho
     panel: state([CHANGE], CHANGE.id, false),
     toggle: true,
   });
+});
+
+// witness: apps/web/src/components/zerops/watcherPanel.logic.ts | surface.kind !== "mcp" → true
+it("MN+1: Only the Chief draws Tools as a panel tab; breaks: an old Tools tab still opens beside a Mate conversation.", () => {
+  const stored = state([TOOLS, FILE], TOOLS.id);
+  expect(watcherPanel(stored, false).panel).toEqual(state([FILE], FILE.id));
+  expect(watcherPanel(stored, false, true).panel).toBe(stored);
 });
 
 // witness: apps/web/src/components/zerops/watcherPanel.logic.ts |   return !watching; →   return true;

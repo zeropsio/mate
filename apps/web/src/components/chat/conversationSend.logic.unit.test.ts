@@ -89,7 +89,7 @@ it("CS1: A standalone usage command opens the usage panel while the conversation
 });
 
 // witness: apps/web/src/components/chat/conversationSend.logic.ts | if (isStandaloneMcpCommand(input.prompt)) → if (input.admission.canSend && isStandaloneMcpCommand(input.prompt))
-it("CS2: A standalone MCP command opens the MCP panel even without turn admission; breaks: the person cannot reach MCP while their Mate waits to sign in.", () => {
+it("CS2: A standalone MCP command opens the conversation’s Tools even without turn admission; breaks: the person cannot reach their tools while their Mate waits to sign in.", () => {
   expect(
     sendRoute({
       ...running,

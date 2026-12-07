@@ -163,6 +163,7 @@ import {
   useRightPanelStore,
 } from "../rightPanelStore";
 import { watcherPanel } from "./zerops/watcherPanel.logic";
+import { onConversationTools } from "./mcp/conversationTools";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { RightPanelBoundary } from "./RightPanelBoundary";
 import { RightPanelTabs, surfaceActions } from "./RightPanelTabs";
@@ -1171,6 +1172,32 @@ function ConversationView(props: ChatViewProps) {
     [activeThreadEnvironmentId, activeThreadId],
   );
   const activeThreadKey = activeThreadRef ? scopedThreadKey(activeThreadRef) : null;
+  const zeropsMates = useZeropsMateDirectory();
+  const openingMate = zeropsMateAt(zeropsMates, environmentId);
+  const chiefConversation = openingMate.kind === "mate" && openingMate.mate.chief === true;
+  const [toolsRequest, setToolsRequest] = useState<{
+    readonly threadKey: string;
+    readonly focus?: { readonly server: string };
+  } | null>(null);
+  if (toolsRequest !== null && toolsRequest.threadKey !== activeThreadKey) setToolsRequest(null);
+  const openConversationTools = useCallback(
+    (server?: string) => {
+      if (!activeThreadRef || activeThreadKey === null || watching) return;
+      setToolsRequest({
+        threadKey: activeThreadKey,
+        ...(server === undefined ? {} : { focus: { server } }),
+      });
+      if (chiefConversation) useRightPanelStore.getState().open(activeThreadRef, "mcp");
+    },
+    [activeThreadKey, activeThreadRef, chiefConversation, watching],
+  );
+  useEffect(
+    () =>
+      onConversationTools(({ threadKey, server }) => {
+        if (threadKey === activeThreadKey) openConversationTools(server);
+      }),
+    [activeThreadKey, openConversationTools],
+  );
   const [timelineAnchor, setTimelineAnchor] = useState<{
     readonly threadKey: string | null;
     readonly messageId: MessageId | null;
@@ -1183,8 +1210,8 @@ function ConversationView(props: ChatViewProps) {
     selectThreadRightPanelState(state.byThreadKey, activeThreadRef),
   );
   const drawnRightPanel = useMemo(
-    () => watcherPanel(storedRightPanel, watching),
-    [storedRightPanel, watching],
+    () => watcherPanel(storedRightPanel, watching, chiefConversation),
+    [storedRightPanel, watching, chiefConversation],
   );
   const rightPanelState = drawnRightPanel.panel;
   const rightPanelOpen = rightPanelState.isOpen;
@@ -1557,9 +1584,6 @@ function ConversationView(props: ChatViewProps) {
     threadProvider,
     providers: providerStatuses,
   });
-  // The banner names the Mate, never the environment's label: on a Mate that
-  // is the container's internal host.
-  const zeropsMates = useZeropsMateDirectory();
   // Who lives here as the directory reads it: the composer says nothing until it is known.
   const whoLivesHereKind = useZeropsMate(environmentId).kind;
   const mateLinkVoice = useMateVoice();
@@ -2152,12 +2176,6 @@ function ConversationView(props: ChatViewProps) {
   const [dockedDraftHeroThreadKey, setDockedDraftHeroThreadKey] = useState<string | null>(null);
   const draftHeroDockRequested =
     activeThreadKey !== null && dockedDraftHeroThreadKey === activeThreadKey;
-  // The person's Chief: the organization's Mate (`chief.ts`).
-  const chiefConversation = (() => {
-    const at = zeropsMateAt(zeropsMates, environmentId);
-    return at.kind === "mate" && at.mate.chief === true;
-  })();
-  const openingMate = zeropsMateAt(zeropsMates, environmentId);
   const signInStanding = useMateSignIn(
     openingMate.kind === "mate" ? openingMate.mate.projectId : undefined,
   );
@@ -2918,7 +2936,6 @@ function ConversationView(props: ChatViewProps) {
     addGitSurface,
     addCodeChangesSurface,
     addCrewSurface,
-    addMcpSurface,
     addVaultSurface,
     addPersonaSurface,
     addExpressSurface,
@@ -4941,7 +4958,7 @@ function ConversationView(props: ChatViewProps) {
       usageLimitsOffered: usageLimitsOffered && usageLimitsKey !== null,
       openUsageLimits,
       clearUsageLimitsFor,
-      addMcpSurface,
+      openConversationTools,
       onAdvanceActivePendingUserInput: () => onAdvanceActivePendingUserInput(),
       setThreadError,
       setOptimisticUserMessages,
@@ -5533,6 +5550,18 @@ function ConversationView(props: ChatViewProps) {
     chief: chiefConversation,
     express: expressOn,
   });
+  const conversationTools = isServerThread
+    ? {
+        threadId: activeThread.id,
+        driver: threadDriver,
+        proposals: mcpProposals,
+        run: {
+          phase,
+          turnId: activeLatestTurn?.turnId ?? null,
+          completedAt: activeLatestTurn?.completedAt ?? null,
+        },
+      }
+    : undefined;
   const onAddRightPanelSurface = (kind: Exclude<RightPanelLauncherKind, "terminal">): void => {
     switch (kind) {
       case "files":
@@ -5560,7 +5589,7 @@ function ConversationView(props: ChatViewProps) {
         addCrewSurface();
         return;
       case "mcp":
-        addMcpSurface();
+        openConversationTools();
         return;
       case "vault":
         addVaultSurface();
@@ -5723,19 +5752,15 @@ function ConversationView(props: ChatViewProps) {
                   />
                 );
               case "mcp":
-                // Each dot is the conversation's own agent's state; a draft has no session to ask.
                 return (
                   <McpPanel
-                    driver={selectedProvider}
+                    conversation={conversationTools}
                     environmentId={threadRef.environmentId}
-                    key={`${threadRef.environmentId}|${threadRef.threadId}`}
-                    proposals={mcpProposals}
-                    run={{
-                      phase,
-                      turnId: activeLatestTurn?.turnId ?? null,
-                      completedAt: activeLatestTurn?.completedAt ?? null,
-                    }}
-                    threadId={isServerThread ? threadRef.threadId : undefined}
+                    focus={toolsRequest?.focus}
+                    key={activeThreadKey}
+                    mateName={pageMateName}
+                    presentation={{ kind: "panel" }}
+                    writable={conversationOffers.write}
                   />
                 );
               case "vault":
@@ -6418,7 +6443,7 @@ function ConversationView(props: ChatViewProps) {
                                   ? openUsageLimits
                                   : undefined
                               }
-                              onMcpCommand={addMcpSurface}
+                              onMcpCommand={openConversationTools}
                               boardOffered={boardOffered}
                               externalDrawerAttached={externalComposerDrawerAttached}
                               environmentUnavailable={activeEnvironmentUnavailable}
@@ -6597,6 +6622,22 @@ function ConversationView(props: ChatViewProps) {
         threadRef={activeThreadRef}
       />
 
+      {!chiefConversation &&
+      !watching &&
+      toolsRequest !== null &&
+      toolsRequest.threadKey === activeThreadKey ? (
+        <Suspense fallback={null}>
+          <McpPanel
+            conversation={conversationTools}
+            environmentId={activeThread.environmentId}
+            focus={toolsRequest.focus}
+            key={activeThreadKey}
+            mateName={pageMateName}
+            presentation={{ kind: "sheet", close: () => setToolsRequest(null) }}
+            writable={conversationOffers.write}
+          />
+        </Suspense>
+      ) : null}
       {expandedImage && (
         <ExpandedImageDialog
           key={`${expandedImage.images[expandedImage.index]?.src ?? "image"}:${expandedImage.index}`}

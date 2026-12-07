@@ -1,10 +1,8 @@
 /**
- * Whose Zerops permissions the built-in Zerops tools observe stage and production with, said in
- * the Zerops row's facts: "Reads them as Dana · until 4 Dec · Renew". Renew (Authorize, where
- * none is held) is offered to a person who may operate the Mate; HQ's refusal is said in its words.
+ * The Zerops permissions the Mate uses to observe stage and production. Project operators can
+ * authorize or renew them from the Mate's Workspace settings.
  */
 import { Text } from "~/components/ui/text";
-import type { EnvironmentId } from "@t3tools/contracts";
 import {
   offersObserveAuthorize,
   projectOperator,
@@ -13,26 +11,22 @@ import {
 import { Atom } from "effect/reactivity";
 import { useObserveCredential } from "~/zerops/useObserveCredential";
 import { useAuthorizeObserve, type ObserveAuthorizePress } from "~/zerops/useObserveAuthorization";
-import { useEnvironmentProjectRef } from "~/zerops/useZeropsFeeds";
 import { useAccountOrgId, useProjection } from "~/zerops/ZeropsAccountData";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
-import { InlineButton } from "../ui/button";
+import { InlineButton } from "~/components/ui/button";
 
 const UNDECIDED = Atom.make<boolean | undefined>(undefined);
 
-export function ObserveLine({ environmentId }: { readonly environmentId: EnvironmentId }) {
-  const project = useEnvironmentProjectRef(environmentId);
-  const projectId = project?.projectId ?? null;
+export function ObserveLine({ projectId }: { readonly projectId: string }) {
   const control = useObserveCredential(projectId);
   const orgId = useAccountOrgId();
   const personName = useHqPersonNames(orgId ?? undefined);
   const operates = useProjection(
     projectOperator,
-    orgId === null || projectId === null ? null : { orgId, projectId },
+    orgId === null ? null : { orgId, projectId },
     UNDECIDED,
   );
   const { authorize, press } = useAuthorizeObserve(projectId);
-  if (project === null) return null;
   const offered = offersObserveAuthorize({
     operates: operates === true,
     metadata: control.state.metadata,

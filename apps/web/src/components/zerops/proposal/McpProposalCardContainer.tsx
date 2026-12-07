@@ -1,8 +1,7 @@
 /**
  * A Mate's proposal to connect an MCP server, carried out as the person: Add writes it for every
- * agent the Mate runs through the Mate's own `mcp.servers.add` (the MCP tab's operation), with the
- * keys the person typed on the card — they go to the Mate, never into the conversation. Then the
- * conversation's agent signs in where the server waits for it, as the MCP tab signs in. What the
+ * agent the Mate runs, with the keys the person typed on the card. The conversation's Tools opens
+ * the matching server when sign-in is needed. What the
  * person decided is kept at HQ by proposal id (`proposalRecord.ts`); how the server stands comes
  * from the Mate's server list, so a reload draws it as it stands. Once added from here, the Mate's
  * next message tells its agent which agents have it (`mcpTurnNotes.ts`).
@@ -15,7 +14,7 @@ import {
 } from "@t3tools/contracts";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import { use, useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
+import { use, useCallback, useEffect, useState, type ComponentProps } from "react";
 
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
@@ -25,7 +24,7 @@ import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
 import { useProposalDecision } from "~/zerops/proposalRecord";
 import { noteMcp } from "~/zerops/mcpTurnNotes";
-import { openSignInPage } from "../../mcp/McpServers.logic";
+import { requestConversationTools } from "../../mcp/conversationTools";
 import { useMcpServers } from "../../mcp/useMcpServers";
 import { AskCardSighted, offerAsk, withdrawAsk } from "../../ask/askReveal";
 import { McpProposalCard } from "./McpProposalCard";
@@ -39,40 +38,31 @@ import {
   mcpTurnNote,
   type McpProposal,
   type McpProposalStatus,
-  type McpSigning,
 } from "./mcpProposal.logic";
 import { proposalStage } from "./proposal.logic";
 import type { ProposalDecision } from "~/zerops/proposalRecord";
-
-const IDLE: McpSigning = { phase: "idle" };
 
 /** Draw the active proposal over its current state, with the actions its owner supplies. */
 export function McpProposalCardContent({
   proposal,
   mateName,
   status,
-  signing,
   approveBlocked,
   agents,
   busy,
   ...card
-}: Omit<
-  ComponentProps<typeof McpProposalCard>,
-  "askId" | "face" | "progress" | "view" | "signing"
-> & {
+}: Omit<ComponentProps<typeof McpProposalCard>, "askId" | "face" | "progress" | "view"> & {
   readonly proposal: McpProposal;
   readonly mateName: string;
   readonly status: McpProposalStatus;
-  readonly signing: McpSigning;
   readonly approveBlocked: string | undefined;
   readonly agents: ReadonlyArray<ProviderDriverKind>;
   readonly busy: boolean;
 }) {
-  const view = mcpProposalView({ proposal, mateName, status, signing, approveBlocked, agents });
+  const view = mcpProposalView({ proposal, mateName, status, approveBlocked, agents });
   const face = mcpAskFace({
     view,
     status,
-    signing,
     busy,
     title: proposal.params.server.title,
     signsIn:
@@ -92,7 +82,6 @@ export function McpProposalCardContent({
         status,
         status.kind === "needs-sign-in" ? status.agent : null,
       )}
-      signing={signing}
       view={view}
     />
   );
@@ -104,6 +93,7 @@ interface McpProposalHomeProps {
   readonly threadId: ThreadId | null;
   /** The conversation's agent: whose state the card carries, and who signs in. */
   readonly driver: string | null;
+  readonly inTools?: boolean;
   /** When the Mate proposed it, where its conversation says: the indicator orders it by it. */
   readonly askedAt?: string | undefined;
 }
@@ -131,7 +121,6 @@ export function McpProposalCardContainer(props: McpProposalHomeProps) {
       proposal,
       mateName,
       status: { kind: "declined" },
-      signing: IDLE,
       approveBlocked: undefined,
       agents: [],
     });
@@ -142,7 +131,6 @@ export function McpProposalCardContainer(props: McpProposalHomeProps) {
         face={mcpAskFace({
           view,
           status: { kind: "declined" },
-          signing: IDLE,
           busy: false,
           title: proposal.params.server.title,
           signsIn: false,
@@ -186,8 +174,6 @@ function LiveMcpProposal(
     list,
     driver: isProviderDriverKind(props.driver) ? props.driver : null,
   });
-  const [signing, setSigning] = useState<McpSigning>(IDLE);
-  const flow = useRef<string | null>(null);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
 
@@ -248,48 +234,6 @@ function LiveMcpProposal(
     }
   };
 
-  const signIn = async () => {
-    // Opened in the press itself, so no popup blocker stands in the way; pointed at the
-    // provider's page once the Mate answers, with no way back to this window.
-    const tab = window.open("", "_blank");
-    if (tab !== null) tab.opener = null;
-    setRefusal(undefined);
-    setSigning({ phase: "starting" });
-    const result = await mcp.signIn(name);
-    if (!result.ok || result.signIn.kind === "signed-in") {
-      tab?.close();
-      setSigning(IDLE);
-      if (result.ok) mcp.refresh();
-      else setRefusal(result.message);
-      return;
-    }
-    const { url, landing } = result.signIn;
-    const refused = openSignInPage(tab, url);
-    if (refused !== null) {
-      setSigning(IDLE);
-      setRefusal(refused);
-      return;
-    }
-    flow.current = result.signIn.flow;
-    setSigning(
-      landing === "mate" ? { phase: "mate", url } : { phase: "paste", url, finishing: false },
-    );
-  };
-
-  const finish = async (landed: string) => {
-    if (signing.phase !== "paste" || flow.current === null) return;
-    setRefusal(undefined);
-    setSigning({ ...signing, finishing: true });
-    const result = await mcp.act({ kind: "finishSignIn", name, flow: flow.current, landed });
-    if (result.ok) {
-      flow.current = null;
-      setSigning(IDLE);
-    } else {
-      setRefusal(result.message);
-      setSigning({ ...signing, finishing: false });
-    }
-  };
-
   // It waits on the person while undecided, or while its agent waits for a sign-in: then the
   // indicator counts it, where this is the conversation's own card.
   const need =
@@ -313,6 +257,7 @@ function LiveMcpProposal(
       agents={list?.agents ?? []}
       approveBlocked={approveBlocked}
       busy={busy}
+      inTools={props.inTools}
       mateName={mateName}
       onAdd={(values) => void add(values)}
       onChangeKey={async (values) => {
@@ -333,12 +278,13 @@ function LiveMcpProposal(
         });
       }}
       onDecline={() => void decide(mine({ state: "declined", at: new Date().toISOString() }))}
-      onFinishSignIn={(landed) => void finish(landed)}
-      onOpenAgain={(url) => void openSignInPage(null, url)}
-      onSignIn={() => void signIn()}
+      onSignIn={() => {
+        if (props.threadId !== null) {
+          requestConversationTools(scopeThreadRef(environmentId, props.threadId), name);
+        }
+      }}
       proposal={proposal}
       refusal={refusal}
-      signing={signing}
       status={status}
     />
   );

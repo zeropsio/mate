@@ -101,6 +101,7 @@ export function MateWorkspace({
   vault,
   services,
   again,
+  access,
 }: {
   readonly name: string;
   readonly platformUrl?: string | undefined;
@@ -108,6 +109,8 @@ export function MateWorkspace({
   readonly vault?: ReactNode;
   readonly services: MateServices;
   readonly again: () => void;
+  /** The stage and production access line. */
+  readonly access?: ReactNode;
 }) {
   return (
     <MateSettingsSection
@@ -118,6 +121,7 @@ export function MateWorkspace({
       {addresses}
       {vault}
       <MateServicesRow reading={services} again={again} />
+      {access !== undefined && <MateSettingRow title="Stage and production access" line={access} />}
     </MateSettingsSection>
   );
 }

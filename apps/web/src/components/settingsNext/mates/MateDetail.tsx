@@ -48,7 +48,6 @@ import { valuesPanelKind, vaultCount } from "../values/values.logic";
 import { ValuesSheet, ValuesVault } from "../values/ValuesVault";
 import { MateLeadCard } from "./MateLeadCard";
 import {
-  MATE_CONFIGURATION_PANELS,
   MateHowItWorks,
   MateSettingsBody,
   MateWorkspace,
@@ -57,6 +56,7 @@ import {
 import { enabledMateToolNames, mateServices } from "./mateSettingsBody.logic";
 import { MateSettingRow, MatesView } from "./MatesView";
 import { matePageHeading, matePageOffers, matePageReach } from "./mates.logic";
+import { ObserveLine } from "./ObserveCredentialControl";
 import { useMateConfigurationReading } from "./useMateConfigurationReading";
 import { useMateLead } from "./useMateLead";
 
@@ -214,44 +214,37 @@ export function MateDetail({
           {actions.dialogs}
           {signIn.dialog}
           <Sheet
-            open={panel !== null && controlsEnvironment !== undefined}
+            open={panel === "persona" && controlsEnvironment !== undefined}
             onOpenChange={(open) => {
               if (!open) setPanel(null);
             }}
           >
             <SheetPopup side={phone ? "bottom" : "right"}>
-              {panel !== null && controlsEnvironment !== undefined && (
+              {panel === "persona" && controlsEnvironment !== undefined && (
                 <>
                   <SheetHeader>
-                    <SheetTitle>
-                      {name} · {MATE_CONFIGURATION_PANELS[panel]}
-                    </SheetTitle>
+                    <SheetTitle>{name} · Persona</SheetTitle>
                   </SheetHeader>
                   <SheetPanel>
-                    <Suspense
-                      fallback={
-                        <Loading
-                          shape="lines"
-                          label={"Reading " + MATE_CONFIGURATION_PANELS[panel]}
-                        />
-                      }
-                    >
-                      {panel === "persona" && (
-                        <PersonaPanel environmentId={controlsEnvironment} mate={name} />
-                      )}
-                      {panel === "tools" && (
-                        <McpPanel
-                          environmentId={controlsEnvironment}
-                          threadId={undefined}
-                          driver={null}
-                        />
-                      )}
+                    <Suspense fallback={<Loading shape="lines" label="Reading Persona" />}>
+                      <PersonaPanel environmentId={controlsEnvironment} mate={name} />
                     </Suspense>
                   </SheetPanel>
                 </>
               )}
             </SheetPopup>
           </Sheet>
+          {panel === "tools" && controlsEnvironment !== undefined && (
+            <Suspense fallback={null}>
+              <McpPanel
+                environmentId={controlsEnvironment}
+                key={controlsEnvironment}
+                mateName={name}
+                presentation={{ kind: "sheet", close: () => setPanel(null) }}
+                writable={writable}
+              />
+            </Suspense>
+          )}
         </>
       }
     >
@@ -303,6 +296,7 @@ export function MateDetail({
                 poolPairs: poolPairsOf(copies),
               })}
               again={topology.again}
+              access={<ObserveLine projectId={projectId} />}
               addresses={
                 platformAccess &&
                 orgId !== null && (

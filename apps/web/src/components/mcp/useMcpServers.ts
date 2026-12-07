@@ -203,8 +203,6 @@ export function useMcpServers(input: {
               .join(" ")
           : null,
       busy: reading.waiting || pending > 0,
-      appliedSeq: 0,
-      inFlight: [],
     },
     refresh,
     act,

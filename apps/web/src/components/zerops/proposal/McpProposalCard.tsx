@@ -1,23 +1,19 @@
 /**
- * A Mate's proposal to connect an MCP server, on the ask card (`mcpProposalView`, `mcpAskFace`):
- * where it connects and how it signs in, the Mate's why in its words, adding then signing in as
- * numbered steps where it signs in when asked, each key the person types — masked, never in the
- * chat —, their own app's client ID and where it sends each agent back, which agents can't use it,
- * and the paste fallback when the browser can't come back, in the conversation. Props only: the
- * container carries everything out.
+ * A Mate's proposal to connect an MCP server. It takes any keys needed to add the tool.
+ * The Sign in press opens the tool in the conversation's Tools.
  */
 import { CircleAlertIcon } from "lucide-react";
-import { useState } from "react";
+import { use, useState } from "react";
 
 import { AskCard, AskFacts, AskFooter, AskSteps } from "../../ask/AskCard";
 import { AskSecretField } from "../../ask/AskSecret";
+import { ConversationWatchContext } from "../../chat/conversationWatch";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
 import type {
   McpAskFace,
   McpProposalStep,
   McpProposalView,
-  McpSigning,
   mcpProgress,
 } from "./mcpProposal.logic";
 import { Text } from "~/components/ui/text";
@@ -27,28 +23,22 @@ interface McpProposalCardProps {
   readonly view: McpProposalView;
   readonly face: McpAskFace;
   readonly progress?: ReturnType<typeof mcpProgress>;
-  readonly signing?: McpSigning;
+  readonly inTools?: boolean | undefined;
   readonly refusal?: string | undefined;
   /** Adds it with the values the person typed, by field key. */
   readonly onAdd?: (values: Readonly<Record<string, string>>) => void;
   readonly onDecline?: () => void;
   readonly onSignIn?: () => void;
-  readonly onOpenAgain?: (url: string) => void;
-  /** Finishes a sign-in with the address the browser landed on. */
-  readonly onFinishSignIn?: (landed: string) => void;
   /** Replaces the key it was added with, by field key; resolves once the Mate took it. */
   readonly onChangeKey?: (values: Readonly<Record<string, string>>) => Promise<boolean>;
   /** Starts it again after a failure. */
   readonly onTryAgain?: () => void;
 }
 
-const SIGN_IN_PASTE =
-  "After you sign in, the browser lands on a page that doesn't load. Copy that page's address and paste it here.";
-
 export function McpProposalCard(props: McpProposalCardProps) {
   const { view, face } = props;
+  const watching = use(ConversationWatchContext);
   const [values, setValues] = useState<Readonly<Record<string, string>>>({});
-  const [landed, setLanded] = useState("");
   // "Change key" asks for the keys again, masked: a new one replaces the stored one.
   const [changing, setChanging] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -64,8 +54,6 @@ export function McpProposalCard(props: McpProposalCardProps) {
     provide?.fields.every((field) => field.optional || (values[field.key] ?? "").trim() !== "") ??
     true;
   const working = face.state.kind === "working";
-  const signing = props.signing ?? { phase: "idle" };
-  const pasting = signing.phase === "paste";
 
   const saveKey = async () => {
     if (!typed || saving) return;
@@ -78,6 +66,7 @@ export function McpProposalCard(props: McpProposalCardProps) {
     }
   };
   const press = () => {
+    if (watching || working) return;
     if (changing) {
       void saveKey();
       return;
@@ -89,25 +78,14 @@ export function McpProposalCard(props: McpProposalCardProps) {
       case "signIn":
         props.onSignIn?.();
         return;
-      case "finish":
-        if (landed.trim() !== "") props.onFinishSignIn?.(landed.trim());
     }
   };
-  const disabled =
-    face.main?.does === "add"
-      ? (approve?.blocked ?? null) !== null || !typed
-      : face.main?.does === "finish"
-        ? landed.trim() === ""
-        : false;
+  const disabled = face.main?.does === "add" && ((approve?.blocked ?? null) !== null || !typed);
   const note =
     face.main?.does === "add" ? (approve?.blocked ?? undefined) : (face.note ?? undefined);
 
   const action =
-    face.action === "openAgain" && signing.phase === "mate" ? (
-      <Button onClick={() => props.onOpenAgain?.(signing.url)} size="md" variant="secondary">
-        Open it again
-      </Button>
-    ) : face.action === "signInAgain" ? (
+    face.action === "signInAgain" ? (
       <Button onClick={props.onSignIn} size="md" variant="secondary">
         Sign in again
       </Button>
@@ -130,7 +108,11 @@ export function McpProposalCard(props: McpProposalCardProps) {
     ? { label: "Save the key", onPress: press, disabled: !typed }
     : face.main === null
       ? null
-      : { label: face.main.label, onPress: press, disabled };
+      : {
+          label: props.inTools && face.main.does === "add" ? "Add" : face.main.label,
+          onPress: press,
+          disabled,
+        };
 
   const fields =
     provide === undefined
@@ -138,7 +120,7 @@ export function McpProposalCard(props: McpProposalCardProps) {
       : provide.fields.map((field) =>
           field.hidden ? (
             <AskSecretField
-              disabled={working || saving}
+              disabled={watching || working || saving}
               hint={`${field.where} — it goes to the Mate, not the chat`}
               key={field.key}
               label={field.label}
@@ -156,7 +138,7 @@ export function McpProposalCard(props: McpProposalCardProps) {
               {field.label}
               <Input
                 aria-label={field.label}
-                disabled={working}
+                disabled={watching || working}
                 onChange={(event) => {
                   const value = event.currentTarget.value;
                   setValues((current) => ({ ...current, [field.key]: value }));
@@ -168,24 +150,6 @@ export function McpProposalCard(props: McpProposalCardProps) {
             </Text>
           ),
         );
-
-  const paste = pasting ? (
-    <Text className="grid min-w-0 gap-1.5" render={<label />} variant="note">
-      {SIGN_IN_PASTE}
-      <Input
-        aria-label={SIGN_IN_PASTE}
-        disabled={signing.finishing}
-        onChange={(event) => setLanded(event.currentTarget.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") press();
-        }}
-        placeholder="http://localhost:…/callback?code=…"
-        size="sm"
-        spellCheck={false}
-        value={landed}
-      />
-    </Text>
-  ) : null;
 
   // What it connects and how it signs in: behind Details in the conversation while it waits.
   const details = (
@@ -235,7 +199,6 @@ export function McpProposalCard(props: McpProposalCardProps) {
           {view.cannot}
         </Text>
       )}
-      {paste}
       {props.refusal === undefined ? null : <Problem alert words={props.refusal} />}
     </>
   );
@@ -252,10 +215,14 @@ export function McpProposalCard(props: McpProposalCardProps) {
                 <Button onClick={() => setChanging(false)} size="md" variant="ghost">
                   Cancel
                 </Button>
+              ) : props.inTools && face.notNow && props.onDecline !== undefined ? (
+                <Button onClick={props.onDecline} size="md" variant="ghost">
+                  Dismiss
+                </Button>
               ) : undefined
             }
             main={footerMain}
-            onNotNow={face.notNow && !changing ? props.onDecline : undefined}
+            onNotNow={face.notNow && !changing && !props.inTools ? props.onDecline : undefined}
             state={footerState}
           />
         }

@@ -17,6 +17,7 @@ import {
   type MateFaceReading,
   type MatesViewProps,
 } from "~/components/settingsNext/mates/MatesView";
+import { ObserveLineBody } from "~/components/settingsNext/mates/ObserveCredentialControl";
 import { ValuesSheet, ValuesVault } from "~/components/settingsNext/values/ValuesVault";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -199,6 +200,21 @@ function Sections({
             vault={vault(name, automated ? pax.tint : amos.tint)}
             services={services}
             again={noop}
+            access={
+              <ObserveLineBody
+                authorize={() => undefined}
+                available
+                personName={() => "Jonah"}
+                press={null}
+                state={{
+                  metadata: {
+                    state: "known",
+                    value: { authorized: true, userId: "jonah", expiresAt: "2026-12-19T10:00:00Z" },
+                    stale: false,
+                  },
+                }}
+              />
+            }
           />
         )
       }

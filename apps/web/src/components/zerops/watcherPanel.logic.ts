@@ -48,6 +48,7 @@ export function panelDraws(surface: PanelTarget, watching: boolean): boolean {
 type PanelDraws = (surface: PanelTarget) => boolean;
 
 const drawsAll: PanelDraws = () => true;
+const drawsMatePanel: PanelDraws = (surface) => surface.kind !== "mcp";
 
 export interface WatcherPanel {
   readonly panel: ThreadRightPanelState;
@@ -67,20 +68,27 @@ export function panelLaunches(watching: boolean): boolean {
   return !watching;
 }
 
-/** The conversation's panel as drawn. Tabs a watcher cannot be shown stay in the store, undrawn. */
-export function watcherPanel(state: ThreadRightPanelState, watching: boolean): WatcherPanel {
-  if (!watching) return { panel: state, toggle: true, launcher: true, draws: drawsAll };
-  const surfaces = state.surfaces.filter(watcherDraws);
+/** The conversation's stored panel, projected for its Mate and viewer. */
+export function watcherPanel(
+  state: ThreadRightPanelState,
+  watching: boolean,
+  chief = false,
+): WatcherPanel {
+  const draws = watching ? watcherDraws : chief ? drawsAll : drawsMatePanel;
+  const surfaces = state.surfaces.filter(draws);
+  if (!watching && surfaces.length === state.surfaces.length) {
+    return { panel: state, toggle: true, launcher: true, draws };
+  }
   const active =
     surfaces.find((surface) => surface.id === state.activeSurfaceId) ?? surfaces[0] ?? null;
   return {
     panel: {
-      isOpen: state.isOpen && active !== null,
+      isOpen: state.isOpen && (!watching || active !== null),
       activeSurfaceId: active?.id ?? null,
       surfaces,
     },
-    toggle: active !== null,
+    toggle: !watching || active !== null,
     launcher: panelLaunches(watching),
-    draws: watcherDraws,
+    draws,
   };
 }
