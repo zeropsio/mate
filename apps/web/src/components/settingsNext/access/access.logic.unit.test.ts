@@ -147,7 +147,7 @@ it("SNX8: Access caps the grant list and offers its changes to Owners and Admins
 });
 
 // witness: apps/web/src/components/settingsNext/access/access.logic.ts | return "owners-admins"; → return role === "OWNER" ? "owners-admins" : null;
-it("SNX9: People counts those who joined, in their role groups or reached by a grant, once each, and says the invited apart; breaks: the Access tab counts an invited person the project's Overview and the Team do not", () => {
+it("SNX9: Access by role counts those who joined, in their role groups or reached by a grant, once each, and says the invited apart; breaks: the Access tab counts an invited person the project's Overview and the Team do not", () => {
   const panel = projectAccessPanel(owner.facts, actions);
   expect(panel.people.kind).toBe("ready");
   if (panel.people.kind !== "ready") return;
