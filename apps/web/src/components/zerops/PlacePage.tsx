@@ -203,6 +203,7 @@ import {
   useStageFirstDeploys,
   useWithheldStops,
 } from "./ZeropsGroupDetail";
+import { ProjectPagePill } from "./ProjectPagePill";
 import { Text } from "~/components/ui/text";
 import { SectionHeader } from "~/components/ui/section";
 
@@ -244,18 +245,19 @@ export function ZeropsStopDetailPage({
   );
   const read = useProjection(appEnvironments, key, NO_ROUTE_ENVIRONMENTS);
   const inventory = useInventoryRead() ?? NOT_READ_INVENTORY;
-  const navigation = useProjection(hqNavigation, orgId, NO_ROUTE_NAVIGATION);
   const status = useFlowNavigation(orgId);
   const unread = unreadFlowWords({
     failure: status.readFailure,
     groupsRead: status.groupsRead,
     groupKnown: status.knownGroups.has(groupId),
   });
+  // The pill names the project: the trail holds no step of it.
   const trail = usePageTrail({
-    project: { groupId, name: navigation?.structure?.apps.find((app) => app.id === groupId)?.name },
     here:
       environment === undefined ? undefined : environmentTitle(environment.tier, environment.name),
   });
+  const groupName = useGroupName(groupId);
+  const pill = <ProjectPagePill groupId={groupId} page="place" projectName={groupName} />;
   // A Git place's line, as every surface says it: production's one, or the stage of its name.
   const places = useApplicationPlaces(groupId).places;
   if (environment?.target.kind === "zerops") {
@@ -266,7 +268,11 @@ export function ZeropsStopDetailPage({
     );
     if (notice !== null) {
       return (
-        <DetailShell title={environmentTitle(environment.tier, environment.name)} trail={trail}>
+        <DetailShell
+          pill={pill}
+          title={environmentTitle(environment.tier, environment.name)}
+          trail={trail}
+        >
           <Note>{notice}</Note>
         </DetailShell>
       );
@@ -275,6 +281,7 @@ export function ZeropsStopDetailPage({
       <ZeropsProjectStopDetailPage
         groupId={groupId}
         key={environment.target.projectId}
+        pill={pill}
         projectId={environment.target.projectId}
       />
     );
@@ -296,13 +303,14 @@ export function ZeropsStopDetailPage({
         groupId={groupId}
         environmentId={environmentId}
         environmentsTold={read.environments !== undefined}
-        groupName={navigation?.structure?.apps.find((app) => app.id === groupId)?.name}
         note={note}
+        pill={pill}
       />
     );
   }
   return (
     <DetailShell
+      pill={pill}
       summary={
         gitPlaceLine === undefined ? undefined : <PlaceLine density="header" line={gitPlaceLine} />
       }
@@ -323,22 +331,22 @@ function ZeropsUnresolvedStopDetailPage({
   groupId,
   environmentId,
   environmentsTold,
-  groupName,
   note,
+  pill,
 }: {
   readonly groupId: string;
   readonly environmentId: string;
   /** HQ told the project's environments, none of them this address's. */
   readonly environmentsTold: boolean;
-  readonly groupName: string | undefined;
   readonly note: UnreadFlowWords | null;
+  readonly pill: React.ReactNode;
 }) {
   const inventory = useInventoryRead() ?? NOT_READ_INVENTORY;
   const stops = runtimeStopsOf(groupId, inventory.projects, undefined).filter(
     (stop) => stop.projectId === environmentId,
   );
   const deployments = useStopDeploymentsShown(stops.map((stop) => stop.projectId));
-  const trail = usePageTrail({ project: { groupId, name: groupName }, here: stops[0]?.name });
+  const trail = usePageTrail({ here: stops[0]?.name });
   const absent = placeAbsent({
     environmentsTold,
     inventoryRead: !inventory.isLoading,
@@ -346,7 +354,7 @@ function ZeropsUnresolvedStopDetailPage({
   });
   const shown = note ?? (absent ? NO_PLACE : null);
   return (
-    <DetailShell title={stops[0]?.name} trail={trail}>
+    <DetailShell pill={pill} title={stops[0]?.name} trail={trail}>
       {shown !== null ? <UnreadNote words={shown} /> : <StopVerdictStandIn />}
       <ZeropsRuntimeStops stops={stops} deployments={deployments} />
     </DetailShell>
@@ -367,9 +375,11 @@ export function stopRepository(
 function ZeropsProjectStopDetailPage({
   groupId,
   projectId,
+  pill,
 }: {
   readonly groupId: string;
   readonly projectId: ProjectId;
+  readonly pill: React.ReactNode;
 }) {
   const recipeFailure = useHqAppFailure(groupId);
   // Whether HQ has answered the application's detail (its recipe, its releases), or said why not.
@@ -438,7 +448,7 @@ function ZeropsProjectStopDetailPage({
   const stopGroupName = useGroupName(groupId);
   const pageTitle =
     stop === undefined ? runtimeStops[0]?.name : placeTitle(stop.name, stop.tier).title;
-  const trail = usePageTrail({ project: { groupId, name: stopGroupName }, here: pageTitle });
+  const trail = usePageTrail({ here: pageTitle });
   const names = useHistoryNames();
   // The place's line as the overview, the project page and the menu say it.
   const places = useApplicationPlaces(groupId).places;
@@ -536,7 +546,7 @@ function ZeropsProjectStopDetailPage({
 
   if (flow === undefined || stop === undefined) {
     return (
-      <DetailShell title={pageTitle} trail={trail}>
+      <DetailShell pill={pill} title={pageTitle} trail={trail}>
         <UnreadDetail groupId={groupId} standIn={<StopVerdictStandIn />} />
         <ZeropsRuntimeStops stops={runtimeStops} deployments={deployments} />
       </DetailShell>
@@ -544,7 +554,7 @@ function ZeropsProjectStopDetailPage({
   }
   if (withheld !== null) {
     return (
-      <DetailShell title={environmentTitle(stop.tier, stop.tier)} trail={trail}>
+      <DetailShell pill={pill} title={environmentTitle(stop.tier, stop.tier)} trail={trail}>
         <Note>{withheld}</Note>
       </DetailShell>
     );
@@ -666,6 +676,7 @@ function ZeropsProjectStopDetailPage({
               }
             : undefined
         }
+        pill={pill}
         trail={trail}
         line={placeLine}
         releasing={production ? releasingTag : undefined}
@@ -970,6 +981,7 @@ export function ZeropsStopPane({
   carried,
   onReleaseExpanded,
   stageDeploys,
+  pill,
   trail,
   line,
   releasing,
@@ -1057,6 +1069,8 @@ export function ZeropsStopPane({
   readonly readFailures?: React.ReactNode;
   /** Runtime read recovery belongs beside the verdict that reports it. */
   readonly readAgain?: React.ReactNode;
+  /** The project's pill over the page (`ProjectPagePill`). */
+  readonly pill?: React.ReactNode;
   /** Where the page sits, outermost first, ending at this place (`usePageTrail`). */
   readonly trail: ReadonlyArray<Crumb>;
   /**
@@ -1322,6 +1336,7 @@ export function ZeropsStopPane({
   const offers = services.flatMap((row) => row.offers);
   return (
     <DetailShell
+      pill={pill}
       actions={
         <>
           {offerAddressSetup && routes.length === 0 && onManageAddresses !== undefined ? (

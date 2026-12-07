@@ -58,6 +58,7 @@ import { ZeropsReadFailure } from "./ZeropsReadFailure";
 import { ZeropsHostedFrame } from "./landing/ZeropsHostedFrame";
 import { PageHeader } from "../ui/page-header";
 import { Crumbs, PageTrail, usePageTrail, type Crumb } from "./system";
+import { ProjectPagePill } from "./ProjectPagePill";
 import { STATUS_BADGE_TONE, VerdictPanelWaiting } from "./primitives";
 import { ZeropsChangeReview } from "./review/ZeropsChangeReview";
 import {
@@ -334,12 +335,16 @@ export function ZeropsChangeDetailPage({
   readonly number: number;
 }) {
   const groupName = useGroupName(groupId);
-  const trail = usePageTrail({ project: { groupId, name: groupName }, here: `#${String(number)}` });
+  // The pill names the project: the trail holds no step of it.
+  const trail = usePageTrail({ here: `#${String(number)}` });
   const titleId = useId();
   return (
     // The trail heads the review's title, as a project's page heads its own: no bar of its own
     // over it, which in the panel stood a second strip under the panel's tabs.
-    <ZeropsHostedFrame bar={false} width="column">
+    <ZeropsHostedFrame
+      pill={<ProjectPagePill groupId={groupId} page="change" projectName={groupName} />}
+      width="column"
+    >
       <ZeropsChangeReview
         frame="page"
         trail={<Crumbs trail={trail} />}
@@ -540,6 +545,7 @@ export function StopVerdictStandIn() {
  * title, so the frame draws no bar of its own.
  */
 export function DetailShell({
+  pill,
   trail,
   title,
   titleTag,
@@ -547,6 +553,8 @@ export function DetailShell({
   actions,
   children,
 }: {
+  /** The project's pill over the page (`ProjectPagePill`). */
+  readonly pill?: React.ReactNode;
   /** Where this page sits, outermost first (`usePageTrail`). */
   readonly trail: ReadonlyArray<Crumb>;
   /** Undefined while the name is not read: its line is held, with no placeholder in it. */
@@ -561,7 +569,8 @@ export function DetailShell({
 }) {
   return (
     // The project page's width: the trail and the title stay put going between them.
-    <ZeropsHostedFrame bar={false} width="page">
+    // With a pill it stands in the bar's place; without one the trail in the page is the top.
+    <ZeropsHostedFrame {...(pill === undefined ? { bar: false } : { pill })} width="page">
       {/* The frame's rhythm spaces the header and every block after it, as on the project page. */}
       <PageHeader
         actions={actions}
