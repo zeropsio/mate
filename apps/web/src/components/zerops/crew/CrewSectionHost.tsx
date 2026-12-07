@@ -39,7 +39,11 @@ import {
   crewRunActive,
   crewRunStanding,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
-import { crewSeatCandidates, crewmatesOnlyHere } from "@t3tools/client-runtime/zerops/crew/crews";
+import {
+  crewNameFor,
+  crewSeatCandidates,
+  crewmatesOnlyHere,
+} from "@t3tools/client-runtime/zerops/crew/crews";
 import { crewmatesOfMate } from "@t3tools/client-runtime/data";
 import { crewStartOf } from "@t3tools/client-runtime/zerops/crew/crewValues";
 import {
@@ -140,6 +144,8 @@ interface CrewSectionHostProps {
   readonly devHosts: ReadonlyArray<CrewDevHost>;
   /** The Mate's other crews' seated crewmates, by handle: who leaves with this crew is the rest. */
   readonly elsewhere: ReadonlyArray<ReadonlyArray<string>>;
+  /** The Mate's other crews' names: a crew made without a name takes one none of them holds. */
+  readonly otherNames: ReadonlyArray<string>;
   /** The crewmate shown in place of the crews, when it is this crew's; `null` draws the crew. */
   readonly tabView: CrewTabView | null;
   readonly setView: (view: CrewTabView | null) => void;
@@ -173,6 +179,7 @@ export function CrewSectionHost({
   cost,
   devHosts,
   elsewhere,
+  otherNames,
   tabView: asked,
   setView,
   several,
@@ -318,7 +325,7 @@ export function CrewSectionHost({
   const create = async (name: string) => {
     setFailure(null);
     const placed = withBuildersPlaced(
-      { ...definition, name: name.trim() === "" ? CREW_WORDS.unnamed : name.trim() },
+      { ...definition, name: name.trim() === "" ? crewNameFor(otherNames) : name.trim() },
       places,
     );
     const saved = await home.save(

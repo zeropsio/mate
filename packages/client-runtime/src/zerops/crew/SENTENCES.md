@@ -1,4 +1,4 @@
-next: CA72
+next: CA73
 
 - CA8 — A confirmed delivery names the exact accepted commits on the branch that holds them and asks for that branch's Draft. An answer with only local edits cannot start a delivery
 - CA1 — A crewmate's login is run only by the person who signed it in: another viewer finds it closed, with whose it is
@@ -66,3 +66,4 @@ next: CA72
 - CA69 — While no crewmate reviews, the Reviews seat is the Mate's own person: the reader in their own Mate, said as You, and in a Mate the reader only reads along in, its owner by name; breaks: a colleague's crew says You review it, to a reader who cannot
 - CA70 — Remove crew's question names the crewmates no other of the Mate's crews seats, who go from the Mate with it, and none another crew seats; breaks: removing a crew deletes crewmates the person was never told about, or names one that stays in another crew
 - CA71 — A crewmate's page in a new crew with no name yet says the crew where the crew's name would stand, and New crew for the way back; breaks: the page reads Job in, Add to and a bare arrow, with nothing where the name should be
+- CA72 — A crew made without a name is called Crew, and the Mate's next ones Crew 2 and Crew 3: the first of those no other crew of the Mate holds, however it is cased; breaks: every crew made without a name is called the same, and the Mate's crews cannot be told apart

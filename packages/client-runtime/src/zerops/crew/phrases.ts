@@ -1048,6 +1048,9 @@ export const CREW_WORDS = {
   startsWithoutAsking: "Starts without asking",
 } as const;
 
+/** What a crew made without a name is called: "Crew", and the Mate's next ones "Crew 2", "Crew 3". */
+export const crewDefaultName = (count: number): string => (count === 1 ? "Crew" : `Crew ${count}`);
+
 /** Create crew, off: "Add a lead first", "Add a lead and a builder first". */
 export const crewCreateOff = (missing: ReadonlyArray<"lead" | "writer">): string =>
   `Add ${missing.map((kind) => (kind === "lead" ? "a lead" : "a builder")).join(" and ")} first`;

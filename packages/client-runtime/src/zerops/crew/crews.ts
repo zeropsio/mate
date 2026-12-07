@@ -8,6 +8,7 @@
 import type { CrewSnapshot } from "@t3tools/contracts";
 
 import { crewRunActive } from "./crewRunStanding.ts";
+import { crewDefaultName } from "./phrases.ts";
 
 /**
  * How a crew holds a Board task, as its snapshot says: its start waits up next for it, which
@@ -47,6 +48,18 @@ export function newCrewId(taken: ReadonlyArray<string>): string {
   for (let count = 2; ; count += 1) {
     const id = `crew${count}`;
     if (!taken.includes(id)) return id;
+  }
+}
+
+/**
+ * The name a crew made without one takes: "Crew", else the first of "Crew 2", "Crew 3" … that no
+ * other crew of the Mate holds, so no two of its crews are called the same.
+ */
+export function crewNameFor(taken: ReadonlyArray<string>): string {
+  const held = new Set(taken.map((name) => name.trim().toLowerCase()));
+  for (let count = 1; ; count += 1) {
+    const name = crewDefaultName(count);
+    if (!held.has(name.toLowerCase())) return name;
   }
 }
 

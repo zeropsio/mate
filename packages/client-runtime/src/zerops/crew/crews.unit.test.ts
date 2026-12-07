@@ -1,6 +1,13 @@
 import { expect, it } from "vite-plus/test";
 
-import { crewHoldOf, crewSeatCandidates, crewToUse, newCrewId, type CrewChoice } from "./crews.ts";
+import {
+  crewHoldOf,
+  crewNameFor,
+  crewSeatCandidates,
+  crewToUse,
+  newCrewId,
+  type CrewChoice,
+} from "./crews.ts";
 import { crewSnapshotFixture } from "./testing/fixtures.ts";
 
 // witness: packages/client-runtime/src/zerops/crew/crews.ts | if (!taken.includes(id)) return id; → return id;
@@ -64,4 +71,15 @@ it("CA55: A crew holds a Board task up next while its start up next is for it, a
     crewHoldOf(waiting, "b-9"),
     crewHoldOf(waiting, "b-7"),
   ]).toEqual([{ kind: "run", runId: "run-3" }, null, null, { kind: "up-next" }, null]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crews.ts | if (!held.has(name.toLowerCase())) return name; → return name;
+it("CA72: A crew made without a name is called Crew, and the Mate's next ones Crew 2 and Crew 3: the first of those no other crew of the Mate holds, however it is cased; breaks: every crew made without a name is called the same, and the Mate's crews cannot be told apart", () => {
+  expect([
+    crewNameFor([]),
+    crewNameFor(["Guestbook crew"]),
+    crewNameFor(["Crew"]),
+    crewNameFor(["crew ", "Crew 2"]),
+    crewNameFor(["Crew 2"]),
+  ]).toEqual(["Crew", "Crew", "Crew 2", "Crew 3", "Crew"]);
 });

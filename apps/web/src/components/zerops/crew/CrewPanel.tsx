@@ -270,6 +270,9 @@ export function CrewPanelBody({
         .map((row) => row.crew.snapshot?.crewmates.map((crewmate) => crewmate.handle) ?? [])}
       environmentId={environmentId}
       held={heldOf(crewId)}
+      otherNames={crews
+        .filter((row) => row.crewId !== crewId)
+        .map((row) => row.crew.snapshot?.crew?.name ?? "")}
       inView={asked?.kind === "crew" && asked.crew === crewId}
       key={crewId}
       mate={mate}
