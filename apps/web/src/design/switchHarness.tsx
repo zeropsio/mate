@@ -23,8 +23,9 @@
  * .switchTo("juno")` switches from a script, so a per-frame sampler can watch
  * a switch it started itself, `.say("mira", text)` lands a message at a
  * conversation's end, `.probeFollow("nova")` measures what a person
- * reading it meets as messages land, and `.follows()` says whether the shown
- * conversation follows its end.
+ * reading it meets as messages land, `.send(key)` and `.probeSend(key)` send
+ * at a conversation's end (`?send=1`) and measure it, and `.follows()` says
+ * whether the shown conversation follows its end.
  *
  * Fixtures only. Nothing here ships — `design-switch.html` is not
  * `index.html`, and no route imports this module.
@@ -49,21 +50,24 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import {
   accountReadsAtom,
+  mateEngineHostAtom,
   MENU_LOADING,
+  type EngineRunCard,
+  type MateEngineHost,
   NOT_READ_HQ,
   shownHqMenuNavigationAtom,
   shownHqNavigationAtom,
 } from "@t3tools/client-runtime/data";
-import { ORG } from "@t3tools/client-runtime/data/fixtures";
+import { engineRun, ORG } from "@t3tools/client-runtime/data/fixtures";
 import type { LegendListRef } from "@legendapp/list/react";
-import { EnvironmentId, MessageId, TurnId } from "@t3tools/contracts";
+import { EnvironmentId, MessageId, TurnId, type RunRecord } from "@t3tools/contracts";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
 import {
   menuStandingLiterals,
   navigationOfOverviewLiteral,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { MateTintId } from "@t3tools/shared/brand";
-import { AtomRegistry } from "effect/reactivity";
+import { Atom, AtomRegistry } from "effect/reactivity";
 
 import { emptyAgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
 import { nextTimelineFollow } from "@t3tools/client-runtime/zerops/timelineFollow";
@@ -73,6 +77,8 @@ import { SidebarZeropsTree, type SidebarProjectFlow } from "~/components/zerops/
 import { AppBarView } from "~/components/chat/appBar/AppBar";
 import { deriveDock } from "~/components/chat/conversationDock.logic";
 import { KeptTimelines } from "~/components/chat/KeptTimelines";
+import type { ConversationNotice } from "~/components/chat/ConversationRows";
+import { resumeCompactionNotice } from "~/components/chat/conversationNotices";
 import type { MessagesTimeline } from "~/components/chat/MessagesTimeline";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { readTimelinePosition } from "~/components/chat/timelineScrollAnchoring";
@@ -656,6 +662,222 @@ function say(key: string, text: string) {
 }
 
 /**
+ * `?send=1`: Send at the end of the shown conversation, by the composer's Send or
+ * `__switchHarness.send(key, text)`, as the app's data path delivers it to an engine Mate: the
+ * person's message lands with the conversation at work in one draw (`useConversationSend`: the
+ * local dispatch and the optimistic message); the server's copy of it comes back `?echo=<ms>`
+ * later (120 by default) with its run queued, and the run starts `?accept=<ms>` after the send
+ * (320 by default).
+ */
+const SENDS = params.get("send") === "1";
+const ECHO_MS = Number(params.get("echo") ?? 120);
+const ACCEPT_MS = Number(params.get("accept") ?? 320);
+interface HarnessSend {
+  readonly entry: TimelineEntry;
+  readonly at: string;
+  /** When the server started the run it opens; null until then. */
+  readonly startedAt: string | null;
+}
+const sends = new Map<string, HarnessSend>();
+const SENT_EVENT = "switch-harness-sent";
+/**
+ * An older session's notice at the conversation's end (`resumeCompactionNotice`), as a Mate idle
+ * for a while offers it; ChatView takes it away from the send on.
+ */
+const RESUME_NOTICE: ReadonlyArray<ConversationNotice> = [
+  resumeCompactionNotice({
+    key: "harness",
+    usedTokens: 182_000,
+    unavailable: null,
+    onCompact: () => undefined,
+    onKeepFullHistory: () => undefined,
+  }),
+];
+const sentTurnOf = (key: string) => {
+  const thread = THREADS.find((candidate) => candidate.key === key)!;
+  return TurnId.make(`${thread.key}-turn-${thread.turns}`);
+};
+/**
+ * With `?send=1` the conversations are the engine's, as a Mate's are: a run is live by its card,
+ * which the server's start of it brings with the message's own run (`useEngineRunCards`).
+ */
+const engineCardsAtom = Atom.make<Readonly<Record<string, EngineRunCard>>>(
+  Object.fromEntries(
+    THREADS.filter((thread) => thread.live !== true).flatMap((thread) =>
+      Array.from({ length: thread.turns }, (_, turn) => {
+        const turnId = `${thread.key}-turn-${turn}`;
+        const calls =
+          turn === thread.turns - 1 && thread.lastCalls !== undefined
+            ? thread.lastCalls
+            : 3 + ((turn * 7) % 6);
+        const startedAt = Date.parse(at(turn * 11)) as RunRecord["queuedAt"];
+        // Each finished run's card names its answer, which stands under it.
+        const run = engineRun(thread.key, turn + 1, {
+          id: turnId as RunRecord["id"],
+          queuedAt: startedAt,
+          admittedAt: startedAt,
+          startedAt,
+          endedAt: Date.parse(at(turn * 11, 8 + calls * 9)) as RunRecord["queuedAt"],
+          summary: {
+            items: 0,
+            calls: { command: calls },
+            answerItemId: `${thread.key}-answer-${turn}` as RunRecord["summary"]["answerItemId"],
+            lastItemSeq: null,
+          },
+        });
+        return [turnId, { runs: [run], liveCalls: [] }] as const;
+      }),
+    ),
+  ),
+);
+const noEnginePages = Atom.make<Readonly<Record<string, never>>>({});
+const harnessEngine = {
+  store: {
+    data: {
+      project: (projection: { readonly name: string }) =>
+        projection.name === "engineRunCards" ? engineCardsAtom : noEnginePages,
+    },
+  },
+} as unknown as MateEngineHost;
+function send(key: string, text = "Ship it to stage when the tests pass.") {
+  const sentAt = new Date().toISOString();
+  const optimistic = personSaid(`${key}-sent`, sentAt, text);
+  if (optimistic.kind !== "message") return;
+  const turnId = sentTurnOf(key);
+  const told = () => window.dispatchEvent(new Event(SENT_EVENT));
+  // The server's word on the run: its card, as `engineRunCards` gives it.
+  const runIs = (patch: Partial<RunRecord>) =>
+    inventoryRegistry.set(engineCardsAtom, {
+      ...inventoryRegistry.get(engineCardsAtom),
+      [turnId]: {
+        runs: [
+          engineRun(key, 99, {
+            id: String(turnId) as RunRecord["id"],
+            end: null,
+            endedAt: null,
+            queuedAt: Date.parse(sentAt) as RunRecord["queuedAt"],
+            ...patch,
+          }),
+        ],
+        liveCalls: [],
+        openerMessageId: optimistic.message.id,
+      },
+    });
+  sends.set(key, { entry: optimistic, at: sentAt, startedAt: null });
+  told();
+  setTimeout(() => {
+    // A start that came first has said all the echo would.
+    if (sends.get(key)?.startedAt !== null) return;
+    sends.set(key, {
+      entry: { ...optimistic, message: { ...optimistic.message, turnId, queued: true } },
+      at: sentAt,
+      startedAt: null,
+    });
+    runIs({ state: "queued", admittedAt: null, startedAt: null });
+    told();
+  }, ECHO_MS);
+  setTimeout(() => {
+    const startedAt = Date.now() as RunRecord["queuedAt"];
+    sends.set(key, {
+      entry: { ...optimistic, message: { ...optimistic.message, turnId } },
+      at: sentAt,
+      startedAt: new Date(startedAt).toISOString(),
+    });
+    runIs({ state: "running", admittedAt: startedAt, startedAt });
+    told();
+  }, ACCEPT_MS);
+}
+
+/** The shown conversation's scroll: a kept one stands inert beside it. */
+function shownList(): HTMLElement | undefined {
+  return [...document.querySelectorAll<HTMLElement>("div")]
+    .filter((element) => {
+      const style = getComputedStyle(element);
+      return (
+        (style.overflowY === "auto" || style.overflowY === "scroll") &&
+        element.scrollHeight > element.clientHeight + 50 &&
+        !element.closest("[inert]")
+      );
+    })
+    .sort((a, b) => b.clientHeight - a.clientHeight)[0];
+}
+
+/**
+ * `__switchHarness.probeSend(key)`: what a person at the conversation's end meets as they send,
+ * measured per frame. The last message wholly in view over the composer before the send has its top
+ * sampled every frame from just before the send until 600 ms after the run's working card stands
+ * under the message. Nothing may move up and then back down: its tops only ever fall.
+ */
+async function probeSend(key: string) {
+  const node = shownList();
+  if (!node) return null;
+  const box = node.getBoundingClientRect();
+  const rowId = [...node.querySelectorAll<HTMLElement>('[data-timeline-row-kind="message"]')]
+    .findLast((row) => {
+      const rect = row.getBoundingClientRect();
+      return rect.top >= box.top && rect.bottom <= box.bottom - COMPOSER_HEIGHT;
+    })
+    ?.getAttribute("data-timeline-row-id");
+  if (rowId === undefined || rowId === null) return null;
+  const rowOf = (id: string) =>
+    node.querySelector<HTMLElement>(`[data-timeline-row-id="${CSS.escape(id)}"]`);
+  const sentId = `${key}-sent`;
+  const workingCard = () => {
+    const sent = rowOf(sentId);
+    if (sent === null) return null;
+    const below = sent.getBoundingClientRect().bottom;
+    return (
+      [...node.querySelectorAll<HTMLElement>('[data-timeline-row-kind="record"]')].find(
+        (row) => row.getBoundingClientRect().top >= below - 1,
+      ) ?? null
+    );
+  };
+  const frames: Array<{
+    t: number;
+    top: number | null;
+    working: boolean;
+    scrollTop: number;
+    scrollHeight: number;
+  }> = [];
+  const start = performance.now();
+  let workingAt: number | null = null;
+  await new Promise<void>((resolve) => {
+    const sample = () => {
+      const now = performance.now();
+      const working = workingCard() !== null;
+      if (working && workingAt === null) workingAt = now;
+      const row = rowOf(rowId);
+      frames.push({
+        t: Math.round(now - start),
+        top: row === null ? null : Math.round(row.getBoundingClientRect().top * 10) / 10,
+        working,
+        scrollTop: Math.round(node.scrollTop),
+        scrollHeight: node.scrollHeight,
+      });
+      if (frames.length === 3) send(key);
+      if ((workingAt !== null && now - workingAt > 600) || now - start > 4000) resolve();
+      else requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  const tops = frames.flatMap((frame) => (frame.top === null ? [] : [frame.top]));
+  const rises = tops.flatMap((top, index) =>
+    index > 0 && top > tops[index - 1]! + 0.5 ? [top - tops[index - 1]!] : [],
+  );
+  return {
+    rowId,
+    before: tops[0] ?? null,
+    after: tops.at(-1) ?? null,
+    min: Math.min(...tops),
+    max: Math.max(...tops),
+    monotonic: rises.length === 0,
+    rises,
+    workingAtMs: workingAt === null ? null : Math.round(workingAt - start),
+    frames,
+  };
+}
+
+/**
  * `__switchHarness.probeFollow(key)`: what a person reading the shown
  * conversation meets as messages land, measured. From the end, following:
  * A — a wheel notch up animating in 10–40 px frames over ~200 ms; A2 — a
@@ -673,17 +895,7 @@ let shownFollows = true;
 async function probeFollow(key: string) {
   const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-  const node = [...document.querySelectorAll<HTMLElement>("div")]
-    .filter((element) => {
-      const style = getComputedStyle(element);
-      // The shown conversation's list: a kept one stands inert beside it.
-      return (
-        (style.overflowY === "auto" || style.overflowY === "scroll") &&
-        element.scrollHeight > element.clientHeight + 50 &&
-        !element.closest("[inert]")
-      );
-    })
-    .sort((a, b) => b.clientHeight - a.clientHeight)[0];
+  const node = shownList();
   if (!node) return null;
   const fromEnd = () => Math.round(node.scrollHeight - node.scrollTop - node.clientHeight);
   const rowAtReadingLine = () => {
@@ -839,6 +1051,13 @@ function useHarnessThread(key: string) {
     window.addEventListener(SAID_EVENT, hear);
     return () => window.removeEventListener(SAID_EVENT, hear);
   }, []);
+  const [sent, setSent] = useState(() => sends.get(key) ?? null);
+  useEffect(() => {
+    const hear = () => setSent(sends.get(key) ?? null);
+    hear();
+    window.addEventListener(SENT_EVENT, hear);
+    return () => window.removeEventListener(SENT_EVENT, hear);
+  }, [key]);
   const loading = shown === "loading";
   const flowRead = useFlowRead();
   // `?earlier=1`: Nova's earlier turns come with a press, after the server's wait.
@@ -861,7 +1080,11 @@ function useHarnessThread(key: string) {
   );
   const entries = useMemo(() => {
     if (loading) return [];
-    const all = [...conversationOf(thread, tick, ended), ...(heard.get(thread.key) ?? [])];
+    const all = [
+      ...conversationOf(thread, tick, ended),
+      ...(heard.get(thread.key) ?? []),
+      ...(sent === null ? [] : [sent.entry]),
+    ];
     const whole =
       EARLIER && thread.key === FLOW_THREAD
         ? earlier === "all"
@@ -880,11 +1103,12 @@ function useHarnessThread(key: string) {
     if (!LANDED_MID) return [...own, novaLanding(new Date(STREAM_STARTED).toISOString())];
     const middle = Math.floor(own.length / 2);
     return [...own.slice(0, middle), novaLanding(own[middle]!.createdAt), ...own.slice(middle)];
-  }, [loading, thread, tick, ended, heard, flowRead, earlier]);
+  }, [loading, thread, tick, ended, heard, sent, flowRead, earlier]);
   return {
     thread,
-    live: thread.live === true && !ended,
+    live: (thread.live === true && !ended) || sent !== null,
     ended,
+    sent,
     phase: shown,
     entries,
     flowRead,
@@ -908,7 +1132,7 @@ const keptForever = () => true;
 const readsNothing = () => null;
 
 function Pane({ threadKey }: { readonly threadKey: string }) {
-  const { thread, live, ended, phase, entries, flowRead, loadEarlier } =
+  const { thread, live, ended, sent, phase, entries, flowRead, loadEarlier } =
     useHarnessThread(threadKey);
   const listRef = useRef<LegendListRef | null>(null);
   const routeThreadKey = threadKeyOf(thread.key);
@@ -963,19 +1187,33 @@ function Pane({ threadKey }: { readonly threadKey: string }) {
     },
     [onManualNavigation],
   );
-  const latestTurn = useMemo(() => latestTurnOf(thread, ended), [thread, ended]);
+  // A send is at work from its draw; the run it opens is the latest turn once the server starts it.
+  const latestTurn = useMemo(
+    () =>
+      sent === null || sent.startedAt === null
+        ? latestTurnOf(thread, ended)
+        : {
+            turnId: sentTurnOf(thread.key),
+            state: "running" as const,
+            startedAt: sent.startedAt,
+            completedAt: null,
+          },
+    [thread, ended, sent],
+  );
+  const runningTurnId = live && latestTurn.state === "running" ? latestTurn.turnId : null;
+  const workStartedAt = sent === null ? latestTurn.startedAt : (sent.startedAt ?? sent.at);
   // What runs alongside the live run, as ChatView gives it the timeline.
   const dock = useMemo(
     () =>
       deriveDock({
         timelineEntries: entries,
         isWorking: live,
-        runningTurnId: live ? latestTurn.turnId : null,
+        runningTurnId,
         agentPanelModel: emptyAgentPanelModel(),
         plan: null,
         pause: null,
       }),
-    [entries, live, latestTurn],
+    [entries, live, runningTurnId],
   );
   const loading = phase === "loading";
   return (
@@ -988,11 +1226,11 @@ function Pane({ threadKey }: { readonly threadKey: string }) {
           crewTimeline={null}
           timeline={{
             isWorking: live,
-            activeTurnStartedAt: live ? latestTurn.startedAt : null,
+            activeTurnStartedAt: live ? workStartedAt : null,
             listRef,
             timelineEntries: entries,
             latestTurn,
-            runningTurnId: live ? latestTurn.turnId : null,
+            runningTurnId,
             working: dock,
             routeThreadKey,
             onImageExpand: () => undefined,
@@ -1015,6 +1253,7 @@ function Pane({ threadKey }: { readonly threadKey: string }) {
             // As ChatView: the list waits a moment for the flow, out of sight.
             flowRead: thread.key !== FLOW_THREAD || flowRead,
             loadEarlier,
+            ...(SENDS && sent === null ? { notices: RESUME_NOTICE } : {}),
           }}
         />
       </div>
@@ -1023,9 +1262,22 @@ function Pane({ threadKey }: { readonly threadKey: string }) {
         style={{ height: COMPOSER_HEIGHT }}
       >
         <div
-          className="mx-auto max-w-3xl rounded-sheet border border-border bg-card shadow-sm"
+          className="mx-auto flex max-w-3xl items-end justify-end rounded-sheet border border-border bg-card p-3 shadow-sm"
           style={{ height: COMPOSER_HEIGHT - 20 }}
-        />
+        >
+          {SENDS ? (
+            <div className="pointer-events-auto">
+              <Button
+                data-harness-send
+                disabled={sent !== null || loading}
+                onClick={() => send(thread.key)}
+                size="sm"
+              >
+                Send
+              </Button>
+            </div>
+          ) : null}
+        </div>
       </div>
     </div>
   );
@@ -1072,6 +1324,8 @@ function Harness() {
       switchTo: (key: string) => setCurrent(key),
       say,
       probeFollow,
+      send,
+      probeSend,
       follows: () => shownFollows,
       threads: THREADS.map((thread) => thread.key),
       frames: landedFrames,
@@ -1119,6 +1373,7 @@ function Harness() {
 }
 
 const inventoryRegistry = emptyInventoryRegistry();
+if (SENDS) inventoryRegistry.set(mateEngineHostAtom, harnessEngine);
 
 function standingMenu(state: "M-rows" | "M-app") {
   const app = { id: "postcards", name: "Postcards" };
