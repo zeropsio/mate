@@ -11,7 +11,7 @@ import { Failure } from "~/components/ui/failure";
 import { OUTSIDE_MATE_MEANS, PRODUCTION_OUTSIDE_MATE } from "@t3tools/client-runtime/zerops";
 import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 import { ArrowUpRightIcon, GlobeIcon } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { useEffectEvent, useId, useLayoutEffect, useState, type ReactNode } from "react";
 
 import type { AppOutsideProduction } from "~/zerops/useAppOutsideProduction";
 
@@ -60,14 +60,7 @@ export function OutsideProductionForm({
   return (
     <>
       <span data-zerops-outside-production-open="">
-        <SectionAction
-          onClick={() => {
-            control.reset();
-            setOpen(true);
-          }}
-        >
-          {children}
-        </SectionAction>
+        <SectionAction onClick={() => setOpen(true)}>{children}</SectionAction>
       </span>
       <OutsideProductionDialog
         control={control}
@@ -102,11 +95,16 @@ export function OutsideProductionDialog({
 }) {
   const [typed, setTyped] = useState("");
   const [shown, setShown] = useState(false);
-  // Each opening starts from what stands; its opener forgets the last refusal (`control.reset`).
+  // Each opening starts from what stands and forgets the last refusal (`control.reset`), whoever
+  // opened it: the control's record of a refusal is the project's, kept across its forms.
   if (open !== shown) {
     setShown(open);
     if (open) setTyped(current?.address ?? "");
   }
+  const forget = useEffectEvent(() => control.reset());
+  useLayoutEffect(() => {
+    if (open) forget();
+  }, [open]);
   const id = useId();
   const { press, save } = control;
   const saving = press.kind === "saving";

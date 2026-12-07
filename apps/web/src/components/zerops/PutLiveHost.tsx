@@ -384,7 +384,6 @@ function PutLiveSheetContainer({
       onAlreadyLive={
         sheet.alreadyLive === true
           ? () => {
-              outside.reset();
               onAlreadyLive();
               close();
             }
