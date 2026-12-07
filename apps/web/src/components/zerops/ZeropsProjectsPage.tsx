@@ -100,8 +100,6 @@ import {
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { withheldProjectNotices, useInventoryRead } from "~/zerops/inventoryContext";
 import { useNowMs } from "~/zerops/useNowMs";
-import { mateUpdateStatus } from "~/zerops/mateUpdate";
-import { useMateUpdateStates } from "~/zerops/useMateUpdate";
 import { useAccountOperations } from "~/zerops/accountOperations";
 import {
   activityMomentOf,
@@ -144,8 +142,6 @@ import { signInSettled } from "./projects/arrival.logic";
 import { stopLinkOf, ZeropsEnvironmentRow } from "./ZeropsEnvironmentRow";
 import { ZeropsHqCard } from "./ZeropsHqCard";
 import { ZeropsMateCard, ZeropsMateVerb } from "./ZeropsMateCard";
-import { ZeropsMateUpdateControl } from "./ZeropsMateUpdateControl";
-import { MateUpdateStatusText } from "./MateUpdateLine";
 import { cn, randomUUID } from "~/lib/utils";
 import { formatRelativeTimeLabel } from "~/timestampFormat";
 import {
@@ -159,11 +155,7 @@ import { environmentSetupStep, ZeropsEnvironmentCreation } from "./ZeropsEnviron
 import { Failure } from "../ui/failure";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic";
 import { EnvironmentSetUpSheet } from "./EnvironmentSetUpSheet";
-import {
-  ZeropsProjectMenu,
-  type ZeropsMenuAction,
-  type ZeropsMenuEntry,
-} from "./ZeropsProjectMenu";
+import { ZeropsProjectMenu, type ZeropsMenuEntry } from "./ZeropsProjectMenu";
 import { GitMirrorDialog } from "./GitMirrorDialog";
 import { ZeropsProjectRenameMenu } from "./ZeropsProjectRenameMenu";
 import { useEnableRoute } from "~/zerops/useEnableRoute";
@@ -841,7 +833,6 @@ export function ZeropsProjectsContent({
   const hqMates = useMatesLinkedInHq();
   // Whether a Mate's conversations are read: one with none says nothing was asked yet.
   const conversationsRead = useMateConversationsRead();
-  const updates = useMateUpdateStates();
   // Whether each project row opens for this person, as the tree carries HQ's `person.entry`. A
   // `listed` row is shown, never opened; one not judged yet is not held back.
   const menuTree = useAtomValue(menuTreeAtom);
@@ -1002,9 +993,8 @@ export function ZeropsProjectsContent({
     candidate: ZeropsCandidatePresentation,
     tags: ZeropsMembership,
     mate: boolean,
-    updateMenuActions?: ReadonlyArray<ZeropsMenuAction>,
   ): React.ReactNode => {
-    const menu = mate ? mateActions.actionsFor(candidate, tags, updateMenuActions) : undefined;
+    const menu = mate ? mateActions.actionsFor(candidate, tags) : undefined;
     const setupOnly = menu?.setupOnly === true;
     return (
       <ZeropsProjectMenu
@@ -1850,17 +1840,7 @@ export function ZeropsProjectsContent({
     const name = projectNameInApp(candidate.project);
     const tint = tints.get(candidate.project.id) ?? "slate";
     const shape = mateShapeOf(candidate.project, tint);
-    // What the menu asked of this Mate's server — a check, an update — is
-    // answered on its card, over its subject, until it settles: the menu
-    // closes on the click, and the update restarts the Mate, so the card is
-    // the one place that stays in view throughout.
-    const updateStatus = mateUpdateStatus(updates.of(candidate));
-    const line =
-      updateStatus === null ? (
-        renderMateLine(candidate, presentation, action, live, busy)
-      ) : (
-        <MateUpdateStatusText status={updateStatus} />
-      );
+    const line = renderMateLine(candidate, presentation, action, live, busy);
 
     // On its project's card: read as its menu row reads it — one face, one line 2, one time.
     if (layout === "row" || layout === "page-card") {
@@ -1870,18 +1850,16 @@ export function ZeropsProjectsContent({
           cardPress={layout === "page-card" ? options.press : undefined}
           coming={input.coming}
           // A Mate whose container has something to say first says it: coming up, a failed
-          // connect and its retry, an update under way.
+          // connect and its retry.
           containerActions={
             mateCardHoldsMenu(input.coming)
               ? renderEnvironmentMenu(candidate, tags, true)
               : (startAction ?? removeAction)
           }
           containerLine={
-            updateStatus !== null ? (
-              <MateUpdateStatusText status={updateStatus} />
-            ) : (!connected && activityOf(candidate) === undefined) || mateLineHoldsVerb(action) ? (
-              renderMateLine(candidate, presentation, action, live, busy)
-            ) : undefined
+            (!connected && activityOf(candidate) === undefined) || mateLineHoldsVerb(action)
+              ? line
+              : undefined
           }
           conversationsRead={conversationsRead(candidate)}
           flow={tags.groupId === undefined ? undefined : projectFlow.flows.get(tags.groupId)}
@@ -1903,43 +1881,22 @@ export function ZeropsProjectsContent({
       );
     }
 
-    if (connected && candidate.environmentId !== undefined) {
-      const environmentId = candidate.environmentId;
-      // The update control's line ("Server x.y.z · x.y.z+1 available")
-      // stays off the card: the version is in the menu, and so is the
-      // update verb the control supplies.
-      return (
-        <ZeropsMateUpdateControl environmentId={environmentId} key={candidate.key} mateName={name}>
-          {({ menuActions }) => (
-            <ZeropsMateCard
-              action={startAction ?? removeAction}
-              busy={busy}
-              face={mateFace(candidate)}
-              layout={layout}
-              line={line}
-              menu={renderEnvironmentMenu(candidate, tags, true, menuActions)}
-              name={name}
-              onSelect={select}
-              shape={shape}
-              snippet={live?.subject === undefined ? undefined : live.snippet}
-              time={live?.subject === undefined ? undefined : formatRelativeTimeLabel(live.at)}
-              tint={tint}
-            />
-          )}
-        </ZeropsMateUpdateControl>
-      );
-    }
+    const subject =
+      connected && candidate.environmentId !== undefined && live?.subject !== undefined;
     return (
       <ZeropsMateCard
         action={startAction ?? removeAction}
         busy={busy}
         face={mateFace(candidate)}
+        key={candidate.key}
         layout={layout}
         line={line}
-        menu={renderEnvironmentMenu(candidate, tags, true, [])}
+        menu={renderEnvironmentMenu(candidate, tags, true)}
         name={name}
         onSelect={select}
         shape={shape}
+        snippet={subject ? live.snippet : undefined}
+        time={subject ? formatRelativeTimeLabel(live.at) : undefined}
         tint={tint}
       />
     );

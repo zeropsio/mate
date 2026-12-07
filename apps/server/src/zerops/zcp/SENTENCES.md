@@ -18,7 +18,7 @@ next: ZC27
 - ZC16 — A zcp older than 9.320.1, a dev build of one, or one whose version cannot be read is asked only its version for an archive release, which reads failed
 - ZC17 — A zcp once found able to release is not asked its version again
 - ZC18 — Outside a Zerops project the Mate's update line is absent and zcp is never asked; inside one it holds zcp's answer, and stays absent when zcp is missing
-- ZC19 — A check that zcp fails keeps and returns the last good update line
+- ZC19 — A failed check reports its failure and keeps the last good update line in the descriptor
 - ZC20 — The update line relays zcp's reading of itself and whether, and why, only a restart gets the Mate current
 - ZC21 — A local re-read of zcp's status relays a postponed update with since, what for and why, and the update line publishes it
 - ZC22 — zcp is asked where the work stands as `where --json`, with one `--lease` per bound alias and stdin closed. Several aliases require zcp 9.320.1 or later.

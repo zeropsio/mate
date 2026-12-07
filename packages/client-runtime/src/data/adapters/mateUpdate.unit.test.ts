@@ -13,7 +13,7 @@ import { EnvironmentSupervisor } from "../../connection/supervisor.ts";
 import type { WsRpcProtocolClient } from "../../rpc/protocol.ts";
 import type * as RpcSession from "../../rpc/session.ts";
 import { makeAccountStore, readsOfState } from "../store.ts";
-import { mateUpdate, mateUpdateStates } from "../projections/mateUpdate.ts";
+import { mateUpdate } from "../projections/mateUpdate.ts";
 import { makeMateUpdates, makeMateUpdateWire } from "./mateUpdate.ts";
 
 const env = EnvironmentId.make("one");
@@ -34,15 +34,12 @@ const setup = (overrides: Partial<Parameters<typeof makeMateUpdates>[0]> = {}) =
   return { store, host, read: (id = env) => mateUpdate.derive(readsOfState(store.state()), id) };
 };
 
-// witness: packages/client-runtime/src/data/adapters/mateUpdate.ts | value: { requestId, containerKey }, → value: { requestId, containerKey: null },
+// witness: packages/client-runtime/src/data/projections/mateUpdate.ts | const request = read.fact("mateUpdateRequest", environmentId); → const request = read.fact("mateUpdateRequest", "one");
 it("AD29: An update belongs to the Mate it was started on, also while that Mate's socket is down", async () => {
-  const { host, store, read } = setup();
-  await host.update(env, server, "2", "container");
+  const { host, read } = setup();
+  await host.update(env, server, "2");
   expect(read().state).toEqual({ phase: "updating", to: "2" });
   expect(read(other).state).toEqual({ phase: "idle" });
-  expect(mateUpdateStates.derive(readsOfState(store.state()), null).get(env)?.containerKey).toBe(
-    "container",
-  );
   host.observe(env, null);
   expect(read().state.phase).toBe("updating");
   host.close();
@@ -63,10 +60,10 @@ it("AD30: An update whose answer was lost is never sent again, and the Mate's la
       check: () => Effect.succeed(available),
     },
   });
-  await host.update(env, server, "2", null);
+  await host.update(env, server, "2");
   expect(read().state.phase).toBe("updating");
   expect(read().notice).toContain("answer was lost");
-  await host.update(env, server, "2", null);
+  await host.update(env, server, "2");
   expect(sends).toEqual([env]);
   host.observe(env, { serverVersion: "2", bootId: "new" });
   expect(read().state).toEqual({ phase: "updated", to: "2" });
@@ -90,7 +87,7 @@ it.effect(
           check: () => Effect.succeed(available),
         },
       });
-      const update = host.update(env, server, "2", null);
+      const update = host.update(env, server, "2");
       yield* Deferred.await(started);
       host.observe(env, { serverVersion: "2", bootId: "new" });
       const beforeAnswer = read().state.phase;
@@ -140,16 +137,17 @@ it.effect(
           update: (id) => wire.update(id).pipe(Effect.provideService(Clock.Clock, clock)),
         },
       });
-      const update = host.update(env, server, "2", null);
+      const update = host.update(env, server, "2");
       yield* TestClock.adjust(50);
       yield* Effect.promise(() => update);
       expect(sends).toEqual([]);
       expect(read().state).toEqual({
         phase: "failed",
+        action: "update",
         message: "This Mate is not connected, so the update was not sent. Update again once it is.",
       });
       yield* SubscriptionRef.set(link, up);
-      yield* Effect.promise(() => host.update(env, server, "2", null));
+      yield* Effect.promise(() => host.update(env, server, "2"));
       expect(sends).toEqual(["update"]);
       expect(read().state).toEqual({ phase: "updating", to: "2" });
       host.close();
@@ -176,7 +174,7 @@ it("AD33: A finished restart for zcp says zcp's version, never the unchanged Mat
   const { host, read } = setup({
     wire: { update: () => Effect.succeed(started), check: () => Effect.succeed(behind) },
   });
-  await host.update(env, server, "zcp 9.226.0", null, { zcp: "9.226.0" });
+  await host.update(env, server, "zcp 9.226.0", { zcp: "9.226.0" });
   host.observe(env, {
     serverVersion: "1",
     bootId: "new",

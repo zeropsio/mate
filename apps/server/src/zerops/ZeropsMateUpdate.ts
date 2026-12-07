@@ -9,9 +9,10 @@
  * of zcp's cancels, and again from the release source whenever the screen asks
  * (`zerops.mate.checkUpdate`) or a person's Update ran — never fabricating a value: outside a
  * Zerops project, or when `zcp` is not on PATH (MU-3), the answer has no update. A failed
- * status read is logged and keeps the previous answer, if any.
+ * local status read is logged and keeps the previous answer, if any. An on-demand check reports
+ * release source or command failures to its caller while the descriptor keeps its last answer.
  */
-import type { ExecutionEnvironmentUpdate } from "@t3tools/contracts";
+import { ZeropsMateUpdateError, type ExecutionEnvironmentUpdate } from "@t3tools/contracts";
 import type { ReadState } from "@t3tools/shared/readState";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -22,7 +23,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { ServerConfig } from "../config.ts";
 import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
-import { ZeropsCli } from "./ZeropsCli.ts";
+import { ZeropsCli, type ZeropsCliError } from "./ZeropsCli.ts";
 import { zcpSupportsRunVersion, type MateStatusResult } from "./zeropsMateUpdateParse.ts";
 
 type MateUpdateObservation =
@@ -51,10 +52,10 @@ export class ZeropsMateUpdate extends Context.Service<
     /**
      * `zerops.mate.checkUpdate`'s implementation: runs `zcp mate status` now, updates
      * {@link current}, and returns the new value — the descriptor's `update` field re-read on
-     * demand (MU-1: never a version comparison done here or by the client). A failed check keeps
-     * the previous held value and returns it unchanged.
+     * demand (MU-1: never a version comparison done here or by the client). A failed check
+     * reports the failure and keeps the previous held value in the descriptor.
      */
-    readonly check: Effect.Effect<ExecutionEnvironmentUpdate | undefined>;
+    readonly check: Effect.Effect<ExecutionEnvironmentUpdate | undefined, ZeropsMateUpdateError>;
     /**
      * Re-reads `zcp mate status --local` into {@link current}: at start, and on zcp's cancel of a
      * drain, which zcp sends after recording or clearing a postponement (§2.9 step 2). A failed
@@ -105,37 +106,58 @@ const failed = { read: "failed", status: undefined, update: undefined, runVersio
 
 export const make = (options: ZeropsMateUpdateOptions) =>
   Effect.gen(function* () {
-    const readStatus = (local: boolean) => {
-      if (!options.isZeropsEnvironment) return Effect.succeed(noTooling);
+    const readStatus = (
+      local: boolean,
+    ): Effect.Effect<MateStatusResult | undefined, ZeropsCliError> => {
+      if (!options.isZeropsEnvironment) return Effect.undefined;
       return Effect.suspend(() =>
         local ? options.cli.mateStatus({ local: true }) : options.cli.mateStatus(),
-      ).pipe(
-        Effect.map(answered),
-        Effect.catchTags({
-          ZeropsCliNotFound: () => Effect.succeed(noTooling),
-          ZeropsCliFailed: () =>
-            Effect.logWarning("zerops mate update: status read failed", { local }).pipe(
-              Effect.as(failed),
-            ),
-        }),
       );
     };
-    const state = yield* SubscriptionRef.make(yield* readStatus(true));
+    const localStatus = readStatus(true).pipe(
+      Effect.map(answered),
+      Effect.catchTags({
+        ZeropsCliNotFound: () => Effect.succeed(noTooling),
+        ZeropsCliFailed: () =>
+          Effect.logWarning("zerops mate update: local status read failed").pipe(Effect.as(failed)),
+      }),
+    );
+    const state = yield* SubscriptionRef.make(yield* localStatus);
     const observation = SubscriptionRef.get(state);
-    const refresh = (local: boolean) =>
-      Effect.flatMap(readStatus(local), (next) =>
-        SubscriptionRef.modify(state, (held) => {
-          if (next.read === "failed") return [held.update, held];
-          // zcp stamps every answer with the moment it ran. Keep the stamp when its facts agree.
-          if (
-            held.status !== undefined &&
-            next.status !== undefined &&
-            sameAnswer(held.status, next.status)
-          )
-            return [held.update, held];
-          return [next.update, next];
-        }),
-      );
+    const hold = (next: typeof failed | ReturnType<typeof answered>) =>
+      SubscriptionRef.modify(state, (held) => {
+        if (next.read === "failed") return [held.update, held];
+        // zcp stamps every answer with the moment it ran. Keep the stamp when its facts agree.
+        if (
+          held.status !== undefined &&
+          next.status !== undefined &&
+          sameAnswer(held.status, next.status)
+        )
+          return [held.update, held];
+        return [next.update, next];
+      });
+    const check = readStatus(false).pipe(
+      Effect.catchTags({
+        ZeropsCliNotFound: () =>
+          new ZeropsMateUpdateError({
+            reason: "zcp-not-found",
+            message: "zcp is not available in this environment.",
+          }),
+        ZeropsCliFailed: () =>
+          new ZeropsMateUpdateError({
+            reason: "zcp-failed",
+            message: "zcp couldn't check for updates.",
+          }),
+      }),
+      Effect.flatMap((status) =>
+        status?.error === undefined
+          ? hold(answered(status))
+          : new ZeropsMateUpdateError({
+              reason: "zcp-failed",
+              message: "The release source didn't answer.",
+            }),
+      ),
+    );
 
     return {
       observation,
@@ -145,8 +167,8 @@ export const make = (options: ZeropsMateUpdateOptions) =>
         Stream.map(({ update }) => update),
         Stream.changes,
       ),
-      check: refresh(false),
-      readLocal: Effect.asVoid(refresh(true)),
+      check,
+      readLocal: localStatus.pipe(Effect.flatMap(hold), Effect.asVoid),
     } satisfies ZeropsMateUpdate["Service"];
   });
 

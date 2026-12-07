@@ -1,3 +1,7 @@
+function leadState<const Id extends string>(id: Id, label: string) {
+  return { id, label, shows: "detail" } as const;
+}
+
 export default {
   title: "Project Settings / Mates",
   area: "Settings",
@@ -40,5 +44,16 @@ export default {
     { shows: "mate-unavailable", id: "mate-missing", label: "Mate no longer here" },
     { shows: "mate-unavailable", id: "mate-no-access", label: "Mate with no access" },
     { shows: "mate-unavailable", id: "mate-unavailable", label: "Mate settings unavailable" },
+
+    leadState("lead-calm", "Mate current, computer live"),
+    leadState("lead-checking", "Checking for updates"),
+    leadState("lead-checked", "Checked and up to date"),
+    leadState("lead-check-failed", "Update check failed"),
+    leadState("lead-update-waits", "Mate update available"),
+    leadState("lead-update-together", "Two updates available"),
+    leadState("lead-updated", "Updated Mate answers"),
+    leadState("lead-update-failed", "Mate update failed"),
+    leadState("lead-computer-failed", "Computer read failed"),
+    leadState("lead-start-failed", "Start failed"),
   ],
 } as const;

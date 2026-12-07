@@ -1,5 +1,7 @@
+import type { ZeropsServiceUsage } from "@t3tools/client-runtime/zerops/topology";
 import {
   ZeropsUserId,
+  type ExecutionEnvironmentUpdate,
   type ZeropsAgentAuth,
   type ZeropsAgentAuthSnapshot,
 } from "@t3tools/contracts";
@@ -7,6 +9,22 @@ import {
 import type { MateListLine } from "~/components/settingsNext/mates/mates.logic";
 
 import { fixtureNow } from "./mount";
+
+export const mateComputer = {
+  containers: 1,
+  cores: { used: 0.04, limit: 2 },
+  memoryGb: { used: 0.59, limit: 4 },
+  diskGb: { used: 3.1, limit: 5 },
+} satisfies ZeropsServiceUsage;
+
+export const mateCurrent = {
+  installed: "0.16.111",
+  latest: "0.16.111",
+  available: false,
+  checkedAt: "2026-12-07T10:00:00Z",
+} satisfies ExecutionEnvironmentUpdate;
+
+export const mateBehind = { ...mateCurrent, latest: "0.16.112", available: true };
 
 export const automatedKey = { organization: "Acme" } as const;
 

@@ -8,7 +8,6 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   containerSnapshotOf,
   containerVerdict,
-  environmentTarget,
   targetProject,
   type ContainerSnapshot,
   type ContainerVerdict,
@@ -16,16 +15,11 @@ import {
   type TargetKey,
 } from "@t3tools/client-runtime/zerops/environments";
 import type { MateLinkValue } from "@t3tools/client-runtime/data";
-import type { EnvironmentId } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
 import { useMemo } from "react";
 
 import { hqMateVersionsAtom } from "~/state/zerops";
-import {
-  currentAccountEnvironments,
-  useEnvironmentMachines,
-  useMateLinkValues,
-} from "./accountEnvironments";
+import { currentAccountEnvironments, useMateLinkValues } from "./accountEnvironments";
 
 /**
  * Our verb was accepted for this target: its container shows it until a read fact settles it.
@@ -112,12 +106,6 @@ export function useTargetContainer(key: TargetKey | null): TargetContainer {
     }),
     [key, link, mate],
   );
-}
-
-/** The container of the target that holds or remembers this environment (§4.4). */
-export function useEnvironmentContainer(environmentId: EnvironmentId): TargetContainer {
-  const environments = useEnvironmentMachines();
-  return useTargetContainer(environmentTarget(environments, environmentId)?.key ?? null);
 }
 
 /** Every Mate container of the account, as the account's store holds it now. */

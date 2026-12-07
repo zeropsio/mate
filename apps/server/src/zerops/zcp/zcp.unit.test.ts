@@ -605,7 +605,7 @@ it.effect("ZC17: A zcp once found able to release is not asked its version again
   }),
 );
 
-// witness: apps/server/src/zerops/ZeropsMateUpdate.ts | if (!options.isZeropsEnvironment) return Effect.succeed(noTooling); → if (options.isZeropsEnvironment) return Effect.succeed(noTooling);
+// witness: apps/server/src/zerops/ZeropsMateUpdate.ts | if (!options.isZeropsEnvironment) return Effect.undefined; → if (options.isZeropsEnvironment) return Effect.undefined;
 it.effect(
   "ZC18: Outside a Zerops project the Mate's update line is absent and zcp is never asked; inside one it holds zcp's answer, and stays absent when zcp is missing",
   () =>
@@ -646,31 +646,44 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsMateUpdate.ts | if (next.read === "failed") return [held.update, held]; → if (next.read === "failed") return [next.update, next];
-it.effect("ZC19: A check that zcp fails keeps and returns the last good update line", () =>
-  Effect.gen(function* () {
-    let call = 0;
-    const service = yield* Effect.scoped(
-      makeMateUpdate({
-        cli: stubCli(() => {
-          call += 1;
-          return call === 1
-            ? Effect.succeed(STATUS_RESULT)
-            : Effect.fail(new ZeropsCli.ZeropsCliFailed({ command: "zcp", reason: "timed out" }));
+// witness: apps/server/src/zerops/ZeropsMateUpdate.ts | status?.error === undefined → true
+it.effect(
+  "ZC19: A failed check reports its failure and keeps the last good update line in the descriptor",
+  () =>
+    Effect.gen(function* () {
+      let call = 0;
+      const service = yield* Effect.scoped(
+        makeMateUpdate({
+          cli: stubCli(() => {
+            call += 1;
+            if (call === 1) return Effect.succeed(STATUS_RESULT);
+            if (call === 2)
+              return Effect.succeed({
+                ...STATUS_RESULT,
+                latest: "",
+                error: "release source failed",
+              });
+            return Effect.fail(
+              new ZeropsCli.ZeropsCliFailed({ command: "zcp", reason: "timed out" }),
+            );
+          }),
+          isZeropsEnvironment: true,
         }),
-        isZeropsEnvironment: true,
-      }),
-    );
-    const lastGood = {
-      installed: "0.8.0",
-      latest: "0.8.1",
-      available: true,
-      checkedAt: "2026-09-09T00:00:00Z",
-    };
-    expect(yield* service.current).toEqual(lastGood);
-    expect(yield* service.check).toEqual(lastGood);
-    expect(yield* service.current).toEqual(lastGood);
-  }),
+      );
+      const lastGood = {
+        installed: "0.8.0",
+        latest: "0.8.1",
+        available: true,
+        checkedAt: "2026-09-09T00:00:00Z",
+      };
+      const checked = service.check.pipe(
+        Effect.match({ onFailure: (error) => error.message, onSuccess: () => "answered" }),
+      );
+      expect(yield* service.current).toEqual(lastGood);
+      expect(yield* checked).toBe("The release source didn't answer.");
+      expect(yield* checked).toBe("zcp couldn't check for updates.");
+      expect(yield* service.current).toEqual(lastGood);
+    }),
 );
 
 // witness: apps/server/src/zerops/ZeropsMateUpdate.ts | needed: status.restartNeeded, → needed: status.updateAvailable,

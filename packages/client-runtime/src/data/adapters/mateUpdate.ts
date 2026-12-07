@@ -78,7 +78,6 @@ export interface MateUpdateHost {
     environmentId: EnvironmentId,
     server: UpdateServer,
     to: string,
-    containerKey: string | null,
     /** The press found that only a container restart gets the Mate current, and what it installs. */
     restart?: MateRestartTarget,
   ) => Promise<void>;
@@ -230,7 +229,7 @@ export function makeMateUpdates(options: {
   const checks = new Map<EnvironmentId, Promise<ExecutionEnvironmentUpdate | null | undefined>>();
   return {
     observe,
-    async update(environmentId, server, to, containerKey, restart) {
+    async update(environmentId, server, to, restart) {
       if (!current()) return;
       const previous = readsOfState(store.state()).fact("mateUpdateRequest", environmentId);
       if (previous.kind === "known" && previous.value.requestId !== null) {
@@ -247,7 +246,7 @@ export function makeMateUpdates(options: {
       publish(updateRequestScope(environmentId), {
         family: "mateUpdateRequest",
         id: environmentId,
-        value: { requestId, containerKey },
+        value: { requestId },
         revision: revision("mateUpdateRequest", environmentId),
       });
       // Observation starts before the call: the restart may lose the answer entirely.
@@ -282,7 +281,7 @@ export function makeMateUpdates(options: {
         publish(updateRequestScope(environmentId), {
           family: "mateUpdateRequest",
           id: environmentId,
-          value: { ...latest.value, requestId: null },
+          value: { requestId: null },
           revision: revision("mateUpdateRequest", environmentId),
         });
       }

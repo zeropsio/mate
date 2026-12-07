@@ -33,9 +33,11 @@ import { useZeropsContainers } from "~/zerops/zeropsContainers";
 
 import { SettingsPlatformLink } from "../SettingsPlatformLink";
 import { ValuesDoor, ValuesVault } from "../values/ValuesVault";
+import { MateLeadCard } from "./MateLeadCard";
 import { MateSettingRow, MateSettingsSection, MatesView } from "./MatesView";
-import { matePageOffers, matePageReach } from "./mates.logic";
+import { matePageHeading, matePageOffers, matePageReach } from "./mates.logic";
 import { useMateConfigurationReading } from "./useMateConfigurationReading";
+import { useMateLead } from "./useMateLead";
 
 const PANEL_TITLES = { persona: "Persona", tools: "Tools" } as const;
 type Panel = keyof typeof PANEL_TITLES;
@@ -70,6 +72,10 @@ export function MateDetail({
     automatedKey,
     deletion,
     signIn: standing,
+    connection,
+    operationLine,
+    projectChange,
+    stop,
   } = useMateConfigurationReading(member, projectId, candidate, environmentId, organization, {
     page: true,
   });
@@ -97,6 +103,7 @@ export function MateDetail({
   const mainEnvironment = useAtomValue(overview, (answer) =>
     answer?.main ? answer.identity?.environmentId : undefined,
   );
+  const hqVersion = useAtomValue(overview, (answer) => answer?.identity?.serverVersion);
   const threadId = useAtomValue(activity, (reading) => reading?.threadId);
   const muteEnvironment = mainEnvironment ?? (threadId !== undefined ? environmentId : undefined);
   const mute =
@@ -123,6 +130,45 @@ export function MateDetail({
   const start = chip.kind === "stopped" || offers.start !== undefined;
   const lifecycle = start ? offers.start : offers.restart;
   const reason = automatedKey === undefined ? undefined : chip.reportedError;
+  const recovering = offers.recovery.length > 0;
+  const operationReason =
+    operationLine !== undefined && "text" in operationLine ? operationLine.text : undefined;
+  const recoveryReason = recovering
+    ? (actions.trouble ?? operationReason ?? "The operation stopped.")
+    : undefined;
+  const powerFailure =
+    projectChange?.kind === "mate_start" &&
+    projectChange.standing.kind === "failed" &&
+    operationReason
+      ? { line: operationReason.replace("Start failed · ", "Start failed: "), dot: true }
+      : operationLine?.kind === "restart-failed"
+        ? { line: operationLine.text, dot: false }
+        : undefined;
+  const lead = useMateLead({
+    projectId,
+    connection,
+    environmentId: reach.live ? (environmentId ?? null) : null,
+    name,
+    hqVersion,
+    serviceId: candidate?.service?.id,
+    stop,
+    held:
+      operationLine?.kind === "deleting" ||
+      operationLine?.kind === "moving" ||
+      operationLine?.kind === "restarting" ||
+      operationLine?.kind === "handing-over" ||
+      operationLine?.kind === "mate-changing",
+    operationStopped: operationLine?.kind === "move-stopped" || recovering,
+    failure: powerFailure,
+    recovery: offers.recovery,
+    recoveryReason,
+    mayConnect: person?.entry !== "read_only" && person?.entry !== "none",
+    operates: person?.entry === "operates",
+    headHasPrimary:
+      start ||
+      standing.kind === "needs-sign-in" ||
+      matePageHeading(chip, undefined, false, recovering).primary !== undefined,
+  });
   const addressLine =
     publicAccess.state === "ready" ? `${publicAccess.routes.length} open to the web` : undefined;
   const addressDoor =
@@ -163,9 +209,8 @@ export function MateDetail({
             }
           : undefined
       }
-      operationLine={reason ?? chip.stoppedReason ?? chip.detail}
-      recovery={offers.recovery}
-      trouble={actions.trouble}
+      recovering={recovering}
+      trouble={recoveryReason === undefined ? actions.trouble : null}
       dialogs={
         <>
           {actions.dialogs}
@@ -207,6 +252,7 @@ export function MateDetail({
         </>
       }
     >
+      <MateLeadCard {...lead} />
       {automatedKey === undefined ? (
         <ZeropsAgentSettings
           crew={crew.snapshot}

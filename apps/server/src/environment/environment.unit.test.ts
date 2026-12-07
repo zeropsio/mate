@@ -149,7 +149,8 @@ it.effect(
         const first = yield* encode(yield* observed);
         expect(first.updateRead).toEqual(before.read);
         expect(first.update).toEqual(before.update);
-        yield* status.check;
+        const check = yield* Effect.result(status.check);
+        expect(check._tag).toBe(next === failed ? "Failure" : "Success");
         const later = yield* encode(yield* observed);
         expect(later.updateRead).toEqual(after.read);
         expect(later.update).toEqual(after.update);

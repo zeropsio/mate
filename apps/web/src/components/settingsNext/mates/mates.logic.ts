@@ -119,10 +119,16 @@ export function matePageOffers<Action extends OfferedAction>(
     access: offered("access"),
     move: offered("move"),
     delete: offered("delete"),
-    recovery: actions.filter(
-      (entry) =>
-        !entry.disabled && (entry.id.startsWith("continue-") || entry.id.startsWith("end-")),
-    ),
+    // End, then Continue: the version row's pair ends on its primary.
+    recovery: actions
+      .filter(
+        (entry) =>
+          !entry.disabled && (entry.id.startsWith("continue-") || entry.id.startsWith("end-")),
+      )
+      .sort(
+        (left, right) =>
+          Number(left.id.startsWith("continue-")) - Number(right.id.startsWith("continue-")),
+      ),
   };
 }
 
@@ -271,7 +277,13 @@ function mateStateMark({ kind, tone }: MateChip) {
       : undefined;
 }
 
-export function matePageHeading(chip: MateChip, owner: string | undefined, readOnly: boolean) {
+/** A recovery HQ offers takes the primary from the power verb: its Continue sits in the version row. */
+export function matePageHeading(
+  chip: MateChip,
+  owner: string | undefined,
+  readOnly: boolean,
+  recovering = false,
+) {
   const { kind, label } = chip;
   return {
     line: [
@@ -285,7 +297,8 @@ export function matePageHeading(chip: MateChip, owner: string | undefined, readO
     primary:
       kind === "needs-you"
         ? "conversation"
-        : kind === "stopped" || kind === "not-answering" || kind === "restart-failed"
+        : !recovering &&
+            (kind === "stopped" || kind === "not-answering" || kind === "restart-failed")
           ? "power"
           : undefined,
   } as const;

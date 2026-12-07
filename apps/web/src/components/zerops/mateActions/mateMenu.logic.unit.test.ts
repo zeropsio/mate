@@ -134,10 +134,9 @@ it("MMO3: A birth's offered project deletion opens the bound project's deletion 
 });
 
 // witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | if (verbs.restart) { → if (verbs.restart && !restartRuns) {
-it("MMO4: A Mate keeps Restart and Stop visible but disabled while a restart runs, above the update and the quiet verbs", () => {
+it("MMO4: A Mate keeps Restart and Stop visible but disabled while a restart runs, above the quiet verbs", () => {
   const candidate = { ...mate, project: { ...mate.project, hq: { ...app, operation: restart } } };
   const menu = mateMenuOffers(candidate, tags, noDeletion, noBirths, null, viewer, {
-    hasExtraQuick: true,
     serverVersion: "1.2.3",
   });
   expect(menu.setupOnly).toBe(false);
@@ -146,7 +145,6 @@ it("MMO4: A Mate keeps Restart and Stop visible but disabled while a restart run
   ).toEqual([
     ["restart", true],
     ["stop", true],
-    ["extra-quick"],
     ["quick"],
     ["rename-agent", false],
     ["face", true],

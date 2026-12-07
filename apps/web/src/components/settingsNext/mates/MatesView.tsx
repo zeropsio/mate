@@ -21,6 +21,7 @@ import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { PAGE_TAB_BODY } from "~/components/zerops/project/pageLayout";
 import { cn } from "~/lib/utils";
 
+import { MateLeadCardSkeleton } from "./MateLeadCard";
 import {
   matePageHeading,
   type MateChip,
@@ -234,8 +235,8 @@ export type MatesViewProps =
         | { readonly label: "Start" | "Restart…"; readonly onSelect: (() => void) | undefined }
         | undefined;
       readonly offers?: MateMenuOffers;
-      readonly recovery?: ReadonlyArray<ZeropsMenuAction>;
-      readonly operationLine?: string | undefined;
+      /** HQ offers a stopped operation's End and Continue; the lead card holds them. */
+      readonly recovering?: boolean;
       readonly trouble?: string | null | undefined;
       readonly children?: ReactNode;
       readonly dialogs?: ReactNode;
@@ -281,19 +282,22 @@ export function MatesView(props: MatesViewProps) {
   }
   if (props.kind === "mate-loading") {
     return (
-      <PageHeader
-        aria-busy="true"
-        trail={props.trail}
-        stackActionsOnPhone
-        lead={<Skeleton className="size-10" shape="pill" />}
-        title={<Skeleton className="block h-4 w-24" />}
-        line={
-          <span className="flex h-5 items-center">
-            <Skeleton className="h-3 w-16" />
-          </span>
-        }
-        actions={<Skeleton className="h-7 w-66" />}
-      />
+      <div className={PAGE_TAB_BODY}>
+        <PageHeader
+          aria-busy="true"
+          trail={props.trail}
+          stackActionsOnPhone
+          lead={<Skeleton className="size-10" shape="pill" />}
+          title={<Skeleton className="block h-4 w-24" />}
+          line={
+            <span className="flex h-5 items-center">
+              <Skeleton className="h-3 w-16" />
+            </span>
+          }
+          actions={<Skeleton className="h-7 w-66" />}
+        />
+        <MateLeadCardSkeleton />
+      </div>
     );
   }
   if (props.kind === "mate-unavailable") {
@@ -304,11 +308,12 @@ export function MatesView(props: MatesViewProps) {
       </div>
     );
   }
-  const { chip, power, openConversation, operationLine, recovery } = props;
+  const { chip, power, openConversation } = props;
   const head = matePageHeading(
     chip,
     props.automated ? undefined : props.owner,
     props.readOnly === true,
+    props.recovering === true,
   );
   return (
     <div className={PAGE_TAB_BODY}>
@@ -350,16 +355,6 @@ export function MatesView(props: MatesViewProps) {
         }
       />
       {props.trouble && <Failure size="line" cause={props.trouble} />}
-      {(operationLine || (recovery?.length ?? 0) > 0) && (
-        <div className="flex flex-wrap items-center gap-2">
-          {operationLine && <Text variant="meta">{operationLine}</Text>}
-          {recovery?.map((action) => (
-            <Button key={action.id} size="sm" variant="secondary" onClick={action.onSelect}>
-              {action.label}
-            </Button>
-          ))}
-        </div>
-      )}
       {props.children}
       {props.dialogs}
     </div>

@@ -153,13 +153,6 @@ interface ZeropsMateCardProps {
    */
   readonly snippet?: string | undefined;
   /**
-   * The muted "Server x.y.z" / "Server x.y.z · x.y.z+1 available" line
-   * (`mateUpdateLine`), and the Update verb beside it when there is one —
-   * the descriptor's `update` field, quietly, never a banner (spec-mate.md
-   * §2.9).
-   */
-  readonly updateLine?: ReactNode;
-  /**
    * What clicking the Mate does — opens its conversation, or connects to it.
    * Absent, the card is still: the line then carries whatever verb there is.
    */
@@ -186,7 +179,6 @@ export function ZeropsMateCard({
   line,
   time,
   snippet,
-  updateLine,
   onSelect,
   action,
   menu,
@@ -263,16 +255,6 @@ export function ZeropsMateCard({
             data-zerops-surface="mate-snippet"
           >
             {snippet}
-          </Text>
-        )}
-        {updateLine === undefined || updateLine === null ? null : (
-          <Text
-            className="flex min-w-0 items-center gap-1.5"
-            render={<div />}
-            variant="note"
-            data-zerops-surface="mate-update-line"
-          >
-            {updateLine}
           </Text>
         )}
       </div>

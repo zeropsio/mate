@@ -19,7 +19,6 @@ import { Button } from "../ui/button";
 import { PanelBar } from "../ui/panel-bar";
 import { GitBrowserLink, gitCommitLink } from "./gitBrowser/GitBrowserLink";
 import { commitChangesState, type CommitChangesState } from "./ZeropsGitCommitChanges.logic";
-import { ZeropsMateUpdateControl } from "./ZeropsMateUpdateControl";
 import { Text } from "~/components/ui/text";
 
 const ZeropsGitCommitCode = lazy(appChunk(() => import("./ZeropsGitCommitCode")));
@@ -131,12 +130,7 @@ export function ZeropsGitCommitView({
               )}
             </>
           ) : state.kind === "needs-update" ? (
-            <>
-              <p>This Mate shows a commit's changes after its next update.</p>
-              <ZeropsMateUpdateControl environmentId={environmentId}>
-                {({ line }) => line}
-              </ZeropsMateUpdateControl>
-            </>
+            <p>This Mate shows a commit's changes after its next update.</p>
           ) : (
             <>
               <p>Couldn't read this commit's changes.</p>

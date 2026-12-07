@@ -447,7 +447,7 @@ export {
 
 export { makeMateUpdates, makeMateUpdateWire, type MateUpdateHost } from "./adapters/mateUpdate.ts";
 export type { MateRestartTarget } from "./operations/mateUpdate.ts";
-export { mateUpdate, mateUpdateStates, type MateUpdateState } from "./projections/mateUpdate.ts";
+export { mateUpdate, type MateUpdateState } from "./projections/mateUpdate.ts";
 export { composerControl, type ComposerControlLook } from "./projections/composerControl.ts";
 export { mateImage, mateImagePreview, mateImageDimensions } from "./projections/mateImage.ts";
 export type { MateImageRead } from "./projections/mateImage.ts";

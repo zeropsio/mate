@@ -125,16 +125,18 @@ export function useSettingsMateState(
     operation: operation.hq.operation,
     status: candidate?.project.status,
   });
+  const projectChange = mateProjectChangeOf(operation.hq.operation);
   const inFlight =
     mateDeletionLine(deletion) ??
     mateRestartLine(mateRestartOf(operation)) ??
-    mateProjectChangeLine(mateProjectChangeOf(operation.hq.operation)) ??
+    mateProjectChangeLine(projectChange) ??
     mateHandOverLine(mateHandOverOf(operation)) ??
     mateMoveLine(projectMoveOf(operation), candidate?.project.name ?? name);
+  const stop = candidate === undefined ? undefined : mateStopStanding(candidate);
   const chip = mateStateChip({
     name,
     operation: inFlight,
-    stop: candidate === undefined ? undefined : mateStopStanding(candidate),
+    stop,
     running:
       configuration?.connection === "online" ||
       (candidate !== undefined && candidateContainerRuns(candidate)),
@@ -150,7 +152,7 @@ export function useSettingsMateState(
     failedRun: activityKind === "failed" ? { errorLine } : undefined,
     workFailures: current?.failed,
   });
-  return { chip, deletion, person: personFacts };
+  return { chip, deletion, person: personFacts, operationLine: inFlight, projectChange, stop };
 }
 
 export function useMateConfigurationReading(
@@ -192,7 +194,7 @@ export function useMateConfigurationReading(
     shape: identity?.shape ?? namedFace?.shape,
     state,
   } as const;
-  const { chip, deletion, person } = useSettingsMateState(projectId, candidate, name, signIn, {
+  const { person, ...stateReading } = useSettingsMateState(projectId, candidate, name, signIn, {
     connection,
     pauseTime,
     page,
@@ -205,7 +207,7 @@ export function useMateConfigurationReading(
     person,
     signIn,
     automatedKey,
-    chip,
-    deletion,
+    connection,
+    ...stateReading,
   };
 }

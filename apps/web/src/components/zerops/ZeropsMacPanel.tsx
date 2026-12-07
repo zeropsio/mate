@@ -24,7 +24,6 @@ import { zeropsCommands } from "../../state/zeropsCommands";
 import { useMateMacView } from "../../zerops/macViewLinks";
 import { LiveFrameViewer, type LiveFrameKey } from "./LiveFrameViewer";
 import { MicroLabel } from "./primitives";
-import { ZeropsMateUpdateControl } from "./ZeropsMateUpdateControl";
 import { Button, InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
 import { CopyLine } from "../ui/copy-line";
@@ -405,13 +404,6 @@ export function ZeropsMacPanel({ threadRef }: { readonly threadRef: ScopedThread
             {wait.line}
           </Text>
           {steps}
-          {view === "unavailable" ? (
-            <div className="mt-5">
-              <ZeropsMateUpdateControl environmentId={environmentId}>
-                {({ line: update }) => update}
-              </ZeropsMateUpdateControl>
-            </div>
-          ) : null}
         </div>
       )}
       {line !== null ? (

@@ -13,7 +13,7 @@ export type MateUpdateState =
   | { readonly phase: "updating"; readonly to: string }
   /** `to` null: only zcp moved (`zcp`), the mate stayed on its version. */
   | { readonly phase: "updated"; readonly to: string | null; readonly zcp?: string }
-  | { readonly phase: "failed"; readonly message: string };
+  | { readonly phase: "failed"; readonly action: "check" | "update"; readonly message: string };
 interface MateUpdateRead {
   readonly state: MateUpdateState;
   readonly checked: ExecutionEnvironmentUpdate | null | undefined;
@@ -44,13 +44,17 @@ export const mateUpdate: Projection<string, MateUpdateRead> = {
       if (record?.intent.kind === "mate-update") {
         const progress = operationProgress.derive(read, request.value.requestId);
         if (record.receipt?.acceptance.kind === "refused")
-          return { checked, state: { phase: "failed", message: record.receipt.acceptance.reason } };
+          return {
+            checked,
+            state: { phase: "failed", action: "update", message: record.receipt.acceptance.reason },
+          };
         if (progress.stage === "done") {
           if (progress.outcome === "failed")
             return {
               checked: undefined,
               state: {
                 phase: "failed",
+                action: "update",
                 message:
                   record.receipt?.outcome.kind === "failed"
                     ? record.receipt.outcome.evidence
@@ -86,7 +90,11 @@ export const mateUpdate: Projection<string, MateUpdateRead> = {
         if (progress.stage === "unsent")
           return {
             checked,
-            state: { phase: "failed", message: progress.reason ?? "The update could not be sent." },
+            state: {
+              phase: "failed",
+              action: "update",
+              message: progress.reason ?? "The update could not be sent.",
+            },
           };
         return {
           checked: undefined,
@@ -101,7 +109,10 @@ export const mateUpdate: Projection<string, MateUpdateRead> = {
     if (["connecting", "baselining"].includes(checkStream.phase))
       return { checked, state: { phase: "checking" } };
     if (checkStream.fault !== null)
-      return { checked, state: { phase: "failed", message: checkStream.fault.message } };
+      return {
+        checked,
+        state: { phase: "failed", action: "check", message: checkStream.fault.message },
+      };
     return {
       checked,
       state:
@@ -115,38 +126,4 @@ export const mateUpdate: Projection<string, MateUpdateRead> = {
           : { phase: "idle" },
     };
   },
-};
-export const mateUpdateStates: Projection<
-  null,
-  ReadonlyMap<
-    string,
-    {
-      readonly environmentId: string;
-      readonly containerKey: string | null;
-      readonly state: MateUpdateState;
-    }
-  >
-> = {
-  name: "mateUpdateStates",
-  keyOf: () => "all",
-  equals: (left, right) =>
-    left.size === right.size && [...left].every(([key, value]) => sameValue(value, right.get(key))),
-  derive: (read) =>
-    new Map(
-      [...read.index("mateUpdateRequests", "all")].flatMap((environmentId) => {
-        const ref = read.fact("mateUpdateRequest", environmentId);
-        return ref.kind === "known"
-          ? [
-              [
-                environmentId,
-                {
-                  environmentId,
-                  containerKey: ref.value.containerKey,
-                  state: mateUpdate.derive(read, environmentId).state,
-                },
-              ] as const,
-            ]
-          : [];
-      }),
-    ),
 };

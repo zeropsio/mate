@@ -54,7 +54,7 @@ export function useMateReadOnly(environmentId: EnvironmentId | null): boolean {
  * Whether the viewer may update this Mate: unless they only read along in it, or as an admin of
  * its project, as its server rules too.
  */
-export function useMayUpdateMate(environmentId: EnvironmentId): boolean {
+export function useMayUpdateMate(environmentId: EnvironmentId | null): boolean {
   const { watching, readOnly, administer } = useMateReadAccess(environmentId);
   return !watching && (!readOnly || administer);
 }

@@ -71,7 +71,6 @@ export type MateMenuIntent =
 
 type MateMenuAction = Omit<ZeropsMenuAction, "onSelect"> & { readonly intent: MateMenuIntent };
 export type MateMenuOffer = MateMenuAction | ZeropsMenuSeparator;
-type MateMenuEntry = MateMenuOffer | { readonly id: "extra-quick"; readonly extraQuick: true };
 
 export function mateFaceOffered(face: MateVerbs["face"], busy: boolean): boolean {
   return face === "offered" && !busy;
@@ -165,12 +164,12 @@ export function mateMenuOffers(
     readonly orgId: string | undefined;
     readonly state: Pick<MateState, "menu" | "operates" | "verbs">;
   },
-  display?: { readonly hasExtraQuick: boolean; readonly serverVersion: string | undefined },
-): { readonly setupOnly: boolean; readonly entries: ReadonlyArray<MateMenuEntry> } {
+  display?: { readonly serverVersion: string | undefined },
+): { readonly setupOnly: boolean; readonly entries: ReadonlyArray<MateMenuOffer> } {
   const { orgId, state } = viewer;
   const { key, project } = candidate;
   const busy = busyKey === key;
-  const entries: MateMenuEntry[] = [];
+  const entries: MateMenuOffer[] = [];
   const offerOperation = (
     standing: Parameters<typeof endProjectOperationIntent>[0],
     operationKind: string,
@@ -280,7 +279,6 @@ export function mateMenuOffers(
       intent: { kind: "stop", candidate },
     });
   }
-  if (display?.hasExtraQuick) entries.push({ id: "extra-quick", extraQuick: true });
   if (entries.length > 0) entries.push({ id: "quick", separator: true });
 
   if (verbs.rename) {

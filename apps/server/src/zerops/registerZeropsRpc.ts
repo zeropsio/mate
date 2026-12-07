@@ -177,7 +177,12 @@ const runZeropsMateUpdate = (
       }),
     );
     if (result.action === "updated") {
-      yield* deps.zeropsMateUpdate.check;
+      yield* deps.zeropsMateUpdate.check.pipe(
+        Effect.catchTags({
+          ZeropsMateUpdateError: () =>
+            Effect.logWarning("zerops mate update: status refresh failed after update"),
+        }),
+      );
     }
     return { ...result, ...boot, serverVersion };
   });

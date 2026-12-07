@@ -263,8 +263,6 @@ export interface MateActions {
   readonly actionsFor: (
     candidate: ZeropsCandidatePresentation,
     tags: ZeropsMembership,
-    /** Entries the surface adds to the quick group — the update control's. */
-    extraQuick?: ReadonlyArray<ZeropsMenuEntry>,
   ) => MateMenuActions;
   readonly birthActionsFor: (birthId: string) => ReadonlyArray<ZeropsMenuEntry>;
   readonly start: (candidate: ZeropsCandidatePresentation) => void;
@@ -1079,11 +1077,7 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
   );
 
   const actionsFor = useCallback(
-    (
-      candidate: ZeropsCandidatePresentation,
-      tags: ZeropsMembership,
-      extraQuick: ReadonlyArray<ZeropsMenuEntry> = [],
-    ): MateMenuActions => {
+    (candidate: ZeropsCandidatePresentation, tags: ZeropsMembership): MateMenuActions => {
       const { setupOnly, entries } = mateMenuOffers(
         candidate,
         tags,
@@ -1091,13 +1085,11 @@ export function useMateActions({ serverVersions, levels }: MateActionsInput): Ma
         { open: births, candidates },
         busyKey,
         { orgId: activeOrganization?.id, state: stateOf(candidate) },
-        { hasExtraQuick: extraQuick.length > 0, serverVersion: serverVersions.get(candidate.key) },
+        { serverVersion: serverVersions.get(candidate.key) },
       );
       return {
         setupOnly,
-        entries: entries.flatMap<ZeropsMenuEntry>((entry) =>
-          "extraQuick" in entry ? extraQuick : bindMenuOffer(entry),
-        ),
+        entries: entries.map(bindMenuOffer),
       };
     },
     [activeOrganization?.id, bindMenuOffer, births, busyKey, candidates, serverVersions, stateOf],

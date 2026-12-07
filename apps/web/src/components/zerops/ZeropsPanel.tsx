@@ -19,7 +19,6 @@ import { AutomatedAgentSettingsRow } from "./AutomatedAgentSettingsRow";
 import { ZeropsDataLinkContext } from "./dataLink";
 import { ZeropsAgentSettings } from "./ZeropsAgentSettings";
 import type { OpenZeropsAgentSignIn } from "./useZeropsAgentSignInDialog";
-import { ZeropsMateUpdateControl } from "./ZeropsMateUpdateControl";
 import { useMateOnPanel } from "./useMateOnPanel";
 import { useMatePanelProject } from "./useMatePanelProject";
 import { ZeropsServiceMap } from "./ZeropsServiceMap";
@@ -113,16 +112,6 @@ export function ZeropsPanel({
           liveness={topology.liveness}
           mate={mate}
           project={project}
-          mateUpdate={
-            // The Mate's version and its one verb live with its body: the
-            // same control the project page's menus read, so an update
-            // started here is the update started there.
-            mate === undefined || environmentId === undefined ? undefined : (
-              <ZeropsMateUpdateControl environmentId={environmentId} mateName={mate.name}>
-                {({ line }) => line}
-              </ZeropsMateUpdateControl>
-            )
-          }
           view={view}
         />
       </ZeropsDataLinkContext>

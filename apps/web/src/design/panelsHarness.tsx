@@ -74,8 +74,6 @@ import {
 import { ZeropsGitPanel, type ZeropsGitRepository } from "~/components/zerops/ZeropsGitPanel";
 import { ZeropsServiceMap } from "~/components/zerops/ZeropsServiceMap";
 import { ZeropsAgentAuthCard } from "~/components/zerops/ZeropsAgentAuthCard";
-import { MateUpdateLine } from "~/components/zerops/MateUpdateLine";
-import { ZeropsMateVerb } from "~/components/zerops/ZeropsMateCard";
 import { GitCommitsFold } from "~/components/zerops/ZeropsGitBlockCommits";
 import {
   RIGHT_PANEL_KINDS,
@@ -1017,14 +1015,6 @@ const agentsAttention = (
   />
 );
 
-/** The Mate's update line where a newer version is available, with its verb. */
-const updateAvailable = (
-  <MateUpdateLine
-    line={{ text: "Server 0.16.111 · 0.16.112 available", tone: "attention" }}
-    verb={<ZeropsMateVerb label="Update" onClick={() => {}} />}
-  />
-);
-
 function Frame({
   width,
   label,
@@ -1126,13 +1116,6 @@ function HarnessPage() {
                                 <ZeropsServiceMap
                                   agents={scenario.homeNeedsYou === true ? agentsAttention : agents}
                                   currentServiceId="svc-zcp"
-                                  mateUpdate={
-                                    scenario.homeNeedsYou === true ? (
-                                      updateAvailable
-                                    ) : (
-                                      <span>Mate 0.16.112 · up to date</span>
-                                    )
-                                  }
                                   liveness="live"
                                   mate={{ name: "Dana", tint: "rose", face: "idle" }}
                                   project={scenario.project}

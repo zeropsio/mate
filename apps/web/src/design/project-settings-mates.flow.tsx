@@ -2,6 +2,7 @@ import type { ComponentProps } from "react";
 
 import { SettingsPlatformLink } from "~/components/settingsNext/SettingsPlatformLink";
 import { AutomatedMates } from "~/components/settingsNext/mates/AutomatedMates";
+import { MateLeadCard } from "~/components/settingsNext/mates/MateLeadCard";
 import type { MateChip } from "~/components/settingsNext/mates/mates.logic";
 import {
   AddMateButton,
@@ -33,6 +34,7 @@ import {
   automatedKey,
   automatedSpend,
   mateAgents,
+  mateComputer,
   mateListLines,
   stoppedWork,
 } from "./project-settings-mates.fixtures";
@@ -190,6 +192,40 @@ function Sections({
   );
 }
 
+const version = (line: string, press: "check" | "update" | "retry-check" | "retry-update") => ({
+  title: "Mate 0.16.111",
+  line,
+  press,
+});
+const readyVersion = version("Up to date", "check");
+const updateVersion = version("0.16.112 available", "update");
+const heldVersion = { ...readyVersion, tone: "muted", disabled: true } as const;
+const readerVersion = { title: "Mate 0.16.111", compact: true } as const;
+
+function lead({
+  version = readyVersion,
+  computer = { kind: "live", usage: mateComputer },
+  ...props
+}: Partial<ComponentProps<typeof MateLeadCard>> = {}) {
+  return (
+    <MateLeadCard
+      computerUrl="https://app.zerops.io/service/example"
+      computer={computer}
+      version={version}
+      {...props}
+    />
+  );
+}
+
+function body(props?: Parameters<typeof lead>[0], sections?: ComponentProps<typeof Sections>) {
+  return (
+    <>
+      {lead(props)}
+      <Sections {...sections} />
+    </>
+  );
+}
+
 const detail = {
   kind: "detail",
   name: "Amos",
@@ -199,7 +235,7 @@ const detail = {
   openConversation: noop,
   power: restart,
   offers,
-  children: <Sections />,
+  children: body(),
 } as const satisfies MatesViewProps;
 
 const show = (reading: MatesViewProps) => ({ reading });
@@ -355,19 +391,31 @@ export default defineFlow<
       readOnly: true,
       power: undefined,
       offers: { mute: offers.mute },
-      children: <Sections reader />,
+      children: body({ version: readerVersion }, { reader: true }),
     }),
     updating: show({
       ...detail,
       chip: { label: "Updating…", tone: "info", powerDisabled: true },
+      children: body({
+        version: { ...version("Updating to 0.16.112…", "update"), busy: true },
+        computer: { kind: "last", usage: mateComputer },
+      }),
     }),
     connecting: show({
       ...detail,
       chip: { label: "Connecting…", tone: "info" },
+      children: body({
+        version: { ...heldVersion, line: undefined },
+        computer: { kind: "waiting" },
+      }),
     }),
     "not-answering": show({
       ...detail,
       chip: { label: "Not answering", kind: "not-answering", tone: "warning" },
+      children: body({
+        version: { ...heldVersion, line: undefined },
+        computer: { kind: "unread" },
+      }),
     }),
     paused: show({
       ...detail,
@@ -378,7 +426,7 @@ export default defineFlow<
       chip: { label: "Deleting…", tone: "info", powerDisabled: true },
       openConversation: undefined,
       offers: {},
-      children: undefined,
+      children: lead({ version: heldVersion, computer: { kind: "last", usage: mateComputer } }),
     }),
     coming: show({
       kind: "detail",
@@ -388,7 +436,10 @@ export default defineFlow<
       chip: coming,
       openConversation: noop,
       power: { ...restart, onSelect: undefined },
-      operationLine: "Creating its workspace",
+      children: lead({
+        version: { title: "Mate", line: "Creating its workspace" },
+        computer: { kind: "waiting" },
+      }),
     }),
     empty: show({ kind: "list", rows: [], add, automated: emptyAutomated }),
     reading: show({ kind: "loading", add }),
@@ -420,22 +471,32 @@ export default defineFlow<
     restarting: show({
       ...detail,
       chip: { label: "Restarting…", tone: "info", powerDisabled: true },
+      children: body({ version: heldVersion, computer: { kind: "last", usage: mateComputer } }),
     }),
     "restart-failed": show({
       ...detail,
       chip: { label: "Restart failed", kind: "restart-failed", tone: "danger" },
-      trouble: "Zerops couldn’t restart Amos’s container.",
+      children: body({
+        version: {
+          ...readyVersion,
+          line: "Zerops couldn’t restart Amos’s container.",
+          tone: "failed",
+          disabled: true,
+        },
+        computer: { kind: "unread" },
+      }),
     }),
     stopped: show({
       ...detail,
       chip: { label: "Stopped", kind: "stopped", tone: "neutral" },
       power: { label: "Start", onSelect: noop },
       offers: { ...offers, stop: undefined },
+      children: body({ version: heldVersion, computer: { kind: "off" } }),
     }),
     "sign-in-needed": show({
       ...detail,
       chip: signIn,
-      children: <Sections needsSignIn />,
+      children: body(undefined, { needsSignIn: true }),
     }),
     "read-only": show({
       ...detail,
@@ -443,7 +504,7 @@ export default defineFlow<
       readOnly: true,
       power: undefined,
       offers: { mute: offers.mute },
-      children: <Sections reader />,
+      children: body({ version: readerVersion }, { reader: true }),
     }),
     automated: show({
       ...detail,
@@ -452,27 +513,34 @@ export default defineFlow<
       chip: running,
       automated: true,
       offers: { ...offers, handOver: undefined },
-      children: <Sections name="Pax" automated />,
+      children: body(undefined, { name: "Pax", automated: true }),
     }),
     "deletion-stopped": show({
       ...detail,
       chip: { label: "Delete failed", tone: "danger" },
-      operationLine: "Sign in again to continue",
       openConversation: undefined,
       power: { ...restart, onSelect: undefined },
       offers: {},
-      recovery: [
-        act("end-deletion", "End deletion"),
-        act("continue-operation", "Continue deletion"),
-      ],
-      children: undefined,
+      recovering: true,
+      children: lead({
+        version: { title: "Mate 0.16.111", line: "Sign in again to continue", tone: "failed" },
+        computer: { kind: "last", usage: mateComputer },
+        recovery: [
+          act("end-deletion", "End deletion"),
+          act("continue-operation", "Continue deletion"),
+        ],
+      }),
     }),
     "move-stopped-detail": show({
       ...detail,
       chip: { ...moveStopped, powerDisabled: true },
-      operationLine: moveStopped.stoppedReason,
       offers: { mute: offers.mute },
-      recovery: [act("end-move", "End move"), act("continue-move", "Continue")],
+      recovering: true,
+      children: body({
+        version: { title: "Mate 0.16.111", line: moveStopped.stoppedReason, tone: "failed" },
+        computer: { kind: "last", usage: mateComputer },
+        recovery: [act("end-move", "End move"), act("continue-move", "Continue move")],
+      }),
     }),
     "work-stopped-detail": show({
       ...detail,
@@ -480,9 +548,82 @@ export default defineFlow<
       face: pax,
       chip: stoppedWork.chip,
       automated: true,
-      operationLine: stoppedWork.errorLine,
       offers: { ...offers, handOver: undefined },
-      children: <Sections name={stoppedWork.name} automated />,
+      children: body(undefined, { name: stoppedWork.name, automated: true }),
+    }),
+    "lead-calm": show(detail),
+    "lead-checking": show({
+      ...detail,
+      children: body({ version: { ...version("Checking for updates…", "check"), busy: true } }),
+    }),
+    "lead-checked": show({
+      ...detail,
+      children: body({ version: version("Up to date · just checked", "check") }),
+    }),
+    "lead-check-failed": show({
+      ...detail,
+      children: body({
+        primary: "version",
+        version: {
+          ...version("Couldn't check: The release source didn't answer.", "retry-check"),
+          tone: "failed",
+          dot: true,
+        },
+      }),
+    }),
+    "lead-update-waits": show({
+      ...detail,
+      children: body({ version: { ...updateVersion, tone: "update" }, primary: "version" }),
+    }),
+    "lead-update-together": show({
+      ...detail,
+      children: body({
+        primary: "version",
+        version: {
+          ...version("0.16.112 and Zerops Control Plane 1.4 available · needs a restart", "update"),
+          tone: "update",
+        },
+      }),
+    }),
+    "lead-updated": show({
+      ...detail,
+      children: body({
+        version: { ...version("Up to date · just updated", "check"), title: "Mate 0.16.112" },
+      }),
+    }),
+    "lead-update-failed": show({
+      ...detail,
+      children: body({
+        primary: "version",
+        version: {
+          ...version(
+            "Update failed: The new Mate couldn't start. · 0.16.112 available",
+            "retry-update",
+          ),
+          tone: "failed",
+          dot: true,
+        },
+      }),
+    }),
+    "lead-computer-failed": show({
+      ...detail,
+      children: body({ computer: { kind: "failed" }, primary: "computer" }),
+    }),
+    "lead-start-failed": show({
+      ...detail,
+      chip: { label: "Stopped", kind: "stopped", tone: "neutral" },
+      power: { label: "Start", onSelect: noop },
+      offers: { ...offers, stop: undefined },
+      children: body({
+        version: {
+          ...readyVersion,
+          line: "Start failed: Zerops refused to start the project.",
+          tone: "failed",
+          dot: true,
+          disabled: true,
+        },
+        computer: { kind: "off" },
+      }),
     }),
   },
 });

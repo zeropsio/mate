@@ -684,7 +684,7 @@ const TRIGGER_CLASS =
 
 /**
  * The control plane's card: the mint panel, the Mate's home. Its head — the Mate's face wearing the
- * conversation's state, the card's title and the Mate's version with its update — opens the hover
+ * conversation's state and the card's title — opens the hover
  * pop; its routes stand at its right; its CPU, RAM and disk as bars under it; and the coding agents
  * the Mate works through, one compact line each, under a hairline at its foot.
  */
@@ -692,17 +692,14 @@ function ControlPlaneRow({
   row,
   usageRead,
   mate,
-  mateUpdate,
   agents,
 }: {
   row: ZeropsServiceRow;
   usageRead: boolean;
   mate: ZeropsMateOnMap | undefined;
-  mateUpdate: ReactNode;
   agents: ReactNode;
 }) {
   const hangs = agents !== undefined && agents !== null;
-  const versioned = mate !== undefined && mateUpdate !== undefined && mateUpdate !== null;
   return (
     <li data-zerops-service-row="control-plane" data-zerops-service-id={row.service.serviceId}>
       {/* The Mate's own home: the card in the running tone's wash. */}
@@ -741,11 +738,9 @@ function ControlPlaneRow({
                       </span>
                     ) : null}
                   </span>
-                  {versioned ? null : (
-                    <Text className="min-w-0" truncate variant="note">
-                      {mate === undefined ? row.service.hostname : `${mate.name} lives here`}
-                    </Text>
-                  )}
+                  <Text className="min-w-0" truncate variant="note">
+                    {mate === undefined ? row.service.hostname : `${mate.name} lives here`}
+                  </Text>
                 </span>
               </PopoverTrigger>
               <PopoverPopup align="start" side="left" sideOffset={8}>
@@ -754,18 +749,6 @@ function ControlPlaneRow({
             </Popover>
             <ServiceButtons row={row} />
           </div>
-          {versioned ? (
-            // The Mate's version and its update, under its title — outside the hover pop's
-            // trigger, so a hand on Update never opens the pop.
-            <Text
-              className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 ps-8.5"
-              render={<div />}
-              variant="note"
-              data-zerops-mate-update
-            >
-              {mateUpdate}
-            </Text>
-          ) : null}
           {row.restNote === undefined ? null : (
             <p
               className="mt-1 text-caption leading-snug text-muted-foreground"
@@ -864,7 +847,6 @@ export function ZeropsServiceMap({
   liveness,
   error,
   mate,
-  mateUpdate,
   agents,
   currentServiceId,
   project,
@@ -876,12 +858,6 @@ export function ZeropsServiceMap({
   readonly error?: string | undefined;
   /** Who lives in the control plane, when the caller knows — it is written on the control plane's card. */
   readonly mate?: ZeropsMateOnMap | undefined;
-  /**
-   * That Mate's server version and, when there is one, its update with the
-   * verb — rendered by the caller (this map only lays it out), under the
-   * Mate's name on the control plane's card.
-   */
-  readonly mateUpdate?: ReactNode;
   /** The coding agents' card, which grows out of the control plane's card. Nothing when there is none to show. */
   readonly agents?: ReactNode;
   /** Exact service of the current environment; absence never implies the first row. */
@@ -908,7 +884,7 @@ export function ZeropsServiceMap({
     <div className="flex min-w-0 flex-col gap-7" data-zerops-service-map>
       {project === undefined ? null : <MateProjectCard mateName={mate?.name} project={project} />}
       {/* The control plane is the Mate's home: first, before the services it built (the owner,
-          2026-11-09) — its card, the agents it signs in to and its version. */}
+          2026-11-09) — its card and the agents it signs in to. */}
       {view.isEmpty || homes.length === 0 ? null : (
         <section className="flex min-w-0 flex-col gap-2" data-zerops-surface="panel-home">
           <SectionHeader level={3} size="panel" title={homeLabel} />
@@ -918,7 +894,6 @@ export function ZeropsServiceMap({
                 agents={row.service.serviceId === currentServiceId ? agents : undefined}
                 key={row.service.serviceId}
                 mate={row.service.serviceId === currentServiceId ? mate : undefined}
-                mateUpdate={row.service.serviceId === currentServiceId ? mateUpdate : undefined}
                 row={row}
                 usageRead={view.usageRead}
               />

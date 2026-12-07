@@ -5,7 +5,6 @@ import {
   makeMateUpdates,
   makeMateUpdateWire,
   mateUpdate,
-  mateUpdateStates,
   type AccountStore,
   type MateRestartTarget,
   type MateUpdateHost,
@@ -24,7 +23,6 @@ import { connectionAtomRuntime } from "../connection/runtime";
 import { randomUUID } from "../lib/utils";
 import { captureAccountLifetime, onAccountLifetimeClose } from "./accountLifetime";
 import { AccountStoreContext } from "./ZeropsAccountData";
-import { useEnvironmentContainer } from "./zeropsContainers";
 import { currentAccountEnvironments } from "./accountEnvironments";
 
 export type MateServer = Pick<
@@ -49,20 +47,12 @@ const UNKNOWN = Atom.make({
   checked: undefined,
   notice: undefined,
 });
-const NO_STATES = Atom.make(
-  new Map<
-    string,
-    {
-      readonly environmentId: string;
-      readonly containerKey: string | null;
-      readonly state: MateUpdateState;
-    }
-  >(),
-);
-export function useMateUpdate(environmentId: EnvironmentId, server: MateServer | null): MateUpdate {
+export function useMateUpdate(
+  environmentId: EnvironmentId | null,
+  server: MateServer | null,
+): MateUpdate {
   const store = useContext(AccountStoreContext);
   const registry = Option.getOrUndefined(AsyncResult.value(useAtomValue(registryAtom)));
-  const container = useEnvironmentContainer(environmentId);
   const host = useMemo(() => {
     if (store === null || registry === undefined) return null;
     let held = hosts.get(store);
@@ -84,13 +74,16 @@ export function useMateUpdate(environmentId: EnvironmentId, server: MateServer |
     return held;
   }, [store, registry]);
   const read = useAtomValue(
-    store === null ? UNKNOWN : store.data.project(mateUpdate, environmentId),
+    store === null || environmentId === null
+      ? UNKNOWN
+      : store.data.project(mateUpdate, environmentId),
   );
   const version = server?.serverVersion;
   const boot = server?.bootId;
   // The live line too: a restart press settles on its own attempt postponed.
   const line = server?.update;
   useEffect(() => {
+    if (environmentId === null) return;
     host?.observe(
       environmentId,
       version === undefined ? null : { serverVersion: version, bootId: boot, update: line },
@@ -99,39 +92,11 @@ export function useMateUpdate(environmentId: EnvironmentId, server: MateServer |
   return {
     ...read,
     update: (to, restart) => {
-      if (host !== null && server !== null)
-        void host.update(environmentId, server, to, container.key, restart);
+      if (host !== null && server !== null && environmentId !== null)
+        void host.update(environmentId, server, to, restart);
     },
-    check: () => host?.check(environmentId) ?? Promise.resolve(undefined),
+    check: () =>
+      (environmentId === null ? undefined : host?.check(environmentId)) ??
+      Promise.resolve(undefined),
   };
-}
-export function useMateUpdateStates(): {
-  readonly of: (mate: {
-    readonly environmentId?: EnvironmentId | undefined;
-    readonly key: string;
-  }) => MateUpdateState | undefined;
-} {
-  const store = useContext(AccountStoreContext);
-  const states = useAtomValue(
-    store === null ? NO_STATES : store.data.project(mateUpdateStates, null),
-  );
-  return useMemo(
-    () => ({
-      of: ({
-        environmentId,
-        key,
-      }: {
-        readonly environmentId?: EnvironmentId | undefined;
-        readonly key: string;
-      }) => {
-        if (environmentId !== undefined) {
-          const held = states.get(environmentId);
-          if (held !== undefined) return held.state;
-        }
-        for (const entry of states.values()) if (entry.containerKey === key) return entry.state;
-        return undefined;
-      },
-    }),
-    [states],
-  );
 }

@@ -8,7 +8,6 @@ declare module "../model.ts" {
     /** Own action identity, never a copied outcome. */
     readonly mateUpdateRequest: {
       readonly requestId: string | null;
-      readonly containerKey: string | null;
     };
   }
 }

@@ -16,6 +16,7 @@ import { useHeldZeropsDetailCandidates } from "~/zerops/useZeropsCandidates";
 import { useZeropsContainers } from "~/zerops/zeropsContainers";
 
 import { MateDetail } from "./MateDetail";
+import { MateLeadCard } from "./MateLeadCard";
 import { MatesView } from "./MatesView";
 import {
   isAutomatedMate,
@@ -139,11 +140,19 @@ function ComingMatePage({
       }}
       power={{ label: "Restart…", onSelect: undefined }}
       offers={offers}
-      recovery={offers.recovery}
-      operationLine={line}
-      trouble={actions.trouble}
+      recovering={offers.recovery.length > 0}
       dialogs={actions.dialogs}
-    />
+    >
+      <MateLeadCard
+        version={{
+          title: "Mate",
+          line: actions.trouble ?? line ?? "Setting up…",
+          ...((actions.trouble !== null || chip.needsAttention) && { tone: "failed" }),
+        }}
+        computer={{ kind: "waiting" }}
+        recovery={offers.recovery}
+      />
+    </MatesView>
   );
 }
 
