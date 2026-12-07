@@ -17,10 +17,12 @@ async function withStoredDrafts(
   storedVersion: number,
   drafts: ReadonlyArray<readonly [ScopedThreadRef, string]>,
   check: (stored: (ref: ScopedThreadRef) => string | null) => Promise<void>,
+  beside: ReadonlyArray<readonly [string, string]> = [],
 ) {
   const values = new Map<string, string>([
     [accountStorageKeyOf(owner, COMPOSER_DRAFT_STORAGE_KEY), String(storedVersion)],
     ...drafts.map(([ref, raw]) => [draftKey(ref), raw] as const),
+    ...beside.map(([key, raw]) => [accountStorageKeyOf(owner, key), raw] as const),
   ]);
   const localStorage = {
     get length() {
@@ -109,4 +111,41 @@ it("CDS2: Composer drafts changed or omitted by normalization keep their stored 
     expect(stored(foreign)).toBe(foreignText);
     expect(stored(omitted)).toBe(omittedText);
   });
+});
+
+// witness: apps/web/src/composerDraftStore.ts | "t3code:composer-drafts:v2"; → "t3code:composer-drafts:v1";
+it("CDS15: A composer draft stored under the current key hydrates while an older build's drafts beside it stay unread and keep their bytes after a composer write", async () => {
+  const kept = thread("kept");
+  const olderCopy = JSON.stringify({
+    state: {
+      draftsByThreadKey: {
+        [scopedThreadKey(kept)]: { prompt: "Older build's draft", attachments: [] },
+      },
+      draftThreadsByThreadKey: {},
+      logicalProjectDraftThreadKeyByLogicalProjectKey: {},
+    },
+    version: 7,
+  });
+  const older = [
+    ["t3code:composer-drafts:v1", olderCopy],
+    ["t3code:composer-drafts:v1:latest", "tab-1"],
+    ["t3code:composer-drafts:v1:tab:tab-1", olderCopy],
+  ] as const;
+
+  await withStoredDrafts(
+    version,
+    [[kept, '{"prompt":"Current draft","attachments":[]}']],
+    async (stored) => {
+      expect(useComposerDraftStore.getState().getComposerDraft(kept)?.prompt).toBe("Current draft");
+
+      useComposerDraftStore.getState().setPrompt(kept, "Current draft edited");
+      await closeAccountLifetime();
+
+      expect(stored(kept)).toBe('{"prompt":"Current draft edited","attachments":[]}');
+      for (const [key, raw] of older) {
+        expect(window.localStorage.getItem(accountStorageKeyOf(owner, key))).toBe(raw);
+      }
+    },
+    older,
+  );
 });
