@@ -746,6 +746,13 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
   const asks = onPlan.filter(
     (piece) => piece.lane === "build" && (piece.kind === "asks" || piece.kind === "theirs"),
   );
+  // A running run with every piece in its Mate's code and nothing asked: its finish comes next.
+  const allIn =
+    phase === "running" &&
+    total > 0 &&
+    inCode === total &&
+    planRow === undefined &&
+    leadAsks === undefined;
   const builderAsks = asks[0];
   const question =
     builderAsks === undefined
@@ -1012,6 +1019,7 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     sayFace,
     progress,
     runProgress,
+    allIn,
     active: crewRunActive(ownRun),
     hasAttention: attention.length > 0,
     ownRun,

@@ -162,8 +162,17 @@ type WorkMoment =
       readonly pieces?: ReadonlyArray<ProcessPiece> | undefined;
       readonly needs?: ReadonlyArray<ProcessNeed> | undefined;
     }
-  /** Built; the Mate is opening its Draft. */
-  | { readonly at: "opening"; readonly tookMs?: number | undefined }
+  /**
+   * Built; the Mate is opening its Draft. A crew's run whose pieces are all in waits for its finish
+   * first: by its lead (`lead`), the person's Finish behind ··· only a fallback; with no lead, the
+   * person's step (`person`). A crew run already finishing names none.
+   */
+  | {
+      readonly at: "opening";
+      readonly tookMs?: number | undefined;
+      readonly plan?: ProcessAcceptedPlan | undefined;
+      readonly finish?: "lead" | "person" | undefined;
+    }
   /** The Mate stopped before it opened a Draft: work left over. */
   | {
       readonly at: "left";
@@ -414,7 +423,8 @@ export type ProcessAct =
   | "open-log"
   | "open-release"
   | "reconnect-github"
-  | "rebuild-copy";
+  | "rebuild-copy"
+  | "finish-run";
 
 /**
  * A press: what it does, its label and what happens on click. `primary` is the step's one filled
@@ -1112,11 +1122,23 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
       ];
     case "opening":
       return [
+        ...planDone(work.plan),
         step("build", "done", PROCESS_STEP.built, {
           actor: builder,
           time: tookOf(work.tookMs),
         }),
-        openDraft("running"),
+        work.finish === "person"
+          ? personsStep("open-draft", PROCESS_STEP.openDraft, work.owner, reader, {
+              presses: [
+                {
+                  act: "finish-run",
+                  label: CREW_PROCESS_WORDS.finishRun,
+                  tip: CREW_PROCESS_WORDS.finishRunTip(work.mate.name),
+                  look: "primary",
+                },
+              ],
+            })
+          : openDraft("running"),
       ];
     case "left": {
       const drop = changePressWords("drop");

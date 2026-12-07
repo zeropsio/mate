@@ -2,7 +2,7 @@ import type { CrewAttention, CrewRun, CrewTask } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import type { ProcessMate, ProcessPerson } from "../work/processSteps.ts";
-import { crewOfDraft, crewWorkProcess, type CrewWorkFacts } from "./crewWork.ts";
+import { crewOfDraft, crewWorkMenu, crewWorkProcess, type CrewWorkFacts } from "./crewWork.ts";
 import { CREW_BROKE_WORDS } from "./phrases.ts";
 import { crewSnapshotFixture } from "./testing/fixtures.ts";
 
@@ -108,7 +108,10 @@ it("CA38: A piece waits on the person where the run's standing places it: a ques
     { piece: task("t1", "landed"), need: undefined, expected: { state: "done" } },
   ];
   for (const { piece, need: row, expected } of cases) {
-    const work = crewWorkProcess(facts([piece], row === undefined ? [] : [row]));
+    // A piece still to come keeps the run building, so even a piece in the code stands as a row.
+    const work = crewWorkProcess(
+      facts([piece, task("t9", "queued")], row === undefined ? [] : [row]),
+    );
     expect(work?.at === "building" ? work.pieces?.[0] : work).toMatchObject(expected);
   }
   const failed = crewWorkProcess(
@@ -150,6 +153,35 @@ it("CA40: A run paused, at its limit, stopped or ended is no moment of the task'
   expect(crewWorkProcess(facts(tasks, [], run("finishing")))).toMatchObject({ at: "opening" });
 });
 
+// witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |     inCode === total && →     inCode > 0 &&
+it("CA+3: A running run with every piece in its Mate's code and nothing asked is built and waits for its finish: its lead's, with the person's Finish behind ··· as the way out, or with no lead the person's own step; one with a piece still to come builds on; breaks: Build spins with every piece in and nothing on the card ends the run", () => {
+  const may = { stop: true, finish: true };
+  const led = crewWorkProcess(facts([task("t1", "landed"), task("t2", "landed")]));
+  const building = crewWorkProcess(facts([task("t1", "landed"), task("t2", "working")]));
+  const leaderless = crewWorkProcess({
+    ...facts([task("t1", "landed")]),
+    snapshot: crewSnapshotFixture({
+      crewmates: [builder],
+      board: { tasks: [task("t1", "landed")] },
+      attention: [],
+      run: run("running"),
+    }),
+  });
+  expect([
+    [led?.at, led?.at === "opening" ? led.finish : undefined, crewWorkMenu(led, may)],
+    [building?.at, crewWorkMenu(building, may)],
+    [
+      leaderless?.at,
+      leaderless?.at === "opening" ? leaderless.finish : undefined,
+      crewWorkMenu(leaderless, may),
+    ],
+  ]).toEqual([
+    ["opening", "lead", ["finish", "stop"]],
+    ["building", ["stop"]],
+    ["opening", "person", ["stop"]],
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/crew/crewWork.ts |     worked.number !== draft.number → false
 it("CA41: A Draft the crew's last run worked in is built by that crew, its lead and builders, and any other Draft, or one no run named, by its Mate alone; breaks: a Draft the Mate built alone is credited to the crew, or the crew's own Draft names only the Mate", () => {
   const worked = run("finished", { draft: { repo: "app", number: 12, branch: "gift-wrap" } });
@@ -189,7 +221,7 @@ it("CA42: A question offers the person the answers its asker gave to pick from, 
   ).toMatchObject({ lead: choices });
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewWork.ts |         .map((piece) => piece.task.acceptedAt ?? piece.task.createdAt) →         .map((piece) => piece.task.createdAt)
+// witness: packages/client-runtime/src/zerops/crew/crewWork.ts |     .map((piece) => piece.task.acceptedAt ?? piece.task.createdAt) →     .map((piece) => piece.task.createdAt)
 it("CA43: The plan stands from when the person accepted it, a piece's last answered question stands on it as it builds on, and a piece in the code took from its attempt's start to its landing; each falls back where its record is missing; breaks: the plan reads the time its lead wrote it after the person accepted it", () => {
   const answered = { question: "Per plant or per order?", answer: "Per order", at: at("09:05") };
   const work = crewWorkProcess(

@@ -14,6 +14,7 @@ export default {
     },
     { id: "p52-draft", label: "A builder's piece, its Draft opened by the Mate (P52)" },
     { id: "p74-crew-asks", label: "A crew's piece asks, two tasks up next" },
+    { id: "crew-all-in", label: "A crew's every piece in: its lead finishes, Finish behind ···" },
     { id: "p76-folded", label: "Older chapters folded to one row" },
     {
       id: "hq-broken-on-main",

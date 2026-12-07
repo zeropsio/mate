@@ -4,7 +4,8 @@
  * finished piece answered where it stands. Its presses are the crew engine's own commands: Accept
  * on the plan `planAccept`, an answer `answer`, Accept on a piece `land` (which accepts a piece in
  * review and adds it), Ask <builder> to fix it the failed row's own ask (`askFix` on a failed
- * check), the run's Stop in its ···. A piece's title opens its sheet, Open its site its copy's
+ * check), the run's Stop in its ···, and Finish (`finish`) once every piece is in: behind ··· while
+ * its lead finishes, the step itself for a crew with no lead. A piece's title opens its sheet, Open its site its copy's
  * address, and a crewmate's face, or Ask <builder> to change it with the piece named in the
  * composer, that crewmate's own conversation.
  *
@@ -12,7 +13,7 @@
  * `card` is `null`, and the crew's run card stands for it.
  */
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { crewWorkProcess } from "@t3tools/client-runtime/zerops/crew/crewWork";
+import { crewWorkMenu, crewWorkProcess } from "@t3tools/client-runtime/zerops/crew/crewWork";
 import { CREW_PROCESS_WORDS, CREW_RUN_PRESS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { ProcessPress, ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { WorkCardInput, WorkCardPlace } from "@t3tools/client-runtime/zerops/work/workCard";
@@ -210,15 +211,27 @@ export function useCrewWork({
       case "open-conversation":
         openConversation(press.target);
         return;
+      case "finish-run":
+        if (run !== null) send({ _tag: "finish", runId: run.id });
+        return;
       default:
         return;
     }
   };
-  const stops = run !== null && crewModePressLock("stop", run, access) === null && !access.reading;
   const menu: ReadonlyArray<WorkCardMenuItem> =
-    stops && run !== null
-      ? [{ label: CREW_RUN_PRESS.stop, onSelect: () => send({ _tag: "stop", runId: run.id }) }]
-      : [];
+    run === null
+      ? []
+      : crewWorkMenu(process, {
+          stop: crewModePressLock("stop", run, access) === null && !access.reading,
+          finish: acts,
+        }).map((item) =>
+          item === "stop"
+            ? { label: CREW_RUN_PRESS.stop, onSelect: () => send({ _tag: "stop", runId: run.id }) }
+            : {
+                label: CREW_PROCESS_WORDS.finishRun,
+                onSelect: () => send({ _tag: "finish", runId: run.id }),
+              },
+        );
   return { card, reader, onPress, menu, refused };
 }
 

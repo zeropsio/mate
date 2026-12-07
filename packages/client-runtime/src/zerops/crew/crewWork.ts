@@ -6,7 +6,8 @@
  *
  * Each piece stands where the run's standing places it (`crewRunStanding`): a question, a failed
  * check or a finished piece nobody reviews waits on the person; the rest build, wait their turn or
- * are in. A run anywhere else (starting, paused, at a limit, stopped, ended) is no moment of the
+ * are in. Once every piece is in, Build is done and the run waits for its finish: its lead's, or
+ * with no lead the person's (`opening`'s `finish`). A run anywhere else (starting, paused, at a limit, stopped, ended) is no moment of the
  * card: `null`, and its own card says it.
  */
 import type { CrewRun, CrewSnapshot, Crewmate } from "@t3tools/contracts";
@@ -172,6 +173,13 @@ export function crewWorkProcess(facts: CrewWorkFacts): WorkProcess | null {
         return { ...base, state: "running" };
     }
   };
+  // The plan stands from when the person accepted it, else from the newest piece its lead proposed.
+  const planned = onPlan
+    .filter((piece) => piece.task.source === "lead")
+    .map((piece) => piece.task.acceptedAt ?? piece.task.createdAt)
+    .sort()
+    .at(-1);
+  const plan = planned === undefined ? undefined : { at: planned };
   switch (standing.phase) {
     case "planning":
       return { ...work, at: "planning", needs };
@@ -190,23 +198,31 @@ export function crewWorkProcess(facts: CrewWorkFacts): WorkProcess | null {
           built,
           needs,
         };
-      // The plan stands from when the person accepted it, else from the newest piece its lead proposed.
-      const planned = onPlan
-        .filter((piece) => piece.task.source === "lead")
-        .map((piece) => piece.task.acceptedAt ?? piece.task.createdAt)
-        .sort()
-        .at(-1);
-      return {
-        ...work,
-        at: "building",
-        plan: planned === undefined ? undefined : { at: planned },
-        pieces: built,
-        needs,
-      };
+      if (standing.allIn)
+        return {
+          ...work,
+          at: "opening",
+          plan,
+          finish: crew.lead === undefined ? "person" : "lead",
+        };
+      return { ...work, at: "building", plan, pieces: built, needs };
     }
     case "finishing":
-      return { ...work, at: "opening" };
+      return { ...work, at: "opening", plan };
     default:
       return null;
   }
+}
+
+/**
+ * The quiet presses behind a crew work card's ···, for what this reader may do: Finish while a
+ * lead is to finish a run whose pieces are all in, the person's way out should the lead not, then
+ * the run's Stop. With no lead, Finish is the person's step itself, not a quiet press.
+ */
+export function crewWorkMenu(
+  process: WorkProcess | null,
+  may: { readonly stop: boolean; readonly finish: boolean },
+): ReadonlyArray<"stop" | "finish"> {
+  const finishes = may.finish && process?.at === "opening" && process.finish === "lead";
+  return [...(finishes ? ["finish" as const] : []), ...(may.stop ? ["stop" as const] : [])];
 }

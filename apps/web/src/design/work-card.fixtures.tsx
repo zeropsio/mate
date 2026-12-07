@@ -22,6 +22,8 @@ const nothing = () => {};
 const drop = [{ label: "Drop it…", onSelect: nothing }];
 /** A crew's run: its ··· holds Stop, what ends the run. */
 const stop = [{ label: "Stop", onSelect: nothing }];
+/** A crew's run with every piece in: Finish above Stop, should its lead not finish it. */
+const finishOrStop = [{ label: "Finish", onSelect: nothing }, ...stop];
 /** Work no Draft holds yet: its ··· writes the Drop request into the composer. */
 const dropAsk = [{ label: "Drop it", onSelect: nothing }];
 
@@ -277,6 +279,19 @@ export const workCardStates = {
           part: { builder: pax, place: "storefront", check: "done" },
         },
       }),
+    ],
+  },
+  "crew-all-in": {
+    rows: [
+      card(
+        "wrap",
+        {
+          place: "chapter",
+          title: "Offer gift wrapping at checkout",
+          process: { ...work, crew, at: "opening", plan: { at: at("14:04") }, finish: "lead" },
+        },
+        finishOrStop,
+      ),
     ],
   },
   "p74-crew-asks": {

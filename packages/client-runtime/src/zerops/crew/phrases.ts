@@ -488,6 +488,9 @@ export const CREW_PROCESS_WORDS = {
   answerField: "Your answer",
   /** What Ask <builder> to change it leaves in that crewmate's composer, for the person to finish. */
   changeAbout: (piece: string) => `In "${piece}", change: `,
+  /** Ends a run whose pieces are all in: its lead's own act, the person's where it has none. */
+  finishRun: "Finish",
+  finishRunTip: (mate: string) => `Ends the crew's run with every piece in. ${mate} opens a Draft.`,
 } as const;
 
 export const CREW_MENU = {

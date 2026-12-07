@@ -184,7 +184,9 @@ export function workStanding(process: WorkProcess, reader: ProcessReader): WorkS
       return asks ? yours(NEEDS_YOU_WORD) : standing(1, STOP_WORDS[1], "busy", { pulse: true });
     }
     case "opening":
-      return standing(1, STOP_WORDS[1], "busy", { pulse: true });
+      return process.finish === "person"
+        ? yours(NEEDS_YOU_WORD)
+        : standing(1, STOP_WORDS[1], "busy", { pulse: true });
     case "left":
       return yours(NEEDS_YOU_WORD);
     case "draft":

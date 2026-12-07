@@ -169,6 +169,22 @@ export const processBlockStates = {
     reader: crewNow,
     said: { kind: "crew" },
   },
+  // Every piece is in: Build is done and the run waits for its finish, the lead's or the person's.
+  "crew-all-in": {
+    process: { ...crewWork, at: "opening", plan: { at: at("14:04") }, finish: "lead" },
+    reader: crewNow,
+    said: { kind: "crew" },
+  },
+  "crew-all-in-no-lead": {
+    process: {
+      ...work,
+      crew: { ...crew, lead: undefined },
+      at: "opening",
+      finish: "person",
+    },
+    reader: crewNow,
+    said: { kind: "crew" },
+  },
   "p24-build": building([
     { ...wrap, state: "running" },
     { ...slip, state: "running" },

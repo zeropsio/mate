@@ -30,6 +30,16 @@ const crewBuild = [
   { id: "p45-two-asks", label: "A half-answered piece and two more", shows: "work:building" },
 ] as const;
 
+/** A crew's run once every piece is in: its finish comes next. */
+const crewFinish = [
+  { id: "crew-all-in", label: "Every piece in: the lead finishes", shows: "work:opening" },
+  {
+    id: "crew-all-in-no-lead",
+    label: "Every piece in, no lead: the person finishes",
+    shows: "work:opening",
+  },
+] as const;
+
 /** Accepted to live: its check, the merge, main. */
 const review = [
   { id: "p58-accepted", label: "Accepted, its check starts", shows: "work:checking" },
@@ -51,5 +61,5 @@ const release = [
 export default {
   title: "Process block",
   area: "Work",
-  states: [...mate, ...crewSetup, ...crewBuild, ...review, ...release],
+  states: [...mate, ...crewSetup, ...crewBuild, ...crewFinish, ...review, ...release],
 } as const;
