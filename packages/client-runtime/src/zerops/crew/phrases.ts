@@ -1034,6 +1034,10 @@ export const CREW_WORDS = {
   /** A ghost seat's menu: someone the Mate has no crewmate for yet. */
   newCrewmate: "New crewmate…",
   createdRow: "Created",
+  /** Under a crewmate the Mate proposes that it does not have yet. */
+  proposedNew: "New",
+  /** Over the three values a task given to a crew holds. */
+  mayUse: "This task may use",
   /** What each task holds, as the values row says it. */
   noLimit: "No limit",
   asksFirst: "Asks first",
@@ -1075,6 +1079,9 @@ export const crewCopyMakingTip = (name: string): string =>
 
 /** The proposal's press for a crew that already stands: "Use Feature crew". */
 export const crewUseWord = (crewName: string): string => `Use ${crewName}`;
+
+/** Its quiet answer, the Mate doing the work without a crew: "Opal alone". */
+export const crewAloneWord = (mateName: string): string => `${mateName} alone`;
 
 /** What the Mate is asked when a builder's copy could not be made. */
 export const crewFixCopyAsk = (name: string, reason: string | null): string =>
@@ -1656,9 +1663,16 @@ export function crewRunsOnWord(runsOn: {
   readonly model: string | null;
   readonly effort: string | null;
 }): string {
-  return ["Runs on " + runsOn.login, runsOn.model, runsOn.effort]
-    .filter((part) => part !== null)
-    .join(" · ");
+  return `Runs on ${crewRunsOnLine(runsOn)}`;
+}
+
+/** What a crewmate runs on under its job, beside its agent's mark: "Claude Code · Opus 5.5 · High". */
+export function crewRunsOnLine(runsOn: {
+  readonly login: string;
+  readonly model: string | null;
+  readonly effort: string | null;
+}): string {
+  return [runsOn.login, runsOn.model, runsOn.effort].filter((part) => part !== null).join(" · ");
 }
 
 /** Durable stages, in the same words on every client. */

@@ -1,14 +1,32 @@
 /**
- * The conversation's crew card as the crew itself: the crew it proposes with Create crew, Edit and
- * Not now; once created, its set-up's steps; then one row saying it was created, once the crew's
- * work has its own card. These are its decisions; `CrewAsk.tsx` draws them.
+ * The conversation's crew card as the crew itself: the crew it proposes, its line-up with Create
+ * crew, Edit and Not now; once created, its set-up's steps; then one row saying it was created, once
+ * the crew's work has its own card. These are its decisions; `CrewAsk.tsx` draws them.
  */
-import { crewRefusalSentence } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type { CrewCommand } from "@t3tools/contracts";
+import {
+  crewCluster,
+  type CrewCluster,
+  type CrewLineUpSeat,
+} from "@t3tools/client-runtime/zerops/crew/crewLineUp";
+import {
+  CREW_WORDS,
+  crewAloneWord,
+  crewRefusalSentence,
+  crewRunsOnLine,
+} from "@t3tools/client-runtime/zerops/crew/phrases";
+import type {
+  CrewCommand,
+  CrewLaneState,
+  Crewmate,
+  CrewMemberKind,
+  ServerProvider,
+} from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import {
   type CrewDefinition,
+  type CrewMemberSpec,
   type CrewPlaces,
+  crewTints,
   unplacedBuilders,
   withBuildersPlaced,
 } from "@t3tools/shared/crewHome";
@@ -16,7 +34,9 @@ import { type CrewAskSeat, crewFromAsk } from "@t3tools/shared/crewTemplates";
 
 import { withBrief } from "../../zerops/crew/crewHome";
 import type { CrewFailureCause } from "../../zerops/crew/useCrewCommand";
+import { crewRunsOn } from "../zerops/crew/CrewEditors.logic";
 import { crewGoalFields, crewGoalMarkdown, crewGoalTitleOf } from "../zerops/crew/CrewGoal.logic";
+import { CREW_DEFAULT_LOGIN } from "../zerops/crew/CrewSeats.logic";
 import { crewSetupApply } from "../zerops/crew/CrewSetup.logic";
 import { NOT_NOW, type AskState } from "./ask.logic";
 import {
@@ -27,12 +47,15 @@ import {
 } from "./crewAsk.logic";
 
 /**
- * What the card stands at: the crew it proposes, while no crew stands; the crew that stands, to
- * use for this work, when another one does; its set-up while the copies of the crew it created
- * are made; one row once they stand. Put off (Not now), or crews off, it says so.
+ * What the card stands at: the crew it proposes, while no crew stands; that crew held by the Crew
+ * tab (`edited`), where the person shapes it, so the card offers nothing the tab offers; the crew
+ * that stands, to use for this work, when another one does; its set-up while the copies of the crew
+ * it created are made; one row once they stand. Put off (Not now, or the Mate alone instead of the
+ * crew that stands), or crews off, it says so.
  */
 export type CrewCardStep =
   | { readonly kind: "propose" }
+  | { readonly kind: "edited" }
   | { readonly kind: "use" }
   | { readonly kind: "setup" }
   | { readonly kind: "created" }
@@ -45,13 +68,113 @@ export function crewCardStep(input: {
   readonly copiesStand: boolean;
   /** The person put it off here. */
   readonly notNow: boolean;
+  /** Edit wrote the crew it proposes into the crew home, and the Crew tab shows it now. */
+  readonly inCrewTab: boolean;
 }): CrewCardStep {
   const asked = crewAskState(input.standing, input.mateName);
   if (asked.kind === "done") return input.copiesStand ? { kind: "created" } : { kind: "setup" };
-  if (input.notNow) return { kind: "told", words: NOT_NOW };
-  if (asked.kind === "waiting") return { kind: "propose" };
-  if (asked.kind === "replaced" && input.standing?.from === "mate") return { kind: "use" };
+  const offered = asked.kind === "replaced" && input.standing?.from === "mate";
+  if (input.notNow) {
+    return { kind: "told", words: offered ? crewAloneWord(input.mateName ?? "The Mate") : NOT_NOW };
+  }
+  if (asked.kind === "waiting") return input.inCrewTab ? { kind: "edited" } : { kind: "propose" };
+  if (offered) return { kind: "use" };
   return { kind: "told", words: "words" in asked ? asked.words : "" };
+}
+
+const making = (state: CrewLaneState | undefined): boolean =>
+  state === "creating" || state === "setting-up";
+
+/** Seats in the order the work flows: a crew's lead first. */
+const SEAT_ORDER: Readonly<Record<CrewMemberKind, number>> = { lead: 0, writer: 1, reader: 2 };
+
+/**
+ * Who the card's line-up seats: the standing crew it offers, each at what it is at (its copy being
+ * made, or a builder with a task while the crew works); else the crew it proposes, at rest, where a
+ * crewmate none of the Mate's crews seats (`mateHas`) is new to the Mate.
+ */
+export function crewCardSeats(input: {
+  /** The standing crew the card offers; `null` while it proposes one. */
+  readonly standing: {
+    readonly crewmates: ReadonlyArray<Crewmate>;
+    readonly atWork: boolean;
+  } | null;
+  readonly members: ReadonlyArray<CrewMemberSpec>;
+  readonly mateTint: MateTintId | undefined;
+  readonly mateHas: ReadonlySet<string>;
+}): ReadonlyArray<CrewLineUpSeat> {
+  const { standing } = input;
+  if (standing !== null) {
+    return standing.crewmates.map((row) => ({
+      handle: row.handle,
+      name: row.displayName,
+      tint: row.tint,
+      kind: row.kind,
+      state:
+        making(row.lane?.state) ||
+        (standing.atWork && row.kind === "writer" && row.openTaskId !== null)
+          ? "working"
+          : "idle",
+    }));
+  }
+  const tints = crewTints(input.members, input.mateTint);
+  return input.members.map((member) => ({
+    handle: member.handle,
+    name: member.displayName,
+    tint: member.tint ?? tints.get(member.handle) ?? "slate",
+    kind: member.kind,
+    state: "idle",
+    note: input.mateHas.has(member.handle) ? undefined : CREW_WORDS.proposedNew,
+  }));
+}
+
+/**
+ * The Mate's cluster on the card's folded row: every crewmate its crews seat, each once, the first
+ * crew's lead first, then each crew's seats in the order the work flows.
+ */
+export function crewCardCluster(
+  crews: ReadonlyArray<ReadonlyArray<Pick<Crewmate, "handle" | "tint" | "kind">>>,
+): CrewCluster {
+  return crewCluster(
+    crews.flatMap((crewmates) =>
+      crewmates
+        .toSorted((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind])
+        .map((row) => ({ handle: row.handle, tint: row.tint, state: "idle" as const })),
+    ),
+  );
+}
+
+/** A proposed crewmate's job, opened under the line-up: its words and what it runs on. */
+export interface CrewCardJob {
+  readonly text: string;
+  /** Its agent's driver, for its mark; `undefined` draws none. */
+  readonly driver: ServerProvider["driver"] | undefined;
+  readonly runsOn: string;
+}
+
+/** Each proposed crewmate's job by its handle, what it runs on named as its login's catalog names it. */
+export function crewCardJobs(
+  members: ReadonlyArray<CrewMemberSpec>,
+  providers: ReadonlyArray<ServerProvider>,
+): ReadonlyMap<string, CrewCardJob> {
+  return new Map(
+    members.map((member) => {
+      const loginId = member.login ?? CREW_DEFAULT_LOGIN;
+      const provider = providers.find((candidate) => candidate.instanceId === loginId);
+      const runsOn = crewRunsOn(
+        {
+          login: { id: loginId, label: provider?.displayName ?? loginId },
+          model: member.model ?? null,
+          effort: member.effort ?? null,
+        },
+        providers,
+      );
+      return [
+        member.handle,
+        { text: member.job.trim(), driver: provider?.driver, runsOn: crewRunsOnLine(runsOn) },
+      ];
+    }),
+  );
 }
 
 /** What the card's Create crew saves as the crew home, and the press that creates it. */

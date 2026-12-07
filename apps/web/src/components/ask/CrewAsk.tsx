@@ -1,12 +1,13 @@
 /**
- * A Mate's crew ask (`crew-ask` fence) as its card, and the card as the crew: the Mate's face and
- * the crew's name with the values each task holds, the crew's seats across the card in flow order,
- * and *Create crew* with Edit (the crew in the Crew tab, where edits follow on this card) and Not
- * now. Created, the card is the set-up's steps, ending in the lead's plan; once the crew stands it
- * folds to one row, and the crew's run has its own card. With another crew standing, the card
- * offers one of the Mate's crews for this work (*Use* it, `crewToUse`): a free one first, else a
- * busy one, whose task then waits as its Up next. Its height is settled from its first frame: until
- * the Mate's own crew reads, HQ's last word on it decides.
+ * A Mate's crew ask (`crew-ask` fence) as its card, and the card as the crew: the crew's name, its
+ * line-up (a face opens that crewmate's job under it), what each task may use, and *Create crew*
+ * with Edit (the crew in the Crew tab, where edits follow on this card; while the tab shows it the
+ * card holds only the name and the line-up) and Not now. Created, the card is the set-up's steps,
+ * ending in the lead's plan; once the crew stands it folds to one row, and the crew's run has its
+ * own card. With another crew standing, the card offers one of the Mate's crews for this work
+ * (*Use* it, `crewToUse`): a free one first, else a busy one, whose task then waits as its Up next.
+ * Its height is settled from its first frame: until the Mate's own crew reads, HQ's last word on it
+ * decides.
  */
 import { resolveZeropsProviderAvailability } from "@t3tools/client-runtime/data";
 import {
@@ -18,22 +19,26 @@ import {
   crewRunActive,
   crewStartRefused,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
-import { crewStartOf, type CrewValues } from "@t3tools/client-runtime/zerops/crew/crewValues";
+import { crewStartOf } from "@t3tools/client-runtime/zerops/crew/crewValues";
 import type {
   CrewSetupProcess,
   ProcessPress,
   ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
+  type CrewCluster,
+  crewLineUp,
+  type CrewLineUpReader,
+  type CrewLineUpSeat,
+} from "@t3tools/client-runtime/zerops/crew/crewLineUp";
+import {
   CREW_WORDS,
+  crewAloneWord,
   crewAskRefused,
   crewFixCopyAsk,
-  crewBudgetWord,
-  crewHoursWord,
   crewUseWord,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { Crewmate, ScopedThreadRef, ServerProvider, ZeropsAgentId } from "@t3tools/contracts";
-import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import {
   CREW_BRIEF_FILE,
   CREW_HOME_FILE,
@@ -41,12 +46,12 @@ import {
   renderCrewHome,
   type CrewPlaces,
 } from "@t3tools/shared/crewHome";
-import { ClockIcon, DollarSignIcon, MessageCircleIcon } from "lucide-react";
 import { createContext, type ReactNode, use, useMemo, useState } from "react";
 
 import { useClientSettings } from "../../hooks/useSettings";
 import { create } from "zustand";
 
+import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 import { useServerConfigs } from "~/state/entities";
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
 import { withBrief } from "~/zerops/crew/crewHome";
@@ -63,18 +68,20 @@ import { useMateOpenDrafts } from "~/zerops/useMateOpenDrafts";
 import { useMateWrite } from "~/zerops/useMateWrite";
 import { useZeropsAgentAuth } from "~/zerops/useZeropsFeeds";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
+import { AnimatedHeight } from "../AnimatedHeight";
+import { PROVIDER_ICON_BY_PROVIDER } from "../chat/providerIconUtils";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { Failure } from "../ui/failure";
+import { Separator } from "../ui/separator";
 import { Text } from "../ui/text";
-import { MateFace } from "../zerops/primitives";
+import { CrewLineUp, FaceCluster } from "../zerops/primitives";
 import { crewDevHosts } from "../zerops/crew/CrewEditors.logic";
-import { CrewSeats, type CrewSeat, type CrewSeatsReader } from "../zerops/crew/CrewSeats";
+import { CrewTaskLimits, type CrewValuesRow } from "../zerops/crew/CrewTaskLimits";
 import { ProcessBlock } from "../zerops/process/ProcessBlock";
 import {
   CREW_DEFAULT_LOGIN,
   crewProcessReader,
-  crewSeatsOf,
   crewSetupProcess,
 } from "../zerops/crew/CrewSeats.logic";
 import { NOT_NOW } from "./ask.logic";
@@ -89,9 +96,13 @@ import {
   parseCrewAsk,
 } from "./crewAsk.logic";
 import {
+  type CrewCardJob,
   type CrewCardStep,
+  crewCardCluster,
   crewCardHome,
+  crewCardJobs,
   crewCardLine,
+  crewCardSeats,
   crewCardStart,
   crewCardStep,
   crewPressFailedWords,
@@ -218,9 +229,11 @@ function CrewAskCard({
   // The moment the set-up is read at: it shows no wait, so the card's first frame is enough.
   const [now] = useState(() => Date.now());
   const timestampFormat = useClientSettings((s) => s.timestampFormat);
-  const [values] = useCrewValues(environmentId, snapshot?.run ?? null);
+  const [values, pickValues] = useCrewValues(environmentId, snapshot?.run ?? null);
   const notNowKey = `${environmentId}:${ask.key}`;
   const notNow = useCrewCardNotNow((state) => state.put.has(notNowKey));
+  // The crewmate whose job the person opened under the line-up.
+  const [opened, setOpened] = useState<string | null>(null);
   // Why the last press was refused: kept until it is pressed again, never on a timer.
   const [refused, setRefused] = useState<string | null>(null);
 
@@ -255,15 +268,30 @@ function CrewAskCard({
   });
   const copiesStand =
     snapshot?.starting === undefined && setup.builders.every((copy) => copy.state === "done");
-  const step = crewCardStep({ standing, mateName: mate?.name, copiesStand, notNow });
+  // Edit's crew stands in the Crew tab while that tab is the one shown beside this conversation.
+  const crewTabShown = useRightPanelStore((state) => {
+    const panel = selectThreadRightPanelState(state.byThreadKey, threadRef);
+    return panel.isOpen && panel.activeSurfaceId === "crew";
+  });
+  const step = crewCardStep({
+    standing,
+    mateName: mate?.name,
+    copiesStand,
+    notNow,
+    inCrewTab: follows !== null && crewTabShown,
+  });
   // The standing crew where it is this card's or the one offered; else the crew it proposes.
   const standingShown = step.kind === "use" || ours;
-  const seats = crewSeatsOf({
-    crewmates: standingShown && snapshot !== null ? snapshot.crewmates : [],
-    members: standingShown ? [] : definition.members,
+  // Every crewmate the Mate's crews seat: one the card proposes beyond them is new to the Mate.
+  const seated = useMemo(() => crews.map((row) => row.crew.snapshot?.crewmates ?? []), [crews]);
+  const seats = crewCardSeats({
+    standing:
+      standingShown && snapshot !== null
+        ? { crewmates: snapshot.crewmates, atWork: crewRunActive(snapshot.run ?? null) }
+        : null,
+    members: definition.members,
     mateTint: mate?.tint,
-    providers,
-    atWork: standingShown && crewRunActive(snapshot?.run ?? null),
+    mateHas: new Set(seated.flat().map((row) => row.handle)),
   });
   const meter = crewMetered(
     definition.members.map((member) => member.login ?? CREW_DEFAULT_LOGIN),
@@ -344,9 +372,14 @@ function CrewAskCard({
     <div className="grid max-w-[46rem] gap-3">
       <CrewAskCardView
         busy={commands.pending}
+        cluster={crewCardCluster(seated)}
         createOff={plan?.kind !== "ready" || draft?.closed === true}
+        jobs={step.kind === "propose" ? crewCardJobs(definition.members, providers) : null}
+        limits={{ values, showsMoney: crewShowsMoney(meter), onPick: pickValues }}
         line={step.kind === "propose" ? crewCardLine({ kind: "waiting" }, draft) : undefined}
-        mate={mate}
+        mateName={mateName}
+        onOpen={setOpened}
+        opened={opened}
         missing={
           step.kind === "propose"
             ? missing.map((agent) => crewAskMissingWords(agent, mateName))
@@ -360,7 +393,6 @@ function CrewAskCard({
         onSignIn={signIn}
         onUse={() => void useStanding()}
         // A press refused, or a start its Draft refused after it answered: said in place.
-        reader={reader}
         refused={refused ?? crewStartRefused(snapshot, ask.key)}
         seats={seats}
         setup={
@@ -384,7 +416,6 @@ function CrewAskCard({
             )
           ) : null
         }
-        showsMoney={crewShowsMoney(meter)}
         signIns={
           signIn === null || step.kind !== "propose"
             ? []
@@ -393,7 +424,7 @@ function CrewAskCard({
               )
         }
         step={step}
-        values={values}
+        you={reader === null ? null : { name: reader.name, picture: reader.picture }}
       />
       {step.kind === "created" && run !== null ? (
         <>
@@ -463,17 +494,21 @@ const useCrewCardNotNow = create<{
 }));
 
 /**
- * The crew card as its step draws it (`crewCardStep`): the head, the seats and the presses while
- * it proposes a crew or offers the standing one; the head, the seats and the set-up's steps once
- * created; one row once the crew stands or the card was put off.
+ * The crew card as its step draws it (`crewCardStep`): while it proposes a crew or offers the
+ * standing one, the crew's name, its line-up, what each task may use and the presses; while the
+ * Crew tab holds the crew it proposes, the name and the line-up alone; once created, the name and
+ * the set-up's steps; one row once the crew stands or the card was put off.
  */
 export function CrewAskCardView({
-  mate,
+  mateName,
   name,
   seats,
-  reader,
-  values,
-  showsMoney,
+  you,
+  jobs,
+  opened,
+  onOpen,
+  cluster,
+  limits,
   step,
   line,
   note,
@@ -489,15 +524,22 @@ export function CrewAskCardView({
   onUse,
   onSignIn,
 }: {
-  readonly mate:
-    | { readonly name: string; readonly tint: MateTintId; readonly shape?: MateShapeId | undefined }
-    | undefined;
+  readonly mateName: string;
   readonly name: string;
-  readonly seats: ReadonlyArray<CrewSeat>;
+  /** Who the line-up seats (`crewCardSeats`). */
+  readonly seats: ReadonlyArray<CrewLineUpSeat>;
   /** The person, who reviews while no crewmate does. */
-  readonly reader: CrewSeatsReader | null;
-  readonly values: CrewValues;
-  readonly showsMoney: boolean;
+  readonly you: CrewLineUpReader | null;
+  /** Each proposed crewmate's job, which its face opens; `null`: faces open nothing. */
+  readonly jobs: ReadonlyMap<string, CrewCardJob> | null;
+  /** The crewmate whose job stands open under the line-up, one at a time; `null`: none. */
+  readonly opened: string | null;
+  /** A face pressed: its job opens, or closes when it is the one open. */
+  readonly onOpen: (handle: string | null) => void;
+  /** The Mate's crewmates, on the folded row (`crewCardCluster`). */
+  readonly cluster: CrewCluster;
+  /** What each task may use, changed here as in the Crew tab. */
+  readonly limits: CrewValuesRow;
   readonly step: CrewCardStep;
   /** Where its Create would build, while it can still be pressed (`crewCardLine`). */
   readonly line: string | undefined;
@@ -518,15 +560,18 @@ export function CrewAskCardView({
   readonly onUse: () => void;
   readonly onSignIn: ((agentId: ZeropsAgentId) => void) | null;
 }) {
+  const job = jobs === null || opened === null ? null : (jobs.get(opened) ?? null);
+  const refusedLine =
+    refused === null ? null : (
+      <Failure cause={refused} data-crew-ask-refused="" role="alert" size="line" />
+    );
   if (step.kind === "created" || step.kind === "told") {
     return (
       <Card data-crew-ask={step.kind} variant="flat">
-        <div className="flex min-w-0 items-center gap-2.5 px-4 py-3">
-          <span className="flex shrink-0 -space-x-1">
-            {seats.slice(0, 5).map((seat) => (
-              <MateFace key={seat.key} shape={seat.shape} size={20} state="idle" tint={seat.tint} />
-            ))}
-          </span>
+        <div className="flex min-w-0 items-center gap-3 px-4 py-3">
+          {cluster.faces.length === 0 ? null : (
+            <FaceCluster faces={cluster.faces} ground="card" size={20} />
+          )}
           <Text render={<p />} truncate variant="heading">
             {name}
           </Text>
@@ -538,64 +583,95 @@ export function CrewAskCardView({
       </Card>
     );
   }
-  const asks = step.kind === "propose" || step.kind === "use";
-  return (
-    <Card
-      data-crew-ask={step.kind}
-      tone={asks ? "attention" : "default"}
-      variant={asks ? "wash" : "flat"}
-    >
-      <div className="grid min-w-0 gap-3 p-4">
-        <div className="flex min-w-0 items-center gap-2.5">
-          {mate === undefined ? null : (
-            <MateFace shape={mate.shape} size={24} state="idle" tint={mate.tint} />
-          )}
+  if (step.kind === "setup") {
+    return (
+      <Card data-crew-ask={step.kind} variant="flat">
+        <div className="grid min-w-0 gap-3 p-4">
           <Text render={<p />} truncate variant="heading">
             {name}
           </Text>
-          <span className="grow" />
-          {step.kind === "propose" || step.kind === "setup" ? (
-            <CrewCardValues showsMoney={showsMoney} values={values} />
-          ) : null}
+          {setup}
+          {refusedLine}
         </div>
-        {line === undefined ? null : (
-          <Text render={<p />} variant="remark">
-            {line}
+      </Card>
+    );
+  }
+  // While the Crew tab holds the crew, the card is its name and its line-up: nothing offered twice.
+  const offers = step.kind !== "edited";
+  return (
+    <Card data-crew-ask={step.kind} tone="attention" variant="wash">
+      <div className="grid min-w-0 gap-4 p-4">
+        <div className="grid min-w-0 gap-1">
+          <Text render={<p />} truncate variant="heading">
+            {name}
           </Text>
-        )}
-        <CrewSeats reader={reader} seats={seats} size={32} variant="bed" />
-        {setup}
-        {asks ? (
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            {step.kind === "use" ? (
-              <Button disabled={busy} onClick={onUse} size="md">
-                {crewUseWord(name)}
-              </Button>
-            ) : (
-              <>
-                <Button disabled={busy || createOff} onClick={onCreate} size="md">
-                  {CREW_WORDS.create}
+          {line === undefined ? null : (
+            <Text render={<p />} variant="remark">
+              {line}
+            </Text>
+          )}
+        </div>
+        <div className="grid min-w-0">
+          <CrewLineUp
+            lineUp={crewLineUp({
+              seats,
+              you,
+              editing: false,
+              size: 44,
+              open: job === null ? null : opened,
+            })}
+            onFace={
+              offers && jobs !== null
+                ? (handle) => onOpen(opened === handle ? null : handle)
+                : undefined
+            }
+          />
+          <AnimatedHeight>
+            {offers && job !== null ? <CrewCardJobOpen job={job} /> : null}
+          </AnimatedHeight>
+        </div>
+        {offers ? (
+          <>
+            <div className="grid min-w-0 gap-3">
+              <Separator />
+              <div className="grid min-w-0 gap-1.5">
+                <Text render={<p />} variant="label">
+                  {CREW_WORDS.mayUse}
+                </Text>
+                <CrewTaskLimits {...limits} />
+              </div>
+            </div>
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              {step.kind === "use" ? (
+                <Button disabled={busy} onClick={onUse} size="sm">
+                  {crewUseWord(name)}
                 </Button>
-                <Button disabled={busy} onClick={onEdit} size="md" variant="secondary">
-                  {CREW_WORDS.edit}
-                </Button>
-                {signIns.map((agent) => (
-                  <Button
-                    key={agent.agentId}
-                    onClick={() => onSignIn?.(agent.agentId)}
-                    size="md"
-                    variant="secondary"
-                  >
-                    {`Sign in to ${agent.name}…`}
+              ) : (
+                <>
+                  <Button disabled={busy || createOff} onClick={onCreate} size="sm">
+                    {CREW_WORDS.create}
                   </Button>
-                ))}
-              </>
-            )}
-            <span className="grow" />
-            <Button onClick={onNotNow} size="md" variant="ghost">
-              {NOT_NOW}
-            </Button>
-          </div>
+                  <Button disabled={busy} onClick={onEdit} size="sm" variant="secondary">
+                    {CREW_WORDS.edit}
+                  </Button>
+                  {signIns.map((agent) => (
+                    <Button
+                      key={agent.agentId}
+                      onClick={() => onSignIn?.(agent.agentId)}
+                      size="sm"
+                      variant="secondary"
+                    >
+                      {`Sign in to ${agent.name}…`}
+                    </Button>
+                  ))}
+                </>
+              )}
+              <span className="grow" />
+              <Button onClick={onNotNow} size="sm" variant="ghost">
+                {step.kind === "use" ? crewAloneWord(mateName) : NOT_NOW}
+              </Button>
+            </div>
+          </>
         ) : null}
         {note === null ? null : (
           <Text render={<p />} variant="note">
@@ -607,40 +683,24 @@ export function CrewAskCardView({
             {words}
           </Text>
         ))}
-        {refused === null ? null : (
-          <Failure cause={refused} data-crew-ask-refused="" role="alert" size="line" />
-        )}
+        {refusedLine}
       </div>
     </Card>
   );
 }
 
-/** The values each task holds, read-only at the card's head: the Crew tab changes them. */
-function CrewCardValues({
-  values,
-  showsMoney,
-}: {
-  readonly values: CrewValues;
-  readonly showsMoney: boolean;
-}) {
+/** A crewmate's job, opened under the line-up: its words, then what it runs on. */
+function CrewCardJobOpen({ job }: { readonly job: CrewCardJob }) {
+  const Mark = job.driver === undefined ? undefined : PROVIDER_ICON_BY_PROVIDER[job.driver];
   return (
-    <Text className="flex shrink-0 items-center gap-3 [&_svg]:size-3.5" variant="remark">
-      {showsMoney ? (
-        <span className="flex items-center gap-1">
-          <DollarSignIcon aria-hidden="true" />
-          {crewBudgetWord(values.budgetUsd)}
-        </span>
-      ) : null}
-      <span className="flex items-center gap-1">
-        <ClockIcon aria-hidden="true" />
-        {crewHoursWord(values.timeLimitHours)}
-      </span>
-      {values.asksFirst ? (
-        <span className="flex items-center gap-1">
-          <MessageCircleIcon aria-hidden="true" />
-          {CREW_WORDS.asksFirst}
-        </span>
-      ) : null}
-    </Text>
+    <div className="pt-3">
+      <Card size="sm" variant="well">
+        <p className="text-body leading-5.5 whitespace-pre-line text-foreground">{job.text}</p>
+        <Text className="flex min-w-0 items-center gap-1.5" render={<p />} variant="remark">
+          {Mark === undefined ? null : <Mark aria-hidden="true" className="size-3.5 shrink-0" />}
+          {job.runsOn}
+        </Text>
+      </Card>
+    </div>
   );
 }

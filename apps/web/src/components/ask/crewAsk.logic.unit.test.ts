@@ -9,7 +9,14 @@ import {
   parseCrewAsk,
 } from "./crewAsk.logic";
 import type { AskState } from "./ask.logic";
-import { crewCardHome, crewCardLine, crewCardStart, crewPressFailedWords } from "./crewCard.logic";
+import {
+  crewCardHome,
+  crewCardLine,
+  crewCardSeats,
+  crewCardStart,
+  crewCardStep,
+  crewPressFailedWords,
+} from "./crewCard.logic";
 import { crewStartRefused } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 
 const stateOf = (
@@ -274,5 +281,58 @@ it("AK33: A crew card's builder starts with the setup the card named for it, and
     ["Lead", undefined],
     ["Wren", "npm ci"],
     ["Vera", undefined],
+  ]);
+});
+
+// witness: apps/web/src/components/ask/crewCard.logic.ts |   if (asked.kind === "waiting") return input.inCrewTab ? { kind: "edited" } : { kind: "propose" }; →   if (asked.kind === "waiting") return { kind: "propose" };
+it("AK+1: A crew card whose proposed crew Edit put in the Crew tab offers none of its presses while that tab shows the crew, and offers them again once the tab is gone; a card put off, or a crew set up, stays as it is; breaks: Create crew is pressed on the card beside the tab where the person is still changing that crew", () => {
+  const stepOf = (
+    status: "none" | "applied",
+    input: { readonly inCrewTab: boolean; readonly notNow: boolean },
+  ) =>
+    crewCardStep({
+      standing: { status, from: "mate", ours: status === "applied" },
+      mateName: "Fen",
+      copiesStand: true,
+      ...input,
+    }).kind;
+  expect([
+    stepOf("none", { inCrewTab: true, notNow: false }),
+    stepOf("none", { inCrewTab: false, notNow: false }),
+    stepOf("none", { inCrewTab: true, notNow: true }),
+    stepOf("applied", { inCrewTab: true, notNow: false }),
+  ]).toEqual(["edited", "propose", "told", "created"]);
+});
+
+// witness: apps/web/src/components/ask/crewCard.logic.ts |     note: input.mateHas.has(member.handle) ? undefined : CREW_WORDS.proposedNew, →     note: CREW_WORDS.proposedNew,
+it("AK+2: A crew card marks as new exactly the proposed crewmates none of the Mate's crews seats; breaks: a crewmate the Mate already has reads as one it would add, or one it lacks reads as one it has", () => {
+  const ask = parseCrewAsk(
+    JSON.stringify({
+      title: "Set up a crew for the guestbook",
+      goal: "Give the guestbook hearts.",
+      crew: [
+        { name: "Ines", role: "lead", part: "Plans the hearts." },
+        { name: "Pax", role: "builder", part: "Builds the hearts." },
+      ],
+    }),
+  )!;
+  const places = { devHosts: ["appdev"], pools: [] };
+  const members = crewCardHome({
+    ask,
+    seats: crewAskSeats(ask, [], undefined, places),
+    places,
+    mateTint: undefined,
+  }).members;
+  const isNew = (mateHas: ReadonlyArray<string>) =>
+    crewCardSeats({ standing: null, members, mateTint: undefined, mateHas: new Set(mateHas) }).map(
+      (seat) => [seat.handle, seat.note !== undefined],
+    );
+  expect(isNew(["ines"])).toEqual([
+    ["ines", false],
+    ["pax", true],
+  ]);
+  expect(isNew([])).toEqual([
+    ["ines", true],
+    ["pax", true],
   ]);
 });

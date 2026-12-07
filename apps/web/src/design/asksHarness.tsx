@@ -6,13 +6,17 @@
  * the project's automated Mates — in the conversation's
  * column at the owner's size (1786 wide, the left menu at 435, `?menu=` for another), each as the
  * conversation draws it. `?theme=dark`, `?schedule=` for the schedule card's state, `?crewRun=` for
- * the crew run card's, from its proposal to how its run ended (`CREW_RUN_CARD_STATES`), and
- * `?crew=run` / `?crew=runReview` for the "New crew" card once its first run stands.
+ * the crew run card's, from its proposal to how its run ended (`CREW_RUN_CARD_STATES`), `?crew=`
+ * for the Mate's crew card (`CREW_ASK_STATES`: `job` with a face's job open, `edited` while the
+ * Crew tab holds it), and `?crew=run` / `?crew=runReview` for its crew's first run.
  *
  * Served by the dev server at `/design-asks.html`. Fixtures only: nothing here ships, and no
  * route imports this module.
  */
 import { deriveZeropsThreadModel, operationLineWords } from "@t3tools/client-runtime/zerops/model";
+import type { CrewLineUpSeat } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
+import type { MateTintId } from "@t3tools/shared/brand";
+import { crewAloneWord } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { MateOpenDraft } from "@t3tools/client-runtime/zerops/projectFlow";
 import type {
   CrewSetupProcess,
@@ -39,8 +43,13 @@ import {
 } from "~/components/ask/AskCard";
 import { AskRevealed } from "~/components/ask/AskSecret";
 import { CrewAskCardView } from "~/components/ask/CrewAsk";
-import { crewCardHome, type CrewCardStep } from "~/components/ask/crewCard.logic";
-import { crewSeatsOf } from "~/components/zerops/crew/CrewSeats.logic";
+import {
+  crewCardCluster,
+  crewCardHome,
+  crewCardJobs,
+  crewCardSeats,
+  type CrewCardStep,
+} from "~/components/ask/crewCard.logic";
 import { ProcessBlock } from "~/components/zerops/process/ProcessBlock";
 import { crewRunCardLine } from "~/components/ask/CrewRunAsk";
 import { type CrewRunCardActions, CrewRunCardView } from "~/components/ask/CrewRunCard";
@@ -1106,8 +1115,8 @@ function OrganizationScope() {
 }
 
 const CLAUDE_LOGIN = crewLogin("claudeAgent", "claudeAgent", "Claude Code", [
-  ["claude-opus-5-5", "Claude Opus 5.5"],
-  ["claude-sonnet-5-5", "Claude Sonnet 5.5"],
+  ["claude-opus-5-5", "Opus 5.5"],
+  ["claude-sonnet-5-5", "Sonnet 5.5"],
 ]);
 const CODEX_LOGIN = crewLogin("codex", "codex", "Codex", [["gpt-6-sol", "GPT-6 Sol"]]);
 /** Codex installed on the Mate but nobody signed in to it, as the agents' sign-in feed reads it. */
@@ -1115,42 +1124,44 @@ const CODEX_SIGNED_OUT: CrewAskAvailability = new Map([
   [CODEX_LOGIN.instanceId, { kind: "needs-sign-in", signInKind: "not-authorized" }],
 ]);
 
+/** The board's Release crew: Ines leads, Theo and Pax build, nobody reviews, so it comes to you. */
 const CREW_ASK = parseCrewAsk(
   JSON.stringify({
-    title: "Set up a crew for the checkout",
-    why: "The payment API and the checkout page can be built at once, and a reviewer keeps both to the goal.",
-    goal: "Rebuild the checkout so a guest can pay without an account.\n\n## Binding decisions\n- Payments go through the existing provider.\n\n## Done when\n- A guest pays on the preview and gets a receipt.",
+    title: "Give the guestbook hearts, newest-first order and a README",
+    why: "This one touches the list, its order and the docs.",
+    goal: "Give the guestbook hearts, newest-first order and a README.\n\n## Binding decisions\n- Hearts are counted in the entries table.\n\n## Done when\n- A heart shows beside each entry and the newest entry stands first.",
     crew: [
       {
-        name: "Lead",
+        name: "Ines",
         role: "lead",
-        part: "Plans the checkout and reviews each part.",
+        part: "Plans the hearts, the order and the README, and reviews each part.",
         agent: "claude-code",
         model: "claude-opus-5-5",
         effort: "high",
       },
       {
-        name: "Sol",
+        name: "Theo",
         role: "builder",
-        part: "Builds the payment API.",
-        agent: "codex",
-        model: "gpt-6-sol",
-        host: "apidev",
+        part: "Builds each part in its own copy of the code, keeping to the files the lead names.",
+        agent: "claude-code",
+        model: "claude-opus-5-5",
+        effort: "high",
       },
       {
-        name: "Ivo",
+        name: "Pax",
         role: "builder",
-        part: "Builds the checkout page.",
-        agent: "claude-code",
-        model: "claude-sonnet-5-5",
+        part: "Writes the README.",
+        agent: "codex",
+        model: "gpt-6-sol",
       },
-      { name: "Vera", role: "reviewer", part: "Reviews each finished part against the goal." },
     ],
   }),
 )!;
 
 type CrewAskState =
   | "ready"
+  | "job"
+  | "edited"
   | "main"
   | "several"
   | "signIn"
@@ -1161,19 +1172,23 @@ type CrewAskState =
   | "runReview"
   | "other"
   | "notNow"
+  | "alone"
   | "off";
 const CREW_ASK_STATES: ReadonlyArray<readonly [CrewAskState, string]> = [
-  ["ready", "Proposed (P10)"],
+  ["ready", "Proposed"],
+  ["job", "A face's job open"],
+  ["edited", "In the Crew tab (Edit)"],
   ["main", "Builds on main"],
   ["several", "Several dev services"],
   ["signIn", "Not signed in to Codex"],
-  ["setup", "Created, copies coming (P12)"],
+  ["setup", "Created, copies coming"],
   ["setupFailed", "A copy failed"],
-  ["created", "Created, folded (P23)"],
+  ["created", "Created, folded"],
   ["run", "Its run at work"],
   ["runReview", "Its run waits for review"],
-  ["other", "Another crew stands (P22)"],
+  ["other", "A standing crew offered"],
   ["notNow", "Put off"],
+  ["alone", "The Mate alone"],
   ["off", "Crews off"],
 ];
 
@@ -1185,39 +1200,55 @@ const crewHomeOf = (availability: CrewAskAvailability) =>
     ask: CREW_ASK,
     seats: crewAskSeats(CREW_ASK, CREW_PROVIDERS, availability, CREW_PLACES),
     places: CREW_PLACES,
-    mateTint: "sky",
+    mateTint: "slate",
   });
+/** Ines and Theo already sit in another of the Mate's crews: Pax is new to it. */
+const MATE_HAS: ReadonlySet<string> = new Set(["ines", "theo"]);
+/** The faces the board draws them in. */
+const CREW_TINT: Readonly<Record<string, MateTintId>> = {
+  ines: "coral",
+  theo: "amber",
+  pax: "sky",
+};
 const crewSeats = (availability: CrewAskAvailability) =>
-  crewSeatsOf({
-    crewmates: [],
-    members: crewHomeOf(availability).members,
-    mateTint: "sky",
-    providers: CREW_PROVIDERS,
-    atWork: false,
+  crewCardSeats({
+    standing: null,
+    members: crewHomeOf(availability).members.map((member) => ({
+      ...member,
+      tint: CREW_TINT[member.handle] ?? "slate",
+    })),
+    mateTint: "slate",
+    mateHas: MATE_HAS,
   });
+/** The standing Guestbook crew the card offers: Ines leads, Theo builds, Mira reviews. */
+const GUESTBOOK_SEATS: ReadonlyArray<CrewLineUpSeat> = [
+  { handle: "ines", name: "Ines", tint: "coral", kind: "lead", state: "idle" },
+  { handle: "theo", name: "Theo", tint: "amber", kind: "writer", state: "idle" },
+  { handle: "mira", name: "Mira", tint: "olive", kind: "reader", state: "idle" },
+];
 const DANA = { id: "dana", name: "Dana Novak" };
 /** The set-up once Create crew was pressed: one copy ready, one coming, or one refused. */
 const crewSetup = (failed: boolean): CrewSetupProcess => ({
   process: "crew-setup",
   crew: {
-    name: "Feature crew",
-    lead: { id: "lead", name: "Lead", tint: "violet" },
+    name: "Release crew",
+    lead: { id: "ines", name: "Ines", tint: "coral" },
     builders: [
-      { id: "sol", name: "Sol", tint: "coral" },
-      { id: "ivo", name: "Ivo", tint: "olive" },
+      { id: "theo", name: "Theo", tint: "amber" },
+      { id: "pax", name: "Pax", tint: "sky" },
     ],
   },
-  mate: { id: "mate", name: MATE, tint: "sky" },
+  mate: { id: "mate", name: MATE, tint: "slate" },
   created: { by: DANA },
   builders: [
-    { mate: { id: "sol", name: "Sol", tint: "coral" }, state: "done" },
+    { mate: { id: "theo", name: "Theo", tint: "amber" }, state: "done" },
     failed
       ? {
-          mate: { id: "ivo", name: "Ivo", tint: "olive" },
+          mate: { id: "pax", name: "Pax", tint: "sky" },
           state: "failed",
           reason: "The pool has no free container.",
         }
-      : { mate: { id: "ivo", name: "Ivo", tint: "olive" }, state: "running" },
+      : { mate: { id: "pax", name: "Pax", tint: "sky" }, state: "running" },
   ],
   next: "plan",
 });
@@ -1228,6 +1259,8 @@ const CREW_READER: ProcessReader = {
 };
 const CREW_STEP: Readonly<Record<Exclude<CrewAskState, "run" | "runReview">, CrewCardStep>> = {
   ready: { kind: "propose" },
+  job: { kind: "propose" },
+  edited: { kind: "edited" },
   main: { kind: "propose" },
   several: { kind: "propose" },
   signIn: { kind: "propose" },
@@ -1236,6 +1269,7 @@ const CREW_STEP: Readonly<Record<Exclude<CrewAskState, "run" | "runReview">, Cre
   created: { kind: "created" },
   other: { kind: "use" },
   notNow: { kind: "told", words: "Not now" },
+  alone: { kind: "told", words: crewAloneWord(MATE) },
   off: { kind: "told", words: `Crews are turned off for ${MATE}.` },
 };
 
@@ -1244,6 +1278,7 @@ function CrewSetUp() {
   const [state, setState] = useState<CrewAskState>(
     () => CREW_ASK_STATES.find(([id]) => id === params.get("crew"))?.[0] ?? "ready",
   );
+  const [opened, setOpened] = useState<string | null>(() => (state === "job" ? "theo" : null));
   const availability = state === "signIn" ? CODEX_SIGNED_OUT : undefined;
   const missing = crewAskMissing(
     CREW_ASK.crew.map((crewmate) => ({
@@ -1251,6 +1286,14 @@ function CrewSetUp() {
       runsOn: crewAskRunsOn(crewmate, CREW_PROVIDERS, availability),
     })),
   );
+  const step = CREW_STEP[state === "run" || state === "runReview" ? "created" : state];
+  const proposed = crewSeats(availability);
+  const seats = step.kind === "use" ? GUESTBOOK_SEATS : proposed;
+  // The Mate's crews once this one stands: the Guestbook crew, then the Release crew.
+  const cluster = crewCardCluster([
+    GUESTBOOK_SEATS,
+    ...(step.kind === "created" ? [proposed] : []),
+  ]);
   return (
     <Specimen
       chips={<States label="Crew ask" onChange={setState} states={CREW_ASK_STATES} value={state} />}
@@ -1266,36 +1309,50 @@ function CrewSetUp() {
         <div className="max-w-[46rem]">
           <CrewAskCardView
             busy={false}
+            cluster={cluster}
             createOff={state === "several"}
+            jobs={
+              step.kind === "propose"
+                ? crewCardJobs(crewHomeOf(availability).members, CREW_PROVIDERS)
+                : null
+            }
+            limits={{
+              values:
+                step.kind === "use"
+                  ? { budgetUsd: 20, timeLimitHours: 4, asksFirst: true }
+                  : { budgetUsd: "unlimited", timeLimitHours: 2, asksFirst: true },
+              showsMoney: true,
+              onPick: NOTHING,
+            }}
             line={
               state === "main"
                 ? crewDraftLine(undefined, [{ repo: "app", number: 11, title: "Checkout setup" }])
                     ?.words
                 : undefined
             }
-            mate={{ name: MATE, tint: "sky" }}
+            mateName={MATE}
             missing={
               state === "signIn" ? missing.map((agent) => crewAskMissingWords(agent, MATE)) : []
             }
-            name={state === "other" ? "Checkout crew" : "Feature crew"}
+            name={step.kind === "use" ? "Guestbook crew" : "Release crew"}
             note={state === "several" ? "Choose where each builder works: Edit" : null}
-            onCreate={() => undefined}
-            onEdit={() => undefined}
-            onNotNow={() => undefined}
-            onSignIn={() => undefined}
-            onUse={() => undefined}
-            reader={{ ...DANA, picture: null }}
+            onCreate={NOTHING}
+            onEdit={NOTHING}
+            onNotNow={NOTHING}
+            onOpen={setOpened}
+            onSignIn={NOTHING}
+            onUse={NOTHING}
+            opened={opened}
             refused={null}
-            seats={crewSeats(availability)}
+            seats={seats}
             setup={
               state === "setup" || state === "setupFailed" ? (
                 <ProcessBlock process={crewSetup(state === "setupFailed")} reader={CREW_READER} />
               ) : null
             }
-            showsMoney={false}
             signIns={state === "signIn" ? [{ agentId: "codex", name: "Codex" }] : []}
-            step={CREW_STEP[state]}
-            values={{ budgetUsd: 20, timeLimitHours: 4, asksFirst: true }}
+            step={step}
+            you={{ name: DANA.name, picture: null }}
           />
         </div>
       )}
