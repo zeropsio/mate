@@ -186,8 +186,10 @@ export function SidebarWaitingCount({
           align={placement.align}
           alignOffset={placement.alignOffset}
           aria-label={NEEDS_YOU_WORD}
-          // Its start stands past the count's, which shifting to stay beside the count would undo.
-          collisionAvoidance={{ align: "none" }}
+          // Its start stands past the count's, which shifting to stay beside the count would undo;
+          // and it keeps its side as a fold opens in it: it grows to the window's edge and scrolls
+          // inside, never jumping to another side of the count.
+          collisionAvoidance={{ side: "none", align: "none" }}
           data-zerops-surface="sidebar-waiting-list"
           // Opened by the keyboard, the first row takes focus; by a pointer, focus stays put, so
           // no row stands lit with its tooltip before the pointer reaches it.
