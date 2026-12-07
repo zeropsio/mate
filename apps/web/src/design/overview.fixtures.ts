@@ -12,6 +12,7 @@ import {
   projectPageFixtures,
   zeropsProject,
 } from "./project-page.fixtures";
+import { wizzardHeldOverview } from "./project-home.fixtures";
 import { minutesAgo } from "./time.fixtures";
 
 export type OverviewProps = ComponentProps<typeof ZeropsProjectsPage>;
@@ -114,6 +115,7 @@ const platformOnly = [zeropsProject("office", "Office")];
 
 export const overviewFixtures = {
   default: overview(listed),
+  "waits-held": { ...wizzardHeldOverview, props: {} },
   "places-with-addresses": {
     ...overview(listed),
     evidence: projectPageFixtures["once-full"].evidence,

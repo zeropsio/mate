@@ -4,6 +4,11 @@ export default {
   states: [
     { id: "default", label: "Projects and their Mates", shows: "known" },
     {
+      id: "waits-held",
+      label: "A change GitHub's lost connection holds, and a Mate waiting for your sign-in",
+      shows: "known",
+    },
+    {
       id: "places-with-addresses",
       label: "Project card with places and addresses",
       shows: "known",

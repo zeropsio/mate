@@ -585,12 +585,14 @@ export function cardSecondWords(input: {
     case "no-container":
       return muted(NO_CONTAINER_LINE);
     case "sign-in":
-      return askLine?.kind === "sign-in"
-        ? { text: askLine.text, tone: askLine.waitsOnViewer ? "ink" : "muted" }
-        : muted(undefined);
+      // A sign-in the viewer owes stands in the card's Needs you with its press: the Mate's line
+      // says its own last words, never the ask again.
+      if (askLine?.kind !== "sign-in") return muted(undefined);
+      return askLine.waitsOnViewer
+        ? muted(replyText(reply))
+        : { text: askLine.text, tone: "muted" };
     case "reply": {
-      const text =
-        reply?.kind === "words" ? reply.text : reply?.kind === "live" ? reply.words : undefined;
+      const text = replyText(reply);
       const tone = second.tone === "failed" ? "failed" : second.tone === "ink" ? "ink" : "muted";
       return {
         text: second.task === undefined || text === undefined ? text : `${second.task} · ${text}`,
@@ -610,6 +612,10 @@ export function cardSecondWords(input: {
       return muted(askLine.by === undefined ? askLine.text : `${askLine.by}: ${askLine.text}`);
   }
 }
+
+/** What the Mate said last, as its line quotes it. */
+const replyText = (reply: MateRowReply): string | undefined =>
+  reply?.kind === "words" ? reply.text : reply?.kind === "live" ? reply.words : undefined;
 
 /** An open change the Mate's card can show. */
 export function mateOpenChange(

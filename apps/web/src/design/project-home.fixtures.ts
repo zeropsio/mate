@@ -330,7 +330,14 @@ function overviewCandidate(
   };
 }
 
-function overviewMateActivity(projectId: string, title: string, reply: string, minutes: number) {
+function overviewMateActivity(
+  projectId: string,
+  title: string,
+  reply: string,
+  minutes: number,
+  /** Its coding agent waits for its owner's sign-in. */
+  signIn?: "needed",
+) {
   const at = minutesAgo(minutes);
   const threadId = ThreadId.make(`${projectId}-main`);
   const turnId = TurnId.make(`${projectId}-turn`);
@@ -362,6 +369,7 @@ function overviewMateActivity(projectId: string, title: string, reply: string, m
               environmentId: attention.source.environmentId,
               serverVersion: "0.16.400",
               update: null,
+              ...(signIn === undefined ? {} : { signIn, runsWithoutSignIn: false }),
             },
             threads: { list: [], omitted: 0 },
             crew: { status: "off" },
@@ -727,13 +735,21 @@ function freshOverview() {
   );
 }
 
-function wizzard(search: SettingsSearch, reader = false): EvidenceFixture<HomeProps> {
+/**
+ * Wizzard, read by its owner, a reader, or — `held` — its owner where GitHub's lost connection holds
+ * Amos's checked change and Amos waits for their sign-in.
+ */
+function wizzard(search: SettingsSearch, reader = false, held = false): EvidenceFixture<HomeProps> {
   const workKey = "c:weather:3";
+  const standing = held
+    ? ({ draft: null, change: { kind: "blocked", reason: "GitHub disconnected" } } as const)
+    : ({ draft: { kind: "ready" }, change: null } as const);
   const places = search.tab === "places";
   const access = search.tab === "access";
   const amosMate = matePlacement(appId, amos, "Amos", {
     mine: !reader,
     entry: reader ? "watches" : "operates",
+    ...(held ? { ownerUserId: "ada" } : {}),
   });
   const amosPlacement = {
     ...amosMate,
@@ -741,9 +757,9 @@ function wizzard(search: SettingsSearch, reader = false): EvidenceFixture<HomePr
       ...amosMate.mate,
       work: {
         key: workKey,
-        state: "ready",
+        state: held ? "checked" : "ready",
         title: weatherDraft.title,
-        standing: { draft: { kind: "ready" }, change: null },
+        standing,
         liveTag: null,
         busy: [],
         failed: [],
@@ -761,8 +777,8 @@ function wizzard(search: SettingsSearch, reader = false): EvidenceFixture<HomePr
           ...(places ? { ...draftModeLiterals.all, newWorkStart: newWorkStartLiteral } : {}),
           projectIds: [amos, production],
           environments: [projectFixtureEnvironment(production, "production", "Production")],
-          asks: { [workKey]: { kind: "accept", since: liveAt } },
-          changes: [navigationChange(weatherDraft)],
+          asks: { [workKey]: { kind: held ? "reconnect" : "accept", since: liveAt } },
+          changes: [navigationChange(held ? { ...weatherDraft, standing } : weatherDraft)],
         }),
       ],
       placements: [amosPlacement],
@@ -789,7 +805,13 @@ function wizzard(search: SettingsSearch, reader = false): EvidenceFixture<HomePr
         ...(access ? [accessOffers] : []),
         detail,
         spendEvidence({ [production]: 0.26, [amos]: 2.5 }),
-        ...overviewMateActivity(amos, weatherDraft.title, "The preview is ready.", 2),
+        ...overviewMateActivity(
+          amos,
+          weatherDraft.title,
+          "The preview is ready.",
+          2,
+          held ? "needed" : undefined,
+        ),
         ...(places
           ? [
               projectFixtureBaseline(
@@ -830,6 +852,12 @@ function wizzard(search: SettingsSearch, reader = false): EvidenceFixture<HomePr
     search,
   );
 }
+
+/** Wizzard's held change and Amos's sign-in, on the Overview's card (`overview.fixtures`). */
+export const wizzardHeldOverview = {
+  ...wizzard({}, false, true),
+  route: { path: "/zerops", entry: "/zerops" },
+} as const;
 
 export const projectHomeFixtures = {
   "overview-wizzard": wizzard({}),
