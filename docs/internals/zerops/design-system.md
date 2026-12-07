@@ -74,7 +74,8 @@ One word for each thing:
 - **Needs you** — the one name of what blocks the person: asks, and a release they pressed that failed. An offer
   (a ready release, a merge another merger may do) is never in it.
 - **Accept** is the one yes, for a plan, a piece and a Draft; **Ask {maker} to change it** the one not-yet;
-  **Open its site** the one look ("Open the Draft's site" on a Draft); **Drop** lives in the work's ··· menu.
+  **Open its site** the one look. **Open the Draft's site** shows the Draft's address in the side panel's
+  browser. **Drop** lives in the work's ··· menu.
 - A need is said by its act, in the attention ink: Accept, Merge, Answer, Fix, Enter value, Open a Draft, Release
   again, Create crew, Use crew. A failure is its glyph and its reason, never the need word.
 - A step is named by its act, in the past once done: Plan, Planned; Build, Built; Open a Draft, Draft opened.

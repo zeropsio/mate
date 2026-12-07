@@ -205,7 +205,7 @@ export const waitingIndicatorStates = {
         place: "chat",
         title: footer,
         draft: 11,
-        process: { ...work, at: "draft", tookMs: 380_000, draft: 11 },
+        process: stepWork("p3-draft"),
       }),
     ],
     waits: [wait("footer", lark, footer, "Accept", "09:49")],

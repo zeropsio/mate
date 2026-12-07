@@ -6,7 +6,7 @@ next: RV45
 - RV4 — Land now is pressed only for a crew task still working or sent back for rework; ready, in-review and waiting-on-you tasks are landed with land
 - RV6 — The renewal's press is a start for whoever HQ's keep rule admits or has not answered yet, Continue only for the maker of a renewal that waits, and none for a person the rule refuses or while another person's renewal waits; breaks: a Basic user who may renew gets no press, or a person HQ refuses gets one that fails.
 - RV7 — A renewal HQ ended at its retire step is told as a kept key whose previous token stays, with who deletes it by Zerops' code, and a stop at any other step in the operation's own words; breaks: a person whose renewal worked reads that it failed.
-- RV13 — A review offers an openable draft through a button inside Mate; breaks: a person opens a lease address or has no way into a draft.
+- RV13 — A review offers its Draft's site through a button inside Mate when the Draft serves; breaks: an openable Draft shows no site button or a dropped Draft still offers one.
 - RV16 — The sheet's body names who can merge a ready draft and whether the Mate was told of a failure
 - RV17 — A change ready to merge says each note HQ gives it on its own line; breaks: a merger merges a build made on an older main without being told
 - RV18 — Wherever the sheet offers an Accept press on a Draft whose chat works it says so once beside the press and changes nothing else it says or offers; breaks: a person accepts a Draft without being told its Mate is still working in its chat
@@ -22,7 +22,7 @@ next: RV45
 - RV32 — Accept and Try show their running check under Now, part by part, with Stop described by HQ T8; breaks: a person who pressed Accept is offered Accept again, or cannot tell what Stop will do
 - RV33 — A merged sheet shows the matching Stage result and carries its refusal reason when reported; breaks: a merged change can look deployed when its Stage deploy failed
 - RV34 — Try is offered for the shown version whenever HQ offers it
-- RV35 — A review's Draft site press opens the running Preview where the work has no Draft copy, as a first version; breaks: a first version's site press opens nothing
+- RV35 — The Draft's site press is offered only for its own serving address, and work served only by Preview offers its site press; breaks: the Draft's site press names a Preview as a Draft.
 - RV36 — Merge describes HQ T9 and T10 including the rollout only when a Stage follows main
 - RV37 — A merged change's sheet names the person HQ recorded merging it, as you for that person; breaks: a colleague's merge reads as anonymous once the conversation no longer has a line for it
 - RV42 — A lone Draft's sheet opens What changed and its Files, and while the sheet walks several Drafts both start closed; breaks: walking two Drafts buries each one's Now under its files

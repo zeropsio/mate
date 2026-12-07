@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 import { RightPanelPage } from "./components/RightPanelPage";
 import { createMemoryStorage } from "./lib/storage";
 import { useRightPanelStore, type RightPanelSurface } from "./rightPanelStore";
+import { openSiteInPanel } from "./zerops/openInMatePanel";
 import {
   accountStorageKeyOf,
   closeAccountLifetime,
@@ -41,6 +42,25 @@ function openWithPanel(panel: unknown) {
   openAccountLifetime(owner);
   return useRightPanelStore.getState().byThreadKey[threadKey];
 }
+
+// witness: apps/web/src/zerops/openInMatePanel.tsx | useRightPanelStore.getState().openService(conversation, service, url); → useRightPanelStore.getState().open(conversation, "browser");
+it("RP11: Opening a Draft's site focuses the browser tab at that address beside the conversation and reuses an existing tab for the same site.", () => {
+  const service = "draft-copy.example";
+  const url = "https://draft-copy.example/";
+  openWithPanel({
+    isOpen: true,
+    activeSurfaceId: git.id,
+    surfaces: [git, { id: "service:Draft #7", kind: "browser", service: "Draft #7", url }],
+  });
+
+  openSiteInPanel(ref, service, url);
+
+  expect(useRightPanelStore.getState().byThreadKey[threadKey]).toEqual({
+    isOpen: true,
+    activeSurfaceId: "service:draft-copy.example",
+    surfaces: [git, { id: "service:draft-copy.example", kind: "browser", service, url }],
+  });
+});
 
 // witness: apps/web/src/rightPanelStore.ts | const isOpen = panel.isOpen && surfaces.length > 0; → const isOpen = panel.isOpen;
 it("RP1: A saved Work tab is discarded and its empty conversation panel stays closed", () => {

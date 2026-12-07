@@ -104,7 +104,13 @@ export const processBlockStates = {
     said: { kind: "mate", id: lark.id },
   },
   "p3-draft": {
-    process: { ...work, at: "draft", tookMs: 380_000, draft: 11 },
+    process: {
+      ...work,
+      at: "draft",
+      tookMs: 380_000,
+      draft: 11,
+      site: "open-draft-site",
+    },
     reader: readerAt("14:00"),
   },
   opening: {

@@ -189,6 +189,8 @@ type WorkMoment =
        * main press, a second (Accept and merge beside Accept) stands beside it. None: one Accept.
        */
       readonly accepts?: ReadonlyArray<ProcessAccept> | undefined;
+      /** The press for the site that serves this work, once its address is known. */
+      readonly site?: DraftSiteAct | undefined;
       /** HQ offers the reader Drop on it: the Accept step offers it last, quiet. */
       readonly mayDrop?: true | undefined;
     }
@@ -427,6 +429,8 @@ export type ProcessAct =
   | "reconnect-github"
   | "rebuild-copy"
   | "finish-run";
+
+type DraftSiteAct = "open-draft-site" | "open-site";
 
 /**
  * A press: what it does, its label and what happens on click. `primary` is the step's one filled
@@ -963,6 +967,13 @@ function dropPress(look: ProcessPress["look"]): ProcessPress {
   return { act: "drop", label, tip: sentence, look };
 }
 
+/** An openable Draft names its own site. A Preview can serve the work before it has a Draft copy. */
+export function draftSiteAct(hasDraft: boolean, hasPreview: boolean): DraftSiteAct | undefined {
+  if (hasDraft) return "open-draft-site";
+  if (hasPreview) return "open-site";
+  return undefined;
+}
+
 /**
  * The person's Accept on a Draft (and Accept and merge beside it where HQ offers both), its site
  * beside them, and, quiet, asking `changer` to change it instead, then Drop where HQ offers it.
@@ -978,8 +989,17 @@ function acceptDraft(work: WorkProcess, reader: ProcessReader, changer: string) 
     tip: accept.sentence,
     look: index === 0 ? "primary" : "secondary",
   }));
-  return personsStep("accept", accepts[0]?.label ?? plain.label, work.owner, reader, {
-    presses: [...accepts, { act: "open-draft-site", ...PROCESS_PRESS.openDraftSite, look: "site" }],
+  const acceptLabel = accepts[0]?.label ?? plain.label;
+  const site = work.at === "draft" ? work.site : undefined;
+  if (site !== undefined) {
+    accepts.push({
+      act: site,
+      ...(site === "open-draft-site" ? PROCESS_PRESS.openDraftSite : PROCESS_PRESS.openSite),
+      look: "site",
+    });
+  }
+  return personsStep("accept", acceptLabel, work.owner, reader, {
+    presses: accepts,
     quiet: [
       { act: "ask-to-change", ...PROCESS_PRESS.askToChangeDraft(changer), look: "quiet" },
       ...(work.at === "draft" && work.mayDrop === true ? [dropPress("quiet")] : []),

@@ -1,7 +1,6 @@
 /**
  * What a press on a change's draft opens: the draft's own tab where the conversation's panel draws
- * one, else the draft's public address as a site's tab. One answer for a link in the conversation
- * and for the review sheet's press. Pure.
+ * one, else the draft's public address as a site's tab. Used by Draft links in the conversation.
  */
 import { isBrowsableUrl, type MatePart } from "@t3tools/client-runtime/zerops/mateParts";
 

@@ -29,12 +29,12 @@ import {
   type RunVersionOffer,
   type RunDialog,
   reviewChangeVersion,
-  reviewSite,
   type ConversationReader,
   type ReviewAction,
 } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook, type ChangeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import {
+  draftSiteAct,
   processSteps,
   type ProcessCheckPart,
   type ProcessCrew,
@@ -94,7 +94,7 @@ import { useAccountOperationsOptional } from "~/zerops/accountOperations";
 import { useChangeReviewPress } from "~/zerops/changeActs";
 import { changeSeenKey, markChangeSeen } from "~/zerops/changeSeen";
 import { mateChatsWorkingAtom } from "~/zerops/mateActivityAtoms";
-import { useOpenAddressForMates, useOpenDraft } from "~/zerops/openInMatePanel";
+import { useOpenAddressForMates, useOpenDraftSite } from "~/zerops/openInMatePanel";
 import { useAppsEnvironments, useMatePreview } from "~/zerops/projectFlows";
 import { reviewTargetKey, useOpenReview, useReviewQueue, type ReviewTarget } from "~/zerops/review";
 import { queuedKey, reviewQueueAfterPress, reviewQueueView } from "~/zerops/reviewQueue.logic";
@@ -133,8 +133,6 @@ import { RunningClock } from "../system/RunningLine";
 import { ProcessBlock } from "../process/ProcessBlock";
 import { WorkSheet } from "./WorkSheet";
 import { mirrorDivergedSince } from "../gitMirror.logic";
-import { draftOpening } from "~/zerops/draftOpening";
-import { panelDraws } from "../watcherPanel.logic";
 import { useApplicationAddresses } from "../system/useApplicationAddresses";
 import { useApplicationPlaces } from "../system/useApplicationPlaces";
 import { useChangeReviewRead, useReviewFiles } from "./reviewReads";
@@ -353,7 +351,7 @@ function AdmittedChangeReview({
     onOpenPanel: props.onClose,
   });
   const previews = useMatePreview(change.appId, change.mateProjectId);
-  const openDraft = useOpenDraft(change.appId, change.mateProjectId);
+  const openDraftSite = useOpenDraftSite(change.mateProjectId);
   const openAddress = useOpenAddressForMates();
   const application = useApplicationPlaces(change.appId);
   const { addresses } = useApplicationAddresses(change.appId, application);
@@ -535,11 +533,8 @@ function AdmittedChangeReview({
         });
       }}
       onOpenDraft={(site) => {
-        const draftSite = { service: site.tab, url: site.url };
-        const opening = draftOpening((surface) => panelDraws(surface, watching), target, draftSite);
-        if (opening === undefined) return;
         props.onClose?.();
-        openDraft(opening, draftSite);
+        openDraftSite(site);
       }}
       onOpenPreview={(address) => {
         props.onClose?.();
@@ -1375,6 +1370,7 @@ export function ChangeReviewView({
           props.operation?.request?.action.press === "merge" ||
           change.standing?.change?.kind === "merging",
         accepts: draftAccepts(writes),
+        site: draftSiteAct(draftPress !== undefined, previewLinks.length > 0),
         mayDrop: offeredDrop !== undefined,
         mergedAt: change.mergedAt,
         mergedOnGithub: change.merge?.via === "github",
@@ -1385,6 +1381,7 @@ export function ChangeReviewView({
       },
     ) ?? undefined;
   const onProcessPress = (press: ProcessPress) => {
+    if (press.act === "open-draft-site") return draftPress?.();
     if (writeDisabled) return;
     const write = stepPressWrite(press.act, writes, firstAccept);
     if (write !== undefined) {
@@ -1395,17 +1392,9 @@ export function ChangeReviewView({
       case "drop":
         if (offeredDrop !== undefined) setConfirmation(offeredDrop);
         return;
-      case "open-draft-site":
       case "open-site": {
-        const draft = openDraft === undefined ? undefined : draftSite;
-        const site = reviewSite(
-          { draft, previews: previewLinks },
-          press.act === "open-draft-site" ? "draft" : "preview",
-        );
-        if (site === undefined) return;
-        if (site === draft) openDraft?.(site);
-        else openPreview?.(site);
-        return;
+        const preview = previewLinks[0];
+        return preview === undefined ? draftPress?.() : openPreview?.(preview);
       }
       case "what-changed":
         description.show();

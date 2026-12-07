@@ -172,7 +172,8 @@ const githubDisconnected = (who: GithubHold["who"]) =>
     },
   }) as const satisfies WorkCardInput;
 
-const sortDraft: WorkProcess = { ...work, at: "draft", tookMs: 380_000, draft: 13 };
+const draft = { ...work, at: "draft", site: "open-draft-site" } as const;
+const sortDraft: WorkProcess = { ...draft, tookMs: 380_000, draft: 13 };
 
 export const workCardStates = {
   "p2-asked": { rows: [card("footer", building(footer, 40_000), dropAsk)] },
@@ -182,7 +183,7 @@ export const workCardStates = {
         place: "chat",
         title: footer,
         draft: 11,
-        process: { ...work, at: "draft", tookMs: 380_000, draft: 11, mayDrop: true },
+        process: { ...draft, tookMs: 380_000, draft: 11, mayDrop: true },
       }),
     ],
   },
@@ -195,7 +196,7 @@ export const workCardStates = {
           place: "chat",
           title: footer,
           draft: 11,
-          process: { ...work, at: "draft", tookMs: 380_000, draft: 11 },
+          process: { ...draft, tookMs: 380_000, draft: 11 },
         },
         [],
       ),
@@ -238,7 +239,7 @@ export const workCardStates = {
         place: "chapter",
         title: "Offer gift wrapping at checkout",
         draft: 12,
-        process: { ...work, crew, at: "draft", tookMs: 38 * 60_000, draft: 12 },
+        process: { ...draft, crew, tookMs: 38 * 60_000, draft: 12 },
       }),
     ],
   },
@@ -258,7 +259,7 @@ export const workCardStates = {
         place: "chapter",
         title: "Show opening hours",
         draft: 14,
-        process: { ...work, at: "draft", tookMs: 9 * 60_000, draft: 14 },
+        process: { ...draft, tookMs: 9 * 60_000, draft: 14 },
       }),
       card(
         "hours-crew",
@@ -287,8 +288,7 @@ export const workCardStates = {
         title: "Pot size on plant cards",
         draft: 15,
         process: {
-          ...work,
-          at: "draft",
+          ...draft,
           tookMs: 365_000,
           draft: 15,
           part: { builder: pax, place: "storefront", check: "done" },
@@ -439,7 +439,7 @@ export const workCardStates = {
         place: "chat",
         title: "Let readers mark a book as finished and keep that list for a month",
         draft: 12,
-        process: { ...work, crew, at: "draft", tookMs: 38 * 60_000, draft: 12 },
+        process: { ...draft, crew, tookMs: 38 * 60_000, draft: 12 },
       }),
     ],
   },

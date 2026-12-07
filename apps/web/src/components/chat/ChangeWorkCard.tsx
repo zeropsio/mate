@@ -11,11 +11,12 @@
 import { changeReviewActions, reviewAddresses } from "@t3tools/client-runtime/zerops";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import type {
-  ProcessMate,
-  ProcessPart,
-  ProcessPress,
-  ProcessReader,
+import {
+  draftSiteAct,
+  type ProcessMate,
+  type ProcessPart,
+  type ProcessPress,
+  type ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import {
   changeWorkProcess,
@@ -31,6 +32,7 @@ import { useContext, useMemo, useState } from "react";
 
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { useChangeReviewPress } from "../../zerops/changeActs";
+import { openSiteInPanel } from "../../zerops/openInMatePanel";
 import { useOpenReview, type ReviewTarget } from "../../zerops/review";
 import { useAskMate } from "../../zerops/useAskMate";
 import { useCrewOfDraft } from "../../zerops/crew/useCrew";
@@ -200,10 +202,6 @@ function PressingWorkCard({ card, change, mateProjectId, reader, folded }: CardP
   const work = useWorkChange(link.appId, link);
   const operation = useChangeReviewPress(review.read);
   const pressing = operation.request?.action.press;
-  const shown = useMemo(
-    () => ({ ...card, process: mergePressed(card.process, pressing) }),
-    [card, pressing],
-  );
   const places = useApplicationPlaces(link.appId);
   const { addresses } = useApplicationAddresses(link.appId, places);
   const detail = review.read.kind === "read" ? review.read.detail.change : undefined;
@@ -216,6 +214,24 @@ function PressingWorkCard({ card, change, mateProjectId, reader, folded }: CardP
       sites: reviewAddresses(addresses, current, look),
     };
   }, [addresses, detail, work]);
+  const conversation = timeline?.threadRef;
+  const draft = reviewed?.sites.draft;
+  const openDraftSite =
+    conversation == null || draft === undefined
+      ? undefined
+      : () => openSiteInPanel(conversation, draft.key, draft.url);
+  const hasDraftSite = openDraftSite !== undefined;
+  const hasPreview = reviewed !== undefined && reviewed.sites.previews.length > 0;
+  const shown = useMemo(() => {
+    const process = mergePressed(card.process, pressing);
+    return {
+      ...card,
+      process:
+        process.at === "draft"
+          ? { ...process, site: draftSiteAct(hasDraftSite, hasPreview) }
+          : process,
+    };
+  }, [card, pressing, hasDraftSite, hasPreview]);
   const write = (presses: ReadonlyArray<HqChangePress>) => {
     const action = reviewed?.actions.find(
       (candidate) => presses.includes(candidate.press as HqChangePress) && "write" in candidate,
@@ -226,7 +242,7 @@ function PressingWorkCard({ card, change, mateProjectId, reader, folded }: CardP
     }
     void operation.press(action);
   };
-  const openSite = (url: string | undefined) => {
+  const openPreview = (url: string | undefined) => {
     if (url === undefined) openReview(target);
     else window.open(url, "_blank", "noopener,noreferrer");
   };
@@ -250,9 +266,9 @@ function PressingWorkCard({ card, change, mateProjectId, reader, folded }: CardP
       case "ask-to-open-draft":
         return askToChange();
       case "open-draft-site":
-        return openSite(reviewed?.sites.draft?.url);
+        return openDraftSite?.();
       case "open-site":
-        return openSite(reviewed?.sites.previews[0]?.url);
+        return openPreview(reviewed?.sites.previews[0]?.url);
       case "what-changed":
         return openReview(target, { openFold: "what-changed" });
       case "reconnect-github":

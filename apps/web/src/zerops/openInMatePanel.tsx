@@ -1,12 +1,13 @@
-import { addressOpenTarget } from "@t3tools/client-runtime/zerops";
+import { addressOpenTarget, type AppAddress } from "@t3tools/client-runtime/zerops";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useParams, useRouter } from "@tanstack/react-router";
 import { createContext, useCallback, type ReactNode } from "react";
 
 import { useRightPanelStore } from "../rightPanelStore";
-import type { DraftOpening, DraftSite } from "./draftOpening";
+import type { DraftOpening } from "./draftOpening";
 import { resolveThreadRouteRef } from "../threadRoutes";
 import { previewWindowLocation } from "./previewWindowLocation";
+import { useOpenMate } from "./useOpenMate";
 import { useEnvironmentProjectRef } from "./useZeropsFeeds";
 
 /** An address offered by the application, with the Mates that can show it in a panel. */
@@ -28,6 +29,11 @@ function useCurrentConversation() {
   return { conversation, projectId };
 }
 
+/** Open or focus the site's browser tab beside the conversation. */
+export function openSiteInPanel(conversation: ScopedThreadRef, service: string, url: string) {
+  useRightPanelStore.getState().openService(conversation, service, url);
+}
+
 /** Opens an offered address in its conversation's panel or with the Mate bar. */
 export function useOpenAddress() {
   const router = useRouter();
@@ -35,7 +41,7 @@ export function useOpenAddress() {
     (groupId: string, tab: string, url: string, conversation: ScopedThreadRef | null) => {
       const target = addressOpenTarget(url, conversation, "open");
       if (target?.kind === "panel") {
-        useRightPanelStore.getState().openService(target.conversation, tab, target.url);
+        openSiteInPanel(target.conversation, tab, target.url);
       } else if (target?.kind === "window") {
         const { publicHref } = router.buildLocation(previewWindowLocation(groupId, target.host));
         window.open(publicHref, "_blank", "noopener,noreferrer");
@@ -68,24 +74,24 @@ export function OpenInMatePanelProvider({ children }: { readonly children: React
 
 /** Opens what a press on a draft opens (`draftOpening`) in the conversation's panel. */
 export function showDraft(conversation: ScopedThreadRef, opening: DraftOpening) {
-  const panel = useRightPanelStore.getState();
   switch (opening.kind) {
     case "draft":
-      return panel.openDraft(conversation, opening.change);
+      return useRightPanelStore.getState().openDraft(conversation, opening.change);
     case "site":
-      return panel.openService(conversation, opening.site.service, opening.site.url);
+      return openSiteInPanel(conversation, opening.site.service, opening.site.url);
   }
 }
 
-/** The Draft pane uses zcp's on-demand frame in its conversation. A window needs a public address. */
-export function useOpenDraft(groupId: string, mateProjectId: string) {
+/** A sheet away from the Draft's Mate opens its conversation to show the site there. */
+export function useOpenDraftSite(mateProjectId: string) {
   const { conversation, projectId } = useCurrentConversation();
-  const openAddress = useOpenAddress();
-  return (opening: DraftOpening, draftSite: DraftSite) => {
+  const openMate = useOpenMate();
+  return ({ key, url }: Pick<AppAddress, "key" | "url">) => {
+    const show = (thread: ScopedThreadRef) => openSiteInPanel(thread, key, url);
     if (conversation != null && projectId === mateProjectId) {
-      showDraft(conversation, opening);
+      show(conversation);
     } else {
-      openAddress(groupId, draftSite.service, draftSite.url, null);
+      openMate({ projectId: mateProjectId }, show);
     }
   };
 }

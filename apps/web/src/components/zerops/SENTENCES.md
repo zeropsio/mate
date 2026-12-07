@@ -160,7 +160,7 @@ next: MN493
 - MN181 — Each reader surface shows an HQ Draft with View and no author presses when may is empty; breaks: a colleague loses a Draft on one surface.
 - MN182 — The overview, menu and chat use the strip's standing phrase and offers for each HQ answer in their given order; breaks: the overview says ready to merge above a strip that says it conflicts.
 - MN183 — Chat keeps each reader-visible Merge and Drop of a change it named once, in fact order, and draws none of them as a row: the change's box says how it stands; breaks: a merge is counted twice, a reader is told about a change they never saw, or a merge line lands under a turn it isn't about.
-- MN184 — Chat can open a Draft HQ answers to this reader, while a named write requires its offer; breaks: Open the Draft's site opens a change HQ only answered as accepted.
+- MN184 — Chat can open a Draft HQ answers to this reader, while a named write requires its offer; breaks: Open Draft links to a change HQ only answered as accepted.
 - MN185 — Sites shows the HQ version of each Preview on its own stage only; breaks: a stage's version is lost when its workspace and stage have different names.
 - MN186 — A turn that makes two drafts draws a work card for each, once per draft, and keeps them: a later turn that works on one of them draws none of its own; breaks: a card jumps down the conversation with every follow-up, or a Draft has two cards.
 - MN190 — A delivered conflict notice settles when HQ says its change merged or was dropped and uses the title when known and the number otherwise; breaks: a settled notice loses its change title

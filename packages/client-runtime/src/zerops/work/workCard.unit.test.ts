@@ -652,6 +652,7 @@ it("WSA137: Where HQ offers a Draft's reader both Accept and Accept and merge, t
       work: "making",
       check: [],
       merger: { kind: "person", person: dana },
+      site: "open-draft-site",
       accepts: draftAccepts([
         { press: "accept-merge", label: "Accept and merge" },
         { press: "open-preview", label: "Open Preview" },

@@ -530,6 +530,8 @@ export interface WorkChangeFacts {
   readonly merging?: boolean | undefined;
   /** The Accepts HQ offers the reader on its Draft, where the reader read them (its sheet). */
   readonly accepts?: ReadonlyArray<ProcessAccept> | undefined;
+  /** The offer to open its site during Accept, once it serves at an address. */
+  readonly site?: Extract<WorkProcess, { at: "draft" }>["site"];
   /** HQ offers the reader Drop on it (`may`). */
   readonly mayDrop?: boolean | undefined;
 }
@@ -566,6 +568,7 @@ export function changeWorkProcess(frame: WorkFrame, change: WorkChangeFacts): Wo
             tookMs: change.builtMs,
             draft: change.number,
             ...(change.accepts === undefined ? {} : { accepts: change.accepts }),
+            ...(change.site === undefined ? {} : { site: change.site }),
             ...(change.mayDrop === true ? { mayDrop: true } : {}),
           };
     case "checked":

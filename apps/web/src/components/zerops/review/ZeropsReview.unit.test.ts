@@ -7,7 +7,8 @@ import { NOW } from "~/design/time.fixtures";
 import { FixedNowContext } from "~/zerops/useNowMs";
 import { keyRenewFailureWords, keyRenewOffer } from "../../../zerops/renewDeployKey.logic.ts";
 import { operationFailureWords, type HqOperationStanding } from "@t3tools/client-runtime/data";
-import { applicationLadder, changePressWords, reviewSite } from "@t3tools/client-runtime/zerops";
+import { applicationLadder, changePressWords } from "@t3tools/client-runtime/zerops";
+import { draftSiteAct } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { previewBuildParts } from "@t3tools/client-runtime/zerops/partLook";
 import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
@@ -751,8 +752,8 @@ it("RV34: Try is offered for the shown version whenever HQ offers it", () => {
   expect(offered({ ...accepted, ...standingLiterals.rebuildFailedReader })).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts | { act: "open-draft-site", ...PROCESS_PRESS.openDraftSite, look: "site" }], → { act: "open-draft-site", ...PROCESS_PRESS.openSite, look: "site" }],
-it("RV13: A review offers an openable draft through a button inside Mate; breaks: a person opens a lease address or has no way into a draft.", () => {
+// witness: apps/web/src/components/zerops/review/ZeropsChangeReview.tsx | site: draftSiteAct(draftPress !== undefined, previewLinks.length > 0), → site: draftSiteAct(false, previewLinks.length > 0),
+it("RV13: A review offers its Draft's site through a button inside Mate when the Draft serves; breaks: an openable Draft shows no site button or a dropped Draft still offers one.", () => {
   const draftPresses = (markup: string) =>
     markup.match(
       /<(?:a|button)\b[^>]*>(?:(?!<\/(?:a|button)>)[\s\S])*?Open the Draft&#x27;s site<\/(?:a|button)>/gu,
@@ -864,11 +865,11 @@ it("RV7: A renewal HQ ended at its retire step is told as a kept key whose previ
   expect(keyRenewFailureWords(key)).toBe(operationFailureWords(key));
 });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | return prefer === "draft" ? (sites.draft ?? preview) : (preview ?? sites.draft); → return prefer === "draft" ? sites.draft : (preview ?? sites.draft);
-it("RV35: A review's Draft site press opens the running Preview where the work has no Draft copy, as a first version; breaks: a first version's site press opens nothing", () => {
-  expect(reviewSite({ previews: ["preview"] }, "draft")).toBe("preview");
-  expect(reviewSite({ draft: "draft", previews: ["preview"] }, "draft")).toBe("draft");
-  expect(reviewSite({ draft: "draft", previews: ["preview"] }, "preview")).toBe("preview");
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts | if (hasDraft) return "open-draft-site"; → if (hasDraft || hasPreview) return "open-draft-site";
+it("RV35: The Draft's site press is offered only for its own serving address, and work served only by Preview offers its site press; breaks: the Draft's site press names a Preview as a Draft.", () => {
+  expect(draftSiteAct(true, true)).toBe("open-draft-site");
+  expect(draftSiteAct(false, true)).toBe("open-site");
+  expect(draftSiteAct(false, false)).toBeUndefined();
 });
 
 // witness: apps/web/src/components/zerops/review/ZeropsChangeReview.logic.ts | return { whatChanged: !facts.walking, files: facts.draft && !facts.walking }; → return { whatChanged: !facts.walking, files: facts.draft };
