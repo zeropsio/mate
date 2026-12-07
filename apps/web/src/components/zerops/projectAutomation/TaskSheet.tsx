@@ -295,18 +295,15 @@ export function TaskSheet({
       onClose={onClose}
       parts={
         untaken ? (
-          // Nobody has it: its brief, then Now with Take, then its history, each under its label.
+          // Nobody has it: Now first, as on every sheet (what it needs before it can start, then
+          // Take), then its brief, however long, then its history, each under its label.
           <>
-            {briefEditor === null && related === null ? null : (
-              <Part title="Brief">
-                {briefEditor}
-                {related}
-              </Part>
-            )}
             <Part gap="now" title="Now">
+              {related}
               {waiting}
               {presses}
             </Part>
+            {briefEditor === null ? null : <Part title="Brief">{briefEditor}</Part>}
             {history === null ? null : <Part title="History">{history}</Part>}
           </>
         ) : undefined
