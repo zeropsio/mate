@@ -1,7 +1,7 @@
 import type { ComputeSpendRead } from "@t3tools/client-runtime/data";
 import { expect, it } from "vite-plus/test";
 
-import { spendSplit } from "./projects/projectSpend.logic";
+import { spendPartsOf, spendSplit } from "./projects/projectSpend.logic";
 
 const read = (...usd: ReadonlyArray<number>): ComputeSpendRead => ({
   kind: "read",
@@ -44,5 +44,21 @@ it("MN446: Where a project's 30 days of spend went is said as production's compu
     ],
     matesAlone: undefined,
     unread: undefined,
+  });
+});
+
+// witness: apps/web/src/components/zerops/projects/projectSpend.logic.ts | if (projects === undefined) return undefined; → if (projects === undefined) return { production: [], stages: [], mates: [] };
+it("MN+1: A project's spend sums every project HQ places in it, its production, stages and Mates, and nothing while HQ has not named them; breaks: the Spend card says No spend, or part of the figure, before HQ names the project's places", () => {
+  expect({
+    unnamed: spendPartsOf(undefined),
+    named: spendPartsOf([
+      { projectId: "prod", kind: "production" },
+      { projectId: "s1", kind: "stage" },
+      { projectId: "m1", kind: "mate" },
+      { projectId: "d1", kind: "devstage" },
+    ]),
+  }).toEqual({
+    unnamed: undefined,
+    named: { production: ["prod"], stages: ["s1"], mates: ["m1", "d1"] },
   });
 });

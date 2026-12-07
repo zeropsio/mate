@@ -8,6 +8,7 @@ import type { ComputeSpendRead, SpendDay } from "@t3tools/client-runtime/data";
 import type { AgentUsageRead } from "@t3tools/client-runtime/data";
 import type { GroupFlow } from "@t3tools/client-runtime/zerops";
 import { USAGE_AUTOMATED_OWNER, type UsageReport, type UsageReportQuery } from "@t3tools/contracts";
+import { isMateKind, type RoleProjectKind } from "@t3tools/shared/zeropsRoles";
 
 import { usageCostsHidden } from "~/state/usage.logic";
 
@@ -215,19 +216,34 @@ export interface SpendParts {
   readonly mates: ReadonlyArray<string>;
 }
 
-export function spendPartsOf(flow: Pick<GroupFlow, "mates" | "stages" | "production">): SpendParts {
+/**
+ * What a project's spend sums: the projects HQ places in it (`ZeropsRegistryGroup.projects`), by
+ * what each is; `undefined` while HQ has not named them, which is no project with no spend.
+ */
+export function spendPartsOf(
+  projects:
+    | ReadonlyArray<{ readonly projectId: string; readonly kind: RoleProjectKind }>
+    | undefined,
+): SpendParts | undefined {
+  if (projects === undefined) return undefined;
+  const of = (wanted: (kind: RoleProjectKind) => boolean) =>
+    projects.flatMap(({ projectId, kind }) => (wanted(kind) ? [projectId] : []));
   return {
-    production: "stop" in flow.production ? [flow.production.stop.id] : [],
-    stages: flow.stages.map((stage) => stage.id),
-    mates: flow.mates.map((mate) => mate.projectId),
+    production: of((kind) => kind === "production"),
+    stages: of((kind) => kind === "stage"),
+    mates: of(isMateKind),
   };
 }
 
-/** The Zerops projects a project is made of: its Mates', its stages' and its production's. */
+/** The Zerops projects a project's flow lists: its Mates', its stages' and its production's. */
 export function spendProjectIds(
   flow: Pick<GroupFlow, "mates" | "stages" | "production">,
 ): ReadonlyArray<string> {
-  return spendProjectIdsOf(spendPartsOf(flow));
+  return [
+    ...flow.mates.map((mate) => mate.projectId),
+    ...flow.stages.map((stage) => stage.id),
+    ...("stop" in flow.production ? [flow.production.stop.id] : []),
+  ];
 }
 
 /** Every project of the parts, as one list: what the whole figure sums. */

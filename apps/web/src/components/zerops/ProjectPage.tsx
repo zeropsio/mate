@@ -32,7 +32,6 @@ import { mergingLine } from "./projectMerging/projectMerging.logic";
 import { OverviewAccessView, useOverviewAccess } from "./projects/ProjectPeople";
 import { ProjectOverviewSpend } from "./projects/ProjectSpend";
 import { placeLabel } from "./projects/projectCard.logic";
-import { spendPartsOf } from "./projects/projectSpend.logic";
 import type {
   ProjectPageSlot,
   ProjectsFlowGroup,
@@ -43,7 +42,6 @@ import type { useApplicationPlaces } from "./system/useApplicationPlaces";
 import { ZeropsProjectsContent } from "./ZeropsProjectsPage";
 
 const NO_SEARCH = {};
-const EMPTY_SPEND_PARTS = { production: [], stages: [], mates: [] };
 const NO_MATES = [] as const;
 const MATES_SHOWN = 4;
 type Application = ReturnType<typeof useApplicationPlaces>;
@@ -246,10 +244,6 @@ function ProjectOverviewRead<T>({
       };
       break;
   }
-  const parts = useMemo(
-    () => (groupFlow === undefined ? EMPTY_SPEND_PARTS : spendPartsOf(groupFlow)),
-    [groupFlow],
-  );
   const repos = flow?.codeRepos ?? flow?.repos;
   const now = useNowMs(repos?.some(({ remote }) => remote != null) ?? false);
   const mirror = useGitMirrorApps(
@@ -306,7 +300,7 @@ function ProjectOverviewRead<T>({
           read={application.groupRead}
         />
       }
-      spend={<ProjectOverviewSpend appId={groupId} parts={parts} />}
+      spend={<ProjectOverviewSpend appId={groupId} />}
       step={step}
     />
   );

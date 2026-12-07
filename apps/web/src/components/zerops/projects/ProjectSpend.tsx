@@ -17,6 +17,7 @@ import { useMemo, useState } from "react";
 
 import { Card } from "~/components/ui/card";
 import { ChartReadout, ChartReadoutRow } from "~/components/ui/chart";
+import { Loading } from "~/components/ui/loading";
 import { Skeleton } from "~/components/ui/skeleton";
 import {
   Tooltip,
@@ -27,6 +28,7 @@ import {
 import { cn } from "~/lib/utils";
 import { useAccountOrgId, useDetailDemand, useProjection } from "~/zerops/accountData";
 import { useNowMs } from "~/zerops/useNowMs";
+import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
 
 import { SetupRow } from "../project/SetupCard";
 import { spendDaily } from "../project/projectSetup.logic";
@@ -37,12 +39,12 @@ import {
   moneyParts,
   spendBarPx,
   spendProjectIdsOf,
+  spendPartsOf,
   spendSplit,
   spendState,
   tokenSpendQuery,
   tooltipDay,
   type SpendPart,
-  type SpendParts,
   type SpendSeries,
   type SpendState,
 } from "./projectSpend.logic";
@@ -52,21 +54,29 @@ const READING_COMPUTE = Atom.make<ComputeSpendRead>({ kind: "reading" });
 const READING_TOKENS = Atom.make<AgentUsageRead>({ kind: "reading" });
 
 interface ProjectSpendInput {
-  /** The HQ application: whose automated Mates' tokens count. */
+  /** The HQ application: whose automated Mates' tokens count, and whose projects' compute. */
   readonly appId: string;
-  /** The Zerops projects it is made of, by what each is (`spendPartsOf`). */
-  readonly parts: SpendParts;
 }
 
 /**
- * The project's spend as the data layer reads it: billing's days joined with HQ's tokens, and
- * where it went (`spendSplit`).
+ * The project's spend as the data layer reads it: billing's days over the projects HQ places in
+ * it, joined with HQ's tokens, and where it went (`spendSplit`). Until HQ names those projects
+ * nothing is summed: none named yet is no project with no spend.
  */
-function useProjectSpend({ appId, parts }: ProjectSpendInput): {
+function useProjectSpend({ appId }: ProjectSpendInput): {
   readonly state: SpendState;
   readonly split: ReadonlyArray<SpendPart> | undefined;
 } {
-  const projectIds = useMemo(() => spendProjectIdsOf(parts), [parts]);
+  const { registry, loading } = useZeropsRegistry();
+  const placed = registry.groups.find((group) => group.groupId === appId)?.projects;
+  const parts = useMemo(
+    () => spendPartsOf(loading ? undefined : (placed ?? NO_PROJECTS)),
+    [loading, placed],
+  );
+  const projectIds = useMemo(
+    () => (parts === undefined ? undefined : spendProjectIdsOf(parts)),
+    [parts],
+  );
   const orgId = useAccountOrgId();
   const timeZone = useMemo(() => new Intl.DateTimeFormat().resolvedOptions().timeZone, []);
   // The day the screen opened on: a new day's window comes with the next screen.
@@ -80,7 +90,7 @@ function useProjectSpend({ appId, parts }: ProjectSpendInput): {
   useDetailDemand("agentUsage", undefined, owner);
   const compute = useProjection(
     computeSpend,
-    orgId === null ? null : { orgId, projectIds },
+    orgId === null || projectIds === undefined ? null : { orgId, projectIds },
     READING_COMPUTE,
   );
   const tokens = useProjection(
@@ -90,14 +100,16 @@ function useProjectSpend({ appId, parts }: ProjectSpendInput): {
   );
   const production = useProjection(
     computeSpend,
-    orgId === null || parts.production.length === 0
+    orgId === null || parts === undefined || parts.production.length === 0
       ? null
       : { orgId, projectIds: parts.production },
     READING_COMPUTE,
   );
   const stages = useProjection(
     computeSpend,
-    orgId === null || parts.stages.length === 0 ? null : { orgId, projectIds: parts.stages },
+    orgId === null || parts === undefined || parts.stages.length === 0
+      ? null
+      : { orgId, projectIds: parts.stages },
     READING_COMPUTE,
   );
   // No organization shown: nothing is read, so nothing is drawn and no room is kept.
@@ -106,12 +118,15 @@ function useProjectSpend({ appId, parts }: ProjectSpendInput): {
     return {
       state,
       split:
-        state.kind === "loaded" ? spendSplit(parts, production, stages, state.series) : undefined,
+        state.kind === "loaded" && parts !== undefined
+          ? spendSplit(parts, production, stages, state.series)
+          : undefined,
     };
   }, [orgId, compute, tokens, today, parts, production, stages]);
 }
 
 const NO_SPEND: SpendState = { kind: "unknown" };
+const NO_PROJECTS: ReadonlyArray<never> = [];
 
 /** "$64" at the figure's size, ".30" smaller and quiet. */
 function Money({ usd }: { readonly usd: number }) {
@@ -370,6 +385,28 @@ function SpendSplit({ parts }: { readonly parts: ReadonlyArray<SpendPart> | unde
   );
 }
 
+/** The figure, its bars and where it went, as reading lines at the heights they land in. */
+function SpendStandIn() {
+  return (
+    <Loading label="Spend" shape="lines">
+      <div className="grid gap-3">
+        <span className="flex h-7 items-center">
+          <Skeleton className="h-5 w-24" surface="card" />
+        </span>
+        <Skeleton className="h-12 w-full" surface="card" />
+        <div className="grid h-9.5 grid-cols-3 gap-x-4">
+          {["production", "stages", "mates"].map((part) => (
+            <div className="grid content-center gap-2" key={part}>
+              <Skeleton className="h-2.5 w-14" surface="card" />
+              <Skeleton className="h-3 w-12" surface="card" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </Loading>
+  );
+}
+
 export function ProjectOverviewSpend(input: ProjectSpendInput) {
   const { state, split } = useProjectSpend(input);
   return (
@@ -392,7 +429,7 @@ export function ProjectOverviewSpend(input: ProjectSpendInput) {
           </>
         )
       ) : state.kind === "loading" ? (
-        <Skeleton className="h-16 w-full" />
+        <SpendStandIn />
       ) : (
         <Text render={<p />} variant="remark">
           Spend is unavailable.
