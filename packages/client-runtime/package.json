@@ -500,6 +500,10 @@
       "types": "./src/zerops/versionName.ts",
       "default": "./src/zerops/versionName.ts"
     },
+    "./zerops/placeVersion": {
+      "types": "./src/zerops/placeVersion.ts",
+      "default": "./src/zerops/placeVersion.ts"
+    },
     "./zerops/mateIdentity": {
       "types": "./src/zerops/mateIdentity.ts",
       "default": "./src/zerops/mateIdentity.ts"

@@ -3,7 +3,7 @@ import type { HqPushCi } from "@t3tools/shared/hqDeploys";
 import type { HqGitNavigationEnvironment, HqPushNavigationJob } from "@t3tools/shared/hqStream";
 import { expect, it } from "vite-plus/test";
 
-import { mergedStageStanding, workStageStanding } from "../../data/projections/stageStanding.ts";
+import { stageStanding, workStageStanding } from "../../data/projections/stageStanding.ts";
 import { applicationLadder } from "../applicationLadder.ts";
 import { canonicalGroupStopsOf } from "../groupDeploys.ts";
 import { operationFailureWords } from "../hq/operationFailure.ts";
@@ -317,7 +317,7 @@ it("WSA85: A release sees Git Stage CI only when that Stage carries every reposi
   const tracker = { service: "tracker", commit: sha };
   for (const verdict of ["passed", "running", "failed"] as const) {
     const job = push(verdict, verdict === "running" ? "watching" : "finished");
-    const covered = mergedStageStanding(gitFlow(job, [tracker]), undefined);
+    const covered = stageStanding(gitFlow(job, [tracker]), undefined);
     expect(covered).toMatchObject({ kind: "git", coversRelease: true });
     const coveredLine = placeLine({ kind: "stage", standing: covered, addresses: [] }, release);
     expect(coveredLine?.text).toMatch(new RegExp(verdict, "u"));
@@ -325,7 +325,7 @@ it("WSA85: A release sees Git Stage CI only when that Stage carries every reposi
       [tracker, { service: "storefront", commit: sha }],
       [{ ...tracker, commit: "b".repeat(40) }],
     ]) {
-      const uncovered = mergedStageStanding(gitFlow(job, missing), undefined);
+      const uncovered = stageStanding(gitFlow(job, missing), undefined);
       expect(uncovered).toMatchObject({ kind: "git", coversRelease: false });
       const model = placeLine({ kind: "stage", standing: uncovered, addresses: [] }, release);
       expect(model?.text).toMatch(/staging.*doesn.t carry.*release.*commits/u);
@@ -382,7 +382,7 @@ it("WSA90: Merged Work reads a Git Stage check only for its own repository and c
   const flow = gitFlow(push("running", "watching"), []);
   const work = { state: "merged", mine: true } as const;
   const reader = { mateName: "Wren", person: () => undefined };
-  const stage = mergedStageStanding(flow, undefined);
+  const stage = stageStanding(flow, undefined);
   const step = (repo: string, mergedSha: string, stage: StageStanding | undefined) => {
     const changeEvidence = {
       repo,

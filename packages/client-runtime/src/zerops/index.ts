@@ -349,13 +349,7 @@ export {
   type ListedStop,
   type StopComing,
 } from "./stopComing.ts";
-export {
-  changeOnStage,
-  stageMarks,
-  stageRead,
-  stageStandings,
-  type ChangeStageState,
-} from "./stageMarks.ts";
+export { changeOnStage, type ChangeStageState } from "./stageMarks.ts";
 export {
   BUILD_PHASE_WORDS,
   BUILD_SUMMARY_WORDS,
@@ -407,7 +401,6 @@ export {
   releaseFailureOf,
   releaseFollows,
   releaseOutcomeOf,
-  releaseStageMarks,
   releaseStep,
   rollbackOnItsWay,
   type ReleaseFacts,
@@ -422,7 +415,6 @@ export {
   addressMatesInOrder,
   addressPlaces,
   appPlaceStops,
-  appPlaceVersions,
   draftAddressLine,
   firstAddress,
   mateAddressSites,
@@ -435,7 +427,6 @@ export {
   type AppAddress,
   type AppAddressesInput,
   type AppPlaceAddressRead,
-  type AppPlaceVersion,
   type MateAddressFacts,
   type MateAddressSite,
   type VersionsFrom,

@@ -3,11 +3,8 @@
  *
  * Fixtures only. Nothing here ships.
  */
-import {
-  appAddresses,
-  appPlaceVersions,
-  type AppAddressesInput,
-} from "@t3tools/client-runtime/zerops";
+import { appAddresses, type AppAddressesInput } from "@t3tools/client-runtime/zerops";
+import { placeVersionLines } from "@t3tools/client-runtime/zerops/placeVersion";
 import { namedAddress, namedPlaceVersion } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { addressTime } from "~/components/zerops/browserSites.logic";
@@ -21,8 +18,6 @@ export function harnessPlaceVersion(place: AppAddressesInput["places"][number]) 
     addresses: appAddresses({ places, mates: [], services: {}, formatMoment: harnessTime }).map(
       namedAddress,
     ),
-    addressVersion: appPlaceVersions({ places, formatMoment: harnessTime }).map(
-      namedPlaceVersion,
-    )[0],
+    addressVersion: placeVersionLines(places, harnessTime).map(namedPlaceVersion)[0],
   };
 }

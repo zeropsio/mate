@@ -1,5 +1,4 @@
 import { zeropsProjectOf } from "@t3tools/client-runtime/zerops";
-import { activeStopVersion } from "@t3tools/client-runtime/zerops/groupFlow";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { placeLine } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { useMemo } from "react";
@@ -55,7 +54,8 @@ export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: st
     const stage = isProduction
       ? undefined
       : groupFlow?.stages.find(({ id }) => id === line.projectId);
-    const active = stage === undefined ? undefined : activeStopVersion(stage);
+    // What runs there, as every surface writes it (`placeVersion`).
+    const runs = line.addressVersion?.label;
     const since = isProduction
       ? application.productionSince
       : stage === undefined
@@ -100,9 +100,7 @@ export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: st
       slot,
       standing,
       withheld,
-      version: isProduction
-        ? (line.addressVersion?.release ?? chip?.version ?? flow?.productionRelease?.tag)
-        : active?.label,
+      version: isProduction ? (chip?.version ?? flow?.productionRelease?.tag) : undefined,
       since: addressTime(since),
       brought: isProduction && !outside && !slot ? productionBrought : undefined,
       fix:
@@ -112,7 +110,7 @@ export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: st
               chip,
               failure,
               down: line.projectId === undefined ? [] : (down?.get(line.projectId) ?? []),
-              serving: active?.label,
+              serving: runs,
             },
     });
     return projectId !== undefined && repairs.has(projectId)

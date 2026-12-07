@@ -1,0 +1,40 @@
+import { expect, it } from "vite-plus/test";
+
+import { placeVersion } from "./placeVersion.ts";
+
+const running = (sha: string) =>
+  ({
+    state: "deployed",
+    version: { name: undefined, commit: sha, sha, taggedBy: undefined, label: sha },
+  }) as const;
+
+// witness: packages/client-runtime/src/zerops/placeVersion.ts | commit === undefined ? undefined : merged.find((entry) => sameCommit(commit, shaOf(entry))); → merged.at(0);
+it("ZV406: Stage names the merge it is serving even after a newer merge", () => {
+  const deployed = {
+    repo: "web",
+    title: "Show notes by tag",
+    mergedSha: "a".repeat(40),
+    mergedAt: "2026-11-28T07:15:00Z",
+  };
+  const next = {
+    ...deployed,
+    title: "Filter results",
+    mergedSha: "b".repeat(40),
+    mergedAt: "2026-11-28T07:20:00Z",
+  };
+  const merged = [next, deployed];
+  expect(placeVersion(running("aaaaaaa"), { role: "stage", merged })).toEqual({
+    role: "stage",
+    label: "aaaaaaa",
+    sha: "aaaaaaa",
+    key: "aaaaaaa",
+    title: deployed.title,
+    at: deployed.mergedAt,
+  });
+  expect(placeVersion(running("ccccccc"), { role: "stage", merged })).toEqual({
+    role: "stage",
+    label: "ccccccc",
+    sha: "ccccccc",
+    key: "ccccccc",
+  });
+});

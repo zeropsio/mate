@@ -274,10 +274,16 @@ export {
 } from "../zerops/hq/operationFailure.ts";
 export { hqOperationOf, type HqOperationStanding } from "./projections/hqOperation.ts";
 export {
-  mergedStageStanding,
-  stageStandingAt,
   stageCoversRelease,
+  stageMarks,
+  stageRead,
+  stageStanding,
+  stageStandings,
   workStageStanding,
+  type ServiceChanges,
+  type StageMark,
+  type StageRuntime,
+  type StageStandings,
 } from "./projections/stageStanding.ts";
 export {
   mateDeletionOf,

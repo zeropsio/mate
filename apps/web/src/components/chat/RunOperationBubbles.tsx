@@ -38,7 +38,7 @@ import {
 } from "./conversation.logic";
 import { useRunsPast } from "./useRunsPast";
 import { StatusBar } from "./StatusBar";
-import { versionText } from "../zerops/operation/version";
+import { versionNameLabel } from "@t3tools/client-runtime/zerops/placeVersion";
 import { ImportDetail } from "./ImportDetail";
 import { useStandupReading } from "../../zerops/activity/useStandupReading";
 import {
@@ -327,7 +327,7 @@ function OperationLine({
   const detail =
     reason ??
     (operation.kind === "deploy" && !stepped
-      ? (versionText(operation.version?.name) ?? null)
+      ? (versionNameLabel(operation.version?.name) ?? null)
       : null);
   // Its reason cut short on its one line is a way to the whole of it.
   // Opened, it stands whole in place, wrapped: no longer cut, still the

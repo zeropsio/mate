@@ -37,7 +37,6 @@ import {
   releaseFollows,
   releaseOutcomeOf,
   releaseReview,
-  releaseStageMarks,
   releaseStep,
   releaseVersionField,
   releaseVersionSuggestions,
@@ -52,8 +51,6 @@ import {
   RELEASE_READING_WORKING,
   rollbackServices,
   shortCommit,
-  stageRead,
-  stageStandings,
   type CompareRead,
   type Moved,
   type ProductionRun,
@@ -96,6 +93,10 @@ import {
   NO_ANSWER_IN_TIME,
   releaseRequestOf,
   type HqAppDetailRead,
+  stageMarks,
+  stageRead,
+  stageStandings,
+  type StageStandings,
 } from "@t3tools/client-runtime/data";
 import type { ReleaseVaultGap } from "@t3tools/shared/hqRelease";
 import { vaultOutcome } from "../vault/vaultOutcome.logic";
@@ -985,7 +986,7 @@ function useOutsideCommits({
   readonly flow: ZeropsProjectFlow;
   readonly recorded: RecordedOutside | undefined;
   readonly count: { readonly total: number; readonly atLeast: boolean } | undefined;
-  readonly stage: ReturnType<typeof stageStandings> | undefined;
+  readonly stage: StageStandings | undefined;
   readonly mainHeads: ReadonlyMap<string, string>;
   readonly mates: ReadonlyMap<string, ZeropsReviewMate>;
   readonly mateNames: ReadonlyMap<string, string> | undefined;
@@ -1011,7 +1012,7 @@ function useOutsideCommits({
             rows: reviewRowsOf(
               releaseChangeRows({
                 moved: recorded.moved,
-                marks: releaseStageMarks({ contents: recorded.moved }, stage, mainHeads),
+                marks: stageMarks({ contents: recorded.moved, stage, mainHeads }),
               }),
               { mates, mateNames, now, ages: false },
             ),
@@ -1032,7 +1033,7 @@ function useOutsideCommits({
             rows: reviewRowsOf(
               releaseChangeRows({
                 moved: compared.contents,
-                marks: releaseStageMarks({ contents: compared.contents }, stage, mainHeads),
+                marks: stageMarks({ contents: compared.contents, stage, mainHeads }),
               }).filter((row) => row.change === undefined),
               { mates, mateNames, now, ages: false },
             ),

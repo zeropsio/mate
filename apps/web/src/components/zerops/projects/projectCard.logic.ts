@@ -12,7 +12,6 @@ import { changeWorkKey, mergedWorkPlace, type AppWorkRead } from "@t3tools/clien
 import {
   addressComing,
   type AppAddress,
-  type AppPlaceVersion,
   flowStandingLine,
   flowWorkStep,
   workChangeTone,
@@ -27,7 +26,8 @@ import {
   type RecipeReach,
 } from "@t3tools/client-runtime/zerops";
 import { UNREAD_ENVIRONMENT_LINE } from "@t3tools/client-runtime/zerops/hq";
-import { stageStandingAt, type CanonicalProjectFlow } from "@t3tools/client-runtime/data";
+import type { PlaceVersionLine } from "@t3tools/client-runtime/zerops/placeVersion";
+import { stageStanding, type CanonicalProjectFlow } from "@t3tools/client-runtime/data";
 import {
   environmentTitle,
   placeLine,
@@ -224,7 +224,7 @@ export interface PlaceLine {
   readonly trouble: boolean;
   /** Its public addresses, one per service it serves, opened beside the page; none where none. */
   readonly addresses: ReadonlyArray<AppAddress>;
-  readonly addressVersion?: AppPlaceVersion | undefined;
+  readonly addressVersion?: PlaceVersionLine | undefined;
   /** A wait it is in, whose clock counts from here (wall ms). */
   readonly clock?: { readonly since: number } | undefined;
   /**
@@ -268,14 +268,9 @@ function stagePlaceLine(
     chip?.state === "down" || chip?.state === "stopped" || chip?.state === "unverified"
       ? chip.state
       : undefined;
-  const standing = serviceState === undefined ? stageStandingAt(read, stop.id) : undefined;
+  const standing = stageStanding(read, undefined, { stop, serviceState, readLine: chip?.readLine });
   const line = placeLine(
-    {
-      kind: "stage",
-      name: stop.name,
-      addresses,
-      standing: standing ?? { kind: "runtime", stop, serviceState, readLine: chip?.readLine },
-    },
+    { kind: "stage", name: stop.name, addresses, standing },
     { kind: "board", canAdd: false },
   );
   const dot: PlaceDot =
@@ -319,7 +314,7 @@ export function placeLines(input: {
     Partial<Pick<GroupFlow, "unreadStages">>;
   readonly read?: CanonicalProjectFlow | undefined;
   readonly addresses?: ReadonlyArray<AppAddress> | undefined;
-  readonly versions?: ReadonlyArray<AppPlaceVersion> | undefined;
+  readonly versions?: ReadonlyArray<PlaceVersionLine> | undefined;
   /** Production's chip as the menu reads it; `undefined` where none was read. */
   readonly chip?: ProductionChip | undefined;
   /** Each stage's own chip, by its project. */

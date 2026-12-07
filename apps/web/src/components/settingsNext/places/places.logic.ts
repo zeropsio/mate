@@ -96,6 +96,7 @@ export function settingsPlaceRow(
     readonly gitTarget?: boolean | undefined;
     readonly gitRepos?: ReadonlyArray<{ readonly repo: string; readonly url: string }> | undefined;
     readonly stage?: GroupFlowStop | undefined;
+    /** Production's release where its place version is unread (`placeVersion` writes the rest). */
     readonly version?: string | undefined;
     readonly since?: string | undefined;
     readonly brought?: string | undefined;
@@ -143,7 +144,10 @@ export function settingsPlaceRow(
   // Runtime gives the current outage. The failed deploy's time belongs to the deploy.
   const downWithFailedDeploy = fix?.chip.state === "down" && fix.failure?.kind === "deploy-failed";
   const standingText = standing?.text ?? line.words.join(" · ");
-  const version = withheld != null || outside || input.slot ? undefined : input.version;
+  const version =
+    withheld != null || outside || input.slot
+      ? undefined
+      : (line.addressVersion?.label ?? input.version);
   const problem =
     state === "failing" && fix !== undefined
       ? fixProblemOf({ ...fix, name: line.name })

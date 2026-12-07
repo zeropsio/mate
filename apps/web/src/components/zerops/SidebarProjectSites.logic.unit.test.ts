@@ -166,7 +166,7 @@ it("MN455: Sites shows which merged change a Stage did not take, with HQ's reaso
   expect(view?.sentence).toContain(failed.reason);
 });
 
-// witness: apps/web/src/components/zerops/SidebarProductionChip.logic.ts | const title = stageAddressVersion(version?.sha, input.merged).title; → const title = stageAddressVersion(undefined, input.merged).title;
+// witness: apps/web/src/components/zerops/SidebarProductionChip.logic.ts | const version = placeVersion(stop, { role: "stage", merged: input.merged }); → const version = placeVersion(stop, { role: "stage", merged: undefined });
 it("MN358: A failed Stage names the active change Sites shows or the one service its address reaches", () => {
   const merged = [sidebarStageChange, sidebarStagePreviousChange];
   const stop = {

@@ -10,7 +10,7 @@ import {
   type AppAddress,
   type GroupFlow,
 } from "@t3tools/client-runtime/zerops";
-import { activeStopVersion } from "@t3tools/client-runtime/zerops/groupFlow";
+import { placeVersion } from "@t3tools/client-runtime/zerops/placeVersion";
 import { PROJECT_PLACES_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import type {
   PlaceAddress,
@@ -116,7 +116,7 @@ export function projectPlacesFacts(reads: ProjectPlacesReads): ProjectPlacesInpu
       main: stop.source === "main" || groupFlow.stages.length === 1,
       projectId: projectOf(stop.id),
       up: chipUp(stageChips.get(stop.id)),
-      runs: activeStopVersion(stop)?.label,
+      runs: placeVersion(stop, { role: "stage" })?.label,
       addresses: addressesOf(stop.id, down.get(stop.id) ?? []),
     }));
 

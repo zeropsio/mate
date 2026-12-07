@@ -89,7 +89,7 @@ const production = (release: string): PlaceLine => ({
   trouble: false,
   ...harnessPlaceVersion({
     role: "production",
-    release,
+    label: release,
     at: ago(10),
     projectId: "p-prod",
     name: undefined,

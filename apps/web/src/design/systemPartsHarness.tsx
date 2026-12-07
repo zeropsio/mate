@@ -67,7 +67,7 @@ const place = (over: Partial<PlaceLineData>): PlaceLineData => ({
   trouble: false,
   ...harnessPlaceVersion({
     role: "production",
-    release: "v0.1.3",
+    label: "v0.1.3",
     at: ago(10),
     projectId: "prj-prod",
     name: undefined,

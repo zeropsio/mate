@@ -103,7 +103,7 @@ it("MN304: Each ladder address names its place and the version that runs there",
     ],
     [{ role: "preview", standing: { kind: "unknown" } }, "Preview"],
     [{ role: "stage", title: "Show notes by tag", at }, "Stage · Show notes by tag · merged 08:15"],
-    [{ role: "production", release: "v1.4.0", at }, "Production · v1.4.0 · 08:15"],
+    [{ role: "production", label: "v1.4.0", at }, "Production · v1.4.0 · 08:15"],
     [{ role: "production", outside: true }, "Production · outside Mate"],
   ];
   expect(cases.map(([version]) => addressVersionLine(version))).toEqual(

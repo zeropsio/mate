@@ -155,7 +155,7 @@ const places: AppAddressesInput["places"] = [
     name: undefined,
     role: "production",
     addresses: [{ service: "web", url: site("production") }],
-    release: "v1.4.0",
+    label: "v1.4.0",
     at: "2026-11-28T08:24:00+01:00",
     versionKey: undefined,
   },

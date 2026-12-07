@@ -2,7 +2,8 @@ import type { HqEnvironmentId } from "@t3tools/contracts";
 import type { HqOperationFailure } from "@t3tools/shared/hqOperationFailure";
 
 import { offered } from "../addressAnswers.ts";
-import type { AppAddress, AppPlaceVersion } from "../appAddresses.ts";
+import type { AppAddress } from "../appAddresses.ts";
+import type { PlaceVersionLine } from "../placeVersion.ts";
 import { OUTSIDE_MATE, type GroupFlowProduction } from "../groupFlow.ts";
 import { operationFailureWords } from "../hq/operationFailure.ts";
 import { PHASE_WORDS, PLACE_STATE_WORDS, PLACE_WORDS, WORK_PLACE_WORDS } from "../phaseWords.ts";
@@ -331,6 +332,6 @@ export function namedAddress(address: AppAddress): AppAddress {
   };
 }
 
-export function namedPlaceVersion(version: AppPlaceVersion): AppPlaceVersion {
+export function namedPlaceVersion(version: PlaceVersionLine): PlaceVersionLine {
   return { ...version, line: placeNamedLine(version.line, version.kind) };
 }

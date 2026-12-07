@@ -80,7 +80,7 @@ import {
 } from "./operation/PipelineStepList";
 import { OperationSubjectLine } from "./operation/OperationSubjectLine";
 import { operationSubject, type OperationSubject } from "./operation/subject";
-import { versionLabel } from "./operation/version";
+import { versionNameLabel } from "@t3tools/client-runtime/zerops/placeVersion";
 import { Card } from "../ui/card";
 import { MicroLabel, ProcessSteps, STATUS_BADGE_TONE, type ProcessStep } from "./primitives";
 import { cn } from "~/lib/utils";
@@ -839,7 +839,9 @@ export function ZeropsOperationCard(props: {
   // A deploy under its line says what it did in its steps: its version's
   // hash is nothing the person reads (the owner, 2026-10-05: no ids, no hashes).
   const version =
-    headless && readsPipeline(operation) ? undefined : versionLabel(operation.version);
+    headless && readsPipeline(operation)
+      ? undefined
+      : versionNameLabel(operation.version?.name, operation.version?.id);
   // Under its line (headless), the line says how it went: the closing would
   // say it again, and a bare "Failed." carries nothing — why stays, in its
   // explanation.

@@ -17,7 +17,7 @@ it("MN479: A place's line says a fact once: a word its address's line already sa
       kind: "production",
       environmentId: undefined,
       projectId: undefined,
-      release: undefined,
+      label: undefined,
       line: ["Production", "outside Mate"],
     },
   };

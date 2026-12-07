@@ -26,7 +26,6 @@ import {
   type ReleaseReplaces,
   type ReviewPress,
 } from "./reviewVerdict.ts";
-import { stageMarks, type StageMark, type StageStandings } from "./stageMarks.ts";
 import { sameCommit } from "./versionName.ts";
 
 /** A release's own facts, as the review shows them. */
@@ -444,19 +443,4 @@ function sameReplaces(left: ReleaseReplaces, right: ReleaseReplaces): boolean {
   return left.kind === "release" && right.kind === "release"
     ? left.tag === right.tag
     : left.kind === right.kind;
-}
-
-/**
- * Where each change the release carries stands on the stage that follows `main`, keyed by the
- * lower-case sha: the held changes, against the stage as it stands now. The changes are the
- * release's; the stage keeps moving after the press — a change released while the stage was still
- * deploying it is on stage, or failed there, later.
- */
-export function releaseStageMarks(
-  facts: Pick<ReleaseFacts, "contents">,
-  stage: StageStandings | undefined,
-  /** Each repository's `main` head (`ZeropsProjectFlow.repos`): a stage on it runs every change. */
-  mainHeads?: ReadonlyMap<string, string>,
-): ReadonlyMap<string, StageMark> {
-  return stageMarks({ contents: facts.contents, stage, mainHeads });
 }

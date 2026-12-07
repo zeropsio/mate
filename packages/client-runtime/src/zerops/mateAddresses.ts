@@ -1,7 +1,6 @@
 import { draftDisposition } from "./draftLook.ts";
-import { displayChangeTitle, type FlowPullRequest } from "./projectFlow.ts";
+import type { ProductionVersion, StageVersion } from "./placeVersion.ts";
 import { classicCopyBranch } from "./serviceMap.ts";
-import { resolveCommit, sameCommit } from "./versionName.ts";
 import type { PreviewAtAddress } from "./yourAppHas.ts";
 import type { ZeropsLease } from "@t3tools/contracts";
 import { normalizeGitRemoteUrl } from "@t3tools/shared/git";
@@ -16,13 +15,8 @@ import { RECIPE_REPO } from "@t3tools/shared/hqRecipe";
 export type AddressVersion =
   | { readonly role: "draft"; readonly title?: string | undefined; readonly number?: number }
   | { readonly role: "preview"; readonly standing: PreviewAtAddress }
-  | { readonly role: "stage"; readonly title?: string; readonly at?: string }
-  | {
-      readonly role: "production";
-      readonly release?: string;
-      readonly at?: string;
-      readonly outside?: true;
-    };
+  | StageVersion
+  | ProductionVersion;
 
 export const isMateDraft = (change: HqChange, projectId: string): boolean =>
   change.mateProjectId === projectId &&
@@ -78,34 +72,4 @@ export function draftAtAddress(input: {
       (!pooled && service === change.repo && classicCopyBranch(service, copies) === branch)
     );
   });
-}
-
-type StageChange =
-  | Pick<HqChange, "repo" | "title" | "mergedSha" | "mergedAt">
-  | Pick<FlowPullRequest, "kind" | "title" | "mergeCommitSha" | "mergedAt">;
-
-/** A Stage's running commit can name only the merge that produced it. */
-export function stageVersionChange<T extends StageChange>(
-  commit: string | undefined,
-  changes: ReadonlyArray<T> | undefined,
-): T | undefined {
-  if (commit === undefined || changes === undefined) return undefined;
-  const shaOf = (change: StageChange) =>
-    "repo" in change ? (change.mergedSha ?? undefined) : change.mergeCommitSha;
-  const sha = resolveCommit(commit, changes.map(shaOf));
-  return changes.find((change) => sameCommit(sha, shaOf(change)));
-}
-
-export function stageAddressVersion(
-  commit: string | undefined,
-  changes: ReadonlyArray<StageChange> | undefined,
-): Extract<AddressVersion, { role: "stage" }> {
-  const change = stageVersionChange(commit, changes);
-  return change === undefined
-    ? { role: "stage" }
-    : {
-        role: "stage",
-        title: displayChangeTitle(change),
-        ...(change.mergedAt == null ? {} : { at: change.mergedAt }),
-      };
 }

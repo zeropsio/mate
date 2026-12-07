@@ -5,19 +5,9 @@ import type { HqEnvironmentIdentity } from "@t3tools/shared/hqEnvironment";
 import { answersOf, knownNotServing, offered } from "./addressAnswers.ts";
 import { runVersionSite } from "./addressRunning.ts";
 import type { ZeropsService } from "./api/service.ts";
-import {
-  activeStopVersion,
-  type GroupFlow,
-  type GroupFlowAddress,
-  type GroupFlowStop,
-} from "./groupFlow.ts";
+import type { GroupFlow, GroupFlowAddress, GroupFlowStop } from "./groupFlow.ts";
 import type { Known } from "./knowledge/known.ts";
-import {
-  draftAtAddress,
-  isMateDraft,
-  stageAddressVersion,
-  type AddressVersion,
-} from "./mateAddresses.ts";
+import { draftAtAddress, isMateDraft, type AddressVersion } from "./mateAddresses.ts";
 import {
   isBrowsableUrl,
   mateParts,
@@ -25,6 +15,7 @@ import {
   type MatePartEntry,
 } from "./mateParts.ts";
 import { PHASE_WORDS as addressRoleTitle } from "./phaseWords.ts";
+import { placeVersion, placeVersionParts, type PlaceMoment } from "./placeVersion.ts";
 import { displayChangeTitle, type FlowPullRequest } from "./projectFlow.ts";
 import type { ZeropsPublicRoute } from "./publicRoutes.ts";
 import { acceptedVersionOfRun } from "./runVersion.ts";
@@ -112,7 +103,10 @@ export function appPlaceStops(
   const place = (stop: GroupFlowStop, role: "production" | "stage"): ReadonlyArray<AddressStop> => {
     if (stop.git !== undefined || stop.state === "empty") return [];
     const environment = flow?.environments.find(({ id }) => id === stop.id);
-    const version = activeStopVersion(stop);
+    const version = placeVersion(
+      stop,
+      role === "stage" ? { role, merged: flow?.merged } : { role, since: productionSince },
+    );
     if (version === undefined && stop.addresses.length === 0) return [];
     const evidence = {
       environmentId: stop.id,
@@ -121,26 +115,28 @@ export function appPlaceStops(
     };
     if (role === "stage") {
       const name = stageTitle(stop.name);
+      const stage = version?.role === "stage" ? version : undefined;
       return [
         {
           ...evidence,
-          ...stageAddressVersion(version?.sha, flow?.merged),
+          role,
+          ...(stage?.label === undefined ? {} : { label: stage.label }),
+          ...(stage?.title === undefined ? {} : { title: stage.title }),
+          ...(stage?.at === undefined ? {} : { at: stage.at }),
           name: name === "Stage" ? undefined : name,
-          versionKey: version?.sha ?? version?.name,
+          versionKey: version?.key,
         },
       ];
     }
-    const release = version?.label;
-    const since = stop.activeWhileDeploying?.activatedAt ?? productionSince;
+    const live = version?.role === "production" ? version : undefined;
     return [
       {
         ...evidence,
         role,
         name: undefined,
-        ...(release === undefined ? {} : { release }),
-        ...(release === undefined || since === undefined ? {} : { at: since }),
-        versionKey:
-          release === undefined ? undefined : JSON.stringify([version?.sha ?? release, since]),
+        ...(live?.label === undefined ? {} : { label: live.label }),
+        ...(live?.at === undefined ? {} : { at: live.at }),
+        versionKey: version?.key,
       },
     ];
   };
@@ -319,7 +315,6 @@ function previewRebuiltAt(standing: PreviewAtAddress, service: string): string |
     : undefined;
 }
 
-type PlaceMoment = (at: string | undefined, prefix?: string) => string | undefined;
 type DraftAddressVersion = Omit<Extract<AddressVersion, { role: "draft" }>, "role">;
 
 export interface AppAddressesInput {
@@ -418,11 +413,8 @@ function addressVersionParts(
       }
     }
     case "stage":
-      return [version.title?.trim() || "main", formatMoment(version.at, "merged ")];
     case "production":
-      return version.outside
-        ? [undefined, "outside Mate"]
-        : [version.release, formatMoment(version.at)];
+      return placeVersionParts(version, formatMoment);
   }
 }
 
@@ -450,32 +442,10 @@ function answerLine(
   return line;
 }
 
-export interface AppPlaceVersion {
-  readonly kind: "stage" | "production";
-  readonly environmentId: string | undefined;
-  readonly projectId: string | undefined;
-  readonly release: string | undefined;
-  readonly line: ReadonlyArray<string>;
-}
-
-/** A place can have an active version without a public address. */
-export function appPlaceVersions({
-  places,
-  formatMoment,
-}: Pick<AppAddressesInput, "places" | "formatMoment">): ReadonlyArray<AppPlaceVersion> {
-  return places.map((place) => ({
-    kind: place.role,
-    environmentId: place.environmentId,
-    projectId: place.projectId,
-    release: place.role === "production" ? place.release : undefined,
-    line: versionLine(place, formatMoment),
-  }));
-}
-
 function placeTab(place: AddressStop): string {
   const label = addressRoleTitle[place.role];
   if (place.role === "stage") return place.name ? `${label} · ${place.name}` : label;
-  return place.release ? `${label} ${place.release}` : label;
+  return place.label ? `${label} ${place.label}` : label;
 }
 
 type MateSite = Extract<AddressSite, { readonly kind: "draft" | "preview" }>;

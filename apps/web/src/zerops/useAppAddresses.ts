@@ -11,13 +11,13 @@ import type {
 import {
   appAddresses,
   appPlaceStops,
-  appPlaceVersions,
   crewCopyAddresses,
   mateAddressSites,
   offered,
   readsAddressCopies,
   versionRunsOf,
 } from "@t3tools/client-runtime/zerops";
+import { placeVersionLines } from "@t3tools/client-runtime/zerops/placeVersion";
 import { namedAddress, namedPlaceVersion } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { candidateContainerRuns } from "@t3tools/client-runtime/zerops/candidates";
 import {
@@ -95,7 +95,7 @@ export function useAppPlaceAddresses(
   return useMemo(
     () => ({
       addresses: appAddresses({ places, mates: [], services, formatMoment }).map(namedAddress),
-      versions: appPlaceVersions({ places, formatMoment }).map(namedPlaceVersion),
+      versions: placeVersionLines(places, formatMoment).map(namedPlaceVersion),
     }),
     [places, services, formatMoment],
   );
@@ -248,7 +248,7 @@ export function useAppAddresses(
         namedAddress,
       ),
       crewCopies: mates.flatMap(({ crewCopies }) => crewCopies),
-      placeVersions: appPlaceVersions({ places: stops, formatMoment }).map(namedPlaceVersion),
+      placeVersions: placeVersionLines(stops, formatMoment).map(namedPlaceVersion),
       mateReads,
     };
   }, [

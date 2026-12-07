@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { applicationEnvironments } from "@t3tools/client-runtime/zerops";
-import { mergedStageStanding } from "@t3tools/client-runtime/data";
+import { stageStanding } from "@t3tools/client-runtime/data";
 import { placeLine } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { useState } from "react";
 import { Button } from "~/components/ui/button";
@@ -98,7 +98,7 @@ export function PlacesSection({
           ),
         }
       : undefined;
-  const stage = mergedStageStanding(flow, undefined);
+  const stage = stageStanding(flow, undefined);
   const { rows, hiddenById, repairs, finishing } = useSettingsPlaceRows(application, groupId);
   const asks = useReadAccessRequests(hiddenById.size > 0);
   const production = groupFlow?.production;

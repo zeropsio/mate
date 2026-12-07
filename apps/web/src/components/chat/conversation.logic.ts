@@ -58,7 +58,7 @@ import {
   isSlashCommand,
   isUsageLimitResumePrompt,
 } from "@t3tools/shared/userAsk";
-import { versionText } from "../zerops/operation/version";
+import { versionNameLabel } from "@t3tools/client-runtime/zerops/placeVersion";
 import { lookedAt, namedToolCall } from "~/zerops/runSteps/toolCalls";
 
 export type MessageEntry = Extract<TimelineEntry, { kind: "message" }>;
@@ -2385,7 +2385,7 @@ export interface OutcomeModel {
 }
 
 function shortVersion(operation: ZeropsOperation): string | null {
-  return versionText(operation.version?.name) ?? null;
+  return versionNameLabel(operation.version?.name) ?? null;
 }
 
 function failureWords(operation: ZeropsOperation): string {

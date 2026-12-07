@@ -14,7 +14,6 @@ import {
   addressGroups,
   appAddresses,
   appPlaceStops,
-  appPlaceVersions,
   reviewAddresses,
   type AppAddressesInput,
   type AppPlaceAddressRead,
@@ -22,6 +21,7 @@ import {
 import { groupFlow } from "./groupFlow.ts";
 import { deployedVersion } from "./groupRows.ts";
 import { PHASE_WORDS } from "./phaseWords.ts";
+import { placeVersionLines } from "./placeVersion.ts";
 import { runVersionLiterals as L } from "./standingLiterals.ts";
 import { projectPlaces } from "./work/projectPlaces.ts";
 
@@ -58,7 +58,7 @@ const stageEvidence: AppPlaceAddressRead["flow"] = {
   ],
 };
 
-// witness: packages/client-runtime/src/zerops/groupFlow.ts | return stop.state === "deploying" ? stop.activeWhileDeploying?.version : stop.version; → return stop.version;
+// witness: packages/client-runtime/src/zerops/placeVersion.ts | const version = deploying ? stop.activeWhileDeploying?.version : stop.version; → const version = stop.version;
 it("ZV446: A Stage building a new merge names the version its address still serves and uses its Zerops project for service evidence", () => {
   const building = groupFlow({
     groupId: "sprig",
@@ -116,12 +116,12 @@ it("ZV446: A Stage building a new merge names the version its address still serv
       projectId: stageRead.project.id,
       answers: "serves",
       versionKey: activeSha,
-      line: ["Merged", "Show notes by tag", "merged 14:02"],
+      line: ["Merged", "Show notes by tag", "13d1c00", "merged 14:02"],
     },
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/appAddresses.ts | return [version.title?.trim() || "main", formatMoment(version.at, "merged ")]; → return [version.title?.trim(), formatMoment(version.at, "merged ")];
+// witness: packages/client-runtime/src/zerops/placeVersion.ts | return [version.title?.trim() || "main", version.label, formatMoment(version.at, "merged ")]; → return [version.title?.trim(), version.label, formatMoment(version.at, "merged ")];
 it("ZV447: A Stage with an active commit and no matching merge says main even without a public address", () => {
   const places = appPlaceStops(
     {
@@ -143,7 +143,9 @@ it("ZV447: A Stage with an active commit and no matching merge says main even wi
     },
     () => "Stage",
   );
-  expect(appPlaceVersions({ places, formatMoment })).toMatchObject([{ line: ["Merged", "main"] }]);
+  expect(placeVersionLines(places, formatMoment)).toMatchObject([
+    { line: ["Merged", "main", "13d1c00"] },
+  ]);
   expect(appAddresses({ places, mates: [], ...unreadServices })).toEqual([]);
 });
 
@@ -170,7 +172,7 @@ it("ZV448: Production outside Mate keeps its line with or without a declared add
       () => "Stage",
     );
     const line = ["Live", "outside Mate"];
-    expect(appPlaceVersions({ places, formatMoment })).toMatchObject([{ line }]);
+    expect(placeVersionLines(places, formatMoment)).toMatchObject([{ line }]);
     expect(appAddresses({ places, mates: [], ...unreadServices })).toMatchObject(
       address === null ? [] : [{ url: address, line }],
     );
@@ -182,7 +184,7 @@ const production = {
   projectId: productionRead.project.id,
   name: undefined,
   addresses: productionRead.routes,
-  release: "v1.8.0",
+  label: "v1.8.0",
   at,
   versionKey: "v1.8.0",
 } as const;

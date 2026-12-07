@@ -437,7 +437,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
   const merge = evidence?.merge;
   const mergedSha =
     detail === undefined && merge?.state === "merged" ? merge.mergedSha : detail?.mergedSha;
-  const stageStanding =
+  const mergeOnStage =
     state === "merged" && !failed.includes("stage")
       ? row.stage?.kind === "git"
         ? gitStageForMerge(
@@ -450,7 +450,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
           ? row.stage
           : undefined
       : undefined;
-  const stage = stageLine(stageStanding, { kind: "work" });
+  const stage = stageLine(mergeOnStage, { kind: "work" });
   const domain = app.domain === undefined ? undefined : domainOffer(app.domain);
   const release = app.answer?.release;
   const tag = release?.tag ?? undefined;
@@ -901,7 +901,7 @@ export function workStep(row: WorkStepRow, app: WorkStepApp, reader: WorkStepRea
         },
       );
     if (failed.includes("release")) return cell("M14b", {}, { ...opts, composer: "none" });
-    if (stageStanding?.kind === "git" && stage?.tone !== undefined) {
+    if (mergeOnStage?.kind === "git" && stage?.tone !== undefined) {
       const check = stage.check;
       return {
         ...cell(
