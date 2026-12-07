@@ -293,6 +293,31 @@ const SEAT_ORDER: Record<CrewMemberKind, number> = { lead: 0, writer: 1, reader:
 const seatState = (seat: MateBarSeat): CrewFaceState =>
   seat.asks ? "asks" : seat.working ? "working" : "idle";
 
+/** A crewmate in one of the Mate's crews, as the Mate's cluster draws it. */
+export interface MateCrewsClusterSeat {
+  readonly handle: string;
+  readonly tint: MateTintId;
+  readonly shape?: MateShapeId | undefined;
+  readonly kind: CrewMemberKind;
+  readonly state: CrewFaceState;
+}
+
+/**
+ * The Mate's one cluster: every crewmate of its crews (given in the order they were made) once,
+ * the first crew's lead first, then each crew's seats in the order the work flows (lead, builders,
+ * reviewers). The pill, the menu's row and the conversation's record row all draw this.
+ */
+export function mateCrewsCluster(
+  crews: ReadonlyArray<ReadonlyArray<MateCrewsClusterSeat>>,
+  state?: { readonly working: boolean; readonly asks: boolean },
+): CrewCluster {
+  return crewCluster(
+    // A copy, so the sort leaves the input be; `toSorted` is not in Hermes.
+    crews.flatMap((seats) => [...seats].sort((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind])),
+    state,
+  );
+}
+
 /**
  * The Mate's crews on the pill, in the order they were made, each crewmate in seat order and
  * working where its crew's run or its own piece works; and their one cluster. `null` while it has
@@ -314,13 +339,8 @@ function crewsOf(
       .map((seat) => (building.has(seat.handle) ? { ...seat, working: true } : seat)),
   }));
   const everyone = drawn.flatMap((crew) => crew.seats);
-  const cluster = crewCluster(
-    everyone.map((seat) => ({
-      handle: seat.handle,
-      tint: seat.tint,
-      shape: seat.shape,
-      state: seatState(seat),
-    })),
+  const cluster = mateCrewsCluster(
+    drawn.map((crew) => crew.seats.map((seat) => ({ ...seat, state: seatState(seat) }))),
     {
       working: drawn.some((crew) => crew.doing.kind === "at-work"),
       asks: false,

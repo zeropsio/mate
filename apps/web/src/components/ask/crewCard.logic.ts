@@ -3,24 +3,14 @@
  * crew, Edit and Not now; once created, its set-up's steps; then one row saying it was created, once
  * the crew's work has its own card. These are its decisions; `CrewAsk.tsx` draws them.
  */
-import {
-  crewCluster,
-  type CrewCluster,
-  type CrewLineUpSeat,
-} from "@t3tools/client-runtime/zerops/crew/crewLineUp";
+import type { CrewLineUpSeat } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import {
   CREW_WORDS,
   crewAloneWord,
   crewRefusalSentence,
   crewRunsOnLine,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type {
-  CrewCommand,
-  CrewLaneState,
-  Crewmate,
-  CrewMemberKind,
-  ServerProvider,
-} from "@t3tools/contracts";
+import type { CrewCommand, CrewLaneState, Crewmate, ServerProvider } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import {
   type CrewDefinition,
@@ -84,9 +74,6 @@ export function crewCardStep(input: {
 const making = (state: CrewLaneState | undefined): boolean =>
   state === "creating" || state === "setting-up";
 
-/** Seats in the order the work flows: a crew's lead first. */
-const SEAT_ORDER: Readonly<Record<CrewMemberKind, number>> = { lead: 0, writer: 1, reader: 2 };
-
 /**
  * Who the card's line-up seats: the standing crew it offers, each at what it is at (its copy being
  * made, or a builder with a task while the crew works); else the crew it proposes, at rest, where a
@@ -125,22 +112,6 @@ export function crewCardSeats(input: {
     state: "idle",
     note: input.mateHas.has(member.handle) ? undefined : CREW_WORDS.proposedNew,
   }));
-}
-
-/**
- * The Mate's cluster on the card's folded row: every crewmate its crews seat, each once, the first
- * crew's lead first, then each crew's seats in the order the work flows.
- */
-export function crewCardCluster(
-  crews: ReadonlyArray<ReadonlyArray<Pick<Crewmate, "handle" | "tint" | "kind">>>,
-): CrewCluster {
-  return crewCluster(
-    crews.flatMap((crewmates) =>
-      crewmates
-        .toSorted((a, b) => SEAT_ORDER[a.kind] - SEAT_ORDER[b.kind])
-        .map((row) => ({ handle: row.handle, tint: row.tint, state: "idle" as const })),
-    ),
-  );
 }
 
 /** A proposed crewmate's job, opened under the line-up: its words and what it runs on. */
