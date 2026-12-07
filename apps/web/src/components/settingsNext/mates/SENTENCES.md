@@ -19,3 +19,5 @@ next: SNM24
 - SNM21 — Only a Mate HQ lists without read access loses its settings door, line and owner, one not yet judged keeps them, and the viewer's own Mate omits the owner.
 - SNM22 — Mate settings answers each update action in the version row with its own retry
 - SNM23 — The Computer row distinguishes a live sample, its last sample, waiting, Off, Not read and a failed read
+- SNM+1 — The Workspace keeps the last named services when their list read fails, with a retry instead of healthy service links, while a usage failure alone leaves the list available.
+- SNM+2 — The Tools summary names enabled tools the Mate's person added, excluding built-in, repository and disabled tools.

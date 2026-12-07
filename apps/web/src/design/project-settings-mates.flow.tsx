@@ -1,23 +1,28 @@
 import type { ComponentProps } from "react";
 
-import { SettingsPlatformLink } from "~/components/settingsNext/SettingsPlatformLink";
 import { AutomatedMates } from "~/components/settingsNext/mates/AutomatedMates";
 import { MateLeadCard } from "~/components/settingsNext/mates/MateLeadCard";
 import type { MateChip } from "~/components/settingsNext/mates/mates.logic";
 import {
+  MateHowItWorks,
+  MateSettingsBody,
+  MateWorkspace,
+} from "~/components/settingsNext/mates/MateSettingsBody";
+import type { MateServices } from "~/components/settingsNext/mates/mateSettingsBody.logic";
+import {
   AddMateButton,
   MateSettingRow,
-  MateSettingsSection,
   MatesView,
   SettingsMateRow,
   type MateFaceReading,
   type MatesViewProps,
 } from "~/components/settingsNext/mates/MatesView";
-import { ValuesDoor, ValuesVault } from "~/components/settingsNext/values/ValuesVault";
+import { ValuesSheet, ValuesVault } from "~/components/settingsNext/values/ValuesVault";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Page } from "~/components/ui/page";
 import { Section } from "~/components/ui/section";
+import { SheetTrigger } from "~/components/ui/sheet";
 import { AgentSettingsRow } from "~/components/zerops/AgentSettingsRow";
 import { OpenCodeAgentRow } from "~/components/zerops/OpenCodeAgentKeys";
 import {
@@ -33,9 +38,11 @@ import {
   agentViewer,
   automatedKey,
   automatedSpend,
+  failedDeployWorkspaceServices,
   mateAgents,
   mateComputer,
   mateListLines,
+  mateWorkspaceServices,
   stoppedWork,
 } from "./project-settings-mates.fixtures";
 import states from "./project-settings-mates.states";
@@ -50,11 +57,6 @@ const moveStopped = {
   stoppedReason: "Moving stopped: your Zerops sign-in ran out",
 } satisfies MateChip;
 const noop = () => {};
-const press = (label: string) => (
-  <Button size="sm" variant="secondary">
-    {label}
-  </Button>
-);
 const restart = { label: "Restart…", onSelect: noop } as const;
 const add = <AddMateButton onSelect={noop} />;
 const agentActions: AgentSettingsActions = {
@@ -65,7 +67,6 @@ const agentActions: AgentSettingsActions = {
   signOut: noop,
 };
 const agentName = (id: string) => (id === agentColleague ? "Jonah" : undefined);
-const nav = <Button variant="bare" render={<a href="?state=mate-page" />} />;
 const trail = (
   <Crumbs
     trail={[
@@ -117,7 +118,11 @@ const emptyAutomated = (
 
 function vault(name: string, tint: MateFaceReading["tint"]) {
   return (
-    <ValuesDoor name={name} title="Vault" line="4 values">
+    <ValuesSheet
+      name={name}
+      verb="edit"
+      trigger={<MateSettingRow title="Vault" line="4 values" render={<SheetTrigger />} />}
+    >
       <ValuesVault
         actor="mate"
         who={{ kind: "mate", name, tint }}
@@ -128,7 +133,7 @@ function vault(name: string, tint: MateFaceReading["tint"]) {
         onWrite={async () => ({ ok: false, code: null, message: null })}
         onRestart={async () => {}}
       />
-    </ValuesDoor>
+    </ValuesSheet>
   );
 }
 
@@ -137,58 +142,67 @@ function Sections({
   automated = false,
   reader = false,
   needsSignIn = false,
+  connected = true,
+  services = mateWorkspaceServices,
 }: {
   readonly name?: string;
   readonly automated?: boolean;
   readonly reader?: boolean;
   readonly needsSignIn?: boolean;
+  readonly connected?: boolean;
+  readonly services?: MateServices;
 }) {
-  const door = reader ? undefined : nav;
   return (
-    <>
-      <Section title="Agents">
-        {automated ? (
-          <Card size="rows">
-            <AgentSettingsRow
-              agentId="opencode"
-              line={`${automatedKey.organization}’s API key · ${automatedSpend}`}
+    <MateSettingsBody
+      agents={
+        <Section title="Agents">
+          {automated ? (
+            <Card size="rows">
+              <AgentSettingsRow
+                agentId="opencode"
+                line={`${automatedKey.organization}’s API key · ${automatedSpend}`}
+              />
+            </Card>
+          ) : (
+            <ZeropsAgentAuthCard
+              snapshot={mateAgents}
+              actions={reader ? undefined : agentActions}
+              nameOf={agentName}
+              signInDemanded={needsSignIn}
+              viewer={agentViewer}
             />
-          </Card>
-        ) : (
-          <ZeropsAgentAuthCard
-            snapshot={mateAgents}
-            actions={reader ? undefined : agentActions}
-            nameOf={agentName}
-            signInDemanded={needsSignIn}
-            viewer={agentViewer}
-          >
-            {!reader && <MateSettingRow title="Models and usage in Settings" link={door} />}
-          </ZeropsAgentAuthCard>
-        )}
-      </Section>
-      {!reader && (
-        <MateSettingsSection title="How it works">
-          <MateSettingRow title="Persona" line="Default" control={press("Open")} />
-          <MateSettingRow title="Tools" line="3 MCP servers" control={press("Open")} />
-          {vault(name, automated ? pax.tint : amos.tint)}
-        </MateSettingsSection>
-      )}
-      <MateSettingsSection title="Workspace">
-        <MateSettingRow
-          title="Addresses"
-          line="2 open to the web"
-          control={reader ? undefined : press("Open")}
-        />
-        <MateSettingRow
-          title="Zerops"
-          line="2 services"
-          control={reader ? undefined : <SettingsPlatformLink href="?state=mate-page" />}
-        />
-      </MateSettingsSection>
-      <MateSettingsSection title={`Who reaches ${name}`}>
-        <MateSettingRow title="Project access" line="16 people" link={door} />
-      </MateSettingsSection>
-    </>
+          )}
+        </Section>
+      }
+      howItWorks={
+        !reader && (
+          <MateHowItWorks
+            persona="Teacher"
+            tools={["GitHub", "Linear", "Sentry"]}
+            connected={connected}
+            onOpen={noop}
+          />
+        )
+      }
+      workspace={
+        !reader && (
+          <MateWorkspace
+            name={name}
+            platformUrl="https://app.zerops.io/project/workspace"
+            addresses={
+              <MateSettingRow
+                title="Addresses"
+                line="2 open to the web"
+                render={<button aria-haspopup="dialog" type="button" />}
+              />
+            }
+            vault={vault(name, automated ? pax.tint : amos.tint)}
+            services={services}
+            again={noop}
+          />
+        )
+      }
+    />
   );
 }
 
@@ -491,7 +505,29 @@ export default defineFlow<
       chip: { label: "Stopped", kind: "stopped", tone: "neutral" },
       power: { label: "Start", onSelect: noop },
       offers: { ...offers, stop: undefined },
-      children: body({ version: heldVersion, computer: { kind: "off" } }),
+      children: body(
+        { version: heldVersion, computer: { kind: "off" } },
+        {
+          connected: false,
+          services: { kind: "unavailable", names: ["app", "db", "storage", "cache", "queue"] },
+        },
+      ),
+    }),
+    "workspace-services-reading": show({
+      ...detail,
+      children: body(undefined, { services: { kind: "reading" } }),
+    }),
+    "workspace-services-empty": show({
+      ...detail,
+      children: body(undefined, { services: { kind: "ready", rows: [] } }),
+    }),
+    "workspace-services-failed": show({
+      ...detail,
+      children: body(undefined, { services: { kind: "failed", rows: [] } }),
+    }),
+    "workspace-services-trouble": show({
+      ...detail,
+      children: body(undefined, { services: failedDeployWorkspaceServices }),
     }),
     "sign-in-needed": show({
       ...detail,

@@ -5,7 +5,6 @@ import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Dot } from "~/components/ui/dot";
 import { Failure } from "~/components/ui/failure";
-import { List } from "~/components/ui/list";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "~/components/ui/menu";
 import { Loading } from "~/components/ui/loading";
 import { PageHeader } from "~/components/ui/page-header";
@@ -157,12 +156,12 @@ export function MateRows({
 export function MateSettingRow({
   title,
   line,
-  link,
+  render,
   control,
 }: {
   readonly title: string;
   readonly line?: ReactNode;
-  readonly link?: ReactElement | undefined;
+  readonly render?: ReactElement | undefined;
   readonly control?: ReactNode;
 }) {
   return (
@@ -170,12 +169,14 @@ export function MateSettingRow({
       size="sm"
       title={<Text variant="heading">{title}</Text>}
       line={line}
-      lineWraps
+      lineWraps={render === undefined}
       control={control}
-      {...(link && {
-        render: link,
+      {...(render && {
+        holdLine: true,
+        render,
         pressable: true,
-        meta: <ChevronRightIcon aria-hidden="true" className="size-4" />,
+        controlStays: true,
+        control: <ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />,
       })}
     />
   );
@@ -184,17 +185,17 @@ export function MateSettingRow({
 export function MateSettingsSection({
   title,
   action,
+  line,
   children,
 }: {
   readonly title: string;
   readonly action?: ReactNode;
+  readonly line?: ReactNode;
   readonly children: ReactNode;
 }) {
   return (
-    <Section title={title} action={action} actionWraps>
-      <Card size="rows">
-        <List>{children}</List>
-      </Card>
+    <Section title={title} action={action} actionWraps line={line}>
+      <Card size="rows">{children}</Card>
     </Section>
   );
 }

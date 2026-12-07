@@ -19,6 +19,8 @@ export interface ProjectTopologySnapshot {
   readonly liveness: ProjectTopologyLiveness | undefined;
   readonly lastReadAt: number | undefined;
   readonly error: string | undefined;
+  /** The service list's own failure. A usage failure does not invalidate the list. */
+  readonly servicesFailure?: string;
 }
 
 export const EMPTY_PROJECT_TOPOLOGY_SNAPSHOT: ProjectTopologySnapshot = {
@@ -37,11 +39,15 @@ function projectTopologySnapshotFromRead(
   /** The project's resources, as the account's store holds them while the panel shows them. */
   usage: ProjectUsage,
 ): ProjectTopologySnapshot {
-  const error =
-    topology.unavailableReason === undefined ? usage.failure : "Zerops refused the services list.";
+  const servicesFailure =
+    topology.unavailableReason === undefined ? undefined : "Zerops refused the services list.";
+  const errors = {
+    error: servicesFailure ?? usage.failure,
+    ...(servicesFailure === undefined ? {} : { servicesFailure }),
+  };
   const liveness: ProjectTopologyLiveness = topology.live ? "live" : "recovering";
   if (project === null || topology.services === undefined)
-    return { view: undefined, liveness, lastReadAt: undefined, error };
+    return { view: undefined, liveness, lastReadAt: undefined, ...errors };
   const services: ReadonlyArray<ZeropsService> = topology.services;
   const processes = running;
   const base = projectTopology(project, services, processes, undefined, usage.history);
@@ -53,7 +59,7 @@ function projectTopologySnapshotFromRead(
     view: { ...base, services: rows, usageRead: usage.read },
     liveness,
     lastReadAt: undefined,
-    error,
+    ...errors,
   };
 }
 

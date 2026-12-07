@@ -3,7 +3,6 @@ import {
   settingsAccess,
   type PlaceAddresses,
   type SettingsAccessRead,
-  type VaultView,
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
 import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
@@ -15,7 +14,6 @@ import { Separator } from "~/components/ui/separator";
 import { Text } from "~/components/ui/text";
 import { usePlaceAccessPeople } from "~/components/zerops/projects/ProjectPeople";
 import { ProjectVaultPanel, useProjectVault } from "~/components/zerops/vault/VaultPanelContainer";
-import { vaultGroups } from "~/components/zerops/vault/vaultGroups.logic";
 import { useAccountDataOptional, useProjection } from "~/zerops/accountData";
 import { useSettingsReadHost } from "~/zerops/accountSettingsReads";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
@@ -23,7 +21,7 @@ import type { FixProblem } from "~/zerops/fixRequest";
 import { usePlaceAddresses } from "~/zerops/ownDomain";
 
 import { gitPlaceReachLine, placeReachLine } from "../access/access.logic";
-import { valuesPanelKind, type ValuesPanelKind } from "../values/values.logic";
+import { valuesPanelKind, vaultCount, type ValuesPanelKind } from "../values/values.logic";
 import { ValuesDoor, ValuesVault } from "../values/ValuesVault";
 import { PlaceAddressRows } from "./PlaceAddressRows";
 import { placesOffers, type SettingsPlaceRow } from "./places.logic";
@@ -110,14 +108,6 @@ function ZeropsPlaceInformation({
       }}
     />
   );
-}
-
-function vaultCount(view: VaultView) {
-  const groups = vaultGroups(view, { kind: "everything" }, "");
-  const count = groups.reduce((total, { entries }) => total + entries.length, 0);
-  if (count === 0 && !view.complete)
-    return view.status === "failed" ? "Couldn't read values" : "Reading values";
-  return count === 0 ? "No values yet" : `${count} ${count === 1 ? "value" : "values"}`;
 }
 
 export function PlaceInformationRows({

@@ -116,7 +116,6 @@ export function matePageOffers<Action extends OfferedAction>(
     face: offered("face"),
     stop: offered("stop"),
     handOver: offered("assign"),
-    access: offered("access"),
     move: offered("move"),
     delete: offered("delete"),
     // End, then Continue: the version row's pair ends on its primary.

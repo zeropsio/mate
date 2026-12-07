@@ -39,7 +39,6 @@ export function ValuesDoor({
   readonly verb?: ValuesPanelKind;
   readonly children: ReactNode;
 }) {
-  const phone = useIsMobile();
   const action = verb === "pending" ? undefined : verb === "edit" ? "Open values" : "View values";
   const row = (
     <Row
@@ -61,8 +60,27 @@ export function ValuesDoor({
   );
   if (action === undefined) return row;
   return (
+    <ValuesSheet name={name} verb={verb} trigger={row}>
+      {children}
+    </ValuesSheet>
+  );
+}
+
+export function ValuesSheet({
+  name,
+  verb,
+  trigger,
+  children,
+}: {
+  readonly name: string;
+  readonly verb: ValuesPanelKind;
+  readonly trigger: ReactNode;
+  readonly children: ReactNode;
+}) {
+  const phone = useIsMobile();
+  return (
     <Sheet>
-      {row}
+      {trigger}
       <SheetPopup
         className="max-w-xl max-md:h-[75dvh] max-md:max-w-none"
         side={phone ? "bottom" : "right"}
