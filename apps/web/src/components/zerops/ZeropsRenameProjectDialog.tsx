@@ -17,7 +17,8 @@ import { Atom } from "effect/reactivity";
 import { useEffect, useRef, useState } from "react";
 
 import { cn, randomUUID } from "~/lib/utils";
-import { applicationOperationAtom, hqNavigationAtom } from "~/state/zerops";
+import { hqNavigationAtom } from "~/state/zerops";
+import { applicationOperationAtom } from "~/zerops/useEnvironmentOperation";
 import { useAccountOperations } from "~/zerops/accountOperations";
 import { useZeropsInventory } from "~/zerops/inventoryContext";
 import { useProjectNames } from "~/zerops/useProjectNames";

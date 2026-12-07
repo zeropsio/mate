@@ -20,7 +20,10 @@ import { useKeepDeployKeyOffer } from "./useChangeOffers";
 import { writeTrouble } from "./zeropsWrite";
 import { useZeropsSession } from "./ZeropsSessionProvider";
 
-/** The operation HQ's navigation shows on an application; absent where it shows none. */
+/**
+ * The operation HQ's navigation shows on an application (its deletion, its rename, an environment's
+ * start); absent where it shows none.
+ */
 export const applicationOperationAtom = Atom.family((appId: string) =>
   Atom.make(
     (get) => get(hqNavigationAtom).structure?.apps.find((app) => app.id === appId)?.operation,

@@ -19,7 +19,7 @@ import { birthFaceOf } from "@t3tools/client-runtime/zerops/hq";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { randomUUID } from "~/lib/utils";
-import { applicationOperationAtom } from "~/state/zerops";
+import { applicationOperationAtom } from "~/zerops/useEnvironmentOperation";
 import { useAccountOperations } from "~/zerops/accountOperations";
 import { useProjection } from "~/zerops/accountData";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
