@@ -1039,6 +1039,16 @@ it("CD26: Remove the crew is refused while a run is on or a crewmate's copy hold
   expect(w.state).toBe(before);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |   if (press._tag !== "apply" && press._tag !== "removeCrew") requireApplied(b); →   if (press._tag !== "apply") requireApplied(b);
+it("CD179: Remove the crew is taken for a crew whose home was written and that was never made, and any other press on it is still refused; breaks: a crew a person named and did not create can never be discarded: Discard answers that no crew is set up yet", () => {
+  const w = new CrewWorld();
+  w.press({ _tag: "removeCrew" });
+  expect(w.rejection()).toBeUndefined();
+  expect(w.state.applied).toBeNull();
+  w.press({ _tag: "start", ...OPTIONS });
+  expect(w.rejection()).toBe("no-crew");
+});
+
 /** The lead plans a reader's review of a writer's task, and the person starts it. */
 const reviewPlanned = (w: CrewWorld, reviews: string) => {
   w.tool("lead", {

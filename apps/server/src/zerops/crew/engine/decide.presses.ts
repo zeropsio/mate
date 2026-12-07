@@ -172,7 +172,8 @@ export const pressed = (
     throw new Rejected("not-allowed", refusal);
   }
   const as = b.envelope.principal;
-  if (press._tag !== "apply") requireApplied(b);
+  // A crew whose home was written and never made is removed like any other: its home goes with it.
+  if (press._tag !== "apply" && press._tag !== "removeCrew") requireApplied(b);
   switch (press._tag) {
     case "apply": {
       if (home === undefined)
