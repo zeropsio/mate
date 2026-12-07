@@ -604,8 +604,11 @@ export type LinkedMate = typeof LinkedMate.Type;
 const Ticket = Schema.String.check(Schema.isMinLength(1));
 /**
  * A person's effective role on the Mate's project as HQ read it at Zerops when it issued their
- * ticket: the project's override, else the organisation role. HQ issues no ticket below Basic user.
+ * ticket: the project's override, else the organisation role. HQ issues no ticket below Read only.
  */
+export const MateProjectRole = Schema.Literals(["READ_ONLY", "BASIC_USER", "ADMIN", "OWNER"]);
+export type MateProjectRole = typeof MateProjectRole.Type;
+/** The role of an operating ticket: HQ lets nobody below Basic user operate a Mate. */
 export const MateTicketRole = Schema.Literals(["BASIC_USER", "ADMIN", "OWNER"]);
 export type MateTicketRole = typeof MateTicketRole.Type;
 /**
@@ -725,6 +728,8 @@ export const TicketDown = Schema.Union([
     type: Schema.Literal("watch-ticket"),
     ...TicketClaims,
     entry: Schema.Literal("watches"),
+    // The role the person reads the Mate at: what of its project and container they reach.
+    role: MateProjectRole,
   }),
 ]);
 

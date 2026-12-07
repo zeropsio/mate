@@ -65,7 +65,7 @@ import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
 import * as RemoteOpenTargets from "./environment/RemoteOpenTargets.ts";
 import * as BackgroundPolicy from "./background/BackgroundPolicy.ts";
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
-import { rpcScopeAuthorizationLayer, zeropsConnectionAccess } from "./auth/RpcAuthorization.ts";
+import { rpcScopeAuthorizationLayer, zeropsSessionScopes } from "./auth/RpcAuthorization.ts";
 import * as ProcessDiagnostics from "./diagnostics/ProcessDiagnostics.ts";
 import * as ProcessResourceMonitor from "./diagnostics/ProcessResourceMonitor.ts";
 import * as ResourceTelemetry from "./resourceTelemetry/ResourceTelemetry.ts";
@@ -432,7 +432,7 @@ export const websocketRpcRouteLayer = HttpRouter.add(
         sessionId: AuthSessionId.make(admitted.value.connectionId),
         subject: zeropsSubjectOf(admitted.value.userId),
         method: "bearer-access-token",
-        scopes: zeropsConnectionAccess(admitted.value).scopes,
+        scopes: zeropsSessionScopes(admitted.value.admission),
       };
       let buffered = Option.isSome(first) ? first.value.slice(1) : [];
       const restReader: Socket.Reader = {
@@ -467,10 +467,10 @@ export const websocketRpcRouteLayer = HttpRouter.add(
       handle !== undefined && Option.isSome(connections)
         ? connections.value
             .current(handle)
-            .pipe(Effect.map((current) => zeropsConnectionAccess(Option.getOrUndefined(current))))
+            .pipe(Effect.map((current) => ({ connection: Option.getOrUndefined(current) })))
         : { scopes: session.scopes };
-    // Asked on every acting call: HQ may name another owner, or refuse the key, while the socket
-    // stays open.
+    // Asked on every operating ticket's call behind the operate door: HQ may name another owner,
+    // or refuse the key, while the socket stays open.
     const hqLink = Option.getOrUndefined(yield* Effect.serviceOption(ZeropsHqLink));
     const mateOwner = Option.getOrUndefined(yield* Effect.serviceOption(ZeropsMateOwner));
     const acting =

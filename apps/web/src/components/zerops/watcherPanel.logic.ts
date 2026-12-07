@@ -17,8 +17,8 @@ export function watcherDraws(surface: PanelTarget): boolean {
     // A site's tab is a public address; the singleton is the container's own live browser.
     case "browser":
       return surface.url !== undefined;
-    // Opening it runs `zcp preview` in the container (`zerops.draft.preview`), which the Mate
-    // refuses a watcher (AU19): a press on a draft opens its address instead (`draftOpening`).
+    // Opening it runs `zcp preview` in the container (`zerops.draft.preview`), behind the Mate's
+    // work door: a press on a draft opens its address instead (`draftOpening`).
     case "draft":
     case "terminal":
     case "files":

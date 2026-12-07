@@ -3,7 +3,7 @@
  * open; a ticket never becomes a session.
  */
 import type { ZeropsUserId } from "@t3tools/contracts";
-import type { MateTicketRole, TicketDown } from "@t3tools/shared/mateLink";
+import type { MateProjectRole, MateTicketRole, TicketDown } from "@t3tools/shared/mateLink";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -12,12 +12,13 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 export type TicketFrame = typeof TicketDown.Type;
+/** Who HQ lets into the conversation, and the role on the Mate's project HQ read for them. */
 export type TicketAdmission =
   | { readonly entry: "operates"; readonly role: MateTicketRole }
-  | { readonly entry: "watches" };
+  | { readonly entry: "watches"; readonly role: MateProjectRole };
 
 function ticketAdmission(frame: TicketFrame): TicketAdmission | undefined {
-  if (frame.type === "watch-ticket") return { entry: frame.entry };
+  if (frame.type === "watch-ticket") return { entry: frame.entry, role: frame.role };
   return frame.role === undefined ? undefined : { entry: "operates", role: frame.role };
 }
 export interface TicketIdentity {

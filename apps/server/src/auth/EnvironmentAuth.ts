@@ -34,7 +34,7 @@ import * as EnvironmentAuthPolicy from "./EnvironmentAuthPolicy.ts";
 import * as PairingGrantStore from "./PairingGrantStore.ts";
 import * as ServerSecretStore from "./ServerSecretStore.ts";
 import * as SessionStore from "./SessionStore.ts";
-import { zeropsConnectionAccess } from "./RpcAuthorization.ts";
+import { zeropsSessionScopes } from "./RpcAuthorization.ts";
 import { verifyRequestDpopProof } from "./dpop.ts";
 import * as ServerConfig from "../config.ts";
 import { layerConfig as SqlitePersistenceLayer } from "../persistence/Layers/Sqlite.ts";
@@ -933,7 +933,7 @@ export const zeropsLayer = Layer.effect(
         sessionId: AuthSessionId.make(current.value.connectionId),
         subject: zeropsSubjectOf(current.value.userId),
         method: "bearer-access-token" as const,
-        scopes: zeropsConnectionAccess(current.value).scopes,
+        scopes: zeropsSessionScopes(current.value.admission),
       };
     });
     const unavailable = new Error("Open this Mate through HQ.");

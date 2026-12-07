@@ -21,7 +21,7 @@ const ticket: TicketFrame = {
 
 // witness: apps/server/src/zerops/ZeropsTicketDoor.ts | if (held === undefined || held.used) return Option.none(); → if (held === undefined) return Option.none();
 it.effect(
-  "AU10: A Zerops ticket opens one connection once and carries no role, and an unknown, foreign or malformed first frame consumes none",
+  "AU10: A Zerops ticket opens one connection once at the role HQ's ticket names, never one its first frame claims, and an unknown, foreign or malformed first frame consumes none",
   () =>
     Effect.gen(function* () {
       const door = yield* make;
@@ -48,6 +48,18 @@ it.effect(
       });
       expect(consumed?.admission).toBeUndefined();
       expect(Option.isNone(yield* door.consume({ ticket: "hq-ticket" }))).toBe(true);
+
+      yield* door.heard(
+        { ...ticket, type: "watch-ticket", ticket: "watch", entry: "watches", role: "READ_ONLY" },
+        live,
+      );
+      expect(Option.isNone(yield* door.consume({ ticket: "watch", role: "BASIC_USER" }))).toBe(
+        true,
+      );
+      expect(Option.getOrUndefined(yield* door.consume({ ticket: "watch" }))?.admission).toEqual({
+        entry: "watches",
+        role: "READ_ONLY",
+      });
     }),
 );
 

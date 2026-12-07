@@ -15,7 +15,7 @@ import {
   WS_METHODS,
   WsRpcGroup,
 } from "@t3tools/contracts";
-import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
+import { type MateDoor, mateReach } from "@t3tools/shared/mateReach";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
@@ -23,6 +23,7 @@ import * as RpcSchema from "effect/rpc/RpcSchema";
 
 import type { KeyUnsafe, MateActing } from "../zerops/ZeropsHqLink.ts";
 import type { ConnectionIdentity } from "../zerops/ZeropsConnections.ts";
+import type { TicketAdmission } from "../zerops/ZeropsTicketDoor.ts";
 
 type WsRpcMethod = RpcGroup.Rpcs<typeof WsRpcGroup>["_tag"];
 
@@ -212,59 +213,195 @@ export const rpcAuthorizationError = (requiredScope: AuthEnvironmentScope) =>
     requiredScope,
   });
 
-/** The scopes whose calls act in the Mate: on someone else's Mate, its owner's alone. */
-const OPERATING_SCOPES: ReadonlySet<AuthEnvironmentScope> = new Set([
-  AuthOrchestrationOperateScope,
-  AuthTerminalOperateScope,
-  AuthExecOperateScope,
-]);
+/**
+ * The door each RPC passes on a Zerops connection (`mateReach`): typed over the whole group like
+ * the scopes, so an RPC added without a door is a type error.
+ *
+ * - `read`: the conversation and what Zerops shows Read only — engine reads, receipts, the
+ *   thread's own file writes and its change's diff, assets, the server's config and its settings
+ *   (secrets masked), lifecycle, health, attention, telemetry, the crew's feed and pages, the
+ *   tools list, update checks and grant extension.
+ * - `work`: what Zerops' Full access gives — the container's files, refs and data, its live
+ *   browser view, the terminal, commands and personal runs, process diagnostics.
+ * - `administer`: deploying a new version of the Mate.
+ * - `operate`: what acts for the operator or through their agents and sign-ins — every engine
+ *   write, MCP, crew and VCS write, file saves, attachments, agent sign-in, settings, the Mac.
+ */
+const RPC_DOORS = {
+  [ORCHESTRATION_WS_METHODS.getWorkflowScript]: "read",
+  [ORCHESTRATION_WS_METHODS.searchThreads]: "read",
+  [ORCHESTRATION_WS_METHODS.subscribeShell]: "read",
+  [ORCHESTRATION_WS_METHODS.getArchivedShellSnapshot]: "read",
+  [WS_METHODS.execRun]: "work",
+  [WS_METHODS.serverProbe]: "read",
+  [WS_METHODS.serverGetConfig]: "read",
+  [WS_METHODS.serverRefreshProviders]: "operate",
+  [WS_METHODS.serverUpdateProvider]: "operate",
+  [WS_METHODS.providerConsumeResetCredit]: "operate",
+  [WS_METHODS.serverUpdateServer]: "operate",
+  [WS_METHODS.serverUpdateServerWithProgress]: "operate",
+  [WS_METHODS.serverUpsertKeybinding]: "operate",
+  [WS_METHODS.serverRemoveKeybinding]: "operate",
+  [WS_METHODS.serverGetSettings]: "read",
+  [WS_METHODS.serverUpdateSettings]: "operate",
+  [WS_METHODS.serverDiscoverSourceControl]: "work",
+  [WS_METHODS.serverGetTraceDiagnostics]: "work",
+  [WS_METHODS.serverGetProcessDiagnostics]: "work",
+  [WS_METHODS.serverGetProcessResourceHistory]: "work",
+  [WS_METHODS.serverGetResourceTelemetryHistory]: "read",
+  [WS_METHODS.serverRetryResourceTelemetry]: "operate",
+  [WS_METHODS.serverSignalProcess]: "operate",
+  // The person's own client keeps the Mate's background work awake: the operator's call.
+  [WS_METHODS.serverReportClientActivity]: "operate",
+  [WS_METHODS.serverReportHostPowerState]: "operate",
+  [WS_METHODS.serverGetBackgroundPolicy]: "read",
+  [WS_METHODS.cloudGetRelayClientStatus]: "work",
+  [WS_METHODS.cloudInstallRelayClient]: "operate",
+  // Looks a repository up with the operator's source control sign-in.
+  [WS_METHODS.sourceControlLookupRepository]: "operate",
+  [WS_METHODS.sourceControlCloneRepository]: "operate",
+  [WS_METHODS.projectsListEntries]: "work",
+  [WS_METHODS.projectsReadFile]: "work",
+  [WS_METHODS.projectsSearchContents]: "work",
+  [WS_METHODS.projectsSearchEntries]: "work",
+  [WS_METHODS.projectsWriteFile]: "operate",
+  [WS_METHODS.shellOpenInEditor]: "operate",
+  [WS_METHODS.filesystemBrowse]: "work",
+  [WS_METHODS.assetsCreateUrl]: "read",
+  [WS_METHODS.attachmentsCreateUploadUrl]: "operate",
+  [WS_METHODS.attachmentsDelete]: "operate",
+  [WS_METHODS.providerUploadFeedback]: "operate",
+  [WS_METHODS.mcpServersList]: "read",
+  [WS_METHODS.mcpServersAdd]: "operate",
+  [WS_METHODS.mcpServersRemove]: "operate",
+  [WS_METHODS.mcpServersSetEnabled]: "operate",
+  [WS_METHODS.mcpServersReconnect]: "operate",
+  [WS_METHODS.mcpServersSignIn]: "operate",
+  [WS_METHODS.mcpServersFinishSignIn]: "operate",
+  [WS_METHODS.mcpServersSignOut]: "operate",
+  [WS_METHODS.mcpServersUpdate]: "operate",
+  [WS_METHODS.subscribeVcsStatus]: "read",
+  [WS_METHODS.zeropsGitProbeRemote]: "work",
+  [WS_METHODS.threadsFileWrites]: "read",
+  [WS_METHODS.threadsWrittenFile]: "read",
+  [WS_METHODS.subscribeResourceTelemetry]: "read",
+  [WS_METHODS.zeropsLifecycleGet]: "read",
+  [WS_METHODS.zeropsStandUpRetry]: "operate",
+  [WS_METHODS.subscribeZeropsLifecycle]: "read",
+  [WS_METHODS.subscribeZeropsMateCopies]: "read",
+  [WS_METHODS.subscribeZeropsAgentAuth]: "read",
+  [WS_METHODS.subscribeZeropsHealth]: "read",
+  [WS_METHODS.subscribeZeropsStandUpVerdict]: "read",
+  [WS_METHODS.subscribeZeropsAttention]: "read",
+  [WS_METHODS.zeropsAgentAuthCheck]: "operate",
+  [WS_METHODS.zeropsAgentLoginStart]: "operate",
+  [WS_METHODS.zeropsAgentLoginCancel]: "operate",
+  [WS_METHODS.zeropsAgentLoginSubmitCode]: "operate",
+  [WS_METHODS.zeropsAgentLoginSignOut]: "operate",
+  [WS_METHODS.zeropsLoginAdd]: "operate",
+  [WS_METHODS.zeropsLoginRemove]: "operate",
+  [WS_METHODS.subscribeZeropsBrowserStream]: "work",
+  [WS_METHODS.subscribeZeropsMacStream]: "operate",
+  [WS_METHODS.zeropsMacInput]: "operate",
+  [WS_METHODS.zeropsMacForget]: "operate",
+  [WS_METHODS.zeropsRunVersionCheck]: "work",
+  [WS_METHODS.zeropsRunVersionStart]: "work",
+  [WS_METHODS.zeropsRunVersionStop]: "work",
+  [WS_METHODS.zeropsMateUpdate]: "administer",
+  [WS_METHODS.zeropsMateCheckUpdate]: "read",
+  [WS_METHODS.zeropsExtendGrant]: "read",
+  [WS_METHODS.zeropsDataConsoleCall]: "work",
+  [WS_METHODS.subscribeZeropsDataConsole]: "work",
+  [WS_METHODS.subscribeZeropsCrew]: "read",
+  [WS_METHODS.zeropsCrewFilesGet]: "read",
+  [WS_METHODS.zeropsCrewFilesPut]: "operate",
+  [WS_METHODS.zeropsCrewCommand]: "operate",
+  [WS_METHODS.zeropsCrewTaskPage]: "read",
+  [WS_METHODS.subscribeEngineConversation]: "read",
+  [WS_METHODS.subscribeEngineRows]: "read",
+  [WS_METHODS.engineReadEarlier]: "read",
+  [WS_METHODS.engineGetArchivedShellSnapshot]: "read",
+  [WS_METHODS.engineReadRun]: "read",
+  [WS_METHODS.engineReadDetail]: "read",
+  [WS_METHODS.engineRecordPageHeight]: "operate",
+  [WS_METHODS.engineReceipt]: "read",
+  [WS_METHODS.engineSend]: "operate",
+  [WS_METHODS.engineStop]: "operate",
+  [WS_METHODS.engineContinue]: "operate",
+  [WS_METHODS.engineAnswer]: "operate",
+  [WS_METHODS.engineDismiss]: "operate",
+  [WS_METHODS.engineSteer]: "operate",
+  [WS_METHODS.engineSwitchModel]: "operate",
+  [WS_METHODS.engineSetArchived]: "operate",
+  [WS_METHODS.engineSetRuntimeMode]: "operate",
+  [WS_METHODS.engineAssignAgent]: "operate",
+  [WS_METHODS.vcsRefreshStatus]: "work",
+  [WS_METHODS.vcsPull]: "operate",
+  [WS_METHODS.gitRunStackedAction]: "operate",
+  [WS_METHODS.gitResolvePullRequest]: "operate",
+  [WS_METHODS.gitPreparePullRequestThread]: "operate",
+  [WS_METHODS.vcsListRefs]: "work",
+  [WS_METHODS.vcsCreateWorktree]: "operate",
+  [WS_METHODS.vcsRemoveWorktree]: "operate",
+  [WS_METHODS.vcsCreateRef]: "operate",
+  [WS_METHODS.vcsSwitchRef]: "operate",
+  [WS_METHODS.reviewGetDiffPreview]: "read",
+  [WS_METHODS.reviewGetDiffFileContents]: "read",
+  [WS_METHODS.terminalOpen]: "work",
+  [WS_METHODS.terminalAttach]: "work",
+  [WS_METHODS.terminalWrite]: "work",
+  [WS_METHODS.terminalResize]: "work",
+  [WS_METHODS.terminalClear]: "work",
+  [WS_METHODS.terminalRestart]: "work",
+  [WS_METHODS.terminalClose]: "work",
+  [WS_METHODS.subscribeTerminalEvents]: "work",
+  [WS_METHODS.subscribeTerminalMetadata]: "work",
+  [WS_METHODS.subscribeServerConfig]: "read",
+  [WS_METHODS.subscribeServerLifecycle]: "read",
+  [WS_METHODS.subscribeAuthAccess]: "operate",
+  [WS_METHODS.subscribeBackgroundPolicy]: "read",
+} as const satisfies Readonly<Record<WsRpcMethod, MateDoor>>;
 
 /**
- * The calls under an operating scope that only watch: what a colleague reading along still
- * subscribes to. Every other operating call acts, so the client's read-along (`agentAdmission`)
- * holds on the server too.
+ * The client scope a Zerops connection's session carries for each door its reach opens: what its
+ * HTTP requests and its session state show. A Zerops connection carries no other scope.
  */
-const WATCHING_UNDER_OPERATE: ReadonlySet<string> = new Set([
-  WS_METHODS.subscribeTerminalEvents,
-  WS_METHODS.subscribeTerminalMetadata,
-]);
-
-/** Readers can check and run an Accepted version for themselves. Stop checks who started it. */
-const PERSONAL_RUNS_UNDER_OPERATE: ReadonlySet<string> = new Set([
-  WS_METHODS.zeropsRunVersionCheck,
-  WS_METHODS.zeropsRunVersionStart,
-  WS_METHODS.zeropsRunVersionStop,
-]);
-
-/** Whether the RPC acts in the Mate, so only the Mate's owner may call it. */
-const ownerOnlyRpcMethod = (method: string): boolean =>
-  OPERATING_SCOPES.has(requiredScopeForRpcMethod(method)) &&
-  !WATCHING_UNDER_OPERATE.has(method) &&
-  !PERSONAL_RUNS_UNDER_OPERATE.has(method);
+const ZEROPS_SCOPE_DOORS = {
+  [AuthOrchestrationReadScope]: "read",
+  [AuthRelayReadScope]: "read",
+  [AuthReviewWriteScope]: "read",
+  [AuthTerminalOperateScope]: "work",
+  [AuthExecOperateScope]: "work",
+  [AuthOrchestrationOperateScope]: "operate",
+} as const satisfies Readonly<Record<(typeof AuthZeropsClientScopes)[number], MateDoor>>;
 
 /**
- * The acting calls an admin of the Mate's project may make on someone else's Mate too: keeping
- * it current. The update waits for the Mate to be idle and keeps its conversations.
+ * The scopes a Zerops connection's session carries, by its admission's reach before HQ's word on
+ * who acts in the Mate: its HTTP requests and its session state.
  */
-const ADMINISTERED_UNDER_OPERATE: ReadonlySet<string> = new Set([WS_METHODS.zeropsMateUpdate]);
+export const zeropsSessionScopes = (
+  admission: TicketAdmission,
+): ReadonlyArray<AuthEnvironmentScope> => {
+  const reach = mateReach({
+    conversation: admission.entry === "operates" ? "operates" : "reads",
+    role: admission.role,
+  });
+  return AuthZeropsClientScopes.filter((scope) => reach[ZEROPS_SCOPE_DOORS[scope]]);
+};
 
-export const rpcReadAlongError = (requiredScope: AuthEnvironmentScope) =>
+const rpcReadAlongError = (requiredScope: AuthEnvironmentScope) =>
   new EnvironmentAuthorizationError({
     message: "Only this Mate's owner can do this here; you can read along.",
     requiredScope,
   });
 
-const rpcAdministeredError = (requiredScope: AuthEnvironmentScope) =>
-  new EnvironmentAuthorizationError({
-    message: "Only this Mate's owner or an admin of its project can do this.",
-    requiredScope,
-  });
-
-const rpcWatcherError = (requiredScope: AuthEnvironmentScope) =>
-  new EnvironmentAuthorizationError({
-    message: "This ticket only lets you watch the Mate's conversation.",
-    requiredScope,
-  });
+/** Why a door stays shut for a project role, as Zerops shuts the same thing for it. */
+const ROLE_DOOR_MESSAGES: Record<Exclude<MateDoor, "operate">, string> = {
+  read: "Your role on this Mate's project does not let you see it.",
+  work: "Zerops gives this with Basic user or above on this Mate's project; your role there is Read only.",
+  administer:
+    "Zerops deploys with Basic user or above on this Mate's project; your role there is Read only.",
+};
 
 const KEY_UNSAFE_MESSAGES: Record<KeyUnsafe, string> = {
   key_too_wide:
@@ -273,118 +410,60 @@ const KEY_UNSAFE_MESSAGES: Record<KeyUnsafe, string> = {
     "Nobody can act in this Mate: HQ does not accept its Zerops key, which is not stored as a sensitive variable. Store the key as a sensitive variable again.",
 };
 
-const rpcKeyUnsafeError = (requiredScope: AuthEnvironmentScope, reason: KeyUnsafe) =>
-  new EnvironmentAuthorizationError({ message: KEY_UNSAFE_MESSAGES[reason], requiredScope });
-
-interface RpcConnectionAccess {
-  readonly scopes: ReadonlyArray<AuthEnvironmentScope>;
-  readonly watching?: boolean;
-  readonly administers?: boolean;
-  readonly operatingEnded?: Effect.Effect<void> | undefined;
-}
-
-const WATCHER_SCOPES: ReadonlyArray<AuthEnvironmentScope> = [
-  AuthOrchestrationReadScope,
-  AuthRelayReadScope,
-];
-
-/** The same live ticket authorizes a socket's RPCs and its authenticated HTTP requests. */
-export function zeropsConnectionAccess(
-  connection: ConnectionIdentity | undefined,
-): RpcConnectionAccess {
-  if (connection === undefined) return { scopes: [] };
-  const { admission, operatingEnded } = connection;
-  if (admission.entry === "watches") {
-    return {
-      scopes: WATCHER_SCOPES,
-      watching: true,
-    };
-  }
-  return {
-    scopes: AuthZeropsClientScopes,
-    administers: roleAtLeast(admission.role, "ADMIN"),
-    operatingEnded,
-  };
-}
+const rpcDoorError = (door: MateDoor, requiredScope: AuthEnvironmentScope, acting: MateActing) =>
+  door !== "operate"
+    ? new EnvironmentAuthorizationError({ message: ROLE_DOOR_MESSAGES[door], requiredScope })
+    : acting === "acts" || acting === "reads-along"
+      ? rpcReadAlongError(requiredScope)
+      : new EnvironmentAuthorizationError({ message: KEY_UNSAFE_MESSAGES[acting], requiredScope });
 
 /**
- * The conversation and Mate reads a watcher (`watches`) may call. Personal runs are admitted
- * separately. Grant extension uses a fresh ticket for the same socket's HQ session.
+ * What one socket's RPCs are authorized against: a session's scopes, or the Zerops connection a
+ * ticket opened (none once it closed).
  */
-const WATCHER_READS: ReadonlySet<string> = new Set<WsRpcMethod>([
-  ORCHESTRATION_WS_METHODS.subscribeShell,
-  ORCHESTRATION_WS_METHODS.getArchivedShellSnapshot,
-  ORCHESTRATION_WS_METHODS.searchThreads,
-  ORCHESTRATION_WS_METHODS.getWorkflowScript,
-  WS_METHODS.subscribeEngineConversation,
-  WS_METHODS.subscribeEngineRows,
-  WS_METHODS.engineReadEarlier,
-  WS_METHODS.engineGetArchivedShellSnapshot,
-  WS_METHODS.engineReadRun,
-  WS_METHODS.engineReadDetail,
-  WS_METHODS.engineReceipt,
-  WS_METHODS.threadsFileWrites,
-  WS_METHODS.threadsWrittenFile,
-  WS_METHODS.assetsCreateUrl,
-  WS_METHODS.reviewGetDiffPreview,
-  WS_METHODS.reviewGetDiffFileContents,
-  WS_METHODS.serverProbe,
-  WS_METHODS.serverGetConfig,
-  WS_METHODS.subscribeServerConfig,
-  WS_METHODS.subscribeServerLifecycle,
-  WS_METHODS.serverGetBackgroundPolicy,
-  WS_METHODS.subscribeBackgroundPolicy,
-  WS_METHODS.zeropsExtendGrant,
-  WS_METHODS.zeropsLifecycleGet,
-  WS_METHODS.subscribeZeropsLifecycle,
-  WS_METHODS.subscribeZeropsMateCopies,
-  WS_METHODS.subscribeZeropsAgentAuth,
-  WS_METHODS.subscribeZeropsHealth,
-  WS_METHODS.subscribeZeropsStandUpVerdict,
-  WS_METHODS.subscribeZeropsAttention,
-  WS_METHODS.subscribeZeropsCrew,
-  WS_METHODS.zeropsCrewTaskPage,
-  WS_METHODS.subscribeVcsStatus,
-  WS_METHODS.subscribeResourceTelemetry,
-]);
+export type RpcAccess =
+  | { readonly scopes: ReadonlyArray<AuthEnvironmentScope> }
+  | { readonly connection: ConnectionIdentity | undefined };
 
 /**
- * Authorizes every RPC on one connection against that connection's session scopes, and refuses
- * an acting call unless `acting` says the session's person acts in the Mate. A reader can check
- * and run Accepted versions for themselves. Acting calls and personal runs honor HQ's key
- * safety refusals.
+ * Authorizes every RPC on one connection. A session outside Zerops is admitted by its scopes. A
+ * Zerops connection is admitted by the RPC's door (`mateReach`) over its ticket's admission, where
+ * the conversation is operated only while `acting` says its person acts in the Mate; a stream
+ * behind the operate door ends when the connection stops operating.
  */
 export const rpcScopeAuthorizationLayer = (
-  access: RpcConnectionAccess | Effect.Effect<RpcConnectionAccess>,
+  access: RpcAccess | Effect.Effect<RpcAccess>,
   acting: Effect.Effect<MateActing>,
 ) =>
   Layer.succeed(RpcScopeAuthorization)((effect, { rpc }) => {
     const requiredScope = requiredScopeForRpcMethod(rpc._tag);
-    const canWatch = WATCHER_READS.has(rpc._tag);
-    const personalRun = PERSONAL_RUNS_UNDER_OPERATE.has(rpc._tag);
+    const door = RPC_DOORS[rpc._tag as WsRpcMethod];
     return Effect.flatMap(Effect.isEffect(access) ? access : Effect.succeed(access), (current) => {
-      const inScope = current.scopes.includes(requiredScope);
-      if (current.watching && !personalRun) {
-        return canWatch ? effect : Effect.fail(rpcWatcherError(requiredScope));
-      }
-      if (!current.watching && !inScope) return Effect.fail(rpcAuthorizationError(requiredScope));
-      const admittedEffect =
-        !canWatch &&
-        current.operatingEnded !== undefined &&
-        RpcSchema.isStreamSchema(rpc.successSchema)
+      if ("scopes" in current)
+        return current.scopes.includes(requiredScope)
+          ? effect
+          : Effect.fail(rpcAuthorizationError(requiredScope));
+      const { connection } = current;
+      // A Zerops connection never carries a scope beyond a Mate client's (access, relay writes).
+      if (connection === undefined || !Object.hasOwn(ZEROPS_SCOPE_DOORS, requiredScope))
+        return Effect.fail(rpcAuthorizationError(requiredScope));
+      const { admission, operatingEnded } = connection;
+      // Who acts in the Mate decides only the operate door of an operating ticket.
+      const verdict: Effect.Effect<MateActing> =
+        door === "operate" && admission.entry === "operates" ? acting : Effect.succeed("acts");
+      return Effect.flatMap(verdict, (actingNow) => {
+        const conversation =
+          admission.entry === "operates" && actingNow === "acts" ? "operates" : "reads";
+        if (!mateReach({ conversation, role: admission.role })[door])
+          return Effect.fail(rpcDoorError(door, requiredScope, actingNow));
+        return door === "operate" &&
+          operatingEnded !== undefined &&
+          RpcSchema.isStreamSchema(rpc.successSchema)
           ? Effect.raceFirst(
               effect,
-              Effect.andThen(current.operatingEnded, Effect.fail(rpcWatcherError(requiredScope))),
+              Effect.andThen(operatingEnded, Effect.fail(rpcReadAlongError(requiredScope))),
             )
           : effect;
-      if (!personalRun && !ownerOnlyRpcMethod(rpc._tag)) return admittedEffect;
-      return Effect.flatMap(acting, (verdict) => {
-        if (verdict === "acts" || (verdict === "reads-along" && personalRun)) return admittedEffect;
-        if (verdict !== "reads-along")
-          return Effect.fail(rpcKeyUnsafeError(requiredScope, verdict));
-        if (!ADMINISTERED_UNDER_OPERATE.has(rpc._tag))
-          return Effect.fail(rpcReadAlongError(requiredScope));
-        return current.administers ? effect : Effect.fail(rpcAdministeredError(requiredScope));
       });
     });
   });

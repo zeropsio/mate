@@ -21,8 +21,6 @@
   {"path":"apps/mobile/src/widgets/AgentActivity.tsx","kind":"word","fingerprint":"Done","owner":"thread status","reason":"Existing local use of an owner’s word or signal.","expires":"never"},
   {"path":"apps/mobile/src/widgets/AgentActivity.tsx","kind":"word","fingerprint":"Failed","owner":"thread status","reason":"Existing local use of an owner’s word or signal.","expires":"never"},
   {"path":"apps/mobile/src/widgets/AgentActivity.tsx","kind":"word","fingerprint":"Input","owner":"thread status","reason":"Existing local use of an owner’s word or signal.","expires":"never"},
-  {"path":"apps/server/src/auth/RpcAuthorization.ts","kind":"derive-use","fingerprint":"call roleAtLeast","owner":"role answers","reason":"Existing import or call of an owner-only derivation.","expires":"never"},
-  {"path":"apps/server/src/auth/RpcAuthorization.ts","kind":"derive-use","fingerprint":"import roleAtLeast","owner":"role answers","reason":"Existing import or call of an owner-only derivation.","expires":"never"},
   {"path":"apps/server/src/engine/effects/sessionOpen.ts","kind":"derive-use","fingerprint":"call pump.hostFor","owner":"HQ Settings read hosts","reason":"Existing import or call of an owner-only derivation.","expires":"never"},
   {"path":"apps/server/src/engine/effects/sessionOpen.ts","kind":"word","fingerprint":"Done","owner":"thread status","reason":"Existing local use of an owner’s word or signal.","expires":"never"},
   {"path":"apps/server/src/engine/effects/shared.ts","kind":"word","fingerprint":"Done","owner":"thread status","reason":"Existing local use of an owner’s word or signal.","expires":"never"},
