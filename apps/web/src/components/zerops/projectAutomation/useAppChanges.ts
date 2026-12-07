@@ -1,4 +1,4 @@
-import { changeWorkKey, type NeedsYouItem } from "@t3tools/client-runtime/data";
+import { appWorkIsReading, changeWorkKey, type NeedsYouItem } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
 import type { HqAppDetailRead } from "@t3tools/client-runtime/data";
 import { flowChange, nameUnderApp, workGoesLive } from "@t3tools/client-runtime/zerops";
@@ -20,7 +20,8 @@ import { boardStagesOf } from "./taskBoard.logic";
 
 /**
  * The application's changes for this reader, as the Board draws them: HQ's standing of each
- * (`sections`) and the Mate each is by (`mateOf`).
+ * (`sections`, `"reading"` until HQ said the changes and the Work they stand in) and the Mate each
+ * is by (`mateOf`).
  */
 export function useAppChanges(
   groupId: string,
@@ -76,20 +77,25 @@ export function useAppChanges(
     [detail.changes, work.rows],
   );
   const stages = useMemo(() => boardStagesOf(changes, placement), [changes, placement]);
+  const reading = (detail.read !== "read" && detail.failure === null) || appWorkIsReading(work);
   const sections = useMemo(
     () =>
-      overviewSections({
-        changes: applicationChangeStandings(changes)?.map((change) => flowChange(change, address)),
-        workAsks: workAsksOf(waits),
-        mateOf,
-        ladder: placement.ladder,
-        reader: {
-          userId: user?.id,
-          person,
-          clock: (at) => formatShortTimestamp(at, timestampFormat),
-        },
-      }),
-    [address, changes, mateOf, person, placement.ladder, timestampFormat, user?.id, waits],
+      reading
+        ? ("reading" as const)
+        : overviewSections({
+            changes: applicationChangeStandings(changes)?.map((change) =>
+              flowChange(change, address),
+            ),
+            workAsks: workAsksOf(waits),
+            mateOf,
+            ladder: placement.ladder,
+            reader: {
+              userId: user?.id,
+              person,
+              clock: (at) => formatShortTimestamp(at, timestampFormat),
+            },
+          }),
+    [address, changes, mateOf, person, placement.ladder, reading, timestampFormat, user?.id, waits],
   );
   return { sections, stages, mateOf, goesLive: workGoesLive(placement.ladder) };
 }

@@ -73,7 +73,7 @@ import {
 
 import { lineChangeKey } from "../system/projectLine.logic";
 import type { BoardChangeOverview, BoardChangeRow } from "./boardChanges.logic";
-import type { BoardView } from "./boardView";
+import type { BoardView, Predicted } from "./boardView";
 import type { RowPress } from "./projectAutomation.logic";
 import {
   endsAtMerged,
@@ -862,9 +862,14 @@ const taskItem = (row: BoardRow): BoardItem => ({ kind: "task", key: row.id, row
  * In review; what waits on the reader stands in its stop's lane like any other. An ended lane
  * shows its latest few (`Board.shown`), the rest (`rest`) once the reader opens it (`opened`);
  * Merged and Live show the ones that merged this week, never fewer than their latest few, and
- * count the week's while they hold earlier ones too. While the Board reads, each lane holds the rows navigation says will
- * land, and the merged lane is unnamed: whether its tasks stand under Merged or Live is HQ's
- * positions answer.
+ * count the week's while they hold earlier ones too.
+ *
+ * Until the Board stands read (`boardRead`) no lane holds a row or a count: each stands with its
+ * heading and placeholders, so nothing is drawn that the read Board would take back. While the
+ * tasks read, the placeholders are the rows navigation says will land, and the merged lane is
+ * unnamed: whether its tasks stand under Merged or Live is HQ's positions answer. Once the tasks
+ * are in, each lane holds a placeholder for each row it would show from what is in hand, an ended
+ * lane no more than its latest few.
  *
  * With a version picked (`version`), Live holds what that release carried, whole: its changes and
  * the tasks they came from. A release HQ kept no record of says that instead of rows, and one
@@ -872,19 +877,21 @@ const taskItem = (row: BoardRow): BoardItem => ({ kind: "task", key: row.id, row
  */
 export function boardLanes(
   read: BoardView["read"],
-  sections: BoardChangeOverview | undefined,
+  sections: BoardChangeOverview | "reading" | undefined,
   opened: ReadonlySet<Lane>,
   nowMs = Date.now(),
   stages?: BoardStages,
   goesLive = true,
-  version?: PickedVersion,
+  version?: PickedVersion | "reading",
 ) {
+  const known = boardRead(read, sections, version);
   const lanes = read.state === "known" ? read.board.lanes : undefined;
   const tasks = lanes === undefined ? [] : Object.values(lanes).flat();
+  const held = sections === "reading" ? undefined : sections;
   const changes = [
-    ...(sections?.inProgress ?? []).map((row) => ({ row, lane: "progress" as const })),
-    ...(sections?.inReview ?? []).map((row) => ({ row, lane: "review" as const })),
-    ...(sections?.merged ?? []).map((row) => ({
+    ...(held?.inProgress ?? []).map((row) => ({ row, lane: "progress" as const })),
+    ...(held?.inReview ?? []).map((row) => ({ row, lane: "review" as const })),
+    ...(held?.merged ?? []).map((row) => ({
       row,
       lane: "merged" as const,
       release: row.release,
@@ -941,10 +948,33 @@ export function boardLanes(
             .sort((left, right) => right.at.localeCompare(left.at))
             .map(({ item }) => item);
     const changes = lane.id === "progress" ? progress : lane.id === "review" ? review : [];
-    const picked = lane.id === "live" ? version : undefined;
+    const picked = lane.id === "live" && version !== "reading" ? version : undefined;
     const items = [...changes, ...tasksInLane].filter(
       (item) => picked === undefined || carriedBy(picked, item),
     );
+    if (!known) {
+      const placeholders =
+        read.state === "reading"
+          ? read.predicted[lane.id]
+          : isEndedLane(lane.id)
+            ? Math.min(items.length, RECENT_SHOWN)
+            : items.length;
+      if (placeholders === 0) return [];
+      return [
+        {
+          ...lane,
+          named: !(read.state === "reading" && lane.id === "merged"),
+          count: undefined,
+          items: [],
+          rest: [],
+          open: false,
+          earlier: 0,
+          placeholders,
+          more: false,
+          pendingMore: read.state === "reading" && predictedMore(read.predicted, lane.id),
+        },
+      ];
+    }
     const hold = laneHold(items);
     const rows =
       hold === undefined
@@ -954,8 +984,7 @@ export function boardLanes(
               ? { ...item, heldByLane: true as const }
               : item,
           );
-    const placeholders = read.state === "reading" ? read.predicted[lane.id] : 0;
-    if (items.length === 0 && placeholders === 0 && picked === undefined) return [];
+    if (items.length === 0 && picked === undefined) return [];
     const weekly = picked === undefined && (lane.id === "merged" || lane.id === "live");
     // Merged and Live hold what merged this week, and never fewer than their latest few: a lane
     // that merged nothing this week still shows its last merges, never a heading over a Show more.
@@ -971,20 +1000,10 @@ export function boardLanes(
     // HQ's read holds only the tasks that ended last, so Done's heading never counts its rows once
     // it folds: it says how many ended this week, or nothing.
     const endedThisWeek = lane.id === "done" && more ? countRecent(tasks, nowMs) : null;
-    const predictedMore =
-      read.state !== "reading"
-        ? undefined
-        : lane.id === "merged"
-          ? read.predicted.mergedMore
-          : lane.id === "live"
-            ? read.predicted.liveMore
-            : lane.id === "done"
-              ? read.predicted.doneMore
-              : undefined;
     return [
       {
         ...lane,
-        named: !(read.state === "reading" && lane.id === "merged" && items.length === 0),
+        named: true,
         // Merged and Live say how many merged this week while they hold earlier ones too.
         count:
           weekly && more && week !== null && week > 0
@@ -1001,9 +1020,9 @@ export function boardLanes(
         rest: more ? rows.slice(fold) : [],
         open: opened.has(lane.id),
         earlier: more && fold !== null ? items.length - fold : 0,
-        placeholders,
+        placeholders: 0,
         more,
-        pendingMore: predictedMore === true,
+        pendingMore: false,
         ...(hold === undefined ? {} : { hold }),
         ...(picked === undefined
           ? {}
@@ -1025,7 +1044,33 @@ export function boardLanes(
         crewPiecesCounted(item.row.crew.done, item.row.crew.total) !== null,
     ),
   );
-  return { lanes: listed, crews };
+  return { lanes: listed, crews, known };
+}
+
+/**
+ * Whether the Board stands read: its tasks' read has answered (or failed, or is not the reader's),
+ * and so have the application's changes with their Work and HQ's word on its releases, each
+ * `"reading"` until it has. What a lane holds is decided only once all have answered.
+ */
+export function boardRead<Versions>(
+  read: BoardView["read"],
+  sections: BoardChangeOverview | "reading" | undefined,
+  versions: Versions | "reading" | undefined,
+): boolean {
+  return read.state !== "reading" && sections !== "reading" && versions !== "reading";
+}
+
+/** Whether navigation says an ended lane will hold more than its latest few. */
+function predictedMore(predicted: Predicted, lane: Lane): boolean {
+  return (
+    (lane === "merged"
+      ? predicted.mergedMore
+      : lane === "live"
+        ? predicted.liveMore
+        : lane === "done"
+          ? predicted.doneMore
+          : undefined) === true
+  );
 }
 
 /** The version the reader picked over Live, and the changes it carried (`liveVersions`). */

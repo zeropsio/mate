@@ -89,6 +89,7 @@ import { AppChannelView, AppIntakeView, AppSchedulesView, AppWebhooksView } from
 import { SpendMeterLine } from "./SpendMeterLine";
 import {
   boardOf,
+  boardRead,
   heldOnItsChange,
   predictedBoard,
   spendMeter,
@@ -873,7 +874,7 @@ export function ProjectAutomationView({
     readonly withheld: boolean;
   };
 }) {
-  const landed = board.read.state !== "reading";
+  const landed = boardRead(board.read, changes?.sections, board.versions);
   return (
     <section
       aria-label="Board"

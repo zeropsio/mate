@@ -309,17 +309,6 @@ it("MN205: A change and the task it became are one row, in the lane of its stop,
     },
   );
   const known = { state: "known", board } as const;
-  const reading: BoardView["read"] = {
-    state: "reading",
-    predicted: {
-      progress: 1,
-      review: 0,
-      queued: 0,
-      merged: 0,
-      live: 0,
-      done: 0,
-    },
-  };
   const said = (item: BoardItem) =>
     item.kind === "task"
       ? item.row.id
@@ -347,14 +336,6 @@ it("MN205: A change and the task it became are one row, in the lane of its stop,
       lanes: [
         ["progress", ["question"], 0],
         ["review", ["layout-task", "other-repo"], 0],
-      ],
-    },
-    {
-      tasks: reading,
-      changes: read(literals.readers.author),
-      lanes: [
-        ["progress", [], 1],
-        ["review", ["#25", "#24"], 0],
       ],
     },
   ];
@@ -445,21 +426,87 @@ it("MN299: The Board hides a Draft held by a combination, and merged chat work j
   expect(boardLanes(board, sections(false), new Set()).lanes.map(({ id }) => id)).toEqual([
     "review",
   ]);
+  expect(
+    boardLanes(board, sections(true), new Set(), Date.parse(mergedAt)).lanes.map(
+      ({ id, items }) => [id, items.map(({ key }) => key)],
+    ),
+  ).toEqual([
+    ["review", [`${change.repo}#${String(change.number)}`]],
+    ["merged", [`${change.repo}#30`]],
+    ["live", [`${change.repo}#31`]],
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | return read.state !== "reading" && sections !== "reading" && versions !== "reading"; → return read.state !== "reading" && sections !== "reading";
+it("MN492: Until the Board's tasks, its changes with their Work and HQ's word on its releases have all answered, no lane holds a row or a count: each stands with its heading and placeholders, as many as navigation says while the tasks read and as many as it would show from what is in hand once they are in; breaks: a reloaded Board says In progress 4, Merged 3, Live 16 for seconds, then jumps to other lanes and counts", () => {
+  const sections = read(literals.legend);
+  const mergedAt = "2026-12-01T10:00:00Z";
+  const ended = (id: string, state: "done" | "merged", number?: number) =>
+    ({
+      ...boardStageEvidence.stageTask,
+      id,
+      state,
+      endedAt: mergedAt,
+      change: number === undefined ? null : { repo: "web", number },
+    }) as const;
+  const tasks = [
+    { ...ended("working", "done"), state: "working", endedAt: null } as const,
+    ...["a", "b", "c", "d", "e", "f", "g"].map((id) => ended(id, "done")),
+  ];
+  const known = { state: "known", board: boardOf(tasks, Date.parse(mergedAt), {}) } as const;
   const reading = {
     state: "reading",
-    predicted: { waiting: 0, progress: 0, review: 0, queued: 0, merged: 0, live: 0, done: 0 },
+    predicted: { queued: 0, progress: 2, review: 0, merged: 0, live: 0, done: 5 },
   } as const;
-  for (const boardRead of [board, reading]) {
-    expect(
-      boardLanes(boardRead, sections(true), new Set(), Date.parse(mergedAt)).lanes.map(
-        ({ id, items }) => [id, items.map(({ key }) => key)],
-      ),
-    ).toEqual([
-      ["review", [`${change.repo}#${String(change.number)}`]],
-      ["merged", [`${change.repo}#30`]],
-      ["live", [`${change.repo}#31`]],
+  const lanes = (
+    tasksRead: BoardView["read"],
+    changes: Parameters<typeof boardLanes>[1],
+    version: Parameters<typeof boardLanes>[6],
+  ) => {
+    const board = boardLanes(
+      tasksRead,
+      changes,
+      new Set(),
+      Date.parse(mergedAt),
+      undefined,
+      true,
+      version,
+    );
+    return [
+      board.known,
+      board.lanes.map(({ id, count, items, placeholders }) => [
+        id,
+        count ?? null,
+        items.length,
+        placeholders,
+      ]),
+    ];
+  };
+  const reviewed = sections.inReview.length;
+  for (const changes of ["reading", sections] as const)
+    expect(lanes(reading, changes, "reading")).toEqual([
+      false,
+      [
+        ["progress", null, 0, 2],
+        ["done", null, 0, 5],
+      ],
     ]);
-  }
+  expect(lanes(known, sections, "reading")).toEqual([
+    false,
+    [
+      ["progress", null, 0, sections.inProgress.length + 1],
+      ["review", null, 0, reviewed],
+      ["done", null, 0, 5],
+    ],
+  ]);
+  expect(lanes(known, sections, undefined)).toEqual([
+    true,
+    [
+      ["progress", String(sections.inProgress.length + 1), sections.inProgress.length + 1, 0],
+      ["review", String(reviewed), reviewed, 0],
+      ["done", "7 this week", 5, 0],
+    ],
+  ]);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |               goesLive, →               goesLive: true,

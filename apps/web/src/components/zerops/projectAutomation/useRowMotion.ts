@@ -42,7 +42,7 @@ const FOLD = '[data-slot="collapsible-panel"]';
  * row whose state changed is lit once. A lane that gains its first row or loses its last moves as
  * its row does. A change that would carry anything further than the window is tall is one short
  * fade of the lanes instead of a storm of travel. A row that held the keyboard's focus keeps it
- * where it lands. Nothing moves on the first paint of a read Board (`ready`), nor under reduced
+ * where it lands. Nothing moves on the lanes' first paint (`ready`), nor under reduced
  * motion.
  */
 export function useRowMotion(list: RefObject<HTMLElement | null>, ready: boolean): void {

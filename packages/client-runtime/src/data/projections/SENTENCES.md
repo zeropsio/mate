@@ -1,4 +1,4 @@
-next: PJ218
+next: PJ219
 
 - PJ164 — An HQ stop names the deploy token ids HQ sent and what the person does next, whatever its code; breaks: a person is not told which token to delete, or reads a known HQ code
 - PJ184 — A new Mate's first unreachable address holds its arrival during address catch-up. Past catch-up or after it has answered, the address failure speaks; breaks: creation asks for a public-access repair before routing settles
@@ -155,7 +155,7 @@ next: PJ218
 - PJ177 — App and Mate detail reads wait when the active organisation and HQ session disagree
 - PJ178 — Switching organisations drops the old application and Mate targets and admits the new organisation's navigation
 - PJ179 — Observe metadata is read for a placed Mate and withheld for a stage or an ungrouped Mate
-- PJ+1 — An application's detail reads open once HQ answered its own detail on the selected organisation's stream, before HQ's navigation lists it, and another organisation's answer opens nothing; breaks: a cold Board's tasks are asked only after HQ's slow first navigation frame
+- PJ218 — An application's detail reads open once HQ answered its own detail on the selected organisation's stream, before HQ's navigation lists it, and another organisation's answer opens nothing; breaks: a cold Board's tasks are asked only after HQ's slow first navigation frame
 - PJ181 — A Take ends on its HQ receipt while the Board read is still pending.
 - PJ182 — A task HQ shows outside the queue drops the pending Take even before its receipt arrives.
 - PJ183 — A Mate HQ's open birth brings reads as coming from HQ's steps until its project lists its container, whatever the listing or the person's entry says meanwhile, and is refused or has no container only once nothing brings it; breaks: a Mate being added says it isn't available with the person's access, or has no computer yet, and then takes it back

@@ -100,9 +100,11 @@ export interface BoardView {
   /**
    * The versions Live offers to pick, newest first (`liveVersions`); Live holds what the picked one
    * carried, production's at first. Absent: no release is known, or the view offers none (the
-   * project page's short Board), and Live holds the week's like Merged.
+   * project page's short Board), and Live holds the week's like Merged. `"reading"`: HQ has not
+   * said the application yet, so neither what production runs, what goes next, nor where its work
+   * ends is known, and the Board stands read only once it has (`boardRead`).
    */
-  readonly versions?: ReadonlyArray<LiveVersion> | undefined;
+  readonly versions?: ReadonlyArray<LiveVersion> | "reading" | undefined;
   /**
    * The application's work goes on from Merged to Live (`workGoesLive`): every row's line runs to
    * Live, else to Merged. Absent: it does.
@@ -126,7 +128,8 @@ export interface SourceControls {
  * face) and the way into a change's review.
  */
 export interface BoardChangesView {
-  readonly sections: BoardChangeOverview;
+  /** `"reading"` until HQ said the application's changes and the Work they stand in. */
+  readonly sections: BoardChangeOverview | "reading";
   readonly stages?: BoardStages;
   /** HQ's words where the changes could not be read. */
   readonly failure?: string | undefined;

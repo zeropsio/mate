@@ -1801,7 +1801,7 @@ const waitingChange = (
   ...(move === undefined ? {} : { move }),
 });
 /** Three of the shop's changes that ask Mara, each in its stop's lane: a merge, a conflict, a Draft. */
-const WAITING_CHANGES: BoardChangesView = {
+const WAITING_CHANGES = {
   sections: {
     inProgress: [
       waitingChange(
@@ -1829,7 +1829,7 @@ const WAITING_CHANGES: BoardChangesView = {
     ],
     merged: [],
   },
-  mateOf: (projectId) => {
+  mateOf: (projectId: string) => {
     const face = faceOf(projectId);
     return face === undefined ? undefined : { name: face.name, tint: face.tint, shape: face.shape };
   },
@@ -1871,7 +1871,7 @@ const HELD_CHANGES: BoardChangesView = {
     ],
     merged: [],
   },
-};
+} satisfies BoardChangesView;
 
 /** One change waiting for the reader, the merge of `WAITING_CHANGES`, beside the Mates' questions. */
 const ONE_WAITING_CHANGE: BoardChangesView = {
@@ -2069,6 +2069,169 @@ const GRAMMAR_TASKS: ReadonlyArray<HqAppTask> = [
   CATALOGUE,
   GUIDES,
 ];
+
+/**
+ * A busy shop's Board as a reload meets it, its reads landing in the order production answers
+ * them: HQ's changes with their Work first, the tasks' read once HQ answered for the application,
+ * HQ's navigation seconds later. Every lane stands reading until the last.
+ */
+const LOAD_STEPS = [
+  "Opened",
+  "HQ's changes and Work, 0.9 s",
+  "Its tasks, 1.2 s",
+  "HQ's navigation, 8.2 s",
+] as const;
+const loadDraft = (number: number, title: string, minutes: number) =>
+  grammarChange({
+    number,
+    title,
+    mate: SOL.projectId,
+    who: "Sol",
+    state: "making",
+    place: "draft",
+    kind: "building",
+    word: "building",
+    next: { who: "mate", move: "wait-build" },
+    minutes,
+  });
+const loadMerged = (number: number, release: ReleaseStanding, minutes: number) => ({
+  ...grammarChange({
+    number,
+    title: `Catalogue fix ${String(number)}`,
+    mate: PIM.projectId,
+    who: "Pim",
+    state: release === "live" ? "live" : "merged",
+    place: release === "live" ? "production" : "stage",
+    kind: "arrived",
+    word: release === "live" ? "live" : "on Stage",
+    minutes,
+  }),
+  release,
+});
+/** Sixteen merges that went live this week, the newest four with v0.4.1. */
+const LOAD_LIVE = Array.from({ length: 16 }, (_, at) =>
+  loadMerged(75 - at, "live", DAY + at * 7 * HOUR),
+);
+const LOAD_SECTIONS = {
+  inProgress: [
+    loadDraft(84, "Show stock levels on each plant", 10),
+    loadDraft(83, "Let shoppers save a wishlist", 25),
+    loadDraft(82, "Add a care calendar", 40),
+    loadDraft(81, "Group plants by room", 55),
+  ],
+  inReview: [],
+  merged: [
+    loadMerged(80, "waiting", 2 * HOUR),
+    loadMerged(79, "waiting", 3 * HOUR),
+    loadMerged(78, "waiting", 4 * HOUR),
+    ...LOAD_LIVE,
+  ],
+};
+const LOAD_TASKS: ReadonlyArray<HqAppTask> = [
+  task({
+    id: "90",
+    title: "Answer the wholesale enquiry",
+    state: "working",
+    mate: by(WREN),
+    startedAt: ago(12),
+  }),
+  ended("85", "Write the autumn newsletter", SOL, "done", 2 * HOUR, 0.21),
+  ended("86", "Check the shipping rates", PIM, "done", 5 * HOUR, 0.09),
+  ended("87", "Import the spring catalogue", SOL, "failed", 9 * HOUR, 1.4, {
+    detail: "The catalogue file was not in the repository.",
+  }),
+  ended("88", "Rename the gift cards", WREN, "stopped", DAY, 0.03, { detail: "Mara stopped it." }),
+  ended("89", "Tidy the plant tags", PIM, "done", 2 * DAY, 0.12),
+  ended("91", "Count last month's returns", SOL, "done", 3 * DAY, 0.18),
+  ended("92", "Translate the returns page", WREN, "closed", 4 * DAY, 0.33),
+  ended("93", "Answer the supplier's questions", PIM, "done", 5 * DAY, 0.07),
+  ended("94", "Sum up the week's orders", SOL, "done", 6 * DAY, 0.11),
+  ended("80", "Catalogue fix 80", PIM, "merged", 2 * HOUR, 0.4, pr(80)),
+  ended("70", "Catalogue fix 70", PIM, "merged", DAY + 5 * 7 * HOUR, 0.2, pr(70)),
+];
+const loadVersions: ReadonlyArray<LiveVersion> = [
+  {
+    tag: "v0.4.1",
+    live: true,
+    carried: changes(72, 73, 74, 75),
+    when: "Production runs it, released a day ago",
+    at: ago(DAY),
+  },
+  {
+    tag: "v0.4.0",
+    live: false,
+    carried: changes(66, 67, 68, 69, 70, 71),
+    when: "Released 3 days ago",
+    at: ago(3 * DAY),
+  },
+  {
+    tag: "v0.3.9",
+    live: false,
+    carried: changes(60, 61, 62, 63, 64, 65),
+    when: "Released 5 days ago",
+    at: ago(5 * DAY),
+  },
+];
+/** What the Board's hooks hand its page once `step` reads have landed. */
+function loadedBoard(step: number): {
+  readonly view: BoardView;
+  readonly changes: BoardChangesView;
+} {
+  const tasks = step >= 2;
+  const navigation = step >= 3;
+  const known = board(LOAD_TASKS, "$9.12 of $50", {
+    live: new Map(),
+    released: standingOf({ 80: "waiting", 70: "live" }),
+    ...(navigation ? { release: offer({ tag: "v0.4.2", carries: 3 }) } : {}),
+  });
+  const view: BoardView = {
+    ...known,
+    read: tasks
+      ? known.read
+      : {
+          state: "reading",
+          predicted: { queued: 0, progress: 0, review: 0, merged: 0, live: 0, done: 0 },
+        },
+    versions: navigation ? loadVersions : "reading",
+  };
+  return {
+    view,
+    changes: { ...GRAMMAR_CHANGES, sections: step >= 1 ? LOAD_SECTIONS : "reading" },
+  };
+}
+function BoardLoadPage() {
+  const [step, setStep] = useState(() => {
+    const asked = Number(new URLSearchParams(window.location.search).get("step"));
+    return Number.isInteger(asked) && asked > 0 && asked < LOAD_STEPS.length ? asked : 0;
+  });
+  const { view, changes: loaded } = loadedBoard(step);
+  return (
+    <BoardPageAt
+      admin={ADMIN}
+      changes={loaded}
+      aside={
+        <ol className="m-0 grid list-none gap-1 p-6">
+          {LOAD_STEPS.map((name, index) => (
+            <li key={name}>
+              <Button
+                data-load-step={index}
+                onClick={() => {
+                  setStep(index);
+                }}
+                size="sm"
+                variant={index === step ? "secondary" : "ghost"}
+              >
+                {name}
+              </Button>
+            </li>
+          ))}
+        </ol>
+      }
+      open={null}
+      view={view}
+    />
+  );
+}
 
 /**
  * The Board's page, a task's panel open on each kind of task, by the name `?state=` draws it under:
@@ -2369,6 +2532,12 @@ const PAGE_STATES: ReadonlyArray<{
     id: "page-motion",
     title: "The Board's page, its moves a step at a time: lanes, rows and the sheet",
     view: <BoardMotionPage />,
+  },
+  {
+    id: "page-load",
+    title:
+      "The Board's page loading, a read at a time in production's order: HQ's changes, its navigation, the tasks",
+    view: <BoardLoadPage />,
   },
   {
     id: "page-stop",

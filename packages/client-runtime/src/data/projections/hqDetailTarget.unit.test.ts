@@ -81,7 +81,7 @@ it("PJ179: Observe metadata is read for a placed Mate and withheld for a stage o
 });
 
 // witness: packages/client-runtime/src/data/projections/hqDetailTarget.ts | read.coverage(hqAppDetailScope(shownOrgId, id)) !== "unknown" → false
-it("PJ+1: An application's detail reads open once HQ answered its own detail on the selected organisation's stream, before HQ's navigation lists it, and another organisation's answer opens nothing; breaks: a cold Board's tasks are asked only after HQ's slow first navigation frame", () => {
+it("PJ218: An application's detail reads open once HQ answered its own detail on the selected organisation's stream, before HQ's navigation lists it, and another organisation's answer opens nothing; breaks: a cold Board's tasks are asked only after HQ's slow first navigation frame", () => {
   const { store, target } = account();
   expect(target("app", "cold-app", "cold")).toBeNull();
   store.dispatch({

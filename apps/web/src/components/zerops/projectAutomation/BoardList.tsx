@@ -83,6 +83,7 @@ import {
 } from "./taskBoard.logic";
 
 const RESTS: RowPress = { kind: "idle" };
+const NO_VERSIONS: ReadonlyArray<LiveVersion> = [];
 
 /** Who holds a task, the Mate wearing the state its row says (`RowLead`), in a lead of `size`. */
 export function TaskLead({
@@ -887,7 +888,6 @@ export function BoardLanes({
     readonly shown: ReadonlyArray<string>;
     readonly stop: string | null;
   }>({ shown: [], stop: null });
-  useRowMotion(list, read.state === "known");
   const selected = board.selected ?? null;
   const onPick = board.onPick;
   // A task opened by a press is where the keyboard stands from then on; one the address opened,
@@ -904,21 +904,24 @@ export function BoardLanes({
         };
   // The version Live holds: the one the reader picked, else production's, else the newest.
   const [pickedTag, setPickedTag] = useState<string | null>(null);
-  const versions = board.versions ?? [];
+  const versions = board.versions === "reading" ? NO_VERSIONS : (board.versions ?? NO_VERSIONS);
   const live =
     versions.find((each) => each.tag === pickedTag) ??
     versions.find((each) => each.live) ??
     versions[0];
   const version = useMemo(() => (live === undefined ? undefined : pickedVersion(live)), [live]);
-  const { lanes, crews } = boardLanes(
+  const { lanes, crews, known } = boardLanes(
     read,
     changes?.sections,
     opened,
     undefined,
     changes?.stages,
     board.goesLive !== false,
-    version,
+    board.versions === "reading" ? "reading" : version,
   );
+  // Primed from the lanes' first paint, placeholders or rows: as the read lands, its rows arrive in
+  // their lanes' places and the headings below glide to theirs.
+  useRowMotion(list, lanes.length > 0);
   const keyOf = (item: BoardItem) => item.key;
   const shown = lanes.flatMap((lane) =>
     [...lane.items, ...(lane.open ? lane.rest : [])].map(keyOf),
@@ -992,7 +995,7 @@ export function BoardLanes({
       />
     );
   if (lanes.length === 0) {
-    if (read.state === "known") return <NoTasks />;
+    if (known && read.state === "known") return <NoTasks />;
     if (read.state !== "failed") return null;
   }
   return (
@@ -1016,7 +1019,7 @@ export function BoardLanes({
               {lane.named ? (
                 <LaneHeading
                   action={
-                    lane.hold !== undefined && changes !== undefined ? (
+                    !known ? undefined : lane.hold !== undefined && changes !== undefined ? (
                       <LaneHoldPress changes={changes} hold={lane.hold} />
                     ) : lane.id === "merged" && board.release !== undefined ? (
                       <ReleaseOfferPress offer={board.release} />

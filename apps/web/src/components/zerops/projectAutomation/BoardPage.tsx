@@ -46,7 +46,7 @@ import {
   type BoardChangeRef,
   type ChangeSheet,
 } from "./TaskSheet";
-import { taskSheetChange } from "./taskBoard.logic";
+import { boardRead, taskSheetChange } from "./taskBoard.logic";
 import { useAppChanges } from "./useAppChanges";
 
 /** The page's column: the project page's (`Page`'s `page` width less its gutters). */
@@ -66,7 +66,7 @@ export function BoardPage({
   const name = useGroupName(groupId);
   const trail = usePageTrail({ project: { groupId, name }, here: "Board" });
   const appIds = useMemo(() => [groupId], [groupId]);
-  const { flows } = useProjectFlows(appIds);
+  const { flows, groupsRead } = useProjectFlows(appIds);
   const flow = flows.get(groupId);
   const { board, waits, pool, poolKnown, onOpenMate } = useAppBoard(groupId);
   // The Merged lane's heading offers the next release while one waits or is on its way.
@@ -112,7 +112,12 @@ export function BoardPage({
     },
     goesLive,
     ...(release.offered || release.releasing ? { release } : {}),
-    ...(versions === undefined || versions.length === 0 ? {} : { versions }),
+    // Until HQ's navigation says the application, its releases and where its work ends are read.
+    ...(flow === undefined && !groupsRead
+      ? { versions: "reading" as const }
+      : versions === undefined || versions.length === 0
+        ? {}
+        : { versions }),
   };
   const changes: BoardChangesView = {
     sections,
@@ -133,7 +138,7 @@ export function BoardPage({
           // once, never taken back. Where no automated Mate works the Board, nothing stands there,
           // read or not.
           poolKnown && pool.length === 0 ? undefined : !poolKnown ||
-            view.read.state === "reading" ? (
+            !boardRead(view.read, sections, view.versions) ? (
             <PoolLineHeld />
           ) : (
             <PoolLine board={view} onOpenMate={onOpenMate} pool={pool} />
