@@ -183,7 +183,7 @@ const changeOf = ({ open }: MateBarRow) =>
 
 /**
  * The Mate's popover as it opens: each work's row offers its Draft's site beside the chat where
- * that site answers (`workSiteOf`), and Settings opens the Mate's settings page. The application's
+ * that site answers (`workSiteOf`), and its head opens the Mate's settings page. The application's
  * addresses and the menu's Mates are read only while it is open.
  */
 function MateWorkPopover({

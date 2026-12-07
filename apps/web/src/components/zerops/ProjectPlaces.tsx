@@ -181,7 +181,6 @@ export function ProjectPlacesRead({
   const offers = useProjectRoleOffers(productionProject);
   const doors = usePlacesDoors({
     groupId,
-    projectName,
     productionProject,
     productionStop,
     mates: groupFlow?.mates.map(({ projectId }) => projectId) ?? [],
@@ -211,7 +210,6 @@ export function ProjectPlacesRead({
 /** Every door out of the places, each closing the popup as it opens. */
 function usePlacesDoors(input: {
   readonly groupId: string;
-  readonly projectName: string;
   readonly productionProject: string | undefined;
   readonly productionStop: string | undefined;
   readonly mates: ReadonlyArray<string>;
@@ -257,9 +255,6 @@ function usePlacesDoors(input: {
     onVersions: closing(() => {
       const { publicHref } = router.buildLocation(previewWindowLocation(groupId));
       window.open(publicHref, "_blank", "noopener,noreferrer");
-    }),
-    onSettings: closing(() => {
-      void navigate({ to: "/group/$groupId/settings", params: { groupId } });
     }),
     onOpen: closing((row, place) => {
       const address = addresses.find(({ key }) => key === place.key);

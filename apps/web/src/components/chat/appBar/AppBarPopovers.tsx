@@ -1,14 +1,15 @@
 /**
  * What the app bar's Mate and crew parts open.
  *
- * - The Mate's popover: its work by stop, as a list. Each stop is headed by its dot, its name and
+ * - The Mate's popover: its head, the Mate's name with ›, opens the Mate's settings page; under
+ *   it its work by stop, as a list. Each stop is headed by its dot, its name and
  *   its count; each work is one row: the Mate's face (the builder's where one crewmate builds it
  *   alone), the title, the crew's faces and meter where a crew builds it, the phase mark and
  *   what it needs as one word at the row's end, and the open-in-panel press where a Draft's site
  *   answers. A row goes to its card, where the ask and its answers stand. Under a rule, its
- *   presses: Settings opens the Mate's settings page, Mark as unread marks its conversation
- *   unread, and the last archives the Mate's conversation and starts a fresh one, for its owner.
- *   With no work it is those presses alone, the size of a menu.
+ *   presses: Mark as unread marks its conversation unread, and the last archives the Mate's
+ *   conversation and starts a fresh one, for its owner. With no work it is its head and those
+ *   presses.
  * - The crews' popover: one block per crew in the order they were made, hairlines between them:
  *   its name, at its end the meter with figures, "Up next" or Setting up; under it its task while
  *   it has one; then its line-up at 32. A face opens that crewmate's conversation in that crew (its
@@ -32,11 +33,11 @@ import {
   ChevronRightIcon,
   MailIcon,
   PanelRightIcon,
-  SettingsIcon,
   UsersIcon,
 } from "lucide-react";
 import { Fragment } from "react";
 
+import { SettingsPopoverHead } from "~/components/settingsNext/SettingsPopoverHead";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Meter } from "~/components/ui/meter";
@@ -121,18 +122,30 @@ export function MatePopover({
 }) {
   const anySite = groups.some((group) => group.rows.some((row) => row.onSite !== null));
   const anyRow = groups.some((group) => group.rows.length > 0);
-  const anyPress = onSettings !== null || onMarkUnread !== undefined || onStartFresh !== null;
+  const anyPress = onMarkUnread !== undefined || onStartFresh !== null;
   return (
     <div
       aria-label={MATE_BAR_WORDS.mateSaid(mateName)}
-      className={cn("grid max-w-full gap-2.5", anyRow ? "@container/work w-174 py-1" : undefined)}
+      className={cn(
+        "grid max-w-full min-w-0 gap-2.5 pb-2",
+        anyRow && "@container/work w-180",
+        onSettings === null && "pt-2",
+      )}
     >
+      {onSettings === null ? null : (
+        <SettingsPopoverHead
+          label={MATE_BAR_WORDS.openSettings(mateName)}
+          name={mateName}
+          onOpen={onSettings}
+          surface="mate-popover-settings"
+        />
+      )}
       {groups.map((group) => {
         if (group.rows.length === 0) return null;
         const waits = group.rows.some((row) => row.waits);
         const name = WORK_PHASE_WORDS[group.stop];
         return (
-          <section className="grid gap-0.5" key={group.stop}>
+          <section className="mx-3 grid gap-0.5" key={group.stop}>
             <h4 className="flex h-7 items-center gap-2 px-2 text-caption">
               <span
                 className={cn(
@@ -259,20 +272,15 @@ export function MatePopover({
       })}
       {anyPress ? (
         <>
-          {anyRow ? <Separator /> : null}
-          {onSettings === null ? null : (
-            <PopoverClose
-              onClick={onSettings}
-              render={<Button className="justify-self-start" size="sm" variant="ghost" />}
-            >
-              <SettingsIcon aria-hidden="true" />
-              {MATE_BAR_WORDS.settings}
-            </PopoverClose>
-          )}
+          {anyRow ? (
+            <div className="mx-3">
+              <Separator />
+            </div>
+          ) : null}
           {onMarkUnread === undefined ? null : (
             <PopoverClose
               onClick={onMarkUnread}
-              render={<Button className="justify-self-start" size="sm" variant="ghost" />}
+              render={<Button className="mx-3 justify-self-start" size="sm" variant="ghost" />}
             >
               <MailIcon aria-hidden="true" />
               {MATE_BAR_WORDS.markUnread}
@@ -282,7 +290,7 @@ export function MatePopover({
             <PopoverClose
               data-zerops-start-fresh
               onClick={onStartFresh}
-              render={<Button className="justify-self-start" size="sm" variant="ghost" />}
+              render={<Button className="mx-3 justify-self-start" size="sm" variant="ghost" />}
             >
               <ArchiveIcon aria-hidden="true" />
               {MATE_BAR_WORDS.startFresh}
@@ -290,7 +298,7 @@ export function MatePopover({
           )}
         </>
       ) : anyRow ? null : (
-        <Text className="px-2 py-1.5" render={<p />} variant="description">
+        <Text className="mx-3 px-2 py-1.5" render={<p />} variant="description">
           {WORK_EMPTY_WORDS.draft}
         </Text>
       )}

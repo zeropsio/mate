@@ -444,7 +444,8 @@ export function AppBarView({
 
   // The crewmate's chip stands where the crews' cluster stood, in a crewmate's conversation.
   const own = crewmate === null;
-  const mateLook = (current: BarFace) => (
+  // A press that unfolds the Mate's popover says so with ⌄ after the name.
+  const mateLook = (current: BarFace, unfolds: boolean) => (
     <span
       className={cn(
         PART_BOX,
@@ -460,12 +461,15 @@ export function AppBarView({
         : mateFace(24, current)}
       <span
         className={cn(
-          "text-typed font-semibold group-data-fold-mate-name/pill:hidden",
+          "inline-flex items-center gap-1.5 text-typed font-semibold group-data-fold-mate-name/pill:hidden",
           // The part ends at the name where no crew and no stop follow it.
           own && crews === null && !stopsShown && "me-2.5 group-data-tight/pill:me-1.5",
         )}
       >
         {current.name}
+        {unfolds ? (
+          <ChevronDownIcon aria-hidden="true" className="size-3 text-muted-foreground" />
+        ) : null}
       </span>
     </span>
   );
@@ -493,7 +497,7 @@ export function AppBarView({
               data-app-bar-mate-press=""
               render={<Button className={PRESS} shape="round" variant="bare" />}
             >
-              {mateLook(current)}
+              {mateLook(current, true)}
             </PopoverTrigger>
           </Said>
         ) : (
@@ -506,7 +510,7 @@ export function AppBarView({
               shape="round"
               variant="bare"
             >
-              {mateLook(current)}
+              {mateLook(current, false)}
             </Button>
           </Said>
         )}
@@ -605,8 +609,9 @@ export function AppBarView({
         align="center"
         anchor={mateSegment}
         collisionPadding={8}
+        data-zerops-surface="app-bar-mate"
         initialFocus={keyboardOpens}
-        padding="compact"
+        padding="none"
         sideOffset={10}
       >
         {matePopover}
@@ -616,6 +621,7 @@ export function AppBarView({
 
   const projectPart = (current: NonNullable<AppBarViewProps["project"]>, part: PillLevelPart) => {
     const said = MATE_BAR_WORDS.projectSaid(current.name, version);
+    const unfolds = part.press === "unfold" && projectPopover !== undefined;
     const face = (
       <span
         className={cn(
@@ -640,10 +646,16 @@ export function AppBarView({
         >
           {version === null ? null : <VersionChip coming={version.coming} version={version.tag} />}
         </Reveal>
+        {unfolds ? (
+          <ChevronDownIcon
+            aria-hidden="true"
+            className="size-3 text-muted-foreground group-data-fold-project-name/pill:hidden"
+          />
+        ) : null}
       </span>
     );
     // Where the person stands on the project, its press unfolds its places.
-    if (part.press === "unfold" && projectPopover !== undefined) {
+    if (unfolds) {
       return projectPopover(
         <Button
           aria-current={part.here ? "page" : undefined}

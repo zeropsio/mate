@@ -126,7 +126,6 @@ const doors: ProjectPlacesPanelProps["doors"] = {
   onOpenPage: () => {},
   onDomains: () => {},
   onVersions: () => {},
-  onSettings: () => {},
   onOpen: () => {},
   onPlacePage: () => {},
   onManageAddresses: () => {},

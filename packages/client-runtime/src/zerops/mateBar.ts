@@ -642,8 +642,8 @@ export const MATE_BAR_WORDS = {
   clearThisConversation: "Clear this conversation",
   /** Work in the Mate's copies that no Draft holds and no started task claims. */
   looseWork: "Work not in a Draft yet",
-  /** The Mate's settings page, under its project's Mates tab. */
-  settings: "Settings",
+  /** The Mate popover's head: the Mate's settings page, under its project's Mates tab. */
+  openSettings: (mate: string) => `Open ${mate}’s settings`,
   /** Marks the Mate's conversation unread for this person. */
   markUnread: "Mark as unread",
   /** The Mate's own start-over: its conversation archived, a fresh one in its place. */

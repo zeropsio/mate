@@ -76,9 +76,7 @@ export const PROJECT_PLACES_WORDS = {
   reading: "Reading the project’s places",
   openPage: (project: string) => `Open ${project}’s page`,
   more: "More",
-  domains: "Domains",
-  versions: "Versions window",
-  settings: "Project settings",
+  versions: "Versions",
   up: {
     answers: "It answers",
     down: "It does not answer",

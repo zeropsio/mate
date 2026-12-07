@@ -187,7 +187,7 @@ it("SNM1: Project Settings renders the Mates HQ lists for that project in HQ ord
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | return member === undefined ? null : mateSettingsLocation(groupId, member.key); → return member === undefined ? null : mateSettingsLocation(groupId, projectId);
-it("SNM16: Settings in a Mate's chat popover opens that Mate's page on its project's Mates tab, naming it by the key the project's Mates list gives it, its birth's id while it has one; breaks: Settings from the chat opens the Mates tab with no Mate on it.", () => {
+it("SNM16: The head of a Mate's chat popover opens that Mate's page on its project's Mates tab, naming it by the key the project's Mates list gives it, its birth's id while it has one; breaks: the head opens the Mates tab with no Mate on it.", () => {
   const amos: MenuMate = {
     kind: "mate",
     key: "birth-amos",

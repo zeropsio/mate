@@ -25,9 +25,9 @@ import {
   type ProjectPlacesInput,
 } from "@t3tools/client-runtime/zerops/work/projectPlaces";
 import {
+  ArrowUpRightIcon,
   CheckIcon,
   ChevronDownIcon,
-  ChevronRightIcon,
   ChevronUpIcon,
   CopyIcon,
   GithubIcon,
@@ -45,6 +45,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { SettingsPopoverHead } from "~/components/settingsNext/SettingsPopoverHead";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
 import type { BoardFace } from "~/zerops/useBoardTasks";
@@ -58,6 +59,7 @@ import { Dot } from "../ui/dot";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Meter } from "../ui/meter";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
+import { Separator } from "../ui/separator";
 import { Sheet, SheetPopup, SheetTrigger } from "../ui/sheet";
 import { Spinner } from "../ui/spinner";
 import { Row } from "../ui/row";
@@ -72,7 +74,6 @@ export interface ProjectPlacesDoors {
   /** The project's domains (its addresses sheet); `add-domain` from Live's quiet offer. */
   readonly onDomains?: ((intent?: "add-domain") => void) | undefined;
   readonly onVersions?: (() => void) | undefined;
-  readonly onSettings?: (() => void) | undefined;
   /** Opens an address in the panel beside the chat. */
   readonly onOpen: (row: PlaceRow, address: PlaceAddress) => void;
   /** A place's own page (Production's, a stage's). */
@@ -114,8 +115,8 @@ export interface ProjectPlacesPanelProps {
   /** Rows opened as it draws, by key (`others` for the other Mates). */
   readonly initialOpen?: ReadonlyArray<string> | undefined;
   /**
-   * `popover`: its head (the project's name, its menu) over rows that scroll in what the popup
-   * leaves; `section`: the rows alone, in a card of the project's page that holds them whole.
+   * `popover`: its head and Versions foot around the scrolling rows;
+   * `section`: the rows alone, in a card of the project's page that holds them whole.
    */
   readonly form?: "popover" | "section" | undefined;
 }
@@ -173,28 +174,30 @@ export function ProjectPlacesPanel({
       className="flex max-h-[min(560px,70vh,var(--available-height))] min-h-0 flex-col text-line"
       data-touch={touch ? "" : undefined}
     >
-      <div className="flex flex-none items-center justify-between gap-2 pt-2.5 pr-2 pb-1 pl-2.5">
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                className="min-w-0"
-                data-zerops-surface="project-places-page"
-                disabled={doors.onOpenPage === undefined}
-                onClick={doors.onOpenPage}
-                size="sm"
-                variant="ghost"
-              />
-            }
-          >
-            <h3 className="min-w-0 truncate text-emphasis font-semibold">{projectName}</h3>
-            <ChevronRightIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
-          </TooltipTrigger>
-          <TooltipPopup>{WORDS.openPage(projectName)}</TooltipPopup>
-        </Tooltip>
-        <HeadMenu doors={doors} />
-      </div>
+      <SettingsPopoverHead
+        label={WORDS.openPage(projectName)}
+        name={projectName}
+        onOpen={doors.onOpenPage}
+        surface="project-places-page"
+      />
       <div className="min-h-0 flex-auto overflow-y-auto overscroll-contain">{rows}</div>
+      {doors.onVersions === undefined ? null : (
+        <div className="flex-none">
+          <Separator />
+          <div className="p-1.5">
+            <Button
+              className="min-h-9 w-full justify-between"
+              data-zerops-surface="project-places-versions"
+              onClick={doors.onVersions}
+              size="sm"
+              variant="ghost"
+            >
+              {WORDS.versions}
+              <ArrowUpRightIcon aria-hidden="true" className="text-muted-foreground" />
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -207,37 +210,6 @@ interface RowContext {
   readonly touch: boolean;
   readonly open: ReadonlySet<string>;
   readonly toggle: (key: string) => void;
-}
-
-/** The project's own menu, beside its name. */
-function HeadMenu({ doors }: { readonly doors: ProjectPlacesDoors }) {
-  return (
-    <Menu>
-      <MenuTrigger
-        render={
-          <Button
-            aria-label={WORDS.more}
-            data-zerops-surface="project-places-more"
-            size="icon-xs"
-            variant="ghost-muted"
-          />
-        }
-      >
-        <MoreHorizontalIcon aria-hidden="true" />
-      </MenuTrigger>
-      <MenuPopup align="end" width="sm">
-        <MenuItem disabled={doors.onDomains === undefined} onClick={() => doors.onDomains?.()}>
-          {WORDS.domains}
-        </MenuItem>
-        <MenuItem disabled={doors.onVersions === undefined} onClick={doors.onVersions}>
-          {WORDS.versions}
-        </MenuItem>
-        <MenuItem disabled={doors.onSettings === undefined} onClick={doors.onSettings}>
-          {WORDS.settings}
-        </MenuItem>
-      </MenuPopup>
-    </Menu>
-  );
 }
 
 /** The rows' bones while the places are read: no words. */

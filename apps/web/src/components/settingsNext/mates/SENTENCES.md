@@ -13,6 +13,6 @@ next: SNM19
 - SNM13 — A change ready to merge shows that phase on the Overview card and Mates row.
 - SNM14 — A merged change shows that it is in main on the Overview card and Mates row.
 - SNM15 — A Live change keeps its proved release tag even with an older ready standing.
-- SNM16 — Settings in a Mate's chat popover opens that Mate's page on its project's Mates tab, naming it by the key the project's Mates list gives it, its birth's id while it has one; breaks: Settings from the chat opens the Mates tab with no Mate on it.
+- SNM16 — The head of a Mate's chat popover opens that Mate's page on its project's Mates tab, naming it by the key the project's Mates list gives it, its birth's id while it has one; breaks: the head opens the Mates tab with no Mate on it.
 - SNM17 — A saved Mate settings link follows a move only when the Mate opens for that viewer in its new project.
 - SNM18 — A Mates row says Not answering only once HQ's presence has the Mate away past its grace, and never Connecting… or Updating…, which the Mate's own page says from this tab's link; breaks: a Mate this tab is not yet linked to, or sees updating, reads Connecting… or Updating… on its row instead of its Work.
