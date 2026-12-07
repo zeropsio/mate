@@ -1,29 +1,30 @@
 /**
  * A persona picked for someone other than the Mate (a crewmate): a quiet chip naming it, and under
- * it the Persona page's own list in a popover: None, the templates about the work ("What it
+ * it the Persona sheet's templates in a popover: None, the templates about the work ("What it
  * focuses on"), the organization's, then *Write your own…*, which turns the popover into the
- * Persona page's editor. The one in use carries a check. A template is taken with its reference,
+ * Persona sheet's editor fields. The one in use carries a check. A template is taken with its reference,
  * as the Mate's own persona keeps it; the templates about working with a person are not offered.
  */
 import type { MatePersona } from "@t3tools/contracts";
 import { PREMADE_PERSONA_TEMPLATES } from "@t3tools/shared/personaTemplates";
 import { CheckIcon, ChevronDownIcon, DramaIcon, PenLineIcon, type LucideIcon } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Row } from "../ui/row";
 import { Separator } from "../ui/separator";
 import { Text } from "../ui/text";
+import { cn } from "~/lib/utils";
 import {
-  PERSONA_WORDS,
+  mateIn,
   personaFromEditor,
   personaFromTemplate,
   personaTemplateGroups,
   type OrgPersonaTemplatesInput,
-  type PersonaDraft,
+  type PersonaTemplateRow,
 } from "./PersonaPanel.logic";
-import { PersonaEditor, PersonaMark, TemplateRow } from "./PersonaPanel";
+import { PersonaEditorFields, type PersonaEditorState } from "./PersonaSheetView";
 import { personaIcon } from "./personaIcon";
 
 export interface PersonaPickWords {
@@ -55,25 +56,38 @@ export function PersonaPick({
   readonly onPick: (persona: MatePersona | null) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [writing, setWriting] = useState(false);
+  const [editor, setEditor] = useState<PersonaEditorState | null>(null);
+  const formId = useId();
   const ref = persona?.template;
-  const groups = personaTemplateGroups(PREMADE_PERSONA_TEMPLATES, org, ref).filter(
+  const groups = personaTemplateGroups(PREMADE_PERSONA_TEMPLATES, org).filter(
     (group) => group.key !== "you" && group.rows.length > 0,
   );
   // A persona written by hand is reopened on its own text; none opens the editor empty.
   const own = persona !== null && ref === undefined ? persona : null;
-  // "Use for <name>" names the one it is written for; a persona written by hand saves.
-  const keep = PERSONA_WORDS.useFor(name);
   const pick = (next: MatePersona | null) => {
     setOpen(false);
+    setEditor(null);
     onPick(next);
+  };
+  const write = () =>
+    setEditor({
+      kind: own === null ? "write" : "edit",
+      initial: own ?? { name: "", instructions: "" },
+      draft: own ?? { name: "", instructions: "" },
+      errors: {},
+    });
+  const save = () => {
+    if (editor === null) return;
+    const read = personaFromEditor(editor.draft);
+    if (read.ok) pick(read.persona);
+    else setEditor({ ...editor, errors: read.errors });
   };
 
   return (
     <Popover
       onOpenChange={(next) => {
         setOpen(next);
-        if (!next) setWriting(false);
+        if (!next) setEditor(null);
       }}
       open={open}
     >
@@ -93,21 +107,23 @@ export function PersonaPick({
         <ChevronDownIcon aria-hidden="true" />
       </PopoverTrigger>
       <PopoverPopup align="start" padding="compact" width="lg">
-        {writing ? (
-          <PersonaEditor
-            base={own}
-            failure={null}
-            initial={own === null ? { name: "", instructions: "" } : own}
-            mate={name}
-            onCancel={() => setWriting(false)}
-            onSave={(draft: PersonaDraft) => {
-              const read = personaFromEditor(own, draft);
-              if (read.ok) pick(read.persona);
-              return read.ok ? {} : read.errors;
-            }}
-            pending={false}
-            saveLabel={own === null ? keep : PERSONA_WORDS.save}
-          />
+        {editor !== null ? (
+          <div className="flex flex-col gap-3">
+            <PersonaEditorFields
+              editor={editor}
+              formId={formId}
+              onEdit={setEditor}
+              onSubmit={save}
+            />
+            <div className="flex justify-end gap-2">
+              <Button onClick={() => setEditor(null)} size="sm" variant="ghost">
+                Cancel
+              </Button>
+              <Button form={formId} size="sm" type="submit">
+                {own === null ? `Use for ${mateIn(name)}` : "Save"}
+              </Button>
+            </div>
+          </div>
         ) : (
           <div className="flex flex-col gap-2" data-persona-pick>
             <Row
@@ -128,10 +144,9 @@ export function PersonaPick({
                 </Text>
                 {group.rows.map((row) => (
                   <TemplateRow
-                    disabled={false}
+                    inUse={ref?.source === row.source && ref.id === row.template.id}
                     key={row.key}
-                    onOpen={() => pick(personaFromTemplate(row.source, row.template))}
-                    picks
+                    onPick={() => pick(personaFromTemplate(row.source, row.template))}
                     row={row}
                   />
                 ))}
@@ -142,7 +157,7 @@ export function PersonaPick({
               aria-current={own === null ? undefined : "true"}
               lead={<PersonaMark icon={PenLineIcon} />}
               meta={own === null ? null : <CheckIcon aria-hidden="true" />}
-              onClick={() => setWriting(true)}
+              onClick={write}
               pressable
               render={<button type="button" />}
               size="sm"
@@ -152,6 +167,43 @@ export function PersonaPick({
         )}
       </PopoverPopup>
     </Popover>
+  );
+}
+
+/** A template to take: the one in use carries a check at its end. */
+function TemplateRow(props: {
+  readonly row: PersonaTemplateRow;
+  readonly inUse: boolean;
+  readonly onPick: () => void;
+}) {
+  const { row } = props;
+  return (
+    <Row
+      aria-current={props.inUse ? "true" : undefined}
+      data-persona-template={row.key}
+      lead={
+        <PersonaMark icon={personaIcon({ source: row.source, id: row.template.id, revision: 0 })} />
+      }
+      line={row.template.description === "" ? null : row.template.description}
+      lineWraps
+      meta={props.inUse ? <CheckIcon aria-hidden="true" /> : null}
+      onClick={props.onPick}
+      pressable
+      render={<button type="button" />}
+      size="sm"
+      title={row.template.name}
+    />
+  );
+}
+
+/** A persona's or a template's mark: the lead of its row, quiet where nothing is chosen. */
+function PersonaMark(props: { readonly icon: LucideIcon; readonly quiet?: boolean }) {
+  const Icon = props.icon;
+  return (
+    <Icon
+      aria-hidden="true"
+      className={cn("size-4.5", props.quiet ? "text-muted-foreground" : "text-foreground")}
+    />
   );
 }
 

@@ -37,13 +37,13 @@ import {
 import { Skeleton } from "../ui/skeleton";
 import { Spinner } from "../ui/spinner";
 import { Text } from "../ui/text";
-import { samePersona, type OrgPersonaTemplatesInput } from "./PersonaPanel.logic";
 import {
   NO_PERSONA,
-  personaChoices,
-  personaScope,
+  samePersona,
+  type OrgPersonaTemplatesInput,
   type WrittenPersona,
-} from "./PersonaPicker.logic";
+} from "./PersonaPanel.logic";
+import { personaChoices, personaScope } from "./PersonaPicker.logic";
 
 interface PersonaPickerProps {
   readonly mate: string;

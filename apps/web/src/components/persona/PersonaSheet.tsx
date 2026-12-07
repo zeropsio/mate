@@ -2,11 +2,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { Suspense, useEffect } from "react";
 import { create } from "zustand";
 
-import { useMediaQuery } from "~/hooks/useMediaQuery";
-import { PersonaPanel } from "../ConversationLazyPanels";
-import { Loading } from "../ui/loading";
-import { Sheet, SheetDescription, SheetHeader, SheetPopup, SheetTitle } from "../ui/sheet";
-import { personaScope } from "./PersonaPicker.logic";
+import { MatePersonaSheet } from "../ConversationLazyPanels";
 
 interface PersonaSheetTarget {
   readonly threadKey: string;
@@ -70,30 +66,18 @@ export function PersonaSheet({
   /** Choosing and editing it are its operator's (`mateReach`): anyone else reads it. */
   readonly writable: boolean;
 }) {
-  const phone = useMediaQuery("max-sm");
-  return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetPopup
-        side={phone ? "bottom" : "right"}
-        className={phone ? "h-[calc(100dvh-3rem)]" : "max-w-120"}
-        data-composer-drawer-layer="true"
-        data-persona-sheet=""
-      >
-        <SheetHeader>
-          <SheetTitle>{mate}'s persona</SheetTitle>
-          <SheetDescription>{personaScope(mate, automated)}</SheetDescription>
-        </SheetHeader>
-        <div className="min-h-0 flex-1">
-          <Suspense fallback={<Loading shape="lines" label="Reading persona" />}>
-            <PersonaPanel
-              environmentId={environmentId}
-              mate={mate}
-              initialGroup={group}
-              writable={writable}
-            />
-          </Suspense>
-        </div>
-      </SheetPopup>
-    </Sheet>
-  );
+  // One Mate's sheet: another Mate's draws afresh, no editor or draft carried over.
+  return open ? (
+    <Suspense fallback={null}>
+      <MatePersonaSheet
+        automated={automated}
+        environmentId={environmentId}
+        group={group}
+        key={environmentId}
+        mate={mate}
+        onClose={() => onOpenChange(false)}
+        writable={writable}
+      />
+    </Suspense>
+  ) : null;
 }

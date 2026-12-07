@@ -42,7 +42,7 @@ it("CS26: A hand-written persona put in use is kept as the Mate's written person
   expect(personaSettingsWrite(own, older)).toEqual({ patch: { persona: own } });
 });
 
-// witness: apps/web/src/components/persona/PersonaPicker.logic.ts | !(written != null && samePersona(persona, written)) && → true &&
+// witness: apps/web/src/components/persona/PersonaPanel.logic.ts | !(written != null && samePersona(persona, written)) && → true &&
 it("CS27: The composer list keeps the Mate's written persona as its own row while another is in use, and a switch away from a kept text asks nothing; breaks: a two-press switch asks first or the person's own text has no row to come back to", () => {
   const own = { name: "Short and Czech", instructions: "Answer in Czech." } satisfies MatePersona;
   const teacher = {

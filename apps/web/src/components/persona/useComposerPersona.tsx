@@ -4,11 +4,8 @@ import { useCallback, useState } from "react";
 
 import { Text } from "../ui/text";
 import { ConnectedPersonaPicker } from "./PersonaPicker";
-import {
-  composerPersonaPresentation,
-  NO_PERSONA,
-  type WrittenPersona,
-} from "./PersonaPicker.logic";
+import { NO_PERSONA, type WrittenPersona } from "./PersonaPanel.logic";
+import { composerPersonaPresentation } from "./PersonaPicker.logic";
 import { openConversationPersonaSheet } from "./PersonaSheet";
 import { useWriteMatePersona } from "./useWriteMatePersona";
 

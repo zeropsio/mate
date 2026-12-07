@@ -1,16 +1,16 @@
-import type { MatePersona, ServerSettings } from "@t3tools/contracts";
+import type { MatePersona } from "@t3tools/contracts";
 import { PREMADE_PERSONA_TEMPLATES } from "@t3tools/shared/personaTemplates";
 
 import {
+  NO_PERSONA,
   PERSONA_WORDS,
   personaFromTemplate,
   personaTemplateGroups,
-  samePersona,
+  switchLosesText,
   type OrgPersonaTemplatesInput,
   type PersonaGroupNote,
+  type WrittenPersona,
 } from "./PersonaPanel.logic";
-
-export const NO_PERSONA = "No persona";
 
 export function personaScope(mate: string, automated: boolean) {
   return automated
@@ -45,9 +45,6 @@ const NONE = { id: "none", persona: null } satisfies PersonaChoice;
 const ACTIVE = "in-use";
 const WRITTEN = "written";
 const MENU_ORG_LIMIT = 5;
-
-/** The Mate's own written persona: `null` when none is written, absent on a Mate without the slot. */
-export type WrittenPersona = ServerSettings["writtenPersona"];
 
 /**
  * The saved persona supplies the checked row, including when its template can no longer be read.
@@ -117,11 +114,6 @@ export function personaChoices(
   return {
     active,
     groups: list,
-    // A switch asks first only when no template and no written persona keeps the text in use.
-    requiresConfirmation:
-      persona !== null &&
-      !(written != null && samePersona(persona, written)) &&
-      (templateInUse === undefined ||
-        !samePersona(persona, personaFromTemplate(templateInUse.source, templateInUse.template))),
+    requiresConfirmation: switchLosesText(persona, written, templateInUse),
   };
 }

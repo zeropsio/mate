@@ -68,7 +68,7 @@ const empty = {
   written: null,
 } satisfies Fixture;
 const inUse = { ...empty, persona: teacherPersona };
-const selectedOrg = personaFixtures.org.persona;
+const selectedOrg = personaFixtures["org-loading"].reading.persona;
 
 export default defineFlow(states, {
   view: View,

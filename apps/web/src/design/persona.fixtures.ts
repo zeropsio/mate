@@ -1,138 +1,100 @@
-import type { ComponentProps } from "react";
+import type { MatePersona } from "@t3tools/contracts";
 
-import type { PersonaPanelBody } from "~/components/persona/PersonaPanel";
+import type { PersonaSheetViewProps } from "~/components/persona/PersonaSheetView";
 
 import type states from "./persona.states";
 
-export type PersonaPanelProps = ComponentProps<typeof PersonaPanelBody>;
-type Persona = NonNullable<PersonaPanelProps["persona"]>;
-
 const house = {
-  id: "acme-house",
-  name: "Acme house style",
-  description: "How Acme writes and ships client work.",
+  id: "house",
+  name: "House style",
+  description: "Plain words, short answers, cite the source",
+  instructions: "Use plain words. Keep answers short, and point to the source for every claim.",
   revision: 3,
-  instructions: `Work the way Acme's team does.
-- Write commit messages and change titles in plain English, present tense.
-- Keep pull requests small; one concern each.
-- Before calling something done, check it on the preview at phone and desktop widths.
-- Ask before adding a new dependency.`,
 };
-
 const org = {
   state: "ready",
   templates: [
     house,
     {
-      id: "support-desk",
-      name: "Support desk",
-      description: "Answers customers' questions about their projects, kindly.",
+      id: "support",
+      name: "Support voice",
+      description: "How we answer customers",
+      instructions: "Answer in the customer's own terms and include their next step.",
       revision: 1,
-      instructions:
-        "Explain what you find in the customer's own terms, and never change Production.",
     },
   ],
-  orgName: "Acme",
+  orgName: "KRLS",
   mayWrite: false,
   failure: null,
-} satisfies PersonaPanelProps["org"];
+} satisfies PersonaSheetViewProps["org"];
 
-// The Mate stores the copied text and revision independently of the template catalogue.
-const reviewer = {
-  name: "Reviewer",
-  instructions: `Your job is to find problems before they ship.
-- Review changes critically: bugs, missed states, races, security holes, data loss, unclear names, missing tests.
-- Report each finding with its file and line, what goes wrong, and a concrete case that triggers it. Order findings by severity, and say plainly when you found nothing serious.
-- Don't change code unless asked. Describe the fix in a sentence or a short snippet instead.
-- Keep real defects apart from taste, and mark style notes as optional.
-- When you are asked to build something, review your own work the same way before you report it done.`,
-  template: { source: "premade", id: "reviewer", revision: 1 },
-} satisfies Persona;
-
-const custom = {
-  name: "Terse",
-  instructions: `Answer in as few words as will do.
-- One line for a yes or no.
-- Code before prose.
-- No summaries at the end.
-- Say when you are unsure, in one sentence.
-- Name the file and line when you point at code.
-- Never apologise.
-- Ask at most one question at a time.`,
-} satisfies Persona;
-
+const written = {
+  name: "Short, Czech, no small talk, cite files",
+  instructions:
+    "Answer in Czech. Keep every answer under ten lines. Name the file and line for each claim. If a number is a guess, call it a guess.",
+};
+const own = { persona: written, written };
+const older = {
+  name: "House style",
+  instructions: "Keep it short.",
+  template: { source: "org" as const, id: house.id, revision: 2 },
+};
+const houseKey = "org:house";
 const ignore = () => {};
-const unchosen = {
-  mate: "Nova",
-  settingsLoaded: true,
-  persona: null,
-  org,
-  orgSave: { stage: "idle" },
-  onManageTemplates: ignore,
-  onReadOrgAgain: ignore,
-  onSaveAsOrg: ignore,
-  write: async () => null,
-  writable: true,
-} satisfies PersonaPanelProps;
 
-const stale = { ...org, failure: "HQ stopped answering." };
-const owner = { ...unchosen, org: { ...org, mayWrite: true } };
-const saving = { ...owner, persona: custom };
+const ready = {
+  automated: false,
+  mate: "Amos",
+  offline: false,
+  onClearTemplateNotice: ignore,
+  onClose: ignore,
+  onRetryMate: ignore,
+  onRetryOrg: ignore,
+  onSaveAsTemplate: ignore,
+  org,
+  reading: { persona: null, written: null },
+  templateNotice: null,
+  writable: true,
+  write: async () => null,
+  writeWritten: async () => null,
+} satisfies PersonaSheetViewProps;
 
 export const teacherPersona = {
   name: "Teacher",
   instructions: "Explain why you make a change as you build with the person.",
   template: { source: "premade", id: "teacher", revision: 1 },
-} satisfies Persona;
+} satisfies MatePersona;
 
 export const personaFixtures = {
-  default: unchosen,
-  premade: { ...unchosen, persona: reviewer },
-  older: {
-    ...unchosen,
-    persona: {
-      name: "Reviewer",
-      instructions: "Find problems before they ship.",
-      template: { source: "premade", id: "reviewer", revision: 0 },
-    },
+  default: ready,
+  written: { ...ready, reading: own, startExpanded: "written" },
+  older: { ...ready, reading: { persona: older, written }, startExpanded: houseKey },
+  removed: {
+    ...ready,
+    org: { ...org, templates: [] },
+    reading: { persona: older, written: null },
+    startExpanded: houseKey,
   },
-  org: {
-    ...unchosen,
-    persona: {
-      name: house.name,
-      instructions: house.instructions,
-      template: { source: "org", id: house.id, revision: house.revision },
-    },
+  "org-loading": {
+    ...ready,
+    org: { ...org, state: "loading", templates: [] },
+    reading: { persona: older, written: null },
   },
-  custom: { ...unchosen, persona: custom },
-  read: { ...unchosen, persona: custom, writable: false },
-  "org-stale": { ...unchosen, org: stale },
-  "org-empty": { ...unchosen, org: { ...org, templates: [] } },
-  "org-loading": { ...unchosen, org: { ...org, state: "loading", templates: [] } },
   "org-failed": {
-    ...unchosen,
-    org: { ...org, state: "failed", failure: "HQ did not answer in time.", templates: [] },
+    ...ready,
+    org: { ...org, state: "failed", failure: "HQ did not answer", templates: [] },
+    reading: { persona: older, written: null },
   },
-  "mate-loading": { ...unchosen, settingsLoaded: false },
-  write: owner,
-  fail: {
-    ...saving,
-    orgSave: {
-      stage: "failed",
-      message: "Couldn't save the template: you need to be an Admin.",
-      retry: ignore,
-    },
-    write: async () => "Couldn't save the persona: Nova did not answer.",
+  "org-stale": { ...ready, org: { ...org, failure: "HQ stopped answering" } },
+  "mate-loading": { ...ready, reading: null },
+  "mate-failed": { ...ready, reading: null, offline: true },
+  offline: { ...ready, reading: own, offline: true, startExpanded: "written" },
+  reader: { ...ready, reading: own, writable: false, startExpanded: "written" },
+  "org-admin": {
+    ...ready,
+    org: { ...org, mayWrite: true },
+    reading: own,
+    startExpanded: "written",
   },
-  "org-empty-write": { ...owner, org: { ...owner.org, templates: [] } },
-  "org-save-pending": { ...saving, orgSave: { stage: "pending" } },
-  "org-save-saved": { ...saving, org: { ...stale, mayWrite: true }, orgSave: { stage: "saved" } },
-  "org-save-unconfirmed": {
-    ...saving,
-    orgSave: {
-      stage: "unconfirmed",
-      message:
-        "HQ could not confirm this change. Check the list before you change it again: it shows what HQ holds.",
-    },
-  },
-} satisfies Record<(typeof states.states)[number]["id"], PersonaPanelProps>;
+  "write-failed": { ...ready, reading: own, write: async () => "Amos did not answer." },
+} satisfies Record<(typeof states.states)[number]["id"], PersonaSheetViewProps>;
