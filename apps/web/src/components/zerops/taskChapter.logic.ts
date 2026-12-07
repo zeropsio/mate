@@ -9,7 +9,7 @@ import type { ChapterStanding, WorkStop } from "@t3tools/client-runtime/zerops/w
 import type { TaskSession } from "~/zerops/taskSession.logic";
 import type { TaskTone } from "~/zerops/taskStatus";
 
-import { LANES, laneOf, laneState } from "./projectAutomation/taskBoard.logic";
+import { LANES, laneOf, laneState, TASK_REPLIED } from "./projectAutomation/taskBoard.logic";
 
 /**
  * The heading's one press: Mark done, once its Mate answered it without a change and the reader
@@ -71,7 +71,7 @@ export function taskRecordStanding(
   const stop = index >= 0 && index < STOP_WORDS.length ? (index as WorkStop) : null;
   const state =
     session.answered === true
-      ? { words: "Answered", tone: "needs" as const }
+      ? { words: TASK_REPLIED, tone: "needs" as const }
       : laneState(lane, status, session.briefQueued === true, session.linkedStanding);
   const own =
     session.answered === true ||

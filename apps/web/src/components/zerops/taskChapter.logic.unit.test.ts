@@ -53,7 +53,7 @@ const TAKEN: HqAppTask = {
 };
 
 // witness: apps/web/src/zerops/taskSession.logic.ts | workingOnIt: input.working, → workingOnIt: input.working && input.current?.id === taskId,
-it("MN382: A task a person took says it is being worked on in its chapter's heading while the conversation's run in its chapter is active, whichever task HQ names its Mate's newest, and says Answered with Mark done only once that run ended and no change is linked to it; breaks: a chapter its Mate is working in reads Answered because a task taken after it is the newest, or an answered task reads as worked on forever because HQ names it the newest", () => {
+it("MN382: A task a person took says it is being worked on in its chapter's heading while the conversation's run in its chapter is active, whichever task HQ names its Mate's newest, and says Replied with Mark done only once that run ended and no change is linked to it; breaks: a chapter its Mate is working in reads Replied because a task taken after it is the newest, or an answered task reads as worked on forever because HQ names it the newest", () => {
   const heading = (working: boolean, current: string) => {
     const session = taskSession({
       source: FIRST,
@@ -84,7 +84,7 @@ it("MN382: A task a person took says it is being worked on in its chapter's head
 });
 
 // witness: apps/web/src/zerops/automatedMate.logic.ts | (message) => message.role === "user" && message.task !== undefined && message.queued !== true, → (message) => message.role === "user" && message.task !== undefined,
-it("MN383: The task a conversation's run works on is the one whose brief opened the latest turn that started, never a task whose brief still waits behind that turn, and none where no task came; breaks: while a second task waits up next, the first task's chapter reads Answered though its Mate still works on it", () => {
+it("MN383: The task a conversation's run works on is the one whose brief opened the latest turn that started, never a task whose brief still waits behind that turn, and none where no task came; breaks: while a second task waits up next, the first task's chapter reads Replied though its Mate still works on it", () => {
   expect({
     second: chapterTaskKey([
       { role: "user", task: FIRST, taskId: TAKEN.id },
@@ -97,7 +97,7 @@ it("MN383: The task a conversation's run works on is the one whose brief opened 
 });
 
 // witness: apps/web/src/zerops/taskSession.logic.ts | crew: record?.progress?.state, → crew: undefined,
-it("MN429: A task a person took whose run in its chapter ended says Answered with Mark done only while its crew is not at it, as the Board files it: a crew working, waiting on someone or paused keeps the chapter from Answered, and a crew finished or stopped does not; breaks: the chapter asks for Mark done while the Board says the task's crew is still at it", () => {
+it("MN429: A task a person took whose run in its chapter ended says Replied with Mark done only while its crew is not at it, as the Board files it: a crew working, waiting on someone or paused keeps the chapter from Replied, and a crew finished or stopped does not; breaks: the chapter asks for Mark done while the Board says the task's crew is still at it", () => {
   const press = (state: HqTaskProgressState) =>
     taskChapterPress(
       taskSession({

@@ -99,6 +99,12 @@ function countRecent(
 export type Lane = "queued" | "progress" | "review" | "merged" | "live" | "done";
 
 /**
+ * What a taken task says once its Mate's run ended with no change of its own: its Mate replied, be
+ * it the answer or a question back, and the reader's Mark done waits.
+ */
+export const TASK_REPLIED = "Replied";
+
+/**
  * The lanes in the order the Board draws them, the work's stops in their own order: what nobody
  * has started (Backlog), what is under way, what is in review, then what ended: merged and in no
  * production (Merged: waiting for a release, where the application has no production Mate
@@ -702,7 +708,7 @@ export function boardOf(
             ? `Waits on ${personWords(task.source.putBy, context)}`
             : "Waits on a person"
           : answered
-            ? "Answered"
+            ? TASK_REPLIED
             : stateOf(
                 status,
                 holder,
