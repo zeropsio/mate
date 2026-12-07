@@ -27,7 +27,7 @@ const answers = (rows: ReadonlyArray<Row>) =>
 const expected = (rows: ReadonlyArray<Row>) => rows.map(({ row, current }) => ({ row, current }));
 
 // witness: packages/client-runtime/src/data/projections/currentMate.ts | if (route !== undefined) return route; → if (route !== undefined) return lastOpened(project, visits) ?? route;
-it("PJ+1: A Mate page, its chat or its Mate settings, names its own Mate as the current one, whatever the person opened last; breaks: Amos's settings or Skye's chat offers the way back to Dag", () => {
+it("PJ220: A Mate page, its chat or its Mate settings, names its own Mate as the current one, whatever the person opened last; breaks: Amos's settings or Skye's chat offers the way back to Dag", () => {
   const rows: ReadonlyArray<Row> = [
     {
       row: "Skye's chat, Dag opened last",
@@ -61,7 +61,7 @@ it("PJ+1: A Mate page, its chat or its Mate settings, names its own Mate as the 
 });
 
 // witness: packages/client-runtime/src/data/projections/currentMate.ts | if (last === undefined || at > last.at) last = { projectId: mate.projectId, at }; → if (last === undefined || at < last.at) last = { projectId: mate.projectId, at };
-it("PJ+2: Off a Mate page, the current Mate is the project's Mate whose conversation this person opened last, ahead of their only own Mate, never another project's; breaks: the Board loses the Mate the person came from (B01, B03), or a reader who read a colleague's Mate is sent to their own (B06)", () => {
+it("PJ221: Off a Mate page, the current Mate is the project's Mate whose conversation this person opened last, ahead of their only own Mate, never another project's; breaks: the Board loses the Mate the person came from (B01, B03), or a reader who read a colleague's Mate is sent to their own (B06)", () => {
   const rows: ReadonlyArray<Row> = [
     {
       row: "B01: Board from Skye's chat, Dag their own and opened before",
@@ -111,7 +111,7 @@ it("PJ+2: Off a Mate page, the current Mate is the project's Mate whose conversa
 });
 
 // witness: packages/client-runtime/src/data/projections/currentMate.ts | return lastOpened(project, visits) ?? onlyOwnMate(mine); → return lastOpened(project, visits);
-it("PJ+3: A person who opened no conversation in the project has their only own Mate there as the current one, as the group's press opens it (M04); breaks: the Board of a project with one own Mate offers no way back to it", () => {
+it("PJ222: A person who opened no conversation in the project has their only own Mate there as the current one, as the group's press opens it (M04); breaks: the Board of a project with one own Mate offers no way back to it", () => {
   const rows: ReadonlyArray<Row> = [
     {
       row: "M04: a group with exactly one own Mate",
@@ -134,7 +134,7 @@ it("PJ+3: A person who opened no conversation in the project has their only own 
 });
 
 // witness: packages/client-runtime/src/data/projections/currentMate.ts | return mine.length === 1 ? mine[0] : undefined; → return mine.length >= 1 ? mine[0] : undefined;
-it("PJ+4: A person with no visit in the project and not exactly one own Mate there has no current Mate; breaks: a new device, a reader or a group of several Mates is handed a Mate nobody chose (B05, B06, P02)", () => {
+it("PJ223: A person with no visit in the project and not exactly one own Mate there has no current Mate; breaks: a new device, a reader or a group of several Mates is handed a Mate nobody chose (B05, B06, P02)", () => {
   const rows: ReadonlyArray<Row> = [
     {
       row: "B05: a deep link on a new device, several own Mates",
