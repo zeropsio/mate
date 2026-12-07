@@ -10,6 +10,7 @@ export const workSheetFixtures = {
   "p4-draft-ready": { step: "p4-draft-ready" },
   "p6-backlog-task": { step: "p6-backlog-task" },
   "p9-backlog-task-sketch": { step: "p9-backlog-task-sketch" },
+  "p36-taken-on-the-board": { step: "p36-taken-on-the-board" },
   "p37-taken-with-crew": {
     step: "p37-taken-with-crew",
     // The same steps its card in the chat draws while a piece asks.

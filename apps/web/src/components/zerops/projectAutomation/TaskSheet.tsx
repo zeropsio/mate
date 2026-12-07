@@ -48,7 +48,7 @@ import { useReviewWide, WorkSheet, WorkSheetCrew, WorkSheetHistory } from "../re
 import { MateFace } from "../primitives";
 import { TaskBrief } from "../TaskBrief";
 import type { BoardVerbs, BoardView } from "./boardView";
-import { faceOfRow, holderName, TaskLead, VerbPress } from "./BoardList";
+import { faceOfRow, holderName, OpenPress, TaskLead, VerbPress } from "./BoardList";
 import { useTaskSheetWork } from "./useTaskSheetWork";
 import { useAppBoard } from "./ProjectAutomation";
 import type { RowPress } from "./projectAutomation.logic";
@@ -135,7 +135,8 @@ export function TaskSheet({
   };
   const pressesShown =
     press.kind !== "idle" ||
-    (verbs !== undefined && (primary !== null || (editable && !editing) || quiet));
+    can.conversation ||
+    (verbs !== undefined && (primary !== null || (editable && !editing)));
   const presses = !pressesShown ? null : (
     <Presses
       board={board}
@@ -673,9 +674,11 @@ function Refs({
 
 /**
  * Its presses, at its head under where it stands: the reader's next act in the primary ink where
- * the head holds it (Take, Review, Mark done, Drop the need), Edit or Tell beside it, and ··· with
- * Put back, Mark done and Stop. Stop asks for confirmation in place. The question holds its own
- * answer press. An active write or HQ refusal appears under the presses.
+ * the head holds it (Take, Review, Mark done, Drop the need), Edit or Tell beside it, the way to
+ * its conversation once it has one, and ··· with Put back, Mark done and Stop beside a press of
+ * the reader's own: alone it would be the head's ··· said twice. Stop asks for confirmation in
+ * place. The question holds its own answer press. An active write or HQ refusal appears under the
+ * presses.
  */
 function Presses({
   row,
@@ -717,16 +720,27 @@ function Presses({
         </Button>
       </div>
     );
-  if (verbs === undefined || (primary === null && edit === null && !quiet))
+  const own = verbs !== undefined && (primary !== null || edit !== null);
+  const conversation = can.conversation ? row.route : null;
+  if (!own && conversation === null)
     return press.kind === "idle" ? null : <PressWords press={press} />;
   return (
     <div className="grid min-w-0 gap-2">
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        {primary === null ? null : (
+        {verbs === undefined || primary === null ? null : (
           <VerbPress board={board} row={row} variant="primary" verb={primary} verbs={verbs} />
         )}
         {edit}
-        {quiet ? (
+        {conversation === null ? null : (
+          <OpenPress
+            href={conversation}
+            label={TAKEN_TASK_PRESSES.conversation}
+            onOpen={board.onOpen}
+            size="sm"
+            variant="secondary"
+          />
+        )}
+        {verbs !== undefined && own && quiet ? (
           <Menu>
             <MenuTrigger render={<Button aria-label="More" size="icon-sm" variant="ghost" />}>
               <EllipsisIcon aria-hidden="true" />

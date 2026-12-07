@@ -1433,6 +1433,8 @@ export const TAKEN_TASK_PRESSES = {
   release: "Put back",
   /** Put back's accessible name: where it goes. */
   releaseName: "Put back on the Board",
+  /** The way from a taken task's sheet to where its Mate works on it. */
+  conversation: "Open its conversation",
 } as const;
 
 /** A press the reader makes on a task. */

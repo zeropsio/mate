@@ -2,6 +2,7 @@
  * The review in every state it reaches (pass 16, R1–R8), for `design-change.html`: the views
  * the app runs, with made-up reads. Fixtures only — no route imports this module.
  */
+import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import type { ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { ClusterFace } from "~/components/zerops/SidebarProjectCluster";
 import { HqEnvironmentId, ZeropsUserId } from "@t3tools/contracts";
@@ -3104,6 +3105,7 @@ export type WorkSheetStep =
   | "p4-draft-ready"
   | "p6-backlog-task"
   | "p9-backlog-task-sketch"
+  | "p36-taken-on-the-board"
   | "p37-taken-with-crew"
   | "p41-piece-review"
   | "p56-crew-draft-ready"
@@ -3475,6 +3477,22 @@ export function WorkSheetState({
             state: "queued",
             // Its sketch is an HQ picture (`TaskBrief`'s), which this page has no HQ to read.
             brief: SHEET_BRIEF,
+          })}
+        />
+      );
+    case "p36-taken-on-the-board":
+      // The Board's own sheet knows no steps of the work: Now leads to where its Mate works.
+      return (
+        <SheetTask
+          task={sheetTask({
+            id: "72",
+            title: "Print the order number on the receipt",
+            state: "working",
+            brief: "Print the order number under the shop's name on every receipt.",
+            mate: { projectId: "p-lark", name: "Lark" },
+            startedAt: minutesAgo(3),
+            taker: { kind: "person", userId: "u-dana", mateProjectId: "p-lark" },
+            link: `${DEFAULT_HOSTED_APP_URL}/mate/p-lark`,
           })}
         />
       );
