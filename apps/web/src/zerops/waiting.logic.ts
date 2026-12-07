@@ -276,7 +276,7 @@ export function changeNeedPhrase(item: WaitingItem, what: string): string {
   return workNeedPhrase(changeOf(item)?.need ?? "accept", what);
 }
 
-/** The Mates Needs you shows under their line before it folds the rest. */
+/** How many Mates to sign in again stand open under their line; more all fold behind it. */
 export const SIGN_INS_SHOWN = 3;
 
 /** The line over the Mates whose coding agent needs them to sign in again: their need, once. */
@@ -385,7 +385,10 @@ export function needsYouList(items: ReadonlyArray<WaitingItem>): NeedsYouList {
   }
   return {
     work,
-    signIns: { shown: signIns.slice(0, SIGN_INS_SHOWN), folded: signIns.slice(SIGN_INS_SHOWN) },
+    signIns:
+      signIns.length > SIGN_INS_SHOWN
+        ? { shown: [], folded: signIns }
+        : { shown: signIns, folded: [] },
     count: work.length + signIns.length,
   };
 }

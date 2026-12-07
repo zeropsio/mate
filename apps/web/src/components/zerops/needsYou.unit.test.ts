@@ -210,7 +210,7 @@ const listed = (items: ReadonlyArray<WaitingItem>) => {
 };
 
 // witness: apps/web/src/zerops/waiting.logic.ts |     if (group === undefined || group.items.length < 2) { →     if (group === undefined || group.items.length < 1) {
-it("MN+1: Needs you stands the changes of one project that one press frees together as one row in the place of the first, opening to them without their own need word, and counts that press once; a change alone, a change of another project or repository, and a change another press frees keep their own rows; breaks: four changes GitHub's lost connection holds say Reconnect GitHub four times and count four", () => {
+it("MN485: Needs you stands the changes of one project that one press frees together as one row in the place of the first, opening to them without their own need word, and counts that press once; a change alone, a change of another project or repository, and a change another press frees keep their own rows; breaks: four changes GitHub's lost connection holds say Reconnect GitHub four times and count four", () => {
   const stand = ["stand", "herbs"] as const;
   expect(
     listed([
@@ -241,7 +241,7 @@ it("MN+1: Needs you stands the changes of one project that one press frees toget
 });
 
 // witness: apps/web/src/zerops/waiting.logic.ts |   item.kind === "sign-in" && item.mate.signInNeed === "sign-in-again"; →   item.kind === "sign-in";
-it("MN+2: Needs you stands every Mate to sign in again after the work rows, in their order, the first three shown and the rest folded, each counted as its own press, while a Mate's first sign-in keeps its place among the work rows; breaks: twelve stale sign-ins bury the work, or a Mate being set up waits folded behind them", () => {
+it("MN486: Needs you stands every Mate to sign in again after the work rows, in their order, standing open where three or fewer and all folded behind their line where more, each counted as its own press, while a Mate's first sign-in keeps its place among the work rows; breaks: twelve stale sign-ins bury the work, or a Mate being set up waits folded behind them", () => {
   expect(
     listed([
       waitingSignIn("ada", "sign-in-again"),
@@ -255,14 +255,21 @@ it("MN+2: Needs you stands every Mate to sign in again after the work rows, in t
     ]),
   ).toEqual({
     work: ["fix", "nova", "tips"],
-    shown: ["ada", "bram", "cleo"],
-    folded: ["dax", "eli"],
+    shown: [],
+    folded: ["ada", "bram", "cleo", "dax", "eli"],
     count: 8,
   });
+  expect(
+    listed([
+      waitingSignIn("ada", "sign-in-again"),
+      waitingChange("fix", ["stand", "herbs"], "fix"),
+      waitingSignIn("bram", "sign-in-again"),
+    ]),
+  ).toEqual({ work: ["fix"], shown: ["ada", "bram"], folded: [], count: 3 });
 });
 
 // witness: apps/web/src/components/zerops/projects/projectsView.logic.ts |   const chores = (urgency: OverviewUrgency) => (show === "waiting" && !urgency.work ? 4 : 0); →   const chores = (urgency: OverviewUrgency) => (show === "waiting" && urgency.work ? 4 : 0);
-it("MN+3: The overview's Needs you tab leads with the projects where work waits on the viewer and follows them with those where only Mates to sign in again wait, each in the order the page gives them, while All and Mine keep their order; breaks: four projects whose only need is a stale sign-in lead the tab and the project with Accepts and Fixes waits off-screen", () => {
+it("MN487: The overview's Needs you tab leads with the projects where work waits on the viewer and follows them with those where only Mates to sign in again wait, each in the order the page gives them, while All and Mine keep their order; breaks: four projects whose only need is a stale sign-in lead the tab and the project with Accepts and Fixes waits off-screen", () => {
   const urgency = { broken: false, asks: false, reviews: false, work: false };
   const projects = {
     ferns: { ...urgency, asks: true },

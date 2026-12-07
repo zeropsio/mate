@@ -399,8 +399,8 @@ function HoldRow({
 
 /**
  * The Mates whose coding agent needs them to sign in again, after the work: one quiet line says
- * the need once and counts them, the first few stand under it and the rest fold behind it. Each row
- * says only its Mate, and its own press.
+ * the need once and counts them. A few stand open under it; more all fold behind it, so a closed
+ * line never shows a part of what it counts. Each row says only its Mate, and its own press.
  */
 function SignInsAgain({
   signIns,
@@ -412,7 +412,7 @@ function SignInsAgain({
   readonly defaultOpen: boolean;
 }) {
   const { shown, folded } = signIns;
-  if (shown.length === 0) return null;
+  if (shown.length + folded.length === 0) return null;
   const rows = (entries: ReadonlyArray<NeedsYouListRow>) =>
     entries.map((entry) => <WaitingRow entry={entry} key={entry.item.key} onOpen={onOpen} />);
   return (
@@ -426,7 +426,7 @@ function SignInsAgain({
           title={SIGN_IN_AGAIN_LINE}
         />
       </div>
-      <ul className={cn(BOARD_ROW.rows, ROWS)}>{rows(shown)}</ul>
+      {shown.length === 0 ? null : <ul className={cn(BOARD_ROW.rows, ROWS)}>{rows(shown)}</ul>}
       {folded.length === 0 ? null : (
         <CollapsiblePanel>
           <ul className={cn(BOARD_ROW.rows, ROWS, "pt-0.5")}>{rows(folded)}</ul>
