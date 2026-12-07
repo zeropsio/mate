@@ -541,6 +541,12 @@ async function vitestRunner(root: string, logs: string) {
     NodeFS.rmSync(outputFile, { force: true });
     NodeFS.rmSync(cpuReport, { force: true });
     const { unhandledErrors } = await vitest.runTestSpecifications(specifications, false);
+    // A fork writes its CPU in its environment's teardown, which runs when the pool stops it after
+    // the file finished; the run resolves without awaiting that stop. Cancelling the finished run
+    // awaits every fork's stop, so the report holds every fork's line before it is read. Vitest
+    // types a custom reason as uninhabitable; the forks pool ignores the reason.
+    const reason = "witness replay reads the forks' CPU";
+    await vitest.cancelCurrentRun(reason as Parameters<typeof vitest.cancelCurrentRun>[0]);
     const workerCpu = NodeFS.existsSync(cpuReport) ? NodeFS.readFileSync(cpuReport, "utf8") : "";
     return {
       report: NodeFS.existsSync(outputFile)
