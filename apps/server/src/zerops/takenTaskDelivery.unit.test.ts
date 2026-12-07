@@ -280,7 +280,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (!(yield* crewsLetGo(taskId))) return; → if (false) return;
 it.effect(
-  "RH+1: HQ's stop of a taken task releases the conversation's take and has the Mate's crews let go of it before it is acknowledged, and a stop a crew could not record is left unacknowledged for HQ to tell again; breaks: a crew goes on working a task stopped on the Board while HQ hears the Mate let go",
+  "RH20: HQ's stop of a taken task releases the conversation's take and has the Mate's crews let go of it before it is acknowledged, and a stop a crew could not record is left unacknowledged for HQ to tell again; breaks: a crew goes on working a task stopped on the Board while HQ hears the Mate let go",
   () =>
     Effect.gen(function* () {
       const { engine, receive, stop } = yield* inMate;

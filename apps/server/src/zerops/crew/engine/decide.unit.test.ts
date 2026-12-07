@@ -3761,7 +3761,7 @@ const hqStopped = (w: CrewWorld, task: string) =>
   w.tell({ _tag: "BoardTaskStopped", task }, { kind: "engine" });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | run?.from?.task === task && → run !== null &&
-it("CD+1: HQ's stop of the Board task a crew's run works stops that run as a person's Stop does, so the crew holds the task no more; a stop of another task leaves the run as it was; breaks: a run whose task was stopped on the Board still offers Resume, and its crew takes no other task and cannot be removed", () => {
+it("CD182: HQ's stop of the Board task a crew's run works stops that run as a person's Stop does, so the crew holds the task no more; a stop of another task leaves the run as it was; breaks: a run whose task was stopped on the Board still offers Resume, and its crew takes no other task and cannot be removed", () => {
   const w = workingBoardTask();
   w.press({ _tag: "pause", runId: w.state.run!.id });
   hqStopped(w, "board-9");
@@ -3775,7 +3775,7 @@ it("CD+1: HQ's stop of the Board task a crew's run works stops that run as a per
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | b.emit({ _tag: "UpNextUpdated", upNext: null }); → b.emit({ _tag: "UpNextUpdated", upNext: b.state.upNext });
-it("CD+2: HQ's stop of the Board task a crew has up next drops it, so no run starts for it when the crew's turn comes; breaks: a task stopped or put back on the Board still starts in the crew once the other crew finishes", () => {
+it("CD183: HQ's stop of the Board task a crew has up next drops it, so no run starts for it when the crew's turn comes; breaks: a task stopped or put back on the Board still starts in the crew once the other crew finishes", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("builder")));
   const from = { conversationId: "mate-thread", task: "board-7" };
@@ -3794,7 +3794,7 @@ it("CD+2: HQ's stop of the Board task a crew has up next drops it, so no run sta
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | runTransition(runFrom(run), { type: "stop" }).kind === "moved" → true
-it("CD+3: HQ's stop of a Board task told again once the crew let go of it is taken and changes nothing more; breaks: HQ repeating a stop its acknowledgment was lost for is refused by the crew, so the Mate never acknowledges it", () => {
+it("CD184: HQ's stop of a Board task told again once the crew let go of it is taken and changes nothing more; breaks: HQ repeating a stop its acknowledgment was lost for is refused by the crew, so the Mate never acknowledges it", () => {
   const w = workingBoardTask();
   hqStopped(w, "board-7");
   const stopped = w.state;

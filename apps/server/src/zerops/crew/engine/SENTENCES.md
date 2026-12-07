@@ -1,4 +1,4 @@
-next: CD182
+next: CD185
 
 - CD108 — A Crew preview grant follows its own request and member. A missing dev server offers the person who allowed it recovery and a late read from an ended request cannot grant the next one
 - CD122 — A crewmate's request to show its copy on dev that ends without its claim turn is answered once in its conversation: the person declined it, it timed out, or the run's dev grant found no dev server to show it on, which ends it at once with nothing waiting on the person; breaks: a builder that asked sits waiting for an answer that never comes
@@ -179,6 +179,6 @@ next: CD182
 - CD179 — Remove the crew is taken for a crew whose home was written and that was never made, and any other press on it is still refused; breaks: a crew a person named and did not create can never be discarded: Discard answers that no crew is set up yet
 - CD180 — Applying a seated crewmate's new name and tint gives its agent the new name and shows both in the crew's snapshot, in the conversation it has; breaks: a renamed crewmate keeps its old name on its conversation, or a new tint never reaches its face
 - CD181 — A crew whose log was written before attempt rows kept their start folds every attempt row with the time of the step that opened it, so its board shows when the attempt started; breaks: the Mate exits at every boot on such a log, and its updates fall back to the old release
-- CD+1 — HQ's stop of the Board task a crew's run works stops that run as a person's Stop does, so the crew holds the task no more; a stop of another task leaves the run as it was; breaks: a run whose task was stopped on the Board still offers Resume, and its crew takes no other task and cannot be removed
-- CD+2 — HQ's stop of the Board task a crew has up next drops it, so no run starts for it when the crew's turn comes; breaks: a task stopped or put back on the Board still starts in the crew once the other crew finishes
-- CD+3 — HQ's stop of a Board task told again once the crew let go of it is taken and changes nothing more; breaks: HQ repeating a stop its acknowledgment was lost for is refused by the crew, so the Mate never acknowledges it
+- CD182 — HQ's stop of the Board task a crew's run works stops that run as a person's Stop does, so the crew holds the task no more; a stop of another task leaves the run as it was; breaks: a run whose task was stopped on the Board still offers Resume, and its crew takes no other task and cannot be removed
+- CD183 — HQ's stop of the Board task a crew has up next drops it, so no run starts for it when the crew's turn comes; breaks: a task stopped or put back on the Board still starts in the crew once the other crew finishes
+- CD184 — HQ's stop of a Board task told again once the crew let go of it is taken and changes nothing more; breaks: HQ repeating a stop its acknowledgment was lost for is refused by the crew, so the Mate never acknowledges it

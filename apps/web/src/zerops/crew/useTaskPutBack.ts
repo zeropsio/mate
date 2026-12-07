@@ -2,8 +2,10 @@
  * *Put back* on a task the Mate took, as every surface of the Mate presses it: the task goes back
  * on the Board at HQ first, and only once HQ took it back does the Mate's crew that has it up next
  * drop it (`dropUpNext`). Dropped first, the Mate would hear the still-taken task as its main
- * conversation's and start a turn for it. A crew whose run works the task goes on working it: only
- * that run's Stop ends it.
+ * conversation's and start a turn for it. A Mate that hears HQ's put back has its crews let go by
+ * themselves (a run working the task stops, one that has it up next drops it); a Mate from before
+ * that does not, so the press still asks the crew, and what it reports is what the crew holds
+ * afterwards, never whose request got there first.
  */
 import { crewHoldOf } from "@t3tools/client-runtime/zerops/crew/crews";
 import {
@@ -65,6 +67,10 @@ export function useTaskPutBack(
       input: { _tag: "dropUpNext", task: taskId, crewId: holder },
     });
     if (dropped._tag === "Success" || isAtomCommandInterrupted(dropped)) return null;
+    // Refused because the crew let go on HQ's word first: it holds the task no more, which is
+    // what the press was for.
+    const crew = await read(holder);
+    if (crew !== null && crewHoldOf(crew, taskId)?.kind !== "up-next") return null;
     return { at: "crew", words: crewFailureSentence(squashAtomCommandFailure(dropped)) };
   };
 }
