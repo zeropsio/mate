@@ -49,6 +49,7 @@ const standing = {
   otherSetup: false,
   zeropsProduction: false,
   setUpOffered: true,
+  outsideOffered: false,
   waits: undefined,
   refused: undefined,
 };
@@ -64,6 +65,20 @@ it("MN53: Once HQ holds the application's production, a sheet not pressed here l
   const absent = putLiveSheetNow(sheet(false), { ...standing, zeropsProduction: true });
   expect(absent.placed).toBeUndefined();
   expect(absent.setUpYourself).toBe(true);
+});
+
+// witness: apps/web/src/zerops/putLive.logic.ts | const offers = { setUpYourself: input.setUpOffered, alreadyLive: input.outsideOffered }; → const offers = { setUpYourself: input.setUpOffered, alreadyLive: input.setUpOffered };
+it("MN+1: Put it live offers Already live elsewhere to whoever may say production is deployed outside Mate, and to nobody once production is made or its run is under way; breaks: an Owner cannot say production runs elsewhere, or a reader is offered a form HQ refuses", () => {
+  const open = { ...standing, zeropsProduction: true, setUpOffered: false };
+  expect(putLiveSheetNow(sheet(false), { ...open, outsideOffered: true }).alreadyLive).toBe(true);
+  expect(
+    putLiveSheetNow(sheet(false), { ...open, setUpOffered: true, outsideOffered: false })
+      .alreadyLive,
+  ).toBe(false);
+  for (const under of [{ placed: true }, { going: true }, { pressedHere: true }])
+    expect(
+      putLiveSheetNow(sheet(false), { ...open, outsideOffered: true, ...under }).alreadyLive,
+    ).toBe(false);
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts | ...(standing.endable === true ? { endable: true as const } : {}), → ...({}),

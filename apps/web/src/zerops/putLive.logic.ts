@@ -85,6 +85,8 @@ export interface PutLiveSheetModel {
   readonly placed?: true | undefined;
   /** Whether the project's own form for production is offered from the sheet. */
   readonly setUpYourself?: boolean | undefined;
+  /** Whether the sheet offers saying production is already live elsewhere, instead of here. */
+  readonly alreadyLive?: boolean | undefined;
 }
 
 /** One answer to who production is for, and what it makes, in the person's words. */
@@ -262,12 +264,18 @@ export function putLiveSheetNow(
     readonly zeropsProduction: boolean | undefined;
     /** HQ offers the project's own form for production. */
     readonly setUpOffered: boolean;
+    /** The person may say production is deployed outside Mate (`useAppOutsideProduction`). */
+    readonly outsideOffered: boolean;
     readonly waits: string | undefined;
     readonly refused: string | undefined;
   },
 ): PutLiveSheetModel {
   if (input.pressedHere)
-    return { ...putLiveSheetUnderWay(model, { pressedHere: true }), setUpYourself: false };
+    return {
+      ...putLiveSheetUnderWay(model, { pressedHere: true }),
+      setUpYourself: false,
+      alreadyLive: false,
+    };
   if (input.placed)
     return {
       ...model,
@@ -284,15 +292,20 @@ export function putLiveSheetNow(
       refused: undefined,
       placed: true,
       setUpYourself: false,
+      alreadyLive: false,
     };
   if (input.going)
-    return { ...putLiveSheetUnderWay(model, { pressedHere: false }), setUpYourself: false };
-  const setUpYourself = input.setUpOffered;
-  if (input.otherSetup) return { ...model, hold: OTHER_SETUP, setUpYourself };
-  if (input.zeropsProduction === false) return { ...model, hold: GIT_ONLY, setUpYourself };
+    return {
+      ...putLiveSheetUnderWay(model, { pressedHere: false }),
+      setUpYourself: false,
+      alreadyLive: false,
+    };
+  const offers = { setUpYourself: input.setUpOffered, alreadyLive: input.outsideOffered };
+  if (input.otherSetup) return { ...model, hold: OTHER_SETUP, ...offers };
+  if (input.zeropsProduction === false) return { ...model, hold: GIT_ONLY, ...offers };
   if (input.waits !== undefined && model.hold === undefined)
-    return { ...model, hold: input.waits, setUpYourself };
-  return { ...model, refused: input.refused, setUpYourself };
+    return { ...model, hold: input.waits, ...offers };
+  return { ...model, refused: input.refused, ...offers };
 }
 
 // ---------------------------------------------------------------------------

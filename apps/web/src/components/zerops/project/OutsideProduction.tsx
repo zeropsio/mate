@@ -1,16 +1,16 @@
 /**
  * A production deployed outside Mate, on the project's page: the row that says so in the place of
  * the Going live card (`ProductionOutside`), and the short form that says it, changes its address or
- * takes it back (`OutsideProductionForm`), a dialog opened from the section's own action:
- * *Already live elsewhere* over Going live, *Change* over the row. An Owner or Admin presses;
- * anyone else reads the row.
+ * takes it back (`OutsideProductionDialog`), opened from the section's own action
+ * (`OutsideProductionForm`: *Change* over the row, or *Already live elsewhere* where Put it live is
+ * not offered) or from the Put it live sheet. An Owner or Admin presses; anyone else reads the row.
  *
  * It is what somebody said, never something Mate saw: no word here says a deploy ran.
  */
 import { Failure } from "~/components/ui/failure";
 import { OUTSIDE_MATE_MEANS, PRODUCTION_OUTSIDE_MATE } from "@t3tools/client-runtime/zerops";
 import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
-import { ArrowUpRightIcon, EllipsisIcon, GlobeIcon } from "lucide-react";
+import { ArrowUpRightIcon, GlobeIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 
 import type { AppOutsideProduction } from "~/zerops/useAppOutsideProduction";
@@ -18,7 +18,6 @@ import type { AppOutsideProduction } from "~/zerops/useAppOutsideProduction";
 import { Button, InlineButton } from "../../ui/button";
 import { Input } from "../../ui/input";
 import { Label } from "../../ui/label";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import {
   Dialog,
   DialogDescription,
@@ -41,16 +40,13 @@ export type OutsideControl = Pick<AppOutsideProduction, "editable" | "press" | "
 export const ALREADY_LIVE_ELSEWHERE = "Already live elsewhere";
 
 /**
- * The form, a dialog its own word opens (`children`: the action of the section's label, as *Manage*
- * is a side row's, so the card under it is the same card whoever reads it): one sentence on what
- * it means, an optional Address, Save; where it stands already, *No longer true*. It stays
- * open while HQ is asked and until the page under it says what HQ took; HQ's refusal is said in it.
+ * The form's opener as a section's action (`children`: the action of the section's label, as
+ * *Manage* is a side row's, so the card under it is the same card whoever reads it).
  */
 export function OutsideProductionForm({
   name,
   current,
   control,
-  inMenu = false,
   children,
 }: {
   /** The project's name. */
@@ -58,47 +54,70 @@ export function OutsideProductionForm({
   /** How it stands: `null` where nobody said production is deployed outside Mate. */
   readonly current: { readonly address: string | null } | null;
   readonly control: OutsideControl;
-  readonly inMenu?: boolean;
   readonly children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  return (
+    <>
+      <span data-zerops-outside-production-open="">
+        <SectionAction
+          onClick={() => {
+            control.reset();
+            setOpen(true);
+          }}
+        >
+          {children}
+        </SectionAction>
+      </span>
+      <OutsideProductionDialog
+        control={control}
+        current={current}
+        name={name}
+        onClose={() => setOpen(false)}
+        open={open}
+      />
+    </>
+  );
+}
+
+/**
+ * The form, a dialog: one sentence on what it means, an optional Address, Save; where it stands
+ * already, *No longer true*. It stays open while HQ is asked
+ * and until the page under it says what HQ took; HQ's refusal is said in it.
+ */
+export function OutsideProductionDialog({
+  name,
+  current,
+  control,
+  open,
+  onClose,
+}: {
+  /** The project's name. */
+  readonly name: string;
+  /** How it stands: `null` where nobody said production is deployed outside Mate. */
+  readonly current: { readonly address: string | null } | null;
+  readonly control: OutsideControl;
+  readonly open: boolean;
+  readonly onClose: () => void;
+}) {
   const [typed, setTyped] = useState("");
+  const [shown, setShown] = useState(false);
+  // Each opening starts from what stands; its opener forgets the last refusal (`control.reset`).
+  if (open !== shown) {
+    setShown(open);
+    if (open) setTyped(current?.address ?? "");
+  }
   const id = useId();
   const { press, save } = control;
   const saving = press.kind === "saving";
   const address = outsideAddressOf(typed);
-  const close = () => {
-    setOpen(false);
-  };
-  const edit = () => {
-    setTyped(current?.address ?? "");
-    control.reset();
-    setOpen(true);
-  };
+  const close = onClose;
   return (
     <>
-      <span data-zerops-outside-production-open="">
-        {inMenu ? (
-          <Menu>
-            <MenuTrigger
-              render={
-                <Button aria-label="Production options" size="icon-sm" variant="ghost-muted" />
-              }
-            >
-              <EllipsisIcon aria-hidden="true" />
-            </MenuTrigger>
-            <MenuPopup align="end">
-              <MenuItem onClick={edit}>{children}</MenuItem>
-            </MenuPopup>
-          </Menu>
-        ) : (
-          <SectionAction onClick={edit}>{children}</SectionAction>
-        )}
-      </span>
       <Dialog
         onOpenChange={(next) => {
           // Asked of HQ, it stays until HQ answered: its answer is said here.
-          if (!saving) setOpen(next);
+          if (!saving && !next) onClose();
         }}
         open={open}
       >

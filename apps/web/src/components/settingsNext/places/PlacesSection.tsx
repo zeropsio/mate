@@ -120,31 +120,21 @@ export function PlacesSection({
     (production?.kind === "absent" || (outside && outsideAddress !== undefined))
       ? application.groupName
       : undefined;
-  const productionActions =
-    !mayPutLive && outsideName === undefined ? null : (
-      <>
-        {mayPutLive ? (
-          <Button
-            className="min-w-32"
-            onClick={() => openPutLive(groupId)}
-            size="sm"
-            variant="secondary"
-          >
-            Put it live…
-          </Button>
-        ) : null}
-        {outsideName === undefined ? null : (
-          <OutsideProductionForm
-            control={outsideControl}
-            current={outsideAddress ?? null}
-            inMenu={mayPutLive}
-            name={outsideName}
-          >
-            {outside ? "Change" : ALREADY_LIVE_ELSEWHERE}
-          </OutsideProductionForm>
-        )}
-      </>
-    );
+  // One verb in P1's slot: where Put it live is offered, its sheet also offers Already live
+  // elsewhere; otherwise the outside form's own action stands there.
+  const productionActions = mayPutLive ? (
+    <Button className="min-w-32" onClick={() => openPutLive(groupId)} size="sm" variant="secondary">
+      Put it live…
+    </Button>
+  ) : outsideName === undefined ? null : (
+    <OutsideProductionForm
+      control={outsideControl}
+      current={outsideAddress ?? null}
+      name={outsideName}
+    >
+      {outside ? "Change" : ALREADY_LIVE_ELSEWHERE}
+    </OutsideProductionForm>
+  );
   const actions = (row: SettingsPlaceRow) => {
     if (row.hidden) {
       const entry = row.id === undefined ? undefined : hiddenById.get(row.id);

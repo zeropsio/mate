@@ -46,9 +46,11 @@ import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { useZeropsGroupRecipe } from "~/zerops/useZeropsGroupRecipe";
 import { writeTrouble } from "~/zerops/zeropsWrite";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
+import { useAppOutsideProduction } from "~/zerops/useAppOutsideProduction";
 
 import { Dialog } from "../ui/dialog";
 import { PutLiveSheet } from "./PutLiveSheet";
+import { OutsideProductionDialog } from "./project/OutsideProduction";
 import { releaseOfferRows, type ReleaseChangeRow } from "./review/ZeropsReview.logic";
 import { useDraftPeople } from "./projects/ProjectPeople";
 import {
@@ -92,6 +94,8 @@ export function PutLiveHost() {
   // Production's own form opens once the sheet has gone, as from any other door: the focus goes
   // back to what opened the sheet first, and the form takes it from there.
   const then = useRef<(() => void) | null>(null);
+  // The project whose Already live elsewhere form the sheet left for, and whether it is open.
+  const [outside, setOutside] = useState<{ readonly groupId: string; readonly open: boolean }>();
   if (status !== "signed-in") return null;
   return (
     <>
@@ -110,12 +114,23 @@ export function PutLiveHost() {
           <PutLiveSheetContainer
             ask={shown}
             key={shown.groupId}
+            onAlreadyLive={() => {
+              then.current = () => setOutside({ groupId: shown.groupId, open: true });
+            }}
             onLeave={(next) => {
               then.current = next;
             }}
           />
         )}
       </PutLiveFrame>
+      {outside === undefined ? null : (
+        <PutLiveOutside
+          groupId={outside.groupId}
+          key={outside.groupId}
+          onClose={() => setOutside({ ...outside, open: false })}
+          open={outside.open}
+        />
+      )}
       <PutLiveReviews />
     </>
   );
@@ -148,6 +163,29 @@ function PutLiveReviews() {
   return null;
 }
 
+/** The outside form the sheet left for: said for a production nobody said is outside yet. */
+function PutLiveOutside({
+  groupId,
+  open,
+  onClose,
+}: {
+  readonly groupId: string;
+  readonly open: boolean;
+  readonly onClose: () => void;
+}) {
+  const control = useAppOutsideProduction(groupId);
+  const name = useProjectInventoryEntry(groupId)?.group.name ?? "The project";
+  return (
+    <OutsideProductionDialog
+      control={control}
+      current={null}
+      name={name}
+      onClose={onClose}
+      open={open}
+    />
+  );
+}
+
 const NOTHING_ON_MAIN = "The project has nothing on main to put live yet.";
 
 type PutLiveIntent = Extract<
@@ -166,9 +204,12 @@ type PutLivePress =
 
 function PutLiveSheetContainer({
   ask,
+  onAlreadyLive,
   onLeave,
 }: {
   readonly ask: PutLiveAsk;
+  /** Asks for the outside form once the sheet has gone. */
+  readonly onAlreadyLive: () => void;
   /** What runs once the sheet has gone. */
   readonly onLeave: (next: () => void) => void;
 }) {
@@ -206,6 +247,7 @@ function PutLiveSheetContainer({
   const operations = useAccountOperations();
   // Production gets the project's people at their level there, as a stage added from it does.
   const people = useDraftPeople(ask.groupId, "production");
+  const outside = useAppOutsideProduction(ask.groupId);
   const standing = usePutLiveStanding(ask.groupId);
   // Another operation HQ runs on the application refuses this start (`operation_in_flight`).
   const operation = useAtomValue(applicationOperationAtom(ask.groupId));
@@ -322,6 +364,7 @@ function PutLiveSheetContainer({
     otherSetup,
     zeropsProduction: offers?.zerops?.production,
     setUpOffered: work.releaseAction === "put-live",
+    outsideOffered: outside.editable === true && flow !== undefined && flow.outside === undefined,
     waits,
     refused: press.kind === "uncertain" || press.kind === "refused" ? press.reason : undefined,
   });
@@ -334,6 +377,15 @@ function PutLiveSheetContainer({
               onLeave(() => {
                 addEnvironment(ask.groupId, "production");
               });
+              close();
+            }
+          : undefined
+      }
+      onAlreadyLive={
+        sheet.alreadyLive === true
+          ? () => {
+              outside.reset();
+              onAlreadyLive();
               close();
             }
           : undefined

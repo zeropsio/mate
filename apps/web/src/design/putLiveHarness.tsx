@@ -206,6 +206,7 @@ function Harness() {
           model={BUSY ? putLiveSheetUnderWay(model, { pressedHere: true }) : model}
           onShape={setShape}
           onSetUpYourself={noop}
+          onAlreadyLive={BUSY ? undefined : noop}
           onPutLive={noop}
           onSeeCode={noop}
         />

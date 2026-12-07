@@ -6,10 +6,13 @@
  * version are decided, and HQ releases to production once it made it (`putLive.logic.ts`). The
  * press approves the services it names: HQ stops at the release's review for anything else.
  * What it cannot know it asks, once: who production is for — nothing picked for the person, the
- * button waiting for the answer.
+ * button waiting for the answer. Where production already runs somewhere else, its Where says so
+ * instead (*Already live elsewhere…*), leaving the sheet for that form.
  */
 import type { ProductionShape } from "@t3tools/shared/hqRelease";
 import { GitMergeIcon, GlobeIcon } from "lucide-react";
+
+import { ALREADY_LIVE_ELSEWHERE } from "./project/OutsideProduction";
 import { useId, useRef } from "react";
 
 import type { PutLiveService, PutLiveSheetModel } from "~/zerops/putLive.logic";
@@ -54,6 +57,7 @@ export function PutLiveSheet({
   onPutLive,
   onSeeCode,
   onSetUpYourself,
+  onAlreadyLive,
   onShape,
 }: {
   readonly model: PutLiveSheetModel;
@@ -67,6 +71,8 @@ export function PutLiveSheet({
    * an agent in it, or a branch of their Git repository instead of a Zerops project.
    */
   readonly onSetUpYourself?: (() => void) | undefined;
+  /** The form that says production is deployed outside Mate, instead of putting it live here. */
+  readonly onAlreadyLive?: (() => void) | undefined;
 }) {
   const press = useRef<HTMLButtonElement>(null);
   const asked = useId();
@@ -141,6 +147,16 @@ export function PutLiveSheet({
                     </p>
                   ) : where.creates.length === 0 ? null : (
                     <p className={STOP_LINE}>{createsLine(where.creates)}</p>
+                  )}
+                  {onAlreadyLive === undefined ? null : (
+                    <Button
+                      className="-ms-2 self-start"
+                      onClick={onAlreadyLive}
+                      size="xs"
+                      variant="link"
+                    >
+                      {ALREADY_LIVE_ELSEWHERE}…
+                    </Button>
                   )}
                   {where.shapes === undefined ? (
                     // Who it is for, still read: both answers' room held.
