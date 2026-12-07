@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test";
 
 import type { ProcessMate, ProcessPerson } from "../work/processSteps.ts";
 import { crewOfDraft, crewWorkProcess, type CrewWorkFacts } from "./crewWork.ts";
+import { CREW_BROKE_WORDS } from "./phrases.ts";
 import { crewSnapshotFixture } from "./testing/fixtures.ts";
 
 const fixture = crewSnapshotFixture();
@@ -111,7 +112,10 @@ it("CA38: A piece waits on the person where the run's standing places it: a ques
     expect(work?.at === "building" ? work.pieces?.[0] : work).toMatchObject(expected);
   }
   const failed = crewWorkProcess(
-    facts([task("t1", "rework")], [need("check-failed", { taskId: "t1", text: "fee twice" })]),
+    facts(
+      [task("t1", "rework")],
+      [need("check-failed", { taskId: "t1", text: "the cart shows the fee twice" })],
+    ),
   );
   const reason =
     failed?.at === "building" && failed.pieces?.[0]?.state === "failed"
@@ -213,4 +217,20 @@ it("CA43: The plan stands from when the person accepted it, a piece's last answe
     questions: pieces[0]?.questions,
     tookMs: pieces[1]?.state === "done" ? pieces[1].tookMs : null,
   }).toEqual({ plan: { at: at("09:02") }, questions: undefined, tookMs: undefined });
+});
+
+// witness: packages/client-runtime/src/zerops/crew/phrases.ts |       return { word: CREW_BROKE_WORDS[kind], detail: said(row.text) }; →       return { word: CREW_BROKE_WORDS["check-failed"], detail: said(row.text) };
+it("CA+2: A stopped piece's row says what happened, a failed check only where its check failed and a builder whose turn ended without a report stopped mid-way, and its box says why without saying it again; breaks: a builder that stopped mid-way reads Check failed though no check ran", () => {
+  const stopped = (row: CrewAttention) => {
+    const work = crewWorkProcess(facts([task("t1", "rework")], [row]));
+    const piece = work?.at === "building" ? work.pieces?.[0] : undefined;
+    return piece?.state === "failed" ? [piece.word, piece.reason] : null;
+  };
+  expect([
+    stopped(need("stalled", { taskId: "t1", text: "its turn ended without a report" })),
+    stopped(need("check-failed", { taskId: "t1", text: "the cart shows the fee twice" })),
+  ]).toEqual([
+    [CREW_BROKE_WORDS.stalled, "Its turn ended without a report."],
+    [CREW_BROKE_WORDS["check-failed"], "The cart shows the fee twice."],
+  ]);
 });

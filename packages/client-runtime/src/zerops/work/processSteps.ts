@@ -18,7 +18,6 @@ import { crewPiecesCounted } from "../crew/crewRunStanding.ts";
 import { CREW_PROCESS_WORDS, CREW_ROW_VERBS, crewRowVerbLine } from "../crew/phrases.ts";
 import {
   PLACE_WORDS,
-  PROCESS_FAILURE_WORDS,
   PROCESS_NEED_WORDS as PROCESS_NEED,
   PROCESS_PRESS_WORDS as PROCESS_PRESS,
   PROCESS_STEP_WORDS as PROCESS_STEP,
@@ -82,9 +81,18 @@ export type ProcessPiece = {
   | { readonly state: "queued" | "running" }
   /** In the Mate's code; how long it took where that is known. */
   | { readonly state: "done"; readonly tookMs?: number | undefined }
-  /** It waits on the person since `since`: a question, a failed check, or a finished piece to accept. */
+  /** It waits on the person since `since`: a question, or a finished piece to accept. */
   | { readonly state: "asks" | "review"; readonly since: string }
-  | { readonly state: "failed"; readonly since: string; readonly reason: string }
+  /**
+   * It stopped, since `since`: `word` says what happened at its row's end ("Check failed",
+   * "Stopped mid-way"), `reason` what explains it in its open box; `null` where the word says it all.
+   */
+  | {
+      readonly state: "failed";
+      readonly since: string;
+      readonly word: string;
+      readonly reason: string | null;
+    }
 );
 
 /**
@@ -754,12 +762,14 @@ function pieceRow(
       return {
         ...base,
         glyph: "failed",
-        need: PROCESS_FAILURE_WORDS.check,
+        need: piece.word,
         time: waited(piece.since),
         body: {
           tone: "failed",
           lines: [
-            { kind: "said", key: "reason", text: piece.reason, muted: true },
+            ...(piece.reason === null
+              ? []
+              : [{ kind: "said" as const, key: "reason", text: piece.reason, muted: true }]),
             ...(mine
               ? [
                   {

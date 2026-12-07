@@ -649,6 +649,66 @@ export const crewGoneDependency = (
     .find((entry) => entry?.state === "discarded" || entry?.state === "parked");
 
 /**
+ * What stopped a piece, by the crew's row that says so: the one word its row ends in. A check
+ * failed only where a check ran; a builder whose turn ended without a report stopped mid-way. Its
+ * keys are every standing that stops a piece (`crewRunStanding` places a piece with one as broke).
+ */
+export const CREW_BROKE_WORDS = {
+  "check-failed": "Check failed",
+  stalled: "Stopped mid-way",
+  interrupted: "Interrupted",
+  parked: "Stopped",
+  "cant-start": "Couldn't start",
+  conflict: "Clashes",
+  "dependency-gone": "Held up",
+  "dependency-elsewhere": "Held up",
+} as const satisfies Partial<Record<CrewAttention["kind"], string>>;
+
+/** A standing that stops a piece. */
+export type CrewBrokeKind = keyof typeof CREW_BROKE_WORDS;
+
+/**
+ * A stopped piece as its row says it once: the word for what happened (`CREW_BROKE_WORDS`), and
+ * what explains it, without that word, for the box its row opens; `null` where the word says it
+ * all. A piece the crew set aside with no row of its own stopped, for the reason it kept.
+ */
+export function crewBrokeWords(
+  row: CrewAttention | undefined,
+  task: Pick<CrewTask, "reason">,
+  crew: Parameters<typeof crewNeedSentence>[1],
+  mateName: string,
+): { readonly word: string; readonly detail: string | null } {
+  const said = (words: string | null | undefined) =>
+    words == null || words.trim() === "" ? null : sentence(words);
+  if (row === undefined || !(row.kind in CREW_BROKE_WORDS))
+    return { word: CREW_BROKE_WORDS.parked, detail: said(task.reason) };
+  const kind = row.kind as CrewBrokeKind;
+  switch (kind) {
+    case "interrupted":
+      return {
+        word:
+          row.operation?.status === "failed"
+            ? CREW_BROKE_WORDS.parked
+            : CREW_BROKE_WORDS.interrupted,
+        detail: said(row.text) ?? "Its work stays in its copy.",
+      };
+    case "conflict":
+      return {
+        word: CREW_BROKE_WORDS.conflict,
+        detail:
+          row.paths.length === 0
+            ? `With what's now in ${crewPossessive(mateName)} code.`
+            : `With what's now in ${crewPossessive(mateName)} code, in ${filesWord(row.paths, true)}.`,
+      };
+    case "dependency-gone":
+    case "dependency-elsewhere":
+      return { word: CREW_BROKE_WORDS[kind], detail: crewNeedSentence(row, crew, mateName) };
+    default:
+      return { word: CREW_BROKE_WORDS[kind], detail: said(row.text) };
+  }
+}
+
+/**
  * What a crewmate needs from you, as its row's line says it — the row names
  * the crewmate and the piece, so the line says only what happened. Every line
  * is a sentence; a ready piece's is the finished work's line

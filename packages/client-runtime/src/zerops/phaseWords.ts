@@ -340,14 +340,6 @@ export const PROCESS_NEED_WORDS = {
   fix: NEED_WORDS.fix,
 } as const;
 
-/**
- * What failed, said at the end of a step's row where the failure is the row's news (a piece whose
- * check failed); its open body holds the press that fixes it.
- */
-export const PROCESS_FAILURE_WORDS = {
-  check: "Check failed",
-} as const;
-
 /** The process block's own presses, each with what happens on click. */
 export const PROCESS_PRESS_WORDS = {
   openDraftSite: { label: "Open the Draft's site", tip: "Opens the Draft's own site." },

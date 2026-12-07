@@ -20,8 +20,8 @@ import type {
   ProcessQuestion,
   WorkProcess,
 } from "../work/processSteps.ts";
-import { crewRunPieceWords, crewRunStanding } from "./crewRunStanding.ts";
-import { crewTaskName } from "./phrases.ts";
+import { crewRunStanding } from "./crewRunStanding.ts";
+import { crewBrokeWords, crewTaskName } from "./phrases.ts";
 
 export interface CrewWorkFacts {
   /** The Mate's crew as its feed last said it. */
@@ -164,14 +164,10 @@ export function crewWorkProcess(facts: CrewWorkFacts): WorkProcess | null {
         };
       case "ready":
         return { ...base, state: "review", since };
-      case "broke":
-        return {
-          ...base,
-          state: "failed",
-          since,
-          reason:
-            crewRunPieceWords(placed, snapshot, mate.name, facts.nowMs, null, false).words ?? "",
-        };
+      case "broke": {
+        const { word, detail } = crewBrokeWords(need, task, snapshot, mate.name);
+        return { ...base, state: "failed", since, word, reason: detail };
+      }
       default:
         return { ...base, state: "running" };
     }

@@ -164,6 +164,7 @@ it("WSA100: A failed check opens under its piece with a press asking its builder
         builder: theo,
         state: "failed",
         since: minutesAgo(4),
+        word: "Check failed",
         reason: "The cart shows the fee twice.",
       },
       { id: "slip", title: "Packing slip", builder: edda, state: "running" },

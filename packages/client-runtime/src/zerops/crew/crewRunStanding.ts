@@ -15,6 +15,7 @@ import { mateMarkStateForThreadStatus } from "@t3tools/shared/threadStatus";
 import { matePose } from "../matePose.ts";
 import { crewShowsMoney, crewShowsPlan, type CrewMeter } from "./crewMeter.ts";
 import {
+  CREW_BROKE_WORDS,
   CREW_COPIES_READYING,
   CREW_PIECE_HISTORY_WORDS,
   crewSentBackWord,
@@ -34,6 +35,7 @@ import {
   CREW_WORKS_WHEN_ASKED,
   CREW_WRAPPING_UP,
   crewBrokenCopyWord,
+  crewBrokeWords,
   crewInCodeWord,
   crewLineAsksWord,
   crewLineBrokenWord,
@@ -147,16 +149,7 @@ const BUILDING: ReadonlySet<CrewTask["state"]> = new Set([
   "landing",
 ]);
 const REVIEWING: ReadonlySet<CrewTask["state"]> = new Set(["review", "ready", "waiting-on-you"]);
-const BROKE: ReadonlySet<CrewAttention["kind"]> = new Set([
-  "check-failed",
-  "cant-start",
-  "stalled",
-  "parked",
-  "conflict",
-  "interrupted",
-  "dependency-gone",
-  "dependency-elsewhere",
-]);
+const BROKE: ReadonlySet<string> = new Set(Object.keys(CREW_BROKE_WORDS));
 const REVIEW_WAIT: ReadonlySet<CrewAttention["kind"]> = new Set([
   "ready-to-land",
   "review-wait",
@@ -1066,9 +1059,7 @@ export function crewRunPieceWords(
       case "asks":
         return piece.need?.text?.trim() ?? piece.task.question;
       case "broke":
-        return piece.need === undefined
-          ? (piece.task.reason ?? "Stopped")
-          : crewNeedSentence(piece.need, snapshot, mateName);
+        return crewBrokeWords(piece.need, piece.task, snapshot, mateName).detail;
       case "waits":
         return after === null ? null : `Waits for ${after}`;
       case "next":
@@ -1104,7 +1095,7 @@ export function crewRunPieceWords(
       case "asks":
         return "Asks";
       case "broke":
-        return piece.need?.kind === "check-failed" ? "Failing" : "Stuck";
+        return crewBrokeWords(piece.need, piece.task, snapshot, mateName).word;
       case "ready":
         return "Review";
       case "theirs":
