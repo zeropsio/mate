@@ -217,7 +217,7 @@ it("SNM16: Settings in a Mate's chat popover opens that Mate's page on its proje
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | if (member.visibility === "listed") { → if (member.visibility === "listed" && group.id === groupId) {
-it("SNM+1: A saved Mate settings link follows a move only when the Mate opens for that viewer in its new project.", () => {
+it("SNM17: A saved Mate settings link follows a move only when the Mate opens for that viewer in its new project.", () => {
   const member: MenuMate = {
     kind: "mate",
     key: "amos",
@@ -572,7 +572,7 @@ it("SNM8: A watcher can open the Mate's conversation without being offered write
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts | if (!page) return undefined; → if (!page && connected) return undefined;
-it("SNM+2: A Mates row says Not answering only once HQ's presence has the Mate away past its grace, and never Connecting… or Updating…, which the Mate's own page says from this tab's link; breaks: a Mate this tab is not yet linked to, or sees updating, reads Connecting… or Updating… on its row instead of its Work.", () => {
+it("SNM18: A Mates row says Not answering only once HQ's presence has the Mate away past its grace, and never Connecting… or Updating…, which the Mate's own page says from this tab's link; breaks: a Mate this tab is not yet linked to, or sees updating, reads Connecting… or Updating… on its row instead of its Work.", () => {
   const away = "2026-12-01T10:00:00.000Z";
   const reading = {
     open: true,

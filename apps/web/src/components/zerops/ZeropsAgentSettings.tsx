@@ -178,7 +178,9 @@ export function ZeropsAgentSettings({
   } else {
     const recorded = recordedAgentRows(recordedAgentSignIns(digest), viewer, nameOf);
     const unknown = authView.unknown;
-    if (recorded.length === 0 && unknown === null && openCode === null && children == null)
+    // React draws nothing for false, so a caller's `cond && <Row />` counts as no row.
+    const extra = children === false ? null : children;
+    if (recorded.length === 0 && unknown === null && openCode === null && extra == null)
       return null;
     content = (
       <>

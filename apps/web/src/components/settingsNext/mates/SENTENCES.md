@@ -1,4 +1,4 @@
-next: SNM17
+next: SNM19
 
 - SNM1 — Project Settings renders the Mates HQ lists for that project in HQ order, including a Mate still being created.
 - SNM3 — The tab and Mate page show only the actions offered to the viewer at that stage of the Mate's life.
@@ -14,5 +14,5 @@ next: SNM17
 - SNM14 — A merged change shows that it is in main on the Overview card and Mates row.
 - SNM15 — A Live change keeps its proved release tag even with an older ready standing.
 - SNM16 — Settings in a Mate's chat popover opens that Mate's page on its project's Mates tab, naming it by the key the project's Mates list gives it, its birth's id while it has one; breaks: Settings from the chat opens the Mates tab with no Mate on it.
-- SNM+1 — A saved Mate settings link follows a move only when the Mate opens for that viewer in its new project.
-- SNM+2 — A Mates row says Not answering only once HQ's presence has the Mate away past its grace, and never Connecting… or Updating…, which the Mate's own page says from this tab's link; breaks: a Mate this tab is not yet linked to, or sees updating, reads Connecting… or Updating… on its row instead of its Work.
+- SNM17 — A saved Mate settings link follows a move only when the Mate opens for that viewer in its new project.
+- SNM18 — A Mates row says Not answering only once HQ's presence has the Mate away past its grace, and never Connecting… or Updating…, which the Mate's own page says from this tab's link; breaks: a Mate this tab is not yet linked to, or sees updating, reads Connecting… or Updating… on its row instead of its Work.
