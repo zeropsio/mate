@@ -26,7 +26,8 @@
  * conversation's end, `.probeFollow("nova")` measures what a person
  * reading it meets as messages land, `.send(key)` and `.probeSend(key)` send
  * at a conversation's end (`?send=1`) and measure it, and `.follows()` says
- * whether the shown conversation follows its end.
+ * whether the shown conversation follows its end. `?work=1` leaves a change in Nova's last turn
+ * but one; `.workTo(step)` and `.probeWork()` walk its card through its states (`probeWork`).
  *
  * Fixtures only. Nothing here ships — `design-switch.html` is not
  * `index.html`, and no route imports this module.
@@ -71,11 +72,16 @@ import {
   type RunRecord,
 } from "@t3tools/contracts";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
+import type { ZeropsOperationPullRequest } from "@t3tools/client-runtime/zerops/model";
+import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import type { HqWork } from "@t3tools/shared/hqWork";
 import type { ProcessMate } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { WaitSource } from "@t3tools/client-runtime/zerops/work/waitingCards";
 import {
   menuStandingLiterals,
   navigationOfOverviewLiteral,
+  navigationStandingLiteral,
+  standingLiterals,
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import type { MateTintId } from "@t3tools/shared/brand";
 import { Atom, AtomRegistry } from "effect/reactivity";
@@ -91,6 +97,8 @@ import { KeptTimelines } from "~/components/chat/KeptTimelines";
 import type { ConversationNotice } from "~/components/chat/ConversationRows";
 import { branchChangedNotice, resumeCompactionNotice } from "~/components/chat/conversationNotices";
 import type { MessagesTimeline } from "~/components/chat/MessagesTimeline";
+import { HandedResultFactsContext } from "~/components/chat/runResultFacts";
+import type { ResultFacts } from "~/components/chat/runResult.logic";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { readTimelinePosition } from "~/components/chat/timelineScrollAnchoring";
 import type { TimelineEntry } from "~/session-logic";
@@ -104,6 +112,7 @@ import { roomOverEnd, useComposerOverlayInsets } from "~/components/useComposerO
 import { emptyInventoryRegistry } from "./harnessKit";
 import type { AppRouter } from "~/router";
 import { AccountDataContext, type AccountData } from "~/zerops/accountData";
+import { AccountOperationsContext, type AccountOperations } from "~/zerops/accountOperations";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
 import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
@@ -115,6 +124,8 @@ const params = new URLSearchParams(location.search);
 const LATENCY_MS = Number(params.get("latency") ?? 320);
 /** Head the pane with the conversation line: Fen's own chat, then its crew's. */
 const LINE = params.get("line") === "1";
+/** Nova's last turn but one leaves a change whose card walks through its states (`probeWork`). */
+const WORK = params.get("work") === "1";
 const ENVIRONMENT = EnvironmentId.make("environment-harness");
 const BASE = Date.parse("2026-09-29T07:00:00.000Z");
 const at = (minute: number, second = 0) =>
@@ -159,7 +170,12 @@ const COMMANDS = [
 ];
 
 /** A deploy to stage that went through: the run's result is the service it left running. */
-function deployedToStage(id: string, turnId: TurnId, when: string): TimelineEntry {
+function deployedToStage(
+  id: string,
+  turnId: TurnId,
+  when: string,
+  pullRequest?: ZeropsOperationPullRequest,
+): TimelineEntry {
   return {
     id,
     kind: "operation",
@@ -182,6 +198,7 @@ function deployedToStage(id: string, turnId: TurnId, when: string): TimelineEntr
       callIds: [`call-${id}`],
       target: { hostname: "stage" },
       hasResult: true,
+      ...(pullRequest === undefined ? {} : { pullRequest }),
     },
   };
 }
@@ -243,7 +260,14 @@ function turnEntries(thread: string, turn: number, calls: number): TimelineEntry
     });
   }
   if (thread === "nova" && turn === 12) {
-    entries.push(deployedToStage(`${thread}-deploy-${turn}`, turnId, at(minute, 6 + calls * 9)));
+    entries.push(
+      deployedToStage(
+        `${thread}-deploy-${turn}`,
+        turnId,
+        at(minute, 6 + calls * 9),
+        WORK ? WORK_PULL : undefined,
+      ),
+    );
   }
   const answer = `${thread}-answer-${turn}`;
   const answerAt = at(minute, 8 + calls * 9);
@@ -281,7 +305,8 @@ interface HarnessThread {
 }
 
 const THREADS: ReadonlyArray<HarnessThread> = [
-  { key: "nova", name: "Nova", turns: 14, lastCalls: 18 },
+  // With `?work=1` its last turn is short, so the change's card stands in view over it.
+  { key: "nova", name: "Nova", turns: 14, lastCalls: WORK ? 2 : 18 },
   { key: "juno", name: "Juno", turns: 9 },
   { key: "fen", name: "Fen", turns: 3 },
   { key: "mira", name: "Mira", turns: 5, live: true },
@@ -1607,6 +1632,11 @@ function Harness() {
       probeFollow,
       send,
       probeSend,
+      workTo,
+      probeWork: (options?: Parameters<typeof probeWork>[1]) => {
+        const list = shownList();
+        return list === undefined ? null : probeWork(list, options);
+      },
       follows: () => shownFollows,
       threads: THREADS.map((thread) => thread.key),
       frames: landedFrames,
@@ -1647,9 +1677,297 @@ function Harness() {
         >
           {LINE ? <LineHeader current={current} onOpen={setCurrent} /> : thread.name}
         </WorkspacePageHeader>
-        <Pane threadKey={current} />
+        {WORK ? (
+          <WorkFacts>
+            <Pane threadKey={current} />
+          </WorkFacts>
+        ) : (
+          <Pane threadKey={current} />
+        )}
       </main>
     </div>
+  );
+}
+
+/**
+ * `?work=1`: a change's card walked through its states in a real conversation. Nova's last turn
+ * but one leaves change #2, and HQ's read of it moves on as the person acts on it — ready to
+ * accept, accepted while its check runs, checked with the person's Merge, merging, merged, then
+ * the release it goes out in. `__switchHarness.workTo(step)` stands it at a step;
+ * `.probeWork()` walks every step and samples each painted frame: the card's height and top, the
+ * row under it, and the room between the card and the rows beside it, so a step that cuts, or a
+ * list that catches up a frame late, shows as a move.
+ */
+/** The change Nova's turn leaves. */
+const WORK_PULL: ZeropsOperationPullRequest = { repository: "app", number: 2 };
+
+const TITLE = "Add a /status page";
+const ACCEPTED_AT = "2026-09-29T09:20:00.000Z";
+const CHECKED_AT = "2026-09-29T09:23:00.000Z";
+const HEAD = "4".repeat(40);
+
+/** The Preview check of the accepted version, running or passed. */
+function checkOf(state: "building" | "passed") {
+  return {
+    id: "preview-harness-2",
+    repo: WORK_PULL.repository,
+    number: WORK_PULL.number,
+    head: HEAD,
+    origin: "accept" as const,
+    version: 1,
+    state,
+    at: state === "passed" ? CHECKED_AT : ACCEPTED_AT,
+    steps: [
+      {
+        part: "app",
+        phase: state === "passed" ? ("health" as const) : ("build" as const),
+        state: state === "passed" ? ("passed" as const) : ("started" as const),
+      },
+    ],
+  };
+}
+
+const accepted = {
+  acceptedVersion: {
+    number: 1,
+    head: HEAD,
+    title: TITLE,
+    acceptedAt: ACCEPTED_AT,
+    acceptedBy: "dana",
+  },
+};
+
+function row(
+  answer: Parameters<typeof navigationStandingLiteral>[2],
+  more: Partial<HqNavigationChange> = {},
+): HqNavigationChange {
+  return {
+    ...navigationStandingLiteral(WORK_PULL.number, TITLE, answer),
+    repo: WORK_PULL.repository,
+    ...more,
+  };
+}
+
+/** The release a merged change goes out in, once HQ says it carries it. */
+const NEXT_RELEASE: HqWork["release"] = {
+  candidate: null,
+  carries: null,
+  gate: "open",
+  reason: null,
+  tag: "v1.4.0",
+  inFlight: null,
+  outside: null,
+};
+
+/** One step of the walk: HQ's row of the change, and the release it goes out in. */
+interface WorkStep {
+  readonly name: string;
+  readonly row: HqNavigationChange;
+  readonly release?: HqWork["release"];
+}
+
+const WORK_STEPS: ReadonlyArray<WorkStep> = [
+  { name: "ready to accept", row: row(standingLiterals.ready) },
+  {
+    name: "accepted, its check running",
+    row: row(standingLiterals.acceptingBuilding, { previewBuild: checkOf("building") }),
+  },
+  {
+    name: "checked, the person's Merge",
+    row: row(standingLiterals.mergeableAuthor, { ...accepted, previewBuild: checkOf("passed") }),
+  },
+  {
+    name: "merging",
+    row: row(standingLiterals.mergingClaimed, { ...accepted, previewBuild: checkOf("passed") }),
+  },
+  {
+    name: "merged",
+    row: row(standingLiterals.mergedInMate, { ...accepted, previewBuild: checkOf("passed") }),
+  },
+  {
+    name: "merged, its release named",
+    row: row(standingLiterals.mergedInMate, {
+      ...accepted,
+      previewBuild: checkOf("passed"),
+      work: {
+        key: `c:${WORK_PULL.repository}:${WORK_PULL.number}`,
+        state: "merged",
+        stands: {
+          stage: false,
+          release: "carried",
+          reason: null,
+          liveIn: null,
+        },
+        ask: null,
+      },
+    }),
+    release: NEXT_RELEASE,
+  },
+];
+
+/** What the run's result reads of the change at `step`, as `useRunResultFacts` would. */
+function workFacts(step: number): ResultFacts {
+  const at = WORK_STEPS[Math.max(0, Math.min(WORK_STEPS.length - 1, step))]!;
+  return {
+    changes: {
+      groupId: "application-harness",
+      rows: [at.row],
+      ended: [],
+      reader: { mateName: "Nova", userId: "dana", person: () => undefined, clock: () => "09:20" },
+      ...(at.release === undefined ? {} : { release: at.release }),
+    },
+  };
+}
+
+/** Where the walk stands, and who hears it move. */
+let workStep = 0;
+const WORK_EVENT = "switch-harness-work";
+
+function currentWorkStep(): number {
+  return workStep;
+}
+
+function onWorkStep(hear: () => void): () => void {
+  window.addEventListener(WORK_EVENT, hear);
+  return () => window.removeEventListener(WORK_EVENT, hear);
+}
+
+/** Stands the card at `step`. */
+function workTo(step: number): void {
+  workStep = step;
+  window.dispatchEvent(new Event(WORK_EVENT));
+}
+
+interface WorkFrame {
+  readonly t: number;
+  readonly step: number;
+  readonly cardTop: number | null;
+  readonly cardHeight: number | null;
+  readonly underTop: number | null;
+  /** The room between the card's foot and the row under it, and between the row over it and its head. */
+  readonly gapUnder: number | null;
+  readonly gapOver: number | null;
+  readonly scrollTop: number;
+}
+
+const round = (value: number) => Math.round(value * 10) / 10;
+
+/**
+ * Walks the card from `from` through every later step, `everyMs` apart, and samples each painted
+ * frame (a frame's callback, then a task: after the paint). Per step it reports the frames where
+ * anything moved: the card's height, its top and the top of the row under it, frame to frame.
+ */
+async function probeWork(
+  list: HTMLElement,
+  { from = 0, everyMs = 900 }: { readonly from?: number; readonly everyMs?: number } = {},
+) {
+  workTo(from);
+  await new Promise((resolve) => setTimeout(resolve, everyMs));
+  const card = () => list.querySelector<HTMLElement>("[data-work-card]");
+  const rowOf = (element: HTMLElement | null) =>
+    element?.closest<HTMLElement>("[data-timeline-row-id]") ?? null;
+  // The rows beside the card's, by where they stand drawn (a carried row's translate counted).
+  const neighbours = () => {
+    const own = rowOf(card());
+    if (own === null) return { under: null, over: null };
+    const box = own.getBoundingClientRect();
+    const others = [...list.querySelectorAll<HTMLElement>("[data-timeline-row-id]")]
+      .filter((candidate) => candidate !== own)
+      .map((candidate) => candidate.getBoundingClientRect());
+    const under = others.filter((rect) => rect.top >= box.top).toSorted((a, b) => a.top - b.top)[0];
+    const over = others
+      .filter((rect) => rect.top < box.top)
+      .toSorted((a, b) => b.bottom - a.bottom)[0];
+    return { under: under ?? null, over: over ?? null };
+  };
+  const frames: WorkFrame[] = [];
+  const start = performance.now();
+  let step = from;
+  let changedAt = start;
+  await new Promise<void>((resolve) => {
+    const sample = () => {
+      const now = performance.now();
+      if (now - changedAt >= everyMs) {
+        if (step + 1 >= WORK_STEPS.length) return resolve();
+        step += 1;
+        changedAt = now;
+        workTo(step);
+      }
+      const box = card()?.getBoundingClientRect();
+      const { under, over } = neighbours();
+      frames.push({
+        t: Math.round(now - start),
+        step,
+        cardTop: box === undefined ? null : round(box.top),
+        cardHeight: box === undefined ? null : round(box.height),
+        underTop: under === null ? null : round(under.top),
+        gapUnder: under === null || box === undefined ? null : round(under.top - box.bottom),
+        gapOver: over === null || box === undefined ? null : round(box.top - over.bottom),
+        scrollTop: round(list.scrollTop),
+      });
+      requestAnimationFrame(() => setTimeout(sample, 0));
+    };
+    requestAnimationFrame(() => setTimeout(sample, 0));
+  });
+  const steps = WORK_STEPS.slice(from + 1).map((at, index) => {
+    const number = from + 1 + index;
+    const own = frames.filter((frame) => frame.step === number);
+    const before = frames.findLast((frame) => frame.step === number - 1);
+    const seq = before === undefined ? own : [before, ...own];
+    const moves = seq.flatMap((frame, at) => {
+      if (at === 0) return [];
+      const last = seq[at - 1]!;
+      const delta = (a: number | null, b: number | null) =>
+        a === null || b === null ? 0 : round(b - a);
+      const move = {
+        ms: frame.t - seq[0]!.t,
+        height: delta(last.cardHeight, frame.cardHeight),
+        top: delta(last.cardTop, frame.cardTop),
+        under: delta(last.underTop, frame.underTop),
+        gapUnder: delta(last.gapUnder, frame.gapUnder),
+        gapOver: delta(last.gapOver, frame.gapOver),
+        cardHeight: frame.cardHeight,
+      };
+      return move.height === 0 && move.top === 0 && move.under === 0 && move.gapOver === 0
+        ? []
+        : [move];
+    });
+    const largest = (key: "height" | "top" | "under" | "gapUnder" | "gapOver") =>
+      Math.max(0, ...moves.map((move) => Math.abs(move[key])));
+    return {
+      step: at.name,
+      frames: moves.length,
+      largestHeightStep: largest("height"),
+      largestTopStep: largest("top"),
+      largestUnderStep: largest("under"),
+      // What the card's neighbours stand off it in any frame: zero when they move with it.
+      largestGapUnderChange: largest("gapUnder"),
+      largestGapOverChange: largest("gapOver"),
+      // The row under the card moving back against the last frame's way: a late catch-up.
+      underReversals: moves.filter(
+        (move, at) =>
+          at > 0 &&
+          Math.sign(move.under) !== 0 &&
+          Math.sign(moves[at - 1]!.under) === -Math.sign(move.under),
+      ).length,
+      moves,
+    };
+  });
+  return { steps };
+}
+
+const NO_OPERATIONS = {} as AccountOperations;
+
+/** `?work=1`: the change's facts as the walk stands them (`workTo`). */
+function WorkFacts({ children }: { readonly children: ReactNode }) {
+  const [step, setStep] = useState(currentWorkStep);
+  useEffect(() => onWorkStep(() => setStep(currentWorkStep())), []);
+  const facts = useMemo(() => workFacts(step), [step]);
+  // Its card's presses would act through the account: the walk presses none.
+  return (
+    <AccountOperationsContext value={NO_OPERATIONS}>
+      <HandedResultFactsContext value={facts}>{children}</HandedResultFactsContext>
+    </AccountOperationsContext>
   );
 }
 

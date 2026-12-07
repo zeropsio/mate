@@ -32,7 +32,7 @@ import { changeWorkProcess } from "@t3tools/client-runtime/zerops/work/workCard"
 import type { EnvironmentId, OrchestrationThreadActivity } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { useContext, useMemo, useState } from "react";
+import { createContext, useContext, useMemo, useState } from "react";
 
 import { useCrew } from "../../zerops/crew/useCrew";
 import { useInventoryRead } from "../../zerops/inventoryContext";
@@ -187,7 +187,14 @@ export function useChatDraftlessWork(
 
 const NO_LINES: ReadonlyArray<MateWorkLine> = [];
 
+/**
+ * What a run's result read outside the run, handed in where nothing can be read: a design harness
+ * walks a change's card through its states from made-up facts. Null in the app.
+ */
+export const HandedResultFactsContext = createContext<ResultFacts | null>(null);
+
 export function useRunResultFacts(outcome: OutcomeModel | null | undefined): ResultFacts {
+  const handed = useContext(HandedResultFactsContext);
   const { row, environmentId, projectId, inventory, project, groupId } = useRunMate();
   const services = useProjectServices(projectId).services;
   const changes = useMateChanges(groupId, project, (outcome?.cards?.length ?? 0) > 0);
@@ -212,7 +219,7 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
         : undefined,
     [askRecords, asked, vault],
   );
-  return useMemo(
+  const read = useMemo(
     () => ({
       ...readRunResultFacts({
         projectId,
@@ -225,6 +232,7 @@ export function useRunResultFacts(outcome: OutcomeModel | null | undefined): Res
     }),
     [asks, changes, environmentId, inventory, projectId, services, tasks],
   );
+  return handed ?? read;
 }
 
 /**
