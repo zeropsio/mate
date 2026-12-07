@@ -24,6 +24,7 @@ import { RuntimeStopPublicAccess } from "./StopPublicAccess";
  * `groupHistory.ts`'s (rule R5).
  */
 import { StopReadAgain } from "./StopReadAgain";
+import { ProjectPagePill } from "./ProjectPagePill";
 import {
   buildCanonicalGroupTree,
   heldGroupLabel,
@@ -58,7 +59,6 @@ import { ZeropsReadFailure } from "./ZeropsReadFailure";
 import { ZeropsHostedFrame } from "./landing/ZeropsHostedFrame";
 import { PageHeader } from "../ui/page-header";
 import { Crumbs, PageTrail, usePageTrail, type Crumb } from "./system";
-import { ProjectPagePill } from "./ProjectPagePill";
 import { STATUS_BADGE_TONE, VerdictPanelWaiting } from "./primitives";
 import { ZeropsChangeReview } from "./review/ZeropsChangeReview";
 import {
@@ -329,22 +329,24 @@ export function ZeropsChangeDetailPage({
   groupId,
   repository,
   number,
+  pill,
 }: {
   readonly groupId: string;
   readonly repository: string;
   readonly number: number;
+  /**
+   * The project's pill over the page, given by its route (`ZeropsChangeRoutePage`). In a conversation's
+   * panel the page stands under the conversation's own pill and takes none: one pill per surface.
+   */
+  readonly pill?: React.ReactNode;
 }) {
-  const groupName = useGroupName(groupId);
-  // The pill names the project: the trail holds no step of it.
+  // A pill names the project, the page's own or the conversation's: the trail holds no step of it.
   const trail = usePageTrail({ here: `#${String(number)}` });
   const titleId = useId();
   return (
     // The trail heads the review's title, as a project's page heads its own: no bar of its own
     // over it, which in the panel stood a second strip under the panel's tabs.
-    <ZeropsHostedFrame
-      pill={<ProjectPagePill groupId={groupId} page="change" projectName={groupName} />}
-      width="column"
-    >
+    <ZeropsHostedFrame {...(pill === undefined ? { bar: false } : { pill })} width="column">
       <ZeropsChangeReview
         frame="page"
         trail={<Crumbs trail={trail} />}
@@ -353,6 +355,21 @@ export function ZeropsChangeDetailPage({
         titleId={titleId}
       />
     </ZeropsHostedFrame>
+  );
+}
+
+/** A change's page at its own route: the review under the project's pill. */
+export function ZeropsChangeRoutePage(props: {
+  readonly groupId: string;
+  readonly repository: string;
+  readonly number: number;
+}) {
+  const groupName = useGroupName(props.groupId);
+  return (
+    <ZeropsChangeDetailPage
+      {...props}
+      pill={<ProjectPagePill groupId={props.groupId} page="change" projectName={groupName} />}
+    />
   );
 }
 
