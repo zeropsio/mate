@@ -14,7 +14,7 @@
  * A crew not created yet is a new crew's card: the page's own (`held`), of which nothing is written
  * until *Create crew*, or one whose home the Mate's proposal wrote. *Create crew* writes its whole
  * home, each builder placed, and applies it; Cancel leaves nothing. A Mate with no crew at all has
- * one ghost card, No crew yet, with New crew.
+ * the first crew's card with nobody in it (`CrewNoneCard`), No crew yet, with New crew.
  *
  * Nothing that runs or changes the crew is offered to a viewer who may not run the logins it
  * reaches (`crewAccess`, D6): its line says why, with the one way out, and it offers no Edit.
@@ -93,14 +93,12 @@ import { useTaskPutBack } from "../../../zerops/crew/useTaskPutBack";
 import { useOpenAskedTask } from "../../../zerops/useBoardTasks";
 import { useMateAppId } from "../../../zerops/useTaskSession";
 import { Button } from "../../ui/button";
-import { Card } from "../../ui/card";
 import { MenuItem, MenuPopup, MenuSeparator } from "../../ui/menu";
 import { MateFace } from "../primitives";
-import { CrewLineUp } from "../primitives";
 import { CREW_DEFAULT_LOGIN, crewmateSaveCommand } from "./CrewEditors.logic";
 import { crewGiveRefusalWords } from "./CrewGive.logic";
 import { CREW_ORIGIN } from "./CrewRows.logic";
-import { CrewSection } from "./CrewSection";
+import { CrewNoneCard, CrewSection } from "./CrewSection";
 import { CrewmateJob } from "./CrewmateJob";
 
 /** No crewmate asks: a crew not made yet, or one whose feed has not answered. */
@@ -481,9 +479,30 @@ export function CrewSectionHost({
     );
   }
 
+  // Why this viewer may not change the crew, with the one way out where there is one.
+  const lockRow =
+    changeLock === null
+      ? null
+      : {
+          words: crewLockWords(changeLock.ownership),
+          press:
+            changeLock.ownership === "reads-along" ? null : (
+              <Button onClick={() => onSignIn(changeLock)} size="sm" variant="secondary">
+                {CREW_LOCK_ACTION}
+              </Button>
+            ),
+          icon: <LockIcon aria-hidden="true" />,
+        };
+
   // A crew not made, nobody seated in its home and not one the page holds: no crew yet.
   if (kind === "none") {
-    return onNew === null ? null : <NoCrewYet onNew={onNew} />;
+    return (
+      <CrewNoneCard
+        lineUp={crewLineUp({ seats: [], you: reader, editing: false, size: 44 })}
+        lock={lockRow}
+        onNew={onNew}
+      />
+    );
   }
 
   const progress =
@@ -544,20 +563,7 @@ export function CrewSectionHost({
         ghostMenu={locked ? undefined : seatMenu}
         line={line}
         lineUp={crewLineUp({ seats, you: reader, editing, size: 44 })}
-        lock={
-          changeLock === null
-            ? null
-            : {
-                words: crewLockWords(changeLock.ownership),
-                press:
-                  changeLock.ownership === "reads-along" ? null : (
-                    <Button onClick={() => onSignIn(changeLock)} size="sm" variant="secondary">
-                      {CREW_LOCK_ACTION}
-                    </Button>
-                  ),
-                icon: <LockIcon aria-hidden="true" />,
-              }
-        }
+        lock={lockRow}
         name={definition.name}
         onFace={
           locked ? undefined : (handle) => setView({ kind: "crewmate", handle, crew: crewId })
@@ -619,27 +625,5 @@ export function CrewSectionHost({
         }}
       />
     </div>
-  );
-}
-
-/** No crew yet: one ghost card where the first will stand, its seats empty, and New crew. */
-function NoCrewYet({ onNew }: { readonly onNew: () => void }) {
-  return (
-    <Card data-crew-card="none" size="md" variant="slot">
-      <div className="flex min-w-0 flex-col">
-        <span className="flex h-7 items-center font-semibold text-muted-foreground text-typed">
-          {CREW_WORDS.noCrew}
-        </span>
-        <div className="mt-1.5 flex h-7 items-center">
-          <Button onClick={onNew} size="sm">
-            {CREW_WORDS.newCrew}
-          </Button>
-        </div>
-        <CrewLineUp
-          className="mt-4"
-          lineUp={crewLineUp({ seats: [], you: null, editing: false, size: 44 })}
-        />
-      </div>
-    </Card>
   );
 }

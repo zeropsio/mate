@@ -168,6 +168,44 @@ export function CrewSection({
   );
 }
 
+/**
+ * No crew yet: the first crew's card where it will stand, on a crew card's own lines, so New crew
+ * changes it in place. Nobody sits in it but the person who reviews.
+ */
+export function CrewNoneCard({
+  lineUp,
+  lock,
+  onNew,
+}: {
+  /** The line-up of a crew nobody sits in. */
+  readonly lineUp: CrewLineUpModel;
+  /** For a viewer who may not make a crew: why, in place of New crew. */
+  readonly lock: CrewLockRow | null;
+  readonly onNew: (() => void) | null;
+}) {
+  return (
+    <Card data-crew-card="none" size="md" variant="flat">
+      <section aria-label={CREW_WORDS.noCrew} className="flex min-w-0 flex-col">
+        <div className="flex h-7 min-w-0 items-center gap-2">
+          <span className="min-w-0 flex-1 truncate font-semibold text-foreground text-typed">
+            {CREW_WORDS.noCrew}
+          </span>
+        </div>
+        <div className="mt-1.5 flex h-7 min-w-0 items-center gap-2" data-crew-line="none">
+          {lock !== null ? (
+            <LockLine lock={lock} />
+          ) : onNew === null ? null : (
+            <Button onClick={onNew} size="sm">
+              {CREW_WORDS.newCrew}
+            </Button>
+          )}
+        </div>
+        <CrewLineUp className="mt-4" lineUp={lineUp} />
+      </section>
+    </Card>
+  );
+}
+
 /** The crew's name as a field, edited in place: it goes in as it is left, Enter or a press away. */
 function CrewNameField({
   name,

@@ -7,7 +7,8 @@
  * - A face's corner is state only: the kit's spinner while it works, the needs-you dot while it
  *   asks (its face wears `needs`), the failed dot where its set-up failed.
  * - A crewmate with a press is one press over face and name, lit on the item's hover ground; the
- *   reader ("You") is never a press. A ghost seat is the dashed ring of nobody's seat with a plus.
+ *   reader ("You") is never a press. A ghost seat is the dashed ring of nobody's seat; where it
+ *   is a press it holds a plus, where it is not it says what whoever sits there does.
  * - A name wider than its face widens its room up to 72 px (56 at 32), then takes a second line
  *   before it ends in "…": two crewmates' names never cut to the same few letters.
  * - Wider than its container, the Builds group wraps its faces onto a second line under its own
@@ -15,7 +16,7 @@
  * - A face, the reader or a ghost seat coming or going glides in width as it fades, so its
  *   neighbours slide; a corner's change cross-fades. With reduced motion, only opacity changes.
  */
-import { crewSeatRemoveTip } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { CREW_WORDS, crewSeatRemoveTip } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type {
   CrewFaceCorner,
   CrewLineUpModel,
@@ -513,7 +514,10 @@ function YouSeat({ you, look }: { readonly you: CrewLineUpYou; readonly look: Lo
   );
 }
 
-/** A seat nobody holds yet: nobody's dashed ring with a plus, its label its name and tooltip. */
+/**
+ * A seat nobody holds yet: nobody's dashed ring. A press holds a plus, its label ("Add a lead") its
+ * name and tooltip; drawn only, it holds nothing and says what whoever sits there does.
+ */
 function GhostSeat({
   kind,
   label,
@@ -544,10 +548,11 @@ function GhostSeat({
         >
           <NobodyRing stroke={GHOST_STROKE[look.face]} />
         </span>
-        <PlusIcon aria-hidden="true" className={cn("absolute", look.plus)} />
+        {pressed ? <PlusIcon aria-hidden="true" className={cn("absolute", look.plus)} /> : null}
       </span>
     </>
   );
+  const does = CREW_WORDS.seatDoes[kind];
   const press = (
     <Button
       aria-label={label}
@@ -563,12 +568,12 @@ function GhostSeat({
         <Tooltip>
           <TooltipTrigger
             render={
-              pressed ? press : <span aria-label={label} className="relative flex" role="img" />
+              pressed ? press : <span aria-label={does} className="relative flex" role="img" />
             }
           >
             {ring}
           </TooltipTrigger>
-          <TooltipPopup>{label}</TooltipPopup>
+          <TooltipPopup>{pressed ? label : does}</TooltipPopup>
         </Tooltip>
       ) : (
         <Menu>

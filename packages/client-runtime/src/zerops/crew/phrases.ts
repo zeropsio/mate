@@ -999,6 +999,12 @@ export const CREW_WORDS = {
   unnamed: "New crew",
   seats: { lead: "Leads", writer: "Builds", reader: "Reviews" },
   addSeat: { lead: "Add a lead", writer: "Add a builder", reader: "Add a reviewer" },
+  /** A seat nobody holds, where it is not a press: what whoever sits there does. */
+  seatDoes: {
+    lead: "A lead plans each task and hands out its parts",
+    writer: "A builder builds its part in its own copy of the code",
+    reader: "A reviewer reads each finished part",
+  },
   /** The person's seat in Reviews while no crewmate sits there. */
   you: "You",
   youTip: "With nobody in Reviews, a finished piece comes to you",
