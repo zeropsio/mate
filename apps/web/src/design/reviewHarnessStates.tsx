@@ -39,7 +39,7 @@ import {
   type ReviewPress,
   type RunVersionLabel,
 } from "@t3tools/client-runtime/zerops";
-import { NO_ANSWER_IN_TIME } from "@t3tools/client-runtime/data";
+import { NO_ANSWER_IN_TIME, type ReleaseStanding } from "@t3tools/client-runtime/data";
 import type { HqDeployAnswer } from "@t3tools/shared/hqDeploys";
 import { type HqJob, mergeLimitWords } from "@t3tools/client-runtime/zerops/hq";
 import type { CrewTask } from "@t3tools/contracts";
@@ -3107,6 +3107,10 @@ export type WorkSheetStep =
   | "p9-backlog-task-sketch"
   | "p36-taken-on-the-board"
   | "p37-taken-with-crew"
+  | "taken-with-draft"
+  | "merged-with-pull-request"
+  | "live-with-pull-request"
+  | "ended-without-change"
   | "p41-piece-review"
   | "p56-crew-draft-ready"
   | "p57-crew-draft-wide"
@@ -3116,7 +3120,22 @@ const SHEET_LARK = { tint: "violet", shape: "gem", state: "idle" } as const;
 const SHEET_PEOPLE: Readonly<Record<string, string>> = { "u-dana": "Dana", "u-rhea": "Rhea" };
 const SHEET_FACES: Readonly<Record<string, BoardFace>> = {
   "p-lark": { name: "Lark", tint: "violet", shape: "gem" },
+  "p-sol": { name: "Sol", tint: "sky", shape: "squircle" },
 };
+/** Sol's merged change #20, which GitHub mirrors as PR #386, put on the Board by Rhea. */
+const SHEET_MERGED = {
+  title: "Show the newest reviews first",
+  brief: "List a plant's reviews newest first, so a shopper sees what people say about it now.",
+  mate: { projectId: "p-sol", name: "Sol" },
+  createdAt: minutesAgo(3 * 24 * 60),
+  startedAt: minutesAgo(2 * 24 * 60),
+  endedAt: minutesAgo(26 * 60),
+  link: `${DEFAULT_HOSTED_APP_URL}/mate/p-sol`,
+  change: { repo: "shop", number: 20 },
+  pullRequest: { number: 386, url: "https://github.com/example-shop/shop/pull/386" },
+  result:
+    "Reviews are listed newest first on every plant's page, and the order holds as more load.",
+} satisfies Partial<HqAppTask>;
 const SHEET_BRIEF =
   "Let a shopper add gift wrapping to any plant at checkout, for a flat fee of $4.\n\nDone when the cart offers it, the total shows the fee, and the packing slip marks wrapped plants.";
 
@@ -3143,13 +3162,17 @@ function sheetTask(
   };
 }
 
-/** A Board of one task, as Dana reads it, with what the rules offer her on it. */
-function sheetBoard(task: HqAppTask): BoardView {
+/**
+ * A Board of one task, as Dana reads it, with what the rules offer her on it; a merged one where
+ * its release stands, where that is said (`released`).
+ */
+function sheetBoard(task: HqAppTask, released?: ReleaseStanding): BoardView {
   return {
     read: {
       state: "known",
       board: boardOf([task], NOW, {
         appId: "plant-shop",
+        ...(released === undefined ? {} : { released: () => released }),
         viewerId: "u-dana",
         personName: (userId) => SHEET_PEOPLE[userId],
         mateName: (projectId) => SHEET_FACES[projectId]?.name,
@@ -3162,13 +3185,14 @@ function sheetBoard(task: HqAppTask): BoardView {
     faceOf: (projectId) => SHEET_FACES[projectId],
     selected: task.id,
     verbs: {
+      // Take and Edit while it waits for someone; Stop until it ends.
       offerOf: () => ({
-        takeInto: task.taker == null ? ["p-lark"] : [],
+        takeInto: task.state === "queued" ? ["p-lark"] : [],
         release: false,
         done: false,
-        stop: true,
+        stop: task.endedAt === null,
         dropNeed: false,
-        words: task.taker == null ? "edit" : "none",
+        words: task.state === "queued" ? "edit" : "none",
       }),
       mateName: () => "Lark",
       pressOf: () => ({ kind: "idle" }),
@@ -3190,11 +3214,13 @@ function sheetBoard(task: HqAppTask): BoardView {
 function SheetTask({
   task,
   work,
+  released,
 }: {
   readonly task: HqAppTask;
   readonly work?: TaskSheetWork | undefined;
+  readonly released?: ReleaseStanding | undefined;
 }) {
-  const board = sheetBoard(task);
+  const board = sheetBoard(task, released);
   const rows = boardRows(board);
   const row = rows.get(task.id);
   return row === undefined ? null : (
@@ -3511,6 +3537,51 @@ export function WorkSheetState({
             progress: { state: "waiting", done: 0, total: 4, at: minutesAgo(9) },
           })}
           work={work}
+        />
+      );
+    case "taken-with-draft":
+      // Dana's Lark is making its Draft #14 for the task she took.
+      return (
+        <SheetTask
+          task={sheetTask({
+            id: "73",
+            title: "Let shoppers save a plant for later",
+            state: "taken",
+            brief: "Add a heart to every plant that keeps it in a Saved list for the shopper.",
+            mate: { projectId: "p-lark", name: "Lark" },
+            startedAt: minutesAgo(12),
+            takenAt: minutesAgo(12),
+            taker: { kind: "person", userId: "u-dana", mateProjectId: "p-lark" },
+            link: `${DEFAULT_HOSTED_APP_URL}/mate/p-lark`,
+            change: { repo: "shop", number: 14 },
+          })}
+        />
+      );
+    case "merged-with-pull-request":
+      return <SheetTask task={sheetTask({ id: "74", state: "merged", ...SHEET_MERGED })} />;
+    case "live-with-pull-request":
+      return (
+        <SheetTask
+          released="live"
+          task={sheetTask({ id: "74", state: "merged", ...SHEET_MERGED })}
+        />
+      );
+    case "ended-without-change":
+      // Sol found nothing to change: its answer is what it did.
+      return (
+        <SheetTask
+          task={sheetTask({
+            id: "75",
+            title: "Check that the sitemap lists every plant",
+            state: "done",
+            brief: "Make sure the sitemap lists every plant page, the new ones included.",
+            mate: { projectId: "p-sol", name: "Sol" },
+            startedAt: minutesAgo(5 * 60),
+            endedAt: minutesAgo(4 * 60),
+            link: `${DEFAULT_HOSTED_APP_URL}/mate/p-sol`,
+            result:
+              "The sitemap already lists all 214 plant pages; it is rebuilt on every deploy, so new plants appear without a change.",
+          })}
         />
       );
     case "p41-piece-review":

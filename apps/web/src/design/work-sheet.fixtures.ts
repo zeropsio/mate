@@ -16,6 +16,10 @@ export const workSheetFixtures = {
     // The same steps its card in the chat draws while a piece asks.
     work: processBlockStates["p36-asks"],
   },
+  "taken-with-draft": { step: "taken-with-draft" },
+  "merged-with-pull-request": { step: "merged-with-pull-request" },
+  "live-with-pull-request": { step: "live-with-pull-request" },
+  "ended-without-change": { step: "ended-without-change" },
   "p41-piece-review": { step: "p41-piece-review" },
   "p56-crew-draft-ready": { step: "p56-crew-draft-ready" },
   "p57-crew-draft-wide": { step: "p57-crew-draft-wide" },
