@@ -384,4 +384,28 @@ export const workCardStates = {
       upNext("Remember the last address at checkout"),
     ],
   },
+  // A Mate of several crews whose leads look alike: each card in the chat names its crew.
+  "crew-in-chat": {
+    rows: [
+      card(
+        "wrap",
+        {
+          ...crewBuilding({ ...fee, state: "running" }),
+          place: "chat",
+          title: "Offer gift wrapping at checkout",
+        },
+        stop,
+      ),
+      card(
+        "long",
+        {
+          ...crewBuilding({ ...fee, state: "running" }),
+          place: "chat",
+          title:
+            "Let shoppers wrap each plant on its own, add a card with a message and pick the paper",
+        },
+        stop,
+      ),
+    ],
+  },
 } satisfies Record<string, WorkCardColumn>;

@@ -30,5 +30,6 @@ export default {
     { id: "hq-any-merger", label: "Checked, any merger merges" },
     { id: "p79-chat-while-crew", label: "Asked in the chat while a crew builds" },
     { id: "p32-up-next", label: "A crew builds, a task up next" },
+    { id: "crew-in-chat", label: "A crew's cards in the chat name their crew" },
   ],
 } as const;

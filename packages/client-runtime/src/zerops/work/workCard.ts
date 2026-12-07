@@ -111,6 +111,11 @@ export interface WorkCardHead {
   readonly line?: WorkStanding | undefined;
   /** Whom the head names: their steps drop their actor line (`processSteps`' `said`). */
   readonly said?: ProcessSaid | undefined;
+  /**
+   * The crew whose work it is, quiet after the title, where the title is not its name: on a Mate
+   * of several crews, the same lead may lead each.
+   */
+  readonly crewName?: string | undefined;
 }
 
 /** What a folded row ends in: the step's word, the need of a row that waits, or the reader's press. */
@@ -378,20 +383,24 @@ export function workCardHead(card: WorkCardInput, reader: ProcessReader): WorkCa
   const chat = card.place === "chat";
   // A numbered card says where it stands wherever it is: a chapter's head may be a screen above.
   const line = chat || card.draft !== undefined ? at : undefined;
+  const { crew, mate } = card.process;
+  const crewName = crew === undefined || crew.name === "" ? undefined : crew.name;
   if (card.draft !== undefined)
     return {
       lead: glyphOf(at),
       title: card.title,
       tag: WORK_CARD_WORDS.number(card.draft),
       line,
+      // The head names the crew: its steps drop the crew's own line.
+      ...(crewName === undefined ? {} : { crewName, said: { kind: "crew" } }),
     };
-  const { crew, mate } = card.process;
   if (crew !== undefined)
     return {
       lead: { kind: "crew", crew },
       title: chat ? card.title : crew.name,
       line,
       said: { kind: "crew" },
+      crewName: chat ? crewName : undefined,
     };
   const building =
     card.process.at === "planning" ||

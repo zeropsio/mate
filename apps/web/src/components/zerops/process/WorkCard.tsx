@@ -103,15 +103,20 @@ function MoreMenu({ items }: { readonly items: ReadonlyArray<WorkCardMenuItem> }
   );
 }
 
-/** The card's title, a press where it opens the work's sheet, with `#N` beside it. */
+/**
+ * The card's title, a press where it opens the work's sheet, with `#N` beside it, and the crew whose
+ * work it is after them, quiet: it gives up its room before the title does.
+ */
 function Title({
   title,
   tag,
+  crewName,
   onOpen,
   wraps = false,
 }: {
   readonly title: string;
   readonly tag?: string | undefined;
+  readonly crewName?: string | undefined;
   readonly onOpen?: (() => void) | undefined;
   /** It wraps to as many lines as it needs, rather than ending in an ellipsis. */
   readonly wraps?: boolean;
@@ -121,7 +126,7 @@ function Title({
       {title}
     </span>
   );
-  return (
+  const heading = (
     <Text className="flex min-w-0 items-center gap-2" render={<h3 />} variant="headline">
       {onOpen === undefined ? (
         words
@@ -135,6 +140,15 @@ function Title({
       )}
       {tag === undefined ? null : <Badge>{tag}</Badge>}
     </Text>
+  );
+  if (crewName === undefined) return heading;
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      {heading}
+      <Text className="min-w-12 shrink-[999]" render={<span />} truncate variant="remark">
+        {crewName}
+      </Text>
+    </div>
   );
 }
 
@@ -207,7 +221,9 @@ export function WorkCard({
             </>
           }
           lead={<Lead lead={head.lead} />}
-          title={<Title onOpen={onOpen} tag={head.tag} title={head.title} />}
+          title={
+            <Title crewName={head.crewName} onOpen={onOpen} tag={head.tag} title={head.title} />
+          }
         />
         <ProcessBlock
           named={named}
