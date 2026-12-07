@@ -28,7 +28,14 @@ import {
 import { releaseMeterOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useMemo, useState, type ReactElement, type ReactNode } from "react";
+import {
+  useCallback,
+  useMemo,
+  useState,
+  type ComponentProps,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 
 import { useCrewRunNow } from "~/components/ask/CrewRunCard";
 import { crewCopies } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
@@ -254,6 +261,29 @@ function useCrewmatePresses({
   };
 }
 
+/**
+ * The crews' popover with the open crewmate's own presses: its reads (the crewmate's site, its
+ * access, its Clear) run only while the popover's content stands, never for every Mate's bar.
+ */
+function MateCrewPopover({
+  environmentId,
+  watching,
+  crewmate,
+  ...popover
+}: Omit<ComponentProps<typeof CrewPopover>, "crewmate"> & {
+  readonly environmentId: EnvironmentId;
+  readonly watching: boolean;
+  readonly crewmate: {
+    readonly crewId: string | null;
+    readonly handle: string | null;
+    readonly name: string;
+    readonly onPage: ((handle: string, crewId: string) => void) | null;
+  };
+}) {
+  const presses = useCrewmatePresses({ environmentId, watching, ...crewmate });
+  return <CrewPopover {...popover} crewmate={presses} />;
+}
+
 /** Where a standing line stands on the pill: In progress (1), In review (2), or not there. */
 function barStop(line: MateStandingLine): 1 | 2 | null {
   // Where HQ stands its Work, as the Board lights it; before HQ's Work row is read, its standing's rung.
@@ -461,14 +491,6 @@ export function MateAppBar({
     if (opens.kind === "conversation") openThread(opens.thread);
     else openPage?.(opens.handle, opens.crewId);
   };
-  const crewmatePresses = useCrewmatePresses({
-    environmentId,
-    crewId: crewOfConversation?.id ?? null,
-    handle: crewmateSeat?.handle ?? null,
-    name: crewmateSeat?.name ?? "",
-    watching,
-    onPage: openPage,
-  });
 
   // Each row goes where `mateBar` says it opens.
   const openRow = (row: MateBarRow) => {
@@ -541,9 +563,16 @@ export function MateAppBar({
         bar={bar}
         crewPopover={
           bar.crew === null ? null : (
-            <CrewPopover
-              crewmate={crewmatePresses}
+            <MateCrewPopover
+              crewmate={{
+                crewId: crewOfConversation?.id ?? null,
+                handle: crewmateSeat?.handle ?? null,
+                name: crewmateSeat?.name ?? "",
+                onPage: openPage,
+              }}
               crews={bar.crew.crews}
+              environmentId={environmentId}
+              watching={watching}
               mateName={mate.name}
               onCrewTab={
                 opensCrewTab && threadRef !== null ? () => openCrewTab(threadRef) : undefined
