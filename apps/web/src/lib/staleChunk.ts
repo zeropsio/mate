@@ -1,12 +1,20 @@
 /**
- * A deploy can remove a lazy chunk an open page still needs. The hosted client's worker caches
- * the files a kept page needs to boot and warm up, plus chunks fetched on demand (`appShell/`).
- * A missing chunk triggers one reload. The worker serves the origin's page when available.
- * A second chunk failure soon after the reload reaches the error screen.
+ * A deploy can leave a page naming a file of its build the origin no longer holds, or does not hold
+ * yet: during a deploy the old and the new build both answer, and the host answers a file it lacks
+ * with its page (the SPA fallback) under the bundle's year-long cache header. One rule recovers
+ * every such file, before the app starts (the entry, a module it imports or the stylesheet, which
+ * the page's boot entry watches: `watchBootFiles`) and after (a lazy chunk, `recover`): ask the
+ * origin again for the files that failed, so the browser no longer keeps the page as them, then
+ * reload once into the current build. A second failure soon after the reload is a real failure,
+ * not a deploy: the app shows its error, and a page whose app never started says it could not open.
+ * The hosted client's worker caches the files a kept page needs (`appShell/`).
  */
 
-/** A second stale chunk within this long of the last reload is a real failure, not a deploy. */
+/** A second stale file within this long of the last reload is a real failure, not a deploy. */
 export const STALE_CHUNK_RELOAD_GUARD_MS = 60_000;
+
+/** How long the reload waits for the origin's answer to a file it asks for again. */
+const STALE_FILE_REFRESH_MS = 10_000;
 
 const RELOADED_AT_KEY = "mate:stale-chunk-reloaded-at";
 
@@ -20,41 +28,88 @@ const STALE_CHUNK_MESSAGES = [
   /unable to preload css/i,
 ];
 
-function isStaleChunkError(error: unknown): boolean {
-  const message =
-    error instanceof Error ? error.message : typeof error === "string" ? error : undefined;
-  return message !== undefined && STALE_CHUNK_MESSAGES.some((pattern) => pattern.test(message));
+/** A file of the build, where a browser's message names one. */
+const BUILD_FILE_IN_MESSAGE = /(?:https?:\/\/[^\s'"/]+)?\/assets\/[^\s'"]+/giu;
+
+/** What failed: an error the app met, or files of the build the page itself names. */
+export type StaleFailure = { readonly error: unknown } | { readonly files: readonly string[] };
+
+type StaleFileVerdict =
+  | { readonly kind: "not-stale" }
+  /** Ask the origin again for `files`, then reload; or say so, a reload having just failed. */
+  | { readonly kind: "reload" | "report"; readonly files: readonly string[] };
+
+/**
+ * The one rule: a failure of a file of the build reloads once, after the origin is asked again for
+ * the files it names; within `STALE_CHUNK_RELOAD_GUARD_MS` of the last such reload
+ * (`lastReloadAt`, as stored) it is reported instead.
+ */
+export function staleFileVerdict(
+  failure: StaleFailure,
+  lastReloadAt: string | null,
+  now: number,
+): StaleFileVerdict {
+  let files: readonly string[];
+  if ("files" in failure) files = failure.files;
+  else {
+    const { error } = failure;
+    const message =
+      error instanceof Error ? error.message : typeof error === "string" ? error : undefined;
+    if (message === undefined || !STALE_CHUNK_MESSAGES.some((pattern) => pattern.test(message)))
+      return { kind: "not-stale" };
+    files = [...new Set(message.match(BUILD_FILE_IN_MESSAGE) ?? [])];
+  }
+  const last = Number(lastReloadAt);
+  const recent = Number.isFinite(last) && last > 0 && now - last < STALE_CHUNK_RELOAD_GUARD_MS;
+  return { kind: recent ? "report" : "reload", files };
 }
 
 interface StaleChunkHost {
   readonly storage: () => Pick<Storage, "getItem" | "setItem">;
   readonly now: () => number;
   readonly reload: () => void;
+  /** Asks the origin for `file` again, past the browser's cache, and keeps its answer. */
+  readonly refresh: (file: string) => Promise<unknown>;
 }
 
-export function makeStaleChunkRecovery(host: StaleChunkHost) {
+function makeStaleChunkRecovery(host: StaleChunkHost) {
   let reloading = false;
-  /** Whether the error is a stale chunk the app reloads for (it then shows nothing of it). */
-  const recover = (error: unknown): boolean => {
-    if (!isStaleChunkError(error)) return false;
-    if (reloading) return true;
+  /** Asks again for `files`, then reloads, whatever each answer. */
+  const reloadAfresh = (files: readonly string[]) => {
+    reloading = true;
+    void Promise.allSettled(files.map((file) => host.refresh(file))).then(() => host.reload());
+  };
+  /** Whether the failure is a stale file the page reloads for (it then shows nothing of it). */
+  const settle = (failure: StaleFailure): boolean => {
     const now = host.now();
+    let lastReloadAt: string | null = null;
+    let remembers = true;
     try {
-      const storage = host.storage();
-      const last = Number(storage.getItem(RELOADED_AT_KEY));
-      if (Number.isFinite(last) && last > 0 && now - last < STALE_CHUNK_RELOAD_GUARD_MS) {
-        return false;
-      }
-      storage.setItem(RELOADED_AT_KEY, String(now));
+      lastReloadAt = host.storage().getItem(RELOADED_AT_KEY);
     } catch {
-      // A tab that cannot remember the reload could loop: it shows the error instead.
+      remembers = false;
+    }
+    const verdict = staleFileVerdict(failure, lastReloadAt, now);
+    if (verdict.kind === "not-stale") return false;
+    if (reloading) return true;
+    // A tab that cannot remember the reload could loop: it shows the failure instead.
+    if (verdict.kind === "report" || !remembers) return false;
+    try {
+      host.storage().setItem(RELOADED_AT_KEY, String(now));
+    } catch {
       return false;
     }
-    reloading = true;
-    host.reload();
+    reloadAfresh(verdict.files);
     return true;
   };
-  return { recover };
+  return {
+    /** An error the app met: whether it is a stale file the page now reloads for. */
+    recover: (error: unknown) => settle({ error }),
+    /** Files of the build the page names, one of which failed: whether the page now reloads. */
+    recoverFiles: (files: readonly string[]) => settle({ files }),
+    /** A person's reload after a reported failure: the files asked again, then the reload. */
+    reloadAfresh,
+  };
 }
 
 /** The page's own recovery: its session storage, its clock, its reload into the origin's page. */
@@ -62,4 +117,66 @@ export const staleChunkRecovery = makeStaleChunkRecovery({
   storage: () => window.sessionStorage,
   now: () => Date.now(),
   reload: () => window.location.reload(),
+  // The whole answer is read, so the browser keeps it before the reload asks for it; one that does
+  // not come leaves the file to the reload.
+  refresh: (file) =>
+    fetch(file, {
+      cache: "reload",
+      credentials: "same-origin",
+      signal: AbortSignal.timeout(STALE_FILE_REFRESH_MS),
+    }).then((answer) => answer.arrayBuffer()),
 });
+
+/** The page's own files of its build, as its HTML names them (`index.html`, Vite's tags). */
+const PAGE_BUILD_FILES =
+  'script[type="module"][src], link[rel="modulepreload"][href], link[rel="stylesheet"][href]';
+
+function buildFileOf(element: Element): string | undefined {
+  if (!element.matches(PAGE_BUILD_FILES)) return undefined;
+  const address = element.getAttribute("src") ?? element.getAttribute("href") ?? "";
+  const url = new URL(address, document.baseURI);
+  return url.origin === window.location.origin && url.pathname.startsWith("/assets/")
+    ? url.href
+    : undefined;
+}
+
+/**
+ * Before the app's bundle runs nothing of it can listen: the page's boot entry (`boot.ts`) watches
+ * the files the page's HTML names, for as long as the page lives. One that fails reloads the page
+ * by the rule above; a second failure right after puts its line and a Reload press into the boot
+ * frame (`#boot-shell-page`, styled by `index.html`). Files the app adds later (a lazy stylesheet
+ * Vite links) are the app's own recovery's (`recover`).
+ */
+export function watchBootFiles(): void {
+  // The elements the HTML holds once it is parsed; before that, every one of them is its.
+  let own: ReadonlySet<Element> | null = null;
+  document.addEventListener("readystatechange", () => {
+    own ??= new Set(document.querySelectorAll(PAGE_BUILD_FILES));
+  });
+  window.addEventListener(
+    "error",
+    (event) => {
+      const { target } = event;
+      if (!(target instanceof Element) || buildFileOf(target) === undefined) return;
+      if (own !== null && !own.has(target)) return;
+      const files = [...(own ?? document.querySelectorAll(PAGE_BUILD_FILES))].flatMap(
+        (element) => buildFileOf(element) ?? [],
+      );
+      if (!staleChunkRecovery.recoverFiles(files)) sayBootFailed(files);
+    },
+    true,
+  );
+}
+
+function sayBootFailed(files: readonly string[]): void {
+  const slot = document.getElementById("boot-shell-page");
+  if (slot === null || document.documentElement.dataset.bootFailed !== undefined) return;
+  const line = document.createElement("p");
+  line.textContent = "Mate couldn't open.";
+  const reload = document.createElement("button");
+  reload.type = "button";
+  reload.textContent = "Reload";
+  reload.addEventListener("click", () => staleChunkRecovery.reloadAfresh(files), { once: true });
+  slot.replaceChildren(line, reload);
+  document.documentElement.dataset.bootFailed = "";
+}

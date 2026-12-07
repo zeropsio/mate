@@ -187,6 +187,42 @@
         justify-content: center;
       }
 
+      /* A page whose bundle did not load: its line and a Reload press (`lib/staleChunk.ts`), in the
+         page beside the menu, or under the sign-in's mark. */
+      html[data-boot-failed] #boot-shell-page {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        align-items: center;
+        justify-content: center;
+        font-size: 14px;
+        line-height: 20px;
+      }
+
+      /* Under the sign-in's mark (22vh from the top, 80 px tall), a step below it. */
+      html[data-boot-failed]:not([data-boot-frame="app"]) #boot-shell-page {
+        justify-content: flex-start;
+        padding-top: calc(22vh + 80px + 32px);
+      }
+
+      html[data-boot-failed] #boot-shell-page > p {
+        margin: 0;
+      }
+
+      html[data-boot-failed] #boot-shell-page > button {
+        min-height: 32px;
+        padding: 0 12px;
+        border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+        border-radius: 8px;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        font-weight: 500;
+        cursor: pointer;
+      }
+
       @media (min-width: 768px) {
         html[data-boot-frame="app"] #boot-shell-menu {
           position: absolute;

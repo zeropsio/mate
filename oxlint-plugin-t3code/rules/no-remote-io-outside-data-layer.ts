@@ -54,6 +54,8 @@ const FILE_TRANSFER_PATHS: ReadonlySet<string> = new Set([
   "apps/web/src/lib/attachmentUploadQueue.ts",
   // The hosted client's service worker: its own page and bundle files, kept for the next load.
   "apps/web/src/appShell/sw.ts",
+  // The page's own bundle files, asked again when a deploy left one missing.
+  "apps/web/src/lib/staleChunk.ts",
 ]);
 const TEST_FILE_PATTERN =
   /(?:^|\/)(?:__tests__\/|__fixtures__\/|testing\/|[^/]+\.(?:test|spec|bench)\.[cm]?[jt]sx?$)/u;
