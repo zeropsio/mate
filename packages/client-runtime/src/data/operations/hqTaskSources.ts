@@ -73,6 +73,8 @@ export type TaskSourceWrite =
   | { readonly kind: "task-release"; readonly taskId: string }
   /** A taken task marked done by its taker. */
   | { readonly kind: "task-done"; readonly taskId: string }
+  /** A failed standalone task's Mate asked by its putter to try it again (HQ's `retry` ask). */
+  | { readonly kind: "task-retry"; readonly taskId: string }
   /** The reader's answer to an open task question HQ addresses to them (`asksYou`). */
   | {
       readonly kind: "task-message";
@@ -138,6 +140,7 @@ export function taskSourceWriteSetting(write: TaskSourceWrite): TaskSourceSettin
     case "task-take":
     case "task-release":
     case "task-done":
+    case "task-retry":
     case "task-message":
       return "hqAppTasks";
     case "github-manifest":

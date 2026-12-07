@@ -34,6 +34,7 @@ export type TaskSourceWrites = Pick<
   | "takeAppTask"
   | "releaseAppTask"
   | "doneAppTask"
+  | "retryAppTask"
   | "messageAppTask"
   | "githubManifest"
   | "githubForget"
@@ -79,6 +80,12 @@ function taskStopRefusal(cause: HqError): string | undefined {
  */
 function boardRefusal(cause: HqError, write: TaskSourceWrite["kind"]): string | undefined {
   if (cause.reason === "task_not_found") return "That task is no longer on the Board.";
+  if (cause.reason === "not_task_putter")
+    return "Only the person who put this task on the Board lets its Mate try again.";
+  if (cause.reason === "task_not_retryable")
+    return "This task can't be tried again now. Look at the Board again.";
+  if (cause.reason === "too_many_messages")
+    return "Its Mate has too many messages waiting. Try again in a while.";
   // A Take into a Mate whose server reads no task of the task's source (a New task, protocol 2).
   if (cause.reason === "mate_cannot_read_source")
     return "That Mate can’t take this task until it is updated.";
@@ -295,6 +302,8 @@ export function makeTaskSourceExecutor(options: {
               return api.doneAppTask(appId, write.taskId).then((task) => {
                 options.answeredTask(requestId, task);
               });
+            case "task-retry":
+              return api.retryAppTask(appId, write.taskId);
             case "task-message":
               return api.messageAppTask(appId, write.taskId, { text: write.text });
             case "github-manifest":
@@ -342,6 +351,7 @@ export function makeTaskSourceExecutor(options: {
                           write.kind === "task-take" ||
                           write.kind === "task-release" ||
                           write.kind === "task-done" ||
+                          write.kind === "task-retry" ||
                           write.kind === "task-message"
                         ? boardRefusal(cause, write.kind)
                         : write.kind === "github-install" || write.kind === "github-forget"

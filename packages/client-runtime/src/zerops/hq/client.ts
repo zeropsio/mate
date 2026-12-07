@@ -1101,6 +1101,11 @@ export interface HqApi {
   readonly releaseAppTask: (appId: string, taskId: string) => Promise<HqAppTask>;
   /** A taken task marked done by its taker (`POST …/tasks/:taskId/done`). */
   readonly doneAppTask: (appId: string, taskId: string) => Promise<HqAppTask>;
+  /**
+   * A failed standalone task's Mate asked by its putter to try it again (`POST
+   * …/tasks/:taskId/retry`): HQ keeps the retry and answers with nothing more.
+   */
+  readonly retryAppTask: (appId: string, taskId: string) => Promise<void>;
   /** Sends the putter's task message to the automated Mate holding it (`POST …/messages`). */
   readonly messageAppTask: (
     appId: string,
@@ -2869,6 +2874,13 @@ export function makeHqApi(input: {
           ),
         )
       ).task,
+    retryAppTask: async (appId, taskId) => {
+      await authorized(
+        `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/retry`,
+        { method: "POST", body: JSON.stringify({}) },
+        true,
+      );
+    },
     messageAppTask: async (appId, taskId, request) => {
       await authorized(
         `/api/apps/${encodeURIComponent(appId)}/tasks/${encodeURIComponent(taskId)}/messages`,

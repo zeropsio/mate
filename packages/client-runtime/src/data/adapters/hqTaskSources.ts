@@ -93,7 +93,8 @@ function requestRecordOf(
       change.kind === "task-edit" ||
       change.kind === "task-take" ||
       change.kind === "task-release" ||
-      change.kind === "task-done"
+      change.kind === "task-done" ||
+      change.kind === "task-retry"
     )
       return {
         id: taskWriteRequestId(key, change.taskId),
@@ -538,6 +539,8 @@ export function makeTaskSourceSettings(options: {
     releaseTask: (key: AppSettingKey, taskId: string) =>
       taskAnswer(key, { kind: "task-release", taskId }),
     doneTask: (key: AppSettingKey, taskId: string) => taskWrite(key, { kind: "task-done", taskId }),
+    /** Asks a failed standalone task's Mate to try it again: HQ keeps the retry, or refuses it. */
+    retryTask: (key: AppSettingKey, taskId: string) => write(key, { kind: "task-retry", taskId }),
     /** Stops a task and returns this stop's receipt. */
     stopTask: async (key: AppSettingKey, taskId: string) => {
       const requestId = await write(key, { kind: "task-stop", taskId });

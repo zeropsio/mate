@@ -106,3 +106,4 @@ next: OP139
 - OP136 — A Merge claim stays pending until its own attempt settles, keeping HQ's refusal code and reason
 - OP137 — An accepted Zerops address switch stays in flight while the service read predates the write
 - OP138 — Save records the first Checked mode hint only after HQ confirms the selected mode
+- OP+1 — Let its Mate try again asks HQ's retry route of the application for that task once, and HQ's refusal of a reader who did not put it reads in the person's words; breaks: the press stops the failed task or retries another, or a colleague's refused press says only HQ's code
