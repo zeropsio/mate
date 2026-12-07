@@ -47,6 +47,7 @@ const stopFrame = {
 } satisfies TaskStopDown;
 
 const noCrews = Effect.succeed(new Map<string, CrewTaskHold>());
+const noCrewToLetGo = () => Effect.succeed(true);
 
 const agent: ConversationAgent = {
   instanceId: ProviderInstanceId.make("codex"),
@@ -166,7 +167,7 @@ it.effect("RH15: A task-stop withdraws the taken brief still queued behind a per
     yield* engine.assignAgent(mate, agent);
     yield* world.tell({ _tag: "Send", text: "Check the layout." });
     yield* receive(task, noCrews);
-    yield* stop(stopFrame, () => Effect.void);
+    yield* stop(stopFrame, () => Effect.void, noCrewToLetGo);
     expect(yield* world.runs).toMatchObject([{ state: "running" }, { state: "ended" }]);
     yield* world.agent((provider, thread) => provider.end(thread, { state: "completed" }));
     expect(world.provider.sends).toHaveLength(1);
@@ -183,7 +184,7 @@ it.effect(
       yield* engine.assignAgent(mate, agent);
       yield* receive(task, noCrews);
       yield* world.settle;
-      yield* stop(stopFrame, () => Effect.void);
+      yield* stop(stopFrame, () => Effect.void, noCrewToLetGo);
       yield* receive(task, noCrews);
       yield* world.settle;
       expect(yield* world.runs).toMatchObject([{ state: "running" }, { state: "queued" }]);
@@ -218,7 +219,7 @@ it.effect(
       yield* world.settle;
       const refused = { _tag: "Rejected", rejection: { reason: "task-brief-unavailable" } };
       expect(yield* browserSend("browser-task-7")).toEqual(refused);
-      yield* stop(stopFrame, () => Effect.void);
+      yield* stop(stopFrame, () => Effect.void, noCrewToLetGo);
       expect(yield* browserSend("browser-task-7-late")).toEqual(refused);
       expect(yield* world.runs).toMatchObject([{ state: "running" }]);
       expect(yield* starts).toEqual([{ taskId: task.id, conversationId: mate }]);
@@ -245,9 +246,9 @@ it.effect(
         });
       const takenStop = { ...stopFrame, stopId };
       const ack = { type: "task-stop-ack", taskId: task.id, stopId };
-      yield* stop(takenStop, sendAck);
+      yield* stop(takenStop, sendAck, noCrewToLetGo);
       expect(acknowledged).toEqual([ack]);
-      yield* stop(takenStop, sendAck);
+      yield* stop(takenStop, sendAck, noCrewToLetGo);
       expect(acknowledged).toEqual([ack, ack]);
       const events = yield* engine.eventsAfter(mate, 0);
       expect(events.filter((event) => event._tag === "TaskTakeReleased")).toMatchObject([
@@ -273,6 +274,36 @@ it.effect(
         [],
         [],
         [{ taskId: task.id, conversationId: mate }],
+      ]);
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsTakenTasks.ts | if (!(yield* crewsLetGo(taskId))) return; → if (false) return;
+it.effect(
+  "RH+1: HQ's stop of a taken task releases the conversation's take and has the Mate's crews let go of it before it is acknowledged, and a stop a crew could not record is left unacknowledged for HQ to tell again; breaks: a crew goes on working a task stopped on the Board while HQ hears the Mate let go",
+  () =>
+    Effect.gen(function* () {
+      const { engine, receive, stop } = yield* inMate;
+      yield* engine.assignAgent(mate, agent);
+      yield* receive(task, noCrews);
+      const crewHolds = yield* Ref.make<ReadonlySet<string>>(new Set([task.id]));
+      const crewsLetGo = (taskId: string) =>
+        Ref.update(crewHolds, (held) => new Set([...held].filter((each) => each !== taskId))).pipe(
+          Effect.as(true),
+        );
+      const acknowledged: Array<{ ack: TaskStopAckUp; holds: ReadonlyArray<string> }> = [];
+      const sendAck = (ack: TaskStopAckUp) =>
+        Effect.gen(function* () {
+          expect(yield* engine.taskTake(task.id).pipe(Effect.orDie)).toBeUndefined();
+          acknowledged.push({ ack, holds: [...(yield* Ref.get(crewHolds))] });
+        });
+      const stopId = "5b1d2c3e-4f50-4a61-8b72-9c83d4e5f601";
+      yield* stop({ ...stopFrame, stopId }, sendAck, () => Effect.succeed(false));
+      const unrecorded = [...acknowledged];
+      yield* stop({ ...stopFrame, stopId }, sendAck, crewsLetGo);
+      expect([unrecorded, acknowledged]).toEqual([
+        [],
+        [{ ack: { type: "task-stop-ack", taskId: task.id, stopId }, holds: [] }],
       ]);
     }),
 );

@@ -179,6 +179,8 @@ export type ConnectLinkSocket = (
 
 /** A Mate with no crews holds no Board task. */
 const NO_HELD_TASKS: Effect.Effect<ReadonlyMap<string, CrewTaskHold>> = Effect.succeed(new Map());
+/** A Mate with no crews has no hold to let go of. */
+const NOTHING_TO_LET_GO = () => Effect.succeed(true);
 
 /** How a link closed: HQ's code and reason, or none where the socket failed without one. */
 export interface LinkClose {
@@ -322,6 +324,8 @@ interface ZeropsHqLinkOptions {
   readonly inventory?: InventorySource;
   /** The Board tasks the Mate's crews hold now, and how; none: the Mate has no crews. */
   readonly crewsHold?: Effect.Effect<ReadonlyMap<string, CrewTaskHold>>;
+  /** The Mate's crews let go of a task HQ stopped; whether every crew recorded it. */
+  readonly crewsLetGo?: (taskId: string) => Effect.Effect<boolean>;
   /** The Mate's attention now, then each new revision (`ZeropsMateAttention.changes`). */
   readonly attention: Stream.Stream<MateAttention>;
   /**
@@ -949,7 +953,9 @@ export const makeZeropsHqLink = (
               ? Effect.void
               : taskFrame(tasks.message(frame.taskId, frame.message, frame.change));
           case "task-stop":
-            return tasks === undefined ? Effect.void : taskFrame(tasks.stop(frame));
+            return tasks === undefined
+              ? Effect.void
+              : taskFrame(tasks.stop(frame, options.crewsLetGo ?? NOTHING_TO_LET_GO));
           case "message":
             return messages === undefined
               ? Effect.void
@@ -1237,6 +1243,8 @@ export const layer = (
   crew: OverviewSources["crew"] & {
     /** The Board tasks the Mate's crews hold now, and how (`CrewEngine.heldTasks`). */
     readonly heldTasks?: Effect.Effect<ReadonlyMap<string, CrewTaskHold>>;
+    /** The Mate's crews let go of a task HQ stopped (`CrewEngine.letGoOfTask`). */
+    readonly letGoOfTask?: (task: string) => Effect.Effect<boolean>;
   },
 ) =>
   Layer.effect(
@@ -1361,6 +1369,7 @@ export const layer = (
         automation: yield* ZeropsAutomation,
         tasks: yield* ZeropsTasks,
         crewsHold: crew.heldTasks ?? NO_HELD_TASKS,
+        crewsLetGo: crew.letGoOfTask ?? NOTHING_TO_LET_GO,
         messages: yield* ZeropsMateMessages,
         command: yield* makeLinkCommands,
         autoUpdatePolicy: yield* MateAutoUpdatePolicy,

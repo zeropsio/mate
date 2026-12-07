@@ -271,9 +271,15 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
       }),
     );
 
+  /**
+   * HQ's stop, or its put back, of a task: the conversation's take is released, and each of the
+   * Mate's crews lets go of its hold on it (`crewsLetGo`, whether every crew recorded that); then
+   * the stop is acknowledged. A stop told again finds nothing more to end and is acknowledged again.
+   */
   const stop = (
     { taskId, stopId }: TaskStopDown,
     sendAck: (ack: TaskStopAckUp) => Effect.Effect<void>,
+    crewsLetGo: (taskId: string) => Effect.Effect<boolean>,
   ) =>
     Effect.gen(function* () {
       const held = yield* engine.taskTake(taskId);
@@ -292,6 +298,8 @@ export const makeTakenTaskDelivery = Effect.fnUntraced(function* (
           return;
         }
       }
+      // Unacknowledged, HQ tells the stop again on the next link.
+      if (!(yield* crewsLetGo(taskId))) return;
       // HQ can repeat the stop if the link ended before it heard the acknowledgment.
       if (stopId !== undefined) yield* sendAck({ type: "task-stop-ack", taskId, stopId });
     }).pipe(

@@ -1583,6 +1583,25 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           latest: Ref.get(latest),
           // Read from the crew's record, so a start just committed holds its task at once.
           heldTasks: Effect.map(state, heldBoardTasks),
+          // Told to every crew: the crew decides what of its hold, if any, the stop ends.
+          letGoOfTask: (task: string) =>
+            commandId("BoardTaskStopped").pipe(
+              Effect.flatMap((id) =>
+                door.tell({
+                  commandId: id,
+                  conversationId: ownerId,
+                  principal: { kind: "engine" },
+                  command: { _tag: "BoardTaskStopped", task },
+                }),
+              ),
+              Effect.map((result) => result._tag !== "Rejected"),
+              Effect.catchCause((cause) =>
+                Effect.as(
+                  Effect.logWarning("crew: a Board task's stop was not recorded", cause),
+                  false,
+                ),
+              ),
+            ),
           updateFacts,
           readFiles: Effect.forkIn(probeDevHosts.pipe(Effect.ignore), scope).pipe(
             Effect.andThen(Effect.map(home.read(crewId), (files) => ({ crewId, files }))),
@@ -1928,6 +1947,10 @@ export const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             new Map(held.flat().sort(([, a], [, b]) => (a === b ? 0 : a === "waits" ? -1 : 1))),
         ),
       ),
+      letGoOfTask: (task) =>
+        Effect.flatMap(allFronts, (all) =>
+          Effect.forEach(all, (front) => front.service.letGoOfTask(task)),
+        ).pipe(Effect.map((recorded) => recorded.every(Boolean))),
       updateFacts: Effect.map(
         Effect.flatMap(allFronts, (all) =>
           Effect.forEach(all, (front) => front.service.updateFacts),

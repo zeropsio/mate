@@ -52,6 +52,11 @@ export interface CrewEngineService {
   };
   /** The Board tasks the Mate's crews hold now and how (`heldBoardTasks`), read from their records. */
   readonly heldTasks?: Effect.Effect<ReadonlyMap<string, CrewTaskHold>>;
+  /**
+   * HQ stopped the Board task or put it back: each of the Mate's crews that holds it lets go
+   * (`boardTaskStopped`). Whether every crew recorded it.
+   */
+  readonly letGoOfTask?: (task: string) => Effect.Effect<boolean>;
   readonly updateFacts?: Effect.Effect<UpdateIdleFacts>;
   readonly updateChanges?: Stream.Stream<void>;
   readonly subscribeUpdateChanges?: SubscribeUpdateChanges;

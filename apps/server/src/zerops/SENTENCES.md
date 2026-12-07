@@ -19,3 +19,4 @@ next: RH20
 - RH17 — A legacy browser Send cannot duplicate a brief held by the Mate or revive a released take
 - RH18 — A taken task stop is acknowledged by its ID after the hold is released, and a replay is acknowledged without another release
 - RH19 — A taken task one of the Mate's crews holds starts no turn: one a crew works is told started in the main conversation, one a crew has up next stays not started
+- RH+1 — HQ's stop of a taken task releases the conversation's take and has the Mate's crews let go of it before it is acknowledged, and a stop a crew could not record is left unacknowledged for HQ to tell again; breaks: a crew goes on working a task stopped on the Board while HQ hears the Mate let go
