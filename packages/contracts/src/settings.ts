@@ -249,6 +249,12 @@ declare module "effect/Schema" {
     interface Annotations {
       readonly providerSettingsForm?: ProviderSettingsFormAnnotation | undefined;
       readonly providerSettingsFormSchema?: ProviderSettingsFormSchemaAnnotation | undefined;
+      /**
+       * A settings field whose value is a credential, set with `annotateKey`.
+       * The server masks every marked field in the settings copy it sends to
+       * clients, whatever their role.
+       */
+      readonly secret?: boolean | undefined;
     }
   }
 }
@@ -513,6 +519,7 @@ export const OpenCodeSettings = makeProviderSettingsSchema(
       Schema.annotateKey({
         title: "Server password",
         description: "Stored in plain text on disk.",
+        secret: true,
         providerSettingsForm: {
           control: "password",
           placeholder: "Optional",
@@ -535,13 +542,16 @@ export type OpenCodeSettings = typeof OpenCodeSettings.Type;
  * A read-only quota source outside this environment's provider CLIs. The
  * only kind today is a CLIProxyAPI hub, whose management API reports the
  * windows of every pooled account. The key travels in settings for now, like
- * provider environment secrets; it is redacted before reaching a client.
+ * provider environment secrets; it is masked before reaching a client.
  */
 export const UsageLimitSourceConfig = Schema.Struct({
   kind: Schema.Literal("cliproxy"),
   label: Schema.optional(TrimmedNonEmptyString),
   url: TrimmedNonEmptyString,
-  managementKey: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  managementKey: TrimmedString.pipe(
+    Schema.withDecodingDefault(Effect.succeed("")),
+    Schema.annotateKey({ secret: true }),
+  ),
   enabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
 });
 export type UsageLimitSourceConfig = typeof UsageLimitSourceConfig.Type;

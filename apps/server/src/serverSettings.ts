@@ -58,6 +58,11 @@ import {
   isModelSelectionProviderEnabled,
 } from "@t3tools/shared/serverSettings";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
+import {
+  maskSecretSettings,
+  restoreSecretSettings,
+  SECRET_SETTING_MASK,
+} from "./serverSettingsSecrets.ts";
 
 export { resolveSourceControlWriterModelSelection } from "@t3tools/shared/serverSettings";
 
@@ -140,12 +145,9 @@ function providerEnvironmentSecretName(input: {
 }
 
 /**
- * On disk the hub key is replaced by this marker and the real value lives in
- * the secret store, mirroring provider environment secrets. A client that
- * sends the marker back means "keep what you have".
+ * On disk the hub key is replaced by `SECRET_SETTING_MASK` and the real value
+ * lives in this secret, mirroring provider environment secrets.
  */
-const USAGE_LIMIT_SOURCE_KEY_REDACTED = "\u2022\u2022\u2022\u2022\u2022\u2022";
-
 function usageLimitSourceSecretName(sourceId: string): string {
   return `usage-limit-source-${Buffer.from(sourceId, "utf8").toString("base64url")}`;
 }
@@ -164,9 +166,12 @@ function redactProviderEnvironmentVariable(
   };
 }
 
+/** The settings copy every client receives, whatever its role. */
 export function redactServerSettingsForClient(settings: ServerSettings): ServerSettings {
+  const masked = maskSecretSettings(settings);
+  // An environment variable is secret by its own `sensitive` flag, which the person sets per entry.
   const providerInstances = Object.fromEntries(
-    Object.entries(settings.providerInstances).map(([instanceId, instance]) => [
+    Object.entries(masked.providerInstances).map(([instanceId, instance]) => [
       instanceId,
       instance.environment
         ? {
@@ -176,17 +181,7 @@ export function redactServerSettingsForClient(settings: ServerSettings): ServerS
         : instance,
     ]),
   );
-  // The hub key is a bearer secret; clients only need to know one is set.
-  const usageLimitSources = Object.fromEntries(
-    Object.entries(settings.usageLimitSources).map(([id, source]) => [
-      id,
-      {
-        ...source,
-        managementKey: source.managementKey.length > 0 ? USAGE_LIMIT_SOURCE_KEY_REDACTED : "",
-      },
-    ]),
-  );
-  return { ...settings, providerInstances, usageLimitSources };
+  return { ...masked, providerInstances };
 }
 
 export class ServerSettingsService extends Context.Service<
@@ -481,7 +476,7 @@ const make = Effect.gen(function* () {
       }
       const usageLimitSources: Record<string, UsageLimitSourceConfig> = {};
       for (const [sourceId, source] of Object.entries(settings.usageLimitSources)) {
-        if (source.managementKey !== USAGE_LIMIT_SOURCE_KEY_REDACTED) {
+        if (source.managementKey !== SECRET_SETTING_MASK) {
           usageLimitSources[sourceId] = source;
           continue;
         }
@@ -617,7 +612,7 @@ const make = Effect.gen(function* () {
       const usageLimitSources: Record<string, UsageLimitSourceConfig> = {};
       for (const [sourceId, source] of Object.entries(next.usageLimitSources)) {
         const secretName = usageLimitSourceSecretName(sourceId);
-        if (source.managementKey === USAGE_LIMIT_SOURCE_KEY_REDACTED) {
+        if (source.managementKey === SECRET_SETTING_MASK) {
           usageLimitSources[sourceId] = source;
           continue;
         }
@@ -631,7 +626,7 @@ const make = Effect.gen(function* () {
           secretName,
           value: textEncoder.encode(source.managementKey),
         });
-        usageLimitSources[sourceId] = { ...source, managementKey: USAGE_LIMIT_SOURCE_KEY_REDACTED };
+        usageLimitSources[sourceId] = { ...source, managementKey: SECRET_SETTING_MASK };
       }
       for (const sourceId of Object.keys(current.usageLimitSources)) {
         if (sourceId in next.usageLimitSources) continue;
@@ -768,7 +763,7 @@ const make = Effect.gen(function* () {
             cause: parseFailure.value,
           });
         }
-        const updated = applyServerSettingsPatch(current, patch);
+        const updated = restoreSecretSettings(applyServerSettingsPatch(current, patch), current);
         const persisted = yield* persistProviderEnvironmentSecrets(current, updated);
         const next = yield* normalizeServerSettings(persisted.settings);
         const materialized = yield* Effect.uninterruptibleMask(() =>
