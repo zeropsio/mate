@@ -56,31 +56,11 @@
 
 ## Task and change vocabulary
 
-| Term        | Meaning                                                                                                                                                           |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Task        | Something asked of the app, on the Board before any code                                                                                                          |
-| Change      | One numbered unit of code (#14), opened by its Mate's push                                                                                                        |
-| Backlog     | A task nobody has started (in line, not taken, or held on its Needs). A Board lane and a task's head word only, never a ladder stop                               |
-| In progress | Its Mate works on it: a task taken or handed out; a Draft being made or ready to accept                                                                           |
-| In review   | Accepted: checking, checked, waiting for the merge, merging                                                                                                       |
-| Merged      | In main, waiting for the release                                                                                                                                  |
-| Live        | Production runs it                                                                                                                                                |
-| Done        | Finished as asked with nothing to merge (✓). Only that                                                                                                            |
-| Stopped     | A person ended it: stopped the task, or dropped its change (⊘). "Dropped" stays the outcome word of a change dropped unmerged                                     |
-| Failed      | Its Mate could not finish it. Not an end: it stays in the lane where it failed, red "Failed" with its reason and "Let <Mate> try again", until retried or stopped |
-| Needs you   | A move that waits on the reader (one word everywhere)                                                                                                             |
-| Up next     | Taken into a Mate, waiting behind the turn under way                                                                                                              |
-
-- A change's ladder is **In progress · In review · Merged · Live**. It ends at **Merged** when
-  Mate does not release to production. Backlog tasks have an unlit ladder and a head word such
-  as “2nd in line”. Done and Stopped task cards show the outcome, reason and time.
-- The Board lanes are **Backlog · In progress · In review · Merged · Live · Done · Stopped**.
-  The Board, Mate bar popovers and Needs you use a phase heading and a phase mark on each row.
-  Failed and reader attention use their own ink. A numbered change keeps its number through
-  Merged. Live changes are grouped under their release version.
-- Accept and Merge belong to the change's author, and anyone with permission may still merge.
-  The author sees **Ready to accept** or **Ready to merge** when that move is theirs. Other
-  readers see **Waits on <author>**.
+The task and change words (Task, Change, the Board lanes, Done, Stopped, Failed, Needs you) are
+defined in `zeropsio/mate-hq:docs/architecture/vocabulary.md`; the web's display strings live in
+[`phaseWords.ts`](../../../packages/client-runtime/src/zerops/phaseWords.ts). A change's ladder
+has four stops, **In progress · In review · Merged · Live** (`STOP_WORDS`), and ends at **Merged**
+when the application has no Production; **Backlog** is a Board lane, never a ladder stop.
 
 The shared runtime terms — project, thread, turn and provider — live in the
 [internal glossary](../glossary.md). User-facing words live in the [design guide](design-system.md).

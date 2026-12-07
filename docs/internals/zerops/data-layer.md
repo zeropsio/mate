@@ -338,7 +338,7 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   when supplied. `workProgress` reads the current version's Preview build, the merge's Stage
   build or CI, and the step Work attributes to its carried release.
 - Boxed work is drawn once. A clash keeps HQ's lane and has its own cell without adding to the
-  Checked count. Disconnected works in one repository share a row and reconnect step. Outside
+  In review count. Disconnected works in one repository share a row and reconnect step. Outside
   Production opens the Merged lane as a closed In main fold. Live groups follow HQ's release
   memberships, with an explicit group for work without a recorded release. The current release
   stays open and earlier releases with known membership start folded. A named change needs a Work

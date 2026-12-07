@@ -68,9 +68,9 @@ One word for each thing:
   belong in the Commits fold. A Board task whose change merged says **Merged** until a production runs it, then
   **Live**; never "On main".
 - **Accept**, **Stop**, **Merge**, **Rebuild Preview**, **Ask to merge**, **Drop it** — the change presses.
-- **Backlog**, **In progress**, **In review**, **Merged**, **Live** — the five stops of every piece of work, in
-  that order; HQ's Work states keep their concept names. Their one owner is `STOP_WORDS` in client-runtime's
-  `zerops/phaseWords.ts`.
+- **In progress**, **In review**, **Merged**, **Live** — the four ladder stops, in that order; **Backlog** is a
+  lane, not a stop (d_5f85dd16). HQ's Work states keep their concept names. Their one owner is `STOP_WORDS` in
+  client-runtime's `zerops/phaseWords.ts`.
 - **Needs you** — the one name of what blocks the person: asks, and a release they pressed that failed. An offer
   (a ready release, a merge another merger may do) is never in it.
 - **Accept** is the one yes, for a plan, a piece and a Draft; **Ask {maker} to change it** the one not-yet;
