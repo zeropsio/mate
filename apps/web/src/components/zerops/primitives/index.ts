@@ -12,6 +12,8 @@ export type {
 } from "./ProcessSteps";
 export { PersonAvatar, PersonAvatarStack } from "./PersonAvatar";
 export type { PersonAvatarSize, PersonAvatarStackSize } from "./PersonAvatar";
+export { CrewLineUp } from "./CrewLineUp";
+export type { CrewLineUpProps } from "./CrewLineUp";
 export { MateFace, MateFaceAsMark } from "./MateFace";
 export type { MateFaceProps, MateFaceSize } from "./MateFace";
 export { VerdictPanel, VerdictPanelWaiting } from "./VerdictPanel";
