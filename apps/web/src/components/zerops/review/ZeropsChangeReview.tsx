@@ -1721,6 +1721,7 @@ export function ChangeReviewView({
               onPress={onProcessPress}
               process={process}
               reader={reader}
+              sheet
               writing={writeDisabled || behind}
             />
           </>

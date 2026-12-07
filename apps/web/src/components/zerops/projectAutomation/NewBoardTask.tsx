@@ -11,10 +11,11 @@
  * it stands. Esc or a press beside the dialog closes it and keeps the draft, pictures too, for the
  * next New task; Cancel drops it. The dialog stays open while HQ is
  * asked and until the Board read after HQ's answer holds the task (`appTaskPut` done): then it
- * closes, and the task stands in Queued from HQ's own answer, never drawn ahead of it. HQ's refusal
+ * closes, and the task stands in Backlog from HQ's own answer, never drawn ahead of it. HQ's refusal
  * is said in place, the draft kept to send again; where HQ's answer was lost, the draft is kept as
  * it was sent, since its task may exist.
  */
+import { STOP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { BOARD_BRIEF_MAX } from "@t3tools/shared/hqIntake";
 import type { TaskWriteAction } from "@t3tools/client-runtime/data";
 import { PlusIcon } from "lucide-react";
@@ -177,7 +178,7 @@ function StatusLine({
             {`${over.toLocaleString("en")} characters past the ${BOARD_BRIEF_MAX.toLocaleString("en")} a brief holds${pictures === 0 ? "." : `, each picture counted as ${String(BRIEF_PICTURE_CHARACTERS)}.`}`}
           </Text>
         );
-      return preparing ?? "It waits in Queued until someone takes it.";
+      return preparing ?? `It waits in ${STOP_WORDS[0]} until someone takes it.`;
   }
 }
 

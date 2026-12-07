@@ -624,3 +624,23 @@ it("WSA142: Only HQ's offer or its naming makes the reader a checked change's me
     { kind: "role", words: "a merger" },
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |   const shown = options.sheet === true ? sheetSteps(named) : named; →   const shown = named;
+it("WSA+1: A work's sheet offers What changed once, as its own section: the steps it stands, drawn from the card's, carry no What changed press, and every other press stays; breaks: the sheet shows a What changed link a few lines above its What changed section", () => {
+  const process = changeWorkProcess(
+    { mate: lark, owner: dana },
+    {
+      number: 9,
+      work: "merged",
+      check: [{ name: "Preview", state: "done" }],
+      merger: { kind: "person", person: dana },
+    },
+  );
+  if (process === null) throw new Error("no moment");
+  const onCard = processSteps(process, reader(dana)).steps;
+  const acts = (steps: typeof onCard) =>
+    steps.flatMap((item) => (item.kind === "step" ? item.presses.map(({ act }) => act) : []));
+  expect(acts(onCard)).toContain("what-changed");
+  const inSheet = processSteps(process, reader(dana), { sheet: true }).steps;
+  expect(acts(inSheet)).toEqual(acts(onCard).filter((act) => act !== "what-changed"));
+});

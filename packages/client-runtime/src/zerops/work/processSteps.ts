@@ -859,6 +859,18 @@ const whatChanged: ProcessPress = {
 };
 
 /**
+ * A work's steps as its sheet stands them: the sheet holds What changed as a section of its own
+ * right under its steps, so no step offers it there again.
+ */
+function sheetSteps(steps: ReadonlyArray<ProcessStepView>): ReadonlyArray<ProcessStepView> {
+  return steps.map((item) =>
+    item.kind === "step" && item.presses.some(({ act }) => act === whatChanged.act)
+      ? { ...item, presses: item.presses.filter(({ act }) => act !== whatChanged.act) }
+      : item,
+  );
+}
+
+/**
  * Its Preview check, passed: the tick and its word, and how many parts passed where it checked
  * more than one (a count wholly done draws its figures, never a bar); how long it took.
  */
@@ -1494,7 +1506,11 @@ function unsaid(item: ProcessStepView, said: ProcessSaid | undefined): ProcessSt
 export function processSteps(
   process: ProcessInput,
   reader: ProcessReader,
-  options: { readonly said?: ProcessSaid | undefined } = {},
+  options: {
+    readonly said?: ProcessSaid | undefined;
+    /** The steps stand in the work's sheet, which holds What changed as a section of its own. */
+    readonly sheet?: boolean | undefined;
+  } = {},
 ): ProcessView {
   const steps =
     process.process === "work"
@@ -1504,6 +1520,7 @@ export function processSteps(
         : process.process === "piece"
           ? pieceSteps(process, reader)
           : crewSetupSteps(process, reader);
-  const shown = steps.map((item) => unsaid(item, options.said));
+  const named = steps.map((item) => unsaid(item, options.said));
+  const shown = options.sheet === true ? sheetSteps(named) : named;
   return { steps: shown, current: currentOf(shown) };
 }
