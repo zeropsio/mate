@@ -46,7 +46,7 @@ function StopsSpecimens() {
         </SpecimenGrid>
       </SpecimenBlock>
       <SpecimenBlock
-        note="A work's lead: the work as one sheet at each stop, in that stop's ink; attention where it waits on the reader, failed where it failed, muted where it is stopped."
+        note="A work's lead: a circle that fills stop by stop, in that stop's own hue; attention where it waits on the reader, failed where it failed, muted where it is stopped."
         title="The stop's glyph"
       >
         <SpecimenGrid size="md">

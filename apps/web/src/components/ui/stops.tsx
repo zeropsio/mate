@@ -1,4 +1,11 @@
-import { Fragment, useState, type CSSProperties, type ReactNode, type SVGProps } from "react";
+import {
+  Fragment,
+  useId,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type SVGProps,
+} from "react";
 
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
@@ -310,79 +317,72 @@ export type StopGlyphTone = "own" | "attention" | "failed" | "muted";
 
 type GlyphProps = Omit<SVGProps<SVGSVGElement>, "children">;
 
-/** A stop picture's frame: a 16-unit grid at lucide's stroke weight, so it sits beside its icons. */
-function Glyph({ children, ...props }: GlyphProps & { readonly children: ReactNode }) {
+/**
+ * A stop's ring: one circle on a 16-unit grid that fills as the work goes, clockwise from the top.
+ * The full marks are one disc out to the ring's outer edge (6.75), so every mark is one size.
+ */
+function Glyph({ children, ...props }: GlyphProps & { readonly children?: ReactNode }) {
   return (
-    <svg
-      fill="none"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth={4 / 3}
-      viewBox="0 0 16 16"
-      {...props}
-    >
+    <svg fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 16 16" {...props}>
+      <circle cx="8" cy="8" r="6" />
       {children}
     </svg>
   );
 }
 
-/** Backlog: the sheet waits in the tray; nobody has picked it up. */
+/** Backlog: the open ring; nobody has picked it up. */
 function BacklogGlyph(props: GlyphProps) {
-  return (
-    <Glyph {...props}>
-      <path d="M1.5 9.5h3.25l1 1.75h4.5l1-1.75h3.25" />
-      <path d="M1.5 9.5V13a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5V9.5" />
-      <path d="M3.75 9.5V3a1.5 1.5 0 0 1 1.5-1.5h5.5a1.5 1.5 0 0 1 1.5 1.5v6.5" />
-      <path d="M6.25 4.5h3.5M6.25 7h2" />
-    </Glyph>
-  );
+  return <Glyph {...props} />;
 }
 
-/** In progress: a pencil on the sheet; a Mate is writing it. */
+/** In progress: half the circle filled. */
 function InProgressGlyph(props: GlyphProps) {
   return (
     <Glyph {...props}>
-      <path d="M10.5 6.5V3A1.5 1.5 0 0 0 9 1.5H3.5A1.5 1.5 0 0 0 2 3v10a1.5 1.5 0 0 0 1.5 1.5h3" />
-      <path d="M4.5 5h3.5M4.5 8h2" />
-      <path d="M12.25 7.75a1.25 1.25 0 0 1 1.77 1.77L9.5 14.04l-2.4.6.6-2.4z" />
+      <path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor" stroke="none" />
     </Glyph>
   );
 }
 
-/** In review: the sheet with a check badge; it waits for the person's yes. */
+/** In review: three quarters filled; one quarter, the person's yes, is still open. */
 function InReviewGlyph(props: GlyphProps) {
   return (
     <Glyph {...props}>
-      <path d="M7.75 14.5H3.5A1.5 1.5 0 0 1 2 13V3a1.5 1.5 0 0 1 1.5-1.5h6A1.5 1.5 0 0 1 11 3v4" />
-      <path d="M4.5 5h4M4.5 8h2.5" />
-      <circle cx="11.5" cy="11.5" r="3" />
-      <path d="M10.25 11.6l.85.85 1.65-1.75" />
+      <path d="M8 2a6 6 0 1 1-6 6h6z" fill="currentColor" stroke="none" />
     </Glyph>
   );
 }
 
-/** Merged: the open book; the sheet is bound into main. */
+/** Merged: the circle full, one disc out to the ring's outer edge. */
 function MergedGlyph(props: GlyphProps) {
   return (
-    <Glyph {...props}>
-      <path d="M8 4.75v9.5" />
-      <path d="M8 4.75C6.5 3.4 4.4 2.85 1.5 3v9.5c2.9-.15 5 .4 6.5 1.75 1.5-1.35 3.6-1.9 6.5-1.75V3c-2.9-.15-5 .4-6.5 1.75z" />
-    </Glyph>
+    <svg fill="currentColor" viewBox="0 0 16 16" {...props}>
+      <circle cx="8" cy="8" r="6.75" />
+    </svg>
   );
 }
 
-/** Live: the sheet folded and flown out; everyone has it. */
+/** Live: the full circle with a check cut out of it, so the ground shows through the check. */
 function LiveGlyph(props: GlyphProps) {
+  const cut = useId();
   return (
-    <Glyph {...props}>
-      <path d="M14.5 1.5 1.5 6.75l5 2.25 2.25 5z" />
-      <path d="M14.5 1.5 6.5 9" />
-    </Glyph>
+    <svg fill="none" viewBox="0 0 16 16" {...props}>
+      <mask id={cut}>
+        <rect fill="white" height="16" width="16" />
+        <path
+          d="m5.1 8.2 1.9 1.9 3.9-4"
+          stroke="black"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth={1.6}
+        />
+      </mask>
+      <circle cx="8" cy="8" fill="currentColor" mask={`url(#${cut})`} r="6.75" />
+    </svg>
   );
 }
 
-/** One picture per stop: the work as one sheet, in the tray, written, badged, bound, flown out. */
+/** One mark per stop: the circle open, half, three quarters, full, full and checked. */
 const STOP_ICONS = [BacklogGlyph, InProgressGlyph, InReviewGlyph, MergedGlyph, LiveGlyph] as const;
 
 /** Phase ink for Backlog, In progress, In review, Merged and Live. */

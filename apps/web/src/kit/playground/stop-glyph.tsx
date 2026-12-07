@@ -35,8 +35,8 @@ export default definePlayground({
       "Pass the stop's name from its owner as the label.",
     ],
     dont: [
-      "Lead a work with its Mate's face, the Board icon or a ring.",
-      "Draw a stop with a filled or part-filled circle: that is the Stops line's mark.",
+      "Lead a work with its Mate's face or the Board icon.",
+      "Colour the glyph by hand: its stop gives its hue, the work's state its tone.",
     ],
   },
 });
