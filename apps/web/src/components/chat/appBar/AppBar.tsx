@@ -98,8 +98,8 @@ export interface AppBarViewProps {
   readonly crewPopover: ReactNode;
   /** The crewmate's menu in its path: its popup (`MenuPopup`). */
   readonly crewmateMenu?: ReactNode;
-  /** The side panel menu's items. */
-  readonly panelMenu: ReactNode;
+  /** The side panel menu's items; `null` where the person is offered none: no press stands. */
+  readonly panelMenu: ReactNode | null;
   /** The same pages on a phone, as a sheet's rows; `close` shuts the sheet as one opens. */
   readonly panelSheet?: ((close: () => void) => ReactNode) | undefined;
   /**
@@ -721,8 +721,8 @@ export function AppBarView({
             release={release}
           />
         </Reveal>
-        <PartRule />
-        {phone && panelSheet !== undefined ? (
+        {panelMenu === null ? null : <PartRule />}
+        {panelMenu === null ? null : phone && panelSheet !== undefined ? (
           <Sheet onOpenChange={setSheetOpen} open={sheetOpen}>
             <SheetTrigger render={panelPress}>
               <GripIcon aria-hidden="true" />

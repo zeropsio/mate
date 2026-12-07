@@ -4,7 +4,7 @@ import { pooledDraftRead } from "@t3tools/client-runtime/zerops/__fixtures__/add
 import { mateParts } from "@t3tools/client-runtime/zerops/mateParts";
 import type { RightPanelSurface, ThreadRightPanelState } from "~/rightPanelStore";
 import { draftOpening, draftSite } from "~/zerops/draftOpening";
-import { watcherDraws, watcherPanel } from "./watcherPanel.logic.ts";
+import { panelLaunches, watcherDraws, watcherPanel } from "./watcherPanel.logic.ts";
 
 const CHANGE: RightPanelSurface = {
   id: "change:app/site/7",
@@ -106,4 +106,13 @@ it("MN260: Tabs a watcher cannot be shown stay stored and undrawn: the panel sho
     panel: state([CHANGE], CHANGE.id, false),
     toggle: true,
   });
+});
+
+// witness: apps/web/src/components/zerops/watcherPanel.logic.ts |   return !watching; →   return true;
+it("MN+1: A watcher is offered no page of the panel to open, neither by the panel's own + nor by the app bar's side panel press; breaks: a watcher's bar lists a dozen pages and none of them opens", () => {
+  const empty: ThreadRightPanelState = { isOpen: false, activeSurfaceId: null, surfaces: [] };
+  expect(panelLaunches(true)).toBe(false);
+  expect(watcherPanel(empty, true).launcher).toBe(false);
+  expect(panelLaunches(false)).toBe(true);
+  expect(watcherPanel(empty, false).launcher).toBe(true);
 });

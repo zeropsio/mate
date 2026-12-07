@@ -26,6 +26,7 @@ import { useCallback, useMemo, type ReactElement, type ReactNode } from "react";
 import { useCrewRunNow } from "~/components/ask/CrewRunCard";
 import { CrewmateMenu } from "~/components/zerops/crew/CrewmateMenu";
 import { ProjectPlacesPopover } from "~/components/zerops/ProjectPlaces";
+import { panelLaunches } from "~/components/zerops/watcherPanel.logic";
 import { useProjectMarkFaces } from "~/components/zerops/useProjectMarkFaces";
 import { useApplicationAddresses } from "~/components/zerops/system/useApplicationAddresses";
 import { useApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
@@ -492,7 +493,11 @@ export function MateAppBar({
           void navigate({ to: "/group/$groupId/board", params: { groupId } });
         }}
         onRelease={offer.onReview}
-        panelMenu={<SurfaceMenuItems actions={sidePanel.actions} open={sidePanel.open} />}
+        panelMenu={
+          panelLaunches(watching) ? (
+            <SurfaceMenuItems actions={sidePanel.actions} open={sidePanel.open} />
+          ) : null
+        }
         panelSheet={panelSheet}
         panelOpen={sidePanel.isOpen}
         panelShortcut={sidePanel.shortcut}

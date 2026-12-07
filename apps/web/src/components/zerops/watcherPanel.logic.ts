@@ -58,6 +58,15 @@ export interface WatcherPanel {
   readonly draws: PanelDraws;
 }
 
+/**
+ * Whether the person in the conversation is offered the panel's pages to open (the "+", the app
+ * bar's side panel press): every one of them reads the Mate's container, so a watcher is offered
+ * none.
+ */
+export function panelLaunches(watching: boolean): boolean {
+  return !watching;
+}
+
 /** The conversation's panel as drawn. Tabs a watcher cannot be shown stay in the store, undrawn. */
 export function watcherPanel(state: ThreadRightPanelState, watching: boolean): WatcherPanel {
   if (!watching) return { panel: state, toggle: true, launcher: true, draws: drawsAll };
@@ -71,7 +80,7 @@ export function watcherPanel(state: ThreadRightPanelState, watching: boolean): W
       surfaces,
     },
     toggle: active !== null,
-    launcher: false,
+    launcher: panelLaunches(watching),
     draws: watcherDraws,
   };
 }
