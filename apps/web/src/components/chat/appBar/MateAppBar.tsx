@@ -81,6 +81,7 @@ import { useMateFaceFacts } from "~/zerops/useMateFace";
 import { useMateHeaderCues } from "~/zerops/useMateMoments";
 import { useMateWatching } from "~/zerops/useMateReadOnly";
 import { useOpenReview } from "~/zerops/review";
+import { useOpenMate } from "~/zerops/useOpenMate";
 import { useOpenAddress } from "~/zerops/openInMatePanel";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { useAppTaskSource, useBoardWaits } from "~/zerops/useTaskSourceSettings";
@@ -511,6 +512,7 @@ export function MateAppBar({
   const opensCrewTab = panelDraws({ kind: "crew" }, watching);
   const run = useCrewRunNow({ environmentId, threadRef, opensTab: opensCrewTab });
   const mainThread = useMateMainConversation(environmentId);
+  const openMate = useOpenMate();
   const openTask = useOpenAskedTask();
 
   const lines = useMemo(
@@ -737,7 +739,12 @@ export function MateAppBar({
         // In a crewmate's conversation the person stands on none of the three: the Mate's part
         // goes back to its own conversation.
         here={crewmateFace === null ? here : null}
-        onMate={() => openThread(mainThread)}
+        // Its main conversation where this tab has read it; off a chat, before the Mate's link is
+        // made here, its door, which makes the link and hands over to that conversation.
+        onMate={() => {
+          if (mainThread !== undefined) openThread(mainThread);
+          else if (mate.projectId !== undefined) openMate({ projectId: mate.projectId });
+        }}
         onBoard={projectParts.onBoard}
         onProject={projectParts.onProject}
         onRelease={projectParts.onRelease}
