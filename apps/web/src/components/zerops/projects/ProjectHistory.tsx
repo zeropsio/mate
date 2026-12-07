@@ -26,7 +26,7 @@ import {
   historyReleases,
   outsideLine,
   RELEASE_STATE_WORDS,
-  releaseFacts,
+  releaseHeaderLine,
   releaseGist,
   shownReleases,
   type HistoryChange,
@@ -213,7 +213,7 @@ function ReleaseRow({
       </span>
       {open ? (
         <Text className="min-w-0" truncate variant="remark">
-          {releaseFacts(release, byName)}
+          {releaseHeaderLine(release, byName)}
         </Text>
       ) : (
         <span className="min-w-0 truncate text-body leading-5 text-foreground/85">

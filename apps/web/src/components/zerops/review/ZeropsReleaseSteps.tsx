@@ -16,11 +16,11 @@ import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "
 
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import {
-  RELEASE_STEP_START,
-  releaseStep,
-  type ReleaseStep,
-  type ReleaseStepChange,
-  type ReleaseStepEvent,
+  RELEASE_DIALOG_START,
+  releaseDialogStep,
+  type ReleaseDialogStep,
+  type ReleaseDialogChange,
+  type ReleaseDialogEvent,
 } from "./ZeropsReleaseSteps.logic";
 import { useReviewEscape } from "./ZeropsReviewDialog";
 import type { ReviewReleaseRow } from "./ZeropsReviewSurface";
@@ -34,9 +34,9 @@ function stillMotion(): boolean {
 }
 
 interface ReleaseSteps {
-  readonly step: ReleaseStep;
+  readonly step: ReleaseDialogStep;
   /** The change drawn: it stays while it slides away after back. */
-  readonly shown: ReleaseStepChange | undefined;
+  readonly shown: ReleaseDialogChange | undefined;
   /** A release row pressed: its change, in place. */
   readonly open: (row: ReviewReleaseRow) => void;
   readonly back: () => void;
@@ -50,8 +50,8 @@ interface ReleaseSteps {
 
 /** The step the release dialog stands on, and the ways between its steps. */
 export function useReleaseSteps(): ReleaseSteps {
-  const [step, setStep] = useState<ReleaseStep>(RELEASE_STEP_START);
-  const [shown, setShown] = useState<ReleaseStepChange | undefined>(undefined);
+  const [step, setStep] = useState<ReleaseDialogStep>(RELEASE_DIALOG_START);
+  const [shown, setShown] = useState<ReleaseDialogChange | undefined>(undefined);
   // What `go` reads: every step goes through it, so it is never behind the state.
   const stepRef = useRef(step);
   const box = useRef<HTMLDivElement | null>(null);
@@ -64,8 +64,8 @@ export function useReleaseSteps(): ReleaseSteps {
   // Whether the step came from the keys: the focus it moves shows its ring only then.
   const byKeys = useRef(false);
 
-  const go = useCallback((event: ReleaseStepEvent): boolean => {
-    const next = releaseStep(stepRef.current, event);
+  const go = useCallback((event: ReleaseDialogEvent): boolean => {
+    const next = releaseDialogStep(stepRef.current, event);
     if (next.closes) return false;
     if (next.state === stepRef.current) return true;
     heightFrom.current = box.current?.getBoundingClientRect().height;

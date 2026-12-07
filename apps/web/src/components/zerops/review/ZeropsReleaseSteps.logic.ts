@@ -7,12 +7,12 @@
  */
 
 /** The change a release row opens: its repository and its number there. */
-export interface ReleaseStepChange {
+export interface ReleaseDialogChange {
   readonly repository: string;
   readonly number: number;
 }
 
-export type ReleaseStep =
+export type ReleaseDialogStep =
   | {
       readonly view: "release";
       /** Where the release was scrolled when it was left. */
@@ -22,31 +22,31 @@ export type ReleaseStep =
     }
   | {
       readonly view: "change";
-      readonly change: ReleaseStepChange;
+      readonly change: ReleaseDialogChange;
       readonly rowKey: string;
       readonly releaseScroll: number;
     };
 
-export type ReleaseStepEvent =
+export type ReleaseDialogEvent =
   | {
       readonly kind: "open";
-      readonly change: ReleaseStepChange;
+      readonly change: ReleaseDialogChange;
       readonly rowKey: string;
       readonly releaseScroll: number;
     }
   | { readonly kind: "back" }
   | { readonly kind: "escape" };
 
-export const RELEASE_STEP_START: ReleaseStep = {
+export const RELEASE_DIALOG_START: ReleaseDialogStep = {
   view: "release",
   scrollTop: 0,
   returnTo: undefined,
 };
 
-export function releaseStep(
-  state: ReleaseStep,
-  event: ReleaseStepEvent,
-): { readonly state: ReleaseStep; readonly closes: boolean } {
+export function releaseDialogStep(
+  state: ReleaseDialogStep,
+  event: ReleaseDialogEvent,
+): { readonly state: ReleaseDialogStep; readonly closes: boolean } {
   switch (event.kind) {
     case "open":
       return {

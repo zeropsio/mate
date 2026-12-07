@@ -53,6 +53,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "productionStanding",
       "releaseFacts",
       "releaseFailureIsOver",
+      "releaseFailureLine",
       "releaseStep",
       "releaseWord",
       "rollBackTags",
@@ -70,7 +71,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "ReleaseServicePlan",
       "ReleaseVaultGap",
     ],
-    read: "projectFlow's releaseFailure, productionStanding, releaseFacts, releaseFailureIsOver, releaseStep, or releaseWord",
+    read: "projectFlow's releaseFailure, productionStanding, releaseFacts, releaseFailureIsOver, releaseFailureLine, releaseStep, or releaseWord",
   },
   {
     concept: "role answers",

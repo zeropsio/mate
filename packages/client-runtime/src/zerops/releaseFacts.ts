@@ -402,6 +402,15 @@ export function releaseFailureOf(
   return undefined;
 }
 
+/**
+ * A failure's one line where a release is listed: HQ's words, or — a stall HQ could not tell the
+ * end of — that it is unknown.
+ */
+export function releaseFailureLine(failure: ReleaseFailure): string | undefined {
+  if (failure.error !== undefined) return failure.error;
+  return failure.kind === "stalled" ? "Deploy status unknown — check it in Platform" : undefined;
+}
+
 const wordsOf = (text: string | undefined): string | undefined => {
   const trimmed = text?.trim();
   return trimmed === undefined || trimmed.length === 0 ? undefined : trimmed;

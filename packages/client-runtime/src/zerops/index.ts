@@ -405,6 +405,7 @@ export {
   holdReleaseFacts,
   releaseFacts,
   releaseFailure,
+  releaseFailureLine,
   releaseFailureOf,
   releaseFollows,
   releaseOutcomeOf,

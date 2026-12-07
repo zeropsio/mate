@@ -4,6 +4,7 @@ import {
   type CanonicalEnvironmentRow as EnvironmentRow,
   type FlowPullRequest,
   type FlowReleaseRow,
+  releaseFailureLine,
   type ReleaseFailure,
 } from "@t3tools/client-runtime/zerops";
 import { changeTitle } from "@t3tools/client-runtime/zerops/projectFlow";
@@ -33,7 +34,7 @@ export interface HistoryRelease {
    * production went back past it.
    */
   readonly state: "live" | ReleaseFailure["kind"] | "rolled-back" | undefined;
-  /** HQ's words for how it did not go through, in one line (`releaseFailureWords`). */
+  /** HQ's words for how it did not go through, in one line (`releaseFailureLine`). */
   readonly failure: string | undefined;
   /** The release a roll back went back to: it put no change of its own live. */
   readonly backTo: string | undefined;
@@ -88,7 +89,7 @@ export function historyReleases<R extends HistoryReleaseInput>(input: {
             : release.verdict !== "refused" && rolledBack(release, deployed)
               ? "rolled-back"
               : undefined,
-      failure: failure === undefined ? undefined : releaseFailureWords(failure),
+      failure: failure === undefined ? undefined : releaseFailureLine(failure),
       backTo: release.rollbackOf ?? undefined,
       changes: changes.filter((change) =>
         release.history?.changes.some(
@@ -108,12 +109,6 @@ export function historyReleases<R extends HistoryReleaseInput>(input: {
       commitCount: release.history?.commitCount,
     };
   });
-}
-
-/** A failure's one line: HQ's words, or — a stall HQ could not tell the end of — that it is unknown. */
-function releaseFailureWords(failure: ReleaseFailure): string | undefined {
-  if (failure.error !== undefined) return failure.error;
-  return failure.kind === "stalled" ? "Deploy status unknown — check it in Platform" : undefined;
 }
 
 /** A release's second line: how many changes it put live, or where it went back to. */
@@ -138,7 +133,7 @@ export const RELEASE_STATE_WORDS = {
  * An opened release's header line: "6 changes · 6 commits · released by Dana" — or where it went
  * back to, or that its changes were not recorded.
  */
-export function releaseFacts(release: HistoryRelease, byName: string | undefined): string {
+export function releaseHeaderLine(release: HistoryRelease, byName: string | undefined): string {
   return [
     releaseLine(release),
     ...(release.commitCount === undefined
