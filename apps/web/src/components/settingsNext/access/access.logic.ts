@@ -16,7 +16,6 @@ import {
   type AccessCell,
   type AccessRow,
   type AccessTableView,
-  type columnPeople,
 } from "~/components/zerops/projects/accessTable.logic";
 import {
   changeConcerns,
@@ -282,64 +281,3 @@ export function projectAccessPanel(
 }
 
 export type AccessPanel = ReturnType<typeof projectAccessPanel>;
-
-/** What the place's known grants let the people who joined do there. */
-export function placeReachLine(
-  view: AccessTableView,
-  projectId: string,
-  summary: ReturnType<typeof columnPeople>,
-) {
-  if (view.kind === "reading") return "Reading who reaches it";
-  if (
-    view.kind !== "table" ||
-    summary === null ||
-    view.columns.some((column) => column.projectId === projectId && column.unread)
-  )
-    return "Couldn't read who reaches it";
-  const people = summary.people.filter(({ pending }) => !pending);
-  const editors = people.filter(({ level }) => level !== "read");
-  const readers = people.filter(({ level }) => level === "read");
-  const editorsByRole = editors.every(({ role }) => role === "Owner" || role === "Admin");
-  const readerLine = readers.every(({ role }) => role === "Developer")
-    ? readers.length === 1
-      ? "1 Developer reads"
-      : `${readers.length} Developers read`
-    : `${readers.length} can read it`;
-  return (
-    [
-      editors.length === 0
-        ? undefined
-        : editorsByRole
-          ? "Owners and Admins change it"
-          : `${editors.length} can change it`,
-      readers.length === 0 ? undefined : readerLine,
-    ]
-      .filter(Boolean)
-      .join(" · ") || "No one reaches it yet"
-  );
-}
-
-/** Git-only Stages inherit who reads their repositories from the host. */
-export function gitPlaceReachLine(read: SettingsAccessRead["stages"][string]) {
-  if (read === undefined || read.state === "reading") return "Reading who reaches it";
-  if (read.state === "failed") return read.words;
-  if (read.state !== "known") return "Couldn't read who reaches it";
-  if (read.repositories.length === 0) return "No repositories attached";
-  return read.repositories
-    .map(({ repo, access, readers }) => {
-      switch (access) {
-        case "public":
-          return `${repo}: Anyone can read it`;
-        case "listed":
-          return `${repo}: ${readers.length === 1 ? "1 listed reader" : `${readers.length} listed readers`}`;
-        case "internal":
-          return `${repo}: Internal to the Git host's organization`;
-        case "too_many":
-          return `${repo}: Too many readers to list`;
-        case "unsupported":
-        case "unavailable":
-          return `${repo}: Readers couldn't be listed`;
-      }
-    })
-    .join(" · ");
-}

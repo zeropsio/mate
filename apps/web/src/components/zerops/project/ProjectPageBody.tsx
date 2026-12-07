@@ -85,12 +85,12 @@ function OverviewPlaceRow({
   const line = calm
     ? production
       ? place.brought
-      : place.branch
+      : place.git?.branch
     : place.slot
       ? undefined
       : place.text;
   const door = putLive === undefined;
-  const kind = place.slot ? place.text : place.versionLabel;
+  const kind = place.slot ? place.text : place.version;
   return (
     <Row
       badges={kind === undefined ? undefined : <Text variant="meta">{kind}</Text>}

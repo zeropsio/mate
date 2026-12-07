@@ -10,7 +10,7 @@
 import { Failure } from "~/components/ui/failure";
 import { OUTSIDE_MATE_MEANS, PRODUCTION_OUTSIDE_MATE } from "@t3tools/client-runtime/zerops";
 import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
-import { ArrowUpRightIcon, GlobeIcon } from "lucide-react";
+import { ArrowUpRightIcon, EllipsisIcon, GlobeIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 
 import type { AppOutsideProduction } from "~/zerops/useAppOutsideProduction";
@@ -18,6 +18,7 @@ import type { AppOutsideProduction } from "~/zerops/useAppOutsideProduction";
 import { Button, InlineButton } from "../../ui/button";
 import { Input } from "../../ui/input";
 import { Label } from "../../ui/label";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import {
   Dialog,
   DialogDescription,
@@ -49,6 +50,7 @@ export function OutsideProductionForm({
   name,
   current,
   control,
+  inMenu = false,
   children,
 }: {
   /** The project's name. */
@@ -56,6 +58,7 @@ export function OutsideProductionForm({
   /** How it stands: `null` where nobody said production is deployed outside Mate. */
   readonly current: { readonly address: string | null } | null;
   readonly control: OutsideControl;
+  readonly inMenu?: boolean;
   readonly children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -67,18 +70,30 @@ export function OutsideProductionForm({
   const close = () => {
     setOpen(false);
   };
+  const edit = () => {
+    setTyped(current?.address ?? "");
+    control.reset();
+    setOpen(true);
+  };
   return (
     <>
       <span data-zerops-outside-production-open="">
-        <SectionAction
-          onClick={() => {
-            setTyped(current?.address ?? "");
-            control.reset();
-            setOpen(true);
-          }}
-        >
-          {children}
-        </SectionAction>
+        {inMenu ? (
+          <Menu>
+            <MenuTrigger
+              render={
+                <Button aria-label="Production options" size="icon-sm" variant="ghost-muted" />
+              }
+            >
+              <EllipsisIcon aria-hidden="true" />
+            </MenuTrigger>
+            <MenuPopup align="end">
+              <MenuItem onClick={edit}>{children}</MenuItem>
+            </MenuPopup>
+          </Menu>
+        ) : (
+          <SectionAction onClick={edit}>{children}</SectionAction>
+        )}
       </span>
       <Dialog
         onOpenChange={(next) => {

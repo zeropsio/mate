@@ -86,6 +86,7 @@ export type StageLine = {
   readonly branch?: string;
   readonly link?: "add" | "open" | "details" | undefined;
   readonly retryRepo?: string;
+  readonly checkFailed?: true;
   readonly check?: { readonly label: string; readonly url: string };
 };
 
@@ -130,6 +131,7 @@ function gitLine(stage: GitStage, reader: StageReader): StageLine {
     const text = `CI failed${onBranch}${end}`;
     return {
       ...base,
+      checkFailed: true,
       tone: "failed",
       text:
         reader.kind === "work"

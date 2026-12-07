@@ -1,20 +1,23 @@
+import { useAtomValue } from "@effect/atom-react";
 import { applicationEnvironments } from "@t3tools/client-runtime/zerops";
 import { mergedStageStanding } from "@t3tools/client-runtime/data";
 import { placeLine } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { useState } from "react";
 import { Button } from "~/components/ui/button";
 import { Failure } from "~/components/ui/failure";
+import { Spinner } from "~/components/ui/spinner";
 import { EnvironmentSetUpSheet } from "~/components/zerops/EnvironmentSetUpSheet";
 import {
   ALREADY_LIVE_ELSEWHERE,
   OutsideProductionForm,
 } from "~/components/zerops/project/OutsideProduction";
-import { HiddenEnvironmentAsks } from "~/components/zerops/projects/ReadAccessRequests";
+import { ReadAccessAsk } from "~/components/zerops/projects/ReadAccessRequests";
 import type { ApplicationPlaces } from "~/components/zerops/system/useApplicationPlaces";
 import { toastManager } from "~/lib/toasts";
 import { useAccountOrgId } from "~/zerops/accountData";
 import { useFixMates } from "~/zerops/fixMates";
 import { useAskMateToFix } from "~/zerops/fixRequest";
+import { menuTreeAtom } from "~/zerops/menuRows";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { useProjectInventoryEntry } from "~/zerops/projectsInventory";
 import { useOpenPutLive } from "~/zerops/putLive";
@@ -23,8 +26,10 @@ import { useAppMergers } from "~/zerops/useAppMergers";
 import { useAppOutsideProduction } from "~/zerops/useAppOutsideProduction";
 import { useEnvironmentCreationActivity } from "~/zerops/useEnvironmentCreation";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
+import { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
 import { usePersonNames } from "~/zerops/useZeropsMateOwners";
 
+import { projectMates } from "../mates/mates.logic";
 import { PlaceInformation } from "./PlaceInformation";
 import { PlacesView } from "./PlacesView";
 import { placesOffers, type SettingsPlaceRow } from "./places.logic";
@@ -50,6 +55,10 @@ export function PlacesSection({
   const orgId = useAccountOrgId();
   const app = useAppMergers(groupId);
   const structure = app.editable === true;
+  const tree = useAtomValue(menuTreeAtom);
+  const mates = projectMates(tree.groups, groupId);
+  const soleMate = mates?.length === 1 ? mates[0] : undefined;
+  const mate = groupFlow?.mates.find(({ projectId }) => projectId === soleMate?.projectId);
   const fixer = useFixMates({ projectId: groupId, groupId })[0];
   const mayAsk = useProjectCapabilities(fixer?.mateProjectId).operate;
   const askToFix = useAskMateToFix();
@@ -82,15 +91,16 @@ export function PlacesSection({
   const addStage =
     offers.addStage && projectName !== undefined
       ? {
-          action: (
+          control: (
             <Button onClick={() => setStageOpen(true)} size="sm" variant="secondary">
-              Add a Stage
+              Add a Stage…
             </Button>
           ),
         }
       : undefined;
   const stage = mergedStageStanding(flow, undefined);
   const { rows, hiddenById, repairs, finishing } = useSettingsPlaceRows(application, groupId);
+  const asks = useReadAccessRequests(hiddenById.size > 0);
   const production = groupFlow?.production;
   const stageSetup =
     stage !== undefined && !("place" in stage) && !rows.some(({ kind }) => kind === "stage")
@@ -112,49 +122,65 @@ export function PlacesSection({
       : undefined;
   const productionActions =
     !mayPutLive && outsideName === undefined ? null : (
-      <div className="flex flex-wrap gap-2 px-3 pb-2">
+      <>
         {mayPutLive ? (
-          <Button onClick={() => openPutLive(groupId)} size="sm" variant="secondary">
-            Put it live
+          <Button
+            className="min-w-32"
+            onClick={() => openPutLive(groupId)}
+            size="sm"
+            variant="secondary"
+          >
+            Put it live…
           </Button>
         ) : null}
         {outsideName === undefined ? null : (
           <OutsideProductionForm
             control={outsideControl}
             current={outsideAddress ?? null}
+            inMenu={mayPutLive}
             name={outsideName}
           >
             {outside ? "Change" : ALREADY_LIVE_ELSEWHERE}
           </OutsideProductionForm>
         )}
-      </div>
+      </>
     );
   const actions = (row: SettingsPlaceRow) => {
     if (row.hidden) {
       const entry = row.id === undefined ? undefined : hiddenById.get(row.id);
-      return entry === undefined ? null : (
-        <div className="min-w-0 px-3">
-          <HiddenEnvironmentAsks hidden={[entry]} />
-        </div>
-      );
+      if (entry === undefined || !asks.available || asks.read.state !== "known") return undefined;
+      const trouble = asks.troubles[entry.id];
+      return {
+        control: <ReadAccessAsk asks={asks} open={asks.read.requests} projectId={entry.id} />,
+        line: trouble === undefined ? row.text : <Failure cause={trouble} size="line" />,
+      };
     }
     const id = row.projectId ?? row.id;
     const repair = id === undefined ? undefined : repairs.get(id);
-    if (repair === undefined) return row.kind === "production" ? productionActions : null;
+    if (repair === undefined)
+      return row.kind === "production" ? { control: productionActions } : undefined;
     const active = finishing.finishing.has(groupId);
     const reason = finishing.refused.get(groupId);
-    return repair.finish ? (
-      <div className="flex flex-wrap items-center gap-2 px-3 pb-2">
-        {active ? (
-          "Finishing setup"
-        ) : (
-          <Button onClick={() => finishing.finish(repair)} size="sm" variant="secondary">
-            Finish setup
-          </Button>
-        )}
-        {reason === undefined ? null : <Failure cause={reason} size="line" />}
-      </div>
-    ) : null;
+    if (!repair.finish) return undefined;
+    return {
+      control: (
+        <Button
+          className="min-w-32"
+          disabled={active}
+          onClick={() => finishing.finish(repair)}
+          size="sm"
+          variant="secondary"
+        >
+          {active ? <Spinner aria-hidden="true" size="sm" /> : null}
+          Finish setup
+        </Button>
+      ),
+      line: active ? (
+        "Finishing setup…"
+      ) : reason === undefined ? undefined : (
+        <Failure cause={reason} size="line" />
+      ),
+    };
   };
 
   return (
@@ -162,6 +188,11 @@ export function PlacesSection({
       <PlacesView
         actions={actions}
         domain={domain}
+        draftMate={
+          soleMate === undefined || mate === undefined
+            ? undefined
+            : { key: soleMate.key, name: mate.name }
+        }
         drafts={
           <PlacesDraftSettings
             app={app}
@@ -184,9 +215,13 @@ export function PlacesSection({
         places={rows}
         read={application.groupRead}
         stageSetup={
-          addStage ?? (stageSetup?.tier === "stage" ? { reason: stageSetup.text } : undefined)
+          addStage ??
+          (stageSetup?.tier === "stage"
+            ? { line: stageSetup.text }
+            : stage?.kind === "none" && !rows.some(({ kind }) => kind === "stage")
+              ? {}
+              : undefined)
         }
-        structure={structure}
       />
       {stageOpen && projectName !== undefined ? (
         <SettingsStageSheet

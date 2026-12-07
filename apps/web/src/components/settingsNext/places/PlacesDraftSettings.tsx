@@ -55,18 +55,23 @@ export function PlacesDraftSettings({
         canChange ? (
           <DialogTrigger
             render={
-              <Button aria-label="Change how your drafts start" size="sm" variant="secondary" />
+              <Button
+                aria-label="Change how drafts start"
+                className="min-w-28"
+                size="sm"
+                variant="secondary"
+              />
             }
           >
-            Change
+            Change…
           </DialogTrigger>
         ) : undefined
       }
       controlStays
+      holdLine
       line={line}
-      lineWraps
       size="sm"
-      title={<Text variant="heading">How your drafts start</Text>}
+      title="How drafts start"
     />
   );
   if (!canChange) return row;

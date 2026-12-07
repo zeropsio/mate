@@ -1,19 +1,22 @@
-import type { PlaceAddresses } from "@t3tools/client-runtime/data";
-import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
+import type {
+  AddressDomain,
+  PlaceAddresses,
+  SettingsAccessRead,
+} from "@t3tools/client-runtime/data";
+import { offered, type AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 import type { DraftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
 import type { GroupFlowStop } from "@t3tools/client-runtime/zerops/groupFlow";
-import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
+import { environmentTitle, placeLineAddress } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { StageLine } from "@t3tools/client-runtime/zerops/work/stageLine";
 import { gitTokenGuide } from "@t3tools/shared/gitTokenGuide";
 import type { BadgeTone } from "~/components/ui/badge";
+import { domainFaceWords } from "~/components/zerops/addresses/addresses.logic";
 import type { PlaceLine } from "~/components/zerops/projects/projectCard.logic";
 import { fixProblemOf, placeStateWord } from "~/components/zerops/SidebarProductionChip.logic";
 import { placeLineView } from "~/components/zerops/system/PlaceLine.logic";
 import type { FixProblem } from "~/zerops/fixRequest";
 
-import type { ValuesPanelKind } from "../values/values.logic";
-
-type PlaceStanding = Pick<StageLine, "text" | "tone" | "check"> & {
+type PlaceStanding = Pick<StageLine, "text" | "tone" | "checkFailed"> & {
   readonly byline?: string | undefined;
   readonly reason?: string | undefined;
   readonly details?: string | undefined;
@@ -21,14 +24,11 @@ type PlaceStanding = Pick<StageLine, "text" | "tone" | "check"> & {
 
 export type SettingsPlaceState = "running" | "failing" | "not-deployed" | "outside" | "other";
 
-export type FailedDeploy =
-  | { readonly kind: "check"; readonly url: string }
-  | { readonly kind: "place"; readonly id: string };
-
 interface GitBranchLink {
   readonly repo: string;
   readonly host: "GitHub" | "GitLab";
   readonly href: string;
+  readonly repository: string;
 }
 
 export interface SettingsPlaceRow {
@@ -36,38 +36,39 @@ export interface SettingsPlaceRow {
   readonly projectId: string | undefined;
   readonly title: string;
   readonly kind: PlaceLine["kind"];
-  readonly platform?: string | undefined;
   readonly state: SettingsPlaceState;
   readonly tone: BadgeTone;
   readonly text: string;
   readonly reason?: string | undefined;
   readonly version?: string | undefined;
-  readonly versionLabel?: string | undefined;
-  readonly branch?: string | undefined;
   readonly since?: string | undefined;
+  readonly previewHost?: string | undefined;
   readonly brought?: string | undefined;
   readonly down?: boolean | undefined;
   readonly problem?: FixProblem | undefined;
-  readonly failedDeploy?: FailedDeploy | undefined;
   readonly addresses: ReadonlyArray<AppAddress>;
   readonly git?: {
+    readonly kind: "source" | "target";
     readonly branch: string;
     readonly links: ReadonlyArray<GitBranchLink>;
+    readonly checkFailed?: true | undefined;
   };
   readonly hidden?: boolean;
   readonly slot?: boolean;
 }
 
-function gitBranchLinks(branch: string, delivery: PlaceLine["git"]): ReadonlyArray<GitBranchLink> {
+function gitBranchLinks(
+  branch: string,
+  repos: ReadonlyArray<{ readonly repo: string; readonly url: string }>,
+): ReadonlyArray<GitBranchLink> {
   const ref = branch.split("/").map(encodeURIComponent).join("/");
-  return (delivery?.repositories ?? []).flatMap(({ repo, confirmed }) => {
-    if (confirmed === undefined) return [];
-    const remote = confirmed.remote.url;
+  return repos.flatMap(({ repo, url: remote }) => {
     const guide = gitTokenGuide(remote, "");
     if (guide.kind !== "guide" || guide.host === "unknown") return [];
     const host = guide.host === "github" ? "GitHub" : "GitLab";
     const tree = guide.host === "github" ? "tree" : "-/tree";
-    return [{ repo, host, href: `${new URL(remote).origin}/${guide.repository}/${tree}/${ref}` }];
+    const repository = `${new URL(remote).origin}/${guide.repository}`;
+    return [{ repo, host, repository, href: `${repository}/${tree}/${ref}` }];
   });
 }
 
@@ -81,16 +82,16 @@ export function settingsPlaceRow(
     readonly slot?: boolean | undefined;
     readonly withheld?: string | null | undefined;
     readonly gitBranch?: string | undefined;
+    readonly gitTarget?: boolean | undefined;
+    readonly gitRepos?: ReadonlyArray<{ readonly repo: string; readonly url: string }> | undefined;
     readonly stage?: GroupFlowStop | undefined;
     readonly version?: string | undefined;
     readonly since?: string | undefined;
-    readonly overviewSince?: string | undefined;
     readonly brought?: string | undefined;
     readonly fix?: Omit<Parameters<typeof fixProblemOf>[0], "name"> | undefined;
   },
 ): SettingsPlaceRow {
   const { projectId, standing, gitBranch, stage, outside = false, withheld, fix, since } = input;
-  const view = placeLineView(line);
   const state: SettingsPlaceState =
     withheld != null
       ? "other"
@@ -103,16 +104,26 @@ export function settingsPlaceRow(
             : line.dot === "running"
               ? "running"
               : "other";
-  const serving = line.kind === "production" ? fix?.chip.version : fix?.serving;
   const git =
-    gitBranch === undefined
+    gitBranch === undefined || withheld != null
       ? undefined
-      : { branch: gitBranch, links: gitBranchLinks(gitBranch, line.git) };
-  const stageBranch = git === undefined && stage?.source !== "—" ? stage?.source : undefined;
+      : {
+          kind: input.gitTarget ? ("target" as const) : ("source" as const),
+          branch: gitBranch,
+          checkFailed: standing?.checkFailed,
+          links: gitBranchLinks(
+            gitBranch,
+            line.git === undefined
+              ? (input.gitRepos ?? [])
+              : line.git.repositories.flatMap(({ repo, confirmed }) =>
+                  confirmed === undefined ? [] : [{ repo, url: confirmed.remote.url }],
+                ),
+          ),
+        };
   const deploying = stage?.state === "deploying" && line.dot === "releasing";
   const deployingText = deploying
     ? [
-        ["Deploying", stage.version?.branch ?? stageBranch].filter(Boolean).join(" "),
+        ["Deploying", stage.version?.branch ?? gitBranch].filter(Boolean).join(" "),
         stage.version?.commit,
       ]
         .filter(Boolean)
@@ -121,30 +132,16 @@ export function settingsPlaceRow(
   // Runtime gives the current outage. The failed deploy's time belongs to the deploy.
   const downWithFailedDeploy = fix?.chip.state === "down" && fix.failure?.kind === "deploy-failed";
   const standingText = standing?.text ?? line.words.join(" · ");
-  const version = stage?.version?.label ?? input.version;
-  const run =
-    serving === undefined || version === undefined || serving === version
-      ? undefined
-      : `runs ${serving}`;
+  const version = withheld != null || outside || input.slot ? undefined : input.version;
   const problem =
     state === "failing" && fix !== undefined
       ? fixProblemOf({ ...fix, name: line.name })
       : undefined;
-  const failedDeploy =
-    standing?.check !== undefined
-      ? { kind: "check" as const, url: standing.check.url }
-      : projectId !== undefined &&
-          line.projectId !== undefined &&
-          (fix?.failure?.kind === "deploy-failed" ||
-            (fix?.chip.state === "failed" && fix.failure === undefined))
-        ? { kind: "place" as const, id: line.projectId }
-        : undefined;
   return {
     id: line.projectId ?? (outside ? "outside-production" : undefined),
     projectId,
-    title: view.title,
+    title: environmentTitle(line.kind, line.name),
     kind: line.kind,
-    platform: outside ? "Outside Mate" : undefined,
     state,
     tone:
       withheld != null
@@ -155,7 +152,7 @@ export function settingsPlaceRow(
             ? "warning"
             : standing?.tone === "busy"
               ? "info"
-              : view.tone,
+              : placeLineView(line).tone,
     text:
       withheld ??
       (input.slot
@@ -168,24 +165,21 @@ export function settingsPlaceRow(
               ? "Down · the last deploy failed"
               : (deployingText ?? standingText)),
     reason: input.slot
-      ? "Production is where people use it. A Mate puts it live once there is code."
-      : [standing?.byline, standing?.details ?? fix?.failure?.error ?? standing?.reason]
+      ? "Nothing has been put live"
+      : [
+          outside ? "Outside Mate" : standing?.byline,
+          standing?.details ?? fix?.failure?.error ?? standing?.reason,
+        ]
           .filter(Boolean)
           .join(" · ") || undefined,
-    version:
-      withheld != null
-        ? undefined
-        : [deploying ? undefined : stageBranch, deploying ? undefined : version, since, run]
-            .filter(Boolean)
-            .join(" · "),
-    versionLabel: withheld != null || deploying ? undefined : version,
-    branch: withheld != null ? undefined : (gitBranch ?? stageBranch),
-    since: withheld != null ? undefined : (input.overviewSince ?? since),
+    version,
+    since: version === undefined ? undefined : since,
+    previewHost: state === "running" ? placeLineAddress(line)?.host : undefined,
     brought: withheld != null ? undefined : input.brought,
     down: fix?.chip.state === "down",
     problem,
-    failedDeploy,
     addresses: withheld == null ? line.addresses : [],
+    hidden: withheld != null,
     ...(git === undefined ? {} : { git }),
     ...(input.slot ? { slot: true } : {}),
   };
@@ -204,6 +198,97 @@ export function placesDraftRead({
   }
   if (settled || rows !== undefined) return { kind: "unavailable" } as const;
   return { kind: "reading" } as const;
+}
+
+/** Apply the structure owner's permission to the Stage and Drafts offers. */
+export function placesOffers({
+  structure,
+  stageAvailable,
+  drafts,
+}: {
+  readonly structure: boolean;
+  readonly stageAvailable?: boolean | undefined;
+  readonly drafts?: DraftModeRows | undefined;
+}) {
+  return {
+    addStage: structure && stageAvailable === true,
+    changeDrafts:
+      structure &&
+      drafts !== undefined &&
+      (drafts.newWorkStart !== undefined ||
+        drafts.rows.some(({ offered, chosen }) => offered && !chosen)),
+  };
+}
+
+export function placePlaceholder(
+  id: string,
+  kind: SettingsPlaceRow["kind"],
+  text: string,
+  hidden = false,
+): SettingsPlaceRow {
+  return {
+    id,
+    projectId: undefined,
+    title: environmentTitle(kind),
+    kind,
+    state: "other",
+    tone: "warning",
+    text,
+    addresses: [],
+    hidden,
+  };
+}
+
+type AddressDoor =
+  | { readonly kind: "site"; readonly url: string }
+  | { readonly kind: "dns"; readonly host: string };
+
+/** Use the live routing read for hosts and the version's address read for whether they answer. */
+export function placeAddressRows(
+  held: ReadonlyArray<AppAddress>,
+  read: PlaceAddresses | undefined,
+  canOpenDomains: boolean,
+) {
+  const siteDoor = (url: string): AddressDoor | undefined => {
+    const address = held.find((entry) => entry.url === url);
+    return address === undefined || offered(address) ? { kind: "site", url } : undefined;
+  };
+  const domains = (read?.domains ?? []).map((domain) => ({
+    key: domain.domainName,
+    host: domain.domainName,
+    line:
+      domain.face === "live"
+        ? [...new Set(domain.targets.map(({ serviceName }) => serviceName))].join(", ")
+        : domainFaceWords(domain.face).word,
+    door:
+      domain.face === "live"
+        ? siteDoor(domain.url)
+        : canOpenDomains && domainNeedsRecords(domain)
+          ? ({ kind: "dns", host: domain.domainName } as const)
+          : undefined,
+  }));
+  const zerops = (read?.zerops ?? []).flatMap(({ serviceName, hosts }) =>
+    hosts.map(({ host, url }) => ({ key: url, host, line: serviceName, door: siteDoor(url) })),
+  );
+  // The sheet's domains are editable. The place also lists public routes the sheet cannot change.
+  const seen = new Set([...domains, ...zerops].map(({ host }) => host));
+  const domainUrls = new Set(read?.domains.map(({ url }) => url));
+  return [
+    ...domains,
+    ...zerops,
+    ...held
+      .filter(({ host, url }) => !seen.has(host) && !domainUrls.has(url))
+      .map((address) => ({
+        key: address.key,
+        host: address.host,
+        line: address.part,
+        door: siteDoor(address.url),
+      })),
+  ];
+}
+
+function domainNeedsRecords(domain: AddressDomain) {
+  return domain.face === "dns" || domain.face === "elsewhere";
 }
 
 export function placeAddressSummary(kind: SettingsPlaceRow["kind"], read: PlaceAddresses) {
@@ -225,51 +310,28 @@ export function placeAddressSummary(kind: SettingsPlaceRow["kind"], read: PlaceA
   );
 }
 
-/** Which verbs Places shows after the account, place and Vault owners have supplied their offers. */
-export function placesOffers(input: {
-  readonly structure: boolean;
-  readonly stageAvailable?: boolean | undefined;
-  readonly drafts?: DraftModeRows | undefined;
-  readonly place?:
-    | {
-        readonly state: SettingsPlaceState;
-        readonly vault: ValuesPanelKind | undefined;
-        readonly fix?: { readonly mate: string; readonly problem: FixProblem } | undefined;
-        readonly failedDeploy?: FailedDeploy | undefined;
-      }
-    | undefined;
-}) {
-  const { structure, stageAvailable, drafts, place } = input;
-  const fix = place?.state === "failing" ? place.fix : undefined;
-  return {
-    fix,
-    failedDeploy: fix === undefined ? undefined : place?.failedDeploy,
-    addStage: structure && stageAvailable === true,
-    changeDrafts:
-      structure &&
-      drafts !== undefined &&
-      (drafts.newWorkStart !== undefined ||
-        drafts.rows.some(({ offered, chosen }) => offered && !chosen)),
-    vault: place?.state === "outside" ? undefined : place?.vault,
-  };
-}
-
-export function placePlaceholder(
-  id: string,
-  kind: SettingsPlaceRow["kind"],
-  text: string,
-  tone: BadgeTone,
-  hidden = false,
-): SettingsPlaceRow {
-  return {
-    id,
-    projectId: undefined,
-    title: environmentTitle(kind),
-    kind,
-    state: "other",
-    tone,
-    text,
-    addresses: [],
-    hidden,
-  };
+export function gitRepositoryReach(
+  read: SettingsAccessRead["stages"][string],
+  repo: string,
+): string | undefined {
+  if (read?.state === "failed") return read.words;
+  if (read?.state !== "known") return undefined;
+  const entry = read.repositories.find((repository) => repository.repo === repo);
+  switch (entry?.access) {
+    case "public":
+      return "Anyone can read it";
+    case "listed":
+      return entry.readers.length === 1
+        ? "1 listed reader"
+        : `${entry.readers.length} listed readers`;
+    case "internal":
+      return "Internal to the Git host's organization";
+    case "too_many":
+      return "Too many readers to list";
+    case "unsupported":
+    case "unavailable":
+      return "Readers couldn't be listed";
+    case undefined:
+      return undefined;
+  }
 }

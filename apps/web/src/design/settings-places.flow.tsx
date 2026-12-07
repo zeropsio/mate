@@ -1,4 +1,8 @@
-import type { AddressDomain, PlaceAddresses } from "@t3tools/client-runtime/data";
+import type {
+  AddressDomain,
+  PlaceAddresses,
+  SettingsAccessRead,
+} from "@t3tools/client-runtime/data";
 import type { AppAddress } from "@t3tools/client-runtime/zerops/appAddresses";
 import type { ComponentProps } from "react";
 
@@ -27,7 +31,9 @@ const production: SettingsPlaceRow = {
   state: "running",
   tone: "success",
   text: "Running",
-  version: "v0.1.0 · 23:37",
+  version: "v0.1.0",
+  since: "23:37",
+  previewHost: "weather-example.prg1.zerops.app",
   brought: "Brought an almanac theme · Build the weather dashboard · Set up the pooled parts",
   addresses: [],
 };
@@ -36,10 +42,11 @@ const failed: SettingsPlaceRow = {
   state: "failing",
   tone: "danger",
   text: "Down · the last deploy failed",
-  version: "v2.4.0 · 14:02 · runs v2.3.9",
-  brought: "Brought delivery estimates · Show stock at checkout",
+  version: "v2.3.9",
+  since: "14:02",
+  previewHost: undefined,
+  reason: "The web service failed its health check",
   problem: { what: "Production deploy failed", ask: "Find out why and fix it." },
-  failedDeploy: { kind: "place", id: "production" },
 };
 const stage: SettingsPlaceRow = {
   ...production,
@@ -48,7 +55,21 @@ const stage: SettingsPlaceRow = {
   title: "Stage",
   kind: "stage",
   brought: undefined,
+  since: "Dec 6",
+  previewHost: "web-harbor-stage.zerops.app",
   version: "main · 9c1e2a4",
+  git: {
+    kind: "source",
+    branch: "harbor-stage",
+    links: [
+      {
+        repo: "harbor",
+        host: "GitHub",
+        href: "https://github.com/example/harbor/tree/harbor-stage",
+        repository: "https://github.com/example/harbor",
+      },
+    ],
+  },
 };
 const stageEu: SettingsPlaceRow = {
   ...stage,
@@ -57,22 +78,28 @@ const stageEu: SettingsPlaceRow = {
   title: "Stage EU",
   state: "other",
   tone: "warning",
-  text: "Deploying",
+  text: "Deploying main · 9c1e2b1",
+  previewHost: undefined,
 };
 const gitStage: SettingsPlaceRow = {
   ...stage,
+  id: "git-stage",
   projectId: undefined,
   state: "other",
   tone: "neutral",
   text: "CI passed.",
+  since: undefined,
+  previewHost: undefined,
   version: undefined,
   git: {
+    kind: "target",
     branch: "weather-stage",
     links: [
       {
         repo: "weather",
         host: "GitHub",
         href: "https://github.com/example/weather/tree/weather-stage",
+        repository: "https://github.com/example/weather",
       },
     ],
   },
@@ -91,12 +118,14 @@ const outsideAddress: AppAddress = {
 const outside: SettingsPlaceRow = {
   ...production,
   id: "outside-production",
-  platform: "Outside Mate",
+  reason: "Outside Mate",
   projectId: undefined,
   state: "outside",
   tone: "neutral",
   text: "Mate doesn’t release here",
   version: undefined,
+  since: undefined,
+  previewHost: undefined,
   brought: undefined,
   addresses: [outsideAddress],
 };
@@ -107,8 +136,10 @@ const empty: SettingsPlaceRow = {
   state: "not-deployed",
   tone: "neutral",
   text: "Not live yet",
-  reason: "Production is where people use it. A Mate puts it live once there is code.",
+  reason: "Nothing has been put live",
   version: undefined,
+  since: undefined,
+  previewHost: undefined,
   brought: undefined,
   slot: true,
 };
@@ -118,7 +149,7 @@ const withheld: SettingsPlaceRow = {
   slot: false,
   state: "other",
   tone: "warning",
-  text: "Zerops doesn’t show you this place",
+  text: "You have no access to it",
   reason: undefined,
   hidden: true,
 };
@@ -246,6 +277,10 @@ const draftSettings = {
 } satisfies Omit<ComponentProps<typeof PlacesDraftSettings>, "change">;
 
 const weatherVault = { kind: "edit", line: "1 value" } as const;
+const weatherAccess = {
+  state: "known",
+  repositories: [{ repo: "weather", access: "public", readers: [] }],
+} satisfies NonNullable<SettingsAccessRead["stages"][string]>;
 
 function WeatherInformation({
   vault = weatherVault,
@@ -254,31 +289,27 @@ function WeatherInformation({
   readonly vault?: ComponentProps<typeof PlaceInformationRows>["vault"];
 }) {
   return (
-    <PlaceInformationRows
-      {...props}
-      accessLine="Owners and Admins change it"
-      addresses={weather}
-      onOpenAddresses={never}
-      vault={vault}
-    />
+    <PlaceInformationRows {...props} addresses={weather} onOpenAddresses={never} vault={vault} />
   );
 }
 
-function HarborInformation(props: PlaceInformationProps) {
+function HarborInformation({
+  reader = false,
+  ...props
+}: PlaceInformationProps & {
+  readonly reader?: boolean;
+}) {
   const { place } = props;
   const production = place.kind === "production";
   return (
     <PlaceInformationRows
       {...props}
-      accessLine={
-        production ? "Owners and Admins change it · 3 Developers read" : "Everyone working here"
-      }
       addresses={
         production ? harborAddresses : place.id === "stage-eu" ? euAddresses : stageAddresses
       }
       onOpenAddresses={never}
       vault={{
-        kind: props.structure ? "edit" : "read",
+        kind: reader ? "read" : "edit",
         line: production ? "23 values" : "18 values",
       }}
     />
@@ -288,14 +319,13 @@ function HarborInformation(props: PlaceInformationProps) {
 const example = {
   groupId: "places-example",
   read: "known",
-  structure: true,
   drafts: <PlacesDraftSettings {...draftSettings} change />,
   information: PlaceInformationRows,
 } satisfies Omit<ComponentProps<typeof PlacesView>, "places">;
 const stageSetup = {
-  action: (
+  control: (
     <Button size="sm" variant="secondary">
-      Add a Stage
+      Add a Stage…
     </Button>
   ),
 };
@@ -396,19 +426,20 @@ export default defineFlow<
     fresh: {
       ...example,
       places: [empty],
-      actions: () => (
-        <div className="px-3 pb-2">
+      stageSetup,
+      actions: () => ({
+        control: (
           <Button size="sm" variant="secondary">
-            Already live elsewhere
+            Put it live…
           </Button>
-        </div>
-      ),
+        ),
+      }),
     },
     "harbor-dns": { ...harbor, place: failed.id, domain: "www.harbor.example" },
     "harbor-read-only": {
       ...harbor,
-      structure: false,
       fixer: undefined,
+      information: (props) => <HarborInformation {...props} reader />,
       stageSetup: undefined,
       drafts: <PlacesDraftSettings {...draftSettings} change={false} />,
     },
@@ -419,7 +450,7 @@ export default defineFlow<
         props.place.git === undefined ? (
           <WeatherInformation {...props} />
         ) : (
-          <PlaceInformationRows {...props} accessLine="weather: Anyone can read it" />
+          <PlaceInformationRows {...props} gitAccess={weatherAccess} />
         ),
     },
     reading: {

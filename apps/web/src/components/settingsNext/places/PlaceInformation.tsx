@@ -1,54 +1,39 @@
-import { Link } from "@tanstack/react-router";
 import {
   settingsAccess,
   type PlaceAddresses,
   type SettingsAccessRead,
 } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
-import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 
-import { Button } from "~/components/ui/button";
 import { Row } from "~/components/ui/row";
-import { Separator } from "~/components/ui/separator";
 import { Text } from "~/components/ui/text";
-import { usePlaceAccessPeople } from "~/components/zerops/projects/ProjectPeople";
 import { ProjectVaultPanel, useProjectVault } from "~/components/zerops/vault/VaultPanelContainer";
 import { useAccountDataOptional, useProjection } from "~/zerops/accountData";
 import { useSettingsReadHost } from "~/zerops/accountSettingsReads";
 import { useAddressesSheet } from "~/zerops/addressesSheet";
-import type { FixProblem } from "~/zerops/fixRequest";
 import { usePlaceAddresses } from "~/zerops/ownDomain";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
 
-import { gitPlaceReachLine, placeReachLine } from "../access/access.logic";
 import { valuesPanelKind, vaultCount, type ValuesPanelKind } from "../values/values.logic";
 import { ValuesDoor, ValuesVault } from "../values/ValuesVault";
 import { PlaceAddressRows } from "./PlaceAddressRows";
-import { placesOffers, type SettingsPlaceRow } from "./places.logic";
+import { gitRepositoryReach, type SettingsPlaceRow } from "./places.logic";
 
 export interface PlaceInformationProps {
   readonly groupId: string;
   readonly place: SettingsPlaceRow;
   readonly domain?: string | undefined;
-  readonly structure: boolean;
-  readonly fixer?:
-    | { readonly mate: string; readonly ask: (problem: FixProblem) => void }
-    | undefined;
 }
 
-const UNREAD_ACCESS = Atom.make<SettingsAccessRead>({
-  projects: {},
-  stages: {},
-});
+const UNREAD_ACCESS = Atom.make<SettingsAccessRead>({ projects: {}, stages: {} });
 
 export function PlaceInformation(props: PlaceInformationProps) {
   const orgId = useAccountDataOptional()?.orgId;
   const { place } = props;
-  if (place.hidden) return null;
   if (orgId != null && place.projectId !== undefined)
     return <ZeropsPlaceInformation {...props} orgId={orgId} projectId={place.projectId} />;
-  if (orgId != null && place.git && place.id !== undefined)
+  if (orgId != null && place.git?.kind === "target" && place.id !== undefined)
     return <GitPlaceInformation {...props} orgId={orgId} stageId={place.id} />;
   return <PlaceInformationRows {...props} />;
 }
@@ -66,7 +51,7 @@ function GitPlaceInformation({
   const read = useProjection(settingsAccess, key, UNREAD_ACCESS);
   const host = useSettingsReadHost("access");
   useEffect(() => host?.demand(key), [host, key]);
-  return <PlaceInformationRows {...props} accessLine={gitPlaceReachLine(read.stages[stageId])} />;
+  return <PlaceInformationRows {...props} gitAccess={read.stages[stageId]} />;
 }
 
 function ZeropsPlaceInformation({
@@ -101,15 +86,9 @@ function ZeropsPlaceInformation({
     openAddresses(domain);
   }, [canReadAddresses, domain, openAddresses, orgId, projectId]);
   const vault = useProjectVault(projectId);
-  const { view: access, summary } = usePlaceAccessPeople({
-    projectId,
-    kind: place.kind,
-    name: place.title,
-  });
   return (
     <PlaceInformationRows
       {...props}
-      accessLine={placeReachLine(access, projectId, summary)}
       addresses={addresses}
       onOpenAddresses={canReadAddresses ? openAddresses : undefined}
       onRetryAddresses={account?.retry}
@@ -131,16 +110,13 @@ function ZeropsPlaceInformation({
 
 export function PlaceInformationRows({
   place,
-  groupId,
-  structure,
-  fixer,
-  accessLine,
+  gitAccess,
   addresses,
   onOpenAddresses,
   onRetryAddresses,
   vault,
 }: PlaceInformationProps & {
-  readonly accessLine?: string | undefined;
+  readonly gitAccess?: SettingsAccessRead["stages"][string];
   readonly addresses?: PlaceAddresses | undefined;
   readonly onOpenAddresses?: ((domain?: string) => void) | undefined;
   readonly onRetryAddresses?: (() => void) | undefined;
@@ -150,93 +126,68 @@ export function PlaceInformationRows({
     readonly panel?: ReactNode;
   };
 }) {
-  const offers = placesOffers({
-    structure,
-    place: {
-      state: place.state,
-      vault: vault?.kind,
-      fix:
-        fixer === undefined || place.problem === undefined
-          ? undefined
-          : { mate: fixer.mate, problem: place.problem },
-      failedDeploy: place.failedDeploy,
-    },
-  });
-  const failure = offers.failedDeploy;
-  const fix = offers.fix;
+  const git = place.git;
+  const gitPlace = git?.kind === "target";
   return (
     <>
-      {fixer === undefined || fix === undefined ? null : (
-        <div className="flex min-w-0 flex-wrap gap-2 pb-3 ps-8 pe-3" data-settings-place-fix="">
-          <Button onClick={() => fixer.ask(fix.problem)} size="sm" variant="secondary">
-            Ask {fix.mate} to fix it
-          </Button>
-          {failure === undefined ? null : failure.kind === "check" ? (
-            <Button
-              render={<a href={failure.url} rel="noreferrer" target="_blank" />}
-              size="sm"
-              variant="ghost"
-            >
-              Open the failed check <ArrowUpRightIcon aria-hidden="true" />
-            </Button>
-          ) : (
-            <Button
-              render={
-                <Link params={{ groupId, projectId: failure.id }} to="/group/$groupId/$projectId" />
-              }
-              size="sm"
-              variant="ghost"
-            >
-              See the failed deploy
-            </Button>
-          )}
-        </div>
-      )}
-      {place.git === undefined ? (
-        <>
-          <Separator />
-          <PlaceAddressRows
-            onOpen={onOpenAddresses}
-            onRetry={onRetryAddresses}
-            place={place}
-            read={addresses}
+      {git === undefined ? null : git.links.length === 0 ? (
+        <Row
+          holdLine
+          line={git.checkFailed === true ? <Text variant="error">CI failed</Text> : undefined}
+          size="sm"
+          title={<BranchName branch={git.branch} />}
+        />
+      ) : (
+        git.links.map(({ repo, href }) => (
+          <Row
+            externalHref={href}
+            holdLine
+            key={repo}
+            line={
+              git.checkFailed === true ? (
+                <Text variant="error">CI failed</Text>
+              ) : gitPlace ? (
+                gitRepositoryReach(gitAccess, repo)
+              ) : undefined
+            }
+            size="sm"
+            title={
+              gitPlace ? (
+                repo
+              ) : (
+                <BranchName branch={git.branch} repo={git.links.length === 1 ? undefined : repo} />
+              )
+            }
           />
-        </>
-      ) : null}
-      {vault === undefined && accessLine === undefined ? null : (
-        <>
-          <Separator />
-          <div className="min-w-0 p-1.5">
-            {vault === undefined || offers.vault === undefined ? null : (
-              <ValuesDoor
-                line={<Text variant="remark">{vault.line}</Text>}
-                name={place.title}
-                title={<Text variant="heading">Vault</Text>}
-                verb={offers.vault}
-              >
-                {vault.panel}
-              </ValuesDoor>
-            )}
-            {accessLine === undefined ? null : (
-              <Row
-                line={<Text variant="remark">{accessLine}</Text>}
-                lineWraps
-                meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
-                pressable
-                render={
-                  <Link
-                    params={{ groupId }}
-                    search={{ tab: "access" }}
-                    to="/group/$groupId/settings"
-                  />
-                }
-                size="sm"
-                title={<Text variant="heading">Who reaches it</Text>}
-              />
-            )}
-          </div>
-        </>
+        ))
       )}
+      {gitPlace ? null : (
+        <PlaceAddressRows
+          onOpenAddresses={onOpenAddresses}
+          onRetry={onRetryAddresses}
+          place={place}
+          read={addresses}
+        />
+      )}
+      {vault === undefined ? null : (
+        <ValuesDoor line={vault.line} name={place.title} rowTrigger title="Vault" verb={vault.kind}>
+          {vault.panel}
+        </ValuesDoor>
+      )}
+    </>
+  );
+}
+
+function BranchName({
+  branch,
+  repo,
+}: {
+  readonly branch: string;
+  readonly repo?: string | undefined;
+}) {
+  return (
+    <>
+      {branch} <Text variant="remark">{repo ?? "branch"}</Text>
     </>
   );
 }

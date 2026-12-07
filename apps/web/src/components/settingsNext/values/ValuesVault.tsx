@@ -1,4 +1,5 @@
 import type { VaultScope, VaultValue } from "@t3tools/client-runtime/data";
+import { ChevronRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -30,37 +31,51 @@ export function ValuesDoor({
   name,
   title = name,
   line,
+  rowTrigger = false,
   verb = "edit",
   children,
 }: {
   readonly name: string;
   readonly title?: ReactNode;
   readonly line?: ReactNode;
+  readonly rowTrigger?: boolean;
   readonly verb?: ValuesPanelKind;
   readonly children: ReactNode;
 }) {
   const action = verb === "pending" ? undefined : verb === "edit" ? "Open values" : "View values";
-  const row = (
-    <Row
-      control={
-        action === undefined ? undefined : (
+  const row = { holdLine: rowTrigger, line, lineWraps: !rowTrigger, size: "sm", title } as const;
+  if (action === undefined) return <Row {...row} />;
+  const label = `${action} for ${name}`;
+  return (
+    <ValuesSheet
+      name={name}
+      verb={verb}
+      trigger={
+        rowTrigger ? (
           <SheetTrigger
-            render={<Button aria-label={`${action} for ${name}`} size="sm" variant="secondary" />}
-          >
-            {action}
-          </SheetTrigger>
+            render={
+              <Row
+                {...row}
+                aria-label={label}
+                meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
+                pressable
+                render={<button type="button" />}
+              />
+            }
+          />
+        ) : (
+          <Row
+            {...row}
+            control={
+              <SheetTrigger render={<Button aria-label={label} size="sm" variant="secondary" />}>
+                {action}
+              </SheetTrigger>
+            }
+            controlStays
+          />
         )
       }
-      controlStays
-      line={line}
-      lineWraps
-      size="sm"
-      title={title}
-    />
-  );
-  if (action === undefined) return row;
-  return (
-    <ValuesSheet name={name} verb={verb} trigger={row}>
+    >
       {children}
     </ValuesSheet>
   );

@@ -55,6 +55,13 @@ export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: st
     const stage = isProduction
       ? undefined
       : groupFlow?.stages.find(({ id }) => id === line.projectId);
+    const active = stage === undefined ? undefined : activeStopVersion(stage);
+    const since = isProduction
+      ? application.productionSince
+      : stage === undefined
+        ? undefined
+        : application.stageSince.get(stage.id);
+    const branch = target?.kind === "git" ? target.branch : stage?.source;
     const chip = isProduction
       ? productionChip
       : line.projectId === undefined
@@ -82,18 +89,20 @@ export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: st
             : undefined;
     const row = settingsPlaceRow(line, {
       projectId: withheld === null ? projectId : undefined,
-      gitBranch: target?.kind === "git" ? target.branch : undefined,
+      gitBranch: branch === "—" ? undefined : branch,
+      gitTarget: target?.kind === "git",
+      gitRepos: flow?.codeRepos?.flatMap(({ name, remote }) =>
+        remote == null ? [] : [{ repo: name, url: remote.url }],
+      ),
       stage,
       outside,
       slot,
       standing,
       withheld,
       version: isProduction
-        ? (failure?.tag ?? flow?.productionRelease?.tag ?? chip?.version)
-        : undefined,
-      since: isProduction ? addressTime(failure?.at ?? application.productionSince) : undefined,
-      overviewSince:
-        stage === undefined ? undefined : addressTime(application.stageSince.get(stage.id)),
+        ? (line.addressVersion?.release ?? chip?.version ?? flow?.productionRelease?.tag)
+        : active?.label,
+      since: addressTime(since),
       brought: isProduction && !outside && !slot ? productionBrought : undefined,
       fix:
         chip === undefined
@@ -102,7 +111,7 @@ export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: st
               chip,
               failure,
               down: line.projectId === undefined ? [] : (down?.get(line.projectId) ?? []),
-              serving: stage === undefined ? undefined : activeStopVersion(stage)?.label,
+              serving: active?.label,
             },
     });
     return projectId !== undefined && repairs.has(projectId)
@@ -111,20 +120,24 @@ export function useSettingsPlaceRows(application: ApplicationPlaces, groupId: st
             ...row,
             state: "other" as const,
             text: "Setup isn't finished",
-            tone: "warning" as const,
+            version: undefined,
+            since: undefined,
+            previewHost: undefined,
+            problem: undefined,
           },
         ]
       : [row];
   });
   rows.push(
     ...hidden.map((entry) =>
-      placePlaceholder(entry.id, entry.tier, "Zerops doesn’t show you this place", "warning", true),
+      placePlaceholder(entry.id, entry.tier, "You have no access to it", true),
     ),
     ...unfinished.flatMap(({ projectId, tier }) =>
       rows.some((row) => row.projectId === projectId) || hiddenById.has(projectId)
         ? []
-        : [placePlaceholder(projectId, tier, "Setup isn't finished", "warning")],
+        : [placePlaceholder(projectId, tier, "Setup isn't finished")],
     ),
   );
+  rows.sort((a, b) => Number(a.kind === "stage") - Number(b.kind === "stage"));
   return { rows, hiddenById, repairs, finishing };
 }

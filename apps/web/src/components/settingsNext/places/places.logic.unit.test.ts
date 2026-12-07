@@ -2,7 +2,7 @@
 
 import { placeLine, productionStanding } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { draftModeLiterals } from "@t3tools/client-runtime/zerops/__fixtures__/draftModes";
-import { draftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
+import { draftModeRows, type DraftModeRows } from "@t3tools/client-runtime/zerops/draftModes";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -13,12 +13,7 @@ import { legacyStateElement, stateElement } from "~/design/mount";
 import { ProjectHome } from "~/design/project-home.flow";
 import { projectHomeFixtures } from "~/design/project-home.fixtures";
 import places from "~/design/settings-places.flow";
-import {
-  placesDraftRead,
-  placesOffers,
-  settingsPlaceRow,
-  type SettingsPlaceState,
-} from "./places.logic";
+import { placesDraftRead, placesOffers, settingsPlaceRow } from "./places.logic";
 
 const reader = { kind: "settings", canAdd: false } as const;
 
@@ -50,90 +45,29 @@ it("SNL1: Settings renders Production and Stage standing in the place owner's wo
   );
 });
 
-// witness: apps/web/src/components/settingsNext/places/places.logic.ts | place?.state === "failing" ? place.fix : undefined → place?.state !== "failing" ? place?.fix : undefined
-it("SNL2: Places offers each action to the role that can take it in that place's state.", () => {
-  const fix = {
-    mate: "Juno",
-    problem: { what: "Production's last deploy failed", ask: "Fix it and release again." },
-  };
-  const failedDeploy = { kind: "place", id: "production" } as const;
-  type Vault = "edit" | "read" | undefined;
-  type Result = readonly [fix: boolean, addStage: boolean, vault: Vault, change: boolean];
-  const cases: ReadonlyArray<{
-    readonly state: SettingsPlaceState;
-    readonly owner: Result;
-    readonly developer: Result;
-    readonly reader: Result;
-  }> = [
-    {
-      state: "running",
-      owner: [false, true, "edit", true],
-      developer: [false, false, "edit", false],
-      reader: [false, false, "read", false],
-    },
-    {
-      state: "failing",
-      owner: [true, true, "edit", true],
-      developer: [true, false, "edit", false],
-      reader: [false, false, "read", false],
-    },
-    {
-      state: "not-deployed",
-      owner: [false, true, "edit", true],
-      developer: [false, false, "edit", false],
-      reader: [false, false, "read", false],
-    },
-    {
-      state: "outside",
-      owner: [false, true, undefined, true],
-      developer: [false, false, undefined, false],
-      reader: [false, false, undefined, false],
-    },
-  ];
-  const roles = [
-    { role: "owner", structure: true, vault: "edit", fix },
-    { role: "developer", structure: false, vault: "edit", fix },
-    { role: "reader", structure: false, vault: "read" },
-  ] as const;
-  for (const entry of cases) {
-    for (const role of roles) {
-      const [mayFix, addStage, vault, changeDrafts] = entry[role.role];
-      expect(
-        placesOffers({
-          structure: role.structure,
-          stageAvailable: true,
-          drafts: { rows: [], newWorkStart: "ask", switch: undefined },
-          place: {
-            state: entry.state,
-            vault: role.vault,
-            fix: "fix" in role ? role.fix : undefined,
-            failedDeploy,
-          },
-        }),
-        `${role.role} with a ${entry.state} place`,
-      ).toEqual({
-        fix: mayFix ? fix : undefined,
-        failedDeploy: mayFix ? failedDeploy : undefined,
-        addStage,
-        vault,
-        changeDrafts,
-      });
-    }
-  }
-  expect(
-    placesOffers({
-      structure: false,
-      place: { state: "failing", vault: "edit", failedDeploy },
-    }),
-  ).toMatchObject({ fix: undefined, failedDeploy: undefined });
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | addStage: structure && stageAvailable === true → addStage: stageAvailable === true
+it("SNL2: Places offers Stage setup and Draft settings changes only to people who can change the project structure.", () => {
+  const drafts: DraftModeRows = { rows: [], newWorkStart: "ask", switch: undefined };
+
+  expect(placesOffers({ structure: true, stageAvailable: true, drafts })).toEqual({
+    addStage: true,
+    changeDrafts: true,
+  });
+  expect(placesOffers({ structure: false, stageAvailable: true, drafts })).toEqual({
+    addStage: false,
+    changeDrafts: false,
+  });
+  expect(placesOffers({ structure: true, stageAvailable: false })).toEqual({
+    addStage: false,
+    changeDrafts: false,
+  });
 });
 
-// witness: apps/web/src/components/settingsNext/places/PlaceInformation.tsx | place.git === undefined ? ( → place.git === undefined || place.kind === "stage" ? (
-it("SNL3: A Git Stage names its destination branch and offers its confirmed Git link in place of its Addresses group.", () => {
+// witness: apps/web/src/components/settingsNext/places/PlaceInformation.tsx | externalHref={href} → externalHref={git.links[0]?.repository ?? href}
+it("SNL3: A Git Stage opens its confirmed destination branch from its repository row.", () => {
   const html = renderToStaticMarkup(stateElement(places, "git-stage"));
   const [, stage] = html.split('data-settings-place-row="stage"');
   expect(stage).toContain('href="https://github.com/example/weather/tree/weather-stage"');
-  expect(stage?.replace(/<[^>]+>/gu, " ")).toContain("weather-stage");
   expect(stage).not.toContain("data-settings-addresses");
 });
 
@@ -148,14 +82,6 @@ it("SNL4: Draft settings wait for their first read, show when settings are unava
     kind: "known",
     mode: "straight-to-main",
   });
-});
-
-// witness: apps/web/src/components/settingsNext/places/PlaceInformation.tsx | search={{ tab: "access" }} → search={{ tab: "code" }}
-it("SNL5: Each place's Who reaches it row opens the same project's Access tab.", () => {
-  const html = renderToStaticMarkup(stateElement(places, "git-stage"));
-  const accessLinks =
-    html.match(/<a\b[^>]*href="\/group\/places-example\/settings\?tab=access"[^>]*>/gu) ?? [];
-  expect(accessLinks).toHaveLength(2);
 });
 
 // witness: apps/web/src/components/settingsNext/places/PlacesSection.tsx | onClick={() => setStageOpen(true)} → onClick={() => setStageOpen(false)}
@@ -174,8 +100,8 @@ it("SNL6: Add a Stage opens that project's Stage setup over Places and closing i
     });
     const placesTab = container.querySelector("[data-settings-places]");
     expect(placesTab).not.toBeNull();
-    const addStage = [...container.querySelectorAll("button")].find(
-      (button) => button.textContent === "Add a Stage",
+    const addStage = container.querySelector<HTMLButtonElement>(
+      "[data-settings-stage-slot] button",
     );
     expect(addStage).toBeDefined();
     await act(() => addStage?.click());
@@ -194,4 +120,26 @@ it("SNL6: Add a Stage opens that project's Stage setup over Places and closing i
     if (actFlag) Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", actFlag);
     else Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   }
+});
+
+// witness: apps/web/src/components/settingsNext/places/PlacesView.tsx | previewWindowLocation(groupId, host) → previewWindowLocation(groupId)
+it("SNL+1: A Stage's version opens that Stage in the preview window.", () => {
+  const container = document.createElement("div");
+  container.innerHTML = renderToStaticMarkup(stateElement(places, "harbor-failing"));
+  const link = container.querySelector(
+    '[data-settings-place="stage"] a[data-settings-place-standing]',
+  );
+  expect(link?.getAttribute("href")).toBe(
+    "/view/places-example?from=application&at=web-harbor-stage.zerops.app",
+  );
+});
+
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | canOpenDomains && domainNeedsRecords(domain) → canOpenDomains && !domainNeedsRecords(domain)
+it("SNL+2: A pending domain opens its records in the Addresses sheet, while a live domain opens its site.", () => {
+  const container = document.createElement("div");
+  container.innerHTML = renderToStaticMarkup(stateElement(places, "harbor-failing"));
+  const addresses = '[data-settings-place="production"] [data-settings-addresses]';
+  const records = [...container.querySelectorAll(`${addresses} button [data-slot="row-title"]`)];
+  expect(records.map((row) => row.textContent)).toContain("www.harbor.example");
+  expect(container.querySelector(`${addresses} a[href="https://harbor.example"]`)).not.toBeNull();
 });

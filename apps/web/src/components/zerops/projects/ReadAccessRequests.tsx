@@ -164,28 +164,37 @@ function askLines(
   open: ReadonlyArray<ReadAccessRequest>,
   asks: Pick<ReturnType<typeof useReadAccessRequests>, "ask" | "busy">,
 ): ReadonlyArray<ReactNode> {
-  return places.map((place) => {
-    const asked = open.some(({ projectId }) => projectId === place.projectId);
-    return (
-      <li className="flex flex-wrap items-center gap-2" key={place.projectId}>
-        <span className="text-body text-foreground">
-          {place.label}: Zerops doesn’t show you this place.
-        </span>
-        {asked ? (
-          <Text variant="description">Read access asked</Text>
-        ) : (
-          <Button
-            disabled={asks.busy.has(place.projectId)}
-            onClick={() => asks.ask(place.projectId)}
-            size="sm"
-            variant="secondary"
-          >
-            Ask for read access
-          </Button>
-        )}
-      </li>
-    );
-  });
+  return places.map((place) => (
+    <li className="flex flex-wrap items-center gap-2" key={place.projectId}>
+      <span className="text-body text-foreground">
+        {place.label}: Zerops doesn’t show you this place.
+      </span>
+      <ReadAccessAsk asks={asks} open={open} projectId={place.projectId} />
+    </li>
+  ));
+}
+
+export function ReadAccessAsk({
+  asks,
+  open,
+  projectId,
+}: {
+  readonly asks: Pick<ReturnType<typeof useReadAccessRequests>, "ask" | "busy">;
+  readonly open: ReadonlyArray<ReadAccessRequest>;
+  readonly projectId: string;
+}) {
+  if (open.some((request) => request.projectId === projectId))
+    return <Text variant="description">Read access asked</Text>;
+  return (
+    <Button
+      disabled={asks.busy.has(projectId)}
+      onClick={() => asks.ask(projectId)}
+      size="sm"
+      variant="secondary"
+    >
+      Ask for read access
+    </Button>
+  );
 }
 
 /** `page`: the page's own section in the project page's main column; else a card's under who has access. */
