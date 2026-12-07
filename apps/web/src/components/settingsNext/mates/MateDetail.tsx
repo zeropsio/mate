@@ -131,7 +131,9 @@ export function MateDetail({
   const crew = useCrew(agentEnvironment);
   const signIn = useZeropsAgentSignInDialog(agentEnvironment);
   const connected = useEnvironment(controlsEnvironment ?? null)?.connection.phase === "connected";
-  const topology = useProjectTopology(controlsEnvironment ?? null, { metrics: connected });
+  const topology = useProjectTopology(controlsEnvironment ?? null, {
+    metrics: connected ? "current" : false,
+  });
   const copies = useZeropsMateCopies(controlsEnvironment ?? null);
   const platformAccess = useProjectCapabilities(writable ? projectId : undefined).read;
   const publicAccess = usePublicAccess(platformAccess ? projectId : undefined);

@@ -7,7 +7,7 @@ import { expect, it } from "vite-plus/test";
 import { enabledMateToolNames, mateServices } from "./mateSettingsBody.logic";
 
 // witness: apps/web/src/components/settingsNext/mates/mateSettingsBody.logic.ts | topology.servicesFailure !== undefined → topology.error !== undefined
-it("SNM+1: The Workspace keeps the last named services when their list read fails, with a retry instead of healthy service links, while a usage failure alone leaves the list available.", () => {
+it("SNM24: The Workspace keeps the last named services when their list read fails, with a retry instead of healthy service links, while a usage failure alone leaves the list available.", () => {
   const api: ZeropsTopologyService = {
     serviceId: "runtime-api",
     hostname: "api",
@@ -53,7 +53,7 @@ it("SNM+1: The Workspace keeps the last named services when their list read fail
 });
 
 // witness: apps/web/src/components/settingsNext/mates/mateSettingsBody.logic.ts | !server.managed → server.managed
-it("SNM+2: The Tools summary names enabled tools the Mate's person added, excluding built-in, repository and disabled tools.", () => {
+it("SNM25: The Tools summary names enabled tools the Mate's person added, excluding built-in, repository and disabled tools.", () => {
   const driver = ProviderDriverKind.make("codex");
   const tool: McpServerEntry = {
     name: McpServerName.make("github"),
