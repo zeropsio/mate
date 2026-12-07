@@ -566,7 +566,7 @@ it("MN473: A change on the Board leads with its Mate, in the needs mood where it
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | holder.kind === "person" && lead.kind === "person" && lead.userId === holder.userId; → false;
-it("MN+1: A change on the Board ends in the needs-you dot where its move is the reader's; where its lead already is the person whose move it is, in no face and in where it stands as that person reads it, never in words that name them again; where it waits on someone its lead is not, in their face or the words that name them; in nobody's while its Mate or nobody holds it; breaks: a change that waits on the reader shows a colleague's face, or a row led by the colleague it waits on names them twice", () => {
+it("MN494: A change on the Board ends in the needs-you dot where its move is the reader's; where its lead already is the person whose move it is, in no face and in where it stands as that person reads it, never in words that name them again; where it waits on someone its lead is not, in their face or the words that name them; in nobody's while its Mate or nobody holds it; breaks: a change that waits on the reader shows a colleague's face, or a row led by the colleague it waits on names them twice", () => {
   const authored = read(literals.author);
   const asking = [...authored.inProgress, ...authored.inReview].find(
     ({ button }) => button !== undefined,

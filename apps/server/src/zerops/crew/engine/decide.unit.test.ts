@@ -502,7 +502,7 @@ it("CD150: A crewmate whose brief or job changed since its session opened, the l
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.home.ts | old.displayName !== member.displayName → old.displayName !== old.displayName
-it("CD+1: Applying a seated crewmate's new name and tint gives its agent the new name and shows both in the crew's snapshot, in the conversation it has; breaks: a renamed crewmate keeps its old name on its conversation, or a new tint never reaches its face", () => {
+it("CD180: Applying a seated crewmate's new name and tint gives its agent the new name and shows both in the crew's snapshot, in the conversation it has; breaks: a renamed crewmate keeps its old name on its conversation, or a new tint never reaches its face", () => {
   const w = new CrewWorld();
   w.apply(home(writer("backend", { tint: "sky" })));
   const before = w.delivered.length;

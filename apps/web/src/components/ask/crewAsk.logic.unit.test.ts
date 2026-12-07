@@ -285,7 +285,7 @@ it("AK33: A crew card's builder starts with the setup the card named for it, and
 });
 
 // witness: apps/web/src/components/ask/crewCard.logic.ts |   if (asked.kind === "waiting") return input.inCrewTab ? { kind: "edited" } : { kind: "propose" }; →   if (asked.kind === "waiting") return { kind: "propose" };
-it("AK+1: A crew card whose proposed crew Edit put in the Crew tab offers none of its presses while that tab shows the crew, and offers them again once the tab is gone; a card put off, or a crew set up, stays as it is; breaks: Create crew is pressed on the card beside the tab where the person is still changing that crew", () => {
+it("AK40: A crew card whose proposed crew Edit put in the Crew tab offers none of its presses while that tab shows the crew, and offers them again once the tab is gone; a card put off, or a crew set up, stays as it is; breaks: Create crew is pressed on the card beside the tab where the person is still changing that crew", () => {
   const stepOf = (
     status: "none" | "applied",
     input: { readonly inCrewTab: boolean; readonly notNow: boolean },
@@ -305,7 +305,7 @@ it("AK+1: A crew card whose proposed crew Edit put in the Crew tab offers none o
 });
 
 // witness: apps/web/src/components/ask/crewCard.logic.ts |     note: input.mateHas.has(member.handle) ? undefined : CREW_WORDS.proposedNew, →     note: CREW_WORDS.proposedNew,
-it("AK+2: A crew card marks as new exactly the proposed crewmates none of the Mate's crews seats; breaks: a crewmate the Mate already has reads as one it would add, or one it lacks reads as one it has", () => {
+it("AK41: A crew card marks as new exactly the proposed crewmates none of the Mate's crews seats; breaks: a crewmate the Mate already has reads as one it would add, or one it lacks reads as one it has", () => {
   const ask = parseCrewAsk(
     JSON.stringify({
       title: "Set up a crew for the guestbook",

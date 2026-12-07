@@ -63,7 +63,7 @@ it("CM26: A saved brief or brief title bumps the brief's version and marks every
 });
 
 // witness: apps/server/src/zerops/crew/crewVersions.ts | const bumpJob = old.job !== member.job || !samePersona(old.persona, member.persona); → const bumpJob = old.job !== member.job;
-it("CM+3: A saved persona, given, changed or taken away, bumps only that crewmate's job version and marks only it, as a saved job does; breaks: a crewmate goes on in the conversation it started with the persona it had", () => {
+it("CM82: A saved persona, given, changed or taken away, bumps only that crewmate's job version and marks only it, as a saved job does; breaks: a crewmate goes on in the conversation it started with the persona it had", () => {
   const careful = { name: "Careful engineer", instructions: "Work in small steps." };
   const withPersona = crew([member("backend", { persona: careful }), member("frontend")]);
   const changed = {

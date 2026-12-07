@@ -69,7 +69,7 @@ const theo: Props = {
       },
     ],
   },
-  job: "Build each part in your own copy of the code.",
+  job: "Build what the lead hands you, one piece at a time.",
   places: ["appdev", "apidev"],
   place: null,
   refused: null,
@@ -111,7 +111,7 @@ export const crewmatePageFixtures: Record<(typeof states.states)[number]["id"], 
   },
   "long-job": {
     ...theo,
-    job: `Build each part in your own copy of the code.
+    job: `Build what the lead hands you, one piece at a time.
 Start from the part's tests: write the case the piece asks for first, then make it pass.
 Keep each change to one concern, and say in its description what you checked and how.
 When a piece touches the guestbook's form, check it at phone and desktop widths before you hand it in.

@@ -1,4 +1,4 @@
-next: CD180
+next: CD181
 
 - CD108 — A Crew preview grant follows its own request and member. A missing dev server offers the person who allowed it recovery and a late read from an ended request cannot grant the next one
 - CD122 — A crewmate's request to show its copy on dev that ends without its claim turn is answered once in its conversation: the person declined it, it timed out, or the run's dev grant found no dev server to show it on, which ends it at once with nothing waiting on the person; breaks: a builder that asked sits waiting for an answer that never comes
@@ -177,4 +177,4 @@ next: CD180
 - CD174 — Put back on a crew's task up next drops it, so no run starts for it when the crew's turn comes and the crew no longer holds its Board task; a drop naming another task, or with none waiting, is refused; breaks: a task put back on the Board still starts in the crew once the other crew finishes, or a drop takes away a task the person never saw
 - CD175 — A run's report names the crew whose run it was, on a Mate's second crew as on its first; breaks: every crew's report reads as the Mate's first crew's
 - CD179 — Remove the crew is taken for a crew whose home was written and that was never made, and any other press on it is still refused; breaks: a crew a person named and did not create can never be discarded: Discard answers that no crew is set up yet
-- CD+1 — Applying a seated crewmate's new name and tint gives its agent the new name and shows both in the crew's snapshot, in the conversation it has; breaks: a renamed crewmate keeps its old name on its conversation, or a new tint never reaches its face
+- CD180 — Applying a seated crewmate's new name and tint gives its agent the new name and shows both in the crew's snapshot, in the conversation it has; breaks: a renamed crewmate keeps its old name on its conversation, or a new tint never reaches its face

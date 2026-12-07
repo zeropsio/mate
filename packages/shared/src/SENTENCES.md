@@ -1,4 +1,4 @@
-next: SH50
+next: SH52
 
 - SH34 — HQ can name an accepted change's running Rebuild without clearing its offered Stop
 - SH36 — A mergeable standing keeps HQ's current notes and does not read the retired rule note as mergeable
@@ -48,5 +48,5 @@ next: SH50
 - SH47 — An age before the first full day counts completed hours
 - SH48 — A sentence age says yesterday for the first full day while the compact age shows one day
 - SH49 — A sentence age switches from days to weeks at two full weeks
-- SH+1 — crewmates.yaml keeps a crewmate's persona, its template reference included, from one save to the next read; breaks: saving a crew drops the persona the person gave a crewmate
-- SH+2 — A crewmate of the Mate read from crewmates.yaml carries its persona, its template reference included, so a seat in another crew keeps it; breaks: seating a crewmate in a second crew writes its record back without its persona
+- SH50 — crewmates.yaml keeps a crewmate's persona, its template reference included, from one save to the next read; breaks: saving a crew drops the persona the person gave a crewmate
+- SH51 — A crewmate of the Mate read from crewmates.yaml carries its persona, its template reference included, so a seat in another crew keeps it; breaks: seating a crewmate in a second crew writes its record back without its persona

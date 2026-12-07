@@ -20,7 +20,7 @@ const drawn = (lineUp: ReturnType<typeof crewLineUp>) =>
 const YOU = { name: "Dana" };
 
 // witness: packages/client-runtime/src/zerops/crew/crewLineUp.ts |     const ghost = empty || (input.editing && kind !== "lead") ? CREW_WORDS.addSeat[kind] : null; →     const ghost = empty || input.editing ? CREW_WORDS.addSeat[kind] : null;
-it("CA+1: A crew's line-up stands each crewmate under its seat's caption in the order the work flows, the reader in Reviews only while nobody sits there, and a ghost seat wherever a seat is missing: being edited, Builds and Reviews always end in one and Leads only while nobody leads; more than six faces at 44 draw at 36; breaks: the reader stands beside a reviewer, an edited crew offers a second lead, or a crew of seven overflows its card at 44", () => {
+it("CA59: A crew's line-up stands each crewmate under its seat's caption in the order the work flows, the reader in Reviews only while nobody sits there, and a ghost seat wherever a seat is missing: being edited, Builds and Reviews always end in one and Leads only while nobody leads; more than six faces at 44 draw at 36; breaks: the reader stands beside a reviewer, an edited crew offers a second lead, or a crew of seven overflows its card at 44", () => {
   const crew = [seat("theo", "writer"), seat("ines", "lead"), seat("pax", "writer")];
   expect([
     drawn(crewLineUp({ seats: crew, you: YOU, editing: false, size: 44 })),
@@ -62,7 +62,7 @@ it("CA+1: A crew's line-up stands each crewmate under its seat's caption in the 
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewLineUp.ts |     more: Math.max(0, once.size - CLUSTER_ROOM), →     more: Math.max(0, crewmates.length - CLUSTER_ROOM),
-it("CA+2: A Mate's cluster draws each crewmate once wherever it sits, in the given order whatever it is at, three faces at most and the count of the rest, its corner the needs-you dot over the spinner; breaks: a crewmate sitting in two crews takes two faces or counts twice, or the cluster reorders when a crewmate starts to ask", () => {
+it("CA60: A Mate's cluster draws each crewmate once wherever it sits, in the given order whatever it is at, three faces at most and the count of the rest, its corner the needs-you dot over the spinner; breaks: a crewmate sitting in two crews takes two faces or counts twice, or the cluster reorders when a crewmate starts to ask", () => {
   const crewmate = (handle: string, state: CrewLineUpSeat["state"] = "idle") => ({
     handle,
     tint: "sky" as const,

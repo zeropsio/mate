@@ -43,7 +43,7 @@ const copy = (handle: string, state: NonNullable<Crewmate["lane"]>["state"] | nu
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts |     const needed: ReadonlyArray<CrewMissingSeat> = ["lead", "writer"]; →     const needed: ReadonlyArray<CrewMissingSeat> = ["writer"];
-it("CA+3: A new crew offers Create crew, off while nobody leads or nobody builds and naming each seat still empty, live once both sit; breaks: a crew with a builder and no lead is created, and its first task can never be planned", () => {
+it("CA61: A new crew offers Create crew, off while nobody leads or nobody builds and naming each seat still empty, live once both sit; breaks: a crew with a builder and no lead is created, and its first task can never be planned", () => {
   const create = (seats: CrewTabLineInput["seats"]) =>
     crewTabLine({ mode: "new", seats, atWork: false, copies: { kind: "stand" } });
   expect([
@@ -60,7 +60,7 @@ it("CA+3: A new crew offers Create crew, off while nobody leads or nobody builds
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts |   if (card.copies.kind === "failed") return { kind: "setup-failed", handle: card.copies.handle }; →   if (card.copies.kind === "failed") return { kind: "setup" };
-it("CA+4: A standing crew's line is its task while it works, its task up next while that waits, Ask to fix it naming the first builder whose copy failed or is gone, Setting up while a copy is still made, and otherwise Give it a task, off while nobody leads; breaks: a failed set-up spins as Setting up forever, a crew at work is offered another task, or a leaderless crew is offered a task it cannot plan", () => {
+it("CA62: A standing crew's line is its task while it works, its task up next while that waits, Ask to fix it naming the first builder whose copy failed or is gone, Setting up while a copy is still made, and otherwise Give it a task, off while nobody leads; breaks: a failed set-up spins as Setting up forever, a crew at work is offered another task, or a leaderless crew is offered a task it cannot plan", () => {
   expect([
     shown({ atWork: true, upNext: "Write the README" }),
     shown({ upNext: "Write the README" }),
@@ -85,7 +85,7 @@ it("CA+4: A standing crew's line is its task while it works, its task up next wh
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts |   const removable = !card.atWork && card.upNext === undefined; →   const removable = !card.atWork;
-it("CA+5: A crew being edited offers Remove crew only while it holds no task, at work or up next, and Remove crew's question stands only while it may be removed; breaks: a crew whose task waits up next is removed and the task it holds is lost", () => {
+it("CA63: A crew being edited offers Remove crew only while it holds no task, at work or up next, and Remove crew's question stands only while it may be removed; breaks: a crew whose task waits up next is removed and the task it holds is lost", () => {
   expect([
     shown({ mode: "editing" }),
     shown({ mode: "editing", atWork: true }),
@@ -102,7 +102,7 @@ it("CA+5: A crew being edited offers Remove crew only while it holds no task, at
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts |     if (input.asks.has(row.handle)) return "asks"; →     if (input.asks.has(row.handle) && row.kind !== "writer") return "asks";
-it("CA+6: A crew's card stands its standing crew in order, then whoever its home seats that it lacks; a face's corner is the needs-you dot while something waits on the reader for it, else the failed mark where its copy could not be made or is gone, else the spinner while its copy is being made or, at work, while it holds a piece; breaks: a builder whose question waits on the reader only spins, so the reader never sees it ask", () => {
+it("CA64: A crew's card stands its standing crew in order, then whoever its home seats that it lacks; a face's corner is the needs-you dot while something waits on the reader for it, else the failed mark where its copy could not be made or is gone, else the spinner while its copy is being made or, at work, while it holds a piece; breaks: a builder whose question waits on the reader only spins, so the reader never sees it ask", () => {
   const row = (
     handle: string,
     kind: Crewmate["kind"],
@@ -146,7 +146,7 @@ it("CA+6: A crew's card stands its standing crew in order, then whoever its home
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts |   if (crew.held) return "held"; →   if (crew.held && !crew.seated) return "held";
-it("CA+7: A crew the Mate applied is made; one the page holds as its own new crew stays the page's until it is made, whatever its home says; one whose home seats someone and was never made is written; one seating nobody is no crew; breaks: a new crew the page holds turns into a written one as soon as its first seat is filled, and its Cancel removes a crew from the Mate", () => {
+it("CA65: A crew the Mate applied is made; one the page holds as its own new crew stays the page's until it is made, whatever its home says; one whose home seats someone and was never made is written; one seating nobody is no crew; breaks: a new crew the page holds turns into a written one as soon as its first seat is filled, and its Cancel removes a crew from the Mate", () => {
   expect([
     crewCardKind({ made: true, held: true, seated: true }),
     crewCardKind({ made: false, held: true, seated: true }),
@@ -157,7 +157,7 @@ it("CA+7: A crew the Mate applied is made; one the page holds as its own new cre
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts |   return held !== null && made.has(held.id) ? null : held; →   return held;
-it("CA+8: A new crew the page holds is spent once the Mate makes it, and only then: it stays the page's while it is not made, whatever other crews are made; breaks: a crew made from New crew, then removed, comes back as an unsaved New crew card that takes a second press to clear", () => {
+it("CA66: A new crew the page holds is spent once the Mate makes it, and only then: it stays the page's while it is not made, whatever other crews are made; breaks: a crew made from New crew, then removed, comes back as an unsaved New crew card that takes a second press to clear", () => {
   const held = { id: "two" };
   expect([
     crewHeldAfter(held, new Set(["two"])),

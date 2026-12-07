@@ -841,13 +841,13 @@ const personaCrew = {
 };
 
 // witness: packages/shared/src/crewHome.ts | persona: member.persona, → persona: undefined,
-it("SH+1: crewmates.yaml keeps a crewmate's persona, its template reference included, from one save to the next read; breaks: saving a crew drops the persona the person gave a crewmate", () => {
+it("SH50: crewmates.yaml keeps a crewmate's persona, its template reference included, from one save to the next read; breaks: saving a crew drops the persona the person gave a crewmate", () => {
   const read = parseCrewHome("guestbook", renderCrewHome(personaCrew));
   expect([read.issues, read.definition?.members[0]?.persona]).toEqual([[], CAREFUL]);
 });
 
 // witness: packages/shared/src/crewHome.ts | persona: readPersona(who, CREWMATES_FILE, issues, handle), → persona: undefined,
-it("SH+2: A crewmate of the Mate read from crewmates.yaml carries its persona, its template reference included, so a seat in another crew keeps it; breaks: seating a crewmate in a second crew writes its record back without its persona", () => {
+it("SH51: A crewmate of the Mate read from crewmates.yaml carries its persona, its template reference included, so a seat in another crew keeps it; breaks: seating a crewmate in a second crew writes its record back without its persona", () => {
   expect(mateCrewmates(renderCrewHome(personaCrew)).map((crewmate) => crewmate.persona)).toEqual([
     CAREFUL,
   ]);

@@ -19,7 +19,7 @@ const theo = {
 } as const;
 
 // witness: apps/web/src/components/zerops/crew/CrewEditors.logic.ts | conversation: input.fresh ? null : input.threadId === null ? "off" : "open", → conversation: input.fresh ? null : "open",
-it("MN+2: A crewmate's page opens its conversation only once it has one in this crew, and someone new offers neither a conversation nor a seat before it is added; breaks: Open conversation opens nothing for a crewmate that has not worked here yet, or someone new is offered a seat it does not hold", () => {
+it("MN495: A crewmate's page opens its conversation only once it has one in this crew, and someone new offers neither a conversation nor a seat before it is added; breaks: Open conversation opens nothing for a crewmate that has not worked here yet, or someone new is offered a seat it does not hold", () => {
   expect(crewmatePage(theo)).toMatchObject({
     conversation: "open",
     seat: { leadTaken: "Ines" },
@@ -37,7 +37,7 @@ it("MN+2: A crewmate's page opens its conversation only once it has one in this 
 });
 
 // witness: apps/web/src/components/zerops/crew/CrewEditors.logic.ts | add: input.fresh ? input.name.trim() !== "" : null, → add: input.fresh ? input.name !== "" : null,
-it("MN+3: Someone new is added only once it has a name: Add to the crew stays off while its name is blank or only spaces; breaks: a crewmate with no name is written to the crew home", () => {
+it("MN496: Someone new is added only once it has a name: Add to the crew stays off while its name is blank or only spaces; breaks: a crewmate with no name is written to the crew home", () => {
   const fresh = { ...theo, fresh: true, threadId: null };
   expect(crewmatePage({ ...fresh, name: "" }).add).toBe(false);
   expect(crewmatePage({ ...fresh, name: "   " }).add).toBe(false);
@@ -45,7 +45,7 @@ it("MN+3: Someone new is added only once it has a name: Add to the crew stays of
 });
 
 // witness: apps/web/src/components/zerops/crew/CrewEditors.logic.ts | before.kind !== after.kind || → false ||
-it("MN+4: A crewmate saved with another login, seat or dev service starts a fresh conversation, and one saved with only its job, name, face or persona changed carries on in its own; breaks: the Mate refuses the save of a crewmate moved to another seat", () => {
+it("MN497: A crewmate saved with another login, seat or dev service starts a fresh conversation, and one saved with only its job, name, face or persona changed carries on in its own; breaks: the Mate refuses the save of a crewmate moved to another seat", () => {
   const builder = { login: "claudeAgent", kind: "writer", host: "appdev" } as const;
   const fresh = (after: Parameters<typeof crewmateNeedsFresh>[1]) =>
     crewmateSaveCommand({
@@ -70,7 +70,7 @@ it("MN+4: A crewmate saved with another login, seat or dev service starts a fres
 });
 
 // witness: apps/web/src/components/zerops/crew/CrewEditors.logic.ts | crewmates.length === 0 || crewmates.some((crewmate) => "persona" in crewmate); → crewmates.length === 0 || crewmates.some((crewmate) => crewmate.persona != null);
-it("MN+5: A crewmate's persona is offered wherever its Mate keeps one, crewmates with none yet included, and not where the Mate reports its crewmates without one; breaks: a Mate whose crewmates have no persona yet never offers one, or an older Mate is sent a persona it refuses", () => {
+it("MN498: A crewmate's persona is offered wherever its Mate keeps one, crewmates with none yet included, and not where the Mate reports its crewmates without one; breaks: a Mate whose crewmates have no persona yet never offers one, or an older Mate is sent a persona it refuses", () => {
   const [lead, builder] = crewSnapshotFixture().crewmates;
   expect(
     crewPersonaKept([

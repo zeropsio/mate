@@ -46,7 +46,7 @@ it("MN125: A crew's faces in the menu stand in one order, the lead first and the
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts |       state: mate.state === "needs" ? "asks" : mate.state, →       state: mate.state === "needs" ? "idle" : mate.state,
-it('MN+6: A Mate\'s crew in the menu is one cluster of its crewmates, three faces and "+N" for the rest, its corner the needs-you dot while any of them needs the viewer, whether its face is drawn or folded into "+N"; breaks: a crew\'s sixth crewmate asks the person something and nothing in the menu shows it', () => {
+it('MN493: A Mate\'s crew in the menu is one cluster of its crewmates, three faces and "+N" for the rest, its corner the needs-you dot while any of them needs the viewer, whether its face is drawn or folded into "+N"; breaks: a crew\'s sixth crewmate asks the person something and nothing in the menu shows it', () => {
   const facts = (asking: string | null) =>
     crewRowFacts({
       crew: Schema.decodeUnknownSync(CrewDigest)({
