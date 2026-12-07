@@ -186,6 +186,8 @@ export type CrewInput =
       readonly changes?: MateChangesRead;
       readonly branches?: Readonly<Record<string, string | null>>;
     }
+  /** HQ stopped this Board task or put it back on the Board: the crew lets go of it. */
+  | { readonly _tag: "BoardTaskStopped"; readonly task: string }
   /** The wiring's timing for the crew (tests shorten it). */
   | { readonly _tag: "Configure"; readonly timing: CrewTiming };
 

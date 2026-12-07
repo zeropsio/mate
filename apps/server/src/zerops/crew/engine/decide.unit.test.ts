@@ -3747,6 +3747,65 @@ it("CD174: Put back on a crew's task up next drops it, so no run starts for it w
   ]);
 });
 
+/** A crew whose run works Board task `board-7`, started from the Mate's main conversation. */
+const workingBoardTask = () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("builder")));
+  const from = { conversationId: "mate-thread", task: "board-7" };
+  w.press({ _tag: "start", ...OPTIONS, goal: "Hide flagged entries", from }, OTHER);
+  return w;
+};
+
+/** HQ stopped, or put back, Board task `task`. */
+const hqStopped = (w: CrewWorld, task: string) =>
+  w.tell({ _tag: "BoardTaskStopped", task }, { kind: "engine" });
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | run?.from?.task === task && → run !== null &&
+it("CD+1: HQ's stop of the Board task a crew's run works stops that run as a person's Stop does, so the crew holds the task no more; a stop of another task leaves the run as it was; breaks: a run whose task was stopped on the Board still offers Resume, and its crew takes no other task and cannot be removed", () => {
+  const w = workingBoardTask();
+  w.press({ _tag: "pause", runId: w.state.run!.id });
+  hqStopped(w, "board-9");
+  const afterOther = w.state.run?.state;
+  hqStopped(w, "board-7");
+  expect([afterOther, w.state.run?.state, heldBoardTasks(w.state)]).toEqual([
+    "paused",
+    "stopped",
+    [],
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | b.emit({ _tag: "UpNextUpdated", upNext: null }); → b.emit({ _tag: "UpNextUpdated", upNext: b.state.upNext });
+it("CD+2: HQ's stop of the Board task a crew has up next drops it, so no run starts for it when the crew's turn comes; breaks: a task stopped or put back on the Board still starts in the crew once the other crew finishes", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("builder")));
+  const from = { conversationId: "mate-thread", task: "board-7" };
+  w.tell(
+    {
+      _tag: "Press",
+      press: { _tag: "start", ...OPTIONS, goal: "Hide flagged entries", from },
+      door: { refusal: null },
+      otherAtWork: true,
+    },
+    OTHER,
+  );
+  hqStopped(w, "board-7");
+  w.tell({ _tag: "YourTurn" }, { kind: "engine" });
+  expect([w.state.upNext, w.state.run, heldBoardTasks(w.state)]).toEqual([null, null, []]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | runTransition(runFrom(run), { type: "stop" }).kind === "moved" → true
+it("CD+3: HQ's stop of a Board task told again once the crew let go of it is taken and changes nothing more; breaks: HQ repeating a stop its acknowledgment was lost for is refused by the crew, so the Mate never acknowledges it", () => {
+  const w = workingBoardTask();
+  hqStopped(w, "board-7");
+  const stopped = w.state;
+  const again = hqStopped(w, "board-7");
+  expect([again._tag, again._tag === "Accept" ? again.step.events : null, w.state]).toEqual([
+    "Accept",
+    [],
+    stopped,
+  ]);
+});
+
 /** The person writes to a builder in its own conversation, the Mate's main one read as `mate`. */
 const toBuilder = (w: CrewWorld, handle: string, text: string, mate?: string) =>
   w.tell({

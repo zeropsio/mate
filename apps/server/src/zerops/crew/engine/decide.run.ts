@@ -1342,6 +1342,24 @@ export const heldBoardTasks = (state: CrewState): ReadonlyArray<readonly [string
   ].flatMap(([task, hold]) => (task === undefined ? [] : [[task, hold] as const]));
 
 /**
+ * HQ stopped the Board task or put it back on the Board: the crew holds it no more. A run that
+ * works it is stopped as a person's Stop stops it, a start still getting its copies too; a start
+ * up next for it is dropped. A run already finishing ends on its own, and a task the crew does
+ * not hold, or no longer holds (HQ telling its stop again), changes nothing.
+ */
+export const boardTaskStopped = (b: Builder, task: string): void => {
+  const starting = b.state.starting;
+  if (starting?.run.from?.task === task) stopRun(b, starting.run.id);
+  const run = b.state.run;
+  if (run?.from?.task === task && runTransition(runFrom(run), { type: "stop" }).kind === "moved") {
+    stopRun(b, run.id);
+  }
+  if (b.state.upNext?.press.from?.task === task) {
+    b.emit({ _tag: "UpNextUpdated", upNext: null });
+  }
+};
+
+/**
  * Tells HQ the progress of the run's Board task once it moved in this step: its state or either
  * count, against where the step began (a run new in this step always tells). A run for no task
  * tells nothing. Its `seq` is the crew log's head, which only rises, so HQ keeps the latest word

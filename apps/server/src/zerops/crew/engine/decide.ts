@@ -28,7 +28,7 @@ import { observed } from "./decide.observed.ts";
 import { readDeploy, recovering, loginsChanged, recovered } from "./decide.host.ts";
 import { pressed, upNextGoes } from "./decide.presses.ts";
 import { settled } from "./decide.effects.ts";
-import { releaseOnceStarted, tellTaskProgress } from "./decide.run.ts";
+import { boardTaskStopped, releaseOnceStarted, tellTaskProgress } from "./decide.run.ts";
 import { wakeFired } from "./decide.wakes.ts";
 
 export const decideCrew = (state: CrewState, envelope: CrewEnvelope, now: number): CrewDecision => {
@@ -118,6 +118,8 @@ const handle = (b: Builder, input: CrewInput): void => {
       return;
     case "YourTurn":
       return upNextGoes(b);
+    case "BoardTaskStopped":
+      return boardTaskStopped(b, input.task);
     case "Configure":
       if (JSON.stringify(b.state.timing) !== JSON.stringify(input.timing)) {
         b.emit({ _tag: "CrewConfigured", timing: input.timing });
