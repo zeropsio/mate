@@ -52,7 +52,7 @@ export interface CrewLineUpInput {
   readonly open?: string | null | undefined;
 }
 
-/** 44 and 32 as asked; 36 is 44 with more than six faces. */
+/** 44 and 32 as asked; 36 is 44 with more than six faces, or being edited, more than seven seats. */
 export type CrewLineUpSize = 44 | 36 | 32;
 
 export interface CrewLineUpFace {
@@ -95,6 +95,13 @@ const KINDS = ["lead", "writer", "reader"] as const satisfies ReadonlyArray<Crew
 /** A line-up of more faces than this at 44 draws them at 36. */
 const ROOM_AT_44 = 6;
 
+/**
+ * Being edited, a line-up of more seats than this at 44 (its faces, the reader and its ghost
+ * seats) draws them at 36: seven seats fit a card in the panel at its usual 540 at 44, eight do
+ * not, so a ghost seat would stand alone on a second line; nine fit at 36.
+ */
+const SEATS_AT_44 = 7;
+
 const MOOD: Record<CrewFaceState, MateMarkState> = {
   idle: "idle",
   working: "working",
@@ -115,6 +122,7 @@ const CORNER: Record<CrewFaceState, CrewFaceCorner | null> = {
  * A crew's line-up. A seat with nobody in it is a ghost seat: Leads while nobody leads, Builds
  * while nobody builds, Reviews while nobody reviews and the reader is not drawn there. Editing,
  * Builds and Reviews always end in one, Leads still only while nobody leads (a crew has one lead).
+ * At 44 it draws at 36 where its faces would not fit (`ROOM_AT_44`, `SEATS_AT_44`).
  */
 export function crewLineUp(input: CrewLineUpInput): CrewLineUpModel {
   const groups = KINDS.map((kind): CrewLineUpGroup => {
@@ -143,8 +151,10 @@ export function crewLineUp(input: CrewLineUpInput): CrewLineUpModel {
     };
   });
   const faces = groups.reduce((sum, group) => sum + group.faces.length + (group.you ? 1 : 0), 0);
+  const seats = groups.reduce((sum, group) => sum + (group.ghost === null ? 0 : 1), faces);
+  const crowded = input.editing ? seats > SEATS_AT_44 : faces > ROOM_AT_44;
   return {
-    size: input.size === 44 && faces > ROOM_AT_44 ? 36 : input.size,
+    size: input.size === 44 && crowded ? 36 : input.size,
     editing: input.editing,
     groups: [groups[0]!, groups[1]!, groups[2]!],
   };

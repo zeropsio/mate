@@ -2,8 +2,8 @@
  * The Crew tab's page of crews as the board draws it: Opal's crews on a guestbook app, each state
  * of `/design-crew.html` a crop of the board names (`three`, `six`, `work`, `give`, `edit`,
  * `seat-menu`, `remove`, `new-empty`, `new-filled`, `created`, `written` (a home a proposal's
- * Edit wrote, never made), `empty`, and the `states` sheet), and `waits` (crews not at work that
- * wait on the reader).
+ * Edit wrote, never made), `empty`, and the `states` sheet), `waits` (crews not at work that wait
+ * on the reader) and `edit-six` (a crew of six edited).
  * Every crew is its snapshot as the Mate's feed carries it and its home as its files hold it.
  */
 import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
@@ -308,6 +308,7 @@ const THREE = [GUESTBOOK, DOCS, CHECK];
 export const CREW_TAB_STATES: Readonly<Record<string, CrewTabState>> = {
   three: { crews: THREE },
   six: { crews: [SIX] },
+  "edit-six": { crews: [SIX], opened: { editing: "main" } },
   work: { crews: [WORKING, DOCS_UP_NEXT, CHECK] },
   waits: { crews: [WORKING, DOCS_UP_NEXT_WAITS, CHECK_PLAN_WAITS] },
   edit: { crews: THREE, opened: { editing: "guestbook" } },

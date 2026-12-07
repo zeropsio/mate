@@ -5,7 +5,7 @@
  * maximized over it with `?max=1`.
  *
  * The page of crews, one state per crop of the board (`crew-tab.fixtures.ts`, Opal's crews):
- * `three`, `six`, `work`, `waits`, `give`, `edit`, `seat-menu`, `remove`, `new-empty`,
+ * `three`, `six`, `edit-six`, `work`, `waits`, `give`, `edit`, `seat-menu`, `remove`, `new-empty`,
  * `new-filled`, `created`, `empty`, and `states`, the sheet of a card's harder cases.
  *
  * Fen's crew on Mossgate draws the crew's chats beside the tab: `crewmate` (a builder open in place

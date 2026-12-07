@@ -96,3 +96,16 @@ it("CA60: A Mate's cluster draws each crewmate once wherever it sits, in the giv
     null,
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/crew/crewLineUp.ts |   const crowded = input.editing ? seats > SEATS_AT_44 : faces > ROOM_AT_44; →   const crowded = faces > ROOM_AT_44;
+it("CA+2: Being edited, a line-up at 44 draws at 36 where its faces, the reader and its ghost seats come to more than seven, and stays at 44 at seven; shown, the same crew keeps 44; breaks: a crew of six being edited wraps its Builds group and leaves a ghost seat alone on a second line", () => {
+  const four = ["rui", "kit", "edda", "moss"].map((handle) => seat(handle, "writer"));
+  const six = [seat("nell", "lead"), ...four, seat("vale", "reader")];
+  const five = [seat("nell", "lead"), ...four.slice(1), seat("vale", "reader")];
+  expect([
+    crewLineUp({ seats: six, you: YOU, editing: true, size: 44 }).size,
+    crewLineUp({ seats: five, you: YOU, editing: true, size: 44 }).size,
+    crewLineUp({ seats: six, you: YOU, editing: false, size: 44 }).size,
+    crewLineUp({ seats: six, you: YOU, editing: true, size: 32 }).size,
+  ]).toEqual([36, 44, 44, 32]);
+});
