@@ -40,23 +40,12 @@ export function MateSettingsPage({
     ({ structure }) => structure?.apps.find(({ id }) => id === groupId)?.name,
   );
   const organization = useZeropsSessionOptional()?.activeOrganization?.name;
+  // The project's name and its Board stand in the page's pill; the trail keeps only Overview and
+  // the Mates it came from (navigation I8).
   const trail = (
     <PageTrail
       trail={[
-        { label: "Projects", onClick: () => void navigate({ to: "/zerops", search: {} }) },
-        ...(projectName === undefined
-          ? []
-          : [
-              {
-                label: projectName,
-                onClick: () =>
-                  void navigate({
-                    to: "/group/$groupId/settings",
-                    params: { groupId },
-                    search: {},
-                  }),
-              },
-            ]),
+        { label: "Overview", onClick: () => void navigate({ to: "/zerops" }) },
         {
           label: "Mates",
           onClick: () =>

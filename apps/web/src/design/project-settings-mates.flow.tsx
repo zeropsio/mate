@@ -67,8 +67,7 @@ const nav = <Button variant="bare" render={<a href="?state=mate-page" />} />;
 const trail = (
   <Crumbs
     trail={[
-      { label: "Projects", onClick: noop },
-      { label: "Orchard", onClick: noop },
+      { label: "Overview", onClick: noop },
       { label: "Mates", onClick: noop },
     ]}
   />

@@ -9,6 +9,7 @@ export default {
     { id: "overview-unavailable", label: "Overview · Project unavailable", shows: "overview" },
     { id: "places-wizzard", label: "Wizzard · Places", shows: "places" },
     { id: "mates-wizzard", label: "Wizzard · Mates", shows: "mates" },
+    { id: "mate-harbor", shows: "mates", label: "Harbor shop · Finch's settings" },
     { id: "access-wizzard", label: "Wizzard · Access", shows: "access" },
     { id: "code-wizzard", label: "Wizzard · Code", shows: "code" },
   ],

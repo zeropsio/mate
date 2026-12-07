@@ -8,10 +8,10 @@ import { PageHeader } from "~/components/ui/page-header";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Tab, TabLabel, TabPress, TabStrip, useTabFolded } from "~/components/ui/tab-strip";
 import { ZeropsHostedFrame } from "~/components/zerops/landing/ZeropsHostedFrame";
-import { BoardDoor } from "~/components/zerops/projectAutomation/BoardDoor";
 import { ProjectOverview } from "~/components/zerops/ProjectPage";
+import { ProjectPagePill } from "~/components/zerops/ProjectPagePill";
 import { useAccessChanges } from "~/components/zerops/projects/ProjectPeople";
-import { PageTrail } from "~/components/zerops/system";
+import { PageTrail, usePageTrail } from "~/components/zerops/system";
 import {
   useApplicationPlaces,
   type ApplicationPlaces,
@@ -55,8 +55,21 @@ export function SettingsNext({
   readonly groupId: string;
   readonly search: SettingsSearch;
 }) {
+  // HQ's record of the application names it, as it does the menu's group: one name, one owner.
+  const projectName = useHqStructure()?.apps.find(({ id }) => id === groupId)?.name;
   return (
-    <ZeropsHostedFrame bar={false} width="page">
+    <ZeropsHostedFrame
+      pill={
+        <ProjectPagePill
+          groupId={groupId}
+          // On a Mate's settings the pill names that Mate.
+          mateRoute={search.mate}
+          page="project"
+          projectName={projectName}
+        />
+      }
+      width="page"
+    >
       {search.mate === undefined ? (
         <ProjectSettings groupId={groupId} search={search} />
       ) : (
@@ -106,22 +119,17 @@ function ProjectSettings({
         }),
     },
   };
-  const crumb = {
-    label: "Projects",
-    onClick: () => void navigate({ to: "/zerops", search: {} }),
-  };
+  // The project's name and its Board stand in the pill; the trail keeps only Overview (I8).
+  const trail = usePageTrail({});
   return (
     <>
       <div className="grid min-w-0 gap-4" data-zerops-surface="project-settings-next">
         <PageHeader
           actions={
-            <>
-              <BoardDoor compactOnPhone count={waits.length} groupId={groupId} place="page" />
-              <ZeropsProjectMenu
-                actions={header.menu.map((action) => actions[action])}
-                label="Project actions"
-              />
-            </>
+            <ZeropsProjectMenu
+              actions={header.menu.map((action) => actions[action])}
+              label="Project actions"
+            />
           }
           tag={header.readOnlyTag ? <Badge>You can read this project</Badge> : undefined}
           title={
@@ -133,7 +141,7 @@ function ProjectSettings({
               groupName
             )
           }
-          trail={<PageTrail trail={[crumb]} />}
+          trail={<PageTrail trail={trail} />}
         />
         <nav aria-label="Project tabs" className="min-w-0">
           <TabStrip activeId={tab} items={TAB_ITEMS}>

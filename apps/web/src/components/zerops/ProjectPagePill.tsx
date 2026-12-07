@@ -1,5 +1,5 @@
 /**
- * The pill over a project's page off the chat (a place's, a change's): `projectPagePill`'s answer
+ * The pill over a project's page off the chat (the project's own, a place's, a change's): `projectPagePill`'s answer
  * mounted, the current Mate's pill off its conversation (`MateAppBarOffChat`), or `ProjectAppBar` where the
  * project has no current Mate, in the seat a conversation's header gives its pill (`AppBarSeat`),
  * within the top line the page's frame draws for it (`ZeropsHostedFrame`'s `pill`).
@@ -13,13 +13,16 @@ export function ProjectPagePill({
   groupId,
   projectName,
   page,
+  mateRoute,
 }: {
   readonly groupId: string;
   /** The project's name for its part without a Mate; `undefined` while unread. */
   readonly projectName: string | undefined;
   readonly page: ProjectPage;
+  /** The Mate the page names (Mate settings' `mate`), by its menu key: the pill names that Mate. */
+  readonly mateRoute?: string | undefined;
 }) {
-  const pill = projectPagePill(page, useCurrentMate(groupId, undefined));
+  const pill = projectPagePill(page, useCurrentMate(groupId, mateRoute));
   return (
     <AppBarSeat>
       {pill.bar === "mate" ? (

@@ -509,7 +509,7 @@ function overviewFixture(
   };
 }
 
-function stoppedOverview() {
+function stoppedOverview(search: SettingsSearch = {}) {
   const id = "harbor";
   const name = "Harbor shop";
   const prod = "harbor-production";
@@ -706,6 +706,7 @@ function stoppedOverview() {
       ],
     },
     [...mates, ...stops],
+    search,
   );
 }
 
@@ -991,6 +992,8 @@ function wizzardReleasing(search: SettingsSearch = {}): EvidenceFixture<HomeProp
 export const projectHomeFixtures = {
   "overview-wizzard": wizzard({}),
   "overview-harbor": stoppedOverview(),
+  // Finch's settings in a project whose current Mate is otherwise Juno, the viewer's own.
+  "mate-harbor": stoppedOverview({ tab: "mates", mate: "harbor-finch" }),
   "overview-fresh": freshOverview(),
   "overview-reader": wizzard({}, true),
   "overview-unavailable": overviewFixture("unavailable-project", { apps: [], projects: [] }, []),

@@ -1,6 +1,6 @@
 # Project Settings Mates
 
-- Open a Mate card from the project Overview. Its face and name head the page. The trail leads to Projects, the project Overview, and the Mates list.
+- Open a Mate card from the project Overview. Its face and name head the page. The trail leads to Overview and the Mates list; the project's pill above the page names this Mate.
 - Open `/group/<groupId>/settings?tab=mates` in light at 1440 and 390 px. At 1440 personal rows have an owner column and a version column. The owner appears for a colleague’s Mate and a version appears when HQ knows a newer version in this project. The automated card has its own monthly spend column. At 390 px the owner or spend comes last on the single line under the name. Long lines end in an ellipsis.
 - Open `/design-project-settings-mates.html?state=many-automated`. Wren is not answering, Amos has a marked change ready to merge, Juno needs the reader, and Lark waits on Jan. Finch’s version appears at 1440. Orin says Being made. Pax and Edda show $12.40 this month under the organization-key rule. Check the continuous card surfaces and the Add a Mate… and Add… actions.
 - Open `move-stopped` at desktop and 390 px. The line gives the stopped move and its reason. Open the row to `move-stopped-detail` and compare the reason. Continue sits below the head.
