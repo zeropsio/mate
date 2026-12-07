@@ -1551,6 +1551,11 @@ export function processSteps(
     readonly said?: ProcessSaid | undefined;
     /** The steps stand in the work's sheet, which holds What changed as a section of its own. */
     readonly sheet?: boolean | undefined;
+    /**
+     * Where the work stands, in the words the surface's head already says: the reader's step
+     * titled with the same words says You instead, as their step does everywhere else.
+     */
+    readonly standing?: string | undefined;
   } = {},
 ): ProcessView {
   const steps =
@@ -1561,7 +1566,12 @@ export function processSteps(
         : process.process === "piece"
           ? pieceSteps(process, reader)
           : crewSetupSteps(process, reader);
-  const named = steps.map((item) => unsaid(item, options.said));
+  const named = steps.map((item) => {
+    const step = unsaid(item, options.said);
+    return step.kind === "person" && step.title === options.standing
+      ? { ...step, title: PROCESS_STEP.you }
+      : step;
+  });
   const shown = options.sheet === true ? sheetSteps(named) : named;
   return { steps: shown, current: currentOf(shown) };
 }

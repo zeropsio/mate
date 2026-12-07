@@ -385,3 +385,26 @@ it("WSA147: A check HQ holds lists the parts that ran, and none where it was hel
   expect(held([{ name: "Preview", state: "queued" }])).toEqual([]);
   expect(held([{ name: "app", state: "failed" }])).toEqual(["app"]);
 });
+
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |     return step.kind === "person" && step.title === options.standing →     return step.kind === "person" && step.title === undefined
+it("WSA+1: The reader's step is titled You where the surface's head already says where the work stands in the same words, and keeps those words where no head says them; breaks: a held change's card says \"Can't merge\" in its head and again as the title of the box under it", () => {
+  const word = "Can’t merge · GitHub disconnected";
+  const titleOf = (standing: string | undefined) => {
+    const { steps } = processSteps(
+      {
+        process: "work",
+        mate: lark,
+        owner: dana,
+        at: "checking",
+        accepted: { by: dana, at: minutesAgo(30) },
+        check: [{ name: "app", state: "done" }],
+        hold: { word, failed: false, who: { kind: "person", person: dana } },
+      },
+      reader(dana),
+      { standing },
+    );
+    return steps.find((item) => item.kind === "person")?.title;
+  };
+  expect(titleOf(word)).toBe("You");
+  expect(titleOf(undefined)).toBe(word);
+});

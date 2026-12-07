@@ -40,6 +40,8 @@ export interface ProcessBlockProps {
   readonly said?: ProcessSaid | undefined;
   /** The block stands in the work's sheet: no step offers What changed, the sheet's own section. */
   readonly sheet?: boolean | undefined;
+  /** Where the work stands, as the surface's head already says it (`processSteps`' `standing`). */
+  readonly standing?: string | undefined;
   /** Runs a press; `press.target` names the row it acts on, `press.choice` an answer. */
   readonly onPress?: ((press: ProcessPress) => void) | undefined;
   /** The indicator above the composer counts this work: what waits is drawn named. */
@@ -351,13 +353,14 @@ export function ProcessBlock({
   reader,
   said,
   sheet,
+  standing,
   onPress,
   named = false,
   writing = false,
 }: ProcessBlockProps) {
   const view = useMemo(
-    () => processSteps(process, reader, { said, sheet }),
-    [process, reader, said, sheet],
+    () => processSteps(process, reader, { said, sheet, standing }),
+    [process, reader, said, sheet, standing],
   );
   return (
     <Writing value={writing}>

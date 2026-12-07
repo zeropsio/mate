@@ -301,6 +301,7 @@ export function WorkCard({
           process={card.process}
           reader={reader}
           said={head.said}
+          standing={head.line?.word}
         />
       </div>
     </Card>
