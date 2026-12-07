@@ -79,7 +79,6 @@
     "react-test-renderer": "19.2.6",
     "tailwindcss": "^4.3.3",
     "vite": "catalog:",
-    "vite-plus": "catalog:",
-    "yaml": "^2.9.0"
+    "vite-plus": "catalog:"
   }
 }
