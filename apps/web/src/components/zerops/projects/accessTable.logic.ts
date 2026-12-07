@@ -360,9 +360,9 @@ const levelsFor = (role: ZeropsOrgRole): ReadonlyArray<Exclude<CellChoice, "defa
  * what holds now checked.
  */
 /**
- * Who reaches the project, for its Overview: each person once, marked where only a grant brings
- * them in. `places` is `undefined` while HQ has not named the project's places: nobody is counted
- * then, since the organization's roles alone would be a count their grants take back.
+ * Who reaches the project, for its Overview: each person once. `places` is `undefined` while HQ
+ * has not named the project's places: nobody is counted then, since the organization's roles alone
+ * would be a count their grants take back.
  */
 export function overviewPeople(
   input: Omit<ProjectPeopleInput, "projects"> & {
@@ -376,21 +376,14 @@ export function overviewPeople(
     if (byRole.kind !== "people") return byRole;
     return {
       kind: "people",
-      people: byRole.people
-        .filter(({ pending }) => !pending)
-        .map((person) => ({ ...person, byGrant: false })),
+      people: byRole.people.filter(({ pending }) => !pending),
     } as const;
   }
   const table = accessTable({ ...base, projects: places, viewer: undefined });
   if (table.kind !== "table") return table;
   return {
     kind: "people",
-    people: table.rows
-      .filter(({ pending }) => !pending)
-      .map((person) => ({
-        ...person,
-        byGrant: projectReach(person.organizationRole) === "none",
-      })),
+    people: table.rows.filter(({ pending }) => !pending),
   } as const;
 }
 

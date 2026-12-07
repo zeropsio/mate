@@ -118,7 +118,7 @@ function useProjectSpend({ appId }: ProjectSpendInput): {
       : { orgId, projectIds: parts.stages },
     READING_COMPUTE,
   );
-  // No organization shown: nothing is read, so nothing is drawn and no room is kept.
+  // No organization shown: nothing is read, and the row says Spend is unavailable.
   return useMemo(() => {
     const state = orgId === null ? NO_SPEND : spendState(compute, tokens, today);
     return {
