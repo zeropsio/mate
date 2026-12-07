@@ -8,6 +8,9 @@ How mate reaches users. Each step names the file that owns its detail.
   dependency manifests, lockfile, workspace settings and patches. Let the first run finish before
   starting the second so it can publish its caches. The dependency cache step reports the restore
   outcome, and Reconcile guard exceptions reports the count of finding hits and misses.
+  A pull request needs no repository secret. A push to `main` checks the mate-hq pin against
+  mate-hq's `main`, read with the repository secret `MATE_HQ_DEPLOY_KEY` (an SSH deploy key of
+  `zeropsio/mate-hq`).
 - **Landing.** `node scripts/land.ts` lands the commit checked out when it starts on `main`.
   Before it takes the landing lock, it fetches, rebases onto `origin/main`, checks the sentence delta and
   that the fetched mate-hq `main` contains `.mate-hq-ref`, numbers the branch's sentences and runs
@@ -70,7 +73,9 @@ How mate reaches users. Each step names the file that owns its detail.
   `.git`, which is a file there); it pushes `HEAD`.
 - **Dev environments' web.** `zerops.yml`'s `dev` setup serves `https://mate.<host>` of each dev
   environment, one service per environment, named after it. Deploy a branch with the manual
-  **Deploy dev Mate** workflow (`.github/workflows/deploy-dev.yml`).
+  **Deploy dev Mate** workflow (`.github/workflows/deploy-dev.yml`). It reads the GitHub `dev`
+  environment's secret `ZEROPS_ACCESS_TOKEN` and variable `MATE_DEV_PROJECT_ID`; the service needs
+  the variables `DEV_ENV_HOST` and `MATE_HQ_URL` (`zerops.yml`).
 - **Design harness.** Every `apps/web/design*.html` page over its fixtures, listed at `/design/`
   and in the kit at `/kit` as its flows: the dev server always serves it, and `prod`, `staging`,
   `dev` and a Mate's `preview` build it in parallel with the app (`VITE_DESIGN_HARNESS=beside`).
