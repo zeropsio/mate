@@ -23,6 +23,7 @@ import { groupFlow } from "./groupFlow.ts";
 import { deployedVersion } from "./groupRows.ts";
 import { PHASE_WORDS } from "./phaseWords.ts";
 import { runVersionLiterals as L } from "./standingLiterals.ts";
+import { projectPlaces } from "./work/projectPlaces.ts";
 
 const at = "2026-12-01T08:03:00.000Z";
 const formatMoment: AppAddressesInput["formatMoment"] = (at, prefix = "") =>
@@ -538,5 +539,52 @@ it("ZV437: A running host stays open while HQ reads the accepted version and onl
     before?.key,
     before?.versionKey,
     before?.url,
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/phaseWords.ts | stage: STOP_WORDS[2], → stage: "Stage",
+it("ZV+1: A place row and an address group read the stop's ladder word; Stage reads Merged [d_db1637e1]", () => {
+  const addresses = appAddresses({
+    places: [stage, production],
+    mates: [wren],
+    services: {
+      [previewStageRead.project.id]: [previewStageRead.runtime],
+      [stageRead.project.id]: [stageRead.runtime],
+      [productionRead.project.id]: [productionRead.runtime],
+    },
+    formatMoment,
+  });
+  expect(addressGroups(addresses).map(({ title }) => title)).toEqual([
+    "In progress",
+    "In review",
+    "Merged",
+    "Live",
+  ]);
+  const places = projectPlaces({
+    production: {
+      projectId: productionRead.project.id,
+      up: "answers",
+      serves: "v1.8.0",
+      addresses: [],
+      carried: [],
+    },
+    stages: [
+      {
+        key: "stage",
+        name: "Stage",
+        main: true,
+        projectId: stageRead.project.id,
+        up: "answers",
+        runs: "v1.8.0",
+        addresses: [],
+      },
+    ],
+    release: undefined,
+    waiting: [],
+    works: [],
+  });
+  expect(places.rows.map(({ at, word }) => [at, word])).toEqual([
+    ["live", "Live"],
+    ["merged", "Merged"],
   ]);
 });
