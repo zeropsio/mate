@@ -18,8 +18,9 @@
  * Mate that has done nothing yet, `?deploy=<from>,<to>` for a deploy running
  * alongside its run, and `?end=<ms>` for its run's end). `?earlier=1` opens Nova on
  * its newest turns alone, an approval asked in an earlier turn kept above them, and *Load
- * earlier turns* where those turns go. `?ask=<ms>` brings the Mate's question with choices into
- * the composer's top under the indicator (`HarnessAskFooter`).
+ * earlier turns* where those turns go (`?earlier=kept`: asked in a turn of its own).
+ * `?ask=<ms>` brings the Mate's question with choices into the composer's top under the
+ * indicator (`HarnessAskFooter`).
  * `window.__switchHarness
  * .switchTo("juno")` switches from a script, so a per-frame sampler can watch
  * a switch it started itself, `.say("mira", text)` lands a message at a
@@ -413,7 +414,12 @@ const LANDED_PARAM = params.get("landed");
 const LANDED_MS =
   LANDED_PARAM === null ? null : LANDED_PARAM === "never" ? Infinity : Number(LANDED_PARAM);
 const FLOW_THREAD = params.get("thread") ?? "nova";
-const EARLIER = params.get("earlier") === "1";
+const EARLIER = params.get("earlier") === "1" || params.get("earlier") === "kept";
+/**
+ * `?earlier=kept`: as `?earlier=1`, the approval asked in a turn the Mate was woken to, with no
+ * message of the person's: its row is the same row once its turn loads, far above.
+ */
+const KEPT_OWN_TURN = params.get("earlier") === "kept";
 /**
  * `?earlier=tall`: Nova's conversation is long answers of very uneven height (a few hundred to two
  * thousand px, as answers with code and lists are), a day apart every few turns; it opens on its
@@ -485,7 +491,7 @@ const KEPT_APPROVAL: TimelineEntry = {
   entry: {
     id: "nova-approval-2",
     createdAt: at(2 * 11, 30),
-    turnId: TurnId.make("nova-turn-2"),
+    turnId: TurnId.make(KEPT_OWN_TURN ? "nova-turn-woken" : "nova-turn-2"),
     label: "Approval requested",
     tone: "info",
     sourceActivityKind: "approval.requested",
