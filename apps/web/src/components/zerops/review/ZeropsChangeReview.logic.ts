@@ -146,7 +146,7 @@ export function versionTime(at: string, now: number): string {
     : DATE.format(time);
 }
 
-interface StandingWords {
+interface ReviewSheetWords {
   readonly title: string;
   readonly body: string;
   /** A quiet body that remains necessary even while the title already says the busy state. */
@@ -317,7 +317,7 @@ export function changeSheetVerdict(
     });
   const notice = changeNoticeWords(look.row?.notice, mateName);
   const { draft: draftSite, previews: previewLinks } = reviewAddresses(addresses, change, look);
-  const sheet = (words: StandingWords, offeredBases = basePresses) => ({
+  const sheet = (words: ReviewSheetWords, offeredBases = basePresses) => ({
     ...words,
     ...(notice === undefined
       ? {}
