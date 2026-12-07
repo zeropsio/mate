@@ -842,18 +842,21 @@ function ReadFailed({ board, words }: { readonly board: BoardView; readonly word
 /** A lane's name and its count, or what its count says ("3 this week"). */
 export function LaneHeading({
   id,
+  lane,
   name,
   count,
   action,
 }: {
   readonly id?: string | undefined;
+  /** The Board's lane it heads, by which its moves are found (`useRowMotion`). */
+  readonly lane?: string | undefined;
   readonly name: ReactNode;
   readonly count?: string | number | undefined;
   /** Its one action, right after its count (the sources' *Add*). */
   readonly action?: ReactNode;
 }) {
   return (
-    <div className={LANE_HEADING}>
+    <div className={LANE_HEADING} data-zerops-lane={lane}>
       <SectionHeader action={action} count={count} id={id} level={3} size="group" title={name} />
     </div>
   );
@@ -1025,12 +1028,18 @@ export function BoardLanes({
                   }
                   count={lane.count}
                   id={heading}
+                  lane={lane.id}
                   name={lane.name}
                 />
               ) : (
                 // The merged tasks' lane is named once HQ said where their changes stand: Merged or
                 // Live. Until then its heading holds its place unnamed.
-                <div aria-hidden="true" className={LANE_HEADING} id={heading}>
+                <div
+                  aria-hidden="true"
+                  className={LANE_HEADING}
+                  data-zerops-lane={lane.id}
+                  id={heading}
+                >
                   <Skeleton className="my-1 h-3.5 w-28" surface="card" />
                 </div>
               )}
