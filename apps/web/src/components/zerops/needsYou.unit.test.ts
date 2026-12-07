@@ -19,6 +19,7 @@ import {
   projectEvidence,
   projectFixtureOrg,
 } from "~/design/project-page.fixtures";
+import { overviewOrder } from "~/components/zerops/projects/projectsView.logic";
 import { workAsksOf } from "~/zerops/useNeedsYou";
 import {
   needsYouList,
@@ -257,5 +258,27 @@ it("MN+2: Needs you stands every Mate to sign in again after the work rows, in t
     shown: ["ada", "bram", "cleo"],
     folded: ["dax", "eli"],
     count: 8,
+  });
+});
+
+// witness: apps/web/src/components/zerops/projects/projectsView.logic.ts |   const chores = (urgency: OverviewUrgency) => (show === "waiting" && !urgency.work ? 4 : 0); →   const chores = (urgency: OverviewUrgency) => (show === "waiting" && urgency.work ? 4 : 0);
+it("MN+3: The overview's Needs you tab leads with the projects where work waits on the viewer and follows them with those where only Mates to sign in again wait, each in the order the page gives them, while All and Mine keep their order; breaks: four projects whose only need is a stale sign-in lead the tab and the project with Accepts and Fixes waits off-screen", () => {
+  const urgency = { broken: false, asks: false, reviews: false, work: false };
+  const projects = {
+    ferns: { ...urgency, asks: true },
+    herbs: { ...urgency, reviews: true, work: true },
+    teas: { ...urgency, asks: true },
+    pots: { ...urgency, asks: true, work: true },
+  };
+  const order = (show: "waiting" | "mine" | undefined) =>
+    overviewOrder(
+      Object.keys(projects) as Array<keyof typeof projects>,
+      (name) => projects[name],
+      show,
+    );
+  expect({ waiting: order("waiting"), all: order(undefined), mine: order("mine") }).toEqual({
+    waiting: ["pots", "herbs", "ferns", "teas"],
+    all: ["ferns", "teas", "pots", "herbs"],
+    mine: ["ferns", "teas", "pots", "herbs"],
   });
 });

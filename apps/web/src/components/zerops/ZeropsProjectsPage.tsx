@@ -54,7 +54,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useViewerWaits } from "~/components/zerops/useSidebarWaiting";
-import { waitingGroupId, waitingProjectId } from "~/zerops/waiting.logic";
+import { isSignInAgain, waitingGroupId, waitingProjectId } from "~/zerops/waiting.logic";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { useAddEnvironment, useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 import { hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
@@ -1706,11 +1706,13 @@ export function ZeropsProjectsContent({
     );
     const asks = new Set<string>();
     const reviews = new Set<string>();
+    const work = new Set<string>();
     for (const item of waiting.items) {
       const projectId = waitingProjectId(item);
       const groupId =
         waitingGroupId(item) ?? (projectId === undefined ? undefined : groupOf.get(projectId));
       if (groupId === undefined) continue;
+      if (!isSignInAgain(item)) work.add(groupId);
       const review =
         item.kind === "release" ||
         item.kind === "change" ||
@@ -1718,7 +1720,7 @@ export function ZeropsProjectsContent({
         (item.kind === "crew" && item.crew.need.kind === "ready");
       (review ? reviews : asks).add(groupId);
     }
-    return { asks, reviews };
+    return { asks, reviews, work };
   }, [candidates, waiting.items]);
   // The overview's order (`overviewOrder`): what waits on the viewer first, most urgent first.
   const keptGroups = overviewOrder(
@@ -1733,7 +1735,9 @@ export function ZeropsProjectsContent({
       broken: overview.productionBroken(entry),
       asks: waitKinds.asks.has(entry.group.groupId),
       reviews: waitKinds.reviews.has(entry.group.groupId),
+      work: waitKinds.work.has(entry.group.groupId),
     }),
+    search.show,
   );
 
   // The session is checked before this page can draw (`ZeropsHostedLanding`): nothing to say here.

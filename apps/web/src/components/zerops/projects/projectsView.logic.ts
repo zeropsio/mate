@@ -101,20 +101,25 @@ interface OverviewUrgency {
   readonly asks: boolean;
   /** A change waits for the viewer's review, or a release they may make. */
   readonly reviews: boolean;
+  /** Something but a Mate's sign-in again waits on the viewer in it (`isSignInAgain`). */
+  readonly work: boolean;
 }
 
 /**
  * The overview's order: what waits on the person first, the most urgent first — a broken
  * production, then a Mate's question, then reviews and releases — and within each, the order they
- * came in (the menu's own). A card moves only when what waits in its project changes, never as its
- * Mates work.
+ * came in (the menu's own). Under Needs you the projects where work waits lead, in that order, and
+ * those where only Mates to sign in again wait follow them. A card moves only when what waits in
+ * its project changes, never as its Mates work.
  */
 export function overviewOrder<G>(
   groups: ReadonlyArray<G>,
   urgencyOf: (group: G) => OverviewUrgency,
+  show: OverviewShow | undefined,
 ): ReadonlyArray<G> {
+  const chores = (urgency: OverviewUrgency) => (show === "waiting" && !urgency.work ? 4 : 0);
   const rank = (urgency: OverviewUrgency) =>
-    urgency.broken ? 0 : urgency.asks ? 1 : urgency.reviews ? 2 : 3;
+    chores(urgency) + (urgency.broken ? 0 : urgency.asks ? 1 : urgency.reviews ? 2 : 3);
   return groups
     .map((group) => ({ group, urgency: urgencyOf(group) }))
     .toSorted((left, right) => rank(left.urgency) - rank(right.urgency))

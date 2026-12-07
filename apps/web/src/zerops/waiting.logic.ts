@@ -328,7 +328,8 @@ export interface NeedsYouList {
   readonly count: number;
 }
 
-const signInAgain = (item: WaitingItem): item is WaitingMateItem =>
+/** A Mate whose coding agent needs the viewer to sign it in again: a chore, never work in hand. */
+export const isSignInAgain = (item: WaitingItem): item is WaitingMateItem =>
   item.kind === "sign-in" && item.mate.signInNeed === "sign-in-again";
 
 /** `NeedsYouList`, from what waits in its order. */
@@ -357,7 +358,7 @@ export function needsYouList(items: ReadonlyArray<WaitingItem>): NeedsYouList {
   const placed = new Set<object>();
   const signIns: Array<NeedsYouListRow> = [];
   for (const item of items) {
-    if (signInAgain(item)) {
+    if (isSignInAgain(item)) {
       const row = { ...needsYouRow(item), title: item.mate.name, place: item.mate.appName };
       signIns.push({ item, row });
       continue;
