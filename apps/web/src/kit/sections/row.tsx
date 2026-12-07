@@ -82,7 +82,7 @@ function SettingsRows() {
             <Row
               reading={
                 <div className="flex max-w-44 flex-col gap-1">
-                  <ChartPlot className="h-8">
+                  <ChartPlot size="row">
                     {CPU_SAMPLES.map((sample) => (
                       <span
                         aria-hidden="true"

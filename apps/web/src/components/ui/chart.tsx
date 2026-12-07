@@ -150,14 +150,23 @@ function ChartAxis({
 }
 
 /**
- * The ground a bar chart's columns stand on: a tinted frame they rise from, bottom-aligned, a
- * small gap between them. The caller sets its height and draws the columns.
+ * A bar chart's bottom-aligned column area. The default size uses a tinted frame with a height
+ * set by the caller. The row size gives its columns the full 32 px. The caller draws the columns.
  */
-function ChartPlot({ className, children }: { readonly className?: string; children: ReactNode }) {
+function ChartPlot({
+  className,
+  children,
+  size = "default",
+}: {
+  readonly className?: string;
+  readonly children: ReactNode;
+  readonly size?: "default" | "row";
+}) {
   return (
     <div
       className={cn(
-        "flex items-end gap-1 overflow-hidden rounded-control bg-muted/10 px-2 pt-3 pb-2",
+        "flex items-end gap-1 overflow-hidden",
+        size === "row" ? "h-8" : "rounded-control bg-muted/10 px-2 pt-3 pb-2",
         className,
       )}
       data-slot="chart-plot"
