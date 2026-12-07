@@ -923,8 +923,12 @@ export function crewPreviewRecovery(host: string, mateName: string) {
 
 /* ------------------------------------------------------------ the lead's plan */
 
+/**
+ * The lead's plan block's presses. Its main press is the plan's Accept, the word every other place
+ * says it with (the menu's need, the task's card); it also starts or resumes the run the plan needs.
+ */
 export const CREW_PLAN_VERBS = {
-  start: "Start",
+  accept: "Accept",
   change: "Change",
   drop: "Drop the plan",
   leaveOut: "Leave this one out",
@@ -939,8 +943,8 @@ export const CREW_PLAN_LINES = {
 export const crewAfterWord = (title: string): string => `after ${title}`;
 
 /**
- * What Start lets the crew do, said before the button: the limits it runs
- * under — the run's, or the last run's — or, with no run yet, that Start asks.
+ * What Accept lets the crew do, said before the button: the limits it runs
+ * under — the run's, or the last run's — or, with no run yet, that Accept asks.
  */
 export function crewPlanStartLine(
   options: Pick<CrewRunOptions, "budgetUsd" | "timeLimitHours" | "stopAtUsagePercent"> | null,
@@ -949,13 +953,13 @@ export function crewPlanStartLine(
 ): string {
   if (options === null) {
     return crewShowsMoney(meter)
-      ? "Start asks how much it may spend and for how long."
-      : "Start asks for how long it may work.";
+      ? "Accept asks how much it may spend and for how long."
+      : "Accept asks for how long it may work.";
   }
   const limits = crewLimitClauses(options, meter, plan);
   return limits === null
-    ? "Start lets the crew work on its own, with no limits."
-    : `Start lets the crew work on its own: ${limits}.`;
+    ? "Accepting lets the crew work on its own, with no limits."
+    : `Accepting lets the crew work on its own: ${limits}.`;
 }
 
 /* ------------------------------------------------------------ in the Mate's code */

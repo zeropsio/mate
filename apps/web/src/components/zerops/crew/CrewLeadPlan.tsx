@@ -2,11 +2,11 @@
  * The lead's plan (PRD §4.6, §5.4) — one block, in the lead's row in the
  * Crew tab and above the composer in the lead's chat: the lead's words (in
  * the row; its chat has them already), a piece's row per task — what it is,
- * whose, what it waits for — then what Start lets the crew do, said before
- * the button, and *Start* and *Drop the plan*. A line's × leaves that task
+ * whose, what it waits for — then what Accept lets the crew do, said before
+ * the button, and *Accept* and *Drop the plan*. A line's × leaves that task
  * out. To change the plan, you tell the lead (`CREW_COMPOSER_PLAN_PLACEHOLDER`).
  *
- * Start's commands for the run the crew is in are `crewPlanStart`'s: a
+ * Accept's commands for the run the crew is in are `crewPlanStart`'s: a
  * paused run goes on first, and the first run asks its limits in the dialog.
  * A viewer who may not run what a press reaches (D6, `crewPlanLocks`) reads
  * the plan without it.
@@ -63,7 +63,7 @@ interface CrewPlanPresses {
 }
 
 /**
- * What the plan's presses do, for the crew as it stands: Start sends
+ * What the plan's presses do, for the crew as it stands: Accept sends
  * `crewPlanStart`'s commands one after another, or opens the run dialog
  * first with the plan's accept to follow; Change opens the dialog on the
  * limits; Drop the plan and a line's × drop what they name.
@@ -139,7 +139,7 @@ export function CrewLeadPlanBlock({
   readonly cost: CrewMeterRead;
   /** The lead's own words about it; `null` in its chat, which has them already. */
   readonly words: string | null;
-  /** The limits Start lets the crew work within: the run's, or the last run's; `null` before a first. */
+  /** The limits Accept lets the crew work within: the run's, or the last run's; `null` before a first. */
   readonly limits: CrewRunOptions | null;
   readonly presses: CrewPlanPresses;
   readonly busy: boolean;
@@ -180,7 +180,7 @@ export function CrewLeadPlanBlock({
           </List>
         </div>
       </Card>
-      {/* What Start lets the crew do is said before it, and only where it is offered. */}
+      {/* What Accept lets the crew do is said before it, and only where it is offered. */}
       {presses.start === null ? null : (
         <p className="mt-2.5 text-line leading-4.5 text-muted-foreground">
           {crewPlanStartLine(limits, cost.meter, cost.plan)}
@@ -199,7 +199,7 @@ export function CrewLeadPlanBlock({
       {presses.start === null && presses.drop === null ? null : (
         <div className="mt-2.5 flex items-center gap-1">
           {presses.start === null ? null : (
-            <CrewPress disabled={busy} label={CREW_PLAN_VERBS.start} onPress={presses.start} />
+            <CrewPress disabled={busy} label={CREW_PLAN_VERBS.accept} onPress={presses.start} />
           )}
           {presses.drop === null ? null : (
             <CrewPress

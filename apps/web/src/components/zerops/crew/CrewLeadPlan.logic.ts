@@ -1,14 +1,14 @@
 /**
  * The lead's plan (PRD §4.6, §5.4): the tasks its `crew_propose` left on the
  * crew as `proposed`, one line per task — whose it is, what it is, and what it
- * waits for — and what its Start sends for the run the crew is in.
+ * waits for — and what its Accept sends for the run the crew is in.
  *
- * Start lets the crew work on its own: a running run takes the plan into its
+ * Accept lets the crew work on its own: a running run takes the plan into its
  * work; with no run on, a run starts first on the last run's limits — the
  * first time, the dialog asks for them; a paused run goes on first — through
  * the dialog when one of its limits stopped it, since it goes on only with
  * more. A plan accepted into a paused run would wait unseen (`planAccept`
- * only queues, and the lead's tasks start only in a running run), so Start
+ * only queues, and the lead's tasks start only in a running run), so Accept
  * never leaves it there.
  *
  * Pure: every word comes from the crew phrases; this module only arranges.
@@ -99,7 +99,7 @@ export function crewPlanCommand(
 }
 
 /**
- * What the plan's Start does: commands sent one after another, or the run
+ * What the plan's Accept does: commands sent one after another, or the run
  * dialog first — to start a first run, or to give a run a limit stopped more
  * — with the plan's accept once it has done its part.
  */
@@ -144,7 +144,7 @@ interface CrewPlanLocks {
 }
 
 /**
- * Each press by what it sends: Start by every command it sends — through the
+ * Each press by what it sends: Accept by every command it sends — through the
  * dialog, the run's start or resume, which reaches the whole crew, then the
  * accept; *Drop the plan* and a line's × by the tasks they drop.
  */
