@@ -454,7 +454,8 @@ export function CrewSectionHost({
             mateHandles={new Set(mateCrewmates?.map((crewmate) => crewmate.handle))}
             mateTint={mate?.tint}
             onBack={() => setView(null)}
-            onOpened={(handle) => setView({ kind: "crewmate", handle, crew: crewId })}
+            // Added, it stands in its crew's card: the page that made it is done.
+            onOpened={() => setView(null)}
             onRemove={(handle) => void remove(handle, true)}
             pools={pools}
             providers={providers}
