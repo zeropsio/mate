@@ -168,22 +168,26 @@ function placeAddress(address: AppAddress, failed: ReadonlyArray<string>): Place
   };
 }
 
-/** Each Mate's Drafts and Previews by change: their addresses, title and build from the work row. */
+/**
+ * Each Mate's open changes that have a Draft or Preview address, one per change: their addresses,
+ * title and build from the work row, at the stop HQ's Work stands them.
+ */
 function workFacts(
   addresses: ReadonlyArray<AppAddress>,
   rows: ReadonlyArray<AppWorkRow>,
   own: (mateProjectId: string) => boolean,
 ): ReadonlyArray<WorkPlaceFacts> {
-  const works = new Map<string, { readonly first: AppAddress; readonly all: AppAddress[] }>();
+  const works = new Map<string, AppAddress[]>();
   for (const address of addresses) {
     if (address.place !== "draft" && address.place !== "preview") continue;
     if (address.mate === undefined || address.change === undefined) continue;
-    const key = `${address.place}:${address.mate.projectId}:${address.change.repo}:${address.change.number}`;
-    const work = works.get(key);
-    if (work === undefined) works.set(key, { first: address, all: [address] });
-    else work.all.push(address);
+    // A Draft tried on its Mate's Preview is one work at both addresses.
+    const key = `${address.mate.projectId}:${address.change.repo}:${address.change.number}`;
+    works.set(key, [...(works.get(key) ?? []), address]);
   }
-  return [...works].flatMap(([key, { first, all }]) => {
+  return [...works].flatMap(([key, all]) => {
+    const [first] = all;
+    if (first === undefined) return [];
     const { mate, change } = first;
     if (mate === undefined || change === undefined) return [];
     const row = rows.find(
@@ -196,10 +200,13 @@ function workFacts(
       (row.state === "merged" || row.state === "live" || row.state === "ended")
     )
       return [];
-    const stop = first.place === "preview" ? 2 : 1;
+    // Where it stands is HQ's verdict, as the Board and the Mate's bar light it: on the Preview a
+    // Draft is only being tried, and it is In review once checked.
+    const stop = row?.state === "checked" ? 2 : 1;
+    const draft = all.find(({ place }) => place === "draft");
+    const onPreview = all.some(({ place }) => place === "preview");
     const placeAddresses = all.map((address) => placeAddress(address, []));
     const ups = placeAddresses.map(({ up }) => up);
-    const activity = stop === 2 ? "preview" : undefined;
     return [
       {
         key,
@@ -214,14 +221,14 @@ function workFacts(
             ? "stopped"
             : "none",
         build:
-          activity === undefined || row === undefined
+          !onPreview || row === undefined
             ? undefined
-            : row.failed.includes(activity)
+            : row.failed.includes("preview")
               ? "failed"
-              : row.busy.includes(activity)
+              : row.busy.includes("preview")
                 ? "going"
                 : undefined,
-        service: first.part,
+        service: (draft ?? first).part,
         addresses: placeAddresses,
       } satisfies WorkPlaceFacts,
     ];

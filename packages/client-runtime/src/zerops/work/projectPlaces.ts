@@ -96,7 +96,7 @@ export interface StageFacts {
 
 export interface WorkPlaceFacts {
   readonly key: string;
-  /** In progress (a Draft) or In review (its Preview). */
+  /** In progress, or In review once HQ's Work stands it checked. */
   readonly stop: 1 | 2;
   /** The reader's own Mate made it: its own row; else it folds under the other Mates. */
   readonly own: boolean;
