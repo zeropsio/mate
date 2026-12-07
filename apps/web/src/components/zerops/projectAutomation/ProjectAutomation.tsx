@@ -23,6 +23,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import {
+  monthSpend,
   shownMateVisibilitiesAtom,
   workReference,
   type NeedsYouItem,
@@ -95,7 +96,6 @@ import {
   boardRead,
   heldOnItsChange,
   predictedBoard,
-  spendMeter,
   taskRowPress,
   taskWordsPress,
   type BoardRow,
@@ -549,7 +549,7 @@ function useTaskBoard(
           : setting.state === "withheld"
             ? { state: "none" }
             : { state: "reading", predicted: predictedFor(groupId, predicted) },
-    spend: limits.read.setting.state === "known" ? spendMeter(limits.read.setting.held) : null,
+    spend: limits.read.setting.state === "known" ? monthSpend(limits.read.setting.held) : null,
     onReadAgain: tasks.again,
     onOpen: (route) => {
       void navigate({ href: route });

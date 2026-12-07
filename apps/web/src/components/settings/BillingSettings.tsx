@@ -11,6 +11,7 @@
  */
 import { useAtomValue } from "@effect/atom-react";
 import {
+  joinSpend,
   listedProjectAtom,
   organizationBillingAtom,
   organizationComputeSpend,
@@ -19,6 +20,7 @@ import {
   type OrganizationBilling,
   type PeriodCost,
 } from "@t3tools/client-runtime/data";
+import { formatUsd } from "@t3tools/shared/usageFormat";
 import { Atom } from "effect/reactivity";
 import { ExternalLinkIcon } from "lucide-react";
 import { useMemo, useState, type JSX } from "react";
@@ -38,7 +40,6 @@ import { ShareBar } from "../ui/share-bar";
 import { Skeleton } from "../ui/skeleton";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { PAGE_BARS, SpendBars } from "../zerops/projects/ProjectSpend";
-import { formatUsd, joinSpend, moneyParts } from "../zerops/projects/projectSpend.logic";
 import { SettingsPageContainer } from "./settingsLayout";
 import { mayReadBilling } from "@t3tools/client-runtime/zerops/billingAccess";
 import { Text } from "~/components/ui/text";
@@ -153,6 +154,15 @@ function HqButton({
  * "$1,240.50" at the size people read money at: the sign quiet, the dollars in the ink, the cents
  * smaller and quiet.
  */
+/** The figure split for type: "$64" and ".30". */
+function moneyParts(usd: number): { readonly whole: string; readonly cents: string } {
+  const text = formatUsd(usd);
+  const point = text.lastIndexOf(".");
+  return point === -1
+    ? { whole: text, cents: "" }
+    : { whole: text.slice(0, point), cents: text.slice(point) };
+}
+
 function Figure({ usd, size }: { readonly usd: number; readonly size: "hero" | "title" }) {
   const { whole, cents } = moneyParts(usd);
   const sign = whole.match(/^-?\$/u)?.[0] ?? "";

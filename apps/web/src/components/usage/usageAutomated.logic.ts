@@ -1,11 +1,11 @@
 /**
  * Automated work in Usage: an automated Mate's tasks (what each cost, how long it worked) as HQ's
- * task records hold them, and the month's automated spend against the organization's budget.
+ * task records hold them.
  *
  * @module usageAutomated.logic
  */
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
-import type { HqAppTask, HqTaskLimitsView } from "@t3tools/shared/hqIntake";
+import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 
 import {
@@ -123,25 +123,4 @@ export function usageTaskListCut(input: {
   if (ended.length < HQ_ENDED_LISTED) return false;
   const since = input.since === null ? -Infinity : Date.parse(input.since);
   return since < Math.min(...ended);
-}
-
-interface AutomatedBudget {
-  readonly spent: string;
-  readonly budget: string;
-  /** Of the budget, capped at 1. */
-  readonly share: number;
-  readonly reached: boolean;
-}
-
-/** The month's automated spend against the budget; null while none is set. */
-export function automatedBudget(limits: HqTaskLimitsView | null): AutomatedBudget | null {
-  const budget = limits?.monthlyBudgetUsd ?? null;
-  if (limits === null || budget === null) return null;
-  const spent = limits.spentThisMonthUsd;
-  return {
-    spent: formatUsd(spent),
-    budget: formatUsd(budget),
-    share: budget <= 0 ? 1 : Math.min(1, spent / budget),
-    reached: spent >= budget,
-  };
 }

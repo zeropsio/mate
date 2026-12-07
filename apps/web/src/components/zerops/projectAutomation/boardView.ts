@@ -2,7 +2,7 @@
  * The Board as its views draw it — the project page's short Board, the Board's own page and a
  * task's panel — every read already done and handed in, so the harness can draw it with no account.
  */
-import type { BoardTaskOffer } from "@t3tools/client-runtime/data";
+import type { BoardTaskOffer, MonthSpend } from "@t3tools/client-runtime/data";
 import type { LiveVersion } from "@t3tools/client-runtime/zerops";
 import type { HqEditTaskRequest } from "@t3tools/shared/hqIntake";
 import type { BoardFace } from "~/zerops/useBoardTasks";
@@ -12,14 +12,7 @@ import type { BoardChangeMateOf, BoardChangeOverview } from "./boardChanges.logi
 import type { RowPress, SourceKind, SourceRow } from "./projectAutomation.logic";
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import type { TakeMenu } from "./takeMenu.logic";
-import type {
-  Board,
-  BoardRow,
-  BoardStages,
-  PredictedBoard,
-  SpendMeter,
-  WordsPress,
-} from "./taskBoard.logic";
+import type { Board, BoardRow, BoardStages, PredictedBoard, WordsPress } from "./taskBoard.logic";
 
 /** How many rows each lane will hold while the Board reads (`predictedBoard`); none, no lane. */
 export interface Predicted extends PredictedBoard {
@@ -74,8 +67,8 @@ export interface BoardView {
     | { readonly state: "known"; readonly board: Board }
     | { readonly state: "failed"; readonly words: string }
     | { readonly state: "none" };
-  /** The organization's spend this month against its budget (`spendMeter`); `null` unknown. */
-  readonly spend: SpendMeter | null;
+  /** The organization's spend this month against its budget (`monthSpend`); `null` unknown. */
+  readonly spend: MonthSpend | null;
   readonly onReadAgain: () => void;
   /** Opens a task's conversation or its change, by its in-app path. */
   readonly onOpen: (route: string) => void;

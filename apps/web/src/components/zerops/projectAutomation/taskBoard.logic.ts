@@ -28,8 +28,8 @@ import {
 /**
  * An application's Board groups tasks and changes by phase, with Backlog before work starts
  * and Done or Stopped for tasks that ended. A row says what needs attention in its phase,
- * alongside its change number. The Board's head shows its automated Mates' faces and spend
- * against its budget as a meter (`spendMeter`).
+ * alongside its change number. The Board's head shows its automated Mates' faces and the
+ * organization's spend this month against its budget as a meter (`monthSpend`).
  */
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { changeRoutePath, type HqChange } from "@t3tools/shared/hqChanges";
@@ -37,10 +37,10 @@ import {
   TASK_CHANGES_SINCE,
   nextOnItsMate,
   type HqAppTask,
-  type HqTaskLimitsView,
   type HqTaskProgress,
 } from "@t3tools/shared/hqIntake";
 import { compareSemverVersions } from "@t3tools/shared/semver";
+import { formatUsd } from "@t3tools/shared/usageFormat";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 import { taskWorkKey } from "@t3tools/shared/hqWork";
 import type { WORK_ASK_PRESSES } from "@t3tools/client-runtime/zerops/work/workStep";
@@ -349,18 +349,9 @@ function shortAge(fromIso: string | null, nowMs: number): string {
   return `${String(Math.floor(hours / 24))}d`;
 }
 
-const DOLLARS = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-
-/** A cost as the board says it; "—" where its Mate reported none. */
+/** A cost as the board says it, in spend's money words (`formatUsd`); "—" where its Mate reported none. */
 export function costWords(usd: number | null | undefined): string {
-  if (usd == null) return "—";
-  if (usd > 0 && usd < 0.005) return "<$0.01";
-  return DOLLARS.format(usd);
+  return usd == null ? "—" : formatUsd(usd);
 }
 
 /** Where a task's link opens inside Mate: its path, where it was made for Mate's own address. */
@@ -1734,38 +1725,6 @@ export const NO_TASKS_WORDS = {
   name: "Tasks",
   none: "None yet. Keep work here for later: add a task with New task, or ask a Mate to put one on the Board. Take a task into your Mate when you want it done.",
 } as const;
-
-/** What the organization's automated Mates spent this month, against its budget where it set one. */
-export function spendLine(limits: HqTaskLimitsView): string {
-  const spent = costWords(limits.spentThisMonthUsd);
-  const budget = limits.monthlyBudgetUsd;
-  if (budget == null) return `${spent} this month`;
-  const cap = Number.isInteger(budget) ? `$${String(budget)}` : costWords(budget);
-  return `${spent} of ${cap} this month${limits.spentThisMonthUsd >= budget ? " · spent" : ""}`;
-}
-
-/** The month's spend in a page's head: its figures, and the share of the budget spent. */
-export interface SpendMeter {
-  readonly figures: string;
-  /** `undefined` where no budget is set: the figure stands alone. */
-  readonly share: number | undefined;
-}
-
-/**
- * The organization's spend this month in the head of the Board and of a project's page: the figure
- * against the budget ("$9.12 / $50") with the share spent for its meter, or the figure alone where
- * no budget is set.
- */
-export function spendMeter(limits: {
-  readonly spentThisMonthUsd: number;
-  readonly monthlyBudgetUsd: number | null;
-}): SpendMeter {
-  const spent = costWords(limits.spentThisMonthUsd);
-  const budget = limits.monthlyBudgetUsd;
-  if (budget == null || budget <= 0) return { figures: spent, share: undefined };
-  const cap = Number.isInteger(budget) ? `$${String(budget)}` : costWords(budget);
-  return { figures: `${spent} / ${cap}`, share: limits.spentThisMonthUsd / budget };
-}
 
 /**
  * Where a task's words stand in its panel: read; edited in place (`editing`, its save under way or

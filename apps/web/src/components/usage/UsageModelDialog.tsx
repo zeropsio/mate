@@ -8,7 +8,7 @@ import { isModelCostUnknown, type ModelTotals } from "@t3tools/shared/usageMerge
 import { useMemo } from "react";
 
 import { useAgentUsage } from "../../state/usage";
-import { usageCostsHidden } from "../../state/usage.logic";
+import { usageCostsHidden } from "@t3tools/client-runtime/data";
 import type { UsageSummaryInput } from "@t3tools/contracts";
 import type { UsageScope } from "./usageDimensions";
 import {

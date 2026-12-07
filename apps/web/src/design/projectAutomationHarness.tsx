@@ -53,11 +53,7 @@ import { BoardPageView } from "~/components/zerops/projectAutomation/BoardPage";
 import { useWorkSheetWide } from "~/components/zerops/review/WorkSheet";
 import { Crumbs } from "~/components/zerops/system";
 import { Page } from "~/components/ui/page";
-import {
-  boardOf,
-  spendMeter,
-  type BoardContext,
-} from "~/components/zerops/projectAutomation/taskBoard.logic";
+import { boardOf, type BoardContext } from "~/components/zerops/projectAutomation/taskBoard.logic";
 import { NewBoardTaskView } from "~/components/zerops/projectAutomation/NewBoardTask";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import {
@@ -72,7 +68,7 @@ import { RegistryContext } from "@effect/atom-react";
 import { INLINE_PICTURE_PLACEHOLDER } from "~/lib/composerPictures";
 import { randomUUID } from "~/lib/utils";
 import { AccountDataContext, type AccountData } from "~/zerops/accountData";
-import { boardTaskOffer, type BoardTaskOffer } from "@t3tools/client-runtime/data";
+import { boardTaskOffer, monthSpend, type BoardTaskOffer } from "@t3tools/client-runtime/data";
 import { boardTaskOf, type HqAppTask, type HqTaskProgressState } from "@t3tools/shared/hqIntake";
 import type { BoardMate, PermissionFacts } from "@t3tools/shared/zeropsPermissions";
 import {
@@ -448,7 +444,7 @@ const VERBS: BoardVerbs = {
 /** "$9.12 of $50": the month's spend against the budget, as the head's meter reads it. */
 function spendOf(words: string) {
   const [spent, budget] = words.split(" of ").map((figure) => Number(figure.replace("$", "")));
-  return spendMeter({ spentThisMonthUsd: spent ?? 0, monthlyBudgetUsd: budget ?? null });
+  return monthSpend({ spentThisMonthUsd: spent ?? 0, monthlyBudgetUsd: budget ?? null });
 }
 
 function board(

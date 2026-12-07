@@ -8,6 +8,7 @@
  * Structural like the list it replaced: a Mate's row, the project's menu, the release's door and
  * its waits' verbs are the page's slots (`ZeropsProjectsFlowProps`).
  */
+import type { GroupFlow } from "@t3tools/client-runtime/zerops";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { PRODUCTION_RELEASING } from "@t3tools/client-runtime/zerops/work/placeLine";
@@ -75,7 +76,6 @@ import { Badge, type BadgeTone } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Row } from "~/components/ui/row";
-import { spendProjectIds } from "./projectSpend.logic";
 import { ProjectCreditLine } from "./ProjectCreditLine";
 import { Failure } from "~/components/ui/failure";
 import { CARD_ROOM, RAIL, ROW, ROW_CARD } from "./overviewLayout";
@@ -85,6 +85,13 @@ import { Text } from "~/components/ui/text";
 import { SectionHeader } from "~/components/ui/section";
 
 const cardId = (groupId: string) => `project-${groupId}`;
+
+/** The Zerops projects a card's flow lists, whose credit its line watches: its Mates', stages' and production's. */
+const flowProjectIds = (flow: Pick<GroupFlow, "mates" | "stages" | "production">) => [
+  ...flow.mates.map((mate) => mate.projectId),
+  ...flow.stages.map((stage) => stage.id),
+  ...("stop" in flow.production ? [flow.production.stop.id] : []),
+];
 
 /** One card's width and the gap between cards: a step of the back and forward buttons. */
 const CARD_STEP = 380 + 16;
@@ -877,7 +884,7 @@ function ProjectCard<T>({
                 {quiet}
               </Text>
             )}
-            <ProjectCreditLine projectIds={spendProjectIds(entry.flow)} />
+            <ProjectCreditLine projectIds={flowProjectIds(entry.flow)} />
           </header>
           {/* Its places, a line each, hugging its name; a finger's lines stand 36 px apart, each name
           and address a 36 px touch. */}

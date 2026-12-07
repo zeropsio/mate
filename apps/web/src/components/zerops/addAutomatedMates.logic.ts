@@ -5,7 +5,7 @@
  *
  * Pure: no React, no store, no clock.
  */
-import type { SettingValue } from "@t3tools/client-runtime/data";
+import { monthSpend, type SettingValue } from "@t3tools/client-runtime/data";
 import type { EnvironmentRecipeChoice, ZeropsMateFace } from "@t3tools/client-runtime/zerops";
 import type { TakenBotNames } from "@t3tools/client-runtime/zerops/projections";
 import { MATE_SHAPE_OF_TINT, MATE_TINT_IDS, type MateTintId } from "@t3tools/shared/brand";
@@ -224,10 +224,8 @@ export function automatedWhatTheyDo(input: {
       ? `${they} ${runs} on the organization's key (${model}), which isn't set yet${perTask}.`
       : `${they} ${runs} on the organization's key (${model})${perTask}.`,
   );
-  if (limits?.monthlyBudgetUsd != null)
-    sentences.push(
-      `${dollars(limits.spentThisMonthUsd)} of ${dollars(limits.monthlyBudgetUsd)} spent this month.`,
-    );
+  const month = limits === undefined ? undefined : monthSpend(limits);
+  if (month?.budget != null) sentences.push(`${month.spent} of ${month.budget} spent this month.`);
   return sentences;
 }
 

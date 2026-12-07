@@ -1,6 +1,7 @@
 import { useNowMs } from "../../zerops/useNowMs";
 import { useZeropsSessionOptional } from "../../zerops/ZeropsSessionProvider";
 import { useAtomValue } from "@effect/atom-react";
+import { usageCostsHidden } from "@t3tools/client-runtime/data";
 import {
   type EnvironmentId,
   type UsageProviderKind,
@@ -29,7 +30,7 @@ import { SeriesSwatch } from "../ui/chart";
 import { Skeleton } from "../ui/skeleton";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { useAgentUsage } from "../../state/usage";
-import { usageCostsHidden, usageNativeCosts } from "../../state/usage.logic";
+import { usageNativeCosts } from "../../state/usage.logic";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
   isAutomatedMatesOwner,

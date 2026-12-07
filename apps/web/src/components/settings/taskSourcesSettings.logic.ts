@@ -3,7 +3,12 @@
  * organization's Slack app and Discord application, an application's channel on each, its
  * webhooks and schedules, the limits on each task — and what its forms take.
  */
-import type { AutomationAction, SettingValue, TaskSourceWrite } from "@t3tools/client-runtime/data";
+import {
+  monthSpend,
+  type AutomationAction,
+  type SettingValue,
+  type TaskSourceWrite,
+} from "@t3tools/client-runtime/data";
 import type { AutomatedModel } from "@t3tools/shared/openCodeKeyProviders";
 import { hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
 import type {
@@ -172,15 +177,13 @@ export function workingWords(verb: TaskSourceWrite["kind"]): string {
   }
 }
 
-/** What the organization's automated Mates spent this month, against its monthly budget. */
+/** What the organization's automated Mates spent this month, against its budget (`monthSpend`). */
 export function budgetLine(limits: HqTaskLimitsView): string {
-  const spent = limits.spentThisMonthUsd;
-  const said = `$${spent.toFixed(2)}`;
-  const budget = limits.monthlyBudgetUsd;
-  if (budget == null) return `No monthly budget. ${said} spent this month.`;
-  return spent >= budget
-    ? `${said} of ${dollars(budget)} spent this month: no task starts until next month or a higher budget.`
-    : `${said} of ${dollars(budget)} spent this month.`;
+  const { spent, budget, reached } = monthSpend(limits);
+  if (budget === null) return `No monthly budget. ${spent} spent this month.`;
+  return reached
+    ? `${spent} of ${budget} spent this month: no task starts until next month or a higher budget.`
+    : `${spent} of ${budget} spent this month.`;
 }
 
 /** A model's price as Settings says it: "$0.15 in · $0.50 out per million tokens". */

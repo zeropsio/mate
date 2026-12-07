@@ -222,6 +222,30 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     ],
   },
   {
+    concept: "spend",
+    owner: [`${PROJECTIONS}/projectSpend.ts`],
+    answer: [
+      "computeSpend",
+      "spendState",
+      "joinSpend",
+      "spendSplit",
+      "spendPartsOf",
+      "automatedSpendByMate",
+      "monthSpend",
+      "usageCostsHidden",
+    ],
+    derive: [],
+    restricted: [
+      "spendLine",
+      "spendMeter",
+      "automatedBudget",
+      "spendProjectIds",
+      "tokenSpendByDay",
+    ],
+    wireFields: ["spentThisMonthUsd", "monthlyBudgetUsd"],
+    read: "`spendState`, `automatedSpendByMate` or `monthSpend` from `@t3tools/client-runtime/data`",
+  },
+  {
     concept: "HQ Settings read hosts",
     owner: [
       "packages/client-runtime/src/data/adapters/hqSettingsReads.ts",

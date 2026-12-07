@@ -7,11 +7,23 @@
 import {
   agentUsage,
   agentUsageOwner,
+  automatedMonthQuery,
+  automatedSpendByMate,
   computeSpend,
   dayIn,
+  spendPartsOf,
+  spendProjectIdsOf,
+  spendSplit,
+  spendState,
+  tokenSpendQuery,
   type AgentUsageRead,
   type ComputeSpendRead,
+  type SpendDay,
+  type SpendPart,
+  type SpendSeries,
+  type SpendState,
 } from "@t3tools/client-runtime/data";
+import { formatUsd } from "@t3tools/shared/usageFormat";
 import { Atom } from "effect/reactivity";
 import { Link } from "@tanstack/react-router";
 import { ChevronRightIcon } from "lucide-react";
@@ -37,22 +49,6 @@ import {
 } from "~/zerops/accountData";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
-
-import {
-  automatedMonthQuery,
-  automatedSpendByMate,
-  formatUsd,
-  spendBarPx,
-  spendProjectIdsOf,
-  spendPartsOf,
-  spendSplit,
-  spendState,
-  tokenSpendQuery,
-  tooltipDay,
-  type SpendPart,
-  type SpendSeries,
-  type SpendState,
-} from "./projectSpend.logic";
 
 const READING_COMPUTE = Atom.make<ComputeSpendRead>({ kind: "reading" });
 const READING_TOKENS = Atom.make<AgentUsageRead>({ kind: "reading" });
@@ -166,6 +162,29 @@ const BARS = {
 } satisfies Omit<BarsGeometry, "height">;
 /** The bars at a page's height: billing's 30 days, read at a glance. */
 export const PAGE_BARS = { ...BARS, height: 88 } satisfies BarsGeometry;
+
+const DAY_PARTS = new Intl.DateTimeFormat("en-US", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+
+/** A bar's tooltip heading: "Sat 18 Oct", or "Today". */
+function tooltipDay(day: SpendDay, today: SpendDay): string {
+  if (day === today) return "Today";
+  const parts = DAY_PARTS.formatToParts(Date.parse(`${day}T00:00:00.000Z`));
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((entry) => entry.type === type)?.value ?? "";
+  return `${part("weekday")} ${part("day")} ${part("month")}`;
+}
+
+/** A visible bar's least height: a day that cost anything never reads as a day that cost nothing. */
+const LEAST_BAR_PX = 2;
+
+/** A day's bar segment, in pixels at `scale` px a dollar: none for nothing, else at least 2 px. */
+const spendBarPx = (usd: number, scale: number): number =>
+  usd > 0 ? Math.max(LEAST_BAR_PX, Math.round(usd * scale)) : 0;
 
 /** Between a day's two segments. */
 const SEGMENT_GAP = 2;
@@ -323,7 +342,7 @@ export function ProjectSpendRowView({
   readonly split?: ReadonlyArray<SpendPart> | undefined;
   readonly retry?: (() => void) | undefined;
 }) {
-  const total = state.kind === "loaded" ? formatUsd(state.series.totalUsd) : undefined;
+  const total = state.kind === "loaded" ? state.series.total : undefined;
   const series = state.kind === "loaded" && state.series.totalUsd > 0 ? state.series : undefined;
   const failed = state.kind === "unknown" && retry !== undefined;
   return (

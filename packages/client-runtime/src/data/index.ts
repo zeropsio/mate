@@ -182,9 +182,24 @@ export {
   type SpendDay,
 } from "./families/projectSpend.ts";
 export {
+  automatedMonthQuery,
+  automatedSpendByMate,
   computeSpend,
+  joinSpend,
+  monthSpend,
   organizationComputeSpend,
+  spendPartsOf,
+  spendProjectIdsOf,
+  spendSplit,
+  spendState,
+  tokenSpendQuery,
+  usageCostsHidden,
   type ComputeSpendRead,
+  type MonthSpend,
+  type SpendPart,
+  type SpendParts,
+  type SpendSeries,
+  type SpendState,
 } from "./projections/projectSpend.ts";
 export type { ProjectServices } from "../zerops/projectServices.ts";
 export type {
