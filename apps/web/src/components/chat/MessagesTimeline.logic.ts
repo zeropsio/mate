@@ -1067,8 +1067,6 @@ export type RecordItem =
       readonly questions: ReadonlyArray<string>;
       /** The run's request: what the question above the composer names. */
       readonly askId: string;
-      /** The first question's choices, in order. */
-      readonly options: ReadonlyArray<string>;
       /** What became of it (`askedQuestionStanding`): its card says it, a line once told. */
       readonly standing: AskedQuestionStanding;
     }
@@ -2614,7 +2612,6 @@ function stretchRecord(input: {
               at: entry.createdAt,
               questions,
               askId: work.inputRequestId ?? entry.id,
-              options: work.inputQuestions[0]?.options ?? [],
               standing,
             });
           }

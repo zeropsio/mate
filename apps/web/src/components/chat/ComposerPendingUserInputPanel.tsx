@@ -458,12 +458,13 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                 );
               })}
             </div>
-            {answer === null ? null : (
+            {answer === null || activeQuestion.allowCustomAnswer === false ? null : (
               /*
             Free text already worked — typing in the composer answers the
             question and overrides any selected option — but nothing on screen
             said so, so it was reachable only by knowing. This is that
-            affordance, and it doubles as the read-back of what was typed.
+            affordance, and it doubles as the read-back of what was typed. A
+            question that takes only its choices has no such row.
           */
               <div
                 className={cn(
@@ -475,9 +476,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="font-medium text-body">Other</span>
                   <span className="text-line">
-                    {customAnswerActive
-                      ? progress.customAnswer
-                      : "Type your own answer in the composer below."}
+                    {customAnswerActive ? progress.customAnswer : "Type your own answer below."}
                   </span>
                 </div>
                 {customAnswerActive ? (

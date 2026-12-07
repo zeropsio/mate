@@ -1963,7 +1963,7 @@ function entriesAt(t: number): TimelineEntry[] {
             toolCallId: undefined as never,
             sourceActivityKind: "user-input.requested",
             inputRequestId: `request-${item.id}`,
-            inputQuestions: [{ id: item.id, header: "Sign-in", question: item.text, options: [] }],
+            inputQuestions: [{ id: item.id, header: "Sign-in", question: item.text }],
           }),
         );
         if (t >= item.end) {

@@ -250,8 +250,8 @@ export function ChatRow({
 }
 
 /**
- * A question the Mate asked with its question tool, in its work: its words in its bubble, with its
- * choices while it waits (it is answered above the message field) and what became of it once told.
+ * A question the Mate asked with its question tool, in its work: its words in its bubble, and what
+ * became of it once told. Its choices stand once, in the box that asks above the message field.
  */
 function RunQuestion({ item }: { readonly item: Extract<RecordItem, { kind: "question" }> }) {
   const inSlot = use(InSlotContext);
@@ -267,11 +267,6 @@ function RunQuestion({ item }: { readonly item: Extract<RecordItem, { kind: "que
             {question}
           </span>
         ))}
-        {item.options.length === 0 ? null : (
-          <Text render={<span />} variant="remark">
-            {item.options.join(" · ")}
-          </Text>
-        )}
       </span>
     );
     return inSlot ? (

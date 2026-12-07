@@ -2971,7 +2971,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     {
       approval: "Resolve this approval request to continue",
       "choose-option": "Choose an option above",
-      "own-answer": "Type your own answer, or leave this blank to use the selected option",
+      "own-answer": "Your own answer",
       "choose-project": "Choose a project above to start a thread",
       "sign-in": "Sign this Mate in to start",
       "enable-provider": "Enable a provider in Settings to send a message",
