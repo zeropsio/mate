@@ -411,7 +411,6 @@ export {
   releaseOutcomeOf,
   releaseStageMarks,
   releaseStep,
-  releaseSteps,
   rollbackOnItsWay,
   type ReleaseFacts,
   type ReleaseFailure,

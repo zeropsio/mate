@@ -7,7 +7,23 @@
  */
 import type { HqNavigationJob } from "@t3tools/shared/hqStream";
 
-import type { ReleaseStepFact } from "./processSteps.ts";
+/** One step a release runs in production: a service it creates, a deploy, production answering. */
+export type ReleaseStepFact =
+  | {
+      readonly id: string;
+      readonly kind: "create" | "deploy";
+      readonly service: string;
+      readonly state: "queued" | "running" | "done" | "failed";
+      readonly tookMs?: number | undefined;
+      readonly reason?: string | undefined;
+    }
+  | {
+      readonly id: string;
+      readonly kind: "live";
+      /** Where production answers, without its scheme; none where it is not known. */
+      readonly host?: string | undefined;
+      readonly at?: string | undefined;
+    };
 
 /** One job HQ runs in production for a release, as its step reads it. */
 export interface ReleaseJob {

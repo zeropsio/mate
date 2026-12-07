@@ -1,4 +1,4 @@
-next: RV45
+next: RV46
 
 - RV26 — Review shows GitHub's aggregate on the accepted version, and sends main reconciliation and an outside branch push to their own targets
 - RV2 — A description picture is read as the person's only when it is a change's picture at the official HQ's own origin, and none is while the official HQ is unknown
@@ -28,3 +28,4 @@ next: RV45
 - RV42 — A lone Draft's sheet opens What changed and its Files, and while the sheet walks several Drafts both start closed; breaks: walking two Drafts buries each one's Now under its files
 - RV43 — A wide change sheet opens the first two files that change lines of their own on their diff, and beside the conversation only the first file, only when opened from What changed; breaks: wide, the sheet opens a long new file's all-green diff instead of the edits to existing code
 - RV44 — A press of a change's steps runs HQ's pinned offer for its act, Merge its Merge, and a step of the reader's that HQ's Work gave before the sheet's read holds its offer waits while the change is read again; breaks: Merge pressed in the sheet does nothing
+- RV45 — One release stopped at a service's deploy names that service and HQ's words for it alike in its review, on the step its sheet stands failed at, and in History; breaks: the review blames every service the release deploys while its steps and History name the one that failed

@@ -16,9 +16,8 @@ import type {
   ProcessMate,
   ProcessPerson,
   ReleaseProcess,
-  ReleaseStepFact,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
-import type { ReleaseJob } from "@t3tools/client-runtime/zerops/work/releaseSteps";
+import type { ReleaseJob, ReleaseStepFact } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 
 import type { KeyRenewal } from "~/zerops/renewDeployKey.logic";
 

@@ -74,6 +74,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "projectFlow's releaseFailure, productionStanding, releaseFacts, releaseFailureIsOver, releaseFailureLine, releaseStep, or releaseWord",
   },
   {
+    concept: "release steps",
+    owner: [`${RUNTIME}/work/releaseSteps.ts`],
+    answer: ["releaseStepFacts", "releaseMeterOf", "releaseJobsOf"],
+    derive: [],
+    restricted: ["releaseSteps"],
+    read: "`releaseStepFacts` or `releaseMeterOf` from `@t3tools/client-runtime/zerops/work/releaseSteps`",
+  },
+  {
     concept: "role answers",
     owner: [
       `${RUNTIME}/teamRoles.ts`,

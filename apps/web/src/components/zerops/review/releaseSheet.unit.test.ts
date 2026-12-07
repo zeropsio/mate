@@ -1,7 +1,17 @@
 import { expect, it } from "vite-plus/test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
+import {
+  releaseFailure,
+  releaseOutcomeOf,
+  type FlowReleaseRow,
+} from "@t3tools/client-runtime/zerops";
+import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
+import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
+import { releaseStepFacts } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import { rollbackCommitFacts } from "../../../design/rollback.fixtures";
+import { historyReleases } from "../projects/projectHistory.logic.ts";
+import { releasePlanned, releaseProcessOf, releaseProgressJobs } from "./releaseSheet.logic.ts";
 import { RollbackReviewView } from "./ZeropsReleaseReview.tsx";
 
 // witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx | meta={model.meta} → meta={<>{model.meta} {props.where[0]?.line}</>}
@@ -28,4 +38,108 @@ it("RV23: A rollback sheet puts the target commits under Where so its production
   expect(header).toContain("v0.1.57");
   expect(header).not.toContain("7e1c0d2");
   expect(body).toContain("7e1c0d2");
+});
+
+// witness: packages/client-runtime/src/zerops/releaseFacts.ts | const { services } = failure; → const services = tagged.entries.map((entry) => entry.service);
+it("RV45: One release stopped at a service's deploy names that service and HQ's words for it alike in its review, on the step its sheet stands failed at, and in History; breaks: the review blames every service the release deploys while its steps and History name the one that failed", () => {
+  const tag = "v0.4.2";
+  const sha = "3f9c1b2a".repeat(5);
+  const words = "Health check: no answer after 60 s";
+  const api: HqJob = {
+    id: "job-api",
+    kind: "deploy",
+    service: "api",
+    sha,
+    state: "failed",
+    cause: "release",
+    ref: tag,
+    reason: words,
+    appVersionId: null,
+    processId: null,
+    requestedBy: null,
+    at: "2026-12-06T16:38:00Z",
+    endedAt: "2026-12-06T16:39:44Z",
+    supersededBy: null,
+  };
+  const web: HqJob = { ...api, id: "job-web", service: "web", state: "live", reason: null };
+  const release: FlowReleaseRow = {
+    tag,
+    verdict: "approved",
+    detail: undefined,
+    line: "",
+    entries: [
+      { service: "web", commit: sha },
+      { service: "api", commit: sha },
+    ],
+    taggedAt: "2026-12-06T16:37:30Z",
+    standing: "deploy-failed",
+    word: "",
+    rollBack: false,
+    failedEntries: [{ service: "api", commit: sha }],
+  };
+  const reads = {
+    environmentInputs: [
+      {
+        tier: "production" as const,
+        services: [web, api].map((job) => ({
+          hostname: job.service ?? "",
+          deploy: { latest: job, live: null },
+        })),
+      },
+    ],
+    stalled: undefined,
+  };
+  const outcome = releaseOutcomeOf({
+    tagged: release,
+    releasing: true,
+    reads,
+    pressing: false,
+    tag,
+    clockMs: Date.parse("2026-12-06T16:40:00Z"),
+  });
+  const steps = releaseStepFacts({
+    jobs: releaseProgressJobs({
+      creation: undefined,
+      deploys: [web, api].map((job) => ({
+        service: job.service ?? "",
+        state: job.state,
+        reason: job.reason ?? undefined,
+        at: job.at,
+        endedAt: job.endedAt,
+      })),
+    }),
+    planned: releasePlanned(undefined, ["web", "api"]),
+    live: false,
+  });
+  const dana = { id: "dana", name: "Dana" };
+  const sheet = processSteps(
+    releaseProcessOf({
+      tag,
+      outcome,
+      replaces: { kind: "release", tag: "v0.4.1" },
+      steps,
+      released: { by: dana, at: release.taggedAt },
+      mayRelease: true,
+      fixer: { id: "mira", name: "Mira", tint: "slate" },
+      why: undefined,
+    }),
+    { person: dana, now: 0, clock: () => "" },
+  );
+  const [history] = historyReleases({
+    releases: [release],
+    merged: [],
+    failureOf: (row) => releaseFailure(row, reads),
+  });
+
+  expect(outcome).toMatchObject({ kind: "failed", services: ["api"], error: words });
+  expect(
+    sheet.steps.flatMap((step) =>
+      step.kind === "person"
+        ? [[step.key, step.cause]]
+        : step.kind === "step" && step.mark === "failed"
+          ? [[step.key]]
+          : [],
+    ),
+  ).toEqual([["deploy api", words]]);
+  expect(history).toMatchObject({ state: "deploy-failed", failure: words });
 });

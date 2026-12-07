@@ -26,7 +26,6 @@ import {
   changeReadoutOfRecord,
   parseChangeDiff,
   releaseOutcomeOf,
-  releaseSteps,
   releaseVersionField,
   runVersionOffer,
   RELEASE_NOTHING_MERGED,
@@ -1710,7 +1709,6 @@ const productionReads = (
   environmentInputs: [
     {
       tier: "production" as const,
-      release: null,
       services: jobs.map((job) => ({
         hostname: job.service ?? "",
         deploy: { latest: job, live: null },
@@ -1732,7 +1730,6 @@ const derived57 = (input: {
     releasing: true,
     stalled: input.stalled !== undefined,
     reads,
-    steps: releaseSteps({ tag: "v0.1.57", environmentInputs: reads.environmentInputs, nowMs: NOW }),
     pressing: false,
     tag: "v0.1.57",
     clockMs: NOW,

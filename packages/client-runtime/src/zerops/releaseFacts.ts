@@ -14,7 +14,6 @@
  * @module releaseFacts
  */
 
-import { jobOf } from "./flow/stopDetail.ts";
 import type { GroupEnvironmentRowInput } from "./groupDeploys.ts";
 import { type HqJob, jobFailed } from "./hq/environments.ts";
 import { serviceNames } from "./projectAttention.ts";
@@ -23,7 +22,6 @@ import type { FlowReleaseRow, ReleaseComparison, ReleaseStall } from "./release.
 import type { Moved } from "./releaseCompare.ts";
 import {
   RELEASE_ESTIMATE_MS,
-  reviewAge,
   type ReleaseOutcome,
   type ReleaseReplaces,
   type ReviewPress,
@@ -200,8 +198,9 @@ export function rollbackOnItsWay(input: {
 }
 
 /**
- * Where the tag it made stands: on its way (each service's step), live, failed or stalled with
- * HQ's words (`releaseFailure`) — `offered` before it was made.
+ * Where the tag it made stands: on its way, live, failed or stalled with HQ's words
+ * (`releaseFailure`) — `offered` before it was made. Its steps are the release's own
+ * (`releaseStepFacts`), drawn by its sheet's process block, never said here.
  */
 export function releaseOutcomeOf(input: {
   readonly tagged: FlowReleaseRow | undefined;
@@ -212,8 +211,6 @@ export function releaseOutcomeOf(input: {
   readonly superseded?: { readonly by: string; readonly live: string | undefined } | undefined;
   /** What the tagged release's failure is read from (`releaseFailure`). */
   readonly reads: ReleaseFailureReads;
-  /** Each production service's step while it is on its way (`releaseSteps`). */
-  readonly steps?: ReadonlyArray<string> | undefined;
   readonly pressing: boolean;
   readonly tag: string;
   readonly clockMs: number;
@@ -260,10 +257,9 @@ export function releaseOutcomeOf(input: {
   if (input.pressing && tagged === undefined) {
     return { kind: "releasing", progress: `Preparing ${input.tag}` };
   }
-  const steps = (input.steps ?? []).map((step) => ` · ${step}`).join("");
   const since = tagged?.taggedAt === undefined ? Number.NaN : Date.parse(tagged.taggedAt);
   if (Number.isNaN(since)) {
-    return { kind: "releasing", progress: `Putting ${input.tag} live${steps}` };
+    return { kind: "releasing", progress: `Putting ${input.tag} live` };
   }
   // The clock the conversation and the menu count in; past the minute or two it promised
   // (`RELEASE_TAKES`), it says so, never a bare clock that might have hung.
@@ -272,43 +268,9 @@ export function releaseOutcomeOf(input: {
   const late = elapsedMs >= RELEASE_ESTIMATE_MS ? " · taking longer than usual" : "";
   return {
     kind: "releasing",
-    progress: `Putting ${input.tag} live${steps} · ${clock}${late}`,
+    progress: `Putting ${input.tag} live · ${clock}${late}`,
     clock: `${clock}${late}`,
   };
-}
-
-/**
- * Each production service's step of the release `tag`, in production's own words (`jobOf`):
- * "api: building 3f9c1b2", "web: 77ab0e1 queued" — its rollout's job, or the job of the commit
- * under way it left the service out for; nothing for a service that went live or HQ asked nothing
- * of.
- */
-export function releaseSteps(input: {
-  readonly tag: string;
-  readonly environmentInputs: ReadonlyArray<
-    Pick<GroupEnvironmentRowInput, "tier" | "services" | "release">
-  >;
-  readonly nowMs: number;
-}): ReadonlyArray<string> {
-  const age = (iso: string) => reviewAge(iso, input.nowMs)?.toLowerCase() ?? "";
-  return input.environmentInputs.flatMap((environment) => {
-    if (environment.tier !== "production") return [];
-    const waitedOn = new Set(
-      environment.release?.tag === input.tag
-        ? environment.release.leftOut.map((left) => left.job)
-        : [],
-    );
-    return environment.services.flatMap((service) => {
-      const latest = service.deploy?.latest;
-      if (latest === undefined) return [];
-      const its =
-        (latest.cause === "release" && latest.ref === input.tag) || waitedOn.has(latest.id);
-      const line = its ? jobOf(latest, age)?.line : undefined;
-      return line === undefined
-        ? []
-        : [`${service.hostname}: ${line.charAt(0).toLowerCase()}${line.slice(1)}`];
-    });
-  });
 }
 
 /**
@@ -445,12 +407,8 @@ export function releaseStep(input: {
   readonly press: ReviewPress;
   readonly clockMs: number;
   readonly read: (tag: string) => ReleaseFacts;
-  /** What its failure and its services' steps are read from (`releaseFailure`, `releaseSteps`). */
-  readonly reads: ReleaseFailureReads & {
-    readonly environmentInputs: ReadonlyArray<
-      Pick<GroupEnvironmentRowInput, "tier" | "services" | "release">
-    >;
-  };
+  /** What its failure is read from (`releaseFailure`). */
+  readonly reads: ReleaseFailureReads;
   /** HQ's deploys of it still run, as the press's answer follows them (`releaseOutcomeOf`). */
   readonly deploying?: boolean | undefined;
 }): {
@@ -467,13 +425,6 @@ export function releaseStep(input: {
     stalled: follows.stalled,
     superseded: follows.superseded,
     reads: input.reads,
-    steps: follows.ticking
-      ? releaseSteps({
-          tag: follows.tag,
-          environmentInputs: input.reads.environmentInputs,
-          nowMs: input.clockMs,
-        })
-      : undefined,
     pressing: press.kind === "running",
     tag: follows.tag,
     clockMs: input.clockMs,

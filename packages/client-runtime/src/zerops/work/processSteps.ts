@@ -15,6 +15,7 @@ import { elapsedWords } from "@t3tools/shared/timeWords";
 import { changePressWords } from "../applicationLadder.ts";
 import { baseNote, baseNoteSummary } from "../baseNote.ts";
 import { statusLabel } from "../statusPresentation.ts";
+import type { ReleaseStepFact } from "./releaseSteps.ts";
 import { crewPiecesCounted } from "../crew/crewRunStanding.ts";
 import { CREW_PROCESS_WORDS, CREW_ROW_VERBS, crewRowVerbLine } from "../crew/phrases.ts";
 import {
@@ -292,24 +293,6 @@ export type WorkProcess = {
   /** A builder's own piece on its part: Build is the builder's, then its check on the part. */
   readonly part?: ProcessPart | undefined;
 } & WorkMoment;
-
-/** One step a release runs in production: a service it creates, a deploy, production answering. */
-export type ReleaseStepFact =
-  | {
-      readonly id: string;
-      readonly kind: "create" | "deploy";
-      readonly service: string;
-      readonly state: "queued" | "running" | "done" | "failed";
-      readonly tookMs?: number | undefined;
-      readonly reason?: string | undefined;
-    }
-  | {
-      readonly id: string;
-      readonly kind: "live";
-      /** Where production answers, without its scheme; none where it is not known. */
-      readonly host?: string | undefined;
-      readonly at?: string | undefined;
-    };
 
 /** An application's release: offered, running, failed or live. */
 export interface ReleaseProcess {
@@ -1399,10 +1382,10 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
 }
 
 /**
- * A release's steps, on its sheet, whose head names Production: its steps in production name no
- * place of their own.
+ * A release's steps (`releaseStepFacts`) as its sheet draws them, whose head names Production:
+ * its steps in production name no place of their own.
  */
-function releaseSteps(
+function releaseStepViews(
   release: ReleaseProcess,
   reader: ProcessReader,
 ): ReadonlyArray<ProcessStepView> {
@@ -1641,7 +1624,7 @@ export function processSteps(
     process.process === "work"
       ? workSteps(process, reader)
       : process.process === "release"
-        ? releaseSteps(process, reader)
+        ? releaseStepViews(process, reader)
         : process.process === "piece"
           ? pieceSteps(process, reader)
           : crewSetupSteps(process, reader);

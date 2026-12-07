@@ -73,12 +73,11 @@ import { useClientSettings } from "~/hooks/useSettings";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { Input } from "~/components/ui/input";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import type {
-  ProcessPress,
-  ProcessReader,
-  ReleaseStepFact,
-} from "@t3tools/client-runtime/zerops/work/processSteps";
-import { releaseStepFacts } from "@t3tools/client-runtime/zerops/work/releaseSteps";
+import type { ProcessPress, ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
+import {
+  releaseStepFacts,
+  type ReleaseStepFact,
+} from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import { ProcessBlock } from "../process/ProcessBlock";
 import { ProjectMark, type ClusterFace } from "../SidebarProjectCluster";
 import { DeployLogDetails } from "../ZeropsDeployLog";
