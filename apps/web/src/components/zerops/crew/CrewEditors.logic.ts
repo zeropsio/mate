@@ -21,7 +21,9 @@ import {
 } from "@t3tools/contracts";
 import type { CrewMemberSpec } from "@t3tools/shared/crewHome";
 import { isCrewLeaseAlias } from "../../../zerops/crew/crewHome";
-import { CREW_DEFAULT_LOGIN } from "./CrewSeats.logic";
+
+/** The login a crewmate the home names none for runs on. */
+export const CREW_DEFAULT_LOGIN = "claudeAgent";
 
 /** A login *Runs on* offers: whether its agent also hosts the crew tools. */
 interface CrewLoginOption extends CrewLogin {

@@ -76,14 +76,10 @@ import { Failure } from "../ui/failure";
 import { Separator } from "../ui/separator";
 import { Text } from "../ui/text";
 import { CrewLineUp, FaceCluster } from "../zerops/primitives";
-import { crewDevHosts } from "../zerops/crew/CrewEditors.logic";
+import { CREW_DEFAULT_LOGIN, crewDevHosts } from "../zerops/crew/CrewEditors.logic";
 import { CrewTaskLimits, type CrewValuesRow } from "../zerops/crew/CrewTaskLimits";
 import { ProcessBlock } from "../zerops/process/ProcessBlock";
-import {
-  CREW_DEFAULT_LOGIN,
-  crewProcessReader,
-  crewSetupProcess,
-} from "../zerops/crew/CrewSeats.logic";
+import { crewProcessReader, crewSetupProcess } from "../zerops/crew/CrewSetupProcess.logic";
 import { NOT_NOW } from "./ask.logic";
 import {
   type CrewAsk,

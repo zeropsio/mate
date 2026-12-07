@@ -38,7 +38,7 @@ import { askedDraft } from "~/zerops/useAskMate";
 import { Failure } from "../ui/failure";
 import { crewModePressLock } from "../zerops/crew/CrewHead.logic";
 import { crewNeedActions } from "../zerops/crew/CrewRows.logic";
-import { crewProcessReader } from "../zerops/crew/CrewSeats.logic";
+import { crewProcessReader } from "../zerops/crew/CrewSetupProcess.logic";
 import { useCrewReader } from "../zerops/crew/useCrewReader";
 import { useCrewTry } from "../zerops/crew/useCrewTry";
 import { WorkCard, type WorkCardMenuItem } from "../zerops/process/WorkCard";

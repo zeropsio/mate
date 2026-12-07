@@ -1,8 +1,9 @@
 /**
- * Who sits where in a crew's picture (`CrewSeats`), and the standing crew as its set-up's process
- * (`processSteps`) reads it: the standing crew first, then anyone its crew home lists that it
- * lacks — before the crew stands, that is everyone. One reading for the Crew tab and the proposal
- * card.
+ * A standing crew's set-up as its process (`processSteps`) reads it: when it was created, and each
+ * builder's copy of the code being made, made or failed. The proposal's card and the crew's work
+ * card draw it.
+ *
+ * Pure: no I/O.
  */
 import type {
   CrewSetupProcess,
@@ -11,16 +12,11 @@ import type {
   ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { crewBrokenCopyWord } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type { CrewLaneState, Crewmate, ServerProvider, TimestampFormat } from "@t3tools/contracts";
-import type { MateTintId } from "@t3tools/shared/brand";
-import { crewTints, type CrewMemberSpec } from "@t3tools/shared/crewHome";
+import type { CrewLaneState, Crewmate, TimestampFormat } from "@t3tools/contracts";
 
 import { formatDayAwareTimestamp } from "../../../timestampFormat";
 
-import type { CrewSeat, CrewSeatsReader } from "./CrewSeats";
-
-/** The login a crewmate the home names none for runs on. */
-export const CREW_DEFAULT_LOGIN = "claudeAgent";
+import type { CrewReader } from "./useCrewReader";
 
 const making = (state: CrewLaneState | undefined): boolean =>
   state === "creating" || state === "setting-up";
@@ -34,55 +30,6 @@ const builderCopy = (row: Crewmate): "running" | "done" | "failed" => {
       ? "running"
       : "done";
 };
-
-export function crewSeatsOf(input: {
-  /** The standing crew; empty before it stands. */
-  readonly crewmates: ReadonlyArray<Crewmate>;
-  /** The crew home's members. */
-  readonly members: ReadonlyArray<CrewMemberSpec>;
-  readonly mateTint: MateTintId | undefined;
-  readonly providers: ReadonlyArray<Pick<ServerProvider, "instanceId" | "driver">> | undefined;
-  /** A run is on: a builder with a task works. */
-  readonly atWork: boolean;
-}): ReadonlyArray<CrewSeat> {
-  const standing = new Set(input.crewmates.map((row) => row.handle));
-  const tints = crewTints(input.members, input.mateTint);
-  const driverOf = (login: string) =>
-    input.providers?.find((provider) => provider.instanceId === login)?.driver;
-  // A builder pinned to its place is that part's builder: the place stands under its name.
-  const partOf = (handle: string) => {
-    const member = input.members.find((candidate) => candidate.handle === handle);
-    return member?.pinned === true && member.kind === "writer"
-      ? (member.pool ?? member.host)
-      : undefined;
-  };
-  return [
-    ...input.crewmates.map((row): CrewSeat => ({
-      key: row.handle,
-      kind: row.kind,
-      name: row.displayName,
-      tint: row.tint,
-      driver: driverOf(row.login.id),
-      busy:
-        making(row.lane?.state) ||
-        (input.atWork && row.kind === "writer" && row.openTaskId !== null),
-      tip: row.jobFirstLine,
-      part: partOf(row.handle),
-    })),
-    ...input.members
-      .filter((member) => !standing.has(member.handle))
-      .map((member): CrewSeat => ({
-        key: member.handle,
-        kind: member.kind,
-        name: member.displayName,
-        tint: member.tint ?? tints.get(member.handle) ?? "slate",
-        driver: driverOf(member.login ?? CREW_DEFAULT_LOGIN),
-        busy: false,
-        tip: member.job.split("\n")[0] ?? "",
-        part: partOf(member.handle),
-      })),
-  ];
-}
 
 const processMate = (row: Crewmate): ProcessMate => ({
   id: row.handle,
@@ -147,7 +94,7 @@ export function crewSetupProcess(input: {
  * created it (`crewSetupProcess`).
  */
 export function crewProcessReader(
-  reader: CrewSeatsReader | null,
+  reader: CrewReader | null,
   now: number,
   timestampFormat: TimestampFormat,
 ): ProcessReader {
