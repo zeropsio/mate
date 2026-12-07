@@ -106,9 +106,12 @@ export function mateSignInLine(standing: MateSignInStanding, asked: boolean): st
     : undefined;
 }
 
+const AGENT_LIST = new Intl.ListFormat("en-GB", { type: "conjunction" });
+
 export function mateAgentSummary(standing: MateSignInStanding): string | undefined {
   if ("signedInAgents" in standing && standing.signedInAgents.length > 0) {
-    return standing.signedInAgents.map((id) => ZEROPS_AGENT_NAMES[id]).join(" and ") + " signed in";
+    const agents = standing.signedInAgents.map((id) => ZEROPS_AGENT_NAMES[id]);
+    return `${AGENT_LIST.format(agents)} signed in`;
   }
   if (standing.kind === "without-sign-in" && standing.agentReady)
     return "Agent ready without sign-in";
