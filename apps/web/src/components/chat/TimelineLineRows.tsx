@@ -92,7 +92,6 @@ export function AfterWorkTimelineRow({
   return (
     <ConversationAfterWork
       dock={dock}
-      environmentId={ctx.activeThreadEnvironmentId}
       onOpenAgents={ctx.onOpenAgents}
       speaker={ctx.speaker}
       state={row.state}

@@ -133,14 +133,18 @@ function helperLine(agent: RuntimeSubagent): string | null {
  */
 interface MapState {
   readonly openId: string | null;
+  readonly revealedId: string | null;
   readonly onToggle: (id: string) => void;
+  readonly onFold: () => void;
   readonly activities: ReadonlyArray<OrchestrationThreadActivity>;
   readonly threadRef: ScopedThreadRef | null;
 }
 
 const MapCtx = createContext<MapState>({
   openId: null,
+  revealedId: null,
   onToggle: () => undefined,
+  onFold: () => undefined,
   activities: [],
   threadRef: null,
 });
@@ -339,9 +343,8 @@ function PhaseSection({
   defaultOpen?: boolean;
 }) {
   const [chosen, setOpen] = useState(defaultOpen || phase.state === "running");
-  // It stands open while it holds the helper opened on the map.
-  const { openId, onToggle } = use(MapCtx);
-  const holds = phase.members.some((member) => member.id === openId);
+  const { revealedId, onFold } = use(MapCtx);
+  const holds = phase.members.some((member) => member.id === revealedId);
   const open = chosen || holds;
   const previousState = useRef(phase.state);
 
@@ -356,8 +359,7 @@ function PhaseSection({
     <Collapsible
       open={open}
       onOpenChange={(next) => {
-        // Folding it folds the helper opened in it too.
-        if (!next && holds && openId !== null) onToggle(openId);
+        if (!next && holds) onFold();
         setOpen(next);
       }}
     >
@@ -535,11 +537,10 @@ function WorkflowSection({
   threadId: ThreadId | null;
 }) {
   const [chosen, setOpen] = useState(() => workflowIsLive(group));
-  // It stands open while it holds the helper opened on the map.
-  const { openId, onToggle } = use(MapCtx);
+  const { revealedId, onFold } = use(MapCtx);
   const holds =
-    openId !== null &&
-    (group.workflow.id === openId || workflowMembers(group).some((m) => m.id === openId));
+    revealedId !== null &&
+    (group.workflow.id === revealedId || workflowMembers(group).some((m) => m.id === revealedId));
   const open = chosen || holds;
   return open ? (
     <ExpandedWorkflowSection
@@ -547,7 +548,7 @@ function WorkflowSection({
       environmentId={environmentId}
       threadId={threadId}
       onCollapse={() => {
-        if (holds && openId !== null) onToggle(openId);
+        if (holds) onFold();
         setOpen(false);
       }}
     />
@@ -628,9 +629,9 @@ function HelperTree({ agents }: { agents: ReadonlyArray<RuntimeSubagent> }) {
     (agent) => folded?.has(agent.id) === true && isTerminalSubagentStatus(agent.status),
   );
   const [chosen, setShowEarlier] = useState(false);
-  // The earlier ones stand unfolded while one of theirs is opened on the map.
-  const { openId, onToggle } = use(MapCtx);
-  const openRow = rows.findIndex((row) => row.helper.id === openId);
+  // Reveal the containing branch even if the request was for the list.
+  const { revealedId, onFold } = use(MapCtx);
+  const openRow = rows.findIndex((row) => row.helper.id === revealedId);
   const openRoot =
     openRow === -1 ? undefined : rows.findLast((row, index) => index <= openRow && row.depth === 0);
   const heldEarlier = openRoot !== undefined && earlier.includes(openRoot.helper);
@@ -653,8 +654,7 @@ function HelperTree({ agents }: { agents: ReadonlyArray<RuntimeSubagent> }) {
           className="justify-self-start"
           aria-expanded={showEarlier}
           onClick={() => {
-            // Folding them folds the helper opened among them too.
-            if (showEarlier && heldEarlier && openId !== null) onToggle(openId);
+            if (showEarlier && heldEarlier) onFold();
             setShowEarlier(!showEarlier);
           }}
         >
@@ -706,27 +706,33 @@ export function AgentsPanel({
   const focus = useHelperFocus(threadKey);
   const asked = focus !== null && focus.at > opened.at ? focus : null;
   const openId = asked !== null ? asked.helperId : opened.id;
+  const revealedId = asked?.rowId ?? openId;
   const scrollRef = useRef<HTMLDivElement>(null);
   const mate = useKnownMate(environmentId ?? ("" as EnvironmentId));
   // A helper asked for from the run card comes into view.
   useEffect(() => {
     if (asked === null) return;
     answerHelperAsk(asked.at);
+    const { rowId } = asked;
     const frame = requestAnimationFrame(() => {
-      scrollRef.current
-        ?.querySelector(`[data-helper-row="${CSS.escape(asked.helperId)}"]`)
-        ?.scrollIntoView({ block: "start", behavior: "smooth" });
+      const target =
+        rowId === null
+          ? scrollRef.current
+          : scrollRef.current?.querySelector(`[data-helper-row="${CSS.escape(rowId)}"]`);
+      target?.scrollIntoView({ block: "start", behavior: "smooth" });
     });
     return () => cancelAnimationFrame(frame);
   }, [asked]);
   const map = useMemo<MapState>(
     () => ({
       openId,
+      revealedId,
       onToggle: (id) => setOpened({ id: openId === id ? null : id, at: focus?.at ?? 0 }),
+      onFold: () => setOpened({ id: null, at: focus?.at ?? 0 }),
       activities,
       threadRef,
     }),
-    [openId, focus?.at, activities, threadRef],
+    [openId, revealedId, focus?.at, activities, threadRef],
   );
 
   if (!model.hasAgents) {

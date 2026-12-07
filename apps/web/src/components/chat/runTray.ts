@@ -55,6 +55,9 @@ export const RUN_TRAY_SLICE_BARE = {
 export const RUN_TRAY_WHOLE =
   "rounded-sheet border border-transparent bg-run-tray px-4 py-2.75 max-sm:px-3";
 
+/** The tray reserves the same space beyond every clock. */
+export const RUN_TRAY_GLYPH = "size-4 shrink-0";
+
 /**
  * A finished run's line with nothing under it: the tray's top geometry, painting nothing, and no
  * foot, so the words under it stand as close to their name as under a folded run's.

@@ -441,7 +441,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   );
   // Whether something runs alongside the live run: its card is then drawn a
   // slice a row, its panel one of them.
-  const alongside = dockDraws(working);
+  const afterWorkHasRows = !isWorking && (working?.helpers != null || working?.afterJobs != null);
+  const alongside = !afterWorkHasRows && dockDraws(working);
   // What the last derive read and drew: a streamed update reads the live run again, no other.
   const [rowsCache] = useState(createMessagesTimelineRowsCache);
   const timelineThread = useMemo(() => parseScopedThreadKey(routeThreadKey), [routeThreadKey]);
@@ -506,6 +507,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         crewRuns,
         notices: noticeIds,
         afterTurnWork,
+        afterWorkHasRows,
         endNotice,
         liveJobs,
         helperFinishes,
@@ -552,6 +554,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       crewRuns,
       noticeIds,
       afterTurnWork,
+      afterWorkHasRows,
       endNotice,
       liveJobs,
       helperFinishes,

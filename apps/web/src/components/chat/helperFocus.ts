@@ -1,14 +1,13 @@
 /**
- * Which helper the person asked to see, per conversation: a helper's row in
- * the run card opens the helpers panel on that helper's own card. A press is
- * a new ask each time (`at`), so pressing the same helper again brings its
- * card back into view.
+ * What the person asked to see in Helpers, per conversation. A press is a new
+ * ask each time (`at`), so pressing the same row brings its destination back into view.
  */
 import { useSyncExternalStore } from "react";
 
 interface HelperFocus {
   readonly threadKey: string;
-  readonly helperId: string;
+  readonly helperId: string | null;
+  readonly rowId: string | null;
   readonly at: number;
 }
 
@@ -18,9 +17,9 @@ let asks = 0;
 let answered = 0;
 const listeners = new Set<() => void>();
 
-export function showHelper(threadKey: string, helperId: string): void {
+export function showHelper(threadKey: string, helperId: string | null, rowId = helperId): void {
   asks += 1;
-  focus = { threadKey, helperId, at: asks };
+  focus = { threadKey, helperId, rowId, at: asks };
   for (const listener of listeners) listener();
 }
 

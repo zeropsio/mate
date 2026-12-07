@@ -4,25 +4,15 @@
  * Zerops GUI's words, a service in trouble, the task list, the helpers, the
  * background tasks. A bar says what runs now; the chat says when it started
  * and how it ended. The browser is no drawer here: a check is its row of the
- * chat, from its start (Nova, 2026-09-28: the drawer held a stale picture
- * under the chat for the rest of the run). Each bar opens its detail in place, under it: a deploy's
- * pipeline and build log, the list, each helper, each task (the owner,
- * 2026-09-27: "so much better expandable inline").
+ * chat, from its start. Pipelines and tasks unfold here. The helpers line
+ * opens the Helpers page.
  *
  * It is the card's bottom, so it may change shape: a bar that arrives opens
  * its room, and one that leaves gives it back, easing shut as a run's work
- * folds into its line. Settling turns it into the run's result. Work that outlives the turn keeps the same bars at
- * the conversation's bottom, with the Mate's face and a way to stop it,
- * until the work ends.
+ * folds into its line. After the turn the helpers and the Mate's own jobs
+ * stand at the conversation's bottom until they finish.
  */
-import {
-  RUN_BAND,
-  RUN_NOW_HEAD,
-  RUN_NOW_LINE,
-  RUN_NOW_VERB,
-  RUN_NOW_WORDS,
-  RUN_TRAY_WHOLE,
-} from "./runTray";
+import { RUN_TRAY_GLYPH, RUN_TRAY_WHOLE } from "./runTray";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { isGitPushOnly, type ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
@@ -36,16 +26,15 @@ import {
   type ReactNode,
 } from "react";
 
-import { ChevronDownIcon, TerminalIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, TerminalIcon } from "lucide-react";
 
 import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 import { useOperationCard } from "../zerops/operation/useOperationCard";
 import { useStandupReading } from "../../zerops/activity/useStandupReading";
-import { InlineButton } from "../ui/button";
+import { Button } from "../ui/button";
 import { Row } from "../ui/row";
-import { MateFace } from "../zerops/primitives";
 import {
   formatWorkDuration,
   incidentsAtRest,
@@ -67,7 +56,7 @@ import {
 import { opensOnto, standsOpen } from "./opens.logic";
 import { StatusBar, type BarTone } from "./StatusBar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import type { DockModel } from "./conversationDock.logic";
+import type { DockHelpersLine, DockModel } from "./conversationDock.logic";
 import { ElapsedSince, type ConversationSpeaker } from "./ConversationRows";
 import { DetailRow, spanOf, ToneDot } from "./DetailRow";
 import { usePanelDraws } from "./conversationWatch";
@@ -79,13 +68,7 @@ import { PlanSteps } from "./RunPlanSteps";
 import { drawerEase, stepHeight, type CarriedRow } from "./stepHeight";
 import { useEasedRoom } from "./runRoom";
 import { STOPPING_WORDS } from "../../zerops/conversationStop.logic";
-import {
-  afterWorkLines,
-  backgroundBand,
-  helpersBand,
-  TASK_TONE,
-  type BandLine,
-} from "./workingBands.logic";
+import { backgroundBand, TASK_TONE, type BandLine } from "./workingBands.logic";
 
 // ---------------------------------------------------------------------------
 // Arriving live
@@ -124,12 +107,23 @@ const INCIDENT_BAR: Record<IncidentModel["tone"], BarTone> = {
   rest: "waiting",
 };
 
+function TrayChevron({ opens }: { readonly opens: boolean }) {
+  return opens ? (
+    <ChevronDownIcon
+      aria-hidden="true"
+      className={cn(
+        RUN_TRAY_GLYPH,
+        "text-muted-foreground transition-[color,rotate] duration-150 group-hover/row:text-foreground group-aria-expanded/row:rotate-180 motion-reduce:transition-none",
+      )}
+    />
+  ) : (
+    <span aria-hidden="true" className={RUN_TRAY_GLYPH} />
+  );
+}
+
 /**
- * One status bar, in the card's grid (K1): its name one column in, the bar,
- * where it is now in words, and a figure on the card's right edge — a time, a
- * count. No mark at rest: its name says what it is ("no unnecessary icons,
- * make the use obvious from the component"). Given `onToggle`, it opens its
- * detail under it, and a chevron after its figure says so, as a call's does.
+ * One pipeline's status bar in the tray's grid, with its current step and
+ * clock. Given `onToggle`, its chevron opens the detail below it.
  */
 function Instrument({
   subject,
@@ -176,25 +170,26 @@ function Instrument({
       </span>
     </span>
   );
-  const meta = (
-    <span className="flex items-center gap-1.5">
-      {figure}
-      {onToggle === null ? null : (
-        <ChevronDownIcon
-          aria-hidden="true"
-          className="size-3.5 shrink-0 text-muted-foreground/55 transition-[color,rotate] duration-150 group-hover/row:text-foreground group-aria-expanded/row:rotate-180"
-        />
-      )}
-    </span>
-  );
   if (onToggle === null) {
-    return <Row aria-label={label} meta={meta} role="group" size="bar" title={title} />;
+    return (
+      <Row
+        aria-label={label}
+        control={<TrayChevron opens={false} />}
+        controlStays
+        meta={figure}
+        role="group"
+        size="bar"
+        title={title}
+      />
+    );
   }
   return (
     <Row
       aria-expanded={open}
       aria-label={label}
-      meta={meta}
+      control={<TrayChevron opens />}
+      controlStays
+      meta={figure}
       onClick={onToggle}
       pressable
       render={<button type="button" />}
@@ -205,7 +200,7 @@ function Instrument({
 }
 
 /**
- * The helpers' or the background tasks' band, as one line (pass 43, R12-9):
+ * The background tasks' band, as one line:
  * its mark says how it stands, then what it names it by — a count where there
  * are several, the background's glyph — the title of the one in focus, the
  * others in words, and its time. One line in every state, so nothing shifts
@@ -227,14 +222,10 @@ function Band({
   const title = (
     <span className="flex min-w-0 items-center gap-2">
       {glyph}
-      {line.count === null ? null : (
-        <span className="shrink-0 font-medium text-foreground">{line.count}</span>
-      )}
       <span
         key={line.title}
         className={cn(
-          "min-w-0 truncate",
-          line.count === null ? "text-foreground" : "text-muted-foreground",
+          "min-w-0 truncate text-foreground",
           changed && "animate-words-in motion-reduce:animate-none",
         )}
       >
@@ -248,31 +239,138 @@ function Band({
     </span>
   );
   const lead = <ToneDot tone={line.tone} />;
-  const meta = (
-    <span className="flex items-center gap-1.5">
-      {spanOf(line.startedAt, line.endedAt)}
-      {onToggle === null ? null : (
-        <ChevronDownIcon
-          aria-hidden="true"
-          className="size-3.5 shrink-0 text-muted-foreground/55 transition-[color,rotate] duration-150 ease-out-strong group-hover/row:text-foreground group-aria-expanded/row:rotate-180 motion-reduce:transition-none"
-        />
-      )}
-    </span>
-  );
+  const meta = spanOf(line.startedAt, line.endedAt);
   if (onToggle === null) {
     return (
-      <Row aria-label={line.label} lead={lead} meta={meta} role="group" size="bar" title={title} />
+      <Row
+        aria-label={line.label}
+        control={<TrayChevron opens={false} />}
+        controlStays
+        lead={lead}
+        meta={meta}
+        role="group"
+        size="bar"
+        title={title}
+      />
     );
   }
   return (
     <Row
       aria-expanded={open}
       aria-label={`${line.label}. ${open ? "Hide" : "Show"} each one`}
+      control={<TrayChevron opens />}
+      controlStays
       lead={lead}
       meta={meta}
       onClick={onToggle}
       pressable
       render={<button type="button" />}
+      size="bar"
+      title={title}
+    />
+  );
+}
+
+function HelpersLine({
+  line,
+  threadRef,
+  onOpenAgents,
+}: {
+  readonly line: DockHelpersLine;
+  readonly threadRef: ScopedThreadRef | null;
+  readonly onOpenAgents: () => void;
+}) {
+  const opens = usePanelDraws({ kind: "agents" });
+  const count = `${line.count} ${line.count === 1 ? "helper" : "helpers"}`;
+  const waiting =
+    line.waiting === 0
+      ? null
+      : line.waitsOn !== null
+        ? `${line.waiting} ${line.waiting === 1 ? "waits" : "wait"} on ${line.waitsOn}`
+        : line.count === 1
+          ? "needs you"
+          : `${line.waiting} ${line.waiting === 1 ? "needs" : "need"} you`;
+  const prefix = [
+    count,
+    waiting,
+    line.failed > 0 ? `${line.failed} failed` : null,
+    line.cutOff > 0 ? `${line.cutOff} cut off` : null,
+    line.done ? "done" : null,
+  ]
+    .filter((part) => part !== null)
+    .join(" · ");
+  const names = line.names.join(", ");
+  const label = names ? `${prefix} · ${names}` : prefix;
+  const tone =
+    line.waiting > 0 && line.waitsOn === null
+      ? "attention"
+      : line.failed > 0 || line.cutOff > 0
+        ? "failed"
+        : null;
+  const title = (
+    <span
+      className="flex h-5 max-w-full flex-wrap overflow-hidden whitespace-pre"
+      aria-hidden="true"
+    >
+      <span
+        className={cn(
+          "max-w-full shrink-0 truncate",
+          line.away ? "text-muted-foreground" : "text-foreground",
+        )}
+      >
+        {prefix}
+      </span>
+      {names ? (
+        // The hidden sample takes just enough space for a readable cut. If it
+        // wraps, the second line is clipped and the separator goes with it.
+        <span className={cn("relative flex-auto", line.away && "text-muted-foreground")}>
+          <span className="invisible">
+            {" · "}
+            {names.length > 8 ? `${names.slice(0, 8)}…` : names}
+          </span>
+          <span className="absolute inset-0 overflow-hidden text-ellipsis whitespace-pre">
+            {" · "}
+            {names}
+          </span>
+        </span>
+      ) : null}
+    </span>
+  );
+  return (
+    <Row
+      aria-label={label}
+      className="[&_[data-slot=row-title]]:w-full"
+      control={
+        opens ? (
+          <ChevronRightIcon
+            aria-hidden="true"
+            className={cn(RUN_TRAY_GLYPH, "text-muted-foreground group-hover/row:text-foreground")}
+          />
+        ) : (
+          <TrayChevron opens={false} />
+        )
+      }
+      controlStays
+      data-helpers-line=""
+      lead={
+        tone === null || line.away ? null : (
+          <span aria-hidden="true">
+            <ToneDot tone={tone} />
+          </span>
+        )
+      }
+      meta={line.clock === null ? null : spanOf(line.clock.startedAt, line.clock.endedAt)}
+      onClick={
+        opens
+          ? () => {
+              if (threadRef !== null)
+                showHelper(scopedThreadKey(threadRef), line.helperId, line.rowId);
+              onOpenAgents();
+            }
+          : undefined
+      }
+      pressable={opens}
+      render={opens ? <Button variant="bare" /> : <div role="group" />}
       size="bar"
       title={title}
     />
@@ -468,15 +566,6 @@ function StandupInstrument({
   );
 }
 
-function keyedSteps<T extends { readonly step: string }>(steps: ReadonlyArray<T>) {
-  const seen = new Map<string, number>();
-  return steps.map((step) => {
-    const occurrence = seen.get(step.step) ?? 0;
-    seen.set(step.step, occurrence + 1);
-    return { key: `${step.step}:${occurrence}`, step };
-  });
-}
-
 /** A status bar arriving: it opens its room, once, when it arrived live. */
 function Arriving({ children }: { readonly children: ReactNode }) {
   const arrived = useArrivedLive();
@@ -631,8 +720,8 @@ export function dockDraws(dock: DockModel | null): boolean {
 
 /**
  * A status bar for each thing that runs — the deploys, a service in trouble,
- * the task list, the helpers, the background tasks — each opening what it
- * holds under it. `onDrawn` hears every draw of its own, so the room of a bar
+ * the task list, the helpers, the background tasks. `onDrawn` hears every
+ * draw of its own, so the room of a bar
  * the person closed is given back too.
  */
 function Instruments({
@@ -651,7 +740,6 @@ function Instruments({
   readonly onDrawn?: (() => void) | undefined;
 }) {
   const hold = useHoldReading();
-  const opensHelpers = usePanelDraws({ kind: "agents" });
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
   // A bar whose control stopped opening is shut (`useShutWhenItStopsOpening`).
   const shut = (key: string) =>
@@ -699,7 +787,7 @@ function Instruments({
     });
   };
   return (
-    <ul className={cn(RUN_BAND, "grid")} data-working-instruments>
+    <ul className="grid empty:hidden" data-working-instruments>
       {operations.map((operation) => {
         const detail = (
           <OperationDetail
@@ -746,22 +834,23 @@ function Instruments({
       ))}
       {tasks !== null ? (
         <Arriving>
-          <Instrument
-            bar={keyedSteps(tasks.steps).map(({ key, step }) => ({
-              key,
-              tone:
-                step.status === "completed"
-                  ? "done"
-                  : step.status === "inProgress"
-                    ? "running"
-                    : "waiting",
-            }))}
-            figure={`${tasks.done}/${tasks.steps.length}`}
-            label={`Tasks: ${tasks.done} of ${tasks.steps.length} done. ${open.has("tasks") ? "Hide" : "Show"} the list`}
-            onToggle={() => toggle("tasks")}
-            open={open.has("tasks")}
-            subject="Tasks"
-            words={tasks.current ?? "All done"}
+          <Row
+            aria-expanded={open.has("tasks")}
+            aria-label={`Tasks, ${tasks.done} of ${tasks.steps.length} done`}
+            control={<TrayChevron opens />}
+            controlStays
+            onClick={() => toggle("tasks")}
+            pressable
+            render={<button type="button" />}
+            size="bar"
+            title={
+              <>
+                Tasks{" "}
+                <span className="tabular-nums">
+                  {tasks.done}/{tasks.steps.length}
+                </span>
+              </>
+            }
           />
           {open.has("tasks") ? (
             <InstrumentDetail>
@@ -772,40 +861,7 @@ function Instruments({
       ) : null}
       {helpers !== null ? (
         <Arriving>
-          <Band
-            line={helpersBand(helpers)}
-            onToggle={() => toggle("helpers")}
-            open={open.has("helpers")}
-          />
-          {open.has("helpers") ? (
-            <InstrumentDetail>
-              <ul className="grid gap-px">
-                {helpers.rows.map((helper) => (
-                  <DetailRow
-                    key={helper.id}
-                    onOpen={
-                      opensHelpers
-                        ? () => {
-                            if (threadRef !== null)
-                              showHelper(scopedThreadKey(threadRef), helper.id);
-                            onOpenAgents();
-                          }
-                        : undefined
-                    }
-                    time={spanOf(helper.startedAt, helper.endedAt)}
-                    title={helper.title}
-                    tone={helper.tone}
-                  />
-                ))}
-              </ul>
-              {/* An inline button takes its line's size: the line is a row's, 13 px on 20. */}
-              {opensHelpers ? (
-                <p className="m-0 mt-2 ms-9 text-line">
-                  <InlineButton onClick={onOpenAgents}>Open the helpers panel</InlineButton>
-                </p>
-              ) : null}
-            </InstrumentDetail>
-          ) : null}
+          <HelpersLine line={helpers} onOpenAgents={onOpenAgents} threadRef={threadRef} />
         </Arriving>
       ) : null}
       {background !== null ? (
@@ -888,40 +944,27 @@ export function ConversationWorking({
 }
 
 /**
- * The Mate at work once its turn is over and work runs on — a helper still at
- * it, a background task, a watch loop: its face and what still runs, at the
- * conversation's bottom; its Stop is the composer's. When the work ends it leaves, and
- * what the work did lands in the conversation as its own quiet line.
+ * The conversation's tray after a turn, with the same helpers line and
+ * one line of the Mate's own jobs.
  */
 export function ConversationAfterWork({
   speaker,
   state,
   dock,
-  environmentId,
   threadRef,
   onOpenAgents,
   stopping = false,
 }: {
   readonly speaker: ConversationSpeaker;
-  readonly state: "working" | "monitoring";
+  readonly state: "working" | "monitoring" | null;
   /** A person's Stop is ending this work: it says so, never that the work goes on. */
   readonly stopping?: boolean;
   readonly dock: DockModel | null;
-  readonly environmentId: EnvironmentId | null;
   readonly threadRef: ScopedThreadRef | null;
   readonly onOpenAgents: () => void;
 }) {
-  // The server says "monitoring" for any shell; only a watch loop watches.
-  const opensHelpers = usePanelDraws({ kind: "agents" });
-  const running = dock?.background?.tasks.filter((task) => task.state === "running") ?? [];
-  const watching =
-    dock?.afterWork === undefined &&
-    (dock?.helpers ?? null) === null &&
-    (running.length > 0 ? running.every((task) => task.watch) : state === "monitoring");
-  // What still runs, by name, where the conversation's row names it; else the bars the dock
-  // holds. Never its head over nothing (Eli, 2026-10-14: "what is still working on bg?").
-  const lines =
-    dock?.afterWork !== undefined || !dockDraws(dock) ? afterWorkLines(dock?.afterWork) : null;
+  const helpers = dock?.helpers ?? null;
+  const jobs = dock?.afterJobs ?? null;
   // As what runs comes and goes, its height eases (`useEasedRoom`).
   const roomRef = useEasedRoom<HTMLElement>(true);
   // Its entrance plays once: the list puts a row back in the page as it moves it, which would
@@ -936,63 +979,42 @@ export function ConversationAfterWork({
         "@container/panel text-card-foreground",
         entered ? null : "animate-panel-in motion-reduce:animate-none",
       )}
-      data-conversation-after-work={state}
+      data-conversation-after-work=""
       onAnimationEnd={(event) => {
         if (event.target === event.currentTarget) setEntered(true);
       }}
     >
-      <div className={RUN_NOW_LINE}>
-        <MateFace
-          className="justify-self-center"
-          shape={speaker.shape}
-          size={24}
-          state="working"
-          tint={speaker.tint}
+      {state === null ? null : (
+        <Row
+          control={<TrayChevron opens={false} />}
+          controlStays
+          size="bar"
+          title={
+            <span className="text-muted-foreground">
+              {stopping ? STOPPING_WORDS : "Still working in the background"}
+            </span>
+          }
         />
-        <span className={cn(RUN_NOW_WORDS, RUN_NOW_HEAD)}>
-          <span className={RUN_NOW_VERB}>
-            {stopping
-              ? STOPPING_WORDS
-              : watching
-                ? "Watching in the background"
-                : "Still working in the background"}
-          </span>
-        </span>
-      </div>
-      {lines === null ? (
-        <Instruments
-          dock={dock}
-          environmentId={environmentId}
-          incidents={EMPTY_INCIDENTS}
-          onOpenAgents={onOpenAgents}
-          threadRef={threadRef}
+      )}
+      {helpers === null ? null : (
+        <HelpersLine line={helpers} onOpenAgents={onOpenAgents} threadRef={threadRef} />
+      )}
+      {jobs === null ? null : (
+        <Row
+          control={<TrayChevron opens={false} />}
+          controlStays
+          meta={jobs.startedAt === null ? null : spanOf(jobs.startedAt, null)}
+          size="bar"
+          title={
+            <>
+              {jobs.count === null
+                ? "Jobs of its own"
+                : `${jobs.count} ${jobs.count === 1 ? "job" : "jobs"} of its own`}
+              {jobs.title ? ` · ${jobs.title}` : null}
+            </>
+          }
         />
-      ) : (
-        <ul className={cn(RUN_BAND, "grid")} data-after-work-lines>
-          {lines.map((line) =>
-            line.more === true ? (
-              // How many more run, under the rows: no mark, as it names none of them.
-              <Row
-                key={line.key}
-                render={<li />}
-                size="bar"
-                title={<span className="text-muted-foreground">{line.title}</span>}
-              />
-            ) : (
-              <DetailRow
-                key={line.key}
-                onOpen={line.helper && opensHelpers ? onOpenAgents : undefined}
-                time={line.startedAt === null ? null : spanOf(line.startedAt, null)}
-                title={line.title}
-                tone="busy"
-                word={line.word}
-              />
-            ),
-          )}
-        </ul>
       )}
     </section>
   );
 }
-
-const EMPTY_INCIDENTS: ReadonlyArray<IncidentModel> = [];

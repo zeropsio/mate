@@ -1,3 +1,12 @@
+const helpers = [
+  { id: "helpers-running", label: "A running helper alongside Tasks" },
+  { id: "helpers-after-turn", label: "Helpers and the Mate's own jobs after the turn" },
+  { id: "helpers-waiting", label: "A helper waiting after the turn" },
+  { id: "helpers-watched", label: "A colleague reading a helper's wait" },
+  { id: "helpers-many", label: "Thirty helpers in one line" },
+  { id: "helpers-done", label: "Every helper finished while the turn still runs" },
+] as const;
+
 export default {
   title: "Conversation",
   area: "Conversation",
@@ -13,5 +22,6 @@ export default {
     { id: "answer-pictures", label: "A Mate's answer with two screenshots, side by side" },
     { id: "reveal-far", label: "Needs you goes to a Draft ending a tall turn far up" },
     { id: "reveal-near", label: "Needs you goes to a Draft ending a tall turn near the end" },
+    ...helpers,
   ],
 } as const;

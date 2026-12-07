@@ -15,12 +15,20 @@ import { cn } from "~/lib/utils";
 import { HelperFace } from "./RunMarks";
 import { keyedByOccurrence } from "./keyedByOccurrence";
 import { RunShimmer } from "./RunShimmer";
-import { NOW_DOTS, RUN_NOW_HEAD, RUN_NOW_LINE, RUN_NOW_VERB, RUN_NOW_WORDS } from "./runTray";
+import {
+  NOW_DOTS,
+  RUN_NOW_HEAD,
+  RUN_NOW_LINE,
+  RUN_NOW_VERB,
+  RUN_NOW_WORDS,
+  RUN_TRAY_GLYPH,
+} from "./runTray";
 import { TypingDots } from "./RunTypingDots";
 import { MateFace } from "../zerops/primitives";
 import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
 import { type BrokeOff, type OutcomeModel } from "./conversation.logic";
 import { Button } from "../ui/button";
+import { Text } from "../ui/text";
 import { restartWords } from "../../zerops/restartWords";
 import { calmClockMs } from "./nowLineCalm.logic";
 import { useCalmLine } from "./useCalmLine";
@@ -406,6 +414,7 @@ export function NowLine({
     <div
       className={cn(
         RUN_NOW_LINE,
+        status.live && "min-h-8 grid-cols-[28px_minmax(0,1fr)_auto]",
         // A title over the run's line, or a line under it: the head hangs from its first line.
         (head?.title !== undefined || sub !== null || restWords !== null) && "items-start",
         // The whole head is the work's toggle: its words stand over the press.
@@ -442,25 +451,26 @@ export function NowLine({
       )}
       {/* The Mate's face opens its turn's line, at work and after: it is what tells the Mate's
           line from every other grey line, and at work it carries the run's state. */}
-      {ctx.speaker.helper ? (
-        <HelperFace />
-      ) : (
-        <MateFace
-          gaze={face.gaze}
-          greets
-          known={ctx.arrivedAfter !== null && !ctx.syncing}
-          shape={ctx.speaker.shape}
-          size={20}
-          state={face.state}
-          tint={ctx.speaker.tint}
-        />
-      )}
+      <span className={cn("flex", status.live && "justify-center")}>
+        {ctx.speaker.helper ? (
+          <HelperFace />
+        ) : (
+          <MateFace
+            gaze={face.gaze}
+            greets
+            known={ctx.arrivedAfter !== null && !ctx.syncing}
+            shape={ctx.speaker.shape}
+            size={20}
+            state={face.state}
+            tint={ctx.speaker.tint}
+          />
+        )}
+      </span>
       <div
         className={cn(
           RUN_NOW_WORDS,
-          // A name line wraps as words do on a phone, its chevron with its last word.
-          // Waiting for the limit to reset, its head stays one line however narrow.
-          head !== undefined && line.kind === "paused" && "truncate",
+          // A live head keeps one line beside its clock.
+          head !== undefined && status.live && "truncate",
         )}
         data-work-line={status.face}
       >
@@ -490,20 +500,20 @@ export function NowLine({
           </span>
         )}
         {head !== undefined && status.live ? (
-          <span className="tabular-nums text-muted-foreground" data-run-now-meta="">
-            {" · "}
+          <span className="tabular-nums text-muted-foreground">
             {/* Waiting for the reset, it says when it goes on where its clock stood (B5). */}
-            {status.paused === undefined ? (
-              <RunTicker status={status} />
-            ) : (
-              pausedHeadWords({
-                provider: status.paused.provider,
-                resetsAt: status.paused.resetsAt,
-                // The Mate's engine goes on by itself at the reset; elsewhere, the server's switch.
-                automatic: ctx.usageContinueTries === true || ctx.usagePause?.autoResume === true,
-                timestampFormat: ctx.timestampFormat,
-              }).meta
-            )}
+            {status.paused === undefined
+              ? null
+              : ` · ${
+                  pausedHeadWords({
+                    provider: status.paused.provider,
+                    resetsAt: status.paused.resetsAt,
+                    // The Mate's engine goes on by itself at the reset; elsewhere, the server's switch.
+                    automatic:
+                      ctx.usageContinueTries === true || ctx.usagePause?.autoResume === true,
+                    timestampFormat: ctx.timestampFormat,
+                  }).meta
+                }`}
             {/* Its count says how much its folded work holds; open, the work says it. */}
             {head.steps > 0 && head.toggle?.open === false
               ? ` · ${head.steps} ${head.steps === 1 ? "step" : "steps"}`
@@ -548,6 +558,7 @@ export function NowLine({
         <span
           className={cn(
             "flex items-center gap-3 *:not-aria-hidden:pointer-events-auto",
+            status.live && "gap-2",
             (sub !== null || restWords !== null) && "h-5",
             toggle !== null && line.kind === "worked" && "gap-2",
           )}
@@ -578,19 +589,32 @@ export function NowLine({
               </Button>
             )
           ) : null}
-          {toggle === null || line.kind === "worked" ? null : (
+          {status.live && status.paused === undefined ? (
+            <Text variant="description" data-run-now-meta="">
+              <RunTicker status={status} />
+            </Text>
+          ) : null}
+          {toggle === null || line.kind === "worked" ? (
+            status.live ? (
+              <span aria-hidden="true" className={RUN_TRAY_GLYPH} />
+            ) : null
+          ) : (
             <ChevronDownIcon
               aria-hidden="true"
-              className="size-4 text-muted-foreground transition-[rotate] duration-150 ease-out-strong data-open:rotate-180 motion-reduce:transition-none"
+              className={cn(
+                RUN_TRAY_GLYPH,
+                "text-muted-foreground transition-[rotate] duration-150 ease-out-strong data-open:rotate-180 motion-reduce:transition-none",
+              )}
               data-open={toggle.open ? "" : undefined}
             />
           )}
         </span>
       ) : status.live ? (
         (end ?? (
-          <span className="flex items-center gap-3">
+          <Text className="flex items-center gap-2" variant="description" data-run-now-meta="">
             <RunTicker status={status} />
-          </span>
+            <span aria-hidden="true" className={RUN_TRAY_GLYPH} />
+          </Text>
         ))
       ) : restartPending && ctx.queueBlockedByAnswer ? (
         <span className="flex items-center gap-2">

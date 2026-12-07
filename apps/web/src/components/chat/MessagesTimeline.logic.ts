@@ -713,7 +713,7 @@ type MessagesTimelineRowBody =
       kind: "after-work";
       id: string;
       createdAt: string;
-      state: "working" | "monitoring";
+      state: "working" | "monitoring" | null;
     }
   | {
       /** Work no run owns, drawn as it always was: a line of its own. */
@@ -3238,6 +3238,8 @@ export function deriveMessagesTimelineRows(input: {
   earlierFrom?: string | null;
   /** The server's word on work that outlived the turn, while it runs on. */
   afterTurnWork?: "working" | "monitoring" | null;
+  /** The dock has helpers or own jobs to show after the turn. */
+  afterWorkHasRows?: boolean;
   /** A failure no run shows, at the conversation's end (`threadErrorNotice`). */
   endNotice?: ThreadEndNotice | null;
   /** The background jobs the server holds live (`~/zerops/runSteps/liveJobs`): one it does not never reports. */
@@ -3280,6 +3282,9 @@ export function deriveMessagesTimelineRows(input: {
    */
   cache?: MessagesTimelineRowsCache;
 }): MessagesTimelineRow[] {
+  const afterTurnWork = input.afterTurnWork ?? null;
+  const drawAfterWork =
+    !input.isWorking && (afterTurnWork !== null || input.afterWorkHasRows === true);
   // Where the history import cut: a line at the conversation's top, never a step of the run it
   // was recorded in.
   const cut = input.timelineEntries.find(
@@ -4053,7 +4058,7 @@ export function deriveMessagesTimelineRows(input: {
       answer !== null &&
       (engineCard?.liveCalls.length ?? batch.open.length) === 0;
     // Its turns over, what it started goes on: the card stays open on it.
-    const waiting = turn.waiting;
+    const waiting = turn.waiting && !drawAfterWork;
     const working = (last.live && !answeredAlone) || waiting;
     // A run an engine Mate answered with words alone is a run all the same: its card says it
     // wrote, live and after a reload (Milo's stress run 5: wake 92's answer stood bare under the
@@ -4671,13 +4676,8 @@ export function deriveMessagesTimelineRows(input: {
   }
   placeCrewRuns(rows, cardRanges, input.crewRuns ?? []);
 
-  // Work that outlived its run is that run's card's to say, waiting on it; only work no run waits
-  // on stands at the bottom on its own. An engine Mate's cards are done once their runs are: what
-  // they left running stands at the bottom, under the last answer, until the turn it is due opens
-  // (`waitsAtEnd`; the owner, 2026-10-14: "the working card at bottom still goes on").
-  const afterTurnWork =
-    input.afterTurnWork ?? (structure.waitsAtEnd === null ? undefined : ("working" as const));
-  if (!input.isWorking && afterTurnWork && !structure.turns.some((turn) => turn.waiting)) {
+  // The after-turn tray stands under the last answer while the conversation has work left.
+  if (drawAfterWork) {
     rows.push({
       kind: "after-work",
       id: "after-work",

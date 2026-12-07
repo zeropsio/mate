@@ -1743,6 +1743,10 @@ function ConversationView(props: ChatViewProps) {
     [threadActivities, activeThreadKey],
   );
   const backgroundTasks = useMemo(() => foldBackgroundTasks(threadActivities), [threadActivities]);
+  const { approvals: pendingApprovals, userInputs: pendingUserInputs } = useMemo(
+    () => derivePendingRequests(threadActivities),
+    [threadActivities],
+  );
   // Native subagent fold: memoized by activity-list identity, shared by the
   // Agents surface, live strip, and workflow cards. v2Projection is null
   // until orchestration-v2 lands (source precedence lives in the derive).
@@ -1750,6 +1754,8 @@ function ConversationView(props: ChatViewProps) {
   const agentSessionLive = helpersSessionLive({
     phase,
     backgroundLiveness: activeThreadShell?.backgroundLiveness,
+    hasPendingRequest: pendingApprovals.length > 0 || pendingUserInputs.length > 0,
+    away: mateAway !== null,
   });
   const agentPanelModel = useMemo(
     () =>
@@ -1760,10 +1766,6 @@ function ConversationView(props: ChatViewProps) {
         }),
       ),
     [activeThreadKey, agentSessionLive, threadActivities],
-  );
-  const { approvals: pendingApprovals, userInputs: pendingUserInputs } = useMemo(
-    () => derivePendingRequests(threadActivities),
-    [threadActivities],
   );
   const activePendingUserInput = pendingUserInputs[0] ?? null;
   const {
@@ -3994,7 +3996,7 @@ function ConversationView(props: ChatViewProps) {
   // turn is needed.
   const activeBackgroundLiveness =
     !isWorking && activeThread ? (activeThreadShell?.backgroundLiveness ?? null) : null;
-  // What that work is, by name, where the engine's row names it: the card at the foot lists it.
+  // The row names the Mate's own jobs. Helpers have their own roster.
   const activeBackgroundWork = activeThreadShell?.backgroundWork;
   // Which background jobs the server holds live: one it does not, unreported,
   // never will report — one judgement for the band and the run cards.
@@ -4431,6 +4433,15 @@ function ConversationView(props: ChatViewProps) {
     [displayedTimeline.entries, activeRunningTurnId],
   );
   const standupsDone = useStandupsDone(runningOperations, activeThreadEnvironmentId);
+  const latestTurnStartedAt = activeLatestTurn?.startedAt ?? activeLatestTurn?.requestedAt ?? null;
+  const dockTurnStartedAt = (isWorking ? activeWorkStartedAt : null) ?? latestTurnStartedAt;
+  const helpersWaitOn =
+    watching || colleagueReadOnly !== null
+      ? automatedHere
+        ? "a person"
+        : (foreignOwnerName ?? "a person")
+      : null;
+  const helpersAwaySince = mateAway?.since ?? null;
   // What runs while the Mate works — deploys, helpers, the task list — shown
   // in the conversation's working component, under the live line it belongs to.
   const dockModel = useMemo(
@@ -4439,8 +4450,10 @@ function ConversationView(props: ChatViewProps) {
         timelineEntries: displayedTimeline.entries,
         isWorking,
         runningTurnId: activeRunningTurnId,
-        turnStartedAt: activeWorkStartedAt,
+        turnStartedAt: dockTurnStartedAt,
         agentPanelModel,
+        helpersWaitOn,
+        awaySince: helpersAwaySince,
         plan: activePlan ?? null,
         backgroundTasks,
         backgroundLiveness: afterTurnLiveness,
@@ -4456,8 +4469,10 @@ function ConversationView(props: ChatViewProps) {
       displayedTimeline.entries,
       isWorking,
       activeRunningTurnId,
-      activeWorkStartedAt,
+      dockTurnStartedAt,
       agentPanelModel,
+      helpersWaitOn,
+      helpersAwaySince,
       activePlan,
       backgroundTasks,
       afterTurnLiveness,

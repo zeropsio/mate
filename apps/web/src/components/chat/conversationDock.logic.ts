@@ -6,11 +6,11 @@
  *
  * Pure: the ChatView reads the thread and hands the pieces here.
  */
-import type {
-  AgentPanelModel,
-  RuntimeSubagent,
+import {
+  isActiveSubagentStatus,
+  type AgentPanelModel,
+  type RuntimeSubagent,
 } from "@t3tools/client-runtime/state/subagentRuntime";
-import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { standupRunsOn, type ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 import {
   INERT_TASK_TYPES,
@@ -18,14 +18,10 @@ import {
   type OrchestrationThreadActivity,
 } from "@t3tools/contracts";
 
-/** Task types that watch something rather than run once: the Monitor tool's. */
-const WATCH_TASK_TYPES: ReadonlySet<string> = new Set(["monitor", "monitor_mcp"]);
-import type { ServiceStatusToneId } from "@t3tools/shared/brand";
-
 import type { ActivePlanState, TimelineEntry } from "../../session-logic";
 import { splitBatchDeploy, timelineEntryTurnId } from "./conversation.logic";
 import { jobLost, type LiveJobs } from "~/zerops/runSteps/liveJobs";
-import { helperNowWords, helperSpan } from "./helpers.logic";
+import { helperSpan } from "./helpers.logic";
 
 /** Operations that run long enough to watch: a pipeline, a multi-step setup, a stand-up's builds. */
 const DOCKED_KINDS: ReadonlySet<ZeropsOperation["kind"]> = new Set([
@@ -36,14 +32,20 @@ const DOCKED_KINDS: ReadonlySet<ZeropsOperation["kind"]> = new Set([
   "standup",
 ]);
 
-export interface DockHelper {
-  readonly id: string;
-  /** The helper's task in the words it was given. */
-  readonly title: string;
-  readonly tone: ServiceStatusToneId;
-  readonly word: string;
-  readonly startedAt: string;
-  readonly endedAt: string | null;
+export interface DockHelpersLine {
+  readonly count: number;
+  readonly waiting: number;
+  readonly waitsOn: string | null;
+  readonly failed: number;
+  readonly cutOff: number;
+  readonly done: boolean;
+  readonly names: ReadonlyArray<string>;
+  /** Null opens the Helpers list. */
+  readonly helperId: string | null;
+  /** The row to bring into view on the Helpers page. */
+  readonly rowId: string;
+  readonly clock: { readonly startedAt: string; readonly endedAt: string | null } | null;
+  readonly away: boolean;
 }
 
 /** A task the Mate runs in the background — a shell, a watch loop — not a helper. */
@@ -53,8 +55,6 @@ export interface DockBackgroundTask {
   readonly title: string;
   /** "lost": it never reported and the server holds it no longer (`jobLost`). */
   readonly state: "running" | "done" | "failed" | "stopped" | "lost";
-  /** It watches something (a log, a pull request) rather than running once. */
-  readonly watch: boolean;
   readonly turnId: string | null;
   readonly startedAt: string;
   readonly endedAt: string | null;
@@ -62,16 +62,10 @@ export interface DockBackgroundTask {
 
 export interface DockModel {
   readonly operations: ReadonlyArray<ZeropsOperation>;
-  readonly helpers: {
-    readonly rows: ReadonlyArray<DockHelper>;
-    readonly working: number;
-    readonly done: number;
-    readonly failed: number;
-  } | null;
+  readonly helpers: DockHelpersLine | null;
   readonly tasks: {
     readonly steps: ActivePlanState["steps"];
     readonly done: number;
-    readonly current: string | null;
   } | null;
   readonly background: {
     readonly tasks: ReadonlyArray<DockBackgroundTask>;
@@ -79,17 +73,12 @@ export interface DockModel {
     readonly done: number;
     readonly failed: number;
   } | null;
-  /**
-   * The turn is over and work runs on — "working" while a helper does,
-   * "monitoring" while only watch loops do: the Mate at work stays, smaller,
-   * with a way to stop it, until the work ends.
-   */
-  readonly afterTurn: "working" | "monitoring" | null;
-  /**
-   * After the turn, what still runs by name, where the conversation's row names it: the card at
-   * its foot lists it (`afterWorkLines`).
-   */
-  readonly afterWork?: BackgroundWork;
+  readonly afterJobs?: {
+    /** A truncated list from an older server may only name some jobs. */
+    readonly count: number | null;
+    readonly title: string | null;
+    readonly startedAt: string | null;
+  } | null;
   readonly pause: { readonly resetsAt: string | null } | null;
   /**
    * The running turn's pipelines and background tasks that ended, as they
@@ -100,8 +89,6 @@ export interface DockModel {
     /** A batch deploy's, a row per service. */
     readonly operations: ReadonlyArray<ZeropsOperation>;
     readonly tasks: ReadonlyArray<DockBackgroundTask>;
-    /** The helpers, once none works. */
-    readonly helpers?: DockModel["helpers"];
     /** The to-do list, once its every step is done. */
     readonly todo?: DockModel["tasks"];
   };
@@ -112,11 +99,10 @@ export const BAND_ENDING_MS = 800;
 
 /**
  * What the band draws running, by key: each pipeline's, each background
- * task's, the helpers' and the to-do list's.
+ * task's and the to-do list's.
  */
 export function bandKeys(dock: DockModel | null): ReadonlySet<string> {
   return new Set([
-    ...(dock?.helpers === null || dock?.helpers === undefined ? [] : ["helpers"]),
     ...(dock?.tasks === null || dock?.tasks === undefined ? [] : ["tasks"]),
     ...(dock?.operations ?? []).map((operation) => operation.key),
     ...(dock?.background?.tasks ?? [])
@@ -132,7 +118,6 @@ export function endedSince(
 ): ReadonlyArray<string> {
   const running = bandKeys(dock);
   const ended = new Set([
-    ...(dock?.endings?.helpers == null ? [] : ["helpers"]),
     ...(dock?.endings?.todo == null ? [] : ["tasks"]),
     ...(dock?.endings?.operations ?? []).map((operation) => operation.key),
     ...(dock?.endings?.tasks ?? []).map((task) => `task:${task.id}`),
@@ -175,14 +160,8 @@ export function withEndingsHeld(
     held.has(operation.key),
   );
   const tasks = (dock.endings?.tasks ?? []).filter((task) => held.has(`task:${task.id}`));
-  const helpers = dock.helpers ?? (held.has("helpers") ? (dock.endings?.helpers ?? null) : null);
   const todo = dock.tasks ?? (held.has("tasks") ? (dock.endings?.todo ?? null) : null);
-  if (
-    operations.length === 0 &&
-    tasks.length === 0 &&
-    helpers === dock.helpers &&
-    todo === dock.tasks
-  ) {
+  if (operations.length === 0 && tasks.length === 0 && todo === dock.tasks) {
     return dock;
   }
   const shownTasks = [...(dock.background?.tasks ?? []), ...tasks];
@@ -191,7 +170,6 @@ export function withEndingsHeld(
     operations: [...dock.operations, ...operations].toSorted((a, b) =>
       a.anchorAt.localeCompare(b.anchorAt),
     ),
-    helpers,
     tasks: todo,
     background: backgroundGroup(shownTasks),
   };
@@ -223,7 +201,6 @@ export function foldBackgroundTasks(
     id: string;
     title: string | undefined;
     state: DockBackgroundTask["state"];
-    watch: boolean;
     turnId: string | null;
     startedAt: string;
     endedAt: string | null;
@@ -271,7 +248,6 @@ export function foldBackgroundTasks(
         id: taskId,
         title,
         state: "running",
-        watch: taskType !== undefined && WATCH_TASK_TYPES.has(taskType),
         turnId: activity.turnId,
         startedAt: activity.createdAt,
         endedAt: null,
@@ -343,21 +319,6 @@ function backgroundGroup(tasks: ReadonlyArray<DockBackgroundTask>): DockModel["b
       };
 }
 
-const HELPER_STATE: Record<
-  RuntimeSubagent["status"],
-  { readonly tone: ServiceStatusToneId; readonly word: string }
-> = {
-  pending: { tone: "busy", word: "Starting" },
-  running: { tone: "busy", word: "Working" },
-  waiting: { tone: "attention", word: NEEDS_YOU_WORD },
-  idle: { tone: "off", word: "Idle" },
-  completed: { tone: "ok", word: "Done" },
-  failed: { tone: "failed", word: "Failed" },
-  cancelled: { tone: "off", word: "Stopped" },
-  // Its session went before it reported (a restart's `lost`): ended, and waiting on no one.
-  interrupted: { tone: "off", word: "Cut off" },
-};
-
 function helperTitle(agent: RuntimeSubagent): string {
   const title = agent.title.trim();
   if (title.length > 0) return title.charAt(0).toUpperCase() + title.slice(1);
@@ -378,40 +339,105 @@ function spanStart(agent: RuntimeSubagent): string {
  * workflow's members — those it started, and any from before still working.
  * A helper an earlier turn finished is that turn's history, not this one's.
  */
-export function dockHelpers(
+function dockHelpers(
   model: AgentPanelModel,
-  turnStartedAt: string | null = null,
-): ReadonlyArray<DockHelper> {
+  turnStartedAt: string | null,
+  turnRuns: boolean,
+  waitsOn: string | null,
+  awaySince: string | null,
+): DockHelpersLine | null {
   const since = turnStartedAt === null ? Number.NEGATIVE_INFINITY : Date.parse(turnStartedAt);
   const agents = [
     ...model.directAgents,
-    ...model.workflows.flatMap((group) => group.phases.flatMap((phase) => phase.members)),
-  ].filter(
-    (agent) =>
-      agent.completedAt === null || Date.parse(agent.startedAt ?? agent.firstSeenAt) >= since,
+    ...model.workflows.flatMap((group) => [
+      ...group.phases.flatMap((phase) => phase.members),
+      ...group.unphasedMembers,
+    ]),
+  ].filter((agent) => agent.completedAt === null || Date.parse(agent.completedAt) >= since);
+  const first = agents[0];
+  if (
+    first === undefined ||
+    (!turnRuns && !agents.some((agent) => isActiveSubagentStatus(agent.status)))
+  ) {
+    return null;
+  }
+  const ordered = agents.toSorted((a, b) =>
+    (b.startedAt ?? b.firstSeenAt).localeCompare(a.startedAt ?? a.firstSeenAt),
   );
-  return agents.map((agent) => {
-    const state = HELPER_STATE[agent.status];
-    return {
-      id: agent.id,
-      title: helperTitle(agent),
-      tone: state.tone,
-      // Working, it says what it does now (`helperNowWords`); waiting on the
-      // person or settled, its state.
-      word: (agent.status === "waiting" ? null : helperNowWords(agent)) ?? state.word,
-      // Its clock by its driver's own count where it keeps one (`helperSpan`).
-      startedAt: spanStart(agent),
-      endedAt: agent.completedAt,
-    };
-  });
+  const waiting = ordered.filter((agent) => agent.status === "waiting");
+  const failed = ordered.filter((agent) => agent.status === "failed");
+  const cutOff = ordered.filter((agent) => agent.status === "interrupted");
+  const noteworthy = [...waiting, ...failed, ...cutOff];
+  const done = agents.every((agent) => agent.status === "completed");
+  const named =
+    noteworthy.length === 1
+      ? noteworthy
+      : noteworthy.length > 1 || (done && agents.length > 1)
+        ? []
+        : ordered;
+  const clock =
+    noteworthy.length > 0
+      ? null
+      : {
+          startedAt: agents.map(spanStart).toSorted()[0] ?? spanStart(first),
+          endedAt: agents.some((agent) => isActiveSubagentStatus(agent.status))
+            ? awaySince
+            : (agents
+                .map((agent) => agent.completedAt ?? agent.updatedAt)
+                .toSorted()
+                .at(-1) ?? null),
+        };
+  return {
+    count: agents.length,
+    waiting: waiting.length,
+    waitsOn,
+    failed: failed.length,
+    cutOff: cutOff.length,
+    done,
+    names: named.map(helperTitle),
+    helperId: named.length === 1 ? (named[0]?.id ?? null) : null,
+    rowId: (noteworthy[0] ?? ordered[0] ?? first).id,
+    clock,
+    away: awaySince !== null,
+  };
+}
+
+function afterJobs(
+  work: BackgroundWork | undefined,
+  tasks: ReadonlyArray<DockBackgroundTask>,
+): Exclude<DockModel["afterJobs"], undefined> {
+  const items = work?.items.filter((item) => item.of === "mate") ?? [];
+  const count =
+    work === undefined
+      ? tasks.length
+      : work.helpers !== undefined
+        ? work.count - work.helpers
+        : work.items.length === work.count
+          ? items.length
+          : null;
+  if (count === 0 || (count === null && items.length === 0)) return null;
+  const firstItem = items[0];
+  const firstTask = tasks[0];
+  return {
+    count,
+    title: work === undefined ? (firstTask?.title ?? null) : (firstItem?.title ?? null),
+    startedAt:
+      work === undefined
+        ? (firstTask?.startedAt ?? null)
+        : firstItem === undefined
+          ? null
+          : new Date(firstItem.since).toISOString(),
+  };
 }
 
 export function deriveDock(input: {
   readonly timelineEntries: ReadonlyArray<TimelineEntry>;
   readonly isWorking: boolean;
   readonly runningTurnId: string | null;
-  /** When the running turn started: helpers an earlier turn finished are not its own. */
+  /** Latest turn's start, including after the turn settles. */
   readonly turnStartedAt?: string | null;
+  readonly helpersWaitOn?: string | null;
+  readonly awaySince?: string | null;
   readonly agentPanelModel: AgentPanelModel;
   readonly plan: ActivePlanState | null;
   /** The thread's background tasks, folded from its activities. */
@@ -441,20 +467,30 @@ export function deriveDock(input: {
       ? { ...task, state: "lost" as const }
       : task,
   );
-  // Work that outlived the turn: what still runs, and nothing else.
+  const turnStartedAt =
+    input.turnStartedAt ??
+    (input.runningTurnId === null
+      ? null
+      : (input.timelineEntries.find((entry) => timelineEntryTurnId(entry) === input.runningTurnId)
+          ?.createdAt ?? null));
+  const helpers = dockHelpers(
+    input.agentPanelModel,
+    turnStartedAt,
+    input.isWorking,
+    input.helpersWaitOn ?? null,
+    input.awaySince ?? null,
+  );
   const afterTurn = input.isWorking ? null : (input.backgroundLiveness ?? null);
-  if (afterTurn !== null) {
-    const rows = dockHelpers(input.agentPanelModel).filter(
-      (row) => row.tone === "busy" || row.tone === "attention",
-    );
+  if (!input.isWorking && (afterTurn !== null || helpers !== null)) {
     return {
       operations: [],
-      helpers: rows.length === 0 ? null : { rows, working: rows.length, done: 0, failed: 0 },
+      helpers,
       tasks: null,
-      // After the turn its card's line is the record of what ended: only what runs.
-      background: backgroundGroup(backgroundTasks.filter((task) => task.state === "running")),
-      afterTurn,
-      ...(input.backgroundWork === undefined ? {} : { afterWork: input.backgroundWork }),
+      background: null,
+      afterJobs: afterJobs(
+        input.backgroundWork,
+        backgroundTasks.filter((task) => task.state === "running"),
+      ),
       pause: null,
     };
   }
@@ -488,18 +524,6 @@ export function deriveDock(input: {
         )
       : [];
 
-  const rows = input.isWorking
-    ? dockHelpers(input.agentPanelModel, input.turnStartedAt ?? null)
-    : [];
-  const helpers = !rows.some((row) => row.tone === "busy" || row.tone === "attention")
-    ? null
-    : {
-        rows,
-        working: rows.filter((row) => row.tone === "busy" || row.tone === "attention").length,
-        done: rows.filter((row) => row.tone === "ok").length,
-        failed: rows.filter((row) => row.tone === "failed").length,
-      };
-
   const plan = input.plan;
   const tasks =
     input.isWorking &&
@@ -510,23 +534,10 @@ export function deriveDock(input: {
       ? {
           steps: plan.steps,
           done: plan.steps.filter((step) => step.status === "completed").length,
-          current:
-            plan.steps.find((step) => step.status === "inProgress")?.step ??
-            plan.steps.find((step) => step.status === "pending")?.step ??
-            null,
         }
       : null;
 
-  // When the running turn began: the server's word, else its first entry.
-  const firstOfTurn = input.timelineEntries.find(
-    (entry) => input.runningTurnId !== null && timelineEntryTurnId(entry) === input.runningTurnId,
-  );
-  const turnStart =
-    input.turnStartedAt != null
-      ? Date.parse(input.turnStartedAt)
-      : firstOfTurn === undefined
-        ? Number.NaN
-        : Date.parse(firstOfTurn.createdAt);
+  const turnStart = turnStartedAt === null ? Number.NaN : Date.parse(turnStartedAt);
   // What runs in the background now, from this turn or before, with what
   // this turn sent along that finished (`backgroundRunning`).
   const background = input.isWorking
@@ -555,31 +566,19 @@ export function deriveDock(input: {
               (task.turnId === input.runningTurnId ||
                 (task.endedAt !== null && Date.parse(task.endedAt) >= turnStart)),
           ),
-          helpers:
-            helpers === null && rows.length > 0
-              ? {
-                  rows,
-                  working: 0,
-                  done: rows.filter((row) => row.tone === "ok").length,
-                  failed: rows.filter((row) => row.tone === "failed").length,
-                }
-              : null,
           todo:
             tasks === null &&
             plan !== null &&
             plan.steps.length > 1 &&
             plan.steps.every((step) => step.status === "completed") &&
             (input.runningTurnId === null || plan.turnId === input.runningTurnId)
-              ? { steps: plan.steps, done: plan.steps.length, current: null }
+              ? { steps: plan.steps, done: plan.steps.length }
               : null,
         }
       : null;
   const ends =
     endings !== null &&
-    (endings.operations.length > 0 ||
-      endings.tasks.length > 0 ||
-      endings.helpers !== null ||
-      endings.todo !== null);
+    (endings.operations.length > 0 || endings.tasks.length > 0 || endings.todo !== null);
   return operations.length === 0 &&
     helpers === null &&
     tasks === null &&
@@ -592,7 +591,6 @@ export function deriveDock(input: {
         helpers,
         tasks,
         background,
-        afterTurn: null,
         pause,
         ...(ends ? { endings } : {}),
       };

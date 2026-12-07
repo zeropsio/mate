@@ -16,7 +16,7 @@ import { assembleRecordCard } from "../components/chat/MessagesTimeline.logic";
  */
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { EnvironmentId, MessageId, TurnId, type BackgroundWork } from "@t3tools/contracts";
+import { EnvironmentId, MessageId, TurnId } from "@t3tools/contracts";
 import { reduceZeropsOperations, type ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 import THREE_DEV_SERVERS_RESULT from "../../../../packages/client-runtime/src/zerops/fixtures/zcp/dev-server.three-servers-one-crashed.json?raw";
 import { enrollmentRefusalWords } from "@t3tools/client-runtime/zerops/hq";
@@ -318,7 +318,6 @@ const EMPTY_DOCK: DockModel = {
   helpers: null,
   tasks: null,
   background: null,
-  afterTurn: null,
   pause: null,
 };
 
@@ -326,27 +325,17 @@ const BUSY_DOCK: DockModel = {
   ...EMPTY_DOCK,
   operations: BATCH,
   helpers: {
-    rows: [
-      {
-        id: "h1",
-        title: "Summarize the docs in one line",
-        tone: "ok",
-        word: "Done",
-        startedAt: ago(40),
-        endedAt: ago(22),
-      },
-      {
-        id: "h2",
-        title: "List the top-level files",
-        tone: "busy",
-        word: "Working",
-        startedAt: ago(40),
-        endedAt: null,
-      },
-    ],
-    working: 1,
-    done: 1,
+    count: 2,
+    waiting: 0,
+    waitsOn: null,
     failed: 0,
+    cutOff: 0,
+    done: false,
+    names: ["List the top-level files", "Summarize the docs in one line"],
+    helperId: null,
+    rowId: "h2",
+    clock: { startedAt: ago(40), endedAt: null },
+    away: false,
   },
   background: {
     tasks: [
@@ -354,7 +343,6 @@ const BUSY_DOCK: DockModel = {
         id: "b1",
         title: "Run the smoke tests",
         state: "running",
-        watch: false,
         turnId: "turn-1",
         startedAt: ago(12),
         endedAt: null,
@@ -395,23 +383,7 @@ const SETTLED_DOCK: DockModel = {
 
 const AFTER_DOCK: DockModel = {
   ...EMPTY_DOCK,
-  afterTurn: "monitoring",
-  background: {
-    tasks: [
-      {
-        id: "w1",
-        title: "Watch the change's checks",
-        state: "running",
-        watch: true,
-        turnId: "turn-1",
-        startedAt: ago(95),
-        endedAt: null,
-      },
-    ],
-    running: 1,
-    done: 0,
-    failed: 0,
-  },
+  afterJobs: { count: 1, title: "Watch the change's checks", startedAt: ago(95) },
 };
 
 const REPORT: OutcomeModel = {
@@ -1460,45 +1432,12 @@ function Harness() {
             </Card>
           ))}
         </State>
-        <State
-          label="After the turn"
-          note="Work that outlived the turn: the face and what still runs."
-        >
+        <State label="After the turn" note="One line for the Mate's own jobs.">
           <ConversationAfterWork
             dock={AFTER_DOCK}
-            environmentId={null}
             onOpenAgents={() => undefined}
             speaker={SPEAKER}
             state="monitoring"
-            threadRef={null}
-          />
-        </State>
-        <State
-          label="After the turn, its work named"
-          note="An engine Mate's row names what still runs: a line each, whose it is; many as one line."
-        >
-          <ConversationAfterWork
-            dock={afterNamed(NAMED_FEW)}
-            environmentId={null}
-            onOpenAgents={() => undefined}
-            speaker={SPEAKER}
-            state="working"
-            threadRef={null}
-          />
-          <ConversationAfterWork
-            dock={afterNamed(NAMED_MANY)}
-            environmentId={null}
-            onOpenAgents={() => undefined}
-            speaker={SPEAKER}
-            state="working"
-            threadRef={null}
-          />
-          <ConversationAfterWork
-            dock={afterNamed({ items: [], count: 0 })}
-            environmentId={null}
-            onOpenAgents={() => undefined}
-            speaker={SPEAKER}
-            state="working"
             threadRef={null}
           />
         </State>
@@ -1507,39 +1446,6 @@ function Harness() {
     </div>
   );
 }
-
-/** An engine Mate's dock after its turn, with what its row names still running. */
-const afterNamed = (work: BackgroundWork): DockModel => ({
-  ...EMPTY_DOCK,
-  afterTurn: "working",
-  afterWork: work,
-});
-
-const NAMED_FEW: BackgroundWork = {
-  items: [
-    { title: "Final batched browser check", of: "mate", since: Date.now() - 4 * 60_000 },
-    { title: "Review the checkout diff", of: "helper", since: Date.now() - 2 * 60_000 },
-  ],
-  count: 2,
-};
-
-/** Eli at 21:25Z, 2026-10-14: five helpers and two of its own jobs, each since it started. */
-const NAMED_MANY: BackgroundWork = {
-  items: [
-    { title: "Deeper production chains + drones", of: "helper", since: Date.now() - 130 * 60_000 },
-    { title: "Swarm scale toward 500k", of: "helper", since: Date.now() - 52 * 60_000 },
-    {
-      title: "Arsenal: mines, arc gates, orbital, batteries",
-      of: "helper",
-      since: Date.now() - 23 * 60_000,
-    },
-    { title: "Rebuild wasm and rerun balance", of: "mate", since: Date.now() - 9 * 60_000 },
-    { title: "Fog of war, scanning, tech tree", of: "helper", since: Date.now() - 6 * 60_000 },
-    { title: "Wait for balance campaigns to finish", of: "mate", since: Date.now() - 2 * 60_000 },
-  ],
-  count: 7,
-  helpers: 5,
-};
 
 const inventoryRegistry = emptyInventoryRegistry();
 
