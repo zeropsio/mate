@@ -716,9 +716,19 @@ export function openedPullRequest(
     : { number: pullRequest.number };
 }
 
-/** Whether its Preview check is under way: its build queued or building. */
-export function previewRuns(build: HqChange["previewBuild"]): boolean {
-  return build?.state === "queued" || build?.state === "building";
+/**
+ * Whether its Preview check is under way: HQ stands its Draft at accepting (from the Accept's own
+ * answer on, before any build exists), or its build is queued or building.
+ */
+export function previewRuns(change: {
+  readonly standing?:
+    | { readonly draft?: { readonly kind: string } | null | undefined }
+    | null
+    | undefined;
+  readonly previewBuild?: HqChange["previewBuild"];
+}): boolean {
+  const state = change.previewBuild?.state;
+  return change.standing?.draft?.kind === "accepting" || state === "queued" || state === "building";
 }
 
 /** Its Preview check part by part: each part's last step, done once its health check passed. */

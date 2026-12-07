@@ -608,7 +608,7 @@ function changeWork(
       ...(accepted === undefined ? {} : { accepted }),
       ...(pullRequest === undefined ? {} : { pullRequest }),
       check: previewCheck(change.previewBuild),
-      checkRuns: previewRuns(change.previewBuild),
+      checkRuns: previewRuns(change),
       merger,
       mergedAt: change.mergedAt,
       ...("merge" in change && change.merge?.via === "github" ? { mergedOnGithub: true } : {}),

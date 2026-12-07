@@ -1368,7 +1368,7 @@ export function ChangeReviewView({
         accepted: changeAccepted(change, (id) => personOf(id, nameOf)),
         pullRequest: openedPullRequest(pr),
         check: previewCheck(change.previewBuild),
-        checkRuns: previewRuns(change.previewBuild),
+        checkRuns: previewRuns(change),
         merger: people.merger,
         mergeSays: writes.find((action) => action.press === "merge")?.sentence,
         merging:

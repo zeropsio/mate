@@ -291,16 +291,16 @@ it("WSA126: A task's chapter stands where the change HQ links to it stands, as t
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |       if (change.checkRuns === true && change.hold === undefined && change.merging !== true) →       if (false)
-it("WSA149: An accepted change whose Preview check still runs stands at its check, the check running with its meter and Merge still ahead, though HQ's Work already says checked; breaks: for the whole check the card reads Checked and a Merge that waits on a merger, as if someone else had to act", () => {
-  const moment = (build: Parameters<typeof previewRuns>[0]) => {
+it("WSA149: An accepted change whose Preview check still runs stands at its check from the Accept's own answer on, the check running with its meter and Merge still ahead, though HQ's Work already says checked; breaks: for the whole check, or for the instant before its build exists, the card reads Checked and a Merge that waits on a merger, as if someone else had to act", () => {
+  const moment = (change: Parameters<typeof previewRuns>[0]) => {
     const process = changeWorkProcess(
       { mate: lark, owner: dana },
       {
         number: 31,
         work: "checked",
         accepted: { by: dana, at: "2026-12-06T15:02:00Z" },
-        check: previewCheck(build),
-        checkRuns: previewRuns(build),
+        check: previewCheck(change.previewBuild),
+        checkRuns: previewRuns(change),
         merger: { kind: "role", words: "a merger" },
       },
     );
@@ -320,10 +320,13 @@ it("WSA149: An accepted change whose Preview check still runs stands at its chec
     at: "2026-12-06T15:02:00Z",
   } as const;
   expect([
-    moment({ ...build, state: "queued" }),
-    moment({ ...build, state: "building" }),
-    moment({ ...build, state: "passed" }),
+    // The Accept's own answer: HQ stands the Draft at accepting before any build exists.
+    moment({ standing: { draft: { kind: "accepting" } } }),
+    moment({ previewBuild: { ...build, state: "queued" } }),
+    moment({ previewBuild: { ...build, state: "building" } }),
+    moment({ previewBuild: { ...build, state: "passed" } }),
   ]).toEqual([
+    ["checking", "accepted:done", "check:running", "merge:waiting"],
     ["checking", "accepted:done", "check:running", "merge:waiting"],
     ["checking", "accepted:done", "check:running", "merge:waiting"],
     ["checked", "accepted:done", "check:done", "merge:waiting"],

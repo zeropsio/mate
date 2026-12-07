@@ -80,7 +80,7 @@ it("CS14: A line of time, a day's or a pause's, stands only before a row it date
 });
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     if (at >= read && rows[at]!.kind !== "seam") return id; →     if (at >= 0 && rows[at]!.kind !== "seam") return id;
-it("CS+1: When earlier turns land above the conversation, the row that holds the reader's place is the first row in sight of the turns read, which begin at their first message: never a line of time, nor a row kept from earlier turns above them, which joins its turn far above; breaks: the reader is thrown thousands of pixels, following a kept approval or a day line to where it now stands", () => {
+it("CS15: When earlier turns land above the conversation, the row that holds the reader's place is the first row in sight of the turns read, which begin at their first message: never a line of time, nor a row kept from earlier turns above them, which joins its turn far above; breaks: the reader is thrown thousands of pixels, following a kept approval or a day line to where it now stands", () => {
   const row = (id: string, kind = "message") => ({ id, kind });
   const kept = row("approval-kept", "record");
   const read = [row("read-first"), row("read-second")];
