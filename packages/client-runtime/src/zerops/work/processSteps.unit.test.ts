@@ -358,3 +358,30 @@ it("WSA122: A crewmate's question offers a press per choice where it has choices
   expect(bodyKinds([])).toEqual(["said", "reply"]);
   expect(bodyKinds(["Per plant", "Per order"])).toEqual(["said", "presses"]);
 });
+
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |                 rows: work.check.some(({ state }) => state !== "queued") →                 rows: work.check.some(({ state }) => state !== "never")
+it("WSA+1: A check HQ holds lists the parts that ran, and none where it was held before any part ran; breaks: a failed check stands over a waiting part named for the place the step already names", () => {
+  const held = (check: ReadonlyArray<{ name: string; state: "queued" | "failed" }>) => {
+    const { steps } = processSteps(
+      {
+        process: "work",
+        mate: lark,
+        owner: dana,
+        at: "checking",
+        accepted: { by: dana, at: minutesAgo(30) },
+        check,
+        hold: {
+          word: "No longer builds on main",
+          failed: true,
+          who: { kind: "person", person: dana },
+        },
+      },
+      reader(dana),
+    );
+    const found = steps.find((item) => item.key === "check");
+    if (found?.kind !== "step") throw new Error("no Check step");
+    return (found.rows ?? []).map((row) => row.title);
+  };
+  expect(held([{ name: "Preview", state: "queued" }])).toEqual([]);
+  expect(held([{ name: "app", state: "failed" }])).toEqual(["app"]);
+});

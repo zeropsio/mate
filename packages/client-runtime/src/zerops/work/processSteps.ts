@@ -1199,7 +1199,10 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
           work.at === "checking"
             ? step("check", hold.failed ? "failed" : "stopped", PROCESS_STEP.check, {
                 actor: place(PLACE_WORDS.preview),
-                rows: checkRows(work.check),
+                // Held before any part ran, it has no parts to list: its place is already said.
+                rows: work.check.some(({ state }) => state !== "queued")
+                  ? checkRows(work.check)
+                  : [],
               })
             : checked(work.checkParts, work.checkTookMs),
           whoseStep("hold", holdTitle(hold), hold.who, work.mate, reader, {
