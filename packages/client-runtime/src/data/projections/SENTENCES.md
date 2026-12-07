@@ -192,3 +192,7 @@ next: PJ220
 - PJ216 — Needs you lists what waits newest first, by when each began to ask; breaks: a Mate's oldest Draft leads its rows while the pill and the indicator above the composer lead with its newest
 - PJ217 — Needs you is whole only once HQ's placements and applications and each placed Mate's attention have answered; breaks: the menu's badge counts up as each Mate's read arrives
 - PJ219 — A Draft another Draft holds waits only through its holder: Needs you lists the holder's ask alone, so the indicator above the composer and the menu count it once, as the pill does; breaks: the indicator says In progress 4 while the pill says 3
+- PJ+1 — A Mate page, its chat or its Mate settings, names its own Mate as the current one, whatever the person opened last; breaks: Amos's settings or Skye's chat offers the way back to Dag
+- PJ+2 — Off a Mate page, the current Mate is the project's Mate whose conversation this person opened last, ahead of their only own Mate, never another project's; breaks: the Board loses the Mate the person came from (B01, B03), or a reader who read a colleague's Mate is sent to their own (B06)
+- PJ+3 — A person who opened no conversation in the project has their only own Mate there as the current one, as the group's press opens it (M04); breaks: the Board of a project with one own Mate offers no way back to it
+- PJ+4 — A person with no visit in the project and not exactly one own Mate there has no current Mate; breaks: a new device, a reader or a group of several Mates is handed a Mate nobody chose (B05, B06, P02)

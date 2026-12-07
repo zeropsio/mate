@@ -11,6 +11,8 @@
  * Pure: no React, no store, no clock.
  */
 
+import { onlyOwnMate } from "@t3tools/client-runtime/data";
+
 import type { AddMateDoor } from "../../zerops/addMateDoor";
 
 /** The project's own menu keeps the viewer's Add door and offers automation where HQ makes it. */
@@ -117,7 +119,7 @@ export function groupRowPress(input: {
 }): { readonly open: boolean; readonly select: string | undefined } {
   if (input.open) return { open: false, select: undefined };
   if (input.current) return { open: true, select: undefined };
-  return { open: true, select: input.mine.length === 1 ? input.mine[0] : undefined };
+  return { open: true, select: onlyOwnMate(input.mine) };
 }
 
 /** A folded group stands for the open conversation of one of its Mates: its row wears the mark. */

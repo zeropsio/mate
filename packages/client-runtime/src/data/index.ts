@@ -63,6 +63,7 @@ export {
   matesAttention,
   type MateAttentionRead,
 } from "./projections/mateAttention.ts";
+export { currentMate, onlyOwnMate, type CurrentMateCandidate } from "./projections/currentMate.ts";
 export {
   createMateActivityReaders,
   projectMateActivity,
