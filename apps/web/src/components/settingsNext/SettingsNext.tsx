@@ -22,10 +22,8 @@ import { useBoardNeedsYou } from "~/zerops/useNeedsYou";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useReadAccessRequests } from "~/zerops/useReadAccessRequests";
-import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
 
 import { AccessSection } from "./access/AccessSection";
-import { projectReadRequests } from "./access/access.logic";
 import { rememberSeen } from "~/components/zerops/github/githubConnect.logic";
 
 import { CodeSection } from "./code/CodeSection";
@@ -104,17 +102,6 @@ function ProjectSettings({
     tab === "access" || (tab === "overview" && canDecideAccess),
     accessChanges.changes,
   );
-  const { registry } = useZeropsRegistry();
-  const projectIds = registry.groups.find((group) => group.groupId === groupId)?.projects ?? [];
-  const openAccess = canDecideAccess
-    ? projectReadRequests(
-        [
-          ...projectIds.map(({ projectId }) => projectId),
-          ...(app?.hiddenEnvironments ?? []).map(({ id }) => id),
-        ],
-        requests.read,
-      ).length
-    : 0;
   const repos = application.flow?.codeRepos ?? application.flow?.repos;
   const actions: Record<(typeof header.menu)[number], ZeropsMenuEntry> = {
     rename: { id: "rename", label: "Rename", onSelect: () => setRenaming(true) },
@@ -179,7 +166,7 @@ function ProjectSettings({
           <ProjectOverview
             application={application}
             groupId={groupId}
-            openAccess={openAccess}
+            readRequests={canDecideAccess ? requests.read : undefined}
             readOnly={header.readOnlyTag}
             waits={waits}
           />

@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { NeedsYouItem } from "@t3tools/client-runtime/data";
+import type { NeedsYouItem, ReadAccessRead } from "@t3tools/client-runtime/data";
 import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { workReference } from "@t3tools/shared/hqWork";
 import { useMemo } from "react";
@@ -43,13 +43,14 @@ const MATE_CELLS = 6;
 export function ProjectOverview({
   application,
   groupId,
-  openAccess,
+  readRequests,
   readOnly,
   waits,
 }: {
   readonly application: ApplicationPlaces;
   readonly groupId: string;
-  readonly openAccess: number;
+  /** Open read requests, for a viewer who can decide them. */
+  readonly readRequests: ReadAccessRead | undefined;
   readonly readOnly: boolean;
   readonly waits: ReadonlyArray<NeedsYouItem>;
 }) {
@@ -62,13 +63,13 @@ export function ProjectOverview({
           entry={entry}
           groupId={groupId}
           props={props}
-          openAccess={openAccess}
+          readRequests={readRequests}
           readOnly={readOnly}
           waits={waits}
         />
       ),
     }),
-    [application, groupId, openAccess, readOnly, waits],
+    [application, groupId, readRequests, readOnly, waits],
   );
   return <ZeropsProjectsContent project={project} search={NO_SEARCH} />;
 }
@@ -77,15 +78,15 @@ function ProjectOverviewRead<T>({
   application,
   entry,
   groupId,
-  openAccess,
   props,
+  readRequests,
   readOnly,
   waits,
 }: {
   readonly application: ApplicationPlaces;
   readonly entry: ProjectsFlowGroup<T> | undefined;
   readonly groupId: string;
-  readonly openAccess: number;
+  readonly readRequests: ReadAccessRead | undefined;
   readonly props: ZeropsProjectsFlowProps<T>;
   readonly readOnly: boolean;
   readonly waits: ReadonlyArray<NeedsYouItem>;
@@ -96,7 +97,7 @@ function ProjectOverviewRead<T>({
   const tree = useAtomValue(menuTreeAtom);
   const members =
     projectMates(tree.groups, groupId) ?? (tree.undrawn.includes(groupId) ? NO_MATES : undefined);
-  const access = useOverviewAccess(groupId);
+  const { people: access, openAccess } = useOverviewAccess(groupId, readRequests);
   const addMate = useAddMate();
   const addDoor = useAddMateDoor()(groupId);
   const showAdd = !readOnly && addDoor.kind === "offered";

@@ -32,6 +32,7 @@ import {
   type AccessOperationRow as AccessOperation,
   type MembersRead,
   type ProjectGrantsRead,
+  type ReadAccessRead,
 } from "@t3tools/client-runtime/data";
 import type { HqAccessChange } from "@t3tools/client-runtime/zerops/hq";
 import type { RoleProjectKind } from "@t3tools/shared/zeropsRoles";
@@ -90,6 +91,7 @@ import {
 import { accessTable, columnPeople, overviewPeople } from "./accessTable.logic";
 import { AccessUnread, PlaceAccessSummary } from "./ProjectAccessTable";
 import { Dot } from "~/components/ui/dot";
+import { projectReadRequests } from "~/components/settingsNext/access/access.logic";
 import { Row } from "~/components/ui/row";
 import { InlineButton } from "../../ui/button";
 import { Skeleton } from "../../ui/skeleton";
@@ -529,14 +531,27 @@ export function useProjectAccessFacts(groupId: string) {
   return { projects, hidden, base, clientId };
 }
 
-/** The Overview and Access tab read the same project grants (`overviewPeople`). */
-export function useOverviewAccess(groupId: string) {
+/**
+ * The Overview and Access tab read the same project grants (`overviewPeople`) and count the same
+ * places' open read requests (`projectReadRequests`); `requests` is absent for a viewer who cannot
+ * decide them.
+ */
+export function useOverviewAccess(groupId: string, requests: ReadAccessRead | undefined) {
   const { projects, hidden, base } = useProjectAccessFacts(groupId);
   const { loading } = useZeropsRegistry();
-  return useMemo(
-    () => overviewPeople({ ...base, places: loading ? undefined : [...projects, ...hidden] }),
-    [base, hidden, loading, projects],
-  );
+  return useMemo(() => {
+    const places = [...projects, ...hidden];
+    return {
+      people: overviewPeople({ ...base, places: loading ? undefined : places }),
+      openAccess:
+        requests === undefined
+          ? 0
+          : projectReadRequests(
+              places.map(({ projectId }) => projectId),
+              requests,
+            ).length,
+    };
+  }, [base, hidden, loading, projects, requests]);
 }
 
 export function OverviewAccessView({
