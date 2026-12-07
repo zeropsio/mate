@@ -271,21 +271,20 @@ const groupsOf = (bar: MateBar): ReadonlyArray<MatePopoverGroup> => {
   ];
 };
 
-/** Every page a Mate's conversation can open but the Chief's cards and Adobe Express. */
-const PAGES = surfaceActions({
+const PANEL = {
   availability: {
     overview: "hidden",
     browser: "available",
     mac: "available",
     git: "available",
-    agents: "available",
-    crew: "available",
     files: "available",
     file: "available",
     data: "available",
     vault: "available",
     terminal: "available",
     mcp: "available",
+    agents: "hidden",
+    crew: "available",
     express: "hidden",
     change: "available",
     draft: "available",
@@ -294,6 +293,11 @@ const PAGES = surfaceActions({
   liveAgentCount: 0,
   onAdd: nothing,
   onAddTerminal: nothing,
+} as const;
+const PAGES = surfaceActions(PANEL);
+const PAGES_WITH_HELPERS = surfaceActions({
+  ...PANEL,
+  availability: { ...PANEL.availability, agents: "available", express: "available" },
 });
 
 /** The pages a colleague watching the Mate is offered by their project role (`PANEL_DOORS`). */
@@ -311,21 +315,20 @@ const COLLEAGUE_PAGES = {
   },
 } as const;
 
-/** Every page hidden but Persona, which every role reads. */
+/** Every page hidden, in the order a Mate's launcher draws them. */
 const NO_PAGE = {
   overview: "hidden",
   browser: "hidden",
   mac: "hidden",
   git: "hidden",
-  agents: "hidden",
-  crew: "hidden",
   files: "hidden",
   file: "hidden",
   data: "hidden",
   vault: "hidden",
   terminal: "hidden",
   mcp: "hidden",
-  persona: "available",
+  agents: "hidden",
+  crew: "hidden",
   express: "hidden",
   change: "hidden",
   draft: "hidden",
@@ -729,7 +732,13 @@ export const appBarFixtures = {
   "p78-mate": stage(WIDE, BAR, { open: "mate" }),
   "p81-panel-menu": stage(WIDE, BAR, { open: "panel" }),
   "p82-panel-tip": stage(WIDE, BAR, { open: "panel-tip" }),
-  "p83-panel-open": stage(812, AT_REST_BAR, { open: "panel", panelOpen: true }),
+  "p83-panel-open": stage(812, AT_REST_BAR, {
+    open: "panel",
+    panelOpen: true,
+    panelMenu: (
+      <SurfaceMenuItems actions={PAGES_WITH_HELPERS} open={new Set(["browser", "crew"])} />
+    ),
+  }),
   "p125-read-only-menu": stage(WIDE, BAR, {
     open: "panel",
     panelMenu: <SurfaceMenuItems actions={colleaguePages("READ_ONLY")} />,
@@ -784,7 +793,7 @@ export const appBarFixtures = {
   }),
   "p84-panel-sheet": stage(onPhone(390), BAR, {
     open: "panel",
-    panelSheet: (close) => <SurfaceSheetRows actions={PAGES} onPicked={close} />,
+    panelSheet: (close) => <SurfaceSheetRows actions={PAGES_WITH_HELPERS} onPicked={close} />,
   }),
   "p104-360-failed": stage(PHONE, { ...BAR, release: { kind: "failed", tag: "v0.4.2" } }),
   "p66-releasing": stage(WIDE, {

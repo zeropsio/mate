@@ -20,6 +20,8 @@ export interface RightPanelAvailabilityInput {
   readonly projectOpen: boolean;
   readonly gitRepo: boolean | null;
   readonly serverThread: boolean;
+  /** The conversation's Helpers roster has a run, including one that has already ended. */
+  readonly hasHelpers?: boolean;
   readonly zeropsProject: "available" | "unavailable" | "unknown";
   /**
    * The crew feed's latest status (`useCrew`); `null` before it answers. The
@@ -75,7 +77,6 @@ const resourcePage = {
   availability: () => "hidden",
 } as const satisfies RightPanelKindMeta;
 
-/** Launcher order, from where the app runs through to the Mate's own setup. */
 export const RIGHT_PANEL_KIND_META = {
   // The organization's cards, a Chief's alone: its header's Overview opens them too.
   overview: {
@@ -140,7 +141,8 @@ export const RIGHT_PANEL_KIND_META = {
       unavailableHint: "Available from a chat.",
     },
     page: { title: "Helpers", line: (mate) => `The helpers ${mate} starts, and their work.` },
-    availability: () => "available",
+    availability: (input) =>
+      input.chief === true || input.hasHelpers === true ? "available" : "hidden",
   },
   crew: {
     launcher: {
@@ -232,6 +234,16 @@ export const RIGHT_PANEL_KIND_META = {
 
 export const RIGHT_PANEL_KINDS = Object.keys(RIGHT_PANEL_KIND_META) as readonly RightPanelKind[];
 
+const MATE_OPTIONAL_PANEL_KINDS: ReadonlySet<RightPanelKind> = new Set([
+  "agents",
+  "crew",
+  "express",
+]);
+const MATE_PANEL_KINDS = [
+  ...RIGHT_PANEL_KINDS.filter((kind) => !MATE_OPTIONAL_PANEL_KINDS.has(kind)),
+  ...MATE_OPTIONAL_PANEL_KINDS,
+];
+
 /** The head a side-panel page opens with; `mate` is the Mate's name while it is known. */
 export function rightPanelPageHead(
   kind: RightPanelKind,
@@ -265,11 +277,13 @@ export type RightPanelLauncherKind = {
 const rightPanelKindHasLauncher = (kind: RightPanelKind): kind is RightPanelLauncherKind =>
   RIGHT_PANEL_KIND_META[kind].launcher !== null;
 
+/** Availability by kind, in the order the launcher draws its pages. */
 export function resolveRightPanelAvailability(
   input: RightPanelAvailabilityInput,
 ): Record<RightPanelKind, RightPanelAvailability> {
+  const kinds = input.chief === true ? RIGHT_PANEL_KINDS : MATE_PANEL_KINDS;
   return Object.fromEntries(
-    RIGHT_PANEL_KINDS.map((kind) => [
+    kinds.map((kind) => [
       kind,
       input.chief === true && !CHIEF_PANEL_KINDS.has(kind)
         ? "hidden"
@@ -279,7 +293,8 @@ export function resolveRightPanelAvailability(
 }
 
 export function launcherActions(availability: Record<RightPanelKind, RightPanelAvailability>) {
-  return RIGHT_PANEL_KINDS.filter(rightPanelKindHasLauncher)
+  return (Object.keys(availability) as RightPanelKind[])
+    .filter(rightPanelKindHasLauncher)
     .filter((kind) => availability[kind] !== "hidden")
     .map((kind) => {
       const { unknownHint, ...launcher }: NonNullable<RightPanelKindMeta["launcher"]> =

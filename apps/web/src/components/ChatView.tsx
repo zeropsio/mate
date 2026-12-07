@@ -5566,6 +5566,7 @@ function ConversationView(props: ChatViewProps) {
       projectOpen: activeProject !== null,
       gitRepo: isGitRepo,
       serverThread: isServerThread,
+      hasHelpers: agentPanelModel.hasAgents,
       zeropsProject: zeropsChrome.projectAvailability,
       crewStatus: crew.status,
       chief: chiefConversation,

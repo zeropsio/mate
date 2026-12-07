@@ -147,7 +147,7 @@ it("RPB2: A failure looking up the right-panel launcher's metadata leaves the co
   useRightPanelStore.getState().show(threadRef);
   const first = renderConversation();
   const transcript = first.findByType("article");
-  expect(first.findByType("output").props.children).toContain("agents");
+  expect(first.findByType("output").props.children).toContain("browser");
 
   const failed = renderConversation("launcher");
   expect(errorsShown(failed)).toHaveLength(1);

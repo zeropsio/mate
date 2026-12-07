@@ -55,7 +55,10 @@ const state = (
   isOpen = true,
 ): ThreadRightPanelState => ({ isOpen, activeSurfaceId, surfaces: [...surfaces] });
 
-/** The pages a conversation in a Zerops project with an open workspace offers, by the person's reach. */
+/**
+ * The pages a conversation in a Zerops project with an open workspace that has had a helper offers,
+ * by the person's reach.
+ */
 const offered = (reach: typeof READ_ONLY) =>
   launcherActions(
     panelAvailability(
@@ -63,6 +66,7 @@ const offered = (reach: typeof READ_ONLY) =>
         projectOpen: true,
         gitRepo: true,
         serverThread: true,
+        hasHelpers: true,
         zeropsProject: "available",
         crewStatus: "applied",
       }),
@@ -74,16 +78,16 @@ const offered = (reach: typeof READ_ONLY) =>
 it("MN515: The panel offers a colleague every page their project role opens and no other, by the panel's + and the app bar's side panel press alike; breaks: a Basic-user colleague's bar ends at the project, or a Read-only colleague is offered Files", () => {
   expect(panelLaunches(READ_ONLY)).toBe(true);
   expect(panelLaunches(BASIC_USER)).toBe(true);
-  expect(offered(READ_ONLY)).toEqual(["browser", "agents", "crew", "vault"]);
+  expect(offered(READ_ONLY)).toEqual(["browser", "vault", "agents", "crew"]);
   expect(offered(BASIC_USER)).toEqual([
     "browser",
     "git",
-    "agents",
-    "crew",
     "files",
     "data",
     "vault",
     "terminal",
+    "agents",
+    "crew",
   ]);
   expect(offered(OWN_MATE_REACH)).toContain("mac");
 });
