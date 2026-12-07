@@ -1675,19 +1675,25 @@ export interface StableMessagesTimelineRowsState {
 }
 
 /**
- * Whether the list may hold `row` in place while the rows around it change (`drawn`: the rows it
- * stood among). Never a seam: a day's line is keyed by its day and moves to where the day begins
- * as its earlier turns come in, and holding it threw the conversation under it 3,300 px down
- * (Nova, 2026-09-28). Never a row kept from earlier turns on their own above where they go
- * (`EARLIER_SEAM_ID`): it joins its turn when those come, far above where it stood.
+ * The row that keeps the reader's place as earlier turns land: the first row in sight (`sight`, top
+ * to bottom) that the rows in sight under it still follow, in order, among `rows`. Earlier turns
+ * come in above the turns read; what moves as they come has other rows under it: a day's line,
+ * keyed by its day, goes to where the day now begins (held, it threw the conversation 3,300 px
+ * down, Nova, 2026-09-28), and a row kept from those turns above the ones read joins its turn.
+ * Never a line of time: one that stays is drawn anew where it now stands (the conversation's first
+ * stands taller), and held, the rows under it moved 28 px. Null where no row in sight still stands
+ * over the rows it stood over.
  */
-export function holdsPlace(
-  row: MessagesTimelineRow,
-  drawn: ReadonlyArray<MessagesTimelineRow>,
-): boolean {
-  if (row.kind === "seam") return false;
-  const gap = drawn.findIndex((candidate) => candidate.id === EARLIER_SEAM_ID);
-  return gap === -1 || drawn.findIndex((candidate) => candidate.id === row.id) > gap;
+export function earlierTurnsHold(
+  sight: ReadonlyArray<string>,
+  rows: ReadonlyArray<{ readonly id: string; readonly kind: string }>,
+): string | null {
+  for (const [index, id] of sight.entries()) {
+    const at = rows.findIndex((row) => row.id === id);
+    if (at === -1 || rows[at]!.kind === "seam") continue;
+    if (sight.slice(index + 1).every((under, step) => rows[at + 1 + step]?.id === under)) return id;
+  }
+  return null;
 }
 
 /** A helper's finish, as the helpers panel knows it: which one, and when. */

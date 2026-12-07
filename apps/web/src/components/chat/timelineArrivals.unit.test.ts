@@ -6,7 +6,7 @@ import {
   deriveMessagesTimelineRows,
   endArrivals,
   historicalInsertions,
-  holdsPlace,
+  earlierTurnsHold,
   idleSeamDrops,
   type MessagesTimelineRow,
 } from "./MessagesTimeline.logic";
@@ -79,28 +79,30 @@ it("CS14: A line of time, a day's or a pause's, stands only before a row it date
   expect(idleSeamDrops([day("a"), waits])).toEqual([]);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |   return gap === -1 || drawn.findIndex((candidate) => candidate.id === row.id) > gap; →   return gap === -1 || drawn.findIndex((candidate) => candidate.id === row.id) < gap;
-it("CS+1: When earlier turns land above the conversation, the row that holds the reader's place is the first row in sight of the turns already read: never a day line, which moves to where its day begins, nor a row kept above where the earlier turns go, which joins its turn far above; breaks: the reader is thrown thousands of pixels, following a day line or a kept approval to where it now stands", () => {
-  const seam = (id: string, kind: "day" | "earlier"): MessagesTimelineRow => ({
-    kind: "seam",
-    id,
-    createdAt: at("09:00"),
-    seam: kind,
-  });
-  const row = (id: string): MessagesTimelineRow => ({
-    kind: "mate-wait",
-    id,
-    createdAt: at("09:01"),
-    awaited: [],
-  });
-  const kept = row("approval-kept");
-  const earlier = seam("seam:earlier", "earlier");
-  const day = seam("seam:day:2026-3-2", "day");
-  const read = row("read-first");
-  const below = row("read-second");
-  const drawn = [kept, earlier, day, read, below];
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     if (sight.slice(index + 1).every((under, step) => rows[at + 1 + step]?.id === under)) return id; →     return id;
+it("CS+1: When earlier turns land above the conversation, the row that holds the reader's place is the first row in sight that the rows in sight under it still follow: never a line of time, nor a row kept from earlier turns above the ones read, which joins its turn far above; breaks: the reader is thrown thousands of pixels, following a kept approval or a day line to where it now stands", () => {
+  const row = (id: string, kind = "message") => ({ id, kind });
+  const sight = ["seam:day:a", "approval-kept", "seam:day:b", "read-first", "read-second"];
   expect(
-    [kept, earlier, day, read, below].map((candidate) => holdsPlace(candidate, drawn)),
-  ).toEqual([false, false, false, true, true]);
-  expect([day, read].map((candidate) => holdsPlace(candidate, [day, read]))).toEqual([false, true]);
+    earlierTurnsHold(sight, [
+      row("seam:day:a", "seam"),
+      row("earlier-ask"),
+      row("approval-kept", "record"),
+      row("earlier-answer"),
+      row("seam:day:b", "seam"),
+      row("read-first"),
+      row("read-second"),
+      row("sent-since"),
+    ]),
+  ).toBe("read-first");
+  expect(
+    earlierTurnsHold(sight, [
+      row("earlier-ask"),
+      row("approval-kept", "record"),
+      row("seam:day:a", "seam"),
+      row("earlier-answer"),
+      row("read-first"),
+      row("read-second"),
+    ]),
+  ).toBe("read-first");
 });

@@ -66,7 +66,6 @@ import { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { type RememberedTimelinePosition, readTimelinePosition } from "./timelineScrollAnchoring";
 import {
   EARLIER_SEAM_ID,
-  holdsPlace,
   createMessagesTimelineRowsCache,
   conversationSpeaker,
   deriveMessagesTimelineRows,
@@ -102,6 +101,7 @@ import { useTimelineNewSince } from "./useTimelineNewSince";
 import { useLastWordsClock } from "./useLastWordsClock";
 import { useTimelineProposals } from "./useTimelineProposals";
 import { useCrewRunEnds } from "./useCrewRunEnds";
+import { useEarlierTurnsAnchor } from "./useEarlierTurnsAnchor";
 import { useOpensInPlace } from "./useOpensInPlace";
 import { useTaskCardReveal } from "./taskCardReveal";
 import { ARRIVAL_GLIDE, type RowReveal, useAskReveal, WAY_BACK_ROOM } from "../ask/askReveal";
@@ -151,6 +151,9 @@ import type { StartAskPlace } from "../ask/startAsk.logic";
 import { type BoardAskPlace } from "../zerops/board/boardAsk.logic";
 import { type OriginAskPlace } from "../zerops/origin/originAsk.logic";
 import { type TimelinePersonInput, useTimelinePersonInput } from "./useTimelinePersonInput";
+
+/** The rows above keep their place as rows arrive and change size under them. */
+const MAINTAIN_VISIBLE_CONTENT_POSITION = { data: true, size: true } as const;
 
 const TIMELINE_LIST_HEADER = <div className="h-3 sm:h-4" />;
 const TIMELINE_LIST_FADE_HEADER = <div className="h-10 sm:h-12" />;
@@ -593,30 +596,19 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   const newestReleaseAsk = useTimelineProposals(stableRows);
   const crewEnds = useCrewRunEnds(stableRows);
 
-  // The rows in sight keep their place as rows arrive and change size around them, earlier turns
-  // read in above included: the list holds the first row in sight that `holdsPlace` among the rows
-  // it drew last. The list, a child, takes a draw's rows in its own layout effect, before this one
-  // records them.
-  const drawnRowsRef = useRef(rows);
-  useLayoutEffect(() => {
-    drawnRowsRef.current = rows;
-  }, [rows]);
-  const maintainVisibleContentPosition = useMemo(
-    () => ({
-      data: true,
-      size: true,
-      shouldRestorePosition: (row: MessagesTimelineRow) => holdsPlace(row, drawnRowsRef.current),
-    }),
-    [],
-  );
+  const {
+    onLoadEarlier,
+    letGo: letEarlierAnchorGo,
+    maintainVisibleContentPosition: earlierTurnsHeld,
+  } = useEarlierTurnsAnchor(listRef, rows, loadEarlier);
   const earlierInRows = rows.some((row) => row.id === EARLIER_SEAM_ID);
   const earlierLoading = loadEarlier?.loading === true;
   const earlierTurns = useMemo(
     () =>
       loadEarlier === null || loadEarlier === undefined
         ? null
-        : { loading: earlierLoading, onLoadEarlier: loadEarlier.onLoadEarlier },
-    [loadEarlier, earlierLoading],
+        : { loading: earlierLoading, onLoadEarlier },
+    [loadEarlier, earlierLoading, onLoadEarlier],
   );
 
   const livePause = useMemo(() => livePauseId(rows), [rows]);
@@ -742,6 +734,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     (index: number, way: RowReveal = "head") => {
       onManualNavigation();
       notePersonSession({ type: "input", at: performance.now() });
+      letEarlierAnchorGo();
       const list = listRef.current;
       if (list === null || way === "here") return undefined;
       const glides = !prefersReducedMotion();
@@ -761,19 +754,15 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         viewOffset: -(WAY_BACK_ROOM + short),
       });
     },
-    [listRef, notePersonSession, onManualNavigation],
+    [letEarlierAnchorGo, listRef, notePersonSession, onManualNavigation],
   );
   useTaskCardReveal(rows, listPlaced, revealRow);
   const earlierRead = useMemo(
     () =>
       loadEarlier === null || loadEarlier === undefined
         ? null
-        : {
-            loading: earlierLoading,
-            from: loadEarlier.from,
-            onLoadEarlier: loadEarlier.onLoadEarlier,
-          },
-    [earlierLoading, loadEarlier],
+        : { loading: earlierLoading, from: loadEarlier.from, onLoadEarlier },
+    [earlierLoading, loadEarlier, onLoadEarlier],
   );
   useAskReveal(rows, revealRow, earlierRead, {
     shown: kept?.shown ?? true,
@@ -1304,7 +1293,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                     maintainVisibleContentPosition={
                       restoringReadingPosition || followingEnd
                         ? false
-                        : maintainVisibleContentPosition
+                        : (earlierTurnsHeld ?? MAINTAIN_VISIBLE_CONTENT_POSITION)
                     }
                     onScroll={handleScroll}
                     onLoad={onListLoad}
@@ -1319,7 +1308,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                       loadEarlier !== null && !earlierInRows ? (
                         <TimelineLoadEarlierHeader
                           loading={loadEarlier.loading}
-                          onLoadEarlier={loadEarlier.onLoadEarlier}
+                          onLoadEarlier={onLoadEarlier}
                           fade={topFadeEnabled}
                         />
                       ) : topFadeEnabled ? (
